@@ -138,6 +138,7 @@
 .wf-format { color: var(--muted); font-size: var(--fs-3); max-height: 40%; overflow: auto; }
 .wf-format summary { cursor: pointer; }
 .wf-start { gap: 12px; }
+.wf-start > form { display: contents; }
 .wf-start textarea { resize: vertical; }
 .wf-start-foot { display: flex; justify-content: flex-end; gap: 8px; }
 .wf-err { color: var(--error); font-size: var(--fs-2); }

@@ -31,6 +31,19 @@ test('the folders as typed: tidied, safe ones only; what is in them, and in thei
   assert.deepEqual(['package.json', 'apps/tool.js', 'apps/web/src/a.js', 'apps/api/a.js', 'docs/a.md'].map(f => inCone(p, f)), [true, true, true, false, false])
 })
 
+test("F89: an update names the root's and its own folders' lock files, none of a folder it doesn't check out", async t => {
+  const rig = await fresh(t)
+  monorepo(rig)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, paths: ['apps/web'] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'web', base: g(rig.repo, 'branch', '--show-current') })
+  const land = (...at: string[]) => (at.forEach(f => write(join(rig.repo, f), '{}\n')), g(rig.repo, 'add', '-A'), g(rig.repo, 'commit', '-qm', 'locks'))
+  land('docs/yarn.lock')
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: ws.id }), { merged: true })
+  land('apps/web/yarn.lock', 'package-lock.json', 'apps/api/yarn.lock')
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: ws.id }), { merged: true, lock: ['apps/web/yarn.lock', 'package-lock.json'] })
+})
+
 test('a worktree of two folders: only they and the root files, its agent and scripts in the first, nothing read as deleted', async t => {
   const rig = await fresh(t, { env: { FAKE_TURN_MS: '300' } })
   monorepo(rig)

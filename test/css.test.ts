@@ -597,3 +597,51 @@ test('V92: no class has a rule of its own in two of the first load\'s style shee
   const twice = [...at].filter(([s, l]) => l.size > 1 && !(s in SHARED)).map(([s, l]) => `${s}: ${[...l].join(', ')}`)
   assert.deepEqual(twice, [], 'rename one, or put both in one file; shared on purpose: in SHARED, with why')
 })
+
+// U170: hidden still scrolls when a focus or a scrollIntoView asks: the whole window went up, a bare band under it. The
+// walk (npm run test:ui) tries it on every page; this holds the rules it rests on
+test("U170: the window's frame is clipped, never only hidden", () => {
+  const read = (f: string) => readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8')
+  const css = read('styles.css')
+  assert.match(css, /^html \{ overflow: hidden; \}$/m)
+  assert.match(css, /^body \{ position: relative; overflow: hidden; overflow: clip; \}$/m)
+  for (const f of ['styles.css', 'components.css', 'looks-base.css', 'looks/frosted.css']) for (const m of read(f).matchAll(/^([^{}@/]*(?:\.main|\.app|#root|\.settings-page))\s*\{([^}]*)\}/gm)) assert.ok(!/overflow(-y)?: hidden/.test(m[2]), `${f}: ${m[1].trim()} hides what's past it: clip, so nothing scrolls it`)
+})
+
+test('U170: more pins than the window is tall scroll in the rail, and what scrolls the frame all the same is put back', () => {
+  const read = (f: string) => readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8')
+  assert.match(read('styles.css'), /^\.rail-list \{[^}]*overflow: hidden auto;/m)
+  assert.match(read('main.tsx'), /^holdFrame\(\)/m) // the walk's frame-long tries it
+})
+
+test('V97: an answer’s headings have a scale of their own, no line and no padding; a page inside one and every other Markdown keep the document’s', () => {
+  const css = sheet('reader.css')
+  const all = String.raw`:is\(\.rd-agent, \.ai-body\) > \.md :is\(h1, h2, h3, h4, h5, h6\):not\(\.md-code-doc \*\)`
+  assert.match(css, new RegExp(`${all} \\{[^}]*padding: 0; border: 0;`))
+  assert.match(css, /> \.md :is\(h4, h5, h6\):not\(\.md-code-doc \*\) \{ color: color-mix\(in srgb, var\(--fg\) 70%, var\(--muted\)\)/, 'between the ink and the muted text, whose contrast every theme is held to')
+  assert.match(sheet('styles.css'), /\n\.md h1 \{ font-size: 1\.7em;[^}]*border-bottom/)
+})
+
+test('V98: a Show you form’s cards, rows and pair take Frosted’s glass, solid with less transparency or more contrast; its check rises in under the motion guards', () => {
+  const css = sheet('shown.css')
+  const on = String.raw`:is\(\.shown-card, \.shown-group, \.shown-pair\)`
+  assert.match(css, new RegExp(`\\[data-look='frosted'\\] ${on} \\{[^}]*var\\(--f-fill\\)[^}]*var\\(--f-hi\\)[^}]*var\\(--f-up\\)`))
+  assert.match(css, new RegExp(`@media \\(prefers-reduced-transparency: reduce\\), \\(prefers-contrast: more\\) \\{ \\[data-look='frosted'\\] ${on} \\{ background: var\\(--panel\\); border: 1px solid`))
+  assert.match(css, new RegExp(`html\\.contrast\\[data-look='frosted'\\] ${on} \\{ background: var\\(--panel\\); border: 1px solid`))
+  assert.match(css, /prefers-reduced-motion: no-preference\) \{[^@]*\.shown-card\.on::after \{ transition: scale [^}]*@starting-style \{ scale: 0\.6; \}/)
+})
+
+test('V99: nothing in a tool run scrolls by itself: no height cap, no overflow on its steps or their output', () => {
+  const css = sheet('reader.css')
+  for (const sel of ['.rd-steps', '.rd-tool pre']) {
+    const rule = new RegExp(`\\n${sel.replace('.', '\\.')} \\{([^}]*)\\}`).exec(css)?.[1]
+    assert.ok(rule, sel)
+    assert.doesNotMatch(rule, /max-height|overflow(-[xy])?:/, sel)
+  }
+})
+
+test('V104: a scroll made in code asks still() first: a bare behavior: smooth ignores Motion: None and Reduce motion', () => {
+  const dir = new URL('../src/renderer/src/', import.meta.url)
+  const bare = readdirSync(dir).filter(f => /\.tsx?$/.test(f) && /behavior:\s*['"]smooth/.test(readFileSync(new URL(f, dir), 'utf8')))
+  assert.deepEqual(bare, [])
+})

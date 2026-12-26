@@ -163,8 +163,8 @@ emulated || waitfor $SLOW "the window, connected" drawn
 [ "$(uname)" = Linux ] || node --experimental-strip-types --no-warnings "$ROOT/scripts/isolated.ts" --running="$APP" --but="$WAS" || no "the app under test isn't apart from your Laki (above)"
 # an agent that asks in a workspace the window doesn't show: the app posts a notification (a finished turn doesn't on a
 # new install, as this one is: core's NEW_DEFAULTS)
-# (the window posts it if the state that shows the wait is there 0.8 s after the ask's event, useDaemon.ts' post: 40 ms
-# natively, 1 to 8 s under Rosetta: another reason to try again there, in a new workspace)
+# (the window keeps the ask till the state shows the wait, 1 to 8 s after its event under Rosetta: shared/askHold.ts. The goes
+# are for a hook that gets lost there: it ends itself after 1 s)
 menu() { laki new repo --preset claude --name "other$1" --prompt "menu" > /dev/null; }
 asked() { grep -q '^{"title":"other' "$H/notify.log"; }
 echo "--- notifications:"

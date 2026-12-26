@@ -4,7 +4,7 @@
 import { askScope, bulkOk, bulkPick, denyOf, optLabel, sayOf, secretText } from './ask.ts'
 import { FLOW_WHY, flowAsks, flowAsksOk, POPUP } from './island.ts'
 import { popupTaps } from './popupTaps.ts'
-import { counted, flowWaits, heard, popupWaits, signedOutNow } from './nextStep.ts'
+import { botCards, counted, failedYours, flowWaits, heard, popupWaits, signedOutNow } from './nextStep.ts'
 import type { Card } from '../main/cards.ts'
 import type { FlowAsk } from './island.ts'
 import type { DigestRow, TabView, TurnChanges, View, WorkspaceView } from './types.ts'
@@ -18,13 +18,13 @@ export type TrayInfo = { who?: string /* B19: the one agent working's tab name, 
 // the agents' tabs of workspaces you hear from (muted and archived ones aside, as the Dock's count): blocked (one at its
 // plan limit, a turn ended on an error, or signed out) over waiting (one needs you: asks, a secret, finished unseen) over working (one
 // runs) over idle. ponytail: blocked first, since it waits on more than a click; the count still says how many need you
-export function stateOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popups'>, now = Date.now()): TrayInfo {
+export function stateOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popups' | 'bots'>, now = Date.now()): TrayInfo {
   const quiet = new Set(view.workspaces.filter(w => !heard(w)).map(w => w.id))
   const tabs = view.tabs.filter((t: TabView) => !t.muted && !quiet.has(t.workspace))
   const agents = tabs.filter(t => t.kind === 'agent')
-  const needs = tabs.filter(t => counted(t, now)).length + flowWaits(view).length + popupWaits(view).length // M9: the workflow runs that ask too; B16: an agent's windows that wait
+  const needs = tabs.filter(t => counted(t, now)).length + flowWaits(view).length + popupWaits(view).length + botCards(view).length // M9: the workflow runs that ask too; B16: an agent's windows that wait
   const working = agents.filter(t => t.status === 'running').length
-  const blocked = agents.filter(t => (!!t.limit && t.limit > now) || !!t.failed || signedOutNow(t)).length
+  const blocked = agents.filter(t => (!!t.limit && t.limit > now) || failedYours(t) || signedOutNow(t)).length
   const thinking = agents.filter(t => t.status === 'running' && t.phase === 'thinking').length // its picture stays working's: a template image has four
   const who = working === 1 ? agents.find(t => t.status === 'running')?.name : undefined
   return { state: blocked ? 'blocked' : needs ? 'waiting' : working ? 'working' : 'idle', needs, working, blocked, ...(thinking && { thinking }), ...(who && { who }) }
@@ -144,14 +144,14 @@ export function trayBitmap(state: TrayState, o: { quiet?: boolean; drop?: boolea
 // at: the ask's own time (Ask.at): which ask a card is, as a tab asks one after another (an explanation is that ask's)
 // safe: one Allow N safe may answer (shared/ask.ts bulkOk, as Needs you's Allow all: a plain yes … no, nothing risky, no
 // secret or plan, none outside its worktree unless it's sandboxed; with its time, so main knows it's the same ask)
-export type InboxItem = { popup?: { id: string; choices: string[] } /* B23: an agent's window that waits (tab: POPUP and its id): its safe choices, none: a form, opened */; run?: FlowAsk /* B8: a workflow run's question: no tab */; peek?: Peek; tab: string; title: string; body: string; kind: 'ask' | 'working' | 'done'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; secret?: string /* X1: secretText */; at?: number; safe?: true }
+export type InboxItem = { bot?: { id: string; card: string; thread?: string } /* A130: a bot's card: a click opens it in its chat */; popup?: { id: string; choices: string[] } /* B23: an agent's window that waits (tab: POPUP and its id): its safe choices, none: a form, opened */; run?: FlowAsk /* B8: a workflow run's question: no tab */; peek?: Peek; tab: string; title: string; body: string; kind: 'ask' | 'working' | 'done'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; secret?: string /* X1: secretText */; at?: number; safe?: true }
 // whose agents the Inbox, the bubbles, the island and the talk pill show (B28): not archived, nor muted, the tab or its
 // workspace (the view's muted: a muted project's, and a bot's while its agents need nothing of yours)
 export const agentShown = (w: Pick<WorkspaceView, 'archived' | 'muted'> | undefined, t: Pick<TabView, 'kind' | 'muted'>) => !!w && !w.archived && !w.muted && t.kind === 'agent' && !t.muted
 export const INBOX_ASKS = 9
 export const INBOX_WORKING = 3
 export const INBOX_DONE = 3
-export function inboxOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popups'>, said: (tab: string) => string | undefined = () => undefined, explain = false, hidden: (project: string) => boolean = () => false, plain = false): InboxItem[] {
+export function inboxOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popups' | 'bots'>, said: (tab: string) => string | undefined = () => undefined, explain = false, hidden: (project: string) => boolean = () => false, plain = false): InboxItem[] {
   const ws = new Map(view.workspaces.map(w => [w.id, w]))
   const tabs = view.tabs.filter(t => agentShown(ws.get(t.workspace), t))
   const title = (t: TabView) => (w => `${w.name || w.id} · ${t.name}`.slice(0, 90))(ws.get(t.workspace)!)
@@ -174,7 +174,8 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces' | 'flows' | 'popu
     .sort((a, b) => (b.needAt ?? 0) - (a.needAt ?? 0))
     .slice(0, INBOX_DONE)
     .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (signedOutNow(t) ? 'Signed out: open it to sign in' : t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done', ...(t.changes && t.changes.n > 0 && { diff: changesText(t.changes, plain || hidden(ws.get(t.workspace)!.project)) }), ...((p => p && { peek: p })(peekOf(t.last, t.changes, hidden(ws.get(t.workspace)!.project), plain))) }))
-  return [...asks, ...pops, ...runs, ...working, ...done]
+  const cards = botCards(view).map((c): InboxItem => ({ tab: '', title: `${c.name} asks you`.slice(0, 90), body: `${c.text} Until ${new Date(c.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}.`.slice(0, 400), kind: 'ask', bot: { id: c.bot, card: c.id, ...(c.thread && { thread: c.thread }) } }))
+  return [...asks, ...pops, ...cards, ...runs, ...working, ...done]
 }
 
 // Peek (the Inbox's finished card, the island's): its last answer in a line, any secret's shape masked, cut to
@@ -246,6 +247,7 @@ export function inboxCards(items: unknown, was: Card[] = []): Card[] {
     if (i.popup && typeof i.popup.id === 'string' && i.tab === `${POPUP}${i.popup.id}`) return [{ key: `inbox:popup:${i.popup.id}`, tab: i.tab.slice(0, 80), ask: true, tone: 'ask', at: Date.now(), title: str(i.title, 90), body: str(i.body, 300), actions: (Array.isArray(i.popup.choices) ? i.popup.choices : []).filter((c: unknown): c is string => typeof c === 'string').slice(0, 6).map((c: string) => ({ text: c.slice(0, 80), alert: { id: i.popup.id, choice: c } })) } as Card]
     if (i.popup) return [] // one that isn't what it says
     if (run) return [{ key: `inbox:run:${run.id}`, tab: '', to: run.to, ask: true, tone: 'ask', at: Date.now(), title: str(i.title, 90), body: str(i.body, 400), ...(run.kind === 'confirm' && { click: true }), actions: run.options.map((o, n) => ({ text: o.slice(0, 80), flow: { id: run.id, n, q: run.q } })) }]
+    if (i.bot && [i.bot.id, i.bot.card, i.bot.thread ?? 'x'].every(x => typeof x === 'string' && /^[\w-]{1,80}$/.test(x))) return [{ key: `inbox:bot:${i.bot.card}`, tab: '', to: `laki://bots/${i.bot.id}${i.bot.thread ? `?thread=${i.bot.thread}` : ''}`, ask: true, tone: 'ask', at: Date.now(), title: str(i.title, 90), body: str(i.body, 400), actions: [] }] // A130: answered in its chat, where its list has its ticks
     if (!i.tab) return []
     const ask = i.kind === 'ask'
     const actions = ask && Array.isArray(i.options) ? i.options.slice(0, 9).filter((o: { n?: unknown; label?: unknown }) => Number.isInteger(o?.n) && typeof o.label === 'string').map((o: { n: number; label: string; scope?: unknown }) => ({ text: o.label.slice(0, 80), n: o.n, label: o.label, ...(typeof o.scope === 'string' && o.scope && { scope: o.scope.slice(0, 600) }) })) : []

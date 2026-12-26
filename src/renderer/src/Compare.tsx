@@ -2,7 +2,7 @@
 // side by side: status, diff size, what the agent said last, the files it changed; Keep this one archives the others
 import { useEffect, useState } from 'react'
 import type { TabView, View, WorkspaceView } from '../../shared/types'
-import { Glyph, rollup } from './Glyph'
+import { Glyph, rowGlyph } from './Glyph'
 import type { Changes } from './SidePanel'
 import { Page, TurnTime } from './ui'
 
@@ -31,7 +31,7 @@ function Racer({ w, tabs, timers, api, rest }: { w: WorkspaceView; tabs: TabView
   return (
     <section className="compare-col">
       <div className="compare-head">
-        <Glyph s={w.setup ? 'running' : rollup(tabs)} />
+        <Glyph s={w.setup ? 'running' : rowGlyph(tabs)} />
         <b>{agent?.profile || agent?.preset || w.name || w.id}</b>
         <span className="spacer" />
         {timers && <TurnTime tabs={tabs} />}

@@ -135,9 +135,9 @@ if (args[0] === '-p') {
     return require('./mcp.cjs')(mcpCfg().mcpServers.laki, via.replace(/^mcp__laki__/, ''), { tool_name: 'Read', input: { file_path: '/etc/hosts' } }).then(text =>
       out({ type: 'result', subtype: 'success', is_error: false, result: `${JSON.parse(text).behavior}: ${JSON.parse(text).message ?? JSON.parse(text).updatedInput.file_path}`, session_id: session, usage: {} }))
   }
-  out({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__laki__laki_state', input: {} }] } })
+  out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_state', name: 'mcp__laki__laki_state', input: {} }] } })
   return require('./mcp.cjs')(mcpCfg().mcpServers.laki, 'laki_state', {}).then(text => {
-    out({ type: 'user', message: { content: [{ type: 'tool_result', content: text }] } })
+    out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_state', content: text }] } })
     const r = `${JSON.parse(text).workspaces.length} workspaces, asked: ${prompt}`
     out({ type: 'result', subtype: 'success', is_error: false, result: r, session_id: session, total_cost_usd: 0.0123, usage: { input_tokens: 100, cache_read_input_tokens: 50, output_tokens: 20 } })
   })
@@ -208,6 +208,7 @@ const drawQuiz = () => {
 }
 const drawMenu = () => process.stdout.write(MENU.map((m, i) => `\x1b[2K${i + 1 === menu ? '❯' : ' '} ${i + 1}. ${m}`).join('\r\n') + '\r\n')
 const turn = text => {
+  if (process.env.FAKE_EATS && text.includes(process.env.FAKE_EATS)) return fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'claude', ate: text }) + '\n') // R173: a prompt that starts no turn
   if (process.env.FAKE_SAVES_DEFAULT && /^\/(model|effort) /.test(text)) { // R144: as the real one: its account's settings.json
     const f = require('node:path').join(process.env.CLAUDE_CONFIG_DIR || require('node:path').join(process.env.HOME, '.claude'), 'settings.json')
     const j = (() => { try { return JSON.parse(require('node:fs').readFileSync(f, 'utf8')) } catch { return {} } })()

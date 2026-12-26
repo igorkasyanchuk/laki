@@ -50,7 +50,7 @@ import { outbox, outText } from './outbox'
 import { nudgeSaid, planNow } from '../../shared/todos'
 import { type Agent, AGENT_NAMES, CLAUDE_MODES, EFFORTS, HIDDEN, sendQueues, type TabView } from '../../shared/types'
 import { runsLabel } from '../../shared/modelLabel'
-import { type StepOut, ToolSteps } from './ToolSteps'
+import { type StepOut, StepText, ToolSteps } from './ToolSteps'
 import { EffortPick, ModelPicker, modelsNow } from './ModelPicker'
 import type { ArtPick, AskExplained, Found, Proof, SaidShow, TurnMark } from '../../shared/types'
 import { queueWhy } from '../../shared/queueText'
@@ -1030,7 +1030,7 @@ const ReaderRows = memo(function ReaderRows({ said, earlier, shown, fold, times,
           ))}
           {(a => a.length > 0 && <span className="rd-allowed" data-tip={a.map(r => `${r.tool} ${r.what}: allowed by the project's rule ${r.rule}`).join('\n')}> · {a.length} allowed by rule</span>)((allowed ?? []).filter(r => x.text.includes(r.what)))}
         </summary>
-        {api.step && x.ids ? <ToolSteps text={x.text} ids={x.ids} bad={x.bad} load={id => api.step!(tabOf().id, id)} /> : <pre>{linkify(x.text)}</pre>}
+        {api.step && x.ids ? <ToolSteps text={x.text} ids={x.ids} bad={x.bad} load={id => api.step!(tabOf().id, id)} /> : <StepText text={x.text} />}
         {x.found?.map(f => <FoundList key={f.step} f={f} line={x.text.split('\n')[f.step] ?? ''} onOpen={(path, line) => api.openAt?.(tabOf(), known?.at && known.files.has(`${known.at}/${path}`) ? `${known.at}/${path}` : path, line) /* F6: a search's are from where it ran */} />)}
       </details>
     ) : (
@@ -1476,7 +1476,7 @@ function KidRow({ i, kid, live }: { i: number; kid: ReaderKid; live: boolean }) 
         </span>
         <span className={kid.end === 'failed' ? 'rd-tool-fail' : 'muted'}> · {how}</span>
       </summary>
-      {n > 0 && <pre>{kid.more ? `… ${kid.more} earlier\n` : ''}{kid.steps.join('\n')}</pre>}
+      {n > 0 && <StepText text={`${kid.more ? `… ${kid.more} earlier\n` : ''}${kid.steps.join('\n')}`} failed={kid.end === 'failed'} />}
       {kid.report && (
         <div className="rd-kid-report">
           <Markdown src={kid.report} chat />

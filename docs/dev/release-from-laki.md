@@ -70,6 +70,29 @@ That keeps an agent from starting one by mistake, it isn't a wall: one you let r
 once more alone, on macOS and on Linux, in the report and in the tab too). Written whole, by rename, by the lock's holder only. `status --json`
 adds `crashed` and `dir`.
 
+### Where it stands (`state`)
+
+`npm run release:laki -- state [--json]` prints one list, from the merged PRs to Homebrew (`scripts/release-state.ts`, pure;
+`release-run.ts` `factsNow` gathers it): main and the PRs since the last tag, this checkout's `dist` app, the last rehearsal of
+main's very tree, the last real run, its platforms (one left out is named), the GitHub release, the cask, and the Laki that
+runs now with the folder it runs from. A row is ✓ only by its proof:
+
+- A build says its commit and tree itself (`electron.vite.config.ts`' `__BUILD__`: `sha`, `tree`, `dirty`, `at`; the three
+  files a release stamps aside), as does the daemon (`ping`'s `build` and `from`, `laki version --json`). Another tree, or
+  changes not committed: ✗. An older app that doesn't say: `?`.
+- A run is ✓ once each stage it was asked for is done (`missing`; left out on purpose: `--skip`, `--from`, `--no-upload`,
+  `LAKI_SKIP_*`, kept in `run.json`'s `skips`). A release.sh that ends with 0 past a stage that never ran is `failed`: *exit 0,
+  but Memory budget didn't run*.
+- A rehearsal never fills the real run's row. Its folder is a temp one, so the last good one of a tree is kept in
+  `~/.laki-release/rehearsals/<tree>.json`.
+- GitHub or the tap not reached is `?`, never ✓ and never "not there".
+- Once published for real, the worker reads the release back with no sign-in (`readBack`): the page, each download's size, the
+  Apple silicon dmg's checksum; `run.json`'s `checked`, in the report too. Not tried on a real release yet.
+
+What needs you (the sheet's question, the draft to publish, a stage that failed) is one card in Laki's window from the Deploy tab
+(`laki notice`, when `laki` is on its PATH), once per version, stage and try (`told.json` in the run's folder, written first).
+There's no card in a chat for it, and no page of the changes: the report and this list are what there is.
+
 ### Apart from your Laki
 
 Before the window's walk, the sheet, each packaged app's smoke test and the memory budget, `scripts/isolated.ts` prints
@@ -96,12 +119,12 @@ for seconds at a time. A new build's very first start also waits about 50 s whil
 | the ask's notification | 1 | 27 to 39 | 22 to 44 |
 | the whole test | 14 | 120 to 160 | 190 to 400 |
 
-- **An ask made before the window is connected is never notified**: it's an event for the windows there are, not kept for
-  one that comes. The test waited 10 s for the window and went on without a word, then 30 s for the notification. 0.110.0
+- **An ask made before the window is connected** wasn't notified up to 0.111.0: an event for the windows there were (since
+  R174 the first window that connects gets it, `lateAsks.ts`). The test waited 10 s for the window and went on without a word, then 30 s for the notification. 0.110.0
   went out without its Intel app for that. Now it asks once the window has drawn the agent's terminal (its size changes).
 - **What a hook tells may get lost** there: a hook ends itself after 1 s so as never to hold an agent up (`hook.ts`), and its
-  start takes 0.85 s, 1.9 on a busy Mac. A connected window may miss an ask too: it posts one only if the daemon's
-  state shows the wait 0.8 s after the ask's event (`useDaemon.ts`, `post`); 40 ms on arm64, 1 to 8 s on x64. So on a
+  start takes 0.85 s, 1.9 on a busy Mac. A connected window no longer misses an ask whose state comes late (40 ms on arm64,
+  1 to 8 s on x64: it keeps the ask, `shared/askHold.ts`); a lost hook still is one. So on a
   translated build the agent's answer and the ask have up to five goes, a minute each; on a native one, a single one.
 - *daemon already running*, *hasn't answered 3 pings in a row* and *the window isn't responding* are that slowness, not a
   second Laki: a daemon too busy to answer in 1.5 s is started again, and the new one finds the lock and ends. The

@@ -51,6 +51,16 @@
 .rd-fold[data-over] { mask-image: linear-gradient(to bottom, #000 55%, transparent); } /* the fade only when it overflows */
 .rd-more { display: block; margin-top: 4px; font-size: var(--fs-2); }
 .rd-agent { overflow-wrap: anywhere; } .rd-agent .md { padding: 0; max-width: none; line-height: 1.55; color: var(--fg); } /* the agent's prose: open and in full ink, apart from its tool runs */ .rd-agent .md > :first-child { margin-top: 0; } .rd-agent .md > :last-child { margin-bottom: 0; }
+/* V97: an answer's headings (the Reader's, Laki AI's and the bots'): a talk's, not a document's: small steps, no lines,
+   the room over them. A Markdown code block's page inside one keeps the document's (.md-code-doc) */
+:is(.rd-agent, .ai-body) > .md :is(h1, h2, h3, h4, h5, h6):not(.md-code-doc *) { margin-block: 1.2em 0.3em; padding: 0; border: 0; font-size: 1em; }
+:is(.rd-agent, .ai-body) > .md :is(h1, h2):not(.md-code-doc *) { margin-block: 1.5em 0.35em; font-size: 1.15em; font-weight: 700; }
+:is(.rd-agent, .ai-body) > .md h1:not(.md-code-doc *) { font-size: 1.3em; letter-spacing: -0.01em; }
+:is(.rd-agent, .ai-body) > .md h3:not(.md-code-doc *) { font-size: 1.05em; }
+:is(.rd-agent, .ai-body) > .md :is(h4, h5, h6):not(.md-code-doc *) { color: color-mix(in srgb, var(--fg) 70%, var(--muted)); }
+:is(.rd-agent, .ai-body) > .md :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6):not(.md-code-doc *) { margin-top: 0.5em; }
+:is(.rd-agent, .ai-body) > .md > :is(h1, h2, h3, h4, h5, h6):first-child:first-child { margin-top: 0; }
+:is(.rd-agent, .ai-body) > .md hr:not(.md-code-doc *) { border-top-color: color-mix(in srgb, var(--line) 50%, transparent); }
 /* an answer's Copy and Reply (UserMsg.tsx): by its last line, past the column's right edge when the pane has room there; on a
    touch screen, where it's always shown, a row under it. The padding is the column's gap (content-visibility clips what's
    painted past it), the margin takes it back: never over the next row. font-size: --rd-measure's ch are the Reader's */
@@ -70,12 +80,12 @@
 .rd-tool > summary .rd-tool-pill::after { content: ' ▾'; } .rd-tool[open] > summary .rd-tool-pill::after { content: ' ▴'; } /* a run of tool calls opens to each */
 .rd-kid-report { margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-4); border-left: 2px solid var(--line); color: var(--fg); } /* #2: a codex subagent's report */
 .rd-tool .rd-skill { margin-left: var(--sp-2); padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); } /* B7: a turn that loaded a skill */ .rd-tool summary { cursor: var(--cur-act); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rd-tool pre { margin: 4px 0 0; padding: var(--sp-3) var(--sp-4); max-height: 240px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; }
+.rd-tool pre { margin: 4px 0 0; padding: var(--sp-3) var(--sp-4); overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; }
 /* C31: each step a line that opens to what it returned */
-.rd-steps { margin: 4px 0 0; padding: var(--sp-2) var(--sp-3); max-height: 420px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); }
+.rd-steps { margin: 4px 0 0; padding: var(--sp-2) var(--sp-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); }
 .rd-step-line { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-3); }
 .rd-step-line > button { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; padding: 1px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; } .rd-step-line > button:hover { color: var(--fg); } .rd-step-line > button > span { min-width: 0; overflow-wrap: anywhere; }
-.rd-step.bad > .rd-step-line { color: var(--error); } .rd-step pre { background: var(--bg); } .rd-step > :is(.muted, .warn) { padding: var(--sp-2) var(--sp-4); }
+.rd-step.bad > .rd-step-line { color: var(--error); } .rd-step pre { background: var(--bg); } .rd-fade-end { mask-image: linear-gradient(to bottom, #000 calc(100% - 4lh), transparent); } .rd-fade-top { mask-image: linear-gradient(to top, #000 calc(100% - 4lh), transparent); } .rd-step-out { min-width: 0; } .rd-step-out > :is(.muted, .warn) { padding: var(--sp-2) var(--sp-4); }
 /* #10: a search step's results under it (Reader's FoundList): a row each, a click opens the page or the file */
 .rd-found { margin-top: var(--sp-2); }
 .rd-found ul { margin: var(--sp-1) 0 0; padding: 0; list-style: none; }

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, shared, sleep, until } from './helpers.ts'
 import { reviewMessage } from '../src/daemon/pr.ts'
@@ -386,7 +386,11 @@ test('F81: CI that fails on the base too is not sent and costs no try; sent once
   await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
   await rig.rpc('prRefresh')
   const at = async () => (await rig.rpc('state')).workspaces[0]
-  assert.equal((await at()).pr.baseRed, undefined, 'not asked with the switch off')
+  assert.deepEqual([(await at()).pr.baseRed, (await at()).fix], [{ sha: 'b1b1b1b1b1', names: ['test'] }, undefined], 'F98: said with the switch off too, nothing sent')
+  base(run('test', 'success'))
+  await rig.rpc('prRefresh')
+  assert.equal((await at()).pr.baseRed, undefined, 'the base passes: gone at the next look')
+  base(run('test', 'failure'))
   await rig.rpc('wsSet', { id: ws.id, autoFix: true })
   await rig.rpc('prRefresh'), await rig.rpc('prRefresh')
   assert.deepEqual([(await at()).pr.baseRed, (await at()).fix], [{ sha: 'b1b1b1b1b1', names: ['test'] }, { pr: 9 }])
@@ -411,6 +415,21 @@ test('F81: CI that fails on the base too is not sent and costs no try; sent once
   fails('test', 'lint', 'types')
   await rig.rpc('prRefresh')
   assert.deepEqual([(await at()).fix.tries, (await at()).pr.baseRed], [3, undefined])
+})
+
+test('F98: ten workspaces of one repo with a red PR ask GitHub about its base once', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 9, state: 'OPEN', url: 'https://github.com/o/r/pull/9', baseRefName: 'main', headRefOid: 'h1', statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }] }))
+  writeFileSync(join(gh, 'checks.json'), JSON.stringify([{ name: 'test', bucket: 'fail', link: '' }]))
+  writeFileSync(join(gh, 'base-checks.json'), JSON.stringify({ sha: 'b1', runs: [{ name: 'test', conclusion: 'failure', at: '2026-01-01T00:00:00Z' }] }))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  for (let i = 0; i < 10; i++) await rig.rpc('wsNew', { project: p.id, preset: 'none', name: `w${i}` })
+  await rig.rpc('prRefresh')
+  await until(async () => (await rig.rpc('state')).workspaces.filter((w: any) => w.pr?.baseRed).length === 10, 'all ten say it')
+  await rig.rpc('prRefresh')
+  assert.equal(readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => /^gh api .*commits\/main\/check-runs/.test(l)).length, 1)
 })
 
 test("a comment under your name made while the agent worked is still its own after a daemon restart (ws.busy kept)", async t => {
@@ -1528,6 +1547,7 @@ test("PR scans: attaching a PR to one of three workspaces, or approving one, cos
   const prOf = (n: number, ws: any) => ({ number: n, state: 'OPEN', url: `https://github.com/o/r/pull/${n}`, headRefName: ws.branch, mergeable: 'MERGEABLE', statusCheckRollup: [] })
   wss.forEach((w, i) => writeFileSync(join(gh, `pr-${w.branch.replace(/\//g, '_')}.json`), JSON.stringify(prOf(i + 1, w))))
   const prs = async () => (await rig.rpc('state')).workspaces.filter((w: any) => wss.some(x => x.id === w.id)).map((w: any) => w.pr?.number)
+  await rig.stop(), await rig.start() // its start-up scan, now the files above are there (the first one's may have come before them)
   await until(async () => (await prs()).every(Boolean), 'every PR found (the start-up scan)')
   const log = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n')
   const views = () => log().filter(l => /^gh pr view \S+ --json number,state,/.test(l)).length
@@ -1668,4 +1688,26 @@ test('A111: laki pr --checks: a line each, the failed first, its exit code; --lo
   await rig.rpc('prRefresh', { ws: ws.id })
   await listed(1)
   assert.equal((await rig.cli('pr', ws.id, '--checks')).code, 0)
+})
+
+test('F89: an update names the lock file its base brought, merged or rebased; none for other files, or for a merge put back', async t => {
+  const rig = await fresh(t)
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const base = g(rig.repo, 'branch', '--show-current').trim()
+  const commit = (cwd: string, file: string, text: string) => (mkdirSync(dirname(join(cwd, file)), { recursive: true }), writeFileSync(join(cwd, file), text), g(cwd, 'add', '.'), g(cwd, 'commit', '-qm', file))
+  const [a, b] = [await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'la', base }), await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'lb', base })]
+  commit(b.path, 'mine.txt', 'x\n')
+  commit(rig.repo, 'other.txt', 'b\n')
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: a.id }), { merged: true })
+  commit(rig.repo, 'web/package-lock.json', '{}\n')
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: a.id }), { merged: true, lock: ['web/package-lock.json'] })
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: b.id, how: 'rebase' }), { rebased: true, lock: ['web/package-lock.json'] })
+  // laki update says it to an agent
+  commit(rig.repo, 'yarn.lock', 'one\n')
+  assert.match((await rig.cli('update', a.id)).out, /push it\. yarn\.lock changed: install the packages again before you test/)
+  // the branch's own lock file against the base's: put back as it was, nothing named
+  commit(a.path, 'yarn.lock', 'mine\n')
+  commit(rig.repo, 'yarn.lock', 'theirs\n')
+  await assert.rejects(rig.rpc('wsUpdate', { ws: a.id, how: 'rebase' }), (e: Error) => /put back as it was/.test(e.message) && !/yarn\.lock changed/.test(e.message))
 })

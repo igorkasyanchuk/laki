@@ -11,10 +11,12 @@ import { pressOf } from '../../shared/widgetSchema'
 import { promptJump } from './Reader'
 import { api } from './api'
 import { cmdsIn } from './termCmds'
-import { digitTab } from './roving'
+import { closeWhat, digitTab } from './roving'
+import { groupTabs, keyTabs } from './toolbar'
+import { tabsOf } from '../../shared/layout'
 
 export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: boolean) {
-  const { canLater, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, flipWs, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, view, ws, zoom } = app
+  const { byId, canLater, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, group, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, flipWs, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, view, ws, zoom } = app
   if (keyRec.on) return // a hotkey being recorded in Settings
   // development mode's element picker, over anything (a dialog, a page): its hotkey (Settings › General › Development)
   if (!force && settings.devMode === true && pickKey && !e.repeat && keyLabel(e) === pickKey) return void (e.preventDefault(), e.stopPropagation(), setPicking(p => !p))
@@ -25,7 +27,8 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
   const bound: Record<KeyId, false | (() => unknown)> = {
     newWs: () => newWs(ws?.project),
     newTab: () => (ws?.browser !== undefined ? quickNew('browsers') : newTab('shell')), // a browser's: another browser
-    closeTab: () => (ws?.browser !== undefined ? dialog || closePage(ws) : previewed ? closePreview() : tab && closeTabs([tab])), // a Browsers page: it closes (not under a page or dialog: it isn't in sight); else the file preview first
+    // never what's hidden under a page: that page closes (U154); one with no × (Bots) too, Back is there again
+    closeTab: () => ({ page: () => setDialog(null), browser: () => closePage(ws!), preview: closePreview, tab: () => closeTabs([tab!]), none: () => {} })[closeWhat({ dialog: dialog !== null, place: isPlace(dialog), browser: ws?.browser !== undefined, preview: !!previewed, tab: !!tab }) ?? 'none'](),
     stopAll: () => stopAllAsk(),
     // U8: only with the focus in Needs you (⇧A types an A anywhere else); its head's Allow all, which asks first
     allowAll: !field && !!(e.target as HTMLElement | null)?.closest?.('.needs-list') && (b => !!b && (() => b.click()))(document.querySelector<HTMLElement>('.needs-allow-all')),
@@ -100,7 +103,7 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     arrowdown: () => cmds?.jump(1) || (e.repeat && cmds?.any()) || moveWs(1), // held down past the last command: no further
   }
   const deskTabs = [...document.querySelectorAll<HTMLElement>('.desk-tabs > [role=tab]')].filter(x => x.offsetParent) // V60: My Desk shown: ⌘1…⌘9 its tabs
-  if (/^[1-9]$/.test(k)) act[k] = deskTabs.length ? () => (i => i !== undefined && deskTabs[i].click())(digitTab(k, deskTabs.length)) : () => (n => (n < 0 || groups[n]) && (isPlace(dialog) && setDialog(null), n < 0 ? openReview() : selectGroup(groups[n])))(Number(k) - 1 - (reviewTab ? 1 : 0)) // the review's tab first: ⌘1
+  if (/^[1-9]$/.test(k)) act[k] = deskTabs.length ? () => (i => i !== undefined && deskTabs[i].click())(digitTab(k, deskTabs.length)) : () => (at => (n => (n < 0 || groups[at[n]]) && (isPlace(dialog) && setDialog(null), n < 0 ? openReview() : selectGroup(groups[at[n]])))(Number(k) - 1 - (reviewTab ? 1 : 0)))(keyTabs(groupTabs(groups, tabsOf, byId), groups.indexOf(group!))) // the review's tab first: ⌘1; the folded helpers have none (U156)
   if (!act[k] || (e.shiftKey && k !== 'arrowup' && k !== 'arrowdown' && k !== '+')) return
   if (k === 'd' && (e.target as HTMLElement | null)?.closest?.('.profile-row')) return // U27: Settings' profile row duplicates it
   const t = e.target as HTMLElement | null // ⌘↑/⌘↓ in a text field move its cursor (xterm's own textarea isn't one)

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { needsSorted } from '../src/renderer/src/text.ts'
-import { nextStep, boardCol, needsTab, overUsual, probablyDone, reviewQueue, signedOutNow, usual, usualText, waitsElsewhere } from '../src/shared/nextStep.ts'
+import { nextStep, boardCol, counted, needsTab, overUsual, probablyDone, reviewQueue, signedOutNow, usual, usualText, waitsElsewhere } from '../src/shared/nextStep.ts'
 import type { TabView, WorkspaceView } from '../src/shared/types.ts'
 
 const ws = (o: object = {}) => ({ id: 'w', kind: 'worktree', ...o }) as unknown as WorkspaceView
@@ -17,14 +17,19 @@ test('nextStep: what waits for you comes first, then what broke, then what moves
   const working = nextStep(ws(), [tab({ status: 'running', plan: { items: [{ text: 'Fix the total', state: 'now' }] } })])!
   assert.deepEqual([working.id, working.label, working.busy], ['working', 'Fix the total', true])
   assert.equal(id(ws({ check: { status: 'over', tries: 3, steps: [{ name: 'test', state: 'fail' }] } })), 'check')
+  const quiet = nextStep(ws({ check: { status: 'failed', quiet: true, tries: 0, steps: [{ name: 'test', state: 'fail' }] }, stat: { add: 1, del: 0, files: 1, dirty: 1 } }), [tab({ done: true })])! // F91: laki check's
+  assert.deepEqual([quiet.id, quiet.tip], ['check', "test failed: its agent wasn't told"])
   assert.equal(id(ws({ pr: pr({ state: 'MERGED' }) })), 'archive')
   assert.equal(id(ws({ pr: pr({ conflict: true, checks: 'fail' }) })), 'conflict')
   assert.equal(id(ws({ pr: pr({ checks: 'fail' }) })), 'ci')
   const setup = ws({ setupFail: { code: 3, tab: 's', at: 1, lines: ['npm ERR! no'] }, stat: { add: 1, del: 0, files: 1, dirty: 1 } }) // F82
   assert.deepEqual([nextStep(setup, [tab({})])!.label, nextStep(setup, [tab({})])!.tip, boardCol(setup, [])], ['Run setup again', 'Its setup script ended with code 3: npm ERR! no', 'fix'])
   assert.deepEqual([id(setup, [tab({ status: 'running' })]), id(setup, [tab({ status: 'waiting' })]), id(ws({ ...setup, setup: true }))], ['working', 'answer', 'ship'])
-  const red = nextStep(ws({ pr: pr({ checks: 'fail', base: 'main', baseRed: { sha: 'b1', names: ['test', 'lint'] } }) }), [])! // F81
+  const redPR = { pr: pr({ checks: 'fail', base: 'main', baseRed: { sha: 'b1', names: ['test', 'lint'] } }) }
+  const red = nextStep(ws({ ...redPR, autoFix: true }), [])! // F81
   assert.deepEqual([red.id, red.label, red.busy, red.tip], ['wait', 'Red on main too', true, '#7: test, lint fail there as well: Fix failing CI waits until that passes'])
+  const yours = nextStep(ws(redPR), [])! // F98: the switch off: yours to send
+  assert.deepEqual([yours.id, yours.label, yours.tone, yours.tip], ['ci', 'Fix CI', 'ask', "Fails on main too: test, lint. Not this branch's, it seems: a click still sends #7's to the agent"])
   assert.equal(id(ws({ pr: pr({ review: 'CHANGES_REQUESTED' }) })), 'review')
   assert.equal(id(ws({ pr: pr({ checks: 'pending' }) })), 'wait')
   assert.equal(id(ws({ pr: pr({ checks: 'cancelled' }) })), 'wait') // never Merge: they didn't pass
@@ -42,6 +47,20 @@ test('One next step: Continue for a turn that ended on an API error, after an as
   const failed = { id: 't', workspace: 'w', kind: 'agent', status: 'idle', name: 'claude', failed: 'API Error: 500' } as unknown as TabView
   assert.equal(id({ id: 'w', kind: 'worktree' } as WorkspaceView, [failed]), 'continue')
   assert.equal(id({ id: 'w', kind: 'worktree' } as WorkspaceView, [failed, { ...failed, id: 'u', failed: undefined, status: 'waiting' } as TabView]), 'answer')
+})
+
+test('A132: a bot’s helper: a finish and an API error are its bot’s; what only you can do is yours; touched, it is any tab', () => {
+  const his = (o = {}) => tab({ byBot: 'b1', delegated: true, needAt: 1, ...o })
+  const yours = (t: TabView) => [needsTab(t), counted(t, 2), boardCol(ws(), [t]) === 'answer']
+  assert.deepEqual(yours(his({ done: true })), [false, false, false], 'even from a daemon that says done')
+  assert.deepEqual(yours(his({ failed: 'API Error: 500' })), [false, false, false])
+  assert.deepEqual(yours(his({ failed: "Didn't resume after the restart", status: 'exited' })), [true, true, true], 'its bot heard nothing of it')
+  for (const o of [{ status: 'waiting' }, { secret: { label: 'KEY' } }, { riskHeld: { at: 1, reason: 'DROP TABLE', file: 'a.sql' } }, { loop: { cmd: 'npm test', n: 3, since: 1 }, status: 'running' }, { signedOut: { agent: 'claude', step: 'out', at: 1 } }]) assert.deepEqual(yours(his(o)), [true, true, true], JSON.stringify(o))
+  assert.equal(needsTab(tab({ byBot: 'b1', userTouched: true, done: true, needAt: 1 })), true)
+  // its API error is no Continue of yours, and hides nothing that is: CI to fix, a PR to merge
+  const failed = his({ failed: 'API Error: 500' })
+  const pr = (o: object) => ws({ pr: { number: 7, state: 'OPEN', ready: true, ...o } })
+  assert.deepEqual([nextStep(ws(), [failed])?.id, nextStep(pr({ checks: 'fail' }), [failed])?.id, boardCol(pr({ checks: 'fail' }), [failed]), boardCol(pr({ checks: 'pass' }), [failed], { merge: true })], [undefined, 'ci', 'fix', 'merge'])
 })
 
 test('U121: a signed-out agent waits for your sign-in: not finished, not a review; an MCP server that wants one is no stop', () => {

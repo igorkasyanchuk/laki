@@ -94,7 +94,8 @@
   `laki.checkOffered`); SettingsProject.tsx' *Done check* group. `checkTidy`: hourly, gone workspaces' last trees and
   `<data>/check` (each check's own index before 0.42).
   Off in Settings (`doneCheck: false`), a project's own card says so, its switches greyed and kept (text.ts `checkState`, U118).
-  R151: a turn that ends while the workspace's check runs is kept by its tab (`again`) and checked after, each tab's by
+  R168: `check` takes the workspace (`running`, 'start') before its first await and gives it back in one finally: a Stop
+  meanwhile runs no script. R151: a turn that ends while the workspace's check runs is kept by its tab (`again`) and checked after, each tab's by
   itself: the same tree is *skipped*, so every tab's end is told once (`checkEnds`).
 - Flaky tests (F29, `daemon/flaky.ts`; `check.retryFlaky`): a failed `test` step whose output `testFails` read (not one past its
   time, nor stopped) runs once more when `treeOf` is the check's own tree, before and after: passing, the step passes with
@@ -105,6 +106,9 @@
   seen): *Fix task* (`flakyFix`, `flakeSuggestNow`: the card now, on the project's newest workspace; an open one for that
   title is the same card, `again`) and *Clear* / *Clear all* (`flakyClear`, `flakeClear`: by name and file, or all), so
   a test fixed and seen flaky again counts from one. Both the user's alone (gates.ts).
+- `laki check <ws>` (F91, `src/cli/check.ts`): `checkAgain { quiet: true }`: the same steps and strip, `CheckRun.quiet`; a failure isn't sent to
+  the agent, no try is counted, `checkEnds` aren't told of it, and the first turn that ended meanwhile is checked itself then (`redo`; a second on, so `--wait` sees its own run's end first), the
+  rest as R151's. A pass while the tab's agent works or asks tells no turn's end. `--tell`: Check again's.
 - What was asked (A55, verify.ts `askedCheck`): with the Done check's review on, the scripts passed, beside the review
   (`Promise.all`), one more read-only `askReviewer` call (aiOnce: no tools, no session, never the builder's chat) with
   `ASKED_SYSTEM` and `askedBefore`: the turn's first prompt (core's `firstAsk`, set as a prompt starts a turn; `asked` is

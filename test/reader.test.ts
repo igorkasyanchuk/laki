@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
 import { chatOf, turnCostOf } from '../src/daemon/share.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
+import { OUT_LINES, outLines, RUN_STEPS, runSteps } from '../src/renderer/src/stepLines.ts'
 import { typedOf } from '../src/shared/promptHistory.ts'
 import { runsLabel } from '../src/shared/modelLabel.ts'
 import { landed, peekSay, readingAt, wayWords, workOf, workWords } from '../src/renderer/src/readerTurns.ts'
@@ -763,4 +764,19 @@ test("V90: fold: a finished turn is your message, its last answer, what you stop
 test('U136: what an open file of the turn card shows: words with no lines to show, else 40 of them and how many are left', () => {
   assert.deepEqual([peekSay('D', 12), peekSay('M'), peekSay('A', 0)].map(x => x.say), ['Deleted', 'No lines to show: binary, empty or too big', 'No lines to show: binary, empty or too big'])
   assert.deepEqual([peekSay('M', 12), peekSay('M', 40), peekSay('A', 41)], [{ lines: 12, more: 0 }, { lines: 40, more: 0 }, { lines: 40, more: 1 }])
+})
+
+test('V99: a step’s output: all of a short one, a long one’s first lines, a failed one’s last; what the daemon cut said; a long run’s first steps and every failed one', () => {
+  const text = (n: number) => Array.from({ length: n }, (_, i) => `l${i + 1}`).join('\n')
+  assert.deepEqual(outLines(text(OUT_LINES)), { text: text(OUT_LINES) })
+  const long = outLines(text(340))
+  assert.deepEqual([long.text, long.fade, long.more], [text(12), 'end', 'Show all 340 lines'])
+  const bad = outLines(text(340), { failed: true })
+  assert.deepEqual([bad.text.split('\n')[0], bad.text.split('\n').at(-1), bad.fade], ['l329', 'l340', 'top'])
+  assert.deepEqual(outLines(text(340), { all: true }), { text: text(340) })
+  assert.equal(outLines(text(201), { cut: 140 }).more, 'Show 200 of 340 lines', 'the line that says what was left out isn’t one of its own')
+  assert.equal(outLines(text(201), { cut: 140, all: true }).left, '140 lines of its middle left out')
+  assert.equal(runSteps(RUN_STEPS, [], false).length, 40)
+  assert.deepEqual(runSteps(60, [3, 55], false).slice(-2), [39, 55])
+  assert.equal(runSteps(60, [55], true).length, 60)
 })

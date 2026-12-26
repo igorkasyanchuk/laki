@@ -7,7 +7,7 @@ import { accountSwitched } from './accountMove'
 import { BRIEF } from '../../shared/brief'
 import type { Call, ParamsOf } from '../../shared/api'
 import { reviewFileGo } from './reviewFile'
-import { type AppCtx, backWord, botsAt, briefOf, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
+import { type AppCtx, backWord, botsAt, botsOf, briefOf, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
 import { briefsHere, useBriefs } from './briefs'
 import { useDesktopSync } from './desktops'
 import type { AccountsApi, SkillInfo } from './Settings'
@@ -551,7 +551,7 @@ export function Pages({ app }: { app: AppCtx }) {
           }}
         />
       ))(view.projects.find(x => x.id === dialog.project && !x.kind))}
-      {(b => b && botsOn(settings) && <BotsPage at={b.bots} board={!!b.board} thread={b.thread} view={view} onClose={() => setDialog(null)} onPick={id => setDialog({ bots: id })} onBoard={on => setDialog({ bots: '', board: on })} onSpec={specsOn ? (project, slug, kind) => setDialog({ specs: project, kind: kind ?? 'spec', slug }) : undefined} />)(botsAt(dialog, view))}
+      {(b => b && botsOn(settings) && <BotsPage at={b.bots} board={!!b.board} thread={b.thread} tab={b.tab} place={dialog} onTab={tab => keepHere(d => botsOf(d)?.bots === b.bots, { bots: b.bots, ...(b.thread && { thread: b.thread }), ...(tab !== 'chat' && { tab }) })} view={view} onClose={() => setDialog(null)} onPick={(id, tab) => setDialog({ bots: id, ...(tab && tab !== 'chat' && { tab }) })} onBoard={on => setDialog({ bots: '', board: on })} onSpec={specsOn ? (project, slug, kind) => setDialog({ specs: project, kind: kind ?? 'spec', slug }) : undefined} />)(botsAt(dialog, view))}
       {dialog === 'ai' && <AiPage view={view} settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setDialog(null)} onSettings={spot => setDialog({ section: 'ai', ...(spot && { spot }) })} onLater={text => setDialog({ sendLater: ws?.id ?? '', to: 'ai', text, back: 'ai' })} inserts={extInserts(hereCtx())} complete={aiCompleteOf(view, extWs(ws)?.project)} />}
       {(o =>
         o &&
@@ -708,7 +708,8 @@ export function Pages({ app }: { app: AppCtx }) {
             rm: (id, dependents) => api.call('scheduleRm', { id, ...(dependents && { dependents }) }),
             toast: (text, undo) => toast(text, undo),
             run: id => api.call('scheduleRun', { id }),
-            openRun: id => setDialog({ workflows: '', run: id }),
+            ...(flowsOn && { openRun: (id: string) => setDialog({ workflows: '', run: id }) }),
+            ...(botsOn(settings) && { openBot: (id: string) => setDialog({ bots: id }) }),
             release: run => api.call('scheduleRelease', { run }),
             testOnlyIf: bridge && (s => api.call('scheduleTestOnlyIf', s)),
             ...(bridge && hasCap(view, 'schedule.testCheck') && { testCheck: s => api.call('scheduleTestCheck', s) }),
@@ -805,6 +806,7 @@ export function Pages({ app }: { app: AppCtx }) {
             shot: png => panelApi(ws).saveImage(png), // #7: a frame with its marks: its path, named in the notes
             unlink: url => api.call('linkRm', { ws: ws.id, url }),
             external: bridge?.openPath && (path => inBrowser(ws, path)), // HTML as its file (file://), as the right click's
+            canvas: ws.host ? undefined : path => artProps(ws, { path }, () => {}).onCanvas?.(),
             drag: bridge?.dragOut && !ws.host ? path => bridge!.dragOut!(`${ws.storage}/${path}`, ws.storage!) : undefined,
             quick: bridge?.quickLook && !ws.host ? path => bridge!.quickLook!(`${ws.storage}/${path}`) : undefined, // U14: Space on a card
             // U26: From Laki's rows: the Proof card (on its tab), a brief's page
@@ -928,7 +930,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
         </Lazy>
       )}
       {dialog === 'palette' && <Palette items={paletteItems(app)} setting={r => settingItem(app, r)} view={view} forName={ws ? wsName(ws) : undefined} here={ws?.id} onClose={() => setDialog(null)} onNew={(project, prompt) => void said(api.call<WorkspaceView>('wsNew', { project, prompt, name: nameOf(prompt) }).then(w => setWsId(w.id)), 'Not made')} />}
-      <KeyOverlay on={settings.keyOverlay !== false && !narrow && !touch && !dialog} keys={settings.keys} />
+      <KeyOverlay on={settings.keyOverlay !== false && !narrow && !touch && !dialog} keys={settings.keys} rowAt={app.wsAt} />
       {dialog === 'ship' && ws && (
         <ShipSheet
           ws={ws}

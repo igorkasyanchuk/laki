@@ -2,13 +2,15 @@
 // the other
 import type { ScheduleRun } from '../../shared/types'
 import type { IconName } from './ui'
+import { startSays } from '../../shared/runStart.ts'
 
 // T1: a run's end in a glyph and words: what started it (T4's event), its state (the agent's last line, its PR, cost,
 // diff), else how it started; a held one (a fork's) waits
 const STATE_ICON: Record<string, IconName> = { running: 'activity', done: 'check', waiting: 'alertCircle', failed: 'x', stopped: 'stop' }
-export const runIcon = (r: ScheduleRun): IconName => (r.skipped ? 'minus' : runMissed(r) ? 'clock' : !r.ok ? 'x' : r.held ? 'alertCircle' : (r.retry !== undefined && !r.state) || (r.goesOn && !r.goesOn.on) ? 'clock' : (STATE_ICON[r.state ?? ''] ?? 'check'))
+export const runIcon = (r: ScheduleRun): IconName => (r.skipped ? 'minus' : r.start?.is === 'lost' && r.state === 'running' ? 'alertCircle' : runMissed(r) ? 'clock' : !r.ok ? 'x' : r.held ? 'alertCircle' : (r.retry !== undefined && !r.state) || (r.goesOn && !r.goesOn.on) ? 'clock' : (STATE_ICON[r.state ?? ''] ?? 'check'))
 const when = (t: number) => new Date(t).toLocaleString([], { ...(t - Date.now() > 20 * 3600e3 && { weekday: 'short' }), hour: '2-digit', minute: '2-digit', hour12: false })
-export const runLine = (r: ScheduleRun) =>
+export const runLine = (r: ScheduleRun) => [how(r), startSays(r.start, r.state === 'running')].filter(Boolean).join(' · ') // R173: whether it really began
+const how = (r: ScheduleRun) =>
   r.state && r.state !== 'running'
     ? [r.event, r.state === 'waiting' ? 'needs you' : r.state, r.said && `“${r.said}”`, r.pr && `PR #${r.pr.number}`, r.diff && r.diff.files > 0 && `+${r.diff.add} −${r.diff.del}`, r.cost !== undefined && `$${r.cost.toFixed(2)}`].filter(Boolean).join(' · ')
     : r.goesOn && !r.goesOn.on
@@ -32,4 +34,36 @@ export function needsRetry(runs: ScheduleRun[], tasks: { id: string; archived?: 
   const seen = new Set<string>()
   const newest = runs.filter(r => real(r) && !seen.has(r.schedule) && !!seen.add(r.schedule))
   return newest.filter(r => (runMissed(r) || runFailed(r)) && !dismissed.includes(r.id) && tasks.some(t => t.id === r.schedule && !t.archived))
+}
+
+// V101: each task's newest runs, newest first (a skip and a held one passed over), for its row: how the last one ended and
+// a dot each; skip: its newest entry when it never really ran, so a condition that never passes shows. runs: newest first
+export type LastRuns = { last: ScheduleRun[]; skip?: ScheduleRun }
+export function lastRuns(runs: ScheduleRun[], n = 5): Map<string, LastRuns> {
+  const by = new Map<string, LastRuns>()
+  for (const r of runs) {
+    const t = by.get(r.schedule) ?? { last: [] }
+    if (real(r)) t.last.length < n && t.last.push(r)
+    else if (r.skipped) t.skip ??= r
+    by.set(r.schedule, t)
+  }
+  for (const [id, t] of by) if (t.last.length) delete t.skip
+    else if (!t.skip) by.delete(id) // held ones alone
+  return by
+}
+export const lastSays = (r: ScheduleRun) => (runMissed(r) ? 'missed' : runFailed(r) ? 'failed' : r.state === 'waiting' ? 'needs you' : r.state === 'running' ? 'running' : r.pr ? `PR #${r.pr.number}` : (r.state ?? 'ran'))
+export function dotsSay(last: ScheduleRun[]): string {
+  const n = new Map<string, number>()
+  for (const r of last) (w => n.set(w, (n.get(w) ?? 0) + 1))(r.pr && !runClass(r) && r.state !== 'running' && r.state !== 'waiting' ? 'done' : lastSays(r))
+  return `Last ${last.length === 1 ? 'run' : `${last.length} runs`}: ${[...n].map(([w, k]) => `${k} ${w}`).join(', ')}`
+}
+
+// U158: where a run's row leads, to what it made, the first still there and that this window can open: its workflow run,
+// its bot's chat, its workspace; none of them: the row is no button. tip: the target by name
+export type RunTarget = { kind: 'run' | 'bot' | 'ws'; id: string; tab?: string; tip: string }
+export function runTarget(r: Pick<ScheduleRun, 'flow' | 'bot' | 'ws' | 'tab'>, o: { flows?: readonly { id: string }[]; bots?: readonly { id: string; name: string }[]; live: (ws: string) => boolean }): RunTarget | undefined {
+  if (r.flow && o.flows?.some(f => f.id === r.flow)) return { kind: 'run', id: r.flow, tip: 'Open its workflow run' }
+  const bot = r.bot && o.bots?.find(b => b.id === r.bot)
+  if (bot) return { kind: 'bot', id: bot.id, tip: `Open ${bot.name}’s chat` }
+  return r.ws && o.live(r.ws) ? { kind: 'ws', id: r.ws, ...(r.tab && { tab: r.tab }), tip: 'Go to it' } : undefined
 }

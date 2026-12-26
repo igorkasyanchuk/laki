@@ -32,7 +32,7 @@ export const NONE = { fs: { readTextFile: false, writeTextFile: false }, termina
 const SAID_MAX = 400
 export type Option = { optionId: string; name: string; kind?: string }
 // what Laki reads of the protocol's messages (the rest it passes over)
-export type ToolCall = { toolCallId?: string; title?: string; kind?: string; status?: string; rawInput?: unknown }
+export type ToolCall = { toolCallId?: string; title?: string; kind?: string; status?: string; rawInput?: unknown; rawOutput?: unknown; content?: unknown }
 export type Update = ToolCall & { sessionUpdate?: string; content?: { type?: string; text?: string }; entries?: { content?: string; status?: string }[]; configOptions?: ConfigOption[]; currentModeId?: string }
 type Choice = { value?: string; name?: string; description?: string }
 type ConfigOption = { id?: string; name?: string; category?: string; type?: string; currentValue?: string; options?: (Choice & { group?: string; options?: Choice[] })[] }

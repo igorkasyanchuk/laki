@@ -30,10 +30,17 @@
 .shown-answer pre { max-height: 20vh; margin: 0; overflow: auto; font-size: var(--fs-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .shown-answer-do { justify-content: flex-end; }
 .shown-form { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 560px; }
-.shown-form .secret-name { min-width: 120px; }
+/* V98: the form's fields as System Settings has them: a group of rows, a title, what it's for, its control at the end */
+.shown-group { border: 1px solid var(--line); border-radius: var(--r-l); }
+.shown-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px); align-items: center; column-gap: var(--sp-5); row-gap: var(--sp-2); min-height: var(--h-l); margin: 0; padding: var(--sp-3) var(--sp-4); }
+.shown-row + .shown-row { border-top: 1px solid var(--line); }
+.shown-row.wide { grid-template-columns: minmax(0, 1fr); }
+.shown-row-what { min-width: 0; overflow-wrap: anywhere; } .shown-row-what > .elicit-says { display: block; }
+.shown-row > :is(input, select) { width: 100%; min-width: 0; margin: 0; }
+.shown-row > input[type='checkbox'] { width: auto; justify-self: end; }
 .shown-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-4); margin: 0; padding: 0; border: none; }
 .shown-form:has(.shown-cards) { max-width: 860px; }
-.shown-cards legend { margin-bottom: var(--sp-3); }
+.shown-cards legend { margin-bottom: var(--sp-3); font-size: var(--fs-4); font-weight: 600; }
 .shown-card { position: relative; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-l); cursor: var(--cur-act); }
 @supports (corner-shape: squircle) { .shown-card, .shown-card img { corner-shape: squircle; border-radius: calc(var(--r-l) * 1.25); } .shown-card img { border-radius: calc(var(--r-l) * 1.25 - var(--sp-3)); } }
 .shown-card:hover { border-color: color-mix(in srgb, var(--fg) 30%, var(--line)); background: var(--hover); }
@@ -44,8 +51,9 @@
 .shown-card-name { display: flex; align-items: center; gap: var(--sp-3); font-weight: 600; }
 .shown-radio { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; } /* the card is what's picked; the keyboard and a screen reader have it */
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion='none']) .shown-card { transition: scale var(--t-fast) var(--spring), background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
+  html:not([data-motion='none']) .shown-card { transition: scale var(--t-fast) var(--spring), translate var(--t-fast) var(--spring), background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
   html:not([data-motion='none']) .shown-card:active { scale: 0.985; }
+  html:not([data-motion='none']) .shown-card.on::after { transition: scale var(--t-spring) var(--spring); @starting-style { scale: 0.6; } }
 }
 .shown-body .art-frame { background: var(--bg); } /* a page with the app's colors: no white edge */
 /* V58: two to four short choices as one capsule (Shown.tsx capsule), in the foot's row beside the strip, never over it */
@@ -53,3 +61,12 @@
 .shown-seg > button { white-space: nowrap; }
 /* V71: Frosted: the answer box as glass, its edge the accent still */
 [data-look='frosted'] .shown-answer { border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 1px var(--accent); }
+/* V98: what's picked from and filled in, as glass: a card rises a little under the pointer, the picked one has a ring */
+[data-look='frosted'] :is(.shown-card, .shown-group, .shown-pair) { border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
+[data-look='frosted'] .shown-pair { padding: var(--sp-3); border-radius: var(--r-l); }
+[data-look='frosted'] .shown-card:hover { background: var(--f-fill-up); translate: 0 -1px; }
+[data-look='frosted'] .shown-card.on { background: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 2px var(--accent), 0 0 0 5px var(--f-ring); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { [data-look='frosted'] :is(.shown-card, .shown-group, .shown-pair) { background: var(--panel); border: 1px solid var(--line); } }
+@media (prefers-contrast: more) { [data-look='frosted'] :is(.shown-card, .shown-group, .shown-pair) { border-color: var(--fg); } }
+html.contrast[data-look='frosted'] :is(.shown-card, .shown-group, .shown-pair) { background: var(--panel); border: 1px solid var(--fg); }
+@supports (corner-shape: squircle) { [data-look='frosted'] :is(.shown-group, .shown-pair) { corner-shape: squircle; border-radius: calc(var(--r-l) * 1.25); } }

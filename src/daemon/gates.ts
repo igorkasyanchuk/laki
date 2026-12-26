@@ -159,12 +159,15 @@ export const GATES: Record<string, Gate> = {
   botProcOut: { who: 'from', agent: { no: "read a bot's command's output (the user's Log in its Activity)" }, remote: 'no' },
   botVault: { who: 'from', agent: { no: "a bot's vault (its names; its own tool, laki_bot_vault)" }, remote: 'answer', read: true },
   botVaultSet: { who: 'from', agent: { no: "write a bot's vault (the user does, in Laki's window)" }, remote: 'no' },
+  leftoverRm: { who: 'from', agent: { no: 'remove a leftover row: the user does' }, remote: 'no' }, // U168
+  leftoverBack: { who: 'from', agent: { no: 'bring a leftover row back: the user does' }, remote: 'no' },
   botVaultRm: { who: 'from', agent: { no: "change a bot's vault (the user does, in Laki's window)" }, remote: 'no' },
   botVaultAsk: { who: 'from', agent: { no: "a bot's vault card (its own tool, laki_bot_vault_ask)" }, remote: 'answer' },
   botHttp: { who: 'from', agent: { no: "a bot's request with its vault (its own tool, laki_bot_http)" }, remote: 'answer' },
   botFocus: { who: 'from', agent: { no: "what a bot's chat works on (its own tool, laki_bot_focus)" }, remote: 'answer' }, // A107
   botTasks: { who: 'from', agent: { no: "a bot's tasks (its own tool)" }, remote: 'answer' },
   botAgentAnswer: { who: 'from', agent: { no: "a bot's answer to its agent (its own tool)" }, remote: 'no' }, // A67
+  botHeldDrop: { who: 'from', agent: { no: "cancel what waits for a bot (its Tasks: the user's)" }, remote: 'full' }, // A131
   botSuggest: { who: 'from', agent: { no: "a bot's suggestion (its own tool)" }, remote: 'answer' }, // A9
   botSuggestion: { who: 'from', agent: { no: "start or dismiss a bot's suggestion (the user's)" }, remote: 'full' },
   botTidyAnswer: { who: 'from', agent: { no: "answer a bot's Tidy memory plan (its memory: the user's to approve)" }, remote: 'full' }, // W5
@@ -178,7 +181,7 @@ export const GATES: Record<string, Gate> = {
   botBatchCancel: { who: 'from', agent: { no: "cancel a bot's batch" }, remote: 'answer' }, // M34: stopping it, from any paired phone
   botBatchStep: { who: 'from', agent: { no: "change a bot's batch" }, remote: 'full' }, // A19: a step's profile, model and effort, the user's
   botBatchRead: { who: 'from', agent: { no: "read a bot's batch" }, remote: 'answer', read: true }, // A76
-  botBatchRetry: { who: 'from', agent: { no: "retry a bot's batch" }, remote: 'full' }, // M34: allow the Mac's alone (rpcGates.ts remoteNo)
+  botBatchRetry: { who: 'from', agent: { no: "retry a bot's batch" }, remote: 'full' }, // M34: allow the Mac's alone (rpcGates.ts remoteNo). M42, on purpose: a held batch's push has Retry and Reduce at Answer too (a plan you ran, its own steps again), by botBatch.ts phoneDo, not by this call
   botAnswer: { who: 'from', agent: 'own', remote: 'no', client: { scope: 'botAnswer', ws: null } }, // X12: a trusted client's answer to a bot's plain question (the user's are aiAnswer); never an agent's (agentNo)
   botAsk: { who: 'from', agent: 'ok', remote: 'answer', client: { scope: 'bot', ws: null } }, // an agent's: its workspace's request, never the user's word (main.ts)
   botFollow: { who: 'from', agent: { no: "change what one of the user's bots follows" }, remote: 'full' },

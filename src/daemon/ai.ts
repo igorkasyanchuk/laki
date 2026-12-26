@@ -28,7 +28,7 @@ import { limitHit, limitReset } from './limits.ts'
 import type { BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
 import { consultBox } from './wrapBox.ts'
 import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
-import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, exec, findWs, save, memoryOf, modelCheck, onPath, presets, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
 import { guardFor } from './tempGuards.ts'
@@ -66,7 +66,9 @@ import { turnRec } from './botTurns.ts'
 import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'; import { focusTurn } from './botFocus.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { botAttached, imageOk } from './botAttach.ts'
-import { doingEnd, doingOver, doingStart } from './botDoing.ts'
+import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'
+import { typedPick } from '../shared/askWay.ts'
+import { inboxAnswer, inboxCard, inboxStill, seen, toInbox } from './ownerAsk.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
 const keyPath = join(dir, 'ai-key')
@@ -324,7 +326,7 @@ function asking(chat?: string) {
   if (id === undefined || !busy.has(id)) throw new Error('only while Laki AI works on an ask')
   return thread(id)
 }
-function thread(id = ''): Thread {
+export function thread(id = ''): Thread {
   if (id.startsWith('bot:') && !botOf(id)) throw new Error(`no bot ${id.slice(4)}`)
   const file = !id ? chatPath : id.startsWith('widget:') ? widgetChatFile(id) : AGENT_CHAT.test(id) ? join(dir, `ai-agent-${id.slice(6)}.json`) : botIdOf(id) ? botChatFile(botIdOf(id)!, botThreadOf(id)) : planOfChat(id).file // a spec's gone, or off: that says so, each time
   const known = threads.get(id)
@@ -336,16 +338,16 @@ function thread(id = ''): Thread {
   if (local && kept.length) t.queue = kept.map(q => ({ text: q.text!, images: (Array.isArray(q.images) ? q.images : []).filter((x): x is string => typeof x === 'string' && imageOk(x)), ...(typeof q.context === 'string' && { context: q.context }), ...(typeof q.target === 'string' && { target: q.target }), ...(typeof q.origin === 'string' && { origin: q.origin }), ...(q.laki === true && { laki: true }), rpc: local }))
   for (const m of t.chat) if (m.ask?.perm && m.ask.picked === undefined) m.ask.picked = 'Not answered' // its agent ended with the daemon
   // a Yes to several the daemon ended in the middle of: the one under way, and the ones it never got to, say so
-  for (const m of t.chat) if (m.ask?.picked !== undefined) for (const i of m.ask.act?.items ?? []) if (!i.said || i.said === '…') i.said = i.said ? 'not known: Laki quit meanwhile' : 'not done: Laki quit meanwhile'
+  for (const m of t.chat) if (m.ask?.picked !== undefined && !m.ask.inbox /* A130: goes on, inboxBack */) for (const i of m.ask.act?.items ?? []) if (!i.said || i.said === '…') i.said = i.said ? 'not known: Laki quit meanwhile' : 'not done: Laki quit meanwhile'
   if (id && !botIdOf(id) && !t.ended && t.chat.length && Date.now() - t.at > PLAN_CHAT_IDLE) t.ended = t.at + PLAN_CHAT_IDLE // ran out while the daemon wasn't looking (a bot's never ends)
-  threads.set(id, t)
+  threads.set(id, t), stepsBack(t.id, t.chat) // U169
   if (t.queue?.length) setImmediate(() => !busy.has(t.id) && drain(t)) // what you'd sent before a restart: it goes now
   return t
 }
 // the AI page's chat as the daemon starts: what was waiting in it goes (main.ts)
 export const aiResume = () => void (Array.isArray(readJson<{ queued?: unknown }>(chatPath)?.queued) && thread('')) // only with something queued: else it loads as it's first asked for
-function changed(t: Thread) {
-  if (threads.get(t.id) !== t) return; t.chat = t.chat.slice(-KEEP) // R169: deleted (aiForget) while its turn ran: its last words go nowhere, its file stays gone
+export function changed(t: Thread) {
+  if (threads.get(t.id) !== t) return; t.chat = [...t.chat.slice(0, -KEEP).filter(m => m.ask?.inbox && askOpen(m)), ...t.chat.slice(-KEEP)] // R169: deleted (aiForget) while its turn ran: its last words go nowhere, its file stays gone
   const queued = [...(t.going ?? []), ...(t.queue ?? [])].filter(q => q.rpc === aiHooks.local).map(({ rpc: _, at: __, ...q }) => q)
   try {
     if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
@@ -371,7 +373,7 @@ function partOut(id: string, text: string) {
 }
 const partOf = (t: Thread) => (p => (busy.has(t.id) && p?.sent !== undefined ? { seq: p.seq, partial: p.sent } : undefined))(parts.get(t.id))
 const queueOf = (t: Thread) => t.queue?.map(q => q.text || `(${q.images.length} image${q.images.length === 1 ? '' : 's'})`) ?? []
-const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => (role === 'user' && (t.going = undefined), t.chat.push({ role, text, at: (t.at = Date.now()), ...(images?.length && { images }), ...(laki && { laki: true as const }) }), changed(t))
+const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => (role === 'user' && (t.going = undefined), t.chat.push({ role, text, at: (t.at = Date.now()), ...(images?.length && { images }), ...(laki && { laki: true as const }), ...(role === 'tool' && stepTake(t.id)) /* U169 */ }), changed(t))
 const unsay = (t: Thread, m: AiMsg) => void (t.chat = t.chat.filter(x => x !== m)) // R43: said again at the chat's end, or queued
 const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.ended = undefined), (t.at = Date.now()), (t.allowed = undefined), (t.sum = undefined))
 
@@ -380,7 +382,7 @@ const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.ended = undefin
 export function aiChatNow(chat: string) {
   const t = thread(chat)
   const c = t.chat
-  return { busy: busy.has(t.id), queued: !!t.queue?.length, msgs: c.length, asks: c.slice(c.findLastIndex(m => m.role === 'user') + 1).some(askOpen), turns: c.filter(m => m.role === 'user').length, from: c[0]?.at ?? t.at, lastIn: t.lastIn, lastModel: t.lastModel, text: () => c.filter(m => m.role === 'user' || m.role === 'ai').map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${(m.text || '(an image)').slice(0, 2000)}`).join('\n\n').slice(-40_000) }
+  return { busy: busy.has(t.id), queued: !!t.queue?.length, msgs: c.length, asks: c.some((m, i) => askOpen(m) && (m.ask!.inbox || i > c.findLastIndex(x => x.role === 'user'))), turns: c.filter(m => m.role === 'user').length, from: c[0]?.at ?? t.at, lastIn: t.lastIn, lastModel: t.lastModel, text: () => c.filter(m => m.role === 'user' || m.role === 'ai').map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${(m.text || '(an image)').slice(0, 2000)}`).join('\n\n').slice(-40_000) }
 }
 const CHATS_KEEP = 30
 export function aiRotate(chat: string, seed: string) {
@@ -641,12 +643,12 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   const tg = tgRpcs.has(rpc)
   const from = p.origin ?? (p.laki ? 'Laki' : tg && !aiHooks.tgControl?.() ? 'Telegram, below its Control level' : undefined)
   // typed instead of tapped: a short yes or no (or an option's words) answers the open question; anything else closes it
-  const answering = !from && t.chat.some(x => askOpen(x) && !x.ask!.perm) // A26: an answer to its open question is never routed
+  const answering = !from && t.chat.some(x => askOpen(x) && !x.ask!.perm && !x.ask!.inbox) // A26: an answer to its open question is never routed
   if (!from && !images.length) {
-    const m = t.chat.findLast(x => askOpen(x) && !x.ask!.perm)
+    const m = t.chat.findLast(x => askOpen(x) && !x.ask!.perm && !x.ask!.inbox) // A130: a card in the Inbox waits for its buttons
     const n = m && !was && !(tg && m.ask!.act) ? typedPick(m.ask!, ask) : -1 // from Telegram, words close a card it shows no buttons for
     if (m && n >= 0 && m.ask!.act) return aiAnswer({ id: m.ask!.id, n, chat: p.chat }, rpc) as Promise<{ text?: string }>
-    for (const x of t.chat) if (askOpen(x) && !x.ask!.perm) x === m && n >= 0 ? (x.ask!.picked = x.ask!.options[n]) : Object.assign(x.ask!, { picked: 'Answered in words', words: true })
+    for (const x of t.chat) if (askOpen(x) && !x.ask!.perm && !x.ask!.inbox) x === m && n >= 0 ? (x.ask!.picked = x.ask!.options[n]) : Object.assign(x.ask!, { picked: 'Answered in words', words: true })
   }
   // A26: Dispatch: a router's main chat, the user's own message (no other bot's, routine's, Laki's or client's): where it
   // goes first; there, no turn here
@@ -828,10 +830,10 @@ async function runTool(t: Thread, list: Tool[], name: string, args: unknown, sig
     const r = await (tool.does === 'read' && signal ? toolStop.run(signal, () => tool.run(args ?? {})) : tool.run(toolArgs(name, args) ?? {})) // A70: an old name's arguments
     const text = typeof r === 'string' ? r : JSON.stringify(r)
     const max = tool.max ?? TOOL_TEXT
-    doingEnd(t.id, call), t.rec?.call(name, args, text), traceAdd(t, name, args, text) // F45, A62: what it saw
+    doingEnd(t.id, call, false, text), t.rec?.call(name, args, text), traceAdd(t, name, args, text) // F45, A62: what it saw
     return text.length > max ? `${text.slice(0, max)}\n[truncated: shown ${max} of ${text.length} chars]` : text
   } catch (e) {
-    return (f => (doingEnd(t.id, call, true), t.rec?.call(name, args, f), traceAdd(t, name, args, f), f))(`failed: ${(e as Error).message}`)
+    return (f => (doingEnd(t.id, call, true, f), t.rec?.call(name, args, f), traceAdd(t, name, args, f), f))(`failed: ${(e as Error).message}`)
   }
 }
 
@@ -1768,7 +1770,7 @@ async function claude(o: Opts) {
         for (const b of j.message?.content ?? []) {
           if (b.type === 'tool_use') (r.calls++, b.id && doingStart(o.t.id, b.id, b.name, b.input), say(o.t, 'tool', `${String(b.name).replace(/^mcp__laki__/, '')} ${JSON.stringify(b.input ?? {})}`), b.id && o.t.rec && used.set(b.id, b))
         }
-      if (j.type === 'user') for (const b of j.message?.content ?? []) if (b.type === 'tool_result' && b.tool_use_id) doingEnd(o.t.id, b.tool_use_id, b.is_error === true)
+      if (j.type === 'user') for (const b of j.message?.content ?? []) if (b.type === 'tool_result' && b.tool_use_id) doingEnd(o.t.id, b.tool_use_id, b.is_error === true, b.content)
       if (j.type === 'user' && o.t.rec) // F45: a tool's result, with its call
         for (const b of j.message?.content ?? []) (u => u && (used.delete(b.tool_use_id!), o.t.rec?.call(String(u.name).replace(/^mcp__laki__/, ''), u.input, typeof b.content === 'string' ? b.content : JSON.stringify(b.content ?? ''))))(b.type === 'tool_result' && b.tool_use_id ? used.get(b.tool_use_id) : undefined)
       if (j.type === 'result') {
@@ -1835,7 +1837,7 @@ async function codex(o: Opts) {
       const it = j.item
       if (j.type === 'item.started' && it?.type === 'mcp_tool_call') (r.calls++, doingStart(o.t.id, String(it.id), it.server === 'laki' ? it.tool : `mcp__${it.server}__${it.tool}`, it.arguments), say(o.t, 'tool', `${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool} ${JSON.stringify(it.arguments ?? {})}`))
       if (j.type === 'item.completed' && it?.type === 'agent_message') r.text = it.text ?? ''
-      if (j.type === 'item.completed' && it?.type === 'mcp_tool_call') doingEnd(o.t.id, String(it.id), !!it.error), o.t.rec?.call(`${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool}`, it.arguments, JSON.stringify(it.result ?? it.error ?? '')) // F45
+      if (j.type === 'item.completed' && it?.type === 'mcp_tool_call') doingEnd(o.t.id, String(it.id), !!it.error, it.error ?? it.result), o.t.rec?.call(`${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool}`, it.arguments, JSON.stringify(it.result ?? it.error ?? '')) // F45
       if (j.type === 'turn.completed') (r.in += j.usage?.input_tokens ?? 0), (r.out += j.usage?.output_tokens ?? 0), (r.cached = (r.cached ?? 0) + (j.usage?.cached_input_tokens ?? 0))
       if (j.type === 'turn.failed' || j.type === 'error') failed = j.error?.message ?? j.message ?? 'failed'
     }, box).catch(e => {
@@ -1883,7 +1885,7 @@ async function acp(o: Opts) {
     rm: f => rmSync(f, { force: true }),
     name: `Laki AI · ${o.backend}`,
     onText: text => void ((r.text = text), ends || doingOver(o.t.id)),
-    onToolEnd: (id, failed) => ((ends = true), doingEnd(o.t.id, id, failed)),
+    onToolEnd: (id, failed, result) => ((ends = true), doingEnd(o.t.id, id, failed, result)),
     onTool: (id, name, input) => {
       if (!ends && !lines.has(id)) doingOver(o.t.id) // an agent that says no call's end: its last one is over by now
       doingStart(o.t.id, id, name, input)
@@ -1922,7 +1924,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   const ids = p.act?.kind === 'run' && Array.isArray(p.act.ids) ? [...new Set(p.act.ids.filter((x): x is string => typeof x === 'string' && !!x))].slice(0, 12) : [] // Q13: one command in several shells
   const act: AiAct | undefined = p.act && (AI_ACTS as readonly string[]).includes(p.act.kind) && typeof p.act.id === 'string' && p.act.id ? { kind: p.act.kind, id: p.act.id, project: typeof p.act.project === 'string' ? p.act.project : undefined, label: '', ...(ids.length > 1 && { ids }), ...(p.act.kind === 'run' && { text: String(p.act.text ?? '').slice(0, RUN_MAX) }), ...(p.act.kind === 'profile' && { text: JSON.stringify(profilesOf(p.act.text)) }), ...(p.act.kind === 'delete' && { text: loseText(p.act.text) }) } : undefined
   if (act?.kind === 'run' && !act.text?.trim()) throw new Error('what to run? the command is empty')
-  if (neverAsks(t) && (!act || act.kind === 'delete')) throw new Error(act ? NEVER_DEL : NEVER_Q)
+  if (neverAsks(t) && !act) throw new Error(NEVER_Q)
   const none = (a: { kind: AiAct['kind']; id: string }) => new Error(`no ${a.kind === 'widget' ? 'extension' : a.kind === 'archive' ? 'workspace (not archived)' : a.kind === 'delete' ? 'workspace' : a.kind} ${a.id}${a.kind === 'memory' ? ' in that project' : ''}`)
   // several of one kind in one question (Q14): each named from Laki's own state, the same one once
   const out: string[] = []
@@ -1963,22 +1965,16 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
     const wsOf = (id: string) => state.workspaces.find(w => w.id === id)
     const all = act.items ?? [{ id: act.id, label: act.label }]
     others = all.filter(i => notMine(t, wsOf(i.id))).map(i => i.id)
-    if (others.length && neverAsks(t)) {
-      const keep = all.filter(i => !others.includes(i.id))
-      for (const i of all) if (others.includes(i.id)) out.push(refuseMine(bare(i.label), 'not archived'))
-      if (!keep.length) throw new Error(out.join('; '))
-      if (keep.length > 1) act.items = keep
-      else Object.assign(act, { id: keep[0].id, label: keep[0].label }), delete act.items
-      others = []
-    }
     if ((act.items ?? [act]).every(i => mayNow(t, wsOf(i.id)))) return archiveNow(t, act, left())
   }
+  if (act?.kind === 'tab' && b) others = (act.items ?? [act]).filter(i => notMine(t, state.workspaces.find(w => w.id === state.tabs.find(x => x.id === i.id)?.workspace))).map(i => i.id)
+  if (act && toInbox(t.id, act.kind, others.length > 0)) return inboxCard(t, act, askText(act) + (others.length && act.kind === 'archive' ? NOT_MINE : ''), askOptions(act), left())
   const on = act?.kind === 'widget' ? widgetWhat(act.id) : undefined // what it runs, in Laki's words, before the user picks
   if (on?.on) throw new Error(`${on.name} is on already`)
   if (act && on) act.hash = on.hash // its files as asked about: a Yes needs them still
   // a second ask of the same kind in this turn (a model that calls once per workspace): one question, its list longer
   const at = t.chat.map(m => m.role).lastIndexOf('user')
-  const open = act && MANY.includes(act.kind) ? t.chat.find((m, i) => i > at && m.ask?.picked === undefined && m.ask?.act?.kind === act.kind && m.ask.act.project === act.project) : undefined
+  const open = act && MANY.includes(act.kind) ? t.chat.find((m, i) => i > at && m.ask?.picked === undefined && !m.ask?.inbox /* A130: the Inbox's stays as it was shown */ && m.ask?.act?.kind === act.kind && m.ask.act.project === act.project) : undefined
   if (open?.ask?.act) {
     const was = open.ask.act
     const have = was.items ?? [{ id: was.id, label: itemOf(was, was.id)?.label ?? was.label, ...(was.text !== undefined && { text: was.text }) }]
@@ -2015,7 +2011,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
 }
 // one open question a chat: the same again is said to be asked already, another refused; either way the turn ends
 function oneQuestion(t: Thread, text: string, options: string[]) {
-  const open = t.chat.find(m => askOpen(m) && !m.ask!.perm)
+  const open = t.chat.find(m => askOpen(m) && !m.ask!.perm && !m.ask!.inbox)
   if (!open) return
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
   if (norm(open.text) === norm(text) && open.ask!.options.map(norm).join('|') === options.map(norm).join('|')) return { asked: open.ask!.id, note: 'already asked: end your turn now, without more words' }
@@ -2025,13 +2021,11 @@ function oneQuestion(t: Thread, text: string, options: string[]) {
 // left to the user
 const neverAsks = (t: Thread) => !!botOf(t.id)?.never
 const NEVER_Q = 'never ask is on: no questions. Decide yourself by your instructions and memory, act, and say what you chose in one line'
-const NEVER_DEL = "never ask is on, and a delete needs the user's Yes: it isn't done. Say in a line what you'd delete"
 const NEVER_YES = 'Never ask is on: no card for the user; Laki does it as soon as your turn ends. Go on, then say in one line what you did.'
 // a card Laki puts up itself (a merge, a ship, the user's words to an agent): its question and buttons, one open a chat
 function card(t: Thread, text: string, options: string[], act: AiAct, refuse?: string /* never ask's No: another's workspace (notMine) */) {
   const auto = neverAsks(t) && act.kind !== 'vault' && act.kind !== 'bot' // a secret is the user's to type, a new bot the user's to make, never ask or not
   if (auto && refuse) throw new Error(refuse)
-  if (auto && act.kind === 'relay') throw new Error("never ask is on, so no Send card: words go as the user's only from their own message. Message the agent as yourself (laki_send)")
   const shut = auto ? undefined : oneQuestion(t, text, options)
   if (shut) return shut
   const id = randomBytes(6).toString('hex')
@@ -2056,18 +2050,6 @@ async function archiveNow(t: Thread, act: AiAct, left: string) {
   if (!done.length) throw new Error(no.join('; '))
   return { archived: done, ...(no.length && { failed: no }), note: `Archived at the user's word, no card: the chat shows each with Restore. ${no.length ? 'Say in one line what failed.' : 'Say nothing more about it.'}${left}` }
 }
-// a typed answer to an open question (aiAsk): one of its options' words, or a short yes or no (an act's Yes is its first
-// option, its No the last); none: -1
-const YES = new Set(['yes', 'y', 'ok', 'okay', 'sure', 'do it', 'yep', 'yeah', 'go', 'go ahead', 'так', 'да', 'sí', 'si', 'oui', 'ja', 'tak'])
-const NO = new Set(['no', 'n', 'cancel', 'nope', "don't", 'ні', 'нет', 'non', 'nein', 'nie'])
-function typedPick(a: AiAsk, text: string) {
-  const w = text.trim().toLowerCase().replace(/[.!,\s]+$/, '')
-  const i = a.options.findIndex(o => o.toLowerCase() === w)
-  if (i >= 0) return i
-  if (YES.has(w)) return a.act ? 0 : a.options.findIndex(o => /^(yes|ok|sure)\b/i.test(o))
-  if (NO.has(w)) return a.act ? a.options.length - 1 : a.options.findIndex(o => /^(no|not|don't|cancel)\b/i.test(o))
-  return -1
-}
 // Q14: the kinds a question may list several of, a box each on the AI page (act.items)
 const MANY: AiAct['kind'][] = ['memory', 'schedule', 'tab', 'todo', 'archive', 'delete']
 // U30: an archive's or a delete's rows on the card: its workspace and what it would lose, counted here (wsPeek), never
@@ -2086,7 +2068,7 @@ function itemOf(a: AiAct, id: string, text?: unknown): AiItem | undefined {
 }
 const NOUN: Partial<Record<AiAct['kind'], string>> = { archive: 'workspaces', delete: 'workspaces', tab: 'tabs', todo: 'to-dos', schedule: 'scheduled tasks', memory: 'memories' }
 const VERB = (a: AiAct) => (a.kind === 'archive' ? 'archive' : a.kind === 'delete' ? 'delete' : 'remove')
-const DONE = (a: AiAct) => (a.kind === 'archive' ? 'archived' : a.kind === 'delete' ? 'deleted' : 'removed')
+export const doneWords = (a: AiAct) => (a.kind === 'archive' ? 'archived' : a.kind === 'delete' ? 'deleted' : 'removed')
 // a removal's question and its buttons, for one or for several (the list in the text too: the model's history and the
 // CLI read it there; the AI page draws the boxes from act.items and shows the text's first paragraph)
 function askText(a: AiAct) {
@@ -2124,7 +2106,10 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
   for (const i of items) if (!ticked.includes(i)) i.said = 'kept'
   if (!auto) say(t, 'user', n === 0 && ticked.length < items.length ? `Yes, ${VERB(act)} ${ticked.length} of ${items.length}` : m.ask!.options[n])
   if (n !== 0) return say(t, 'ai', `Kept all ${items.length}.`), { kept: true }
-  const done = DONE(act)
+  return doItems(t, m, ticked, rpc, auto)
+}
+export async function doItems(t: Thread, m: AiMsg, ticked: AiItem[], rpc: Rpc, auto?: boolean) {
+  const act = m.ask!.act!, items = act.items!, done = doneWords(act)
   // at work until the last one (50 may take minutes): the page's Stop ends it between two, the rest stay; no ask or new
   // chat comes in between, and what's sent meanwhile waits as it would for an answer
   let stopped = false
@@ -2137,12 +2122,13 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
       }
       i.said = '…'
       changed(t)
-      i.said = await doOne(act, i.id, i.text, rpc).then(() => done, e => `not ${done}: ${(e as Error).message}`)
+      const not = m.ask!.inbox ? inboxStill(m.ask!, act.kind, i.id) : '' // A130: looked at again
+      i.said = not ? `not ${done}: ${not}` : await doOne(act, i.id, i.text, rpc).then(() => done, e => `not ${done}: ${(e as Error).message}`)
       if (auto && act.kind === 'archive' && i.said === done) botDid(t, { kind: 'archive', ws: i.id, label: bare(i.label), auto: true })
     }
-    const ok = ticked.filter(i => i.said === done)
-    const no = ticked.filter(i => i.said !== done)
-    const kept = items.length - ticked.length
+    const ok = items.filter(i => i.said === done) // all of them: inboxBack's ticked are only the ones a restart left
+    const no = items.filter(i => i.said !== done && i.said !== 'kept')
+    const kept = items.filter(i => i.said === 'kept').length
     const Done = done[0].toUpperCase() + done.slice(1)
     say(t, 'ai', [ok.length && `${Done} ${ok.length}: ${ok.map(i => i.label).join(', ')}.${act.kind === 'archive' ? ' Archived in the sidebar brings them back.' : ''}`, no.length && `${no.length} ${no.length === 1 ? 'is' : 'are'} still there:\n${no.map(i => `- ${i.label}: ${i.said}`).join('\n')}`, kept && `Kept ${kept}.`].filter(Boolean).join('\n\n'))
     return { done: ok.length, failed: no.length, kept }
@@ -2153,12 +2139,13 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
 }
 
 // the user's pick (the AI page's buttons): a removal is done here on Yes; any other pick goes on as the next ask
-export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U11: askBatch.ts AskPicks */; chat?: string; only?: string[]; context?: string; auto?: boolean /* never ask's Yes: no user line */; origin?: string; client?: string /* X12: a trusted client's answer: a plain question only */; window?: boolean /* main.ts call(): Laki's window's answer */ }, rpc: Rpc) {
+export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U11: askBatch.ts AskPicks */; chat?: string; only?: string[]; context?: string; auto?: boolean /* never ask's Yes: no user line */; origin?: string; client?: string /* X12: a trusted client's answer: a plain question only */; window?: boolean /* main.ts call(): Laki's window's answer */ }, rpc: Rpc): Promise<unknown> {
   const t = thread(p.chat)
   const chat = t.chat
   const m = chat.find(m => m.ask?.id === p.id)
   if (!m?.ask) throw new Error('no such question: a new chat started since')
   if (m.ask.picked !== undefined) throw new Error('answered already')
+  if (m.ask.inbox && !seen.has(m.ask)) return inboxAnswer(t, m, p, rpc) // A130
   if (p.origin && (m.ask.act || m.ask.perm || m.ask.questions)) throw new Error("a card acts: it's the user's to answer, in Laki")
   if (m.ask.perm) {
     const done = perms.get(m.ask.id)?.done
@@ -2493,7 +2480,8 @@ export async function aiRelay(p: { target?: string; text?: string; card?: boolea
   if (p.card) {
     const text = String(p.text ?? '').trim().slice(0, 4000)
     if (!text) throw new Error('the words to show the user (text)')
-    return card(t, `Send to ${a.label} as you: “${text}”`, ['Send', 'No'], { ...a, text })
+    const words = `Send to ${a.label} as you: “${text}”`
+    return toInbox(t.id, 'relay') ? inboxCard(t, { ...a, text }, words, ['Send', 'No']) : card(t, words, ['Send', 'No'], { ...a, text })
   }
   if (!t.own || !t.said) throw new Error("not the user's own message: their words go only from a turn they started. Offer it with card: true and the text")
   if (t.relayed) throw new Error('their words went to an agent already this turn')

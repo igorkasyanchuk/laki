@@ -8,7 +8,7 @@ top of the main area, *Restart Laki's daemon* (`StaleDaemon` in `ui.tsx`, `.stal
 Namespaces and caps (`src/shared/caps.ts`, the plan: `docs/rpc-namespaces.md`): `RPC_NAMES` maps a namespaced name to
 the flat one the `api` table keeps (`note.list` → `noteList`; Notes only so far). `call()` resolves it first
 (`oldName`), before `whoCalls`, `agentNo`, `remoteNo` and `hookWho`, so an alias passes every check its old name does.
-`CAPS` (in every view as `caps`, and from `ping { caps: true }`: `{ pong, api, caps }`; a plain `ping` stays `'pong'`)
+`CAPS` (in every view as `caps`, and from `ping { caps: true }`: `{ pong, api, caps, version, build, from }`: E43, the commit it was built from and the app or checkout it runs from; a plain `ping` stays `'pong'`)
 names the behaviors the renderer gates on and an `ns:<namespace>` per namespace; `hasCap(view, cap)` reads them, and for
 a daemon without caps (before 150) the API number `CAP_SINCE` gives. The renderer's `api.call` sends a namespaced name
 only when the last view's caps list its namespace, else the old one; the CLI's `rpc` (conn.ts) sends it, and on

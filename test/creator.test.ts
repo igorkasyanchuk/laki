@@ -1,7 +1,7 @@
 // Created by (shared/types.ts madeBy): the open tab's maker first, then its workspace's
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { madeBy } from '../src/shared/types.ts'
+import { followedBy, madeBy } from '../src/shared/types.ts'
 
 const T = (id: string, workspace: string, o: { alias?: string; byBot?: string; parentTab?: string } = {}) => ({ id, workspace, name: id, ...o })
 const mine = { id: 'w1', name: 'api-fix' }
@@ -32,4 +32,16 @@ test('madeBy: a workspace’s own maker, by its name now; the tab’s goes first
   assert.equal(madeBy(worker, { byBot: 'b1' }, v([lead], [mine, worker]))!.name, 'Rita')
   const client = { id: 'w4', client: 'Grok Bot' }
   assert.deepEqual(madeBy(client, undefined, v([], [client])), { kind: 'client', of: 'workspace', name: 'Grok Bot' })
+})
+
+test('followedBy (V103): the bot you gave it to, by its name now, with its thread; off, deleted or Bots off: none; a stopped one says so', () => {
+  const bs = [{ id: 'b1', name: 'Reviewer' }, { id: 'b2', name: 'Lead' }, { id: 'b3', name: 'Off', off: true }]
+  const to = (id: string, o: object = {}) => ({ keptBy: { id, name: 'as it was', ...o } })
+  assert.deepEqual(followedBy(to('b1'), bs), { id: 'b1', name: 'Reviewer' })
+  assert.deepEqual(followedBy({ ...to('b1', { thread: 't1' }), fromBot: { id: 'b2', name: 'Lead' } } as never, bs), { id: 'b1', name: 'Reviewer', thread: 't1' }, 'made by another')
+  assert.equal(followedBy(to('b3'), bs), undefined)
+  assert.equal(followedBy(to('gone'), bs), undefined)
+  assert.equal(followedBy(to('b1'), undefined), undefined)
+  assert.equal(followedBy({}, bs), undefined)
+  assert.deepEqual(followedBy(to('b1', { stopped: true }), bs), { id: 'b1', name: 'Reviewer', stopped: true })
 })

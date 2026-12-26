@@ -4,6 +4,8 @@
 import type { HealthRow } from '../shared/types.ts'
 import { HOME_ACCOUNT, PUSH_TO } from '../shared/types.ts'
 import { accountUsed } from './accounts.ts'
+import { botsOnToken } from './bots.ts'
+import { tokensEnding } from './claudeSignIn.ts'
 import { agentsFound, hookFilesOk, hooksRun, state } from './core.ts'
 import { backupMissing } from './dataBackup.ts'
 import { dir } from './dir.ts'
@@ -31,6 +33,8 @@ async function check(): Promise<HealthRow[]> {
   for (const [name, notice] of [['Telegram', state.telegram?.notice], ['Slack', state.slack?.notice]]) if (notice) rows.push({ id: `${name}:${notice}`, what: `${name}: ${notice}`, section: 'telegram' })
   // M40: a way pushes go that fails; its own notice (a token refused) says it already
   for (const f of pushFails()) if (f.to === 'webhook' || !state[f.to]?.notice) rows.push({ id: `push:${f.to}:${f.why}`, what: `${PUSH_TO[f.to]} don't get to your phone: ${f.why}`, section: f.to === 'webhook' ? 'webhook' : 'telegram' })
+  // F88: a year-long setup-token near its end; the id has the week, so one put away comes back
+  for (const x of tokensEnding(30)) rows.push({ id: `claudeToken:${x.id}:${Math.ceil(x.left / 7)}`, what: `${x.whose} ${x.left ? `ends in ${x.left} day${x.left === 1 ? '' : 's'}` : 'has ended'}: ${(n => (n ? `${n} bot${n === 1 ? '' : 's'} and laki consult sign` : 'laki consult signs'))(botsOnToken(x.id))} in with it. In a terminal: claude setup-token`, section: 'presets', spot: 'Accounts' })
   const backup = backupMissing()
   if (backup) rows.push({ ...backup, section: 'general', spot: 'Backup' })
   rows.push(...setAsideRows(dir)) // R170

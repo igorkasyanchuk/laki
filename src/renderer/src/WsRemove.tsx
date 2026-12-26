@@ -31,8 +31,15 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const r = await call<{ stopped: string[] }>('stopAll', {}).catch(() => undefined) // call's toast said why
     if (r) toast(`Stopped ${r.stopped.length} of ${at.length}`)
   }
+  // F89: its lock file came with it: what's installed is older than the branch; its setup script, on a click
+  const updated = (w: WorkspaceView, did: string, lock?: string[]) => {
+    if (!lock) return toast(did)
+    const text = `${did}. ${lock.slice(0, 3).join(', ')} changed: the installed packages are older than the branch`
+    if (w.kind !== 'worktree' || w.host || !viewNow()?.projects.find(p => p.id === w.project)?.hasSetup) return toast(text)
+    toast(text, () => void call('run', { ws: w.id, script: 'setup' }).then(() => toast('Its setup script runs'), () => {}), 'Run setup', undefined, undefined, 30_000, [{ label: 'Not now', run: () => {} }])
+  }
   // F8: the base merged in (clean), or its agent asked to (conflicts): the status bar's ↓n and the Ship sheet's Update
-  const updateWs = (w: WorkspaceView) => call<{ merged?: boolean; told?: boolean }>('wsUpdate', { ws: w.id }).then(r => (toast(r.merged ? `Merged ${w.base} in` : 'Its agent merges it in and resolves the conflicts'), r))
+  const updateWs = (w: WorkspaceView) => call<{ merged?: boolean; told?: boolean; lock?: string[] }>('wsUpdate', { ws: w.id }).then(r => (r.merged ? updated(w, `Merged ${w.base} in`, r.lock) : toast('Its agent merges it in and resolves the conflicts'), r))
   // the status bar's ↓n: updateWs, or a rebase, which asks first when the branch is pushed (a force push would follow, yours to do)
   const behindMenu = (w: WorkspaceView): MenuItem[] => [
     { head: `${w.stat?.behind} behind ${w.base}` },
@@ -42,7 +49,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
       icon: 'fork',
       run: async () => {
         if (w.pr && !(await ask(`Rebase ${w.branch}?`, { text: `It has a PR (#${w.pr.number}): after a rebase the branch needs a force push, which Laki never does for you.`, ok: 'Rebase' }))) return
-        await call('wsUpdate', { ws: w.id, how: 'rebase' }).then(() => toast(`Rebased onto ${w.base}`)).catch(() => {})
+        await call<{ lock?: string[] }>('wsUpdate', { ws: w.id, how: 'rebase' }).then(r => updated(w, `Rebased onto ${w.base}`, r.lock)).catch(() => {})
       },
     },
   ]

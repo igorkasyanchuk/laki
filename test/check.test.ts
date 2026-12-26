@@ -3,7 +3,7 @@
 // Laki saw of a checked turn (each script's end and output in the storage folder's proof/, git's facts), Laki's alone.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -44,8 +44,9 @@ test('a turn that changed files is checked: a failing test goes back to the agen
   await until(async () => (await rig.rpc('screen', { target: tab, lines: 40 }).then((x: unknown) => JSON.stringify(x))).includes('answer: just a question'), 'its answer')
   await sleep(300) // a check starts as the turn ends: none does
   assert.equal((await view()).check.at, passed.at)
-  // Check again: now, whatever changed
-  await rig.rpc('checkAgain', { ws: ws.id })
+  // Check again: now, whatever changed. The unchanged turn's look at the worktree is a check under way too (R168: from its
+  // first moment), a slow git on a busy Mac: once it's over
+  await until(() => rig.rpc('checkAgain', { ws: ws.id }).then(() => true, (e: Error) => { if (!/is running/.test(e.message)) throw e }), 'it starts')
   await until(async () => (await view()).check.at !== passed.at && (await view()).check.status === 'passed', 'checked again')
   // the Usage page's Models: the turn's check passed on its second try; Check again's is yours, not counted
   const m: { project: string; agent: string; runs: number; first: number; retries: number }[] = (await rig.rpc('usageDays')).models
@@ -242,6 +243,8 @@ test('a flaky test: failed, then passed on the same files: no try, nothing to th
   assert.deepEqual(await rig.rpc('flakyClear', flake), { left: 0 })
   assert.equal((await state()).projects[0].flakes, undefined)
   await assert.rejects(rig.rpc('flakyFix', flake), /no such flaky test/)
+  // its agent's own check may be on its way as its turn ends (R168: one at a time): asked again then
+  const recheck = () => until(async () => ((at = (await view()).check.at), rig.rpc('checkAgain', { ws: ws.id }).then(() => true, (e: Error) => { if (!/is running/.test(e.message)) throw e })), 'checked again')
   // twice: one try, back to the agent with the second run's output
   write('false')
   const was = n()
@@ -253,16 +256,14 @@ test('a flaky test: failed, then passed on the same files: no try, nothing to th
   await until(async () => (await state()).tabs.find((x: any) => x.id === one.tab).status === 'idle' && (await view()).check.status !== 'checking', 'its turn over')
   // the run itself changes the worktree: not the same files, so not again
   write('false', `date +%s%N >> ${join(ws.path, 'made.txt')}\n`)
-  at = (await view()).check.at
-  await rig.rpc('checkAgain', { ws: ws.id })
+  await recheck()
   assert.equal((await ended(at)).status, 'failed')
   assert.deepEqual((await view()).proof.checks.map((c: any) => c.name), ['test'])
   await until(async () => (await state()).tabs.find((x: any) => x.id === one.tab).status === 'idle' && (await view()).check.status !== 'checking', 'its turn over')
   // off: once
   write('false')
   await set()
-  at = (await view()).check.at
-  await rig.rpc('checkAgain', { ws: ws.id })
+  await recheck()
   assert.equal((await ended(at)).status, 'failed')
   assert.deepEqual((await view()).proof.checks.map((c: any) => c.name), ['test'])
 })
@@ -359,6 +360,45 @@ test("R151: a second tab's turn that ends during the first one's check is told o
   assert.equal(readFileSync(started, 'utf8'), 'x\n', 'run once')
 })
 
+test('R168: two turns of one workspace that end together: one check at a time, each end told once; the checks switched off while the second waits: told skipped', async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })
+  const app = await connect(rig)
+  const [lock, ran, go] = ['lock', 'ran', 'go'].map(f => join(rig.home, f))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const check = { steps: ['test'] }
+  // two at once in one folder: the second one's lock is there already, and it fails
+  const test = `mkdir ${lock} || exit 1; echo x >> ${ran}; while [ ! -f ${go} ]; do sleep 0.1; done; rmdir ${lock}`
+  await rig.rpc('projectSet', { id: p.id, config: { test, check } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const a = await until(() => rig.tab(ws.id), 'A')
+  const b = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  const idle = (id: string) => until(async () => /> $/m.test(await rig.screen(id)) && (await rig.rpc('state')).tabs.find((x: any) => x.id === id).status === 'idle', `${id} up`)
+  await idle(a.id), await idle(b.id)
+  const ends = () => app.events.filter((e: any) => e.ev === 'check').map((e: any) => [e.tab, e.status])
+  const both = async (n: number) => {
+    writeFileSync(join(ws.path, 'new.txt'), `${n}\n`)
+    // the two ends in one go, by the hook itself: nothing between them
+    await Promise.all([a, b].map(x => rig.rpc('hook', { tab: x.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })))
+    await Promise.all([a, b].map(x => rig.rpc('hook', { tab: x.id, state: 'done', payload: { hook_event_name: 'Stop', last_assistant_message: 'ok' } })))
+    await until(() => existsSync(lock), `check ${n} at work`)
+    await sleep(300)
+  }
+  await both(1)
+  writeFileSync(go, '')
+  await until(() => ends().length >= 2, 'both told')
+  await sleep(300)
+  assert.deepEqual(ends().map(([, s]: string[]) => s).sort(), ['passed', 'skipped'])
+  assert.equal(new Set(ends().map(([x]: string[]) => x)).size, 2, 'each its own')
+  assert.equal(readFileSync(ran, 'utf8'), 'x\n', 'run once')
+  rmSync(go)
+  await both(2)
+  await rig.rpc('projectSet', { id: p.id, config: { test, check: null } })
+  writeFileSync(go, '')
+  await until(() => ends().length >= 4, 'both told again')
+  await sleep(300)
+  assert.deepEqual(ends().slice(2).map(([, s]: string[]) => s), ['passed', 'skipped'])
+})
+
 test("R151: the first one's check fails: it alone gets the failure and its tries; the second tab's turn, which changed nothing since, spends none", async t => {
   const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })
   const app = await connect(rig)
@@ -381,4 +421,125 @@ test("R151: the first one's check fails: it alone gets the failure and its tries
   await until(() => ends().some(([, s]: string[]) => s === 'over'), 'over to you', 30000)
   assert.deepEqual(ends().filter(([tab]: string[]) => tab === b.id), [[b.id, 'skipped']])
   assert.deepEqual(ends().filter(([tab]: string[]) => tab === a.id).map(([, s]: string[]) => s), ['failed', 'failed', 'failed', 'over'], 'each of its tries its own')
+})
+
+// F91: laki check, from a terminal of yours
+test("F91: laki check: passed 0, failed 1 with its agent not told and no try counted; --tell tells it; out of time 3; one that can't start 2; an agent's refused", async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'run echo hi > a.txt', name: 'cart' })
+  const view = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)
+  const tab = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === ws.id && x.kind === 'agent' && x.status === 'idle')?.id, 'its turn over')
+  const none = await rig.cli('check', ws.id, '--wait')
+  assert.deepEqual([none.code, /no check for this workspace/.test(none.err)], [2, true])
+  const steps = (test: string) => rig.rpc('projectSet', { id: p.id, config: { lint: 'true', test, check: { steps: ['lint', 'test'] } } })
+  const told = async () => /Laki checked your work/.test(JSON.stringify(await rig.rpc('screen', { target: tab, lines: 60 }))) || rig.fakeLog().some((l: any) => /Laki checked your work/.test(JSON.stringify(l)))
+
+  await steps('echo 2 failed; false')
+  const bad = await rig.cli('check', 'cart', '--wait')
+  assert.equal(bad.code, 1, bad.err + bad.out)
+  assert.match(bad.out, /^✓ lint {2}[\d.]+ s\n✕ test {2}[\d.]+ s {2}2 failed\nDone check failed \(its agent wasn't told; --tell sends it\)$/m)
+  await sleep(500)
+  assert.deepEqual([await told(), (await view()).check.tries, (await view()).check.quiet, (await view()).check.status], [false, 0, true, 'failed'])
+
+  // out of time: it goes on; another then: running
+  await steps('sleep 4')
+  assert.equal((await rig.cli('check', ws.id, '--wait', '--timeout', '1s')).code, 3)
+  const twice = await rig.cli('check', ws.id)
+  assert.deepEqual([twice.code, /its check is running/.test(twice.err)], [2, true])
+  await until(async () => (await view()).check.status === 'passed', 'it went on')
+
+  await steps('true')
+  const fine = await rig.cli('check', ws.id, '--wait')
+  assert.deepEqual([fine.code, /Done check passed/.test(fine.out)], [0, true])
+  const seen = await rig.cli('check', ws.id, '--wait', '--json')
+  assert.deepEqual([seen.code, JSON.parse(seen.out).check.status], [0, 'passed'])
+
+  // --tell: as the app's Check again
+  await steps('false')
+  const tell = await rig.cli('check', ws.id, '--wait', '--tell')
+  assert.deepEqual([tell.code, /sent back to its agent, try 1 of 3/.test(tell.out)], [1, true])
+  await until(told, 'its agent told')
+
+  // an agent can't
+  await assert.rejects(rig.rpc('checkAgain', { ws: ws.id, quiet: true, from: { ws: ws.id, tab } }), /an agent can't run the Done check/)
+})
+
+test("F91: a turn that ends while laki check runs and fails is checked itself: its agent is told of that one", async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart' })
+  const view = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)
+  const tab = await until(async () => (await rig.tab(ws.id))?.status === 'idle' && (await rig.tab(ws.id)).id, 'its agent')
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'sleep 2; false', check: { steps: ['test'] } } })
+  await rig.rpc('checkAgain', { ws: ws.id, quiet: true })
+  await until(async () => (await view()).check?.status === 'checking', 'yours at work')
+  await rig.rpc('send', { target: tab, text: 'run echo hi > a.txt' })
+  const run = await until(async () => (c => c?.status === 'failed' && !c.quiet && c)((await view()).check), "the turn's own check")
+  assert.equal(run.tries, 1)
+})
+
+test("F91: two turns that end while laki check runs and fails: one is checked again and told, the other spends no try; a pass while an agent works tells no turn's end; its setup script running: said, none run", async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })
+  const app = await connect(rig)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart' })
+  const view = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)
+  const a = await until(() => rig.tab(ws.id), 'A')
+  const b = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  for (const x of [a, b]) await until(async () => /> $/m.test(await rig.screen(x.id)) && (await rig.rpc('state')).tabs.find((y: any) => y.id === x.id).status === 'idle', `${x.id} up`)
+  const hook = (x: { id: string }, state: string, payload: object) => rig.rpc('hook', { tab: x.id, state, payload })
+  const begins = (x: { id: string }) => hook(x, 'running', { hook_event_name: 'UserPromptSubmit', prompt: 'x' })
+  const stops = (x: { id: string }) => hook(x, 'done', { hook_event_name: 'Stop', last_assistant_message: 'ok' })
+  const ends = () => app.events.filter((e: any) => e.ev === 'check').map((e: any) => [e.tab, e.status])
+
+  // a pass while A works
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'true', check: { steps: ['test'] } } })
+  await begins(a)
+  await rig.rpc('checkAgain', { ws: ws.id, quiet: true })
+  await until(async () => (await view()).check?.status === 'passed', 'passed')
+  await sleep(300)
+  assert.deepEqual(ends(), [], 'its turn goes on')
+  await stops(a)
+  await until(() => ends().length === 1, 'told as it ends')
+
+  // both end while yours runs and fails
+  const go = join(rig.home, 'go')
+  await rig.rpc('projectSet', { id: p.id, config: { test: `while [ ! -f ${go} ]; do sleep 0.1; done; false`, check: { steps: ['test'] } } })
+  await begins(a), await begins(b)
+  await rig.rpc('checkAgain', { ws: ws.id, quiet: true })
+  await until(async () => (await view()).check?.status === 'checking', 'yours at work')
+  await stops(a), await stops(b)
+  await sleep(300)
+  writeFileSync(go, '')
+  await until(async () => (await view()).check.quiet && (await view()).check.status === 'failed', 'yours seen as it ended')
+  await until(() => ends().length >= 3, 'both told')
+  assert.deepEqual(ends().slice(1, 3).map(([, s]: string[]) => s), ['failed', 'skipped'])
+
+  // a setup script at work
+  await rig.rpc('projectSet', { id: p.id, config: { setup: 'sleep 5', test: 'true', check: { steps: ['test'] } } })
+  const two = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'two' })
+  assert.match((await rig.rpc('checkAgain', { ws: two.id, quiet: true })).skipped, /setup script still runs/)
+  assert.deepEqual(app.events.filter((e: any) => e.ev === 'check' && e.ws === two.id), [])
+})
+
+test('F91: laki check by a name: the live workspace of that name, never an archived one before it; two live ones: named, none run', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'true', check: { steps: ['test'] } } })
+  // named as an agent or you rename it
+  const made = async () => (w => rig.rpc('wsSet', { id: w.id, name: 'Cart page' }).then(() => w))(await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart' }))
+  const old = await made()
+  await until(async () => (await rig.tab(old.id))?.status === 'idle', 'the old one up')
+  await rig.rpc('wsArchive', { id: old.id })
+  const gone = await rig.cli('check', old.id, '--wait', '--timeout', '30s')
+  assert.deepEqual([gone.code, /archived/.test(gone.err)], [2, true], gone.err + gone.out)
+  const now = await made()
+  await until(async () => (await rig.tab(now.id))?.status === 'idle', 'the new one up')
+  const fine = await rig.cli('check', 'Cart page', '--wait', '--timeout', '30s')
+  assert.deepEqual([fine.code, /Done check passed/.test(fine.out)], [0, true], fine.err + fine.out)
+  assert.equal((await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === now.id).check.status, 'passed')
+  await made()
+  const two = await rig.cli('check', 'Cart page', '--wait', '--timeout', '30s')
+  assert.deepEqual([two.code, /Cart page matches 2 workspaces/.test(two.err)], [2, true], two.err + two.out)
 })

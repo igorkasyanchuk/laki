@@ -11,6 +11,17 @@ const BUILT = JSON.stringify(new Date().toISOString())
 const VERSION = JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version)
 const RELEASE = JSON.stringify(process.env.LAKI_RELEASE === '1') // release.sh's build: its doc links at its own tag (types.ts docUrl)
 
+// E43: which code it is, for laki --version and a release's state: the commit, its tree, and whether anything else was in
+// it (the three files a release stamps aside); none from a tarball
+const git = (...a: string[]) => {
+  try {
+    return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return undefined
+  }
+}
+const BUILD = JSON.stringify({ sha: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}'), dirty: !!git('status', '--porcelain', '--', '.', ':!package.json', ':!package-lock.json', ':!docs/release-notes.md'), at: JSON.parse(BUILT) })
+
 // THIRD_PARTY_NOTICES.txt in out/renderer (About's *Open-source licenses*): every npm package in a bundle (electron-vite
 // builds main, preload, then the renderer in one process, so the renderer's sees them all), the ones shipped in
 // node_modules (the daemon's: npm ls --omit=dev) and Electron, each with its own license files (packages with the same
@@ -68,7 +79,7 @@ const notices = (last: boolean) => ({
 export default defineConfig({
   main: {
     // the Electron main process, the daemon (run as node), the CLI and agents' hook (hook.js), side by side in out/main
-    define: { __BUILT__: BUILT, __VERSION__: VERSION, __RELEASE__: RELEASE },
+    define: { __BUILT__: BUILT, __VERSION__: VERSION, __RELEASE__: RELEASE, __BUILD__: BUILD },
     plugins: [notices(false)],
     build: {
       rolldownOptions: {

@@ -26,6 +26,9 @@ import type { DiskUsage, Resources, TurnKept } from './types.ts'
 // asks: a 'delete' tool's calls that delete or overwrite (laki mcp's elicitation, mcp.ts); unset: every one
 export type Tool = { name: string; title: string; does: 'read' | 'write' | 'delete'; world?: true; asks?: (a: Record<string, unknown>) => boolean; description: string; inputSchema: object; max?: number; run: (a: any) => Promise<unknown> }
 export const mcpHints = (t: Pick<Tool, 'title' | 'does' | 'world'>) => ({ title: t.title, annotations: { title: t.title, readOnlyHint: t.does === 'read', destructiveHint: t.does === 'delete', openWorldHint: !!t.world } })
+// A130: in Laki AI's and bots' chats these only put the question to the user: listed as writes there, so a backend that
+// can't ask (codex exec) has no reason to refuse the call before Laki hears of it
+export const ASKS_ITSELF = new Set(['laki_archive', 'laki_delete', 'laki_remove'])
 // L1: Laki AI's and bots' own (aiOnly): spend, Laki's health, a workspace's git history, issues, a PR's threads, checks
 // and labels, search, the user's notes and To-dos; each a few rpc calls of the daemon's API. What reaches outside Laki,
 // stops something or replaces the user's text asks first (aiPermission: Allow once, Always for this bot, Deny)
@@ -196,7 +199,8 @@ function shape(v: View, fence?: boolean) {
     projects: v.projects.map(p => ({ id: p.id, name: p.name, path: p.path, host: p.host, git: p.git !== false, kind: p.kind, groups: p.seps?.length ? p.seps.map(s => s.name || 'Unnamed group') : undefined, groupTemplates: (t => (Object.keys(t).length ? t : undefined))(Object.fromEntries((p.seps ?? []).filter(s => s.template).map(s => [s.name || 'Unnamed group', s.template!]))), groupAgents: (t => (Object.keys(t).length ? t : undefined))(Object.fromEntries((p.seps ?? []).filter(s => s.preset && v.presets.some(x => x.name === s.preset && !x.off)).map(s => [s.name || 'Unnamed group', s.preset!]))) })), // kind: shells (the Terminals project) or browsers, the user's own; groups: the sidebar's, laki_new_workspace's group; groupTemplates and groupAgents: a group's prompt template and agent, which a new workspace in it starts with
     workspaces: live
       .map(w => ({ id: w.id, name: w.name, project: w.project, group: groupOf.get(w.id), kind: w.kind, created: when(w.created), active: when(activeOf(w, v.tabs)), branch: f(w.branch), path: w.path, host: w.host, port: w.port, ports: w.ports, pr: w.pr && { number: w.pr.number, state: w.pr.state, url: w.pr.url, title: f(w.pr.title), author: w.pr.author, mine: w.pr.mine, draft: w.pr.draft, checks: w.pr.checks || undefined, conflict: w.pr.conflict || undefined, review: w.pr.review, updated: w.pr.updated }, setupFailed: w.setupFail && { code: w.setupFail.code } /* A128 */, related: w.related, from: live.some(x => x.id === w.from) ? w.from : undefined, createdBy: live.some(x => x.id === w.from) ? creatorOf(w, v.tabs) : undefined, tabs: layoutOf(w.id) })), // related: other PRs and issues it's about; from: the workspace that started it; createdBy: its agent's tab ({ id, label: @name or its name }); tabs: its tabs with splits, as the app shows them
-    tabs: v.tabs.map(t => ({ id: t.id, workspace: t.workspace, name: t.name, alias: t.alias && `@${t.alias}`, kind: t.kind, agent: t.kind === 'agent' ? t.preset : undefined, status: t.status, code: t.code, done: t.done, queued: t.queue?.length || undefined, last: f(t.last?.slice(0, 500)) })),
+    tabs: v.tabs.filter(t => live.some(w => w.id === t.workspace)).map(t => ({ id: t.id, workspace: t.workspace, name: t.name, alias: t.alias && `@${t.alias}`, kind: t.kind, agent: t.kind === 'agent' ? t.preset : undefined, status: t.status, code: t.code, done: t.done, queued: t.queue?.length || undefined, last: f(t.last?.slice(0, 500)) })),
+    ...(v.leftovers?.length && { leftovers: v.leftovers }), // U168: a workspace or project of theirs is gone; an archived one's tabs aren't listed (laki_restore)
   }
 }
 
@@ -941,9 +945,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_tasks',
     title: 'Its tasks (a bot)',
     does: 'write',
-    description: `A bot's own task list (its Tasks tab): add, set (text, state, pri: high first), done, give to another bot, its workspaces too, list. Waiting: say on what (waitOn), a note (waitNote). ${BOT_TASKS} open at most; done go after 30 days. Done waits while its workspaces' agents work, their PR is open or a check-in names it; force with why marks it anyway.`,
-    inputSchema: obj({ op: { type: 'string', enum: ['add', 'set', 'done', 'give', 'list'] }, after: { type: 'array', items: { type: 'string' }, description: 'add, set: task ids it waits on (5 at most; [] none)' }, spec: str('add, set: its spec, project/slug'), pri: { type: 'string', enum: ['high', 'normal', 'low'] }, to: str('give: the bot'), id: str('set, done: its id'), text: str('add, set: the task'), state: { type: 'string', enum: ['open', 'waiting', 'done'] }, waitOn: { type: 'string', enum: ['agent', 'ci', 'review', 'you', 'time'], description: 'waiting: on what' }, waitNote: str('waiting: a short note, 80 characters'), ws: { type: 'array', items: { type: 'string' }, description: "the workspaces it's about" }, force: { type: 'boolean', description: 'done with its work open' }, why: str('with force: why (20+ characters)') }, ['op']),
-    run: a => rpc('botTasks', { op: a.op, id: a.id, text: a.text, state: a.state, pri: a.pri, to: a.to, waitOn: a.waitOn, waitNote: a.waitNote, ws: a.ws, force: a.force, why: a.why, after: a.after, spec: a.spec }),
+    description: `A bot's own task list (its Tasks tab): add, set (text, state, pri: high first), done, give to another bot, its workspaces too, list; skip: this routine's run has nothing to do or waits (why, on). Waiting: on what (waitOn), a note. ${BOT_TASKS} open at most; done go after 30 days. It waits while its workspaces' agents work, their PR is open or a check-in names it; force with why: anyway.`,
+    inputSchema: obj({ op: { type: 'string', enum: ['add', 'set', 'done', 'give', 'skip', 'list'] }, on: str('skip: what it waits on: release 1.2.0, pr 26, workspace <id>, check <id>, time 23:30'), after: { type: 'array', items: { type: 'string' }, description: 'task ids it waits on (5 at most; [] none)' }, spec: str('project/slug'), pri: { type: 'string', enum: ['high', 'normal', 'low'] }, to: str('give: the bot'), id: str('its id'), text: str('the task'), state: { type: 'string', enum: ['open', 'waiting', 'done'] }, waitOn: { type: 'string', enum: ['agent', 'ci', 'review', 'you', 'time'] }, waitNote: str('80 characters'), ws: { type: 'array', items: { type: 'string' }, description: 'its workspaces' }, force: { type: 'boolean', description: 'done with its work open' }, why: str('skip, force: why (20+ characters)') }, ['op']),
+    run: a => rpc('botTasks', { op: a.op, id: a.id, text: a.text, state: a.state, pri: a.pri, to: a.to, waitOn: a.waitOn, waitNote: a.waitNote, ws: a.ws, force: a.force, why: a.why, on: a.on, after: a.after, spec: a.spec }),
   },
   {
     name: 'laki_bot_focus',
@@ -1448,8 +1452,9 @@ async function promptOf(rpc: Rpc, project: string, prompt: string, template?: st
 }
 
 // W53: what an update of a branch did (laki_update_branch, laki update <ws>)
-export type UpdateDone = { merged?: boolean; rebased?: boolean; already?: boolean; told?: boolean; asked?: string; note?: string /* A114: a card asks you first */ }
-export const updatedLine = (r: UpdateDone) => (r.already ? 'it has its whole base already' : r.merged ? 'its base merged in: push it' : r.rebased ? 'rebased onto its base: push it (its remote branch needs a force)' : 'merging its base conflicts: handed to its agent')
+export type UpdateDone = { merged?: boolean; rebased?: boolean; already?: boolean; told?: boolean; asked?: string; note?: string /* A114: a card asks you first */; lock?: string[] /* F89: the lock files that came with it */ }
+export const updatedLine = (r: UpdateDone) => didLine(r) + (r.lock ? `. ${r.lock.slice(0, 5).join(', ')} changed: install the packages again before you test` : '')
+const didLine = (r: UpdateDone) => (r.already ? 'it has its whole base already' : r.merged ? 'its base merged in: push it' : r.rebased ? 'rebased onto its base: push it (its remote branch needs a force)' : 'merging its base conflicts: handed to its agent')
 // A106: who a message goes to: a workspace's one agent at its tab id (several: named, for the model to pick; none: said),
 // a tab as named (its @name, its number there too: one tab, one send). One this view hasn't (one it isn't shown): the daemon's to find, or refuse; never a shell
 function agentIn(v: View, ref: string): { tab: string } | { error: string } {
@@ -1645,7 +1650,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_archive',
     title: 'Ask to archive',
     does: 'delete',
-    description: "Ask the user to archive a workspace (when they want it closed or done with): its agents and shells stop and its worktree is removed; its branch and uncommitted changes are kept, and Archived in the sidebar restores it. They see Yes / No buttons and Laki archives it on Yes. Several at once (ids): ONE question, a box each; never a call per workspace. A worktree workspace only (a project's own folder can't be). End your turn after it.",
+    description: "Ask the user to archive a workspace (they want it closed): its agents and shells stop and its worktree is removed; its branch and uncommitted changes are kept, and Archived in the sidebar restores it. Laki archives it on their Yes. Several at once (ids): ONE question, a box each; never a call per workspace. A worktree workspace only (a project's own folder can't be). End your turn after it.",
     inputSchema: obj({ id: str('the workspace id, from laki_state'), ids: { type: 'array', items: { type: 'string' }, description: 'several workspace ids at once, instead of id' } }),
     run: async a => (({ left, ...s }) => askedOf(rpc('aiQuestion', { act: { kind: 'archive', ...s } }), left))(several(a)),
   },
@@ -1654,7 +1659,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_delete',
     title: 'Ask to delete a workspace',
     does: 'delete',
-    description: "Ask the user to delete a workspace for good: its worktree, its branch and its uncommitted work go (Laki says what it would lose). They see Yes / No and Laki deletes it on Yes. Several at once (ids): ONE question with what each would lose, a box each; never a call per workspace. Only when they ask to delete; to close one they may want back, laki_archive. End your turn after it.",
+    description: "Ask the user to delete a workspace for good: its worktree, its branch and its uncommitted work go (Laki says what it would lose). Laki deletes it on their Yes. Several at once (ids): ONE question with what each would lose, a box each; never a call per workspace. Only when they ask to delete; to close one they may want back, laki_archive. End your turn after it.",
     inputSchema: obj({ id: str('the workspace id, from laki_state'), ids: { type: 'array', items: { type: 'string' }, description: 'several workspace ids at once, instead of id' } }),
     run: async a => {
       const { id, ids, left } = several(a)

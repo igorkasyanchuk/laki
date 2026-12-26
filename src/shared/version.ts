@@ -13,3 +13,11 @@ export const VERSION: string =
           return 'unknown'
         }
       })()
+
+// E43: the commit it was built from, its tree, with changes not committed or not, when; {} run from source
+export type BuildOf = { sha?: string; tree?: string; dirty?: boolean; at?: string }
+declare const __BUILD__: BuildOf | undefined
+export const BUILD: BuildOf = typeof __BUILD__ === 'object' ? __BUILD__ : {}
+// the app this code is in, or its checkout: where it was started from (never its environment)
+const HERE = decodeURIComponent(new URL('.', import.meta.url).pathname)
+export const BUILT_FROM = /^(.*?\.app)\/Contents\//.exec(HERE)?.[1] ?? HERE.replace(/^(.*)\/(out|src)\/.*$/, '$1')

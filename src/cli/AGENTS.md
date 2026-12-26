@@ -6,6 +6,8 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 
 | file | what |
 |---|---|
+| `src/cli/answer.ts` | A122: `laki answer <ws>`: an agent's question shown and answered from a terminal, refused once it asks something else (`askMark`, `<data>/cli-asks.json`) |
+| `src/cli/check.ts` | F91: `laki check <ws>`: a Done check of yours from a terminal (verify.ts `checkAgain`, `quiet`), its steps as they end, its exit code |
 | `src/cli/main.ts` | the `laki` CLI (`laki hook` is `src/cli/hook.ts`, its own build entry); `help`: `laki`, `--help`/`-h`, `laki help <command> [sub]`, `<command> --help` (or after its sub), before any daemon (`usage.ts` `helpFor`: its USAGE lines, its alternatives' else, then `HELP`'s details and examples, for agents) |
 | `src/cli/mcp.ts` | `laki mcp`: the MCP server over stdio, its `ext_*` tools; elicitation before a delete or overwrite tool outside a tab (`elicit`) |
 | `src/cli/can.ts` | `laki can <agent\|phone\|telegram\|client> [method]`: the daemon's `GATES` (gates.ts, imported: no daemon) as groups per caller, each with what main.ts still checks beyond the table; pure (`test/can.test.ts`) |

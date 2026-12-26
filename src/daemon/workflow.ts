@@ -38,7 +38,8 @@ import { ciLogs, prAct, scanPRs } from './pr.ts'
 import { isLive, killGroup } from './resources.ts'
 import { linkAdd } from './artifacts.ts'
 import { flowAsk, flowBreakPush, flowPhone, hidden as wsHidden, mutedWs, riskGate, unheld } from './phone.ts'
-import { botMade, botMay, botPicked, botReport, botRun, botsPaused, botThreadOf } from './bots.ts'
+import { workEnds } from './botSteps.ts'
+import { botChat, botMade, botMay, botPicked, botReport, botRun, botsPaused, botThreadOf } from './bots.ts'
 import { eventHooks, eventWs, HOPS_MAX, widgetEvent, widgetUse } from './widgets.ts'
 import { abortAfter, copyTree, move, readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { budgetNow, chatSpent, costNow, parTabs, turnCost, turnFrom } from './flowCost.ts'
@@ -1061,7 +1062,8 @@ async function showYou(r: FlowRun, b: Block, vars: Record<string, string>, title
   Object.assign(r, { status: 'waiting' as FlowStatus, wait: w })
   touch()
   freed()
-  if (!up) broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text: question }), flowAsk({ id: r.id, name: r.flow.name, ws: r.ws }, question, w.options)
+  const tell = () => (broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text: question }), flowAsk({ id: r.id, name: r.flow.name, ws: r.ws }, question, w.options))
+  if (!up) tell()
   toBot(r, 'asks the user to fill in a form', question)
   if (!up) return
   try {
@@ -1069,7 +1071,8 @@ async function showYou(r: FlowRun, b: Block, vars: Record<string, string>, title
     if (!mine()) return
     const no = found(a)
     if (no) throw no
-    if (!('values' in a)) return say(r, `${blockName(b)}: its window went unanswered: Show it again puts it back`), touch()
+    // W67: its window closed or timed out: it waits for you as with none open, so it's told as then
+    if (!('values' in a)) return calls.delete(r.id), say(r, `${blockName(b)}: its window went unanswered: Show it again puts it back`), touch(), void (!wsHidden(ws) && tell())
     calls.delete(r.id)
     Object.assign(r, { status: 'running' as FlowStatus, wait: undefined })
     formKept(r, b, a.values as Record<string, unknown>)
@@ -2301,6 +2304,7 @@ function finish(r: FlowRun, status: FlowStatus, why: string, notify?: boolean, p
   if (shows?.modal) r.shown = [...(r.shown ?? []), { at: Date.now(), block: shows.id, title: `${r.flow.name}: ${status}`, body: why }].slice(-20)
   if (r.sim) return void next() // W7: no event, notification, push, schedule or archive
   toBot(r, status, why)
+  if (r.fromBot) workEnds('flow', r.id, [botChat(r.fromBot.id, r.fromBot.thread)], { how: status === 'done' || status === 'failed' ? status : 'stopped', at: r.ended! }) // U169
   widgetEvent('flow.ended', { run: r.id, workflow: { id: r.workflow, name: r.flow.name }, status, why }, r.ws, undefined, { ...(r.by && { from: { agent: r.by } }), hops: (r.hops ?? 0) + 1 }) // an agent's run: its end is the agent's event; one hop more than the event that started it
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'end', status, name: r.flow.name, text: why, notify: !!notify || status === 'failed', popover: !!shows?.popover, modal: !!shows?.modal })
   if (phone && !wsHidden(wsOf(r))) flowPhone(r.flow.name, wsOf(r)?.name, status === 'done' ? 'is done' : status, why) // Recording mode: a private one's never

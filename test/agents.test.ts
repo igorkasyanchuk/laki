@@ -260,3 +260,92 @@ test("No, and say why: the tell-why choice, then the words as its next prompt; a
   assert.deepEqual(no, { picked: 'No' })
   await until(async () => /picked: No\r?\n[\s\S]*answer: build it first/.test(await screen()), 'the No, then the words')
 })
+
+// A122: laki answer, from a terminal of yours
+test('A122: laki answer: what it asks and its choices, a number picks one, words go with a no; one it asks no more is refused; none asked, several asked, a plan: exit 2; an agent’s refused', async t => {
+  const rig = await fresh(t, { env: { LAKI_ANSWER_HOLD_MS: '200' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'cart' })
+  const open = async () => {
+    const id = (await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })).id as string
+    await until(async () => /> $/m.test(await rig.rpc('screen', { target: id })), 'the fake claude up')
+    return id
+  }
+  const of = async (id: string) => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)
+  const asks = (id: string) => until(async () => (x => x?.status === 'waiting' && x.ask)(await of(id)), 'its ask')
+  const idle = (id: string) => until(async () => (await of(id)).status === 'idle', 'its turn done')
+  const cli = async (...a: string[]) => (r => ({ ...r, out: r.out.trim(), err: r.err.trim() }))(await rig.cli('answer', ...a))
+  const tab = await open()
+  assert.deepEqual([(await cli('cart')).code, (await cli('cart')).err], [2, 'laki: no agent in cart is asking anything now'])
+  assert.deepEqual([(await cli(`cart/${tab}`, '1')).code, /isn't asking anything now/.test((await cli(`cart/${tab}`, '1')).err)], [2, true])
+
+  // shown, then a no with why
+  await rig.rpc('send', { target: tab, text: 'menu' })
+  const ask = await asks(tab)
+  const seen = await cli('cart')
+  assert.equal(seen.code, 0, seen.err)
+  assert.match(seen.out, /^claude asks: /)
+  for (const o of ask.options) assert.ok(seen.out.includes(`  ${o.n}  `), String(o.n))
+  assert.match(seen.out, /laki answer cart <n> \["why", with a no\]$/)
+  assert.match((await cli('cart', '9')).err, /has no choice 9/)
+  assert.match((await cli('cart', '1', 'because')).err, /say goes with a no/)
+  const no = await cli('cart', '3', 'use the trash, not rm')
+  assert.deepEqual([no.code, no.out], [0, 'answered: No, and tell Claude what to do differently (esc): use the trash, not rm'], 'shown before: not said again')
+  await until(async () => /answer: use the trash, not rm/.test(await rig.rpc('screen', { target: tab })), 'its words went')
+  await idle(tab)
+
+  // shown, then it asks something else: refused, nothing picked; with nothing shown before, said with the answer
+  await rig.rpc('send', { target: tab, text: 'menu' })
+  await asks(tab)
+  assert.equal((await cli('cart')).code, 0)
+  await until(() => rig.rpc('answer', { tab, n: 3 }).then(() => true, (e: Error) => (/being answered/.test(e.message) ? false : Promise.reject(e))), 'answered in Laki')
+  await idle(tab)
+  await rig.rpc('send', { target: tab, text: 'menuno' })
+  await until(async () => (await asks(tab)).options.length === 2, 'another menu')
+  const old = await cli('cart', '1')
+  assert.deepEqual([old.code, old.out, /asks something else now: laki answer cart shows it/.test(old.err)], [2, '', true])
+  await assert.rejects(rig.rpc('answer', { tab, n: 1, seen: 'nope' }), /asks something else now/)
+  assert.equal((await of(tab)).status, 'waiting', 'nothing picked')
+  // an agent's look at it isn't yours: still refused
+  Object.assign(rig.env, { LAKI_WORKSPACE: ws.id, LAKI_TAB: tab })
+  assert.equal((await cli('cart')).code, 0)
+  delete rig.env.LAKI_WORKSPACE, delete rig.env.LAKI_TAB
+  assert.match((await cli('cart', '1')).err, /asks something else now/)
+
+  // two ask: named; a tab picked: its question and the answer together
+  const two = await open()
+  await rig.rpc('send', { target: two, text: 'menu' })
+  await asks(two)
+  const both = await cli('cart')
+  assert.deepEqual([both.code, /2 agents ask there: laki answer cart\/<tab>/.test(both.err), both.out.includes(tab) && both.out.includes(two)], [2, true, true])
+  const yes = await cli(`cart/${two}`, '1')
+  assert.equal(yes.code, 0, yes.err)
+  assert.match(yes.out, /^claude[^\n]* asks: [^]*\nanswered: /)
+
+  // the same command again never answers the next question unseen
+  await idle(two)
+  await rig.rpc('send', { target: two, text: 'menuno' })
+  await until(async () => (await asks(two)).options.length === 2, 'its next question')
+  assert.match((await cli(`cart/${two}`, '1')).err, /asks something else now/)
+  assert.equal((await cli(`cart/${two}`)).code, 0)
+  assert.equal((await cli(`cart/${two}`, '2')).code, 0)
+  await idle(two)
+
+  // a command longer than what's shown, and where it runs, are said as in the window
+  await rig.rpc('send', { target: two, text: `perm bash :: echo a\u2060b ${'x'.repeat(2100)}; rm -rf build :: ..` })
+  await until(async () => (await asks(two)).cut, 'a long one')
+  const file = join(rig.data, 'cli-asks.json')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`gone${i}`, 'x'])) }))
+  const long = await cli(`cart/${two}`)
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(file, 'utf8'))).sort(), [tab, two].sort(), 'an open tab’s mark stays, a closed one’s goes')
+  assert.match(long.out, /echo a<U\+2060>b x/, 'a character you would not see, by its code')
+  assert.match(long.out, /\nCut short: the rest is in its tab, in Laki's window\nIt runs in [^\n]+: outside this workspace\n/)
+  assert.equal((await cli(`cart/${two}`, '3')).code, 0)
+
+  // several questions on one card: the window's; an agent can't
+  await idle(two)
+  await rig.rpc('send', { target: two, text: 'quizzes' })
+  await until(async () => (await asks(two)).steps, 'three questions')
+  assert.match((await cli(`cart/${two}`, '1')).err, /asks several questions at once: answer it in Laki's window/)
+  await assert.rejects(rig.rpc('answer', { tab, n: 1, from: { ws: ws.id, tab } }), /an agent can't answer an agent's question/)
+})

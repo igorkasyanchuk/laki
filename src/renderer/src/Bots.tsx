@@ -8,6 +8,7 @@ import { plainLine } from '../../shared/island'
 import { boardsOf, botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
+import { still } from './motion'
 import { usePageSlot } from './StatusBar'
 import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
@@ -23,7 +24,7 @@ import { followChat } from './aiChat'
 import { chatHeard } from './announce'
 import { SayRegion } from './AppParts'
 import { useAskPop } from './AskPop'
-import { AiView, BACKENDS, ChatAct, focusComposer, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
+import { AiView, BACKENDS, ChatAct, focusComposer, Message, openAsks, type Picks, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
@@ -36,7 +37,7 @@ import { REFUSED } from './drafts'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
-import { linkWorkspaces, specLink, wsLink } from './links'
+import { type BotTab as Tab, linkWorkspaces, specLink, wsLink } from './links'
 import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
@@ -45,10 +46,11 @@ import { Folded, LoneRefs, Markdown } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
 import { ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import { chatActs } from './UserMsg'
-import { listMatch, stepIn } from './listFilter'
+import { botRows, stepIn } from './listFilter'
 import { closeCard, type Closed, isClosed } from './botCards'
 import './bots.css'
 import { BotLine } from './BotLine'
+import { BotSteps, stepActive } from './BotSteps'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
@@ -74,7 +76,6 @@ export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'> &
 // a row's status mark, as a workspace row's (Glyph): working, asks you, failed, news since you looked, else idle
 const markOf = (b: BotView) => (b.state === 'working' ? 'running' : b.state === 'asks' ? 'waiting' : b.failed ? 'exited' : b.unread ? 'done' : 'idle')
 // Tasks: its list, its check-ins and its routines; Artifacts: its pages, then its files; Terminal: a shell in its folder
-type Tab = 'chat' | 'tasks' | 'work' | 'acts' | 'arts' | 'memory' | 'term' | 'settings'
 const TABS: [Tab, string][] = [['chat', 'Chat'], ['tasks', 'Tasks'], ['work', 'Workspaces'], ['acts', 'Activity'], ['arts', 'Artifacts'], ['memory', 'Memory'], ['term', 'Terminal'], ['settings', 'Settings']]
 // a row's time, as short as a sidebar row's: today's clock, else the day
 const short = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }))
@@ -104,14 +105,18 @@ const saveBot = (name: string, f: unknown, md?: true) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
-export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, onBoard, onSpec }: { at: string; board: boolean; thread?: string; view: View; onClose: () => void; onPick: (id: string) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
+export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab, view, onClose, onPick, onBoard, onSpec }: { at: string; board: boolean; thread?: string; tab?: Tab; place: unknown /* App's dialog: a new one each time you're sent here */; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
   const widthTo = (w: number, save = false) => (setListWidth(listW(w)), save && keep('laki.botsListW', listW(w)))
   // the one you had last, kept for the rail's Bots (no id: botsAt)
   const b = bots.find(x => x.id === at)
   useEffect(() => void (b && keep('laki.botLast', b.id)), [b?.id])
-  const [tab, setTab] = useState<Tab>('chat')
+  // U157: its tab: the place's (back and forward, a link), else the chat, another bot's too; a click is said to the place
+  const placeTab = tabAt && TABS.some(([k]) => k === tabAt) ? tabAt : 'chat'
+  const [tab, showTab] = useState<Tab>(placeTab)
+  useEffect(() => showTab(placeTab), [at, placeTab, place]) // place: a link to where you are already, after a click on another tab
+  const setTab = (t: Tab) => (showTab(t), onTab(t))
   const [pageAt, setPageAt] = useState<string>() // A22: the page open in Pages (its slug, or a chip's title)
   const [room, setRoom] = useState<string>() // X11: a group's Room, open over the page
   const [thread, setThread] = useState<string>() // F9: the thread open beside its chat (BotChats)
@@ -136,7 +141,7 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
   }, [])
   const dismiss = () => (setDigest(null), keep('laki.digestSince', undefined))
   const [artAt, setArtAt] = useState<string>() // U163: the file its Artifacts tab opens at (a Board card's chip)
-  const openBot = (id: string, t: Tab = 'chat', art?: string) => (setTab(t), setArtAt(art), onPick(id))
+  const openBot = (id: string, t: Tab = 'chat', art?: string) => (id === at && setTab(t), setArtAt(art), onPick(id, t))
   const work = b ? worksIn(view, b).length : 0
   const openTasks = b?.tasks?.filter(x => x.state !== 'done').length ?? 0
   const set = (id: string, o: object) => (setErr(''), api.call('botSet', { id, ...o }).catch(fail(setErr)))
@@ -203,6 +208,7 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
       <BotIcon b={x} size={12} />
       <span className="bot-text">
         <b>{x.name}</b>
+        {!!q.trim() && leadOf(x) && <span className="muted small">under {leadOf(x)!.name}</span>}
         <BotLine b={x} view={view} rest={`☾ ${restWord(x)} till ${x.quietTill}`} />
       </span>
       {/* two lines, as its text's: when and the unread dot, then the chip (a third line made the row jump) */}
@@ -223,11 +229,9 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
     ))(helpersOf(x))}
     </>
   )
-  // the list's rows: each lead, then its helpers while unfolded (or one of them open), in the lead's group
-  const listed = bots.filter(x => !x.pinned && !x.under).flatMap(x => [x, ...(unfolded.includes(x.id) || helpersOf(x).some(h => h.id === b?.id) ? helpersOf(x).filter(h => !h.pinned) : [])])
   const leadOf = (x: BotView) => (x.under ? bots.find(l => l.id === x.under) : undefined)
-  const pinned = listMatch(bots.filter(x => x.pinned).sort((x, y) => x.pinned! - y.pinned!), q, wordsOf)
-  const matches = [...pinned, ...listMatch(listed, q, wordsOf)]
+  const { pinned, listed } = botRows(bots, { unfolded, open: b?.id, q, words: wordsOf })
+  const matches = [...pinned, ...listed]
   const hiId = matches[hi]?.id
   const filterKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') e.preventDefault(), setHi(i => stepIn(i, matches.length, e.key))
@@ -336,7 +340,7 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
               ))}
             </div>
           )}
-          <Grouped items={listMatch(listed, q, wordsOf)} keyOf={x => x.id} groupOf={x => (leadOf(x) ?? x).group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" groupMenu={g => [{ label: 'Open room', icon: 'users', run: () => setRoom(g) }]} onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
+          <Grouped items={listed} keyOf={x => x.id} groupOf={x => (leadOf(x) ?? x).group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" groupMenu={g => [{ label: 'Open room', icon: 'users', run: () => setRoom(g) }]} onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
           </div>
           {!slot && (
             <div className="bots-foot">
@@ -413,7 +417,7 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
               ) : tab === 'tasks' ? (
                 <div className="bot-tab" key={b.id}>
                   <ScrollEdge glass />
-                  <BotTasks b={b} bots={bots} onSpec={onSpec} />
+                  <BotTasks b={b} bots={bots} onSpec={onSpec} onLimit={() => setTab('settings')} />
                   <BotRoutines b={b} view={view} />
                 </div>
               ) : tab === 'arts' ? (
@@ -455,7 +459,7 @@ export function BotsPage({ at, board, thread: threadAt, view, onClose, onPick, o
           )}
           <div className="row">
             <button type="button" className="link" onClick={() => openExternal('laki://usage')}>Open in Usage</button>
-            <button type="button" className="link" onClick={() => (setCostOf(null), onPick(cb.id), setTab('settings'))}>Its Settings</button>
+            <button type="button" className="link" onClick={() => (setCostOf(null), openBot(cb.id, 'settings'))}>Its Settings</button>
           </div>
         </Modal>
       ))(costOf ? bots.find(x => x.id === costOf) : undefined)}
@@ -1259,7 +1263,9 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
     const el = newLine.current?.closest<HTMLElement>('.ai-thread')
     if (!el || el.getBoundingClientRect().top <= newLine.current!.getBoundingClientRect().top) return // in sight with the end
     stuck.current = false
-    newLine.current!.scrollIntoView({ block: 'start' })
+    // its own thread alone: a scrollIntoView moves every box around it too, up to the window (U170). Rects are zoomed (the
+    // page's ⌘±), scrollTop isn't; its scroll-margin keeps it under the thread's fade
+    el.scrollTop += (newLine.current!.getBoundingClientRect().top - el.getBoundingClientRect().top) / (el.currentCSSZoom || 1) - parseFloat(getComputedStyle(newLine.current!).scrollMarginTop)
   }, [newAt, !!d])
   const can = !b.off && !saving && (!!text.trim() || !!images.length)
   const mentions = useMemo(() => botMentionsOf(view, b), [view.workspaces, view.projects, view.bots, b.id, b.projects])
@@ -1296,8 +1302,8 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
     chat,
   }), [b.id, thread?.id, chat])
   const link = useMemo(() => linkWorkspaces(view.workspaces.filter(w => !w.archived).map(w => ({ id: w.id, name: wsName(w) }))), [view.workspaces])
-  const open = openAsks(d?.chat)
-  const groups = d ? turns(d.chat) : []
+  const open = useMemo(() => openAsks(d?.chat), [d?.chat])
+  const groups = useMemo(() => (d ? turns(d.chat) : []), [d?.chat])
   const newFrom = newAt === undefined ? 0 : newFromOf(groups, newAt)
   // U10: its open questions docked over the composer, the newest first (a pager past one), so new lines never push them
   // up out of sight; gone as each is answered (here, on its card, or by a typed reply), and while its card's own buttons
@@ -1307,7 +1313,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
   const asking = waiting.filter(m => away.has(m.ask!.id))
   const [page, setPage] = useState(0)
   const docked = asking[Math.min(page, asking.length - 1)]
-  const toAsk = (id: string) => document.querySelector(`.ai-thread [data-ask="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  const toAsk = (id: string) => document.querySelector(`.ai-thread [data-ask="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' })
   // F9: the main chat's: a message's Start a thread (over it on hover) and its threads' chips (under it)
   // U19: your message's bar (Copy, Edit, Edit from here, Send again, Delete), Start a thread in it
   const edit = (t: string, imgs?: string[]) => (setText(t), setImages((imgs ?? []).map(path => ({ path }))))
@@ -1374,6 +1380,8 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
       ) : undefined,
     }
   }
+  // U161: the messages, drawn again as the chat, its bot or the view moves, never for a letter typed in the box
+  const column = useMemo(() => groups.map((g, i) => [i > 0 && i === newFrom && <div key="new" ref={newLine} className="bot-new" role="separator">New</div>, Array.isArray(g) ? <Fragment key={i}><BotSteps list={g} live={!!d?.busy && i === groups.length - 1} view={view} path={[b.id]} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...mine(g)} />]), [d, groups, open, newFrom, b, view, chat, link, thread?.id, onThread, onStart, onPage])
   // X18: a line that is only the path of one of its pages: a card, run at a click
   const lone = useMemo(() => (r: { ref: string; as: string }, p: React.ReactNode) => (r.as !== 'img' && isPage(r.ref) ? <PageCard bot={b.id} path={r.ref.replace(/^file:\/\//, '')} fallback={p} /> : p), [b.id])
   return (
@@ -1393,7 +1401,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
               <p className="muted">{thread ? `A side thread: what's said here stays out of ${b.name}'s main chat. It knows the message it started from, and its memory and tasks are the same.` : b.about.split('\n')[0] || 'It starts workspaces, messages their agents and follows the work.'}</p>
             </div>
           ) : (
-            groups.map((g, i) => [i > 0 && i === newFrom && <div key="new" ref={newLine} className="bot-new" role="separator">New</div>, Array.isArray(g) ? <Fragment key={i}><Tools list={g} live={!!d?.busy && i === groups.length - 1} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...mine(g)} />])
+            column
           )}
           {d?.busy && (
             <div className="ai-working">
@@ -1402,7 +1410,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
                 <i />
                 <i />
               </span>
-              <BotLine b={b} view={view} thread={thread?.id ?? ''} className="ai-shimmer" />
+              {(g => Array.isArray(g) && stepActive(g))(groups.at(-1)) ? <span className="ai-shimmer">Working…</span> /* U169: its step above says which */ : <BotLine b={b} view={view} thread={thread?.id ?? ''} className="ai-shimmer" />}
               <button className="ai-stop" data-tip={thread ? `This thread alone: what else ${b.name} works on goes on` : b.turns ? `Stops all ${b.turns} of its chats at work` : undefined} onClick={() => api.call('botStop', { id: b.id, ...(thread && { thread: thread.id }) }).catch(fail(setErr))}>
                 <Icon name="stop" size={10} /> Stop
               </button>

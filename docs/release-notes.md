@@ -3,6 +3,55 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A bot's chat shows every step it took, as it goes and after: what it did, when, how it ended and why one failed, and under each the agents, bots and workflows it gave work to, with their files, PR and Done check. It said only *Used 6 tools*.
+- A scheduled task says whether its run really began: *Runs* tells sent, queued (and behind what), working and skipped apart, five minutes after it was handed over. One that was lost, or that its bot skipped over a release, a PR or a check that's over by then, starts again by itself, once, and only when its first try left nothing behind; after that one notice asks you.
+- A bot with *Never ask me* on asks once for what still needs your Yes (a delete, archiving a workspace it didn't start, words sent as yours): one card in Needs you and the menu bar's Inbox with the whole list, valid for four hours. Before, it could only tell you in its chat that it hadn't done it.
+- A helper a bot opened no longer asks you to look each time it ends a turn: no green card, count, Inbox row or notification, its bot reads the result. What only you can do (a permission, a secret, a sign-in, a loop, a held turn) still comes at once, and a helper you write in is yours like any tab.
+- The window no longer slides up when you click into a bot's box: its top was cut off and a grey band stood under the status bar. If anything moves it all the same, it goes back at once, with no reload; more pins than fit the rail now scroll; and a box you left with words in it keeps its caret.
+- A tab or a workspace left in Laki's list with nothing behind it (its workspace or project is gone) shows in the sidebar under *Leftovers*, with why and *Remove*, which takes only the row away and has Undo. `laki ls --json` no longer lists archived workspaces' tabs as if they were nobody's, and a workspace whose agents all ended fine has ✓, not an error's ✕.
+- After *Stop*, what you write to the agent goes to it at once again. A message left in its queue kept every later one waiting until *Resume queue*.
+- A task given to a bot that has spent its budget for the day is kept, not lost: it waits in the bot's *Tasks* with who gave it, why and when it is tried next, goes once after midnight or when you raise the limit, and is left out when what it was about is merged or archived by then. The same for a model's plan limit, said apart from the budget, and for the bot's scheduled tasks, which no longer count as failed.
+- `laki version --json` says which build runs: its commit, whether it had changes not committed, and the app or folder it was started from.
+- Typing in a bot's chat or in Laki AI stays quick in a long conversation: a letter in the box no longer draws every message again.
+- Back and Forward return to the tab of a bot you were on (Tasks, Activity, Settings…), not always to its chat; a link can open one: `laki://bots/<id>?tab=activity`.
+- Quick add, an extension's full view and a workflow's start form keep the keyboard as other dialogs do: Tab stays in them, and it goes back to where you were as they close.
+- ⌘W on a page (the Board, Settings, a bot) closes that page. It asked to close the agent's tab hidden under it.
+- ⌘1…⌘9 go to the tabs you see: helpers folded behind a *+N* chip take no number, so ⌘2 no longer opens and wakes one of them.
+- ⌘↑ and ⌘↓ move through the sidebar as you see it: in Recent by its order, past what's folded, hidden or behind *Show N more*. They went by the projects' order and opened rows that weren't there.
+- A pinned bot's helper bots unfold under it, and the Bots list's filter finds a helper whose lead is folded, saying whose it is.
+- A row in Scheduled tasks' *Runs* opens what the run made: its workflow run, its bot's chat or its workspace, and says which. Runs of a workflow or a bot led nowhere.
+- A workflow run's page leads to its workflow: its name is in the path over the page, and *Edit this block* opens it at the block the run failed on, asks at or is paused at.
+- The PR description in *Ship* has *Write* and *Preview*: as GitHub will draw it, in a field that grows with its text and a wider column. What a tick adds (*Closes*, *Add what Laki checked*, the reading order) is shown.
+- An HTML artifact opened from the Artifacts strip has the tools the chat's viewer has: Desktop, Tablet and Mobile widths (1, 2, 3), Reload, with a dot once the agent wrote it again, and To Canvas.
+- Headings in an agent's answer are a talk's, not a document's: smaller steps, no lines under them, more room over them. Files, specs and notes look as before.
+- An agent's *Show you* form looks like the rest of Laki: its fields in rows as System Settings has them (the whole row takes the click), its picture cards as glass that rises a little, the picked one ringed.
+- A tool step opened in the Reader grows in the chat itself: its first 12 lines (a failed one's last 12) and *Show all n lines*, no scroll box inside another, opening softly.
+- Each scheduled task's row says how its last run ended and when, with a dot for each of its last five; a click shows its runs alone in the log.
+- The Scheduled tasks page starts at its top again: a short list hung at its bottom.
+- Jumps inside a page (Help's sections, a bot's question, a strip of cards) are at once with *Motion: Off* or macOS's Reduce motion.
+- The sidebar marks what is on screen: a project's page lights its project, and the workspace left under a page is an edge with no fill. The rail no longer lights Projects over Usage, Help or an extension.
+- A workspace you gave to a bot says *Followed by Reviewer* in the status bar; a click opens its chat, takes the workspace back or shows who made it.
+- Usage's daily chart is a table too: a row a day, the total and each agent, read out by VoiceOver and shown with *Table*.
+- Two agents of one workspace that end their turns together no longer run its Done check twice at once in the same folder: one goes, the other waits.
+- An HTML artifact's card is a picture 3 seconds after its page loaded: its animations and timers stop, so a strip full of them takes no CPU (8 moving pages: 20% before, 0 now). Of the pages you used, the three newest run on out of sight.
+- *Export* of a canvas with live routes leaves the workspace's agent browser as it was (its tab, page and size) and no pictures behind in Laki's folder.
+- A notification for an agent's question no longer gets lost on a busy Mac, nor when it comes while Laki's window is closed: it's told as the window opens, if the agent still waits.
+- A tab of your own in a bot batch's workspace that asks something notifies you, instead of being muted with the batch's agents.
+- A bot's batch that stops for you is pushed to your phone, Telegram or Slack, with *Retry failed*, *Reduce with n* and *Cancel*; changes outside its plan are still allowed on the Mac alone.
+- A bot's scheduled task that runs past its time limit ends its own turn only: what you ask the bot in another thread goes on.
+- A workflow's form whose window you closed, or that ran out of time, says that the run still waits: a notification and a phone push, as when no window was open.
+- *Needs attention* says a month ahead that a claude account's setup-token (what bots and `laki consult` sign in with) ends, and Settings when it was saved.
+- **Update** says when a lock file came with the base and offers *Run setup*; `laki update` and an agent's own update name it too, so it installs before it tests.
+- A Mac under 20% battery with agents at work says so once, in Laki and on your phone, with *Stop all n*.
+- `laki check <ws>` runs a workspace's Done check from a terminal; `--wait` prints each step and ends 0 or 1, and its agent isn't told of a failure unless you add `--tell`.
+- A PR whose failing checks fail on its base branch too says so on *Fix CI*, with *Fix failing CI* off as well.
+- When an agent's turn ends, its bot is told what changed as well as what the agent says: *+120 −8 in 5 files, 2 not committed*, or *no file changed*.
+- `laki answer <ws>` shows what an agent asks and its choices in a terminal; with a number it answers, and a no takes your words. One that asks something else by then is refused.
+- A reminder said with a part of the day and no hour is set at once: *tomorrow morning* is 9:00, *this afternoon* 14:00, *Friday evening* 18:00, *tonight* 20:00. In Ukrainian too, with *щопонеділка*, *опівдні*, *опівночі* and *післязавтра*.
+- In a narrow chat a code block's buttons no longer run past its frame: what doesn't fit goes under.
+
 ## 0.111.0 · Dec 25, 2026
 
 - A message to Claude Code or Codex at work goes to it at once from everywhere you write: the voice window, the quick bar, Needs you, drafts, a review, a side chat, Slack and Telegram, as from the Reader. One sent while it asks you something goes in right after your answer, in order, and one of Laki's own in the queue no longer holds yours back. The words tell *In Laki's queue* (and why) from *Delivered*, and the Reader says *Read* once Claude's chat has it. Settings › Agents & profiles › *Send at once if the agent supports it* turns it off; a profile's own switch wins.

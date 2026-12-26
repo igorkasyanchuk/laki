@@ -47,11 +47,11 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (op) return { id: 'opContinue', label: 'Continue', tip: `${opWords(op)}: ${opLeft(op)}: git ${op.kind} --continue`, tone: 'go' }
   const out = mine.find(signedOutNow)
   if (out) return out.signedOut!.step === 'opened' ? { id: 'answer', label: 'Finish signing in', tip: `${out.name}: its login is open in a terminal tab`, tab: out.id, tone: 'bad' } : { id: 'signin', label: 'Sign in', tip: `${out.name} stopped: ${out.signedOut!.agent} is signed out`, tab: out.id, tone: 'bad' }
-  const failed = mine.find(t => t.failed)
+  const failed = mine.find(failedYours) // A132: a bot's helper's is its bot's, and hides no step of yours
   if (failed) return { id: 'continue', label: 'Continue', tip: `${failed.name} stopped: ${failed.failed}`, tab: failed.id, tone: 'bad' }
   if (w.setupFail && !w.setup) return { id: 'setup', label: 'Run setup again', tip: `Its setup script ended with code ${w.setupFail.code}: ${w.setupFail.lines.at(-1) ?? 'no output'}`, tone: 'bad' }
   if (w.check?.status === 'checking') return { id: 'working', label: 'Checking its work', tip: 'Its Done check runs before you\'re told it\'s done', busy: true }
-  if (w.check?.status === 'over') return { id: 'check', label: 'Fix the failing check', tip: `${w.check.steps.find(s => s.state === 'fail')?.name ?? 'Its check'} still fails after ${w.check.tries} tries`, tab: w.check.tab, tone: 'bad' }
+  if (w.check?.status === 'over' || (w.check?.status === 'failed' && w.check.quiet)) return { id: 'check', label: 'Fix the failing check', tip: `${w.check.steps.find(s => s.state === 'fail')?.name ?? 'Its check'} ${w.check.quiet ? "failed: its agent wasn't told" /* F91: laki check's */ : `still fails after ${w.check.tries} tries`}`, tab: w.check.tab, tone: 'bad' }
   // stacked (daemon/stack.ts): its parent's PR merged, its commits to leave this branch; the user's click
   if (w.parent && w.parentMerged)
     return o.above
@@ -62,7 +62,8 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (pr && pr.state !== 'OPEN' && left > 0) return { id: 'look', label: `${left} file${left === 1 ? '' : 's'} left`, tip: `#${pr.number} is ${pr.state.toLowerCase()}, ${left} file${left === 1 ? " isn't" : "s aren't"} committed: look before archiving`, tone: 'ask' }
   if (pr && pr.state !== 'OPEN') return { id: 'archive', label: 'Archive', tip: `#${pr.number} is ${pr.state.toLowerCase()}: its worktree can go`, tone: 'go' }
   if (pr?.conflict) return { id: 'conflict', label: 'Resolve conflicts', tip: `#${pr.number} conflicts with ${pr.base ?? 'its base'}${(c => (c?.length ? ` in ${c.length + (w.stat?.conflictsMore ?? 0)} file${c.length + (w.stat?.conflictsMore ?? 0) === 1 ? '' : 's'} (${c.slice(0, 3).map(x => x.path.split('/').pop()).join(', ')}${c.length > 3 ? '…' : ''})` : ''))(w.stat?.conflicts)}: the agent merges it in`, tone: 'bad' } // #C1: which files, as merging it in here finds them
-  if (pr?.checks === 'fail' && pr.baseRed) return { id: 'wait', label: `Red on ${pr.base ?? 'its base'} too`, tip: `#${pr.number}: ${pr.baseRed.names.join(', ')} fail${pr.baseRed.names.length === 1 ? 's' : ''} there as well: Fix failing CI waits until that passes`, busy: true }
+  if (pr?.checks === 'fail' && pr.baseRed && w.autoFix) return { id: 'wait', label: `Red on ${pr.base ?? 'its base'} too`, tip: `#${pr.number}: ${pr.baseRed.names.join(', ')} fail${pr.baseRed.names.length === 1 ? 's' : ''} there as well: Fix failing CI waits until that passes`, busy: true }
+  if (pr?.checks === 'fail' && pr.baseRed) return { id: 'ci', label: 'Fix CI', tip: `Fails on ${pr.base ?? 'its base'} too: ${pr.baseRed.names.join(', ')}. Not this branch's, it seems: a click still sends #${pr.number}'s to the agent`, tone: 'ask' } // F98
   if (pr?.checks === 'fail') return { id: 'ci', label: 'Fix CI', tip: `#${pr.number}'s failing checks, sent to the agent`, tone: 'bad' }
   if (pr?.review === 'CHANGES_REQUESTED') return { id: 'review', label: 'Address the review', tip: `Changes asked for on #${pr.number}${pr.changes?.length ? ` by ${pr.changes.join(', ')}` : ''}: its comments, sent to the agent`, tone: 'bad' }
   if (pr?.held) return { id: 'wait', label: 'CI waits for approval', tip: `#${pr.number} is from a fork: GitHub holds its ${pr.held === 1 ? 'run' : `${pr.held} runs`} until you approve (Info › Approve and run)`, tone: 'ask' } // yours to do, not a wait
@@ -117,11 +118,13 @@ export function waitsElsewhere(v: Pick<View, 'workspaces' | 'tabs' | 'projects' 
 // the remote page's icon badge (navigator.setAppBadge: the page's, and Web Push's payload for its service worker): what
 // Needs you counts, as the Dock's: Recording mode's hidden workspaces (veiled), a muted tab, a muted or archived workspace
 // and one not in the view aside
-export function badgeOf(v: Pick<View, 'workspaces' | 'tabs' | 'projects' | 'settings' | 'flows' | 'popups'>) {
+export function badgeOf(v: Pick<View, 'workspaces' | 'tabs' | 'projects' | 'settings' | 'flows' | 'popups' | 'bots'>) {
   const w = veiled(v as View)
   const live = new Set(w.workspaces.filter(heard).map(x => x.id))
-  return w.tabs.filter(t => counted(t) && !t.muted && live.has(t.workspace)).length + flowWaits(w).length + popupWaits(w).length
+  return w.tabs.filter(t => counted(t) && !t.muted && live.has(t.workspace)).length + flowWaits(w).length + popupWaits(w).length + botCards(w).length
 }
+// A130: a bot's cards that wait for your Yes (daemon/ownerAsk.ts), the oldest first: counted, in the Inbox; Needs you has its bot's row
+export const botCards = (v: Pick<View, 'bots'>) => (v.bots ?? []).flatMap(b => (b.cards ?? []).map(c => ({ ...c, bot: b.id, name: b.name }))).sort((a, b) => a.at - b.at)
 // M9: the workflow runs that ask you something themselves (an agent's ask in one is its tab's card), the oldest first:
 // Needs you's rows over the rest, and in every count; a muted, archived or Waiting on… workspace's aside. v: veiled
 export function flowWaits(v: Pick<View, 'flows' | 'workspaces'>): FlowView[] {
@@ -136,7 +139,9 @@ export function popupWaits(v: Pick<View, 'popups' | 'workspaces'>): PopupView[] 
 }
 // U5: the Board's columns, from the same rules: what the sidebar's Needs you counts (needsTab) is always in Answer, Review
 // or Fix, never in Working, Merge or Done. setup: its setup script runs
-export const needsTab = (t: TabView) => (t.status === 'waiting' || !!t.secret || !!t.riskHeld || !!t.failed || signedOutNow(t) || !!t.loop || (!!t.done && t.status === 'idle')) && !snoozedNow(t)
+// A132: a bot's helper (delegated): what it finished or failed is its bot's, which is told; what only you can do stays yours
+export const failedYours = (t: TabView) => !!t.failed && !(t.delegated && t.status === 'idle')
+export const needsTab = (t: TabView) => (t.status === 'waiting' || !!t.secret || !!t.riskHeld || failedYours(t) || signedOutNow(t) || !!t.loop || (!!t.done && t.status === 'idle' && !t.delegated)) && !snoozedNow(t)
 // Needs you's ✕ and Snooze (core.ts tabSnooze): out of the list and every count till then. Probably done: a finished
 // turn nobody opened for a day, folded under Needs you's Probably done, counted nowhere (counted: the Dock's, the menu
 // bar's, the rail's, the page's badge)
@@ -164,7 +169,7 @@ export function boardCol(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (o.asks) return 'answer'
   const mine = tabs.filter(t => t.workspace === w.id)
   if (w.waitingOn) return 'waiting' // Waiting on…: its line on the card; a new ask or turn clears it
-  if (mine.some(t => t.status === 'waiting' || t.secret || t.failed || signedOutNow(t) || t.loop || t.riskHeld)) return 'answer' // loop: an agent failing the same command; riskHeld: Risk Hold's Keep or Undo
+  if (mine.some(t => t.status === 'waiting' || t.secret || failedYours(t) || signedOutNow(t) || t.loop || t.riskHeld)) return 'answer' // loop: an agent failing the same command; riskHeld: Risk Hold's Keep or Undo
   const needs = mine.some(needsTab) // a finish you haven't looked at
   const st = nextStep(w, tabs, o)
   if (!needs && (w.setup || st?.id === 'working')) return 'working'

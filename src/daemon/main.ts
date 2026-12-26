@@ -25,7 +25,7 @@ import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
 import { aiTotals, API, restTill, agentWords, wsShown, isAgent, isHiddenEvent, masked, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
 import { CAPS, oldName } from '../shared/caps.ts'
-import { VERSION } from '../shared/version.ts'
+import { BUILD, BUILT_FROM, VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
 import { itemsKnown, type Sent, viewDiff } from '../shared/viewPatch.ts'
 import { conflictApply, conflictAsk, conflictRead, conflictReopen } from './conflicts.ts'
@@ -65,7 +65,7 @@ import * as e2e from './e2e.ts'
 import { confirmCode } from '../shared/pins.ts'
 import { activity, activityList } from './remoteLog.ts'
 import { deviceName, remoteLine } from './remoteLine.ts'
-import { artifactAllow, artifactHosts, artifactPage, imgPage, page, pinBad, pinsNow, PWA, pwaPage, webhookOk } from './pwaServe.ts'
+import { lateAsksTo, lateHooks } from './lateAsks.ts'; import { artifactAllow, artifactHosts, artifactPage, imgPage, page, pinBad, pinsNow, PWA, pwaPage, webhookOk } from './pwaServe.ts'
 import { agentDid, agentLogOf } from './agentLog.ts'
 import { agentCalls, toolCount, toolDaysSave } from './toolDays.ts'
 import { CONFIRM, confirmKnown, confirmOf, type ConfirmWhat, TICKET_MS } from '../shared/confirm.ts'
@@ -85,7 +85,7 @@ import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
 import * as briefsMod from './briefs.ts'
 import * as desktopsMod from './desktops.ts'
-import * as botsMod from './bots.ts'
+import * as botsMod from './bots.ts'; import { planHooks, planLook } from './botHold.ts'
 import * as botWork from './botWork.ts'
 import { botTurn, botTurns } from './botTurns.ts'
 import { reviewAgentNotes, reviewNote, reviewNoteHide } from './reviewNotes.ts'
@@ -93,7 +93,7 @@ import { askNow, askWait } from './askWaits.ts'
 import { inbox, mailList, mailPut, shared } from './mailbox.ts'
 import { botAgentAnswer } from './botAnswer.ts'
 import * as botKit from './botKit.ts'
-import * as vaultMod from './botVault.ts'
+import * as vaultMod from './botVault.ts'; import { leftoverApi } from './leftovers.ts'
 // a bot's own tools' methods: call() gives them the bot whose chat calls
 const BOT_OWN = new Set(['botKeep', 'botPlan', 'botRemember', 'botAllow', 'botWake', 'botTasks', 'botFocus', 'botSuggest', 'botWorkspaces', 'botMessage', 'botRoutine', 'botNew', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp', 'botAgentAnswer'])
 import { devCapture } from './devCapture.ts'
@@ -102,8 +102,8 @@ import * as shellsMod from './shells.ts'
 import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skillAudit, skills, skillsDid, skillSet } from './skill.ts'
 import { bgGet, bgSet } from './background.ts'
-import { boxAccountState, boxTokenSaved, claudeToken } from './claudeSignIn.ts'
-import { ctxSaid } from '../shared/ctxWindow.ts'; import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
+import { boxAccountState, boxTokenSaved, claudeToken, tokenSavedAt, tokensEnding } from './claudeSignIn.ts'
+import { ctxSaid } from '../shared/ctxWindow.ts'; import { batteryTick } from './battery.ts'; import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
 import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planCopy, planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planPromote, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
@@ -359,7 +359,7 @@ type Handler = (p: any, c?: core.Conn) => unknown
 type In<F extends (p: never, ...a: never[]) => unknown> = NonNullable<Parameters<F>[0]> & { from?: unknown } // a handler's params as its function takes them, and what the daemon adds to every call (an agent's from)
 // T14: satisfies, not a type: each method's own name, params and result stay its own (Api, shared/api.ts)
 const api = {
-  ping: (p: { caps?: unknown }) => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
+  ping: (p: { caps?: unknown }) => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION, build: BUILD, from: BUILT_FROM } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
   state: (p: { byClient?: string; from?: unknown } | undefined, c) => (v => (c && own.get(c)?.() ? v : masked(v)))((v => (p?.byClient && clientsMod.clientWho(p.byClient)?.projects ? onlyProjects(v, clientsMod.clientWho(p.byClient)!.projects!) : v))(core.agentCaller(p?.from) || p?.byClient ? recorded(core.view()) : core.view())), // T1: a trusted client's too, kept to its projects // S7: an agent's, in Recording mode: no private workspace (whoCalls asks who only then); S3: its secrets only to your own window (own)
   projectAdd: async (p: { path: string; desktop?: string; from?: unknown }) => desktopsMod.desktopPut(() => core.projectAdd(p.path, !core.agentCaller(p.from)), core.agentCaller(p.from) ? undefined : p.desktop), // an agent's: never out of the archive; desktop: the window's current one (Desktops)
   projectClone: async (p: { url: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectClone(p.url, p.into), p.desktop), // U7: yours only (FROM, AGENT_NO)
@@ -406,7 +406,7 @@ const api = {
   botSearch: (p: In<typeof botKit.botSearch>) => botKit.botSearch(p),
   botFileAdd: (p: In<typeof botKit.botFileAdd>) => botKit.botFileAdd(p), // L9, L10: botKit.ts
   botDisk: (p: In<typeof botKit.botDisk>) => botKit.botDisk(p),
-  ...vaultMod.vaultApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
+  ...vaultMod.vaultApi, ...leftoverApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
   keySweep: () => (left => (core.changed(), { left }))(keySweep()), // keySweep: Settings › Security's Try again
   botCost: async (p: { id: string }) => botsMod.botCost(p.id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), metersMod.botDays(botsMod.findBot(p.id).id, '')), // Settings › Limits: today's and this month's
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
@@ -834,7 +834,7 @@ const api = {
   },
   // #1 Use reset: one of an account's plan-limit resets (Codex's), on Laki's own card first whoever asks (accounts.ts)
   usageReset: (p: In<typeof usageReset>) => (only => (only && !only.includes(String(p?.agent)) ? Promise.reject(new Error(`your organization's policy doesn't allow ${String(p?.agent)}`)) : usageReset(p)))(policy()?.agents),
-  accounts: () => accountViews().then(l => (process.platform === 'darwin' ? l.map(v => (v.agent === 'claude' ? { ...v, boxToken: boxTokenSaved(v.id), boxSign: boxAccountState(v.id) } : v)) : l)),
+  accounts: () => accountViews().then(l => (process.platform === 'darwin' ? l.map(v => (v.agent === 'claude' ? { ...v, boxToken: boxTokenSaved(v.id), boxTokenAt: tokenSavedAt(v.id), boxSign: boxAccountState(v.id) } : v)) : l)),
   accountToken: (p: In<typeof claudeToken>) => claudeToken({ account: String(p.account ?? ''), token: p.token }).then(r => (core.changed(), r)), // R60: a claude account's setup-token: a consult's sandbox, a bot's
   accountTokenTest: (p: In<typeof consultMod.tokenTest>) => consultMod.tokenTest(p), // S50: its Test: one word from claude in a consult's sandbox
   accountAdd: (p: In<typeof accountAdd>) => accountAdd(p),
@@ -1171,7 +1171,7 @@ const peers = new WeakMap<Socket, ReturnType<typeof core.peerWho>>() // per conn
 const trees = new WeakMap<Socket, Promise<void>>() // per connection: its tab's agent looked for (core.treeAgent)
 const local = new WeakMap<core.Conn, Socket>() // a WebSocket client but remote access's: its socket
 const own = new WeakMap<core.Conn, () => boolean>() // S3: a connection known to be yours (not an agent's process, not remote access's)
-const apps = new WeakSet<core.Conn>() // S1: a WebSocket with the app's token: the app's window
+const apps = new WeakSet<core.Conn>(); lateHooks.window = () => [...core.clients].some(c => apps.has(c)) // S1: a WebSocket with the app's token: the app's window
 const peerOf = (sock: Socket) => {
   let t = peers.get(sock)
   if (!t) {
@@ -1268,7 +1268,7 @@ async function termAsk(term: core.Term) {
   }
   if (!(await a.done)) throw new Error(`${NO_TERM}: Allow it in Laki's window (it asked there), then try again`)
 }
-const termAsksTo = (c: core.Conn) => apps.has(c) && (termAsks.forEach(a => c.send(a.msg)), clientAsks.forEach(a => c.send(a.msg)), quickAsks.forEach(a => c.send(a.msg)), clientExpiring(c)) // a window that opened meanwhile
+const termAsksTo = (c: core.Conn) => apps.has(c) && (termAsks.forEach(a => c.send(a.msg)), clientAsks.forEach(a => c.send(a.msg)), quickAsks.forEach(a => c.send(a.msg)), clientExpiring(c), lateAsksTo(c, id => core.tabStatus(id) === 'waiting')) // a window that opened meanwhile
 
 // T1: a trusted client (clients.ts) made, or rotated with its scopes, only once you say yes in Laki's window: clientAsk to
 // the app's windows alone, answered by clientAnswer with the app's token (call() checks it, as termAnswer's), else no in
@@ -1485,14 +1485,14 @@ function clientUseOf(c: { id: string; label: string }) {
   const mine = new Set(core.state.workspaces.filter(w => w.client === c.label && !w.archived).map(w => w.id))
   return { wsHour: u?.ws.filter(at => now - at < 3600_000).length ?? 0, agents: core.state.tabs.filter(t => mine.has(t.workspace) && t.kind === 'agent' && ['running', 'waiting'].includes(core.tabStatus(t.id))).length, sendsMinute: u?.sends.filter(at => now - at < SEND_MS).length ?? 0 }
 }
-// T9: a client whose token ends within 7 days: one quiet line in the window, once a day each (as a window connects)
+// T9: a client whose token ends within 7 days, F88: a claude account's setup-token: one quiet line in the window, once a day each (as a window connects)
 const expiryTold = new Map<string, number>()
 function clientExpiring(c: core.Conn) {
   const now = Date.now()
-  for (const x of clientsMod.clientList())
-    if (x.daysLeft !== undefined && x.daysLeft <= 7 && now - (expiryTold.get(x.id) ?? 0) >= 86400_000) {
+  for (const x of [...clientsMod.clientList().map(y => ({ id: y.id, left: y.daysLeft, whose: `${y.label}'s token`, to: `laki client rotate ${y.id}` })), ...tokensEnding(7).map(y => ({ id: `claude ${y.id}`, left: y.left, whose: y.whose, to: 'claude setup-token in a terminal' }))])
+    if (x.left !== undefined && x.left <= 7 && now - (expiryTold.get(x.id) ?? 0) >= 86400_000) {
       expiryTold.set(x.id, now)
-      c.send({ ev: 'clientQuiet', text: x.daysLeft ? `${x.label}'s token ends in ${x.daysLeft} day${x.daysLeft === 1 ? '' : 's'}: laki client rotate ${x.id}` : `${x.label}'s token has ended: laki client rotate ${x.id}` })
+      c.send({ ev: 'clientQuiet', text: `${x.whose} ${x.left ? `ends in ${x.left} day${x.left === 1 ? '' : 's'}` : 'has ended'}: ${x.to}` })
     }
 }
 // T1: what a client's call names, by the parameter its method reads (gates.ts CLIENT_WS): a project, or a workspace
@@ -1661,11 +1661,11 @@ for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new 
 // report and acted on with the rights of the run's agent, not yours (asAgent); once that tab is gone (an empty run's
 // workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
 // Bots' scheduled tasks (schedule.ts askBot, reportTo 'bot:<id>')
-Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
+planHooks.reset = scheduleMod.planReset; Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
 Object.assign(scheduleMod.botHooks, {
-  may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { const b = botsMod.findBot(id); const q = restTill(b, clockNow()); if (q) return `${b.snooze && b.snooze > clockNow() ? 'snoozed' : 'its quiet hours'}, till ${q}`; botsMod.botMay(b) } catch (e) { return (e as Error).message } }, // K5
-  ask: botsMod.botRun,
-  stop: (id: string) => void aiStop({ chat: botsMod.botChat(id) }),
+  may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { const b = botsMod.findBot(id); const q = restTill(b, clockNow()); if (q) return `${b.snooze && b.snooze > clockNow() ? 'snoozed' : 'its quiet hours'}, till ${q}`; b.cap === 0 ? botsMod.botMay(b) : botsMod.botOn(b) } catch (e) { return (e as Error).message } }, held: botsMod.runHeld, // K5; A131: past its spend its ask waits, not refused
+  ask: async (id, ...rest) => (await planLook(botsMod.findBot(id)), botsMod.botRun(id, ...rest)), // A131: its plan's limit as it is now
+  stop: botsMod.runStop, // W66: that run's ask alone
   report: botsMod.botReport, say: botsMod.botSay, // W7: say: a line of its own (its routine's events past their most)
   tick: botWork.botsTick,
   tidy: botWork.botTidy, // W5
@@ -2476,7 +2476,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('loadTick', Number(process.env.LAKI_LOAD_MS) || 30_000, () => resourcesMod.loadTick(), { idle: 'slow' }) // #1: short on memory or overloaded
   ticks.register('simSweep', Number(process.env.LAKI_SIM_SWEEP_MS) || 60_000, () => simSweep(), { idle: 'keep' }) // #6: devices nobody uses, to sleep (while nobody looks above all)
   ticks.register('buildTick', Number(process.env.LAKI_BUILD_TICK_MS) || 3_600_000, () => buildMod.buildTick(), { idle: 'keep' }) // #2: build output of idle workspaces, daily with settings.buildClean on
-  ticks.register('diskLowTick', Number(process.env.LAKI_DISK_LOW_MS) || 5 * 60_000, () => resourcesMod.diskLowTick(), { idle: 'slow' }) // before it's full: a notice once a low spell (tests' shorter)
+  ticks.register('diskLowTick', Number(process.env.LAKI_DISK_LOW_MS) || 5 * 60_000, () => resourcesMod.diskLowTick(), { idle: 'slow' }), ticks.register('batteryTick', Number(process.env.LAKI_BATTERY_MS) || 5 * 60_000, () => batteryTick(), { idle: 'keep' }) // before it's full: a notice once a low spell (tests' shorter); F90
   ticks.register('dndTick', 20_000, () => core.dndTick(), { idle: 'keep' }) // U8: Do not disturb ends on time, its digest shown
   ticks.register('logTick', 1_800_000, () => void rotateLog(join(dir, 'daemon.log'), true), { idle: 'keep', unref: true }) // R3: past 10 MB while it runs too (copied to .1, then cut: stdout stays open on it), not only at its start
   ticks.register('ghHour', Number(process.env.LAKI_GH_HOUR_MS) || 3_600_000, core.ghHour) // Laki's own gh calls, an hour's, in its log (tests: LAKI_GH_HOUR_MS)

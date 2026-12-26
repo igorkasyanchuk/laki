@@ -994,6 +994,7 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   has grown by a third since (files or lines), a line on top says so, with *Update description*: a new draft, made as
   the first, against the PR's own, put there on your yes. One someone edited since stays unless you pick the new one,
   both shown (`laki ship <ws> --update-body`, `--replace` for that pick; an agent can't);
+  *Preview* over the PR body shows it as GitHub will draw it (*Write*: its field again);
   *Add what Laki checked* (on when the last Done check saw what ships) puts *Checked by Laki* at the description's end,
   there to edit: each script, pass or fail and how long, the second opinion's verdict and what the turn touched; changed
   since, it says only that it was checked before (`laki ship` adds it when current, `--proof` also when not, `--no-proof` never);
@@ -1197,6 +1198,12 @@ the bottom, never archived (its agents go on); it's back once its time passes or
 column) starts a workspace on it with the default agent, and the to-do goes. Its trash deletes it, with 8 seconds to *Undo*
 (it comes back as it was, pictures and files too).
 
+*Leftovers*, at the list's end and only when there are any, has the rows with nothing behind them: a tab whose workspace is
+gone, a workspace whose project is. Each says what is missing and has *Remove*: only the row goes, with *Undo*; branches,
+folders and chats stay. Laki never removes one by itself. An ended tab isn't one (its agent's process is over, ⏎ goes on
+with its chat), nor an archived workspace's (Restore brings it back), nor a workspace whose folder is gone (*Recreate*).
+`laki ls` lists them last.
+
 Beside it, a project's chip (*All*, then each project with how many it has; kept) and *Filter* (words in a workspace's
 name, branch or project) narrow the columns, Backlog and the pictures alike. An agent's choice shows on its *Answer*
 card as buttons that answer it right there (a risky command, a secret or a multi-step question: open it).
@@ -1385,6 +1392,10 @@ run fails, saying so.
   and cost), ◆ waiting for you, ✗ failed; a click goes to its workspace. One that hit its plan limit, or an API error Laki
   continues after, hasn't ended: *Waiting for the plan limit, goes on at 14:00*, and the tasks after it wait for its real end. *Tell me* on the form: when it needs you or
   fails (the default), always, or never: a notification (and a phone push, if set). The Calendar shows the same.
+  Until it ends its row says whether it began: *sent, not started yet*, *queued* and behind what, *working*. One whose agent
+  never started is sent once more after 5 minutes; a bot that skips a run says why, and when that's over by then (the
+  release is published, the PR merged) the run starts again by itself, once, if its first try changed nothing. Still not
+  started: a notice with *Start now*.
   Over the list, *Needs retry* has each task whose last run failed or was missed, with why and *Retry*;
   a click on it opens the run's workspace, ✕ dismisses it (the task's next failure shows again).
   `laki schedule log` has it too (`--json`: every field).
@@ -1395,7 +1406,8 @@ run fails, saying so.
   report* stays quiet. A tab that's gone: the report comes to you, saying so (`--report-to me|ai|maker|bot:<name>|<tab>`).
 - *Only if* on the form (an agent's task): run only when there's something to do: new commits on its base since its
   last run, a PR with failing checks, one waiting for review or any open PR, new issues (with a label), or a command
-  of yours (in the project folder, 60 s: exit 0 runs it). A skipped run is logged (muted; *Hide skipped* folds them)
+  of yours (in the project folder, 60 s: exit 0 runs it). A task's row says how its last run ended, a dot for each of
+  its last five; a click shows its runs alone in the log. A skipped run is logged (muted; *Hide skipped* folds them)
   and starts no workspace. `{{check}}` in the prompt is what it found: the PRs' numbers, the issues', the command's
   first line. *Test now* beside it checks it as the next run would (it runs or it skips, and why), with no agent and
   nothing logged; the times under *When* show its next five runs. An agent can set the first ones on its own tasks, never a command. *Enough of the 5-hour (or weekly)
@@ -1658,7 +1670,7 @@ line, after the tab restarts.
   rendered, a few lines of it until *Show more*; its checks, failing first, each with how long it ran and a click to its
   page on GitHub (a cancelled one is grey: not a failure, and not a pass, so *Merge when green* waits for a re-run or a push); a failing GitHub Actions check has *Log*: the last 80 lines of its failed steps, each step named, and *Re-run* (its failed jobs again; a GitLab job's too; the PR menu's *Re-run failed checks*: every failed run once; under the project's Approve switch),
   with *Send to the agent* (that check only), *Copy* and *Open on GitHub* (Info's PR has it too); *Let the agent fix*: the *failing CI* / *review comments* / *conflicts* switches, each with *Send now* when
-  there's something to send. CI that fails on the PR's base branch too (*Red on main too*) isn't sent on its own and costs no try: Laki looks again until the base passes; *Send now* always sends it. Then the review threads as cards (from reviewers with write access and bots: what the
+  there's something to send. CI that fails on the PR's base branch too (*Red on main too*) isn't sent on its own and costs no try: Laki looks again until the base passes; *Send now* always sends it. With *Fix failing CI* off, the workspace's *Fix CI* says *Fails on main too* and which checks. Then the review threads as cards (from reviewers with write access and bots: what the
   agent would get; a comment someone hid on GitHub stays out, here and in the full review), the resolved ones folded under *N resolved*. Click a thread's file to preview it at that line.
   Each open thread has *Reply…* (a box: *Reply*, ⌘↩, or *Reply and resolve*), *Resolve*, and *Fixed in <commit>*: one
   click replies with the PR's head commit and resolves it; a resolved one has *Unresolve*. They post as you, through
@@ -2095,7 +2107,8 @@ A workspace an agent started (`laki new`, `/laki:new`, `/laki:orchestrate`) says
 a bot or another agent opened names that one, in a workspace of yours too (Info: *tab by*). A workspace you started
 yourself can join one later: its ⋯ › *Make it a worker of…* picks an agent tab (those with workers first), and that
 agent is told once that it joined; *Detach from its lead* lets it go (`laki worker attach <ws> --lead <tab|@name>`,
-`laki worker detach <ws>`). Not one that has a lead already, nor a lead under its own worker. The tab that started
+`laki worker detach <ws>`). One you gave to a bot says *Followed by Reviewer* there instead: a click opens a menu with the
+bot's chat, *Take back* and who made it. Not one that has a lead already, nor a lead under its own worker. The tab that started
 them shows a workers dock under its terminal: folded, one line (*3 workers · 1 needs you · 1 failed · 1 working*) and
 any worker's question with its buttons; open, a row per worker with its state, its progress and last line, and *Open*.
 A failed one (its agent ended or failed, or its Done check still fails) stays until you clear it with ×. Its head
@@ -3066,7 +3079,7 @@ you'd run the agent's changes yourself.
 
 A strip under the agent's terminal shows each step as it runs. A failing script goes back to the agent with its output,
 and its fix is checked again, 3 times in a row; then it's *over to you* (a notification, and a phone push if you have
-one, a bot's workspace too unless you muted it; its bot's *Done:* isn't taken till the check passes), with *Send to the agent* and *Check again*. The reviewer's notes show in the strip; *Send to the agent* sends them
+one, a bot's workspace too unless you muted it; its bot's *Done:* isn't taken till the check passes), with *Send to the agent* and *Check again*. From a terminal of yours, `laki check <ws> --wait` runs it and prints each step (exit 0 passed, 1 failed): its agent isn't told of a failure unless you add `--tell`. The reviewer's notes show in the strip; *Send to the agent* sends them
 (never on their own). The turn's notification waits for the check: *done and checked*, or the plain *done* when nothing
 changed. A turn that changed nothing since the last check that passed isn't checked again. A repo can bring its own in
 `.laki.json` (`"check": { "steps": ["lint", "test"], "review": "codex" }`), trusted like its setup script; the
@@ -3219,7 +3232,7 @@ window keeps its own desktop. Off, every project is listed again; the desktops a
 
 Labs, off until Settings › General › Pages › *Bots* turns it on; it needs Laki AI (Settings › AI). A bot is a named
 assistant you give tasks to: it starts workspaces, messages their agents and follows the work, through Laki AI's tools.
-The rail's *Bots* (after AI; ⌘K: *Bots*, *New bot…*, *Bot: <name>*; `laki://bots/<id>`) is a page of its own, read
+The rail's *Bots* (after AI; ⌘K: *Bots*, *New bot…*, *Bot: <name>*; `laki://bots/<id>`, with `?tab=activity`, or another tab's name, for that tab) is a page of its own, read
 like the workspaces: its list has a row per bot as the sidebar's rows (a status mark: working, asks you, failed, news;
 its icon, name and last words, the time, a dot for what you haven't read), *Pinned* ones first, then the ones in no
 group, then each group under a head that folds (drag a row onto a head, ⌘-click to pick several; a group's ⋯ turns
@@ -3245,7 +3258,7 @@ chat*), an edited one shows its text before on hover, and a deleted one has *Und
 to report and what never to do, after About in its every prompt; *Goal*: one line it works toward, in every prompt
 and over its message box (Edit there), `laki bot set <name> --goal "…"`; its scheduled tasks; *Fresh chat*: never, daily at a time, after a number of turns or at a share of its context, only while it's idle and asks you nothing, with *Keep a summary of the old chat in its memory*; the chats it ended under *Previous chats*, to read or delete; its tasks, check-ins and routines stay (`laki bot set <name> --fresh daily@04:00|turns:40|context:70|never [--summarize]`); On), *Runs with* (Settings ›
 AI's backend or another, any of your profiles: its account; a model, an effort), *Limits* (*Projects*: ticked, it
-acts only there, none: every project; *Spend a day* in dollars: past it, asks wait until tomorrow). A workspace a bot started says
+acts only there, none: every project; *Spend a day* in dollars: past it, what other bots and its scheduled tasks give it waits in its Tasks till midnight; your own message is refused, saying from when). A workspace a bot started says
 *created by <bot>* in its Info and its tab bar, a click to its chat. A bot follows the workspaces it started: an
 agent's turn ending, asking you, a failed Done check, its PR's checks or review wake it, and the chat shows a small
 *Laki* line of what happened before its answer. It follows a workspace until 6 wake-ups in a row find nothing moved there (its changes, its PR,
@@ -3309,15 +3322,19 @@ hears twice: that the other took it on, and what came of it once it's done (or t
 **At your word.** Each message says whose it is: yours, or Laki's, a routine's, another bot's, a workspace's,
 Telegram's below Control. On your own message it merges a PR (green; failing or running checks: a card), ships, or
 archives (with Restore) at once, and from a routine, a check-in or its own follow-up too, but then only a workspace
-it started: another one is a card that says "It isn't a workspace I started.", and Never ask me leaves it alone. Its
+it started: another one is a card that says "It isn't a workspace I started." Its
 *Activity* tab lists what it did on its own, by day (where each came from at the right; an archive's Restore, a closed
 helper tab's Reopen; *Open turn*: that turn as it was recorded, what started it, each tool it called with what came back,
 masked, and its answer and cost, kept 7 days, with *Ask about this turn* to ask the bot itself why), and
 the list shows "3 on its own today". The rest (another bot's ask,
 a failing PR, a routine, a delete) it asks about with one card, and does at your Yes; one question at a time, a typed
 yes or no answers it. *Never ask me* (Settings › General, or "never ask me" in its chat) stops the asking: it decides
-by its instructions and memory, does what a card would have asked as its turn ends and says what it chose; a delete,
-a failing PR's merge and your words passed to an agent it leaves to you, and a secret is still yours to type. Your
+by its instructions and memory, does what a card would have asked as its turn ends and says what it chose; a failing
+PR's merge it leaves to you, and a secret is still yours to type. What needs your Yes even then (a delete, archiving a
+workspace or closing a tab it didn't start, words sent as yours) is one card in its chat, in Needs you and in the menu
+bar's Inbox, valid for four hours, over a restart too: the exact list, a tick each. On your Yes Laki looks at each one
+again, leaves what an agent started working in since, says why, and does the rest once; the bot hears what came of it.
+Past its time nothing is done. A delete and your words are answered in Laki's window only. Your
 words to an agent go verbatim, once, marked as yours. A tab it opened for a helper of its own it closes without asking,
 once the helper is done and only if you never wrote in it; a tab of yours it never reuses, and asks before closing.
 With work handed to several agents it can wait on them together: a line over its box shows each one (✓ done, ◌ not yet, ✕
@@ -3450,6 +3467,12 @@ told once as either gets near.
 **What it does now**: a bot's row, its Board card and its chat say its step in one line, *Checking PR #26 · 12s*; between
 steps, *Working · last: updated its tasks · 3s ago*; with its turn over, what it waits for (*Waiting for fix-cart / claude
 · 4m*). A hover shows its last three steps, each with ✓ or that it didn't work. Only the kind of step is said, never what's in it.
+
+**Its steps**: in its chat, each turn's steps stand in order: the one under way last, with since when, then, once the turn
+is over, one line, *Worked 4 min · 12 steps · 1 failed*, that a click or ⏎ opens. A step opens to what Laki knows of it
+(the workspace, the PR, the size of the change, why it failed), never what was typed or read. Work it gave to others is under
+the step that gave it: who, *working* or how it ended, its files, PR and Done check, and *Open*; another bot's own steps open
+there too. What isn't known says so.
 
 **Board** (the Bots page's head: List or Board, kept; ⌘K Bots: Board): every bot as a card in three columns, Needs you
 (it asks, its last turn failed, or it's over its spend a day), Working and Waiting; off ones under Show off. A card
@@ -3665,12 +3688,12 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘N | new workspace |
 | ⌥⌘N | File › New Window (Settings › General › Pages › *New Window*, Labs, off until turned on): another window on the same projects, its own selection; a notification's tab or a link opens in the window showing it, else the one you used last; the Dock's count and the menu bar stay the first window's |
 | ⇧⌘V | in a prompt box: paste a long text as text (a plain paste over 40 lines or 4,000 characters becomes a file chip) |
-| ⌘T / ⌘W | new shell tab / close tab (or the file in front in the preview, when one is open); in a browser: a new page / close it |
+| ⌘T / ⌘W | new shell tab / close tab (a page over it closes first, never the tab under it; then the file in front in the preview); in a browser: a new page / close it |
 | ⇧⌘T | reopen the tab you closed last in this workspace: an agent's chat resumed (a chat that's gone starts a new one), a shell in its folder; the tab bar's + menu lists the last 10 (File › Reopen Closed Tab). On a Browsers page: the page you closed last, with its name, color, group and pin (the last 10) |
 | ⌘⇧N | the tab bar's ＋ menu: shell, an agent preset or a command, picked with ↑↓ and ⏎ (or the item's letter) |
-| ⌘1…⌘9 | tabs (on My Desk: its tabs; ← → move between them while the strip has the keys) |
+| ⌘1…⌘9 | tabs, by the numbers on them: helpers folded behind a *+N* chip have none (on My Desk: its tabs; ← → move between them while the strip has the keys) |
 | Esc | close a dialog or menu |
-| ⌘↑ / ⌘↓ | previous / next workspace; in a terminal whose shell marks its commands (*A shell's commands*), the one before or after, and ⇧⌘↑ / ⇧⌘↓ the workspace |
+| ⌘↑ / ⌘↓ | the workspace above / below, as the sidebar shows them; in a terminal whose shell marks its commands (*A shell's commands*), the one before or after, and ⇧⌘↑ / ⇧⌘↓ the workspace |
 | ⌃Tab | the workspace you were in before; Tab again with ⌃ held goes further back |
 | ⌘J | the next that needs you, across workspaces: a tab, a window an agent put up, a bot or a workflow run that asks, then the tabs done unseen |
 | ⌥⌘⏎ | Send and next: in the Reader's box it sends, in an agent's terminal it presses ⏎ for you; then the next tab that needs you, never the one you just answered (none left: "That was the last one"). The Reader's Send ▾ has it too |
@@ -3778,7 +3801,8 @@ title large at the top and small in the glass head once you scroll.
   the workspace goes, its branch stays), *Archive workspace when its PR merges* (off) and *Archive workspaces untouched for* (off).
 - *General* › *Power*: *Keep the Mac awake while agents work* (off: while any agent works
   or waits for your answer, the Mac doesn't sleep, on battery too; the screen still turns off and locks unless *Keep
-  the screen on* under it is on too (off), and closing the lid still sleeps it), *When everything is done* (Do nothing, the default; Sleep, Lock the screen or Shut down: once
+  the screen on* under it is on too (off), and closing the lid still sleeps it; on battery under 20% with agents at
+  work, a notice and a push say so once, with *Stop all n*), *When everything is done* (Do nothing, the default; Sleep, Lock the screen or Shut down: once
   every agent working or asking you, workflow run and scheduled task due within the hour that was going is done, a
   bar counts down a minute with *Cancel*, then the Mac does it, and the setting goes back to Do nothing: leave it on for
   the night, not for good), and
@@ -4483,7 +4507,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   project's own: in its project), the words after the name as its task. Two of that name: it names them and starts
   neither; one with inputs to give, not allowed yet or run in a workspace you pick opens on its Run sheet in Workflows.
   Without the start word a workspace of that name gets it, as before. "Remind me to check the build at 5pm" (or
-  *Нагадай завтра о 9…*) sets a Calendar reminder, on the phone too: shown 2 s first; with no time in it, it asks when, once. A question
+  *Нагадай завтра о 9…*) sets a Calendar reminder, on the phone too: shown 2 s first; *tomorrow morning* is 9:00, *afternoon* 14:00, *evening* 18:00, *tonight* 20:00; with no time in it, or one that's past today, it asks when, once. A question
   ("Remind me how the login works") goes to the agent as ever.
 - *Agent skill*: installs a skill for Claude Code, Codex, Antigravity, Grok or OpenCode in your home folder
   (`~/.claude/skills/laki`, `~/.codex/…`, `~/.gemini/config/…` (Antigravity's), `~/.grok/…`, `~/.config/opencode/…`, or `$XDG_CONFIG_HOME/opencode/…` when you set it), so every session knows Laki (Pi: Laki's tabs give it every skill by `--skill`, from Laki's data folder; `~/.pi` is never written): what it is, and how to drive it with its CLI (list
@@ -4773,6 +4797,8 @@ laki name backend                                       # in an agent's tab: oth
 laki agents                                             # the named agents: where, which agent, what they're doing
 laki ask @backend "which endpoint lists teams?"         # typed in when its turn ends, its reply printed (laki send @backend: no wait)
 laki wait fix-the-login dark --timeout 20m              # until neither's agent works: a line each; exit 0 idle, 2 one asks or is stuck, 3 timed out
+laki answer fix-the-login                                # yours: what its agent asks, with its choices; then laki answer fix-the-login 1, or 3 "use the trash, not rm" (a no, and why); refused once it asks something else
+laki check fix-the-login --wait                          # yours: its Done check now, a line a step; exit 0 passed, 1 failed, 3 timed out, 2 it couldn't start; --tell: a failure goes to its agent
 laki wait-on "CI on main"                                # (in an agent's tab) its workspace waits on that: out of Needs you till it asks or starts again; --done: over
 laki wait-on --until checks ["the release"]             # (in an agent's tab) it ends its turn, and one message wakes it as its PR's checks are done, passed or failed; merged, review (a new one), ws:<id>,<id>… (those workspaces' agents all done, or one asks you; 8 at most), shared:<key> (that fact of `laki shared` changes: its new value comes with it). One at a time, a day at most; the strip over its tab has a ×, and your own message to it calls it off; a PR closed without merging is told too
 laki --version                                          # this CLI's version, and the daemon's when it runs

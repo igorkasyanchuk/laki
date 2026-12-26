@@ -21,3 +21,9 @@ The viewer's and the strip's frames load from the daemon's address (App.tsx `bas
 what goes as the list or `seen` changes: a rewritten or removed file's, then past 60 the ones used longest ago (`asked`, a
 Set in that order); never a card's in view (`sight`, from `AutoThumb`'s `onSeen`) or the one shown big. One let go of is
 read again as it comes in view.
+
+**A card's live page** (U128, R158): `AutoPages.tsx` runs a list's page previews by themselves as they come in sight
+(`pageAuto.ts` `autoLive`: the nearest the middle, the strip's 8, Larger's 24; the 3 newest you touched run on out of sight). The
+strip's and Larger's ask for `?still=1`: `artifactPage` puts `ART_STILL` (shared/artHosts.ts) before the page's own scripts, and
+3 s after its load and its first moment in sight (a card loads 200 px ahead, where Chromium draws no frame) its animations and media are paused and no frame or timer starts. Measured in a blank window, a page of
+40 moving boxes and a canvas: 8 live take 20% CPU (renderer and GPU), 8 stilled 0; memory is the same (about 260 MB).

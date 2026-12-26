@@ -88,8 +88,14 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+/* U170: the window's frame never scrolls. Hidden alone still scrolls when a focus or a scrollIntoView asks: with anything
+   under it a moment too tall (a terminal not refitted yet), the whole window went up, a bare band under its status bar.
+   clip can't scroll; html's hidden keeps body's clip its own (else it's the viewport's, as hidden); relative: an
+   absolute box is cut too. .main's own rounded cards likewise (clip, never hidden) */
+html { overflow: hidden; }
+body { position: relative; overflow: hidden; overflow: clip; }
 ::placeholder { color: color-mix(in srgb, var(--muted) 80%, transparent); opacity: 1; } /* a hint, fainter than a typed value and than muted text, readable on every theme (the browser's grey isn't on some): --muted at 80%, test/contrast.test.ts' 3:1 floor */
-body { background: var(--app-bg, var(--bg)); color: var(--fg); font: var(--fs-3)/1.4 var(--ui-font); font-optical-sizing: auto; overflow: hidden; -webkit-font-smoothing: antialiased; } /* SF's (and a variable font's) optical sizes: tighter display cuts for titles, open text ones below */
+body { background: var(--app-bg, var(--bg)); color: var(--fg); font: var(--fs-3)/1.4 var(--ui-font); font-optical-sizing: auto; -webkit-font-smoothing: antialiased; } /* SF's (and a variable font's) optical sizes: tighter display cuts for titles, open text ones below */
 /* Settings › Appearance › Background image (themes.ts): the theme's background on the canvas, the picture over it under its
    veil (--bg-veil: how much of the theme covers it), blurred past its edges; everything else over it */
 html.has-bg { background: var(--bg); }
@@ -123,7 +129,7 @@ html.material .app:not([data-dz], .narrow, .full) :is(.rail, .sidebar, .status.w
 html.material .app:not([data-dz], .narrow, .full) .sidebar { border-right: none; }
 html.material .app:not([data-dz], .narrow, .full) :is(.rail, .sidebar, .status.wide) { --fg: var(--side-fg); --muted: var(--side-muted); --neutral-strong: color-mix(in srgb, var(--fg) 72%, var(--bg)); --sel-fill: color-mix(in srgb, var(--fg) 9%, transparent); } /* made to read over any wallpaper (themes.ts materialInk; set with html.material) */
 html.material .app:not([data-dz], .narrow, .full) .status.wide { border-top: none; }
-html.material .app:not([data-dz], .narrow, .full) .main { margin: var(--sp-4) var(--sp-4) var(--sp-2) var(--sp-4); border: 0.5px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--lift-2); overflow: hidden; }
+html.material .app:not([data-dz], .narrow, .full) .main { margin: var(--sp-4) var(--sp-4) var(--sp-2) var(--sp-4); border: 0.5px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--lift-2); overflow: clip; }
 /* V8: one floating surface for menus, ⌘K and the other dialogs, tooltips, popovers and toasts: the panel's color at
    --surface-a (72%, more where a theme's text needs it: themes.ts surfaceAlpha) over a blur of what's behind, a hairline
    of the text's color (lighter on a dark theme, darker on a light one), a near and a far shadow, the window's corners.
@@ -374,7 +380,7 @@ html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparen
 .pin-warn { position: fixed; inset: 0; z-index: var(--z-top); display: grid; place-content: center; gap: var(--sp-4); padding: var(--sp-6); background: var(--bg); color: var(--fg); text-align: center; } /* #P1: the remote page's code changed on the way (pwa.tsx pinWarn): over everything, no way past it */
 .pin-warn h2 { margin: 0; color: var(--error); font-size: var(--fs-5); }
 .pin-warn p { margin: 0 auto; max-width: 32em; color: var(--muted); }
-.rail-list { flex: 1; min-height: 0; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); } /* the rail's buttons, one group (slide.ts: its pick's fill slides down it) */
+.rail-list { flex: 1; min-height: 0; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); margin: calc(-1 * var(--sp-2)) 0; padding: var(--sp-2) 0; overflow: hidden auto; scrollbar-width: none; } /* U170: more pins than the window is tall: it scrolls, never past the window; the padding: room for the first one's count and focus ring, else cut */ /* the rail's buttons, one group (slide.ts: its pick's fill slides down it) */
 .rail-sep { flex: none; width: 32px; height: 1px; margin: 6px 0; background: color-mix(in srgb, var(--fg) 22%, transparent); }
 .rail-mark { font: 700 var(--fs-2)/1 var(--ui-font); letter-spacing: 0.02em; }
 .rail-emoji { font-size: var(--fs-4); line-height: 1; } /* a pin's own icon, an emoji (Rail icon) */
@@ -690,6 +696,8 @@ html[data-ui-size] :is(.menu-sub, .menu-hint, .menu-head, .menu-none) { font-siz
 .g-done { color: var(--done); }
 .ws > .glyph:is(.g-done, .g-limit, .g-ok, .g-finished) { color: var(--muted); } /* V1: quiet rows; Needs you shows what's done */
 .g-idle { color: var(--muted); }
+.ws[data-behind] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent); } /* V102: a page is over it: where you go back to, an edge and no fill (no .sel: no look fills it) */
+.side-scroll .project-head.sel { border-radius: min(var(--radius), var(--r-l)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 0 0 100px color-mix(in srgb, var(--accent) 14%, transparent); } /* its page is open: the fill over its own background (its color's, the stuck head's) */
 .ws.sel .g-idle, .tab .g-idle { color: inherit; } /* the row's or tab's own text color: a muted ring on a selection won't read */
 .g-exited { color: var(--error); }
 .g-limit { color: var(--muted); }
@@ -3260,7 +3268,7 @@ form.shown-reply input { flex: 1; min-width: 0; }
 .term-jump:hover { color: var(--fg); }
 .md-code { position: relative; }
 .md-code-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-bottom: none; border-radius: var(--r-m) var(--r-m) 0 0; background: color-mix(in srgb, var(--fg) 4%, var(--panel)); font-size: var(--fs-1); }
-.md-code-head { white-space: nowrap; min-width: 0; } .md-code-head > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .md-code-head > :not(.muted, .grow) { flex: none; } /* a narrow pane: one line, its line count cut first */
+.md-code-head { flex-wrap: wrap; white-space: nowrap; min-width: 0; } .md-code-head > .muted { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .md-code-head > .grow { display: none; } .md-code-head > :not(.muted, .grow) { flex: none; } /* a narrow pane: its line count cut first, then what still doesn't fit goes under */
 .md-code.wrapped pre code { white-space: pre-wrap; overflow-wrap: anywhere; } .md-code-head > [aria-pressed='true'] { padding: 0 var(--sp-2); border-radius: var(--r-s); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .md-code-head + pre { margin-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
 .md-code-lang { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--sel); color: var(--fg); font-family: var(--mono); }
@@ -3633,14 +3641,14 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .app[data-dz~='chrome'] .main[data-pages] > .tabbar * { visibility: hidden; } /* data-pages: ui.tsx' Page, not :has(> .settings-page): a * under a :has() (.page-body's above) */ /* what's under its see-through head (a tab's ✕ says visible) */
 .app[data-dz~='chrome'] .settings-page > .settings-head { background: none; border-bottom-color: transparent; }
 .app[data-dz~='chrome'] .settings-page > :not(.settings-head) { margin-bottom: var(--d-gap); border: 1px solid var(--line); border-radius: var(--d-r); background: var(--bg); box-shadow: var(--d-lift); }
-.app[data-dz~='chrome'] .settings-page > .settings-body { overflow: hidden; } /* round corners over its nav; a .page-body scrolls, which clips them too */
+.app[data-dz~='chrome'] .settings-page > .settings-body { overflow: clip; } /* round corners over its nav; a .page-body scrolls, which clips them too */
 /* the sidebar: its list a card under the top row */
 .app[data-dz~='side-card'] .sidebar { position: relative; z-index: 1; isolation: isolate; padding: 0 0 var(--d-gap) var(--d-gap); } /* z-index: what it opens past its edge stays over the main area */
 .app[data-dz~='side-card'] .sidebar::before { content: ''; position: absolute; z-index: -1; inset: 40px 0 var(--d-gap) var(--d-gap); border: 1px solid var(--line); border-radius: var(--d-r); background: var(--side); box-shadow: var(--d-lift); pointer-events: none; }
 .app[data-dz~='boxed'] .side-scroll { padding-top: var(--d-gap, 8px); } /* the design's gap all round: the card's top, its sides, between projects */
 .app[data-dz~='boxed'] .side-scroll > .project { margin: 0 var(--d-gap, 8px) var(--d-gap, 8px); padding: var(--sp-1) 0 var(--sp-3); border: 1px solid var(--line); border-radius: max(0px, calc(var(--d-r) - var(--sp-2))); background: color-mix(in srgb, var(--fg) 3%, transparent); } /* a step under the card's corner, a space token: Corners makes every corner token one size, and a difference of two was 0 */
 /* the terminals and the side panel: one card, cards inside it, or each a card */
-.app[data-dz~='body'] .body { border: 1px solid var(--line); border-radius: var(--d-r); overflow: hidden; background: var(--app-bg, var(--bg)); box-shadow: var(--d-lift); }
+.app[data-dz~='body'] .body { border: 1px solid var(--line); border-radius: var(--d-r); overflow: clip; background: var(--app-bg, var(--bg)); box-shadow: var(--d-lift); }
 .app[data-dz~='inner'] .body { padding: var(--d-gap); gap: var(--d-gap); background: var(--side); }
 .app[data-dz~='parts'] .body { gap: var(--d-gap); }
 .app:is([data-dz~='inner'], [data-dz~='parts']) .body > :is(.term-wrap, .side-panel, .pv-wrap, .tabstrip.left, .tabstrip.right) { border: 1px solid var(--line); border-radius: max(0px, calc(var(--d-r) - var(--sp-2))); }
@@ -3924,7 +3932,7 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 /* a menu that grows out of its control (ui.tsx growFrom, its opener marked data-grow-menu): the control dims while
    it's open, so the two read as one */
 [data-menu-open] { opacity: 0.55; }
-.scroll-edge { display: block; height: 1px; margin-bottom: -1px; flex: none; pointer-events: none; }
+.scroll-edge { display: block; height: 1px; margin: 0 0 -1px; flex: none; pointer-events: none; }
 .settings-main > .scroll-edge { margin-bottom: calc(-1px - var(--sp-6)); } /* its column's gap */
 html:not(.opaque, .glass-full) .settings-main > .edge-glass { margin-bottom: calc(-48px - var(--sp-6)); } /* V9: its glass, the same */
 .scroll-edge.end { margin-bottom: 0; margin-top: -1px; } /* the last child: data-more on its list while more is below */
@@ -3937,7 +3945,7 @@ html:not(.opaque, .glass-full) .settings-main > .edge-glass { margin-bottom: cal
    Reader chat scrolls under three 48px layers */
 .edge-glass { display: none; }
 @media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) {
-  html:not(.opaque, .glass-full) .edge-glass { display: block; position: sticky; top: 0; z-index: 2; flex: none; height: 48px; margin-bottom: -48px; pointer-events: none; opacity: 0; transition: opacity var(--t-fast) ease-out; }
+  html:not(.opaque, .glass-full) .edge-glass { display: block; position: sticky; top: 0; z-index: 2; flex: none; height: 48px; margin: 0 0 -48px; pointer-events: none; opacity: 0; transition: opacity var(--t-fast) ease-out; }
   html:not(.opaque, .glass-full) .edge-glass.bottom { top: auto; bottom: 0; margin: -48px 0 0; }
   html:not(.opaque, .glass-full) :is([data-glass-top][data-scrolled] > .edge-glass:not(.bottom), [data-glass-end][data-more] > .edge-glass.bottom) { opacity: 1; }
   html:not(.opaque, .glass-full) [data-glass-top][data-scrolled], html:not(.opaque, .glass-full) [data-glass-end][data-more] { mask-image: none; box-shadow: none; }

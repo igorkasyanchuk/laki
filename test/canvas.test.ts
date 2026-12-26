@@ -2,7 +2,7 @@
 // name again replaces its page and keeps its place; moved, kept as an artifact, exported as one page, removed; served
 // as an artifact (the sandbox CSP); laki canvas from stdin; an agent's own workspace only
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -260,4 +260,41 @@ test('F68: a live route has Open in Preview and Copy URL, never Open or Keep; a 
   assert.deepEqual(frameActs({}, { url, preview: true }), ['live', 'size', 'open', 'keep', 'fit'])
   assert.deepEqual(frameActs({ path: '/cart' }, { preview: true }), ['live', 'size', 'preview', 'fit'])
   assert.deepEqual(frameActs({ path: '/cart' }, { url }), ['live', 'size', 'url', 'fit'], 'a browser elsewhere: no Preview')
+})
+
+test('R160: an export leaves no picture behind and the agent browser as it was: its tab, page and size, after a shot that failed too; no free tab: its page again', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'out' })
+  await rig.rpc('canvasPut', { ws: ws.id, frames: [{ name: 'cart', path: '/cart' }, { name: 'gone', path: '/gone' }] })
+  const app = await connect(rig)
+  app.notify('view', { tab: null, tabs: [], focused: false, browse: true })
+  // the agent's own browser: two tabs, it's on the second, at a phone's size
+  const b = { tabs: ['http://localhost:1/a', 'http://localhost:1/b'], at: 1, size: '390×844', most: 8 }
+  const answer = setInterval(() => {
+    for (const m of app.events.splice(0)) {
+      if (m.ev !== 'browse') continue
+      let error = ''
+      if (m.op === 'open') m.url.endsWith('/gone') ? (error = 'a page that broke') : (b.tabs[b.at] = m.url)
+      if (m.op === 'viewport') b.size = `${m.size.w}×${m.size.h}`
+      if (m.op === 'tabs' && m.act === 'new') b.tabs.length >= b.most ? (error = `${b.most} tabs at most`) : ((b.at = b.tabs.push(m.url) - 1))
+      if (m.op === 'tabs' && m.act === 'close') b.tabs.splice(m.n - 1, 1), (b.at = Math.min(b.at, b.tabs.length - 1))
+      if (m.op === 'tabs' && m.act === 'select') b.at = m.n - 1
+      const result = m.op === 'screenshot' ? { url: b.tabs[b.at], png: PNG } : m.op === 'tabs' ? { tabs: b.tabs.map((url, n) => ({ n: n + 1, url, ...(n === b.at && { current: true }) })), viewport: b.size } : {}
+      app.call('browseDone', error ? { id: m.req, ok: false, error } : { id: m.req, ok: true, result })
+    }
+  }, 20)
+  t.after(() => clearInterval(answer))
+  await until(async () => (await rig.rpc('browse', { ws: ws.id, op: 'back' }).catch(() => null)) !== null, 'the app window')
+  const was = structuredClone(b)
+  await rig.rpc('canvasExport', { ws: ws.id })
+  assert.deepEqual(b, was)
+  await Promise.all([1, 2].map(() => rig.rpc('canvasExport', { ws: ws.id })))
+  assert.deepEqual(b, was, 'two at once')
+  const pics = join(rig.data, 'images', ws.id)
+  assert.deepEqual(existsSync(pics) ? readdirSync(pics) : [], [])
+  b.most = 2
+  was.most = 2
+  await rig.rpc('canvasExport', { ws: ws.id })
+  assert.deepEqual(b, was, 'no free tab: its page opened again')
 })

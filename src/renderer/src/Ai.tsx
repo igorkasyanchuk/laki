@@ -186,7 +186,7 @@ export function AiPage({
   const skill = settings.skill !== false
   // a question's button: its pick goes on as the next ask (a removal: done on Yes, by Laki)
   const pick = (id: string, n: number, only?: string[], picks?: Picks) => (setErr(''), api.call('aiAnswer', { id, n, only, picks }).catch(e => setErr(e.message)))
-  const open = openAsks(d?.chat)
+  const open = useMemo(() => openAsks(d?.chat), [d?.chat])
   const t = d?.totals
   const settingsLink = (label: string) =>
     onSettings ? (
@@ -224,7 +224,32 @@ export function AiPage({
   const openPast = (id: string) => (setErr(''), setTab('chat'), api.call('aiOpen', { id }).then(() => loadPast(), e => setErr(e.message)))
   const rmPast = (c: AiPast) => void confirm('Delete this chat?', { text: c.title, ok: 'Delete', danger: true }).then(y => y && api.call('aiChatRm', { id: c.id }).then(loadPast, e => setErr(e.message)))
   const firstAsk = d?.chat.find(m => m.role === 'user')
-  const groups = d ? turns(d.chat) : []
+  const groups = useMemo(() => (d ? turns(d.chat) : []), [d?.chat])
+  // U161: the messages, drawn again as the chat or what they show moves, never for a letter typed in the box
+  const column = useMemo(
+    () =>
+      groups.map((g, i) =>
+      Array.isArray(g) ? (
+        <Tools key={i} list={g} live={!!d?.busy && i === groups.length - 1} />
+      ) : (
+        <Fragment key={i}>
+          {i > 0 && g.at === d?.seenFrom && (
+            // A8: older messages no longer go with an ask (the model's history has a size)
+            <div className="ai-seen-from" role="separator">
+              <span>Laki AI sees the chat from here on</span>
+              {!compact && (
+                <button type="button" className="link small" disabled={d.busy} onClick={newChat}>
+                  New chat
+                </button>
+              )}
+            </div>
+          )}
+          <Message m={g} link={link} busy={!!d?.busy || !ready || (!!g.ask && !open.has(g.ask.id))} onPick={pick} act={chatActs({ m: g, chat: '', all: d!.chat, busy: !!d?.busy, edit, send: (t, imgs) => (context ? context().catch(() => '') : Promise.resolve('')).then(where => api.call('aiAsk', { text: t, images: imgs, ...(where && { context: where }), queue: true })), fail: e => setErr(e.message) })} />
+        </Fragment>
+      ),
+    ),
+    [d, groups, open, link, ready, compact, context],
+  )
   const thread = (
           <AiView.Provider value={view}>
           <ChatAct.Provider value={chatUi}>
@@ -250,26 +275,7 @@ export function AiPage({
                     </div>
                   </div>
                 ) : (
-                  groups.map((g, i) =>
-                    Array.isArray(g) ? (
-                      <Tools key={i} list={g} live={!!d?.busy && i === groups.length - 1} />
-                    ) : (
-                      <Fragment key={i}>
-                        {i > 0 && g.at === d?.seenFrom && (
-                          // A8: older messages no longer go with an ask (the model's history has a size)
-                          <div className="ai-seen-from" role="separator">
-                            <span>Laki AI sees the chat from here on</span>
-                            {!compact && (
-                              <button type="button" className="link small" disabled={d.busy} onClick={newChat}>
-                                New chat
-                              </button>
-                            )}
-                          </div>
-                        )}
-                        <Message m={g} link={link} busy={!!d?.busy || !ready || (!!g.ask && !open.has(g.ask.id))} onPick={pick} act={chatActs({ m: g, chat: '', all: d!.chat, busy: !!d?.busy, edit, send: (t, imgs) => (context ? context().catch(() => '') : Promise.resolve('')).then(where => api.call('aiAsk', { text: t, images: imgs, ...(where && { context: where }), queue: true })), fail: e => setErr(e.message) })} />
-                      </Fragment>
-                    ),
-                  )
+                  column
                 )}
                 {d?.busy && partial && <Message m={{ role: 'ai', text: partial, at: 0 }} link={link} busy onPick={pick} />}
                 {d?.busy && (
@@ -539,11 +545,25 @@ const toolName = (m: AiMsg) =>
     .replace(/^laki_/, '')
     .replace(/_/g, ' ')
 
+// the extensions a turn's tools made or changed: each one's page, a click away
+export function Made({ list }: { list: AiMsg[] }) {
+  const made = [...new Set(list.flatMap(m => (/^laki_extension_(write|set|on) /.test(m.text) ? (/"id":"([a-z0-9-]+)"/.exec(m.text)?.slice(1) ?? []) : [])))] // a write's args hold its files: no parse; a quote in them is escaped, so only a key matches
+  if (!made.length) return null
+  return (
+    <div className="ai-made">
+      {made.map(id => (
+        <button key={id} className="sm" onClick={() => openExternal(`laki://settings/widgets/${encodeURIComponent(id)}`)}>
+          <Icon name="panel" size={11} /> {id}: its page
+        </button>
+      ))}
+    </div>
+  )
+}
+
 // a turn's tools, folded: their names in a line; open, each with what it was given. live: the turn is still at
 // work (a spinner: only calls are kept, so which one runs, if any, isn't known)
 export function Tools({ list, live }: { list: AiMsg[]; live?: boolean }) {
   const names = [...new Set(list.map(toolName))]
-  const made = [...new Set(list.flatMap(m => (/^laki_extension_(write|set|on) /.test(m.text) ? (/"id":"([a-z0-9-]+)"/.exec(m.text)?.slice(1) ?? []) : [])))] // the extensions it made or changed: each one's page, a click away (a write's args hold its files: no parse; a quote in them is escaped, so only a key matches)
   return (
     <>
     <details className={`ai-tools ${live ? 'live' : ''}`}>
@@ -569,15 +589,7 @@ export function Tools({ list, live }: { list: AiMsg[]; live?: boolean }) {
         )
       })}
     </details>
-    {made.length > 0 && !live && (
-      <div className="ai-made">
-        {made.map(id => (
-          <button key={id} className="sm" onClick={() => openExternal(`laki://settings/widgets/${encodeURIComponent(id)}`)}>
-            <Icon name="panel" size={11} /> {id}: its page
-          </button>
-        ))}
-      </div>
-    )}
+    {!live && <Made list={list} />}
     </>
   )
 }
@@ -836,6 +848,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
             </div>
           </>
         )}
+        {m.ask?.until && !answered && <div className="muted small">Valid until {clock(m.ask.until)}, then nothing is done. Each is looked at again first.</div>}
         {vault && !answered && (
           <div className="ai-vault">
             {!bridge && <span className="muted small">Type it in Laki on your Mac.</span>}

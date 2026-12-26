@@ -109,3 +109,8 @@ R120: when they can't be (`storageDir` on a volume that isn't mounted, a full di
 line in daemon.log and a notice say where, and only a copy cut short is removed. It goes only with *Also delete its
 artifacts*, `keepStorage` off, or nothing of its own in it. R142: a folder that can't be read (`storageHas`: `unknown`; a
 root that isn't there, EIO, EMFILE) counts as full, never as empty: it stays, said the same way.
+
+**The battery** (F90, `battery.ts`): `batteryTick`, every 5 minutes (`LAKI_BATTERY_MS`) while a turn runs, reads `pmset -g batt`; under
+20% and discharging: one notice (*Keep going*, *Stop all N*) and `phoneBattery`'s push a spell, over once it charges or is past 30%
+(its notice closes then; `pmset` not answering: not over). *Stop all N* is `stopAll` with N: another count by then, it asks again. `lowBattery` is schedule.ts' rule
+for a catch-up run too. Tests: `<home>/test-battery`.

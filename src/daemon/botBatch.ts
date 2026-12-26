@@ -40,11 +40,12 @@ import { agentModels, modelsKnown, usageWho } from './accounts.ts'
 import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
+import { workEnds } from './botSteps.ts'
 import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStarts, botStepAsk, findBot, setBatchesOf, turnChat } from './bots.ts'
 import { changed, checkEnds, checkHooks, exec, findProject, firstLine, input, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
 import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
-import { batchHooks, unheld } from './phone.ts'
+import { batchHooks, phoneBatchHeld, unheld } from './phone.ts'
 import { capOver } from './cap.ts'
 import { checkOld, checkTurn } from './checkTurn.ts'
 import { treeCommit, treeMerge, treeUnder } from './stepTree.ts'
@@ -56,8 +57,12 @@ const PROMPT_MAX = 4000
 const KEPT = 10 // ended batches kept a bot
 const all = new Map<string, BotBatch[]>() // bot id → its batches, oldest first
 const fileOf = (bot: string) => join(botDir(bot), 'batches.json')
-const save = (bot: string) => (mkdirSync(botDir(bot), { recursive: true, mode: 0o700 }), writeAtomic(fileOf(bot), JSON.stringify(all.get(bot) ?? []), 0o600), changed())
+const save = (bot: string) => (mkdirSync(botDir(bot), { recursive: true, mode: 0o700 }), writeAtomic(fileOf(bot), JSON.stringify(all.get(bot) ?? []), 0o600), over(bot), changed())
+const told = new Set<string>()
+// U169: its end, on the step of its chat that planned it
+const over = (bot: string) => (all.get(bot) ?? []).forEach(b => b.end && !told.has(b.id) && (told.add(b.id), workEnds('batch', b.id, [chatOf(b)], { how: b.status === 'done' ? 'done' : b.status === 'failed' ? 'failed' : 'stopped', at: b.end })))
 const ended = (b: BotBatch) => ['done', 'failed', 'cancelled'].includes(b.status)
+export const batchIs = (bot: string, id: string) => !!all.get(bot)?.some(b => b.id === id)
 
 // a writeScope: a folder, a file or a glob of the repo, several with commas. '' is all of it (. or ./)
 const norm = (s: string) => s.trim().replace(/\\/g, '/').replace(/^(\.\/)+|^\.$/, '').replace(/\/+$/, '').toLowerCase()
@@ -121,6 +126,22 @@ function cardNow(b: BotBatch, text: string, options: string[], what: string) {
   const chat = chatOf(b)
   aiCardNow(chat, text, options, { kind: 'batch', id: b.bot, label: b.title, text: `${b.id}:${what}` })
   if (chat !== botChat(b.bot)) aiWake.note(botChat(b.bot), `[Laki] ${b.title} asks you: in its thread`, b.thread)
+}
+// M42: the phone's: held and why, the choices a tap may make (Allow the changes: the Mac's alone)
+const heldKey = (b: BotBatch) => (b.status === 'held' ? JSON.stringify(b.steps.map(x => [x.status, x.tried?.n ?? 0])) : undefined)
+type PhoneDo = [label: string, run: () => unknown]
+const phoneDo = (b: BotBatch): PhoneDo[] => {
+  const p = { id: b.bot, batch: b.id }
+  const ok = mapsOf(b).filter(x => x.status === 'done').length
+  const again: PhoneDo[] = reduceOf(b).status === 'failed' ? [['Run reduce again', () => botBatchRetry(p)]] : [['Retry failed', () => botBatchRetry(p)]]
+  const rest: PhoneDo[] = reduceOf(b).status !== 'failed' && ok ? [[`Reduce with ${ok}`, () => botBatchRetry({ ...p, reduce: true })]] : []
+  return [...again, ...rest, ['Cancel', () => botBatchCancel(p)]]
+}
+function heldPhone(b: BotBatch) {
+  const bad = b.steps.filter(x => x.status === 'failed')
+  const ok = mapsOf(b).filter(x => x.status === 'done').length
+  const why = bad[0]?.phase === 'reduce' ? `Its reduce ${bad[0].why ?? 'failed'}.` : `${bad.length} of ${mapsOf(b).length} steps failed: ${bad.map(x => `${x.title} (${x.why ?? 'failed'})`).join('; ')}.${ok ? ` ${ok} result${ok === 1 ? '' : 's'} ready.` : ''}`
+  phoneBatchHeld({ batch: b.id, bot: state.bots?.find(x => x.id === b.bot)?.name ?? 'A bot', title: b.title, project: b.project, why: `${why}${bad.some(x => x.outside?.length) ? ' Review and allow the changes on the Mac.' : ''}`, options: phoneDo(b).map(([label]) => label), ws: bad.find(x => x.workspaceId)?.workspaceId })
 }
 // its open card closed: in its own thread, else the main chat, else (one made before A97) an open thread's
 const cardDone = (b: BotBatch) => void [b.thread, undefined, ...(state.bots?.find(x => x.id === b.bot)?.threads ?? []).filter(t => !t.archived).map(t => t.id)].some(t => aiCardDone(botChat(b.bot, t), b.id))
@@ -373,6 +394,7 @@ function pump(b: BotBatch, again = false) {
     save(b.bot)
     const ok = maps.filter(x => x.status === 'done').length
     const over = failed.some(x => x.outside?.length) ? ['Allow the changes'] : []
+    heldPhone(b)
     cardNow(b, `${b.title}: ${failed.length} map step${failed.length === 1 ? '' : 's'} failed (${failed.map(x => `${x.title}: ${x.why ?? 'failed'}`).join('; ')}). ${maps.some(stuck) ? `${maps.filter(stuck).map(x => `“${x.title}”`).join(', ')} go${maps.filter(stuck).length === 1 ? 'es' : ''} on from there: not started. ` : ''}Its reduce waits.`, ['Retry failed', `Reduce with ${ok} result${ok === 1 ? '' : 's'}`, 'Cancel batch', ...over], 'held')
     return
   }
@@ -596,6 +618,7 @@ function ended1(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: s
   if (x.outside) {
     b.status = 'held'
     save(b.bot)
+    heldPhone(b)
     return cardNow(b, `${b.title}: its reduce ${why}.`, ['Run it again', 'Allow the changes', 'Cancel batch'], 'reduce')
   }
   finish(b, x, ok, why, last)
@@ -747,6 +770,10 @@ function retype(b: BotBatch, x: BotPlanStep) {
 export function batchesWire() {
   batchHooks.busy = id => (all.get(id) ?? []).flatMap(b => b.steps.filter(x => x.status === 'running').map(x => x.workspaceId ?? `${b.id}.${x.id}`))
   batchHooks.free = () => setImmediate(() => [...all.values()].forEach(l => l.forEach(b => pump(b, true)))) // a tick later: what freed it is saved
+  const byId = (id: string) => [...all.values()].flat().find(b => b.id === id)
+  batchHooks.held = id => (b => b && heldKey(b))(byId(id))
+  batchHooks.tap = (id, n) => void phoneDo(byId(id)!)[n - 1]?.[1]()
+  batchHooks.at = tab => [...all.values()].some(l => l.some(b => !ended(b) && b.steps.some(x => x.tabId === tab)))
   batchHooks.runs = ws => [...all.values()].some(l => l.some(b => !ended(b) && b.steps.some(x => x.workspaceId === ws))) // phone.ts botQuiet: muted for you while it runs
   turnEnds.add((tab, o) => (turn => unheld(tab, !o.failed && !o.limit, () => onTurnEnd(tab, o, turn)))(checkTurn(tab))) // a held one's once it's kept (Risk Hold)
   turnStarts.add(tab => (at => at && (!at.x.began || at.x.goesOnBy) && (Object.assign(at.x, { began: true, goesOnBy: undefined, goesOnWhy: undefined }), save(at.b.bot)))(stepAt(tab)))

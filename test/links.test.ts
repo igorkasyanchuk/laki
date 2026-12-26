@@ -12,6 +12,8 @@ test('links: workspaces, tabs, pages; nothing else', () => {
   assert.deepEqual(parseLink('laki://new?project=app&prompt=fix%20it&preset=codex'), { to: 'new', project: 'app', prompt: 'fix it', name: undefined, fromLink: true }) // a link never picks the agent (L12); its prompt marked a link's (C9)
   assert.deepEqual(parseLink('laki://schedules/app'), { to: 'schedules', project: 'app' })
   assert.deepEqual(parseLink('laki://schedules'), { to: 'schedules', project: undefined })
+  // U157: a bot's tab by the word over it, a side thread; an unknown tab, or none without a bot: left out
+  assert.deepEqual(['laki://bots', 'laki://bots/b1', 'laki://bots/b1?tab=Activity', 'laki://bots/b1?tab=workspaces', 'laki://bots/b1?tab=nope', 'laki://bots/b1?tab=chat', 'laki://bots/b1?tab=constructor', 'laki://bots?tab=tasks', 'laki://bots/b1?thread=t2'].map(parseLink), [{ to: 'bots' }, { to: 'bots', id: 'b1' }, { to: 'bots', id: 'b1', tab: 'acts' }, { to: 'bots', id: 'b1', tab: 'work' }, { to: 'bots', id: 'b1' }, { to: 'bots', id: 'b1' }, { to: 'bots', id: 'b1' }, { to: 'bots' }, { to: 'bots', id: 'b1', thread: 't2' }])
   assert.deepEqual(parseLink('laki://schedules?edit=ab12'), { to: 'schedules', project: undefined, edit: 'ab12' })
   assert.deepEqual(parseLink('laki://settings/remote'), { to: 'settings', section: 'remote' })
   assert.deepEqual(parseLink('laki://settings/widgets/my-prs/inspect'), { to: 'extension', id: 'my-prs', inspect: true })

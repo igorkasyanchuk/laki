@@ -295,3 +295,6 @@ html[data-travel]::view-transition-old(laki-page) { animation-name: vt-go-out; }
 html[data-travel]::view-transition-new(laki-page) { animation-name: vt-go-in; }
 @keyframes vt-go-out { to { opacity: 0; translate: var(--go) 0; } }
 @keyframes vt-go-in { from { opacity: 0; translate: calc(-1 * var(--go)) 0; } }
+/* U168: the sidebar's Leftovers: a row's name, its tag and Remove, why under them */
+.leftover { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 var(--sp-2); padding: var(--sp-2) var(--sp-4); }
+.leftover > .muted { grid-column: 1 / -1; overflow-wrap: anywhere; }

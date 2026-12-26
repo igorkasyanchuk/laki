@@ -104,6 +104,10 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               bot's task shares
   laki wait <ws>[/<tab>]… [--timeout 20m] [--json]   until none of their agents works, then a line each: idle (its
                                               last answer) or waiting (what it asks); exit 0 all idle, 2 one waits, 3 timed out
+  laki answer <ws|.>[/<tab>] [<n>] ["why"]    yours: what its agent asks and its choices; with a number, that choice picked
+                                              (words after a no: why); exit 2: nothing asked, or not that any more
+  laki check <ws|.> [--wait] [--tell] [--timeout 20m] [--json]   yours: run its Done check now; its agent isn't told of a failure
+                                              but with --tell; --wait: exit 0 passed, 1 failed, 3 timed out, 2 it couldn't start
   laki wait-on "<what>" [--ws ws] | --done    your workspace waits on something (CI, a deploy, a reply): out of the
                                               user's Needs you till you ask or start again; --done: not any more
   laki wait-on --until checks|merged|review|ws:<id>[,<id>…]|shared:<key> ["<what>"]   in an agent's tab: end your turn, and one message wakes you as your

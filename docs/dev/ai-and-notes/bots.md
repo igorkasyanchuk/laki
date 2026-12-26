@@ -164,7 +164,7 @@ name (`shared/icons.ts`).
 **Its own work** (`daemon/botWork.ts`; each tool its own chat's: main.ts `BOT_OWN` gives call()'s `bot`, none refused
 "only in a bot's chat"; GATES keeps agents out). **Check-ins** (`laki_bot_wake { in | at, note, cancel }`, `Bot.wakes`,
 `BOT_WAKES`): `schedule.ts` `scheduleTick` calls `botHooks.tick` (`botsTick`), which puts each due one in its chat as
-Laki's line (`botReport`, "Your check-in: …") and drops done tasks past 30 days. **Tasks** (`laki_bot_tasks`,
+Laki's line (`botReport`, "Your check-in: …") and drops done tasks past 30 days. Op `skip` (R173) isn't the list's: it says this routine's run is skipped, why and on what (scans' scheduled-tasks.md). **Tasks** (`laki_bot_tasks`,
 `Bot.tasks`, `BOT_TASKS`: A101: that many not done (`taskRoom`: an add, a give, a done one opened again) and that
 many done (`tasksTidy`, the oldest goes); botSet `tasks` from the Tasks tab, `wakes` its Cancel: the ids kept). R12: a task's `waitAt`
 (as it starts waiting, gone as it leaves); `botsTick` wakes the bot once (`checkedAt`) for one waiting `WAIT_CHECK` (3
@@ -242,6 +242,7 @@ to an agent `keepIn('files', ws)`, their paths after the text; `FILES_MAX`, `FIL
 project `bot:<id>`: `<bot>/artifacts/docs`, the same layout and checks, no Specs switch): its own chat's (no project:
 its own), or the window's (call() refuses anyone else's). `ponytail:` its pages show in Artifacts as files; the spec
 editor inside its page comes later; they have no plan chat.
+A131: past its spend a day or its plan's limit such an ask waits in the line: bots-held.md.
 
 **Fallbacks** (R16, `Bot.fallbacks`, `BOT_FALLBACKS`; botSet checks each as its own backend, profile and effort): a
 turn whose error says a plan's limit (`limits.ts` `limitHit`) goes on the next one `fallbackWhy` passes (not its own,
@@ -305,8 +306,9 @@ user's own turn, or a bot's own (a routine, a check-in, a wake-up) with no hand-
 (`mayNow(t, ws)`: `ws.fromBot` is this bot, unfollowed or stopped too), `laki_pr_merge`
 (`aiMerge`, `prAct`'s merge), `laki_ship` (`aiShip`) and a bot's archive act at once (the archive with a Restore card);
 otherwise one card (`card()`, `AI_LAKI_ACTS`), done at the Yes; on a bot's own turn another's workspace's card ends
-"It isn't a workspace I started." (`notMine`), and Never ask refuses it (`card()`'s `refuse`, `refuseMine`: "PR #58 is
-not my workspace's and never ask is on: not merged"), held again at the act (`aiAnswer`'s `auto`). `Bot.never` (Never ask me; `laki_bot_allow`, on only from the user's own message): `laki_ask` refused (`NEVER_Q`), a delete refused, a failing PR not merged, a relay card refused; every other card, and a question with an act, is pushed and kept in `t.autoYes`, then answered Yes (`aiAnswer`'s `auto`: no user line) once the turn ends, not after a Stop; a vault card still waits. From Telegram only a green PR merges. `laki_relay`
+"It isn't a workspace I started." (`notMine`), and Never ask refuses it (its archive: below; `card()`'s `refuse`, `refuseMine`: "PR #58 is
+not my workspace's and never ask is on: not merged"), held again at the act (`aiAnswer`'s `auto`). `Bot.never` (Never ask me; `laki_bot_allow`, on only from the user's own message): `laki_ask` refused (`NEVER_Q`), a failing PR not merged; every other card, and a question with an act, is pushed and kept in `t.autoYes`, then answered Yes (`aiAnswer`'s `auto`: no user line) once the turn ends, not after a Stop; a vault card still waits. From Telegram only a green PR merges. What needs the user's Yes all the same (A130) is a card for the Inbox: bots-held.md.
+`laki_relay`
 (`aiRelay`) types the user's own words of this turn, verbatim and once, into an agent's tab; from anything else, a Send
 card. One open question a chat (`oneQuestion`): the same again draws "already asked", another is refused; the turn's
 text after a question isn't shown; a typed yes or no answers it (`typedPick`), any other message closes it as answered

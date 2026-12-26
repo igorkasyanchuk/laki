@@ -1697,6 +1697,11 @@ test('foldHelpers (U20): idle, asleep or ended helpers fold under their parent; 
   assert.deepEqual([...folded], [1, 2])
   assert.deepEqual([...foldHelpers(groups, 1).under], [[0, [2, 8]], [1, [9]]], 'the selected one out of the fold, its own helper under it')
   assert.deepEqual([...foldHelpers([g('a'), g('b', { parentTab: 'a' })], -1).under], [[0, [1]]])
+  // U156: ⌘1…⌘9 count the tabs drawn: none folded behind a chip, the selected or waiting helper with a number of its own
+  const { keyTabs, groupTabs } = await import('../src/renderer/src/toolbar.ts')
+  const three = [g('a'), g('h1', { parentTab: 'a' }), g('h2', { parentTab: 'a' }), g('h3', { parentTab: 'a', status: 'waiting' }), g('dev'), g('sh')]
+  assert.deepEqual([keyTabs(three, 0), keyTabs(three, 1), keyTabs([g('a'), g('b')], 0), keyTabs([], -1)], [[0, 3, 4, 5], [0, 1, 3, 4, 5], [0, 1], []])
+  assert.deepEqual(groupTabs([['a', 'gone'], ['b']], x => x, id => (id === 'gone' ? undefined : { id })), [[{ id: 'a' }], [{ id: 'b' }]])
 })
 
 test('fitTabs (U24): +N ▾ takes its own width, not a tab\'s; the last tab kept when picked; too narrow: only the selected', async () => {
@@ -2385,7 +2390,8 @@ test("sendQueues: the Reader's Send reads Queue when a follow-up would wait, as 
   assert.equal(sendQueues(t), true, "an agent that doesn't read what's typed mid-turn: after it")
   assert.equal(sendQueues({ ...t, steers: true, queue: ['first'], queueMine: ['first'] }), true, 'one of yours waits: after it')
   assert.equal(sendQueues({ ...t, steers: true, queue: ['first'] }), false, "R165: Laki's own or another agent's there: it doesn't hold yours")
-  assert.equal(sendQueues({ ...t, steers: true, queue: ['first'], queueHeld: true }), true, 'Stop all paused it')
+  assert.deepEqual([sendQueues({ ...t, steers: true, queue: ['first'], queueMine: ['first'], queueHeld: true }), sendQueues({ ...t, status: 'idle', queue: ['first'], queueHeld: true })], [false, false], 'a queue you held with Stop holds nothing you write since')
+  assert.equal(sendQueues({ ...t, status: 'idle', queue: ['first'] }), true, 'one that goes now: after it')
   assert.equal(sendQueues({ ...t, steers: true, limit: 1 }), true, 'at its plan limit')
   assert.equal(sendQueues({ ...t, status: 'waiting', steers: true }), true, 'it asks you something')
   assert.equal(sendQueues({ ...t, status: 'idle' }), false)
@@ -2538,6 +2544,8 @@ test('botsPlace: what the Bots page shows, as back and forward keep it: the Boar
   assert.deepEqual(botsPlace({ bots: '', board: false }, bots, { board: true, id: 'b' }), { bots: 'b' }) // List: the same place as its row's click
   assert.deepEqual(botsPlace({ bots: 'a', thread: 't' }, bots, list), { bots: 'a', thread: 't' })
   assert.deepEqual(botsPlace({ bots: 'new' }, bots, list), { bots: 'new' })
+  // U157: its tab too, never for the Board, New bot or the last one; the chat is no tab, so the same place stays one
+  assert.deepEqual([botsPlace({ bots: 'a', tab: 'acts' }, bots, list), botsPlace({ bots: 'a', tab: 'chat' }, bots, list), botsPlace({ bots: 'new', tab: 'acts' }, bots, list), botsPlace({ bots: '', tab: 'acts', board: true }, bots, list), botsPlace({ bots: '', tab: 'acts' }, bots, list)], [{ bots: 'a', tab: 'acts' }, { bots: 'a' }, { bots: 'new' }, { bots: '', board: true }, { bots: 'b' }])
   // settled: what it gave stays, whatever another window picks after (or a first bot made)
   for (const last of [list, { board: true, id: 'b' }])
     for (const had of [bots, []]) {
@@ -3000,4 +3008,10 @@ test("U147: a terminal speaks to a screen reader when Settings says so, or by it
   const { screenReaderOn } = await import('../src/renderer/src/text.ts')
   const all = ([undefined, 'auto', 'on', 'off'] as const).map(v => [true, false, undefined].map(os => screenReaderOn(v, os))) // undefined: remote access, a phone
   assert.deepEqual(all, [[true, false, false], [true, false, false], [true, true, true], [false, false, false]])
+})
+
+test('U154: ⌘W closes the topmost in sight: a page, nothing under another dialog, a Browsers page, the preview’s file, the tab', async () => {
+  const { closeWhat } = await import('../src/renderer/src/roving.ts')
+  const all = { dialog: false, place: true, browser: false, preview: false, tab: true }
+  assert.deepEqual([closeWhat({ ...all, dialog: true, preview: true, browser: true }), closeWhat({ ...all, dialog: true, place: false }), closeWhat({ ...all, browser: true, preview: true }), closeWhat({ ...all, preview: true }), closeWhat(all), closeWhat({ ...all, tab: false })], ['page', undefined, 'browser', 'preview', 'tab', undefined])
 })

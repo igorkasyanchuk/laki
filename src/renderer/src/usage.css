@@ -50,6 +50,7 @@
 .usage-table td { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); }
 .usage-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .usage-table tbody tr { cursor: var(--cur-act); }
+.usage-as-table { align-self: flex-start; } .usage-days:not(.num-sr) { max-height: 50vh; overflow: auto; } .usage-days tbody tr { cursor: default; } .usage-days caption { padding: 0 var(--sp-4) var(--sp-2); text-align: left; } /* V105 */
 .usage-table tbody tr:hover, .usage-table tr.on { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 /* Models: its rows click to nothing, its heads sort */
 .usage-scores tbody tr { cursor: auto; }

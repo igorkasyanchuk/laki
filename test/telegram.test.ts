@@ -1281,6 +1281,69 @@ test("M17: what went to the phone is kept for its page (phone/, the newest 10) a
   assert.ok(REMOTE_NO.has('phoneSend'))
 })
 
+test('M42: a bot’s batch that is held is pushed with what is safe from a phone; a tap acts once; decided on the Mac, its buttons go', async t => {
+  const { b, rig } = await paired(t, { LAKI_BATCH_SWEEP_MS: '200' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bt = await rig.rpc('botAdd', { name: 'Planner' })
+  await rig.stop()
+  const dir = join(rig.data, 'bots', bt.id)
+  const step = (batch: string, id: string, o: object = {}) => ({ id, phase: id === 'r' ? 'reduce' : 'map', title: `${batch} ${id}`, prompt: `hush: ${id}`, outputPath: join(dir, 'batches', batch, `${id}.md`), status: 'waiting', ...o })
+  const batch = (id: string) => ({ id, bot: bt.id, project: p.id, title: `Audit ${id}`, status: 'running', at: Date.now(), steps: [step(id, 'm1', { status: 'done' }), step(id, 'm2', { writeScope: 'docs' }), step(id, 'r')] })
+  for (const id of ['one', 'two', 'three']) mkdirSync(join(dir, 'batches', id), { recursive: true }), writeFileSync(join(dir, 'batches', id, 'm1.md'), 'fine\n')
+  const file = join(dir, 'batches.json')
+  const saved = (id: string) => JSON.parse(readFileSync(file, 'utf8')).find((x: any) => x.id === id)
+  const keys = (c: Call) => (c.body.reply_markup?.inline_keyboard ?? []).flat().filter((k: any) => k.callback_data)
+  const pushes = (id: string) => b.of('sendMessage').filter(c => new RegExp(`Audit ${id}`).test(String(c.body.text)) && /batch is held/.test(String(c.body.text)))
+  // a tap of before its start counts as too old: past its first poll
+  const up = async () => (n => rig.start().then(() => until(() => b.of('getUpdates').length >= n + 3, 'polling again')))(b.of('getUpdates').length)
+  // its second step changes a file outside its folder: held
+  const hold = async (id: string) => {
+    const m = await until(() => (x => x.tabId && x.status === 'running' && x)(saved(id).steps[1]), `${id}'s step at work`)
+    const w = await until(async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === m.workspaceId), 'its workspace')
+    writeFileSync(join(w.path, 'stray.md'), 'x\n')
+    await rig.rpc('hook', { tab: m.tabId, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: m.tabId, state: 'done', payload: { last_assistant_message: 'did it' } })
+    await until(() => saved(id).status === 'held', `${id} held`)
+  }
+  writeFileSync(file, JSON.stringify([batch('one')]), { mode: 0o600 })
+  await up()
+  await hold('one')
+  const push = (await until(() => pushes('one')[0], 'its push'))!
+  assert.match(push.body.text, /1 of 2 steps failed: one m2 \(.*stray\.md\)\. 1 result ready\. Review and allow the changes on the Mac\./)
+  assert.deepEqual(keys(push).map((k: any) => k.text), ['1. Retry failed', '2. Reduce with 1', '3. Cancel'], 'never Allow the changes')
+  b.tap(keys(push)[0].callback_data)
+  await until(() => saved('one').steps[1].tried?.n === 1, 'tried again')
+  await until(() => b.of('editMessageText').some(c => /Picked: Retry failed/.test(c.body.text)), 'its message says so')
+  b.tap(keys(push)[2].callback_data) // a second tap of the old one: nothing
+  // held again: a new push; decided on the Mac meanwhile: its buttons gone, a tap does nothing
+  await hold('one')
+  const second = (await until(() => pushes('one')[1], 'a second push'))!
+  await rig.rpc('botBatchCancel', { id: bt.id, batch: 'one' })
+  await until(() => b.of('editMessageText').some(c => c.body.message_id === second.id && /moved on/.test(c.body.text)), 'its buttons gone')
+  assert.equal(saved('one').status, 'cancelled')
+  // Cancel from the phone
+  await rig.stop()
+  writeFileSync(file, JSON.stringify([batch('two')]), { mode: 0o600 })
+  await up()
+  await hold('two')
+  const third = (await until(() => pushes('two')[0], 'its push'))!
+  b.tap(keys(third)[2].callback_data)
+  await until(() => saved('two').status === 'cancelled', 'cancelled')
+  // a private project in Recording mode, its step failed before it had a workspace: not pushed
+  await rig.rpc('projectSet', { id: p.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  await rig.stop()
+  const three = batch('three')
+  Object.assign(three.steps[1], { preset: 'gone' })
+  writeFileSync(file, JSON.stringify([three]), { mode: 0o600 })
+  await up()
+  await until(() => saved('three').status === 'held', 'three held')
+  assert.equal(saved('three').steps[1].workspaceId, undefined)
+  await sleep(500)
+  assert.equal(pushes('three').length, 0)
+})
+
 test('F36, F37: a window that waits is pushed when you are away: its choices as buttons, a tap answers it; a longer form on the Mac; muted, quiet, Recording or titles only: none or no words', async t => {
   const { b, rig } = await paired(t, { LAKI_PUSH_HOLD_MS: '300', LAKI_ALERTS_A_TAB: '50', LAKI_ALERTS_A_MINUTE: '50' })
   const ws = await rig.connect()

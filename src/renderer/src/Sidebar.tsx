@@ -16,7 +16,7 @@ import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { reviewFileGo } from './reviewFile'
 import { secretLabel } from '../../shared/env'
 import { api, bridge, openExternal } from './api'
-import { rollup, Glyph } from './Glyph'
+import { rollup, rowGlyph, Glyph } from './Glyph'
 import { type Collision, spanText } from '../../shared/overlap'
 import { type CSSProperties, type DragEvent, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hiddenNow } from '../../shared/nextStep'
@@ -25,6 +25,7 @@ import { RowMarks, rowMarks, TurnChips, WidgetGrid, type WidgetApi } from './Wid
 import { planCount } from '../../shared/todos'
 import { phVars, sideVars, sideAttrs } from './sideLook'
 import { Video, TimerBar, StopwatchBar, stepsOf, OnboardBar } from './panels'
+import { isPlace } from './AppParts'
 import { showPick } from '../../shared/showQueue'
 import { flowWaits, opLeft, popupWaits, opWords, type StepId } from '../../shared/nextStep'
 import { snoozeTimes, usualText } from '../../shared/nextStep'
@@ -77,7 +78,7 @@ export function sideShows(find: Find | null, view: View, needsYou: (t: TabView) 
 
 
 export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
-  const { anchor, archiveLost, rmWs, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, keptPages, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, reopenPage, restart, restore, reviewGo, ring, rmRow, rows, selectTab, goTab, goWs, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
+  const { anchor, archiveLost, rmWs, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, keptPages, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, reopenPage, restart, restore, reviewGo, ring, rmRow, rows, selectTab, goTab, goWs, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsMenu } = app
   const peekAt = (id?: string, el?: HTMLElement) => {
     clearTimeout(peekTimer.current)
     peekTimer.current = window.setTimeout(() => {
@@ -243,7 +244,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   // the Needs you list's cards: answered as main's notification actions do (answer refuses a menu that changed)
   const needsApi: NeedsApi = {
     toast: (text, undo) => toast(text, undo),
-    botOpen: id => setDialog({ bots: id }), // Bots (Labs): one that asks you
+    botOpen: (id, thread) => setDialog({ bots: id, thread }), // Bots (Labs): one that asks you
     cold: settings.coldHint !== false,
     left: { open: w => (setDialog(null), setWsId(w.id), narrow && setSideOpen(false)), ship: w => (setWsId(w.id), setDialog('ship')), rm: w => void rmWs(w) }, // F65
     suggest: api.answerOnly ? undefined : (w, s, act) => call<{ made?: string }>('suggestAnswer', { ws: w.id, id: s.id, act }).then(r => r.made && (setDialog(null), setWsId(r.made), narrow && setSideOpen(false)), () => {}), // F73: call says why
@@ -326,8 +327,6 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const more = sideStyle === 'extended' || sideStyle === 'cards' // a second line under each row
   const words = sideStyle === 'words' // a second line in words (text.ts rowFact), one PR pill for the marks
   const pctSide = settings.progressAt === 'sidebar' || settings.progressAt === 'both' // an agent's percent on its row (the second line has its own)
-  const upWs = wsAt(-1)?.id
-  const downWs = wsAt(1)?.id
   // where ⌘J goes: the Needs you list's card when it shows, else its workspace's row
   const needNext = needAfter()
   const needsShown = !find && (!rail || railKind === 'projects') && settings.needsList !== false && !folded.includes('needs')
@@ -355,7 +354,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const status = sideStyle === 'status' // an edge in its state's color, a line that fills with its agents' progress
     const pct = status ? Math.max(-1, ...wt.map(t => t.progress?.pct ?? -1)) : -1
     const pc = proj?.color // its bar's color where it has none of its own (styles.css' --ws-bar)
-    const moves = [w.id === upWs && '⌘↑', w.id === downWs && '⌘↓', w.id === needWs && kh('next')].filter(Boolean).join(' ') // the hold-⌘ overlay's
+    const moves = w.id === needWs ? kh('next') : undefined // the hold-⌘ overlay's (⌘↑ ⌘↓ it finds itself)
     const yes = words ? null : prMarks(w.pr)
     const fact = words ? rowFact(w, wt) : undefined
     const pill = words && w.pr && settings.prIcon !== false ? prPill(w.pr) : undefined
@@ -371,10 +370,12 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const heard = w.browser !== undefined ? app.sound[w.id] : undefined // a Browsers page's sound: its speaker
     const at = find?.at === w.id // the filter's pick
     const why = find?.q && sideWhy(find.q, w, wt, proj?.name)
-    const deps = [heard, at, why, w, pin, hid, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
+    const here = w.id === ws?.id // the open one; behind: a page is over it (V102), a quiet edge, not what's on screen
+    const behind = here && app.dialog !== null && isPlace(app.dialog)
+    const deps = [heard, at, why, behind, w, pin, hid, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, here, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
     return <Kept key={w.id} deps={deps} render={() => (
       <div data-floor
-        className={`ws ${w.parent && live.some(x => x.id === w.parent) ? 'ws-child' : ''} ${w.id === ws?.id ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${at ? 'find-at' : ''} ${why ? 'found-by' : ''} ${rows.at('ws', w.id)}`}
+        className={`ws ${w.parent && live.some(x => x.id === w.parent) ? 'ws-child' : ''} ${here && !behind ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${at ? 'find-at' : ''} ${why ? 'found-by' : ''} ${rows.at('ws', w.id)}`}
         id={L().find ? `side-${w.id}` : undefined /* the filter's aria-activedescendant */}
         style={{ ...colorVar(w.color), ...(pc && ({ '--proj-c': `var(--tc-${pc})` } as CSSProperties)), ...(pct >= 0 && ({ '--p': `${pct}%` } as CSSProperties)) }}
         data-state={status ? (w.setup || going[w.id] ? 'running' : rollup(wt)) : undefined}
@@ -383,10 +384,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         data-flip={pin ? undefined : w.id}
         role="treeitem"
         aria-level={2}
-        aria-selected={w.id === ws?.id}
+        data-behind={behind || undefined}
+        aria-selected={here && !behind}
         aria-label={wsName(w)}
         tabIndex={-1}
-        data-keys={moves || undefined}
+        data-keys={moves}
         data-group={pin ? 'pinned' : w.project}
         data-peek={(!narrow && !quickKind(proj?.kind)) || undefined /* its peek card names it: no native title on its cut name (ui.tsx MidText) */}
         onPointerDown={e => (clearTimeout(peekTimer.current), L().setPeek(null), !pin && !L().find && L().rows.start(e, 'ws', w.id, w.project)) /* filtered: the order isn't all there */}
@@ -398,7 +400,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {...dropLive(w)}
       >
         {sweep && <i className="ws-sweep" aria-hidden />}
-        {w.browser !== undefined ? <Icon name="globe" size={11} /> /* a page: no tabs */ : <Glyph s={w.setup || going[w.id] ? 'running' : w.pending && !wt.length ? 'idle' /* its agent comes later: not ended */ : rollup(wt)} />}
+        {w.browser !== undefined ? <Icon name="globe" size={11} /> /* a page: no tabs */ : <Glyph s={w.setup || going[w.id] ? 'running' : w.pending && !wt.length ? 'idle' /* its agent comes later: not ended */ : rowGlyph(wt)} />}
         {marksAt === 'start' && yes}
         <MidText className="ws-name" text={wsName(w)} floor={{ chars: 10, extra: 8 }} />
         {marksAt === 'name' && yes}
@@ -637,7 +639,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const peekCard = (w: WorkspaceView) => {
     const wt = view.tabs.filter(t => t.workspace === w.id)
     const agents = wt.filter(t => t.kind === 'agent')
-    const st = w.setup || going[w.id] ? 'running' : rollup(wt)
+    const st = w.setup || going[w.id] ? 'running' : rowGlyph(wt)
     const last = agents.find(t => t.status === 'waiting' && t.ask)?.ask?.options.map(o => o.label).join(' / ') || plainLine(agents.find(t => t.last)?.last, 400)
     const pr = w.pr
     const marks = [
@@ -839,6 +841,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
   const hiddenWs = live.filter(w => w.hidden && hid(w))
   const [hiddenOpen, setHiddenOpen] = useState(false)
   const pins = allPins.filter(w => onHere.has(w.project) && !hid(w))
+  const pageOf = dialog && typeof dialog === 'object' && 'project' in dialog ? dialog.project : undefined // V102: the project whose page is open: its head is lit
   const tree = useRef<HTMLDivElement>(null)
   useFlip(tree, '.project-ws, .needs-cards') // V18: a row that changes place glides there, within its project or Needs you
   // a stuck head's collapse: its section's top back in view (not the rows after it)
@@ -847,7 +850,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
   useLayoutEffect(() => {
     const t = tree.current
     if (!t || t.contains(document.activeElement)) return
-    const stop = t.querySelector<HTMLElement>(`.ws.sel${ITEM}`) ?? t.querySelector<HTMLElement>(ITEM)
+    const stop = t.querySelector<HTMLElement>(`.ws:is(.sel, [data-behind])${ITEM}`) ?? t.querySelector<HTMLElement>(ITEM)
     if (stop) rove(t, stop)
   })
   // two fingers across a row (swipe.ts): a Needs you card's or a workspace row's tab that needs you: left Snooze (an
@@ -984,7 +987,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
             const shut = folded.includes(`recent:${g.id}`)
             return (
               <div key={g.id} className="project recent">
-                <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={g.label} tabIndex={-1} onClick={() => fold(`recent:${g.id}`)}>
+                <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={g.label} data-holds={shut ? g.ws.map(w => w.id).join(' ') : undefined /* ⌘↑ ⌘↓ from one folded in it (App.tsx wsAt) */} tabIndex={-1} onClick={() => fold(`recent:${g.id}`)}>
                   <span className="project-chev">
                     <Icon name={shut ? 'chevronRight' : 'chevron'} size={12} />
                   </span>
@@ -1005,7 +1008,8 @@ export function Sidebar({ app }: { app: AppCtx }) {
           return (
           <div key={p.id} className={`project ${rows.at('project', p.id)}`} /* a section: its head sticks over its rows */ data-row={`project:${p.id}` /* the whole block: a project dropped anywhere on it */}>
             <div
-              className={`project-head ${p.color && p.color !== 'none' ? 'tinted' : ''}`}
+              className={`project-head ${p.color && p.color !== 'none' ? 'tinted' : ''} ${pageOf === p.id ? 'sel' : ''}`}
+              aria-current={pageOf === p.id ? 'page' : undefined}
               role="treeitem"
               aria-level={1}
               aria-expanded={!shut}
@@ -1077,6 +1081,28 @@ export function Sidebar({ app }: { app: AppCtx }) {
               <span className="project-count">{hiddenWs.length}</span>
             </div>
             <Fold open={hiddenOpen}>{shown => <div className="project-ws" role="group">{shown && hiddenWs.map(w => wsRow(w, true, true))}</div>}</Fold>
+          </div>
+        )}
+        {!find && (!rail || railKind === 'projects') && !!view.leftovers?.length && ( // U168: whose workspace or project is gone; only these have Remove, and nothing removes them by itself
+          <div className="project leftovers">
+            <div className="project-head" role="treeitem" aria-level={1} aria-expanded aria-label={`Leftovers, ${view.leftovers.length}`} tabIndex={-1}>
+              <span className="project-name">Leftovers</span>
+              <span className="project-count">{view.leftovers.length}</span>
+            </div>
+            <div className="project-ws" role="group">
+              {view.leftovers.map(l => (
+                <div key={`${l.kind} ${l.id}`} className="leftover" role="treeitem" aria-level={2} data-tip={`${l.why}. Remove takes only this row away: branches, folders and chats stay`}>
+                  <span className="ws-name">{l.name}</span>
+                  <span className="tag">Leftover</span>
+                  {bridge && (
+                    <button type="button" className="link small" aria-label={`Remove the leftover ${l.name}`} onClick={() => void call('leftoverRm', { kind: l.kind, id: l.id }).then(() => app.done(`Removed the leftover “${l.name}”`, () => void call('leftoverBack', { kind: l.kind, id: l.id }).then(() => {}, () => {})), () => {}) /* a refusal: call's own toast */}>
+                      Remove
+                    </button>
+                  )}
+                  <span className="muted small">{l.why}</span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
         {!listed.length &&

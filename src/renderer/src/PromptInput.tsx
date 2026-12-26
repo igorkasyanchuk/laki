@@ -3,7 +3,7 @@
 // a folder dropped in is its path, typed in), and voice: macOS dictation, or Settings › Voice's cloud (voice.ts). Its
 // toolbar, as Claude's: + (images), the mic and its ⌄ (start, the microphone and language, or Voice's settings), then
 // tools (the caller's pickers) on the right. App.tsx passes in how the daemon saves an image and how dictation starts.
-import { Fragment, type ReactNode, type Ref as ReactRef, type RefObject, useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
+import { Fragment, type ReactNode, type Ref as ReactRef, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { type ImproveAt, useImprove } from './Improve'
 import { type ActionFile, type ArtPick, stripHidden, type Template, templatesFor, type View } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
@@ -362,6 +362,9 @@ export function usePromptHistory(box: RefObject<HTMLTextAreaElement | null>, pic
 // ↑ in an empty box, no key held: the history's (usePromptHistory)
 export const historyKey = (e: KeyboardEvent, empty: boolean) => e.key === 'ArrowUp' && empty && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey
 
+// U170: where the caret was in a box you left with words in it (to another page): put there again as it's drawn, not at the
+// first letter. ponytail: by the words, this window's newest 20: two boxes with the same words share it
+const carets = new Map<string, [number, number]>()
 export function PromptInput(p: {
   value: string
   onChange: (v: string) => void
@@ -392,6 +395,17 @@ export function PromptInput(p: {
   history?: HistScope // U18: where its ↑ history looks first (usePromptHistory)
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current!
+    const at = carets.get(el.value)
+    if (at) el.setSelectionRange(...at)
+    return () => {
+      if (!el.value.trim()) return
+      carets.delete(el.value)
+      carets.set(el.value, [el.selectionStart, el.selectionEnd])
+      if (carets.size > 20) carets.delete(carets.keys().next().value!)
+    }
+  }, [])
   const wrap = useRef<HTMLDivElement>(null)
   // a workspace's sidebar row dropped on the box (refDrop.ts): the @ list's mention of it, at the cursor
   useRefDrop(wrap, p.complete?.mentions && (id => (t => t && (box.current?.focus(), insertText(t)))(mentionText(id, p.complete!.mentions!()))))

@@ -54,7 +54,7 @@ export type Dialog = null | 'toolbar' | 'drafts' | 'recent' | 'shown' | { shown:
   | { phoneAt: string; name: string } /* Continue on phone: the link (pwa.ts continueLink) and what it opens */ | { wsTools: string } | { sep: string;
   id?: string } | { logs: string; title: string; back?: Dialog } | { attachPr: string } | { importWt: string } | { importChats: string } | { ciLog: string;
   job: string; name: string; url?: string } | { notes: string } | { project: string; tab?: ProjectTab } | { specs: string; of?: string; kind?: PlanKind;
-  slug?: string; templates?: boolean } | { workflows: string; run?: string; start?: FlowStartAt; wf?: FlowSel; nav?: string; draft?: { id: string; text: string } /* Save as a workflow's: opened unsaved */ } | { note: string } | { brief: BriefAt } | { bots: string /* a bot's id, 'new', '': the first */; thread?: string /* that side thread of its open beside its chat */; board?: boolean /* the Board, or not; none: as you left it (botsAt) */ }
+  slug?: string; templates?: boolean } | { workflows: string; run?: string; start?: FlowStartAt; wf?: FlowSel; nav?: string; draft?: { id: string; text: string } /* Save as a workflow's: opened unsaved */ } | { note: string } | { brief: BriefAt } | { bots: string /* a bot's id, 'new', '': the first */; thread?: string /* that side thread of its open beside its chat */; tab?: import('./links').BotTab /* U157: its tab, none: the chat */; board?: boolean /* the Board, or not; none: as you left it (botsAt) */ }
 // the rail layout's kinds (Settings › Appearance › Layout)
 export type RailKind = 'projects' | 'shells' | 'browsers'
 export const quickKind = (k?: string) => k === 'shells' || k === 'browsers' // Terminals' and Browsers': no tasks, steps or peek (No project's, scratch, has them)
@@ -106,7 +106,7 @@ export const prNum = (w: WorkspaceView) => (n => (n ? `#${n}` : undefined))(w.pr
 
 // App's state and helpers its parts read: a field each, sorted
 // a workspace's state in words, for the sidebar's Extended and Cards rows
-export const STATE_WORDS: Record<string, string> = { waiting: 'needs you', running: 'working', done: 'done', idle: 'idle', exited: 'stopped', limit: 'at its usage limit' }
+export const STATE_WORDS: Record<string, string> = { waiting: 'needs you', running: 'working', done: 'done', idle: 'idle', exited: 'stopped', ok: 'ended', limit: 'at its usage limit' }
 export const clip = (s: string, n = 60) => (t => (t.length > n ? `${t.slice(0, n - 1)}…` : t))(s.replace(/\s+/g, ' ')) // a message on one line
 // a timer's quick lengths, minutes
 export const MINUTES = [1, 5, 10, 15, 25, 30, 45, 60]

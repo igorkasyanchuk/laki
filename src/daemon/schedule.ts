@@ -1,11 +1,11 @@
 // prompts for later: the board's to-dos, the calendar's reminders and scheduled tasks. core.ts imports it, and its users import it directly.
 
+import { skipEnded, startBegan, startSent, startTick, startWire } from './runCheck.ts'
 import { permClamp, runPerm } from './agentWaits.ts'
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { CODEX_HOOKS, hookFiles, hookMap, type HookRow } from '../shared/hookMap.ts'
@@ -23,7 +23,8 @@ import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.t
 import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
 import { redact, redactDeep } from './share.ts'
-import { dir, inRig } from './dir.ts'
+import { lowBattery } from './battery.ts'
+import { dir } from './dir.ts'
 import { usage } from './usage.ts'
 import { goalCost, meterRead, meterView, statusLimits } from './meters.ts'
 import { wsStat } from './files.ts'
@@ -205,7 +206,7 @@ function archiveSet(s: Schedule, on: boolean) {
 // why one can't run now (botMay: Bots off, it's off, its spend a day), its ask (waits for its chat), its Stop, a
 // report's line for it (false: it's gone or off)
 // W7: say, a line of the bot's own in its chat (its routine's events past their most a day)
-export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
+export const botHooks: { held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string }>; stop?: (id: string, run: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -1287,7 +1288,9 @@ const usageOf = async (preset: string, now: number) => {
   const [u] = await usage(state.settings?.usage, usageWho().filter(x => x.agent === agent && x.account === account), now, statusLimits).catch(() => []) // R4: the agent's own numbers too
   return u && !u.error ? u : undefined
 }
-async function limitOf(s: Schedule, now: number) {
+// A131: a bot's backend's too (botHold.ts planLook)
+export const planReset = async (preset: string, now: number) => (await limitOf({ preset }, now))?.reset
+async function limitOf(s: Pick<Schedule, 'preset'>, now: number) {
   const agent = presetNamed(s.preset)?.agent ?? s.preset
   if (!LIMIT_AGENTS.includes(agent)) return
   const u = await usageOf(s.preset, now)
@@ -1344,7 +1347,7 @@ async function emptyGone(r: ScheduleRun, d: { files: number; dirty?: number } | 
 
 // S77: the mode its agent starts in, on both ways a run starts one: under the ceiling (its profile's mode too), and none at
 // all when its agent would still be above it (its profile's flags win), nor one that never asks for a task a bot made
-function startPerm(s: Schedule): string | undefined {
+export function startPerm(s: Schedule): string | undefined {
   s.perm = permClamp(s.perm, `scheduled task ${s.id}`) // A85: stored lower where it was above
   const perm = runPerm(s.preset, s.perm, `scheduled task ${s.id}`)
   if ((state.settings?.agentPermMax || s.fromBot) && startsAskless({ preset: s.preset, perm })) throw new Error(s.fromBot ? `a bot can't start an agent ${askless()}: the user starts it` : `not started: its agent runs ${askless()}`)
@@ -1360,6 +1363,20 @@ function unlike(s: Schedule, t: Tab): string | undefined {
   if ((want && mode !== want) || !withinCeiling(mode, state.settings?.agentPermMax)) return 'mode'
   if (s.model && s.model !== (t.model ?? pr?.model)) return 'model'
   if (s.effort && s.effort !== (t.effort ?? pr?.effort)) return 'effort'
+}
+
+// R173: what a run was given, for its one second start. ponytail: in memory: after a restart the task's own words, stamped
+// again, and none for an event's or a check's (theirs are gone)
+const sentText = new Map<string, string>()
+export const runPrompt = (s: Schedule, r: ScheduleRun) => sentText.get(r.id) ?? (r.event || /\{\{(check|event)/.test(s.prompt) ? undefined : fillAway(stamp(s.prompt, r.at)))
+// a run's words to its bot, as a routine's or an event's; R103: kept over a restart
+export function askBotRun(r: ScheduleRun, b: { id: string }, prompt: string) {
+  const s = state.schedules?.find(x => x.id === r.schedule)
+  const id = r.id
+  botHooks.ask!(b.id, `[Routine: ${s?.name ? stamp(s.name, r.at) : r.name}]\n${prompt}`, () => botRunBegan(id), { origin: r.event ? 'an event' : 'a routine', memo: { kind: 'routine', ref: r.schedule, label: s?.name || r.name } }, { run: id }).then(
+    a => botEnded(id, a.text),
+    e => botEnded(id, undefined, e),
+  )
 }
 
 // one run: a new workspace with the agent and the prompt, or the prompt to the workspace's agent. asked: Run now (its
@@ -1389,7 +1406,7 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
     if (projectArchived(s.project)) throw new Error(`${s.project} is archived: bring it back to run its tasks`)
     if (s.askBot) {
       const b = state.bots?.find(x => x.id === s.askBot)
-      const why = b ? (botHooks.may ? botHooks.may(s.askBot) : 'Bots are off') ?? (s.action === TIDY_ACTION && b.never ? 'Never ask me is on, and Tidy memory always asks you first' : undefined) : 'its bot is gone'
+      const why = b ? (botHooks.may ? botHooks.may(s.askBot) : 'Bots are off') ?? (s.action === TIDY_ACTION && b.never ? 'Never ask me is on, and Tidy memory always asks you first' : undefined) ?? (h => h && `its last run waits still: ${h}`)(botHooks.held?.(s.askBot, { schedule: s.id })) : 'its bot is gone'
       if (why) {
         // W65: its event kept for a click, as a day limit's is: Run it, once the bot may
         Object.assign(r, { skipped: true, what: `skipped: ${why}`, ...(o.event && { held: heldOn(s, o.event) }) })
@@ -1495,10 +1512,7 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
         )
       } else
       // W7: on an event, its turn's origin says so (not the user's message), what came with it fenced as data (fillEvent)
-      botHooks.ask!(b.id, `[Routine: ${s.name ? stamp(s.name, now) : r.name}]\n${prompt}`, () => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id)), { origin: o.event ? 'an event' : 'a routine', memo: { kind: 'routine', ref: s.id, label: s.name || r.name } }, { run: id }).then( // R103: kept over a restart
-        a => botEnded(id, a.text),
-        e => botEnded(id, undefined, e),
-      )
+      askBotRun(r, b, prompt)
     } else if (s.widget) {
       // an extension: fetched, or one of its actions run (on ones only)
       const u = await widgetUse({ id: s.widget, action: s.action, arg: prompt || undefined, ws: ['new', 'local', 'local-new', 'same'].includes(s.ws) ? undefined : s.ws }, 'schedule', `scheduled task ${s.name ?? s.id}`)
@@ -1572,6 +1586,7 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
     if (r.tab && r.ws && capOver(r.ws)) r.what = `waits: over ${dayOver() ? "today's spend cap" : "its workspace's spend cap"} (${r.what})`
     if (r.tab && s.maxUsd) r.cost0 = tabCost(r.tab)
     if (r.tab) r.state = 'running' // T1: filled in as its turns end (runEnded)
+    if (r.tab || (r.bot && s.action !== TIDY_ACTION)) sentText.set(r.id, prompt), startSent(r) // R173
     if (head && r.tab) s.lastHead = head // T3 commits: the next run waits for newer ones
     ;(live(s) ?? s).ranAt = now // W51: something started
   } catch (e) {
@@ -1674,6 +1689,7 @@ export async function scheduleTick(now = clock()) {
     if (s.rule.once) s.on = false
   }
   if (due.length) save(), changed()
+  startTick() // R173
   timeTick(now) // T8: a run past its time limit stopped, its place given to one waiting
   await lineTick(now)
   const gap = Math.max(0, state.settings?.scheduleStagger ?? 0) * 60e3 // T8: a project's tasks due together, this far apart
@@ -1802,11 +1818,11 @@ function timeTick(now: number) {
     stopped = true
   }
   // a bot's: from its ask's start (waiting for its chat not counted), its ask stopped
-  for (const r of (state.runs ?? []).filter(x => x.bot && x.askAt && x.state === 'running' && now - x.at < OUTCOME_MS)) {
+  for (const r of (state.runs ?? []).filter(x => x.bot && x.askAt && x.state === 'running' && now - x.askAt < OUTCOME_MS)) {
     const max = maxOf(r)
     if (!max || now - r.askAt! < max * 60e3) continue
     Object.assign(r, { state: 'stopped', endedAt: clock(), said: `time limit ${max} min` })
-    botHooks.stop?.(r.bot!)
+    botHooks.stop?.(r.bot!, r.id)
     ranTold(r, 'running', true)
     afterEnded(r)
     stopped = true
@@ -1934,13 +1950,6 @@ async function catchTick(now: number) {
   save()
   await runSchedule(s, now, { late: `after wake (due ${hhmm(at)})` })
 }
-const lowBattery = async () => {
-  if (inRig()) return Number(await readFile(join(homedir(), 'test-battery'), 'utf8').catch(() => '100')) < 20 // tests: the charge a test wrote, else full
-  if (process.platform !== 'darwin') return false
-  const out = await run('pmset', ['-g', 'batt'], { timeout: 5000 }).then(r => r.stdout, () => '')
-  const m = /(\d+)%;\s*discharging/.exec(out)
-  return !!m && Number(m[1]) < 20
-}
 
 // a /laki comment's run, its task's reply on: its agent's last answer posted to the issue or PR, once, by your gh
 // (secrets' shapes masked)
@@ -2030,7 +2039,7 @@ function gatherTo(tab: Tab, r: ScheduleRun, words: string, prompt: string): stri
 }
 // a run whose message is still held (a gathered one's window) or waiting in its tab's queue: a turn that ends now isn't its
 const given = new Map<string, { at: number; text?: string }>() // by its run, a prompt given to a tab that was there: when, and as it stands in the queue (a gathered one's: gathered). ponytail: in memory, as gathered
-const unsent = (r: ScheduleRun) => {
+export const unsent = (r: ScheduleRun) => {
   const g = r.tab ? gathered.get(r.tab) : undefined
   const its = g?.runs.some(x => x.id === r.id) ? g : undefined
   if (its?.timer) return true
@@ -2112,7 +2121,7 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
   // the runs whose events came in its message: as it, in the same save (told once, by this one)
   const with1 = siblings(r)
   for (const x of with1) Object.assign(x, { state: st, endedAt, ...(said && { said }) })
-  for (const x of [r, ...with1]) if (st !== 'waiting') delete x.goesOn, given.delete(x.id)
+  for (const x of [r, ...with1]) if (st !== 'waiting') delete x.goesOn, given.delete(x.id), sentText.delete(x.id)
   else if (x.goesOn) x.goesOn.on = true
   save()
   changed()
@@ -2133,24 +2142,27 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
 }
 // a bot's run ended: its answer (its first line the result), or the ask's failure; stopped at its time limit, it stays so
 // R103: a kept ask's (bots.ts asksBack, after a restart): its run's ask began, or ended
-export const botRunBegan = (id: string) => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id))
+export const botRunBegan = (id: string) => (run => run && ((run.askAt = clock()), startBegan(run), save()))(state.runs?.find(x => x.id === id))
 export const botRunEnded = (id: string, text?: string, e?: Error) => botEnded(id, text, e)
 function botEnded(id: string, text?: string, e?: unknown) {
   const r = state.runs?.find(x => x.id === id)
   if (!r || r.state !== 'running') return
-  const said = (e ? firstLine(e) : (text?.trim().split('\n')[0] ?? '')).slice(0, 200)
-  Object.assign(r, { state: e ? 'failed' : 'done', endedAt: clock(), ...(said && { said }) })
+  if (!e && skipEnded(r)) return lineNext() // R173: skipped, as its bot said: not done
+  const dropped = !!(e as { dropped?: true } | undefined)?.dropped // A131: you cancelled it as it waited: your stop, no failure
+  const said = dropped ? 'you cancelled it' : (e ? firstLine(e) : (text?.trim().split('\n')[0] ?? '')).slice(0, 200)
+  Object.assign(r, { state: dropped ? 'stopped' : e ? 'failed' : 'done', endedAt: clock(), ...(said && { said }) })
   save()
   changed()
   ranTold(r, 'running', false, text)
   const s = state.schedules?.find(x => x.id === r.schedule)
-  if (s && !r.asked) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s)
+  if (s && !r.asked && !dropped) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s)
   afterEnded(r)
   lineNext()
 }
 // main.ts, as the daemon starts (not as this module loads: core's sets may not be there yet, load-order.test)
 export function runOutcomes() {
   turnStarts.add(costBegins) // C25
+  startWire() // R173
   turnStarts.add(escDrop), turnEnds.add(escDrop) // R127
   const ended = (tab: Tab, but: (r: ScheduleRun) => boolean, st: RunState, last?: string, limit?: boolean, goesOn?: ScheduleRun['goesOn']) => void setTimeout(() => void runEnded(tab, st, last, limit, goesOn, but).catch(e => log(`run ${tab.id}: ${e.message}`)), Number(process.env.LAKI_RUN_ENDED_MS) || 1500).unref?.() // its usage meter is read a second after the end
   turnEnds.add((tab, o) => {

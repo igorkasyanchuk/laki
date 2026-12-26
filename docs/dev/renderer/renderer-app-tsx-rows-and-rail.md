@@ -8,6 +8,7 @@
     with groups; Delete, asked once, ⌫ or ⌦ too while any is picked outside a field, a terminal, a menu or a dialog, with
     *Also delete their artifacts* when they have some), a drag of a picked row moves them all (`moveIds`); Esc or a plain click clears.
   - Back and forward (`settings.history`, on unless false; Settings › Appearance › Rail): `hist` (a ref: `Place`s, `{ d: dialog, ws }`, `HISTORY_MAX`
+    A page's own tab is said to the place it's at (`Dialogs.tsx` `keepHere`: a Settings section, an extension page's tab, a bot's: U157), so Back opens it there; it's no place of its own.
     back) gets each new place (`isPlace`: a page, `PAGES`/`PAGE_KEYS`, or none; a dialog over them isn't), what was
     ahead dropped (Workflows' index, a workflow, a run are too: its dialog's `nav`, `WorkflowsPage` `onNav`); `travel(j)` selects its workspace (gone: the one you're in; its view skipped) and page (V89: one `pageMorph`, slid that way: `data-travel`), `going` so that isn't new. `histNav` (‹ ›, a right click: `histMenu`, `placeName`) at the rail's top,
     else after the side head's hide button; ⌘[ ⌘] outside a text field or in a `.composer` (a draft). Bots: `botsAt` (bots-more.md).

@@ -14,11 +14,12 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { accessSync, chmodSync, constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, release, userInfo } from 'node:os'
 import type { ElicitView } from '../shared/elicit.ts'
+import { askLate } from './lateAsks.ts'
 import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
 import { teamHold, teamHook, teamSweep } from './team.ts'
-import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
+import { type AllowRule, allowRuleOf, alwaysAskOf, askMark, type Perm, permOf, rulePattern, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
 import { mcpDeny, mcpHeld } from './mcpRules.ts' // C16
 import { looksInjected } from '../shared/fence.ts'
 import { guardFor } from './tempGuards.ts'
@@ -43,7 +44,7 @@ import { VERSION } from '../shared/version.ts'
 import { emojiOf, isIconName, lookOf, onIconLook, setIconLook } from '../shared/icons.ts'
 import { planDone, planFrom, stepsPct, stepsPlan, type TabPlan } from '../shared/todos.ts'
 import { loopCmd, loopFeed, loopNew, type LoopSeen } from '../shared/loop.ts'
-import { usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
+import { signedOutNow, usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
 import { FLOW_ENDED, flowView, pausedFlows } from '../shared/workflow.ts'
 import { DATA_SECRETS, dir, flowTrustDrop, inRig, walkFile } from './dir.ts'
 import { lookDefaults } from './lookDefaults.ts'
@@ -52,6 +53,7 @@ import { pictureIn } from './picture.ts'
 import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
 import { botsView } from './bots.ts'
+import { leftoversView } from './leftovers.ts'
 import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
@@ -79,7 +81,7 @@ import { helperBin } from '../shared/helper.ts'
 import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey, toolResult } from './widgets.ts'
 import { artifacts, canvases, keepPublished, links, type Published, publishedBy } from './artifacts.ts'
 import { asleep, behind, isLive, restoredAt, sleepNow, wake } from './resources.ts'
-import { botQuiet, phone, phoneLong, prune, pushed, pushFails, riskTold } from './phone.ts'
+import { botQuiet, delegated, phone, phoneLong, prune, pushed, pushFails, riskTold } from './phone.ts'
 import { lastKeep, screenSaid } from './reply.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
 import { slackView } from './slack.ts'
@@ -743,8 +745,10 @@ export function tabView(t: Tab, status: Status): TabView {
   const u = status === 'running' && tracked(t) ? usual(state.turnTimes?.[turnKey(t)] ?? []) : undefined
   const planOn = state.settings?.livePlan !== false
   const looping = status === 'running' ? r.loop : undefined // the same command failing: Needs you's while it runs
-  const needAt = waiting ? r.waitAt : idle && t.riskHeld ? t.riskHeld.at : r.done && idle ? r.idleAt : looping?.since
+  const its = delegated(t) // A132: its bot hears its turns' ends: not finished for you
   const signedOut = signedOutView(r)
+  const done = r.done && (!its || signedOutNow({ signedOut })) // signed out: only you can sign in, from the Inbox too
+  const needAt = waiting ? r.waitAt : idle && t.riskHeld ? t.riskHeld.at : done && idle ? r.idleAt : looping?.since
   const mcpAuth = (a => a?.names.length ? { names: a.names, ...(a.login && { login: a.login.name }) } : undefined)(r?.mcpAuth) // the servers waiting, the one whose login runs (mcpAuth.ts)
   const card = cardOf(t.id)
   const share = shareLink(t.id)
@@ -781,7 +785,8 @@ export function tabView(t: Tab, status: Status): TabView {
     // its status and turn
     status,
     code: s?.exited && !sleeping ? s.exitCode : undefined,
-    done: r.done,
+    done,
+    ...(its && { delegated: true as const }),
     limit: r.limit,
     ...(r.limit && !!t.preset && RESET_AGENTS.includes(t.preset) && !state.workspaces.find(w => w.id === t.workspace)?.host && (n => n && { resets: n })(resetsSeen(t.preset, accountNamed(accountFor(t, presetOf(t)?.account))?.dir))), // this Mac's account: a host's tab signs in there
     last: r.last,
@@ -902,6 +907,7 @@ export function view(): View {
         workspaces: state.workspaces.filter(w => w.project === p.id && !w.archived).length,
       })),
     }),
+    ...(l => l && { leftovers: l })(leftoversView()), // U168
     workspaces: state.workspaces.filter(w => !hidden.has(w.id)).map(w => wsView(w, cfgOf(w.project), projById.get(w.project), tabsByWs.get(w.id) ?? [])),
     tabs: hidden.size ? tabs.filter(t => !hidden.has(t.workspace)) : tabs,
     presets: presets(),
@@ -2289,7 +2295,8 @@ export function addTab(wsRef: string, o: { parentTab?: string; helper?: boolean;
 function told(tab: Tab, r: Runtime, text: string) {
   dndNote(tab, 'wait', text)
   const bell = ring(tab)
-  broadcast({ ev: 'turn', tab: tab.id, ws: tab.workspace, kind: 'waiting', text, ...(bell && { bell }) })
+  const ev = { ev: 'turn', tab: tab.id, ws: tab.workspace, kind: 'waiting', text, ...(bell && { bell }) }
+  broadcast(ev), askLate(tab.id, ev)
   phone(tab, 'waiting', text, bell)
   setTimeout(() => {
     // the extensions' turn.waiting and workflows' turnWaits, a moment later: its menu is often drawn after the hook
@@ -2355,7 +2362,8 @@ const ANSWER_HOLD = Number(process.env.LAKI_ANSWER_HOLD_MS) || 1000 // a tab hel
 // say ("No, and say why": Needs you, the Reader, the ask bar): with a no only; the agent's tell-why choice gets the words
 // typed into its box once its menu is gone; a plain no (agy's) sends them once it took the answer, into the turn that
 // goes on (laki send --steer: agy's is interrupted for them, so it doesn't work on without them)
-export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'last'; label?: string; say?: unknown }) {
+// seen (A122): the ask's mark as it was shown (shared/ask.ts askMark)
+export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'last'; label?: string; say?: unknown; seen?: unknown }) {
   const t = findTab(p.tab)
   const s = sessions.get(t.id)
   if (!s || s.exited) throw new Error(`${t.name} isn't running`)
@@ -2364,8 +2372,9 @@ export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'las
   answering.add(t.id)
   try {
     await s.flushed()
-    const a = s.ask()
+    const a = s.ask(shellAgents.has(t.id)) // read as the view reads it (tabView): the same words, so label and seen match
     if (!a) throw new Error(`${t.name} isn't asking anything with choices now`)
+    if (p.seen !== undefined && askMark({ ...a, ...rtOf(t.id).perm }) !== p.seen) throw new Error(`${t.name} asks something else now`)
     const n = p.n ?? (p.pick === 'last' ? a.options.at(-1)!.n : a.options[0].n)
     if (!a.options.some(o => o.n === n)) throw new Error(`${t.name} has no choice ${n}`)
     if (p.label !== undefined && a.options.find(o => o.n === n)!.label !== p.label) throw new Error(`${t.name} asks something else now`)
@@ -2398,7 +2407,7 @@ async function sayAfter(t: Tab, s: Session, picked: string, say: string) {
 
 // mark a tab unread: its ● again, until it's looked at
 export function unread(id: string) {
-  findTab(id)
+  if (delegated(findTab(id))) touched(id) // A132: a bot's helper you want to come back to: yours, or its ● would never show
   rtOf(id).done = true
   changed()
 }
@@ -3912,7 +3921,7 @@ export function progress(o: { tab?: string; pct?: number | string; note?: string
   return { ok: true, ...p, ...(plan && { steps: plan.items.length }) }
 }
 
-turnEnds.add((tab, o) => void (o.limit || dndNote(tab, 'done', o.failed ? `stopped: ${o.last ?? ''}` : (o.last ?? ''))))
+turnEnds.add((tab, o) => void (o.limit || (delegated(tab) && !rtOf(tab.id).signedOut) || dndNote(tab, 'done', o.failed ? `stopped: ${o.last ?? ''}` : (o.last ?? ''))))
 // input from a client's keyboard. Agents but claude don't say when a turn starts: Enter does.
 // what xterm sends on its own, not a key: focus in/out and mouse reports (modes the agent left on)
 const REPORTS = /^(?:\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3})+$/

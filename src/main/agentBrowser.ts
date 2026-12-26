@@ -299,6 +299,7 @@ async function browseIn(entry: AgentWin, r: Browse) {
   if (r.expect && !urlIs(page.url, r.expect)) throw new Error(`the agent browser is on ${page.url}, not ${r.expect}: nothing done`)
   if (r.op === 'open') return { ...page, ...caused() }
   if (r.op === 'console' || r.op === 'network') return pageLog(wc, r, page.url)
+  const viewport = () => (entry.lend ? undefined : (([w, h]) => `${w}×${h}`)(entry.tabs[entry.at].getContentSize()))
   if (r.op === 'tabs') {
     // list; new <url> (a blank first tab takes it); select <n>, close <n> (1 is the first)
     const act = r.act ?? 'list'
@@ -315,9 +316,8 @@ async function browseIn(entry: AgentWin, r: Browse) {
       entry.at = Math.max(0, Math.min(entry.at > i ? entry.at - 1 : entry.at, entry.tabs.length - 1))
       if (!entry.tabs.length) dressed(entry) // the next op opens the workspace's page in it
     } else if (act !== 'list') throw new Error(`browser tabs ${act}? list, new <url>, select <n> or close <n>`)
-    return { tabs: entry.tabs.map((w, n) => ({ n: n + 1, url: w.webContents.getURL(), title: w.webContents.getTitle(), ...(n === entry.at && { current: true }) })), ...caused() }
+    return { tabs: entry.tabs.map((w, n) => ({ n: n + 1, url: w.webContents.getURL(), title: w.webContents.getTitle(), ...(n === entry.at && { current: true }) })), viewport: viewport() /* R160: put back after the canvas's shots */, ...caused() }
   }
-  const viewport = () => (entry.lend ? undefined : (([w, h]) => `${w}×${h}`)(entry.tabs[entry.at].getContentSize()))
   if (r.op === 'viewport' && r.size) {
     // #2: every tab laid out at it (a phone's width: its own breakpoints), and the next ones
     entry.size = r.size

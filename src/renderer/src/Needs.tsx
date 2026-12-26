@@ -83,7 +83,7 @@ export type NeedsApi = {
   csDelete?: (w: WorkspaceView) => Promise<unknown> // or Delete now (wsRm, after a confirm)
   popupOpen?: (id: string) => void // F36: a window that waits for your answer: up now
   popupAnswer?: (p: PopupPick) => void // M22: one of its buttons, from the list (the phone's too)
-  botOpen?: (id: string) => void // Bots (Labs): a bot that asks you, its chat
+  botOpen?: (id: string, thread?: string) => void // Bots (Labs): a bot that asks you, its chat
   cold?: boolean // F66: a waiting card says when its cache goes cold (settings.coldHint)
   suggest?: (w: WorkspaceView, s: Suggestion, act: 'start' | 'dismiss') => Promise<unknown> // F73: Suggested's (none at Answer only)
   left?: { open: (w: WorkspaceView) => void; ship: (w: WorkspaceView) => void; rm: (w: WorkspaceView) => void } // F65: Left unshipped's
@@ -345,11 +345,12 @@ function PopupRow({ p, open, answer }: { p: PopupView; open: (id: string) => voi
 
 // Bots (Labs): a bot whose question waits for you (its chat's laki_ask): its words, Open goes to its chat
 // a card as an agent's ask is: its name and a mark, the question in full color, a step of a series (1/10 — …) as a chip
-function BotAskRow({ b, open }: { b: BotView; open: (id: string) => void }) {
+function BotAskRow({ b, open }: { b: BotView; open: (id: string, thread?: string) => void }) {
   const m = /^\s*(\d+)\s*\/\s*(\d+)\s*[—–-]\s*/.exec(b.last ?? '')
-  const q = m ? (b.last ?? '').slice(m[0].length) : b.last
+  const card = b.cards?.[0] // A130: its card kept for you: what it asks, till when
+  const q = card ? `${card.text} Until ${clock(card.until)}.${b.cards!.length > 1 ? ` And ${b.cards!.length - 1} more.` : ''}` : m ? (b.last ?? '').slice(m[0].length) : b.last
   return (
-    <div className="need need-wait need-bot" data-bot={b.id} role="group" aria-label={`${b.name} asks you${q ? `: ${q}` : ''}`} onClick={() => open(b.id)}>
+    <div className="need need-wait need-bot" data-bot={b.id} role="group" aria-label={`${b.name} asks you${q ? `: ${q}` : ''}`} onClick={() => open(b.id, card?.thread)}>
       <div className="need-head">
         <span className="need-bot-mark" aria-hidden="true">
           <Icon name="robot" size={12} />
@@ -360,7 +361,7 @@ function BotAskRow({ b, open }: { b: BotView; open: (id: string) => void }) {
       </div>
       {q && <div className="need-q">{q}</div>}
       <div className="need-acts" onClick={e => e.stopPropagation()}>
-        <button type="button" className="on" onClick={() => open(b.id)}>
+        <button type="button" className="on" onClick={() => open(b.id, card?.thread)}>
           Open its chat <Icon name="arrowRight" size={12} />
         </button>
       </div>

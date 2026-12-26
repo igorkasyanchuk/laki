@@ -128,7 +128,9 @@ test('note.* (H6.3): the namespaced names reach the same handlers and checks; ca
   await assert.rejects(rig.rpc('note.nope'), /^Error: unknown method note\.nope$/)
   await assert.rejects(rig.rpc('constructor'), /^Error: unknown method constructor$/) // not the table's prototype
   assert.equal(await rig.rpc('ping'), 'pong') // what every CLI's alive() checks
-  assert.deepEqual(await rig.rpc('ping', { caps: true }), { pong: true, api: API, caps: CAPS, version: VERSION }) // version: A9's laki --version
+  const { build, from, ...said } = await rig.rpc('ping', { caps: true })
+  assert.deepEqual(said, { pong: true, api: API, caps: CAPS, version: VERSION }) // version: A9's laki --version
+  assert.deepEqual([typeof build, typeof from], ['object', 'string']) // E43: which build it is, and from where
   assert.deepEqual((await rig.rpc('state')).caps, CAPS)
   assert.ok(CAPS.includes('ns:note') && CAPS.includes('ws.peek'))
 })

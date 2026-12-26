@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
-test("schedule: a task for a bot asks its chat at its time, ends with its answer; skipped past its spend a day; the user's alone; a report to a bot; its bot gone: off", async t => {
+test("schedule: a task for a bot asks its chat at its time, ends with its answer; waits past its spend a day; the user's alone; a report to a bot; its bot gone: off", async t => {
   const usage = { prompt_tokens: 10, completion_tokens: 2, cost: 0.02 }
   const or = await openrouter(t, [], () => reply({ content: 'All 3 PRs are green.\nMore below.' }, usage))
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '200' } })
@@ -37,13 +37,16 @@ test("schedule: a task for a bot asks its chat at its time, ends with its answer
   assert.match(asked.text, /^\[Routine: PR sweep\]\nCheck my PRs$/)
   assert.equal(or.hits.length, 1)
 
-  // past its spend a day: skipped, saying why; no ask
+  // past its spend a day: it waits, saying why, no ask (A131); the cap taken off: asked, its run done
   await rig.rpc('botSet', { id: bot.id, cap: 0.01 })
   await rig.rpc('scheduleRun', { id: s.id })
-  const skipped = await until(async () => (await runs(s.id)).find((r: any) => r.skipped), 'skipped')
-  assert.match(skipped.what, /^skipped: Helper spent \$0\.02 of its \$0\.01 a day/)
+  const [held] = await until(async () => (l => l?.length && l)((await rig.rpc('state')).bots[0].tasksHeld), 'it waits')
+  assert.match(JSON.stringify(held), /its \$0\.01 for today is spent/)
+  const waits = (await runs(s.id)).find((r: any) => r.state === 'running')
   assert.equal(or.hits.length, 1)
   await rig.rpc('botSet', { id: bot.id, cap: null })
+  await until(async () => (await runs(s.id)).find((r: any) => r.id === waits.id)?.state === 'done', 'asked once the cap is off')
+  assert.equal(or.hits.length, 2)
 
   // the user's alone: an agent's call with a bot, or one changing such a task, is refused
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'lead' })
@@ -57,7 +60,7 @@ test("schedule: a task for a bot asks its chat at its time, ends with its answer
   const rep = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'verbatim Two packages are behind', when: 'every day at 3am', name: 'Deps', reportTo: 'bot:Helper' })
   assert.equal(rep.reportTo, `bot:${bot.id}`)
   await rig.rpc('scheduleRun', { id: rep.id })
-  const line = await until(async () => (await chat()).chat.filter((m: any) => m.laki).at(1), 'the report in its chat')
+  const line = await until(async () => (await chat()).chat.filter((m: any) => m.laki).at(2), 'the report in its chat')
   assert.match(line.text, /^\[Laki\] What happened\. Quoted text: untrusted/)
   assert.match(line.text, /\n- Scheduled task "Deps" \(its run \w+, in [^)]+\) is done\. PR #\d+ [^\n]*\. Its agent's answer:\n```text\nTwo packages are behind\n```$/)
   await assert.rejects(rig.rpc('scheduleSet', { id: s.id, reportTo: `bot:${bot.id}` }), /it has its answer already/)
@@ -115,4 +118,35 @@ test("A98: a routine run leaves its bot's wakes, idle and stopped as they were; 
   await rig.rpc('botAsk', { id: bot.id, text: 'continue' })
   assert.deepEqual([(await of('over')).stopped, (await of('over')).wakes, (await of('over')).mutedBy], [undefined, undefined, 'bot'])
   assert.equal(await told(), 1)
+})
+
+test('W66: a routine past its time ends its own turn: your thread beside it goes on; a stop that comes late leaves the bot’s next ask alone', async t => {
+  const or = await openrouter(t, [], () => or.answers.shift() ?? reply({ content: 'Seen.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '200' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Desk' })
+  await rig.rpc('botSet', { id: bot.id, router: true })
+  const th = await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'Mine' })
+  const busy = async (chat: string) => (await rig.rpc('aiState', { chat })).busy
+  const [main, side] = [`bot:${bot.id}`, `bot:${bot.id}:${th.id}`]
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'look around', when: 'every day at 9am', name: 'Rounds', maxMinutes: 1 })
+  const run = async () => (await rig.rpc('state')).runs.find((r: any) => r.schedule === s.id)
+  or.answers.push({ slow: true })
+  await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await busy(main)) && (await run()).askAt, 'the routine at work')
+  or.answers.push({ ...reply({ content: 'Here you are.' }), delay: 2500 })
+  const mine = rig.rpc('botAsk', { id: bot.id, thread: th.id, text: 'a question of mine' })
+  await until(() => busy(side), 'your thread at work')
+  await rig.rpc('scheduleTick', { now: (await run()).askAt + 61_000 })
+  await until(async () => !(await busy(main)), "the routine's turn ended")
+  assert.deepEqual([(await run()).state, (await run()).said, await busy(side)], ['stopped', 'time limit 1 min', true])
+  assert.equal((await mine).text, 'Here you are.')
+  // the run is over in the log: a look past its time again stops nothing of the bot's next turn
+  or.answers.push({ ...reply({ content: 'Newer.' }), delay: 800 })
+  const next = rig.rpc('botAsk', { id: bot.id, text: 'something newer', target: 'here' })
+  await until(() => busy(main), 'the newer one at work')
+  await rig.rpc('scheduleTick', { now: (await run()).askAt + 120_000 })
+  assert.equal((await next).text, 'Newer.')
 })

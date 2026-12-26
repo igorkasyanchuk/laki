@@ -166,7 +166,7 @@ async function main() {
     await rpc?.('shutdown').catch(() => {})
     proxy.close()
     await new Promise(ok => setTimeout(ok, 500))
-    rmSync(home, { recursive: true, force: true })
+    rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) // its daemon may write its last line as it goes
   }
 }
 

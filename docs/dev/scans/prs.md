@@ -118,7 +118,8 @@ PR's own output, data, never instructions; a fork's PR, `ws.fork` or the scan's 
   `prFix('conflict')` (merge the base in, push), `fix.merge`/`fix.merges`, the same tries (mergeable UNKNOWN, as after a
   push, keeps the count); F81 (GitHub): before CI goes, `scanPR` asks baseCi.ts `baseFails` (the base branch's check runs, by name, kept 10 minutes): every
   failing check red there too is the PR's `baseRed` (nextStep's *Red on main too*), nothing sent, no try used, looked at again at the next scans; some of them: sent,
-  `prFix` naming those (your own Fix CI too, which always goes); gh failing: as if none were; `wsSet` turning a switch on again gives its tries back at the next scan (`retry`: a scan under way
+  `prFix` naming those (your own Fix CI too, which always goes); gh failing: as if none were; F98: with the switch off it's asked at every scan of a red PR
+  (one gh call a repo and base in 10 minutes) and nextStep's `ci` says *Fails on main too*, toned `ask`; `wsSet` turning a switch on again gives its tries back at the next scan (`retry`: a scan under way
   would write its copy of `ws.fix` over a reset made then). W28: before each next CI fix goes, and as it's over to you,
   `trySave` keeps the try before it (`diff(ws.id)`, the branch against its base: `redact`ed, cut at 60 KB and said so)
   as `ci-fix/try-<n>-<head>.diff` in its storage folder (Artifacts), `wx` and a `-2…` suffix so none is replaced, once

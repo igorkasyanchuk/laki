@@ -1,5 +1,6 @@
 // Small text helpers, kept apart from React so tests can load them.
 
+import type { BotTab } from './links.ts'
 import { plainLine, tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
@@ -92,6 +93,21 @@ export function quoteOf(text: string) {
   return t.includes('\n') ? t.split('\n').map(l => (l ? `> ${l}` : '>')).join('\n') : `> ${t.trim().replace(/\s+/g, ' ')}`
 }
 // the words selected, quoted under what's in a box already, a line free for yours (U46)
+// U161: how many messages come after each of yours (tools and errors aside), by its time and words: one pass from the
+// end, kept with the list (a chat's is a new one as it moves), not a search and a filter a message
+const REPLIES = new WeakMap<object, Map<string, number>>()
+export function repliesAfter(all: { role: string; at: number; text: string }[]): Map<string, number> {
+  const had = REPLIES.get(all)
+  if (had) return had
+  const by = new Map<string, number>()
+  let n = 0
+  for (const m of all.toReversed()) {
+    if (m.role === 'user') by.set(`${m.at}\n${m.text}`, n)
+    if (m.role === 'user' || m.role === 'ai') n++
+  }
+  REPLIES.set(all, by)
+  return by
+}
 export const withQuote = (had: string, words: string) => (q => (q ? `${[had.trimEnd(), q].filter(Boolean).join('\n\n')}\n\n` : had))(quoteOf(words))
 // Reply on a whole message (the Reader's): the quote that names it, enough to find it by, and its own quote left out when
 // it was a reply too. U109: a long one's last paragraph outside its code: where an answer asks its question
@@ -1831,8 +1847,8 @@ export const pageToggle = (d: Dialog, to: PageKey): Dialog => (PAGES[to][0](d) ?
 // the Bots page as it opens, so that back and forward (App's hist) go to what was on screen: the Board (asked for, or
 // left on it), else the bot asked for, the one you had last, the first, or with none New bot's form. Its own answer again
 // for what it gave: App settles the dialog on it, so another window's pick (the same storage) doesn't move this one's
-export const botsPlace = (d: { bots: string; thread?: string; board?: boolean }, bots: { id: string }[], last: { board: boolean; id: string }): { bots: string; thread?: string; board?: boolean } =>
-  (d.board ?? (!d.bots && last.board)) ? { bots: '', board: true } : { bots: d.bots || (bots.find(b => b.id === last.id) ?? bots[0])?.id || 'new', ...(d.thread && { thread: d.thread }) }
+export const botsPlace = (d: { bots: string; thread?: string; tab?: BotTab; board?: boolean }, bots: { id: string }[], last: { board: boolean; id: string }): { bots: string; thread?: string; tab?: BotTab; board?: boolean } =>
+  (d.board ?? (!d.bots && last.board)) ? { bots: '', board: true } : { bots: d.bots || (bots.find(b => b.id === last.id) ?? bots[0])?.id || 'new', ...(d.thread && { thread: d.thread }), ...(d.tab && d.tab !== 'chat' && d.bots && d.bots !== 'new' && { tab: d.tab }) }
 
 // the first of a chat's groups (Ai.tsx turns: a message, or a run of tool lines) that came after you last read it, not
 // your own words: where its New line goes; -1: none

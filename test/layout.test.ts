@@ -269,3 +269,24 @@ test('V24 flipMovesXY: a card that went to another column moves both ways, and s
   assert.deepEqual(flipMovesXY(new Map(), now), [])
   assert.equal(flipMovesXY(was, now, 1), null, 'too many: none glides')
 })
+
+test('rowStep (U155): ⌘↑ ⌘↓ go by the rows as drawn; from one folded away by its place; a pin twice once; a filter from outside', async () => {
+  const { rowStep } = await import('../src/renderer/src/fold.ts')
+  const order = ['a', 'b', 'c', 'd', 'e']
+  const go = (rows: string[], at?: string, find = false) => [rowStep(rows, order, at, -1, find), rowStep(rows, order, at, 1, find)]
+  assert.deepEqual(go(['d', 'b', 'a'], 'b'), ['d', 'a'], 'Recent: its order, not the projects’')
+  assert.deepEqual(go(['d', 'b', 'a'], 'a'), ['b', 'd'], 'round past the end')
+  assert.deepEqual(go(['a', 'b', 'e'], 'c'), ['b', 'e'], 'folded: between its neighbours')
+  assert.deepEqual(go(['a', 'b'], 'e'), ['b', 'a'], 'folded below them all')
+  assert.deepEqual(go(['b', 'c'], 'a'), ['c', 'b'], 'and above')
+  assert.deepEqual(go(['a', 'c', 'a', 'd'], 'a'), ['d', 'c'], 'pinned and in Recent: once')
+  assert.deepEqual(go(['b', 'd'], 'c', true), ['d', 'b'], 'the filter’s hits: the last, the first')
+  assert.deepEqual([go([]), go(['a'], 'a'), go(['a', 'b']), go(['a', 'b'], 'gone')], [[undefined, undefined], [undefined, undefined], ['b', 'a'], ['b', 'a']])
+})
+
+test('foldedAway: with the sidebar hidden ⌘↑ ⌘↓ pass over what a folded project or group holds, a pin never', async () => {
+  const { foldedAway } = await import('../src/renderer/src/fold.ts')
+  const rows = [{ id: 'a', path: '/a' }, { id: 'g' }, { id: 'b', path: '/b' }, { id: 'h' }, { id: 'c', path: '/c' }]
+  const away = (folded: string[], pinned?: string) => ['a', 'b', 'c'].filter(id => foldedAway({ id, project: 'p', ...(id === pinned && { pinned: 1 }) }, rows, x => 'path' in x, folded))
+  assert.deepEqual([away([]), away(['g']), away(['p']), away(['p'], 'b'), away(['g'], 'b')], [[], ['b'], ['a', 'b', 'c'], ['a', 'c'], []])
+})

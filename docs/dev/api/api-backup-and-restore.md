@@ -238,3 +238,7 @@
   (uncommitted or ahead). The five run one at a time (`one`: a status's writeOut mid-way through a sync's commit would
   send its folders half copied); `readIn` leaves a managed policy's settings out (`policySettings` refuses them). Git runs with `GIT_TERMINAL_PROMPT=0` (ssh as the user set it up), 2 minutes at most; a Mac with no
   git identity commits as Laki. The user's alone (gates.ts, agent no, remote no). `test/settings-sync.test.ts`.
+
+F88: `state.claudeTokenAt` (claudeSignIn.ts `claudeToken`) has when each account's setup-token was saved, never the token; `tokenEnds`
+is a year on. `tokensEnding`: health.ts' row from 30 days before (its id has the week), main.ts `clientExpiring`'s daily line from
+7. Saved before 0.112: no date, so no warning, and Settings says *saved earlier*.

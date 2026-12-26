@@ -5,18 +5,20 @@
 // One release at a time (lock.json: pid and start time). Run again, it shows the one under way, or goes on with the last
 // one: a stopped one from the stage it stopped at, a draft to Publish (its version typed), else a new one
 //   npm run release:laki [-- <release.sh's options>]     as above
+//   npm run release:laki -- state [--json]    where the release stands, from the merged PRs to Homebrew, each with its proof (release-state.ts)
 //   npm run release:laki -- status [--json] | follow | resume | fresh | publish | answer y|n | stop
 //   … --dry-run     all of it against a fake GitHub on this Mac, ad-hoc signed: nothing leaves it (its own folder and lock)
 // <base> (~/.laki-release; a dry run's: $TMPDIR/laki-release-dry; LAKI_RELEASE_DIR: tests'): lock.json, runs/<id>/: run.json
 // (Run, below), release.log, report.md, stages (release.sh's mark), src (the clone, its dist/release/<v>)
 import { spawn, spawnSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, constants } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { files as openFiles, out, procs, real, under, yours } from './isolated.ts'
+import { type Build, type Facts, missing, platformsOf, releaseState, type RunFacts, stateText } from './release-state.ts'
 
 const self = fileURLToPath(import.meta.url)
 const here = realpathSync(dirname(dirname(self)))
@@ -52,6 +54,8 @@ export type Run = {
   job: 'release' | 'publish'
   status: 'running' | 'failed' | 'stopped' | 'built' /* --no-upload */ | 'drafted' | 'published' // running with its process gone: crashed (alive())
   args: string[] // release.sh's
+  skips?: string[] // the LAKI_SKIP_* it was started with
+  tree?: string // sha's tree: the same code, whatever its commit
   repo: string // the checkout it was started from
   sha: string // what it releases: origin/main then (a dry run: that checkout's HEAD)
   version?: string
@@ -70,6 +74,7 @@ export type Run = {
   files?: { name: string; size: number; sha256?: string }[]
   left?: string[] // what's still yours to do
   retried?: { on: string; file: string; passed: boolean }[] // test files that failed and ran once more alone, by platform, every try's
+  checked?: string // once live: what a reader with no sign-in finds wrong ('' nothing)
   storage?: string // the workspace's storage folder in Laki: the report goes to its reports/
 }
 export const newStages = (): Stage[] => STAGES.map(s => ({ id: s.id, state: 'todo' }))
@@ -94,6 +99,8 @@ export function stagesOf(was: Stage[], text: string, ended?: number): { stages: 
   if (cur && ended !== undefined) (cur.state = ended ? 'fail' : 'done'), (cur.end = Date.now())
   return { stages, values }
 }
+// the LAKI_SKIP_* a run was started with, and those of each try since (release-state.ts missing: asked not to do)
+export const withSkips = (had: string[] | undefined, env: NodeJS.ProcessEnv = process.env) => (k => (k.length ? k : undefined))([...new Set([...(had ?? []), ...Object.keys(env).filter(x => /^LAKI_SKIP_(UI|SHEET|MEM|AUDIT|EVAL)$/.test(x) && env[x] === '1')])])
 // where a run that stopped goes on: the first stage it didn't get through (none: from the start). Not the preflight or
 // the version, which each try runs: one that ended there (Docker not started) builds and notarizes nothing again
 export const fromOf = (stages: Stage[]) => (s => (s ? (STAGES.find(x => x.id === s.id) as { from?: string }).from : 'upload'))(stages.find(s => s.id !== 'preflight' && s.id !== 'version' && s.state !== 'done' && s.state !== 'skip'))
@@ -290,6 +297,7 @@ async function work(dir: string) {
   tell({ ok: true })
   if (process.connected) process.disconnect?.()
   let code = 1
+  let upOnly = false // committed and tagged by a try before: only its draft was left
   try {
     if (crashed) await endLeftovers(dir, crashed), told(dir, run, run.stages) // release.sh may have gone on without its worker, to the tag and the draft
     const before = run.stages.map((s): Stage => (s.state === 'run' || s.state === 'fail' ? { id: s.id, state: 'todo' } : s)) // the one it stopped in runs again
@@ -302,7 +310,7 @@ async function work(dir: string) {
     if (run.job === 'publish') cmd = ['publish', run.version!]
     else {
       const tagged = run.version && sh('git', ['rev-parse', '-q', '--verify', `refs/tags/v${run.version}^{commit}`], { cwd: src, ok: true })
-      if (tagged && tagged === sh('git', ['rev-parse', 'HEAD'], { cwd: src })) cmd = ['upload', run.version!] // committed and tagged: only its draft is left
+      if (tagged && tagged === sh('git', ['rev-parse', 'HEAD'], { cwd: src })) (upOnly = true), cmd = ['upload', run.version!] // committed and tagged: only its draft is left
       else {
         rmSync(join(src, '.git/index.lock'), { force: true }) // a git cut by a crash left it, and what ran here has ended
         sh('git', ['reset', '-q', '--hard', run.sha], { cwd: src }) // a crash left the version moved, or the commit without its tag
@@ -336,9 +344,14 @@ async function work(dir: string) {
   }
   if (code && run.job === 'release') await endLeftovers(dir).catch(e => step((e as Error).message)) // a stop ends its group: a test's daemon has one of its own
   if (run.version) run.out = join(src, 'dist/release', run.version), (run.files = filesOf(run.out))
+  // E43: an exit 0 says nothing of a stage that never ran (a mark that's gone, a branch of release.sh's passed by)
+  const not = !code && run.job === 'release' && !upOnly ? missing(run) : []
+  if (not.length) (code = 1), (run.error = `exit 0, but ${not.map(id => STAGES.find(s => s.id === id)!.label).join(', ')} didn't run`), step(run.error)
   run.status = stopping && code ? 'stopped' : code ? 'failed' : run.job === 'publish' ? 'published' : run.args.includes('--no-upload') ? 'built' : 'drafted'
   if (run.status === 'stopped') run.error = 'you stopped it'
   run.endedAt = Date.now()
+  if (run.status === 'published' && run.mode === 'real') run.checked = await readBack(run).catch(e => `not checked: ${(e as Error).message}`), step(run.checked ? `Live, but ${run.checked}` : 'Live, and read back signed out')
+  keepRehearsal(run)
   dropTmp(run.tmp)
   report(dir, run)
   save()
@@ -374,6 +387,9 @@ export function reportText(dir: string, r: Run) {
     ...(dry ? ['**A dry run.** GitHub, the Homebrew tap and origin are folders on this Mac, the app is ad-hoc signed; nothing was notarized, uploaded or published.', ''] : []),
     ...(r.error ? [`**${r.error}**`, ''] : []),
     `- Commit: \`${r.sha}\``,
+    ...(p => [`- Platforms: ${p.made.join(', ')}`, ...(p.left.length ? [`- Not in this release: ${p.left.join(', ')} (${r.args.find(a => a.startsWith('--skip='))}); the newest one with them stays`] : [])])(platformsOf(r.args)),
+    ...(r.skips?.length ? [`- Checks left out: ${r.skips.join(', ')}`] : []),
+    ...(r.checked !== undefined ? [`- Read back signed out: ${r.checked || 'the page, each download’s size, the dmg’s checksum'}`] : []),
     `- Started: ${new Date(r.startedAt).toISOString()}, took ${took((r.endedAt ?? Date.now()) - r.startedAt)}${r.tries > 1 ? `, ${r.tries} tries` : ''}`,
     ...(r.draft ? [`- Draft: ${r.draft}`] : []), ...(r.live ? [`- Live: ${r.live}`] : []),
     ...(r.args.length ? [`- Options: \`${r.args.join(' ')}\``] : []),
@@ -402,6 +418,93 @@ function report(dir: string, r: Run) {
     } catch (e) {
       console.log(`The report isn't in the workspace's storage: ${(e as Error).message}`)
     }
+}
+
+// ---------- E43: where it stands (release-state.ts), from what git, the runs, GitHub, the tap and the daemon say
+const releases = join(homedir(), '.laki-release')
+// a dry run's folder is in the temp folder, gone in a few days: a small summary of the last good one of a tree is kept
+const rehearsals = () => join(process.env.LAKI_RELEASE_DIR ?? releases, 'rehearsals')
+function keepRehearsal(run: Run) {
+  if (run.mode !== 'dry' || run.job !== 'release' || run.status !== 'drafted' || !run.tree) return
+  try {
+    mkdirSync(rehearsals(), { recursive: true, mode: 0o700 })
+    const { mode, job, status, sha, tree, args, skips, stages, version, endedAt } = run
+    write(join(rehearsals(), `${run.tree}.json`), JSON.stringify({ mode, job, status, sha, tree, args, skips, stages, version, endedAt }))
+  } catch (e) {
+    console.log(`The rehearsal isn't kept: ${(e as Error).message}`)
+  }
+}
+const publishedAt = () => (p => `${p.owner}/${p.repo}`)([JSON.parse(readFileSync(join(here, 'package.json'), 'utf8')).build?.publish ?? {}].flat()[0]) // owner/repo of the releases
+// what anyone without a sign-in gets: the page, each file at its size, the Apple silicon dmg's checksum
+export async function readBack(run: Pick<Run, 'version' | 'files'>, repo = publishedAt(), get: typeof fetch = fetch): Promise<string> {
+  const url = (f: string) => `https://github.com/${repo}/releases/${f}`
+  if (!(await get(url(`tag/v${run.version}`), { method: 'HEAD', signal: AbortSignal.timeout(30_000) })).ok) return 'its page doesn’t open'
+  const wrong: string[] = []
+  for (const f of run.files ?? []) {
+    const r = await get(url(`download/v${run.version}/${f.name}`), { method: 'HEAD', signal: AbortSignal.timeout(30_000) })
+    const size = Number(r.headers.get('content-length'))
+    if (!r.ok || size !== f.size) wrong.push(`${f.name} ${r.ok ? `is ${size} bytes, not ${f.size}` : `isn’t there (${r.status})`}`)
+  }
+  const dmg = run.files?.find(f => f.name.endsWith('-arm64.dmg') && f.sha256)
+  if (dmg && !wrong.length) {
+    const r = await get(url(`download/v${run.version}/${dmg.name}`), { signal: AbortSignal.timeout(10 * 60_000) })
+    const h = createHash('sha256')
+    if (r.body) for await (const b of r.body) h.update(b)
+    if (h.digest('hex') !== dmg.sha256) wrong.push(`${dmg.name}’s checksum isn’t the one that was built`)
+  }
+  return wrong.join('; ')
+}
+const json = <T>(cmd: string, a: string[]): T | undefined => {
+  try {
+    const r = spawnSync(cmd, a, { cwd: here, encoding: 'utf8', timeout: 20_000 })
+    return r.status === 0 ? (JSON.parse(r.stdout) as T) : undefined
+  } catch {
+    return undefined
+  }
+}
+async function factsNow(base: string): Promise<Facts> {
+  const git = (...a: string[]) => sh('git', a, { cwd: here, ok: true })
+  spawnSync('git', ['fetch', '-q', '--tags', 'origin', 'main'], { cwd: here, timeout: 30_000 })
+  const sha = git('rev-parse', '-q', '--verify', 'refs/remotes/origin/main')
+  const tag = sha && git('describe', '--tags', '--abbrev=0', '--match=v*', sha)
+  const l = readLock(base)
+  const facts = (x?: { run: Run }): RunFacts | undefined => x && { ...x.run, crashed: x.run.status === 'running' && !(alive(l) && l!.run === x.run.id) }
+  const mine = current(base)
+  const main = sha ? { sha, tree: git('rev-parse', `${sha}^{tree}`) } : undefined
+  const kept = main && (() => { try { return JSON.parse(readFileSync(join(rehearsals(), `${main.tree}.json`), 'utf8')) as RunFacts } catch { return undefined } })()
+  const v = json<{ daemon?: string; daemonApi?: number; daemonBuild?: Build; daemonFrom?: string }>('laki', ['version', '--json'])
+  const r = dry ? undefined : mine?.run
+  const seen = r?.version && (r.draft || r.live) ? spawnSync('gh', ['release', 'view', `v${r.version}`, '-R', publishedAt(), '--json', 'isDraft,url'], { encoding: 'utf8', timeout: 20_000 }) : undefined
+  const got = seen?.status === 0 ? (JSON.parse(seen.stdout) as { isDraft: boolean; url: string }) : undefined
+  const cask = r?.status === 'published' ? await fetch(`https://raw.githubusercontent.com/${publishedAt().split('/')[0]}/homebrew-laki/HEAD/Casks/laki.rb`, { signal: AbortSignal.timeout(15_000) }).then(x => (x.ok ? x.text() : ''), () => undefined) : undefined
+  return {
+    ...(main && { main }),
+    ...(tag && { prs: git('log', '--merges', '--format=%s%x09%b', `${tag}..${sha}`).split('\n').flatMap(x => (m => (m ? [`#${m[1]} ${m[2] ?? ''}`.trim()] : []))(/^Merge pull request #(\d+) from \S+\t?(.*)/.exec(x))) }),
+    ...((b => b && { build: b })(builtHere())),
+    ...(dry ? { dry: facts(mine) } : { real: facts(mine), dry: kept }),
+    ...(seen && { page: got ? { state: got.isDraft ? ('draft' as const) : ('live' as const), url: got.url, ...(r!.checked !== undefined && { checked: r!.checked }) } : { state: `${seen.stderr}`.includes('not found') ? ('none' as const) : ('away' as const) } }),
+    ...(r?.status === 'published' && { tap: cask === undefined ? ('away' as const) : { version: /version "([^"]+)"/.exec(cask)?.[1] } }),
+    ...(v?.daemon && { now: { version: v.daemon, api: v.daemonApi, ...v.daemonBuild, from: v.daemonFrom } }),
+  }
+}
+// this checkout's packed app, by what it says of itself: read from its files, never started
+export function builtHere(app = join(here, `dist/mac${process.arch === 'arm64' ? '-arm64' : ''}/Laki.app`)): Build | undefined {
+  const main = join(app, 'Contents/Resources/app/out/main')
+  if (!existsSync(main)) return
+  const STAMP = /"?sha"?:\s*"([0-9a-f]{40})",\s*"?tree"?:\s*"([0-9a-f]{40})",\s*"?dirty"?:\s*(true|false|!0|!1),\s*"?at"?:\s*"([^"]+)"/ // version.ts BUILD, as the bundler writes it
+  const said = readdirSync(main, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.js')).flatMap(f => STAMP.exec(text(join(main, f))) ?? [])
+  return { from: app, ...(said.length && { sha: said[1], tree: said[2], dirty: said[3] === 'true' || said[3] === '!0', at: said[4] }) }
+}
+// what needs you, once each: its version, stage and try, written before it's said, so a tab opened again or a Laki
+// started again says nothing twice; a card in Laki's window whose Open is this tab
+export function tellOnce(dir: string, key: string): boolean {
+  const f = join(dir, 'told.json')
+  const had = (t => (t ? (JSON.parse(t) as string[]) : []))(text(f))
+  return !had.includes(key) && (write(f, JSON.stringify([...had, key])), true)
+}
+const needsYou = (dir: string, r: Run, what: string, key: string) => {
+  if (!process.env.LAKI_TAB || !tty || !tellOnce(dir, `${r.version ?? r.sha.slice(0, 8)}:${key}:${r.tries}`)) return
+  spawn('laki', ['notice', what, '--title', nameOf(r)], { stdio: 'ignore', detached: true }).on('error', () => {}).unref() // no laki on PATH: the tab says it anyway
 }
 
 // ---------- the tab's side
@@ -525,7 +628,7 @@ async function start(base: string, o: string[]): Promise<number> {
   const inRepo = sh('git', ['worktree', 'list', '--porcelain'], { cwd: here, ok: true }).split('\n').flatMap(x => (x.startsWith('worktree ') ? [real(x.slice(9))] : [])).find(w => under(dir, w))
   if (inRepo) fail(`${dir} is inside the worktree ${inRepo}: a release builds outside of them`)
   mkdirSync(dir, { mode: 0o700 })
-  const run: Run = { v: 1, id, mode: dry ? 'dry' : 'real', job: 'release', status: 'running', args: [...o, ...(dry && !o.includes('--adhoc') ? ['--adhoc'] : [])], repo: here, sha, tries: 1, startedAt: Date.now(), updatedAt: Date.now(), stages: newStages(), storage: process.env.LAKI_STORAGE_FOLDER }
+  const run: Run = { v: 1, id, mode: dry ? 'dry' : 'real', job: 'release', status: 'running', args: [...o, ...(dry && !o.includes('--adhoc') ? ['--adhoc'] : [])], repo: here, sha, tries: 1, tree: sh('git', ['rev-parse', `${sha}^{tree}`], { cwd: here, ok: true }), skips: withSkips(undefined), startedAt: Date.now(), updatedAt: Date.now(), stages: newStages(), storage: process.env.LAKI_STORAGE_FOLDER }
   const held = await launch(dir, run)
   if (held) return rmSync(dir, { recursive: true, force: true }), busy(base, held)
   return watch(base, dir)
@@ -583,9 +686,11 @@ async function follow(base: string, dir: string): Promise<number> {
       more()
       say()
       show(dir)
+      if (run!.status === 'drafted' || run!.status === 'failed') needsYou(dir, readRun(dir)!, run!.status === 'drafted' ? 'The draft is up: read it and publish it' : `It failed: ${run!.error}. Go on from there, or start again`, run!.status === 'drafted' ? 'publish' : (run!.stages.find(s => s.state === 'fail')?.id ?? 'failed'))
       return ['built', 'drafted', 'published'].includes(run!.status) ? 0 : 1
     }
     if (run!.ask && existsSync(join(dir, 'ask'))) {
+      needsYou(dir, run!, run!.ask, run!.stages.find(s => s.state === 'run')?.id ?? 'ask')
       if (tty) write(join(dir, 'answer'), (await prompt(`${run!.ask} [y/N]`)).toLowerCase())
       else say(`It waits for you: ${run!.ask} (${again(run!)} answer y)`)
       while (existsSync(join(dir, 'ask')) && alive(readLock(base))) await sleep(200)
@@ -599,6 +704,7 @@ async function resume(base: string, dir: string, run: Run): Promise<number> {
   if (alive(l)) return busy(base, l!)
   if (readRun(dir)?.updatedAt !== run.updatedAt) return say('It went on from another tab meanwhile:'), show(dir), 1
   run.job === 'release' && run.tries++
+  run.skips = withSkips(run.skips) // this try's too: release.sh gets them from this environment
   const held = await launch(dir, run)
   return held ? busy(base, held) : watch(base, dir)
 }
@@ -628,7 +734,7 @@ async function next(base: string, o: string[]): Promise<number> {
   const a = await prompt('⏎ goes on from where it stopped, n starts a new one, q leaves it:')
   return a === '' || a === 'r' ? resume(base, dir, run) : a === 'n' ? start(base, own(run.args)) : 1
 }
-const VERBS = ['status', 'follow', 'resume', 'fresh', 'publish', 'answer', 'stop']
+const VERBS = ['state', 'status', 'follow', 'resume', 'fresh', 'publish', 'answer', 'stop']
 async function main() {
   if (args[0] === '_work') return work(args[1])
   if (args.includes('--help') || args.includes('-h')) return say(readFileSync(self, 'utf8').split('\n').slice(0, 9).map(l => l.replace(/^\/\/ ?/, '')).join('\n'))
@@ -649,6 +755,7 @@ async function main() {
   const code = await (async () => {
     if (!verb) return next(base, rest)
     if (verb === 'fresh') return start(base, rest)
+    if (verb === 'state') return (f => (say(args.includes('--json') ? JSON.stringify({ ...releaseState(f), ...f }) : stateText(f)), 0))(await factsNow(base))
     const c = (verb === 'publish' && current(base, waits)) || current(base) // a later run, failed or out already, doesn't hide a draft
     if (!c) return say('No release from Laki yet.'), 1
     const { dir, run } = c

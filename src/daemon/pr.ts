@@ -20,6 +20,7 @@ import { phone } from './phone.ts'
 import { isLive, servesNow } from './resources.ts'
 import { forgeOf, glabAct, glabDraft, glabIssues, glabPR, glabSays, githubOnly, isLab, labCiLogs, labJobOf, labThreadReply, labThreadResolve, labThreads, noMR, glabRevert } from './gitlab.ts'
 import { gatesKey, widgetEvent } from './widgets.ts'
+import { outOfCone } from './sparse.ts'
 import { stackMerged, stackMove } from './stack.ts'
 import { alertShow } from './alerts.ts'
 import { safeOn } from './safe.ts'
@@ -758,7 +759,8 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
   scanFails.set(ws.id, { n: 0, okAt: Date.now() }) // a new pr: no asOf
   if (!ws.prUrl && ws.prOff && sameRef(pr.url, ws.prOff)) return void (prs.delete(ws.id) && changed()) // detached (prDetach): not followed
   // F81: Fix failing CI about to go for this commit: all that failed is red on the base too? (here: the PR is compared whole)
-  if (ws.autoFix && !lab && !ws.prLinked && pr.state === 'OPEN' && pr.checks === 'fail' && pr.head && (ws.fix?.pr !== pr.number || ws.fix.ci !== pr.head || retry.has(`${ws.id}:ci`))) {
+  // F98: the switch off: asked too, at every scan (baseCi.ts keeps an answer 10 minutes for all of a repo's PRs), so the next step says it
+  if (!lab && !ws.prLinked && pr.state === 'OPEN' && pr.checks === 'fail' && pr.head && (!ws.autoFix || ws.fix?.pr !== pr.number || ws.fix.ci !== pr.head || retry.has(`${ws.id}:ci`))) {
     const mine = pr.list!.filter(c => c.state === 'fail').map(c => c.name)
     const base = await baseFails(ws, pr)
     if (base && redThere(mine, base).length === mine.length) pr.baseRed = { sha: base.sha, names: mine }
@@ -1119,15 +1121,22 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
   // refs/heads/: a branch may be named --upload-pack=…, which git would read as an option and run
   if (remote) await git(ws, ...SAFE_GIT, 'fetch', 'origin', `refs/heads/${remote}`).catch(e => { throw new Error(`fetching ${ws.base}: ${firstLine((e as { stderr?: string }).stderr || (e as Error).message)}`) })
   if (o.fetch && (await git(ws, 'rev-list', '--count', `HEAD..${ws.base}`)) === '0') return { already: true }
+  // F89: the lock files the base brought: what's installed here is older than they say, till its setup runs again.
+  // ponytail: Laki's own Update only: a merge the agent makes with its git isn't seen
+  const was = await git(ws, 'rev-parse', 'HEAD').catch(() => '')
+  const locks = async (did: string) => {
+    const lock = was ? (await git(ws, 'diff', '--name-only', '-z', was, 'HEAD').catch(() => '')).split('\0').filter(f => LOCKFILE.test(f) && !outOfCone(ws, f)).map(pathShown) : []
+    wsLog(ws, `update: ${did}${lock.length ? `; changed: ${lock.slice(0, 5).join(', ')}` : ''}`)
+    void scanStats(ws.id)
+    return lock.length ? { lock } : {}
+  }
   if (o.how === 'rebase') {
     busy()
     await git(ws, ...SAFE_GIT, 'rebase', ws.base).catch(async e => {
       await putBack(ws, 'rebase', e)
       throw new Error(`rebase onto ${ws.base} stopped (put back as it was): ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
     })
-    wsLog(ws, `update: rebased onto ${ws.base}`)
-    void scanStats(ws.id)
-    return { rebased: true }
+    return { rebased: true, ...(await locks(`rebased onto ${ws.base}`)) }
   }
   if ((await mergeClean(ws)) === false) return { ...tellAgent(ws, `This branch is behind ${ws.base}, and merging it in conflicts. Merge it in (git merge ${ws.base}; no rebase, no force push), resolve the conflicts keeping what both sides meant, run what you can locally, commit the merge, then say what you changed.` + (await conflictLines(ws))), told: true }
   busy()
@@ -1135,9 +1144,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
     await putBack(ws, 'merge', e) // merge-tree had no answer and it conflicts: put back as it was
     throw new Error(`merging ${ws.base} in: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
   })
-  wsLog(ws, `update: merged ${ws.base} in`)
-  void scanStats(ws.id)
-  return { merged: true }
+  return { merged: true, ...(await locks(`merged ${ws.base} in`)) }
 }
 
 // what to tell the agent about a PR: settings.prPrompts' or PR_PROMPTS' text, its {{pr}}, {{url}} and {{base}} filled in

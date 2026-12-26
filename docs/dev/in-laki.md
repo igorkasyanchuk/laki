@@ -62,6 +62,14 @@ outside Laki, with Laki quit.
 
 ## When it stopped anyway
 
+- A build that opens and is gone at once (`open -n …/dist/mac-arm64/Laki.app` with no word): another copy runs on the same
+  profile. `-n` starts a second process, but Chromium's one-copy lock is of the `--user-data-dir` folder, and both use
+  `~/Library/Application Support/Laki` unless told otherwise, `LAKI_HOME` or not. `app.log` in the new build's data folder has
+  *Laki (path, API n) ends: another copy already runs on this profile*; give the build a `--user-data-dir` of its own.
+- The terminals went with a switch of builds: they were opened before *Terminals outlive the daemon* was on, or the daemon
+  before the switch was 0.109 or older, which ends them whatever the setting (its SIGTERM is a plain shutdown). From
+  0.110 on, `laki stop --keep` (in a terminal outside Laki) stops the daemon alone, and the next one, of either build, takes
+  the kept terminals back (`test/ptyhost.test.ts`). A way out of 0.109 that keeps them hasn't been tried.
 - `daemon.log` in the data folder says why: *the app stops the daemon (pid …): it refused this app's shutdown* is another
   copy of Laki; *shutting down* alone is *Quit Laki Completely*, `laki stop` or a signal; *shutting down, the terminals
   kept* is a restart that kept them.

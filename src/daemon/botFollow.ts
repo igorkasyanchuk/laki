@@ -14,7 +14,7 @@ export type Follower = { bot: string; name: string; thread?: string } // thread:
 export type FollowEnd = 'done' | 'working' // done: nothing more comes of it; working: told, still waited on
 const FOLLOWS_MAX = 20 // a tab's: the oldest go
 // bots.ts': tell: an event for who waits on this tab; on: a bot waits on it, or it's in a workspace one started
-export const followHooks: { tell?: (tab: Tab, what: string, quoted: string | undefined, end: FollowEnd, only?: string[]) => void; on?: (tab: Tab) => boolean; setup?: (ws: Workspace, f: SetupFail) => void /* A128: its setup script failed */ } = {}
+export const followHooks: { tell?: (tab: Tab, what: string, quoted: string | undefined, end: FollowEnd, only?: string[]) => void; on?: (tab: Tab) => boolean; setup?: (ws: Workspace, f: SetupFail) => void /* A128: its setup script failed */; over?: (tab: Tab, how: 'gone' | 'stopped') => void /* U169: its work's end in a bot's steps (botSteps.ts) */ } = {}
 const keyOf = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12)
 
 // a bot's message on its way: queued as text in the tab's queue (woke: the tab was asleep), or typed now (no text). Two
@@ -87,6 +87,7 @@ export const followInterrupt = (tab: Tab, by?: Follower) => void (by && (ownEsc.
 // the tab closed, or its turn stopped (Esc, ⌃C), while a bot waits on it
 const waits = (tab: Tab) => !!tab.follows?.some(f => f.state !== 'told')
 export function followGone(tab: Tab, at: string | undefined) {
+  followHooks.over?.(tab, 'gone')
   if (!waits(tab) && at !== 'running' && at !== 'waiting') return
   for (const f of tab.follows ?? []) if (f.state === 'queued') f.state = 'armed' // W60: its queue goes with it: nothing more to come
   followHooks.tell?.(tab, 'was closed (its tab) before it finished', undefined, 'done')
@@ -97,6 +98,7 @@ const whys = new Map<string, { words: string; at: number }>()
 export const followWhy = (tab: string, words?: string) => void (words ? whys.set(tab, { words, at: Date.now() }) : whys.delete(tab))
 export function followStopped(tab?: Tab) {
   if (!tab) return
+  followHooks.over?.(tab, 'stopped')
   const late = Date.now() - 15_000
   const own = (ownEsc.get(tab.id) ?? 0) > late
   const why = whys.get(tab.id)

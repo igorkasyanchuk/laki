@@ -13,7 +13,8 @@ import type { HookRow } from '../../shared/hookMap'
 import { ago } from '../../shared/widget'
 import { bothClocks, describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle, zoneName, zoneOf } from '../../shared/when'
 import { CheckFirst, type CheckTest } from './CheckFirst'
-import { heldSays, needsRetry, runClass, runFailed, runIcon, runLine, runMissed } from './runs'
+import { still } from './motion'
+import { dotsSay, heldSays, lastRuns, lastSays, needsRetry, runClass, runFailed, runIcon, runLine, runMissed, runTarget, type RunTarget } from './runs'
 import { EVENT_WORDS, triggerWords } from './triggerWords'
 import { ask, askText, cardOpen, choose, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, ScrollEdge, Switch, useMenu, act } from './ui'
 import './stats.css'
@@ -32,6 +33,7 @@ export type SchedulesApi = {
   trust?(id: string, hash?: string): Promise<{ hash: string; check: string; moved: string[]; files: { path: string; text: string }[] }> // Check first: its changed files looked at, then (the hash) trusted and on again; none: a daemon before it
   open(ws: string, tab?: string): void
   openRun?(id: string): void // W25: a workflow run, on the Workflows page
+  openBot?(id: string): void // U158: a bot's chat
   pick(): Promise<{ id: string } | null> // another folder: the folder picker, then it's a project
   flows?: () => Promise<WorkflowItem[]> // Workflows on: a task may run one instead of a prompt
   branches(project: string): Promise<{ branches: string[]; main: string; current: string }> // a new workspace's base: the new-workspace page's list
@@ -293,6 +295,8 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   }, [])
   const [saving, setSaving] = useState(false)
   const [allRuns, setAllRuns] = useState(false)
+  const [ofTask, setOfTask] = useState<string>() // V101: the log of one task alone, from its row's last run
+  const log = useRef<HTMLElement>(null)
   const [noRetry, setNoRetry] = useState(() => load<string[]>('laki.noRetry', [])) // U111: runs dismissed from Needs retry, the last 100
   const dismiss = (id: string) => setNoRetry(l => (n => (keep('laki.noRetry', n), n))([id, ...l].slice(0, 100)))
   const [hideSkips, setHideSkips] = useState(() => load<boolean>('laki.hideSkips', false)) // T3: skipped runs out of the log
@@ -560,10 +564,14 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const missed = runs.filter(runMissed).length
   const retry = needsRetry(runs, schedules, noRetry)
   const next = schedules.reduce((m, x) => (x.on && x.next && (!m || x.next < m) ? x.next : m), 0) // the soonest; 0: none on
-  // a run's row goes to its workspace while it's there
-  const isLive = (r: ScheduleRun) => !!r.ws && view.workspaces.some(w => w.id === r.ws && !w.archived)
-  const goTo = (r: ScheduleRun) => isLive(r) && { role: 'button', tabIndex: 0, 'data-tip': 'Go to it', onClick: () => api.open(r.ws!, r.tab), onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && e.target === e.currentTarget /* not its buttons' */ && api.open(r.ws!, r.tab) }
-  const logged = hideSkips ? runs.filter(r => !r.skipped) : runs
+  // a run's row goes to what it made (runs.ts runTarget), while there's something to see
+  const liveWs = (ws: string) => view.workspaces.some(w => w.id === ws && !w.archived)
+  const target = (r: ScheduleRun) => runTarget(r, { ...(api.openRun && { flows: view.flows }), ...(api.openBot && { bots: view.bots }), live: liveWs })
+  const goTo = (t: RunTarget | undefined) => (go => t && { role: 'button', tabIndex: 0, 'data-tip': t.tip, onClick: go, onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && e.target === e.currentTarget /* not its buttons' */ && go() })(() => (t!.kind === 'run' ? api.openRun!(t!.id) : t!.kind === 'bot' ? api.openBot!(t!.id) : api.open(t!.id, t!.tab)))
+  const ofIt = ofTask ? runs.filter(r => r.schedule === ofTask) : runs
+  const logged = hideSkips && !ofTask ? ofIt.filter(r => !r.skipped) : ofIt
+  const lasts = lastRuns(runs)
+  const toLog = (id: string) => (setOfTask(id), requestAnimationFrame(() => log.current?.scrollIntoView({ block: 'start', behavior: still() ? 'auto' : 'smooth' })))
   const shown = allRuns ? logged : logged.slice(0, RUNS)
   const valid = !!rule && !('error' in rule)
 
@@ -621,6 +629,21 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                       )}
                     </span>
                   </button>
+                  {/* V101: how its last run ended, a dot for each of its last five; a click: the log, of it alone */}
+                  {(t => t && (
+                    <button type="button" className={`sched-last ${t.last[0] ? runClass(t.last[0]) : 'skipped'}`} data-tip={`${runLine(t.last[0] ?? t.skip!)} · its runs in the log below`} onClick={() => toLog(s.id)}>
+                      {t.last[0] ? (
+                        <>
+                          <Icon name={runIcon(t.last[0])} size={11} /> {lastSays(t.last[0])} · {ago(t.last[0].at)}
+                          <span className="sched-dots" role="img" aria-label={dotsSay(t.last)}>
+                            {[...t.last].reverse().map(r => <i key={r.id} className={runClass(r)} />)}
+                          </span>
+                        </>
+                      ) : (
+                        <span>{t.skip!.what}</span>
+                      )}
+                    </button>
+                  ))(lasts.get(s.id))}
                   <span className="sched-acts">
                     {busy.includes(s.id) ? <span className="btn-spin" role="status" aria-label="Starting" /> : <IconButton icon="run" title="Run now" onClick={() => run(s)} />}
                     {api.skip && s.on && !s.after && !s.trigger && s.next !== undefined && (skipping(s) ? <IconButton icon="undo" title="Undo skip: its next run goes ahead" onClick={() => void api.skip!(s.id, true).catch(fail)} /> : <IconButton icon="skipForward" title="Skip next run: only that one, never caught up" onClick={() => void api.skip!(s.id).catch(fail)} />)}
@@ -1140,9 +1163,14 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
           </section>
         )}
 
-        <section>
+        <section ref={log}>
           <div className="sched-head">
             <h3>Runs</h3>
+            {ofTask && (
+              <button type="button" className="small sched-of" data-tip="Every task's runs again" onClick={() => setOfTask(undefined)}>
+                {(s => (s ? titleOf(s) : 'One task'))(schedules.find(x => x.id === ofTask))} <Icon name="x" size={11} />
+              </button>
+            )}
             {runs.length > 0 && (
               <span className="muted small">
                 {runs.length}
@@ -1162,7 +1190,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               {retry.map(r => {
                 const s = schedules.find(x => x.id === r.schedule)!
                 return (
-                  <div key={r.id} className={`sched-run ${runClass(r)} ${isLive(r) ? 'live' : ''}`} {...goTo(r)}>
+                  <div key={r.id} className={`sched-run ${runClass(r)} ${target(r) ? 'live' : ''}`} {...goTo(target(r))}>
                     <span className="sched-run-dot">
                       <Icon name={runMissed(r) ? 'clock' : 'x' /* a turn that failed too, whatever its state */} size={11} />
                     </span>
@@ -1187,12 +1215,12 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
           ) : (
             <div className="sched-list">
               {shown.map(r => {
-                const live = isLive(r)
+                const to = target(r)
                 return (
                   <Fragment key={r.id}>
                   <div
-                    className={`sched-run ${runClass(r)} ${r.state ? `is-${r.state}` : ''} ${live ? 'live' : ''}`}
-                    {...goTo(r)}
+                    className={`sched-run ${runClass(r)} ${r.state ? `is-${r.state}` : ''} ${to ? 'live' : ''}`}
+                    {...goTo(to)}
                   >
                     <span className="sched-run-dot">
                       <Icon name={runIcon(r)} size={11} />
@@ -1210,6 +1238,11 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                     {r.active && api.openRun && (
                       <button type="button" className="link small" data-tip="The run still going, that this one waited for" onClick={e => (e.stopPropagation(), api.openRun!(r.active!))} onKeyDown={e => e.stopPropagation()}>
                         Open run
+                      </button>
+                    )}
+                    {to && to.kind !== 'ws' && r.ws && liveWs(r.ws) && (
+                      <button type="button" className="link small" data-tip="Its workspace" onClick={e => (e.stopPropagation(), api.open(r.ws!, r.tab))} onKeyDown={e => e.stopPropagation()}>
+                        Workspace
                       </button>
                     )}
                     {r.check && (

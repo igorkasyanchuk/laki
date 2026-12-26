@@ -16,7 +16,7 @@ import { timeLeft } from './Tunnel'
 import { retrying, retryText, tipName } from './text'
 import { Glyph, rollup } from './Glyph'
 import { type CSSProperties, Fragment, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
-import { capsulesOf, collapseOf, fitTabs, foldHelpers, TOOLBAR_GROUPS, TOOLBAR_ITEMS, toolbarOf, type ToolbarItem } from './toolbar'
+import { capsulesOf, collapseOf, fitTabs, foldHelpers, groupTabs, keyTabs, TOOLBAR_GROUPS, TOOLBAR_ITEMS, toolbarOf, type ToolbarItem } from './toolbar'
 import { placesOf } from '../../shared/types'
 import { click as extClick, WidgetStrip } from './Widgets'
 import { api } from './api'
@@ -148,9 +148,9 @@ export function TabList({ app }: { app: AppCtx }) {
   })
   const sel = groups.indexOf(group!)
   // U20: an agent's idle, asleep or ended helpers behind +N beside its tab (foldHelpers); the rest fit as tabs
-  const gtabs = groups.map(g => tabsOf(g).map(byId).filter((t): t is TabView => !!t))
-  const { folded, under } = foldHelpers(gtabs, sel)
-  const open = groups.map((_, i) => i).filter(i => !folded.has(i))
+  const gtabs = groupTabs(groups, tabsOf, byId)
+  const { under } = foldHelpers(gtabs, sel)
+  const open = keyTabs(gtabs, sel) // U156: ⌘1…⌘9 too, by their place here
   const fitted = fit && room.w ? fitTabs(open.map(i => (mins[gtabs[i][0]?.id ?? ''] ?? room.min) + (under.has(i) ? 44 : 0)), room.w, open.indexOf(sel), 0, room.more) : { shown: open.map((_, k) => k), hidden: [] as number[] }
   const shown = fitted.shown.map(k => open[k])
   const hidden = fitted.hidden.map(k => open[k])
@@ -232,7 +232,8 @@ export function TabList({ app }: { app: AppCtx }) {
         const marks = ts.map(t => markOf(settings.accounts, t.account))
         // drawn again only when one of these changed (its tabs by each object: viewShare keeps the unchanged ones); its
         // handlers call the latest app's (ui.tsx Kept)
-        const deps = [g === group && !reviewOn, gi, keyOff, settings, ctxOn, costsOn, ctxLook, narrow, isNew, accounts.join('\0'), marks.map(m => m && m.letters + m.color).join(), kt('Close', 'closeTab'), ts.some(t => t.runAt || t.share) && Math.floor(Date.now() / 10_000) /* its tip's time: running, shared */, ts.length, ...ts]
+        const no = open.indexOf(gi) + keyOff // its ⌘ number, from 0
+        const deps = [g === group && !reviewOn, gi, no, settings, ctxOn, costsOn, ctxLook, narrow, isNew, accounts.join('\0'), marks.map(m => m && m.letters + m.color).join(), kt('Close', 'closeTab'), ts.some(t => t.runAt || t.share) && Math.floor(Date.now() / 10_000) /* its tip's time: running, shared */, ts.length, ...ts]
         const L = () => app.cur.current
         const go = () => (L().selectGroup(g), L().termFocus())
         const kept = <Kept key={ts[0]?.id} deps={deps} render={() => (tip => (
@@ -247,7 +248,7 @@ export function TabList({ app }: { app: AppCtx }) {
             onContextMenu={e => L().wsTabMenu(e, L().tabMenu(tabsOf(g)))}
             onPointerDown={e => !narrow && ts[0] && L().start(e, ts[0].id, true) /* a phone: no splits, tabs in their order */}
             onAuxClick={e => e.button === 1 && L().closeTabs(ts)}
-            data-keys={gi + keyOff < 9 ? `⌘${gi + 1 + keyOff}` : undefined}
+            data-keys={no < 9 ? `⌘${no + 1}` : undefined}
             {...tip}
           >
             {/* U146: the tab for the keyboard and a screen reader, under the mouse: the marks and × beside it are buttons of their own */}
@@ -295,7 +296,7 @@ export function TabList({ app }: { app: AppCtx }) {
               <Icon name="x" size={10} />
             </button>
           </div>
-        ))({ 'data-tip-card': true, 'data-tip': tabTip(ts, { ctxOn, costsOn, key: gi + keyOff < 9 ? `⌘${gi + 1 + keyOff}` : undefined, account: t => accounts[ts.indexOf(t)] }) })} />
+        ))({ 'data-tip-card': true, 'data-tip': tabTip(ts, { ctxOn, costsOn, key: no < 9 ? `⌘${no + 1}` : undefined, account: t => accounts[ts.indexOf(t)] }) })} />
         return under.has(gi) ? <Fragment key={ts[0]?.id}>{kept}{helperChip(gi)}</Fragment> : kept
       })}
       {more}

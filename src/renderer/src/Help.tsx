@@ -3,6 +3,7 @@
 // page. Each section and named row has a stable id, `help-<id>` (`window`, `widgets`…), for a laki://help#<id>
 // later. cli: the app's command.
 import { type CSSProperties, Fragment, isValidElement, type ReactNode, useEffect, useRef, useState } from 'react'
+import { still } from './motion'
 import { openExternal } from './api'
 import { Glyph } from './Glyph'
 import { docUrl } from '../../shared/types'
@@ -29,7 +30,7 @@ const keysOf = (m: KeyMap, g: GlobalKeys): [string, string][] => {
     [keyShow(g.tell ?? '') || 'none', 'from any app: show and tell, a part of the screen, then the quick bar with it and the mic on: say what to do, ⏎ sends both (E draws on it first, Esc drops both; the menu bar and the bubbles have it too)'],
     ['⌘O', 'open a project folder (or drop one on the sidebar; on a terminal it types the path), then a new workspace in it'],
     [k('newWs'), 'new workspace'],
-    [`${k('newTab')} / ${k('closeTab')}`, 'new shell tab / close the tab (or the file in front in the preview); in a browser: a new page / close it'],
+    [`${k('newTab')} / ${k('closeTab')}`, 'new shell tab / close the tab (or the page over it, or the file in front in the preview); in a browser: a new page / close it'],
     [k('reopenTab'), 'reopen the tab you closed last in this workspace, its chat resumed (the + menu lists the last 10)'],
     ['⌘⇧N', "the tab bar's + menu: shell, an agent or a command (↑↓ ⏎, or its letter)"],
     ['⌘1…⌘9', 'go to a tab'],
@@ -357,7 +358,7 @@ Specs), opens the same chat over what you're doing (its right click floats it at
     return () => window.removeEventListener('keydown', f, true)
   }, [q, onClose])
 
-  const go = (id: string) => document.getElementById(`help-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const go = (id: string) => document.getElementById(`help-${id}`)?.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'start' })
   return (
     <div ref={pageEl} className="settings-page" role="dialog" aria-label="Help" style={{ zoom, '--zoomed': zoom } as CSSProperties} onScrollCapture={onScroll}>
       <div className="settings-head edge-blur">

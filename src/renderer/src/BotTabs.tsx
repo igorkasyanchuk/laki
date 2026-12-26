@@ -10,6 +10,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } fr
 import { giveHeld, type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg, BotBatchView, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
 import { fenced } from '../../shared/fence'
+import { still } from './motion'
 import { Modal } from './panels'
 import { PermPick } from './ModelPicker'
 import { api, bridge, openExternal } from './api'
@@ -68,7 +69,7 @@ function WaitLine({ x }: { x: BotTask }) {
 // F11: its flag (normal, high, low: a click goes round), high first; ⋯ › Give to… another bot its talk settings allow, or
 // your To-dos (botTaskGive)
 const PRI_NEXT = { normal: 'high', high: 'low', low: 'normal' } as const
-export function BotTasks({ b, bots, onSpec }: { b: BotView; bots: BotView[]; onSpec?: (project: string, slug: string) => void }) {
+export function BotTasks({ b, bots, onSpec, onLimit }: { b: BotView; bots: BotView[]; onLimit?: () => void; onSpec?: (project: string, slug: string) => void }) {
   const [err, setErr] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [menu, openMenu] = useMenu()
@@ -108,6 +109,30 @@ export function BotTasks({ b, bots, onSpec }: { b: BotView; bots: BotView[]; onS
   return (
     <section className="bot-part" aria-label="Tasks">
       {menu}
+      {!!b.tasksHeld?.length && (
+        // A131: what waits for its spend a day or its plan: why, till when, first in line first
+        <>
+          <h4 className="muted small">Waiting ({b.tasksHeld.length})</h4>
+          <p className="muted small">
+            {b.name} takes these on by itself, in this order: {b.tasksHeld[0].words}.{' '}
+            {/today is spent/.test(b.tasksHeld[0].words) && onLimit && (
+              <button type="button" className="link small" onClick={onLimit}>
+                Raise the limit…
+              </button>
+            )}
+          </p>
+          <ul className="bot-tasks">
+            {b.tasksHeld.map(k => (
+              <li key={k.id} className="bot-task">
+                <span className="muted small">{dayClock(k.at)}</span>
+                <span className="grow">{k.text}</span>
+                <span className="muted small">{k.from ? `from ${k.from}` : k.run ? 'a routine' : ''}</span>
+                <IconButton icon="x" title={k.from ? `Cancel: ${k.from} is told` : 'Cancel'} onClick={() => void (setErr(''), api.call('botHeldDrop', { id: b.id, ask: k.id }).catch((e: Error) => setErr(e.message)))} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <h4 className="muted small">Tasks</h4>
       {!tasks.length && <p className="muted">Its task list: it keeps one as it works (ask it to). None yet.</p>}
       <ul className="bot-tasks">{tasks.filter(t => t.state !== 'done').toSorted((x, y) => taskOrder(x) - taskOrder(y)).map(row)}</ul>
@@ -1154,7 +1179,7 @@ export function BotFind({ b, onThread, onClose }: { b: BotView; onThread: (id?: 
       const els = [...document.querySelectorAll<HTMLElement>('.ai-thread .ai-msg')].filter(e => !!e.closest('.bot-side') === (h.where === 'thread') && !!e.textContent?.toLowerCase().includes(q.trim().toLowerCase()))
       if (els.length <= k && n) return void setTimeout(() => find(n - 1), 300)
       const el = els[els.length - 1 - k] ?? els.at(-1)
-      el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      el?.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' })
       el?.classList.add('bot-hit')
       setTimeout(() => el?.classList.remove('bot-hit'), 2000)
     }

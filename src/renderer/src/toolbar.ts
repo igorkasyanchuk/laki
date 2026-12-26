@@ -112,3 +112,8 @@ export function foldHelpers(groups: FoldTab[][], selected: number): { folded: Se
   }
   return { folded: new Set([...under.values()].flat()), under }
 }
+// U156: what ⌘1…⌘9 count: each group's tabs in order, the ones folded behind a +N chip left out (behind the bar's own +N
+// for lack of room: counted, they're plain tabs). The one in front is never folded, so a helper opened from its chip has a
+// number while it's open, and the ones after it move on by one
+export const groupTabs = <G, T>(groups: G[], ids: (g: G) => string[], byId: (id: string) => T | undefined): T[][] => groups.map(g => ids(g).flatMap(id => byId(id) ?? []))
+export const keyTabs = (groups: FoldTab[][], selected: number) => (({ folded }) => groups.flatMap((_, i) => (folded.has(i) ? [] : [i])))(foldHelpers(groups, selected))

@@ -51,6 +51,7 @@ import { PhoneBar, sentToPhone, useDrawerSwipe } from './Phone'
 import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, type RoleLayout, type RoleTab, type SavedLayout } from '../../shared/layout'
 import { SideHandle, useTabDrag } from './Panes'
 import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
+import { foldedAway, rowStep } from './fold'
 import { clock, hdrOn, limitsCrossed, limitText, mentionsOf, needsSorted, nextIn, PAL_RECENT, said, pendingWords, shortPath, spinsUntil, USAGE_AT, waitLine, withPaths, youtubeEmbed } from './text'
 import { applyTheme, blurred, glassLevelOf, glassWin, paintTheme, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
@@ -67,7 +68,7 @@ import { type Action, type AppBase, type AppCtx, appIcon, botsAt, botsOf, clip, 
 import { menusOf } from './menus'
 import { onKey } from './keydown'
 import { layoutOf } from './TabBar'
-import { sideOf, Sidebar, sideShows } from './Sidebar'
+import { sideOf, Sidebar } from './Sidebar'
 import { Dialogs } from './Dialogs'
 import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MID, MORE, NARROW, notifyBlocked, overTabs, PageAsks, PinForm, SayRegion, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
 import { useDaemon } from './useDaemon'
@@ -1166,23 +1167,16 @@ export function App() {
     goTab(t)
   }
 
-  // ⌘↑ ⌘↓: the rows in sight, not those a folded project or group hides
+  // ⌘↑ ⌘↓: the sidebar's rows as they're drawn, top to bottom, whatever folds, hides or orders them (Recent, Show N more,
+  // Hidden, Workers off, a Desktop's, the filter's hits: U155); the open one is among them, where its fold is. The sidebar
+  // hidden (⌘B, a phone) draws none: the rows not folded away then, in its order
   const wsAt = (d: number) => {
-    const seen = find && view ? order.filter(sideShows(find, view, needsYou)) /* the filter's hits alone (U143) */ : order.filter(w => (w.id === ws?.id || !foldedAway(w)) && (!rail || kindOf(w) === railKind)) // the rail's: its list's
-    if (!seen.length) return
-    const i = (n => (n < 0 && find ? (d > 0 ? -1 : 0) : Math.max(0, n)))(seen.findIndex(w => w.id === ws?.id))
-    return seen[(i + d + seen.length) % seen.length]
+    const drawn = [...document.querySelectorAll<HTMLElement>('.sidebar [data-row^="ws:"], .sidebar [data-holds]')].flatMap(e => (h => (h === undefined ? [e.dataset.row!.slice(3)] : ws && h.split(' ').includes(ws.id) ? [ws.id] : []))(e.dataset.holds))
+    const rows = document.querySelector('.sidebar') ? drawn.filter(id => wsById.has(id)) : order.filter(w => (w.id === ws?.id || !(p => p && foldedAway(w, rowsOf(p, live), x => 'path' in x, folded))(projOf(w))) && (!rail || kindOf(w) === railKind)).map(w => w.id)
+    const id = rowStep(rows, order.map(w => w.id), ws?.id, d, !!find)
+    return id === undefined ? undefined : wsById.get(id)
   }
   const moveWs = (d: number) => (w => w && (isPlace(dialog) ? goWs : setWsId)(w.id))(wsAt(d)) // over a page: it closes; under a dialog: as before
-  const foldedAway = (w: WorkspaceView) => {
-    const p = view?.projects.find(p => p.id === w.project)
-    if (w.pinned || !p || find) return false // filtering: the hits show, folded or not
-    if (folded.includes(p.id)) return true
-    let under = false // a folded sep above it
-    for (const x of rowsOf(p, live)) if (!('path' in x)) under = folded.includes(x.id)
-      else if (x.id === w.id) return under
-    return false
-  }
 
   // while f runs, the rows of ids say what's happening (archiving, deleting: a worktree takes a moment to go)
   const [checking, setChecking] = useState<string>() // `<step>:<ws>`: its gates run (gated)

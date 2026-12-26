@@ -83,6 +83,9 @@ export async function until<T>(f: () => T | Promise<T>, what = 'condition', ms =
   }
   throw new Error(`timed out after ${(ms * SLOW) / 1000} s waiting for ${what}${last ? `: ${last}` : ''}${SLOW > 1 ? ` (waits ×${SLOW}: LAKI_TEST_SLOW or the load)` : ''}`)
 }
+// a turn's start kept (turns.ts turnStarts): what its agent writes from here on is that turn's
+export const turnKept = (rig: { data: string }, tab: string) =>
+  until(() => { try { return tab in JSON.parse(readFileSync(join(rig.data, 'turns', 'inflight.json'), 'utf8')) } catch { return false } }, "the turn's start kept")
 // a daemon event a connected window (connect's) got, or gets: no sleep, a clear message when it never comes
 export const seen = <E extends { ev?: string }>(app: { events: E[] }, is: (e: E) => unknown, what = 'an event', ms?: number) => until(() => app.events.find(is), what, ms)
 // E3: a view sent after from (app.events.length before the change) with that tab's status: changed()'s 30 ms passed

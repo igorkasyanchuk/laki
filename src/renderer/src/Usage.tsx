@@ -631,6 +631,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
   const [pricing, setPricing] = useState('') // the model whose Set price is open
   const [again, setAgain] = useState(0) // a price set: read again
   const [by, setBy] = useState<'cost' | 'tokens'>('cost')
+  const [asTable, setAsTable] = useState(false)
   useEffect(
     () =>
       void load().then(
@@ -652,7 +653,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
   const per = new Map(days.map(k => [k, new Map<string, { tokens: number; cost: number }>()]))
   for (const r of rows) (m => m && (x => ((x.tokens += r.tokens), (x.cost += r.cost)))(m.get(r.agent) ?? (m.set(r.agent, { tokens: 0, cost: 0 }), m.get(r.agent)!)))(per.get(r.day))
   const dayTotal = (k: string) => [...per.get(k)!.values()].reduce((n, x) => n + x[by], 0)
-  const sum = (rs: Row[]) => ({ tokens: rs.reduce((n, r) => n + r.tokens, 0), cost: rs.reduce((n, r) => n + r.cost, 0) })
+  const sum = (rs: { tokens: number; cost: number }[]) => ({ tokens: rs.reduce((n, r) => n + r.tokens, 0), cost: rs.reduce((n, r) => n + r.cost, 0) })
   const total = sum(rows)
   const top = Math.max(...days.map(dayTotal), 0)
   const group = <K extends string>(key: (r: Row) => K) => [...rows.reduce((m, r) => (x => ((x.tokens += r.tokens), (x.cost += r.cost), m))(m.get(key(r)) ?? (m.set(key(r), { key: key(r), agent: r.agent, model: r.model, src: r.src, tokens: 0, cost: 0 }), m.get(key(r))!)), new Map<K, { key: K; agent: string; model: string; src: string; tokens: number; cost: number }>()).values()].sort((a, b) => b[by] - a[by] || b.tokens - a.tokens)
@@ -815,6 +816,31 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
                   <span>{ends === daysBack(0) ? 'Today' : label(ends)}</span>
                 </div>
               </div>
+            </div>
+            {/* V105: the chart's numbers as a table, a row a day: always there for a screen reader, in sight with Table */}
+            <button type="button" className="link small usage-as-table" aria-expanded={asTable} onClick={() => setAsTable(t => !t)}>
+              {asTable ? 'Hide the table' : 'Table'}
+            </button>
+            <div className={asTable ? 'usage-days' : 'usage-days num-sr'}>
+              <table className="usage-table">
+                <caption className="muted small">{by === 'cost' ? 'Cost' : 'Tokens'} a day by agent</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Day</th>
+                    <th scope="col" className="num">Total</th>
+                    {shown.map(a => <th key={a} scope="col" className="num">{nameOfAgent(a)}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {days.map(k => (
+                    <tr key={k}>
+                      <th scope="row">{label(k)}</th>
+                      <td className="num">{show(sum([...per.get(k)!.values()]))}</td>
+                      {shown.map(a => <td key={a} className="num">{(x => (x ? show(x) : '–'))(per.get(k)!.get(a))}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
             {where.length > 0 && (
               <section className="usage-where">

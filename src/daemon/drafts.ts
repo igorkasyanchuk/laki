@@ -2,7 +2,7 @@
 // in live workspaces, all or one; sent (a busy agent's queued behind its turn, as the box does) or deleted, one or
 // several at a time, each said. The user's alone: no agent reads, sends or deletes them (gates.ts)
 import { wsShown } from '../shared/types.ts'
-import { findTab, findWs, rtOf, send, state, tabDraft } from './core.ts'
+import { findTab, findWs, rtOf, send, state, tabDraft, touched } from './core.ts'
 
 export function draftList(p: { ws?: unknown }) {
   const only = typeof p.ws === 'string' && p.ws ? findWs(p.ws).id : undefined
@@ -23,6 +23,7 @@ export function draftSend(p: { tabs?: unknown }) {
       const t = findTab(id)
       if (!t.draft?.trim()) return { tab: t.id, error: 'no draft' }
       const r = send({ target: t.id, text: t.draft, whenIdle: true, steer: true })
+      touched(t.id) // A132: yours, as one sent from its box
       tabDraft({ tab: t.id, text: '' })
       return { tab: t.id, sent: true, ...((r as { queued?: unknown })?.queued !== undefined && { queued: true }) }
     } catch (e) {

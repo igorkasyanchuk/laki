@@ -9,6 +9,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Bots: the vault, its own tools, the CLI, follows](ai-and-notes/bots-vault-and-tools.md): `botVault.ts`, `botTools.ts`, where `botHttp` goes, `laki bot`, `botFollow.ts`
 - [A bot's Settings](ai-and-notes/bot-settings.md): its parts, cards and fields (U130)
 - [Bots, later additions](ai-and-notes/bots-more.md): R11 on: fresh chats, done held, Workspaces at once, Pause all, side threads, memory's trail, teams, suggestions, pages (X18) and what came after
+- [Bots, what waits](ai-and-notes/bots-held.md): a Never ask bot's card kept for the Inbox (A130), a task past its bot's spend a day or plan (A131).
 - [Rooms (X11)](ai-and-notes/rooms.md): `botRooms.ts`, `shared/roomRoute.ts`: a bot group's shared chat, routed
   without AI (@Name, @everyone, topics, a fallback); hand-ons held to BOT_SENDS and BOT_HOPS
 - [Notes](ai-and-notes/notes.md): On unless `settings.notes` is false (Settings › General › *Pages*;

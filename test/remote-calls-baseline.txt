@@ -81,6 +81,8 @@ Palette.tsx remoteStart: the items only while remote access is off: a phone here
 PanelApis.tsx phoneSend: Send to phone only with the bridge (phoneOn)
 PanelApis.tsx proofShot: taken only with the bridge's capture
 QuickCheck.tsx preShip: shown only once the daemon said it can: refused, it is not there
+Sidebar.tsx leftoverBack: the Undo of a button only with the bridge
+Sidebar.tsx leftoverRm: the button only with the bridge
 Sidebar.tsx projectNetAllow: the button only with the bridge
 Sidebar.tsx tabBoxOnce: the button only with the bridge
 Sidebar.tsx tabUnbox: the button only with the bridge

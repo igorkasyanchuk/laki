@@ -39,7 +39,10 @@ import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
 import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
-import { CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { inboxTick } from './ownerAsk.ts'
+import { planLook } from './botHold.ts'
+import { botSkip } from './runCheck.ts'
+import { botHeldDrop, botOn, heldFor, heldTick, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
@@ -111,6 +114,8 @@ const quietWas = new Set<string>() // K5: the bots quiet at the last tick
 export function botsTick(t = now()) {
   let moved = false
   joinTick(t) // A42
+  inboxTick(t) // A130
+  heldTick() // A131
   for (const b of state.bots ?? []) {
     const due = b.wakes?.filter(w => w.at <= t) ?? []
     if (due.length) {
@@ -237,12 +242,13 @@ function notDone(b: Bot, x: BotTask) {
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
 }
 const tick = () => ({ state: 'done' as const, doneAt: now(), waitAt: undefined, checkedAt: undefined, waitOn: undefined, waitNote: undefined })
-export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; to?: string; after?: unknown; spec?: unknown }) {
+export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; to?: string; after?: unknown; spec?: unknown; on?: unknown /* skip's: what it waits on */ }) {
   const b = mine(o.bot)
   const list = (b.tasks ??= [])
   const was = list.map(t => ({ ...t })) // W6: what this unblocks
   const op = o.op ?? 'list'
   if (op === 'list') return { tasks: list.toSorted((x, y) => taskOrder(x) - taskOrder(y)) }
+  if (op === 'skip') return botSkip(b.id, o) // R173: this routine's run, not its list
   const pri = o.pri === undefined ? undefined : (['high', 'normal', 'low'] as const).find(x => x === o.pri)
   if (o.pri !== undefined && !pri) throw new Error('pri: high, normal or low')
   const st = o.state === undefined ? undefined : (['open', 'waiting', 'done'] as const).find(x => x === o.state)
@@ -292,7 +298,7 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
     if (ws) x.ws = ws.length ? ws : undefined
     if (pri) x.pri = pri === 'normal' ? undefined : pri
     if (o.after !== undefined) after ? (x.after = after) : delete x.after
-  } else throw new Error('op: add, set, done, give or list')
+  } else throw new Error('op: add, set, done, give, skip or list')
   // W6: what this unblocked, said in its answer (its own change: no wake)
   tasksTidy(list)
   const free = unblocked(was, list)
@@ -460,26 +466,33 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   const to = state.bots?.find(b => b.id === o.to) ?? state.bots?.find(b => b.name.toLowerCase() === k)
   if (!to) throw new Error(`no bot ${String(o.to)}: a bot's name (${(state.bots ?? []).filter(b => b !== from).map(b => b.name).join(', ') || 'none other'})`)
   if (to.id === from.id) throw new Error('not to yourself')
+  await planLook(to) // before the checks: a turn's messages come together, and each counts
   if (from.talk?.to && !from.talk.to.includes(to.id)) throw new Error(`${from.name} may message only ${from.talk.to.map(id => state.bots?.find(b => b.id === id)?.name ?? id).join(', ') || 'no bot'}: its Settings › General`)
   if (to.talk?.closed) throw new Error(`${to.name} takes no messages from other bots: its Settings › General`)
   if (turn.hops >= BOT_HOPS) throw new Error('too many hand-offs: ask the user')
   const day = dayOf(now())
   const n = from.sent?.day === day ? from.sent.n : 0
   if (n >= BOT_SENDS) throw new Error(`${BOT_SENDS} messages to other bots today: more tomorrow`)
-  botMay(to) // off, past its spend a day: the sender's told why
+  to.cap === 0 ? botMay(to) : botOn(to) // off: the sender's told why; past its spend a day (A131) it's kept and waits
   const text = String(o.text ?? '').trim().slice(0, 4000)
   if (!text) throw new Error('what to say (text)')
   const files = filesTo(from, botFrom(to, from), o.files)
+  const said = files.length ? `${text}\n\nFiles (copies, in your Artifacts):\n${files.map(f => `- ${f}`).join('\n')}` : text
+  const o1 = { sender: { bot: from.id, name: from.name, ...(thread && { thread }) }, files }
+  const heldNote = (k: { id: string; hold?: { until: number; words: string } }) => ({ held: k.id, until: new Date(k.hold!.until).toISOString(), note: `${to.name} can't start now: ${k.hold!.words}. Your message is kept (${k.id}) and goes to it then, once: don't send it again, nor through another bot. You hear when it's answered, or why it wasn't needed.` })
+  const same = heldFor(to, said, o1) // A131: the same words wait already
+  if (same) return files.forEach(f => rmSync(f, { recursive: true, force: true })), heldNote(same) // its copies: the first one's stay
   from.sent = { day, n: n + 1 }
   save()
-  const said = files.length ? `${text}\n\nFiles (copies, in your Artifacts):\n${files.map(f => `- ${f}`).join('\n')}` : text
-  const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name, ...(thread && { thread }) }, hops: turn.hops + 1, files, ...(files.some(isPic) && { images: files.filter(isPic) }) }, true) // R103: kept over a restart
+  const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, ...o1, hops: turn.hops + 1, ...(files.some(isPic) && { images: files.filter(isPic) }) }, true) // R103: kept over a restart
   aiBotDid(turnChat(from.id, o.botChat), { kind: 'message', label: to.name })
   const later = () =>
     p.then(
       r => botAnswers(from.id, to.name, r, thread, to.id),
       e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`, undefined, thread),
     )
+  const wait = heldFor(to, said, o1)
+  if (wait) return void later(), heldNote(wait)
   if (o.wait) {
     let timer: NodeJS.Timeout | undefined
     const r = await Promise.race([p, new Promise<undefined>(ok => (timer = setTimeout(() => ok(undefined), WAIT_MS)))]).finally(() => clearTimeout(timer))
@@ -1437,4 +1450,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+export const botWorkApi = { botHeldDrop, botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

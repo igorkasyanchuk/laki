@@ -928,7 +928,7 @@ function SetupToken({ v, save, test, done }: { v: AccountView; save: AccountsApi
   return (
     <div>
       <p className="muted small">
-        <code>laki consult</code> and bots run claude in macOS's sandbox, which hides your Keychain, where claude keeps its sign-in. {v.boxToken ? 'A token is kept for this account.' : <>In a terminal, run <code>claude setup-token</code> (a year, on your plan), then paste what it prints.</>}
+        <code>laki consult</code> and bots run claude in macOS's sandbox, which hides your Keychain, where claude keeps its sign-in. {v.boxToken ? `A token is kept for this account, saved ${v.boxTokenAt ? new Date(v.boxTokenAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : 'earlier'}: it lasts a year.` : <>In a terminal, run <code>claude setup-token</code> (a year, on your plan), then paste what it prints.</>}
       </p>
       <div className="row">
         <input type="password" value={token} placeholder="sk-ant-oat01-…" aria-label={`${v.name}: setup-token`} autoComplete="off" spellCheck={false} autoFocus onChange={e => setToken(e.target.value)} onKeyDown={e => e.key === 'Enter' && token.trim() && void go(token)} />

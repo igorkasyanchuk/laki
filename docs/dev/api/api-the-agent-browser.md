@@ -131,3 +131,6 @@ window: it can run the agent browser). Tabs on screen in a focused window get no
 - `failDismiss` (`{ tab }`): clears a tab's `failed`, and its `loop` (Needs you's *Let it work*: `loopLet`, none again this turn; not from an agent: `agentTab`).
 - `archiveIdleTick`, `longTurnTick` (`{ now }`: tests', `archiveIdleTick`'s only under the rig's `LAKI_TEST_PARENT`): the loops below.
 - `longStop` (`{ tab }`, agents refused): a long turn's notification's Stop, `{ stopped }`: its Esc while the turn it told of runs.
+
+R160: an export's shots of live routes are taken in a tab of their own (`canvas.ts` `aside`, the agent browser's `tabs`, whose
+answer says the viewport too), then the workspace's agent browser gets back its tab, page and size; each picture's file goes once read.

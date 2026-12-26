@@ -54,3 +54,21 @@ test('Applicable for Workflows: a project setting the app keeps, off unless true
   assert.equal((await rig.rpc('projectSet', { id: p.id, config: { workflows: 'yes' } })).config.workflows, undefined, 'only true')
   assert.equal((await rig.rpc('projectSet', { id: p.id, config: {} })).config.workflows, undefined)
 })
+
+test('R165: a queue you held (Stop, Stop all) holds none of what you write since: it goes now, idle or at work; the held one stays till Resume queue', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'slow one', noSetup: true })
+  const tab = () => rig.tab(w.id, 'claude')
+  const { id } = (await until(async () => ((x: any) => x?.status === 'running' && x)(await tab()), 'at work'))!
+  await rig.rpc('send', { target: id, text: 'held words', whenIdle: true })
+  await rig.rpc('stopAll', { tab: id })
+  await until(async () => (x => x.queueHeld && x.status === 'idle')(await tab()), 'stopped, its queue held')
+  assert.deepEqual(await rig.rpc('send', { target: id, text: 'slow two', whenIdle: true, steer: true }), { tab: id, sent: true })
+  await until(async () => (await tab()).status === 'running', 'at work on it')
+  await until(async () => (await rig.screen(id)).includes('slow two'), 'typed in')
+  assert.deepEqual(await rig.rpc('send', { target: id, text: 'and mind the footer', whenIdle: true, steer: true }), { tab: id, sent: true, steered: true })
+  await until(async () => (await rig.screen(id)).includes('mind the footer'), 'typed into the turn')
+  assert.deepEqual((x => [x.queue, x.queueHeld])(await tab()), [['held words'], true])
+  assert.equal((await rig.rpc('send', { target: id, text: 'a fix', whenIdle: true })).queued, 2, "Laki's own still waits behind it")
+})
