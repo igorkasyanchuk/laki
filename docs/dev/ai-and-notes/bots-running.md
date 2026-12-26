@@ -49,3 +49,10 @@ is gone), and drops the tab's queue, marks and follows, so a restore types nothi
 ask). An interrupt by one bot (`ownEsc` keeps whose) tells the others armed on that turn. `followAnew` gives a new object, so a wake-up
 under way never stops what's followed since. `laki ask` over a restart: `Tab.asked` keeps what was typed into its target meanwhile
 (hashes, 20), till the last ask on it ends.
+
+**A silent turn** (A134, `botSilent.ts`): nothing from its agent (a line of claude's or codex's, an ACP update) and no tool
+at work for 10 minutes: one Laki line in that chat, one push, the view's `silent` (the chat's strip: *Stop and go on*, aiStop;
+*Keep waiting*, `botKeepWaiting`: the 10 minutes over again). 20 minutes, and the turn isn't yours (a wake-up, a routine, another
+bot's message): ended with `silentWhy` as its error, never `stopped`, so `retrySplit` tries its events again. No silence: a tool
+at work for up to 30 minutes, a permission or question that waits on you, the Mac's sleep (`flowSleep.ts` awake).
+`LAKI_BOT_SILENT_MS`: the three times, with commas.

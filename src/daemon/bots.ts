@@ -53,6 +53,7 @@ import { GATES } from './gates.ts'
 import { actsToday, helperClose } from './botActs.ts'
 import { inboxTake, procsDrop, procsView } from './botWork.ts'
 import { doingOf } from './botDoing.ts'
+import { silentKeep, silentOf, silentWhy } from './botSilent.ts'
 import { stepsWire, workEnds } from './botSteps.ts'
 import type { StepOut } from '../shared/botSteps.ts'
 import { inboxBack, inboxOf } from './ownerAsk.ts'
@@ -1084,7 +1085,8 @@ export function botsView(): BotView[] | undefined {
     return { ...b, tasks, ...(cards.length && { cards }), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
       ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0),
       state: f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),
-      ...((d => d && { doing: d })(doingOf(b.id))) }
+      ...((d => d && { doing: d })(doingOf(b.id))),
+      ...((l => l.length && { silent: l, ...((n => n && { behind: n })((pending.get(b.id) ?? []).filter(e => !e.out).length)) })(silentOf(chat => botIdOf(chat) === b.id))) } // A134
   })
 }
 // U163: what its last answer names (botRefs), read once a message; #12 on its projects' one GitHub repo; an artifact: a
@@ -1139,7 +1141,7 @@ const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_HEAD 
 // asks (W61): its turn ended with a question to the user, open in that chat: no answer yet (botPicked waits for it)
 export type BotSaid = { text?: string; cost?: number; asks?: { chat: string; id: string; text: string }; against?: string /* R179: what speaks against its Done: */ }
 export type BotFrom = { origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; images?: string[] /* R163: the pictures among them, for its model */; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true | ((e: unknown) => boolean) /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
-export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<BotSaid>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
+export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<BotSaid>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; end: (chat: string, why: string) => void; waits: (chat: string) => boolean /* A134 */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
 // tools' cards, asks and Activity lines go, and what a workspace it starts is from
@@ -2043,6 +2045,7 @@ export function botsWake() {
         const { lost, again } = retrySplit(go)
         if (lost.length) evLost(id, lost)
         if (again.length) evSave(id), retryAt(again)
+        if (again.length && msg === silentWhy) wake?.note(chat, `[Laki] ${msg}. ${again.length > 1 ? 'The updates are' : 'The update is'} tried again at ${hm(Math.min(...again.map(x => x.next!)))}.`) // A134
         if (!took && refusedSaid.get(id) !== msg) refusedSaid.set(id, msg), wake?.say(chat, `I can't look at my workspaces: ${msg}`) // refused before it asked (no key…)
       },
     )
@@ -2068,6 +2071,12 @@ export function botUnlimited(b: Bot) {
   save(), changed(), setTimeout(botsWake, 0)
 }
 const limitTimer = (b: Bot) => (at => at && void setTimeout(botsWake, Math.min(2 ** 31 - 1, at - now() + 50)).unref())(limitOf(b))
+// A134: Keep waiting, on a silent turn's strip
+export function botKeepWaiting(o: { id?: string; chat?: string }) {
+  const b = findBot(String(o.id))
+  if (botIdOf(String(o.chat)) !== b.id) throw new Error(`not a chat of ${b.name}`)
+  return silentKeep(String(o.chat))
+}
 // R58: its next message from Laki, over its open question (the banner's Show now): once
 const shown = new Set<string>()
 export function botShowNow(o: { id?: string; join?: string /* A42: Wake now */ }) {

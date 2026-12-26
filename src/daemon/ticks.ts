@@ -23,6 +23,7 @@
 //   tunnelTick     15 s   keep   tunnels' ends
 //   hookTick       30 s   slow   agents' hooks not heard
 //   ticketTick     30 s   slow   linked tickets' scripts, each when due
+//   silentTick     30 s   keep   bots' turns with nothing from their agent (botSilent.ts)
 //   watchLimits    30 s   keep   plan limits' resets
 //   scheduleTick   30 s   keep   scheduled tasks due
 //   eventTick      3 min  slow   scheduled tasks on events: GitHub's CI runs, PRs, issues, a branch's head (schedule.ts)

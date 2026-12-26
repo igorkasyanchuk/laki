@@ -78,6 +78,7 @@ export type AcpTurn = {
   rm: (path: string) => void
   name: string // Resources' name
   onText?: (text: string) => void
+  onSign?: () => void // anything from it: an update, an answer, an ask (A134)
   onTool?: (id: string, name: string, input: unknown) => void
   onToolEnd?: (id: string, failed: boolean, result?: unknown) => void // U167: by its status, a title or not
   permission?: (tool: string, input: unknown) => Promise<boolean> // a tool not Laki's: the chat's ask
@@ -197,6 +198,7 @@ function run(o: AcpTurn, name: string, args: string[], env: NodeJS.ProcessEnv): 
         else w?.ok(m.result && typeof m.result === 'object' ? (m.result as Result) : undefined)
         return
       }
+      o.onSign?.()
       if (m.method === 'session/update') return update(m.params?.update ?? {})
       if (m.method === 'session/request_permission' && m.id !== undefined) return void permission(m.id, m.params ?? {})
       if (m.id !== undefined) send({ id: m.id, error: { code: -32601, message: `Method not found: ${m.method}` } }) // fs/*, terminal/*: not offered

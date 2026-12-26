@@ -21,7 +21,7 @@ import { claudeNoteFile, codexFlag, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type UpdateDone, updatedLine, wsLose, wsLoseParts } from '../shared/tools.ts'
-import { agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
+import { AGENT_NAMES, agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
 import { chatCut, chatIn, type Earlier, keepLines, pastDir, pastList, pastName, pastRm, pastThere, readPast, shelve } from './chatKeep.ts'
@@ -69,7 +69,7 @@ import { turnRec } from './botTurns.ts'
 import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'; import { focusTurn } from './botFocus.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { botAttached, imageOk } from './botAttach.ts'
-import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'
+import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'; import { silentOver, silentSign, silentStart } from './botSilent.ts'
 import { typedPick } from '../shared/askWay.ts'
 import { inboxAnswer, inboxCard, inboxStill, seen, toInbox } from './ownerAsk.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
@@ -314,7 +314,7 @@ const QUEUE_MAX = 10
 // while another builds); laki_ask's aiQuestion and aiPermission find theirs by the chat its tools pass (laki mcp's
 // LAKI_AI_CHAT, aiRpc's chat). A thread's asked: its ask's turn asked the user something, the pick comes as the next ask
 const atOnce = () => (n => (Number.isInteger(n) && n >= 1 && n <= 8 ? n : AI_AT_ONCE))(Number(state.settings?.ai?.atOnce)) // W31: Settings › AI
-const busy = new Map<string, () => void>()
+const busy = new Map<string, (why?: string) => void>() // why: Laki's own end of it (A134), else your Stop
 // an ask refused before it starts: that chat's still at work, or AI_AT_ONCE others are
 function refuseBusy(t: Thread) {
   if (busy.has(t.id)) throw new Error('the AI is still on the last ask')
@@ -646,7 +646,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   if (t.ended) fresh(t)
   const ctl = new AbortController()
   let child: ChildProcess | undefined
-  busy.set(t.id, () => (ctl.abort(), child?.kill('SIGTERM'))) // before any await: aiAnswer sees it at once, and no second ask slips in
+  busy.set(t.id, why => (ctl.abort(why), child?.kill('SIGTERM'))) // before any await: aiAnswer sees it at once, and no second ask slips in
   try {
     t.about = t.id.startsWith('widget:') ? await aboutWidget(t.id.slice(7)) : undefined
     if (ctl.signal.aborted) throw new Error('stopped')
@@ -660,6 +660,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   if (p.sender || p.files?.length) Object.assign(t.chat.at(-1)!, { ...(p.sender && { from: p.sender }), ...(p.files?.length && { files: p.files }) }), changed(t)
   Object.assign(t, { memo: p.memo ?? (from ? { kind: 'chat', label: from } : { kind: 'chat', ...(botThreadOf(t.id) && { ref: botThreadOf(t.id) }) }), own: !from && !p.batch, by: p.sender, origin: p.batch ? 'your answers' : from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender || p.hops ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 /* F12: a helper's Done: to its lead is a hop too */ }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
   t.asked = false
+  if (bot) silentStart(t.id, { by: isAgent(backend) ? AGENT_NAMES[backend] : AI_BACKENDS[backend], bot: bot.name, yours: !from || tg || !!p.batch }) // A134
   t.signal = ctl.signal
   t.shots = undefined
   const t0 = Date.now()
@@ -687,7 +688,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     if (bot) botTurnEnd(t.id, r.text, !!t.asked, { own: !!t.own, tg, hops: t.hops ?? 0, by: p.sender?.bot, woken: !!p.laki && !!onAccepted }) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at; A112: a helper's to its lead once nothing says otherwise
     return { text: r.text, ...(p.laki && r.cost && { cost: r.cost }), ...(bot && t.asked ? (m => m && { asks: { chat: t.id, id: m.ask!.id, text: m.text } })(t.chat.findLast(askOpen)) : {}) } // W9: the daemon's own ask (botRun: a Bot block's run counts it); W61: a question to the user, not an answer yet
   } catch (e) {
-    const msg = ctl.signal.aborted ? 'stopped' : (e as Error).message
+    const msg = ctl.signal.aborted ? (typeof ctl.signal.reason === 'string' ? ctl.signal.reason : 'stopped') : (e as Error).message
     call.error = msg
     if (p.again && (p.again === true || p.again(e)) && !ctl.signal.aborted && !r.calls) (t.chat = t.chat.slice(0, t.chat.findLastIndex(m => m.role === 'user'))), changed(t) // R58: asked again soon
     else say(t, 'error', msg)
@@ -696,7 +697,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), ...(backend === 'codex' && { turn: true as const }), tools: r.calls, ms: Date.now() - t0 })
     t.rec = void t.rec?.end({ text: r.text, cost: r.cost, model: r.model, ...(call.error && { error: call.error }) })
     if (r.in) (t.lastIn = r.last ?? r.in), (t.lastModel = r.model) // its context now, and whose (A92): the last request's prompt, cached tokens in it (every backend's in counts them)
-    busy.delete(t.id), doingOver(t.id)
+    busy.delete(t.id), doingOver(t.id), silentOver(t.id)
     if (bot) botKeyDrop(t.id) // F16: its key goes with its turn
     const yes = ctl.signal.aborted ? [] : (t.autoYes ?? [])
     t.autoYes = undefined
@@ -736,6 +737,7 @@ export const routeInner: RouteInner = {
 export const aiWake: BotWake = {
   ask: (chat, text, o) => (aiHooks.local ? aiAsk({ chat, text, laki: !o?.sender, ...o }, aiHooks.local, undefined, o?.took) : Promise.reject(new Error('the Mac\'s rpc isn\'t set yet'))),
   stop: chat => void busy.get(chat)?.(),
+  end: (chat, why) => void busy.get(chat)?.(why), waits: chat => busy.has(chat) && (!!thread(chat).asked || [...perms.values()].some(x => x.chat === chat)), // A134
   busy: chat => busy.has(chat),
   full: () => busy.size >= atOnce(),
   say: (chat, text) => say(thread(chat), 'ai', text),
@@ -1684,6 +1686,7 @@ async function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => v
       out += d
       const lines = out.split('\n')
       out = lines.pop()!
+      if (lines.length) silentSign(o.t.id) // A134
       for (const l of lines) {
         try {
           if (l.trim()) line(JSON.parse(l))
@@ -1868,6 +1871,7 @@ async function acp(o: Opts) {
     file: (data, ext) => (f => (made.push(f), f))(secretFile(data, ext)),
     rm: f => rmSync(f, { force: true }),
     name: `Laki AI · ${o.backend}`,
+    onSign: () => silentSign(o.t.id), // A134
     onText: text => void ((r.text = text), ends || doingOver(o.t.id)),
     onToolEnd: (id, failed, result) => ((ends = true), doingEnd(o.t.id, id, failed, result)),
     onTool: (id, name, input) => {

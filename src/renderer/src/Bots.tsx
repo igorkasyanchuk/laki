@@ -1461,6 +1461,20 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
             ))}
           </div>
         )}
+        {/* A134: its turn has gone silent */}
+        {b.silent?.filter(x => x.chat === chat).map(x => (
+          <div key={x.chat} className="bot-held small" role="status">
+            <span>
+              Nothing from {x.by} since {hm(x.at, Date.now())}.{b.behind ? ` ${b.behind} update${b.behind > 1 ? 's wait' : ' waits'} behind this turn.` : ''}
+            </span>
+            <button className="link" title="End this turn; what waits goes on" onClick={() => api.call('aiStop', { chat }).catch(fail(setErr))}>
+              Stop and go on
+            </button>
+            <button className="link" title="Say it again after 10 more silent minutes" onClick={() => api.call('botKeepWaiting', { id: b.id, chat }).catch(fail(setErr))}>
+              Keep waiting
+            </button>
+          </div>
+        ))}
         {/* R58: what its workspaces told it since, held behind its question */}
         {b.waits && !d?.busy && (
           <div className="bot-held small" role="status">

@@ -539,10 +539,10 @@ export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string 
 // R82: a bot's Done: its workspaces still contradict (an agent waits for you, checks or a Done check still running…): the
 // one line, where an agent's wait goes (its row in Settings: a plain wait), no buttons; Quiet or you at the Mac: none
 // (its chat in Laki says it)
-export function botPhone(name: string, text: string) {
+export function botPhone(name: string, text: string, how = 'not done yet') {
   const t = rowOf(to('waiting'), 'wait')
   if ((!t.hook && !t.tg && !t.sl) || quiet() || holding()) return
-  send(t, { event: 'waiting', workspace: 'Laki', tab: '', agent: name, title: `${name}: not done yet`, question: text.slice(0, 500) }, undefined, { what: `bot ${name}` })
+  send(t, { event: 'waiting', workspace: 'Laki', tab: '', agent: name, title: `${name}: ${how}`, question: text.slice(0, 500) }, undefined, { what: `bot ${name}` })
 }
 // a workflow's notify with phone: yes (workflow.ts): a push like an agent's done one, when Settings has phone pushes
 // what: how it says it (shows you, is done, failed). M23: to Slack too, paired (no buttons: no ask)
