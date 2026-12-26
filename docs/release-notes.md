@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- A bot or chat on Codex counts each ask's own tokens: before, every ask counted its whole chat again, so its tokens and its Spend a day read many times too high. Usage marks the days from before.
 - Laki knows GitHub's own merge queue: a PR put in it says In GitHub's queue, with its place, and counts as merged only once GitHub merged it; one GitHub takes out says why.
 - Webhooks you exposed to the internet stay exposed after Laki restarts and when their tunnel ends by itself, on the same port; if the address changes, Laki says so once.
 - After a restart every running step of a batch goes on, is typed again only where that's safe, or fails at once with why, for Retry; before, one whose agent was gone could read as running for an hour, or get its prompt twice.

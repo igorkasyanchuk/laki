@@ -96,7 +96,7 @@ export const specRan = (r: { item: string; done: number; total: number; ran: { l
 const dayKey = (t: number) => new Date(t).toLocaleDateString('sv-SE')
 const usd = (n: number) => Math.round(n * 100) / 100
 type UseRow = { day: string; agent: string; model: string; ws: string; bot?: string; tokens: number; cost: number; priced: boolean }
-type AiUse = { day: string; from: string; model: string; tokens: number; cost: number; bot?: string }
+type AiUse = { day: string; from: string; model: string; tokens: number; cost: number; bot?: string; high?: true }
 // laki_usage's default: the ledger's rows since first, summed by day, project, agent, model and workspace (the costliest),
 // and Laki AI's own calls (each bot's apart)
 export function spendOf(u: { rows: UseRow[]; ai?: AiUse[] }, v: Pick<View, 'workspaces' | 'projects' | 'bots'>, first: string) {
@@ -115,7 +115,8 @@ export function spendOf(u: { rows: UseRow[]; ai?: AiUse[] }, v: Pick<View, 'work
   const calls = (u.ai ?? []).filter(r => r.day >= first)
   for (const r of calls) add(ai, r.bot ? `bot ${v.bots?.find(b => b.id === r.bot)?.name ?? r.bot}` : 'Laki AI', r)
   const sum = (xs: { cost: number }[]) => usd(xs.reduce((n, r) => n + r.cost, 0))
-  return { from: first, agents: sum(rows), lakiAi: sum(calls), ...(rows.some(r => !r.priced) && { unpriced: "a model with no price counts $0: its tokens are there" }), byDay: [...day].sort().map(([d, x]) => ({ day: d, cost: usd(x.cost) })), byProject: top(project), byAgent: top(agent), byModel: top(model), costliest: top(ws), ai: top(ai) }
+  const high = calls.filter(r => r.high).map(r => r.day).sort().at(-1)
+  return { from: first, to: dayKey(Date.now()), ...(high && { aiTooHigh: `bots on Codex, up to ${high}: each ask counted its whole chat again` }), agents: sum(rows), lakiAi: sum(calls), ...(rows.some(r => !r.priced) && { unpriced: "a model with no price counts $0: its tokens are there" }), byDay: [...day].sort().map(([d, x]) => ({ day: d, cost: usd(x.cost) })), byProject: top(project), byAgent: top(agent), byModel: top(model), costliest: top(ws), ai: top(ai) }
 }
 // #4: what a send did, in words (laki send, laki_send)
 // A66: an agent's message names its id, which a reply's re names (laki_inbox)

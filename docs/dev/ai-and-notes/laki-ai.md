@@ -215,6 +215,10 @@ Both run in `<data>/ai` with `MCP_TOOL_TIMEOUT` 5 minutes (a `wsNew` takes a whi
 `presetOf`), that preset's env over it, its model and effort unless the chat sets them (an account of
 its own; its args are a tab's, not used); `resume` is kept per `sessionKey` (the agent and the preset). Each tool call is a `tool`
 message, shown in the conversation. `<data>/ai-chat.json` keeps the conversation (200 messages) and the CLI agents'
+R251: a codex ask counts its own turn (codexTurn.ts): `turn.completed` says the thread's running total, so it's the rollout's last
+`token_count` total after the turn less the one before (`codexHome`: the home that run used), `AiCall.turn`; `lastIn` is its last request's input. Asks
+logged before that counted a resumed chat whole again each time: never rewritten, marked (`high`: Usage's Bots, laki_usage's `aiTooHigh`). A
+rollout over `SHARE_READ` begun in its middle counts only the first request it sees (`Meter.cut`).
 sessions; `<data>/ai-calls.jsonl` a line per ask (`AiCall`: tokens, `cachedIn` (of them, read from the prompt cache: usage's `prompt_tokens_details.cached_tokens`, the Calls tab's and `laki ai log`'s *cached*), cost, tools, ms, ok, error, `from`: what made it, `AI_FROM`'s (a chat by its thread: the AI page's, a spec's, an agent's
 `agent:`, an extension's `widget:`; `aiComplete`'s `from`, workflows' blocks and `aiDecide`; else `aiFromOf` by the ask's
 words: `extension `, `Compact …memory`, `next prompt: `, `side chat: `, `check review: `, *Ask me first*, *Explain an ask*), which the

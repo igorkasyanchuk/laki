@@ -67,12 +67,27 @@ if (args[0] === 'exec') {
   const said = (args.find(a => a.startsWith('developer_instructions=')) ?? '').includes('<high|medium|low>') ? 'high src/cart.js:3 cents rounded per item: the total can drift a cent from the sum\nmedium src/cart.test.js:1 no test for an empty cart' : prompt
   if (!cfg('env')) return fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'codex', stdin: prompt }) + '\n'), out({ type: 'item.completed', item: { type: 'agent_message', text: said } }), out({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } })
   const env = JSON.parse(cfg('env').replace(/([A-Z_]+)=/g, '"$1":')) // a TOML inline table of strings
-  if (prompt.startsWith('fail')) return out({ type: 'turn.failed', error: { message: 'it broke' } }), (process.exitCode = 1)
+  const spent = () => {
+    const last = process.env.FAKE_CODEX_USAGE ? JSON.parse(process.env.FAKE_CODEX_USAGE) : { input_tokens: 300, cached_input_tokens: 100, output_tokens: 30 }
+    const id = args[1] === 'resume' ? args[2] : 'thread-x1'
+    const dir = `${process.env.CODEX_HOME || `${process.env.HOME}/.codex`}/sessions/2026/12/01`, file = `${dir}/rollout-2026-12-01T10-00-00-${id}.jsonl`
+    let total = {}
+    if (args[1] === 'resume') try { total = JSON.parse(fs.readFileSync(file, 'utf8').trim().split('\n').at(-1)).payload.info.total_token_usage } catch {}
+    const all = u => ({ ...u, total_tokens: u.input_tokens + u.output_tokens })
+    total = all(Object.fromEntries(Object.keys(last).map(k => [k, (total[k] ?? 0) + last[k]])))
+    const row = JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: total, last_token_usage: all(last) } } }) + '\n'
+    try { fs.mkdirSync(dir, { recursive: true }), args[1] === 'resume' ? fs.appendFileSync(file, row) : fs.writeFileSync(file, row) } catch {} // its sandbox may refuse it
+    return total
+  }
+  if (/(^|\n)fail/.test(prompt)) return prompt.includes('spent') && spent(), out({ type: 'turn.failed', error: { message: 'it broke' } }), (process.exitCode = 1)
   out({ type: 'item.started', item: { id: 'item_0', type: 'mcp_tool_call', server: 'laki', tool: 'laki_state', arguments: {} } })
   return require('./mcp.cjs')({ command: JSON.parse(cfg('command')), args: JSON.parse(cfg('args')), env }, 'laki_state', {}).then(text => {
     out({ type: 'item.completed', item: { id: 'item_0', type: 'mcp_tool_call', server: 'laki', tool: 'laki_state', arguments: {}, result: { content: [{ type: 'text', text }] } } })
     out({ type: 'item.completed', item: { type: 'agent_message', text: `${JSON.parse(text).projects.length} projects, asked: ${prompt}` } })
-    out({ type: 'turn.completed', ...(process.env.FAKE_CODEX_USAGE !== 'none' && { usage: process.env.FAKE_CODEX_USAGE ? JSON.parse(process.env.FAKE_CODEX_USAGE) : { input_tokens: 300, cached_input_tokens: 100, output_tokens: 30 } }) }) // FAKE_CODEX_USAGE: its tokens (JSON), none: no usage said
+    // FAKE_CODEX_USAGE: this turn's tokens (JSON), none: no usage said. As the real one: its rollout has the thread's running
+    // total (event_msg token_count), a resumed thread goes on from it, and turn.completed says that total (R251)
+    if (process.env.FAKE_CODEX_USAGE === 'none') return out({ type: 'turn.completed' })
+    out({ type: 'turn.completed', usage: spent() })
   })
 }
 const n = args.find(a => a.startsWith('notify='))

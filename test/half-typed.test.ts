@@ -3,12 +3,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { boxEmpty } from '../src/daemon/core.ts'
 import { queueWhy } from '../src/shared/queueText.ts'
-import { shared, sleep, until } from './helpers.ts'
+import { fresh, sleep, until } from './helpers.ts'
 
-const world = shared()
 
 test('half a line of yours in its box: a queued message, a send of yours and one into the turn wait; ⏎, ⌃U or an emptied box lets them go, once each; Send now goes at once', async t => {
-  const rig = await world(t)
+  const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'h' })
   const tab = (await until(() => rig.tab(w.id), 'its agent')).id

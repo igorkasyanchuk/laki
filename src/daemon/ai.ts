@@ -51,6 +51,7 @@ import { planGet, planOfChat } from './plans.ts'
 import { widgetChatFile, widgetCheck, widgetFiles, widgetHome, widgetLogs, widgetsView, widgetWhat } from './widgets.ts'
 import { widgetFormat } from '../shared/widgetGuide.ts'
 import { IMPROVE_MAX, IMPROVE_SYSTEM, improvedOf, treeOf } from '../shared/improve.ts'
+import { codexHome, codexTurn, lastCount } from './codexTurn.ts'
 import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { inBatches } from '../shared/batch.ts'
@@ -688,7 +689,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     else say(t, 'error', msg)
     throw Object.assign(new Error(msg), { calls: r.calls, status: (e as { status?: number }).status, net: (e as { net?: true }).net }) // A139: whether it may be asked again
   } finally {
-    Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), tools: r.calls, ms: Date.now() - t0 })
+    Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), ...(backend === 'codex' && { turn: true as const }), tools: r.calls, ms: Date.now() - t0 })
     t.rec = void t.rec?.end({ text: r.text, cost: r.cost, model: r.model, ...(call.error && { error: call.error }) })
     if (r.in) (t.lastIn = r.last ?? r.in), (t.lastModel = r.model) // its context now, and whose (A92): the last request's prompt, cached tokens in it (every backend's in counts them)
     busy.delete(t.id), doingOver(t.id)
@@ -1644,10 +1645,11 @@ export const presetOf = (name: string | undefined, agent: AiBackend) => (name ? 
 const sessionKey = (o: Opts) => `${o.backend}:${o.preset?.name ?? ''}`
 
 // an agent's CLI, its JSON lines to `line`; it fails with the last of what it printed to stderr
+const cliEnv = (o: Opts, cmd: AiBackend, box?: Box): Record<string, string | undefined> => ({ ...process.env, ...state.settings?.env, ...o.preset?.env, ...cliAccount(o, cmd), ...box?.env, MCP_TOOL_TIMEOUT: '300000' })
 async function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => void, box?: Box) {
   const cwd = box?.work ?? (id => (id ? botDir(id) : home))(botIdOf(o.t.id)) // a bot's: its own folder (Ask me, Full: its work folder)
   mkdirSync(cwd, { recursive: true, mode: 0o700 })
-  const env: Record<string, string | undefined> = { ...process.env, ...state.settings?.env, ...o.preset?.env, ...cliAccount(o, cmd), ...box?.env, MCP_TOOL_TIMEOUT: '300000' } // its account: the preset's, else the default
+  const env = cliEnv(o, cmd, box) // its account: the preset's, else the default
   // a bot's sandboxed claude: its own token, as the sandbox hides your Keychain (claudeSignIn.ts); none: refused before it starts
   const signIn = box && cmd === 'claude' ? boxSignIn(env, o.preset?.account) : { add: {} }
   if ('no' in signIn) throw new Error(signIn.no)
@@ -1800,14 +1802,20 @@ async function codex(o: Opts) {
   ]
   const r = o.r
   let failed = ''
+  // R251: this turn's tokens: its thread's total after it less the one before
+  const at = codexHome(cliEnv(o, 'codex', box))
+  const was = resume[sk]
+  const before = was ? lastCount(at, was) : undefined
+  let said: { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number } | undefined
+  let thread = was
   try {
     await cli<CodexLine>(o, 'codex', args, j => {
-      if (j.type === 'thread.started' && j.thread_id) (resume[sk] = j.thread_id), usageSkip(j.thread_id)
+      if (j.type === 'thread.started' && j.thread_id) (resume[sk] = thread = j.thread_id), usageSkip(j.thread_id)
       const it = j.item
       if (j.type === 'item.started' && it?.type === 'mcp_tool_call') (r.calls++, doingStart(o.t.id, String(it.id), it.server === 'laki' ? it.tool : `mcp__${it.server}__${it.tool}`, it.arguments), say(o.t, 'tool', `${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool} ${JSON.stringify(it.arguments ?? {})}`))
       if (j.type === 'item.completed' && it?.type === 'agent_message') r.text = it.text ?? ''
       if (j.type === 'item.completed' && it?.type === 'mcp_tool_call') doingEnd(o.t.id, String(it.id), !!it.error, it.error ?? it.result), o.t.rec?.call(`${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool}`, it.arguments, JSON.stringify(it.result ?? it.error ?? '')) // F45
-      if (j.type === 'turn.completed') (r.in += j.usage?.input_tokens ?? 0), (r.out += j.usage?.output_tokens ?? 0), (r.cached = (r.cached ?? 0) + (j.usage?.cached_input_tokens ?? 0))
+      if (j.type === 'turn.completed') said = j.usage ?? said
       if (j.type === 'turn.failed' || j.type === 'error') failed = j.error?.message ?? j.message ?? 'failed'
     }, box).catch(e => {
       if (resume[sk] && /thread|session|conversation|not found/i.test(e.message + failed)) resume[sk] = undefined // gone: the next ask starts afresh
@@ -1816,6 +1824,8 @@ async function codex(o: Opts) {
   } finally {
     for (const f of [tokenFile, keyFile, mineFile]) if (f) rmSync(f, { force: true })
     box?.bridge.close()
+    const own = codexTurn({ home: at, thread, before, said, resumed: !!was && thread === was })
+    ;(r.in += own.in), (r.out += own.out), (r.cached = (r.cached ?? 0) + own.cached), (r.last = own.last ?? r.last)
     Object.assign(r, codexCost(r, r.text || r.calls ? args.join('').length : 0, r.text.length)) // a failed or stopped one's too; one that never answered nor called a tool (no codex, signed out): nothing to estimate
   }
   if (failed) throw new Error(failed)
@@ -2616,7 +2626,7 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
 // the Usage page's Laki AI rows (main.ts usageDays): a day (this Mac's), what made it (aiFromOf) and model each, from the
 // call log and the one before it (rotateLog's .1), since a time
 export async function aiUsage(since: number) {
-  const sum = new Map<string, { day: string; from: AiFrom; model: string; tokens: number; cost: number; bot?: string; plan?: true; ms?: number /* a recording's length (B5) */ }>()
+  const sum = new Map<string, { day: string; from: AiFrom; model: string; tokens: number; cost: number; bot?: string; plan?: true; high?: true /* R251: a codex bot's asks before its turns were counted alone */; ms?: number /* a recording's length (B5) */ }>()
   const text = (await Promise.all([`${callsPath}.1`, callsPath].map(f => readFileAsync(f, 'utf8').catch(() => '')))).join('\n') // off the event loop: up to two 10 MB logs
   for (const l of text.split('\n')) {
     let c: AiCall
@@ -2635,6 +2645,7 @@ export async function aiUsage(since: number) {
     const x = sum.get(key) ?? (sum.set(key, { day, from, model: String(c.model ?? c.backend), tokens: 0, cost: 0, ...(bot && { bot }), ...(plan && { plan: true as const }) }), sum.get(key)!)
     x.tokens += (Number(c.in) || 0) + (Number(c.out) || 0)
     x.cost += plan ? 0 : Number(c.cost) || 0 // a plan's: tokens, its cost "on your plan"
+    if (bot && c.backend === 'codex' && !c.turn && c.in) x.high = true
     if (c.ask === VOICE_ASK || c.ask === VOICE_PIECE) x.ms = (x.ms ?? 0) + (Number(c.ms) || 0)
   }
   return [...sum.values()].map(r => ({ ...r, cost: Math.round(r.cost * 1e6) / 1e6 }))
