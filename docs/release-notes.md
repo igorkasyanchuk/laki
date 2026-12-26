@@ -51,6 +51,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Before a new version of Laki first touches your data, it keeps a copy of it as it was (the last two updates'; a moment, no room taken on macOS). *Go back* asks whether to keep today's data or bring that back, with what was made since; `laki restore before-<version>` does it too. Today's data is set aside, never deleted.
 - A backup can carry the work only this Mac has: `laki backup --work` (and the weekly one, *With unpushed work*, off until you turn it on) adds the commits no server has and the uncommitted files of every workspace, archived and deleted ones too, never ignored files. `laki restore --work` brings them back beside what's there; no branch moves.
 - An agent that addressed a review leaves a draft of its reply under each reviewer's comment (Review, Changes): change it, *Send* it, or *Send all…* after one look. They go as you, a fixed one also resolves its thread, and nothing is posted without your click.
+- In a bot's chat `/remember <text>` keeps a line in its memory exactly as you wrote it, `/goal` shows, sets or clears its goal, and `/cost` says what it spent today and this month: no turn, while it works too.
 
 ## 0.112.0 · Dec 26, 2026
 

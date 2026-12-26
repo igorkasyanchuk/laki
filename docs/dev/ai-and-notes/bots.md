@@ -42,7 +42,7 @@ level, `botAsk` and `botStop` at answer, the rest at Full):
 - `botStop { id, thread? }`: `aiStop` on its chat, or on that thread's.
 - `botSlash { id, text, thread? }` (F75; the user's, Full): a command of its box (`shared/botSlash.ts` `parseSlash`: the
   whole message one line that starts with one it knows; `slashNo`: why not), run with no turn: `/task` (`botTask`), `/fresh`
-  (`aiRotate`, the main chat's; refused while it asks or a message waits), `/snooze`, `/stop`; `aiWake.note` says what it did.
+  (`aiRotate`, the main chat's; refused while it asks or a message waits), `/snooze`, `/stop`, `/remember` (botSet's `memoryAdd`), `/goal`, `/cost` (`botCostNow`, A123); `aiWake.note` says what it did.
   Bots.tsx `send` parses first (`/tasks` is the page's own): never `botAsk`, so never a prompt of the history's.
 
 The chat is read and answered with Laki AI's own methods on `bot:<id>` (`aiState`, `aiAnswer`, `aiUnqueue`, `aiNew`):

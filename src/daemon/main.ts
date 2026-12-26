@@ -411,7 +411,7 @@ const api = {
   botDisk: (p: In<typeof botKit.botDisk>) => botKit.botDisk(p),
   ...vaultMod.vaultApi, ...leftoverApi, ...reviewsMod.reviewsApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
   keySweep: () => (left => (core.changed(), { left }))(keySweep()), // keySweep: Settings › Security's Try again
-  botCost: async (p: { id: string }) => botsMod.botCost(p.id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), metersMod.botDays(botsMod.findBot(p.id).id, '')), // Settings › Limits: today's and this month's
+  botCost: (p: { id: string }) => botWork.botCostNow(p.id), // Settings › Limits: today's and this month's
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
   aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way
   aiRelay: (p: In<typeof aiRelay>) => aiRelay(p), // laki_send's user: the user's own words, verbatim, into an agent's prompt; or a Send card

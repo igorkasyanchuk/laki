@@ -29,7 +29,7 @@ import { themedPage } from '../shared/pageTheme.ts'
 import { scrub } from './botVault.ts'
 import { redact } from './share.ts'
 import { applyTidyPlan, validateTidyPlan } from '../shared/memoryTidy.ts'
-import { NOT_MINE, refuseMine, aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiStop, aiTurn, aiWake } from './ai.ts'
+import { aiUsage, NOT_MINE, refuseMine, aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiStop, aiTurn, aiWake } from './ai.ts'
 import { parseSlash, slashNo, snoozeOf } from '../shared/botSlash.ts'
 import { execGroup, killGroup, own } from './resources.ts'
 import { MAX_TEXT, MEDIA_MAX } from './files.ts'
@@ -42,7 +42,8 @@ import { urlKey, urlKeyOk } from './widgets.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
-import { standsOf, botHeldDrop, botOn, heldFor, heldTick, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { botDays } from './meters.ts'
+import { botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
@@ -410,7 +411,9 @@ export function botStop(o: { id?: string; thread?: unknown }) {
 }
 // F75: a slash command of a bot's chat (shared/botSlash.ts), run with no turn, while it works too: what it did, a Laki
 // line there (never your word to its model); why not: thrown, the box says it. /tasks is the page's
-export function botSlash(o: { id?: unknown; text?: unknown; thread?: unknown }) {
+// A123: a bot's spend, today's and this month's (botCost's; /cost)
+export const botCostNow = async (id: string) => botCost(id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), botDays(findBot(id).id, ''))
+export async function botSlash(o: { id?: unknown; text?: unknown; thread?: unknown }) {
   const b = findBot(o.id)
   const { chat } = botAskChat(b, o.thread)
   const s = parseSlash(String(o.text ?? ''))
@@ -430,12 +433,20 @@ export function botSlash(o: { id?: unknown; text?: unknown; thread?: unknown }) 
     b.rotatedAt = now()
     return done({ said: 'a fresh chat' })
   }
+  if (s.cmd === 'cost') {
+    const c = await botCostNow(b.id)
+    const usd = (x: { own: { usd: number }; ws: { usd: number } }) => `$${(x.own.usd + x.ws.usd).toFixed(2)} (its asks $${x.own.usd.toFixed(2)}, its workspaces' agents $${x.ws.usd.toFixed(2)})`
+    return noted(chat, `Today: ${usd(c.today)}${c.at === undefined ? '' : `, of its $${c.at} a day`}. This month: ${usd(c.month)}.${c.plan ? ' Asks on a plan are counted at their API price.' : ''}`)
+  }
+  if (s.cmd === 'goal' && !s.arg) return noted(chat, b.goal ? `Its goal: “${b.goal}”.` : 'It has no goal: /goal <text> sets one.')
+  if (s.cmd === 'goal') return botSet({ id: b.id, goal: s.arg === 'off' ? null : s.arg }), noted(chat, b.goal ? `Its goal is now: “${b.goal}”.` : 'Its goal is gone.')
+  if (s.cmd === 'remember') return botSet({ id: b.id, memoryAdd: s.arg }), noted(chat, `Kept in its memory: “${b.memory?.at(-1)?.text ?? s.arg}”.`)
   if (s.cmd === 'task') botTask({ id: b.id, op: 'add', text: s.arg })
   else botSet({ id: b.id, snooze: snoozeOf(s.arg) ? now() + snoozeOf(s.arg)! : null })
   const said = s.cmd === 'task' ? `Added to its tasks: “${line(s.arg, 300)}”.` : b.snooze ? `Snoozed till ${restTill(b, now())}: its own turns wait.` : 'Snooze off.'
-  aiWake.note(chat, said)
-  return { said }
+  return noted(chat, said)
 }
+const noted = (chat: string, said: string) => (aiWake.note(chat, said), { said })
 // the window's Give to… (BotTasks' ⋯): to another bot (its id) or me
 export function botTaskGive(o: { id?: unknown; task?: unknown; to?: unknown }) {
   const b = findBot(o.id)
