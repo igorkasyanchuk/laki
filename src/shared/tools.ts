@@ -38,7 +38,7 @@ export const LAKI_TOOLS = ['laki_usage', 'laki_health', 'laki_git', 'laki_issues
 // own backends list them all. Every tool has one (test/cli-more.test.ts)
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot, the guides', tools: ['laki_guide', 'laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
-  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_inbox', 'laki_shared', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
+  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_review_reply', 'laki_inbox', 'laki_shared', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
   prs: { words: "pull requests: a workspace's PR, its draft, the PR list, be woken by its checks, merge or review; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_update_branch', 'laki_prs', 'laki_wait_on', 'laki_pr_merge', 'laki_ship', 'laki_relay'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
@@ -654,6 +654,14 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "Note a line of your workspace's changes for the user (why, a risk, a question): under it in Laki's Review tab; replies come to you.",
     inputSchema: obj({ path: { type: 'string' }, line: { type: 'number' }, text: { type: 'string', maxLength: 400 }, kind: { enum: ['why', 'risk', 'question'] } }, ['path', 'line', 'text']),
     run: a => rpc('reviewNote', { path: a.path, line: a.line, text: a.text, kind: a.kind }),
+  },
+  {
+    name: 'laki_review_reply',
+    title: 'Draft a review reply',
+    does: 'write',
+    description: "Draft your reply to a review thread of your workspace's PR (thread: the id in the review's message). Not posted: the user reads it under the reviewer's comment and sends it. fixed also resolves it.",
+    inputSchema: obj({ thread: { type: 'string' }, text: { type: 'string', maxLength: 2000 }, state: { enum: ['fixed', 'wont', 'question'] }, commit: { type: 'string' } }, ['thread', 'text', 'state']),
+    run: a => rpc('threadDraft', { thread: a.thread, text: a.text, state: a.state, commit: a.commit }),
   },
   {
     name: 'laki_tell_bot',

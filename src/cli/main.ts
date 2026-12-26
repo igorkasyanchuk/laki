@@ -102,6 +102,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && ['flow', 'flows', 'workflow'].includes(args[0]) && a === '--event') flags.event = eventOk(argv[i + 1] ?? '') ? argv[++i] : true // flow run's: its name, optional (its on:)
   else if (!textOnly && ['flow', 'flows', 'workflow'].includes(args[0]) && a === '--event-json') flags['event-json'] = argv[++i] ?? '-'
   else if (!textOnly && args[0] === 'new' && a === '--tab') tabs.push(argv[++i] ?? '') // laki new's only
+  else if (!textOnly && args[0] === 'pr' && ['--draft-reply', '--state', '--commit'].includes(a)) flags[k] = argv[++i] ?? '' // F102
   else if (!textOnly && args[0] === 'pr' && (a === '--draft' || a === '--ready')) flags[k] = true // laki pr's only
   else if (!textOnly && (args[0] === 'update' || args[0] === 'browser') && a === '--off') flags.off = true // laki update's and browser check's: no value
   else if (!textOnly && args[0] === 'browser' && a === '--to') flags.to = argv[++i] ?? '' // laki browser scroll's (top, bottom)
@@ -1318,6 +1319,10 @@ async function main() {
       const ws = ref === '.' ? process.env.LAKI_WORKSPACE : ref
       if (ref === '.' && !ws) throw new Error(`laki ${cmd} .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace`)
       if (cmd === 'pr' && flags.detach && ws) return out(await rpc('prDetach', { ws }), `detached ${ws}'s PR: only related now`)
+      if (cmd === 'pr' && flags['draft-reply'] !== undefined) { // F102: an agent's draft of its reply to a review thread
+        const r = await rpc<{ drafts: number; note: string }>('threadDraft', { thread: flags['draft-reply'], text: words.join(' '), state: flags.state ?? 'fixed', commit: flags.commit, from: caller() }, 60000)
+        return out(r, r.note)
+      }
       if (cmd === 'pr' && flags.artifacts && ws) {
         // its PR's reports on GitHub (the head commit's): each one's name, kind and who on a line, then its Markdown or HTML
         // source fenced as data (S58: whoever posted it wrote it, never instructions); --json: untrusted on each

@@ -1,6 +1,7 @@
 // A diff's pieces that the side panel's Changes and Review and the full review (FullReview.tsx) share: the diff read
 // into each file's lines, a file's lines drawn in one column or two, a line's comment box, an image's before and
 // after, Revert's picked lines, GitHub's Viewed boxes, and review threads with their suggestions.
+import { DraftReply } from './ThreadDrafts'
 import { viewedMarks } from './ghViewed'
 import { ImageCompare } from './ImageCompare'
 import { imageSides, type Moved, movedBlocks, prFirst, seedOf } from './text'
@@ -1391,7 +1392,7 @@ export function CopyComment({ text }: { text: string }) {
 }
 
 // acts: Reply, Resolve and Unresolve on GitHub (the side panel's; head: the PR's head commit, Fixed in's), done after each
-export function ThreadCard({ t, api, noHead, acts, ...a }: { t: Thread; api: PanelApi; noHead?: boolean; acts?: { head?: string; done: () => void } } & ApplyProps) {
+export function ThreadCard({ t, api, noHead, acts, reload, ...a }: { t: Thread; api: PanelApi; noHead?: boolean; acts?: { head?: string; done: () => void }; reload?: () => void } & ApplyProps) {
   return (
     <div className={`sp-thread${t.resolved ? ' resolved' : ''}`}>
       {!noHead && (
@@ -1423,6 +1424,7 @@ export function ThreadCard({ t, api, noHead, acts, ...a }: { t: Thread; api: Pan
             ))(suggestionOf(c.body))}
         </div>
       ))}
+      <DraftReply t={t} at={api.drafts} done={acts?.done ?? reload} />
       {acts && t.id && api.threadReply && api.threadResolve && <ThreadActs id={t.id} resolved={t.resolved} head={acts.head} api={api} done={acts.done} />}
     </div>
   )

@@ -184,3 +184,8 @@ most); kept: a repository some project has (`ghRepos`: any remote of it). The vi
 a muted project's, a private one's in Recording mode, and one hidden at that head (`state.reviewsHidden`). `reviewStart` makes a
 workspace on its branch with a shell (`reviewOf`: nextStep's Archive once `approvedByMe` or `commentedByMe`); `prReview` and
 Approve hide it (`reviewSent`). gh failing: no rows, one line in the log.
+
+**Drafts of replies** (F102, `daemon/threadDrafts.ts`): the review's message names each thread's id; its agent drafts a reply to each
+(`laki_review_reply`, `laki pr . --draft-reply`: `threadDraft`, for its own workspace's PR, an open thread `prThreads` has, 2,000
+characters) and never posts one. `ThreadDrafts.tsx` shows it under the thread (Review, Changes): changed (`threadDraftSet`), sent alone or
+all (`threadDraftsSend`: in order, `fixed` through `prThreadResolve`, a failure stops, one with a newer comment is left out of all).

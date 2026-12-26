@@ -1382,7 +1382,7 @@ export function reviewMessage(pr: PR, threads: Thread[], notes: Note[] = [], iss
   const items = open.map((t, i) => {
     const where = `${t.path}${t.line ? `:${t.line}` : ''}${t.isOutdated ? ' (outdated: the code moved since)' : ''}`
     const said = t.comments.nodes.map(c => `   @${c.author?.login ?? '?'}: ${c.body.trim().replace(/\n/g, '\n   ')}`).join('\n')
-    return `\n${i + 1}. ${where}\n${said}`
+    return `\n${i + 1}. ${where}${/^[\w-]{1,200}$/.test(t.id ?? '') ? ` [thread ${t.id}]` : ''}\n${said}`
   })
   const more = notes.map(n => {
     const who = n.author?.login ?? '?'

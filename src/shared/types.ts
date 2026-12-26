@@ -699,7 +699,7 @@ export type FixWhat = 'ci' | 'review' | 'conflict'
 export const PR_PROMPTS: Record<FixWhat, string> = {
   ci: 'CI fails on PR #{{pr}} ({{url}}). Find the cause and fix it, run what you can locally, then commit and push the fix, then say what you changed.',
   review:
-    "Address the open review comments on PR #{{pr}} ({{url}}). Fix what you agree with; then commit and push the fix, then say what you changed, and what you didn't and why. Answer here, not on GitHub.",
+    "Address the open review comments on PR #{{pr}} ({{url}}). Fix what you agree with; then commit and push the fix, then say what you changed, and what you didn't and why. Answer here, not on GitHub; for each thread with an id, also draft your reply with laki_review_reply (or laki pr . --draft-reply <id> \"…\" --state fixed|wont|question): the user reads the drafts and posts them.",
   conflict:
     'PR #{{pr}} ({{url}}) has merge conflicts with {{base}}. Merge it in (git fetch origin {{base}}, then git merge origin/{{base}}; no rebase, no force push), resolve the conflicts keeping what both sides meant, run what you can locally, then commit and push the merge, then say what you changed.',
 }
@@ -2358,6 +2358,8 @@ export const WIDGET_PLACES = ['side', 'top', 'status', 'rail', 'foot', 'more', '
 // P6: an extension's note on a line of a workspace's diff (its new side), from an action's JSON or a fetch's data
 export type Annotation = { file: string; line: number; level: 'info' | 'warn' | 'error'; text: string; fix?: string }
 // F47: an agent's note on a line of its own diff (daemon/reviewNotes.ts): hash: its 7 lines as they were; stale: changed since
+// F102: an agent's draft of its reply to a review thread (daemon/threadDrafts.ts): at, when it was written; posted by the user alone
+export type ThreadDraft = { thread: string; text: string; state: 'fixed' | 'wont' | 'question'; commit?: string; at: number; tab?: string; agent?: string }
 export type AgentNote = { id: string; path: string; line: number; text: string; kind: 'why' | 'risk' | 'question'; hash: string; at: number; tab?: string; agent?: string; hidden?: true; stale?: true }
 export type Annotations = { widget: string; name: string; items: Annotation[] }[] // widgetAnnotations: by extension
 export type TurnMark = { widget: string; at: number; label?: string; badge?: string; tip?: string; tone?: WidgetInst['tone'] }
@@ -2496,7 +2498,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 451
+export const API = 452
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

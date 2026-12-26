@@ -90,6 +90,7 @@ export function panelApisOf(r: PanelApisIn) {
     prFile: (path, head) => api.call<FileContent>('prFile', { ws: w.id, path, ...(head && { head }) }),
     // the workspace's live agent tabs, the focused one first: where a comment or the full review's go
     agents: (ts => [...ts.filter(t => t.id === tabByWs[w.id]), ...ts.filter(t => t.id !== tabByWs[w.id])])((view?.tabs ?? []).filter(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited')).map(t => ({ id: t.id, name: t.name })),
+    drafts: { ws: w.id, at: w.annotAt, on: forgeName(w.pr), toast: x => toast(x) },
     threads: () => api.call<Thread[]>('prThreads', { ws: w.id }),
     threadReply: (thread, body) => api.call('prThreadReply', { ws: w.id, thread, body }).then(() => toast(`Replied on ${forgeName(w.pr)}`)),
     threadResolve: (thread, resolved, body) => api.call('prThreadResolve', { ws: w.id, thread, resolved, body }).then(() => toast(`${resolved ? 'Resolved' : 'Unresolved'} on ${forgeName(w.pr)}`)),

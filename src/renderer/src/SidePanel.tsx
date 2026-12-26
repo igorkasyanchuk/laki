@@ -16,6 +16,7 @@ import { PanelHandle } from './Panes'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Markdown, outlineItems } from './MarkdownView'
 import { PrArtifacts } from './PrArtifacts'
+import { type DraftsAt, SendDrafts } from './ThreadDrafts'
 import { GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
 import type { Annotations, ChatHit, MergeMethod, TurnKept, AgentNote } from '../../shared/types'
 import type { NoteItem } from '../../daemon/notes'
@@ -96,6 +97,7 @@ export type PanelApi = {
   threads: () => Promise<Thread[]>
   canvas?: CanvasApi // #8: its canvas's frames (the daemon's canvas.ts), while it has some
   issue?: { view: () => Promise<IssueView>; comment: (body: string) => Promise<unknown> } // #1: the issue (or PR) it was started from (the daemon's pr.ts issueView), a comment as you
+  drafts?: DraftsAt // F102: its agent's drafts of replies (ThreadDrafts.tsx)
   threadReply?: (thread: string, body: string) => Promise<unknown> // a reply on a review thread, as you (prThreadReply)
   threadResolve?: (thread: string, resolved: boolean, body?: string) => Promise<unknown> // resolve or unresolve one, a reply first when given
   apply: (path: string, edits: Suggestion[], then?: () => void, said?: string) => Promise<unknown> // said: its toast's words (U5's Edit this line);  Review's suggestions put in the file, Undo in the toast; then: after it and after its Undo
@@ -748,6 +750,7 @@ function ReviewTab(p: { w: WsInfo; api: PanelApi; onOpen: (url: string) => void;
           {err && <div className="warn small">{err}</div>}
           {!threads && !err && <Ghosts loading={2} />}
           {threads && !open.length && <span className="muted small">{resolved.length ? 'No open review comments' : 'No review comments'}</span>}
+          <SendDrafts threads={open} at={p.api.drafts} done={reload} />
           {open.map(t => (
             <ThreadCard key={threadKey(t)} t={t} api={p.api} {...props(t)} acts={{ head: pr.head, done: reload }} />
           ))}

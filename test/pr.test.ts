@@ -75,7 +75,7 @@ test('PR feedback by hand: every kind of check, CI and review messages, threads 
   await until(async () => (await last()).startsWith('answer: Address'), 'review sent')
   assert.equal(
     await last(),
-    "answer: Address the open review comments on PR #7 (https://example.invalid/pr/7). Fix what you agree with; then commit and push the fix, then say what you changed, and what you didn't and why. Answer here, not on GitHub.\n\n1. b.ts (outdated: the code moved since)\n   @coderabbitai: unused import\n   @?: ghost here\n   second line",
+    "answer: Address the open review comments on PR #7 (https://example.invalid/pr/7). Fix what you agree with; then commit and push the fix, then say what you changed, and what you didn't and why. Answer here, not on GitHub; for each thread with an id, also draft your reply with laki_review_reply (or laki pr . --draft-reply <id> \"…\" --state fixed|wont|question): the user reads the drafts and posts them.\n\n1. b.ts (outdated: the code moved since) [thread t2]\n   @coderabbitai: unused import\n   @?: ghost here\n   second line",
   )
 
   // gh no longer finds it: no PR

@@ -446,6 +446,10 @@ export const GATES: Record<string, Gate> = {
   mailList: { who: 'from', agent: { no: "read the agents' mail (the user's Info › Team mail)" }, remote: 'answer', read: true }, // A78: a workspace's mail, for the window
   askWait: { who: 'from', agent: 'ok', remote: 'no' }, // A65: laki ask's open asks (askWaits.ts): the caller's own tab's
   askNow: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // its hiddenNo for an agent
+  threadDraft: { who: 'from', agent: 'ok', remote: 'no' }, // F102: an agent's, on its own workspace's PR (agentCaller)
+  threadDrafts: { who: 'from', agent: { no: "read the drafts of replies (the user's to send)" }, remote: 'answer' },
+  threadDraftSet: { who: 'from', agent: { no: "change a draft the user is to send" }, remote: 'full' },
+  threadDraftsSend: { who: 'from', agent: { no: 'post a reply on the PR as you' }, remote: 'full' },
   reviewNote: { who: 'from', agent: 'ok', remote: 'no' }, // F47: an agent's, on its own workspace (agentCaller)
   reviewAgentNotes: { who: 'from', agent: 'own', remote: 'answer', read: true }, // S68: an agent's own workspace's or a worker's (OWN_READS); Recording mode's hidden one is none
   reviewNoteHide: { who: 'from', agent: { no: 'a review note of the user\'s to dismiss' }, remote: 'answer' },

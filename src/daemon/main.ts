@@ -88,7 +88,7 @@ import * as desktopsMod from './desktops.ts'
 import * as botsMod from './bots.ts'; import { planHooks, planLook } from './botHold.ts'
 import * as botWork from './botWork.ts'
 import { botTurn, botTurns } from './botTurns.ts'
-import { reviewAgentNotes, reviewNote, reviewNoteHide } from './reviewNotes.ts'
+import { reviewAgentNotes, reviewNote, reviewNoteHide } from './reviewNotes.ts'; import * as threadMod from './threadDrafts.ts'
 import { askNow, askWait } from './askWaits.ts'
 import { inbox, mailList, mailPut, shared } from './mailbox.ts'
 import { botAgentAnswer } from './botAnswer.ts'
@@ -623,7 +623,7 @@ const api = {
   permCeiling: (p: In<typeof agentWaits.permCeiling>) => agentWaits.permCeiling(p), // A85: the window's (main.ts' !app refusal)
   inbox: (p: In<typeof inbox>) => inbox(p), shared: (p: In<typeof shared>) => shared(p), mailList: (p: In<typeof mailList>) => mailList(p), // A78: Info's Team mail // A66: an agent's mail, a workspace's shared facts (mailbox.ts)
   askWait: (p: In<typeof askWait>) => askWait(p), askNow: (p: In<typeof askNow>) => askNow(p), // A65: laki ask's who-waits-on-whom and its one-tab look
-  reviewNote: (p: In<typeof reviewNote>) => reviewNote(p), reviewAgentNotes: (p: In<typeof reviewAgentNotes>) => reviewAgentNotes(p), reviewNoteHide: (p: In<typeof reviewNoteHide>) => reviewNoteHide(p), // F47: an agent's notes on its diff's lines
+  threadDraft: (p: In<typeof threadMod.threadDraft>) => threadMod.threadDraft(p), threadDrafts: (p: In<typeof threadMod.threadDrafts>) => threadMod.threadDrafts(p), threadDraftSet: (p: In<typeof threadMod.threadDraftSet>) => threadMod.threadDraftSet(p), threadDraftsSend: (p: In<typeof threadMod.threadDraftsSend>) => threadMod.threadDraftsSend(p), reviewNote: (p: In<typeof reviewNote>) => reviewNote(p), reviewAgentNotes: (p: In<typeof reviewAgentNotes>) => reviewAgentNotes(p), reviewNoteHide: (p: In<typeof reviewNoteHide>) => reviewNoteHide(p), // F47: an agent's notes on its diff's lines
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code
   turnDiff: (p: In<typeof turnDiff>) => (turnsSeen(p), turnDiff(p)), // Changes' This turn
   turnTold: (p: In<typeof turnTold>) => turnTold(p), // B9: a finished turn's changes and riskiest line, for what's read out

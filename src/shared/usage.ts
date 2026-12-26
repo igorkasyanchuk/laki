@@ -57,6 +57,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki pr <ws|.> <url|number> | --detach      attach a GitHub PR to a workspace | detach its PR (only related, kept off)
   laki pr <ws|.> --draft | --ready            its PR back to a draft (it went ready too early) | ready for review
   laki pr <ws|.> --checks                     its PR's checks, the failed first; exits 1 with one failed, 3 while one runs
+  laki pr . --draft-reply <thread> <text> [--state fixed|wont|question] [--commit <sha>]
+                                              an agent's: a draft of its reply to a review thread; the user reads and posts it
   laki pr <ws|.> --log <name>                 a failed check's log (its name or its start, or the job's id)
   laki pr <ws|.> --artifacts                  its PR's reports on GitHub (an audit, a test summary): Markdown and HTML
   laki memory [<project>|.]                   a project's memory: the user's, and what agents learned

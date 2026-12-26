@@ -458,3 +458,4 @@ needs no bump: `settingsSet` keeps any field.
 449: `laterAdd` and `laterSet` take `when` (checks, merged, review, ws:<ids>) instead of `at`; a later message's `when`, `now` and `over` (F106)
 450: `beforeCopies` (the data's copies made before an update), `dataRestore` takes one's name and `hold` (moved in as the daemon next stops), `restoreDrop` (R188)
 451: `dataBackup`'s `work`: what no remote has, a git bundle a project; `workRestore`, `workStart` (R189)
+452: `threadDraft` (an agent's draft of its reply to a review thread), `threadDrafts`, `threadDraftSet`, `threadDraftsSend` (the user's); `laki_review_reply` (F102)
