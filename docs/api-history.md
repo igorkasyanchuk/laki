@@ -460,3 +460,5 @@ needs no bump: `settingsSet` keeps any field.
 451: `dataBackup`'s `work`: what no remote has, a git bundle a project; `workRestore`, `workStart` (R189)
 452: `threadDraft` (an agent's draft of its reply to a review thread), `threadDrafts`, `threadDraftSet`, `threadDraftsSend` (the user's); `laki_review_reply` (F102)
 453: `botSlash` knows `/remember`, `/goal` and `/cost` (A123)
+454: a tab's `tool`: the tool its agent runs now, while `settings.sayTools` is on (C41)
+455: `agentModels`' `price`: a model's dollars per million tokens, in and out, yours over the table's (C43)

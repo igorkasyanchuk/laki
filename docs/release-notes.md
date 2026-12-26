@@ -55,6 +55,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `laki next` lists what else waits for you: a bot that asks, a workflow run that waits for your pick, a window an agent put up. It said *Nothing needs you now* while they waited; `--count` counts them too.
 - A bot that gives up on a workspace (too many wake-ups, or several that changed nothing) asks you instead of falling silent: a card with why and where the PR stands, *Go on* or *Let it go*. Several such workspaces share one card, and it counts among what waits for you.
 - `laki wait-on --until review` (and *Send later*'s review) wakes on a review that only comments too, not only on an approval or changes asked for: by someone with write access or a review bot of yours, never the PR's author or you.
+- A screen reader can also hear which tool an agent runs now (Settings › Terminal › *Hear the tool*, off), every 5 seconds at most, never in Quiet.
+- The Markdown of a shared chat so long that its start isn't read says so at its top, instead of looking whole.
+- The model menu shows a model's API price beside its context window (*200k · $3 / $15 per M*, input and output per million tokens), your own prices from Settings › Usage first.
 
 ## 0.112.0 · Dec 26, 2026
 

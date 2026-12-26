@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncEx
 import { API, type Settings, type TabView, type View } from '../../shared/types'
 import { api, bridge, type Msg, notify, type PageAsk, passkeyReady, passkeyUnlock } from './api'
 import { navTried } from './pageNav'
-import { hush, sayStore } from './announce'
+import { heard as say, hush, sayStore, toolsHeard } from './announce'
 import { askScope, optLabel } from '../../shared/ask'
 import type { CertAsk } from '../../shared/cert'
 import icon from './icon.svg'
@@ -687,10 +687,12 @@ export const overTabs = (d: Dialog) => d !== null && (isPlace(d) || d === 'new' 
 // screen readers' one live region (announce.ts: asks, finishes and answers, a line at most every 5 s): a component of its own,
 // so only it draws again; each line a new node, so the same words are read again. quiet: Quiet or Recording mode, a
 // window's own word (none: a modal dialog's, where the window's region isn't read, U149). One said before it came isn't its
-export function SayRegion({ quiet }: { quiet?: boolean }) {
+export function SayRegion({ quiet, view }: { quiet?: boolean; view?: View }) {
   const s = useSyncExternalStore(sayStore.on, sayStore.now)
   const old = useRef(s.n)
   useEffect(() => void (quiet !== undefined && hush(quiet)), [quiet])
+  const tools = useRef(new Map<string, string>())
+  useEffect(() => void (l => document.visibilityState !== 'hidden' && l.forEach(say))(toolsHeard(tools.current, view)), [view]) // C41
   return (
     <div className="num-sr" id={quiet === undefined ? undefined : 'say'} aria-live="polite" aria-atomic="true">
       {s.line && s.n !== old.current && <span key={s.n}>{s.line}</span>}

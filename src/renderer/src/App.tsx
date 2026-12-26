@@ -2331,7 +2331,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       <AskHost />
       <PageAsks />
       <VoiceBar />
-      <SayRegion quiet={!!view?.dnd || settings.recording === true} />
+      <SayRegion quiet={!!view?.dnd || settings.recording === true} view={settings.sayTools === 'on' && view ? recorded(view) : undefined} />
       {dropping && <div className="drop-overlay">Drop a folder to add it as a project</div>}
       {unlocked.length > 0 && (
         <button className={`ach-toast ${note ? 'up' : ''}` /* over a toast at the same time (an archive's Undo) */} aria-live="polite" onClick={() => (setUnlocked([]), setDialog('achievements'))}>
