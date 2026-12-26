@@ -1701,6 +1701,32 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.ship-again button', 'Use the draft')
       await waitFor(() => js<boolean>(`document.querySelector(${q(title)})?.value === ${q(was)}`), "Laki's title")
     }, async () => !(await has('.ship-again')) && (await js<boolean>("document.querySelector('.ship-file input[type=checkbox]').checked"))],
+    // V106: the sheet stays and shows the ship's steps: a pre-commit hook that fails stops it there (its push would go
+    // nowhere all the same), its last line said; Back to the form, your words still in it
+    ['ship-steps', async () => {
+      const repo = (await rpc<View>('state')).projects.find(p => p.id === ws.dark.project)!.path
+      const git = (...a: string[]) => spawnSync('git', ['-C', repo, ...a])
+      const hook = join(repo, '.git/hooks/pre-commit')
+      git('config', 'remote.origin.pushurl', join(repo, 'nowhere'))
+      mkdirSync(join(repo, '.git/hooks'), { recursive: true })
+      writeFileSync(hook, '#!/bin/sh\necho "lint: 2 problems in notes.txt"\nexit 1\n', { mode: 0o755 })
+      try {
+        await key('Escape')()
+        await waitFor(async () => !(await has('.ship-form')), 'the last sheet gone')
+        await click('.tabbar [aria-label^="Ship:"]')()
+        await waitFor(() => js<boolean>("!!document.querySelector('.ship-form input')?.value && !document.querySelector('.ship button.primary').disabled"), 'its draft')
+        await click('.ship button.primary')()
+        await waitFor(() => hasText('.ship-steps [data-state="failed"]', 'Your hooks failed'), 'the step that failed', 30_000)
+        await waitFor(() => hasText('.ship-said', 'lint: 2 problems'), 'its last line')
+      } finally {
+        rmSync(hook, { force: true })
+        git('config', '--unset', 'remote.origin.pushurl')
+      }
+    }, async () => (await hasText('.ship-run-foot button', 'Show output')) && (await js<number>("document.querySelectorAll('.ship-steps > li').length")) >= 3],
+    ['ship-steps-back', async () => {
+      await clickText('.ship-run-foot button', 'Back to the form')
+      await waitFor(() => js<boolean>(`!!document.querySelector('.ship-form input')?.value`), 'the form, its words kept')
+    }, async () => !(await has('.ship-run')) && (await has('.ship-form'))],
     // Ship's Update from <base>: dark-mode one commit behind main (an empty commit on main, the stat scan's ↓1), the
     // button's merge, its chip up to date with main again, the sheet still open
     ['ship-behind', async () => {

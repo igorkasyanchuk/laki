@@ -40,7 +40,8 @@ shared/queueText.ts: the strip's, the button's and the toasts' words too, `sentW
 it (`flying`, never in the view) from the paste to that Enter, which only counts once the pty host's connection took it (`unsent`). A
 stop ends every flight before its Enter (`flightsStop`), a crash just leaves them: `flyBack`, as the next daemon has adopted its
 terminals, puts them first in the queue as they were (whose, its follow), its text already in a living terminal's box: the Enter alone
-(`leftIn`). A resumed agent's queue goes once its prompt is up (`restoreNow`, `deliver`'s rules), as no turn's end is to come.
+(`leftIn`). A resumed agent's queue goes once its prompt is up (`restoreNow`, `deliver`'s rules), as no turn's end is to come; so does
+an adopted one's that is idle (`flyBack`), unless a line of yours is half typed in its box (`halfBack`, read off its screen).
 
 **Half a line of yours** (R184): words you typed in its box and haven't sent (`half`, core.ts `youTyped`: keys, or an insert)
 hold what Laki would type there: `deliver`, `joins` and any `send` to it wait in the queue (`why`: *you are typing in its
