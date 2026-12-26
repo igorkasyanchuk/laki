@@ -31,6 +31,7 @@ export type PRInfo = {
   review?: string // APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED
   approved?: string[] // who approved it (each one's latest review); an older daemon: none
   changes?: string[] // who asked for changes
+  again?: string[] // of those, whose changes are pushed
   conflict?: boolean // merge conflicts with its base branch
   held?: number // a fork's: its runs GitHub holds for a maintainer's approval (Approve and run)
   ready?: boolean // GitHub would merge it now; false: blocked, behind, unstable…
@@ -87,7 +88,7 @@ export type WsInfo = {
 }
 export type AutoKey = 'autoFix' | 'autoReview' | 'autoMerge' | 'autoLand'
 export type FixWhat = 'ci' | 'review' | 'conflict' // what prFix sends
-export type PRAct = 'approve' | 'close' | 'merge' | 'draft' | 'revert' | 'ci' | 'rerun' // rerun: prRerun, a check's (onAct's check) or every failed one; prAct: gh as you, after a confirm (draft: Convert to draft / Ready for review, none; ci: a fork's held runs, Approve and run)
+export type PRAct = 'approve' | 'close' | 'merge' | 'draft' | 'revert' | 'ci' | 'rerun' | 'again' // again: F101, the reviewers asked again; rerun: prRerun, a check's (onAct's check) or every failed one; prAct: gh as you, after a confirm (draft: Convert to draft / Ready for review, none; ci: a fork's held runs, Approve and run)
 // the PR's labels: the repo's (prLabels), and one put on or taken off (prLabel)
 export type LabelApi = { list: () => Promise<PRLabel[]>; set: (name: string, on: boolean) => void }
 export const MERGE_WORDS: Record<MergeMethod, string> = { squash: 'Squash and merge', merge: 'Create a merge commit', rebase: 'Rebase and merge' }
@@ -139,7 +140,7 @@ export const reviewersText = (pr: PRInfo) =>
   [pr.approved?.length && `approved by ${pr.approved.join(', ')}`, pr.changes?.length && `changes requested by ${pr.changes.join(', ')}`].filter(Boolean).join(' · ')
 
 // the PR section's: each kind of review, its people with their pictures
-function Reviewers({ pr }: { pr: PRInfo }) {
+function Reviewers({ pr, onAgain }: { pr: PRInfo; onAgain: () => void }) {
   const rows: [string, string, string[] | undefined][] = [
     ['approved', 'Approved by', pr.approved],
     ['changes', 'Changes requested by', pr.changes],
@@ -158,6 +159,11 @@ function Reviewers({ pr }: { pr: PRInfo }) {
                   <Avatar login={l} /> {l}
                 </span>
               ))}
+              {k === 'changes' && !!pr.again?.length && (
+                <button className="small" onClick={onAgain} data-tip={`The changes ${pr.again.join(', ')} asked for are pushed: a review asked again on GitHub, as you`}>
+                  Ask {pr.again.length === who.length ? '' : `${pr.again.join(', ')} `}again
+                </button>
+              )}
             </div>
           ),
       )}
@@ -517,7 +523,7 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
             )}
             {pr.updated && <span>updated {ago(pr.updated)}</span>}
           </div>
-          <Reviewers pr={pr} />
+          <Reviewers pr={pr} onAgain={() => onAct('again')} />
           {(!!pr.labels?.length || (onLabel && pr.forge !== 'gitlab')) && (
             <div className="pr-labels">
               {pr.labels?.map(l => (

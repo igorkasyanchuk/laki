@@ -88,6 +88,11 @@ From scans.md (pr.ts): how a workspace's PR is found and kept current, what each
   gives way to its branch's own once the branch is on a remote (`onRemote`, `git for-each-ref refs/remotes/*/<branch>`:
   no gh call for a branch nobody pushed), then `gh pr view <branch>`: that one is followed, the other `related` (the
   same PR, as `gh pr checkout` gives: unlinked). Not a local workspace's: the folder's branch isn't its own.
+- **Ask again** (F101, `againOf`): `PR.again`, the logins whose last review asks for changes on an older commit than the
+  head (`reviews[].commit.oid`), not asked already and with no open thread they began (`reviewThreads`, read only when
+  there is such a login, kept 5 minutes a commit). *Ask <login> again*: the PR menu, Info's reviewers and `nextStep`
+  (`again`) once it's all of them; `prAct` nudge with `who: 'again'`: `gh pr edit --add-reviewer` alone, as you. The
+  project's *Ask reviewers again by itself* (`pr.askAgain`, off): your own PR, once a commit, no check failing or running.
 - `autoLand` (merge when green, `wsSet` refuses it where `prAllows(…, 'land')` is false): in `autoPR`, an open PR
   that isn't a draft, `checks` pass, `conflict` false, `review` none or APPROVED, `ready` not false and no agent tab running or with a queue is merged (`merge()`, the
   project's `mergeMethod` or squash, the branch deleted) once per head (`fix.land`; `wsSet` turning it on again clears it

@@ -1533,7 +1533,7 @@ export function projectSet(ref: string, o: ProjectPatch) {
 // a project's PR switches: only the ones turned from their default (prAllows)
 function prAllowOk(a: unknown): PRAllow | undefined {
   if (!a || typeof a !== 'object') return undefined
-  const r = Object.fromEntries((['approve', 'close', 'merge', 'land', 'revert', 'optional'] as const).filter(k => typeof (a as PRAllow)[k] === 'boolean' && (a as PRAllow)[k] !== !PR_OFF.includes(k)).map(k => [k, (a as PRAllow)[k]]))
+  const r = Object.fromEntries((['approve', 'close', 'merge', 'land', 'revert', 'optional', 'askAgain'] as const).filter(k => typeof (a as PRAllow)[k] === 'boolean' && (a as PRAllow)[k] !== !PR_OFF.includes(k)).map(k => [k, (a as PRAllow)[k]]))
   return Object.keys(r).length ? r : undefined
 }
 

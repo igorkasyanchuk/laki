@@ -161,7 +161,7 @@ export function chromeOf(r: ChromeIn) {
     if (s.id === 'opResolve' || s.id === 'opContinue') return void gitOpAct(w, s.id === 'opResolve' ? 'resolve' : 'continue')
     if (s.id === 'setup') return void call<TabView>('run', { ws: w.id, script: 'setup' }).then(goTab, () => {})
     if (s.id === 'conflict' || s.id === 'ci' || s.id === 'review') return void prFix(w, s.id)
-    if (s.id === 'merge') return void prAct(w, 'merge')
+    if (s.id === 'merge' || s.id === 'again') return void prAct(w, s.id)
     if (s.id === 'restack' && s.stack) return void moveStack(w)
     if (s.id === 'restack') return void call<{ base?: string; toAgent?: string; held?: string }>('wsRestack', { ws: w.id }).then(r => toast(r?.toAgent ? 'It conflicts: sent to its agent' : `Moved onto ${r?.base?.replace(/^origin\//, '')}${r?.held ? `, ${r.held}` : ''}`), () => {})
     if (s.id === 'archive') return void archive(w)

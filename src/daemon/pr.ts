@@ -473,7 +473,25 @@ export async function prScanWs(id: string) {
 
 // who approved and who asked for changes: each one's last say (a comment review after an approval keeps it; a
 // dismissed one counts for neither), as GitHub's review decision reads them
-function reviewersOf(j: { reviews?: { author?: { login?: string }; state?: string }[] }) {
+type GhReviewed = { reviews?: { author?: { login?: string }; state?: string; commit?: { oid?: string } }[] }
+// F101: who asked for changes on an older commit than the PR's now, isn't asked already, and has no open thread left on
+// it: Ask <login> again. The threads are read only then, and kept AGAIN_KEEP per commit; not read: no offer
+const AGAIN_KEEP = 5 * 60_000
+const openBy = new Map<string, { at: number; who: Promise<Set<string>> }>()
+async function againOf(at: At, j: GhReviewed & { state?: string; isDraft?: boolean; number: number; url?: string; headRefOid?: string }, changes: string[] | undefined, asked: string[]) {
+  if (j.state !== 'OPEN' || j.isDraft || !changes || !j.headRefOid) return
+  const on = new Map((j.reviews ?? []).flatMap(r => (r.author?.login && r.state === 'CHANGES_REQUESTED' && r.commit?.oid ? [[r.author.login, r.commit.oid] as const] : []))) // the newest each
+  const old = changes.filter(w => on.has(w) && on.get(w) !== j.headRefOid && !asked.includes(w))
+  if (!old.length) return
+  const key = `${j.url}@${j.headRefOid}`
+  const was = openBy.get(key)
+  const read = was && Date.now() - was.at < AGAIN_KEEP ? was : { at: Date.now(), who: reviewThreads(at, j.number, true).then(t => new Set(t.threads.filter(x => !x.isResolved).map(x => x.comments.nodes[0]?.author?.login ?? ''))) }
+  if (read !== was) openBy.set(key, read)
+  const open = await read.who.catch(e => void log(`PR #${j.number}: its threads not read: ${(e as Error).message}`))
+  const again = open && old.filter(w => !open.has(w))
+  return again?.length ? again : undefined
+}
+function reviewersOf(j: GhReviewed) {
   const said = new Map<string, string>()
   for (const r of j.reviews ?? []) if (r.author?.login && /^(APPROVED|CHANGES_REQUESTED|DISMISSED)$/.test(r.state ?? '')) said.set(r.author.login, r.state!) // oldest first
   const by = (st: string) => [...said].filter(([, s]) => s === st).map(([who]) => who)
@@ -631,6 +649,7 @@ async function prOfJson(ws: Workspace, j: ReturnType<typeof JSON.parse>) { // as
   const stuck = await stuckOf(ws, j, runs)
   const asked = ((j.reviewRequests ?? []) as GhAsked[]).map(r => r.login).filter((x): x is string => !!x)
   const who = reviewersOf(j)
+  const again = await againOf(ws, j, who.changes, asked)
   const pr: PR = {
     number: j.number,
     state: j.state,
@@ -644,6 +663,7 @@ async function prOfJson(ws: Workspace, j: ReturnType<typeof JSON.parse>) { // as
     head: j.headRefOid,
     review: j.reviewDecision || undefined,
     ...who,
+    ...(again && { again }),
     ...yoursOn(j, me, who.approved),
     conflict: j.mergeable === 'CONFLICTING' ? true : j.mergeable === 'MERGEABLE' ? false : undefined, // UNKNOWN for a while after a push
     ...(j.isCrossRepository && { cross: true }),
@@ -783,6 +803,7 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
   } else if (!told) stuckTold.delete(ws.id)
   prEvents(ws, pr)
   await autoPR(ws, pr).catch(e => log(`autoPR ${ws.id}: ${e.message}`))
+  await askAgain(ws, pr).catch(e => (log(`ask again ${ws.id}: ${e.message}`), wsLog(ws, `review not asked again: ${e.message}`)))
   if (pr.state === 'MERGED') await archiveMerged(ws, pr).catch(e => log(`archive merged ${ws.id}: ${e.message}`))
   if (pr.state === 'MERGED') stackMerged(ws) // the workspaces on top of it: Move onto its base (stack.ts)
   if (pr.state === 'MERGED' && !ws.mergedAt && (ws.imported || !mergedBefore(ws, pr))) (ws.mergedAt = Date.parse(pr.mergedAt ?? '') || Date.now()), outcomeMerged(ws), save() // Usage's cost per merged PR, its Models
@@ -954,6 +975,15 @@ async function trySave(ws: Workspace, f: PRFix, n: number, head: string) {
   }
 }
 
+// F101: the project's Ask again by itself: your PR's reviewers whose changes are pushed, once per commit, its checks done
+// and none failed. ponytail: the commits asked for are in memory: after a restart GitHub has them as asked (PR.asked)
+const askedOn = new Set<string>()
+async function askAgain(ws: Workspace, pr: PR) {
+  const key = `${pr.url}@${pr.head}`
+  if (!pr.again?.length || !pr.mine || ws.prLinked || askedOn.has(key) || (pr.checks && pr.checks !== 'pass') || !prAllows(state.projects.find(p => p.id === ws.project)?.config, 'askAgain')) return
+  askedOn.add(key)
+  await prAct({ ws: ws.id, act: 'nudge', who: 'again' })
+}
 async function autoPR(ws: Workspace, pr: PR) {
   // a GitLab MR: Fix failing CI only (its jobs' logs through glab: gitlab.ts labCiLogs); ponytail: the other switches
   // are gh's (review threads' trust, merge-tree's conflicts on GitHub's word, merge when green)
@@ -1422,10 +1452,21 @@ function diffLines(text: string) {
 // ci: a fork's held workflow runs approved (Approve and run), under the project's Approve switch, pinned to head
 // nudge (#3): its reviews asked again of the people asked who haven't answered, as you: taken off, then added (GitHub
 // asks no one already asked again; put back once more if that fails)
-export async function prAct(o: { ws: string; act: 'approve' | 'close' | 'merge' | 'revert' | 'ci' | 'nudge'; method?: MergeMethod; deleteBranch?: boolean; head?: string } & GateOpts) {
+export async function prAct(o: { ws: string; act: 'approve' | 'close' | 'merge' | 'revert' | 'ci' | 'nudge'; who?: 'again' /* F101: nudge PR.again, the ones whose changes are pushed */; method?: MergeMethod; deleteBranch?: boolean; head?: string } & GateOpts) {
   const ws = findWs(o.ws)
   const pr = prs.get(ws.id)
   if (!pr) throw new Error(`${ws.id} has no PR`)
+  if (o.act === 'nudge' && o.who === 'again') {
+    if (isLab(pr) || pr.state !== 'OPEN' || !pr.again?.length) throw new Error(`PR #${pr.number} has no reviewer to ask again: none whose changes are pushed and threads closed`)
+    const again = pr.again
+    await exec(ws, 'gh', ['pr', 'edit', pr.url, '--add-reviewer', again.join(',')], { timeout: 30000 }).catch(e => {
+      throw new Error(ghSays(e, `PR #${pr.number}`))
+    })
+    prs.set(ws.id, { ...pr, again: undefined, asked: [...new Set([...(pr.asked ?? []), ...again])] }) // till the next scan says it
+    wsLog(ws, `PR #${pr.number}: review asked again of ${again.join(', ')}: their changes are pushed`)
+    changed()
+    return { asked: again }
+  }
   if (o.act === 'nudge') {
     if (isLab(pr) || pr.state !== 'OPEN' || !pr.asked?.length) throw new Error(`PR #${pr.number} has no one asked to review it`)
     const who = pr.asked.join(',')

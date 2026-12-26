@@ -116,7 +116,7 @@ export function wsActionsOf(r: WsActionsIn) {
       from: from && { id: from.id, name: wsName(from), tab: creatorOf(w, view?.tabs ?? []) },
       tabBy: view && tab?.workspace === w.id ? (by => (by?.of === 'tab' ? by : undefined))(madeBy(w, tab, view)) : undefined,
       started: view?.workspaces.filter(x => x.from === w.id && !x.archived).map(x => ({ id: x.id, name: wsName(x) })),
-      allow: { approve: prAllows(cfg, 'approve'), close: prAllows(cfg, 'close'), merge: prAllows(cfg, 'merge'), land: prAllows(cfg, 'land'), revert: prAllows(cfg, 'revert') && hasCap(view, 'pr.revert'), optional: prAllows(cfg, 'optional') },
+      allow: { approve: prAllows(cfg, 'approve'), close: prAllows(cfg, 'close'), merge: prAllows(cfg, 'merge'), land: prAllows(cfg, 'land'), revert: prAllows(cfg, 'revert') && hasCap(view, 'pr.revert'), optional: prAllows(cfg, 'optional'), askAgain: prAllows(cfg, 'askAgain') },
       method: cfg?.mergeMethod,
       ...(w.fix?.pr === w.pr?.number && { fixTries: w.fix?.tries, mergeTries: w.fix?.merges, fixSaved: w.fix?.saved }), // this PR's counts only
       prScan: settings.prScan || PR_SCAN,
@@ -179,6 +179,7 @@ export function wsActionsOf(r: WsActionsIn) {
     const pr = w.pr
     if (!pr) return
     if (act === 'draft') return prDraft(w)
+    if (act === 'again') return askAgain(w)
     // Re-run: a failed check's run again (check), or every failed one; no confirm (CI runs again, nothing changes)
     if (act === 'rerun')
       return void call<{ runs: number; outside: string[] }>('prRerun', { ws: w.id, ...(check !== undefined && { check }) }).then(
@@ -221,6 +222,9 @@ export function wsActionsOf(r: WsActionsIn) {
   }
   // #3: a stuck PR's (the daemon's pr.stuck): its review asked again of who hasn't answered (prAct nudge, as you), or
   // the check that runs too long, opened; none (a team asked, a check with no link): its clicks open the PR
+  // F101: who asked for changes that are pushed since: asked again (prAct nudge, who again)
+  const askAgain = (w: WorkspaceView) => void call<{ asked: string[] }>('prAct', { ws: w.id, act: 'nudge', who: 'again' }).then(r => toast(`Asked ${r.asked.join(', ')} again`, undefined, undefined, true), () => {})
+  const againItems = (w: WorkspaceView): MenuItem[] => (who => (who?.length ? [{ label: `Ask ${who.join(', ')} again`, icon: 'bell', tip: 'The changes asked for are pushed: a review asked again on GitHub, as you', run: () => askAgain(w) }] : []))(w.pr?.state === 'OPEN' ? w.pr.again : undefined)
   const stuckItems = (w: WorkspaceView): MenuItem[] => {
     const st = w.pr?.state === 'OPEN' ? w.pr.stuck : undefined
     if (!st) return []
@@ -229,7 +233,7 @@ export function wsActionsOf(r: WsActionsIn) {
     return who.length ? [{ label: 'Nudge reviewers', icon: 'bell', tip: `Asks ${who.join(', ')} to review it again on GitHub, as you`, run: () => void call<{ asked: string[] }>('prAct', { ws: w.id, act: 'nudge' }).then(r => toast(`Asked ${r.asked.join(', ')} again`, undefined, undefined, true), () => {}) }] : []
   }
   const prMenu = (w: WorkspaceView, F = forgeName(w.pr), K = w.pr?.forge === 'gitlab' ? 'MR' : 'PR'): MenuItem[] => [ // F, K: GitHub's PR or GitLab's MR
-    ...(s => (s.length ? [...s, null] : []))(stuckItems(w)),
+    ...(s => (s.length ? [...s, null] : []))([...againItems(w), ...stuckItems(w)]),
     { label: `Refresh from ${F}`, icon: 'refresh', key: 'r', tip: 'Reads its checks, reviews and state again now', run: refreshPR },
     ...(w.pr
       ? [

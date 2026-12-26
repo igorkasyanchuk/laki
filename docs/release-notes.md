@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- Once the changes a reviewer asked for are pushed and their threads resolved, *Ask <reviewer> again* is the workspace's next step, in the PR's menu and in Info. A project can have Laki ask by itself (its settings' *Pull requests*, off).
 - When an agent's turn fails (an API error), what you had queued waits for *Resume queue* instead of being typed over the unfinished work. It goes on by itself once a turn ends well.
 - Grok starts in the permission mode you pick: Auto, Accept edits, Plan or Bypass permissions, in its profile, New workspace, a schedule or a workflow (`--permission-mode`). A grok too old for it starts without, and its tab's log says so.
 - A bot's routine, another bot's message and a helper's *Done* are tried again after 1, 5 and 15 minutes when the model's provider is down, as wake-ups were. A routine is no longer turned off because of it, and *Runs* says why it waits.

@@ -3059,7 +3059,7 @@ anything else, or a picture on the web, stays a link.
 ### One next step
 
 The first item of a workspace's ⋯ menus (the toolbar's, its row's, its right click) is the one thing it needs from you now: *Answer claude* or *Approve the plan*
-while an agent waits, *Fix the failing check*, *Resolve conflicts*, *Fix CI*, *Address the review*,
+while an agent waits, *Fix the failing check*, *Resolve conflicts*, *Fix CI*, *Address the review*, *Ask <reviewer> again*,
 *Merge #42* once checks pass, *Review changes* when the agent is done, *Ship* when there's something to ship, *Archive*
 once its PR is merged or closed (Archive asks first). To go on working there instead, a card above its agents' prompts
 says *PR #148 merged. The next message can start on laki/login-followup, from main*: *Continue on a fresh branch* makes

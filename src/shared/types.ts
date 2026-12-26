@@ -437,7 +437,7 @@ export type SkillProfile = { allow?: string[]; deny?: string[] }
 export type ProjectConfig = { skills?: SkillProfile; coverage?: string /* F24: its LCOV report's path in the worktree (unset: coverage/lcov.info, lcov.info) */; buildOutput?: string[] /* #2: its build folders a sweep may clear (daemon/buildOut.ts; unset: BUILD_OUT) */; prompts?: Template[] /* the repo's .laki/prompts/*.md, read with .laki.json (core.ts repoPrompts): trusted with it */; ticket?: string /* prints the workspace's ticket (daemon/tickets.ts) */; trailers?: string[] /* Commit trailers: Token: value lines Ship's commit ends with (ship.ts trailersOf; a trusted .laki.json's too, the app's winning) */; ticketTitle?: boolean /* the app's only: Ship's drafted PR title starts with the ticket's key (ship.ts shipWords), unless false */; setup?: string; teardown?: string; suspend?: string /* #7: once every agent of a worktree workspace sleeps (resources.ts suspendSync) */; resume?: string /* as one wakes */; run?: string; test?: string; lint?: string; format?: string; deploy?: string; expose?: string; actions?: RunAction[]; templates?: Template[]; env?: Record<string, string>; mcp?: McpServer[] /* shared/mcp.ts: by flags, the user's alone */; copy?: string[]; clone?: string[] /* F7: folders cloned whole into a new worktree */; ports?: Record<string, string>; worktrees?: string; submodules?: boolean /* false: its new worktrees' submodules aren't checked out (core.ts subsInit) */; branchPrefix?: string /* its new worktrees' branches, over Settings' (a trusted .laki.json's too; the app's wins) */; pr?: PRAllow; mergeMethod?: MergeMethod; simulator?: boolean; layout?: string; check?: DoneCheck; workflows?: boolean } // worktrees, pr, mergeMethod, simulator, layout (a saved layout's name, for new workspaces), workflows (Applicable for Workflows: its workspaces' Run workflow ›, off unless true): the app's only (never .laki.json): where new ones go; what the app may do to a PR; the last merge's way; the side panel's Simulator tab over Settings' (unset: Settings')
 // what Laki may do to a project's PRs (its settings): approve, close and merge (each after a confirm) unless turned
 // off; merge when green only when turned on
-export type PRAllow = { approve?: boolean; close?: boolean; merge?: boolean; land?: boolean; revert?: boolean; optional?: boolean } // optional: Fix CI sends a failed check the base doesn't require too (off unless turned on)
+export type PRAllow = { approve?: boolean; close?: boolean; merge?: boolean; land?: boolean; revert?: boolean; optional?: boolean; askAgain?: boolean } // optional: Fix CI sends a failed check the base doesn't require too; askAgain: F101 (both off unless turned on)
 export type PRPerm = keyof PRAllow
 // a review key ("thread:n thread:n", pr.ts' reviewKey) has something new since sent: a thread it wasn't in, or more comments
 // on one than then. Fewer (one hidden on GitHub) is nothing new, and autoPR saves that lower count, so the next reply is.
@@ -449,7 +449,7 @@ export const DISK_LOW = 5 // GB: settings.diskLow's default (resources.ts diskLo
 // a branch prefix git takes (none of check-ref-format's breaks a prefix can bring: a space, .., //, ~^:?*[\, a leading - / or
 // ., a part ending .lock), else ''; feature/, me/, laki/
 export const prefixOk = (s: unknown) => (t => (t && t.length <= 60 && !/[\s~^:?*[\\\x00-\x1f\x7f]|\.\.|\/\/|^[-/.]|\/\.|@\{|\.lock\//.test(t) ? t : ''))(typeof s === 'string' ? s.trim() : '')
-export const PR_OFF: PRPerm[] = ['land', 'optional'] // off unless turned on
+export const PR_OFF: PRPerm[] = ['land', 'optional', 'askAgain'] // off unless turned on
 export const prAllows = (c: ProjectConfig | undefined, act: PRPerm) => (PR_OFF.includes(act) ? c?.pr?.[act] === true : c?.pr?.[act] !== false)
 export type MergeMethod = 'squash' | 'merge' | 'rebase'
 export const MERGE_METHODS: MergeMethod[] = ['squash', 'merge', 'rebase']
@@ -2091,6 +2091,7 @@ export type PR = {
   review?: string // APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED
   approved?: string[] // the logins whose latest review approves it
   changes?: string[] // and whose asks for changes
+  again?: string[] // F101: of those, the ones whose review is on an older commit, with no open thread of theirs left: ask them again
   approvedByMe?: boolean // your latest review approves it (someone else's PR)
   commentedByMe?: boolean // you commented on it, or reviewed with comments (someone else's PR)
   conflict?: boolean // merge conflicts with its base branch
@@ -2478,7 +2479,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 442
+export const API = 443
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

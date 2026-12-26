@@ -530,4 +530,4 @@ export type AppBase = {
 // and what the parts App builds first give the ones after: the menus (menusOf), the Layout menu (layoutOf)
 export type AppCtx = AppBase & ReturnType<typeof menusOf> & ReturnType<typeof layoutOf> & ReturnType<typeof sideOf>
 
-export const STEP_ICON: Record<StepId, IconName> = { continue: 'run', signin: 'lock', setup: 'terminal', answer: 'bell', plan: 'clipboardCheck', check: 'alertCircle', restack: 'gitBranch', opResolve: 'conflict', opContinue: 'gitBranch', conflict: 'conflict', ci: 'ciFail', review: 'pr', merge: 'gitMerge', archive: 'archive', look: 'changes', ship: 'ship', working: 'pr', wait: 'pr' } // One next step's button
+export const STEP_ICON: Record<StepId, IconName> = { again: 'bell', continue: 'run', signin: 'lock', setup: 'terminal', answer: 'bell', plan: 'clipboardCheck', check: 'alertCircle', restack: 'gitBranch', opResolve: 'conflict', opContinue: 'gitBranch', conflict: 'conflict', ci: 'ciFail', review: 'pr', merge: 'gitMerge', archive: 'archive', look: 'changes', ship: 'ship', working: 'pr', wait: 'pr' } // One next step's button
