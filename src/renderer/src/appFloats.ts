@@ -115,6 +115,15 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
   }, [view, live, tabsByWs, tabById, floatColors, minTick])
   const asking = view?.tabs.filter(t => t.status === 'waiting').map(t => t.id).join(' ') // none: not connected, nothing known
   useEffect(() => void (asking !== undefined && bridge?.asking?.(asking ? asking.split(' ') : [])), [asking]) // asks on screen: an answered one's card goes
+  // U176: a finish you've looked at: its notification goes too
+  const fresh = view?.tabs.filter(t => t.done).map(t => t.id).join(' ')
+  const freshWas = useRef('')
+  useEffect(() => {
+    if (fresh === undefined) return
+    const seen = freshWas.current.split(' ').filter(t => t && !fresh.split(' ').includes(t))
+    freshWas.current = fresh
+    if (seen.length) bridge?.asking?.(undefined, seen)
+  }, [fresh])
   useEffect(() => {
     bridge?.floats?.(floats, floatColors, floatOpts)
     const keep = new Set(view?.tabs.map(t => t.id))

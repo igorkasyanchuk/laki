@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- Notification Center keeps only what still matters: an ask answered anywhere and a finish you've looked at go by themselves, a tab has one at most, and they're grouped by workspace.
 - A bot or chat on Codex counts each ask's own tokens: before, every ask counted its whole chat again, so its tokens and its Spend a day read many times too high. Usage marks the days from before.
 - Laki knows GitHub's own merge queue: a PR put in it says In GitHub's queue, with its place, and counts as merged only once GitHub merged it; one GitHub takes out says why.
 - Webhooks you exposed to the internet stay exposed after Laki restarts and when their tunnel ends by itself, on the same port; if the address changes, Laki says so once.
