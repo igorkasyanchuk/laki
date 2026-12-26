@@ -25,7 +25,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki new <project|.> [--base b | --on <workspace>] [--branch b] [--preset claude|codex|gemini|grok|opencode|pi|cursor|shell|none] (gemini: Antigravity CLI, agy; cursor: cursor-agent) [--cmd c] [--prompt text|-] [--name n] [--local]
             [--model opus|sonnet|…] [--effort low|medium|high|xhigh|max (claude), minimal…xhigh (codex), off…xhigh (pi: its thinking)]
                                     opencode's: provider/model as \`opencode models\` lists it (an unknown one is refused); pi's: provider/id
-            [--perm <mode>] [--fast]  its permission mode (auto, acceptEdits, plan, bypassPermissions: claude, codex) and fast mode;
+            [--perm <mode>] [--fast]  its permission mode (auto, acceptEdits, plan, bypassPermissions: claude, codex, grok) and fast mode;
                                     from an agent's tab, no --perm: the agent's own mode now (never one that never asks)
             [--subagents <n>]       the most subagents it runs at once (claude, codex), over its profile's and Settings'
             [--sandbox|--no-sandbox]  the agent's own sandbox on or off over its profile's (claude, codex)

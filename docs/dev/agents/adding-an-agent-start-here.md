@@ -10,7 +10,7 @@ name (Pi's took 39 files): the row says which of them a new agent needs.
 | claude | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | codex | ✓ | ✓ | ✓ | ✓ | ✓ | no: notify only at a turn's end | ✓ | ✓ | ✓ | ✓ | ✓ (its threads) |
 | gemini (agy) | ✓ | ✓ | ✓ | no: steps' use only | no: OSC 7501 | no | ✓ | ✓ | ✓ | ✓ | no |
-| grok | ✓ | ✓ | ✓ | no: answers' use only | no: the screen | no | ✓ | ✓ | ✓ | no | no |
+| grok | ✓ | ✓ | ✓ | no: answers' use only | no: the screen | no | ✓ | ✓ | ✓ | ✓ (`--permission-mode`, by its `--help`) | no |
 | opencode | ✓ | ✓ | ✓ | no: answers' use only | ✓ (plugin) | no | ✓ | ✓ | no: a quota source | no | no: sessions of their own |
 | pi | ✓ | ✓ | ✓ | ✓ (extension) | ✓ (extension) | no | ✓ (`--skill`) | ✓ | no: a quota source | no | no |
 | cursor | ✓ | ✓ | no: tokens only | ✓ (its footer's share) | ✓ (plugin) | ✓ | ✓ | no: no tokens in its chats | no | ✓ | no |

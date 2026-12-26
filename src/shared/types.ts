@@ -69,6 +69,12 @@ export const PERMS: Partial<Record<Agent, [id: string, label: string, sub: strin
     ['plan', 'Read only', 'Reads; changes nothing', ['-s', 'read-only']],
     ['bypassPermissions', 'Bypass permissions', 'No sandbox, never asks: anything goes', ['--dangerously-bypass-approvals-and-sandbox']],
   ],
+  grok: [ // A166: by its --help (1.0.116); an older one without the flag starts without it (agentCli.ts grokModes)
+    ['auto', 'Auto mode', 'Acts on what looks safe, asks about the rest', ['--permission-mode', 'auto']],
+    ['acceptEdits', 'Accept edits', 'Edits files without asking; asks before commands', ['--permission-mode', 'acceptEdits']],
+    ['plan', 'Plan mode', 'Reads and plans; changes nothing', ['--permission-mode', 'plan']],
+    ['bypassPermissions', 'Bypass permissions', 'Never asks: anything goes', ['--permission-mode', 'bypassPermissions']],
+  ],
   cursor: [
     ['auto', 'Auto-review', "Cursor's classifier lets through what looks safe, asks about the rest", ['--auto-review']],
     ['plan', 'Plan mode', 'Reads and plans; changes nothing', ['--plan']],
@@ -98,11 +104,11 @@ export const claudeMode = (screen: string): string | undefined => (m => (m ? MOD
 export const permArgs = (agent?: string, perm?: string) => (perm && PERMS[agent as Agent]?.find(p => p[0] === perm)?.[3]) || []
 // a profile's flags that set how freely it acts already: then no mode of Laki's goes in (agentCmd), and one that never
 // asks counts as bypassPermissions
-const PERM_FLAGS: Partial<Record<Agent, RegExp>> = { cursor: /(^|\s)(-f|--force|--yolo|--auto-review|--plan|--mode)\b/, claude: /(^|\s)--(permission-mode|dangerously-skip-permissions)\b/, gemini: /(^|\s)--(mode|dangerously-skip-permissions)\b/, codex: /(^|\s)(-s|--sandbox|-a|--ask-for-approval|--full-auto|--approve-for-me|--dangerously-bypass-approvals-and-sandbox|--yolo)(?=[\s=]|$)|\b(sandbox_mode|approval_policy)=/ }
+const PERM_FLAGS: Partial<Record<Agent, RegExp>> = { grok: /(^|\s)--(permission-mode|always-approve)\b/, cursor: /(^|\s)(-f|--force|--yolo|--auto-review|--plan|--mode)\b/, claude: /(^|\s)--(permission-mode|dangerously-skip-permissions)\b/, gemini: /(^|\s)--(mode|dangerously-skip-permissions)\b/, codex: /(^|\s)(-s|--sandbox|-a|--ask-for-approval|--full-auto|--approve-for-me|--dangerously-bypass-approvals-and-sandbox|--yolo)(?=[\s=]|$)|\b(sandbox_mode|approval_policy)=/ }
 export const permInArgs = (agent?: string, args?: string) => !!args && !!PERM_FLAGS[agent as Agent]?.test(args)
 // S77: the mode those flags set (the freest of the ones there; none of PERMS': the agent's own asking), as they win over Laki's
 export const permOfArgs = (agent?: string, args = ''): string | undefined =>
-  (flags => PERMS[agent as Agent]?.filter(p => flags.includes(` ${p[3].join(' ')} `)).map(p => p[0]).sort((a, b) => permRank(b) - permRank(a))[0])(` ${args.replace(/['"]/g, '').replace(/=/g, ' ').replace(/\s+/g, ' ')} `)
+  (flags => PERMS[agent as Agent]?.filter(p => flags.includes(` ${p[3].join(' ')} `) || (p[0] === 'bypassPermissions' && flags.includes(' --always-approve ')) /* grok's */).map(p => p[0]).sort((a, b) => permRank(b) - permRank(a))[0])(` ${args.replace(/['"]/g, '').replace(/=/g, ' ').replace(/\s+/g, ' ')} `)
 // A83: codex's Accept edits (its workspace-write sandbox, approvals never), which an agent or a bot may start: its sandbox
 // not turned off (off: the tab's or its profile's Sandbox off), its profile's flags setting no sandbox, mode or approvals
 // of their own, nothing dangerous. Every other mode that never asks stays the user's to start
@@ -133,7 +139,7 @@ export function aliasFlags(out: string): Record<string, string> {
   }
   return got
 }
-export const bypassArgs = (args?: string) => !!args && /(^|\s)(--dangerously-skip-permissions|--dangerously-bypass-approvals-and-sandbox|--yolo|--permission-mode[\s=]+['"]?bypassPermissions)\b/.test(args)
+export const bypassArgs = (args?: string) => !!args && /(^|\s)(--dangerously-skip-permissions|--dangerously-bypass-approvals-and-sandbox|--yolo|--always-approve|--permission-mode[\s=]+['"]?bypassPermissions)\b/.test(args)
 // codex's approvals off: -a / --ask-for-approval never, -c approval_policy=never
 const NO_APPROVALS = /(^|\s)(-a|--ask-for-approval)[\s=]+['"]?never\b|\bapproval_policy\s*=\s*['"]?never\b/
 // #3: an agent that never asks before it acts, by its mode (perm: bypass permissions, or codex's with approvals off) or

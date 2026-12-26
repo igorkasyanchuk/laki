@@ -1287,7 +1287,7 @@ function asksBack() {
   }
 }
 // A139: a kept ask whose provider failed (aiRetry.ts providerDown) before any tool ran: first in line again, at RETRY's
-// waits, over a restart too (tries, next); its last try's failure is said as any is. True: it waits
+// waits, over a restart too (tries, next); its last try's failure is said as every turn's is. True: it waits
 function askLater(id: string, a: Asked, e: Error & { calls?: number }) {
   const k = a.k
   const t = k?.tries ?? 0
