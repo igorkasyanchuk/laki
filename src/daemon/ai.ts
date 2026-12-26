@@ -69,7 +69,7 @@ import { turnRec } from './botTurns.ts'
 import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'; import { focusTurn } from './botFocus.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { botAttached, imageOk } from './botAttach.ts'
-import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'; import { silentOver, silentSign, silentStart } from './botSilent.ts'
+import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'; import { giveUpPick } from './botGiveUp.ts'; import { silentOver, silentSign, silentStart } from './botSilent.ts'
 import { typedPick } from '../shared/askWay.ts'
 import { inboxAnswer, inboxCard, inboxStill, seen, toInbox } from './ownerAsk.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
@@ -2162,6 +2162,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   // never ask's Yes as the turn ends: only a workspace the bot started (card() refuses another's; this holds it at the act)
   const target = act.kind === 'relay' ? undefined : state.workspaces.find(w => w.id === act.id)
   if (p.auto && ['merge', 'automerge', 'ship', 'update', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
+  if (act.kind === 'follow') return giveUpPick(act.id, act.ids ?? [], Number(p.n), rpc).then(said => ((m.ask!.picked = pick), say(t, 'user', pick), { said: (say(t, 'ai', said), true) })) // A140
   if (act.kind === 'batch') return batchPick(act.id, act.text ?? '', Number(p.n), rpc).then(said => (Object.assign(m.ask!, { picked: pick }), p.auto || say(t, 'user', pick), { said: (say(t, 'ai', said), true) }), (e: Error) => (p.auto && say(t, 'error', `${act.label}: ${e.message}`), Promise.reject(e))) // W8, S85: its picks past its caller's gates first: refused, the card stays open
   void ((m.ask.picked = pick), p.auto || say(t, 'user', pick))
   if (act.kind === 'route') return { said: (say(t, 'ai', await routePick(findBot(act.id), t.id, act, Number(p.n), (o, was, ok) => aiAsk(o, rpc, was, ok))), true) } // A26: a not-sure message's place

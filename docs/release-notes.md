@@ -52,6 +52,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A backup can carry the work only this Mac has: `laki backup --work` (and the weekly one, *With unpushed work*, off until you turn it on) adds the commits no server has and the uncommitted files of every workspace, archived and deleted ones too, never ignored files. `laki restore --work` brings them back beside what's there; no branch moves.
 - An agent that addressed a review leaves a draft of its reply under each reviewer's comment (Review, Changes): change it, *Send* it, or *Send all…* after one look. They go as you, a fixed one also resolves its thread, and nothing is posted without your click.
 - In a bot's chat `/remember <text>` keeps a line in its memory exactly as you wrote it, `/goal` shows, sets or clears its goal, and `/cost` says what it spent today and this month: no turn, while it works too.
+- `laki next` lists what else waits for you: a bot that asks, a workflow run that waits for your pick, a window an agent put up. It said *Nothing needs you now* while they waited; `--count` counts them too.
+- A bot that gives up on a workspace (too many wake-ups, or several that changed nothing) asks you instead of falling silent: a card with why and where the PR stands, *Go on* or *Let it go*. Several such workspaces share one card, and it counts among what waits for you.
 
 ## 0.112.0 · Dec 26, 2026
 

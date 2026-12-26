@@ -789,6 +789,7 @@ test('S85: every kind of card a pick acts on gets a phone the direct call\'s own
     vault: { free: "refused unless Laki's window saved the secret (botVaultSet, the Mac's) since the card came" },
     route: { free: 'where the message already sent goes: an ask of the bot, as aiAsk at Answer' },
     bot: { free: "refused but from Laki's own window (call()'s window: app)" },
+    follow: { act: none({ ids: ['nope'] }), call: ['botFollow', { id: 'nope', ws: 'nope', on: true }] },
   }
   assert.deepEqual(Object.keys(ROWS).sort(), [...AI_ACTS, ...AI_LAKI_ACTS].sort(), 'a new kind: a row here')
   await rig.stop()

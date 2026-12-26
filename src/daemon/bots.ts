@@ -53,6 +53,7 @@ import { GATES } from './gates.ts'
 import { actsToday, helperClose } from './botActs.ts'
 import { inboxTake, procsDrop, procsView } from './botWork.ts'
 import { doingOf } from './botDoing.ts'
+import { gaveUp, giveUpsDone } from './botGiveUp.ts'
 import { silentKeep, silentOf, silentWhy } from './botSilent.ts'
 import { stepsWire, workEnds } from './botSteps.ts'
 import type { StepOut } from '../shared/botSteps.ts'
@@ -727,7 +728,7 @@ export const BOT_WHERE: Record<string, Where> = {
   ),
   ...Object.fromEntries(['shared', 'canvasPut', 'canvasRm', 'canvasShot', 'canvasKeep', 'canvasExport'].map(m => [m, (p: Record<string, unknown>, at: At) => each(p.ws, at.ws)] as const)), // its frames' ids aren't workspaces
   // naming no project (this Mac's apps, a simulator, Laki's update, a secret, extensions): a kept bot's refused
-  ...Object.fromEntries(['device', 'aiOpenApp', 'updateIdle', 'secretAsk', 'widgetSet', 'widgetWrite', 'widgetToolCall', 'reviewNote' /* F47: an agent's own workspace only */, 'askWait' /* A65: laki ask's, an agent's tab */, 'inbox' /* A66: an agent tab's mail */, 'progress' /* S64: its own tab's (a write now) */].map(m => [m, 'keys'] as const)),
+  ...Object.fromEntries(['device', 'aiOpenApp', 'updateIdle', 'secretAsk', 'widgetSet', 'widgetWrite', 'widgetToolCall', 'reviewNote', 'threadDraft' /* F47, F102: an agent's own workspace only */, 'askWait' /* A65: laki ask's, an agent's tab */, 'inbox' /* A66: an agent tab's mail */, 'progress' /* S64: its own tab's (a write now) */].map(m => [m, 'keys'] as const)),
 }
 // what a kept bot may do naming no project: its own memory, a card or notice to you, a plain question, a reminder or
 // timer of no workspace; its backend's permission ask (the tool's own call is checked as it runs), and reads GATES
@@ -1975,7 +1976,7 @@ export function botsWake() {
       fb.mark = mark
       if ((fb.wakes ?? 0) >= WAKE_MAX || fb.idle >= (b.idleMax ?? IDLE_MAX)) {
         fb.stopped = true
-        wake.say(chat, `I stop following ${wsShown(state.workspaces.find(w => w.id === ws)!)}: say continue`)
+        gaveUp(b, chat, state.workspaces.find(w => w.id === ws)!, (fb.wakes ?? 0) >= WAKE_MAX ? `${WAKE_MAX} wake-ups` : `${fb.idle} wake-ups in a row changed nothing`)
         const lane = b.threads?.find(t => t.lane && t.id === fb.thread)
         if (lane && chat !== botChat(id)) wake.note(botChat(id), `[Laki] ${lane.title}: I stop following ${wsShown(state.workspaces.find(w => w.id === ws)!)} (say continue in its thread)`, lane.id) // F16
         continue
@@ -2108,7 +2109,7 @@ const followAnew = <T extends NonNullable<Workspace['fromBot']>>({ stopped: _s, 
 // your message to it: what it stopped following (the limit, Stop, Done:) it follows again, its counts from 0
 // A99: a thread you stopped stays so till a message there (chat; none: the main one)
 export function botHeard(id: string, chat?: string) {
-  const open = asksYou(id) // your answer to its question, maybe hours later: where its workspaces stand goes after it
+  const open = factOf(id).msgs.slice(factOf(id).msgs.findLastIndex(x => x.role === 'user') + 1).some(m => askOpen(m) && m.ask!.act?.kind !== 'follow') // your answer to its question (A140: a card that it gave up is none), maybe hours later: where its workspaces stand goes after it
   const still = new Set<string | undefined>()
   for (const t of state.bots?.find(b => b.id === id)?.threads ?? []) if (t.stopped) t.archived || t.id === botThreadOf(chat) ? delete t.stopped : still.add(t.id)
   for (const w of state.workspaces) {
@@ -2116,6 +2117,7 @@ export function botHeard(id: string, chat?: string) {
     if (f?.id === id && !(f.stopped && f.thread && still.has(f.thread)) && (f.stopped || f.wakes || f.mark !== undefined)) w.keptBy === f ? (w.keptBy = followAnew(f)) : (w.fromBot = followAnew(f)) // W31: idle from 0 too
   }
   save()
+  if (still.size === 0) (b => b && giveUpsDone(b, chat))(state.bots?.find(b => b.id === id)) // A140
   if (open) botsCatchUp(id)
 }
 // the Work tab's Stop following / Follow again: one workspace it started, its events dropped or back (its wakes from 0)

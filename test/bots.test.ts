@@ -186,8 +186,8 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   assert.equal(or.hits.length, 4)
   assert.deepEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === mine.id).fromBot, { id: bot.id, name: 'Helper' }, 'its counts from 0')
 
-  // W31: wake-ups that find nothing moved (its diff, its PR, its tasks): IDLE_MAX (6) in a row, then one line and none
-  const stopLine = async () => (await said()).includes('I stop following mine: say continue')
+  // W31: wake-ups that find nothing moved (its diff, its PR, its tasks): IDLE_MAX (6) in a row, then one card and none
+  const stopLine = async () => (await said()).some((x: string) => /^I stopped following this, and need your word to go on:\n- mine: 6 wake-ups in a row changed nothing\. /.test(x)) // A140
   for (let i = 1; !(await stopLine()); i++) {
     assert.ok(i <= 12, 'stopped by its idle ones')
     const before = or.hits.length
@@ -202,7 +202,7 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   assert.equal(or.hits.length, hits, 'followed no more')
 
   // Stop: none, until your message
-  await rig.rpc('botAsk', { id: bot.id, text: 'go on' })
+  await rig.rpc('botAsk', { id: bot.id, text: 'carry on' })
   await rig.rpc('botStop', { id: bot.id })
   await end(tab.id, 'after Stop')
   await sleep(600)
