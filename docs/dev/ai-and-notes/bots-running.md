@@ -56,3 +56,8 @@ at work for 10 minutes: one Laki line in that chat, one push, the view's `silent
 bot's message): ended with `silentWhy` as its error, never `stopped`, so `retrySplit` tries its events again. No silence: a tool
 at work for up to 30 minutes, a permission or question that waits on you, the Mac's sleep (`flowSleep.ts` awake).
 `LAKI_BOT_SILENT_MS`: the three times, with commas.
+
+Files with a new workspace or tab (F85): `laki_new_workspace { files }` and `laki_new_tab { files }` go through main.ts to `botNewFiles` (botWork.ts):
+checked and copied by `filesTo` before anything is made, into `files/<ws>/` for a tab, `files/_global/<time>-<hex>/` for a new workspace (what a
+sandboxed agent may read once its first prompt names it: `keptNamed`); the prompt ends with *Files (copies):* and their paths. Not without a
+prompt, nor to an SSH host's; an agent's or a client's `files` are dropped.

@@ -2,7 +2,7 @@
 // anything is typed; one with no agent is said, never a shell; laki_run is for commands, and what's meant for an agent
 // typed in a shell goes in only while it's there
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { skillTools, tools } from '../src/shared/tools.ts'
@@ -123,4 +123,48 @@ test('A124: two names of one agent in one laki_send or laki_run: sent once, said
   await run('laki_send', { targets: ['w', 'z'], text: 'hi' })
   await run('laki_run', { tabs: ['aa', 'z/bb'], text: 'hi' })
   assert.deepEqual(took(), ['aa', 'bb', 'aa', 'bb'])
+})
+
+test("F85: a bot starts a workspace and a tab with files: copies its first prompt names; a link, its vault, one outside its folders and no prompt refused, no workspace made; an agent's own dropped", async t => {
+  const or = await openrouter(t, [], model)
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Runner', projects: [p.id] })
+  const does = async (name: string, args: object) => {
+    let n = 0
+    await until(() => ((n = or.hits.length), rig.rpc('botAsk', { id: bot.id, text: `CALL ${JSON.stringify({ name, args })}` }).then(() => true, (e: Error) => { if (!/still on the last ask/.test(e.message)) throw e })), 'the bot free', 30000)
+    return text(or.hits.slice(n).map(h => h.body.messages.at(-1)).find((m: any) => m.role === 'tool'))
+  }
+  const art = join(rig.data, 'bots', bot.id, 'artifacts')
+  mkdirSync(art, { recursive: true })
+  mkdirSync(join(art, '../.vault'), { recursive: true })
+  writeFileSync(join(art, 'bug.txt'), 'the button is gone')
+  writeFileSync(join(art, 'b c.csv'), '1,2')
+  writeFileSync(join(art, '../.vault/key'), 'fake-secret')
+  writeFileSync(join(rig.home, 'mine.txt'), 'private')
+  symlinkSync(join(rig.home, 'mine.txt'), join(art, 'link.txt'))
+  const all = async () => (await rig.rpc('state')).workspaces.length
+  const none = await all()
+  for (const [files, prompt] of [[['artifacts/link.txt'], 'go'], [['.vault/key'], 'go'], [[join(rig.home, 'mine.txt')], 'go'], [['artifacts/bug.txt', 'artifacts/gone.txt'], 'go'], [['artifacts/bug.txt'], ' ']] as const) assert.match(await does('laki_new_workspace', { project: p.id, preset: 'claude', prompt, files }), /failed: /, files[0])
+  assert.equal(await all(), none, 'none made')
+
+  assert.match(await does('laki_new_workspace', { project: p.id, preset: 'claude', name: 'fix', prompt: 'Fix what it shows', files: ['artifacts/bug.txt', 'artifacts/b c.csv'] }), /agent_tab/)
+  const ws = await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.name === 'fix' || w.id === 'fix'), 'made')
+  const heard = () => rig.fakeLog().filter(l => l.bin === 'claude').map(l => l.args.at(-1) ?? '').find(x => x.includes('Fix what it shows') && x.includes('Files (copies):'))
+  const first = await until(heard, 'its first prompt')
+  const paths = [...first.matchAll(/^- (.+)$/gm)].map(m => m[1])
+  assert.deepEqual(paths.map(f => readFileSync(f, 'utf8')), ['the button is gone', '1,2'])
+  assert.match(paths[0], /\/files\/_global\/\d{10,}-[\da-f]{6}\/[a-z0-9]+-bug\.txt$/, 'where a sandboxed agent may read what its prompt names')
+
+  await does('laki_new_tab', { ws: ws.id, preset: 'claude', prompt: 'Review it', files: ['artifacts/bug.txt'] })
+  const second = await until(() => rig.fakeLog().filter(l => l.bin === 'claude').map(l => l.args.at(-1) ?? '').find(x => x.includes('Review it') && x.includes('Files (copies):')), "the tab's")
+  assert.ok(second.includes(`/files/${ws.id}/`))
+
+  // an agent's own call: its files dropped, never read
+  const tab = await rig.tab(ws.id)
+  await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', prompt: 'mine alone', files: [join(rig.home, 'mine.txt')], from: { ws: ws.id, tab: tab.id }, agent: 'agent' })
+  const own = await until(() => rig.fakeLog().filter(l => l.bin === 'claude').map(l => l.args.at(-1) ?? '').find(x => x.includes('mine alone')), "the agent's")
+  assert.ok(!own.includes('Files (copies)') && !own.includes('mine.txt'))
 })

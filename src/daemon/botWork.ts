@@ -6,7 +6,7 @@
 import { isPic } from './botAttach.ts'
 import type { ChildProcess } from 'node:child_process'
 import { execFile, spawn } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { chmodSync, closeSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, type Stats, statSync, writeFileSync } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -1079,6 +1079,19 @@ export function botSendFiles(bot: string, target: unknown, files: unknown) {
   const ws = state.workspaces.find(w => w.id === ref.split('/')[0]) ?? state.workspaces.find(w => w.id === state.tabs.find(t => t.id === ref)?.workspace)
   const paths = filesTo(b, keepIn('files', ws?.id), files)
   return paths.length ? `\n\n${paths.join('\n')}` : ''
+}
+
+// F85: and with a new workspace or tab of its: copied before anything is made (one that can't go refuses the call), named at
+// the end of the first prompt. A new workspace has no id yet: the folder a pasted file with none goes to, which a sandboxed
+// agent reads once its first prompt names it (wrapBox.ts keptNamed)
+export function botNewFiles(bot: string, method: string, p: { prompt?: unknown; ws?: unknown; project?: unknown; files?: unknown }) {
+  const prompt = typeof p.prompt === 'string' ? p.prompt : ''
+  if (p.files === undefined || p.files === null || (Array.isArray(p.files) && !p.files.length)) return prompt
+  if (!prompt.trim()) throw new Error('files go with a prompt: say what to do with them')
+  const ws = method === 'tabNew' ? findWs(String(p.ws ?? '')) : undefined
+  if ((ws ?? findProject(String(p.project ?? ''))).host) throw new Error('its files are on this Mac, the workspace on an SSH host: put what the agent needs in the prompt')
+  const paths = filesTo(findBot(bot), ws ? keepIn('files', ws.id) : join(keepIn('files'), `${Date.now()}-${randomBytes(3).toString('hex')}`), p.files)
+  return `${prompt}\n\nFiles (copies):\n${paths.map(x => `- ${x}`).join('\n')}`
 }
 
 // ---------- routines: a bot's scheduled tasks (schedule.ts askBot), set up when asked; add, set and rm at the user's Yes
