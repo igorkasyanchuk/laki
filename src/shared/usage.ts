@@ -271,7 +271,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki backup <file.tgz> [--artifacts] [--dry-run]
                                               your data in one file: projects, settings, notes, specs, workflows and their
                                               history, extensions and their data, bots, browser recordings, Laki AI's chats,
-                                              prompts, review comments, shared facts (no keys, tokens, sign-ins or logs; kept turns, Undo
+                                              prompts, review comments, shared facts, No project files (no keys, tokens, sign-ins or logs; kept turns, Undo
                                               and rewind history, stay on this Mac); --artifacts: the workspaces' artifacts
                                               too; --dry-run: only how much they'd add
   laki restore <file.tgz> [--dry-run] [--force]
@@ -280,9 +280,10 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki skills audit [--project <name>] [--json]
                                               the skills every agent loads (~/.claude/skills, ~/.codex/skills, Antigravity's,
                                               Grok's, OpenCode's, a project's): size, ~tokens, large ones, ones only one agent has
-  laki uninstall [--yes] [--data] [--worktrees] [--json]
+  laki uninstall [--yes] [--data] [--worktrees] [--scratch] [--json]
                                               what Laki put outside its app (the laki command, agent skills, the daemon);
-                                              --yes removes them and stops the daemon; --data: your data too, --worktrees: the worktrees Laki made
+                                              --yes removes them and stops the daemon; --data: your data too, --worktrees: the worktrees Laki made,
+                                              --scratch: No project workspaces' files (the only copy)
   laki serve --tailscale [--pin | --funnel] | --domain [name] | --cloudflare --mail <you@x.com> | --cloudflare --pin | --cloudflare --open --hours <n ≤ 24>  [--hours n]
                                               headless: the daemon and remote access, until stopped (docs/headless.md);
                                               --domain: at <name>.<your named tunnel's domain> (laki.…), a stable address, with a PIN;
@@ -693,10 +694,11 @@ version, counts), then projects, workspaces and settings (state.json, without th
 To-dos, specs and brainstorms, workflows and their history, extensions' folders and the data they keep, bots (their
 chats, Activity and artifacts), your browser recordings, Laki AI's chats, the prompt history and the Review tab's
 unsent comments. Not in it unless you say --artifacts: the rest of the workspaces' storage folders (reports,
-screenshots, what agents kept for you); their size is said first. Never in it: the worktrees themselves, daemon.json's
+screenshots, what agents kept for you); their size is said first. No project workspaces' files go in, the newest first,
+200 MB at most without --artifacts (what's left out is said), but for node_modules and .git. Never in it: the worktrees themselves, daemon.json's
 token, Laki AI's keys, extensions' and bots' secrets, the phone's key, accounts and sign-ins, logs, temp files, the
 trash. Restored, what an older backup has none of (bots, extensions' data, workflows' history) stays as it is here, and
-workspaces' files go beside the ones there. Kept turns (Undo and rewind history) stay on this Mac: their history is in each repo. It holds your
+workspaces' files go beside the ones there (a No project workspace's never over a newer one). Kept turns (Undo and rewind history) stay on this Mac: their history is in each repo. It holds your
 settings' env values and webhook: keep it as you would a password file (it's written 0600). Refuses a file already
 there. The user's only: refused in an agent's tab.
 
@@ -720,7 +722,8 @@ Examples:
   laki skills audit --project shop --json`,
   uninstall: `Lists what Laki put outside its app, a line each: the laki command on PATH, the agent skills in each
 agent's folder, the background daemon and the terminals it kept, the worktrees Laki made (only with --worktrees: their
-uncommitted changes go too), your data (only with --data). A launcher or skill that drives another Laki's data folder
+uncommitted changes go too), your data (only with --data), and No project workspaces' files (only with --scratch: Laki
+has the only copy). A launcher or skill that drives another Laki's data folder
 (a dev build) is kept. On a terminal it asks before it removes anything; --yes removes them without asking and stops
 the daemon (an open app quits). Your repos stay. Then move Laki to the Trash (a Homebrew install: brew uninstall
 --cask laki).

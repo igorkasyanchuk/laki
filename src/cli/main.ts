@@ -126,6 +126,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
   else if (!textOnly && args[0] === 'next' && (a === '--count' || a === '--project')) flags[k] = a === '--count' ? true : (argv[++i] ?? '') // F84: laki next's
+  else if (!textOnly && args[0] === 'uninstall' && a === '--scratch') flags.scratch = true // R190
   else if (!textOnly && args[0] === 'check' && (a === '--wait' || a === '--tell')) flags[k] = true // F91: laki check's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
@@ -571,8 +572,8 @@ async function main() {
         if (flags['dry-run']) return out(a, `${said}${artifacts ? '' : ' (--artifacts adds them)'}. Nothing written.`)
         if (!flags.json) console.error(`With ${said}…`)
       }
-      const r = await rpc<{ file: string; bytes: number; manifest: { counts: Record<string, number> } }>('dataBackup', { file: resolve(rest[0]), ...(artifacts && { artifacts }), from: caller() }, artifacts ? 3600_000 : 600_000) // as long as the daemon's tar may take
-      return out(r, `Backed up to ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB): ${Object.entries(r.manifest.counts).map(([k, n]) => `${n} ${k}`).join(', ')}`)
+      const r = await rpc<{ file: string; bytes: number; manifest: { counts: Record<string, number> }; left?: { files: number; bytes: number } }>('dataBackup', { file: resolve(rest[0]), ...(artifacts && { artifacts }), from: caller() }, artifacts ? 3600_000 : 600_000) // as long as the daemon's tar may take
+      return out(r, `Backed up to ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB): ${Object.entries(r.manifest.counts).map(([k, n]) => `${n} ${k === 'scratch' ? "of No project workspaces' files" : k}`).join(', ')}${r.left ? `\nLeft out: ${r.left.files} file${r.left.files === 1 ? '' : 's'} of No project workspaces, ${(r.left.bytes / 1e6).toFixed(1)} MB (200 MB at most; --artifacts takes them all)` : ''}`)
     }
     case 'uninstall': {
       // B3: the pieces Laki put outside its app, a line each; on a terminal it asks, --yes doesn't; then they're removed
@@ -582,16 +583,18 @@ async function main() {
       const say = (rows: Row[]) => rows.map(r => `  ${MARK[r.state] ?? ' '} ${r.label.padEnd(18)} ${r.detail}${r.why ? ` (${r.why})` : ''}${r.cmd && r.state === 'failed' ? `\n      by hand: ${r.cmd}` : ''}`).join('\n')
       const data = !!flags.data
       const worktrees = !!flags.worktrees
-      const look = await rpc<{ rows: Row[] }>('uninstall', { data, worktrees, from: caller() })
+      const scratch = !!flags.scratch
+      const look = await rpc<{ rows: Row[] }>('uninstall', { data, worktrees, scratch, from: caller() })
+      const plain = look.rows.some(r => r.id === 'scratch' && r.state !== 'none')
       let yes = !!flags.yes
       if (!yes && !json && process.stdin.isTTY) {
         console.log(`Uninstall Laki\n${say(look.rows)}\n`)
         const rl = (await import('node:readline')).createInterface({ input: process.stdin, output: process.stdout })
-        yes = /^y(es)?$/i.test((await new Promise<string>(ok => rl.question(`Remove them${data ? ' and delete your data' : ''}${worktrees ? ' and the worktrees' : ''}? [y/N] `, ok))).trim())
+        yes = /^y(es)?$/i.test((await new Promise<string>(ok => rl.question(`Remove them${data ? ' and delete your data' : ''}${worktrees ? ' and the worktrees' : ''}${plain && scratch ? " and No project workspaces' files" : ''}? [y/N] `, ok))).trim())
         rl.close()
         if (!yes) return console.log('Nothing removed.')
-      } else if (!yes) return out(look, `Uninstall Laki\n${say(look.rows)}\n\nlaki uninstall --yes removes them${data ? ' and your data' : ' (--data: your data too)'}${worktrees ? ' and the worktrees' : ' (--worktrees: the worktrees Laki made too)'}`)
-      const r = await rpc<{ rows: Row[] }>('uninstall', { data, worktrees, run: true, stop: true, from: caller() })
+      } else if (!yes) return out(look, `Uninstall Laki\n${say(look.rows)}\n\nlaki uninstall --yes removes them${data ? ' and your data' : ' (--data: your data too)'}${worktrees ? ' and the worktrees' : ' (--worktrees: the worktrees Laki made too)'}${!plain ? '' : scratch ? " and No project workspaces' files" : " (--scratch: No project workspaces' files too)"}`)
+      const r = await rpc<{ rows: Row[] }>('uninstall', { data, worktrees, scratch, run: true, stop: true, from: caller() })
       return out(r, `Uninstalled\n${say(r.rows)}`)
     }
     case 'serve':

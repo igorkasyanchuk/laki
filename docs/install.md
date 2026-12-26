@@ -33,7 +33,7 @@ command to copy. Then Laki offers to move itself to the Trash. From a terminal:
 
 ```bash
 laki uninstall                         # the list; on a terminal it asks first
-laki uninstall --yes --data            # everything, your data too
+laki uninstall --yes --data            # everything, your data too (worktrees and No project files stay: --worktrees, --scratch)
 brew uninstall --cask laki             # then, for a Homebrew install
 ```
 

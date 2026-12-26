@@ -11,7 +11,7 @@ import { ACHIEVEMENTS } from '../src/shared/achievements.ts'
 import { mcpRuleOk } from '../src/shared/ask.ts'
 import { GROUPS } from '../src/shared/tools.ts'
 import { AGENT_NAMES, API } from '../src/shared/types.ts'
-import { BACKUP_KEEP, DATA_PLAIN, DATA_SECRETS } from '../src/daemon/dir.ts'
+import { BACKUP_KEEP, BACKUP_PART, DATA_PLAIN, DATA_SECRETS } from '../src/daemon/dir.ts'
 
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -436,7 +436,7 @@ test('guide: project memory as MEMORY_MAX says', async () => {
 // from a template (`quota-${x}`) by its fixed start
 test('E21: every data-folder name in src/daemon is a secret, backed up or plain', () => {
   const glob = (g: string) => new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`)
-  const lists = [...DATA_SECRETS, ...BACKUP_KEEP, ...DATA_PLAIN]
+  const lists = [...DATA_SECRETS, ...BACKUP_KEEP, ...BACKUP_PART, ...DATA_PLAIN]
   const listed = (n: string, prefix: boolean) => lists.some(g => glob(g).test(n) || (prefix && g.startsWith(n)))
   const unlisted = (srcs: [string, string][]) => {
     const out: string[] = []

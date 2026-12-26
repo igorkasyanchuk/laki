@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, running, seen, until } from './helpers.ts'
@@ -20,7 +20,7 @@ test("B3: Uninstall Laki: the laki command and this Laki's skills removed, anoth
   // a look changes nothing; the data only when asked
   const look = await rig.rpc('uninstall', {})
   const by = (rows: any[], id: string) => rows.find(r => r.id === id)
-  assert.deepEqual(look.rows.map((r: any) => [r.id, r.state]), [['cli', 'todo'], ['skills', 'todo'], ['daemon', 'todo'], ['worktrees', 'none'], ['data', 'kept'], ['next', 'todo']])
+  assert.deepEqual(look.rows.map((r: any) => [r.id, r.state]), [['cli', 'todo'], ['skills', 'todo'], ['daemon', 'todo'], ['worktrees', 'none'], ['data', 'kept'], ['scratch', 'none'], ['next', 'todo']])
   assert.match(by(look.rows, 'skills').detail, /^Claude Code, Codex; Antigravity: another Laki's, kept$/)
   assert.equal(by(look.rows, 'next').detail, 'Quit Laki and move it to the Trash')
   assert.equal(by((await rig.rpc('uninstall', { data: true })).rows, 'data').state, 'todo')
@@ -35,7 +35,7 @@ test("B3: Uninstall Laki: the laki command and this Laki's skills removed, anoth
   const app = await connect(rig)
   t.after(() => app.close())
   const r = await rig.rpc('uninstall', { run: true })
-  assert.deepEqual(r.rows.map((x: any) => [x.id, x.state]), [['cli', 'done'], ['skills', 'done'], ['daemon', 'later'], ['worktrees', 'none'], ['data', 'kept'], ['next', 'todo']])
+  assert.deepEqual(r.rows.map((x: any) => [x.id, x.state]), [['cli', 'done'], ['skills', 'done'], ['daemon', 'later'], ['worktrees', 'none'], ['data', 'kept'], ['scratch', 'none'], ['next', 'todo']])
   assert.ok(!existsSync(cli))
   assert.ok(!existsSync(join(rig.home, '.claude/skills/laki')))
   assert.ok(!existsSync(join(rig.home, '.codex/skills/laki-widget')))
@@ -70,4 +70,35 @@ test('B3: an agent may not uninstall Laki', async t => {
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const tab = (await until(() => rig.tab(ws.id))).id
   await assert.rejects(rig.rpc('uninstall', { run: true, from: { ws: ws.id, tab } }), /an agent can't uninstall Laki/)
+})
+
+// R190: a No project workspace's folder is the only copy of its files
+test("R190: No project's files stay through My data unless picked too, a deleted workspace's as well", async t => {
+  const rig = await fresh(t)
+  const ws = await rig.rpc('wsNew', { noProject: true, preset: 'shell', name: 'plain' })
+  writeFileSync(join(ws.path, 'plan.md'), 'mine')
+  mkdirSync(join(rig.data, 'scratch/gone'), { recursive: true })
+  writeFileSync(join(rig.data, 'scratch/gone/old.txt'), 'x')
+  const row = async (o = {}) => (await rig.rpc('uninstall', o)).rows.find((r: any) => r.id === 'scratch')
+  const r = await row()
+  assert.equal(r.state, 'kept')
+  assert.match(r.detail, /^2 folders of No project workspaces, [\d.]+ MB: the only copy of what's in them$/)
+  assert.equal((await row({ scratch: true })).state, 'todo')
+  assert.match((await rig.cli('uninstall')).out, /--scratch: No project workspaces' files too/)
+  const pid = rig.info().pid
+  await rig.rpc('uninstall', { run: true, stop: true, data: true })
+  await until(() => !running(pid), 'the daemon stops')
+  await until(() => !existsSync(join(rig.data, 'state.json')), 'the data folder goes')
+  assert.deepEqual(readdirSync(rig.data), ['scratch'])
+  assert.equal(readFileSync(join(ws.path, 'plan.md'), 'utf8'), 'mine')
+})
+
+test("R190: with scratch picked they go", async t => {
+  const rig = await fresh(t)
+  const ws = await rig.rpc('wsNew', { noProject: true, preset: 'shell', name: 'plain' })
+  writeFileSync(join(ws.path, 'plan.md'), 'mine')
+  const pid = rig.info().pid
+  assert.equal((await rig.cli('uninstall', '--yes', '--data', '--scratch')).code, 0)
+  await until(() => !running(pid), 'the daemon stops')
+  await until(() => !existsSync(rig.data) || !readdirSync(rig.data).length, 'all of it goes').catch(e => assert.fail(`${e.message}: ${readdirSync(rig.data)}`))
 })

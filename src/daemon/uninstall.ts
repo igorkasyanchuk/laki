@@ -1,17 +1,18 @@
 // B3: Uninstall Laki (Settings › General › Developer, laki uninstall): the pieces Laki put outside its app, each a row,
 // removed in one go: the laki command on PATH, the agent skills in each agent's folder, the background daemon (and the
 // terminals it kept), and with `data` the data folder (projects, notes, settings, kept chats, artifacts) and Laki AI's
-// keys in the Keychain, with `worktrees` every worktree Laki made (their uncommitted changes with them). Only this
+// keys in the Keychain, with `worktrees` every worktree Laki made (their uncommitted changes with them), with `scratch`
+// (R190) No project's workspaces, deleted ones' folders too: the only copy of their files. Only this
 // Laki's: a launcher or a skill that drives another data folder's daemon (another build, a dev one) is kept, said so.
-// Repos are never touched; worktrees only when picked (the data folder's own worktrees/ stays without it). The
+// Repos are never touched; worktrees and scratch only when picked (the data folder's own worktrees/ and scratch/ stay without it). The
 // daemon, the worktrees and the data go last, as the daemon stops (main.ts shutdown calls wipe); `stop` (the CLI's)
 // stops it now and tells an open app to quit
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { UninstallRow } from '../shared/types.ts'
-import { broadcast, cliRemove, cliState, log, q, state } from './core.ts'
+import { broadcast, cliRemove, cliState, log, q, scratchDir, state } from './core.ts'
 import { dir } from './dir.ts'
 import { envKept } from './envKeys.ts'
 import { kcRm, keychainOn } from './keychain.ts'
@@ -27,9 +28,21 @@ const read = (f: string) => {
   }
 }
 const CASKS = ['/opt/homebrew/Caskroom/laki', '/usr/local/Caskroom/laki']
-let wiping: { data: boolean; worktrees: string[]; repos: string[] } | undefined
+let wiping: { data: boolean; scratch: boolean; worktrees: string[]; repos: string[] } | undefined
+// R190: the folders in <data>/scratch with something in them
+const scratches = () => {
+  try {
+    return readdirSync(scratchDir(), { withFileTypes: true }).filter(e => e.isDirectory() && readdirSync(join(scratchDir(), e.name)).length).length
+  } catch {
+    return 0
+  }
+}
+// its size by du, 5 s at most: none past that
+const sizeOf = (d: string) => new Promise<string>(r => execFile('du', ['-sk', d], { timeout: 5000 }, (e, out) => r(e || !Number(out.split('\t')[0]) ? '' : `, ${(Number(out.split('\t')[0]) / 1024).toFixed(1)} MB`)))
 
-export function uninstall(p: { data?: boolean; worktrees?: boolean; run?: boolean; stop?: boolean } = {}, stopNow?: () => void): { rows: UninstallRow[] } {
+export async function uninstall(p: { data?: boolean; worktrees?: boolean; scratch?: boolean; run?: boolean; stop?: boolean } = {}, stopNow?: () => void): Promise<{ rows: UninstallRow[] }> {
+  const plain = scratches()
+  const size = plain ? await sizeOf(scratchDir()) : ''
   const rows: UninstallRow[] = []
   // the laki command: Laki's launcher (its mark), this data folder's
   const cli = cliState().path
@@ -68,12 +81,13 @@ export function uninstall(p: { data?: boolean; worktrees?: boolean; run?: boolea
   const trees = state.workspaces.filter(w => w.kind === 'worktree' && !w.host && !w.imported && existsSync(w.path)).map(w => w.path) // an imported one is yours (Laki never removes it)
   rows.push({ id: 'worktrees', label: 'Worktrees', detail: trees.length ? `${trees.length} worktree${trees.length === 1 ? '' : 's'} Laki made: their uncommitted changes go too` : 'none', state: !trees.length ? 'none' : !p.worktrees ? 'kept' : p.run ? (p.stop ? 'done' : 'later') : 'todo' })
   const storage = typeof state.settings?.storageDir === 'string' && state.settings.storageDir.trim() ? state.settings.storageDir.trim() : ''
-  rows.push({ id: 'data', label: 'My data', detail: `${tilde(dir)} (projects, notes, settings, kept chats, shell tabs' last screens${storage ? '' : ', artifacts'})${keychainOn() ? " and Laki AI's keys, the Telegram bot's token and your secret env values in the Keychain" : ''}${storage ? `; artifacts in ${storage} stay` : ''}${!p.worktrees && existsSync(join(dir, 'worktrees')) ? `; ${tilde(join(dir, 'worktrees'))} stays` : ''}`, state: !p.data ? 'kept' : p.run ? (p.stop ? 'done' : 'later') : 'todo' })
+  rows.push({ id: 'data', label: 'My data', detail: `${tilde(dir)} (projects, notes, settings, kept chats, shell tabs' last screens${storage ? '' : ', artifacts'})${keychainOn() ? " and Laki AI's keys, the Telegram bot's token and your secret env values in the Keychain" : ''}${storage ? `; artifacts in ${storage} stay` : ''}${!p.worktrees && existsSync(join(dir, 'worktrees')) ? `; ${tilde(join(dir, 'worktrees'))} stays` : ''}${!p.scratch && plain ? `; ${tilde(scratchDir())} stays` : ''}`, state: !p.data ? 'kept' : p.run ? (p.stop ? 'done' : 'later') : 'todo' })
+  rows.push({ id: 'scratch', label: 'No project files', detail: plain ? `${plain} folder${plain === 1 ? '' : 's'} of No project workspaces${size}: the only copy of what's in them` : 'none', state: !plain ? 'none' : !p.scratch ? 'kept' : p.run ? (p.stop ? 'done' : 'later') : 'todo' })
   const cask = CASKS.some(c => existsSync(c))
   rows.push({ id: 'next', label: 'Then', detail: cask ? 'brew uninstall --cask laki (it was installed with Homebrew)' : 'Quit Laki and move it to the Trash', state: 'todo', ...(cask && { cmd: 'brew uninstall --cask laki' }) })
   if (p.run) {
     const repos = [...new Set(state.workspaces.filter(w => w.kind === 'worktree' && !w.host && !w.imported).map(w => state.projects.find(x => x.id === w.project)?.path).filter((x): x is string => !!x))]
-    wiping = { data: !!p.data, worktrees: p.worktrees ? trees : [], repos }
+    wiping = { data: !!p.data, scratch: !!p.scratch, worktrees: p.worktrees ? trees : [], repos }
     log(`uninstall: ${rows.map(r => `${r.id} ${r.state}`).join(', ')}`)
     if (p.stop && stopNow) setTimeout(() => (broadcast({ ev: 'uninstalled', cask }), setTimeout(stopNow, 300)), 200) // after the answer; an open app quits (main's uninstalled)
   }
@@ -87,11 +101,12 @@ export function wipe() {
   // the worktrees picked: each folder, then its repo's git forgets it (worktree prune)
   for (const w of wiping.worktrees) rmSync(w, { recursive: true, force: true })
   if (wiping.worktrees.length) for (const r of wiping.repos) try { execFileSync('git', ['-C', r, 'worktree', 'prune'], { timeout: 10000, stdio: 'ignore' }) } catch {}
+  if (wiping.scratch) rmSync(scratchDir(), { recursive: true, force: true })
   if (!wiping.data) return
   for (const k of ['openrouter', 'endpoint', 'telegram', 'widget-secrets', ...envKept()]) if (keychainOn()) kcRm(k) // Laki AI's keys, the Telegram bot's token, extensions' secrets, your secret env values (envKeys.ts)
   if (dir === '/' || dir === homedir() || !existsSync(join(dir, 'state.json'))) return log(`uninstall: ${dir} doesn't look like Laki's data folder: kept`)
-  // its own worktrees/ stays unless they were picked (they hold your branches' work)
-  const keep = !wiping.worktrees.length && existsSync(join(dir, 'worktrees'))
-  if (!keep) return rmSync(dir, { recursive: true, force: true })
-  for (const f of readdirSync(dir)) if (f !== 'worktrees') rmSync(join(dir, f), { recursive: true, force: true })
+  // its own worktrees/ stays unless they were picked (they hold your branches' work), and scratch/ (R190)
+  const keep = [!wiping.worktrees.length && existsSync(join(dir, 'worktrees')) && 'worktrees', !wiping.scratch && scratches() > 0 && 'scratch'].filter(Boolean)
+  if (!keep.length) return rmSync(dir, { recursive: true, force: true })
+  for (const f of readdirSync(dir)) if (!keep.includes(f)) rmSync(join(dir, f), { recursive: true, force: true })
 }
