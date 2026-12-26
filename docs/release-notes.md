@@ -77,6 +77,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A chat, a bot's events or your prompt history that can't be saved (a full disk, no rights) is said over the tabs with *Retry*, saved as soon as it can be, and kept in a copy if Laki stops first.
 - Your prompt history keeps `••••` in place of a password or a token you typed; the agent still gets it as typed, and what an older Laki kept is masked once.
 - An agent's ask for a secret is still there after Laki restarts: what you type goes to its file as ever, and the agent gets a message with the path.
+- A big `scratch/` in a workspace's Artifacts (a clone, `node_modules`) no longer costs a walk every 5 seconds: Laki doesn't enter it, and reads other folders again only when they changed.
 
 ## 0.112.0 · Dec 26, 2026
 

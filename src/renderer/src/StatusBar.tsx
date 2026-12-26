@@ -306,7 +306,7 @@ export function statusBarOf(app: AppCtx) {
               data-tip={`${shortPath(ws.storage)}: what its agents keep for you ($LAKI_STORAGE_FOLDER) · ⌘⇧A`}
               onClick={toggleArtifacts}
             >
-              Artifacts: {ws.artifacts}
+              Artifacts: {ws.artifacts >= 20_000 ? '20,000+' : ws.artifacts /* R195: artifacts.ts NAMES_MAX */}
             </button>
           )}
           </span>

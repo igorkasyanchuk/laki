@@ -1,10 +1,11 @@
 // R91: the artifacts scan reads a storage folder (its agent's to write) as Laki's own: its links file, a .url file and a
 // canvas's canvas.json only as plain files within their caps; a link, or one too big, is skipped without being read
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, sleep, until } from './helpers.ts'
+import { tmp } from './tmp.ts'
 
 test('R91: a linked or oversized links file, .url or canvas.json is skipped unread; a plain one counts', async t => {
   const rig = await fresh(t)
@@ -60,4 +61,31 @@ test("R93: a reopenable closed tab keeps its turn files; one pushed off the reop
   const back = await rig.rpc('tabReopen', { ws: w.id })
   assert.notEqual(back.id, last.tab)
   assert.ok(files(last.tab).every(f => !existsSync(f)), 'reopened: the old files gone')
+})
+
+test('R195: the scan never opens scratch/ or a folder of Laki; a folder is read again only when it changed; past the most names it stops', async t => {
+  const dir = tmp(t, 'arts')
+  process.env.LAKI_HOME ??= join(dir, 'data') // this process's own: artifacts.ts reads its folder as it loads
+  const { NAMES_MAX, scanFiles, scanReads } = await import('../src/daemon/artifacts.ts')
+  const root = join(dir, 'ws')
+  for (const d of ['scratch/clone/node_modules', 'proof', 'reports/a/b', 'mine']) mkdirSync(join(root, d), { recursive: true })
+  for (const f of ['scratch/clone/node_modules/x.js', 'proof/p.png', 'reports/a/b/deep.md', 'mine/x.md', 'top.md', '.hidden']) writeFileSync(join(root, f), 'x')
+  chmodSync(join(root, 'scratch/clone'), 0) // opened: it would fail
+  const now = Date.now()
+  assert.deepEqual((await scanFiles('w', root, now)).sort(), ['mine/x.md', 'reports/a/b/deep.md', 'top.md'])
+  assert.equal(scanReads(), 5, 'the root, reports, a, b and mine')
+  chmodSync(join(root, 'scratch/clone'), 0o700)
+  await scanFiles('w', root, now + 5000)
+  assert.equal(scanReads(), 5, 'nothing changed: nothing read')
+  writeFileSync(join(root, 'reports/a/b/new.md'), 'x')
+  assert.ok((await scanFiles('w', root, now + 10_000)).includes('reports/a/b/new.md'))
+  assert.equal(scanReads(), 6, 'that folder alone')
+  rmSync(join(root, 'mine'), { recursive: true })
+  assert.deepEqual((await scanFiles('w', root, now + 15_000)).sort(), ['reports/a/b/deep.md', 'reports/a/b/new.md', 'top.md'])
+  const before = scanReads()
+  await scanFiles('w', root, now + 6 * 60_000)
+  assert.equal(scanReads(), before + 4, 'all of it anew every 5 minutes')
+  symlinkSync(join(root, 'reports'), join(root, 'link'))
+  assert.ok(!(await scanFiles('w', root, now + 6 * 60_000 + 1)).some(f => f.startsWith('link')))
+  assert.equal(NAMES_MAX, 20_000)
 })
