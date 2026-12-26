@@ -34,7 +34,7 @@ test('workflows on an event: on: custom.x starts a run in the event’s project 
 
   r = await rig.rpc('widgetEmit', { name: 'deploy', data: { y: 'yes' }, ws: ws.id })
   assert.deepEqual(r.flows, ['deploy'])
-  assert.deepEqual((await rig.rpc('widgetEvents'))[0].refused, ['theirs: an agent wrote it: save it in Workflows first'])
+  assert.deepEqual((await rig.rpc('widgetEvents')).find((e: { event: string }) => e.event === 'custom.deploy').refused, ['theirs: an agent wrote it: save it in Workflows first']) // its run's own flow events may be newer
   const run = await until(async () => (await rig.rpc('state')).flows?.find((x: any) => x.workflow === 'deploy'), 'a run')
   const done = await until(async () => (x => x.status === 'done' && x)(await rig.rpc('flowGet', { id: run.id })), 'done')
   assert.deepEqual([done.project, done.task, done.trigger], [p.id, 'custom.deploy', 'event custom.deploy'])

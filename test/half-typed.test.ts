@@ -27,7 +27,8 @@ test('half a line of yours in its box: a queued message, a send of yours and one
   // yours goes with ⏎, alone; then what waited, one a turn
   await key('ne\r')
   await until(async () => (await times('half a line')) === 1, 'yours alone')
-  await until(async () => (await times('mine')) === 1 && (await times("a bot's")) === 1, 'then each alone')
+  // yours may go into the turn your line began (Send at once): the fake gives a line it reads mid-turn no answer of its own
+  await until(async () => ((await times('mine')) === 1 || /^mine$/m.test(await rig.screen(tab))) && (await times("a bot's")) === 1, 'then each alone')
   assert.equal((await at()).typing, undefined)
 
   // into a running turn too; ⌃U empties the box
