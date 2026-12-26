@@ -1714,6 +1714,10 @@ export function botsWire(w: BotWake) {
   followHooks.on = tab => !!followed(tab.workspace) && (!!ownerOf(state.workspaces.find(w => w.id === tab.workspace)) || !!tab.follows?.some(f => f.state !== 'told'))
   turnStarts.add(tab => followWhy(tab.id)) // A103
   followHooks.tell = (tab, what, quoted, end, only) => event(tab.workspace, `${agentOf(tab)}${only ? ': ' : ' '}${what}`, quoted, undefined, end, tab.id, undefined, only)
+  followHooks.left = (ws, tab, how, to) => { // R183: no workspace's event: it's gone, and what it waits for with it
+    evAdd(to.bot, { ws: '', ...(to.thread && { thread: to.thread }), text: `- ${where(ws)}: it was ${how} before ${agentOf(tab)} finished: no answer to what you sent it comes.${to.lost.length ? ` Never sent: ${quoteOf(to.lost.join('\n'))}` : ''}` })
+    setImmediate(botsWake)
+  }
   followHooks.setup = (ws, f) => followed(ws.id) && event(ws.id, `its setup script ended with code ${f.code}: its worktree may not be ready`, f.lines.join('\n')) // A128
   turnEnds.add((tab, o) => (turn => unheld(tab, !o.failed && !o.limit, () => {
     if (o.failed && !o.again && tab.workspace) blockerFailed(tab.workspace, `${agentOf(tab)} stopped on an error`) // W6
@@ -2089,7 +2093,8 @@ export function botsNewDay() {
   const day = dayOf(now())
   for (const [id, said] of capSaid) if (said !== day) capSaid.delete(id), botsCatchUp(id), setImmediate(botsWake)
 }
-const followAnew = (f: NonNullable<Workspace['fromBot']>) => (delete f.stopped, delete f.wakes, delete f.idle, delete f.mark)
+// R156, R183: a new object, for its caller to put in place: a wake under way was for the one before, its late answer stops nothing
+const followAnew = <T extends NonNullable<Workspace['fromBot']>>({ stopped: _s, wakes: _w, idle: _i, mark: _m, ...f }: T) => f
 // your message to it: what it stopped following (the limit, Stop, Done:) it follows again, its counts from 0
 // A99: a thread you stopped stays so till a message there (chat; none: the main one)
 export function botHeard(id: string, chat?: string) {
@@ -2098,7 +2103,7 @@ export function botHeard(id: string, chat?: string) {
   for (const t of state.bots?.find(b => b.id === id)?.threads ?? []) if (t.stopped) t.archived || t.id === botThreadOf(chat) ? delete t.stopped : still.add(t.id)
   for (const w of state.workspaces) {
     const f = followOf(w)
-    if (f?.id === id && !(f.stopped && f.thread && still.has(f.thread)) && (f.stopped || f.wakes || f.mark !== undefined)) followAnew(f) // W31: idle from 0 too
+    if (f?.id === id && !(f.stopped && f.thread && still.has(f.thread)) && (f.stopped || f.wakes || f.mark !== undefined)) w.keptBy === f ? (w.keptBy = followAnew(f)) : (w.fromBot = followAnew(f)) // W31: idle from 0 too
   }
   save()
   if (open) botsCatchUp(id)
@@ -2107,11 +2112,11 @@ export function botHeard(id: string, chat?: string) {
 export function botFollow(o: { id: string; ws: string; on: boolean }) {
   const b = findBot(o.id)
   const w = findWs(String(o.ws))
-  if (w.keptBy?.id === b.id) return o.on ? (followAnew(w.keptBy), save(), changed(), { ok: true }) : botKeepOff({ ws: w.id })
+  if (w.keptBy?.id === b.id) return o.on ? ((w.keptBy = followAnew(w.keptBy)), save(), changed(), { ok: true }) : botKeepOff({ ws: w.id })
   const fb = w.fromBot
   if (fb?.id !== b.id) throw new Error(`${b.name} didn't start that workspace`)
   if (o.on && ownerOf(w) && w.keptBy) throw new Error(`${w.keptBy.name} looks after it: take it back first`) // W54: one bot at most
-  if (o.on) followAnew((w.fromBot = { ...fb })), delete w.fromBot.unfollowed // R156: a new object: a wake under way was for the one before
+  if (o.on) (w.fromBot = followAnew(fb)), delete w.fromBot.unfollowed
   else {
     fb.unfollowed = true
     delete fb.batch // your Stop following: you hear it (phone.ts botQuiet)
@@ -2136,7 +2141,7 @@ export function botKeepWs(o: { id: string; ws: string; note?: string }) {
   const other = ownerOf(ws)
   if (other && other.id !== b.id) throw new Error(`${other.name} follows it already: ${ws.keptBy ? 'take it back first' : 'its Workspaces tab stops that'}`)
   if (ws.keptBy && ws.keptBy.id !== b.id) botKeepOff({ ws: ws.id }) // the one before is off or stopped
-  if (ws.fromBot?.id === b.id) delete ws.keptBy, (ws.fromBot = { ...ws.fromBot }) /* R156: anew */, followAnew(ws.fromBot), delete ws.fromBot.unfollowed // its own, followed again
+  if (ws.fromBot?.id === b.id) delete ws.keptBy, (ws.fromBot = followAnew(ws.fromBot)), delete ws.fromBot.unfollowed // its own, followed again
   else ws.keptBy = { id: b.id, name: b.name }
   const its = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent')
   const says = standing(ws, its, true)
@@ -2162,7 +2167,7 @@ export function botHandWs(from: Bot, to: Bot, ids: readonly string[], byBot: boo
     const no = phoneHidden(ws) ? 'hidden by Recording mode' : ws.archived ? 'archived' : to.off ? `${to.name} is off` : to.projects?.length && !to.projects.includes(ws.project) ? `not in ${to.name}'s projects` : (o => (o?.id === to.id ? '' : o?.id !== from.id ? `${from.name} doesn't follow it` : byBot && ws.keptBy && !ws.keptBy.by ? `the user gave it to ${from.name}: only they pass it on` : undefined))(ownerOf(ws))
     if (no) stayed.push({ ws: id, ...(!phoneHidden(ws) && { name: wsShown(ws) }), why: no })
     if (no !== undefined) continue // '': the new one follows it already
-    if (ws.fromBot?.id === to.id) delete ws.keptBy, (ws.fromBot = { ...ws.fromBot }) /* R156: anew */, followAnew(ws.fromBot), delete ws.fromBot.unfollowed
+    if (ws.fromBot?.id === to.id) delete ws.keptBy, (ws.fromBot = followAnew(ws.fromBot)), delete ws.fromBot.unfollowed
     else ws.keptBy = { id: to.id, name: to.name, by: from.id }
     keepDrop(from.id, ws)
     // A109: who asked the giver for it hears from the new one: the giver's Done: is no more about it

@@ -1336,3 +1336,57 @@ test('A132: a helper whose Done check is over to you is yours while it is; its t
   await until(async () => (await now()).check.status === 'passed', 'passed')
   assert.deepEqual([(await now()).x.delegated, needsTab((await now()).x)], [true, false], `${bot.name} hears that one`)
 })
+
+// R183: whoever waits on a turn hears its real end
+for (const how of ['wsArchive', 'wsRm'] as const)
+  test(`R183: ${how} with a bot's message at work and another in the queue: told at once, with what never went; a restore types nothing old`, async t => {
+    const { rig, tabs, agent, send, turn, end, heard, waits } = await world(t, { LAKI_QUIET_MS: '30000' })
+    const { ws, tab } = await agent('claude', 'one')
+    await send(tab, 'hush: the first part'), await turn(tab)
+    assert.equal((await send(tab, 'hush: the second part')).queued, 1)
+    await rig.rpc(how, { id: ws, force: true })
+    const said = await heard(1)
+    assert.match(said, new RegExp(`it was ${how === 'wsRm' ? 'deleted' : 'archived'} before .*claude.* finished: no answer to what you sent it comes`))
+    assert.match(said, /Never sent: .*hush: the second part/s)
+    assert.doesNotMatch(said, /the first part/)
+    assert.deepEqual(await waits(), [])
+    if (how === 'wsRm') return
+    await rig.rpc('wsRestore', { id: ws })
+    const back = await until(async () => (await tabs()).find((x: any) => x.id === tab && x.status === 'idle'), 'its agent back') as any
+    assert.deepEqual([back.queue, back.follows], [undefined, undefined])
+    await rig.rpc('attach', { tab }).catch(() => {})
+    await turn(tab), await end(tab, 'something else')
+    await sleep(1000)
+    assert.ok(!(await rig.screen(tab)).includes('the second part'))
+  })
+
+test("R183: another bot's interrupt: who waits on that turn hears it was stopped, not the other's answer", async t => {
+  const { rig, agent, send, turn, end, lakis, heard } = await world(t, { LAKI_QUIET_MS: '700' })
+  const { tab } = await agent('claude', 'one')
+  await send(tab, 'slow yours'), await turn(tab)
+  const other = await rig.rpc('botAdd', { name: 'Other' })
+  await rig.rpc('send', { target: tab, text: 'hush: mine first', mode: 'interrupt', bot: other.id, botKey: BOT_KEY })
+  assert.match(await heard(1), /was stopped by another bot, for a message of its own, before it finished/)
+  await turn(tab), await end(tab, 'the answer to the other')
+  const theirs = async () => JSON.stringify((await rig.rpc('aiState', { chat: `bot:${other.id}` })).chat)
+  await until(async () => (await theirs()).includes('the answer to the other'), 'the other hears its own')
+  await sleep(500)
+  assert.ok(!(await lakis()).join('\n').includes('the answer to the other'))
+})
+
+test("R183: your word to a bot while a wake-up of its is under way: that one's late Done: stops nothing of what it follows anew", async t => {
+  let go: (() => void) | undefined
+  const held = new Promise<void>(r => (go = r))
+  let n = 0
+  const { rig, bot, as, p, turn, end, tabs } = await world(t, {}, async () => (n++ ? reply({ content: 'Noted.' }) : (await held, reply({ content: 'Done: the login form in src/login.ts is fixed and its tests pass.' }))))
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'login', ...as })
+  const tab = (await until(() => rig.tab(ws.id), 'its agent') as any).id
+  await until(async () => (await tabs()).find((x: any) => x.id === tab).status === 'idle', 'up')
+  await turn(tab), await end(tab, 'fixed')
+  await until(() => n === 1, 'its wake-up asks')
+  await rig.rpc('botFollow', { id: bot.id, ws: ws.id, on: true })
+  go!()
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'answered')
+  await sleep(300)
+  assert.notEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).fromBot.stopped, true)
+})

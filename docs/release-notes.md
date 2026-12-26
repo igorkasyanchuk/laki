@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- A bot that waits on an agent hears it when the workspace is archived or deleted, or when another bot stops that turn, with what of its messages never went; before, it waited for good, and a restored workspace could type old messages.
 - A scheduled run whose workspace is archived or deleted, whose tab is closed, or whose agent dies or is cut off by a restart ends at once, with why, and gives its place to the next; it used to read as running for hours and block the others.
 - A message waiting in an agent's queue goes exactly once whatever restarts in between: it used to stay there after a restart, or be lost when Laki stopped as it was being typed.
 - When someone else pushes to a workspace's PR, the workspace says so (*↓n* on its row, a strip over the agent's box, *Pull first* in the Ship sheet) and *Pull* brings the commits in, before its agent builds on what's old.

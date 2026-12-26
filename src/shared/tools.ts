@@ -259,7 +259,7 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
       else if (t.status === 'exited') throw new Error(`${target} ended before it answered`)
       else if (ran || t.last !== was) {
         // an agent with no end-of-turn hook (grok, agy) keeps its last answer: never hand that back as this one's
-        const said = t.last !== was ? (t.last ?? '') : `(no reply text came back: laki screen ${target} shows it)`
+        const said = t.last && t.last !== was ? t.last : `(no reply text came back: laki screen ${target} shows it)`
         return t.limit ? `(${target} hit its usage limit) ${said}`.trim() : said
       }
     }

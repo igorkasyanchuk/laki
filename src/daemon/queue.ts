@@ -1,6 +1,8 @@
 // Typing into agents, send and its modes, the queue, Quiet, and a usage limit's continue after the reset, out of core.ts (test/docs.test.ts
 // CORE_MAX); core re-exports what other modules import from it. In core's cycle: nothing here reads another module's
 // binding as it loads (test/load-order.test.ts).
+import { createHash } from 'node:crypto'
+import { agentSaid } from '../shared/fence.ts'
 import { HostPty } from './ptyHost.ts'
 import { join } from 'node:path'
 import type { Agent, DigestRow, State, Tab, Workspace } from '../shared/types.ts'
@@ -20,7 +22,7 @@ import { hostUp, toHost } from './hosts.ts'
 import { limitReset } from './limits.ts'
 import { memoryFirst } from './agentCmd.ts'
 import { riskGate } from './phone.ts'
-import { followAhead, followBack, followInterrupt, followOn, followQueue, followTyped, type Follower } from './botFollow.ts'
+import { followAhead, followAt, followBack, followInterrupt, followOn, followQueue, followTyped, type Follower } from './botFollow.ts'
 import { save } from './stateSave.ts'
 import { fenced, HANDOFF, untrusted } from '../shared/fence.ts'
 import { noKeys, queueWhy, sendsAlone } from '../shared/queueText.ts'
@@ -227,9 +229,11 @@ export function joinTurn(id: string) {
   const r = rt.get(id)
   if (!(tab?.queueMine?.length || tab?.queueSoon?.length) || tab.queueHeld || !r || inFlight.has(id) || capOver(tab.workspace) || riskGate.held?.(id) || !joins(tab, r, s)) return
   for (;;) {
-    const i = tab.queue?.findIndex(t => mineIn(tab, t) || soonIn(tab, t)) ?? -1
+    const nth = (at: number) => tab.queue!.slice(0, at).filter(t => t === tab.queue![at]).length
+    const i = tab.queue?.findIndex((t, at) => soonIn(tab, t) || (mineIn(tab, t) && !followAt(tab, t, nth(at)))) ?? -1 // R183: yours, never a bot's own of the same words
     if (i < 0 || sendsAlone(tab.queue![i])) return
-    const msgs = fromQueue(tab, tab.queue!.splice(i, 1))
+    const n = nth(i)
+    const msgs = fromQueue(tab, tab.queue!.splice(i, 1), n)
     if (!tab.queue!.length) delete tab.queue
     marksSet(tab)
     wsLog({ id: tab.workspace }, `to ${tab.name}: ${msgs[0].mine ? 'your' : 'a'} queued message goes into its turn: ${msgs[0].text.split('\n')[0].slice(0, 120)}`)
@@ -330,16 +334,18 @@ export function flightsStop() {
 // R155: the last messages typed into a tab, when, and its last answer by then: laki ask (askWaits.ts askNow) tells its
 // question's turn from the one under way as it waited, and one taken out of the queue from one its agent got
 const went = new WeakMap<Tab, { f: Flight; at: number; last?: string }[]>()
+export const askKey = (text: string) => createHash('sha1').update(agentSaid(text)?.text ?? text).digest('hex').slice(0, 16)
 export const wentIn = (tab: Tab, is: (text: string) => boolean, after = 0) => went.get(tab)?.findLast(x => x.at >= after && x.f.msgs.some(m => is(m.text)))
 function flyIn(tab: Tab, s: Session, msgs: Flying[], began: boolean, guard?: Flight['guard']) {
   const f: Flight = { msgs, s, began, guard, note: rtOf(tab.id).noteDue, last: lastSent.get(tab.id) }
   inFlight.set(tab.id, [...(inFlight.get(tab.id) ?? []), f])
   flyKeep(tab.id)
   went.set(tab, [...(went.get(tab) ?? []), { f, at: Date.now(), last: rtOf(tab.id).last }].slice(-20))
+  if (tab.asked) tab.asked.went = [...(tab.asked.went ?? []), ...msgs.map(m => ({ k: askKey(m.text), at: Date.now(), last: rtOf(tab.id).last?.slice(0, 4000) }))].slice(-20)
   save()
   void typeInto(s, textFor(tab, noteFirst(tab, withSiblings(tab, msgs.map(m => m.text).join('\n\n')))), true, f).then(ok => ok || undelivered(tab, f))
 }
-const fromQueue = (tab: Tab, msgs: string[]): Flying[] => msgs.map(text => ({ text, ...(mineIn(tab, text) && { mine: true as const }), ...(soonIn(tab, text) && { soon: true as const }), follow: followTyped(tab, text) }))
+const fromQueue = (tab: Tab, msgs: string[], nth = 0): Flying[] => msgs.map(text => ({ text, ...(mineIn(tab, text) && { mine: true as const }), ...(soonIn(tab, text) && { soon: true as const }), follow: followTyped(tab, text, nth) }))
 // now: Send now's, over a half-typed line of yours too (R184): it asked for that
 export function deliver(id: string, now = false) {
   const tab = state.tabs.find(t => t.id === id)

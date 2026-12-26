@@ -42,3 +42,10 @@ unknown); one stopped by you, by the bot or by a stop of the daemon isn't. Its A
 32 KB it printed, through `modelParse.ts` `printed` (colors and overwritten lines out) and scrubbed, asked again every
 2 s while it works. U83: the live strip over its chat box (Bots.tsx `BotLiveStrip`) has a Stop for each command still at
 work too (`botProcStop`, as Activity's; a failure said under it).
+
+**Who waits on a turn hears its real end** (R183, botFollow.ts): a workspace archived (`archivedNow`) or deleted (`dropWs`) tells each bot
+still waiting on one of its tabs at once, with the first lines of what never went (`followsLeft`: a report of no workspace's, as that one
+is gone), and drops the tab's queue, marks and follows, so a restore types nothing old (your own unsent ones are named in the archive's
+ask). An interrupt by one bot (`ownEsc` keeps whose) tells the others armed on that turn. `followAnew` gives a new object, so a wake-up
+under way never stops what's followed since. `laki ask` over a restart: `Tab.asked` keeps what was typed into its target meanwhile
+(hashes, 20), till the last ask on it ends.

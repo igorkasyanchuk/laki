@@ -937,6 +937,7 @@ export type Tab = {
   queue?: string[] // follow-ups for when the agent is idle
   queueMine?: string[] // R165: the ones in it that are your own words, by their text (queue.ts mineIn)
   flying?: { msgs: { text: string; mine?: true; soon?: true; follow?: string; by?: { bot: string; name: string; thread?: string } }[]; typed?: string }[] // R177: what's on its way into it from its queue or a send, no Enter yet: put back first by the next daemon (queue.ts flyBack); typed: its text is in the box already. Never in the view
+  asked?: { until: number; went?: { k: string; at: number; last?: string }[] } // R183: an agent's laki ask waits on it till then: the newest 20 messages typed in meanwhile (a hash, when, its last answer by then), so a restart doesn't lose whether its question went (askWaits.ts). Never in the view
   queueSoon?: string[] // R165: the ones that go into its running turn as soon as they can and aren't yours: another agent's, what Laki wrote on your click
   goalRun?: TabGoal // A1b: the goal Laki runs for it (an agent with no /goal of its own)
   queueHeld?: boolean // U8: Stop all agents stopped its turn: its queue waits for Resume queue (queueResume)

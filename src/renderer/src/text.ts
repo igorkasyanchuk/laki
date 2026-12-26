@@ -1166,7 +1166,7 @@ export function menuKeys(acts: { key?: string; label: string }[]) {
 // a merged PR's worktree included (its uncommitted files weren't counted); unseen (R145): wsPeek couldn't look, or was too
 // slow, so never Safe. saved: an archived one with files Archive kept (the trash keeps those on, when it's on)
 // cs: a codespace archived (stopped: its files stay until GitHub deletes it, after its retention period)
-export type RmState = { archive?: boolean; kids?: number /* stacked workspaces on top of it */; trash?: number /* delete: days its files are kept to undo (wsTrash.ts) */; cs?: boolean; worktree: boolean; dirty?: number; subs?: number; ignored?: number; op?: string /* R128: a merge or a rebase paused in it: an archive refuses, a delete loses it */; unseen?: boolean; saved?: boolean; ahead?: number; unpushed?: number; lost?: boolean; kept?: boolean; pr?: { number: number; state: string }; busy: number; artifacts: number; keptArts: boolean } // kept: an archive that keeps uncommitted files for Restore (R2: a local worktree's)
+export type RmState = { queued?: number /* R183: your messages still in its agents' queues */; archive?: boolean; kids?: number /* stacked workspaces on top of it */; trash?: number /* delete: days its files are kept to undo (wsTrash.ts) */; cs?: boolean; worktree: boolean; dirty?: number; subs?: number; ignored?: number; op?: string /* R128: a merge or a rebase paused in it: an archive refuses, a delete loses it */; unseen?: boolean; saved?: boolean; ahead?: number; unpushed?: number; lost?: boolean; kept?: boolean; pr?: { number: number; state: string }; busy: number; artifacts: number; keptArts: boolean } // kept: an archive that keeps uncommitted files for Restore (R2: a local worktree's)
 const blind = (s: RmState) => s.worktree && s.lost && s.unseen
 export function rmVerdict(s: RmState): { tone: 'ok' | 'warn' | 'bad'; text: string } | undefined {
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
@@ -1184,6 +1184,7 @@ export function rmVerdict(s: RmState): { tone: 'ok' | 'warn' | 'bad'; text: stri
     open && `PR #${s.pr!.number} isn't merged yet`,
     s.kids && `${n(s.kids, 'workspace')} ${s.kids === 1 ? 'is' : 'are'} on top of it`,
     s.busy && `${n(s.busy, 'agent')} at work ${s.busy === 1 ? 'stops' : 'stop'}`,
+    s.queued && `${n(s.queued, 'message')} of yours still in a queue ${s.queued === 1 ? "isn't" : "aren't"} sent`,
     s.artifacts && !s.keptArts && `${n(s.artifacts, 'artifact')} ${s.artifacts === 1 ? 'goes' : 'go'}`,
   ].filter(Boolean) as string[]
   if (lost.length) return { tone: 'bad', text: `Check first: ${[...lost, ...mind].join('; ')}` }

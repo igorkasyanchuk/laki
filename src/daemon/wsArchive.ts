@@ -2,6 +2,7 @@
 // its worktree removed (teardown), its uncommitted files kept for Restore (files.ts archiveKeep). Out of core.ts
 // (test/docs.test.ts CORE_MAX); core re-exports it. In core's cycle: nothing here reads another module's binding as it
 // loads (test/load-order.test.ts).
+import { followsLeft } from './botFollow.ts'
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { ARCHIVE_FAILED, type DetachedKept, type GateHeld, type Project, RAIL_PINS, type Tab, type Unrestored, type Workspace } from '../shared/types.ts'
@@ -208,6 +209,7 @@ async function archive(ws: Workspace, o: { ifClean?: boolean; allowLose?: boolea
 }
 function archivedNow(ws: Workspace, o: GateOpts) {
   runHooks.gone?.(state.tabs.filter(t => t.workspace === ws.id).map(t => t.id), 'its workspace was archived') // R178
+  followsLeft(ws, 'archived') // R183
   ws.archived = true
   ws.archivedAt = Date.now()
   for (const c of ws.closed ?? []) turnDrop(ws.storage, c.tab); delete ws.closed // ⇧⌘T's: gone with it (R93: their long-turn files too)

@@ -92,7 +92,7 @@ import { setupTold, stuck, stuckScan } from './stuck.ts'
 import { wakeOffered, wakeScan } from './wakeOffer.ts'
 import { bgHold, bgHoldScan } from './bgHold.ts'
 import { nudgeHold, nudgeTaken } from './nudge.ts'
-import { followGone, followStopped } from './botFollow.ts'
+import { followGone, followsLeft, followStopped } from './botFollow.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
 import { scanNow } from './usageScan.ts'
@@ -757,7 +757,7 @@ export function tabView(t: Tab, status: Status): TabView {
   const share = shareLink(t.id)
   const hookless = deafOf(t.id) // hooks not heard (hookTick)
   return { // its record, less what's the daemon's own
-    ...t, flying: undefined,
+    ...t, flying: undefined, asked: undefined,
     ...(u && { usual: u }),
     usedAt: undefined,
     bgTold: undefined,
@@ -3352,6 +3352,7 @@ export function dropWs(ws: Workspace) {
   for (const m of [prSeen, saidTried]) m.delete(ws.id)
   widgetsGone(ws.id) // its extensions' instances
   runHooks.gone?.(tabsOf(ws.id).map(t => t.id), 'its workspace was deleted')
+  followsLeft(ws, 'deleted') // R183
   if (state.layouts?.[ws.id]) delete state.layouts[ws.id]
   stopTunnels(ws.id)
   stopShares({ ws: ws.id })
