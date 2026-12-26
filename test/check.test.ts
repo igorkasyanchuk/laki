@@ -601,3 +601,30 @@ test("a check that fails with its agent ended: over to you with what failed, nev
   assert.match(e.text, /test \(exit 3\) exited with 3, and its agent can't be told/)
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).check.status, 'over')
 })
+
+test('F122: a failed test runs alone: passes while the check stays failed; a made-up one, an agent and a project with no check refused; a change clears it', async t => {
+  const rig = await fresh(t, { env: { LAKI_ONE_WATCH_MS: '200', NODE_TEST_CONTEXT: undefined as unknown as string } }) // or its node --test, in this one's, runs nothing
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { test: `${process.execPath} --test`, check: { steps: ['test'] } } })
+  await rig.rpc('settingsSet', { env: { PATH: rig.env.PATH } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const name = "rounds (down), it's 2"
+  writeFileSync(join(ws.path, 'cart.test.mjs'), `import { existsSync } from 'node:fs'\nimport { test } from 'node:test'\ntest(${JSON.stringify(name)}, () => { if (!existsSync('ok.txt')) throw new Error('no') })\ntest('another', () => { throw new Error('no') })\n`)
+  await rig.rpc('checkAgain', { ws: ws.id, quiet: true })
+  const step = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).check?.steps[0]
+  const s = await until(async () => (x => x?.state === 'fail' && x)(await step()), 'it fails').catch(async e => { throw new Error(`${e.message} ${JSON.stringify(await step())}`) })
+  const mine = s.fails.tests.find((x: any) => x.name === name)
+  assert.equal(mine.file, 'cart.test.mjs')
+  assert.match(mine.cmd, /^node --test --test-name-pattern=/)
+  const one = (x: object = {}, o: object = {}) => rig.rpc('checkOne', { ws: ws.id, tests: [{ name, file: 'cart.test.mjs', ...x }], ...o })
+  await assert.rejects(one({ name: 'rm -rf /' }), /only a test the last check found/)
+  await assert.rejects(one({}, { from: { ws: ws.id, tab: tab.id } }), /an agent can't|it's the user's/)
+  assert.equal((await one()).ran[0].pass, false)
+  assert.equal((await step()).fails.tests.find((x: any) => x.name === name).now, 'fail')
+  writeFileSync(join(ws.path, 'ok.txt'), '')
+  await until(async () => !(await step()).fails.tests.some((x: any) => x.now), 'the files changed')
+  assert.deepEqual((await one()).ran.map((r: any) => [r.name, r.pass]), [[name, true]])
+  const now = await step()
+  assert.deepEqual([now.state, now.fails.tests.map((x: any) => x.now)], ['fail', now.fails.tests.map((x: any) => (x.name === name ? 'pass' : undefined))])
+})

@@ -271,6 +271,10 @@
   folders; a waiting to-do's stay (an image by its name, a file by its folder). Laki AI never takes a file: `imageOk`
   reads `<data>/images` only.
 
+One failed test (F122): `failsIn` gives each `FailedTest` its `cmd` (`shared/testOne.ts` `testCmd`: the runner's, or the project's `testOne`, quoted);
+`checkOne` runs those of the last check by name, through `step` (5 minutes, one workspace one at a time, not while the check runs), and keeps
+`now` on the row until the worktree's tree changes (`oneWatch`).
+
 Migrations (F121, `shared/migrations.ts`): `collisionsOf` (overlap.ts) adds a `Collision` with `migration` for two new files with one number in
 one folder (`same`), or a new one that sorts before what the base gained (`late`); a schema dump both change goes with it. Ship's sheet asks
 `overlapCheck` once as it opens.

@@ -108,7 +108,7 @@ import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planCopy, planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planPromote, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
 import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, noteTrashTidy, noteUpload, todoListGet, todoListSave } from './notes.ts'
-import { checkAgain, checkStop, checkTidy, council, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
+import { checkAgain, checkOne, checkStop, checkTidy, council, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
 import { contextExcise } from './excise.ts'
 import { reviewDiff, reviewMark, longStop, longTurnTick, restoreHeldTurns, riskKeep, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnTold, turnsAdopt, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
 import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo, popupAnswer, popupShow } from './alerts.ts'
@@ -1077,6 +1077,7 @@ const api = {
   goalSet: ({ from: _, ...p }: In<typeof goalSet>) => goalSet(p), // A1b: a goal Laki runs for an agent with no /goal (verify.ts); the user's
   goalClear: ({ from: _, ...p }: In<typeof goalClear>) => goalClear(p),
   proofShot: (p: In<typeof proofShot>) => proofShot(p), // the Proof card's screenshot: the app's Preview
+  checkOne: (p: In<typeof checkOne>) => checkOne(p), // F122: { ws, tests: [{ name, file }] }: tests its last check found failing, each alone
   checkStop: (p: In<typeof checkStop>) => checkStop(p),
   flowList: (p: In<typeof flowList>) => flowList(p), // workflows: workflow.ts
   flowSave: ({ caller, ...p }: In<typeof flowSave> & { caller?: { ws?: unknown; tab?: unknown } }) => flowSave(core.agentCaller(caller) ? { ...p, by: 'agent' } : p), // an agent's tab: marked, never trusted

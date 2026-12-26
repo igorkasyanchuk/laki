@@ -3102,7 +3102,7 @@ one, a bot's workspace too unless you muted it; its bot's *Done:* isn't taken ti
 (never on their own). The turn's notification waits for the check: *done and checked*, or the plain *done* when nothing
 changed. A turn that changed nothing since the last check that passed isn't checked again. A repo can bring its own in
 `.laki.json` (`"check": { "steps": ["lint", "test"], "review": "codex" }`), trusted like its setup script; the
-project's settings win. *Run failed tests once more* (off by default; `"retryFlaky": true`) runs a failed test script a second time when
+project's settings win. A failed test on the card has ▶ (all of them: *Run these 3*): it runs alone, by the command its runner takes (node:test, Jest, Vitest, pytest, RSpec, Go; hover it) or your own, `"testOne": "npm run test:one -- --name={name} {file}"` in `.laki.json`; *passes now* stays till the files change, the check stays red till *Check again*, and its agent is told the same command. *Run failed tests once more* (off by default; `"retryFlaky": true`) runs a failed test script a second time when
 its runner named the failed tests and no file changed: passing then, the check passes, the tests are marked flaky (the strip, the Proof
 card with both outputs) and nothing goes back to the agent; failing twice is one try. A test flaky 3 times in 14 days gets a suggested
 task to fix it, a card that waits for your *Start*. The first time a turn ends in a project with a test or lint script and no check, a toast offers

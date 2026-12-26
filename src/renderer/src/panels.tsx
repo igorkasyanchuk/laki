@@ -2700,8 +2700,10 @@ export function ShowStrip({ tab, onClose, onCopy, view }: { tab: TabView; onClos
 // failing one's output; over to you: Check again; a review's notes: Send to the agent. A pass with nothing to say
 // shows nothing here (the row and the step button say checked)
 const CHECK_MARK = { wait: '·', run: '', pass: '✓', fail: '✗', skip: '–' }
-export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen }: { tab: TabView; check: CheckRun; onAgain: () => void; onStop: () => void; onSend: (text: string) => void; onHide: () => void; onOpen?: (path: string, line?: number) => void }) {
+export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen, onOne }: { tab: TabView; check: CheckRun; onOne?: (tests: { name: string; file?: string }[]) => void /* F122 */; onAgain: () => void; onStop: () => void; onSend: (text: string) => void; onHide: () => void; onOpen?: (path: string, line?: number) => void }) {
   const failed = check.steps.find(s => s.state === 'fail')
+  const alone = onOne && check.status !== 'checking' ? (failed?.fails?.tests.filter(t => t.cmd) ?? []) : [] // F122
+  const oneBusy = alone.some(t => t.now === 'run')
   const note = check.review?.state === 'note' ? check.review.note : undefined
   const flaky = check.steps.find(s => s.state === 'pass' && s.flaky)?.flaky // F29
   const missed = check.asked?.items?.filter(x => !x.done) ?? [] // A55: what the first ask names that the diff doesn't show
@@ -2748,9 +2750,12 @@ export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen
                     ) : (
                       <span>{f.name}</span>
                     )}
+                    {f.now === 'run' ? <Glyph s="running" /> : alone.includes(f) && <IconButton icon="run" disabled={oneBusy} title={`Run this test alone: ${f.cmd}`} onClick={() => onOne!([{ name: f.name, file: f.file }])} />}
+                    {f.now === 'pass' ? <span className="ok small">passes now</span> : f.now === 'fail' && <span className="muted small">still fails</span>}
                   </li>
                 ))}
                 {s.fails.failed > s.fails.tests.length && <li className="muted">and {s.fails.failed - s.fails.tests.length} more</li>}
+                {alone.length > 1 && <li><button type="button" className="link" disabled={oneBusy} data-tip="One after another; the check stays red till Check again" onClick={() => onOne!(alone.map(t => ({ name: t.name, file: t.file })))}>Run these {alone.length}</button></li>}
               </ul>
             )}
             {s.state === 'pass' && s.flaky && <ul className="check-fails" aria-label="Flaky tests">{s.flaky.map(n => <li key={n}>{n} <span className="muted">failed, then passed</span></li>)}</ul>}

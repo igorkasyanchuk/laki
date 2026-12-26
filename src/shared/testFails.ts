@@ -4,8 +4,10 @@
 // section's path:line, the === line), rspec (rspec ./path:line # name, examples and failures) and go test (--- FAIL:,
 // the _test.go:line under it). Nothing recognized: undefined. ponytail: one runner's output at a time; a mix (a
 // monorepo's npm test running two) reads as whichever matched first
-export type FailedTest = { name: string; file?: string; line?: number }
-export type TestFails = { failed: number; total?: number; tests: FailedTest[] }
+export type Runner = 'node' | 'jest' | 'vitest' | 'pytest' | 'rspec' | 'go'
+// cmd (F122): what runs it alone (testOne.ts), now: how that went, till the files change
+export type FailedTest = { name: string; file?: string; line?: number; cmd?: string; now?: 'run' | 'pass' | 'fail' }
+export type TestFails = { failed: number; total?: number; tests: FailedTest[]; runner?: Runner }
 
 export const FAILS_MAX = 20
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g
@@ -131,8 +133,11 @@ function goTest(lines: string[]) {
 export function testFails(output: string): TestFails | undefined {
   const text = String(output ?? '').replace(ANSI, '').replace(/\r\n?/g, '\n')
   const lines = text.split('\n')
-  return nodeTest(lines, text) ?? jestish(lines, text) ?? pytest(lines, text) ?? rspec(lines, text) ?? goTest(lines)
+  const as = (runner: Runner, f?: TestFails) => f && { ...f, runner }
+  return as('node', nodeTest(lines, text)) ?? as(lines.some(l => /^\s*(?:FAIL|×|✗)\s+\S+\s+>\s+/.test(l)) ? 'vitest' : 'jest', jestish(lines, text)) ?? as('pytest', pytest(lines, text)) ?? as('rspec', rspec(lines, text)) ?? as('go', goTest(lines))
 }
 
 // the first line before the output sent back to the agent
 export const failsLine = (f: TestFails) => `Failed tests${f.total ? ` (${f.failed} of ${f.total})` : ''}: ${f.tests.map(t => `${t.name}${t.file ? ` (${t.file}${t.line ? `:${t.line}` : ''})` : ''}`).join('; ')}${f.tests.length >= FAILS_MAX && f.failed > f.tests.length ? `; and ${f.failed - f.tests.length} more` : ''}`
+// F122: and how to run one of them alone, the first three
+export const oneLine = (f: TestFails) => (l => (l.length ? `Run one alone: ${l.slice(0, 3).join(' ; ')}\n` : ''))(f.tests.flatMap(t => t.cmd ?? []))
