@@ -387,7 +387,7 @@ test('a daemon killed mid-turn: the adopted agent stays running and holds what y
 
 // a lost connection to a pty host that still runs (a bad frame drops it; the rig's SIGUSR2 does it here): its tabs go
 // on, the lines printed meanwhile drawn once each, the same process; a host that dies ends them as before
-test('a dropped pty host connection: the tab goes on, its output whole, the same process; a dead host ends it', async t => {
+test('a dropped pty host connection: the tab goes on, its output whole, the same process; a dead host ends that, and the tab comes back', async t => {
   const rig = await fresh(t)
   await until(() => existsSync(join(rig.data, 'pty.sock')), 'the pty host')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -410,11 +410,11 @@ test('a dropped pty host connection: the tab goes on, its output whole, the same
   await until(async () => (await rig.screen(target)).includes(`same ${pid}`), 'it answers as before')
   assert.match(rig.out, /connection lost: \d+ terminals kept/)
   assert.doesNotMatch(await rig.screen(`${aw.id}/${agent.id}`), /the pty host is gone/, 'the agent tab too')
-  // the host dies: its tabs end, as before
+  // the host dies: its terminals with it, their tabs back on another (R175: ptyhost-died.test.ts)
   const host = Number(/## Pty host\non; running, pid (\d+)/.exec(await rig.rpc('diagnostics'))![1])
   process.kill(host, 'SIGKILL')
-  await until(async () => (await rig.screen(`${aw.id}/${agent.id}`)).includes('the pty host is gone'), 'the agent tab told')
-  await until(async () => !running(pid) && !(await rig.rpc('state')).tabs.some((x: any) => x.id === shell.id), 'the shell gone with it, its tab closed as a shell that ends is')
+  await until(() => !running(pid), 'the shell gone with it')
+  await until(async () => (await rig.screen(target)).includes('before the restart'), 'its tab back, under its old text')
 })
 
 // the host behind a relay of the test's: at a connection's attach, hold says what becomes of it (n: the attaches seen so

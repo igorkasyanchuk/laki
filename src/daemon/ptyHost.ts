@@ -44,7 +44,9 @@ const alive = (pid: number) => {
 // core's (no import of it here): keep, the pty ids a live tab still holds, never ended as orphans (a terminal told gone
 // for a lost connection, its process still in the host); regained, called once the host lists one of those: core takes
 // it back (core.ts ptyBack). lostIds: the ones told gone for a lost connection, not their own exit
-let hooks: { on?: () => boolean; keep?: () => Set<string>; regained?: () => void; changed?: () => void } = {} // on: the setting, now
+// R175: quitting: the host says it's about to end (not asked to): what the shells need kept while they still run;
+// died: the host's process is gone with these terminals: true, their tabs come back by themselves, else they stay ended
+let hooks: { on?: () => boolean; keep?: () => Set<string>; regained?: () => void; changed?: () => void; quitting?: () => Promise<unknown>; died?: (why: string, ps: HostPty[]) => boolean } = {} // on: the setting, now
 export const ptyHooks = (h: typeof hooks) => void (hooks = h)
 const lostIds = new Set<string>()
 export const ptyLost = (id: string) => lostIds.has(id)
@@ -97,6 +99,7 @@ export const ptyPid = () => hostPid
 export class HostPty {
   pid = -1
   readonly id: string
+  died?: 'back' | 'stays' // R175: it ended with its host, not by itself (gone): its tab comes back, or stays ended
   private data: ((d: string) => void)[] = []
   private exits: ((e: Exit) => void)[] = []
   // o: a new one; none: one that's there already (attach)
@@ -125,6 +128,7 @@ export class HostPty {
     post({ op: 'resize', id: this.id, cols, rows })
   }
   kill(signal = 'SIGHUP') {
+    this.ours = true
     if (lost() || this.waiting) return void (this.killed = signal) // a tab closed meanwhile: sent once it's back
     post({ op: 'kill', id: this.id, signal })
   }
@@ -137,6 +141,7 @@ export class HostPty {
   private cut = false // some of it dropped (said once)
   private size?: [number, number]
   private killed?: string
+  private ours = false // ended from here (kill)
   waiting = false // to be attached again (takeBack): what the host says of it held, and what's typed, a size and a kill too
   private late = false // attach itself not answered yet: its whole buffer goes to onLate when it is
   onLate: (d: string, cut: boolean) => void = () => {}
@@ -207,6 +212,9 @@ export class HostPty {
       if (typeof m.at === 'number') this.offset = m.at + m.d.length
       for (const f of this.data) f(m.d)
     } else if (m.ev === 'exit') {
+      if (dying) return // R175: with its host: gone tells it
+      // an older host says nothing before it ends its terminals: a SIGHUP that isn't ours may be that, known in a moment
+      if (m.code === 129 && !tells && !this.ours && !m.sure) return void setTimeout(() => open.get(this.id) === this && !down && this.got({ ...m, sure: true }), 500)
       if (!open.delete(this.id)) return
       if (m.error) for (const f of this.data) f(`\r\n\x1b[90m[${m.error}]\x1b[0m\r\n`)
       for (const f of this.exits) f({ exitCode: Number(m.code) || 0 })
@@ -216,9 +224,22 @@ export class HostPty {
   }
 }
 
+// R175: the host was told to end by something else (a SIGTERM), its terminals next: what they need is kept (LEAVE 2 s,
+// ptyhost/main.ts), then its connection let go, which it waits for
+let dying = ''
+let tells = false // it says so (hello): one from before doesn't
+const QUITTING = 1500
+async function quitting(why: string) {
+  const s = sock
+  if (!wanted || dying || !s) return // asked to (ptyQuit)
+  dying = why
+  await Promise.race([hooks.quitting?.(), sleep(QUITTING)]).catch(e => log(`what the shells run, not kept: ${(e as Error).message}`))
+  s.destroy() // its close: gone
+}
 function wire(s: Socket) {
   sock = s
   const feed = reader(m => {
+    if (m.ev === 'quitting') return void quitting(String(m.why))
     const w = m.re ? waits.get(m.re) : undefined
     if (w) return waits.delete(m.re), w.ok(m)
     try {
@@ -240,16 +261,23 @@ function wire(s: Socket) {
     if (sock !== s) return
     sock = undefined
     for (const [re, w] of waits) (waits.delete(re), w.no(new Lost('the pty host let go of this daemon')))
+    if (dying) return gone(dying)
     if (wanted && open.size && !down) return void regain(hostPid) // the host likely still runs them: kept while it's dialed again
     gone()
   })
 }
 // the connection lost for good (the host gone, or another one now): its terminals told so (the tabs say it, an Enter
 // starts them again); a host that's there gets new terminals, and ends what it still runs that this daemon doesn't hold
-function gone() {
+// dead: why, once the host's process is known gone: its terminals are too (R175)
+function gone(dead = '') {
   down = 0
-  if (open.size) log(`gone, ${open.size} terminals with it`)
-  for (const p of [...open.values()]) goneNow(p)
+  dying = ''
+  const ps = [...open.values()]
+  if (ps.length) log(`gone${dead && ` (${dead})`}, ${ps.length} terminals with it`)
+  if (dead && ps.length && hooks.died) {
+    const died = hooks.died(dead, ps) ? 'back' : 'stays'
+    for (const p of ps) (p.died = died), p.gone()
+  } else for (const p of ps) goneNow(p)
   if (!sock) retry() // new terminals go to a new one
 }
 function unwant() {
@@ -296,7 +324,7 @@ async function regain(pid: number) {
     await takeBack()
     return void (sock === s && orphans().catch(() => {}))
   }
-  gone() // another host (connected now: not dialed again), or none
+  gone(alive(pid) ? '' : 'it crashed or was killed') // another host (connected now: not dialed again), or none
   if (sock) void orphans().catch(() => {})
 }
 // each terminal that waits, attached again, one at a time. One the host doesn't answer for (R41) is tried again after
@@ -362,8 +390,8 @@ async function up(anew = true, turned = 0, start = true): Promise<void> {
   }
   if (!s) throw new Error("the pty host didn't start: see ptyhost.log")
   wire(s)
-  const h = await ask<{ version?: number; pid?: number }>(hello()).catch(e => {
-    if (sock !== s) return {} as { version?: number; pid?: number } // closed: turned away
+  const h = await ask<{ version?: number; pid?: number; tells?: boolean }>(hello()).catch(e => {
+    if (sock !== s) return {} as { version?: number; pid?: number; tells?: boolean } // closed: turned away
     sock = undefined // no answer in time: dialed again later, never taken for a connection
     s.destroy()
     throw e
@@ -379,6 +407,7 @@ async function up(anew = true, turned = 0, start = true): Promise<void> {
   }
   hostPid = h.pid ?? 0
   hostVersion = h.version
+  tells = !!h.tells
   wanted = true
   tries = 0
   clearTimeout(again) // a wait a turned-away try began (its close: gone's retry): left, the next death would wait for it, not RETRY's first

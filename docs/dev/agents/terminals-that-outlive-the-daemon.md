@@ -18,14 +18,14 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
 - **Protocol** (`src/ptyhost/proto.ts`): a unix socket `<data>/pty.sock` (0600; in the temp folder by the data folder's
   hash when that path is too long for a socket), frames of a 4-byte length and JSON. Ops: `hello`, `list`, `spawn`,
   `attach { id, from }`, `write`, `resize`, `kill { id, signal }`, `forget` (one still running: SIGHUP, R26: SIGKILL 5 s later if it's still there), `quit`; events: `spawned`, `data` (`at`: its
-  offset in that pty's output), `exit`, and the replies by `re`. Anything else is nothing. A connection's first frame
+  offset in that pty's output), `exit`, `quitting { why }` (R175: a SIGTERM, not the daemon's own `quit`; its `hello` says `tells`), and the replies by `re`. Anything else is nothing. A connection's first frame
   must be `hello { token }`, the host's secret (`ptySecret`: `<data>/pty.secret`, 32 random bytes as hex, 0600, written
   atomically as it starts listening, removed as it quits; always in the data folder), compared with `timingSafeEqual`;
   anything else, a wrong token or 64 KB or 5 s without it, closes it before any op runs, and one not in yet holds no
   place. One daemon at a time: while one is connected every other connection is closed at once. A daemon turned away (its `hello` answered with no version) tries again for 3 s (`up`'s tries): the one before it, on its way out (`laki stop --keep`, an update, a crash), lets go a moment after its `daemon.json` goes, and the data folder's lock never has two live.
 - **The daemon's side.** `Session` takes a `Pty` (node-pty's, or `HostPty`): `spawnTab` gives it a `HostPty` when the
   setting is on and the host is up; a `HostPty`'s pid is -1 until the host says, and the host signals the job (`group`).
-  A host that goes ends its terminals with a line saying so, and is started again for the next ones: one that doesn't
+  A host that goes ends its terminals (their tabs come back by themselves: R175, below), and is started again for the next ones: one that doesn't
   start (or turns this daemon away) is tried again after 1, 5 and 15 s, then every minute while the setting is on
   (`retry`; `LAKI_PTY_RETRY_MS`), and at once as a new terminal starts (`ptyWake`; that one runs in the daemon). Once one is up no wait is left (a turned-away
   first try begins one), and the early host is waited for once (`up`): after it died, one is started here.
@@ -45,6 +45,17 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
   third (`slow`); a connection dropped again leaves them to the next `regain`. What's told gone for a lost connection is
   never sent `forget`. While it's down, new tabs' terminals run in the daemon (`ptyTakes`). A test's
   daemon drops it on SIGUSR2 (main.ts, `inRig` only; test/ptyhost.test.ts).
+- **The host dies** (R175, `daemon/ptyDied.ts`): a SIGTERM (it says `quitting`, then waits up to 2 s, `LEAVE`, for the
+  daemon to let go: `shellCwds` reads the shells' folders while they run) or a connection closed with its process gone
+  (`regain`; the folders are then the last minute's). `gone(dead)` calls the `died` hook before any tab is told: the
+  shells' screens saved, then each `HostPty.died` is `back` or `stays`, which core's `onExit` reads: no `closeTab`, no
+  `stuck`. `back`: agents, shells and a Run tab that ran are `queued` and asleep but held (`restoreHold`: a look starts
+  none) until what still runs of the old terminals has ended (SIGHUP, SIGKILL 2 s later: two agents never write one
+  chat) and a new host is up (none: in the daemon), then go in turn as after a restart (`restoreLost`, `restoreNow`),
+  their queues and follows as they were. A setup, Ship, Deploy or other script's tab stays ended. A second death within
+  60 s is `stays`: nothing starts, the screens stay, Enter brings one back the same way. One notice says how many came
+  back, its Details why and which. A host from before R175 says nothing: a terminal that ends of a SIGHUP that isn't the
+  daemon's is told half a second later, in case its host goes too. An asked `quit` (a stop, the setting off) is as before.
 - **A daemon that starts** (`core.ptyAdopt`, before `restoreAll`): lists the host's terminals; each live one whose tab
   is still here gets its `Session` back (`spawnTab`'s `adopt`: nothing started), the mirror drawn from the host's buffer
   (`Session.replay`: muted, so old queries get no answer and old hooks and OSC 7501 reports aren't heard twice). The
@@ -79,7 +90,8 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
 - **Tests.** `test/ptyhost.test.ts`: the protocol (no hello, a wrong secret: closed, nothing answered); a host that ends when idle; one of another version started again
   only when idle; a daemon killed mid-command and started again (the shell's output whole, an agent's hooks still
   heard, the tab's token still good), `laki stop --keep`, a plain stop; one killed mid-turn: still running after, what
-  you send held till its Stop.
+  you send held till its Stop. `test/ptyhost-died.test.ts`: the host ended by SIGTERM and SIGKILL, one from before
+  R175 (`LAKI_PTY_MUTE`), twice in a minute, with a Run and a script tab.
 - **Not built.** Resizes in the
   buffer (a replay is drawn at the size the pty has now); a terminal that ended while no daemon ran keeps only its
   tab (restored as before, its last output gone); SSH hosts' tabs go through the host like any other, untested.

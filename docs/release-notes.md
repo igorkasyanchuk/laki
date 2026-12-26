@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- When the process that keeps your terminals stops or is killed, its tabs come back by themselves: a shell in its folder under its old text, an agent in its chat with its queue, a Run tab that ran. One notice says how many and why. Shell tabs closed for good with their screens, and every agent waited for Enter.
 - A bot's chat shows every step it took, as it goes and after: what it did, when, how it ended and why one failed, and under each the agents, bots and workflows it gave work to, with their files, PR and Done check. It said only *Used 6 tools*.
 - A scheduled task says whether its run really began: *Runs* tells sent, queued (and behind what), working and skipped apart, five minutes after it was handed over. One that was lost, or that its bot skipped over a release, a PR or a check that's over by then, starts again by itself, once, and only when its first try left nothing behind; after that one notice asks you.
 - A bot with *Never ask me* on asks once for what still needs your Yes (a delete, archiving a workspace it didn't start, words sent as yours): one card in Needs you and the menu bar's Inbox with the whole list, valid for four hours. Before, it could only tell you in its chat that it hadn't done it.

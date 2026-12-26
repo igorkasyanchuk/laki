@@ -65,6 +65,7 @@ import { busyLoad, worked } from './worked.ts'
 import { copiedOf } from './copied.ts'
 import { envRestore, envRetry, envUnread } from './envKeys.ts'
 import { keysHeld, keysLeft, keysLocked, keysWhere, onKeys, setHeadless } from './keychain.ts'
+import * as ptyDiedMod from './ptyDied.ts'
 import * as screensMod from './screens.ts'
 import { STATE_V } from '../shared/update.ts'
 import * as cs from './codespace.ts'
@@ -2053,7 +2054,8 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   r.done = false
   s.onExit = code => {
     if (sessions.get(tab.id) === s) sessionEnded(tab, s) // R118: what was being typed into it, in its queue again
-    if (sessions.get(tab.id) === s && tab.kind === 'agent' && rtOf(tab.id).status === 'running' && !asleep.has(tab.id)) stuck(tab, 'exited', { code }) // #3: died mid-turn (one we ended isn't in sessions)
+    const died = s.pty instanceof HostPty && ptyDiedMod.comesBack(tab) ? s.pty.died : undefined // R175: with its host: it comes back, or stays ended
+    if (sessions.get(tab.id) === s && tab.kind === 'agent' && rtOf(tab.id).status === 'running' && !asleep.has(tab.id) && died !== 'back') stuck(tab, 'exited', { code }) // #3: died mid-turn (one we ended isn't in sessions)
     if (tab.kind === 'setup' && sessions.get(tab.id) === s && code !== 0) s.term.write('', () => setupFailed(ws, tab, code, s.screenText(6)))
     if (tab.kind === 'setup') rmSync(setupMarker(ws), { force: true }), s.term.write('', () => scriptLog(ws, 'setup', tab.cmd ?? '', born, code, s.allText().replace(/\s*\[process exited[^\]]*\]\s*$/, ''))) // less the session's own exit line
     // one we ended (close, restart, wake, archive, shutdown) is no longer in sessions: not this tab's end any more
@@ -2061,9 +2063,10 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     if (asleep.has(tab.id)) return changed() // put to sleep (sleepTick): it stays, and says so
     // `exit` closes a shell's tab, a clean exit a command's. An AI agent's stays, any exit: its last screen (the chat id
     // it printed) is there, and Enter resumes it. A host's shell that lost its connection (ssh's 255) stays too
-    if (((tab.kind === 'shell' && (!ws.host || code !== 255)) || (tab.kind === 'agent' && code === 0 && !tracked(tab))) && state.tabs.includes(tab)) return closeTab(tab.id), void termGone(ws.id).catch(() => {})
+    if (!died && ((tab.kind === 'shell' && (!ws.host || code !== 255)) || (tab.kind === 'agent' && code === 0 && !tracked(tab))) && state.tabs.includes(tab)) return closeTab(tab.id), void termGone(ws.id).catch(() => {})
     changed()
-    if (tab.kind !== 'agent' && tab.kind !== 'dev' && tab.kind !== 'script' && !(ws.host && tab.kind === 'shell')) return
+    if (died === 'back') return void s.output("\x1b[90m[the terminals' process stopped: this one comes back]\x1b[0m\r\n")
+    if (tab.kind !== 'agent' && tab.kind !== 'dev' && tab.kind !== 'script' && !((ws.host || died) && tab.kind === 'shell')) return
     s.term.write('', () => {
       wsLog(ws, () => `${tab.name}: ended with code ${code} after ${Math.round((Date.now() - born) / 1000)} s: ${s.screenText(4).trim().slice(-300)}`) // why a chat didn't come back (development mode)
       if (code !== 0 && restoredAt.has(tab.id) && Date.now() - born < RESUME_WATCH()) unresumedAdd(tab, `ended with code ${code} after ${Math.round((Date.now() - born) / 1000)} s: ${s.screenText(4).trim().split('\n').at(-1)?.slice(-200) ?? ''}`)
@@ -2150,7 +2153,7 @@ async function adoptPty(p: { id: string; pid: number; cols: number; rows: number
 // orphans: never ended): taken back as a restart's is; ended there when its tab started another meanwhile
 const ptyHeld = () => new Set(Object.entries(ptyKept).flatMap(([t, v]) => (state.tabs.some(x => x.id === t) ? [v.id] : [])))
 const ptyBack = async (p: { id: string; pid: number; cols: number; rows: number; exit?: number }) => ((s => s && !s.exited)(sessions.get(Object.entries(ptyKept).find(([, v]) => v.id === p.id)![0])) ? ptyForget(p.id) : adoptPty(p, ptyKept, 'came back with its host')) // its tab started another meanwhile (in Laki: the host was away): this one ends
-ptyHooks({ changed, on: () => !!state.settings?.ptyHost, keep: ptyHeld, regained: () => void ptyList().then(async l => { for (const p of l) if (ptyLost(p.id) && ptyHeld().has(p.id)) await ptyBack(p) }).catch(e => log(`pty host: ${(e as Error).message}`)) })
+ptyHooks({ changed, quitting: ptyDiedMod.keptNow, died: ptyDiedMod.died, on: () => !!state.settings?.ptyHost, keep: ptyHeld, regained: () => void ptyList().then(async l => { for (const p of l) if (ptyLost(p.id) && ptyHeld().has(p.id)) await ptyBack(p) }).catch(e => log(`pty host: ${(e as Error).message}`)) })
 
 const RESUME_FAIL = 30000 // ms: a resume of a chat that isn't there fails at once
 // CHAT_GONE (shared/screens.ts): what claude --resume / codex resume print for a chat id they don't have
@@ -3407,6 +3410,20 @@ export function restoreAll() {
   if (queued.size) void agentCliMod.probesReady().then(nextRestore)
   else nextRestore()
 }
+// R175: tabs whose terminals went with the pty host (ptyDied.ts), brought back the same way: queued, shown as asleep,
+// none started while held (no new host yet), then in turn
+let held = false
+export function restoreHold(ts: Tab[]) {
+  held = true
+  for (const t of ts) if (state.tabs.includes(t) && sessions.get(t.id)?.exited) queued.add(t.id), asleep.add(t.id)
+  changed()
+}
+export function restoreLost(ts: Tab[]) {
+  held = false
+  unresumed ??= new Map()
+  if (!RESTORE_GAP) for (const t of ts) restoreNow(t.id)
+  nextRestore()
+}
 function nextRestore() {
   const t = state.tabs.find(x => queued.has(x.id) && !dormant.has(x.id)) // the oldest first
   if (!t) return void (unresumed && !unresumedAt && (unresumedAt = setTimeout(unresumedTell, RESUME_WATCH()).unref()))
@@ -3454,6 +3471,7 @@ export function unresumedTell() {
 // a queued tab now (its `again` kept until then: a shutdown meanwhile keeps it for the next start). An agent's counts
 // as woken (wake: what's sent waits for its turn)
 export function restoreNow(id: string) {
+  if (held) return false
   dormant.delete(id)
   if (!queued.delete(id)) return false
   asleep.delete(id)
@@ -3462,7 +3480,8 @@ export function restoreNow(id: string) {
   if (!t || !ws) return false
   const a = t.again
   const taken = () => a && ((t.again = undefined), save())
-  if (ws.archived || sessions.has(id)) return taken(), changed(), false // archived meanwhile: what it ran then isn't for a later start
+  const was = sessions.get(id)
+  if (ws.archived || (was && !(was.exited && was.pty instanceof HostPty && was.pty.died))) return taken(), changed(), false // archived meanwhile: what it ran then isn't for a later start
   let ok = true
   try {
     const s = spawnTab(t, { resume: true, cwd: a?.cwd })
@@ -3933,6 +3952,7 @@ export function input(id: string, data: string, c?: Client) {
   if (!s) return
   if (c) s.follow(c)
   const tab = state.tabs.find(t => t.id === id)
+  if (s.exited && tab && s.pty instanceof HostPty && s.pty.died && ptyDiedMod.comesBack(tab) && /[\r\n]/.test(data)) return queued.add(id), asleep.add(id), void wake(id) // R175: as a restart brings it back
   if (s.exited && tab && (againOnEnter(tab) || (tab.kind === 'shell' && state.workspaces.find(w => w.id === tab.workspace)?.host)) && /[\r\n]/.test(data)) {
     spawnTab(tab, { resume: true }) // Enter on an ended agent, dev server or script (or a host's shell) starts it again
     if (tracked(tab) && tab.queue?.length) rtOf(id).status = 'running' // what waits for it goes once it's up (sweepRunning)
