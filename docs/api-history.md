@@ -472,3 +472,4 @@ needs no bump: `settingsSet` keeps any field.
 463: `omniSearch`'s `artifact` kind (F124; cap `omni.artifact`)
 464: a workspace's `left` with Archive when idle off too, and its `up`: its branch is on a remote (F86)
 465: `planPromote`'s `include`: other files of the brainstorm to take (F93, cap `plan.include`)
+466: `syncBack({ at?, dryRun? })`: what this Mac had before a sync put back, what's here now kept the same way (F97, cap `sync.back`)

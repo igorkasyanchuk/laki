@@ -863,7 +863,7 @@ const api = {
   syncSetup: (p: In<typeof syncMod.syncSetup>) => syncMod.syncSetup(p),
   syncRun: (p: In<typeof syncMod.syncRun>) => syncMod.syncRun(p),
   syncResolve: (p: In<typeof syncMod.syncResolve>) => syncMod.syncResolve(p),
-  syncStop: () => syncMod.syncStop(),
+  syncStop: () => syncMod.syncStop(), syncBack: (p: In<typeof syncMod.syncBack>) => syncMod.syncBack(p), // F97
   uninstall: (p: In<typeof uninstallMod.uninstall>) => uninstallMod.uninstall(p, () => shutdown()), // B3: Uninstall Laki's rows; run: removed (stop: the daemon too, now)
   wakeDismiss: (p: In<typeof wakeDismiss>) => wakeDismiss(p), // { tab }: the Continue-after-sleep offer gone (its Continue or Dismiss)
   contextParts: (p: In<typeof contextParts>) => contextParts(p), // { tab }: what fills a claude tab's context (the context meter's What fills it)

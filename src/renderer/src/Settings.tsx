@@ -678,7 +678,7 @@ export function SettingsPage(p: {
   cli?: CliApi // General › Developer: the laki command in any shell
   uninstall?: UninstallApi // B3: General › Developer's Uninstall Laki
   backup?: BackupApi // General › Backup: laki backup and restore
-  sync?: boolean // General › Sync (SyncField): the daemon has it
+  syncBack?: boolean; sync?: boolean // General › Sync (SyncField): the daemon has it
   storage?: () => Promise<{ dir: string; bytes: number; folders: number }> // General › Storage: its folder, size and folders (the daemon's storageInfo)
   uiReset?: () => Promise<unknown> // Reset the interface: the daemon's settings to their defaults (SETTINGS_KEPT kept), every extension off
   logs?: (key: string, title: string) => void // development mode's: new: what making a workspace ran
@@ -1557,7 +1557,7 @@ export function SettingsPage(p: {
               )}
               {p.call && p.sync && (
                 <Group title="Sync" hint="The same settings on your laptop and your desktop Mac">
-                  <SyncField call={p.call} />
+                  <SyncField call={p.call} back={p.syncBack} toast={p.done} />
                 </Group>
               )}
               <Group title="Pages" hint="On unless you turn them off; a new install starts with Labs off">

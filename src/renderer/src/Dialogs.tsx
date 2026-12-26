@@ -341,7 +341,7 @@ export function Pages({ app }: { app: AppCtx }) {
           slack={view.slack} slackTest={hasCap(view, 'slack.test')} servers={view.servers}
           cli={{ state: () => api.call('cliState'), install: () => api.call('cliInstall'), remove: () => api.call('cliRemove') }}
           uninstall={hasCap(view, 'uninstall') ? o => api.call('uninstall', o) : undefined}
-          sync={hasCap(view, 'sync')}
+          sync={hasCap(view, 'sync')} syncBack={hasCap(view, 'sync.back')}
           backup={bridge && hasCap(view, 'backup') ? { make: (file, artifacts) => api.call('dataBackup', { file, ...(artifacts && { artifacts }) }), size: () => api.call('dataBackup', { dryRun: true }).then(r => ({ artifacts: r.artifacts! })), restore: o => api.call('dataRestore', o) } : undefined}
           storage={() => api.call('storageInfo')}
           uiReset={() => api.call('uiReset')}

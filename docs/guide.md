@@ -4951,6 +4951,7 @@ laki restore --work [<n>]                              # after a backup made wit
                                                        # into each project's repository (no branch moves) and listed; with a number, a workspace of one
 laki sync [status] | now|pull|push [--send]             # settings, workflows and extensions with your other Mac, through a private git repo; pull: only bring in, push: only send; --send: past the secret check
 laki sync connect <repo> [--first merge|theirs] | create <name> | finish | undo | stop   # connect (owner/name or a git URL) or make one on GitHub; after a conflict: finish or undo
+laki sync back [<copy>] [--dry-run]                    # what this Mac had before the last sync that replaced something, put back; --dry-run: only what would change
 laki uninstall [--yes] [--data] [--worktrees] [--scratch]   # remove what Laki put outside its app (the laki command, agent skills, the daemon); asks first; --scratch: No project workspaces' files too (Laki has the only copy: kept otherwise, even with --data)
 laki daemon                                             # run the daemon in the foreground
 laki serve --tailscale                                  # headless: the daemon and remote access (headless.md)

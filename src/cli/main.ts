@@ -1268,7 +1268,7 @@ async function main() {
     }
     case 'sync': {
       // laki sync [status] | now|pull|push [--send] | connect <owner/name|git URL> [--first merge|theirs] | create <name>
-      // | finish | undo | stop: settings, workflows and extensions through a private git repo (Settings › General › Sync)
+      // | finish | undo | stop | back [<copy>] [--dry-run]: settings, workflows and extensions through a private git repo (Settings › General › Sync)
       const [sub = 'status', arg] = rest
       type S = { repo?: string; branch?: string; at?: number; dir?: string; theirs?: boolean; mine?: boolean; ask?: boolean; lacks?: { workflows: string[]; widgets: string[] }; aside?: string; conflicts?: string[]; secrets?: { file: string; kind: string }[] }
       const lost = (r: S) => (l => (l.length ? `. theirs has none of this Mac's ${l.join(' and ')}: they'd go, a copy kept` : ''))([['workflow', r.lacks?.workflows], ['extension', r.lacks?.widgets]].flatMap(([what, n]) => (n?.length ? [`${n.length} ${what}${n.length === 1 ? '' : 's'} (${(n as string[]).join(', ')})`] : [])))
@@ -1289,6 +1289,13 @@ async function main() {
       }
       if (sub === 'finish' || sub === 'undo') return go(rpc('syncResolve', sub === 'undo' ? { undo: true } : {}))
       if (sub === 'stop') return go(rpc('syncStop', {}))
+      if (sub === 'back') {
+        // F97: what was here before the last sync that replaced something
+        type B = { back: string; settings: number; come: { workflows: string[]; widgets: string[] }; go: { workflows: string[]; widgets: string[] }; dryRun?: boolean; aside?: string }
+        const r = await rpc<B>('syncBack', { ...(arg && { at: arg }), ...(flags['dry-run'] && { dryRun: true }) })
+        const list = (what: string, m: B['come']) => ([['workflow', m.workflows], ['extension', m.widgets]] as const).filter(([, l]) => l.length).map(([k, l]) => `  ${what} ${k}${l.length === 1 ? '' : 's'}: ${l.join(', ')}`)
+        return out(r, [`${r.dryRun ? 'would put back' : 'put back'} ${r.back}: ${r.settings} setting${r.settings === 1 ? '' : 's'} changed`, ...list('back', r.come), ...list('gone', r.go), ...(r.aside ? [`what was here is kept: laki sync back ${r.aside.split('/').pop()}`] : [])].join('\n'))
+      }
       unknown('sync', sub)
     }
     case 'preset':

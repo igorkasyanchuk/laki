@@ -12,7 +12,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki open <file>[:line]                     show a file of this workspace beside your tab in Laki, at that line
   laki worker attach <ws> --lead <tab> | detach <ws>   hand a workspace to an agent tab as its worker, or let it go
   laki drafts [--all] | send|delete <tab>…    what's typed in tabs' boxes and not sent: list, send (queued behind a turn) or delete (it prints what it was)
-  laki sync [status] | now|pull|push [--send] | connect <repo> [--first merge|theirs] | create <name> | finish|undo|stop    settings, workflows and extensions through a private git repo, between your Macs
+  laki sync [status] | now|pull|push [--send] | connect <repo> [--first merge|theirs] | create <name> | finish|undo|stop | back [<copy>] [--dry-run]    settings, workflows and extensions through a private git repo, between your Macs; back: what was here before a sync
   laki ls [--json]                            projects, workspaces, tabs and their status
   laki next [--project <name>] [--count] [--json]   what needs you now: questions (a bot's, a workflow run's, a window's too), what broke, what can move on (--count: how many)
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets

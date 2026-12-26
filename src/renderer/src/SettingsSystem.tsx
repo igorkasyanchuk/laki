@@ -407,7 +407,7 @@ export function BackupField({ api }: { api: BackupApi }) {
 // a secret-looking value stops it, with Don't send and Send anyway
 type SyncState = { repo?: string; branch?: string; at?: number; dir?: string; theirs?: boolean; mine?: boolean; ask?: boolean; lacks?: { workflows: string[]; widgets: string[] } /* R147: here, not in the repo */; aside?: string /* where what was here is kept */; conflicts?: string[]; secrets?: { file: string; kind: string }[] }
 type Mode = 'both' | 'pull' | 'push'
-export function SyncField({ call }: { call: Call }) {
+export function SyncField({ call, back, toast }: { call: Call; back?: boolean /* F97: the daemon can */; toast?: (text: string, undo?: () => void) => void }) {
   const [s, setS] = useState<SyncState | null>(null)
   const [repo, setRepo] = useState('')
   const [busy, setBusy] = useState('')
@@ -416,6 +416,8 @@ export function SyncField({ call }: { call: Call }) {
   const run = (what: string, f: () => Promise<SyncState>) => (setBusy(what), setErr(''), void f().then(setS, e => setErr((e as Error).message)).finally(() => setBusy('')))
   useEffect(() => run('Checking…', () => call<SyncState>('syncStatus', { fetch: true })), []) // once, as the page opens
   const sync = (m: Mode, send?: boolean) => (setMode(m), run(m === 'pull' ? 'Bringing in…' : m === 'push' ? 'Sending…' : 'Syncing…', () => call<SyncState>('syncRun', { mode: m, ...(send && { send }) })))
+  // F97: what was here before, back again; its Undo puts this back the same way
+  const putBack = (at: string) => run('Putting back…', () => call<SyncState>('syncBack', { at }).then(r => (toast?.('Put back what this Mac had before the sync', r.aside ? () => putBack(r.aside!.split('/').pop()!) : undefined), { ...r, aside: undefined, mine: !!r.repo })))
   const connect = (o: object) => run('Connecting…', () => call<SyncState>('syncSetup', o))
   const prompt = (x: SyncState) =>
     `Resolve the git merge conflicts in ${x.dir} (Laki's settings sync): ${x.conflicts!.join(', ')}. Keep both sides' changes where they don't clash; where they do, ask me. settings.json must stay valid JSON. Leave no conflict markers, and don't commit: I finish the sync in Laki.`
@@ -458,7 +460,12 @@ export function SyncField({ call }: { call: Call }) {
           </div>
         </div>
       )}
-      {s.aside && <p className="muted small">What this Mac had before is kept in <span className="mono">{s.aside}</span></p>}
+      {s.aside && (
+        <p className="muted small">
+          What this Mac had before is kept in <span className="mono">{s.aside}</span>{' '}
+          {back && <button type="button" className="link small" disabled={!!busy} onClick={() => putBack(s.aside!.split('/').pop()!)}>Put it back</button>}
+        </p>
+      )}
       {s.repo && !s.ask && (
         <>
           <div className="row cli-row">

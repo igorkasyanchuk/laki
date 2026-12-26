@@ -16,6 +16,7 @@ import { READS_ENV, secretsIn } from '../shared/secrets.ts'
 import { SECRET_ENV } from '../shared/env.ts'
 import type { Settings } from '../shared/types.ts'
 import { exec, git as gitAt, log, save, settingsOk, settingsSet, state } from './core.ts'
+import { restoring } from './dataBackup.ts'
 import { dir } from './dir.ts'
 import { SAFE_GIT, safeGitEnv } from './gitFence.ts'
 import { policy } from './policy.ts'
@@ -69,8 +70,8 @@ function hereKey() {
   return h.digest('hex')
 }
 // the clone's, here: its settings over ours (a synced one it lacks: gone), its workflows and extensions for ours
-function readIn() {
-  const f = join(syncDir(), 'settings.json')
+function readIn(src = syncDir()) { // src: the clone, or a copy aside() kept (F97)
+  const f = join(src, 'settings.json')
   if (existsSync(f) && !isLink(f)) {
     const theirs = JSON.parse(readFileSync(f, 'utf8')) as Settings
     const managed = policy()?.settings ?? {} // your organization's: as its policy has them, never the repo's (settingsSet refuses)
@@ -87,7 +88,7 @@ function readIn() {
     settingsSet(patch as Settings)
   }
   for (const [name, into] of folders()) {
-    const from = join(syncDir(), name)
+    const from = join(src, name)
     if (lstatSync(from, { throwIfNoEntry: false }) && !isDir(from)) continue // a file or a link by its name: nothing of ours goes for it
     mkdirSync(into, { recursive: true })
     prune(from, into)
@@ -115,12 +116,12 @@ function prune(from: string, into: string, dry = false): string[] {
   return gone
 }
 // R147: this Mac's workflows and extensions the clone lacks, by name, and whether taking its side in removes anything here
-const taken = (name: string) => (f => !lstatSync(f, { throwIfNoEntry: false }) || isDir(f))(join(syncDir(), name)) // readIn's: a file or a link by that name: left
+const taken = (name: string, src = syncDir()) => (f => !lstatSync(f, { throwIfNoEntry: false }) || isDir(f))(join(src, name)) // readIn's: a file or a link by that name: left
 const lacks = () => Object.fromEntries(folders().map(([name, into]) => [name, existsSync(into) && taken(name) ? readdirSync(into).filter(n => !SKIP.has(n) && !onlyLeft(join(into, n)) && !lstatSync(join(syncDir(), name, n), { throwIfNoEntry: false })).sort() : []])) as { workflows: string[]; widgets: string[] }
 const removes = () => folders().some(([name, into]) => existsSync(into) && taken(name) && prune(join(syncDir(), name), into, true).length > 0)
 // R167: a folder here where the repo has a file, with what's never sent in it (a secret's file, a link): taking that file in
 // would remove the only copy (aside leaves those out too), so nothing is read in. Said by path, the first 3; none: undefined
-function onlyHere(): string | undefined {
+function onlyHere(src = syncDir()): string | undefined {
   const at: string[] = []
   const held = (f: string): string[] => (left(f) ? [basename(f)] : isDir(f) ? readdirSync(f).flatMap(n => (SKIP.has(n) ? [] : held(join(f, n)))) : [])
   const walk = (from: string, into: string, rel: string) => {
@@ -131,13 +132,13 @@ function onlyHere(): string | undefined {
       else if (holds(here)) at.push(`${rel}/${n} here has files Sync never sends (${[...new Set(held(here))].slice(0, 3).join(', ')})`)
     }
   }
-  for (const [name, into] of folders()) if (existsSync(into) && isDir(join(syncDir(), name))) walk(join(syncDir(), name), into, name)
-  return at.length ? `${at.slice(0, 3).join('; ')}${at.length > 3 ? ` and ${at.length - 3} more` : ''}: the repository has a file by that name. Move them, then sync again` : undefined
+  for (const [name, into] of folders()) if (existsSync(into) && isDir(join(src, name))) walk(join(src, name), into, name)
+  return at.length ? `${at.slice(0, 3).join('; ')}${at.length > 3 ? ` and ${at.length - 3} more` : ''}: ${src === syncDir() ? 'the repository' : 'the copy'} has a file by that name. Move them, then ${src === syncDir() ? 'sync' : 'try'} again` : undefined
 }
 // what's here now, kept beside before the repo's goes over it: the synced settings, workflows and extensions, links and
 // secrets' files left out as the clone leaves them (readIn leaves those here). Its path; it throws: nothing is read in
 const ASIDES = 5 // ponytail: the newest five kept, by their names
-function aside() {
+function aside(keep = '') { // keep: the copy being put back, never pruned under it
   const to = join(dir, `sync-before-${new Date().toISOString().replace(/[:.]/g, '-')}`)
   mkdirSync(to, { mode: 0o700 })
   try {
@@ -147,10 +148,38 @@ function aside() {
     rmSync(to, { recursive: true, force: true })
     throw e
   }
-  for (const old of readdirSync(dir).filter(n => n.startsWith('sync-before-')).sort().slice(0, -ASIDES)) rmSync(join(dir, old), { recursive: true, force: true })
+  for (const old of readdirSync(dir).filter(n => n.startsWith('sync-before-')).sort().slice(0, -ASIDES)) if (old !== keep) rmSync(join(dir, old), { recursive: true, force: true })
   log(`sync: what was here is kept in ${to}`)
   return to
 }
+
+// F97: what was here before a sync (the newest copy, or one by its folder's name), put back: its settings, workflows and
+// extensions for what's here now, which is kept aside first, so this can be put back too. dryRun: only what it would change.
+// Syncing goes on: the next Sync now sends it to your other Mac
+const ASIDE = /^sync-before-[\dTZ-]+$/
+function back(p: { at?: string; dryRun?: boolean }) {
+  if (merging()) throw new Error('A conflict waits: Finish sync or Undo the pull first')
+  if (restoring()) throw new Error('A restore is under way')
+  if (p.at !== undefined && !ASIDE.test(String(p.at))) throw new Error('at: a sync-before-… folder of Laki\'s')
+  const name = p.at ?? readdirSync(dir).filter(n => ASIDE.test(n) && isDir(join(dir, n))).sort().at(-1)
+  const src = name && join(dir, name)
+  if (!src || !isDir(src)) throw new Error(p.at ? `${p.at}: no such copy any more` : 'Nothing to put back: no sync has replaced anything here')
+  const kept = (f => (existsSync(f) && !isLink(f) ? (JSON.parse(readFileSync(f, 'utf8')) as Record<string, unknown>) : {}))(join(src, 'settings.json'))
+  const now = JSON.parse(settingsText()) as Record<string, unknown>
+  const names = (d: string) => (isDir(d) ? readdirSync(d).filter(n => !SKIP.has(n) && !onlyLeft(join(d, n))) : [])
+  const diff = (which: 'come' | 'go') => Object.fromEntries(folders().map(([n, here]) => (([a, b]) => [n, a.filter(x => !b.includes(x))])(which === 'come' ? [names(join(src, n)), names(here)] : [names(here), names(join(src, n))]))) as { workflows: string[]; widgets: string[] }
+  const r = { back: name, settings: [...new Set([...Object.keys(kept), ...Object.keys(now)])].filter(k => synced(k) && JSON.stringify(kept[k]) !== JSON.stringify(now[k])).length, come: diff('come'), go: diff('go') }
+  if (p.dryRun) return { ...syncView(), ...r, dryRun: true }
+  const no = onlyHere(src)
+  if (no) throw new Error(no)
+  const was = aside(name)
+  // a folder the copy never had (none here then): empty, so what came since goes
+  for (const [n] of folders()) mkdirSync(join(src, n), { recursive: true })
+  readIn(src)
+  log(`sync: ${name} put back`)
+  return { ...syncView(), ...r, aside: was }
+}
+export const syncBack = (p: { at?: string; dryRun?: boolean } = {}) => one(() => back(p))
 
 // what this commit would add that looks like a secret: a token's shape, a private key, or a secret-named field or
 // variable with a value (not read from elsewhere: API_KEY=$KEY, = process.env.KEY)

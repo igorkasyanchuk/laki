@@ -256,6 +256,7 @@ export const GATES: Record<string, Gate> = {
   syncRun: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   syncResolve: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   syncStop: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
+  syncBack: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' }, // F97
   conflictApply: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
   conflictAsk: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
   conflictRead: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
