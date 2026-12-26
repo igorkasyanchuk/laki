@@ -245,6 +245,8 @@ export const GATES: Record<string, Gate> = {
   csMachines: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   dataBackup: { who: 'from', agent: { no: "back up the user's data (the user does: laki backup, Settings › General)" }, remote: 'no' },
   stateRescue: { who: 'from', agent: { no: "put back or discard what Laki couldn't save (the user does, in its window)" }, remote: 'no' }, // R6
+  restoreDrop: { who: 'from', agent: { no: "give up the user's restore" }, remote: 'no' },
+  beforeCopies: { who: 'from', agent: { no: "read the user's data copies (theirs)" }, remote: 'no' }, // R188
   dataRestore: { who: 'from', agent: { no: "restore the user's data from a backup (the user does: laki restore, Settings › General)" }, remote: 'no' },
   syncStatus: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   syncSetup: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },

@@ -10,8 +10,8 @@ import { ago } from '../../shared/widget'
 import { Markdown } from './MarkdownView'
 import type { AppSettings } from './Settings'
 import { Group, Says } from './SettingsKit'
-import { bridge, openExternal } from './api'
-import { Icon, Switch, ask } from './ui'
+import { api, bridge, openExternal } from './api'
+import { Icon, Switch, ask, choose } from './ui'
 import { useEffect, useRef, useState } from 'react'
 // the storage folder's size and folders, as it shows (read once per page; Refresh again), and Show in Finder
 export function StorageUse({ api, dir }: { api: () => Promise<{ dir: string; bytes: number; folders: number }>; dir?: string }) {
@@ -43,9 +43,23 @@ function GoBack({ back, now }: { back: NonNullable<UpdateState['back']>; now: st
   const [err, setErr] = useState('')
   const data = back.newerData ? ` Your data is in a newer format than Laki ${back.version} knows: it keeps a copy as state.json.v${STATE_V} in Laki's data folder and may not keep what ${now} added.` : ''
   const go = async () => {
-    if (!(await ask(`Go back to Laki ${back.version}?`, { text: `Laki restarts as ${back.version}, and ${now} is skipped until you offer it again. Then its bar restarts Laki's daemon to match: your agents stop and resume.${data}`, ok: 'Go back' }))) return
+    const text = `Laki restarts as ${back.version}, and ${now} is skipped until you offer it again. Then its bar restarts Laki's daemon to match: your agents stop and resume.${data}`
+    // R188: the data as that version left it, if its copy is there (daemon/beforeUpdate.ts): today's, or that
+    const copy = await api.call<{ name: string; from: string; made: number }[]>('beforeCopies', {}).then(l => l.find(c => c.from === back.version) ?? l.find(c => c.from === 'earlier'), () => undefined)
+    const was = copy && (await api.call<{ rows: { what: string; now: number; backup: number }[] }>('dataRestore', { file: copy.name, dryRun: true }).catch(() => undefined))
+    if (!copy || !was) {
+      if (!(await ask(`Go back to Laki ${back.version}?`, { text, ok: 'Go back' }))) return
+    } else {
+      const since = was.rows.filter(r => r.now !== r.backup).map(r => `${r.what.replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`)}: ${r.now} now, ${r.backup} then`).join('; ')
+      const n = await choose(`Go back to Laki ${back.version}?`, `${text}\n\nYour data as it was before ${now}, of ${new Date(copy.made).toLocaleString()}, is kept too. ${since ? `Since then: ${since}.` : 'As many of everything as now.'} With it, today's data is set aside in Laki's data folder, not deleted.`, [{ label: 'Cancel' }, { label: 'Go back with the data of then' }, { label: "Go back, keep today's data", primary: true }])
+      if (n !== 1 && n !== 2) return
+      const no = n === 1 ? await api.call('dataRestore', { file: copy.name, force: true, hold: true }).then(() => '', (e: Error) => e.message) : ''
+      if (no) return setErr(no)
+    }
     setErr('')
-    setErr(await bridge!.updateBack!().catch((e: Error) => e.message))
+    const why = await bridge!.updateBack!().catch((e: Error) => e.message)
+    if (why && copy) void api.call('restoreDrop', {}).catch(() => setErr(`${why} The data of then would still come back as Laki's daemon restarts.`))
+    setErr(why)
   }
   return (
     <div className="row cli-row">

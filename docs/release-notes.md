@@ -48,6 +48,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's turn whose agent has gone silent (a hung network, a tool that never answers) says so after 10 minutes, in its chat and on your phone, with *Stop and go on* and *Keep waiting*. One Laki started itself is ended after 20, and what it was told comes again; your own turn is never ended.
 - *Needs you* lists the PRs that wait for your review (*Reviews for you*: who asks, its size and age), in your projects' repositories. *Review* opens one in a workspace on its branch, with no agent; once your review is sent, its next step is Archive. *Hide this one* keeps a PR away till its next commit.
 - *Send a message later* takes an event, not only a time: once the PR's checks pass, it merges, it gets a review, or another workspace is done (*When…* in the ⌘L window, `laki send <ws> --when checks "…"`). It goes with Laki's window closed too; if CI fails, it stays and Needs you says why.
+- Before a new version of Laki first touches your data, it keeps a copy of it as it was (the last two updates'; a moment, no room taken on macOS). *Go back* asks whether to keep today's data or bring that back, with what was made since; `laki restore before-<version>` does it too. Today's data is set aside, never deleted.
 
 ## 0.112.0 · Dec 26, 2026
 

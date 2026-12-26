@@ -21,6 +21,7 @@ import { SCRATCH } from '../shared/storage.ts'
 import { BACKUP_DIR } from '../shared/types.ts'
 import { agentsBusy, changed, log, save, scratchDir, scratchOf, settingsSet, state, STATE_V, view } from './core.ts'
 import { alertShow } from './alerts.ts'
+import { beforeCopy, cloneData, SKIP } from './beforeUpdate.ts'
 import { BACKUP_KEEP as KEEP, dir, inRig } from './dir.ts'
 import { envJson, envKept } from './envKeys.ts'
 import { SECRETS_DIR } from './secrets.ts'
@@ -28,7 +29,7 @@ import { rescueRead } from './stateSave.ts'
 import { storageRoot } from './storage.ts'
 
 const MACHINE = ['remote', 'remoteDevices', 'tunnels', 'backupLast', 'sync', 'claudeTokenAt', 'hookPub'] as const // this Mac's remote access and tunnels (R185: its webhooks' address), and its setup-tokens' dates (F88): their keys stay here
-const SKIP = ['*.tmp', '*.broken-*', '*.unread-*', '._*', 'bots/*/.vault', '*/.vault', 'bots/*/work', 'widget-data/laki', 'widget-data/*.log', 'widget-data/*.log.1', 'widget-data/*.history'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env); extensions' logs, kept copies and this daemon's launcher
+// SKIP (beforeUpdate.ts): writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env); extensions' logs, kept copies and this daemon's launcher
 const THEIRS = new Set(['bots', 'widget-data', 'workflow-history', 'shared']) // in KEEP since: a backup without one leaves this Mac's as it is
 const STAYS = { bots: 'bots', storage: 'recordings' } as const // R47: such a folder's count in a dry run (the workspaces' storage too; widget-data and workflow-history have none)
 export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments' | 'bots' | 'recordings', number> & { scratch?: number /* R190: No project workspaces' files */; artifacts?: number /* files, when they went in */ }
@@ -272,7 +273,7 @@ export function weeklyOffer(r: { file: string; bytes: number }) {
     .catch(() => {})
 }
 
-let pending: { stage: string; aside: string; names?: readonly string[]; done?: () => void } | undefined // names: those alone (stateRescue's state.json); done: once they're in
+let pending: { held?: true; stage: string; aside: string; names?: readonly string[]; done?: () => void } | undefined // names: those alone (stateRescue's state.json); done: once they're in
 export const restoring = () => !!pending
 
 // R47: the bytes a listing's files take (tar -tv's size, the number before its date; bsdtar's and GNU tar's), and, when
@@ -287,13 +288,8 @@ const freeHere = () => {
   return s.bavail * s.bsize
 }
 
-// a restore: dryRun says what changes (counts here and in the archive); else it's staged and the daemon restarts
-// (stop), apply moving it in as it stops
-export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?: boolean }, stop: () => void) {
-  const file = fileIn(p.file)
-  if (!existsSync(file) || !statSync(file).isFile()) throw new Error(`no such file: ${file}`)
-  if (pending) throw new Error('a restore is already under way: Laki is restarting')
-  if (!p.dryRun && !p.force && agentsBusy(view())) throw new Error('agents are working: stop them first, or restore with --force (their turns end)')
+// a backup's archive, checked and unpacked into a folder of its own
+async function unpack(file: string) {
   // its names: only KEEP's and the manifest, none absolute or with ..
   for (const raw of (await tar(['-tzf', file])).split('\n').filter(Boolean)) {
     const n = raw.replace(/^\.\//, '')
@@ -312,6 +308,28 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
   const stage = mkdtempSync(join(dir, '.restore-'))
   try {
     await tar(['-xzf', file, '-C', stage, ...SKIP.flatMap(x => ['--exclude', x])])
+    return stage
+  } catch (e) {
+    rmSync(stage, { recursive: true, force: true })
+    throw e
+  }
+}
+export function restoreDrop() {
+  if (pending?.held) rmSync(pending.stage, { recursive: true, force: true }), (pending = undefined)
+}
+// a restore: dryRun says what changes (counts here and in the archive); else it's staged and the daemon restarts
+// (stop), apply moving it in as it stops
+// file: also the name of a copy made before an update (beforeUpdate.ts: before-0.112.0). hold: staged, moved in as the
+// daemon next stops, whoever stops it (Go back's restart: main's back.ts; restoreDrop: given up)
+export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?: boolean; hold?: boolean }, stop: () => void) {
+  const copy = beforeCopy(p.file)
+  const file = copy ? (copy.tgz ? join(dir, copy.name, 'data.tgz') : join(dir, copy.name, 'state.json')) : fileIn(p.file)
+  if (!existsSync(file) || !statSync(file).isFile()) throw new Error(`no such file: ${file}`)
+  if (pending) throw new Error('a restore is already under way: Laki is restarting')
+  if (!p.dryRun && !p.force && agentsBusy(view())) throw new Error('agents are working: stop them first, or restore with --force (their turns end)')
+  const stage = copy && !copy.tgz ? mkdtempSync(join(dir, '.restore-')) : await unpack(file)
+  try {
+    if (copy && !copy.tgz) cloneData(join(dir, copy.name), stage), copyFileSync(join(dir, copy.name, 'manifest.json'), join(stage, 'manifest.json'))
     const manifest = json(join(stage, 'manifest.json')) as Manifest | undefined
     if (!manifest || typeof manifest.stateV !== 'number') throw new Error('not a Laki backup: no manifest.json')
     if (manifest.stateV > STATE_V) throw new Error(`this backup is from a newer Laki (${manifest.laki}, state v${manifest.stateV}; this one reads v${STATE_V}): update Laki first`)
@@ -322,13 +340,13 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     for (const [folder, what] of Object.entries(STAYS) as ['bots' | 'storage', 'bots' | 'recordings'][]) if (!existsSync(join(stage, folder))) there[what] = here[what] // none in it: this Mac's stay (moveIn, storageIn)
     if (manifest.counts?.artifacts !== undefined) (here.artifacts = artifactsOf().files.length), (there.artifacts = manifest.counts.artifacts)
     if (manifest.counts?.scratch !== undefined) (here.scratch = artifactsOf(scratches(), true).files.length), (there.scratch = manifest.counts.scratch)
-    const rows = (Object.keys(manifest.counts ?? {}) as (keyof Counts)[]).map(what => ({ what, now: here[what] ?? 0, backup: there[what] ?? 0 }))
+    const rows = (Object.keys(manifest.counts ?? there) as (keyof Counts)[]).map(what => ({ what, now: here[what] ?? 0, backup: there[what] ?? 0 }))
     const aside = asideNew()
     if (p.dryRun) return { dryRun: true, manifest, rows, dropped, aside }
     if (pending) throw new Error('a restore is already under way: Laki is restarting') // one started while this was read
-    pending = { stage, aside }
+    pending = { stage, aside, ...(p.hold && { held: true as const }) }
     log(`restore: ${file} (made by Laki ${manifest.laki}); the data now goes to ${aside} as the daemon restarts`)
-    setTimeout(stop, 200) // after this answer
+    if (!p.hold) setTimeout(stop, 200) // after this answer
     return { manifest, rows, dropped, aside }
   } catch (e) {
     rmSync(stage, { recursive: true, force: true })

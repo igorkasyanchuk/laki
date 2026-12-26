@@ -5277,6 +5277,9 @@ downloads if it must, restarts Laki on the new version, and, once every agent is
 resume); *Cancel* stops it. An agent can ask for it (`laki update --when-idle`, MCP's `laki_update_when_idle`): its own
 turn isn't waited for, and the daemon waits for it. Not while *Check for updates* is off or an *Update delay* is set:
 those are yours.
+The first start of a new version keeps your data as it was in Laki's data folder (`before-<the version before>`, the last two updates'; bots' vaults
+stay out). *Go back* then asks: today's data, or that, with what was made since. The one you don't take is set aside, not deleted.
+`laki restore before-0.112.0` brings one back without changing the version (`--dry-run` says what would change).
 
 By hand: quit it (⌘Q: the daemon and your agents keep running), then either `brew upgrade --cask laki` or download
 the new dmg from [the latest release](https://github.com/igorkasyanchuk/laki-releases/releases/latest) and replace

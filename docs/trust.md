@@ -9,7 +9,7 @@ checked against it by `test/trust.test.ts`), how to check the build you run, and
 | What | Where |
 |---|---|
 | Your code | Your repositories and the worktrees Laki makes for them (`~/.laki/worktrees/<project>/…`, or the folder you pick in Settings or the project's). Laki uploads none of it; `git push` and `gh` send what you ship |
-| Laki's state: projects, workspaces, tabs, settings, workflows' runs, the queue | The data folder, `~/.laki` (`$LAKI_HOME` when set; `~/.laki-electron` from older installs): `state.json`, `daemon.json` (the daemon's port and token, 0600) |
+| Laki's state: projects, workspaces, tabs, settings, workflows' runs, the queue | The data folder, `~/.laki` (`$LAKI_HOME` when set; `~/.laki-electron` from older installs): `state.json`, the copies made before an update (`before-<version>`, the last two; `last-version`), `daemon.json` (the daemon's port and token, 0600) |
 | Terminals' scrollback, kept turns, pasted images, notes, specs, prompts | The data folder: `screens/`, `turns/`, `undos/`, `images/`, `uploads/`, `notes/`, `todo-list.json`, `canvas.json`, `plans/`, `prompts.json`, `files/`, `storage/` |
 | Reviews: your unsent comments, a *Walk through*, what `laki consult` was told, agents' notes on their lines | The data folder: `review-notes/`, `review-walks/`, `consults/`, `agent-notes/` (0600) |
 | Agents' shared facts (laki_shared) | The data folder: `shared/` (a workspace's board, 0600) |

@@ -456,3 +456,4 @@ needs no bump: `settingsSet` keeps any field.
 447: `botKeepWaiting`; a bot's `silent` (its turns with nothing from their agent for 10 minutes: the chat, since when) and `behind` (A134)
 448: `reviewStart` and `reviewHide`; the view's `reviews`: the PRs in your projects' repositories that ask for your review; a workspace's `reviewOf` (F103)
 449: `laterAdd` and `laterSet` take `when` (checks, merged, review, ws:<ids>) instead of `at`; a later message's `when`, `now` and `over` (F106)
+450: `beforeCopies` (the data's copies made before an update), `dataRestore` takes one's name and `hold` (moved in as the daemon next stops), `restoreDrop` (R188)
