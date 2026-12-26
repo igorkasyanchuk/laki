@@ -664,9 +664,8 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const key = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return // a button of its own has the key
     if (why.key(e) || x.key(e)) return
-    const o = opts.find(o => String(o.n) === e.key)
-    if (o) e.preventDefault(), why.pick(o)
-    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && waiting && t.ask?.steps && api.keys) e.preventDefault(), api.keys(t, e.key === 'ArrowLeft' ? '\x1b[D' : '\x1b[C') // its other questions
+    if (why.digit(e, t.preset)) return // U178
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && waiting && t.ask?.steps && api.keys) e.preventDefault(), api.keys(t, e.key === 'ArrowLeft' ? '\x1b[D' : '\x1b[C') // its other questions
     else if (e.key === 'Enter') e.preventDefault(), api.open(t, e.currentTarget as HTMLElement)
     else if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey && canReply) e.preventDefault(), reply()
   }

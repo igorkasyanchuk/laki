@@ -763,7 +763,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       {tab.planAsk && tab.ask ? (
         <div className="rd-ask muted">It asks you to approve its plan: below, where you can change it too.</div>
       ) : tab.ask && (
-        <div className="rd-ask" ref={askBox} tabIndex={-1} role="group" aria-label={`${tab.name} asks`} onKeyDown={e => void (why.key(e) || explain.key(e)) /* N and E, the card focused or a choice of it */}>
+        <div className="rd-ask" ref={askBox} tabIndex={-1} role="group" aria-label={`${tab.name} asks`} onKeyDown={e => void (why.digit(e, tab.preset) || why.key(e) || explain.key(e)) /* 1–9 (U178), N and E, the card focused or a choice of it */}>
           {tab.ask.tool && (
             // claude's permission ask: the tool and what it touches, as written (App's ask bar is hidden in the Reader)
             <span className="rd-perm"><span className="tag">{tab.ask.tool}</span> {!tab.ask.cmd && <span className="mono">{hiddenChips(tab.ask.what ?? '') ?? tab.ask.what}</span>}{explain.button}</span>
@@ -776,7 +776,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           <AskSecretStrip ask={tab.ask} />
           <div className="rd-opts">
             {tab.ask.options.map(o => why.beside(o,
-              <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} {...choiceProps(optLabel(tab.ask!, o), tab.preset, tab.ask)} {...why.on(o)} {...(why.no?.n === o.n && { 'data-tip': '⌥-click, a long press or N: say why' })}>
+              <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} {...choiceProps(optLabel(tab.ask!, o), tab.preset, tab.ask)} {...why.on(o)} {...(o.n < 10 && { 'data-tip': why.no?.n === o.n ? `${o.n}; ⌥-click, a long press or N: say why` : `${o.n}` })}>
                 <Choice text={optLabel(tab.ask!, o)} agent={tab.preset} n={`${o.n}. `} />
               </button>
             ))}

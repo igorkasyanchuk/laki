@@ -341,6 +341,13 @@ export const sayable = (label: string) => TELL_WHY.test(label) || NO.test(label)
 // C48: an answer that may carry a note of yours: a no, and any other choice but a standing permission, one that lets a
 // secret through and one that opens a text of its own (Type something, Chat about this, Other)
 export const notable = (ask: { secrets?: AskSecret[] } | undefined, label: string) => sayable(label) || (!standing(label) && !letsSecret(ask, label) && !/^(type something|chat about|other\b|something else|tell )|\balways\b/i.test(label.trim()))
+// U178: a digit on an ask's card (Needs you, the Reader): the choice by its number, answered at once; a standing one or one
+// that lets a secret through only lit, for a ⏎ of its own
+export function askKey(ask: Pick<Ask, 'options' | 'secrets'> | undefined, agent: string | undefined, key: string): { answer: number } | { light: number } | undefined {
+  const o = /^[1-9]$/.test(key) ? ask?.options.find(o => String(o.n) === key) : undefined
+  if (!o) return
+  return standing(o.label) || !!askScope(o.label, agent) || letsSecret(ask, o.label) ? { light: o.n } : { answer: o.n }
+}
 // what Allow all / Deny all and the global hotkeys send: the first option (a plain yes: never a standing permission) or
 // the last (a no); none when the menu isn't a plain yes … no (then nothing is sent)
 export const bulkPick = (a: Ask, allow: boolean) => (yesNo(a) ? (allow ? a.options[0] : plainNo(a)) : undefined)

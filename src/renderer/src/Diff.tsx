@@ -11,7 +11,7 @@ import { Folded } from './MarkdownView'
 import { ago, Avatar } from './Info'
 import { type Gap, gapsOf, linesAt, type MapKind, type MapMark, marksOf, reviewedLines, sameLines, blocksOf, inSpan, type Span, spanOf, splitRows, type Suggestion, suggestionOf, type WordSpans, wordDiff, isPage } from './text'
 import { closeTo, escapes, Icon, IconButton, type MenuItem, openFrom, useMenu, act } from './ui'
-import { askScope, denyOf, diffCounts, explainWhat, letsSecret, notable, secretText } from '../../shared/ask'
+import { askScope, denyOf, diffCounts, explainWhat, askKey, letsSecret, notable, secretText } from '../../shared/ask'
 import { inPaths } from '../../shared/paths'
 import { isTestPath } from '../../shared/walk'
 import { ATTACH, attachments, forGitHub } from '../../shared/reviewNotes'
@@ -671,6 +671,7 @@ export const AskSecretStrip = ({ ask }: { ask?: Ask }) => (t => t && <div classN
 // each choice that may carry them (ask.ts notable) says so and sends them, the others are off with why; ⏎ there answers
 // nothing by itself. A question that changed meanwhile, or an answer that failed: nothing went, the words stay
 const BARE = { n: 0, label: 'Deny' }
+const DIGIT_MS = 400
 export function useSayWhy(ask: Ask | undefined, answer: (n: number, label: string, say?: string, note?: true) => void | Promise<boolean>, bare = false, notes = false) {
   const [open, setOpen] = useState<'no' | 'note' | false>(false)
   const [text, setText] = useState('')
@@ -689,6 +690,7 @@ export function useSayWhy(ask: Ask | undefined, answer: (n: number, label: strin
   }
   const may = (o: { label: string }) => !words || notable(ask, o.label)
   const on = (o: { n: number; label: string }) => ({
+    'data-n': o.n,
     onClick: (e: MouseEvent) => {
       if (long.current && ((long.current = false), e.detail && no && o.n === no.n)) return // a long press's own release (a key's click, detail 0, after one let go elsewhere: answers; another choice's click: answers)
       if (no && o.n === no.n && e.altKey) return void setOpen('no')
@@ -720,8 +722,21 @@ export function useSayWhy(ask: Ask | undefined, answer: (n: number, label: strin
       </span>
     )
   }
-  const pick = (o: { n: number; label: string }) => may(o) && send(o.n, o.label, words) // a card's 1–9
-  return { no, on, key, box, beside, pick }
+  // a card's 1–9 (U178: ask.ts askKey): answered, or its button lit for a ⏎; true: the key was one. Not held down, nor in the
+  // first DIGIT_MS of a question: a digit you were typing as it came answers nothing
+  const came = useRef({ which, at: 0 })
+  if (came.current.which !== which || !came.current.at) came.current = { which, at: performance.now() }
+  const digit = (e: KeyEvent, agent?: string) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return false
+    const k = askKey(ask, agent, e.key)
+    if (!k) return false
+    e.preventDefault()
+    if (e.repeat || performance.now() - came.current.at < DIGIT_MS) return true
+    if ('light' in k) return (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-n="${k.light}"]`)?.focus(), true
+    const o = ask!.options.find(o => o.n === k.answer)!
+    return may(o) && send(o.n, o.label, words), true
+  }
+  return { no, on, key, box, beside, digit }
 }
 // label: the no it sends with (none: C48's note, for whichever answer is picked above)
 function SayWhy({ label, text, setText, onSend, onClose }: { label?: string; text: string; setText: (text: string) => void; onSend: (text: string) => void; onClose: () => void }) {
