@@ -1,12 +1,12 @@
 // E43: where a release stands: a row is ok by its proof alone, never by an exit code (scripts/release-state.ts)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { builtHere, readBack, type Stage, type StageId, STAGES, tellOnce, withSkips } from '../scripts/release-run.ts'
 import { type Facts, missing, releaseState, type RunFacts, stateText } from '../scripts/release-state.ts'
+import { tmp } from './tmp.ts'
 
 const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
@@ -61,7 +61,7 @@ test('a dry run beside a real one stays a rehearsal; GitHub away is unknown; all
   assert.equal(releaseState({ ...live, tap: 'away' }).ready, false)
 })
 
-test('readBack: signed out, each file at its size, the dmg by its checksum; tellOnce: a key once, over a restart', async () => {
+test('readBack: signed out, each file at its size, the dmg by its checksum; tellOnce: a key once, over a restart', async t => {
   const body = 'the dmg'
   const sha256 = '4d2f2f4d6c5fb0a5a4b0f2d5a7f5f0a2f0d1a7ad4b1c5a5d6b7c8d9e0f1a2b3c'
   const seen: string[] = []
@@ -74,17 +74,17 @@ test('readBack: signed out, each file at its size, the dmg by its checksum; tell
   assert.match(await readBack({ version: '1.0.0', files: [file] }, 'o/r', get(u => (u.includes('/download/') ? new Response(null, { status: 404 }) : undefined))), /isn’t there \(404\)/)
   assert.equal(await readBack({ version: '1.0.0', files: [] }, 'o/r', get(() => new Response(null, { status: 404 }))), 'its page doesn’t open')
   assert.ok(seen.every(s => /^(HEAD|GET) https:\/\/github\.com\/o\/r\/releases\//.test(s)))
-  const dir = mkdtempSync(join(tmpdir(), 'laki-told-'))
+  const dir = tmp(t, 'told')
   assert.deepEqual([tellOnce(dir, '1:sheet:1'), tellOnce(dir, '1:sheet:1'), tellOnce(dir, '1:publish:1')], [true, false, true])
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'told.json'), 'utf8')), ['1:sheet:1', '1:publish:1'])
 })
 
-test('laki version --json says the build it is of, or its checkout when it runs from source', () => {
+test('laki version --json says the build it is of, or its checkout when it runs from source', t => {
   const v = JSON.parse(execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '-e', `import('./src/shared/version.ts').then(v => console.log(JSON.stringify([v.BUILD, v.BUILT_FROM])))`], { encoding: 'utf8' }))
   assert.deepEqual(v[0], {})
   assert.equal(v[1], process.cwd())
   // the real build's stamp, read from an app's files
-  const app = join(mkdtempSync(join(tmpdir(), 'laki-app-')), 'Laki.app')
+  const app = join(tmp(t, 'app'), 'Laki.app')
   cpSync('out/main', join(app, 'Contents/Resources/app/out/main'), { recursive: true })
   const b = builtHere(app)!
   assert.match(`${b.sha} ${b.tree}`, /^[0-9a-f]{40} [0-9a-f]{40}$/)

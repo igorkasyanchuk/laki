@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { duplexPair } from 'node:stream'
 import { test } from 'node:test'
@@ -14,6 +13,7 @@ import { BODY_SHOWN, permShows, toolKey, toolKeyLabel, toolOk } from '../src/dae
 import { isLakis, isLocal, scrubOne } from '../src/daemon/botVault.ts'
 import { setOwnPorts } from '../src/daemon/netAddr.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { tmp } from './tmp.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 const calls = (...xs: [string, object][]) => reply({ content: '', tool_calls: xs.map(([name, args]) => ({ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } })) })
@@ -391,8 +391,8 @@ test('bot powers: check-ins, tasks, its workspaces; messages between bots; routi
   await assert.rejects(rig.rpc('botArtifactRm', { id: b.id, path: join(rig.home, 'secret.txt') }), /only its own artifacts/)
 })
 
-test('A96 linesFrom: one very long line cut and said; a character over a read\'s edge whole; the last lines; an empty file; no line break at the end', () => {
-  const f = join(mkdtempSync(join(tmpdir(), 'laki-lines-')), 'f')
+test('A96 linesFrom: one very long line cut and said; a character over a read\'s edge whole; the last lines; an empty file; no line break at the end', t => {
+  const f = join(tmp(t, 'lines'), 'f')
   const read = (text: string, from?: number, budget?: number) => (writeFileSync(f, text), (({ at: _, ...r }) => r)(linesFrom(f, from, budget)))
   const long = read(`${'\u0416'.repeat(100_000)}\nend`, 1, 1000)
   assert.deepEqual([long.lines, long.next], ['1-1 of 2', 2])

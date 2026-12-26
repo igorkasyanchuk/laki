@@ -1,13 +1,13 @@
 // X31: Ship's Quick check: the brief a small model on this Mac reads, its answer, and that nothing else ever reads it
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { lockDiff } from '../src/shared/lockDiff.ts'
 import { BRIEF_MAX, NOTES_MAX, preShipBrief, preShipNotes, quickAsk, quickRan, quickStale } from '../src/shared/preShip.ts'
 import { fakeModel, fresh, openrouter } from './helpers.ts'
+import { tmp } from './tmp.ts'
 
 const file = (path: string, at: number, ...lines: string[]) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -${at},${lines.filter(l => l[0] !== '+').length} +${at},${lines.filter(l => l[0] !== '-').length} @@ x\n${lines.join('\n')}\n`
 const stat = (path: string, add = 1, del = 0, status = 'M') => ({ path, add, del, status })
@@ -76,7 +76,7 @@ test('X31: the answer: JSON about files of the change, a line only where a hunk 
 })
 
 test("X31: preShip: Apple's model on this Mac alone; not ready, or on Linux: no button, and no other backend stands in", async t => {
-  const m = fakeModel(mkdtempSync(join(tmpdir(), 'laki-model-')))
+  const m = fakeModel(tmp(t, 'model'))
   const or = await openrouter(t, [])
   const rig = await fresh(t, { env: { FAKE_API_KEY: 'fake-secret', LAKI_AI_API: or.url, LAKI_APPLE_MODEL: m.bin } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })

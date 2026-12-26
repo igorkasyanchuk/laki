@@ -10,6 +10,7 @@ import history from './test-history.ts'
 import { order } from './test-order.ts'
 import { historyText, parse } from './test-report.ts'
 import { STARTER_ENV } from '../src/shared/env.ts'
+import { sweepOld } from '../test/tmp.ts'
 
 // what started npm test (a terminal's GIT_CONFIG_PARAMETERS, GIT_DIR, npm_*) never reaches a test file's git: its
 // process.env is this one's. The colors' stay: the reporters' own (FORCE_COLOR, NO_COLOR)
@@ -22,3 +23,4 @@ const s = run({ files: files.map(f => resolve(f)), concurrency: at, execArgv: ['
 s.on('test:fail', e => void (e.todo === undefined || e.todo === false ? (process.exitCode = 1) : 0)) // a todo test's failure fails nothing, as with node --test
 s.compose(spec).pipe(process.stdout)
 s.compose(history).pipe(process.stdout)
+s.on('end', () => (l => l.n && console.log(`Removed ${l.n} temp folder${l.n === 1 ? '' : 's'} older runs left (${Math.round(l.bytes / 1e6)} MB)`))(sweepOld())) // E47

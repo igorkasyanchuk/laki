@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { aiRpc, findSessions, GROUPS, type Rpc, skillTools, tools } from '../src/shared/tools.ts'
@@ -14,6 +13,7 @@ import { APPLE_WHY, appleBin, appleMax, appleOnce, appleState } from '../src/dae
 import { audioMs } from '../src/shared/voiceModels.ts'
 import { chatNext, chatOut, type ChatHere, type ChatSent, PART0, partClear, partNext, type Part } from '../src/shared/aiPartial.ts'
 import { connect, fakeModel, fixtureWidgets, fresh, openrouter, reply, seen, sleep, tokenOf, until } from './helpers.ts'
+import { tmp } from './tmp.ts'
 
 
 test("ai: Your endpoint: the same tool loop at its own URL with its own key, none of OpenRouter's parts, not priced; https or this Mac's http; the key never in the view", async t => {
@@ -2187,8 +2187,8 @@ test("ai: agentModels for an older Antigravity (no agy models) asks agy over ACP
   await assert.rejects(rig.rpc('aiAsk', { text: 'hi' }), /fake-z: no model fake-z \(its models: fake-a, fake-b\)/)
 })
 
-test("appleModel: ready, not ready, no answer in time, an answer that can't be read, too long; none off a Mac", async () => {
-  const m = fakeModel(mkdtempSync(join(tmpdir(), 'laki-model-')))
+test("appleModel: ready, not ready, no answer in time, an answer that can't be read, too long; none off a Mac", async t => {
+  const m = fakeModel(tmp(t, 'model'))
   assert.equal(await appleState(m.bin), 'ready')
   assert.equal(await appleOnce(m.bin, { system: 's', prompt: 'hi' }), 'local: hi')
   for (const s of ['unsupported', 'disabled', 'downloading'] as const) {
@@ -2213,7 +2213,7 @@ test("appleModel: ready, not ready, no answer in time, an answer that can't be r
 })
 // F25: one kept warm: the same process for each ask, its context how long an ask may be, started again after a crash
 test("appleModel --serve: one process for several asks, in order; a crash starts it again; idle, it ends; an older build is asked one at a time; its context sets the length", async t => {
-  const m = fakeModel(mkdtempSync(join(tmpdir(), 'laki-model-')))
+  const m = fakeModel(tmp(t, 'model'))
   const say = (prompt: string) => appleOnce(m.bin, { system: 's', prompt })
   const asks = () => m.log().filter(x => x.op === 'complete')
   assert.deepEqual([appleMax(), appleMax(0), appleMax(4096), appleMax(16_384)], [8000, 8000, 10_240, 40_960])
@@ -2237,14 +2237,14 @@ test("appleModel --serve: one process for several asks, in order; a crash starts
   const next = asks().at(-1)
   assert.deepEqual([next.serve, next.pid !== pid], [true, true])
   // an older build (it answers a line and ends): one at a time, and it's remembered
-  const old = fakeModel(mkdtempSync(join(tmpdir(), 'laki-model-')))
+  const old = fakeModel(tmp(t, 'model'))
   old.set('old')
   for (const p of ['a', 'b']) assert.equal(await appleOnce(old.bin, { system: 's', prompt: p }), `local: ${p}`)
   assert.deepEqual(old.log().filter(x => x.op === 'complete' && !x.serve).map(x => x.prompt), ['a', 'b'])
   // nothing asked for a while: it ends, the next ask starts another
   process.env.LAKI_APPLE_IDLE_MS = '150'
   t.after(() => delete process.env.LAKI_APPLE_IDLE_MS)
-  const lazy = fakeModel(mkdtempSync(join(tmpdir(), 'laki-model-')))
+  const lazy = fakeModel(tmp(t, 'model'))
   assert.equal(await appleOnce(lazy.bin, { system: 's', prompt: '1' }), 'local: 1')
   const was = lazy.log().at(-1).pid
   await until(() => { try { return process.kill(was, 0), false } catch { return true } }, 'it ended by itself')
@@ -2256,7 +2256,7 @@ test("appleModel --serve: one process for several asks, in order; a crash starts
 })
 
 test("ai: Quick asks on this Mac: only the quick helpers, nothing to the backend; when it can't, it says so, or the backend answers once told to", { skip: process.platform !== 'darwin' }, async t => {
-  const m = fakeModel(mkdtempSync(join(tmpdir(), 'laki-model-')))
+  const m = fakeModel(tmp(t, 'model'))
   const or = await openrouter(t, [])
   const rig = await fresh(t, { env: { FAKE_API_KEY: 'fake-secret', LAKI_AI_API: or.url, LAKI_APPLE_MODEL: m.bin } })
   await rig.rpc('settingsSet', { ai: { on: true } })

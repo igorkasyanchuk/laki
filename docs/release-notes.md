@@ -60,6 +60,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The model menu shows a model's API price beside its context window (*200k · $3 / $15 per M*, input and output per million tokens), your own prices from Settings › Usage first.
 - An answer to an agent's question can carry a note, a yes as well as a no: *Add a note* under the choices (Needs you, the Reader), then pick one, and it gets your words right after, in the same turn. A standing permission takes none.
 - Messages waiting in an agent's queue can become one: *Merge all*, or *Merge with the one above* on a row, so one thought is one turn. Undo puts them back; a /command or a ! line still goes on its own.
+- For developers: the tests remove the temp folders they make, and a run clears what older ones left (gigabytes, on a busy Mac).
 
 ## 0.112.0 · Dec 26, 2026
 

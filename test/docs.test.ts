@@ -200,6 +200,15 @@ test('no more empty catches in the renderer than test/quiet-catch-baseline.txt',
   assert.ok(n >= base, `${n} empty catches in src/renderer/src, the baseline ${base}: fewer, good: lower test/quiet-catch-baseline.txt to ${n} in the same commit`)
 })
 
+// E47: a test's temp folder is test/tmp.ts' tmp(t, name), which removes it; the ones made on their own (a module's own
+// data folder, before the daemon's code loads) held to test/tmp-baseline.txt both ways
+test('no more mkdtempSync in the tests than test/tmp-baseline.txt: tmp(t, name)', () => {
+  const n = readdirSync(new URL('.', import.meta.url).pathname).filter(f => f.endsWith('.test.ts')).reduce((n, f) => n + read(`test/${f}`).split('mkdtemp' + 'Sync(').length - 1, 0)
+  const base = Number(read('test/tmp-baseline.txt').trim())
+  assert.ok(n <= base, `${n} mkdtempSync calls in test/*.test.ts, the baseline ${base}: use tmp(t, name) of test/tmp.ts, which removes it`)
+  assert.ok(n >= base, `${n}, the baseline ${base}: fewer, good: lower test/tmp-baseline.txt to ${n} in the same commit`)
+})
+
 // T14: the api table's handlers whose params are typed ((p: In<typeof fn>), or a shape of their own): their calls get
 // params and results checked. Never fewer than this floor (raise it as more are typed; lower it only on purpose)
 const TYPED_MIN = 453

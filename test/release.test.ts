@@ -1,21 +1,22 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { tmp } from './tmp.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const a = 'a'.repeat(64)
 const b = 'b'.repeat(64)
-const cask = (sums: string) => {
-  const f = join(mkdtempSync(join(tmpdir(), 'laki-cask-')), 'SHA256SUMS.txt')
+const caskOf = (t: TestContext, sums: string) => {
+  const f = join(tmp(t, 'cask'), 'SHA256SUMS.txt')
   writeFileSync(f, sums)
   return spawnSync('bash', ['scripts/release.sh', 'cask', 'v1.2.3', f], { cwd: root, encoding: 'utf8' })
 }
 
-test("the Homebrew tap's cask: both Macs, Apple silicon only, none without an arm64 dmg", () => {
+test("the Homebrew tap's cask: both Macs, Apple silicon only, none without an arm64 dmg", t => {
+  const cask = (sums: string) => caskOf(t, sums)
   const both = cask(`${a}  Laki-1.2.3-arm64.dmg\n${b}  Laki-1.2.3-x64.dmg\n${b}  Laki-1.2.3-arm64.zip\n`)
   assert.equal(both.status, 0, both.stderr)
   assert.match(both.stdout, /^cask "laki" do\n {2}arch arm: "arm64", intel: "x64"\n\n {2}version "1\.2\.3"\n/)
@@ -76,12 +77,12 @@ test('the window is a gate: release.sh runs npm run test:ui before signing, dmg.
 })
 
 // the script's own lines, run with an npm that fails: under its set -e a failed one once ended before its code was written
-test("release.sh: a failed audit or evals stops the release, one that was killed too; both passed: it goes on", () => {
+test("release.sh: a failed audit or evals stops the release, one that was killed too; both passed: it goes on", t => {
   const sh = readFileSync(join(root, 'scripts/release.sh'), 'utf8')
   const from = sh.indexOf('BG=$(mktemp'), end = 'rm -rf "$BG"\nelse skipped'
   const part = sh.slice(from, sh.indexOf(end, from)) + 'rm -rf "$BG"\necho went on\n'
   assert.ok(from > 0 && part.includes('audit.code') && part.includes('eval.code'))
-  const bin = mkdtempSync(join(tmpdir(), 'laki-npm-'))
+  const bin = tmp(t, 'npm')
   writeFileSync(join(bin, 'npm'), '#!/bin/sh\ncase "$*" in *audit:deps*) r=$AUDIT;; *eval:ai*) r=$EVAL;; *test:release*) sleep 1; r=$TESTS;; *) r=0;; esac\n[ "$r" = killed ] && kill -9 $PPID\nexit $r\n', { mode: 0o755 })
   writeFileSync(join(bin, 'node'), '#!/bin/sh\n[ "$TESTS" = 0 ] && echo tests: passed\n', { mode: 0o755 }) // the stamp's: no test run, unless they're to fail
   writeFileSync(join(bin, 'git'), '#!/bin/sh\n[ "$1" != rev-parse ] || echo tree\n', { mode: 0o755 }) // linux.sh's copy has no .git
@@ -155,8 +156,8 @@ test("the contact sheet is a release's step: after test:ui and before signing, t
   assert.doesNotMatch(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts.check, /sheet/, 'not in check')
 })
 
-test("publish's sheetKeep: the release's pictures replace the baseline; none kept, the baseline stays", () => {
-  const home = mkdtempSync(join(tmpdir(), 'laki-sheets-'))
+test("publish's sheetKeep: the release's pictures replace the baseline; none kept, the baseline stays", t => {
+  const home = tmp(t, 'sheets')
   const fn = readFileSync(join(root, 'scripts/release.sh'), 'utf8').match(/^sheetKeep\(\) \{\n[\s\S]*?\n\}\n/m)![0]
   const keep = (v: string) => spawnSync('bash', ['-c', `SHEETS=${home}/sheet\n${fn}sheetKeep ${v}`], { encoding: 'utf8' })
   const sheet = join(home, 'sheet')
@@ -175,8 +176,8 @@ test("publish's sheetKeep: the release's pictures replace the baseline; none kep
   assert.deepEqual(readdirSync(join(sheet, 'base')).sort(), ['a.png', 'b.png'])
 })
 
-test("publish's tidy: other published releases' builds go from every worktree's dist/release; this one's and a draft's stay; gh failing removes nothing", () => {
-  const dir = mkdtempSync(join(tmpdir(), 'laki-tidy-'))
+test("publish's tidy: other published releases' builds go from every worktree's dist/release; this one's and a draft's stay; gh failing removes nothing", t => {
+  const dir = tmp(t, 'tidy')
   const fn = readFileSync(join(root, 'scripts/release.sh'), 'utf8').match(/^tidy\(\) \{\n[\s\S]*?\n\}\n/m)![0]
   const main = join(dir, 'repo')
   const other = join(dir, 'wt')
@@ -217,8 +218,8 @@ test("release.sh's Intel build gets node-pty's binary as pack:x64 does: scripts/
   assert.match(readFileSync(join(root, 'package.json'), 'utf8'), /"pack:x64": "node --experimental-strip-types --no-warnings scripts\/x64-pty\.ts/)
 })
 
-test("release.sh's awake: a build's run starts again under caffeinate once, on macOS; LAKI_CAFFEINATED=1 or Linux runs on as it is", () => {
-  const dir = mkdtempSync(join(tmpdir(), 'laki-awake-'))
+test("release.sh's awake: a build's run starts again under caffeinate once, on macOS; LAKI_CAFFEINATED=1 or Linux runs on as it is", t => {
+  const dir = tmp(t, 'awake')
   const fn = readFileSync(join(root, 'scripts/release.sh'), 'utf8').match(/^awake\(\) \{\n[\s\S]*?\n\}\n/m)![0]
   spawnSync('mkdir', ['-p', join(dir, 'bin')])
   const fake = (name: string, body: string) => (writeFileSync(join(dir, 'bin', name), `#!/bin/sh\n${body}\n`), spawnSync('chmod', ['+x', join(dir, 'bin', name)]))

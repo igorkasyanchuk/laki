@@ -1,11 +1,11 @@
 // test:sheet's picture comparison (src/shared/pixelDiff.ts) on tiny buffers. No daemon: test:fast
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 import { fileDiff, pixelDiff } from '../src/shared/pixelDiff.ts'
+import { tmp } from './tmp.ts'
 
 const img = (w: number, h: number, px: number[] = [10, 20, 30, 255]) => Uint8Array.from({ length: w * h * 4 }, (_, i) => px[i % 4])
 
@@ -36,8 +36,8 @@ const png = (w: number, h: number, px: number[][]) => {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
 }
 
-test("test:sheet's baseline (LAKI_SHEET_BASE, fileDiff): two tiny pictures against a folder's, the same bytes 0, a moved pixel its share, none there new", () => {
-  const [base, run] = [mkdtempSync(join(tmpdir(), 'laki-base-')), mkdtempSync(join(tmpdir(), 'laki-run-'))]
+test("test:sheet's baseline (LAKI_SHEET_BASE, fileDiff): two tiny pictures against a folder's, the same bytes 0, a moved pixel its share, none there new", t => {
+  const [base, run] = [tmp(t, 'base'), tmp(t, 'run')]
   const [ink, paper] = [[10, 20, 30, 255], [200, 200, 200, 255]]
   writeFileSync(join(base, 'classic-laki-projects.png'), png(2, 2, [ink, ink, ink, ink]))
   writeFileSync(join(base, 'frosted-laki-light-reader.png'), png(2, 2, [paper, paper, paper, paper]))
