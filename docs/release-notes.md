@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- A workspace started from an issue (`laki new --issue`) gets its discussion too: the comments people wrote and up to five pictures, marked as outside text. Bots' and hidden comments stay out; `--no-comments` leaves them all.
 - Once the changes a reviewer asked for are pushed and their threads resolved, *Ask <reviewer> again* is the workspace's next step, in the PR's menu and in Info. A project can have Laki ask by itself (its settings' *Pull requests*, off).
 - When an agent's turn fails (an API error), what you had queued waits for *Resume queue* instead of being typed over the unfinished work. It goes on by itself once a turn ends well.
 - Grok starts in the permission mode you pick: Auto, Accept edits, Plan or Bypass permissions, in its profile, New workspace, a schedule or a workflow (`--permission-mode`). A grok too old for it starts without, and its tab's log says so.

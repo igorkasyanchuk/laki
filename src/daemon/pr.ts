@@ -2056,10 +2056,10 @@ export async function prTalk(ref: string) {
 // (GitHub's own hosts only: bodyHTML's, signed links that show a private repo's too) and the node id a comment goes on.
 // issueComment: a comment as you, only from the panel's Comment (an agent never: gates.ts)
 const ISSUE_COMMENTS = 50
-const ISSUE_Q = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issueOrPullRequest(number:$n){__typename ...on Issue{id number title url state body bodyHTML createdAt author{login} labels(first:20){nodes{name color}} comments(last:${ISSUE_COMMENTS}){totalCount nodes{author{login} createdAt body bodyHTML url}}} ...on PullRequest{id number title url state body bodyHTML createdAt author{login} labels(first:20){nodes{name color}} comments(last:${ISSUE_COMMENTS}){totalCount nodes{author{login} createdAt body bodyHTML url}}}}}}`
-type IssueNodeC = { author?: { login?: string }; createdAt?: string; body?: string; bodyHTML?: string; url?: string }
+const ISSUE_Q = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issueOrPullRequest(number:$n){__typename ...on Issue{id number title url state body bodyHTML createdAt author{login} labels(first:20){nodes{name color}} comments(last:${ISSUE_COMMENTS}){totalCount nodes{author{login __typename} isMinimized createdAt body bodyHTML url}} first:comments(first:3){nodes{author{login __typename} isMinimized createdAt body bodyHTML url}}} ...on PullRequest{id number title url state body bodyHTML createdAt author{login} labels(first:20){nodes{name color}} comments(last:${ISSUE_COMMENTS}){totalCount nodes{author{login __typename} isMinimized createdAt body bodyHTML url}} first:comments(first:3){nodes{author{login __typename} isMinimized createdAt body bodyHTML url}}}}}}`
+type IssueNodeC = { isMinimized?: boolean; author?: { login?: string; __typename?: string }; createdAt?: string; body?: string; bodyHTML?: string; url?: string }
 const PIC_HOST = /^https:\/\/([\w-]+\.)*(githubusercontent\.com|github\.com)\//
-const picsOf = (html = '') => [...new Set([...html.matchAll(/<img\b[^>]*?\ssrc="([^"]+)"/g)].map(m => m[1].replace(/&amp;/g, '&')).filter(u => PIC_HOST.test(u)))].slice(0, 12)
+export const picsOf = (html = '') => [...new Set([...html.matchAll(/<img\b[^>]*?\ssrc="([^"]+)"/g)].map(m => m[1].replace(/&amp;/g, '&')).filter(u => PIC_HOST.test(u)))].slice(0, 12)
 function issueOf(ref: string) {
   const ws = findWs(ref)
   const url = ws.issue?.url ?? (!ws.prSaid ? ws.prUrl : undefined)
@@ -2069,6 +2069,12 @@ function issueOf(ref: string) {
 }
 export async function issueView(o: { ws: string }) {
   const { ws, owner, name, n } = issueOf(o.ws)
+  const { first: _, between: _b, comments, ...v } = await issueRead(ws, owner, name, n)
+  return { ...v, comments: comments.map(({ bot: _, hidden: _h, ...c }) => c) }
+}
+// F105: issueStart.ts' too: bot, hidden: whose a comment is; first: the oldest ones not among the newest read; between:
+// how many are left between them
+export async function issueRead(ws: At, owner: string, name: string, n: number) {
   const { stdout } = await exec(ws, 'gh', ['api', 'graphql', '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '-f', `query=${ISSUE_Q}`], { timeout: 30000 }).catch(e => {
     throw new Error(`gh couldn't read #${n}: ${String(e.stderr || e.stdout || '').trim().split('\n')[0] || 'it failed'}`)
   })
@@ -2077,6 +2083,9 @@ export async function issueView(o: { ws: string }) {
   const i = d.data?.repository?.issueOrPullRequest
   if (!i) throw new Error(`#${n} isn't in ${owner}/${name} any more`)
   const c = (x: IssueNodeC) => ({ author: String(x.author?.login ?? 'ghost'), at: String(x.createdAt ?? ''), body: String(x.body ?? ''), pics: picsOf(x.bodyHTML), ...(x.url && { url: String(x.url) }) })
+  const whose = (x: IssueNodeC) => ({ ...c(x), ...(x.author?.__typename === 'Bot' && { bot: true }), ...(x.isMinimized && { hidden: true }) })
+  const more = Math.max(0, (Number(i.comments?.totalCount) || 0) - ISSUE_COMMENTS)
+  const first = ((i.first?.nodes ?? []) as IssueNodeC[]).slice(0, more).map(whose)
   return {
     id: String(i.id),
     kind: i.__typename === 'PullRequest' ? ('pr' as const) : ('issue' as const),
@@ -2087,8 +2096,10 @@ export async function issueView(o: { ws: string }) {
     state: String(i.state ?? '').toLowerCase(),
     labels: ((i.labels?.nodes ?? []) as { name?: string; color?: string }[]).map(l => ({ name: String(l.name ?? ''), color: String(l.color ?? '') })),
     ...c(i),
-    comments: ((i.comments?.nodes ?? []) as IssueNodeC[]).map(c),
-    more: Math.max(0, (Number(i.comments?.totalCount) || 0) - ISSUE_COMMENTS),
+    comments: ((i.comments?.nodes ?? []) as IssueNodeC[]).map(whose),
+    more,
+    first,
+    between: more - first.length,
   }
 }
 export async function issueComment(o: { ws: string; body: string }) {

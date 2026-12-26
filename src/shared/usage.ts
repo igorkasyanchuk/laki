@@ -33,7 +33,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
             [--template <name>]     the prompt through one of your prompt templates
             [--action <name>]       an agent action of yours (Run ▾) as its prompt, the prompt after it
             [--group <name>]        under that group of the project in the sidebar (its template, agent, where, model, effort and mode too)
-            [--issue <url|number>]  a GitHub or GitLab (glab) issue's title and text as the prompt
+            [--issue <url|number> [--no-comments]]  a GitHub or GitLab (glab) issue's title, text and comments as the prompt
             [--branch <name>]       a local branch you have, checked out as it is (its commits and upstream), not a new
                                     one off --base; refused while another worktree has it
             [--pr <url|number>]     a GitHub PR's branch (gh pr checkout, forks too), named pr-<n>-<title>

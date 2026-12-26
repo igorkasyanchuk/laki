@@ -4763,7 +4763,7 @@ laki new app --preset codex --base develop --name dark
 laki new app --on dark --name dark-tests              # stacked: on the workspace dark's branch; once its PR merges, Move onto its base (⋯ › Fold the stack into this workspace… on dark: the ones on it, their commits onto its branch, their PRs closed as folded, they archived; a conflict, uncommitted changes in any of them, or new files in one on it, moves nothing)
 laki restack dark-tests --all                          # dark merged: dark-tests onto its base, then the ones stacked on it, each onto the one below; an open PR's branch pushed again unless it has a secret or changed a git hook (then: ship it)
 laki new app --model opus --effort high --prompt "…"   # the agent's model and effort
-laki new app --issue https://github.com/o/app/issues/12 # a GitHub issue as the prompt (gh; a GitLab project's: --issue 12, glab)
+laki new app --issue https://github.com/o/app/issues/12 # a GitHub issue, its text and comments, as the prompt (gh; a GitLab project's: --issue 12, glab); --no-comments: its text alone
 laki new app --pr 57 --prompt "address the review"     # a worktree on PR #57's branch (gh pr checkout, forks too)
 laki new app --link 57 --prompt "review it"            # about PR #57 without its branch: its status, checks and author
 laki new app --fan claude,codex --prompt "…"            # a race: a worktree each, Compare in the app

@@ -113,10 +113,14 @@ export async function glabRevert(ws: Workspace, pr: PR, title: string) {
 export const glabDraft = (ws: Workspace, pr: PR, draft: boolean) => glab(ws, ['mr', 'update', String(pr.number), draft ? '--draft' : '--ready']).catch(e => Promise.reject(new Error(glabSays(e, `MR !${pr.number}`))))
 
 // fromIssue's: a GitLab issue by its number
-export async function glabIssue(at: At, n: string) {
+// comments: its notes too (F105: --comments, an older glab without them: none; system ones, "changed the label", aren't said)
+type GlabNote = { body?: string; system?: boolean; created_at?: string; author?: { username?: string } }
+export async function glabIssue(at: At, n: string, comments = false) {
   if (!/^\d+$|^https:\/\//.test(n)) throw new Error(`which GitLab issue? its number, not ${n}`) // never a flag to glab
-  const i = JSON.parse(await glab(at, ['issue', 'view', n, '--output', 'json'], 20000).catch(e => Promise.reject(new Error(glabSays(e, `issue #${n}`)))))
-  return { number: Number(i.iid), title: String(i.title ?? ''), body: typeof i.description === 'string' ? i.description : '', url: String(i.web_url ?? '') }
+  const view = (...more: string[]) => glab(at, ['issue', 'view', n, '--output', 'json', ...more], 20000)
+  const i = JSON.parse(await (comments ? view('--comments').catch(() => view()) : view()).catch(e => Promise.reject(new Error(glabSays(e, `issue #${n}`)))))
+  const notes = (Array.isArray(i.Notes) ? (i.Notes as GlabNote[]) : []).filter(x => !x.system).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+  return { number: Number(i.iid), title: String(i.title ?? ''), body: typeof i.description === 'string' ? i.description : '', url: String(i.web_url ?? ''), comments: notes.map(x => ({ author: String(x.author?.username ?? 'ghost'), at: String(x.created_at ?? ''), body: String(x.body ?? ''), ...(/^(project|group)_\d+_bot/.test(x.author?.username ?? '') && { bot: true }) })) }
 }
 // the # list's: open issues, with who is assigned (no MRs that close them: GitHub's only)
 export async function glabIssues(at: At) {

@@ -543,7 +543,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_send',
     title: 'Message an agent',
     does: 'write', world: true,
-    description: "Type a message into one or several agents' tabs and press Enter; an agent's arrives signed, with an id. With no mode it goes now: into its running turn where it reads messages as it works (Claude Code, Codex), else after the turn. mode: queue (after its turn), steer (now, a turn that takes none is stopped first) or interrupt (stopped, then sent). Agents only, never into a question one asks the user. Another workspace's tab: the user is asked first.",
+    description: "Type a message into one or several agents' tabs and press Enter; an agent's arrives signed, with an id. No mode: into a running turn that takes it (Claude Code, Codex), else after. mode: queue (after its turn), steer (now: one that takes none is stopped first) or interrupt (stopped, then sent). Agents only, never into a question one asks the user. Another workspace's tab: the user is asked first.",
     inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), targets: { type: 'array', items: { type: 'string' }, description: '12 at most' }, text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'] }, files: { type: 'array', items: { type: 'string' }, description: "a bot's: files of its folders or artifacts" } }, ['text']),
     run: async a => {
       const refs: string[] = [...new Set<string>((Array.isArray(a.targets) && a.targets.length ? a.targets : [a.target]).map((x: unknown) => String(x ?? '').trim()).filter(Boolean))]

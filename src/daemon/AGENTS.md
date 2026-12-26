@@ -210,6 +210,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/aiAcp.ts` | Laki AI over ACP: Grok (`grok agent stdio`), Antigravity (`agy acp`), OpenCode (`opencode acp`) on the user's plan: `acpTurn` (one turn: Laki's `laki mcp` in session/new's mcpServers, its chat loaded, each held to Laki's tools as it can be: grok's agent profile, opencode's OPENCODE_CONFIG_CONTENT; agy's own tools as its settings say), `lakiName`, `acpFailed` (aiBackends' status); the spike's findings at its top |
 | `src/daemon/acp.ts` | ACP agents (Labs): a command profile with `acp`, spoken to over the Agent Client Protocol v1 on its stdio; `AcpPty` is its Session's pty (prompts, permission menus, Stop), its words the Reader's (`acpChat`), its turns hooks (`docs/dev/agents.md`) |
 | `src/daemon/session.ts` | node-pty + headless mirror, snapshot, attach/detach, responder; an agent's turn as the mirror keeps it (A1, reply.ts) |
+| `src/daemon/issueStart.ts` | a workspace from an issue (`--issue`): its prompt with the issue's text and comments fenced, its pictures saved (F105) |
 | `src/daemon/ptyDied.ts` | R175: the pty host died: which tabs come back by themselves (core's `restoreLost`), their screens and folders kept first, the one notice; a second death in a minute starts nothing |
 | `src/daemon/ptyHost.ts` | the daemon's side of the pty host: its connection, started when missing, a `HostPty` per terminal as Session's `Pty` |
 | `src/daemon/limits.ts` | usage-limit reset parsing (from wb) |

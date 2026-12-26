@@ -145,9 +145,11 @@
   `answer` (`tab`, `n` or `pick` first/last: a waiting agent's menu, below; `label`: refused unless choice `n` still says that; `say`: *No, and say why*, with a no only (`shared/ask.ts` `sayable`): the tell-why choice (`TELL_WHY`) gets the words typed into the agent's box once its menu is gone (3 s; still up: never typed, the workspace's log says why), a plain no sends them with `send`'s `whenIdle` (the queue: after it took the no), core's `sayAfter`; at remote access's answer level 500 characters, with the no its menu shows only (rpcGates.ts `saysNo`, M14); the renderer's `useSayWhy` (Diff.tsx: the note button beside the no, ⌥-click, a long press, N; `bare`: a card of only *Allow* and *Deny* has it too) in Needs you, the Reader and the ask bar), `unread` (its ● again: `done`, until a look clears it);
 - a race (`wsFan`: the `NewWs` fields and 2–6 `presets`, agents only, worktrees only): `wsNew` per preset, one after
   another, named `<name>-<preset>`, sharing a random `race` id (the sidebar's flag; the renderer's `Compare.tsx`);
-- an issue (`wsNew`/`wsFan` `issue`: a URL or number): `fromIssue` runs `gh issue view <ref> --json number,title,body,url`
-  in the project; the prompt is "Work on GitHub issue #n: title", the URL, the body (8,000 characters at most) and the
-  prompt given, the name `issue-<n>-<slug>`; the workspace keeps `issue`;
+- an issue (`wsNew`/`wsFan` `issue`: a URL or number): `fromIssue` (issueStart.ts) runs `gh issue view <ref> --json number,title,body,url`
+  in the project; the prompt is the one given, then "Work on GitHub issue #n: title URL", then, fenced as outside text (F105), the body
+  (8,000 characters at most) and its comments (pr.ts `issueRead`, the Issue tab's query; a GitLab's `glab issue view --comments`): no
+  bot's nor hidden one's, the oldest 3 and the newest up to 12,000 characters, the rest counted; up to 5 pictures (GitHub's hosts, 5 MB
+  each) in `images/`, their paths after it; `issueParts: { comments: false, pictures: false }` (`--no-comments`) leaves one out. The name `issue-<n>-<slug>`; the workspace keeps `issue`;
 - a PR (`wsNew` `pr`: a URL or number; not local, not a race): `prHead` (`gh pr view <ref> --json …`; `ghSays` turns gh's
   failures into a line: not installed, signed out, not found), then `worktree add --detach` and `gh pr checkout <url>
   --branch <b>` in it, its git fenced as `SAFE_GIT` is (`gitFence.ts` `safeGitEnv`: `GIT_CONFIG_COUNT`, through `env` on an

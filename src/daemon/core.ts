@@ -65,11 +65,11 @@ import { busyLoad, worked } from './worked.ts'
 import { copiedOf } from './copied.ts'
 import { envRestore, envRetry, envUnread } from './envKeys.ts'
 import { keysHeld, keysLeft, keysLocked, keysWhere, onKeys, setHeadless } from './keychain.ts'
+import { fromIssue } from './issueStart.ts'
 import * as ptyDiedMod from './ptyDied.ts'
 import * as screensMod from './screens.ts'
 import { STATE_V } from '../shared/update.ts'
 import * as cs from './codespace.ts'
-import * as gitlab from './gitlab.ts'
 import { type Client, scrollbackSet, Session } from './session.ts'
 import { HostPty, ptyForget, ptyGone, ptyHooks, ptyList, ptyLost, ptyOn, ptyPid, ptyTakes, ptyUp, ptyVersion, ptyWake, ptyWhy } from './ptyHost.ts'
 import { AcpPty } from './acp.ts'
@@ -2955,7 +2955,7 @@ export function onGitHub(path: string): string { // its owner/name, '' when not 
 // place: where the sidebar shows it, 'top' (first in its project) or a sep's id (first under it); none: last
 export type NewWs = { caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; branch?: string /* an existing local branch, checked out as it is */; preset?: string; cmd?: string; prompt?: string; name?: string;
   local?: boolean; another?: boolean; browser?: string; forkOf?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean;
-  race?: string; issue?: string; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
+  race?: string; issue?: string; issueParts?: { comments?: boolean; pictures?: boolean } /* F105: false: that part left out (issueStart.ts) */; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
   from?: string; fromTab?: string; named?: boolean; vars?: boolean; flow?: string; hops?: number; agent?: string; noSetup?: boolean; codespace?: string; mcp?: Record<string, boolean>; skillsOff?: string[];
   startAt?: number | 'limit'; outside?: boolean; byClient?: string; cap?: unknown } // cap: its spend cap (cap.ts capParse: $5, 2M tokens); outside: its prompt quotes an outsider's text (a scheduled task's event): no PR guessed
   // from it (prIn); startAt: its agent later (ws.pending), at that time or as its plan limit resets; hops: the run's (flow) events' (Cause);codespace: a cloud
@@ -2986,26 +2986,6 @@ export async function prHead(proj: Project, ref: string): Promise<PRHead> {
     throw new Error(ghSays(e, `PR ${ref}`))
   })
   return JSON.parse(stdout)
-}
-
-// --issue: a GitHub issue (its URL, or its number in the project's repo) through gh: the workspace's name, and its
-// title, body and link ahead of the prompt
-async function fromIssue(proj: Project, o: NewWs): Promise<NewWs> {
-  if (!o.issue?.trim() || o.issued) return o
-  const lab = (await gitlab.forgeOf(proj)) === 'gitlab' // a GitLab project's, through glab
-  const i = lab
-    ? await gitlab.glabIssue(proj, o.issue.trim().replace(/^#/, ''))
-    : (JSON.parse(
-        (
-          await exec(proj, 'gh', ['issue', 'view', '--json', 'number,title,body,url', '--', o.issue.trim()], { timeout: 20000 }).catch(e => {
-            throw new Error(`gh issue view ${o.issue}: ${String(e.stderr || e.message).trim().split('\n')[0]}`)
-          })
-        ).stdout,
-      ) as { number: number; title: string; body?: string; url: string })
-  const body = (i.body ?? '').trim()
-  const site = lab ? 'GitLab' : 'GitHub'
-  const prompt = [`Work on ${site} issue #${i.number}: ${i.title}`, i.url, body.length > 8000 ? `${body.slice(0, 8000)}\n… (cut: the rest is on ${site})` : body, o.prompt?.trim()].filter(Boolean).join('\n\n')
-  return { ...o, prompt, name: o.name || `issue-${i.number}-${slug(i.title).slice(0, 24)}`.replace(/-+$/, ''), issued: { number: i.number, url: i.url, title: i.title, ...(body && { body: body.slice(0, 4000) }) } }
 }
 
 // a prompt that names a GitHub PR (prIn: "review https://github.com/o/r/pull/12"; not --pr, which checks it out): the
