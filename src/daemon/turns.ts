@@ -641,8 +641,7 @@ export async function turnFork(o: { ws?: string; tab?: string; n?: number }) {
   const t = keptTurn(src, o.n)
   const at = (await g(src, ['rev-parse', '-q', '--verify', `${refOf(src.id, t.n, 'after')}^{commit}`])).trim()
   const tab = state.tabs.find(x => x.id === t.tab)
-  const made = await wsNew({ project: src.project, base: at, name: `${src.id}-turn-${t.n}`, preset: tab?.profile ?? tab?.preset ?? undefined })
-  await g(made, ['reset', '-q', `${at}^`]).catch(() => {})
+  const made = await wsNew({ project: src.project, base: at, snap: at, name: `${src.id}-turn-${t.n}`, preset: tab?.profile ?? tab?.preset ?? undefined })
   if (src.base) (made.base = src.base), save()
   changed()
   return made

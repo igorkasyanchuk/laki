@@ -120,7 +120,7 @@ export function menusOf(app: AppBase) {
       : []),
     ...(w.kind === 'worktree'
       ? [
-          { label: 'Fork workspace', icon: 'fork', key: 'f', tip: 'A new worktree off its branch\'s last commit, its agent\'s chat forked too', run: () => forkWs(w) } as MenuItem,
+          { label: 'Fork workspace', icon: 'fork', key: 'f', tip: 'A new worktree with its files as they are now, uncommitted ones too, and its agent\'s chat forked', run: () => forkWs(w) } as MenuItem,
           { label: 'Archive workspace', icon: 'archive', key: 'a', tip: 'Removes its worktree, keeps the branch; restore it from the project\'s menu', run: () => archive(w) } as MenuItem,
         ]
       : []),

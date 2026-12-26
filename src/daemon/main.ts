@@ -495,7 +495,7 @@ const api = {
   timer: (p: In<typeof core.timer>) => core.timer(p),
   browseDone: (p: In<typeof core.browseDone>) => core.browseDone(p), browserFlowSave: (p: In<typeof core.browserFlowSave>) => core.browserFlowSave(p), // A7: Record in Take over's flow
   wsRestore: async (p: { id: string; from?: unknown; caller?: string }) => (await restoreAsk(p), core.wsRestore(p.id).then(core.wsOut)), // an agent's: a worker's it started, else asked
-  wsFork: (p: { id: string }) => core.wsFork(p.id),
+  wsFork: (p: { id: string; files?: 'now' | 'commit' }) => core.wsFork(p.id, p.files === 'commit' ? 'commit' : 'now'),
   tabNew: async ({ caller, from, run: _run, hops: _hops, cwd: _cwd, cwdOf, byBot: ofBot, follow, close, ...p }: Parameters<typeof core.addTab>[1] & { close?: unknown; ws: string; follow?: Follower; caller?: Who; from?: unknown; run?: unknown; hops?: unknown; cwdOf?: unknown; byBot?: unknown; beside?: string | null; edge?: Parameters<typeof core.layoutPlace>[2]; agent?: unknown; reuse?: boolean }) => { // run, hops: a workflow run's (core.Cause), never an RPC's; cwd: only cwdOf's shell's
     await agentCliMod.probesReady()
     const by = core.agentCaller(caller) ?? core.saidFrom(from) // as wsNew's (byCaller)

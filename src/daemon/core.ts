@@ -146,6 +146,7 @@ import { CURSOR_PLUGIN, cursorHooks, OPENCODE_PLUGIN, PI_EXTENSION, STATUS_SH } 
 import { aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 import { cardOf } from './showCards.ts'
 import { pathsCheck, sparseAdd, wsDir } from './sparse.ts'
+import { treeCommit } from './stepTree.ts'
 import { branchesOut, branchFree } from './branchTidy.ts'
 import { lsofName } from './shells.ts'
 import { noKeys } from '../shared/queueText.ts'
@@ -2961,7 +2962,7 @@ export function onGitHub(path: string): string { // its owner/name, '' when not 
 
 // another: a local workspace beside the one the folder has (a scheduled task's new session each run: a row of its own)
 // place: where the sidebar shows it, 'top' (first in its project) or a sep's id (first under it); none: last
-export type NewWs = { caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; branch?: string /* an existing local branch, checked out as it is */; preset?: string; cmd?: string; prompt?: string; name?: string;
+export type NewWs = { snap?: string /* R232: a commit of files on the one it starts from: they come uncommitted (wsFork, turnFork), before setup and the agent; never an RPC's */; caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; branch?: string /* an existing local branch, checked out as it is */; preset?: string; cmd?: string; prompt?: string; name?: string;
   local?: boolean; another?: boolean; browser?: string; forkOf?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean;
   race?: string; issue?: string; issueParts?: { comments?: boolean; pictures?: boolean } /* F105: false: that part left out (issueStart.ts) */; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
   from?: string; fromTab?: string; named?: boolean; vars?: boolean; flow?: string; hops?: number; agent?: string; noSetup?: boolean; codespace?: string; mcp?: Record<string, boolean>; skillsOff?: string[];
@@ -3079,7 +3080,7 @@ async function synced(proj: Project, base: string, step: (text: string) => void)
 // N14: the caller main.ts found by its process wins over what the RPC says; a from it says (MCP's $LAKI_WORKSPACE) is
 // kept only as a non-blank string ('' would skip every agent check: agentNoCmd, cloudCheck, the agent's mark)
 export const saidFrom = (v: unknown) => (typeof v === 'string' && v.trim()) || undefined
-export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
+export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, snap: ____, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
 export async function wsNew(o: NewWs): Promise<Workspace> {
   await agentCliMod.probesReady()
   if (o.cap !== undefined) capParse(o.cap) // its error before anything is made
@@ -3198,14 +3199,20 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
       base = `origin/${base}`
     }
     const paths = proj.host ? undefined : proj.paths // F6: only these folders of it (sparse.ts)
-    const add = pr ? [path, '--detach'] : reuse ? [path, reuse] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), base] // --no-track: a push never goes to origin's base
-    if (!pr && !reuse && (await spareTake(proj, path, branch, base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
+    const add = pr ? [path, '--detach'] : reuse ? [path, reuse] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), o.snap ?? base] // --no-track: a push never goes to origin's base
+    if (!pr && !reuse && !o.snap && (await spareTake(proj, path, branch, base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
     else {
       step(`git worktree add ${add.join(' ')} (in ${proj.path})${paths ? `, only ${paths.join(', ')}` : ''}`)
       await sparseAdd(proj, paths, path, ...add.slice(1)).catch(e => {
         throw new Error(`git worktree add failed: ${String(e.stderr || e.message).trim()}`)
       })
     }
+    if (o.snap && !pr && !reuse)
+      await git(at, 'reset', '-q', `${o.snap}^`).catch(async e => { // half way: no worktree left
+        await worktreeDo(proj, () => git(proj, 'worktree', 'remove', '--force', path)).catch(() => {})
+        await git(proj, 'branch', '-D', branch).catch(() => {})
+        throw new Error(`its files didn't come along: ${String(e.stderr || e.message).trim()}`)
+      })
     if (!proj.host) setTimeout(() => void spareMake(proj), inRig() ? 0 : 5000).unref() // the next one's, once this one is on its way
     if (pr) {
       // gh pr checkout makes the branch (from a fork too, with its remote) where the worktree is; by URL: a number
@@ -3365,9 +3372,14 @@ export function dropWs(ws: Workspace) {
 
 // wsFork: a new workspace from this one's branch, its Claude chat forked (--fork-session).
 export const forkAgent = (id: string) => tabsOf(id).find(t => t.preset === 'claude' && t.resumeId) // what a fork goes on with (main.ts boxNo's too)
-export async function wsFork(ref: string) {
+export async function wsFork(ref: string, files: 'now' | 'commit' = 'now') {
   const src = findWs(ref), agent = forkAgent(src.id)
-  return wsNew({ project: src.project, base: src.branch, name: `${src.id}-fork`, preset: agent ? (presetNamed(agent.profile) ? agent.profile : 'claude') : 'shell', forkOf: agent?.resumeId, model: agent?.model, effort: agent?.effort, perm: agent?.perm, fast: agent?.fast, subagents: agent?.subagents, sandbox: agent?.sandbox, fork: src.fork })
+  // R232: its uncommitted files too, as its chat remembers them (stepTree.ts treeCommit: a commit on its HEAD, on no branch)
+  const snap = files === 'commit' || src.host || !src.branch ? undefined : await treeCommit(src, `Laki: ${src.id} as it is`)
+  const n = snap ? (await git(src, 'diff', '--no-renames', '--name-only', '-z', `${snap}^`, snap)).split('\0').filter(Boolean).length : 0
+  const ws = await wsNew({ project: src.project, base: src.branch, ...(n && { snap }), name: `${src.id}-fork`, preset: agent ? (presetNamed(agent.profile) ? agent.profile : 'claude') : 'shell', forkOf: agent?.resumeId, model: agent?.model, effort: agent?.effort, perm: agent?.perm, fast: agent?.fast, subagents: agent?.subagents, sandbox: agent?.sandbox, fork: src.fork })
+  wsLog(ws, `fork: from ${src.id}, ${n ? `with ${n} uncommitted file${n === 1 ? '' : 's'}` : src.host ? "its last commit (a host's uncommitted files stay there)" : 'its last commit'}`)
+  return ws
 }
 
 // restoreAll brings back every tab of every live workspace after a daemon restart: agents resume their chat, shells come

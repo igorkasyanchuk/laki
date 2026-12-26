@@ -1229,7 +1229,11 @@ export function App() {
   // claude's and codex's accounts by name (Settings › Agents & profiles): the agent's own sign-in first
   const accountsOf = (agent?: string) => (isAccountAgent(agent) ? [{ id: HOME_ACCOUNT, name: 'Default sign-in' }, ...(view?.settings.accounts ?? []).filter(a => a.agent === agent)] : [])
   const showNew = (id: string, ...more: string[]) => (setReveal(r => [...r, ...(wsId ? [wsId] : []), id, ...more]), setWsId(id))
-  const forkWs = (w: WorkspaceView) => call<WorkspaceView>('wsFork', { id: w.id }).then(x => showNew(x.id), () => {})
+  // R232: an agent mid-edit there: its files as they are, or its last commit, asked once
+  const forkWs = async (w: WorkspaceView) => {
+    const at = view?.tabs.some(t => t.workspace === w.id && t.kind === 'agent' && t.status === 'running') ? await choose(`Fork ${wsName(w)}`, 'Its agent is at work, so its files may be half edited.', [{ label: 'Files as they are now', primary: true }, { label: 'Its last commit' }, { label: 'Cancel' }]) : 0
+    if (at === 0 || at === 1) await call<WorkspaceView>('wsFork', { id: w.id, ...(at === 1 && { files: 'commit' }) }).then(x => showNew(x.id), () => {})
+  }
 
   const run = async () => ws && goTab(await call<TabView>('run', { ws: ws.id }))
   // the side panel in a window of its own (panelWin.ts): what it shows there, its asks for what only App does (this
@@ -2122,7 +2126,7 @@ export function App() {
     : [
         ...(tab ? [{ label: 'Split right', icon: 'splitRight', tip: 'A new pane beside this one, in the same tab', run: () => split('right') } as Action, { label: 'Split down', icon: 'splitDown', tip: 'A new pane under this one, in the same tab', run: () => split('bottom') } as Action] : []),
         ...(ws.kind === 'worktree'
-          ? [{ label: 'Fork workspace', icon: 'fork', key: 'f', tip: 'A new worktree off its branch\'s last commit, its agent\'s chat forked too', run: () => forkWs(ws) } as Action, { label: 'Archive workspace', icon: 'archive', key: 'a', tip: 'Removes its worktree, keeps the branch; restore it from the project\'s menu', run: () => archive(ws) } as Action]
+          ? [{ label: 'Fork workspace', icon: 'fork', key: 'f', tip: 'A new worktree with its files as they are now, uncommitted ones too, and its agent\'s chat forked', run: () => forkWs(ws) } as Action, { label: 'Archive workspace', icon: 'archive', key: 'a', tip: 'Removes its worktree, keeps the branch; restore it from the project\'s menu', run: () => archive(ws) } as Action]
           : []),
         ...(ws.kind === 'worktree' && hasCap(view, 'stack.fold') && view?.workspaces.some(x => x.parent === ws.id && !x.archived) ? [{ label: 'Fold the stack into this workspace…', icon: 'gitMerge', tip: 'The workspaces stacked on it: their commits onto its branch, their PRs closed, they archived; a conflict moves nothing', run: () => void foldStack(ws) } as Action] : []),
         ...(canLater ? [{ label: 'Send a message later…', icon: 'timer', key: 'l', hint: kh('later'), tip: 'Types a message into an agent at a time you pick, or once its turn ends', run: () => sendLater() } as Action] : []),
