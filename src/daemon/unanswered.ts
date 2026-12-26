@@ -7,7 +7,7 @@
 // workspace archived or gone, its project's setting off, or past its days: gone. state.unanswered, the view's as is
 import { randomBytes } from 'node:crypto'
 import type { Unanswered } from '../shared/types.ts'
-import { changed, findProject, log, rt, save, send, sessions, state } from './core.ts'
+import { changed, findProject, log, rt, save, send, sessions, state, touched } from './core.ts'
 
 const MAX = 200
 const DAY = 86400e3
@@ -83,6 +83,7 @@ export function unanswered(o: { id?: unknown; answer?: unknown; dismiss?: unknow
   if (!answer) throw new Error('answer? the words to send')
   const tab = state.tabs.find(t => t.id === u.tab && t.kind === 'agent' && sessions.get(t.id) && !sessions.get(t.id)!.exited)
   const r = send({ target: tab?.id ?? u.ws, text: `Earlier you asked: "${u.question.replace(/\s+/g, ' ')}" My answer: ${answer.slice(0, 4000)}`, whenIdle: true, steer: true })
+  if (tab) touched(tab.id) // A132: your words: what comes of them is yours to hear
   drop()
   return r
 }

@@ -44,7 +44,7 @@ import { VERSION } from '../shared/version.ts'
 import { emojiOf, isIconName, lookOf, onIconLook, setIconLook } from '../shared/icons.ts'
 import { planDone, planFrom, stepsPct, stepsPlan, type TabPlan } from '../shared/todos.ts'
 import { loopCmd, loopFeed, loopNew, type LoopSeen } from '../shared/loop.ts'
-import { usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
+import { signedOutNow, usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
 import { FLOW_ENDED, flowView, pausedFlows } from '../shared/workflow.ts'
 import { DATA_SECRETS, dir, flowTrustDrop, inRig, walkFile } from './dir.ts'
 import { lookDefaults } from './lookDefaults.ts'
@@ -746,9 +746,9 @@ export function tabView(t: Tab, status: Status): TabView {
   const planOn = state.settings?.livePlan !== false
   const looping = status === 'running' ? r.loop : undefined // the same command failing: Needs you's while it runs
   const its = delegated(t) // A132: its bot hears its turns' ends: not finished for you
-  const done = r.done && !its
-  const needAt = waiting ? r.waitAt : idle && t.riskHeld ? t.riskHeld.at : done && idle ? r.idleAt : looping?.since
   const signedOut = signedOutView(r)
+  const done = r.done && (!its || signedOutNow({ signedOut })) // signed out: only you can sign in, from the Inbox too
+  const needAt = waiting ? r.waitAt : idle && t.riskHeld ? t.riskHeld.at : done && idle ? r.idleAt : looping?.since
   const mcpAuth = (a => a?.names.length ? { names: a.names, ...(a.login && { login: a.login.name }) } : undefined)(r?.mcpAuth) // the servers waiting, the one whose login runs (mcpAuth.ts)
   const card = cardOf(t.id)
   const share = shareLink(t.id)
@@ -2407,7 +2407,7 @@ async function sayAfter(t: Tab, s: Session, picked: string, say: string) {
 
 // mark a tab unread: its ● again, until it's looked at
 export function unread(id: string) {
-  findTab(id)
+  if (delegated(findTab(id))) touched(id) // A132: a bot's helper you want to come back to: yours, or its ● would never show
   rtOf(id).done = true
   changed()
 }

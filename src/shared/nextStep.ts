@@ -47,7 +47,7 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (op) return { id: 'opContinue', label: 'Continue', tip: `${opWords(op)}: ${opLeft(op)}: git ${op.kind} --continue`, tone: 'go' }
   const out = mine.find(signedOutNow)
   if (out) return out.signedOut!.step === 'opened' ? { id: 'answer', label: 'Finish signing in', tip: `${out.name}: its login is open in a terminal tab`, tab: out.id, tone: 'bad' } : { id: 'signin', label: 'Sign in', tip: `${out.name} stopped: ${out.signedOut!.agent} is signed out`, tab: out.id, tone: 'bad' }
-  const failed = mine.find(t => t.failed)
+  const failed = mine.find(failedYours) // A132: a bot's helper's is its bot's, and hides no step of yours
   if (failed) return { id: 'continue', label: 'Continue', tip: `${failed.name} stopped: ${failed.failed}`, tab: failed.id, tone: 'bad' }
   if (w.setupFail && !w.setup) return { id: 'setup', label: 'Run setup again', tip: `Its setup script ended with code ${w.setupFail.code}: ${w.setupFail.lines.at(-1) ?? 'no output'}`, tone: 'bad' }
   if (w.check?.status === 'checking') return { id: 'working', label: 'Checking its work', tip: 'Its Done check runs before you\'re told it\'s done', busy: true }

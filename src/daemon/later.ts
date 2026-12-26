@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto'
 import { stamp } from '../shared/when.ts'
 import type { Later } from '../shared/types.ts'
-import { broadcast, changed, log, save, send, state } from './core.ts'
+import { broadcast, changed, log, save, send, state, touched } from './core.ts'
 
 const TEXT_MAX = 100_000
 const list = () => (state.laters ??= [])
@@ -65,6 +65,7 @@ function kept(l: Later) {
 function deliver(l: Later) {
   try {
     const r = send({ target: tabOf(l.tab).id, text: stamp(l.text, Date.now()), whenIdle: true, steer: true }) as { queued?: number }
+    touched(l.tab) // A132: your message: its answer is yours to hear
     state.laters = list().filter(x => x !== l)
     broadcast({ ev: 'later', tab: l.tab, text: l.text, ...(r?.queued && { queued: r.queued }) })
   } catch (e) {

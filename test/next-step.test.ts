@@ -57,6 +57,10 @@ test('A132: a bot’s helper: a finish and an API error are its bot’s; what on
   assert.deepEqual(yours(his({ failed: "Didn't resume after the restart", status: 'exited' })), [true, true, true], 'its bot heard nothing of it')
   for (const o of [{ status: 'waiting' }, { secret: { label: 'KEY' } }, { riskHeld: { at: 1, reason: 'DROP TABLE', file: 'a.sql' } }, { loop: { cmd: 'npm test', n: 3, since: 1 }, status: 'running' }, { signedOut: { agent: 'claude', step: 'out', at: 1 } }]) assert.deepEqual(yours(his(o)), [true, true, true], JSON.stringify(o))
   assert.equal(needsTab(tab({ byBot: 'b1', userTouched: true, done: true, needAt: 1 })), true)
+  // its API error is no Continue of yours, and hides nothing that is: CI to fix, a PR to merge
+  const failed = his({ failed: 'API Error: 500' })
+  const pr = (o: object) => ws({ pr: { number: 7, state: 'OPEN', ready: true, ...o } })
+  assert.deepEqual([nextStep(ws(), [failed])?.id, nextStep(pr({ checks: 'fail' }), [failed])?.id, boardCol(pr({ checks: 'fail' }), [failed]), boardCol(pr({ checks: 'pass' }), [failed], { merge: true })], [undefined, 'ci', 'fix', 'merge'])
 })
 
 test('U121: a signed-out agent waits for your sign-in: not finished, not a review; an MCP server that wants one is no stop', () => {

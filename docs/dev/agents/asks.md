@@ -102,8 +102,10 @@ A67: a bot may answer an ask of its own agent (daemon/botAnswer.ts `botAgentAnsw
 a form); `core.answer` with the option's label checked. A permission stays the user's.
 
 A132: a tab a bot opened (`byBot`), in any workspace, is its bot's to hear till you touch or promote it (phone.ts `delegated`; not once
-the bot is off, deleted or out of that project): its turn's end or API error sets no `done` in the view (`TabView.delegated` says why),
-no push, no Quiet log line, and the window tells nothing (useDaemon.ts), so no card, count, Inbox row or notification. An ask, a secret, a
+the bot is off, deleted or out of that project, nor in a workspace it started and follows no more: `unfollowed`, your Stop following or a
+batch's, nor while its Done check is over to you: its card and count are back). Touched (core's `touched`): typed in, messaged (Send later, Drafts, a late answer and a goal too), answered or marked unread.
+Its turn's end or API error sets no `done` in the view (`TabView.delegated` says why; signed out: `done`, for the Inbox's row),
+no push, no Quiet log line, and the window tells nothing (useDaemon.ts), so no card, count, Inbox row, Continue (nextStep) or notification. An ask, a secret, a
 sign-in, a loop, Risk Hold's Keep, a Done check that's over to you and a bell you set on it still come. A question its bot may answer waits as in *its workspace*, below.
 
 A workspace a bot started is muted for the user (daemon/phone.ts `botQuiet`, through `mutedWs` and wsView's `muted`,

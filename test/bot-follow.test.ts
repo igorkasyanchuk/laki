@@ -1268,3 +1268,70 @@ test('A132: a bot’s helper that ends its turn is no card, count, Inbox row or 
   await until(() => of(his).includes('done'), 'its end pushed')
   assert.deepEqual(await yours(his), YES)
 })
+
+// A132: what its bot doesn't hear, and what you do in a helper without typing in it
+test('A132: a helper is yours again where you stopped its bot following, once you mark it unread, or once a message of yours goes later or from Drafts; signed out, the Inbox has its sign-in', async t => {
+  const { rig, p, bot, as, agent, heard, turn, end } = await world(t, { LAKI_SIGNIN_MS: '300' })
+  const { ws } = await agent('claude', 'yours')
+  const view = () => rig.rpc('state')
+  const at = async (id: string) => (await view()).tabs.find((x: any) => x.id === id)
+  const yours = async (id: string) => (v => (x => [needsTab(x), inboxOf(v).some(i => i.tab === id && i.kind === 'done')])(v.tabs.find((x: any) => x.id === id)))(await view())
+  const helper = async (where: string, name: string, n: number) => {
+    const id = (await rig.rpc('tabNew', { ws: where, preset: 'claude', prompt: `do ${name}`, name, ...as })).id as string
+    await heard(n)
+    assert.deepEqual([(await at(id)).delegated, await yours(id)], [true, [false, false]], name)
+    return id
+  }
+  const marked = await helper(ws, 'marked', 1)
+  await rig.rpc('unread', { tab: marked })
+  assert.deepEqual(await yours(marked), [true, true], 'Mark as unread')
+
+  const later = await helper(ws, 'later', 2)
+  await rig.rpc('laterAdd', { tab: later, text: 'hush: one more thing', at: Date.now() - 1 })
+  await turn(later), await end(later, 'For you.')
+  assert.deepEqual(await yours(later), [true, true], 'Send later')
+
+  const draft = await helper(ws, 'draft', 3)
+  await rig.rpc('tabDraft', { tab: draft, text: 'hush: and this' })
+  assert.equal((await at(draft)).delegated, true, 'typed, not sent')
+  await rig.rpc('draftSend', { tabs: [draft] })
+  await turn(draft), await end(draft, 'For you.')
+  assert.deepEqual(await yours(draft), [true, true], 'Drafts')
+
+  const out = await helper(ws, 'out', 4)
+  await rig.rpc('send', { target: out, text: 'needlogin fix the header', mode: 'queue', ...as })
+  await until(async () => (await at(out)).signedOut, 'signed out')
+  const x = await at(out)
+  assert.deepEqual([x.delegated, !!x.needAt, await yours(out)], [true, true, [true, true]], 'signed out')
+
+  // the bot's own workspace, its Stop following: nothing of it reaches the bot, so it's told to you
+  const own = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'its', ...as })
+  const tab = (await until(() => rig.tab(own.id), 'its agent')).id
+  await until(async () => (await at(tab)).status === 'idle', 'up')
+  const there = (await rig.rpc('tabNew', { ws: own.id, preset: 'claude', name: 'there', ...as })).id as string
+  await until(async () => (await at(there)).status === 'idle', 'its helper up')
+  assert.equal((await at(there)).delegated, true)
+  await rig.rpc('botFollow', { id: bot.id, ws: own.id, on: false })
+  await turn(there), await end(there, 'Nobody else hears it.')
+  assert.deepEqual([(await at(there)).delegated, await yours(there)], [undefined, [true, true]], 'Stop following')
+  await rig.rpc('botFollow', { id: bot.id, ws: own.id, on: true })
+  assert.equal((await at(there)).delegated, true, 'Follow again')
+})
+
+// A132: its Done check past its tries is over to you: a card, a count and an Inbox row, till a check passes
+test('A132: a helper whose Done check is over to you is yours while it is; its tries before that, and a pass, are its bot’s', async t => {
+  const { rig, p, bot, as, agent } = await world(t, { FAKE_TURN_MS: '150' })
+  const { ws } = await agent('claude', 'yours')
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'test -f ok.txt', check: { steps: ['test'] } } })
+  const his = (await rig.rpc('tabNew', { ws, preset: 'claude', prompt: 'run echo hi > a.txt', name: 'helper', ...as })).id as string
+  const now = async () => (v => ({ v, x: v.tabs.find((y: any) => y.id === his), check: v.workspaces.find((w: any) => w.id === ws).check }))(await rig.rpc('state'))
+  const seen: boolean[] = []
+  await until(async () => (n => (n.check?.status === 'over' || (seen.push(needsTab(n.x)), false)))(await now()), 'over to you', 30000)
+  assert.ok(seen.length && !seen.includes(true), 'its tries: nothing of yours')
+  const { v, x } = await now()
+  assert.deepEqual([needsTab(x), counted(x), !!x.needAt, inboxOf(v).some(i => i.tab === his && i.kind === 'done')], [true, true, true, true])
+  writeFileSync(join(v.workspaces.find((w: any) => w.id === ws).path, 'ok.txt'), 'ok\n')
+  await rig.rpc('checkAgain', { ws })
+  await until(async () => (await now()).check.status === 'passed', 'passed')
+  assert.deepEqual([(await now()).x.delegated, needsTab((await now()).x)], [true, false], `${bot.name} hears that one`)
+})

@@ -14,7 +14,7 @@ import { botIn, followOf } from '../shared/botLive.ts'
 import { ALERT_WAIT, answerOk, type Bot, botsOn, type PopupView, type PushFail, pushOn, type Tab, type TabView, type Webhook, type Workspace } from '../shared/types.ts'
 import type { RiskLine } from '../shared/walk.ts'
 import { answered } from './askStreak.ts'
-import { answer, changed, clients, log, rtOf, save, sessions, state, statusOf, tabView, touched, view } from './core.ts'
+import { answer, changed, checks, clients, log, rtOf, save, sessions, state, statusOf, tabView, touched, view } from './core.ts'
 import { dir } from './dir.ts'
 import { stats } from './files.ts'
 import { type Push, pushTo, replies, type Tap, tapOf, type Vapid, vapidNew, webPush } from './push.ts'
@@ -169,12 +169,14 @@ export function botQuiet(ws: Workspace, tabs?: readonly TabView[], of?: string) 
 const MENU_MS = Number(process.env.LAKI_MENU_MS) || 5000 // the env: tests'
 // A132: a tab a bot opened (laki_new_tab), till you touch or promote it: its turn's end is that bot's to hear, not yours, in
 // any workspace: no done of yours (tabView), no push, no notification (the view's delegated). Kept for it while it's paused
-// or resting; not once it's off, deleted or no longer works in that project: nobody hears it then but you
+// or resting; not once it's off, deleted or no longer works in that project, nor in a workspace it started and follows no
+// more (your Stop following, a batch's: bots.ts followsIn): nobody hears it then but you. Nor while its Done check is over to you
 export function delegated(t: Tab) {
   if (!t.byBot || t.userTouched || t.helper === false || !botsOn(state.settings)) return false
   const b = state.bots?.find(x => x.id === t.byBot && !x.off)
   const ws = b && state.workspaces.find(w => w.id === t.workspace)
-  return !!ws && botIn(b!, ws.project)
+  const c = ws && checks.get(ws.id)
+  return !!ws && botIn(b!, ws.project) && !(ws.fromBot?.id === t.byBot && ws.fromBot.unfollowed) && !(c?.status === 'over' && c.tab === t.id)
 }
 // A90: the asks a bot's mute kept from the phone (tab: its words and the wait's start, noted as the view has it): one whose bot stops hearing while it
 // still waits is pushed then, once (looked at with each view: prune). ponytail: in memory, a restart forgets them

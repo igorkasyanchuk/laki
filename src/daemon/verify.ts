@@ -18,7 +18,7 @@ import { checkTurn, checkTurnNext } from './checkTurn.ts'
 import { effortsSaid } from './accounts.ts'
 import { CHECK_STEPS, CHECK_TRIES, type CheckRun, type CheckStepName, checkOk, type Goal, type GoalState, type DoneCheck, type Preset, type Proof, type ProofFacts, type Tab, type Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
-import { broadcast, changed, checkEnds, checkHooks, checks, git, plainEnv, presets, projectConfig, proofs, q, ring, rtOf, save, send, settingUp, shell, state, storageOf, streakReset, tabStatus, tracked, turnEnds, turnStarts, wsLog } from './core.ts'
+import { broadcast, changed, checkEnds, checkHooks, checks, git, plainEnv, presets, projectConfig, proofs, q, ring, rtOf, save, send, settingUp, shell, state, storageOf, streakReset, tabStatus, touched, tracked, turnEnds, turnStarts, wsLog } from './core.ts'
 import { hostScript, hostUp, slot, sshOpts } from './hosts.ts'
 import { redact } from './share.ts'
 import { dir } from './dir.ts'
@@ -561,6 +561,7 @@ export function goalSet(o: { tab: string; text?: string; check?: string; maxTurn
   changed()
   wsLog(ws, `goal: ${o.resume ? 'resumed' : 'set'} for ${t.name}, until ${g.check} passes (${g.maxTurns} turns at most${g.maxUsd ? `, $${g.maxUsd}` : ''}): ${g.text}`)
   send({ target: t.id, whenIdle: true, text: `${GOAL_MARK}${g.text}\nWork on it until the project's ${g.check} script passes (${cmd}): Laki runs it after each of your turns and tells you what it says.` })
+  touched(t.id) // A132: your goal: its end is yours to hear, a bot's helper's too
   return goalOf(t)!
 }
 export function goalClear(o: { tab: string }) {
