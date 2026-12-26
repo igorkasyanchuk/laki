@@ -77,6 +77,7 @@ export function botOfCall(p: { bot?: unknown; botKey?: unknown; botChat?: unknow
   }
 }
 const done = <T>(r: T) => (save(), changed(), r)
+const ageOf = (ms: number) => (m => (m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`))(Math.round(ms / 60_000))
 const line = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const dayOf = (t: number) => (d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)(new Date(t))
 // the bot whose chat calls (main.ts gives it); none: an agent's or the window's call, refused
@@ -118,12 +119,13 @@ export function botsTick(t = now()) {
   heldTick() // A131
   for (const b of state.bots ?? []) {
     const due = b.wakes?.filter(w => w.at <= t) ?? []
-    if (due.length) {
-      b.wakes = b.wakes!.filter(w => w.at > t)
-      if (!b.wakes.length) delete b.wakes
-      for (const w of due) botReport(b.id, `Your check-in: ${w.note}`, undefined, w.thread)
-      moved = true
+    // A135: one due while its bot is off (or Bots are, in Settings) stays, and is told once it's on again
+    for (const w of due) {
+      const late = t - w.at > 5 * 60_000 ? `, ${ageOf(t - w.at)} late${w.off ? ' (you were off)' : ''}` : ''
+      if (botReport(b.id, `Your check-in${late}: ${w.note}`, undefined, w.thread)) b.wakes = b.wakes!.filter(x => x !== w), (moved = true)
+      else if (!w.off) (w.off = true), (moved = true)
     }
+    if (b.wakes && !b.wakes.length) delete b.wakes
     // R12: a task waiting WAIT_CHECK with nothing to bring it back (no check-in about it, no workspace of its it follows):
     // asked once (checkedAt) to set a check-in, open it again or close it; a bot off, paused or past its spend skipped
     const stuck = b.tasks?.filter(x => x.state === 'waiting' && !x.checkedAt && t - (x.waitAt ?? x.at) >= WAIT_CHECK && !checkIn(b, x) && !botWorkspacesOf(b, state.workspaces.filter(w => !w.archived && x.ws?.includes(w.id)), state.tabs).some(({ ws, why }) => (why === 'started' ? !ws.fromBot!.stopped && !ws.fromBot!.unfollowed : state.tabs.some(y => y.workspace === ws.id && y.follows?.some(f => f.bot === b.id && f.state !== 'told'))))) ?? []

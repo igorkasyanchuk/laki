@@ -152,7 +152,10 @@ export function BotTasks({ b, bots, onSpec, onLimit }: { b: BotView; bots: BotVi
           {b.wakes.map(w => (
             <li key={w.id} className="bot-task">
               <span className="muted small">{dayClock(w.at)}</span>
-              <span className="grow">{w.note}</span>
+              <span className="grow">
+                {w.note}
+                {w.off && <span className="muted small"> · due, waits: the bot was off</span>}
+              </span>
               <button type="button" className="small" onClick={() => void set(b, { wakes: b.wakes!.filter(x => x.id !== w.id).map(x => x.id) }, setErr)}>
                 Cancel
               </button>

@@ -1719,7 +1719,7 @@ export const BOT_FALLBACKS = 3
 // R11: a bot's fresh chat: daily at a local HH:MM, after its chat's turns, at a % of its context (a 200k window);
 // summarize: its chat summed up into one learned memory line first
 export type BotRotate = { at?: string; turns?: number; context?: number; summarize?: true }
-export type BotWakeAt = { id: string; at: number; note: string; thread?: string /* A97: the thread it was set in: it wakes that one */ }
+export type BotWakeAt = { id: string; at: number; note: string; thread?: string /* A97: the thread it was set in: it wakes that one */; off?: true /* A135: due while its bot was off: told once it's on */ }
 // F11: pri: high first, low last (unset: normal); from: the bot it was given by (botWork.ts taskGive)
 export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; pri?: 'high' | 'low'; from?: string; ws?: string[]; at: number; doneAt?: number; waitAt?: number /* R12: when it began waiting */; checkedAt?: number /* R12: its one check-back after WAIT_CHECK */; waitOn?: BotWaitOn /* U13: what it waits on (botsView guesses agent or ci for a waiting one without) */; waitNote?: string /* U13: 80 characters */; waitGuess?: true /* U13: the view's: waitOn guessed from its workspaces */; after?: string[] /* W6: its tasks it waits on (BOT_AFTER at most, no cycle): blocked till each is done */; spec?: { project: string; slug: string } /* A23: the spec its work is (a page copied in) */; specShown?: { title: string; steps?: [number, number] } /* A23: the view's: its title and ticked items */ }
 export const BOT_AFTER = 5 // W6: a task's blockers at most

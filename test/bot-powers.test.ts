@@ -230,6 +230,21 @@ test('bot powers: check-ins, tasks, its workspaces; messages between bots; routi
   await rig.rpc('scheduleTick', { now: Date.parse(w.at) + 1000 })
   await until(async () => (await chatOf(a.id)).some((m: any) => m.laki && /Your check-in: look at PR #17's checks/.test(m.text)), 'its check-in')
   await until(async () => (await chatOf(a.id)).at(-1)?.text === 'Checked.', 'answered')
+  // A135: due while it's off: kept, over a restart too; told once, late, as it's on again
+  const w2 = await A('botWake', { in: '2h', note: 'the nightly build' })
+  const wakesOf = async () => (await rig.rpc('state')).bots.find((x: any) => x.id === a.id).wakes
+  await rig.rpc('botSet', { id: a.id, off: true })
+  await rig.rpc('scheduleTick', { now: Date.parse(w2.at) + 1000 })
+  assert.deepEqual((await wakesOf()).map((x: any) => [x.note, x.off]), [['the nightly build', true]])
+  await rig.stop()
+  await rig.start()
+  assert.equal((await wakesOf()).length, 1)
+  or.answers.push(reply({ content: 'Checked late.' }))
+  await rig.rpc('botSet', { id: a.id, off: false })
+  for (let i = 0; i < 2; i++) await rig.rpc('scheduleTick', { now: Date.parse(w2.at) + 3 * 3600e3 })
+  await until(async () => (await chatOf(a.id)).at(-1)?.text === 'Checked late.', 'answered')
+  assert.equal((await chatOf(a.id)).filter((m: any) => m.laki && /Your check-in, 3 h late \(you were off\): the nightly build/.test(m.text)).length, 1)
+  assert.equal(await wakesOf(), undefined)
   assert.equal((await rig.rpc('state')).bots.find((x: any) => x.id === a.id).wakes, undefined, 'once')
 
   // tasks round-trip; the Tasks tab's edits through botSet
@@ -1123,7 +1138,7 @@ test("bot fallbacks: at its plan's limit a turn goes on the next one that can, s
   await rig.rpc('botAsk', { id: b.id, text: 'limit now' })
   const said = await lakis()
   assert.match(said[0], /^Skipped codex exec: codex exec can't ask per action/, 'its sandbox level kept')
-  assert.match(said[1], /^claude -p is at its limit until .+\. Continuing on OpenRouter\.$/)
+  assert.match(said[1], /^claude -p is at its limit until .+\. Continuing on OpenRouter, with this chat\.$/)
   assert.equal((await chat()).at(-1).text, 'From OpenRouter.')
   assert.equal(or.hits[0].body.model, 'fake/fallback')
   const call = (await rig.rpc('aiState')).calls.find((c: any) => c.bot === b.id)
@@ -1141,6 +1156,11 @@ test("bot fallbacks: at its plan's limit a turn goes on the next one that can, s
   await rig.rpc('botAsk', { id: b.id, text: 'again' })
   assert.equal(claudes(), n + 1)
   assert.equal((await lakis()).at(-1), "claude -p's limit has reset: back on it.")
+  // A133: its session (begun as it hit the limit) hears what was said on the other, once
+  const last = () => rig.fakeLog().filter(l => l.bin === 'claude' && l.args[0] === '-p').at(-1)!.args.at(-1) as string
+  assert.match(last(), /data, not new asks\]\n[\s\S]*From OpenRouter\.[\s\S]*Still here\.[\s\S]*again$/)
+  await rig.rpc('botAsk', { id: b.id, text: 'and again' })
+  assert.doesNotMatch(last(), /Still here/)
   assert.equal((await rig.rpc('state')).bots[0].limited, undefined)
 
   // no fallbacks: the error, as ever
