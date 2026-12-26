@@ -83,3 +83,17 @@ test('F69: a brainstorm turned into a spec: its text, files and diagrams, a Sour
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' })
   await assert.rejects(rig.rpc('planPromote', { project: p.id, slug: b.slug, from: { ws: ws.id, tab: (await rig.tab(ws.id)).id } }), /promote a brainstorm to a spec/)
 })
+
+test('F93: Turn into a Spec takes the .mmd and .svg beside it too, and the other files you pick; an unknown one or a path out is refused', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const b = await rig.rpc('planNew', { project: p.id, kind: 'brainstorm', title: 'Map', text: 'x' })
+  for (const f of ['flow.mmd', 'logo.svg', 'costs.csv', 'data.json', 'proto.html']) writeFileSync(join(b.path, f), f)
+  const has = (s: { path: string }) => readdirSync(s.path).filter(f => !f.startsWith('.')).sort()
+  assert.deepEqual(has(await rig.rpc('planPromote', { project: p.id, slug: b.slug })), ['README.md', 'flow.mmd', 'logo.svg'])
+  assert.deepEqual(has(await rig.rpc('planPromote', { project: p.id, slug: b.slug, include: ['costs.csv', 'proto.html'] })), ['README.md', 'costs.csv', 'flow.mmd', 'logo.svg', 'proto.html'])
+  symlinkSync(join(rig.repo, '.git/config'), join(b.path, 'link.csv'))
+  for (const f of ['../map/costs.csv', '/etc/hosts', 'nope.csv', 'link.csv', '.chat.json', 7]) await assert.rejects(rig.rpc('planPromote', { project: p.id, slug: b.slug, include: [f] }), /include: no file/)
+  assert.equal(has(b).length, 7, 'the brainstorm as it was')
+  assert.equal((await rig.rpc('planList', { project: p.id })).length, 3, 'nothing made by those refused')
+})

@@ -610,7 +610,7 @@ export function AskRowView({ r, on, onTick, disabled, said }: { r: AskRow; on: b
 }
 // rows: a tick box each, all ticked at first (ids: the ticked, as left); risky: the ones Untick risky ones unticks; a
 // button's {n}: how many are ticked, the primary one off at none
-type Asking = { n?: number; title: string; text?: string; verdict?: Verdict; facts?: Fact[]; rows?: AskRow[]; ids?: string[]; risky?: string[]; buttons: Choice[]; check?: Check; field?: Field; done: (i: number) => void; tag?: string }
+type Asking = { n?: number; title: string; text?: string; verdict?: Verdict; facts?: Fact[]; rows?: AskRow[]; ids?: string[]; none?: boolean; risky?: string[]; buttons: Choice[]; check?: Check; field?: Field; done: (i: number) => void; tag?: string }
 let asker: ((a: Asking) => void) | null = null
 export const ask = (title: string, o: { text?: string; verdict?: Verdict; facts?: Fact[]; ok?: string; danger?: boolean } = {}) =>
   new Promise<boolean>(done =>
@@ -621,9 +621,9 @@ let early: Asking[] = []
 let asked = 0
 export const choose = (title: string, text: string | undefined, buttons: Choice[], check?: Check, tag?: string, facts?: Fact[], verdict?: Verdict) => new Promise<number>(done => (a => (asker ? asker(a) : early.push(a)))({ title, text, verdict, facts, buttons, check, done, tag }))
 // U29: several workspaces, a row each to tick (wsRow.ts): the button picked (-1: none) and the ticked ids
-export const chooseRows = (title: string, o: { text?: string; verdict?: Verdict; rows: AskRow[]; risky?: string[]; buttons: Choice[]; check?: Check }) =>
+export const chooseRows = (title: string, o: { text?: string; verdict?: Verdict; rows: AskRow[]; risky?: string[]; buttons: Choice[]; check?: Check; none?: boolean /* F93: none ticked at first, and none is fine */ }) =>
   new Promise<{ i: number; ids: string[] }>(done => {
-    const a: Asking = { title, text: o.text, verdict: o.verdict, rows: o.rows, risky: o.risky, ids: o.rows.map(r => r.id), buttons: o.buttons, check: o.check, done: i => done({ i, ids: a.ids ?? [] }) }
+    const a: Asking = { title, text: o.text, verdict: o.verdict, rows: o.rows, risky: o.risky, none: o.none, ids: o.none ? [] : o.rows.map(r => r.id), buttons: o.buttons, check: o.check, done: i => done({ i, ids: a.ids ?? [] }) }
     if (asker) asker(a)
     else early.push(a)
   })
@@ -789,7 +789,7 @@ export function AskHost() {
         )}
         <div className="ask-buttons">
           {a.buttons.map((b, i) => (
-            <button key={i} className={`${b.primary ? 'primary' : ''} ${b.danger ? 'danger' : ''}`} disabled={!!a.rows && !!b.primary && !ticked.length} onClick={() => close(i)}>
+            <button key={i} className={`${b.primary ? 'primary' : ''} ${b.danger ? 'danger' : ''}`} disabled={!!a.rows && !a.none && !!b.primary && !ticked.length} onClick={() => close(i)}>
               {b.label.replace('{n}', String(ticked.length))}
             </button>
           ))}

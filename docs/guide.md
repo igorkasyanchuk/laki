@@ -2406,7 +2406,7 @@ the constraints, then *Brainstorm with Laki AI* (Laki AI must be on, Settings â€
 project's code and writes its options beside it (`ideas.md`, a clickable `prototype-<option>.html` per option, and its
 mind map and diagrams as `<name>.diagram.json`: drawn like a spec's, each with *Edit* (the same editor) and a trash;
 a Mermaid `.mmd` file is drawn too, a `.json` is a tree and a `.csv` a table),
-which show under the brief as they come. *Turn into a Spec* makes a spec of it: the text, its pictures and diagrams, with a
+which show under the brief as they come. *Turn into a Spec* makes a spec of it: the text, its pictures and diagrams (and the tables, data and prototypes you tick), with a
 link back; the brainstorm stays, and the spec opens, ready to *Start*.
 
 Each spec and brainstorm has its own chat with Laki AI, in a panel on its right (drag its left edge to make it 300 to 640 px wide, double-click for the default; the âœ¦ in its head shows and hides it;

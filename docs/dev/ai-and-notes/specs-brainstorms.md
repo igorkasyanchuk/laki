@@ -46,7 +46,7 @@ why when Mermaid can't draw it), a `.json` through `JsonView` (broken: its text)
 200 rows; F70, shownView.ts `outView`), images, text), *Start* (a spec: App's new-workspace page, `specPrompt`) or
 *Brainstorm with Laki AI* (`aiAsk` with `brainstormPrompt` in its own chat, `shared/plans.ts`; the files every 2 s
 meanwhile; Laki AI off: Settings › AI); beside it *Turn into a Spec* (F69, `planPromote`: README.md, `files/` and the
-`*.diagram.json` under a fresh slug, a *Source* section at the end; not spec.json, so the editor loads the README.md; a
+`*.diagram.json`, `*.mmd` and `*.svg` beside it, and `include`: the files picked in its dialog, F93, under a fresh slug, a *Source* section at the end; not spec.json, so the editor loads the README.md; a
 link among them refuses it all; the page saves what's typed first). A `.diagram.json` file has *Edit* (`EditDiagram`: the diagram editor, saved
 through `planWrite`) and each file a trash (`planFileRm`). Either kind's chat is `PlanChat`, a panel on its right (`.plan.with-chat`, its
 toggle kept as `laki.planChat`, a spec's `laki.specChat`, hidden until asked for; mounted while hidden, so its ask is followed; Ai.tsx's `Message`, `Tools`, `turns`;

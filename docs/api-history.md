@@ -471,3 +471,4 @@ needs no bump: `settingsSet` keeps any field.
 462: `checkOne`: a test the last Done check found failing, run alone; `fails.tests`' `cmd` and `now` (F122)
 463: `omniSearch`'s `artifact` kind (F124; cap `omni.artifact`)
 464: a workspace's `left` with Archive when idle off too, and its `up`: its branch is on a remote (F86)
+465: `planPromote`'s `include`: other files of the brainstorm to take (F93, cap `plan.include`)
