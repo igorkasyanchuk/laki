@@ -1,3 +1,4 @@
+import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
 import { spansAcross } from '../src/shared/secrets.ts'
@@ -3045,4 +3046,14 @@ test('U171: a mouse’s wheel zooms a big picture, a trackpad’s two fingers mo
   assert.deepEqual([e({ deltaY: 4 }), e({ deltaY: 61.5 }), e({ deltaX: 3, deltaY: 80 })].map(wheelZooms), [false, false, false])
   assert.deepEqual([fullZoom(3000, 1000), fullZoom(200, 200), fullZoom(1000, 1000), fullZoom(20_000, 1000), fullZoom(0, 0)], [3, 1, 1, 8, 1])
   assert.deepEqual([zoomPercent(1, 3000, 1000), zoomPercent(3, 3000, 1000), zoomPercent(1, 200, 200)], [33, 100, 100])
+})
+
+test('C49: queueMerge: all, one up, a /command in the middle, another\'s message, one message', () => {
+  const all = ['a', 'b ', '/compact', 'c', 'd']
+  assert.deepEqual(queueMerge(all, 'all', all), { queue: ['a\n\nb', '/compact', 'c\n\nd'], places: [[0, 1], 2, [3, 4]] })
+  assert.deepEqual(queueMerge(all, 4, all), { queue: ['a', 'b ', '/compact', 'c\n\nd'], places: [0, 1, 2, [3, 4]] })
+  assert.equal(queueMerge(all, 2, all), undefined, 'a command goes alone')
+  assert.equal(queueMerge(all, 3, all), undefined, 'nor is one joined to it')
+  assert.deepEqual(queueMerge(['a', 'b', 'c'], 'all', ['a', 'c']), undefined, "a bot's between")
+  assert.equal(queueMerge(['a'], 'all', ['a']), undefined)
 })

@@ -5,7 +5,7 @@ import { followupOf, NO_PROJECT, profileOn, aiOn as aiOnOf } from '../../shared/
 import { opLeft, opWords } from '../../shared/nextStep'
 import { parseBatchTasks } from '../../shared/batchPrompt'
 import { hasCap } from '../../shared/caps'
-import { queueWhy, sendsAlone } from '../../shared/queueText'
+import { mergeable, type Places, queueWhy, sendsAlone } from '../../shared/queueText'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
 import { laterWords, type LaterWhen, type ArtPick, type GitOp, type Schedule, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, effortsFor, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, modelOf, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
@@ -3391,13 +3391,14 @@ const ALONE = 'A /command or ! line waits here: it goes on its own, as the turn 
 // into another place, all through onSave (the daemon's queueSet, with the list it started from); Stop and send
 // stops the turn and types the first; Send all (two or more, its agent at work and one that reads what's typed while it works:
 // steers) types them all into the turn, together, and stops nothing
-export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRemove }: { tab: TabView; onResume?: () => void; onSave: (queue: string[], was: string[], from?: number[] /* each one's old place */) => Promise<boolean>; onNow: () => void; onAll?: () => void; onClear: () => void; onRemove: (i: number) => void }) {
+export function QueueStrip({ tab, onSave, onMerge, onNow, onAll, onResume, onClear, onRemove }: { tab: TabView; onResume?: () => void; onSave: (queue: string[], was: string[], from?: Places /* each one's old place */) => Promise<boolean>; onMerge: (at: number | 'all') => void /* C49 */; onNow: () => void; onAll?: () => void; onClear: () => void; onRemove: (i: number) => void }) {
   const q = tab.queue ?? []
   const [edit, setEdit] = useState<{ i: number; text: string; was: string } | null>(null)
   const [drag, setDrag] = useState<{ from: number; over: number } | null>(null)
   if (edit && q[edit.i] !== edit.was) setEdit(null) // delivered or changed meanwhile: nothing left to edit there
   if (!q.length) return null
   const alone = q.some(sendsAlone)
+  const joins = q.filter((_, i) => mergeable(q, i, tab.queueMine)).length
   const moved = (from: number, to: number) => {
     const n = [...q.keys()]
     n.splice(to, 0, ...n.splice(from, 1))
@@ -3432,6 +3433,11 @@ export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRem
               </button>
             )}
           </>
+        )}
+        {joins > 0 && !edit && (
+          <button className="ghost" onClick={() => onMerge('all')} data-tip="Your messages next to each other become one: one turn answers them">
+            Merge all
+          </button>
         )}
         <button className="ghost" onClick={onClear}>
           Clear
@@ -3479,6 +3485,7 @@ export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRem
               </>
             ) : (
               <>
+                {i > 0 && joins > 0 && <IconButton icon="arrowUp" disabled={!mergeable(q, i, tab.queueMine)} title={mergeable(q, i, tab.queueMine) ? 'Merge with the one above' : sendsAlone(m) || sendsAlone(q[i - 1]) ? 'A /command or ! line goes on its own' : 'Only your own messages merge'} onClick={() => onMerge(i)} />}
                 <IconButton icon="pencil" title="Edit" onClick={() => setEdit({ i, text: m, was: m })} />
                 <IconButton icon="x" title="Remove" onClick={() => onRemove(i)} />
               </>

@@ -2105,7 +2105,7 @@ Agents & profiles › *Send at once if the agent supports it* turns it off; a pr
 With other agents, or at a plan limit, asleep or over a spend cap, *Send* reads *Queue*, with a clock, and its tooltip why.
 **The queue** is Laki's: the agent hasn't got what's in it yet. While a tab has follow-ups waiting, a strip under its
 terminal lists them (*In Laki's queue for claude · 2 · it goes as this turn ends*): ✎ edits one in place (⌘⏎ saves, Esc cancels), ✕ removes it (with Undo), its handle drags it
-into another place; *Stop and send* stops the turn under way (Esc) and types the first (*Send now* with no turn to stop);
+into another place, or merged (*Merge all*, *Merge with the one above* on a row: your own messages, a blank line between, one turn for them; a /command or a ! line never; Undo in the toast); *Stop and send* stops the turn under way (Esc) and types the first (*Send now* with no turn to stop);
 *Clear* drops them all. With two or more waiting under a Claude Code or Codex turn, *Send all 3* types them all into that
 turn as one message: it goes on with them, nothing is stopped. It's off while one is a `/command` or a `!` line: that goes
 on its own, as the turn ends.

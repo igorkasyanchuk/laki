@@ -8,6 +8,7 @@ import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import type { ExtTab } from './Extension'
 import type { DeskAsk } from './Desk'
 import type { ProjectTab } from './Project'
+import type { Places } from '../../shared/queueText'
 import type { Account, AchievementsKept, Gate, LaterWhen, MergeMethod, PlanKind, PlanPin, Project, ProjectConfig, RunScript, Sep, Settings, Stat, TabView, View, WidgetCtx, WidgetMenu, WidgetView, WorkspaceView, WsSort } from '../../shared/types'
 import type { FlowStartAt, Sel as FlowSel } from './Workflows'
 import type { Edit, PanelApi, PanelTab } from './SidePanel'
@@ -492,7 +493,8 @@ export type AppBase = {
   paneNow: RefObject<{ openPath: (tab: string, path: string) => Promise<void>; openCode: (tab: string) => (path: string, line: number | undefined, other: boolean) => undefined; selectionTo: (id: string) => (text: string, how: SelectionUse) => void; peekImage: (id: string) => (path: string) => Promise<string | null | undefined>; peekDoc: (id: string) => (path: string) => Promise<PeekText | undefined | null>; readerApi: ReaderApi; turnApi: (ws: string) => TurnApi; }>
   previewW: number | null
   queueRemove: (t: TabView, i?: number) => void
-  queueSave: (t: TabView, queue: string[], was: string[], from?: number[]) => Promise<boolean>
+  queueSave: (t: TabView, queue: string[], was: string[], from?: Places) => Promise<boolean>
+  queueJoin: (t: TabView, at: number | 'all') => void // C49
   readerLive: ReaderApi
   reviewApi: (w: WorkspaceView) => ReviewApi
   reviewTight: boolean

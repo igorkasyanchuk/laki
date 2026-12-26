@@ -63,7 +63,7 @@ import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
 import { ask, AskHost, askPick, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
-import { sentWords } from '../../shared/queueText'
+import { type Places, queueMerge, sentWords } from '../../shared/queueText'
 import { type Action, type AppBase, type AppCtx, appIcon, botsAt, botsOf, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, type News, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
 import { menusOf } from './menus'
 import { onKey } from './keydown'
@@ -921,7 +921,8 @@ export function App() {
   }
 
   // a tab's queue (QueueStrip): the whole list again, with what it was (a delivery meanwhile refuses it)
-  const queueSave = (t: TabView, queue: string[], was: string[], places?: number[]) => call('queueSet', { tab: t.id, queue, was, ...(places && { places }) }).then(() => true, () => false)
+  const queueJoin = (t: TabView, at: number | 'all') => (m => m && void queueSave(t, m.queue, t.queue!, m.places).then(ok => ok && toast(`Merged ${m.places.filter(Array.isArray).flat().length} messages`, () => void queueSave(t, t.queue!, m.queue, m.places.flatMap((p, j) => [p].flat().map(() => j))))))(queueMerge(t.queue ?? [], at, t.queueMine)) // C49; Undo: refused if the queue moved on
+  const queueSave = (t: TabView, queue: string[], was: string[], places?: Places) => call('queueSet', { tab: t.id, queue, was, ...(places && { places }) }).then(() => true, () => false)
   // one removed (i), or all: Undo puts the list back while nothing else changed it
   const queueRemove = (t: TabView, i?: number) => {
     const was = t.queue ?? []
@@ -2248,7 +2249,7 @@ export function App() {
     todosOn, toggleArtifacts, toggleFull, togglePanel, toSettings, touch, travel, leaveSettings, video, view, waits, watches,
     termFocus, whereNow, wideBar, widgetApi, ws, wsActions, phoneAt, wsAt, wsHere, wsMore, zoom, cur,
     AI_TIP, achMore, aiFab, aiFloat, behindMenu, branchFull, connected, fly, infoOf, limits, noBar, pageBar, portStop, portUp, ports, problem, readerApi, setBranchFull, shortBranch, toAi, tracked, tunnelApi, turnApi, upd,
-    artsIn, browsed, checkHid, ciLog, closeFile, detachPr, finds, guests, sound, muteWs, hookHid, label, labelApi, pageSeen, paneDeps, paneNow, previewW, queueRemove, queueSave, readerLive, reviewApi, reviewTight, setCheckHid, setHookHid, setOpenFiles, setPreviewW, setReviewTight, setShownFile, sizeOf, theme, turnLive, welcomeRun, workerAsks, wsFiles,
+    artsIn, browsed, checkHid, ciLog, closeFile, detachPr, finds, guests, sound, muteWs, hookHid, label, labelApi, pageSeen, paneDeps, paneNow, previewW, queueRemove, queueJoin, queueSave, readerLive, reviewApi, reviewTight, setCheckHid, setHookHid, setOpenFiles, setPreviewW, setReviewTight, setShownFile, sizeOf, theme, turnLive, welcomeRun, workerAsks, wsFiles,
     drag,
     alwaysAllow, glow, hung, keyOffer, locked, news, newsSeen, oldSkills, restartDaemon, setGlow, setHung, setKeyOffer, setLink, setOldSkills, setTroubleSeen, skillsLater, troubleSeen, updateSkills,
   }
