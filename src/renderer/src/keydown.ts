@@ -11,6 +11,7 @@ import { pressOf } from '../../shared/widgetSchema'
 import { promptJump } from './Reader'
 import { api } from './api'
 import { cmdsIn } from './termCmds'
+import { lastUndo, recent } from './recent'
 import { closeWhat, digitTab, paneTo } from './roving'
 import { groupTabs, keyTabs } from './toolbar'
 import { paneBeside, tabsOf } from '../../shared/layout'
@@ -91,6 +92,14 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
   if (hit) return void (e.preventDefault(), e.stopPropagation(), void extRun(hit.w, hit.m, hereCtx()))
   if (!e.metaKey || e.altKey || e.ctrlKey) return
   const k = e.key.toLowerCase()
+  // U179: ⌘Z takes back the last thing Laki did for you (an archive, a delete, a card put away), where nothing has an undo of its
+  // own: not a field, a terminal, a canvas (Workflows', a diagram's, the canvas's), nor under a question or a dialog
+  if (k === 'z' && !e.shiftKey && !e.repeat && !field && (dialog === null || isPlace(dialog)) && !document.querySelector('dialog[open], .ask-overlay, .overlay') && !(e.target as HTMLElement | null)?.closest?.('.xterm, .react-flow, .bn-editor, [data-own-undo]') && !document.querySelector('.react-flow')) {
+    const last = lastUndo(recent.get())
+    if (!last) return // the key goes on
+    e.preventDefault(), e.stopPropagation()
+    return void recent.undo(last.id).then(why => (why ? app.toast(why, undefined, undefined, false, true) : app.toast(`Undone: ${last.text}`)))
+  }
   // ⌘⇧N: the tab bar's +, its menu (shell, each agent, command) to pick from with the keys
   if (e.shiftKey && k === 'n') return void (e.preventDefault(), e.stopPropagation(), dialog || document.querySelector<HTMLElement>('.newtab-btn')?.click())
   const cmds = e.shiftKey || dialog ? undefined : cmdsIn.get((e.target as HTMLElement | null)?.closest?.<HTMLElement>('.term[data-tab]')?.dataset.tab ?? '')

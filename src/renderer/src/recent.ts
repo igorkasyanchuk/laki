@@ -13,6 +13,10 @@ export function recentAdd(l: Recent[], t: { id: number; at: number; text: string
   return recentOf([...l.filter(x => undo || x.undo || x.text !== t.text), { id: t.id, at: t.at, text: t.text, ...(undo ? { undo } : { err: true as const }) }], t.at)
 }
 
+// U179: ⌘Z's: the newest action still to undo, at most 2 minutes old
+export const UNDO_MS = 2 * 60_000
+export const lastUndo = (l: Recent[], now = Date.now()) => l.findLast(x => !!x.undo && !x.undone && !x.busy && now - x.at <= UNDO_MS)
+
 export type RecentShow = 'all' | 'err' | 'undo'
 export const recentShown = (l: Recent[], show: RecentShow) => l.filter(x => show === 'all' || (show === 'err' ? x.err : !!x.undo))
 // the errors as a reload gets them back: their own ids (below 0: a toast's are above)

@@ -2013,16 +2013,18 @@ export function useToastLift() {
 // in-window toasts (App's toast): a column at the bottom right, the front first (text.ts stackOrder: errors, then an
 // Undo's, then the newest). More than two: stacked as macOS stacks notifications, the front whole, the next two
 // behind it (smaller, lower, fainter), the rest kept but hidden and out of the keyboard's reach; the mouse on it or
-// the keyboard in it opens the column, with Close all, and it closes 600 ms after. Each keeps its own timer (App's).
+// the keyboard in it opens the column, with Close all, and it closes 600 ms after. Each keeps its own timer (App's),
+// which stands still meanwhile (U180: onHold); one with an Undo shows what's left as a line along its foot.
 // A polite live region: each is read once as it comes. Motion: Off, the plain column
-export type Toast = { id: number; at: number; text: string; undo?: () => void; label?: string; ok?: boolean; busy?: boolean; err?: boolean; more?: { label: string; run: (at: DOMRect) => void }[] } // more: other ways on (at: the button's place, for a menu), after its first button
-export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: number) => void; Busy: ReactNode }) {
+export type Toast = { ms?: number; from?: number; left?: number /* U180: text.ts ToastTime */; id: number; at: number; text: string; undo?: () => void; label?: string; ok?: boolean; busy?: boolean; err?: boolean; more?: { label: string; run: (at: DOMRect) => void }[] } // more: other ways on (at: the button's place, for a menu), after its first button
+export function Toasts({ toasts, drop, Busy, onHold }: { toasts: Toast[]; drop: (id?: number) => void; Busy: ReactNode; onHold?: (on: boolean) => void }) {
   const [open, setOpen] = useState(false)
   const shut = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const show = () => (clearTimeout(shut.current), setOpen(true))
-  const hide = () => (clearTimeout(shut.current), (shut.current = setTimeout(() => setOpen(false), 600)))
+  const show = () => (clearTimeout(shut.current), onHold?.(true), setOpen(true))
+  const hide = () => (clearTimeout(shut.current), onHold?.(false), (shut.current = setTimeout(() => setOpen(false), 600)))
   useEffect(() => () => clearTimeout(shut.current), [])
   const list = stackOrder(toasts)
+  const undoes = list.reduce((id, t) => (t.undo && (t.label ?? 'Undo') === 'Undo' && t.id > id ? t.id : id), 0) // U179: ⌘Z is the newest's
   const stacked = list.length > 2 && !open && document.documentElement.dataset.motion !== 'none'
   const root = useLayer() // a dialog open: inside it, over it (layer)
   // U148: there while it's empty (it takes no room): a screen reader reads what comes into a region it knows, not one that comes with its words
@@ -2036,6 +2038,7 @@ export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: nu
           {t.undo && (
             <button className="toast-undo" onClick={() => (drop(t.id), t.undo!())}>
               {t.label ?? 'Undo'}
+              {t.id === undoes && !matchMedia('(pointer: coarse)').matches && <kbd aria-hidden="true">⌘Z</kbd>}
             </button>
           )}
           {t.more?.map(m => (
@@ -2043,6 +2046,7 @@ export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: nu
               {m.label}
             </button>
           ))}
+          {t.undo && t.ms !== undefined && <i key={`${t.from}`} className="toast-left" aria-hidden="true" style={{ animationDuration: `${t.ms}ms`, animationPlayState: t.left === undefined ? 'running' : 'paused' }} />}
           {stacked && i === 0 && <span className="toast-count" aria-hidden="true">+{list.length - 1}</span>}
         </div>
       ))}

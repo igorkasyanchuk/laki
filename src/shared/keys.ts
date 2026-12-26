@@ -71,7 +71,7 @@ export const FIXED: [string, string][] = [
   ['⌘C', 'Copy'],
   ['⌘V', 'Paste'],
   ['⌘X', 'Cut'],
-  ['⌘Z', 'Undo'],
+  ['⌘Z', 'Undo (outside a text field, a terminal and a canvas: the last archive, delete or dismissed card, for 2 minutes)'],
   ['⇧⌘Z', 'Redo'],
   ['⌘A', 'Select all'],
   ['⌘Q', 'Quit'],

@@ -248,7 +248,7 @@ export function App() {
   const { notices, answer: answerNotice } = useNotices() // laki notice's cards, in the same corner
   const [sharing, setSharing] = useState<string | null>(null) // the tab whose Share popover is open
   const [reply, setReply] = useState<{ tab: string; text: string; x: number; y: number; quote?: true /* the Reader's: words, not output (U39) */ } | null>(null) // Reply on a terminal's selected text
-  const { notes, setNotes, note, setNote, toast, done, fail } = useToasts(setDialog)
+  const { notes, setNotes, note, setNote, toast, done, fail, onHold } = useToasts(setDialog)
   const [menu, showMenu] = useMenu()
   const [gallery, setGalleryOf] = useState<string | null>(null) // the workspace whose Artifacts show over the status bar
   const [artAt, setArtAt] = useState<{ ws: string; path: string } | null>(null) // M17: and the one opened big there (a file sent to this phone)
@@ -2345,7 +2345,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
         </button>
       )}
       <Outbox name={id => view.tabs.find(t => t.id === id)?.name ?? 'a tab'} inline={id => visible.includes(id) && inReader(id)} />
-      <Toasts toasts={notes} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
+      <Toasts toasts={notes} onHold={onHold} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
       <Dialogs app={app} />
     </div>
   )

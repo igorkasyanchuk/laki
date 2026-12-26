@@ -1994,3 +1994,12 @@ export const soon = (t: number, now = Date.now()) => {
 // a scheduled task's name: its own, else its extension's action's, else its prompt's start
 export const schedName = (s: { name?: string; prompt: string; widget?: string; action?: string }, widgets?: readonly { id: string; name: string }[]) =>
   s.name || (s.widget && !s.prompt ? `${widgets?.find(w => w.id === s.widget)?.name ?? s.widget}: ${s.action || 'fetch'}` : s.prompt.slice(0, 40))
+
+// U180: a toast's time: ms it has, from (when it began to run), left once it stood still. held (the pointer or the focus on the
+// toasts, the window hidden): none runs, and let go each has 2 s at least; one under way (no ms) has none
+export type ToastTime = { id: number; ms?: number; from?: number; left?: number }
+export const TOAST_LEAST = 2000
+export const toastsHold = <T extends ToastTime>(l: T[], now: number): T[] => l.map(t => (t.ms === undefined || t.left !== undefined ? t : { ...t, left: Math.max(0, (t.from ?? now) + t.ms - now) }))
+export const toastsGo = <T extends ToastTime>(l: T[], now: number): T[] => l.map(t => (t.left === undefined ? t : { ...t, ms: Math.max(TOAST_LEAST, t.left), from: now, left: undefined }))
+// those over, and how long till the next (none runs: undefined)
+export const toastsDue = (l: ToastTime[], now: number) => (run => ({ due: run.filter(t => (t.from ?? now) + t.ms! <= now).map(t => t.id), next: run.filter(t => (t.from ?? now) + t.ms! > now).reduce<number | undefined>((m, t) => Math.min(m ?? Infinity, (t.from ?? now) + t.ms! - now), undefined) }))(l.filter(t => t.ms !== undefined && t.left === undefined))
