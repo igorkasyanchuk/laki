@@ -19,7 +19,7 @@ import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
-import { addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
@@ -1574,7 +1574,7 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
         else {
           const text = varsIn(live, prompt)
           const sent = send({ target: live.id, text, whenIdle: tracked(live) })
-          given.set(r.id, { at: Date.now(), ...('queued' in sent && { text }) })
+          r.given = { at: Date.now(), ...('queued' in sent && { text }) }
           r.what = 'queued' in sent ? `queued for its tab, ${live.name} (it was working)` : `sent to its tab, ${live.name}`
         }
       } else {
@@ -2003,7 +2003,7 @@ export function eventsText(items: Gathered['items']) {
 }
 function gatherTo(tab: Tab, r: ScheduleRun, words: string, prompt: string): string {
   const item = { words, text: varsIn(tab, prompt) } // its {{branch}}… now: a queued message isn't filled in again
-  given.set(r.id, { at: Date.now() }) // now, not as it's typed in: it may join a queued one after the turn before ended
+  r.given = { at: Date.now() } // now, not as it's typed in: it may join a queued one after the turn before ended
   const g = gathered.get(tab.id)
   const at = g?.text ? (tab.queue?.lastIndexOf(g.text) ?? -1) : -1 // still waiting in its queue (not typed in, not taken out)
   if (g && (g.timer || at >= 0)) {
@@ -2040,17 +2040,17 @@ function gatherTo(tab: Tab, r: ScheduleRun, words: string, prompt: string): stri
   return `to its tab, ${tab.name}, with any events in the next ${GATHER_MS / 1000} s as one message`
 }
 // a run whose message is still held (a gathered one's window) or waiting in its tab's queue: a turn that ends now isn't its
-const given = new Map<string, { at: number; text?: string }>() // by its run, a prompt given to a tab that was there: when, and as it stands in the queue (a gathered one's: gathered). ponytail: in memory, as gathered
 export const unsent = (r: ScheduleRun) => {
   const g = r.tab ? gathered.get(r.tab) : undefined
   const its = g?.runs.some(x => x.id === r.id) ? g : undefined
   if (its?.timer) return true
   const queue = state.tabs.find(t => t.id === r.tab)?.queue ?? []
   if (its?.text) return queue.includes(its.text)
-  const text = given.get(r.id)?.text
+  const text = r.given?.text
   const n = text ? queue.filter(t => t === text).length : 0
   // a task's prompt is often the same each time: n of it wait, the newest n runs' (the queue goes oldest first)
-  return n > 0 && state.runs!.filter(x => x.tab === r.tab && given.get(x.id)?.text === text).slice(0, n).some(x => x.id === r.id)
+  const key = (x: ScheduleRun) => x.gatherId ?? x.id // events in one message: one of the queue's
+  return n > 0 && [...new Set(state.runs!.filter(x => x.tab === r.tab && x.given?.text === text).map(key))].slice(0, n).includes(key(r))
 }
 // the daemon stopping: each message still held goes to its tab's queue (state.json), typed in as it's free after the start
 export function gatherFlush() {
@@ -2059,10 +2059,34 @@ export function gatherFlush() {
     clearTimeout(g.timer)
     delete g.timer
     const tab = state.tabs.find(t => t.id === id)
-    if (tab) tab.queue = [...(tab.queue ?? []), eventsText(g.items)]
+    const text = eventsText(g.items)
+    if (tab) tab.queue = [...(tab.queue ?? []), text]
+    for (const x of g.runs) x.given = { at: x.given?.at ?? Date.now(), text } // R178: theirs still after the start
   }
   gathered.clear()
   save()
+}
+// R178: the runs of tabs that can't finish them any more: archived, deleted or closed by you (stopped), its agent's process
+// gone or Laki restarted (failed): ended with why, told like every end, their places given to ones waiting
+export function runTabGone(tabs: readonly string[], why: string, how: 'stopped' | 'failed' = 'stopped') {
+  const its = (state.runs ?? []).filter(r => r.tab && tabs.includes(r.tab) && underWay(r) && !(how === 'failed' && unsent(r))) // one still in its tab's queue goes as the tab is up again
+  if (!its.length) return
+  const was = new Map(its.map(r => [r.id, r.state]))
+  for (const r of its) (r.start?.is === 'working' && delete r.start), delete r.goesOn, delete r.given, sentText.delete(r.id), Object.assign(r, { state: how, endedAt: clock(), said: why })
+  log(`scheduled run${its.length === 1 ? '' : 's'} ${its.map(r => r.id).join(', ')}: ${how}: ${why}`)
+  save(), changed()
+  for (const r of oneEach(its)) ranTold(r, was.get(r.id)), afterEnded(r)
+  lineNext()
+}
+// as the daemon starts, its tabs restored: a run under way whose tab is gone, archived or came back as a new process with
+// its prompt not waiting there: no turn of its goes on. One in a terminal that lived (adopted) goes on
+export function runsBack() {
+  const live = (r: ScheduleRun) => {
+    const t = state.tabs.find(x => x.id === r.tab)
+    return !!t && !state.workspaces.find(w => w.id === t.workspace)?.archived && (adopted.has(t.id) || unsent(r) || !!r.goesOn)
+  }
+  const over = (state.runs ?? []).filter(r => r.tab && !r.flow && underWay(r) && !live(r)).map(r => r.tab!)
+  if (over.length) runTabGone(over, 'Laki restarted during its turn', 'failed')
 }
 const runOfTab = (tab: string, but?: (r: ScheduleRun) => boolean, now = clock()) => state.runs?.find(r => r.tab === tab && r.state !== undefined && recent(r, now) && !unsent(r) && !but?.(r))
 const underWay = (r: ScheduleRun) => r.state === 'running' || r.state === 'waiting'
@@ -2123,7 +2147,7 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
   // the runs whose events came in its message: as it, in the same save (told once, by this one)
   const with1 = siblings(r)
   for (const x of with1) Object.assign(x, { state: st, endedAt, ...(said && { said }) })
-  for (const x of [r, ...with1]) if (st !== 'waiting') delete x.goesOn, given.delete(x.id), sentText.delete(x.id)
+  for (const x of [r, ...with1]) if (st !== 'waiting') delete x.goesOn, delete x.given, sentText.delete(x.id)
   else if (x.goesOn) x.goesOn.on = true
   save()
   changed()
@@ -2175,13 +2199,14 @@ function botEnded(id: string, text?: string, e?: unknown) {
 export function runOutcomes() {
   turnStarts.add(costBegins) // C25
   startWire() // R173
+  runHooks.gone = runTabGone // R178
   turnStarts.add(escDrop), turnEnds.add(escDrop) // R127
   const ended = (tab: Tab, but: (r: ScheduleRun) => boolean, st: RunState, last?: string, limit?: boolean, goesOn?: ScheduleRun['goesOn']) => void setTimeout(() => void runEnded(tab, st, last, limit, goesOn, but).catch(e => log(`run ${tab.id}: ${e.message}`)), Number(process.env.LAKI_RUN_ENDED_MS) || 1500).unref?.() // its usage meter is read a second after the end
   turnEnds.add((tab, o) => {
     // the runs this turn isn't: one that waits now (its message is typed in before the 1.5 s are over), one given to the tab since
     const at = Date.now()
     const waits = new Set((state.runs ?? []).filter(r => r.tab === tab.id && unsent(r)).map(r => r.id))
-    const but = (r: ScheduleRun) => waits.has(r.id) || (given.get(r.id)?.at ?? 0) > at
+    const but = (r: ScheduleRun) => waits.has(r.id) || (r.given?.at ?? 0) > at
     unheld(tab, !o.failed && !o.limit, () => ended(tab, but, o.failed || o.limit ? 'failed' : 'done', o.last, !!o.limit && !o.failed, o.limit ? { why: 'limit', at: Math.max(o.limit, clock()) } : o.again ? { why: 'error', at: clock() + o.again } : undefined), () => ended(tab, but, 'stopped', 'you undid its held turn')) // a held one's once you say (Risk Hold)
   })
   turnWaits.add((tab, o) => void runEnded(tab, 'waiting', o.question).catch(e => log(`run ${tab.id}: ${e.message}`)))

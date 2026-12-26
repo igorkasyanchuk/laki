@@ -2062,6 +2062,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     if (sessions.get(tab.id) === s) sessionEnded(tab, s) // R118: what was being typed into it, in its queue again
     const died = s.pty instanceof HostPty && ptyDiedMod.comesBack(tab) ? s.pty.died : undefined // R175: with its host: it comes back, or stays ended
     if (sessions.get(tab.id) === s && tab.kind === 'agent' && rtOf(tab.id).status === 'running' && !asleep.has(tab.id) && died !== 'back') stuck(tab, 'exited', { code }) // #3: died mid-turn (one we ended isn't in sessions)
+    if (sessions.get(tab.id) === s && tab.kind === 'agent' && ['running', 'waiting'].includes(rtOf(tab.id).status) && !asleep.has(tab.id)) setTimeout(() => (died === 'back' || sessions.get(tab.id) === s) && runHooks.gone?.([tab.id], died ? "the terminals' process stopped during its turn" : `its agent ended (code ${code})`, 'failed'), died ? 0 : RUN_GONE_MS).unref() // R178: its turn's own end may still be on its way
     if (tab.kind === 'setup' && sessions.get(tab.id) === s && code !== 0) s.term.write('', () => setupFailed(ws, tab, code, s.screenText(6)))
     if (tab.kind === 'setup') rmSync(setupMarker(ws), { force: true }), s.term.write('', () => scriptLog(ws, 'setup', tab.cmd ?? '', born, code, s.allText().replace(/\s*\[process exited[^\]]*\]\s*$/, ''))) // less the session's own exit line
     // one we ended (close, restart, wake, archive, shutdown) is no longer in sessions: not this tab's end any more
@@ -2739,8 +2740,11 @@ export async function termGone(id: string) {
 
 export const CLOSED_MAX = 10
 // keep: a tab you closed (tabClose), kept for ⇧⌘T; not one that exited, nor a Run ▾ tab's or a workflow's cleanup
+const RUN_GONE_MS = 3000
+export const runHooks: { gone?: (tabs: readonly string[], why: string, how?: 'stopped' | 'failed') => void } = {} // schedule.ts (R178): a run whose tab can't finish it
 export function closeTab(id: string, keep?: { cwd?: string }) {
   const t = findTab(id)
+  runHooks.gone?.([id], 'its tab was closed')
   const spent = t.kind === 'agent' ? meterView(t).usage?.cost : undefined // its chat's cost stays in its workspace's cap (cap.ts)
   const host = spent && state.workspaces.find(w => w.id === t.workspace)
   if (host) host.spentClosed = Math.round(((host.spentClosed ?? 0) + spent) * 1e4) / 1e4
@@ -3347,6 +3351,7 @@ export function dropWs(ws: Workspace) {
   if (ws.reviewed && !ws.host) reviewDrop(state.projects.find(p => p.id === ws.project)?.path ?? '', ws.id) // R11
   for (const m of [prSeen, saidTried]) m.delete(ws.id)
   widgetsGone(ws.id) // its extensions' instances
+  runHooks.gone?.(tabsOf(ws.id).map(t => t.id), 'its workspace was deleted')
   if (state.layouts?.[ws.id]) delete state.layouts[ws.id]
   stopTunnels(ws.id)
   stopShares({ ws: ws.id })

@@ -59,6 +59,13 @@ run's words go to the same tab again (a new one there when its agent ended), nev
 (`asked`) or whose tab you closed is only shown. Not begun then either, or a first try that did something: one notice with
 *Start now* and *Leave it* (`told`).
 
+**A run whose tab can't finish it** (R178): `runTabGone` (schedule.ts; core's `runHooks.gone`) ends each run under way of those tabs with why,
+its report, what follows it (`afterEnded`) and its place given (`lineNext`): stopped as its workspace is archived or deleted or its
+tab closed, failed as its agent's process ends mid-turn (3 s later: the turn's own end may be on its way) or its pty host dies. As the
+daemon starts (`runsBack`): failed when its tab came back as a new process; not one whose terminal lived (`adopted`), whose prompt still
+waits in its tab's queue, or that goes on after a limit. `ScheduleRun.given` (when, and as it stands in the queue) is on the run, so a
+turn that was under way before a restart is never taken for the queued run's.
+
 How a run ended (T1): a run that started an agent is `state: 'running'`; `runOutcomes` (main.ts, as the daemon starts:
 not as the module loads, load-order.test) adds to core's `turnEnds` (1.5 s later: its usage meter is read by then) and
 `turnWaits`; `runEnded` finds the run of that tab (`runOfTab`: its first day, `OUTCOME_MS`; never one whose message still

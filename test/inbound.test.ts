@@ -560,7 +560,7 @@ test('events held for one message when the daemon stops: kept in their tab\'s qu
   assert.match(kept.queue[0], /^Triage: look\n\nWhat started it: webhook gh \(issues\)/)
 })
 
-test('R33: one message: a run at its time limit stops the others of it; one that can\'t be sent is one failure a task, not one an event', async t => {
+test('R33: one message: a run at its time limit stops the others of it; its tab closed while more are held ends those, no failure of the tasks\'', async t => {
   const rig = await fresh(t, { env: { LAKI_GATHER_MS: '4000' } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const g = await rig.rpc('hookAdd', { name: 'gh', kind: 'github', project: p.id })
@@ -583,12 +583,12 @@ test('R33: one message: a run at its time limit stops the others of it; one that
   for (const min of [1, 2, 3]) await rig.rpc('scheduleTick', { now: now + min * 60e3 })
   const ended = await runs()
   assert.deepEqual(ended.map((x: any) => [x.state, x.said]), [['stopped', 'time limit 1 min'], ['stopped', 'time limit 1 min']])
-  // its agent gone while three more are held: each task has one failure, and stays on
+  // its tab closed while three more are held: they end with it (R178), no failure of the tasks', which stay on
   await until(async () => (await st()).status === 'idle', 'its turn stopped')
   for (const id of ['d-2', 'd-3', 'd-4']) await post(id)
   await until(async () => (await runs()).length === 8, 'held')
   await rig.rpc('tabClose', { id: tab.id })
-  await until(async () => (await runs()).filter((x: any) => x.state === 'failed').length === 6, 'none sent')
+  await until(async () => (await runs()).filter((x: any) => x.state === 'stopped' && /its tab was closed/.test(x.said)).length === 6, 'none sent')
   const after = (await rig.rpc('state')).schedules.filter((x: any) => [a.id, b.id].includes(x.id))
-  assert.deepEqual(after.map((x: any) => [x.on, x.fails]), [[true, 1], [true, 1]])
+  assert.deepEqual(after.map((x: any) => [x.on, x.fails]), [[true, undefined], [true, undefined]])
 })

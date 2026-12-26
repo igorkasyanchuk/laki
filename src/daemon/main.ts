@@ -310,7 +310,7 @@ ptyEarly(earlyHost)
 await core.ptyAdopt(); core.flyBack(); turnsAdopt(); restoreHeldTurns(); core.hookSpool(); void botWork.procsAdopt() // R18: hooks kept while it was down, at once; R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts
 tabKeysTidy(new Set(core.state.tabs.map(t => t.id))) // a closed tab's keys a crash left (wrapBox.ts)
 await core.netProxyUp().catch((e: Error) => log(`wrapper sandbox's network proxy: ${e.message}`)) // its port and passwords: a kept terminal's go on
-turnBackStart(), core.restoreAll()
+turnBackStart(), core.restoreAll(), scheduleMod.runsBack() // R178: runs whose turn went with the last daemon
 flowResume() // workflow runs back at their blocks (safe mode: once you leave it, flowTick's)
 scanWidgets()
 try {
