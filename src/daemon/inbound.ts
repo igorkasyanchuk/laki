@@ -12,12 +12,14 @@ import { join } from 'node:path'
 import type { InHook, Project } from '../shared/types.ts'
 import * as cs from './codespace.ts'
 import { branches, changed, findProject, firstLine, ghCount, git, log, onGitHub, prs, run, save, state } from './core.ts'
+import { alertShow, popupShow } from './alerts.ts'
+import { safeOn } from './safe.ts'
 import { redact } from './share.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { dir } from './dir.ts'
 import { ghLogin, quotaLow } from './pr.ts'
 import { scheduleHook } from './schedule.ts'
-import { hookPublish } from './remote.ts'
+import { AGAIN, hookPublish } from './remote.ts'
 import { keyFiles, keyRead, keySave, keysLocked, keyWrite } from './keychain.ts'
 import { register } from './ticks.ts'
 import { listened, widgetEvent } from './widgetEvents.ts'
@@ -196,7 +198,7 @@ const secretOf = (name: string) => (NAME.test(name) ? keyRead(hookKey(name), joi
 const hooks = (): InHook[] => (Array.isArray(state.settings?.inHooks) ? state.settings!.inHooks! : [])
 let server: Server | undefined
 let port = 0
-type Pub = { via: 'cloudflared' | 'tailscale'; url?: string; down?: string; stop: () => void; unsigned?: true /* exposed with a key hook unsigned, as asked */ }
+type Pub = { via: 'cloudflared' | 'tailscale'; url?: string; down?: string; downAt?: number /* R185: since when */; upAt?: number; stop: () => void; unsigned?: true /* exposed with a key hook unsigned, as asked */ }
 let pub: Pub | undefined
 const seen = new Map<string, { at: number; n: number }>() // a hook's requests this minute
 const told = new Map<string, number>() // a hook's last 401 logged
@@ -342,16 +344,26 @@ export const hookPort = () => port // botVault.ts: never a bot's site
 export function hookServe() {
   if (server || !hooks().length) return
   for (const h of hooks()) secretOf(h.name) // read now: a wrapped one unwraps as the window connects, not on its first request
-  server = createServer(onRequest)
-  server.on('error', e => log('webhook server', e))
-  server.listen(0, '127.0.0.1', () => {
+  const s = (server = createServer(onRequest))
+  // R185: exposed: the port its tunnel (tailscale's funnel) and its senders know; taken meanwhile: another
+  let want = state.hookPub?.port ?? 0
+  s.on('error', e => {
+    if (!want || port || server !== s) return log('webhook server', e)
+    log(`webhooks: port ${want}: ${(e as NodeJS.ErrnoException).code ?? e.message}: on another one`)
+    s.listen((want = 0), '127.0.0.1')
+  })
+  s.listen(want, '127.0.0.1')
+  s.on('listening', () => {
     const a = server?.address()
     port = typeof a === 'object' && a ? a.port : 0
     log(`webhooks on 127.0.0.1:${port}`)
     changed()
+    if (state.hookPub && !pub) exposeAgain('Laki started', 0)
   })
 }
+// shutdown, or the last one gone (its caller forgets hookPub)
 export function hookStop() {
+  clearTimeout(pubTimer)
   pub?.stop()
   pub = undefined
   server?.close()
@@ -389,7 +401,7 @@ export function hookRm(o: { name: string }) {
   state.settings = { ...state.settings, inHooks: hooks().filter(h => h.name !== name) }
   if (NAME.test(name)) keyWrite(hookKey(name), join(secretsDir(), name), '') // the Keychain's item and the file
   fails.delete(name), lastOf.delete(name), refusedOf.delete(name)
-  if (!hooks().length) hookStop()
+  if (!hooks().length) delete state.hookPub, hookStop()
   save()
   changed()
 }
@@ -399,8 +411,11 @@ export function hookRm(o: { name: string }) {
 export async function hookExpose(o: { on: boolean; via?: string; unsigned?: boolean }) {
   const open = o.on && !o.unsigned ? hooks().filter(h => h.kind === 'key' && !h.signed).map(h => h.name) : []
   if (open.length) throw new Error(`${open.join(', ')} ${open.length > 1 ? 'take' : 'takes'} X-Laki-Key alone, its secret in every request: turn on Signed only first, or expose anyway (unsigned)`)
+  clearTimeout(pubTimer)
   pub?.stop()
   pub = undefined
+  if (state.hookPub) delete state.hookPub, save()
+  pubTries = 0
   changed()
   if (!o.on) return hookList()
   if (!port) throw new Error('add a webhook first')
@@ -408,16 +423,66 @@ export async function hookExpose(o: { on: boolean; via?: string; unsigned?: bool
   const p: Pub = { via, stop: () => {}, ...(o.unsigned && { unsigned: true as const }) }
   pub = p
   try {
-    const { cf, url } = await hookPublish(port, via, why => pub === p && ((p.down = why), (p.url = undefined), changed()))
-    p.stop = cf.stop
-    p.url = await url
+    await publish(p)
   } catch (e) {
     if (pub === p) p.stop(), (pub = undefined), changed() // it never came up: nothing shown as exposed
     throw e
   }
-  changed()
   return hookList()
 }
+// its tunnel up: kept (state.hookPub), so a restart or its end by itself brings it back (R185)
+async function publish(p: Pub) {
+  const { cf, url } = await hookPublish(port, p.via, why => {
+    if (pub !== p) return
+    if (p.upAt && Date.now() - p.upAt > 60_000) pubTries = 0
+    const was = !!p.url
+    p.url = undefined
+    if (was) exposeAgain(why)
+  })
+  p.stop = cf.stop
+  const at = await url
+  if (pub !== p || !at) return cf.stop() // turned off, or exposed another way, meanwhile
+  Object.assign(p, { url: at, upAt: Date.now(), down: undefined, downAt: undefined })
+  const last = state.hookPub?.url
+  state.hookPub = { via: p.via, ...(p.unsigned && { unsigned: true as const }), url: at, port, at: Date.now() }
+  save(), changed()
+  if (last && last !== at) moved(at)
+}
+// R185: exposed again as you left it, AGAIN apart, then once a minute; never in safe mode, nor where your organization
+// turned public addresses off. An unsigned key hook added since is refused at its door (signed only) unless you exposed
+// it so
+let pubTimer: NodeJS.Timeout | undefined
+let pubTries = 0
+function exposeAgain(why: string, wait = AGAIN[Math.min(pubTries++, AGAIN.length - 1)]) {
+  const want = state.hookPub
+  if (!want || !port) return
+  if (pubTries <= AGAIN.length) log(`webhooks' public address: ${why}; exposing them again`) // then quiet: down says why
+  const p: Pub = { via: want.via, stop: () => {}, down: why, downAt: pub?.downAt ?? Date.now(), ...(want.unsigned && { unsigned: true as const }) }
+  pub?.stop()
+  pub = p
+  changed()
+  clearTimeout(pubTimer)
+  pubTimer = setTimeout(() => {
+    if (pub !== p) return
+    if (safeOn()) return exposeAgain('safe mode', 60_000)
+    publish(p).catch(e => pub === p && (p.stop(), exposeAgain(firstLine(e))))
+  }, wait)
+  pubTimer.unref()
+}
+// a quick tunnel's new address: said once, with what to give the senders
+function moved(url: string) {
+  const its = hooks().map(h => `${url}/hook/${h.name}`)
+  log(`webhooks' public address changed: ${url}`)
+  try {
+    void Promise.resolve(alertShow({ title: 'Your webhooks have a new address', text: `${hooks().map(h => h.name).join(', ')}: what sends to ${its.length === 1 ? 'it' : 'them'} needs the new one, now on ${url}. A tailscale funnel keeps its address.`, choices: ['Show to copy'], notify: true }, 'notice', 'Laki')).then(a => {
+      if (a && 'choice' in a && a.choice === 'Show to copy') popupShow({ title: 'Your webhooks have a new address', body: `\`\`\`text\n${its.join('\n')}\n\`\`\`` })
+    }, () => {})
+  } catch (e) {
+    log(`its notice: ${firstLine(e)}`)
+  }
+}
+// health.ts: wanted, and not reachable for five minutes
+export const hooksDown = (now = Date.now()) => (state.hookPub && pub?.downAt && now - pub.downAt > 5 * 60_000 ? (pub.down ?? 'its tunnel ended') : undefined)
 
 export function inboundStart() {
   register('issueTick', Number(process.env.LAKI_ISSUE_TICK_MS) || 60000, () => issueTick(), { idle: 'slow' }) // tests' faster

@@ -9,6 +9,7 @@ import { tokensEnding } from './claudeSignIn.ts'
 import { agentsFound, hookFilesOk, hooksRun, state } from './core.ts'
 import { backupMissing } from './dataBackup.ts'
 import { dir } from './dir.ts'
+import { hooksDown } from './inbound.ts'
 import { keysLeft } from './keychain.ts'
 import { pushFails } from './phone.ts'
 import { setAsideRows } from './setAside.ts'
@@ -38,6 +39,8 @@ async function check(): Promise<HealthRow[]> {
   const backup = backupMissing()
   if (backup) rows.push({ ...backup, section: 'general', spot: 'Backup' })
   rows.push(...setAsideRows(dir)) // R170
+  const down = hooksDown()
+  if (down) rows.push({ id: 'hooksDown', what: `Webhooks can't be reached from the internet: ${down}. Laki keeps trying`, section: 'tunnels' }) // R185
   last = { at: Date.now(), rows }
   return rows
 }

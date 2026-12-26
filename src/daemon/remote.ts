@@ -38,7 +38,7 @@ export const MAIL_VERSION = '2026.9.3' // the first cloudflared with --allowed-m
 // a quick tunnel's name is random words with dashes: not api. (in cloudflared's errors) or login.
 const TUNNEL_URL = /https:\/\/[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com/
 const MAIL = /^(?:\*|[^\s@*,]+)@[^\s@*,]+\.[^\s@*,]+$/ // an address, or *@domain: a whole domain
-const AGAIN = [2, 5, 15, 30, 60].map(s => s * 1000) // before cloudflared starts again, by how many times in a row
+export const AGAIN = [2, 5, 15, 30, 60].map(s => s * 1000) // before cloudflared starts again, by how many times in a row
 export const tunnelsOf = (ws: string) => [...tunnels.values()].filter(t => t.ws === ws).map(({ port, url, mails, until, host, down }) => ({ port, url, mails, ...(until && { until }), ...(host && { host }), ...(down && { down }) }))
 const keyOf = (t: { ws: string; port: number }) => `${t.ws}:${t.port}`
 // state.json's copy: what tunnelsBack starts again

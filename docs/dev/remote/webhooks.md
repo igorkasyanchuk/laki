@@ -23,4 +23,7 @@ remote.ts' `hookPublish`, a quick cloudflared tunnel to that port (`cloudflare`)
 (`tailscale`, funnel, `HOOK_PORT`: remote access over tailscale keeps 443; the URL says `:8443`), its `url`, `down` when
 it went; 8443 held by another serve: tailscale refuses it and the error says how to find that one. All four but
 `hookList` refused from an agent (`AGENT_NO`), and over remote access (`REMOTE_NO`). Settings › Tunnels › Webhooks
-(SettingsConnect.tsx `WebhooksSection`).
+(SettingsConnect.tsx `WebhooksSection`). R185: what you exposed stays so: state.json's `hookPub` (how, the
+address, the port; this Mac's alone, dataBackup.ts `MACHINE`; gone as you turn it off or the last hook goes). `hookServe`
+listens on that port again (taken: another, logged), and `exposeAgain` starts the tunnel after a restart or its own end, `AGAIN` apart,
+not in safe mode. A quick tunnel's new address is a notice, once each; down past 5 minutes, a row in Settings' health (`hooksDown`).
