@@ -116,6 +116,7 @@
               "turn.failed",
               "turn.long",
               "turn.waiting",
+              "script.done",
               "pr.opened",
               "pr.checks.failed",
               "pr.checks.passed",

@@ -289,7 +289,7 @@ test("laki path, search and logs: a worktree's folder, a note found (refused fro
   r = await rig.cli('search', 'wombatique')
   assert.match(r.out, /^note {2}Wombatique plan {2}\d/m) // when
   assert.deepEqual(JSON.parse((await rig.cli('search', 'WOMBATIQUE', '--in', 'notes', '--json')).out).hits.map((h: { kind: string }) => h.kind), ['note'])
-  assert.match((await rig.cli('search', 'x', '--in', 'nope')).err, /--in nope\? chats, notes, specs or diffs/)
+  assert.match((await rig.cli('search', 'x', '--in', 'nope')).err, /--in nope\? chats, notes, specs, diffs or artifacts/)
   // the log: a line written to daemon.log, Laki's token shape in it masked; --grep, any case
   appendFileSync(join(rig.env.LAKI_HOME!, 'daemon.log'), `a zorblax line with ${'0123456789abcdef'.repeat(4)} in it\n`)
   r = await rig.cli('logs', '-n', '5')
