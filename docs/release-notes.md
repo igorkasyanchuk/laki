@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- A Done check that couldn't run is said as not checked, with why and Check again, never as a pass: a reviewer that fails is asked once more, a turn that ends during the setup script waits for it, and a batch's step with more in its queue is checked after its last turn.
 - A bot that waits on an agent hears it when the workspace is archived or deleted, or when another bot stops that turn, with what of its messages never went; before, it waited for good, and a restored workspace could type old messages.
 - A scheduled run whose workspace is archived or deleted, whose tab is closed, or whose agent dies or is cut off by a restart ends at once, with why, and gives its place to the next; it used to read as running for hours and block the others.
 - A message waiting in an agent's queue goes exactly once whatever restarts in between: it used to stay there after a restart, or be lost when Laki stopped as it was being typed.

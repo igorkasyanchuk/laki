@@ -97,6 +97,11 @@
   R168: `check` takes the workspace (`running`, 'start') before its first await and gives it back in one finally: a Stop
   meanwhile runs no script. R151: a turn that ends while the workspace's check runs is kept by its tab (`again`) and checked after, each tab's by
   itself: the same tree is *skipped*, so every tab's end is told once (`checkEnds`).
+  R182: a check that didn't run is never told as a pass. `checkEnds` say how it ended (checkTurn.ts `CheckEnd`): `skipped`: nothing to
+  check; `unchecked`: it couldn't run (its reviewer failed twice, `check` threw), `CheckRun.why`, no try spent, Check again; `red`: the tree is
+  as another tab's failed check left it: told so, sent nothing, no try. A turn that ends during the setup script waits for it (`setupWait`);
+  one with more in its queue is checked after the last (`checkHooks.later`). A batch's step: `unchecked` holds the batch with why, `red` waits
+  for that check's next end (botBatch.ts `reds`), or runs its own once nobody works on it.
 - Flaky tests (F29, `daemon/flaky.ts`; `check.retryFlaky`): a failed `test` step whose output `testFails` read (not one past its
   time, nor stopped) runs once more when `treeOf` is the check's own tree, before and after: passing, the step passes with
   `flaky` (the names), the first run is in the proof with `flaky` (no failure: `failedNeed`, proofMd), no try is spent and

@@ -1,6 +1,6 @@
 // laki check <ws|.> [--wait] [--tell] [--timeout 20m] (F91): your own run of a workspace's Done check (verify.ts checkAgain),
 // its agent not told of a failure but with --tell. --wait: each step as it ends, then how it went: 0 passed, 1 failed, 3 out
-// of time (the check goes on); 2: it couldn't start, and why. An agent's: refused by the daemon (gates.ts)
+// of time (the check goes on); 2: it couldn't start, or not run to its end (R182), and why. An agent's: refused by the daemon (gates.ts)
 import { rpc } from '../shared/conn.ts'
 import { failsLine } from '../shared/testFails.ts'
 import { CHECK_TRIES, type CheckRun, type CheckStep, type View } from '../shared/types.ts'
@@ -9,7 +9,9 @@ const took = (ms = 0) => (ms < 10_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.
 export const stepLine = (s: CheckStep) =>
   s.state === 'pass' ? `✓ ${s.name}  ${took(s.ms)}${s.flaky ? `  passed the second time: ${s.flaky.join(', ')}` : ''}` : s.state === 'fail' ? `✕ ${s.name}  ${took(s.ms)}  ${s.fails ? failsLine(s.fails) : (s.out?.trim().split('\n').at(-1) ?? '')}`.trimEnd() : `- ${s.name}  not run`
 export const checkSaid = (c: CheckRun) =>
-  c.status === 'passed'
+  c.status === 'unchecked'
+    ? `Done check didn't run to its end: ${c.why ?? 'no reason given'}`
+    : c.status === 'passed'
     ? `Done check passed${c.review?.state === 'note' ? `, ${c.review.agent} has notes:\n${c.review.note}` : ''}`
     : `Done check failed (${c.quiet ? "its agent wasn't told; --tell sends it" : c.status === 'over' ? `${c.tries} times in a row: over to you` : `sent back to its agent, try ${c.tries} of ${CHECK_TRIES}`})`
 
@@ -39,7 +41,7 @@ export async function checkCmd(ref: string | undefined, o: { wait: boolean; tell
       if (c && c.at !== ws.check?.at) {
         const over = c.status !== 'checking'
         for (; said < c.steps.length && (over || ['pass', 'fail'].includes(c.steps[said].state)); said++) o.say(stepLine(c.steps[said]))
-        if (over) return o.say(checkSaid(c)), { code: c.status === 'passed' ? 0 : 1, check: c }
+        if (over) return o.say(checkSaid(c)), { code: c.status === 'passed' ? 0 : c.status === 'unchecked' ? 2 : 1, check: c }
       }
       if (Date.now() >= end) return o.say('out of time: the check goes on in Laki'), { code: 3, ...(c && { check: c }) }
     }

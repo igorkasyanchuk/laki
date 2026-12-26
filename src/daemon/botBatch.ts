@@ -42,12 +42,12 @@ import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
 import { workEnds } from './botSteps.ts'
 import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStarts, botStepAsk, findBot, setBatchesOf, turnChat } from './bots.ts'
-import { changed, checkEnds, checkHooks, exec, findProject, firstLine, input, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
+import { changed, checkEnds, checkHooks, checks, exec, findProject, firstLine, input, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
 import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
 import { batchHooks, phoneBatchHeld, unheld } from './phone.ts'
 import { capOver } from './cap.ts'
-import { checkOld, checkTurn } from './checkTurn.ts'
+import { checkClean, checkOld, checkTurn } from './checkTurn.ts'
 import { treeCommit, treeMerge, treeUnder } from './stepTree.ts'
 import { register } from './ticks.ts'
 import { dir } from './dir.ts'
@@ -666,6 +666,7 @@ function sweep() {
       let gone = false
       let marked = false
       for (const x of b.steps) {
+        if (reds.has(x) && x.checkingAt && redAlone(x)) reds.delete(x), cut.add(x)
         if (cut.has(x)) cutCheck(x)
         if (x.status === 'running' && x.tabId) marked = limitMark(x, atLimit(x), Date.now()) || marked
         const over = overWhy(b, x)
@@ -714,29 +715,59 @@ function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean
       const err = o.last ?? rtOf(tab.id).failed
       const why = `its agent stopped on an error${err ? `: ${err}` : ''}`
       if (x && o.failed && o.again !== undefined) return void (Object.assign(x, { goesOnBy: Date.now() + o.again + GOES_ON_MS, goesOnWhy: why.slice(0, 300) }), save(b.bot))
+      if (x) cut.delete(x), reds.delete(x)
       if (x && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void (Object.assign(x, { checkingAt: Date.now(), last: o.last }), checkFor.set(x, turn), save(b.bot))
+      // R182: more is queued for it: the step goes on, its check after the last turn; taken out of the queue: now (cutCheck)
+      if (x && !o.failed && checkHooks.later?.(tab)) return void (Object.assign(x, { checkingAt: Date.now(), last: o.last }), checkFor.set(x, turn), cut.add(x), save(b.bot))
       if (x) return o.failed ? ended1(b, x, false, why, o.last) : doneNow(b, x, o.last)
     }
 }
 const doneNow = (b: BotBatch, x: BotPlanStep, last?: string) => void stepDone(b, x, last).catch(e => log(`batch ${b.id} ${x.id}: ${(e as Error).message}`))
 // W56: a step's Done check over: passed (or nothing to check): its end, what it changed and its schema looked at then;
 // failed: its agent works on, its next turn's end is heard; past its tries: failed, the batch held
-function onCheckEnd(tab: Tab, status: string, turn?: number) {
+// R182: unchecked: it couldn't run: the batch held with why; red: another tab's turn broke the workspace's check: the step
+// waits for that one's end (reds), and a check of its own once nobody works on it (sweep)
+const reds = new WeakSet<BotPlanStep>()
+const RED_IDLE = Number(process.env.LAKI_BATCH_GOES_ON_MS) || 60_000
+function onCheckEnd(tab: Tab, status: string, turn?: number, text = '') {
+  if (status === 'passed' || status === 'over') redsOver(tab, status)
   const at = stepAt(tab)
   if (!at?.x.checkingAt || checkOld(status, turn, checkFor.get(at.x))) return
   const { b, x } = at
+  if (status === 'red' && checks.get(tab.workspace)?.status !== 'over') return void reds.add(x)
   const last = x.last
   Object.assign(x, { checkingAt: undefined, last: undefined })
+  if (status === 'red') return ended1(b, x, false, text, last)
+  if (status === 'unchecked') return ended1(b, x, false, `its Done check didn't run: ${text}`, last)
   if (status === 'over') return ended1(b, x, false, 'its Done check failed again', last)
   save(b.bot)
   if (status !== 'failed') doneNow(b, x, last)
+}
+function redsOver(tab: Tab, status: 'passed' | 'over') {
+  for (const list of all.values())
+    for (const b of list)
+      for (const x of b.steps) {
+        if (!reds.has(x) || x.tabId === tab.id || x.workspaceId !== tab.workspace || x.status !== 'running') continue
+        reds.delete(x)
+        const last = x.last
+        Object.assign(x, { checkingAt: undefined, last: undefined })
+        if (status === 'passed') save(b.bot), doneNow(b, x, last)
+        else ended1(b, x, false, "its workspace's Done check failed again", last)
+      }
+}
+// the check a red step waits on, nobody at work on it (its tab closed, stopped): its own now
+function redAlone(x: BotPlanStep) {
+  const c = checks.get(x.workspaceId ?? '')
+  if (c?.status === 'checking') return false
+  const t = state.tabs.find(y => y.id === c?.tab)
+  return !t || (!['running', 'waiting'].includes(rtOf(t.id).status) && !t.queue?.length && !t.flying && Date.now() - (c?.at ?? 0) > RED_IDLE)
 }
 // a restart cut its check: run again once its agent is back and idle; the project has none any more: its end as it was
 const cut = new Set<BotPlanStep>()
 function cutCheck(x: BotPlanStep) {
   const tab = state.tabs.find(t => t.id === x.tabId)
   if (!x.checkingAt || x.status !== 'running') return void cut.delete(x)
-  if (!tab || sessions.get(tab.id)?.exited !== false || rtOf(tab.id).status !== 'idle') return
+  if (!tab || sessions.get(tab.id)?.exited !== false || rtOf(tab.id).status !== 'idle' || (tab.queue?.length && !tab.queueHeld) || tab.flying) return
   cut.delete(x)
   if (!checkHooks.again?.(tab)) onCheckEnd(tab, 'skipped')
 }
@@ -780,7 +811,7 @@ export function batchesWire() {
   // it works again (you typed there, its check sent it back): that turn's end tells
   turnStarts.add(tab => (at => at?.x.checkingAt && (Object.assign(at.x, { checkingAt: undefined, last: undefined }), save(at.b.bot)))(stepAt(tab)))
   // a tick later: a check said at once is said inside verify's turnEnds listener, before this one's mark
-  checkEnds.add((_ws, tab, status, _text, turn) => setImmediate(() => unheld(tab, status === 'passed' || status === 'skipped', () => onCheckEnd(tab, status, turn))))
+  checkEnds.add((_ws, tab, status, text, turn) => setImmediate(() => unheld(tab, checkClean(status), () => onCheckEnd(tab, status, turn, text))))
   // A89: a worker's question: its bot hears it (its ends are the batch's to tell)
   turnWaits.add((tab, o) => (at => at && botStepAsk(at.b.bot, tab, `your batch ${JSON.stringify(at.b.title)}, step ${JSON.stringify(at.x.title)}: its agent asks, and its step waits (laki_answer, if it's a choice you may make; else it's the user's):`, o))(stepAt(tab)))
   stuckHooks.step = stepStuck

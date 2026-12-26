@@ -1320,6 +1320,7 @@ test("R179: a Done: is held for a failed turn, a queued message and a spend cap;
   const last = (b: any) => JSON.stringify(b.messages.at(-1))
   const or = await openrouter(t, [], (b: any) => reply({ content: last(b).includes('Not done yet') ? 'Noted.' : DONE }))
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true }), writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found') // its branch has no PR whenever a scan comes
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { bots: true })

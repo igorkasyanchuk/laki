@@ -419,7 +419,8 @@ test("R151: the first one's check fails: it alone gets the failure and its tries
   writeFileSync(go, '')
   const ends = () => app.events.filter((e: any) => e.ev === 'check').map((e: any) => [e.tab, e.status])
   await until(() => ends().some(([, s]: string[]) => s === 'over'), 'over to you', 30000)
-  assert.deepEqual(ends().filter(([tab]: string[]) => tab === b.id), [[b.id, 'skipped']])
+  assert.deepEqual(ends().filter(([tab]: string[]) => tab === b.id), [[b.id, 'red']], "R182: not skipped: the workspace's check fails")
+  assert.ok(!(await rig.screen(b.id)).includes('Laki checked your work'), 'sent nothing')
   assert.deepEqual(ends().filter(([tab]: string[]) => tab === a.id).map(([, s]: string[]) => s), ['failed', 'failed', 'failed', 'over'], 'each of its tries its own')
 })
 
@@ -514,7 +515,7 @@ test("F91: two turns that end while laki check runs and fails: one is checked ag
   writeFileSync(go, '')
   await until(async () => (await view()).check.quiet && (await view()).check.status === 'failed', 'yours seen as it ended')
   await until(() => ends().length >= 3, 'both told')
-  assert.deepEqual(ends().slice(1, 3).map(([, s]: string[]) => s), ['failed', 'skipped'])
+  assert.deepEqual(ends().slice(1, 3).map(([, s]: string[]) => s), ['failed', 'red'])
 
   // a setup script at work
   await rig.rpc('projectSet', { id: p.id, config: { setup: 'sleep 5', test: 'true', check: { steps: ['test'] } } })
@@ -542,4 +543,44 @@ test('F91: laki check by a name: the live workspace of that name, never an archi
   await made()
   const two = await rig.cli('check', 'Cart page', '--wait', '--timeout', '30s')
   assert.deepEqual([two.code, /Cart page matches 2 workspaces/.test(two.err)], [2, true], two.err + two.out)
+})
+
+test("R182: a review that can't run: asked once more, then not checked, with why: never a pass, no try spent; Check again", async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })
+  const app = await connect(rig)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { check: { steps: [], review: 'claude' } } })
+  const broken = join(rig.home, 'review-fails')
+  writeFileSync(broken, '')
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'run echo hi > a.txt' })
+  const check = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).check
+  const c = await until(async () => (c => c && c.status !== 'checking' && c)(await check()), 'its end') as any
+  assert.deepEqual([c.status, c.tries, c.review.state], ['unchecked', 0, 'fail'])
+  assert.match(c.why, /claude couldn't review it: .*overloaded/)
+  assert.equal(readFileSync(broken, 'utf8'), 'x\nx\n', 'asked twice')
+  const ends = () => app.events.filter((e: any) => e.ev === 'check').map((e: any) => e.status)
+  assert.deepEqual(ends(), ['unchecked'])
+  const r = await rig.cli('check', ws.id, '--wait')
+  assert.deepEqual([r.code, /didn't run to its end/.test(r.out)], [2, true], r.out + r.err)
+  rmSync(broken)
+  await rig.rpc('checkAgain', { ws: ws.id })
+  await until(async () => (await check()).status === 'passed', 'checked again')
+})
+
+test('R182: a turn that ends while the setup script runs is checked once that is over, not told as nothing to check', async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })
+  const app = await connect(rig)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const go = join(rig.home, 'go')
+  await rig.rpc('projectSet', { id: p.id, config: { setup: `while [ ! -f ${go} ]; do sleep 0.1; done`, test: 'test -f a.txt', check: { steps: ['test'] } } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent') as any
+  writeFileSync(join(ws.path, 'a.txt'), 'x\n')
+  for (const [state, payload] of [['running', { hook_event_name: 'UserPromptSubmit', prompt: 'x' }], ['done', { hook_event_name: 'Stop', last_assistant_message: 'ok' }]] as const) await rig.rpc('hook', { tab: tab.id, state, payload })
+  const ends = () => app.events.filter((e: any) => e.ev === 'check').map((e: any) => e.status)
+  await sleep(1200)
+  assert.deepEqual(ends(), [])
+  writeFileSync(go, '')
+  await until(() => ends().length, 'checked')
+  assert.deepEqual(ends(), ['passed'])
 })

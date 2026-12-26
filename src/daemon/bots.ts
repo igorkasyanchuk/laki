@@ -45,7 +45,7 @@ import { broadcast, agentTab, changed, checkEnds, checkHooks, checks, findProjec
 import { restoredAt } from './resources.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botSpendToday, botSpent } from './cap.ts'
-import { checkOld, checkTurn } from './checkTurn.ts'
+import { checkClean, checkOld, checkTurn } from './checkTurn.ts'
 import { dayOf, redact } from './share.ts'
 import { vaultDrop } from './botVault.ts'
 import { dir, inRig } from './dir.ts'
@@ -1725,22 +1725,22 @@ export function botsWire(w: BotWake) {
     if (!o.limit && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void lasts.set(tab.id, { last: o.last, turn }) // its Done check tells (checkEnds): it runs on a clean end only, never on a goal's tab (verify.ts wants)
     // R57: what Laki goes on from by itself (a limit's reset, continue after an API error) ends nothing
     const goes = o.limit ? `hit its usage limit; Laki goes on with it ${o.limit > Date.now() ? `at ${hhmm(o.limit)}` : 'as that resets'}` : o.again ? `stopped on an API error; Laki sends continue in ${o.again < 90_000 ? `${Math.max(1, Math.round(o.again / 1000))} s` : `${Math.round(o.again / 60_000)} min`}` : undefined
-    event(tab.workspace, `${agentOf(tab)} ${goes ?? (o.failed ? 'stopped on an error' : 'ended its turn')}${artGrew(tab.workspace)}${o.last ? '. Its last answer:' : ''}`, o.last, undefined, goes ? 'working' : 'done', tab.id, undefined, undefined, !goes && !o.failed, false, goes || o.failed ? undefined : `${agentOf(tab)} ended its turn`)
+    event(tab.workspace, `${agentOf(tab)} ${goes ?? (o.failed ? 'stopped on an error' : `ended its turn${checkHooks.later?.(tab) ? ' (more is queued: its Done check comes after that)' : ''}`)}${artGrew(tab.workspace)}${o.last ? '. Its last answer:' : ''}`, o.last, undefined, goes ? 'working' : 'done', tab.id, undefined, undefined, !goes && !o.failed, false, goes || o.failed ? undefined : `${agentOf(tab)} ended its turn`)
   }, () => undid(tab)))(checkTurn(tab)))
   turnWaits.add((tab, o) => event(tab.workspace, `${agentOf(tab)} asks the user (its tab waits):`, askText(tab, o), undefined, 'ask', tab.id))
   // a tick later: a check said at once (settingUp) is said inside verify's turnEnds listener, before this one's lasts
   checkEnds.add((ws, tab, status, text, turn) =>
-    setImmediate(() => unheld(tab, status === 'passed' || status === 'skipped', () => {
+    setImmediate(() => unheld(tab, checkClean(status), () => {
       if (checkOld(status, turn, lasts.get(tab.id)?.turn)) return // W68: a turn that ended meanwhile has its own check
       const last = lasts.get(tab.id)?.last
       lasts.delete(tab.id)
       if (status === 'over') blockerFailed(ws.id, 'its Done check failed again and is over to you') // W6
       const a = agentOf(tab)
       const out = status === 'failed' || status === 'over' ? text.trim() : ''
-      const said = status === 'skipped' ? `${a} ended its turn` : status === 'passed' ? `${a} ended its turn and its Done check passed` : status === 'failed' ? `${a}'s Done check failed (the agent works on it)` : `${a}'s Done check failed again and is over to the user`
+      const said = status === 'skipped' ? `${a} ended its turn` : status === 'unchecked' ? `${a} ended its turn, not checked: its Done check didn't run (${redact(text).slice(0, 300)})` : status === 'red' ? `${a} ended its turn; ${text}, for another tab's turn` : status === 'passed' ? `${a} ended its turn and its Done check passed` : status === 'failed' ? `${a}'s Done check failed (the agent works on it)` : `${a}'s Done check failed again and is over to the user`
       const q = [out && `Check: ${out}`, last && `Answer: ${last}`].filter(Boolean).join('\n\n')
       const more = status === 'passed' ? checkSays(checks.get(ws.id), proofs.get(ws.id)?.facts) : undefined // A108
-      event(ws.id, `${said}${more ? `, with ${more.head}` : ''}${artGrew(ws.id)}${more?.body ? `:\n${fenced(redact(more.body))}\n` : q ? '. ' : ''}${q ? `Its ${out ? 'check output' : ''}${out && last ? ' and ' : ''}${last ? 'last answer' : ''}:` : ''}`, q, undefined, status === 'failed' ? 'working' : 'done', tab.id, undefined, undefined, status === 'passed' || status === 'skipped', false, status === 'passed' || status === 'skipped' ? `${said}${more ? `, with ${more.head}` : ''}` : undefined)
+      event(ws.id, `${said}${more ? `, with ${more.head}` : ''}${artGrew(ws.id)}${more?.body ? `:\n${fenced(redact(more.body))}\n` : q ? '. ' : ''}${q ? `Its ${out ? 'check output' : ''}${out && last ? ' and ' : ''}${last ? 'last answer' : ''}:` : ''}`, q, undefined, status === 'failed' ? 'working' : 'done', tab.id, undefined, undefined, status === 'passed' || status === 'skipped', false, checkClean(status) ? `${said}${more ? `, with ${more.head}` : ''}` : undefined)
     })),
   )
   prChanges.add((ws, ev, pr, extra) => {

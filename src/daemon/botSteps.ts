@@ -187,5 +187,5 @@ function amend(tab: Tab, chats: string[], o: Partial<StepOut>) {
 export function stepsWire() {
   turnEnds.add((tab, o) => void (o.limit || o.again || tabEnds(tab, o.failed ? 'failed' : 'done')))
   followHooks.over = (tab, how) => tabEnds(tab, how)
-  checkEnds.add((ws, tab, status) => void (status !== 'skipped' && amend(tab, chatsOf(tab), { check: status === 'passed' ? 'passed' : 'failed', ...numbers(ws.id) })))
+  checkEnds.add((ws, tab, status) => void (['passed', 'failed', 'over'].includes(status) && amend(tab, chatsOf(tab), { check: status === 'passed' ? 'passed' : 'failed', ...numbers(ws.id) })))
 }

@@ -14,7 +14,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { checkTurn, checkTurnNext } from './checkTurn.ts'
+import { checkClean, checkTurn, checkTurnNext, type CheckEnd } from './checkTurn.ts'
 import { effortsSaid } from './accounts.ts'
 import { CHECK_STEPS, CHECK_TRIES, type CheckRun, type CheckStepName, checkOk, type Goal, type GoalState, type DoneCheck, type Preset, type Proof, type ProofFacts, type Tab, type Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
@@ -80,9 +80,12 @@ export function checkOf(ws: Workspace): DoneCheck | undefined {
 }
 
 // a turn end this module checks: an agent's own turn, not a workflow's (it has its own loops), nothing queued after it
-const wants = (tab: Tab) => {
+// (R182: one held there goes by your hand alone: it's checked now)
+const wants = (tab: Tab) => checked(tab) && !goesOn(tab)
+const goesOn = (tab: Tab) => !!tab.queue?.length && !tab.queueHeld
+const checked = (tab: Tab) => {
   const ws = state.workspaces.find(w => w.id === tab.workspace)
-  return !!ws && !ws.archived && tracked(tab) && !tab.flow && !tab.queue?.length && tab.goalRun?.state !== 'working' && !!checkOf(ws) && (!!ws.host || existsSync(ws.path)) // a goal's tab: the goal checks it (A1b)
+  return !!ws && !ws.archived && tracked(tab) && !tab.flow && tab.goalRun?.state !== 'working' && !!checkOf(ws) && (!!ws.host || existsSync(ws.path)) // a goal's tab: the goal checks it (A1b)
 }
 
 // the worktree's whole state as a tree (its own index file under <data>/check: git's stat cache keeps it quick), and
@@ -275,7 +278,7 @@ export async function check(tab: Tab, o: { force?: boolean; after?: boolean; qui
   const turn = checkTurn(tab)
   if (!c) return void (o.after && say(ws, tab, turn, 'skipped', '')) // its check taken away while it waited: its end still told (W68)
   if (running.has(ws.id)) return void again.set(ws.id, (again.get(ws.id) ?? new Set()).add(tab))
-  if (settingUp(ws)) return void say(ws, tab, turn, 'skipped', '')
+  if (settingUp(ws)) return void setupWait(ws, tab, o)
   // R168: the workspace taken before the first await: of two turns that end together one is checked, the other waits its
   // turn; given back whatever happens, and what waited goes on
   running.set(ws.id, 'start')
@@ -294,6 +297,25 @@ export async function check(tab: Tab, o: { force?: boolean; after?: boolean; qui
     if (next) setTimeout(async () => { for (const t of next) if (state.tabs.includes(t)) await checkTold(t, { after: true, redo }), (redo = false) }, o.force ? 1000 : 0)
   }
 }
+// R182: its setup script still runs (a prompt sent at once, Settings): the check waits for it, one a tab. A tab at work by
+// then: that turn's end has its own
+const settling = new Map<string, Map<Tab, Parameters<typeof check>[1]>>()
+function setupWait(ws: Workspace, tab: Tab, o: Parameters<typeof check>[1]) {
+  const its = settling.get(ws.id)
+  if (its) return void its.set(tab, o)
+  settling.set(ws.id, new Map([[tab, o]]))
+  const timer = setInterval(() => {
+    const gone = !state.workspaces.includes(ws) || ws.archived
+    if (!gone && settingUp(ws)) return
+    clearInterval(timer)
+    const all = settling.get(ws.id)
+    settling.delete(ws.id)
+    if (!gone) for (const [t, how] of all ?? []) if (state.tabs.includes(t) && !['running', 'waiting'].includes(tabStatus(t.id))) void checkTold(t, how)
+  }, 500)
+  timer.unref()
+}
+// R182: why the workspace's check is red, for a turn that isn't its
+const redWhy = (was: CheckRun) => `the workspace's Done check fails (${was.steps.find(s => s.state === 'fail')?.name ?? 'its check'}${was.status === 'over' ? ', over to you' : ''})`
 async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: { force?: boolean; after?: boolean; quiet?: boolean; redo?: boolean }): Promise<CheckRun | undefined> {
   const began = stops.get(ws.id) ?? 0
   const was = checks.get(ws.id)
@@ -306,10 +328,15 @@ async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: 
   const prev = lastTree.get(ws.id) ?? (await baseTree(ws)) // what this turn is compared with: its facts' paths
   // nothing changed since the last check (or since its base): skipped, unless that check failed (still failing: its tries
   // go on; not after's: the tab it was run for has its output, and works on it)
-  if (!o.force && !o.redo && tree && (o.after || was?.status !== 'failed') && tree === prev) {
+  // R182: nor another tab's, unless nobody works on it: this turn is told the check is red, spends no try of its and gets
+  // nothing. One that couldn't run is tried again
+  const goOn = !o.after && !!was && (was.status === 'unchecked' || (was.status === 'failed' && (!!was.quiet || was.tab === tab.id || !state.tabs.some(t => t.id === was.tab))))
+  if (!o.force && !o.redo && tree && !goOn && tree === prev) {
     // W68: the check it waited on was this tab's, for a turn before it: told as old there (checkOld), so how it ended is this one's end
     const end = o.after && was?.tab === tab.id && (was.status === 'passed' || was.status === 'over') ? ends.get(was) : undefined
-    return void say(ws, tab, turn, 'skipped', '', end && end.turn < turn ? [was!.status as 'passed' | 'over', end.text] : undefined)
+    if (end && end.turn < turn) return void say(ws, tab, turn, 'skipped', '', [was!.status as 'passed' | 'over', end.text])
+    if (was?.status === 'unchecked') return void say(ws, tab, turn, 'unchecked', was.why ?? '')
+    return void (was?.status === 'failed' || was?.status === 'over' ? say(ws, tab, turn, 'red', redWhy(was)) : say(ws, tab, turn, 'skipped', ''))
   }
   if (tree) lastTree.set(ws.id, tree)
   const cfg = projectConfig(ws)
@@ -369,6 +396,15 @@ async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: 
     const ask = mine && !mine.startsWith(SENT_BACK) ? mine : firstAsks.get(ws.id) // A55: a retry's turn (or Check again's after one) began with Laki's words
     if (ask) firstAsks.set(ws.id, ask)
     if (c.review) await Promise.all([review(ws, c.review, run), ask && askedCheck(ws, c.review, run, ask)])
+    // R182: a reviewer that failed is asked once more; again: not checked, no try spent, never a pass
+    if (c.review && run.review?.state === 'fail' && (stops.get(ws.id) ?? 0) === began) await review(ws, c.review, run)
+    if (run.review?.state === 'fail') {
+      run.why = `${run.review.agent} couldn't review it: ${run.review.note || 'no answer'}`
+      run.status = 'unchecked'
+      if (o.quiet) wsLog(ws, `check: unchecked: ${run.why}`)
+      else say(ws, tab, turn, 'unchecked', run.why)
+      return run
+    }
     if (tree) proof.facts.weakened = (await weakenedIn(ws, tree, await baseTree(ws)).catch(() => [])).length || undefined // U3: passed on weakened tests: its card says so (before passed: no await between it and its tries reset)
     run.status = 'passed'
     if (!o.force && run.tries <= CHECK_TRIES) outcomeAdd(ws, tab, { pass: true, retries: run.tries }) // one over already counted
@@ -455,11 +491,12 @@ export function proofShot(o: { ws: string; turn: number; png: string }) {
 
 // the app's notification (the turn's own waited for it: checkHooks.will), a phone push when it's over to you
 // end: what checkEnds hear instead (W68: a skipped one's, the check before it)
-function say(ws: Workspace, tab: Tab, turn: number, status: 'skipped' | 'passed' | 'failed' | 'over', text: string, end?: ['passed' | 'over', string]) {
-  if (status !== 'skipped') wsLog(ws, `check: ${status}: ${text}`), ends.set(checks.get(ws.id)!, { turn, text })
+function say(ws: Workspace, tab: Tab, turn: number, status: CheckEnd, text: string, end?: ['passed' | 'over', string]) {
+  if (status !== 'skipped') wsLog(ws, `check: ${status}: ${text}`)
+  if (status !== 'skipped' && status !== 'red') (run => run && ends.set(run, { turn, text }))(checks.get(ws.id))
   for (const f of checkEnds) f(ws, tab, ...(end ?? ([status, text] as const)), turn)
   // X26: its turn's end may wait for your Keep
-  riskTold(tab, status === 'passed' || status === 'skipped', () => {
+  riskTold(tab, checkClean(status), () => {
     const bell = status !== 'failed' && ring(tab) // T16: a turn whose check failed works again: its next end rings it
     broadcast({ ev: 'check', ws: ws.id, tab: tab.id, status, text, ...(bell && { bell }) })
     if (status === 'over') phoneOver(tab, text, !!bell, () => checks.get(ws.id)?.status === 'over')
@@ -498,6 +535,7 @@ export function checkTidy() {
   for (const id of kept.keys()) if (!state.workspaces.some(w => w.id === id)) kept.delete(id)
 }
 
+checkHooks.later = tab => checked(tab) && goesOn(tab)
 checkHooks.will = tab => wants(tab) || tab.goalRun?.state === 'working' // A1b: the goal's check tells its end
 checkHooks.prompt = (tab, prompt) => goalPrompt(tab, prompt)
 turnStarts.add(tab => void (proofs.get(tab.workspace)?.tab === tab.id && proofs.delete(tab.workspace) && changed())) // its next turn: the card was the last one's
@@ -505,7 +543,12 @@ const checkTold = (tab: Tab, o?: Parameters<typeof check>[1], turn = checkTurn(t
   check(tab, o).catch(e => {
     wsLog({ id: tab.workspace }, `check: ${(e as Error).message}`)
     const ws = state.workspaces.find(w => w.id === tab.workspace)
-    if (ws) for (const f of checkEnds) f(ws, tab, 'skipped', '', turn) // the turn's end still told (Bots wait for it)
+    if (!ws) return
+    // R182: the turn's end still told (Bots wait for it), as not checked
+    const why = `Laki's own error: ${(e as Error).message}`.slice(0, 300)
+    const run = checks.get(ws.id)
+    if (run?.status === 'checking' && !running.has(ws.id)) Object.assign(run, { status: 'unchecked', why }), changed()
+    say(ws, tab, turn, 'unchecked', why)
   })
 checkHooks.again = tab => (ws => !!ws && !!checkOf(ws) && (void checkTold(tab, { force: true }), true))(state.workspaces.find(w => w.id === tab.workspace))
 turnEnds.add((tab, o) => {

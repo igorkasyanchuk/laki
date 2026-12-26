@@ -208,9 +208,9 @@ export function useDaemon(a: DaemonCtx) {
         if (t && m.status !== 'failed') convoTell(viewRef.current, 'done', t, m.status === 'skipped' ? t.last || '' : String(m.text ?? ''))
         if (!t || m.status === 'failed' || (!m.bell && (s?.notify === false || t.muted || w?.muted))) return
         if (m.status !== 'over' && ((!m.bell && s?.notifyOn?.done === false) || (document.hasFocus() && shownTabs.current.includes(m.tab)))) return
-        const body = m.status === 'skipped' ? t.last || 'finished' : m.status === 'passed' ? `done and checked: ${m.text}` : `over to you: ${m.text}`
+        const body = m.status === 'skipped' ? t.last || 'finished' : m.status === 'unchecked' ? `finished, not checked: ${m.text}` : m.status === 'red' ? `finished; ${m.text}` : m.status === 'passed' ? `done and checked: ${m.text}` : `over to you: ${m.text}`
         const speak = (risk?: RiskLine) => spoken(viewRef.current, 'done', w, m.status === 'skipped' ? t.last || '' : String(m.text ?? ''), document.hasFocus() && shownTabs.current.includes(m.tab), risk)
-        const say = (speak?: string) => notify(`${w ? wsName(w) : t.workspace} · ${t.name}`, noteCut(String(body)), t.id, () => (setDialog(null), selectTab(t.id)), s?.notifySound, undefined, w?.important || m.bell ? { tone: m.status === 'over' ? 'bad' : 'ok' } : undefined, speak)
+        const say = (speak?: string) => notify(`${w ? wsName(w) : t.workspace} · ${t.name}`, noteCut(String(body)), t.id, () => (setDialog(null), selectTab(t.id)), s?.notifySound, undefined, w?.important || m.bell ? { tone: m.status === 'over' ? 'bad' : m.status === 'unchecked' || m.status === 'red' ? 'info' : 'ok' } : undefined, speak)
         if (speak()) void changesOf(t.id).then(c => say(speak(c.risk)))
         else say(speak())
       } else if (m.ev === 'setupFailed') {

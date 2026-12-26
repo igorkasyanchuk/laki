@@ -25,6 +25,7 @@ export function doneFacts(list: DoneWs[], focus?: BotFocus, batches: { title: st
   for (const w of list) if (w.pr?.checks === 'fail') return `PR #${w.pr.number} checks failing (${w.name})`
   for (const w of list) if (w.pr?.conflict) return `PR #${w.pr.number} conflicts with its base (${w.name})`
   for (const w of list) if (w.check === 'failed' || w.check === 'over') return `Done check failed (${w.name})`
+  for (const w of list) if (w.check === 'unchecked') return `Done check didn't run (${w.name})`
   for (const w of list) if (w.closed) return `PR #${w.closed} was closed without a merge (${w.name})`
   for (const w of list) if (w.setupFail) return `the setup script failed (${w.name})`
   for (const w of list) if (w.failed?.length) return `${w.failed[0]}'s last turn failed (${w.name})`

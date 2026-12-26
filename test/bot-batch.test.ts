@@ -1187,3 +1187,27 @@ test('W63: a PR named in why the last try failed is not linked to the next one; 
   assert.match(at('m1').tried.why, /pull\/7/)
   assert.deepEqual([await pr('m1'), await pr('m2')], [undefined, 'https://github.com/o/repo/pull/3'])
 })
+
+test("R182: a step's turn ends with more in its queue: not done, its check comes after the last turn; a check that couldn't run holds the batch with why", async t => {
+  const { rig, p, saved, at, up, end } = await seeded(t, { env: { LAKI_QUIET_MS: '30000' }, config: { test: 'exit 1', check: { steps: ['test'] } }, batches: CHECKED })
+  const m = await up('m1')
+  const dir = join(await wsPath(rig, m.workspaceId), 'docs')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'a.md'), 'one\n')
+  const hook = (state: string, payload: object) => rig.rpc('hook', { tab: m.tabId, state, payload })
+  await hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'x' })
+  await rig.rpc('send', { target: m.tabId, text: 'hush: and this too', whenIdle: true })
+  await end(m.tabId, 'the first answer')
+  await sleep(1500)
+  assert.deepEqual([at('m1').status, at('r').status], ['running', 'waiting'], 'the step is not done')
+  const check = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === m.workspaceId).check
+  assert.equal(await check(), undefined, 'not checked yet')
+  // the last turn's: its reviewer can't run: held, with why
+  writeFileSync(join(rig.home, 'review-fails'), '')
+  await rig.rpc('projectSet', { id: p.id, config: { check: { steps: [], review: 'claude' } } })
+  await hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'x' })
+  await end(m.tabId, 'the last answer')
+  await until(() => at('m1').status === 'failed', 'held')
+  assert.match(at('m1').why, /its Done check didn't run: claude couldn't review it/)
+  assert.notEqual(saved().status, 'done')
+})
