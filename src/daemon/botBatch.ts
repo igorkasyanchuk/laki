@@ -48,6 +48,7 @@ import { SILENT_MS, stuckHooks } from './stuck.ts'
 import { batchHooks, phoneBatchHeld, unheld } from './phone.ts'
 import { capOver } from './cap.ts'
 import { asleep } from './resources.ts'
+import { lastKept } from './reply.ts'
 import { checkClean, checkOld, checkTurn } from './checkTurn.ts'
 import { treeCommit, treeMerge, treeUnder } from './stepTree.ts'
 import { register } from './ticks.ts'
@@ -599,11 +600,12 @@ function typed(b: BotBatch, x: BotPlanStep, schema: Schema, last?: string) {
   x.fixed = true
   save(b.bot)
   try {
-    send({ target: x.tabId!, text: `${schemaAgain(errors)} Write it to $LAKI_STORAGE_FOLDER/${ownFile(b, x)} too, over what is there.`, whenIdle: true })
+    send({ target: x.tabId!, text: `${schemaAgain(errors)} Write it to $LAKI_STORAGE_FOLDER/${askedAgain(b, x)}`, whenIdle: true })
   } catch (e) {
     ended1(b, x, false, `its result doesn't match its schema (${errors[0]}), and it can't be asked again: ${(e as Error).message}`, last)
   }
 }
+const askedAgain = (b: BotBatch, x: BotPlanStep) => `${ownFile(b, x)} too, over what is there.` // what its asked-again message ends with
 // a step's end: its file (its last answer when it wrote none), then the batch goes on; whole: last is its result (A30), not its file
 function ended1(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: string, whole = false) {
   if (x.status !== 'running' || b.status === 'cancelled') return // R31: a cancelled one's late end: never a reduce
@@ -718,7 +720,7 @@ function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean
       if (x && o.failed && o.again !== undefined) return void (Object.assign(x, { goesOnBy: Date.now() + o.again + GOES_ON_MS, goesOnWhy: why.slice(0, 300) }), save(b.bot))
       if (x) cut.delete(x), reds.delete(x)
       // R180: its result is asked for again (typed) behind a message of yours: that one's end isn't its
-      if (x?.fixed && !o.failed && tab.queue?.some(q => q.includes(`${ownFile(b, x)} too, over what is there.`))) return
+      if (x?.fixed && !o.failed && tab.queue?.some(q => q.includes(askedAgain(b, x)))) return
       if (x && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void (Object.assign(x, { checkingAt: Date.now(), last: o.last }), checkFor.set(x, turn), save(b.bot))
       // R182: more is queued for it: the step goes on, its check after the last turn; taken out of the queue: now (cutCheck)
       if (x && !o.failed && checkHooks.later?.(tab)) return void (Object.assign(x, { checkingAt: Date.now(), last: o.last }), checkFor.set(x, turn), cut.add(x), save(b.bot))
@@ -792,12 +794,13 @@ const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all
 // typing one of theirs again is a guess
 const PROMPT_HOOKED = ['claude', 'cursor']
 // R180: a running step after a restart. Its terminal lived (adopted): nothing is typed, its turn goes on; one that ended
-// with no daemon to hear it ends the step now. Its tab came back as a new process: a prompt never begun is typed again
-// where that's known, another agent's turn is gone: failed, for Retry
+// with no daemon to hear it ends the step now, one Risk Hold held as you say. Its tab came back as a new process: a prompt
+// never begun is typed again where that's known; a turn that had begun, or another agent's, is gone: failed, for Retry
 function stepBack(b: BotBatch, x: BotPlanStep) {
   const tab = state.tabs.find(t => t.id === x.tabId)
   if (x.checkingAt) return void cut.add(x)
   if (!tab) return // the sweep says so
+  if (tab.riskHeld) return unheld(tab, true, () => (onTurnEnd(tab, { last: rtOf(tab.id).last ?? lastKept(tab.id), failed: false }, checkTurn(tab)), void (x.checkingAt && cut.add(x))))
   const r = rtOf(tab.id)
   const hooked = PROMPT_HOOKED.includes(presets().find(q => q.name === (x.preset ?? 'claude'))?.agent ?? '')
   const dead = adopted.has(tab.id) && sessions.get(tab.id)?.exited !== false
@@ -810,11 +813,12 @@ function stepBack(b: BotBatch, x: BotPlanStep) {
   if (adopted.has(tab.id) && !dead) return
   if (waitsThere(b, x)) return void log(`batch ${b.id} ${x.id}: its prompt waits in its tab's queue`)
   if (x.limitAt || x.goesOnBy) return // Laki's continue as a limit resets, and goesOnLate's
-  if (!hooked || (dead && x.began)) return ended1(b, x, false, 'its agent ended in a restart')
-  if (!x.began) retype(b, x)
+  if (!hooked || x.began) return ended1(b, x, false, 'its agent ended in a restart')
+  retype(b, x)
 }
-// R157: its prompt is in the tab's queue still (Settings' prompt typed in once the agent is ready): that one goes, first as it is
-const waitsThere = (b: BotBatch, x: BotPlanStep) => !!state.tabs.find(t => t.id === x.tabId)?.queue?.some(q => q.includes(x.prompt) && q.includes(`batch "${b.title}"`))
+// R157: its prompt is in the tab's queue still (Settings' prompt typed in once the agent is ready), or its result asked for
+// again (typed): that one goes, first as it is
+const waitsThere = (b: BotBatch, x: BotPlanStep) => !!state.tabs.find(t => t.id === x.tabId)?.queue?.some(q => (q.includes(x.prompt) && q.includes(`batch "${b.title}"`)) || (!!x.fixed && q.includes(askedAgain(b, x))))
 function retype(b: BotBatch, x: BotPlanStep) {
   x.began = true
   save(b.bot)

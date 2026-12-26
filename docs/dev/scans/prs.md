@@ -166,9 +166,9 @@ C21: a review message (pr.ts `reviewMessage`, automatic or Fix › Review) ends 
 R106: *Continue on a fresh branch* (followup.ts) never switches under an agent at work or waiting, and looks again after its fetches. R105: it cherry-picks no merges, so each merge in the range is made again (`git merge-tree --write-tree` of its two parents) and must be the same tree; another (an edit in the merge, a resolved conflict), more parents, or a git without it refuses before any switch: [prompts-pdfs-and-follow-ups.md](../renderer/prompts-pdfs-and-follow-ups.md).
 
 **Commits on its PR's branch it hasn't** (F100, prAhead.ts): after a scan, an open PR of the workspace's own branch on this Mac (not a fork's,
-nor linked) whose `head` isn't in HEAD (`merge-base --is-ancestor`; not here: `refs/pull/<n>/head` fetched, once a head) nor in the
+nor linked) whose `head` isn't in HEAD (`merge-base --is-ancestor`; not here: `refs/pull/<n>/head` fetched, once a head, 10 minutes later again when that failed) nor in the
 branch's reflog (its own, amended or rebased here since): `remoteAhead` in the view (how many, by patch; the newest's author and
-subject; its sha), in memory. A strip over its agent's box, ↓n on its row, *Pull first* in the Ship sheet, `laki update <ws> --pull`: `wsUpdate`
+subject; its sha), in memory, while that PR is the workspace's still. A strip over its agent's box, ↓n on its row, *Pull first* in the Ship sheet, `laki update <ws> --pull`: `wsUpdate`
 `how: 'pull'` (`pullIn`): Update's guards, a fast-forward, a merge that is clean, else its agent is told. Never a rebase, never a push.
 
 **GitHub's own merge queue** (R231, `ghQueue.ts`): `merge()` asks first whether the PR's base has one (`hasQueue`: GraphQL's

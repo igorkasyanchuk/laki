@@ -541,6 +541,30 @@ test("R33: runs whose events went in one message end together: both tasks' at on
   assert.deepEqual((await runs(after.map(x => x.id))).map((x: any) => x.schedule).sort(), after.map(x => x.id).sort(), 'once each')
 })
 
+test("R178: events' one message already in its tab's queue as Laki stops: its runs go on with it, never failed", async t => {
+  const rig = await fresh(t, { env: { LAKI_GATHER_MS: '200', LAKI_RUN_ENDED_MS: '50' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const g = await rig.rpc('hookAdd', { name: 'gh', kind: 'github', project: p.id })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'its prompt')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'yours' } })
+  await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: ws.id, name: 'Triage', prompt: 'Triage: look', on: true, trigger: { event: 'webhook', hook: 'gh', hookEvent: 'issues', gap: 0 } })
+  const port = (await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')).port
+  for (const id of ['d-1', 'd-2']) {
+    const body = JSON.stringify({ id })
+    await fetch(`http://127.0.0.1:${port}/hook/gh`, { method: 'POST', body, headers: { 'x-github-event': 'issues', 'x-github-delivery': id, 'x-hub-signature-256': `sha256=${createHmac('sha256', g.secret).update(body).digest('hex')}` } })
+  }
+  const runs = async () => ((await rig.rpc('state')).runs ?? []) as any[]
+  await until(async () => (await runs()).length === 2 && (await rig.tab(ws.id))?.queue?.length === 1, 'one message, queued')
+  assert.ok(!JSON.stringify((await runs()).map(r => r.given)).includes('Triage'), 'its words stay out of the view')
+  await rig.stop()
+  await rig.start()
+  const seen = new Set<string>()
+  await until(async () => (l => (l.forEach(r => seen.add(r.state)), l.every(r => r.state === 'done')))(await runs()), 'both done', 30000)
+  assert.ok(!seen.has('failed'), [...seen].join())
+})
+
 test('events held for one message when the daemon stops: kept in their tab\'s queue, not lost', async t => {
   const rig = await fresh(t, { env: { LAKI_GATHER_MS: '60000' } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })

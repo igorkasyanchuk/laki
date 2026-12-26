@@ -3,15 +3,17 @@
 // how: 'pull'): a fast-forward, a clean merge, else its agent is asked. Never a rebase, never a push. Only a branch of its
 // own: not a fork's PR, a linked one, an SSH host's. In memory: the next scan says it again
 import type { PR, Workspace, WorkspaceView } from '../shared/types.ts'
-import { changed, exec, git, wsLog } from './core.ts'
+import { changed, exec, git, prs, wsLog } from './core.ts'
 import { gitGuard, SAFE_GIT } from './gitFence.ts'
 import { scanStats } from './files.ts'
 import { atWork, noneOpen, putBack, tellAgent } from './pr.ts'
 
 export type RemoteAhead = NonNullable<WorkspaceView['remoteAhead']>
 const ahead = new Map<string, RemoteAhead>()
-const fetched = new Map<string, string>() // the head asked of the remote last: once each
-export const aheadOf = (ws: string) => ahead.get(ws)
+const fetched = new Map<string, string>() // the head asked of the remote last: once each, one that failed (no network) again FETCH_AGAIN later
+const FETCH_AGAIN = Number(process.env.LAKI_PULL_AGAIN_MS) || 10 * 60_000 // the env: tests'
+// only while its PR is the one it was read from: a branch switched, a PR detached or gone leaves none of the old one's to pull
+export const aheadOf = (ws: string) => (a => (a && prs.get(ws)?.head === a.head ? a : undefined))(ahead.get(ws))
 const put = (ws: Workspace, a?: RemoteAhead) => {
   if (JSON.stringify(ahead.get(ws.id)) === JSON.stringify(a)) return
   a ? ahead.set(ws.id, a) : ahead.delete(ws.id)
@@ -29,7 +31,7 @@ export async function prAhead(ws: Workspace, pr: PR) {
   if (is === undefined && fetched.get(ws.id) !== head) {
     fetched.set(ws.id, head)
     // the PR's own ref: no branch of yours moved, no tag
-    await git(ws, ...SAFE_GIT, 'fetch', '--no-tags', 'origin', pr.url.includes('/merge_requests/') ? `refs/merge-requests/${pr.number}/head` : `refs/pull/${pr.number}/head`).catch(e => wsLog(ws, `PR #${pr.number}: its newer commits not fetched: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`))
+    await git(ws, ...SAFE_GIT, 'fetch', '--no-tags', 'origin', pr.url.includes('/merge_requests/') ? `refs/merge-requests/${pr.number}/head` : `refs/pull/${pr.number}/head`).catch(e => (wsLog(ws, `PR #${pr.number}: its newer commits not fetched: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`), setTimeout(() => fetched.delete(ws.id), FETCH_AGAIN).unref()))
     is = await has(head)
   }
   if (is !== false) return put(ws) // it has them, or they couldn't be read
@@ -43,7 +45,7 @@ export async function prAhead(ws: Workspace, pr: PR) {
 
 // wsUpdate how: 'pull'
 export async function pullIn(ws: Workspace, from?: string) {
-  const a = ahead.get(ws.id)
+  const a = aheadOf(ws.id)
   if (!a) throw new Error(`${ws.name ?? ws.id} has every commit of its PR's branch`)
   gitGuard(ws, 'updated')
   noneOpen(ws, 'pull')

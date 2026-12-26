@@ -390,7 +390,11 @@ export function aiRotate(chat: string, seed: string) {
   if (busy.has(t.id) || t.queue?.length || !t.chat.length) return false
   const { dir: d, name } = keptAt(t)!
   keepLines(d, t.earlier?.name ?? name(), t.chat, t.at)
-  for (const f of readdirSync(d).filter(f => /^[\dTZ-]{10,40}\.json$/.test(f)).sort().slice(0, -CHATS_KEEP)) rmSync(join(d, f), { force: true }) // R17: the newest 30
+  // R17: the newest 30, by when each closed: a long chat's name is its first cut's (A138); never one another chat of its still adds to
+  const b = botOf(t.id)
+  const open = new Set([undefined, ...(b?.threads ?? []).map(x => x.id)].filter(x => b && botChat(b.id, x) !== t.id).map(x => readJson<{ earlier?: Earlier }>(botChatFile(b!.id, x))?.earlier?.name))
+  const at = (f: string) => statSync(join(d, f), { throwIfNoEntry: false })?.mtimeMs ?? 0
+  for (const f of readdirSync(d).filter(f => /^[\dTZ-]{10,40}\.json$/.test(f) && !open.has(f)).sort((x, y) => at(x) - at(y)).slice(0, -CHATS_KEEP)) rmSync(join(d, f), { force: true })
   fresh(t)
   t.lastIn = t.lastModel = undefined
   say(t, 'ai', seed)

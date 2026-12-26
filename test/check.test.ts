@@ -584,3 +584,20 @@ test('R182: a turn that ends while the setup script runs is checked once that is
   await until(() => ends().length, 'checked')
   assert.deepEqual(ends(), ['passed'])
 })
+
+test("a check that fails with its agent ended: over to you with what failed, never told as one that didn't run", async t => {
+  const rig = await fresh(t)
+  const app = await connect(rig)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'exit 3', check: { steps: ['test'] } } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'ended' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent') as any
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'up')
+  await rig.rpc('input', { tab: tab.id, data: 'exit\r' })
+  await until(async () => (await rig.tab(ws.id))?.status === 'exited', 'ended')
+  await rig.rpc('checkAgain', { ws: ws.id })
+  const e = await until(() => app.events.find((e: any) => e.ev === 'check'), 'its end') as any
+  assert.equal(e.status, 'over')
+  assert.match(e.text, /test \(exit 3\) exited with 3, and its agent can't be told/)
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).check.status, 'over')
+})

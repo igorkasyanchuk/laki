@@ -1,9 +1,9 @@
 // R178: a scheduled run always ends when its tab can't finish it, frees its place, and never takes another turn's answer
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, sleep, until } from './helpers.ts'
+import { fresh, sleep, turnKept, until } from './helpers.ts'
 
 async function world(t: any) {
   const rig = await fresh(t, { env: { LAKI_QUIET_MS: '30000' } })
@@ -66,4 +66,67 @@ test('a prompt queued for a tab at work over a restart that kept its terminal: t
   await until(async () => (await rig.screen(tab.id)).includes('answer: the routine'), 'its prompt goes, and is answered')
   const e = await until(async () => (r => r.state === 'done' && r)(await run()), 'done') as any
   assert.match(e.said, /the routine/)
+})
+
+test('a run whose finished turn Risk Hold holds, over a restart: not failed; it ends as you keep it', async t => {
+  const { rig, p, task, state, runs } = await world(t)
+  await rig.rpc('settingsSet', { riskHold: ['DROP TABLE'], scheduleAtOnce: 0 })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'held' })
+  const tab = await until(() => rig.tab(w.id), 'its agent') as any
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'up')
+  const s = await task('Held', { ws: w.id, prompt: 'hush: migrate' })
+  await rig.rpc('scheduleTick', { now: s.next })
+  const run = async () => (await runs(s))[0]
+  await until(async () => (await run())?.state === 'running', 'its run')
+  await sleep(300) // its Enter
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'hush: migrate' } })
+  await turnKept(rig, tab.id)
+  writeFileSync(join(w.path, 'drop.ts'), "db.run('DROP TABLE users')\n")
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Migrated.' } })
+  const held = await until(async () => (await state()).tabs.find((x: any) => x.id === tab.id).riskHeld, 'held') as any
+  await rig.stop()
+  await rig.start()
+  await sleep(1500)
+  assert.equal((await run()).state, 'running', (await run()).said)
+  await rig.rpc('riskKeep', { tab: tab.id, at: held.at })
+  const e = await until(async () => (r => r.state !== 'running' && r)(await run()), 'ended') as any
+  assert.deepEqual([e.state, e.said], ['done', 'Migrated.'])
+})
+
+test('its turn ends while no daemon runs, its terminal kept: the run ends with it at the start, what follows it goes', async t => {
+  const { rig, p, task, runs } = await world(t)
+  await rig.rpc('settingsSet', { ptyHost: true, scheduleAtOnce: 0 })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'kept' })
+  const tab = await until(() => rig.tab(w.id), 'its agent') as any
+  await until(async () => /> $/m.test(await rig.screen(tab.id)), 'up')
+  const s = await task('Kept', { ws: w.id, prompt: 'hush: long' })
+  await rig.rpc('scheduleTick', { now: s.next })
+  const run = async () => (await runs(s))[0]
+  await until(async () => (await run())?.state === 'running', 'its run')
+  await sleep(300) // its Enter
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'hush: long' } })
+  await turnKept(rig, tab.id)
+  const key = JSON.parse(readFileSync(join(rig.data, 'pty.json'), 'utf8'))[tab.id].hook
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await until(() => !existsSync(join(rig.data, 'daemon.json')), 'stopped')
+  mkdirSync(join(rig.data, 'hooks-late', tab.id), { recursive: true })
+  writeFileSync(join(rig.data, 'hooks-late', tab.id, 'events.jsonl'), `${JSON.stringify({ tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Finished alone.' }, key, at: Date.now() })}\n`)
+  await rig.start()
+  const e = await until(async () => (r => r.state !== 'running' && r)(await run()), 'ended') as any
+  assert.deepEqual([e.state, e.said], ['done', 'Finished alone.'])
+})
+
+test('its agent started again right after its process ended mid-turn: its run fails, never waits for a later turn of yours', async t => {
+  const { rig, task, runs } = await world(t)
+  const one = await task('One')
+  await rig.rpc('scheduleTick', { now: one.next })
+  const [r] = await until(async () => (l => l[0]?.tab && l)(await runs(one)), 'its run') as any[]
+  await until(() => rig.fakeLog().some((l: any) => l.bin === 'claude'), 'up')
+  await sleep(700)
+  await rig.rpc('hook', { tab: r.tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('input', { tab: r.tab, data: 'exit\r' })
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === r.tab)?.status === 'exited', 'ended')
+  await rig.rpc('input', { tab: r.tab, data: '\r' }) // Enter, within its 3 s
+  const [e] = await until(async () => (l => l[0].state !== 'running' && l)(await runs(one)), 'it ended') as any[]
+  assert.deepEqual([e.state, e.said], ['failed', 'its agent was started again during its turn'])
 })

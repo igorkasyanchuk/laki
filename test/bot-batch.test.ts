@@ -1238,8 +1238,11 @@ test("R180: a restart that kept the terminals: a step's prompt is never typed tw
 })
 
 test('R180: a restart that ended the terminals: a codex step fails at once, held for Retry; a check cut on a tab left asleep runs and ends its step', async t => {
-  const { rig, at, up, end } = await seeded(t, { env: { FAKE_TURN_MS: '200' }, config: { test: 'sleep 2', check: { steps: ['test'] } }, batches: [{ id: 'cut', steps: [{ preset: 'codex' }, { writeScope: 'docs' }, {}] }] })
+  const { rig, at, up, end } = await seeded(t, { env: { FAKE_TURN_MS: '200' }, config: { test: 'sleep 2', check: { steps: ['test'] } }, batches: [{ id: 'cut', steps: [{ preset: 'codex' }, { writeScope: 'docs' }, {}, {}] }] })
   const two = await up('m2')
+  // a claude whose turn had begun: gone with its terminal too
+  await rig.rpc('hook', { tab: (await up('m3')).tabId, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await until(() => at('m3').began === true, 'begun')
   await until(async () => at('m1').tabId && (await rig.tab(at('m1').workspaceId))?.id, 'codex up')
   const dir = join(await wsPath(rig, two.workspaceId), 'docs')
   mkdirSync(dir, { recursive: true })
@@ -1259,6 +1262,7 @@ test('R180: a restart that ended the terminals: a codex step fails at once, held
   await rig.start()
   await until(() => at('m1').status === 'failed', 'codex: failed')
   assert.equal(at('m1').why, 'its agent ended in a restart')
+  assert.deepEqual([at('m3').status, at('m3').why], ['failed', 'its agent ended in a restart'])
   await until(() => at('m2').status === 'done', 'its check ended it')
   assert.equal(readFileSync(at('m2').outputPath, 'utf8').trim(), 'the answer it had')
   assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === two.tabId).asleep, true, 'nobody woke it')

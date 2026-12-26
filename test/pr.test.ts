@@ -1331,6 +1331,10 @@ test("R231: a base with GitHub's own merge queue: gh gets no method, the item st
   await rig.rpc('prRefresh')
   await until(async () => (await pr(1)).queued?.position === 2, 'its place said')
   assert.deepEqual([await status(), merged()], [['queued', 'waiting'], [1]], 'asked once, the next one waits')
+  // GitHub merged it after the scan read it as open: never "left the queue"
+  mq(1, { state: 'MERGED', timelineItems: { nodes: [{ reason: 'merged', createdAt: new Date(Date.now() + 1000).toISOString() }] } })
+  await rig.rpc('prRefresh')
+  assert.deepEqual([await status(), (await queue()).stopped, (await pr(1)).queueOut], [['queued', 'waiting'], undefined, undefined])
   // merged there: the next one goes in; GitHub takes that one out
   const file = join(gh, `pr-${wss[0].branch.replace(/\//g, '_')}.json`)
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), state: 'MERGED' }))

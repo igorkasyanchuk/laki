@@ -1999,7 +1999,9 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     argEnv = a?.env
     args = [tab.preset === 'acp' ? '-lc' : '-lic', wait + (o.cmd ?? a?.cmd ?? (tab.cmd || 'true'))] // an ACP agent's stdout is its protocol: no interactive shell's
   }
-  sessions.get(tab.id)?.kill()
+  const old = sessions.get(tab.id)
+  old?.kill()
+  if (old && tab.kind === 'agent' && !asleep.has(tab.id) && !tab.flying && ['running', 'waiting'].includes(rtOf(tab.id).status)) runHooks.gone?.([tab.id], 'its agent was started again during its turn', 'failed') // R178: that turn went with it (flying: a message on its way goes in again)
   asleep.delete(tab.id)
   // its account (claude, codex on this Mac): kept from its first start, so a restart or a resume stays on it
   const account = ws.host ? undefined : accountFor(tab, presetOf(tab)?.account)

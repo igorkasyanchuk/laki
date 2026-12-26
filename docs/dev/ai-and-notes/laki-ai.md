@@ -242,7 +242,8 @@ Laki AI*: main's `aiWin`, `?window=ai`, `NewWindow.tsx` `AiWindow`: `AiPage` `co
 **What a chat drops** (A138, chatKeep.ts): past `KEEP`, 600 lines, `chatCut` takes 100 or more from its start, up to where a turn starts (so
 once in many turns), and writes them first to one file for that chat (`Thread.earlier`, in the chat's file: its name and count): a
 bot's under `<bot>/chats` (Previous chats, its Search), the AI page's under `ai-chats` (not listed while the chat goes on). An open
-question or Inbox card stays. The chat's end (a fresh one, New chat) writes the rest there: one whole chat. *n earlier messages* over
+question or Inbox card stays. The chat's end (a fresh one, New chat) writes the rest there: one whole chat. A bot's
+newest 30 stay, by when each closed (`aiRotate`), and never one an open thread still adds to. *n earlier messages* over
 the chat (`EarlierLine`, aiState's and the `ai` event's `earlier`) shows them read only. A spec's and an extension's keep the plain cut.
 
 #V9 Your words (`voice.words`: `vocab.ts` `yourWords`): its terms go first in `voiceVocab` (Cloud's prompt, the

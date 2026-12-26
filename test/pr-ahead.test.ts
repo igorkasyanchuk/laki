@@ -78,5 +78,13 @@ test('the view says how many, by whom; Pull fast-forwards, merges what diverged,
   pr(g(other, 'rev-parse', 'HEAD'), { isCrossRepository: true })
   await scan()
   assert.equal(await ahead(), undefined)
+  // said, then its PR is gone (a branch switched, a PR detached): nothing of the old one's is left to pull
+  push('f.txt', 'f\n', 'still more')
+  await scan()
+  await until(ahead, 'said again')
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
+  await scan()
+  await until(async () => !(await ahead()), 'gone with its PR')
+  await assert.rejects(pull(), /has every commit/)
   assert.ok(was !== refs() && !refs().includes('forced'), 'only the other clone pushed')
 })

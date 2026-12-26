@@ -1,12 +1,12 @@
 // A138: what a chat drops past its newest 600 lines stays readable: a bot's under its Previous chats, the AI page's among
 // its earlier ones; whole and in order, whatever ends the chat
 import assert from 'node:assert/strict'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { chatCut, cutAt } from '../src/daemon/chatKeep.ts'
 import { chatNext, type ChatEv, type ChatHere } from '../src/shared/aiPartial.ts'
-import type { AiMsg } from '../src/shared/types.ts'
+import { type AiMsg, CHAT_KEEP_DAYS } from '../src/shared/types.ts'
 import { connect, fresh, openrouter, reply, until } from './helpers.ts'
 
 const line = (i: number): AiMsg => ({ role: i % 2 ? 'ai' : 'user', text: `line ${i} word${i}`, at: 1_700_000_000_000 + i }) as AiMsg
@@ -31,7 +31,7 @@ test('a bot’s chat past 600 lines: what went is in one file, exactly and in or
   await rig.rpc('settingsSet', { bots: true })
   const bot = await rig.rpc('botAdd', { name: 'Archivist' })
   await rig.stop()
-  const card = { ...line(1), text: 'May I merge it?', ask: { id: 'c1', options: ['Yes', 'No'], inbox: true } } as AiMsg
+  const card = { ...line(1), text: 'May I merge it?', ask: { id: 'c1', options: ['Yes', 'No'], inbox: true, until: Date.now() + 864e5, act: { kind: 'merge', id: 'ws-gone', label: 'PR #1' } } } as AiMsg // as a real one: the view reads its act
   const all = [...lines(1), card, ...lines(698, 2)]
   const d = join(rig.data, 'bots', bot.id)
   writeFileSync(join(d, 'chat.json'), JSON.stringify({ chat: all, resume: {}, at: Date.now() }))
@@ -73,6 +73,23 @@ test('a bot’s chat past 600 lines: what went is in one file, exactly and in or
   await until(async () => (await now()).chat.length < 5, 'a fresh chat')
   assert.deepEqual(texts(file()), before.filter(x => x !== card.text))
   assert.equal((await now()).earlier, undefined)
+  // only the newest 30 stay, by when each closed: neither what an open thread dropped long ago, nor a long chat just closed
+  const thread = (await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'long' })).id
+  await rig.rpc('botAsk', { id: bot.id, thread, text: 'hello there' })
+  await rig.stop()
+  const open = '2020-01-01T00-00-00-000Z.json'
+  const long = '2020-01-02T00-00-00-000Z.json'
+  const put = (name: string, days: number) => (writeFileSync(join(d, 'chats', name), JSON.stringify({ chat: lines(4), at: 1 })), utimesSync(join(d, 'chats', name), Date.now() / 1000 - days * 86400, Date.now() / 1000 - days * 86400))
+  put(open, 90), put(long, 80)
+  for (let i = 10; i < 45; i++) put(`2026-01-${i}T00-00-00-000Z.json`, 60 - i)
+  const add = (f: string, name: string) => writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), earlier: { n: 4, name } }))
+  add(join(d, 'threads', `${thread}.json`), open), add(join(d, 'chat.json'), long)
+  await rig.start()
+  await rig.rpc('botAsk', { id: bot.id, text: 'one more' })
+  await rig.rpc('botSlash', { id: bot.id, text: '/fresh' })
+  await until(async () => (await now()).chat.length < 3, 'fresh again')
+  const left = readdirSync(join(d, 'chats'))
+  assert.deepEqual([left.length, left.includes(open), left.includes(long)], [31, true, true])
 })
 
 test('Laki AI’s page: the same, among its earlier chats; not listed while it goes on; New chat closes it, taken up again whole', async t => {
@@ -96,4 +113,23 @@ test('Laki AI’s page: the same, among its earlier chats; not listed while it g
   await rig.rpc('aiOpen', { id: past.id })
   const again = await rig.rpc('aiState')
   assert.deepEqual([...texts((await rig.rpc('aiEarlier')).chat), ...texts(again.chat)], [...texts(lines(700)), 'hello', 'Noted.'])
+})
+
+// Claude Code deletes a chat's transcript after its cleanupPeriodDays (30 by default); Laki's Reader, resume and search
+// read them. Its tabs' --settings file carries settings.chatKeepDays (CHAT_KEEP_DAYS unset); ~/.claude/settings.json
+// is never written. An archived workspace keeps its own copy (storage.ts keepChats, test/agents.test.ts)
+test("a Claude tab's --settings keeps its transcripts settings.chatKeepDays (a year unset); a change rewrites it; ~/.claude untouched", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'work' })
+  const started = await until(() => existsSync(rig.env.FAKE_LOG) && rig.fakeLog().find((l: any) => l.bin === 'claude'), 'claude started')
+  const file = started.args[started.args.indexOf('--settings') + 1]
+  const days = () => JSON.parse(readFileSync(file, 'utf8')).cleanupPeriodDays
+  assert.equal(CHAT_KEEP_DAYS, 365)
+  assert.equal(days(), 365)
+  await rig.rpc('settingsSet', { chatKeepDays: 90 })
+  assert.equal(days(), 90)
+  await rig.rpc('settingsSet', { chatKeepDays: 0 }) // nonsense: the default (claude wants at least 1)
+  assert.equal(days(), 365)
+  assert.ok(!existsSync(join(rig.home, '.claude', 'settings.json')), 'never the user’s own settings')
 })

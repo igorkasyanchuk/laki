@@ -14,7 +14,7 @@ const QUERY = `query($owner: String!, $repo: String!, $pr: Int!, $base: String!)
   mergeQueue(branch: $base) { id }
   pullRequest(number: $pr) { state isInMergeQueue mergeQueueEntry { position state }
     timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { reason createdAt } } } } } }`
-type Got = { has: boolean; entry?: { position?: number; state?: string }; out?: { why: string; at: number } }
+type Got = { has: boolean; over?: true /* merged or closed by now */; entry?: { position?: number; state?: string }; out?: { why: string; at: number } }
 // one that refuses the fields (an older GitHub Enterprise), or doesn't answer: undefined
 async function ask(ws: Workspace, pr: PR): Promise<Got | undefined> {
   const m = refPR(pr.url)
@@ -27,6 +27,7 @@ async function ask(ws: Workspace, pr: PR): Promise<Got | undefined> {
     const out = p.timelineItems?.nodes?.[0]
     return {
       has: !!r.mergeQueue?.id || p.isInMergeQueue === true,
+      ...(typeof p.state === 'string' && p.state !== 'OPEN' && { over: true as const }),
       ...(p.isInMergeQueue === true && { entry: { position: Number(p.mergeQueueEntry?.position) || undefined, state: typeof p.mergeQueueEntry?.state === 'string' ? p.mergeQueueEntry.state : undefined } }),
       ...(out?.createdAt && { out: { why: String(out.reason ?? '').slice(0, 200), at: Date.parse(out.createdAt) || 0 } }),
     }
@@ -49,10 +50,10 @@ export const queuedNow = (pr: PR) => void asked.set(pr.url, Date.now())
 // own queue, or Merge when green, waits on it (kept over a restart, where asked isn't); look: it may be there, asked once
 export async function queueLook(ws: Workspace, pr: PR, mine: boolean, look = false): Promise<{ queued?: PR['queued']; out?: string }> {
   if (pr.state !== 'OPEN') return asked.delete(pr.url), {}
-  const at = asked.get(pr.url)
-  if (at === undefined && !mine && !look && !bases.get(baseKey(pr))?.has) return {}
+  if (!asked.has(pr.url) && !mine && !look && !bases.get(baseKey(pr))?.has) return {}
   const got = await ask(ws, pr)
-  if (!got) return at === undefined && !mine ? {} : { queued: pr.queued ?? { state: 'QUEUED' } } // not known now: as it was
+  const at = asked.get(pr.url) // now: Laki may have put it there while GitHub answered
+  if (!got || got.over) return at === undefined && !mine ? {} : { queued: pr.queued ?? { state: 'QUEUED' } } // not known now, or merged since this scan read it as open (never "left"): as it was, the next scan says
   bases.set(baseKey(pr), { has: got.has, at: Date.now() })
   if (got.entry) return { queued: { ...(got.entry.position && { position: got.entry.position }), state: got.entry.state ?? 'QUEUED' } }
   if (at === undefined && !mine) return {}

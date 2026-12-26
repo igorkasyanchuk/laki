@@ -110,7 +110,17 @@ test('a merged PR archives its workspace once it is clean (archiveMerged), not w
   git('commit', '-qm', 'wip')
   await scans()
   assert.ok(await live(), 'past the PR head')
+  // a message of yours held in an idle agent's queue: archiving drops it (R183), so not on its own
+  const tab = (await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })).id
+  await until(async () => /> $/m.test(await rig.screen(tab)), 'its agent up')
+  await rig.rpc('hook', { tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('send', { target: tab, text: 'then this', whenIdle: true })
+  await rig.rpc('stopAll', { tab })
+  await rig.rpc('hook', { tab, state: 'idle', payload: { hook_event_name: 'Stop' } })
   git('reset', '-q', '--hard', head)
+  await scans()
+  assert.deepEqual([await live(), (await rig.tab(ws.id))?.queue], [true, ['then this']], 'a message waits')
+  await rig.rpc('queueClear', { target: tab })
   await until(async () => !(await live()), 'archived')
   assert.ok(c.events.some(e => e.ev === 'archived' && e.ws === ws.id && e.pr === 8))
   await rig.rpc('wsRestore', { id: ws.id })

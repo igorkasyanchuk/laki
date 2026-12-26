@@ -1803,7 +1803,7 @@ function standing(ws: Workspace, tabs: Tab[], whole: boolean) {
     }
   }
   const c = whole ? checks.get(ws.id) : undefined
-  if (c && c.status !== 'checking') says.push(`its Done check ${c.status === 'passed' ? 'passed' : c.status === 'failed' ? 'failed' : 'failed again and is over to the user'}`)
+  if (c && c.status !== 'checking') says.push(`its Done check ${c.status === 'passed' ? 'passed' : c.status === 'failed' ? 'failed' : c.status === 'unchecked' ? `didn't run (${redact(c.why ?? '').slice(0, 300)})` : 'failed again and is over to the user'}`)
   const pr = whole ? prOf(ws.id) : undefined
   if (pr) says.push(`PR #${pr.number} ${/merged/i.test(pr.state) ? 'merged' : /closed/i.test(pr.state) ? 'closed' : pr.conflict ? `open, conflicts with ${pr.base ?? 'its base'}` : pr.checks === 'fail' ? 'open, its checks failed' : pr.checks === 'pass' ? 'open, its checks passed' : 'open'}`)
   return says.length ? { what: `${says.join('; ')}${quotes.length ? '. Quoted:' : ''}`, quoted: quotes.join('\n\n') } : undefined

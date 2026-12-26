@@ -307,7 +307,7 @@ alertsLoad(), core.copySaid() // the notices kept, and what waited as the last d
 policyTick() // a managed policy: before any tab starts again (spawnTab checks it), then every 5 minutes
 core.writeHooks()
 ptyEarly(earlyHost)
-await core.ptyAdopt(); core.flyBack(); turnsAdopt(); restoreHeldTurns(); core.hookSpool(); void botWork.procsAdopt() // R18: hooks kept while it was down, at once; R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts
+await core.ptyAdopt(); core.flyBack(); turnsAdopt(); restoreHeldTurns(); scheduleMod.runOutcomes(); core.hookSpool(); void botWork.procsAdopt() // R18: hooks kept while it was down, at once; R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts; T1: a scheduled run's end, from its tab's turns
 tabKeysTidy(new Set(core.state.tabs.map(t => t.id))) // a closed tab's keys a crash left (wrapBox.ts)
 await core.netProxyUp().catch((e: Error) => log(`wrapper sandbox's network proxy: ${e.message}`)) // its port and passwords: a kept terminal's go on
 turnBackStart(), core.restoreAll(), scheduleMod.runsBack() // R178: runs whose turn went with the last daemon
@@ -2500,7 +2500,6 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('remoteTick', 15000, () => (remoteMod.remoteTick(), idleLock()))
   ticks.register('shareTick', 15000, () => remoteMod.shareTick())
   ticks.register('tunnelTick', 15000, () => remoteMod.tunnelTick())
-  scheduleMod.runOutcomes() // T1: a scheduled run's end, from its tab's turns
   ticks.register('scheduleTick', 30000, () => scheduleMod.scheduleTick())
   ticks.register('eventTick', Number(process.env.LAKI_EVENT_TICK_MS || 180000), () => scheduleMod.eventTick(), { idle: 'slow' }) // T4: GitHub's events for tasks on them
   ticks.register('pendingTick', 30000, () => scheduleMod.pendingTick())
