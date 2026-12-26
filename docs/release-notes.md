@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- A bot hears when a command it left running in the background ends: after how long, its exit code and its last lines, in the thread it was started from.
 - A bot's check-in that comes due while the bot is off waits, and is told once it's on again, with how late it is. It was dropped without a word.
 - A bot that goes on in another agent (its plan's limit, a new profile, a lost session) knows the chat so far. It began with nothing but your last message, and asked again what you had told it.
 - What another agent or a bot sends to a working Claude Code or Codex, and what Laki writes when you press a button (*Fix CI*, a conflict, a check's output, a question's answer), goes into the turn under way, not after it. It still waits for a question on screen and behind your own words, and `laki send --queue` keeps the turn's end.

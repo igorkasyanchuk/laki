@@ -272,7 +272,9 @@ or a project's; Ask me asks first, the card with its folder; 5 minutes, a plain 
 `ps`, `stop`; R29: a stop of the daemon awaits `procsStopAll` (SIGTERM to each group, SIGKILL past the grace), any other
 exit SIGKILLs them; those at work are in `<bot>/procs.json` (0600, with ps' `lstart`), so a daemon killed outright
 leaves them and the next takes back each whose pid runs with the same start time (`procsAdopt`, `adopted` in the view;
-Stop works), dropping the rest. Its Activity's *Log* is `botProcOut { id, pid }` (the window's alone; botWork.ts): the last
+Stop works), dropping the rest. One that ends by itself is told to its bot in the thread it was started in (A136,
+`procTold`: how long, its exit code, its last 2 KB scrubbed; an adopted one's end is looked for each tick, its code
+unknown); one stopped by you, by the bot or by a stop of the daemon isn't. Its Activity's *Log* is `botProcOut { id, pid }` (the window's alone; botWork.ts): the last
 32 KB it printed, through `modelParse.ts` `printed` (colors and overwritten lines out) and scrubbed, asked again every
 2 s while it works. U83: the live strip over its chat box (Bots.tsx `BotLiveStrip`) has a Stop for each command still at
 work too (`botProcStop`, as Activity's; a failure said under it).
