@@ -1109,12 +1109,14 @@ const api = {
     core.changed()
   },
   saveRetry: () => ({ saved: core.saveNow(), ...(core.saveErrNow() && { error: core.saveErrNow() }), ...(core.diskFullNow() && { diskFull: core.diskFullNow() }) }), // the window's Retry save: state.json now
-  saveBurst: async (p: { n?: number }) => { // a test's: n saves in a row, the writes they made (stateSave.ts' debounce)
+  saveBurst: async (p: { n?: number; same?: boolean }) => { // a test's: n saves in a row (same: nothing changed), the writes they made (stateSave.ts' debounce), the thread's longest hold meanwhile
     if (!inRig()) throw new Error("a test's daemon only")
     const was = saveWrites()
+    if (!p.same) Object.assign(core.state, { burst: performance.now() })
     for (let i = 0; i < Math.min(Number(p.n) || 100, 10_000); i++) core.save()
-    await new Promise(r => setTimeout(r, SAVE_MS * 3))
-    return saveWrites() - was
+    let held = 0
+    for (let t = performance.now(), end = t + SAVE_MS * 3; t < end; ) await new Promise(r => setTimeout(r, 2)), (held = Math.max(held, performance.now() - t)), (t = performance.now())
+    return { writes: saveWrites() - was, held }
   },
   flowHistory: (p: In<typeof flowHistory>) => flowHistory(p), // the editor's History…: its versions, or one's text (at)
   flowRevert: ({ caller, ...p }: In<typeof flowRevert> & { caller?: { ws?: unknown; tab?: unknown } }) => flowRevert(core.agentCaller(caller) ? { ...p, by: 'agent' } : p), // #14: an agent's is its save: marked, never trusted
@@ -1931,13 +1933,6 @@ async function once(c: core.Conn | undefined, cid: string, run: () => Promise<un
 // the busy calls that only touch the view's own state (an agent's hooks, keys, what you looked at, a pane's size): their
 // save waits its SAVE_MS with the rest (stateSave.ts); any other call's answer comes once what it changed is written
 const SAVE_LATER = new Set(['hook', 'input', 'resize', 'seen', 'unread', 'tabFocus', 'layoutSet', 'layoutMove', 'progress', 'view', 'detach', 'ping', 'presence', 'chatRead', 'chatStep', 'widgetLogs', 'diff', 'termHeld', 'widgetRender', 'widgetRuns', 'usage', 'usageDays', 'resources', 'alerts', 'aiState'])
-const flushSave = () => {
-  try {
-    core.saveFlush()
-  } catch (e) {
-    log('state not saved', e) // the call itself went through: its answer stands, the next save tries again
-  }
-}
 async function call(method: string, params: any, c?: core.Conn, remote = !!c?.remote, sock = c && local.get(c), known?: Tab, app = !!c && apps.has(c), client?: clientsMod.Client, ai = botWork.isAiMade(params)) {
   method = oldName(method) // note.list → noteList, before every check keyed by the name: an alias passes the same ones
   if (params && typeof params === 'object' && 'byClient' in params) params = { ...params, byClient: undefined } // T1: the daemon's to say (clientCalls)
@@ -2017,7 +2012,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (params?.byClient) clientLine(method, params, e)
     throw e
   }
-  if (!SAVE_LATER.has(method)) flushSave() // what it changed is on disk as it answers (stateSave.ts)
+  if (!SAVE_LATER.has(method)) await core.saveFlush() // what it changed is on disk as it answers (stateSave.ts: never throws; one that couldn't is said in the view, and tried again)
   agentLine(method, params)
   toolTally(method, params, known, 'ok')
   if (params?.byClient) clientLine(method, params)

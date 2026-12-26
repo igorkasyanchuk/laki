@@ -3,10 +3,13 @@
 // it loads (test/load-order.test.ts).
 //
 // save() marks the state changed and writes it once, SAVE_MS later (one timer, unref'd): a burst of changes (a hook's, a
-// scan's, about 225 callers) is one write. saveNow() writes at once: the timer's, saveFlush's (main.ts' call() after
-// each RPC but the busy ones that only touch the view's state: an answer means it's on disk), saveStop's (shutdown,
-// before a restore's staged state.json moves in: none after) and a crash's (uncaughtException). Each write's time:
-// over SLOW_MS, counted and logged once a minute at most with the worst. ponytail: a kill -9 or a power cut within
+// scan's, about 225 callers) is one write. E81: the timer's and saveFlush's (main.ts' call() waits for it after each RPC
+// but the busy ones that only touch the view's state: an answer means it's on disk) go through writeLater: stringified on
+// the thread, then opened, written and synced off it, one at a time, one more waiting at most (it takes the state as it
+// starts). saveNow() is all on the thread: saveStop's (shutdown, before a restore's staged state.json moves in: none
+// after), a crash's (uncaughtException) and Retry save's. Each write has a number (gen): one that isn't the newest by its
+// rename steps back, its temp file gone, so a slow one never lands over a later one. The same text as the last write: none.
+// Over SLOW_MS on the thread, counted and logged once a minute at most with the worst (laki doctor: saveSaid). ponytail: a kill -9 or a power cut within
 // SAVE_MS of a change loses that change (the RPCs that changed it already wrote)
 // A write that fails never throws: saveNow says false, the view says why (diskFull, else saveErr), main.ts' diskTick tries
 // again every 30 s and the window's Retry save (saveRetry) at once. A last write that fails at shutdown: said on stderr,
@@ -16,6 +19,7 @@
 import { randomBytes } from 'node:crypto'
 import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { open } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { syncDir, writeAtomic } from '../shared/conn.ts'
 import type { State, Unsaved } from '../shared/types.ts'
@@ -40,25 +44,32 @@ export const diskFullNow = () => diskFull
 // P0: every other failure (a read-only disk, EACCES, EIO): kept in memory as a full disk is, said in the view
 let saveErr: { code: string; message: string } | undefined
 export const saveErrNow = () => saveErr
-const slow = { n: 0, worst: 0, told: 0 }
+const slow = { n: 0, worst: 0, told: 0, most: 0 }
+const timed = { bytes: 0, json: 0, disk: 0, over: 0 } // the last write's size and times, and how many held the thread over SLOW_MS
+export const saveSaid = () => (timed.bytes ? { text: `state.json: ${(timed.bytes / 1e6).toFixed(1)} MB, ${Math.round(timed.json)} ms to make and ${Math.round(timed.disk)} ms on the disk; since Laki started ${timed.over} held it over ${SLOW_MS} ms, ${Math.round(slow.most)} ms at worst`, ...(timed.over > 0 && { slow: true as const }) } : undefined)
+let gen = 0 // the newest write's number
+let last = '' // its text. ponytail: kept in memory, a state's size
+let flying: Promise<boolean> | undefined
+let after: Promise<boolean> | undefined // the one that starts as it ends
 
 export function save() {
   if (stopped || pending) return
-  pending = setTimeout(() => {
-    try {
-      saveNow()
-    } catch (e) {
-      log('state not saved', e) // the timer's: nobody to throw to (a caller's saveNow still throws)
-    }
-  }, SAVE_MS)
+  pending = setTimeout(() => void queue(), SAVE_MS)
   pending.unref()
 }
-// one waiting: now (an RPC's answer, a crash)
-export const saveFlush = () => void (pending && saveNow())
+// what the caller changed is on disk as this ends (or diskFull, saveErr says why not): the write waiting starts now, or
+// the one under way or next has it already
+export const saveFlush = (): Promise<unknown> | undefined => (pending ? queue() : (after ?? flying))
+function queue(): Promise<boolean> {
+  clearTimeout(pending)
+  pending = undefined
+  const go = () => (flying = writeLater().finally(() => (flying = undefined)))
+  return flying ? (after ??= flying.then(() => ((after = undefined), go()))) : go()
+}
 // shutdown's: the last one now, none after (a restore's state.json moves in as the daemon ends)
 export const saveStop = () => {
   try {
-    if ((pending || diskFull || saveErr) && !saveNow()) rescue()
+    if ((pending || flying || diskFull || saveErr) && !saveNow()) rescue()
   } finally {
     stopped = true // a failed last write too: nothing after it writes over a restore's state.json
   }
@@ -103,23 +114,52 @@ export function rescueLook(had: Unsaved | undefined, root = dir): Unsaved | unde
   return found && { file: found.file, at: found.at }
 }
 
+// the state as state.json has it: secret values into the Keychain, their names only here
+function textNow() {
+  const t0 = performance.now()
+  state.v = STATE_V // R7
+  envStash(state)
+  const text = envJson(state)
+  timed.json = performance.now() - t0
+  timed.bytes = text.length
+  return text
+}
+const testFull = () => {
+  if (inRig() && existsSync(join(dir, 'test-disk-full'))) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+}
+// a name of its own each save (this pid and 4 random bytes): a second daemon, or a copy a crash left, never shares it
+const tmpName = () => `${statePath}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
+function saved(text: string) {
+  last = text
+  writes++
+  if (diskFull || saveErr) (diskFull = saveErr = undefined), log('state saved again'), changed()
+  return true
+}
+function unsaved(e: unknown) {
+  const code = (e as NodeJS.ErrnoException).code ?? 'error'
+  const first = !diskFull && !saveErr
+  if (['ENOSPC', 'EDQUOT'].includes(code)) (diskFull = { free: freeBytes(dir) ?? 0 }), (saveErr = undefined)
+  else (saveErr = { code, message: String((e as Error).message).split('\n')[0].slice(0, 200) }), (diskFull = undefined)
+  if (first) log(`state not saved: ${diskFull ? 'the disk is full' : saveErr!.message} (kept in memory, tried again every 30 s)`), changed()
+  return false
+}
+
 // true: on disk. false: not (diskFull or saveErr says why; changed() once as it starts failing), kept in memory
 export function saveNow(): boolean {
   clearTimeout(pending)
   pending = undefined
   if (stopped) return false
+  gen++ // one still being written steps back
   const t0 = performance.now()
   savedAt = Date.now()
   try {
-    if (inRig() && existsSync(join(dir, 'test-disk-full'))) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
-    // a name of its own each save (this pid and 4 random bytes): a second daemon, or a copy a crash left, never shares it
-    const tmp = `${statePath}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
+    testFull()
+    const text = textNow()
+    const tmp = tmpName()
     const fd = openSync(tmp, 'wx', 0o600) // settings' env, the webhook's URL: yours alone
     try {
       try {
-        state.v = STATE_V // R7
-        envStash(state) // secret values into the Keychain: state.json has their names only
-        writeFileSync(fd, envJson(state, 2))
+        writeFileSync(fd, text)
         fsyncSync(fd) // on disk before the rename: a crash then leaves the old file or the new one, never an empty one
       } finally {
         closeSync(fd)
@@ -130,23 +170,50 @@ export function saveNow(): boolean {
       throw e
     }
     syncDir(dir) // R7: the rename on disk too
-    writes++
+    return saved(text)
   } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code ?? 'error'
-    const first = !diskFull && !saveErr
-    if (['ENOSPC', 'EDQUOT'].includes(code)) (diskFull = { free: freeBytes(dir) ?? 0 }), (saveErr = undefined)
-    else (saveErr = { code, message: String((e as Error).message).split('\n')[0].slice(0, 200) }), (diskFull = undefined)
-    if (first) log(`state not saved: ${diskFull ? 'the disk is full' : saveErr!.message} (kept in memory, tried again every 30 s)`), changed()
-    return false
+    return unsaved(e)
   } finally {
     took(performance.now() - t0)
   }
-  if (diskFull || saveErr) (diskFull = saveErr = undefined), log('state saved again'), changed()
-  return true
+}
+// E81: the same, its disk work off the thread; never throws. true too when a later write has what this one had
+async function writeLater(): Promise<boolean> {
+  if (stopped) return false
+  const n = ++gen
+  savedAt = Date.now()
+  let tmp = ''
+  try {
+    testFull()
+    const text = textNow()
+    took(timed.json)
+    if (text === last && !diskFull && !saveErr && existsSync(statePath)) return true
+    const t0 = performance.now()
+    tmp = tmpName()
+    const f = await open(tmp, 'wx', 0o600)
+    try {
+      await f.writeFile(text)
+      await f.sync()
+    } finally {
+      await f.close()
+    }
+    if (inRig() && process.env.LAKI_TEST_SLOW_DISK) await new Promise(r => setTimeout(r, Number(process.env.LAKI_TEST_SLOW_DISK)))
+    if (n !== gen) return rmSync(tmp, { force: true }), true // saveNow wrote since, or Laki stops
+    renameSync(tmp, statePath) // on the thread, right after the look: nothing gets between
+    const d = await open(dir, 'r').catch(() => undefined) // as conn.ts syncDir
+    await d?.sync().catch(() => {}).finally(() => d.close())
+    timed.disk = performance.now() - t0
+    return saved(text)
+  } catch (e) {
+    if (tmp) rmSync(tmp, { force: true })
+    return n === gen ? unsaved(e) : true
+  }
 }
 
 function took(ms: number) {
+  slow.most = Math.max(slow.most, ms)
   if (ms <= SLOW_MS) return
+  timed.over++
   slow.n++
   slow.worst = Math.max(slow.worst, ms)
   const now = Date.now()
