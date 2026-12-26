@@ -318,8 +318,18 @@ export function UninstallField({ api }: { api: UninstallApi }) {
 // Restore… takes a .tgz, says what changes (a dry run), and its Restore restores it (what's here goes aside; Laki restarts)
 type Restore = { dryRun?: boolean; manifest: { laki: string; made: number }; rows: { what: string; now: number; backup: number }[]; dropped: number; aside: string }
 export type BackupApi = { make: (file: string, artifacts?: boolean) => Promise<{ file: string; bytes: number; left?: { files: number; bytes: number } }>; size: () => Promise<{ artifacts: { files: number; bytes: number } }>; restore: (o: { file: string; dryRun?: boolean }) => Promise<Restore> }
-const KINDS: Record<string, string> = { projects: 'Projects', workspaces: 'Workspaces', notes: 'Notes', specs: 'Specs & brainstorms', workflows: 'Workflows', extensions: 'Extensions', aiChats: 'Laki AI chats', prompts: 'Prompts', reviewComments: 'Review comments', bots: 'Bots', recordings: 'Browser recordings', scratch: 'No project files', artifacts: 'Artifact files' }
+const KINDS: Record<string, string> = { work: 'Unpushed work', projects: 'Projects', workspaces: 'Workspaces', notes: 'Notes', specs: 'Specs & brainstorms', workflows: 'Workflows', extensions: 'Extensions', aiChats: 'Laki AI chats', prompts: 'Prompts', reviewComments: 'Review comments', bots: 'Bots', recordings: 'Browser recordings', scratch: 'No project files', artifacts: 'Artifact files' }
 const stampOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`
+// R189: the weekly backup's unpushed work (daemon/workBackup.ts): what it would add said as it's turned on
+export function WorkBackup({ on, set }: { on: boolean; set: (on: boolean) => void }) {
+  const [said, setSaid] = useState('')
+  const look = () => (setSaid('Counting…'), void api.call<{ work?: { projects: number; entries: number; bytes: number; secrets: string[] } }>('dataBackup', { dryRun: true, work: true }).then(({ work: w }) => setSaid(!w?.entries ? 'Nothing of yours is only on this Mac now.' : `Now: ${w.entries} in ${w.projects} project${w.projects === 1 ? '' : 's'}, ${(w.bytes / 1e6).toFixed(1)} MB.${w.secrets.length ? ` Something that looks like a secret in ${w.secrets.slice(0, 5).join('; ')}${w.secrets.length > 5 ? ` and ${w.secrets.length - 5} more` : ''}.` : ''}`), (e: Error) => setSaid(e.message)))
+  return (
+    <Switch className="switch-row" on={on} onChange={v => (set(v), v ? look() : setSaid(''))}>
+      <Says title="With unpushed work" hint={said || 'Commits no server has and uncommitted files of each workspace, archived and deleted ones too; never ignored files (.env). laki restore --work brings them back beside what is there'} />
+    </Switch>
+  )
+}
 export function BackupField({ api }: { api: BackupApi }) {
   const [said, setSaid] = useState('')
   const [err, setErr] = useState('')

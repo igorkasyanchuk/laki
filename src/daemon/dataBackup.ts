@@ -27,12 +27,13 @@ import { envJson, envKept } from './envKeys.ts'
 import { SECRETS_DIR } from './secrets.ts'
 import { rescueRead } from './stateSave.ts'
 import { storageRoot } from './storage.ts'
+import { type WorkDone, workBackup } from './workBackup.ts'
 
 const MACHINE = ['remote', 'remoteDevices', 'tunnels', 'backupLast', 'sync', 'claudeTokenAt', 'hookPub'] as const // this Mac's remote access and tunnels (R185: its webhooks' address), and its setup-tokens' dates (F88): their keys stay here
 // SKIP (beforeUpdate.ts): writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env); extensions' logs, kept copies and this daemon's launcher
 const THEIRS = new Set(['bots', 'widget-data', 'workflow-history', 'shared']) // in KEEP since: a backup without one leaves this Mac's as it is
 const STAYS = { bots: 'bots', storage: 'recordings' } as const // R47: such a folder's count in a dry run (the workspaces' storage too; widget-data and workflow-history have none)
-export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments' | 'bots' | 'recordings', number> & { scratch?: number /* R190: No project workspaces' files */; artifacts?: number /* files, when they went in */ }
+export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments' | 'bots' | 'recordings', number> & { work?: number /* R189 */; scratch?: number /* R190: No project workspaces' files */; artifacts?: number /* files, when they went in */ }
 // secrets: the names whose values stay in this Mac's Keychain (envKeys.ts; a bot's vault: bot:<id>:<NAME>), never in the archive
 export type Manifest = { laki: string; stateV: number; made: number; counts: Counts; secrets?: { names: string[]; note: string } }
 
@@ -153,10 +154,10 @@ const asideNew = () => {
 }
 
 // dryRun: only what the artifacts would add (Settings' tick, laki backup --artifacts --dry-run)
-export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRun?: unknown }): Promise<{ file: string; bytes: number; manifest?: Manifest; artifacts?: { files: number; bytes: number }; left?: { files: number; bytes: number } /* R190: No project workspaces' files past the size it takes */ }> {
+export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRun?: unknown; work?: unknown /* R189 */ }): Promise<{ work?: WorkDone; file: string; bytes: number; manifest?: Manifest; artifacts?: { files: number; bytes: number }; left?: { files: number; bytes: number } /* R190: No project workspaces' files past the size it takes */ }> {
   const seen = new Set<string>()
   const art = p.artifacts === true || p.dryRun === true ? artifactsOf(folders(), false, seen) : undefined
-  if (p.dryRun === true) return { file: '', bytes: 0, artifacts: { files: art!.files.length, bytes: art!.bytes } }
+  if (p.dryRun === true) return { ...(p.work === true && { work: await workBackup() }), file: '', bytes: 0, artifacts: { files: art!.files.length, bytes: art!.bytes } }
   const file = fileIn(p.file)
   if (existsSync(file)) throw new Error(`${file} is already there: pick another name`)
   const stage = mkdtempSync(join(dir, '.backup-'))
@@ -165,7 +166,8 @@ export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRu
     const s: Record<string, unknown> = JSON.parse(envJson({ ...state, v: STATE_V })) // secret values null: the Keychain has them (manifest's secrets)
     for (const k of MACHINE) delete s[k]
     const plain = scratchFiles(!!art, seen)
-    const counts: Counts = { ...countsOf(dir, state, folders()), ...(plain.files.length && { scratch: plain.files.length }), ...(art && { artifacts: art.files.length }) }
+    const work = p.work === true ? await workBackup(join(stage, 'work')) : undefined
+    const counts: Counts = { ...countsOf(dir, state, folders()), ...(work && { work: work.entries }), ...(plain.files.length && { scratch: plain.files.length }), ...(art && { artifacts: art.files.length }) }
     const names = [...envKept(), ...(state.bots ?? []).flatMap(b => (b.vault ?? []).map(v => `bot:${b.id}:${v.name}`))]
     const manifest: Manifest = { laki: VERSION, stateV: STATE_V, made: Date.now(), counts, ...(names.length && { secrets: { names, note: "Their values aren't in this archive: they stay in this Mac's Keychain (or its data folder's env-keys and each bot's vault folder). Restored on this Mac, they're read back from there; on another Mac, set each one again in Settings (its env, a profile's or a project's, the phone push, a bot's Vault)." } }) }
     writeFileSync(join(stage, 'manifest.json'), JSON.stringify(manifest, null, 2), { mode: 0o600 })
@@ -179,7 +181,7 @@ export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRu
     for (const folder of new Set(plain.files.map(x => x.folder))) symlinkSync(folder, join(stage, 'scratch', basename(folder)))
     writeFileSync(join(stage, 'list'), ['manifest.json', ...theirs.map(x => join('storage', basename(x.folder), x.file)), ...plain.files.map(x => join('scratch', basename(x.folder), x.file))].map(n => `${n}\0`).join('')) // read first (bsdtar), so before any name: the manifest leads
     closeSync(openSync(part, 'wx', 0o600)) // its mode before tar writes: state.json has your settings' env, the webhook
-    await tar(['-czf', part, ...SKIP.flatMap(x => ['--exclude', x]), '-C', stage, '--null', '-T', join(stage, 'list'), 'state.json', ...(rest.length ? ['-C', dir, ...rest] : [])], art && 3600_000, { LC_ALL: 'C' }).catch(async e => {
+    await tar(['-czf', part, ...SKIP.flatMap(x => ['--exclude', x]), '-C', stage, '--null', '-T', join(stage, 'list'), 'state.json', ...(work ? ['work'] : []), ...(rest.length ? ['-C', dir, ...rest] : [])], art && 3600_000, { LC_ALL: 'C' }).catch(async e => {
       const n = changedOnly(e)
       if (!n) throw e
       const names = (await tar(['-tzf', part])).split('\n') // whole: read to its end
@@ -188,7 +190,7 @@ export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRu
     })
     renameSync(part, file)
     log(`backup: ${file}${plain.left ? `; ${plain.left.files} files of No project workspaces left out (${gb(plain.left.bytes)}: over ${gb(SCRATCH_MAX)} in all, or not readable)` : ''}`)
-    return { file, bytes: statSync(file).size, manifest, ...(plain.left && { left: plain.left }) }
+    return { ...(work && { work }), file, bytes: statSync(file).size, manifest, ...(plain.left && { left: plain.left }) }
   } catch (e) {
     rmSync(part, { force: true })
     throw e
@@ -246,7 +248,7 @@ export async function backupTick(now = Date.now()) {
     }
     const file = join(folder, named(now))
     if (existsSync(file)) return // one this second already
-    const r = await dataBackup({ file })
+    const r = await dataBackup({ file, work: st.backupWork === true })
     backupKept(r)
     for (const n of readdirSync(folder).filter(n => WEEKLY.test(n)).sort().slice(0, -COPIES)) rmSync(join(folder, n), { force: true }) // dated names: oldest first
   } catch (e) {
@@ -261,11 +263,18 @@ export async function backupTick(now = Date.now()) {
 }
 const backupKept = (r: { file: string; bytes: number }) => ((state.backupLast = { at: Date.now(), file: r.file, bytes: r.bytes }), save(), changed())
 // after a backup of yours (laki backup, Back up…): kept as the last one; then, once, if the weekly one was never set, offered into that folder
-export function weeklyOffer(r: { file: string; bytes: number }) {
+export function weeklyOffer(r: { file: string; bytes: number; work?: WorkDone }) {
   backupKept(r)
   const file = r.file
   const st = state.settings
-  if (st?.backupOffered || st?.backupEvery !== undefined) return
+  if (st?.backupOffered || st?.backupEvery !== undefined) {
+    // R189: its work too, offered once, after a backup without it
+    if (r.work || st.backupWork !== undefined || st.backupWorkOffered || !state.projects.some(x => !x.host && !x.kind && x.git !== false)) return
+    settingsSet({ backupWorkOffered: true })
+    return void Promise.resolve(alertShow({ title: 'Back up unpushed work too?', text: "Commits on no server and uncommitted files of your workspaces aren't in the backup. Laki can add them to the weekly one: as big as they are, ignored files (.env) never.", choices: ['Add it', 'No'] }, 'notice', 'Laki', undefined, ['Add it']))
+      .then(a => (a as { choice?: string }).choice === 'Add it' && settingsSet({ backupWork: true }))
+      .catch(() => {})
+  }
   settingsSet({ backupOffered: true })
   const folder = dirname(file)
   void Promise.resolve(alertShow({ title: 'Back up every week?', text: `Laki can make a backup like this one into ${folder} each week and keep the newest ${COPIES}.`, choices: ['Every week', 'No'] }, 'notice', 'Laki', undefined, ['Every week']))
@@ -295,7 +304,7 @@ async function unpack(file: string) {
     const n = raw.replace(/^\.\//, '')
     const parts = n.split('/')
     if (!n || parts.at(-1)?.startsWith('._')) continue
-    if (isAbsolute(raw) || parts.includes('..') || !['manifest.json', 'storage', 'scratch', ...KEEP].includes(parts[0])) throw new Error(`not a Laki backup: it has ${raw}`)
+    if (isAbsolute(raw) || parts.includes('..') || !['manifest.json', 'storage', 'scratch', 'work', ...KEEP].includes(parts[0])) throw new Error(`not a Laki backup: it has ${raw}`)
     if (parts.includes('.vault')) throw new Error(`not a Laki backup: it has ${raw} (a bot's vault is never in one)`)
   }
   // only plain files and folders, before anything is extracted (tar -tv's first letter): a link, soft or hard (one to a
@@ -339,6 +348,7 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     const [here, there]: Counts[] = [countsOf(dir, state, folders()), countsOf(stage, s)]
     for (const [folder, what] of Object.entries(STAYS) as ['bots' | 'storage', 'bots' | 'recordings'][]) if (!existsSync(join(stage, folder))) there[what] = here[what] // none in it: this Mac's stay (moveIn, storageIn)
     if (manifest.counts?.artifacts !== undefined) (here.artifacts = artifactsOf().files.length), (there.artifacts = manifest.counts.artifacts)
+    if (manifest.counts?.work !== undefined) (here.work = 0), (there.work = manifest.counts.work) // R189: put beside, never over anything
     if (manifest.counts?.scratch !== undefined) (here.scratch = artifactsOf(scratches(), true).files.length), (there.scratch = manifest.counts.scratch)
     const rows = (Object.keys(manifest.counts ?? there) as (keyof Counts)[]).map(what => ({ what, now: here[what] ?? 0, backup: there[what] ?? 0 }))
     const aside = asideNew()
@@ -488,6 +498,7 @@ export function moveIn(stage: string, aside: string, into = dir, names: readonly
           if (existsSync(join(aside, 'bots', id, f)) && existsSync(join(into, 'bots', id)) && !existsSync(join(into, 'bots', id, f))) renameSync(join(aside, 'bots', id, f), join(into, 'bots', id, f))
         } catch {} // left in aside: the restore stands
     if (names === KEEP) storageIn(stage, aside, into)
+    if (names === KEEP && existsSync(join(stage, 'work'))) rmSync(join(into, 'restored-work'), { recursive: true, force: true }), renameSync(join(stage, 'work'), join(into, 'restored-work')) // R189: laki restore --work's
     log(`restore: done; what was here is in ${aside} (a bot's vault and work folder there too, when that bot isn't in the backup)`)
     return true
   } catch (e) {

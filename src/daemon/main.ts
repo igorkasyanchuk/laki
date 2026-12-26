@@ -36,7 +36,7 @@ import { unanswered, unansweredHeard, unansweredTick } from './unanswered.ts'
 import * as agentCliMod from './agentCli.ts'
 import * as uninstallMod from './uninstall.ts'
 import * as screensMod from './screens.ts'
-import * as backupMod from './dataBackup.ts'; import { beforeCopies, beforeLate, beforeUpdate } from './beforeUpdate.ts'
+import * as backupMod from './dataBackup.ts'; import { beforeCopies, beforeLate, beforeUpdate } from './beforeUpdate.ts'; import * as workMod from './workBackup.ts'
 import * as syncMod from './settingsSync.ts'
 import * as gitTidyMod from './gitTidy.ts'
 import * as buildMod from './buildOut.ts'
@@ -856,7 +856,7 @@ const api = {
   keptOpen: (p: In<typeof artifactsMod.keptOpen>) => artifactsMod.keptOpen(p),
   dataBackup: (p: In<typeof backupMod.dataBackup>) => backupMod.dataBackup(p).then(r => (r.file && backupMod.weeklyOffer(r), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
   stateRescue: (p: In<typeof backupMod.stateRescue>) => backupMod.stateRescue(p, () => shutdown()), // R6: what the last stop couldn't save: put back (the daemon restarts) or discarded
-  dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), beforeCopies, restoreDrop: () => backupMod.restoreDrop(), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
+  dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), beforeCopies, restoreDrop: () => backupMod.restoreDrop(), workRestore: () => workMod.workRestore(), workStart: (p: In<typeof workMod.workStart>) => workMod.workStart(p), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
   // Settings › General › Sync, laki sync: settings, workflows and extensions through a private git repo (settingsSync.ts)
   syncStatus: (p: In<typeof syncMod.syncStatus>) => syncMod.syncStatus(p),
   syncSetup: (p: In<typeof syncMod.syncSetup>) => syncMod.syncSetup(p),

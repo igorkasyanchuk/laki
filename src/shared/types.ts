@@ -1366,6 +1366,8 @@ export type Settings = {
   longTurn?: number // minutes: a turn working that long notifies, once (unset, 0: off)
   riskHold?: string[] // X26: phrases: a turn that adds a line with one isn't told as done until you keep it or undo it (turns.ts riskGate; unset, empty: off)
   costWarn?: CostWarn // #3: a workspace's agents past yellow or red dollars: its cost colored, told once each (unset: off)
+  backupWork?: boolean // R189: the weekly backup carries unpushed work (workBackup.ts; off unless true)
+  backupWorkOffered?: true // offered once, after a backup without it
   backupEvery?: 'off' | 'weekly' // #B2: a backup into backupDir each week (dataBackup.ts backupTick; unset: off, offered once after your first)
   backupDir?: string // its folder (~ is home); BACKUP_DIR when you turn it on without one
   backupOffered?: boolean // the offer after the first backup made (once)
@@ -2494,7 +2496,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 450
+export const API = 451
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

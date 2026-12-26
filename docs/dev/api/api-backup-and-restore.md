@@ -249,3 +249,10 @@ is a year on. `tokensEnding`: health.ts' row from 30 days before (its id has the
   node_modules and .git (without its objects it's no repo). A restore puts each beside what's there: the same date is left, an older one
   goes aside, a newer one stays (said after the restart); the project's and workspaces' paths become this data folder's. Uninstall has a
   row of its own (`scratch`, deleted workspaces' folders too): kept unless picked, with `data` too.
+- **Work no remote has** (R189, `daemon/workBackup.ts`; `dataBackup { work: true }`, `laki backup --work`, `settings.backupWork` for the
+  weekly one, offered once): per project on this Mac `work/<n>.bundle`, `git bundle create … --not --remotes` of the refs with a
+  commit of their own: `refs/laki/work/<ws>` (made for it by `archiveKeep`, dropped after, an earlier run's too), the workspaces'
+  branches, `refs/laki/archived`, `refs/laki/trash`; `work/manifest.json` has whose each is, the origin (no credentials), the root commits.
+  A dry run: bytes by `rev-list --disk-usage`, and the uncommitted files `secretsIn` finds something in. A restore puts the folder in
+  `<data>/restored-work`; `workRestore` verifies each bundle and fetches it to `refs/laki/restored/*` of the project with the same root
+  commit, `workStart { id }` makes a workspace of an entry (`snap`: its files uncommitted again). A project that fails is named.

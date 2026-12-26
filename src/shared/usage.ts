@@ -272,12 +272,13 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               tools listed, laki_more adds a group (--all, LAKI_MCP_ALL=1: every one)
   laki daemon | stop [--keep] [--yes]         run the daemon in the foreground | stop it (--keep: the pty host's terminals go on);
                                               on a terminal it says what that ends and asks (--yes: it doesn't)
-  laki backup <file.tgz> [--artifacts] [--dry-run]
+  laki backup <file.tgz> [--artifacts] [--work] [--dry-run]
                                               your data in one file: projects, settings, notes, specs, workflows and their
                                               history, extensions and their data, bots, browser recordings, Laki AI's chats,
                                               prompts, review comments, shared facts, No project files (no keys, tokens, sign-ins or logs; kept turns, Undo
                                               and rewind history, stay on this Mac); --artifacts: the workspaces' artifacts
                                               too; --dry-run: only how much they'd add
+  laki restore --work [<n>]                   after a backup made with --work: its work into each repository, listed; with a number, a workspace of one
   laki restore <file.tgz> [--dry-run] [--force]
                                               put a backup back: what's here goes aside first, then Laki restarts;
                                               --dry-run: what would change; --force: while agents work (their turns end)
@@ -704,7 +705,9 @@ To-dos, specs and brainstorms, workflows and their history, extensions' folders 
 chats, Activity and artifacts), your browser recordings, Laki AI's chats, the prompt history and the Review tab's
 unsent comments. Not in it unless you say --artifacts: the rest of the workspaces' storage folders (reports,
 screenshots, what agents kept for you); their size is said first. No project workspaces' files go in, the newest first,
-200 MB at most without --artifacts (what's left out is said), but for node_modules and .git. Never in it: the worktrees themselves, daemon.json's
+200 MB at most without --artifacts (what's left out is said), but for node_modules and .git. Never in it: the worktrees themselves (--work: what no
+remote has of them, a git bundle a project: commits, uncommitted files, archived and deleted workspaces'; ignored files, a .env
+among them, never; --dry-run says how much and which files look like they hold a secret), daemon.json's
 token, Laki AI's keys, extensions' and bots' secrets, the phone's key, accounts and sign-ins, logs, temp files, the
 trash. Restored, what an older backup has none of (bots, extensions' data, workflows' history) stays as it is here, and
 workspaces' files go beside the ones there (a No project workspace's never over a newer one). Kept turns (Undo and rewind history) stay on this Mac: their history is in each repo. It holds your
@@ -712,8 +715,11 @@ settings' env values and webhook: keep it as you would a password file (it's wri
 there. The user's only: refused in an agent's tab.
 
   laki backup ~/laki-backup.tgz
-  laki backup ~/laki-backup.tgz --artifacts`,
-  restore: `laki restore <ws> brings back an archived workspace. laki restore <file.tgz> puts a backup back: only
+  laki backup ~/laki-backup.tgz --artifacts
+  laki backup ~/laki-backup.tgz --work --dry-run`,
+  restore: `laki restore <ws> brings back an archived workspace. laki restore before-0.112.0 brings back the data as it was
+before an update (the last two are kept). laki restore --work, after a backup made with --work was restored: its work is
+fetched into each project's repository (refs/laki/restored; no branch moves) and listed; with a number, a workspace of one. laki restore <file.tgz> puts a backup back: only
 what laki backup writes is taken (a link or any other file in it is refused or dropped), one from a newer Laki is
 refused. What's here now goes to <data>/backup-before-restore-<time> first, then the daemon restarts (open terminals
 close; the app reconnects). It refuses while agents work unless --force. --dry-run prints what would change, a line

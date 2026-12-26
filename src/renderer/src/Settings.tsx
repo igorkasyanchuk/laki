@@ -50,7 +50,7 @@ import { NotifySection } from './SettingsNotify'; import { SendAtOnce } from './
 import { OutLoud, TalkOptions } from './SettingsTalk'
 import { DENSITIES, designTraits, DESIGNS, FONT_SIZE, fontStack, MONO_OWN, PAGE_ZOOMS, RAIL_ITEMS, type RailHas, railSorted, ROW_MARKS, rowMarkOn, rowMarkSet, rowMarkUsed, SCROLL, termLook } from './settingsBase'
 import { NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf } from '../../shared/island'
-import { PowerCard, BackupField, CliField, StorageUse, SyncField, UninstallField, UpdatesField, wrapNew } from './SettingsSystem'
+import { PowerCard, WorkBackup, BackupField, CliField, StorageUse, SyncField, UninstallField, UpdatesField, wrapNew } from './SettingsSystem'
 import { QuickAdd } from './QuickAdd'
 import { type ProfileActs, ProfileRow, SubagentsField } from './ProfileRow'
 import { placed } from '../../shared/starters'
@@ -217,7 +217,7 @@ export type AppSettings = Paint & {
   dayCap?: number | null // dollars: every agent's spend today past it stops their turns till tomorrow or a raise
   burnCap?: number | null // X48: dollars in any 10 minutes past which new turns pause (unset: 15, null: none)
   costWarn?: CostWarn // #3: a workspace's cost past these dollars: colored, told once each (on only if true)
-  backupEvery?: 'off' | 'weekly' // #B2: a backup into backupDir each week
+  backupWork?: boolean /* R189 */; backupEvery?: 'off' | 'weekly' // #B2: a backup into backupDir each week
   backupDir?: string
   mcp?: McpServer[] // #6: MCP servers for every project's agents (shared/mcp.ts)
   coldHint?: boolean // Notifications › Cache went cold (unset: on)
@@ -1549,7 +1549,7 @@ export function SettingsPage(p: {
                   </Switch>
                   {s.backupEvery === 'weekly' && (
                     <>
-                      <FolderField value={s.backupDir} placeholder={BACKUP_DIR} label="Weekly backups' folder" onChange={backupDir => set({ backupDir })} />
+                      <FolderField value={s.backupDir} placeholder={BACKUP_DIR} label="Weekly backups' folder" onChange={backupDir => set({ backupDir })} /><WorkBackup on={s.backupWork === true} set={backupWork => set({ backupWork })} />
                       <p className="muted small">{p.backupLast ? `Last: ${new Date(p.backupLast.at).toLocaleString()}, ${(p.backupLast.bytes / 1e6).toFixed(1)} MB, ${p.backupLast.file}` : 'None yet: the first one runs within the hour'}</p>
                     </>
                   )}

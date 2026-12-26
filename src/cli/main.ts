@@ -124,6 +124,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'alert' && ['--image', '--progress', '--note'].includes(a)) flags[k] = a === '--note' ? true : (argv[++i] ?? '') // U57: laki alert's only
   else if (!textOnly && (args[0] === 'notice' || args[0] === 'send') && a === '--to') flags.to = argv[++i] ?? '' // laki notice's, and laki send's workspaces
   else if (!textOnly && args[0] === 'send' && a === '--when') flags.when = argv[++i] ?? '' // F106
+  else if (!textOnly && (args[0] === 'backup' || args[0] === 'restore') && a === '--work') flags.work = true // R189
   else if (!textOnly && args[0] === 'secret' && a === '--field') fieldArgs.push(argv[++i] ?? '') // laki secret's only
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
@@ -580,16 +581,18 @@ async function main() {
       return out(list.map(s => ({ ...s, notes: notes(s) })), list.length ? list.map(s => `${s.agent.padEnd(9)} ${s.name.padEnd(24)} ${kb(s.bytes).padStart(9)}  ~${String(s.approxTokens).padStart(6)} tokens  ${s.at}${(n => (n.length ? `  (${n.join(', ')})` : ''))(notes(s))}`).join('\n') : 'No skills in any agent.')
     }
     case 'backup': {
-      if (!rest[0]) throw new Error('usage: laki backup <file.tgz> [--artifacts] [--dry-run]')
+      if (!rest[0]) throw new Error('usage: laki backup <file.tgz> [--artifacts] [--work] [--dry-run]')
       const artifacts = !!flags.artifacts
+      type Work = { projects: number; entries: number; bytes: number; secrets: string[]; failed: string[] }
+      const workSaid = (w: Work) => [`Work no server has: ${w.entries ? `${w.entries} branch${w.entries === 1 ? '' : 'es'} and uncommitted sets in ${w.projects} project${w.projects === 1 ? '' : 's'}, ${(w.bytes / 1e6).toFixed(1)} MB` : 'none'}`, ...(w.secrets.length ? [`Something that looks like a secret in: ${w.secrets.join('; ')}`] : []), ...w.failed.map(x => `Left out: ${x}`)].join('\n') // R189
       if (artifacts || flags['dry-run']) {
-        const { artifacts: a } = await rpc<{ artifacts: { files: number; bytes: number } }>('dataBackup', { dryRun: true, from: caller() })
+        const { artifacts: a, work: w } = await rpc<{ artifacts: { files: number; bytes: number }; work?: Work }>('dataBackup', { dryRun: true, ...(flags['dry-run'] && flags.work && { work: true }), from: caller() }, 3600_000)
         const said = `the workspaces' artifacts: ${a.files} file${a.files === 1 ? '' : 's'}, ${(a.bytes / 1e6).toFixed(1)} MB before packing`
-        if (flags['dry-run']) return out(a, `${said}${artifacts ? '' : ' (--artifacts adds them)'}. Nothing written.`)
+        if (flags['dry-run']) return out(w ? { artifacts: a, work: w } : a, `${said}${artifacts ? '' : ' (--artifacts adds them)'}.${w ? `\n${workSaid(w)}\n` : ' '}Nothing written.`)
         if (!flags.json) console.error(`With ${said}…`)
       }
-      const r = await rpc<{ file: string; bytes: number; manifest: { counts: Record<string, number> }; left?: { files: number; bytes: number } }>('dataBackup', { file: resolve(rest[0]), ...(artifacts && { artifacts }), from: caller() }, artifacts ? 3600_000 : 600_000) // as long as the daemon's tar may take
-      return out(r, `Backed up to ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB): ${Object.entries(r.manifest.counts).map(([k, n]) => `${n} ${k === 'scratch' ? "of No project workspaces' files" : k}`).join(', ')}${r.left ? `\nLeft out: ${r.left.files} file${r.left.files === 1 ? '' : 's'} of No project workspaces, ${(r.left.bytes / 1e6).toFixed(1)} MB (200 MB at most, none it can't read; --artifacts takes the rest)` : ''}`)
+      const r = await rpc<{ file: string; bytes: number; manifest: { counts: Record<string, number> }; left?: { files: number; bytes: number }; work?: Work }>('dataBackup', { file: resolve(rest[0]), ...(artifacts && { artifacts }), ...(flags.work && { work: true }), from: caller() }, artifacts ? 3600_000 : 600_000) // as long as the daemon's tar may take
+      return out(r, `Backed up to ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB): ${Object.entries(r.manifest.counts).map(([k, n]) => `${n} ${k === 'scratch' ? "of No project workspaces' files" : k}`).join(', ')}${r.left ? `\nLeft out: ${r.left.files} file${r.left.files === 1 ? '' : 's'} of No project workspaces, ${(r.left.bytes / 1e6).toFixed(1)} MB (200 MB at most, none it can't read; --artifacts takes the rest)` : ''}${r.work ? `\n${workSaid(r.work)}` : ''}`)
     }
     case 'uninstall': {
       // B3: the pieces Laki put outside its app, a line each; on a terminal it asks, --yes doesn't; then they're removed
@@ -1019,6 +1022,15 @@ async function main() {
     case 'rm':
     case 'archive':
     case 'restore':
+      if (cmd === 'restore' && flags.work) { // R189: a restored backup's work: into each repository, then one as a workspace
+        if (rest[0]) {
+          const w = await rpc<{ id: string; branch: string; path: string }>('workStart', { id: rest[0], from: caller() }, 600_000)
+          return out(w, `${w.id} on ${w.branch}: ${w.path}`)
+        }
+        const r = await rpc<{ entries: { id: string; project: string; name: string; kind: string; branch?: string }[]; failed: string[] }>('workRestore', { from: caller() }, 3600_000)
+        const what: Record<string, string> = { files: 'uncommitted files', branch: 'commits', archived: "an archived workspace's files", trash: "a deleted workspace's files" }
+        return out(r, [...r.entries.map(e => `${e.id.padEnd(5)} ${e.project}  ${e.name}: ${what[e.kind]}${e.branch ? ` (${e.branch})` : ''}`), ...r.failed.map(x => `Not brought back: ${x}`), r.entries.length ? 'No branch here moved. laki restore --work <number> makes a workspace of one.' : 'No work in it.'].join('\n'))
+      }
       const before = cmd === 'restore' && /^before-/.test(rest[0] ?? '') && (await rpc<{ name: string }[]>('beforeCopies', { from: caller() })).some(c => c.name === rest[0]) // R188: a copy made before an update
       if (cmd === 'restore' && rest[0] && (before || /\.(tgz|tar\.gz)$/.test(rest[0]) || gzipped(rest[0]))) {
         // a backup (laki backup's), not an archived workspace
