@@ -29,6 +29,7 @@ import { BUILD, BUILT_FROM, VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
 import { itemsKnown, type Sent, viewDiff } from '../shared/viewPatch.ts'
 import { conflictApply, conflictAsk, conflictRead, conflictReopen } from './conflicts.ts'
+import { filesRescue, filesRetry, unsavedWire } from './unsavedFiles.ts'
 import * as core from './core.ts'
 import { folderMove, repairBare, repairWorktrees } from './folderMove.ts'
 import { outFetch, outProxyOk } from './outProxy.ts'
@@ -1112,7 +1113,7 @@ const api = {
     core.save()
     core.changed()
   },
-  saveRetry: () => ({ saved: core.saveNow(), ...(core.saveErrNow() && { error: core.saveErrNow() }), ...(core.diskFullNow() && { diskFull: core.diskFullNow() }) }), // the window's Retry save: state.json now
+  saveRetry: () => ({ files: filesRetry() /* R192 */, saved: core.saveNow(), ...(core.saveErrNow() && { error: core.saveErrNow() }), ...(core.diskFullNow() && { diskFull: core.diskFullNow() }) }), // the window's Retry save: state.json now
   saveBurst: async (p: { n?: number; same?: boolean }) => { // a test's: n saves in a row (same: nothing changed), the writes they made (stateSave.ts' debounce), the thread's longest hold meanwhile
     if (!inRig()) throw new Error("a test's daemon only")
     const was = saveWrites()
@@ -1575,6 +1576,7 @@ const termHeld = async (sock: Socket) => (who => !!who?.term && termAsks.has(who
 // gates), the same one each time, so a message queued behind another's ask runs with its own sender's (ai.ts drain)
 // and one sender's in a row stay one ask
 const localAi = (method: string, params: unknown) => call(method, botWork.aiMade(params)) as Promise<any>
+Object.assign(unsavedWire, { log: core.log, changed: core.changed }) // R192
 aiHooks.local = localAi // ai.ts: the queue it keeps across a restart runs with it
 aiHooks.tgControl = () => tgMod.levelAtLeast('control') // a message from Telegram at Control is the user's own word
 botsMod.botsWire(aiWake) // Bots' wake-ups: core's hooks, now that every module is loaded
@@ -2459,7 +2461,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('scanPorts', Number(process.env.LAKI_PORT_SCAN_MS || 5000), resourcesMod.scanPorts, { idle: 'slow' })
   const prMs = Number(process.env.LAKI_PR_SCAN_MS) // tests' pace; else each minute, scanning every settings.prScan minutes
   ticks.register('prTick', prMs || 60000, () => (prMs ? prMod.scanPRs(process.env.LAKI_PR_BG === '1', undefined, 'timer') : prMod.prTick()), { idle: 'slow' }) // LAKI_PR_BG: tests of the timer's own (bg) scans
-  ticks.register('diskTick', 30_000, () => void ((core.diskFullNow() || core.saveErrNow()) && core.save()), { idle: 'keep' }) // R4: a full disk (or any failed write): the state written once it works
+  ticks.register('diskTick', Number(process.env.LAKI_DISK_TICK_MS) || 30_000, () => (void ((core.diskFullNow() || core.saveErrNow()) && core.save()), filesRetry()), { idle: 'keep' }) // R4: a full disk (or any failed write): the state written once it works
   ticks.register('mcpAuthTick', Number(process.env.LAKI_MCP_AUTH_MS) || 20_000, () => mcpAuthTick(), { idle: 'slow' }) // an MCP server that needs a sign-in, read off a claude or codex tab's screen (mcpAuth.ts)
   ticks.register('loadTick', Number(process.env.LAKI_LOAD_MS) || 30_000, () => resourcesMod.loadTick(), { idle: 'slow' }) // #1: short on memory or overloaded
   ticks.register('simSweep', Number(process.env.LAKI_SIM_SWEEP_MS) || 60_000, () => simSweep(), { idle: 'keep' }) // #6: devices nobody uses, to sleep (while nobody looks above all)
@@ -2566,6 +2568,7 @@ function shutdown(keep: unknown = false) {
   try {
     core.saveStop() // what's waiting written now, nothing after: a restore's staged state.json moves in as it ends (backupMod.apply)
   } catch (e) { log('state not saved', e) }
+  filesRescue() // R192
   rmSync(join(dir, 'daemon.json'), { force: true })
   const restoring = backupMod.restoring() // the lock kept until it's moved in: a daemon started meanwhile stops at once
   if (!restoring && lockNow()?.pid === process.pid) rmSync(lockPath, { force: true }) // ours only: another daemon's (one that took it) stays

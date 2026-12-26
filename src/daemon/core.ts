@@ -37,7 +37,7 @@ import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, L
   type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
   type BotRoom, type MachineLoad, type View, type TurnChanges, type TabLoop, agentOn, CHAT_KEEP_DAYS, NO_PROJECT, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
 import type { PromptCtx, PromptRec } from '../shared/promptHistory.ts'
-import { promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
+import { maskPrompt, promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
 import { CAPS } from '../shared/caps.ts'
 import { opencodeLines } from '../shared/modelParse.ts'
 import { VERSION } from '../shared/version.ts'
@@ -123,6 +123,7 @@ import { ASKS, BUSY, busyPhase, CHAT_GONE, CURSOR_ASKS, escEnded } from '../shar
 import { guardsLive } from '../shared/talk.ts'
 import { newerThanTested, TESTED } from '../shared/agentTested.ts'
 import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapBin, wrapped, wrapSeen } from './wrapBox.ts'
+import { keepFile, unsavedFiles } from './unsavedFiles.ts'
 import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveSaid, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies } from './stateSave.ts'
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
@@ -943,7 +944,7 @@ export function view(): View {
     ...(flowsOn(state.settings) && (p => p.length && { pausedFlows: p })(pausedFlows(state.flowStats))),
     api: API,
     ...(state.ghOut && (o => Object.keys(o).length > 0 && { ghOut: o })(Object.fromEntries(Object.entries(state.ghOut).filter(([h]) => state.workspaces.some(w => !w.archived && (w.host ?? '') === h))))), // none of its workspaces left: nothing scans there to clear it
-    ...(state.unsaved && { unsavedRescue: state.unsaved }), ...(diskFullNow() && { diskFull: diskFullNow() }), ...(saveErrNow() && { saveErr: saveErrNow() }),
+    ...(state.unsaved && { unsavedRescue: state.unsaved }), ...(diskFullNow() && { diskFull: diskFullNow() }), ...(saveErrNow() && { saveErr: saveErrNow() }), ...(unsavedFiles() && { unsavedFiles: unsavedFiles() }), // R192
     ...(machine.load && { load: { ...machine.load, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) } }), // Recording mode: a private one's name not in its menu
     ...(envUnread() && { envUnread: envUnread() }), ...(keysLocked().length && { secretsLocked: keysLocked() }), ...(keysLeft().length && { secretsLeft: keysLeft() }), ...(keysHeld().length && { secretsHeld: keysHeld() }), // names only (keychain.ts)
     ...(state.secretsKept?.length && { secretsKept: state.secretsKept }),
@@ -4250,22 +4251,21 @@ export const sentSince = (tab: string, from: number) => (sentAt.get(tab) ?? 0) >
 export const PROMPTS_MAX = 500
 let prompts: PromptRec[] | undefined
 const promptsFile = () => join(dir, 'prompts.json')
+const promptsSave = () => void keepFile(promptsFile(), 'Your prompt history', () => JSON.stringify(prompts)) // R192
+const promptsHad = () => prompts ?? ((l, n) => ((prompts = l.map(x => (m => (m === x.text ? x : (n++, { ...x, text: m })))(maskPrompt(x.text)))), n && (log(`prompt history: secrets masked in ${n} old prompt${n === 1 ? '' : 's'}`), promptsSave()), prompts))((readJson(promptsFile()) as PromptRec[] | null) ?? [], 0) // S90: an older Laki's, once
 export function promptKeep(text: unknown, at?: string | PromptCtx) {
   const t = typeof text === 'string' ? typedOf(text).trim().slice(0, 4000) : '' // what you typed, not the context Laki put after it
   if (!t || t.startsWith('/') || promptNoise(t)) return // a /command isn't a prompt to send again
   const o: PromptCtx = typeof at === 'string' ? { ws: at } : (at ?? {})
   const project = o.project ?? state.workspaces.find(w => w.id === o.ws)?.project
-  prompts ??= (readJson(promptsFile()) as typeof prompts) ?? []
-  prompts = promptAdd(prompts, { text: t, at: Date.now(), ...Object.fromEntries(Object.entries({ ...o, project }).filter(([, v]) => typeof v === 'string' && v)) }, PROMPTS_MAX)
-  try {
-    writeAtomic(promptsFile(), JSON.stringify(prompts), 0o600) // R7
-  } catch {} // unwritable: kept for this run
+  promptsHad()
+  prompts = promptAdd(prompts!, { text: maskPrompt(t) /* S90 */, at: Date.now(), ...Object.fromEntries(Object.entries({ ...o, project }).filter(([, v]) => typeof v === 'string' && v)) }, PROMPTS_MAX)
+  promptsSave()
 }
 // newest first, each with where it went in words (where: its label, else its workspace's or project's name) and an
 // older one's project from its workspace
 export function promptList() {
-  prompts ??= (readJson(promptsFile()) as typeof prompts) ?? []
-  return [...prompts].reverse().map(x => {
+  return [...promptsHad()].reverse().map(x => {
     const w = x.ws ? state.workspaces.find(y => y.id === x.ws) : undefined
     const project = x.project ?? w?.project
     return { ...x, ...(project && { project }), where: x.label ?? (w ? wsShown(w) : state.projects.find(p => p.id === project)?.name) }

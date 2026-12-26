@@ -68,6 +68,12 @@ none of it, and Laki's own windows show no title and give no screenshot to anyon
 sandboxed agent never sees another app's window. The iOS Simulator and Android emulators stay an agent's to drive; a
 phone on USB (an `adb` serial that isn't `emulator-<n>`) is never an agent's.
 
+### Your prompts and what couldn't be saved
+
+`prompts.json` (0600) keeps your prompts for the history: a password in a URL, a token's shape or a private key is `••••` there; the agent
+gets what you typed. A chat or a bot's file that couldn't be written as Laki stopped is copied to `<data>/unsaved-…` (else the temp folder), 0600;
+the log names the file, never its words.
+
 ### Workflows: text from outside in an agent's prompt
 
 A workflow's agent block or AI call that uses text from outside Laki (an issue's title or body from GitHub, a webhook's

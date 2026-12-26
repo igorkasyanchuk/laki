@@ -1,3 +1,4 @@
+import { secretsIn } from './secrets.ts'
 // U18: your prompts' history (core.ts promptKeep, <data>/prompts.json; ↑ in an empty box: PromptInput.tsx
 // usePromptHistory), pure: a record with where it went (an older file's { text, at, ws? } reads as it is), the same
 // prompt once (its words, any spacing or case: the newest text, the metadata merged), a bare ack or two letters never
@@ -24,6 +25,10 @@ export const promptNoise = (text: string) => (w => w.length <= 2 || ACKS.has(w))
 // a Laki AI chat's ask, where it went: Laki AI's own ('ai'), an extension's studio, a spec's or a brainstorm's (its project)
 export const chatCtx = (chat = ''): PromptCtx =>
   !chat ? { chat: 'ai', label: 'Laki AI' } : chat.startsWith('widget:') ? { chat, label: 'Extension studio' } : (m => (m ? { chat, project: m[1], label: m[2] === 'spec' ? 'Spec' : 'Brainstorm' } : { chat }))(/^plan:([\w.-]+)\/(spec|brainstorm)\//.exec(chat))
+
+// S90: as prompts.json keeps it: each secret the finder knows (secrets.ts secretsIn: its value alone, a URL's password not
+// its user or host) masked; the agent got what you typed. Before promptAdd: two that differ by the secret are one
+export const maskPrompt = (text: string) => secretsIn(text).reduceRight((t, s) => `${t.slice(0, s.start)}••••${t.slice(s.end)}`, text)
 
 // it at the end (newest last), an older copy of it gone (its metadata merged, its label not), at most max
 export function promptAdd(list: PromptRec[], rec: PromptRec, max: number): PromptRec[] {

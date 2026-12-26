@@ -41,6 +41,7 @@ import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
 import { hhmm } from './schedule.ts'
 import type { Runtime } from './core.ts'
+import { fileGone, keepFile } from './unsavedFiles.ts'
 import { broadcast, agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, proofs, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm } from './core.ts'
 import { restoredAt } from './resources.ts'
 import { chatRead } from './meters.ts'
@@ -1169,14 +1170,14 @@ type Ev = { id: string; gave?: string /* W54: the workspace you gave it, by this
 const pending = new Map<string, Ev[]>()
 const evFile = (id: string) => join(botDir(id), 'events.json')
 const EVENTS_DAYS = 7
+const botName = (id: string) => state.bots?.find(b => b.id === id)?.name ?? 'A bot'
 function evSave(id: string) {
   const list = pending.get(id)?.map(({ out: _, ...e }) => e) ?? []
   try {
-    if (list.length) mkdirSync(botDir(id), { recursive: true, mode: 0o700 }), writeAtomic(evFile(id), JSON.stringify(list), 0o600)
-    else rmSync(evFile(id), { force: true })
-  } catch (e) {
-    log(`bot ${id}: its events not saved: ${(e as Error).message}`)
-  }
+    if (!list.length) return fileGone(evFile(id)), rmSync(evFile(id), { force: true })
+    mkdirSync(botDir(id), { recursive: true, mode: 0o700 })
+  } catch {} // its write below says it
+  keepFile(evFile(id), `${botName(id)}'s events`, () => JSON.stringify(list)) // R192
 }
 const evSet = (id: string, list: Ev[]) => void (list.length ? pending.set(id, list) : pending.delete(id), evSave(id))
 // past EVENTS_MAX the oldest go, and one line first says how many (R75: never silently)
@@ -1276,11 +1277,12 @@ const asksFile = (id: string) => join(botDir(id), 'asks.json')
 export const askHooks: { began?: (run: string) => void; waits?: (run: string, why: string, at: number) => void; ended?: (run: string, text?: string, e?: Error) => void } = {}
 function asksSave(id: string) {
   const l = keptAsks.get(id) ?? []
+  if (l.length) return void keepFile(asksFile(id), `${botName(id)}'s messages`, () => JSON.stringify(l)) // R192
+  fileGone(asksFile(id))
   try {
-    if (l.length) writeAtomic(asksFile(id), JSON.stringify(l), 0o600)
-    else rmSync(asksFile(id), { force: true })
+    rmSync(asksFile(id), { force: true })
   } catch (e) {
-    log(`bot ${id}: its asks not kept: ${(e as Error).message}`)
+    log(`bot ${id}: its asks not cleared: ${(e as Error).message}`)
   }
 }
 // U169: how a bot's message ended, on the step of its sender's chat that sent it

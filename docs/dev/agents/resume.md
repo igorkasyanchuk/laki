@@ -75,3 +75,8 @@ view's `failed`: "Didn't resume after the restart: …", the Needs you card; `fa
 `unresumedTell` then shows one notice (alerts.ts `alertShow`, `notify: true`: an OS notification when the window isn't
 focused, useDaemon.ts) with *Retry* (each one not live started again) and *Details* (a modal popup, Laki's own: no
 rate limit). Tested in `test/restart.test.ts` (*didn't resume*).
+
+What else can't be written (R192, `unsavedFiles.ts`): a Laki AI or bot chat, a bot's events and asks, `prompts.json` go through `keepFile`: a write that
+fails keeps what to write (read anew at each try), says it once in the log and as the view's `unsavedFiles` (names and codes only: the bar
+over the tabs, its *Retry* is `saveRetry`), is tried again by `diskTick`, and as the daemon stops goes to `<data>/unsaved-…` or the
+temp folder, 0600. `prompts.json` never has a secret's value (S90: `maskPrompt`, an older one's once as it's read).

@@ -49,7 +49,7 @@ import { RECENT_MAX, RECENT_MS, recent, type Recent, recentAdd, recentBack, rece
 import { sleep } from './helpers.ts'
 import { deflateSync } from 'node:zlib'
 import { pixelDiff, pngPixels } from '../src/shared/pixelDiff.ts'
-import { chatCtx, type PromptRec, promptAdd, promptModes, promptNoise, promptsIn, replySays, splitReply, typedOf, withRecent, withReply } from '../src/shared/promptHistory.ts'
+import { chatCtx, type PromptRec, maskPrompt, promptAdd, promptModes, promptNoise, promptsIn, replySays, splitReply, typedOf, withRecent, withReply } from '../src/shared/promptHistory.ts'
 
 test('newReview: a new thread or a higher count is new; the same or a lower count (a comment hidden) is not', () => {
   assert.equal(newReview('t1:1'), true, 'nothing sent yet')
@@ -3062,4 +3062,13 @@ test("F120: #'s rows: what's here first and in place, GitHub's older ones after 
   const ref = (n: number, title: string, o: object = {}) => ({ n, title, url: `u${n}`, kind: 'issue' as const, ...o })
   const rows = completions({ ch: '#', q: 'login', from: 0 }, { refs: [ref(90, 'Login page'), ref(80, 'Cart')], older: [ref(2, 'Login loops', { closed: true }), ref(90, 'Login page')] })
   assert.deepEqual(rows.map(r => [r.label, r.sub, r.group]), [['#90 Login page', 'issue', undefined], ['#2 Login loops', 'issue · closed', 'Older']])
+})
+
+test('S90: maskPrompt: the secret alone, a URL keeps its user and host; two prompts that differ only by it are one', () => {
+  const p = (pw: string) => `connect to postgres://app:${pw}@db.shop.test/main and count the orders`
+  assert.equal(maskPrompt(p('fake-secret-1')), 'connect to postgres://app:••••@db.shop.test/main and count the orders')
+  assert.equal(maskPrompt(maskPrompt(p('fake-secret-1'))), maskPrompt(p('fake-secret-1')))
+  assert.equal(maskPrompt('fix the cart'), 'fix the cart')
+  const l = [p('fake-secret-1'), p('fake-secret-2')].reduce<PromptRec[]>((l, t, at) => promptAdd(l, { text: maskPrompt(t), at }, 9), [])
+  assert.deepEqual(l.map(x => x.at), [1])
 })
