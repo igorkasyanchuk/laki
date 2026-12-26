@@ -2079,7 +2079,12 @@ export function runTabGone(tabs: readonly string[], why: string, how: 'stopped' 
   const its = (state.runs ?? []).filter(r => r.tab && tabs.includes(r.tab) && underWay(r) && !(how === 'failed' && unsent(r))) // one still in its tab's queue goes as the tab is up again
   if (!its.length) return
   const was = new Map(its.map(r => [r.id, r.state]))
-  for (const r of its) (r.start?.is === 'working' && delete r.start), delete r.goesOn, delete r.given, sentText.delete(r.id), Object.assign(r, { state: how, endedAt: clock(), said: why })
+  for (const r of its) {
+    const g = r.goesOn?.on ? undefined : r.goesOn // W48: cut off at a limit or an error, nothing of it begun since: that's what failed it
+    if (r.start?.is === 'working') delete r.start
+    delete r.goesOn, delete r.given, sentText.delete(r.id)
+    Object.assign(r, { state: g ? 'failed' : how, endedAt: clock(), said: g ? `${why} after ${cutBy(g)}` : why })
+  }
   log(`scheduled run${its.length === 1 ? '' : 's'} ${its.map(r => r.id).join(', ')}: ${how}: ${why}`)
   save(), changed()
   for (const r of oneEach(its)) ranTold(r, was.get(r.id)), afterEnded(r)
@@ -2107,6 +2112,7 @@ const oneEach = (runs: ScheduleRun[]) => runs.filter((x, i) => runs.findIndex(y 
 // tab ends; its place goes meanwhile. The tab closed, or nothing begun GOES_LATE after its time: failed (each tick, so
 // through a restart)
 const GOES_LATE = 10 * 60e3
+const cutBy = (g: { why: string }) => (g.why === 'limit' ? 'its plan limit' : 'an API error')
 function goesOnTick(now: number) {
   let some = false
   for (const r of (state.runs ?? []).filter(x => x.goesOn && x.state === 'running')) {
@@ -2122,9 +2128,8 @@ function goesOnTick(now: number) {
     }
     if (!gone && (g.on || now <= g.at + GOES_LATE)) continue
     some = true
-    const what = g.why === 'limit' ? 'its plan limit' : 'an API error'
     const all = [r, ...siblings(r)]
-    for (const x of all) Object.assign(x, { state: 'failed', endedAt: clock(), said: gone ? `its tab closed after ${what}` : `it didn't go on after ${what}` }), delete x.goesOn
+    for (const x of all) Object.assign(x, { state: 'failed', endedAt: clock(), said: gone ? `its tab was closed after ${cutBy(g)}` : `it didn't go on after ${cutBy(g)}` }), delete x.goesOn
     ranTold(r, 'running')
     for (const x of oneEach(all)) {
       const s = state.schedules?.find(y => y.id === x.schedule)

@@ -499,7 +499,7 @@ test("W48: a run at its plan limit goes on by itself: 'done' and 'any' after it 
   await rig.rpc('scheduleTick', { now: Date.now() })
   await until(async () => (await counts(two)).join() === '0,1', "only 'any'")
   ;[r] = await runsOf(rig, two.a.id)
-  assert.deepEqual([r.state, r.said], ['failed', 'its tab closed after its plan limit'])
+  assert.deepEqual([r.state, r.said], ['failed', 'its tab was closed after its plan limit'])
   assert.equal((await taskOf(rig, two.a.id)).fails, undefined, 'a limit is no failure that counts')
 
   // nothing begins past its time: failed
