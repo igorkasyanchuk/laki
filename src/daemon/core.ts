@@ -2101,6 +2101,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
 // can say so (one from before 0.113 can't)
 type PtyKept = Record<string, { id: string; hook: string; token: string; v?: 1; agent?: true; status?: 'running' | 'waiting'; turnAt?: number }>
 const ptyFile = join(dir, 'pty.json')
+export const adopted = new Set<string>() // R187: tabs whose terminal this daemon found running: a turn's end kept meanwhile counts at any age (hookSpool.ts)
 let ptyKept: PtyKept = {}
 const ptySave = () => writeAtomic(ptyFile, JSON.stringify(ptyKept), 0o600)
 function ptyTurns() {
@@ -2144,6 +2145,7 @@ async function adoptPty(p: { id: string; pid: number; cols: number; rows: number
     const s = spawnTab(tab, { adopt: { pty: hp, cols: p.cols, rows: p.rows, hook: k.hook, token: k.token } })
     if (hp.waiting) hp.onLate = (d, cut) => s.replay(d, cut) // R42: no answer yet: its tab is here, its output comes as the host answers
     else s.replay(d, hp.cutOff)
+    adopted.add(tab.id)
     if (k.status) Object.assign(rtOf(tab.id), { status: k.status, ...(k.turnAt && { turnFrom: k.turnAt }) }) // mid-turn: till its hooks say otherwise
     hp.flow() // what it printed meanwhile: after its buffer
     tab.again = undefined // keepShells' (a stop that kept it): it still runs, nothing to bring back at a later start
@@ -3843,9 +3845,10 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       const clean = !r.limit && !out && p.state !== 'failed' && !checking
       bgHold(tab, r, clean, () => riskTold(tab, clean, () => { // told now, or as its background work ends (settings.bgHold: bgHold.ts); X26: or once you keep it
         if (!viewed(tab.id)) r.done = true
+        const ago = Date.now() - now > 5 * 60_000 ? `Ended at ${new Date(now).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}: ` : '' // R187: told late (kept while no daemon ran)
         const bell = !checking && ring(tab) // a check follows: its end rings it (verify.ts say)
-        broadcast({ ev: 'turn', tab: tab.id, ws: tab.workspace, kind: r.limit ? 'limit' : out && r.signedOut ? 'signedout' : 'done', text: out && r.signedOut ? `Signed out: sign in to ${tab.preset === 'codex' ? 'Codex' : 'Claude Code'}, and your message goes` : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `Goal ${GOAL_SAYS[goalEnd]}: ${goalOf(tab)?.text ?? ''}` : (r.last ?? ''), ...(p.state === 'failed' && !r.limit && !(out && r.signedOut) && { failed: r.escAt ? 'you' : r.failed && goesOn ? 'again' : 'error' }) /* C34: stopped by you, Laki goes on by itself, or over */, ...(checking && { checking }), ...(bell && { bell }) })
-        if (!r.limit || bell) phone(tab, 'done', r.limit ? 'hit a usage limit' : out && r.signedOut ? 'is signed out' : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `goal ${GOAL_SAYS[goalEnd]}` : (r.last ?? ''), bell)
+        broadcast({ ev: 'turn', tab: tab.id, ws: tab.workspace, kind: r.limit ? 'limit' : out && r.signedOut ? 'signedout' : 'done', text: ago + (out && r.signedOut ? `Signed out: sign in to ${tab.preset === 'codex' ? 'Codex' : 'Claude Code'}, and your message goes` : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `Goal ${GOAL_SAYS[goalEnd]}: ${goalOf(tab)?.text ?? ''}` : (r.last ?? '')), ...(p.state === 'failed' && !r.limit && !(out && r.signedOut) && { failed: r.escAt ? 'you' : r.failed && goesOn ? 'again' : 'error' }) /* C34: stopped by you, Laki goes on by itself, or over */, ...(checking && { checking }), ...(bell && { bell }) })
+        if (!r.limit || bell) phone(tab, 'done', ago + (r.limit ? 'hit a usage limit' : out && r.signedOut ? 'is signed out' : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `goal ${GOAL_SAYS[goalEnd]}` : (r.last ?? '')), bell)
       }), pl.background_tasks)
       if (!r.limit && !out && p.state !== 'failed' && took !== undefined) turnTook(tab, took / 1000) // a clean end's
       if (r.limit || out || p.state === 'failed') widgetEvent('turn.failed', { error: (typeof err === 'string' ? err : JSON.stringify(err)).slice(0, 4000) || undefined, limit: r.limit }, tab.workspace, tab)
