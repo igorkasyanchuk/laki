@@ -865,6 +865,8 @@ test('R10: a Done: that says too little is asked about once, its answer taken; n
   let n = 0
   const or = await openrouter(t, [], () => (++n === 1 ? reply({ content: 'Done: task complete.' }) : { ...reply({ content: 'Done: ok.' }), delay: 800 }))
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true }) // no PR: the fake's own, its checks pending, is said against a Done: once a scan has it (R82)
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { bots: true })
