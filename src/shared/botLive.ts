@@ -131,3 +131,10 @@ export function botRefs(md: string, o: { repo?: string; art?: (name: string) => 
     .slice(0, max)
     .map(r => ({ ...r, label: r.label.length > 40 ? `${r.label.slice(0, 39)}…` : r.label }))
 }
+
+// R181: what never outlives a restart (its sender's gates end with its socket), said in its chat as it loads
+export function leftSaid(left: unknown) {
+  const n = (k: string) => Math.min(99, Math.max(0, Math.floor(Number((left as Record<string, unknown> | null)?.[k]) || 0)))
+  const by = [['Telegram', n('telegram')], ['a phone', n('phone')]].flatMap(([from, k]) => (k ? [`${k} from ${from}`] : []))
+  return by.length ? `[Laki] Messages that waited here when Laki restarted weren't kept: ${by.join(', ')}. Send them again if they still matter.` : ''
+}

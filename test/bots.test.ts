@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { botRoom } from '../src/shared/botLive.ts'
+import { botRoom, leftSaid } from '../src/shared/botLive.ts'
 import { changedLine } from '../src/shared/botDone.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 import { pdf } from './onePdf.ts'
@@ -1968,4 +1968,74 @@ test('A120: changedLine: the numbers, one file, nothing changed, not known', () 
   assert.deepEqual([changedLine(undefined), changedLine(null)], [undefined, undefined])
   // the project's own folder: against HEAD, so what the turn committed isn't seen
   assert.deepEqual([changedLine({ add: 0, del: 0, files: 0, dirty: 0 }, false), changedLine({ add: 1, del: 0, files: 1, dirty: 1 }, false)], [undefined, '+1 −0 in 1 file, 1 not committed'])
+})
+
+test("R181: what you sent to a bot's chat and to a thread goes on by itself after a restart, once, with no window; a paused bot's waits for Resume", async t => {
+  let slow = true
+  const or = await openrouter(t, [], () => ({ ...reply({ content: 'Seen.' }), ...(slow && { delay: 60_000 }) }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const [a, b] = [await rig.rpc('botAdd', { name: 'Ada' }), await rig.rpc('botAdd', { name: 'Bob' })]
+  const th = await rig.rpc('botThread', { id: b.id, op: 'new', title: 'Map' })
+  const asked = (s: string) => or.hits.filter(h => h.body.messages.at(-1).role === 'user' && text(h.body.messages.at(-1)).includes(s)).length
+  const file = (...p: string[]) => JSON.parse(readFileSync(join(rig.data, 'bots', ...p), 'utf8'))
+  const send = async (o: object, first: string, then: string) => {
+    void rig.rpc('botAsk', { ...o, text: first }).catch(() => {})
+    await until(() => asked(first) === 1, first)
+    await rig.rpc('botAsk', { ...o, text: then, queue: true })
+  }
+  await send({ id: a.id }, 'main one', 'main two')
+  await send({ id: b.id, thread: th.id }, 'thread one', 'thread two')
+  await rig.stop()
+  slow = false
+  await rig.start()
+  await until(() => asked('main two') === 1 && asked('thread two') === 1, 'both went, no chat looked at')
+  await until(() => file(a.id, 'chat.json').chat.at(-1).text === 'Seen.' && file(b.id, 'threads', `${th.id}.json`).chat.at(-1).text === 'Seen.', 'answered')
+  assert.deepEqual([asked('main two'), asked('thread two'), file(a.id, 'chat.json').queued], [1, 1, undefined])
+
+  slow = true
+  await send({ id: a.id }, 'main three', 'main four')
+  await rig.rpc('botsPause', { on: true })
+  await rig.stop()
+  slow = false
+  await rig.start()
+  await sleep(1500)
+  assert.equal(asked('main four'), 0, 'paused: nothing runs')
+  await rig.rpc('botsPause', { on: false })
+  await until(() => asked('main four') === 1, 'on Resume')
+})
+
+test("R181: a bot that asks you for another one: a restart before your pick, and its asker is still told, once", async t => {
+  const or = await openrouter(t, [], (b: any) => {
+    const q = text(b.messages.findLast((m: any) => m.role === 'user'))
+    const tool = b.messages.at(-1).role === 'tool'
+    if (/get it reviewed$/.test(q)) return tool ? reply({ content: 'Asked Rev.' }) : call('laki_bot_message', { to: 'Rev', text: 'review it' })
+    if (/review it/.test(q)) return tool ? reply({ content: '' }) : call('laki_ask', { question: 'Strict or quick?', options: ['Strict', 'Quick'] })
+    return reply({ content: /Quick/.test(q) ? 'Quick look: fine.' : 'Noted.' })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const [ada, rev] = [await rig.rpc('botAdd', { name: 'Ada' }), await rig.rpc('botAdd', { name: 'Rev' })]
+  const heard = async () => (await rig.rpc('aiState', { chat: `bot:${ada.id}` })).chat.filter((m: any) => m.laki).map((m: any) => m.text).join('\n')
+  const kept = () => (f => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : []).map((k: any) => k.state))(join(rig.data, 'bots', rev.id, 'asks.json'))
+  await rig.rpc('botAsk', { id: ada.id, text: 'get it reviewed' })
+  await until(async () => /Rev asks the user first/.test(await heard()), 'told it asks')
+  assert.deepEqual(kept(), ['picking'])
+  await rig.stop()
+  await rig.start()
+  const card = (await rig.rpc('aiState', { chat: `bot:${rev.id}` })).chat.findLast((m: any) => m.ask)
+  await rig.rpc('aiAnswer', { chat: `bot:${rev.id}`, id: card.ask.id, n: 1 })
+  await until(async () => /From Rev:[^]*Quick look: fine\./.test(await heard()), 'then its answer')
+  await until(() => !kept().length, 'told: nothing kept')
+  await rig.stop()
+  await rig.start()
+  await sleep(800)
+  assert.equal((await heard()).match(/From Rev:/g)?.length, 1)
+})
+
+test("R181: a phone's and Telegram's messages a restart drops are counted, never kept", () => {
+  assert.equal(leftSaid({ telegram: 2, phone: 1 }), "[Laki] Messages that waited here when Laki restarted weren't kept: 2 from Telegram, 1 from a phone. Send them again if they still matter.")
+  assert.deepEqual([leftSaid(undefined), leftSaid({}), leftSaid({ phone: 'x' }), leftSaid({ telegram: -1 })], ['', '', '', ''])
 })

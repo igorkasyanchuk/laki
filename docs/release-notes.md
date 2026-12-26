@@ -73,6 +73,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `laki send api-cache --at "tomorrow 9:00" "Rebase on main"` keeps a message in Laki till then, over a restart; `laki send --later` lists what waits, `--cancel <id>` takes one back.
 - *Turn into a Spec* takes a brainstorm's `.mmd` and `.svg` files too, and asks about its tables, data and prototypes; a file shown only in part says *First 2 MB*, with *Show the file in Finder*.
 - *Put it back* in Settings › General › Sync returns what this Mac had before a sync replaced it, with an Undo (`laki sync back [--dry-run]`).
+- What you sent to a bot before Laki restarted goes on by itself, in its chat and its threads, with no window open; a bot that waited for your pick still tells the bot that asked it, and messages from a phone or Telegram that a restart drops are said.
 
 ## 0.112.0 · Dec 26, 2026
 

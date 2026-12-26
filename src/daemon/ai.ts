@@ -32,6 +32,8 @@ import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
 import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, exec, findWs, save, memoryOf, modelCheck, onPath, presets, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
+import { backAdd, backAgain, backStart } from './aiBack.ts'
+import { leftSaid } from '../shared/botLive.ts'
 import { guardFor } from './tempGuards.ts'
 import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
@@ -331,7 +333,7 @@ export function thread(id = ''): Thread {
   const file = !id ? chatPath : id.startsWith('widget:') ? widgetChatFile(id) : AGENT_CHAT.test(id) ? join(dir, `ai-agent-${id.slice(6)}.json`) : botIdOf(id) ? botChatFile(botIdOf(id)!, botThreadOf(id)) : planOfChat(id).file // a spec's gone, or off: that says so, each time
   const known = threads.get(id)
   if (known) return known
-  const j = readJson<{ chat?: unknown; resume?: Thread['resume']; seen?: Thread['seen']; earlier?: Earlier; at?: unknown; ended?: number; queued?: unknown; sum?: Partial<Sum> }>(file) ?? {}
+  const j = readJson<{ chat?: unknown; resume?: Thread['resume']; seen?: Thread['seen']; earlier?: Earlier; at?: unknown; ended?: number; queued?: unknown; left?: unknown; sum?: Partial<Sum> }>(file) ?? {}
   const t: Thread = { id, file, chat: Array.isArray(j.chat) ? j.chat : [], resume: j.resume ?? {}, seen: j.seen, earlier: j.earlier?.name ? j.earlier : undefined, at: Number(j.at) || Date.now(), ended: j.ended, ...(typeof j.sum?.text === 'string' && Number.isFinite(j.sum.upTo) && { sum: { upTo: j.sum.upTo!, text: j.sum.text } }) }
   const local = aiHooks.local
   const kept = Array.isArray(j.queued) ? (j.queued as Partial<Queued>[]).filter(q => q && typeof q.text === 'string').slice(0, 2 * QUEUE_MAX) : [] // the queue, and what had just left it (going)
@@ -341,16 +343,20 @@ export function thread(id = ''): Thread {
   for (const m of t.chat) if (m.ask?.picked !== undefined && !m.ask.inbox /* A130: goes on, inboxBack */) for (const i of m.ask.act?.items ?? []) if (!i.said || i.said === '…') i.said = i.said ? 'not known: Laki quit meanwhile' : 'not done: Laki quit meanwhile'
   if (id && !botIdOf(id) && !t.ended && t.chat.length && Date.now() - t.at > PLAN_CHAT_IDLE) t.ended = t.at + PLAN_CHAT_IDLE // ran out while the daemon wasn't looking (a bot's never ends)
   threads.set(id, t), stepsBack(t.id, t.chat) // U169
-  if (t.queue?.length) setImmediate(() => !busy.has(t.id) && drain(t)) // what you'd sent before a restart: it goes now
+  if (t.queue?.length) botIdOf(t.id) ? backAdd(t.id) /* R181: once its bot may */ : setImmediate(() => !busy.has(t.id) && drain(t)) // what you'd sent before a restart: it goes now
+  const lost = leftSaid(j.left)
+  if (lost) say(t, 'ai', lost, undefined, true), changed(t)
   return t
 }
-// the AI page's chat as the daemon starts: what was waiting in it goes (main.ts)
-export const aiResume = () => void (Array.isArray(readJson<{ queued?: unknown }>(chatPath)?.queued) && thread('')) // only with something queued: else it loads as it's first asked for
+// the AI page's chat and the bots' (aiBack.ts) as the daemon starts: what was waiting in them goes (main.ts)
+export const aiResume = () => void (backStart({ load: c => void thread(c), waits: c => !busy.has(c) && !!threads.get(c)?.queue?.length, active: id => aiWake.active(id), room: () => aiWake.room(), go: c => drain(thread(c)) }), Array.isArray(readJson<{ queued?: unknown }>(chatPath)?.queued) && thread('')) // only with something queued: else it loads as it's first asked for
+// R181: a phone's and Telegram's, which a restart drops: how many, said as the chat loads again
+const notKept = (t: Thread) => (l => l.length && { left: { telegram: l.filter(q => tgRpcs.has(q.rpc)).length, phone: l.filter(q => !tgRpcs.has(q.rpc)).length } })((t.queue ?? []).filter(q => q.rpc !== aiHooks.local))
 export function changed(t: Thread) {
   if (threads.get(t.id) !== t) return; Object.assign(t, chatCut(t.chat, KEEP, keptAt(t))) // R169: deleted (aiForget) while its turn ran: its last words go nowhere, its file stays gone
   const queued = [...(t.going ?? []), ...(t.queue ?? [])].filter(q => q.rpc === aiHooks.local).map(({ rpc: _, at: __, ...q }) => q)
   try {
-    if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, seen: t.seen, at: t.at, ended: t.ended, earlier: t.earlier, ...(t.sum && { sum: t.sum }), ...(queued.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
+    if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, seen: t.seen, at: t.at, ended: t.ended, earlier: t.earlier, ...(t.sum && { sum: t.sum }), ...(queued.length && { queued }), ...notKept(t) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
   } catch {}
   if (botThreadOf(t.id)) botThreadSaid(t.id, t.chat.filter(m => m.role !== 'tool').length) // F9: its chip's count, its tool lines aside
   if (parts.has(t.id)) parts.get(t.id)!.sent = undefined // the windows clear their partial (aiPartial.ts partClear): the next one whole
@@ -765,7 +771,7 @@ function drain(t: Thread) {
     aiAsk({ chat: t.id, text, images: next.flatMap(q => q.images), context: next.findLast(q => q.context)?.context, origin: next[0].origin, laki: next[0].laki, ...(next.length === 1 && next[0].target && { target: next[0].target }) }, next[0].rpc).finally(() => t.going === next && ((t.going = undefined), changed(t))).catch(e => {
       const last = t.chat.findLast(m => m.role === 'user')
       if (last !== was && last?.text === text) return // it asked: its end went on to the rest
-      if (busy.has(t.id) || (b => !!b && !!aiWake.active(b) && aiWake.active(b) !== t.id)(botIdOf(t.id))) return void ((t.queue ??= []).unshift(...next), changed(t)) // its bot at work in another chat (A15): that turn's end sends it
+      if (busy.has(t.id) || (b => !!b && !!aiWake.active(b) && aiWake.active(b) !== t.id)(botIdOf(t.id)) || (busy.size >= atOnce() && backAgain(t.id))) return void ((t.queue ??= []).unshift(...next), changed(t)) // its bot at work in another chat (A15): that turn's end sends it
       say(t, 'error', `Not sent (${(e as Error).message}): ${text}`)
       drain(t)
     }),

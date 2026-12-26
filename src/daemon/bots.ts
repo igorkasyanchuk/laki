@@ -1270,7 +1270,7 @@ const asked = new Map<string, Asked>() // the one its main chat answers now: an 
 // and a helper's Done: too; the ones with no sender say a cut in the bot's own chat. Ended: schedule.ts' run (main.ts wires them)
 // A131: held: past its spend a day or its plan's limit as its turn came: it stays first in line, with why and till when; key: the
 // same words from the same sender are one; about: what its text names, open then: over since, it isn't delivered
-type KeptAsk = { id: string; text: string; o: Omit<BotFrom, 'signal'>; state: 'queued' | 'held' | 'started'; run?: string; at: number; hold?: Hold; key?: string; about?: About[]; tries?: number; next?: number /* A139: its provider failed so often: asked again then */ }
+type KeptAsk = { id: string; text: string; o: Omit<BotFrom, 'signal'>; state: 'queued' | 'held' | 'started' | 'picking' /* R181 */; pick?: PickWait; run?: string; at: number; hold?: Hold; key?: string; about?: About[]; tries?: number; next?: number /* A139: its provider failed so often: asked again then */ }
 const keptAsks = new Map<string, KeptAsk[]>()
 const asksFile = (id: string) => join(botDir(id), 'asks.json')
 export const askHooks: { began?: (run: string) => void; waits?: (run: string, why: string, at: number) => void; ended?: (run: string, text?: string, e?: Error) => void } = {}
@@ -1295,6 +1295,10 @@ function asksBack() {
     if (!Array.isArray(l) || !l.length) continue
     rmSync(asksFile(b.id), { force: true }) // each one asked again is kept anew
     for (const [i, k] of l.entries()) {
+      if (k.state === 'picking') {
+        if (k.pick && state.bots?.some(x => x.id === k.pick!.asker)) pickWait(b.id, k.pick, k)
+        continue
+      }
       const from = k.o?.sender && state.bots?.find(x => x.id === k.o.sender!.bot)
       const tell = (what: string, quoted?: string) => from && botReport(from.id, what, quoted, k.o.sender?.thread)
       const fail = (why: string, e = new Error(why)) => (k.run ? askHooks.ended?.(k.run, undefined, e) : from || log(`bot ${b.name}: an ask kept over a restart: ${why}`))
@@ -1422,7 +1426,7 @@ export function heldTick() {
 }
 // W61: what it says once the user picked (or typed something else): that turn's answer, or what the pick did (a card's act);
 // asked anew meanwhile, that one's. The chat gone (deleted, a fresh one): refused.
-// ponytail: looked at twice a second, in memory: a restart forgets who waited (a workflow's block asks again)
+// ponytail: looked at twice a second; who waited is kept over a restart by pickWait (R181; a workflow's block asks again)
 export const acting = new Set<string>() // the cards whose pick Laki does now (ai.ts aiAnswer): picked, what came of it not said yet
 export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal): Promise<string> {
   let id = q.id
@@ -1452,10 +1456,18 @@ export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal)
 }
 // another bot's answer to its asker, as Laki's line; one that asks the user first: said so, its answer once they picked
 export function botAnswers(asker: string, name: string, r: BotSaid, thread?: string, bot?: string) {
-  const said = (text?: string) => botReport(asker, `From ${name}${bot && owesTo(bot, asker, thread) ? ' (its work goes on, and what comes of it is told to you later)' : ''}:`, text?.trim() || '(no answer)', thread)
-  if (!r.asks) return said(`${r.text ?? ''}${r.against ? `\n\n[Laki: ${againstSaid(r)}]` : ''}`)
+  if (!r.asks) return answerSaid({ asker, name, thread, bot }, `${r.text ?? ''}${r.against ? `\n\n[Laki: ${againstSaid(r)}]` : ''}`)
   botReport(asker, `${name} asks the user first: no answer yet, it comes once they pick. Its question:`, r.asks.text, thread)
-  void botPicked(r.asks).then(said, (e: Error) => botReport(asker, `${name} didn't answer: ${e.message}`, undefined, thread))
+  pickWait(botIdOf(r.asks.chat), { asker, name, thread, bot, ask: r.asks })
+}
+type PickWait = { asker: string; name: string; thread?: string; bot?: string; ask: NonNullable<BotSaid['asks']> }
+const answerSaid = ({ asker, name, thread, bot }: Omit<PickWait, 'ask'>, text?: string) => botReport(asker, `From ${name}${bot && owesTo(bot, asker, thread) ? ' (its work goes on, and what comes of it is told to you later)' : ''}:`, text?.trim() || '(no answer)', thread)
+// R181: kept in the asked bot's asks.json till its asker is told, so a restart meanwhile still hears the pick (asksBack)
+function pickWait(id: string | undefined, p: PickWait, k: KeptAsk = { id: randomUUID().slice(0, 8), text: p.ask.text, o: { origin: p.name }, state: 'picking', at: now(), pick: p }) {
+  if (id) keptAsks.set(id, [...(keptAsks.get(id) ?? []), k]), asksSave(id)
+  void botPicked(p.ask)
+    .then(text => answerSaid(p, text), (e: Error) => botReport(p.asker, `${p.name} didn't answer: ${e.message}`, undefined, p.thread))
+    .finally(() => id && (keptAsks.set(id, (keptAsks.get(id) ?? []).filter(x => x !== k)), asksSave(id)))
 }
 // R94: the last "not done yet" fact pushed for a bot: an equal one isn't pushed again (a Done that passes clears it)
 const phoneSaid = new Map<string, string>()
@@ -1907,8 +1919,10 @@ function threadsTidy(b: Bot) {
 // said once that day; past WAKE_MAX for a workspace, one line and that one followed no more
 // W31: what moved in a workspace between two wake-ups: its diff (files.ts' stats), its PR's state and checks, the bot's tasks
 const progressMark = (w: Workspace, b: Bot) => (s => `${s ? `${s.add}/${s.del}/${s.files}/${s.fp ?? ''}` : ''}|${(pr => (pr ? `${pr.state}/${pr.checks}` : ''))(prOf(w.id))}|${(b.tasks ?? []).map(t => `${t.id}:${t.state}`).join(',')}`)(stats.get(w.id))
+export const wakeHooks: { back?: () => boolean } = {} // R181: aiBack.ts, what you sent before a restart first
 export function botsWake() {
   if (!wake || botsPaused()) return // R15: held till Resume
+  if (wakeHooks.back?.()) return void setTimeout(botsWake, 200).unref() // R181
   for (const [id, list] of asks) {
     const chat = botChat(id)
     if (!state.bots?.some(x => x.id === id)) {
