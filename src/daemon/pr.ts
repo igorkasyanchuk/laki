@@ -911,9 +911,12 @@ async function archiveMerged(ws: Workspace, pr: PR) {
 // ponytail: this Mac's worktrees only; a host that's down would be waited for at every tick
 // F65: left: unfinished work it has (unpushed commits, unsaved changes, a queued message), for Needs you's Left unshipped;
 // seen: its last touch then, days: idle for
-const idleKept = new Map<string, { why: string; left?: true; seen: number; days: number }>()
+// up (F86): its branch has one on a remote: Push would do
+const idleKept = new Map<string, { why: string; left?: true; up?: true; seen: number; days: number }>()
+const WATCH_DAYS = 7 // F86: with the setting off nothing is archived, but a week-old commit on no remote is still said
+let watched = 0
 // the view's: none once it's touched again (a turn, a look), before the next tick says so
-export const idleLeft = (ws: Workspace): { why: string; days: number } | undefined => (k => (k?.left && !ws.archived && lastTouch(ws, Date.now()) <= k.seen ? { why: k.why, days: k.days } : undefined))(idleKept.get(ws.id))
+export const idleLeft = (ws: Workspace): { why: string; days: number; up?: true } | undefined => (k => (k?.left && !ws.archived && lastTouch(ws, Date.now()) <= k.seen ? { why: k.why, days: k.days, ...(k.up && { up: k.up }) } : undefined))(idleKept.get(ws.id))
 export const lastTouch = (ws: Workspace, now: number) =>
   tabsOf(ws.id).reduce((at, t) => {
     const s = sessions.get(t.id)
@@ -939,13 +942,16 @@ export function busyWhy(ws: Workspace) {
   if (state.flows?.some(r => r.ws === ws.id && !FLOW_ENDED.includes(r.status))) return 'a workflow is running in it'
 }
 export async function archiveIdleTick(now = Date.now()) {
-  const days = Number(state.settings?.archiveIdle)
+  const watch = !(Number(state.settings?.archiveIdle) > 0) // F86: told only: pinned and important ones too, at most once an hour
+  const days = watch ? WATCH_DAYS : Number(state.settings?.archiveIdle)
   const was = [...idleKept].filter(([, k]) => k.left).map(([id, k]) => `${id} ${k.why} ${k.days}`).join('\n')
   const told = () => [...idleKept].filter(([, k]) => k.left).map(([id, k]) => `${id} ${k.why} ${k.days}`).join('\n') !== was && changed()
-  if (!(days > 0)) return idleKept.clear(), told(), []
-  const kept = (ws: Workspace, why: string, seen: number, left = false) => {
-    if (idleKept.get(ws.id)?.why !== why) wsLog(ws, `archive when idle: no, ${why}`)
-    idleKept.set(ws.id, { why, seen, days: Math.floor((now - seen) / 86400e3), ...(left && { left }) })
+  if (watch && Math.abs(now - watched) < 3600e3) return []
+  watched = watch ? now : 0
+  for (const id of idleKept.keys()) if (!state.workspaces.some(w => w.id === id && !w.archived)) idleKept.delete(id)
+  const kept = (ws: Workspace, why: string, seen: number, left = false, up = false) => {
+    if (idleKept.get(ws.id)?.why !== why) wsLog(ws, watch ? `left unshipped: ${why}` : `archive when idle: no, ${why}`)
+    idleKept.set(ws.id, { why, seen, days: Math.floor((now - seen) / 86400e3), ...(left && { left }), ...(up && { up }) })
   }
   const done: string[] = []
   for (const ws of state.workspaces.filter(w => w.kind === 'worktree' && !w.archived && !w.host && w.codespace === undefined && !projectArchived(w.project))) {
@@ -955,7 +961,7 @@ export async function archiveIdleTick(now = Date.now()) {
       idleKept.delete(ws.id)
       continue
     }
-    const why = idleKeep(ws)
+    const why = watch ? undefined : idleKeep(ws)
     if (why) {
       kept(ws, why, seen, why === QUEUED)
       continue
@@ -967,7 +973,11 @@ export async function archiveIdleTick(now = Date.now()) {
     }
     const ahead = await git(ws, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ws.base).catch(() => '?')
     if (ahead !== '0') {
-      kept(ws, 'unpushed commits', seen, ahead !== '?') // or git can't tell
+      kept(ws, 'unpushed commits', seen, ahead !== '?', ahead !== '?' && !!(await git(ws, 'rev-parse', '--abbrev-ref', '@{u}').catch(() => ''))) // or git can't tell
+      continue
+    }
+    if (watch) {
+      idleKept.delete(ws.id)
       continue
     }
     if (await servesNow(ws.id)) { // F95: a server on a port that isn't its $PORT, which no scan sees

@@ -89,7 +89,7 @@ export type NeedsApi = {
   laterDo?: (l: Later, act: 'send' | 'again' | 'rm') => void // F106: a message whose event didn't come
   laterOnce?: (l: Pick<Later, 'when'>) => string // what it waited for, in words
   reviewAsk?: (r: ReviewAsk, act: 'start' | 'hide') => Promise<unknown> // F103: Reviews for you's
-  left?: { open: (w: WorkspaceView) => void; ship: (w: WorkspaceView) => void; rm: (w: WorkspaceView) => void } // F65: Left unshipped's
+  left?: { open: (w: WorkspaceView) => void; push: (w: WorkspaceView) => void; ship: (w: WorkspaceView) => void; rm: (w: WorkspaceView) => void } // F65: Left unshipped's
 }
 
 // a phone's order and groups: asks (waiting), failures (a turn ended on an error, a limit, a sandbox's stop, a failed
@@ -289,7 +289,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], flows: a
           {revOpen && api.reviewAsk && reviews.slice(0, revAll ? undefined : 3).map(r => <ReviewRow key={r.url} r={r} api={api} />)}
           {left.length > 0 && api.left && (
             <div className="need-earlier">
-              <button type="button" className="need-earlier-head" aria-expanded={leftOpen} onClick={() => setLeftOpen(!leftOpen)} data-tip="Untouched long enough to archive, kept for work that isn't shipped; counted nowhere">
+              <button type="button" className="need-earlier-head" aria-expanded={leftOpen} onClick={() => setLeftOpen(!leftOpen)} data-tip="Untouched for long, with work that is only on this Mac; counted nowhere">
                 <span className={`fold-chev${leftOpen ? '' : ' shut'}`}><Icon name="chevron" size={12} /></span>
                 Left unshipped · {left.length}
               </button>
@@ -505,6 +505,7 @@ function LeftRow({ w, api }: { w: WorkspaceView; api: NeedsApi }) {
       </div>
       <div className="need-unans-acts">
         <button type="button" onClick={() => api.left!.open(w)}>Open</button>
+        {w.left!.up && w.left!.why === 'unpushed commits' && <button type="button" data-tip="Its commits to its branch on the remote; no PR" onClick={() => api.left!.push(w)}>Push</button>}
         <button type="button" onClick={() => api.left!.ship(w)}>Ship</button>
         <button type="button" className="ghost" onClick={() => api.left!.rm(w)}>Delete…</button>
       </div>

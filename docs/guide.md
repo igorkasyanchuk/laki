@@ -1914,7 +1914,8 @@ agent turn, no commit and nobody looking at it for that long is archived, with *
 another full period. Never one with uncommitted or unpushed work, a running agent, dev server or terminal program, a queued message, a pin or
 an *Important* mark, nor one on an SSH host or a codespace. One kept for unfinished work (unpushed commits, unsaved
 changes, a queued message) is in Needs you, under *Left unshipped · n* at its end, folded: why, how long since you
-touched it, and *Open*, *Ship* or *Delete…*; nothing counts it or pushes it. Above it, *Suggested · n* lists the tasks
+touched it, and *Open*, *Push* (its branch is on a remote already), *Ship* or *Delete…*; nothing counts it or pushes it. With the setting off
+nothing is archived, and a worktree untouched for a week with commits on no remote is listed there all the same, a pinned one too. Above it, *Suggested · n* lists the tasks
 your agents suggested (`laki suggest`; not a muted workspace's), each with *Start* and *Dismiss*; not counted either.
 Above those, *Reviews for you · n*: the open PRs on GitHub that ask for your review (not drafts), in your projects' repositories, looked for every 5 minutes. *Review*
 opens one in a workspace on its branch, with a shell and no agent; once your review is sent, its next step is Archive. *Hide this one* keeps a PR away until it gets a new
@@ -3523,7 +3524,7 @@ works on it as on any spec, and the bot's task names it: the Tasks tab shows *Sp
 
 **Its workspaces' artifacts** (`laki_artifacts`): a bot lists what the workspaces of its projects saved (their files
 and links), reads a text one, and keeps a copy among its own artifacts (`from/<workspace>/<day>/`) to send on; an
-agent, its own workspace's and its workers'. Never `.laki-secrets`, `chats/` or `scratch/`. `laki_bot_workspaces`
+agent, its own workspace's and its workers'. A bot starts a workspace or a tab with files too (10 at most: its agent has copies from its first turn). Never `.laki-secrets`, `chats/` or `scratch/`. `laki_bot_workspaces`
 counts each one's artifacts and lists its links; a turn end's line says *· 3 artifacts* when there are more.
 
 **Inbox** (a bot's Settings, off by default, only from Laki's window): *Accept files from its workspaces* lets the

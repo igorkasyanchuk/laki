@@ -249,7 +249,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     toast: (text, undo) => toast(text, undo),
     botOpen: (id, thread) => setDialog({ bots: id, thread }), // Bots (Labs): one that asks you
     cold: settings.coldHint !== false,
-    left: { open: w => (setDialog(null), setWsId(w.id), narrow && setSideOpen(false)), ship: w => (setWsId(w.id), setDialog('ship')), rm: w => void rmWs(w) }, // F65
+    left: { open: w => (setDialog(null), setWsId(w.id), narrow && setSideOpen(false)), push: w => void call<{ id?: string }>('ship', { ws: w.id, message: 'push', mode: 'push', files: [] }).then(r => (setWsId(w.id), r.id ? selectTab(r.id) : setDialog('ship')), () => {}) /* F86: held or a question of its hooks: the sheet says it */, ship: w => (setWsId(w.id), setDialog('ship')), rm: w => void rmWs(w) }, // F65
     suggest: api.answerOnly ? undefined : (w, s, act) => call<{ made?: string }>('suggestAnswer', { ws: w.id, id: s.id, act }).then(r => r.made && (setDialog(null), setWsId(r.made), narrow && setSideOpen(false)), () => {}), // F73: call says why
     laterDo: (l, act) => (act === 'again' ? laterAgain(l) : void (act === 'rm' ? call('laterRm', { id: l.id }) : call('laterSet', { id: l.id, at: Date.now() })).then(() => {}, () => {})), // F106: call says why
     laterOnce: onceOf,

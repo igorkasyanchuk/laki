@@ -296,6 +296,35 @@ test('F65: idle past the period with unfinished work: why and how long on its vi
   assert.equal(await left(), undefined)
 })
 
+test('F86: with Archive when idle off, a week-old commit on no remote is still left unshipped, a pinned one too; nothing archived; pushed or touched: none; at most once an hour', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  await rig.rpc('settingsSet', { archiveIdle: 0 })
+  await rig.rpc('wsSet', { id: ws.id, pinned: true })
+  const git = (...a: string[]) => execFileSync('git', a, { cwd: ws.path, env: rig.env, encoding: 'utf8' })
+  let hour = 0
+  const tick = (n = 8, anew = true) => rig.rpc('archiveIdleTick', { now: Date.now() + n * 86400e3 + (anew ? ++hour : hour) * 2 * 3600e3 })
+  const it = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)
+  await tick()
+  assert.equal((await it()).left, undefined, 'nothing of its own')
+  git('commit', '-q', '--allow-empty', '-m', 'mine')
+  await tick(8, false)
+  assert.equal((await it()).left, undefined, 'not looked at again within the hour')
+  assert.deepEqual(await tick(), [])
+  assert.deepEqual([(await it()).left, !!(await it()).archived], [{ why: 'unpushed commits', days: 8 }, false])
+  await tick(5)
+  assert.equal((await it()).left, undefined, 'not a week')
+  const remote = join(rig.home, 'watch.git')
+  execFileSync('git', ['init', '-q', '--bare', remote], { env: rig.env })
+  git('remote', 'add', 'watch', remote), git('push', '-q', '-u', 'watch', 'HEAD')
+  await tick()
+  assert.equal((await it()).left, undefined, 'pushed')
+  git('commit', '-q', '--allow-empty', '-m', 'one more')
+  await tick()
+  assert.deepEqual((await it()).left, { why: 'unpushed commits', days: 8, up: true }, 'its branch is there: Push')
+})
+
 // P1: a branch on no remote has no PR to find: the timer's (bg) scans ask gh nothing for it till it's pushed, or once
 // every UNPUSHED_EVERY (30 minutes); a scan of yours (Refresh) asks at once. NONE_EVERY at 0.3 s here: before P1 the
 // timer asked again each 0.3 s
