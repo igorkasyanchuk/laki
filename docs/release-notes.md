@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- A terminal an agent typed into stays the agent's when Laki restarts: what runs there keeps the agent's limits until you type in it yourself.
 - Nothing Laki types joins a line you have half typed in an agent's terminal: a queued message, a PR fix or a bot's message waits until you send or clear it, and the queue says so.
 - A bot's *Done:* no longer passes while its workspace says otherwise: a failed turn, a plan limit, a spend cap, messages not read, a setup that failed, a PR closed without a merge. That holds for its scheduled tasks and other bots' messages too: it is asked once more, and a run that still can't stand by it ends failed, with why.
 - A stray SIGTERM (a script's `pkill`, a cleanup tool) no longer ends your terminals: they go on, and Laki's log says who may have sent it. *Quit Laki Completely* and `laki stop` end them, as before.

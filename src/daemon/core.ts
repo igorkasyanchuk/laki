@@ -2007,10 +2007,11 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   const from = o.cwd ?? (tab.kind === 'shell' && !o.adopt ? tab.again?.cwd : undefined) // R161: the folder it was last in, when its start failed before
   const there = !!from && !!statSync(from, { throwIfNoEntry: false })?.isDirectory()
   const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : there ? from! : at, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
+  if (!o.adopt) typedBy.delete(tab.id) // S89: a new process: what an agent typed into the old one is gone
   // R6: in the pty host, its start's keys are kept (pty.json, 0600) for the daemon that finds it there after this one
   if (s.pty instanceof HostPty) {
     const id = s.pty.id
-    ptyKept[tab.id] = { id, hook: hookKey, token: tabToken }
+    ptyKept[tab.id] = { id, hook: hookKey, token: tabToken, v: 1, ...(typedBy.has(tab.id) && { agent: true }) }
     ptySave()
     s.pty.onExit(() => ptyKept[tab.id]?.id === id && !ptyLost(id) && (delete ptyKept[tab.id], ptySave())) // told gone for a lost connection: kept, to take it back (ptyBack)
   }
@@ -2096,7 +2097,9 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
 // its Session back, the mirror drawn from the host's buffer; the rest are ended. restoreAll leaves those tabs alone.
 // A turn under way (running, or waiting on the user) is kept too (status, turnAt: changed()'s ptyTurns, written only as
 // it changes), so an adopted agent mid-turn reads so until its Stop hook: its queue waits, workflows don't send
-type PtyKept = Record<string, { id: string; hook: string; token: string; status?: 'running' | 'waiting'; turnAt?: number }>
+// agent (S89): an agent typed into it (typedBy), so its laki calls stay the agent's under the next daemon; v: an entry that
+// can say so (one from before 0.113 can't)
+type PtyKept = Record<string, { id: string; hook: string; token: string; v?: 1; agent?: true; status?: 'running' | 'waiting'; turnAt?: number }>
 const ptyFile = join(dir, 'pty.json')
 let ptyKept: PtyKept = {}
 const ptySave = () => writeAtomic(ptyFile, JSON.stringify(ptyKept), 0o600)
@@ -2137,6 +2140,7 @@ async function adoptPty(p: { id: string; pid: number; cols: number; rows: number
     const hp = new HostPty(p.id)
     hp.pid = p.pid
     const d = await hp.attach() // throws only when the host says it isn't there
+    if (k.agent || (!k.v && tab.kind === 'shell' && (state.tabs.some(t => t.workspace === ws.id && t.kind === 'agent') || ws.closed?.some(c => c.kind === 'agent')))) typedBy.add(tab.id) // S89: till you type there; not known (an older Laki's), beside an agent: taken as its
     const s = spawnTab(tab, { adopt: { pty: hp, cols: p.cols, rows: p.rows, hook: k.hook, token: k.token } })
     if (hp.waiting) hp.onLate = (d, cut) => s.replay(d, cut) // R42: no answer yet: its tab is here, its output comes as the host answers
     else s.replay(d, hp.cutOff)
@@ -4154,14 +4158,15 @@ export async function treeAgent(tab?: Tab) {
 }
 // #1: a terminal of its own workspace an agent typed into (main.ts' send and input) runs what it typed: a laki command
 // there is the agent's until you type there yourself (keys with no escape: a terminal's answers to queries and focus or
-// mouse reports start with one). ponytail: in memory; a restart forgets it
+// mouse reports start with one). S89: kept beside its keys in pty.json, as the pty host's terminal outlives this daemon
 const typedBy = new Set<string>()
-export const agentTyped = (tab: string) => typedBy.add(tab)
+const typedKeep = (tab: string) => (k => k && !!k.agent !== typedBy.has(tab) && (typedBy.has(tab) ? (k.agent = true) : delete k.agent, ptySave()))(ptyKept[tab])
+export const agentTyped = (tab: string) => (typedBy.add(tab), typedKeep(tab))
 // keys: typed in the terminal (input), not a send: its prompt is the one claude's UserPromptSubmit records (promptKeep)
 export const youTyped = (tab: string, data: string, keys = false, sent = true) => { // sent: a send's Enter with it
   if (keys ? /(?:^|[^\x1b])[\r\x03\x15]$/.test(data) : sent) ((keys && halfDone(tab)) || !keys) && !/[\x03\x15]$/.test(data) && sentAt.set(tab, Date.now()) // sent, or its box emptied (⌃C, ⌃U); ⌥⏎ (Esc, Enter) is a new line
   else if (!half.has(tab) && (!keys || rtOf(tab).status !== 'waiting' && (data.includes('\x1b') ? data.includes('\x1b[200~') : /[^\x00-\x1f\x7f]/.test(data)))) half.add(tab), !keys && keysAt.set(tab, Date.now()), changed() // not a key to its ask; a paste comes bracketed
-  if (!data.includes('\x1b')) keys && keysAt.set(tab, Date.now()), typedBy.delete(tab)
+  if (!data.includes('\x1b')) keys && keysAt.set(tab, Date.now()), typedBy.delete(tab) && typedKeep(tab)
 }
 const keysAt = new Map<string, number>() // when you last typed into a tab: its next prompt (claude's UserPromptSubmit) is yours
 // words you typed there and haven't sent: what Laki typed now would join them, so it waits in the queue (R184: queue.ts

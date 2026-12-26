@@ -1,7 +1,7 @@
 // R175: the pty host dies (a SIGTERM, a kill): its tabs come back by themselves, a shell in its folder under its old
 // text, an agent in its chat with its queue; a typed exit still closes a shell; a second death in a minute starts nothing
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { fresh, seen, sleep, until } from './helpers.ts'
@@ -113,4 +113,35 @@ test('R176: a stray SIGTERM ends no terminal: the host logs it and stays, the da
   await until(async () => (await screen(shell.id)).includes(`same=${pid}=`), 'the same shell under the next daemon')
   assert.equal((await rig.cli('stop')).code, 0)
   await until(() => !running(pid) && !existsSync(join(rig.data, 'pty.sock')), 'laki stop ends them')
+})
+
+test("S89: a terminal an agent typed into is still the agent's under the next daemon, till you type there; one kept by an older Laki beside an agent too; a new start frees it", async t => {
+  const { rig, w, agent, shell, say, host } = await world(t)
+  const asks = () => rig.rpc('stopAll', { from: { tab: shell.id, ws: w.id } }).then(() => 'yours', (e: Error) => (/agent|you/i.test(e.message) ? "the agent's" : e.message))
+  assert.equal(await asks(), 'yours')
+  await rig.rpc('send', { target: shell.id, text: 'sleep 300', from: { tab: agent.id, ws: w.id } })
+  assert.equal(await asks(), "the agent's")
+  const file = join(rig.data, 'pty.json')
+  const kept = () => JSON.parse(readFileSync(file, 'utf8'))[shell.id]
+  assert.deepEqual([kept().agent, kept().v], [true, 1])
+  const again = async (change?: (k: any) => void) => {
+    assert.equal((await rig.cli('stop', '--keep')).code, 0)
+    await until(() => !existsSync(join(rig.data, 'daemon.json')), 'the daemon stopped')
+    if (change) {
+      const all = JSON.parse(readFileSync(file, 'utf8'))
+      change(all[shell.id])
+      writeFileSync(file, JSON.stringify(all), { mode: 0o600 })
+    }
+    await rig.start()
+  }
+  await again()
+  assert.equal(await asks(), "the agent's", 'after a restart')
+  await say(shell.id, 'x')
+  assert.deepEqual([await asks(), kept().agent], ['yours', undefined], 'you typed there')
+  await again()
+  assert.equal(await asks(), 'yours')
+  await again(k => (delete k.v, delete k.agent))
+  assert.equal(await asks(), "the agent's", "an older Laki's entry, beside an agent")
+  process.kill(await host(), 'SIGKILL')
+  await until(async () => (await asks()) === 'yours', 'a new shell in its tab')
 })

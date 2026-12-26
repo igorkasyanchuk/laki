@@ -65,7 +65,9 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
 - **Keys.** `LAKI_HOOK` and `LAKI_TAB_TOKEN` are per start and live in the program's environment, which survives:
   `<data>/pty.json` (0600) keeps them by tab with the host's id, so hooks and `laki` calls stay the tab's own, and a
   turn under way (`status` running or waiting, `turnAt`: `ptyTurns` in changed()'s flush, written only as it changes),
-  so an adopted agent mid-turn reads so (its queue waits for its Stop, workflows don't send) instead of idle.
+  so an adopted agent mid-turn reads so (its queue waits for its Stop, workflows don't send) instead of idle. A shell an agent typed into (`typedBy`) has
+  `agent` there (S89): under the next daemon its laki calls are still the agent's, till you type in it or it starts anew; an entry
+  without `v` (0.112 and older) of a shell beside an agent is taken so too.
 - **Stops.** A crash, a kill, `shutdown { keep: true }` (`laki stop --keep`, the app's restart of an older daemon after an
   update) and any plain SIGTERM (R176: a stray one, a logout) leave the host's terminals running. A signal can't say
   which stop it is, so the ones that end them say it apart: `shutdown` without `keep` (`laki stop`, *Quit Laki
