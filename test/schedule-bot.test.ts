@@ -220,3 +220,31 @@ test('A139: what counts as the provider down: a 5xx, overloaded, a 429, the netw
   for (const m of ['API Error: 529 {"type":"overloaded_error"}', 'OpenRouter: HTTP 502', 'error 429', 'fetch failed', 'read ECONNRESET', '503 Service Unavailable']) assert.equal(providerDown(new Error(m)), true, m)
   for (const m of ["You've hit your limit · resets in 3 seconds", 'no OpenRouter API key', 'stopped', 'Failed to authenticate: OAuth token revoked', '500 files changed', 'exit 1']) assert.equal(providerDown(new Error(m)), false, m)
 })
+
+test("R179: a routine's Done: while an agent of the bot's still runs is asked about once, in the same run; still so: the run failed with why, the task on; a true one is done", async t => {
+  const last = (b: any) => JSON.stringify(b.messages.at(-1))
+  let second = 'Done: all three checks were looked at and every one of them is green now.'
+  const or = await openrouter(t, [], b => reply({ content: last(b).includes('Not done yet') ? second : last(b).includes('Routine') ? 'Done: all three checks were looked at and every one of them is green.' : 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '100' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper', projects: [p.id] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'deps', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'up')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'Look at the checks', when: 'every day at 9am', name: 'Checks' })
+  const runs = async () => ((await rig.rpc('state')).runs ?? []).filter((r: any) => r.schedule === s.id)
+  await rig.rpc('scheduleTick', { now: s.next })
+  const [run] = await until(async () => (l => l[0] && l[0].state !== 'running' && l)(await runs()), 'its run over')
+  assert.deepEqual([run.state, run.said], ['failed', "its Done: doesn't hold: claude: x still running (deps)"])
+  assert.equal(or.hits.filter((h: any) => last(h.body).includes('Not done yet')).length, 1, 'asked about once')
+  const now = (await rig.rpc('state')).schedules.find((x: any) => x.id === s.id)
+  assert.deepEqual([now.on, now.fails], [true, undefined])
+  // the second answer takes it back: the run is what it says
+  second = 'Two are green, the third waits on the agent in deps.'
+  await rig.rpc('scheduleTick', { now: s.next + 86400e3 })
+  const done = await until(async () => (await runs()).find((r: any) => r.state === 'done'), 'done')
+  assert.equal(done.said, second)
+})

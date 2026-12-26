@@ -23,7 +23,7 @@ import { giveHeld, type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_WA
 import { keptEnv } from '../shared/env.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxKnown, ctxWindow, sizeNamed } from '../shared/ctxWindow.ts'
-import { checkSays, DONE_ASK } from '../shared/botDone.ts'
+import { checkSays, DONE_ASK, doneFacts } from '../shared/botDone.ts'
 import { printed } from '../shared/modelParse.ts'
 import { themedPage } from '../shared/pageTheme.ts'
 import { scrub } from './botVault.ts'
@@ -42,7 +42,7 @@ import { urlKey, urlKeyOk } from './widgets.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
-import { botHeldDrop, botOn, heldFor, heldTick, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { standsOf, botHeldDrop, botOn, heldFor, heldTick, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
@@ -240,6 +240,8 @@ function notDone(b: Bot, x: BotTask) {
     if (busy) return `its agent in ${wsShown(w)} is ${rtOf(busy.id).status === 'waiting' ? 'asking you something' : 'still working'}`
     const pr = prOf(id)
     if (pr?.state === 'OPEN') return `${wsShown(w)}'s PR #${pr.number} is still open`
+    const fact = doneFacts([standsOf(w)]) // R179: the same facts as a Done: is weighed by
+    if (fact) return fact
   }
   const w = checkIn(b, x)
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`

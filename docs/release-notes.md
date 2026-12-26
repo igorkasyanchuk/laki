@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- A bot's *Done:* no longer passes while its workspace says otherwise: a failed turn, a plan limit, a spend cap, messages not read, a setup that failed, a PR closed without a merge. That holds for its scheduled tasks and other bots' messages too: it is asked once more, and a run that still can't stand by it ends failed, with why.
 - A stray SIGTERM (a script's `pkill`, a cleanup tool) no longer ends your terminals: they go on, and Laki's log says who may have sent it. *Quit Laki Completely* and `laki stop` end them, as before.
 - A workspace started from an issue (`laki new --issue`) gets its discussion too: the comments people wrote and up to five pictures, marked as outside text. Bots' and hidden comments stay out; `--no-comments` leaves them all.
 - Once the changes a reviewer asked for are pushed and their threads resolved, *Ask <reviewer> again* is the workspace's next step, in the PR's menu and in Info. A project can have Laki ask by itself (its settings' *Pull requests*, off).

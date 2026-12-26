@@ -1307,6 +1307,34 @@ test('A68: doneFacts: failing PR checks first, then a failed Done check, then an
   assert.equal(doneFacts([{ name: 'a', pr: { number: 4, checks: 'pending' }, check: 'checking' }]), 'PR #4 checks still running (a)')
   assert.equal(doneFacts([{ name: 'a', check: 'checking' }]), 'Done check still running (a)')
   assert.equal(doneFacts([{ name: 'a', running: ['x'] }, { name: 'b', waiting: ['y'] }]), 'x still running (a)')
+  // R179: what else says otherwise
+  const none = { failed: [], limit: [], queued: [], running: [], waiting: [] }
+  assert.equal(doneFacts([{ name: 'a', ...none }], undefined, [{ title: 'Docs', left: 0 }]), undefined)
+  for (const [w, said] of [[{ closed: 9 }, 'PR #9 was closed without a merge (a)'], [{ setupFail: true }, 'the setup script failed (a)'], [{ failed: ['claude'] }, "claude's last turn failed (a)"], [{ limit: ['codex'] }, 'codex is at its plan limit (a)'], [{ capOver: true }, 'the workspace is over its spend cap (a)'], [{ pending: true }, "its agent hasn't started yet (a)"], [{ queued: ['claude'] }, 'claude has messages still to be read (a)']] as const)
+    assert.equal(doneFacts([{ name: 'a', ...none, ...w } as never]), said)
+  assert.equal(doneFacts([], undefined, [{ title: 'Docs', left: 2 }]), 'the batch “Docs” has 2 steps left')
+})
+
+test("R179: a Done: is held for a failed turn, a queued message and a spend cap; a bot's task tick by the same facts", async t => {
+  const DONE = 'Done: fixed the login form validation in src/login.ts and opened PR #17 with new tests.'
+  const last = (b: any) => JSON.stringify(b.messages.at(-1))
+  const or = await openrouter(t, [], (b: any) => reply({ content: last(b).includes('Not done yet') ? 'Noted.' : DONE }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const A = (name: string, args: object) => rig.rpc(name, { ...args, bot: bot.id, botKey: BOT_KEY })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'login', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const hook = (state: string, payload: object) => rig.rpc('hook', { tab: tab.id, state, payload })
+  await hook('running', { hook_event_name: 'UserPromptSubmit', prompt: 'x' })
+  await hook('failed', { hook_event_name: 'StopFailure', error: 'server_error', last_assistant_message: 'API Error: 529 Overloaded' })
+  await until(() => or.hits.some((h: any) => /Not done yet: claude[^"]*'s last turn failed \(login\)/.test(last(h.body))), 'its failed turn')
+  assert.notEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).fromBot.stopped, true)
+  await A('botTasks', { op: 'add', text: 'fix the login', ws: [ws.id] })
+  const [task] = (await rig.rpc('state')).bots[0].tasks
+  await assert.rejects(A('botTasks', { op: 'done', id: task.id }), /not done yet: claude.*'s last turn failed/)
 })
 
 test('A68: a Done: with a good line while its PR checks fail: the contradiction is said once, and it keeps following', async t => {

@@ -1,5 +1,6 @@
 // prompts for later: the board's to-dos, the calendar's reminders and scheduled tasks. core.ts imports it, and its users import it directly.
 
+import { againstErr } from '../shared/botDone.ts'
 import { providerDown } from './aiRetry.ts'
 import { skipEnded, startBegan, startSent, startTick, startWire } from './runCheck.ts'
 import { permClamp, runPerm } from './agentWaits.ts'
@@ -207,7 +208,7 @@ function archiveSet(s: Schedule, on: boolean) {
 // why one can't run now (botMay: Bots off, it's off, its spend a day), its ask (waits for its chat), its Stop, a
 // report's line for it (false: it's gone or off)
 // W7: say, a line of the bot's own in its chat (its routine's events past their most a day)
-export const botHooks: { held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string }>; stop?: (id: string, run: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
+export const botHooks: { held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string; against?: string }>; stop?: (id: string, run: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -1375,7 +1376,7 @@ export function askBotRun(r: ScheduleRun, b: { id: string }, prompt: string) {
   const s = state.schedules?.find(x => x.id === r.schedule)
   const id = r.id
   botHooks.ask!(b.id, `[Routine: ${s?.name ? stamp(s.name, r.at) : r.name}]\n${prompt}`, () => botRunBegan(id), { origin: r.event ? 'an event' : 'a routine', memo: { kind: 'routine', ref: r.schedule, label: s?.name || r.name } }, { run: id }).then(
-    a => botEnded(id, a.text),
+    a => botEnded(id, a.text, againstErr(a)),
     e => botEnded(id, undefined, e),
   )
 }
@@ -2165,7 +2166,8 @@ function botEnded(id: string, text?: string, e?: unknown) {
   changed()
   ranTold(r, 'running', false, text)
   const s = state.schedules?.find(x => x.id === r.schedule)
-  if (s && !r.asked && !dropped && !(e && providerDown(e))) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s) // A139: its provider down is no fault of the task's: never counted to turn it off
+  const held = !!(e as { against?: true } | undefined)?.against // R179: its Done: didn't hold: failed, but the task isn't to blame
+  if (s && !r.asked && !dropped && !held && !(e && providerDown(e))) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s) // A139: its provider down is no fault of the task's: never counted to turn it off
   afterEnded(r)
   lineNext()
 }

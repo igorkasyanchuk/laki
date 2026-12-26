@@ -82,6 +82,13 @@ not-sure card (the latest, with Never ask me). Its line over the box: Bots.tsx `
 as after a push, changes nothing; the first scan after a restart only notes it; not while the workspace's own Fix
 conflicts, `autoMerge`, sends it to its agent): a bot's alone, no extension's event. bots.ts says it as work still open;
 `doneFacts` holds a Done: by it after failing checks; `laki_bot_workspaces` and `laki_state` have `conflict: true`.
+
+**What else holds a Done:** (R179): `standsOf` (bots.ts) also says a PR closed unmerged, a failed setup script, a failed turn, a
+plan limit, a spend cap, an agent not started and messages not read yet, and the bot's batches not ended in that chat; a
+task's tick (`notDone`) is weighed by the same facts. An ask that isn't yours (a routine, an event, another bot's message, a
+workflow's block) is asked about once more in the same ask (`doneHeld`, in `botsWake`) and its second answer is what the
+asker gets; still so (`BotSaid.against`): a run ends failed with the fact, never counted to turn its task off, another bot
+reads it under the answer, a workflow's log has it. A Stop ends it; the chat taken meanwhile: the first answer, with the fact.
 `laki_update_branch` and `laki update <ws>` call `wsUpdate` with `fetch` (the remote's base first; `already`: nothing
 new; `lock`: the lock files that came with the base, F89, named by `updatedLine` and the window's *Run setup* notice), a bot's only for a workspace it started (`botScope`).
 

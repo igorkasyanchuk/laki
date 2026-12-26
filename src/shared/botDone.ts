@@ -18,18 +18,31 @@ export function doneOk(line: string, task?: string): boolean {
 // A68: what its workspaces say against a Done: (its PR's checks failing, a Done check failed (R152: past its tries too), an agent still at work;
 // R82: an agent waiting for the user, its PR's checks still running, a Done check still running): the first one, else
 // none. Pure: test/bots.test.ts. DONE_FACT is the one line Laki sends then, once a wake-up
-export type DoneWs = { name: string; pr?: { number: number; checks?: string; conflict?: boolean /* an open one's */ }; check?: string; running?: string[]; waiting?: string[] }
-export function doneFacts(list: DoneWs[], focus?: BotFocus): string | undefined {
+export type DoneWs = { name: string; pr?: { number: number; checks?: string; conflict?: boolean /* an open one's */ }; check?: string; running?: string[]; waiting?: string[]; failed?: string[]; limit?: string[]; queued?: string[]; capOver?: boolean; pending?: boolean; setupFail?: boolean; closed?: number /* its PR, closed unmerged */ }
+// R179: also a turn that failed or hit its limit, messages still to go to an agent, a workspace over its spend cap, one
+// whose agent hasn't started, a setup script that failed, its PR closed unmerged; batches: the bot's own, not ended
+export function doneFacts(list: DoneWs[], focus?: BotFocus, batches: { title: string; left: number }[] = []): string | undefined {
   for (const w of list) if (w.pr?.checks === 'fail') return `PR #${w.pr.number} checks failing (${w.name})`
   for (const w of list) if (w.pr?.conflict) return `PR #${w.pr.number} conflicts with its base (${w.name})`
   for (const w of list) if (w.check === 'failed' || w.check === 'over') return `Done check failed (${w.name})`
+  for (const w of list) if (w.closed) return `PR #${w.closed} was closed without a merge (${w.name})`
+  for (const w of list) if (w.setupFail) return `the setup script failed (${w.name})`
+  for (const w of list) if (w.failed?.length) return `${w.failed[0]}'s last turn failed (${w.name})`
+  for (const w of list) if (w.limit?.length) return `${w.limit[0]} is at its plan limit (${w.name})`
+  for (const w of list) if (w.capOver) return `the workspace is over its spend cap (${w.name})`
+  for (const w of list) if (w.pending) return `its agent hasn't started yet (${w.name})`
   for (const w of list) if (w.running?.length) return `${w.running[0]} still running (${w.name})`
   for (const w of list) if (w.waiting?.length) return `${w.waiting[0]} waiting for an answer (${w.name})`
+  for (const w of list) if (w.queued?.length) return `${w.queued[0]} has messages still to be read (${w.name})`
   for (const w of list) if (w.pr?.checks === 'pending') return `PR #${w.pr.number} checks still running (${w.name})`
   for (const w of list) if (w.check === 'checking') return `Done check still running (${w.name})`
+  for (const b of batches) if (b.left) return `the batch “${b.title}” has ${b.left} step${b.left === 1 ? '' : 's'} left`
   return focusFact(focus) // A107: what its chat works on, not all checked
 }
 export const DONE_FACT = (fact: string) => `[Laki] Not done yet: ${fact}. Laki keeps following it; say Done: again once it's so.`
+// R179: a Done: that still doesn't hold after that: to whoever asked, in words, or as a run's failure (schedule.ts botEnded)
+export const againstSaid = (r: { against?: string }) => (r.against ? `its Done: doesn't hold: ${r.against}` : undefined)
+export const againstErr = (r: { against?: string }) => (s => (s ? Object.assign(new Error(s), { against: true as const }) : undefined))(againstSaid(r))
 // A120: Laki's own line on what changed, at a turn's clean end; undefined: not known (no git, not read in time).
 // ponytail: the branch's against its base, what isn't committed too, not that turn's alone: it says no turn did it
 // based: false where there's no base (the project's own folder, against HEAD): a commit of that turn isn't in it, so none isn't said
