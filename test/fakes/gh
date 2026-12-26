@@ -67,6 +67,7 @@ case "$1 $2" in
       *closedByPullRequestsReferences*) o=; n=; for a in "$@"; do case $a in owner=*) o=${a#owner=} ;; name=*) n=${a#name=} ;; esac; done
         case "$*" in *issueDependenciesSummary*) [ -n "$FAKE_GH" ] && [ -f "$FAKE_GH/nodeps" ] && { echo "gh: Field 'issueDependenciesSummary' doesn't exist on type 'Issue'" >&2; exit 1; } ;; esac # an older GitHub Enterprise
         f "issues-${o}_${n}.json" || f issues.json || exit 1 ;;
+      *mergeQueueEntry*) n=; for a in "$@"; do case $a in pr=*) n=${a#pr=} ;; esac; done; f "mq-$n.json" || exit 1 ;; # R231: GitHub's own merge queue; none: a server without it
       *revertPullRequest*) f refuse >&2 && exit 1; f revert.json || exit 1 ;; # prAct revert: the new PR, or GitHub's errors
       *addComment*) f refuse >&2 && exit 1; echo '{"data":{"addComment":{"commentEdge":{"node":{"url":"https://example.invalid/issues/7#issuecomment-9"}}}}}' ;; # issueComment
       *issueOrPullRequest*) f issueview.json || exit 1 ;; # issueView (and issueComment's node id)

@@ -1314,6 +1314,36 @@ test('merge queue: a stack goes parent first whatever the order given, as one gr
   assert.deepEqual(merged(), [])
 })
 
+test("R231: a base with GitHub's own merge queue: gh gets no method, the item stays queued till GitHub merged it; one it takes out stops the queue with its reason; Merge says queued", async t => {
+  const { rig, wss, merged, queue } = await queueWorld(t)
+  const gh = rig.env.FAKE_GH
+  const mq = (n: number, x: object = {}) => writeFileSync(join(gh, `mq-${n}.json`), JSON.stringify({ data: { repository: { mergeQueue: { id: 'MQ_1' }, pullRequest: { state: 'OPEN', isInMergeQueue: false, mergeQueueEntry: null, timelineItems: { nodes: [] }, ...x } } } }))
+  const pr = async (n: number) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === wss[n - 1].id).pr
+  const inIt = { isInMergeQueue: true, mergeQueueEntry: { position: 2, state: 'AWAITING_CHECKS' } }
+  for (const n of [1, 2, 3]) mq(n)
+  await rig.rpc('mergeQueueStart', { wss: [wss[0].id, wss[1].id] })
+  const status = async () => (await queue()).items.map((i: any) => i.status)
+  await until(async () => (await status())[0] === 'queued', 'in GitHub’s queue')
+  const line = readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').find(l => l.startsWith('gh pr merge'))!
+  assert.doesNotMatch(line, /--squash|--delete-branch/)
+  assert.match(line, /--match-head-commit 1{40}/)
+  mq(1, inIt)
+  await rig.rpc('prRefresh')
+  await until(async () => (await pr(1)).queued?.position === 2, 'its place said')
+  assert.deepEqual([await status(), merged()], [['queued', 'waiting'], [1]], 'asked once, the next one waits')
+  // merged there: the next one goes in; GitHub takes that one out
+  const file = join(gh, `pr-${wss[0].branch.replace(/\//g, '_')}.json`)
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), state: 'MERGED' }))
+  await rig.rpc('prRefresh')
+  await until(async () => (await status())[1] === 'queued', 'the second’s turn')
+  mq(2, { timelineItems: { nodes: [{ reason: 'failed checks', createdAt: new Date(Date.now() + 1000).toISOString() }] } })
+  await rig.rpc('prRefresh')
+  await until(async () => (await queue()).stopped, 'stopped')
+  assert.equal((await queue()).stopped, "it left GitHub's merge queue: failed checks")
+  assert.deepEqual([(await pr(2)).queued, (await pr(2)).queueOut], [undefined, 'failed checks'])
+  assert.deepEqual(await rig.rpc('prAct', { ws: wss[2].id, act: 'merge', method: 'rebase' }), { queued: true })
+})
+
 test('merge queue: goes on after a daemon restart, from the PR it waited on', async t => {
   const pending = { statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'IN_PROGRESS', conclusion: '' }] }
   const { rig, wss, merged, queue } = await queueWorld(t, n => (n === 1 ? pending : {}))

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- Laki knows GitHub's own merge queue: a PR put in it says In GitHub's queue, with its place, and counts as merged only once GitHub merged it; one GitHub takes out says why.
 - Webhooks you exposed to the internet stay exposed after Laki restarts and when their tunnel ends by itself, on the same port; if the address changes, Laki says so once.
 - After a restart every running step of a batch goes on, is typed again only where that's safe, or fails at once with why, for Retry; before, one whose agent was gone could read as running for an hour, or get its prompt twice.
 - A Done check that couldn't run is said as not checked, with why and Check again, never as a pass: a reviewer that fails is asked once more, a turn that ends during the setup script waits for it, and a batch's step with more in its queue is checked after its last turn.

@@ -1,6 +1,7 @@
 // pull requests: branches followed, PR scans (gh), the PR switches' feedback to the agent (failing CI, review comments,
 // conflicts), merge when green, and the side panel's PR calls. core.ts imports it, and its users import it directly.
 
+import { hasQueue, queuedNow, queueLook } from './ghQueue.ts'
 import { prAhead, pullIn } from './prAhead.ts'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -778,6 +779,7 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
   if (prNone.delete(ws.id)) changed()
   noneAt.delete(ws.id)
   scanFails.set(ws.id, { n: 0, okAt: Date.now() }) // a new pr: no asOf
+  const was0 = prs.get(ws.id)
   if (!ws.prUrl && ws.prOff && sameRef(pr.url, ws.prOff)) return void (prs.delete(ws.id) && changed()) // detached (prDetach): not followed
   // F81: Fix failing CI about to go for this commit: all that failed is red on the base too? (here: the PR is compared whole)
   // F98: the switch off: asked too, at every scan (baseCi.ts keeps an answer 10 minutes for all of a repo's PRs), so the next step says it
@@ -786,8 +788,21 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
     const base = await baseFails(ws, pr)
     if (base && redThere(mine, base).length === mine.length) pr.baseRed = { sha: base.sha, names: mine }
   }
+  // R231: in GitHub's merge queue
+  if (!lab) {
+    const land = !!ws.autoLand && ws.fix?.pr === pr.number && ws.fix.land === pr.head && !!pr.head
+    const mine = land && !!was0?.queued
+    const step = (state.mergeQueues ?? []).some(q => queueOn(q) && q.items.some(i => i.ws === ws.id && i.pr === pr.number && i.status === 'queued'))
+    const { queued, out } = await queueLook(ws, { ...pr, queued: was0?.number === pr.number ? was0.queued : undefined }, mine || step, land && !was0)
+    if (queued) pr.queued = queued
+    if (out || (!queued && was0?.queueOut && was0.number === pr.number && was0.head === pr.head && pr.state === 'OPEN')) pr.queueOut = out ?? was0!.queueOut
+    if (out) {
+      wsLog(ws, `PR #${pr.number}: left GitHub's merge queue: ${out}`)
+      if (mine) overToYou(ws, `GitHub's merge queue took PR #${pr.number} out: ${out}`)
+    }
+  }
   const same = JSON.stringify(prs.get(ws.id)) === JSON.stringify(pr)
-  if (same && (pr.state !== 'OPEN' || (pr.checks !== 'pending' && pr.conflict !== undefined))) quietAt.set(ws.id, Date.now())
+  if (same && !pr.queued && (pr.state !== 'OPEN' || (pr.checks !== 'pending' && pr.conflict !== undefined))) quietAt.set(ws.id, Date.now())
   else quietAt.delete(ws.id)
   const count = (st: Check['state']) => pr.list?.filter(c => c.state === st).length ?? 0
   wsLog(ws, () => `PR #${pr.number} ${pr.state}${pr.draft ? ' draft' : ''}, head ${pr.head?.slice(0, 7) ?? '?'}: checks ${pr.checks || 'none'} (${count('fail')} failing${count('fail') ? `: ${pr.list!.filter(c => c.state === 'fail').map(c => c.name).join(', ')}` : ''}, ${count('pending')} running, ${count('pass')} passing${count('cancelled') ? `, ${count('cancelled')} cancelled` : ''}), conflicts ${pr.conflict === undefined ? 'unknown' : pr.conflict ? 'yes' : 'no'}, review ${pr.review ?? 'none'}`)
@@ -1072,7 +1087,7 @@ async function autoPR(ws: Workspace, pr: PR) {
     const proj = state.projects.find(p => p.id === ws.project)
     // its agent at work (a review just sent, a fix under way): a push may come, so not under it
     const working = tabsOf(ws.id).some(t => tracked(t) && isLive(t) && (rtOf(t.id).status === 'running' || !!t.queue?.length))
-    const not = !prAllows(proj?.config, 'land') ? "off in the project's settings" : working ? 'its agent is working: a push may come' : pr.draft ? 'a draft' : pr.checks !== 'pass' ? `checks ${pr.checks || 'none yet'}` : pr.conflict !== false ? (pr.conflict ? 'conflicts' : 'GitHub is still working out whether it merges') : pr.review && pr.review !== 'APPROVED' ? `review ${pr.review}` : pr.ready === false ? 'GitHub blocks it still (a required check or review to come, or behind its base)' : pr.head === f.land && !(f.held && f.held !== gatesKey(f.held.split(',').map(x => x.split(':')[0]))) ? `tried ${pr.head?.slice(0, 7)} already` : ''
+    const not = !prAllows(proj?.config, 'land') ? "off in the project's settings" : pr.queued ? "in GitHub's merge queue" : working ? 'its agent is working: a push may come' : pr.draft ? 'a draft' : pr.checks !== 'pass' ? `checks ${pr.checks || 'none yet'}` : pr.conflict !== false ? (pr.conflict ? 'conflicts' : 'GitHub is still working out whether it merges') : pr.review && pr.review !== 'APPROVED' ? `review ${pr.review}` : pr.ready === false ? 'GitHub blocks it still (a required check or review to come, or behind its base)' : pr.head === f.land && !(f.held && f.held !== gatesKey(f.held.split(',').map(x => x.split(':')[0]))) ? `tried ${pr.head?.slice(0, 7)} already` : ''
     if (not) wsLog(ws, `merge when green: not yet, ${not}`)
     else {
       f.land = pr.head // once per head commit: a failure waits for a push (or a click)
@@ -1082,7 +1097,7 @@ async function autoPR(ws: Workspace, pr: PR) {
       // held: over to you once per head, until a push or one of its gates' extensions changes
       if (h) (f.held = gatesKey([...new Set(h.held.map(x => x.widget))])), overToYou(ws, `Merge when green held: ${h.held.map(x => `${x.name}: ${x.why}`).join('; ')}`)
       else await merge(ws, pr, how, true).then(
-        () => (log(`merged ${ws.id}: PR #${pr.number} (${how}), green`), wsLog(ws, `merge when green: merged (${how})`)),
+        r => (log(`${r.queued ? "in GitHub's merge queue" : 'merged'} ${ws.id}: PR #${pr.number}${r.queued ? '' : ` (${how})`}, green`), wsLog(ws, `merge when green: ${r.queued ? "in GitHub's merge queue" : `merged (${how})`}`)),
         e => (wsLog(ws, `merge when green: failed: ${e.message}`), overToYou(ws, `Merge when green failed: ${e.message}`)),
       )
     }
@@ -1512,8 +1527,7 @@ export async function prAct(o: { ws: string; act: 'approve' | 'close' | 'merge' 
     const h = await gated('merge', ws, o)
     if (h) return h
     if (proj && proj.config?.mergeMethod !== how) (proj.config = { ...proj.config, mergeMethod: how }), save(), changed()
-    await merge(ws, pr, how, o.deleteBranch !== false)
-    return {}
+    return merge(ws, pr, how, o.deleteBranch !== false)
   }
   const args = o.act === 'approve' ? ['pr', 'review', '--approve', '--', pr.url] : ['pr', 'close', '--', pr.url]
   if (isLab(pr)) await glabAct(ws, pr, o.act)
@@ -1791,6 +1805,10 @@ async function queueStep(project: string) {
         set('merged')
         continue
       }
+      if (item.status === 'queued') {
+        if (pr.queued) return // GitHub's: the scan that sees it merged, or out, says
+        return stop(pr.state === 'OPEN' ? `it left GitHub's merge queue: ${pr.queueOut ?? 'GitHub gives no reason'}` : `it's ${pr.state.toLowerCase()}`)
+      }
       if (item.group && ws.parent && ws.parentMerged) {
         // C1: the one below it merged: Move onto its base first (it and the ones on it, stack.ts), then its checks again
         set('updating')
@@ -1821,9 +1839,11 @@ async function queueStep(project: string) {
       const h = await gated('merge', ws, { by: 'auto' })
       if (h) return stop(`held: ${h.held.map(x => `${x.name}: ${x.why}`).join('; ')}`)
       const how = proj?.config?.mergeMethod ?? 'squash'
-      const failed = await merge(ws, pr, how, true).then(() => '', e => (e as Error).message)
+      let inIt = false
+      const failed = await merge(ws, pr, how, true).then(r => ((inIt = !!r.queued), ''), e => (e as Error).message)
       if (/got new commits/.test(failed)) return set('checking') // pushed to since the scan: its checks run again
       if (failed) return stop(failed)
+      if (inIt) return wsLog(ws, "merge queue: in GitHub's own"), set('queued')
       wsLog(ws, `merge queue: merged (${how})`)
       set('merged')
       return // the next one on the scan merge() starts: GitHub has moved its base by then
@@ -1839,14 +1859,21 @@ async function queueStep(project: string) {
 // GitLab's: glab mr merge (its source branch removed unless kept; glab sets it to merge when the pipeline passes)
 // Only the commit the last scan saw (--match-head-commit, glab's --sha): a push since then isn't merged unchecked;
 // refused, the scan below shows the new head and its checks
-async function merge(ws: Workspace, pr: PR, how: MergeMethod, deleteBranch: boolean) {
+// R231: a base with GitHub's merge queue: gh puts it there, by the queue's own method, and refuses --delete-branch
+async function merge(ws: Workspace, pr: PR, how: MergeMethod, deleteBranch: boolean): Promise<{ queued?: true }> {
   try {
+    const into = !isLab(pr) && (await hasQueue(ws, pr))
     if (isLab(pr)) await glabAct(ws, pr, 'merge', how, deleteBranch)
     else
-      await exec(ws, 'gh', ['pr', 'merge', `--${how}`, ...(deleteBranch ? ['--delete-branch'] : []), ...(/^[0-9a-f]{7,64}$/.test(pr.head ?? '') ? ['--match-head-commit', pr.head!] : []), '-R', repoOf(pr), '--', pr.url], { timeout: 60000 }).catch(e => {
+      await exec(ws, 'gh', ['pr', 'merge', ...(into ? [] : [`--${how}`, ...(deleteBranch ? ['--delete-branch'] : [])]), ...(/^[0-9a-f]{7,64}$/.test(pr.head ?? '') ? ['--match-head-commit', pr.head!] : []), '-R', repoOf(pr), '--', pr.url], { timeout: 60000 }).catch(e => {
         // GitHub's words for a head that isn't the one asked for; another refusal (a branch behind its base) as gh says it
         throw new Error(/head branch was modified|expected head (sha|oid)|head (sha|oid|commit) (did|does)(n.t| not) match/i.test(String(e?.stderr ?? e?.message)) ? `PR #${pr.number} got new commits: its checks run again` : ghSays(e, `PR #${pr.number}`))
       })
+    if (!into) return {}
+    queuedNow(pr)
+    const now = prs.get(ws.id)
+    if (now?.number === pr.number) prs.set(ws.id, { ...now, queued: { state: 'QUEUED' }, queueOut: undefined }), changed()
+    return { queued: true }
   } finally {
     setTimeout(() => void scanPRs(), 1000) // once it's done (a slow merge isn't scanned midway), a refused one too
   }

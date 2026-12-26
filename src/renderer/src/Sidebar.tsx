@@ -573,7 +573,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         )}
         {marksAt === 'end' && yes}
         {!words && w.pr && mark('pr') && (
-          <span className={`ws-pr ${prState(w.pr)}${w.pr.asOf ? ' stale' : ''}`} role="img" aria-label={`PR #${w.pr.number}: ${prState(w.pr)}${w.pr.asOf ? `, ${prStale(w.pr)}` : ''}`} data-tip={prStale(w.pr) || undefined} /* failing checks: their own mark, before it; red here is a closed PR. U11: its shape says the state too: merged a merge, closed an ×, a draft dashed */>
+          <span className={`ws-pr ${prState(w.pr)}${w.pr.asOf ? ' stale' : ''}`} role="img" aria-label={`PR #${w.pr.number}: ${prState(w.pr)}${w.pr.queued ? ", in GitHub's queue" : ''}${w.pr.asOf ? `, ${prStale(w.pr)}` : ''}`} data-tip={prStale(w.pr) || (w.pr.queued && "In GitHub's queue") || undefined} /* failing checks: their own mark, before it; red here is a closed PR. U11: its shape says the state too: merged a merge, closed an ×, a draft dashed */>
             {mark('author') && (!w.pr.mine || settings.ownAvatar !== false) && <Avatar login={w.pr.author} size={16} />}
             <Icon name={w.pr.state === 'MERGED' ? 'gitMerge' : w.pr.state === 'CLOSED' ? 'xCircle' : 'github'} size={11} />
           </span>

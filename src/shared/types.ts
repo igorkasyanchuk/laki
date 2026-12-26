@@ -2027,7 +2027,7 @@ export type OnlyIf = { kind: 'commits' } | { kind: 'prs'; what: 'failing' | 'rev
 
 // a merge queue (pr.ts): a project's PRs merged one after another in the order given, each when green; one that can't
 // go stops it with why
-export type QueueStatus = 'waiting' | 'updating' | 'checking' | 'merged' | 'stopped'
+export type QueueStatus = 'waiting' | 'updating' | 'checking' | 'queued' /* R231: in GitHub's own queue */ | 'merged' | 'stopped'
 export type LocalModel = { server: 'ollama' | 'lmstudio'; id: string; size?: number; fit?: 'fits' | 'tight'; endpoint: string } // C6: a model a server on this Mac serves (daemon/localModels.ts)
 export type MergeQueue = { project: string; at: number; items: { ws: string; pr: number; status: QueueStatus; why?: string; group?: string /* C1: a stack's items, its lowest workspace's id: merged in order, Move onto between, stopped as one */ }[]; stopped?: string; done?: number }
 // a secret kept for next time (laki secret's card: Keep for this project or all projects; secrets.ts): its name only, the
@@ -2089,6 +2089,8 @@ export type PR = {
   author?: string
   mine?: boolean // its author is you (gh api user): no Approve
   draft?: boolean
+  queued?: { position?: number; state: string } // R231: in GitHub's own merge queue (QUEUED, AWAITING_CHECKS, MERGEABLE…): not merged yet (ghQueue.ts)
+  queueOut?: string // it left that queue unmerged: GitHub's reason
   head?: string
   review?: string // APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED
   approved?: string[] // the logins whose latest review approves it

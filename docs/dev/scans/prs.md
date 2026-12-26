@@ -170,3 +170,10 @@ nor linked) whose `head` isn't in HEAD (`merge-base --is-ancestor`; not here: `r
 branch's reflog (its own, amended or rebased here since): `remoteAhead` in the view (how many, by patch; the newest's author and
 subject; its sha), in memory. A strip over its agent's box, ↓n on its row, *Pull first* in the Ship sheet, `laki update <ws> --pull`: `wsUpdate`
 `how: 'pull'` (`pullIn`): Update's guards, a fast-forward, a merge that is clean, else its agent is told. Never a rebase, never a push.
+
+**GitHub's own merge queue** (R231, `ghQueue.ts`): `merge()` asks first whether the PR's base has one (`hasQueue`: GraphQL's
+`mergeQueue(branch)`, kept 10 minutes; a server that refuses the fields: none). It has: gh gets no method and no `--delete-branch` (gh refuses
+that there), `--match-head-commit` stays, and `merge()` says `{ queued: true }`: nobody tells it as merged. A scan reads the PR's place
+(`queueLook`, `PR.queued`) only for one Laki put there or whose base is known to have a queue; one that left unmerged says why (`queueOut`,
+GitHub's `RemovedFromMergeQueueEvent`), with a minute's grace just after it's put there. Laki's own queue keeps its item `queued` until a scan says
+MERGED, and stops with that reason; Merge when green doesn't ask twice. The fake gh reads `mq-<number>.json`; not tried on a real queue.

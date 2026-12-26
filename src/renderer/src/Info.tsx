@@ -21,6 +21,8 @@ export type PRInfo = {
   checks: '' | 'pass' | 'fail' | 'pending' | 'cancelled'
   failedOptional?: true // every failed check is one the base doesn't require: amber
   head?: string // its head commit (a review thread's Fixed in)
+  queued?: { position?: number; state: string } // R231: in GitHub's own merge queue; queueOut: left it, why
+  queueOut?: string
   stuck?: PRStuck // #3: it just sits (pr.ts stuckOf)
   asked?: string[] // the people asked to review who haven't yet (a team's left out): a stuck one's Nudge
   list?: Check[]
@@ -510,6 +512,8 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
           <div className="pr-meta">
             <span className={`tag tag-${prState(pr)}`}>{prState(pr)}</span>
             {pr.review && <span className={`tag tag-${pr.review.toLowerCase()}`}>{REVIEW[pr.review] ?? pr.review.toLowerCase()}</span>}
+            {pr.queued && open && <span className="tag">in GitHub's queue{pr.queued.position ? `, #${pr.queued.position}` : ''}</span>}
+            {pr.queueOut && open && <span className="tag tag-conflict" data-tip={pr.queueOut}>left GitHub's queue</span>}
             {pr.conflict && open && <span className="tag tag-conflict">merge conflicts</span>}
             {pr.author && (
               <span className="pr-by">

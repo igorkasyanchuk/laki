@@ -875,6 +875,7 @@ export function prPill(pr: PR): { text: string; tone: RowTone | 'merged' } {
   if (pr.state === 'MERGED') return { text: `${n} merged`, tone: 'merged' }
   if (pr.state !== 'OPEN') return { text: `${n} closed`, tone: 'muted' }
   if (pr.draft) return { text: `${n} draft`, tone: 'muted' }
+  if (pr.queued) return { text: `${n} queued`, tone: 'running' } // R231: GitHub's own
   if (pr.conflict) return { text: `${n} ⚠`, tone: 'error' }
   if (pr.checks === 'fail') return pr.failedOptional ? { text: `${n} !`, tone: 'waiting' } : { text: `${n} ✕`, tone: 'error' }
   if (pr.checks === 'pass') return { text: `${n} ✓`, tone: 'done' }
@@ -1637,9 +1638,10 @@ export const seedOf = (sel?: string) => (s => (s && s.length <= 1000 && !/[\n\r]
 // allowed: Merge (App's prAct, as ⌘K's); checks running and Merge when green allowed and off: Merge when green (its
 // switch); else Push to PR (nothing to push: off). Pure: test/units-more.test.ts
 export type ShipPrimary = { label: string; act: 'pr' | 'push' | 'merge' | 'land' }
-export function shipPrimary(pr: Pick<PR, 'state' | 'checks' | 'draft' | 'conflict' | 'ready'> | undefined, todo: boolean, can: { merge: boolean; land: boolean }, landOn = false): ShipPrimary {
+export function shipPrimary(pr: Pick<PR, 'state' | 'checks' | 'draft' | 'conflict' | 'ready' | 'queued'> | undefined, todo: boolean, can: { merge: boolean; land: boolean }, landOn = false): ShipPrimary {
   if (!pr || pr.state !== 'OPEN') return { label: 'Open PR', act: 'pr' }
   if (todo) return { label: 'Push to PR', act: 'push' }
+  if (pr.queued) return { label: 'Push to PR', act: 'push' } // R231: in GitHub's queue already
   if (!pr.draft && !pr.conflict && (pr.checks === 'pass' || (pr.checks === '' && pr.ready === true)) && pr.ready !== false && can.merge) return { label: 'Merge', act: 'merge' } // no checks at all (a repo without CI): GitHub's ready says
   if (!pr.draft && !pr.conflict && pr.checks === 'pending' && can.land && !landOn) return { label: 'Merge when green', act: 'land' }
   return { label: 'Push to PR', act: 'push' }

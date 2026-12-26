@@ -2477,9 +2477,9 @@ async function lakiDoes(a: AiAct, rpc: Rpc, by?: { t: Thread; auto?: boolean }):
 async function lakiDo(a: AiAct, rpc: Rpc): Promise<string> {
   const held = (r: unknown) => (r as { held?: GateHeld[] })?.held?.length ? new Error(`held: ${(r as { held: GateHeld[] }).held.map(h => `${h.name}: ${h.why}`).join('; ')}`) : undefined
   if (a.kind === 'merge') {
-    const no = held(await rpc('prAct', { ws: a.id, act: 'merge', ...(a.text && { method: a.text }) }))
+    const r = await rpc<{ queued?: true }>('prAct', { ws: a.id, act: 'merge', ...(a.text && { method: a.text }) }), no = held(r)
     if (no) throw no
-    return `Merged ${a.label}.`
+    return r?.queued ? `${a.label} is in GitHub's merge queue: not merged yet.` : `Merged ${a.label}.`
   }
   if (a.kind === 'update') return `${a.label}: ${updatedLine(await rpc<UpdateDone>('wsUpdate', { ws: a.id, fetch: true, ...(a.text === 'rebase' && { how: a.text }) }))}.`; if (a.kind === 'automerge') return await rpc('wsSet', { id: a.id, autoLand: true }), `${a.label} merges when its checks pass (Merge when green).`
   if (a.kind === 'ship') {

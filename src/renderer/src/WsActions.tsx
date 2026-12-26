@@ -201,7 +201,7 @@ export function wsActionsOf(r: WsActionsIn) {
       const del = { label: `Delete the branch on ${forgeName(pr)}`, on: true }
       const verb = { squash: 'Squash-merge', merge: 'Merge', rebase: 'Rebase-merge' }[method]
       if ((await choose(`${verb} ${prName(pr)} into ${pr.base ?? 'its base'}?`, pr.title, [{ label: 'Cancel' }, { label: MERGE_WORDS[method], primary: true }], del, undefined, prFacts(w), mergeVerdict(pr))) !== 1) return
-      return gated(w, 'merge', force => call('prAct', { ws: w.id, act, method, deleteBranch: del.on, force }).catch(() => undefined)).then(r => r !== undefined && toast(`Merged ${prName(pr)}`, undefined, undefined, true))
+      return gated(w, 'merge', force => call('prAct', { ws: w.id, act, method, deleteBranch: del.on, force }).catch(() => undefined)).then(r => r !== undefined && toast((r as { queued?: true }).queued ? `${prName(pr)} is in GitHub's queue: it merges there` : `Merged ${prName(pr)}`, undefined, undefined, true))
     }
     if (act === 'ci') {
       if (!(await ask(`Approve and run CI on ${prName(pr)}?`, { text: `${pr.title ?? ''}\nIt's from a fork: its code runs in your CI. GitHub runs ${pr.held === 1 ? 'its held run' : `its ${pr.held} held runs`} now.`.trim(), facts: prFacts(w), ok: 'Approve and run' }))) return
