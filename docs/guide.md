@@ -2416,7 +2416,7 @@ when it changed and how many of its checklist's steps are ticked (*3/7 steps*: a
 opens one alone, the page's whole width, with the way back as breadcrumbs at the top (*Specs & Brainstorms › the
 spec*). The ⤢ at the top (⌘⇧⏎) puts the
 page alone in the window, without the sidebar; the width button beside it goes normal, wide, full. It saves as you type,
-⌘S at once; Esc doesn't close it (the ✕ or another page does). A misspelled word's right click offers fixes. In a
+⌘S at once; Esc doesn't close it (the ✕ or another page does). A right click on text (here and anywhere in Laki's windows) has macOS's own menu: a misspelled word's fixes, Cut, Copy, Paste, Paste and Match Style, Select All; on selected text Look Up, Copy and Speech; its Writing Tools and Services too. In a terminal: Copy and Paste. In a
 diagram's editor Esc does nothing, ⌘S saves, and *Close* asks before dropping changes. Each is a folder outside your repo and its worktrees,
 `<data>/plans/<project>/specs|brainstorms/<name>/`: `spec.json` (the editor's), `README.md` (the same as Markdown,
 written on each save: what agents read; a diagram is its nodes and edges, with its picture in `files/`) and the files

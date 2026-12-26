@@ -318,3 +318,35 @@ export function otherCopy(data: unknown, own: { path: string }): { path: string;
   if (typeof path !== 'string' || !path || path.length > 1024 || /[\x00-\x1f\x7f]/.test(path) || path === own.path) return null
   return typeof api === 'number' && Number.isInteger(api) && api > 0 ? { path, api } : null
 }
+
+// U174: a right click on text in Laki's own windows: what macOS users expect of one. A text box's edit items (a misspelled
+// word's suggestions first), a selection's Look Up, Copy and Speech; a password box's Paste alone; a terminal's (xterm
+// puts its hidden box under the pointer, the selection in it) Copy and Paste; anything else: none
+type TextAt = { isEditable: boolean; misspelledWord?: string; dictionarySuggestions?: string[]; selectionText: string; formControlType?: string; editFlags: { canCut: boolean; canCopy: boolean; canPaste: boolean; canSelectAll?: boolean }; term?: boolean; covered?: boolean /* Broadcast mode: no look up, it would show what's covered */ }
+type TextRole = 'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle' | 'selectAll' | 'startSpeaking' | 'stopSpeaking'
+export type TextItem = { label?: string; type?: 'separator'; role?: TextRole; enabled?: boolean; act?: 'fix' | 'learn' | 'lookUp'; word?: string; submenu?: { label: string; role: TextRole }[] }
+export function textItems(p: TextAt, mac: boolean): TextItem[] {
+  const f = p.editFlags
+  const sep: TextItem = { type: 'separator' }
+  const copy: TextItem = { label: 'Copy', role: 'copy', enabled: f.canCopy }
+  const paste: TextItem = { label: 'Paste', role: 'paste', enabled: f.canPaste }
+  if (p.isEditable) {
+    if (p.formControlType === 'input-password') return [paste]
+    if (p.term) return [{ ...copy, enabled: !!p.selectionText }, paste]
+    const word = p.misspelledWord
+    const fix = (p.dictionarySuggestions ?? []).slice(0, 6).map((w): TextItem => ({ label: w, act: 'fix', word: w }))
+    return [
+      ...(word ? [...(fix.length ? fix : [{ label: 'No suggestions', enabled: false }]), sep, { label: `Learn “${word}”`, act: 'learn' as const, word }, sep] : []),
+      { label: 'Cut', role: 'cut', enabled: f.canCut }, copy, paste, { label: 'Paste and Match Style', role: 'pasteAndMatchStyle', enabled: f.canPaste }, sep,
+      { label: 'Select All', role: 'selectAll', enabled: f.canSelectAll !== false },
+    ]
+  }
+  const said = p.selectionText.trim().replace(/\s+/g, ' ')
+  if (!said) return []
+  const short = Array.from(said)
+  return [
+    ...(mac && !p.covered ? [{ label: `Look Up “${short.slice(0, 24).join('')}${short.length > 24 ? '…' : ''}”`, act: 'lookUp' as const }, sep] : []),
+    copy,
+    ...(mac ? [sep, { label: 'Speech', submenu: [{ label: 'Start Speaking', role: 'startSpeaking' as const }, { label: 'Stop Speaking', role: 'stopSpeaking' as const }] }] : []),
+  ]
+}

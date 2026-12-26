@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## 0.112.0 · Dec 26, 2026
 
+- A right click on text in Laki's windows opens the menu macOS users expect: Cut, Copy, Paste, Select All in a text box, Look Up, Copy and Speech on selected text, Copy and Paste in a terminal, with Writing Tools and Services.
 - ⌃⌘ and an arrow move the focus between a split tab's panes, the one you land on lit for a moment (Settings › Keys changes them; ⌘K has them too).
 - *Fork workspace* (and `laki fork`) brings the workspace's uncommitted files too, still uncommitted, so the forked chat finds what it remembers; with an agent at work there it asks: the files as they are, or the last commit.
 - Quit Laki Completely and `laki stop` list what they would end (agents, commands left running, scripts, bots, workflows) and ask only when there is something; with terminals kept apart from the daemon you can quit and keep them running. `laki stop --yes` doesn't ask, nor does a script's.
