@@ -939,6 +939,7 @@ export type Tab = {
   queueSoon?: string[] // R165: the ones that go into its running turn as soon as they can and aren't yours: another agent's, what Laki wrote on your click
   goalRun?: TabGoal // A1b: the goal Laki runs for it (an agent with no /goal of its own)
   queueHeld?: boolean // U8: Stop all agents stopped its turn: its queue waits for Resume queue (queueResume)
+  heldWhy?: 'failed' // C46: held since its last turn failed, not by Stop all (queue.ts failHold)
   color?: string // a tab color's name (red, blue, …); 'none' turns the agent's default off
   clip?: boolean // OSC 52 in a shell tab (Settings' termClip ask): your answer to its first copy, Allow or Not now, kept for its life (tabSet's; never an agent's)
   muted?: boolean // no notifications from it
@@ -2477,7 +2478,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 441
+export const API = 442
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

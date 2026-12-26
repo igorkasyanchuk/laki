@@ -3372,7 +3372,7 @@ export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRem
           In Laki’s queue for <b>{tab.name}</b> · {q.length} · {queueWhy({ ...tab, steers: tab.steers && !!(tab.queueMine?.length || tab.queueSoon?.length) })}
         </span>
         {tab.queueHeld ? (
-          <button onClick={onResume} data-tip="Stop all agents held this queue: send the first one, the rest as each turn ends">
+          <button onClick={onResume} data-tip={`${tab.heldWhy === 'failed' ? 'The last turn failed, so what you wrote waits' : 'Stop all agents held this queue'}: send the first one, the rest as each turn ends`}>
             Resume queue
           </button>
         ) : (

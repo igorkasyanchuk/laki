@@ -122,7 +122,7 @@ import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrap
 import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies } from './stateSave.ts'
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
-import { checkLimit, deliver, dndNote, dndOn, fallback, joinTurn, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
+import { checkLimit, deliver, dndNote, dndOn, failHold, fallback, joinTurn, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
 import { noPics, picBranch, picShort, titleFrom } from './naming.ts' // a workspace's and a tab's names from prompts, #7's pictures
 import { copyIncludes, spareDrop, spareMake, spareTake } from './worktreeOps.ts'
 import { soonList, wsRm } from './wsArchive.ts'
@@ -3641,7 +3641,7 @@ function continueLater(tab: Tab, r: Runtime) {
   const said = r.failed
   setTimeout(() => {
     // S11: nor over what you're typing there (a draft, keys in the last minute): its Enter would send your half line
-    if (r.failed !== said || r.status !== 'idle' || tab.queue?.length || !state.tabs.includes(tab) || tab.draft || Date.now() - (keysAt.get(tab.id) ?? 0) < 60000) return
+    if (r.failed !== said || r.status !== 'idle' || (tab.queue?.length && tab.heldWhy !== 'failed') || !state.tabs.includes(tab) || tab.draft || Date.now() - (keysAt.get(tab.id) ?? 0) < 60000) return
     r.contSent = true
     try {
       send({ target: tab.id, text: 'continue' })
@@ -3848,6 +3848,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       // an API error's end (overloaded, a 500, the connection): not a limit, a refused model, signed out or your Esc
       r.failed = p.state === 'failed' && !r.limit && !refused && !out && !r.escAt ? failLine(err, last) : undefined
       const goesOn = !!state.settings?.continueOnError && !r.autoContinued && !tab.flow // continueLater's: Laki sends continue itself
+      if (r.failed || (p.state !== 'failed' && !r.limit && !out)) failHold(tab, !!r.failed) // C46
       if (r.failed) continueLater(tab, r)
       else if (p.state !== 'failed' && !out) r.autoContinued = false // a clean end: an agent with no prompt hook (opencode) has only this
       r.endAt = now

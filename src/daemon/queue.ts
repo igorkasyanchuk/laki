@@ -155,12 +155,12 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
       return { tab: tab.id, sent: true, steered: true }
     }
     if (r.status !== 'idle' || r.limit || (tab.queue?.length && !(p.steer && tab.queueHeld)) || (!p.steer && riskGate.held?.(tab.id))) { // a held turn (Risk Hold): only your own message goes on from it
-      if (!tab.queue?.length) delete tab.queueHeld // a new queue: not held by an old Stop all
+      if (!tab.queue?.length) unheld(tab) // a new queue: not held by an old Stop all
       queueIn(tab, p.text, p.steer ? 'mine' : p.soon && 'soon')
       followOn(tab, p.follow, p.text, woke)
       save()
       changed()
-      return { tab: tab.id, queued: tab.queue!.length, ...((p.steer || p.soon) && { why: queueWhy({ status: r.status, limit: r.limit, asleep: woke || asleep.has(tab.id), queueHeld: tab.queueHeld, steers: steerable(tab), menu: !!s && screenMenu(s, tab.preset) }) }) }
+      return { tab: tab.id, queued: tab.queue!.length, ...((p.steer || p.soon) && { why: queueWhy({ status: r.status, limit: r.limit, asleep: woke || asleep.has(tab.id), queueHeld: tab.queueHeld, heldWhy: tab.heldWhy, steers: steerable(tab), menu: !!s && screenMenu(s, tab.preset) }) }) }
     }
   }
   // woken ones are running: queued above. A shell's: typed or not, never kept: a command must not run later by surprise
@@ -355,7 +355,7 @@ export function stopAll(only?: string, count?: number) {
     const fs = inFlight.get(t.id) ?? []
     for (const f of fs) f.stopped = true
     if (fs.length) undelivered(t, fs[0])
-    if (t.queue?.length) t.queueHeld = true
+    if (t.queue?.length) (t.queueHeld = true), delete t.heldWhy
     if (!fs[0]?.began) input(t.id, '\x1b')
   }
   if (tabs.length) save(), changed()
@@ -364,9 +364,19 @@ export function stopAll(only?: string, count?: number) {
 }
 export const runningSay = (n: number) => (n ? `${n} turn${n === 1 ? ' is' : 's are'} running in all projects` : 'No turn is running')
 export const runningNow = () => state.tabs.filter(t => t.kind === 'agent' && rt.get(t.id)?.status === 'running' && sessions.get(t.id) && !sessions.get(t.id)!.exited).length
+const unheld = (tab: Tab) => (delete tab.queueHeld, delete tab.heldWhy)
+// C46: a turn that failed (an API error, not a limit, a sign-out or your Esc) with words of yours next in its queue: they
+// wait for Resume queue as Stop all's do, not typed over the work it left; another agent's or Laki's go on as before
+// (nobody would press Resume). A turn that ends clean lets go of it (yours, or Settings' continue's): the first one goes
+export function failHold(tab: Tab, failed: boolean) {
+  if (!failed) return tab.heldWhy === 'failed' ? void (unheld(tab), save()) : undefined
+  if (tab.queueHeld || !tab.queue?.length || !mineIn(tab, tab.queue[0])) return
+  Object.assign(tab, { queueHeld: true, heldWhy: 'failed' })
+  save()
+}
 export function queueResume(target: string) {
   const tab = resolveTarget(target)
-  delete tab.queueHeld
+  unheld(tab)
   save()
   changed()
   deliver(tab.id)
@@ -431,7 +441,7 @@ export function clearQueue(target: string) {
   delete tab.queue
   delete tab.queueMine, delete tab.queueSoon
   followQueue(tab, was, [])
-  delete tab.queueHeld
+  unheld(tab)
   save()
   changed()
 }
@@ -454,6 +464,7 @@ export function queueSet(p: { tab: string; queue: unknown; was: unknown; places?
   if (q.length) tab.queue = q
   else delete tab.queue
   marksSet(tab, mine, soon)
+  if (!q.length) unheld(tab)
   followQueue(tab, was, q, from)
   save()
   changed()
@@ -497,7 +508,7 @@ export function queueSendAll(target: string) {
   if (r.status === 'waiting') throw new Error(`${tab.name} is asking you something: answer it first`)
   if (r.limit) throw new Error(`${tab.name} is at its plan limit: its queue goes as that resets`)
   if (riskGate.held?.(tab.id)) throw new Error(`${tab.name}'s last turn is held (Risk Hold): keep it or undo it first`)
-  if (tab.queueHeld) throw new Error(`Stop all held ${tab.name}'s queue: Resume queue sends it`)
+  if (tab.queueHeld) throw new Error(`${tab.heldWhy === 'failed' ? `${tab.name}'s queue waits since its last turn failed` : `Stop all held ${tab.name}'s queue`}: Resume queue sends it`)
   if (capOver(tab.workspace)) throw new Error(`${tab.name}'s workspace is over its spend cap: its queue waits for more`)
   if (r.status !== 'running' || asleep.has(tab.id) || !s || s.exited || inFlight.has(tab.id)) throw new Error(`${tab.name} isn't working on a turn: its queue goes on its own`)
   if (screenMenu(s, tab.preset)) throw new Error(`${tab.name} is asking you something: answer it first`)

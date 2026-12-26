@@ -109,7 +109,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   `~/code` (else beside your last project), `git init` with a README as its first commit, added as a project, its
   new-workspace page open. An empty folder already there is taken; one with files in it is refused.
 - **Stop all agents**: ⌘K › *Stop all agents* (File menu too; give it a key in Settings › Keys) names the turns under
-  way, asks once and interrupts each (Esc; nothing is closed). A queue it held shows *Resume queue*.
+  way, asks once and interrupts each (Esc; nothing is closed). A queue it held shows *Resume queue*. So does one
+  behind a turn that failed (an API error): what you wrote waits, till you resume it or a turn ends well.
 - **Recent actions**: ⌘K › *Recent actions* has the last half hour's *Undo* (an archive, a revert, a removed template) and
   the errors whose message you missed, after it went.
 - **Drafts**: ⌘K › *Drafts* lists what's typed in each tab's box and not sent (*This workspace* or *All*): its workspace,

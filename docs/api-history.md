@@ -448,3 +448,4 @@ needs no bump: `settingsSet` keeps any field.
 439: `wsUpdate` answers `lock`: the lock files its base brought (F89)
 440: a tab's `delegated`: a bot opened it (`byBot`), you haven't touched it, and that bot hears its turns' ends: no `done` on it, no card, count or notification of yours for a finish (A132)
 441: `send`'s `soon`, and `mode: 'soon'` (what `laki send` and `laki_send` use when none is said): into the running turn where the agent takes it, else queued, never as your own words; a tab's `queueSoon` (R165)
+442: a tab's `heldWhy` (`failed`): its queue waits since its last turn failed (C46); a bot check-in's `off`: due while the bot was off (A135)

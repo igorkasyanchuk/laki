@@ -28,7 +28,9 @@ an alert's answer: the renderer's `send` with `soon`, pr.ts `tellAgent`). It wai
 one (`tab.queueSoon`), a held queue and a held turn; `joinTurn` types it in with yours, in the order they came. Laki's
 own automatic ones (a PR's fix rounds, workflows, schedules, `laki ask`, a goal, a lead's news) keep the turn's end. What keeps yours in `tab.queue`: an ask, a plan limit, sleep or a start (`joins`: nothing typed in that
 session yet), the spend cap, Risk Hold, an older one of yours there. A queue you held (Stop, Stop all, a turn undone:
-`queueHeld`) holds none of what you write since: it goes, idle or mid-turn, and the held ones stay till Resume queue. `tab.queueMine` says which are
+`queueHeld`) holds none of what you write since: it goes, idle or mid-turn, and the held ones stay till Resume queue. A failed turn
+(`rt.failed`, C46) with yours first in the queue holds it the same way, `heldWhy: 'failed'` (`failHold`), till Resume queue or a turn that ends clean;
+Settings' *Continue after an API error* goes over it. `tab.queueMine` says which are
 yours (by text, state.json), so one of Laki's or another agent's waiting for the turn's end holds none of yours back;
 `joinTurn` types yours in, in order, 300 ms after an ask is answered and at each `sweepRunning`. A /command or ! line of
 yours that waited keeps the turn's end, and yours after it. `send`'s reply says `why` one waits (`queueWhy`,
