@@ -80,6 +80,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A big `scratch/` in a workspace's Artifacts (a clone, `node_modules`) no longer costs a walk every 5 seconds: Laki doesn't enter it, and reads other folders again only when they changed.
 - Uninstall with *My data* takes the built-in browser's sign-ins and the app's other files too (`~/Library/Application Support/Laki`), once Laki has quit; without it the row says they're kept, and where.
 - A window whose page keeps crashing comes back by itself: a plain page says what happened, with *Reload* and *Copy details*, and Laki tries again in a minute, then every 5; with the window hidden, one notification says so.
+- The preview card of a link or a file works fully from the keyboard: *Retry* takes Enter, Tab goes into the card of the link you're on, and a card you read stays when the pointer brushes past it.
 
 ## 0.112.0 · Dec 26, 2026
 

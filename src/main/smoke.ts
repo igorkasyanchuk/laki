@@ -2378,6 +2378,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         await js("(e => e.scrollTo(0, e.scrollHeight))(document.querySelector('.link-peek .lp-md'))")
         await waitFor(() => hasText('.link-peek .lp-md', 'Line 1600'), 'more of it')
         await js("document.querySelector('.link-peek .lp-md').focus()")
+        // U166: read with the keyboard, it stays as the pointer leaves it
+        await js("document.querySelector('.link-peek').dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))")
+        w.webContents.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 })
+        await nap(800)
+        if (!(await has('.link-peek'))) throw new Error('the card you read went')
         await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
         await waitFor(async () => !(await has('.link-peek')), 'Esc closes it')
         if (!(await js<boolean>(`document.activeElement === ${link}`))) throw new Error('the focus is not back on its link')

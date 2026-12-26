@@ -6,7 +6,7 @@
 // (JSON pretty-printed, a log, CSV, YAML…: as text, never run or drawn as HTML). A click anywhere on an image's, a
 // Markdown's or a text's card opens it larger (Term's modal); the card stays 500 ms after the link is left (a picture's 1.5 s), room to
 // get there
-import { type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type UIEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type UIEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { type GhCard, GH_LINK } from '../../shared/types'
 import { api, openExternal } from './api'
@@ -23,7 +23,7 @@ const WIDTH: Record<PeekKind, number> = { gh: 376, img: 556, md: 696, text: 556 
 
 export type Big = { src: string; name: string; size: string; kind?: 'img' | 'md' | 'text' } // a card opened larger (Term's modal)
 // onFile: the file itself (a big one's Open); says: what a click does, for its foot; onNone: no card after all
-export function LinkPeek({ peek, onEnter, onLeave, onOpen, onFile, says = 'click for larger · ⌘-click the link to open', onNone, ...keys }: { peek: Peek; onEnter: () => void; onLeave: () => void; onOpen: (b: Big) => void; onFile?: () => void; says?: string; onNone?: () => void; onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void }) {
+export function LinkPeek({ root, peek, onEnter, onLeave, onOpen, onFile, says = 'click for larger · ⌘-click the link to open', onNone, ...keys }: { root?: RefObject<HTMLDivElement | null> /* U166: its own box, for usePeek */; peek: Peek; onEnter: () => void; onLeave: () => void; onOpen: (b: Big) => void; onFile?: () => void; says?: string; onNone?: () => void; onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void; onBlur?: (e: FocusEvent<HTMLDivElement>) => void }) {
   const [card, setCard] = useState<GhCard>()
   const [src, setSrc] = useState<string>() // a picture's data URL, a Markdown file's text
   const [size, setSize] = useState('')
@@ -63,8 +63,9 @@ export function LinkPeek({ peek, onEnter, onLeave, onOpen, onFile, says = 'click
   return createPortal(
     // a click anywhere on it but a link or a button of its own: larger. It ends here: what the card was drawn in (another
     // card, the Reader's pictures) would hear it too, as the card's parent in React
-    <div className={`link-peek ${kind}`} style={style} onMouseEnter={onEnter} onMouseLeave={onLeave} {...keys} onClick={e => (e.stopPropagation(), kind !== 'gh' && !(e.target as HTMLElement).closest('a, button, [role=button]') && open())}>
+    <div ref={root} className={`link-peek ${kind}`} style={style} onMouseEnter={onEnter} onMouseLeave={onLeave} {...keys} onClick={e => (e.stopPropagation(), kind !== 'gh' && !(e.target as HTMLElement).closest('a, button') && open())}>
       {kind === 'gh' ? (
+        <>
         <button type="button" className="lp-gh" onClick={() => openExternal(card?.url ?? peek.uri)} data-tip="Open on GitHub">
           <span className="lp-head">
             <Icon name={(card ? card.kind === 'pr' : what === 'pull') ? 'pr' : 'circle'} size={13} />
@@ -94,17 +95,20 @@ export function LinkPeek({ peek, onEnter, onLeave, onOpen, onFile, says = 'click
                 </span>
               )}
             </>
-          ) : err ? (
-            <span className="lp-err">
-              {err}{' '}
-              <span role="button" tabIndex={0} className="link" onClick={e => (e.stopPropagation(), setN(n + 1))}>
-                Retry
-              </span>
-            </span>
           ) : (
-            <span className="lp-wait muted">Asking GitHub…</span>
+            !err && <span className="lp-wait muted">Asking GitHub…</span>
           )}
         </button>
+        {err && !card && (
+          // U166: a button of its own beside the one that opens GitHub: Enter and Space press it
+          <span className="lp-err">
+            {err}{' '}
+            <button type="button" className="link" onClick={() => setN(n + 1)}>
+              Retry
+            </button>
+          </span>
+        )}
+        </>
       ) : kind === 'md' ? (
         <>
           {src !== undefined && !err ? <div className="lp-md" tabIndex={0} onScroll={onScroll}>{src.trim() ? <Markdown src={partTo(text, upTo)} /> : <span className="muted">Empty</span>}</div> : <span className={err ? 'lp-err' : 'lp-wait muted'}>{err || 'Loading…'}</span>}
@@ -138,16 +142,19 @@ export function LinkPeek({ peek, onEnter, onLeave, onOpen, onFile, says = 'click
 }
 
 // U165: a link's card (peek: what for, at x, y; none: no card): 400 ms after the pointer rests on it or the keyboard
-// reaches it, gone 500 ms after both leave link and card. From the keyboard Tab goes into the card, Esc closes it and Tab
+// reaches it, gone 500 ms after both leave link and card (U166: each link knows its own card by root: two may show for a
+// moment, and one stays while the pointer is on it or the keyboard's focus in it). From the keyboard Tab goes into the card, Esc closes it and Tab
 // past its ends goes on from the link. No hover on a touch screen: a tap does what a click does. on: for the link
 export function usePeek(peek: ((x: number, y: number) => Peek) | undefined, o: { onOpen?: () => void; onFile?: () => void; says?: string; onNone?: () => void } = {}) {
   const [at, setAt] = useState<Peek | null>(null)
   const [show, hide, quiet] = [useRef(0), useRef(0), useRef(false)]
   const link = useRef<HTMLElement>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const held = () => [link.current, root.current].some(x => !!x && (x.matches(':hover') || (x.contains(document.activeElement) && !!document.activeElement?.matches(':focus-visible'))))
   useEffect(() => () => (clearTimeout(show.current), clearTimeout(hide.current)), [])
   const stay = () => clearTimeout(hide.current)
   const soon = (x: number, y: number) => (stay(), clearTimeout(show.current), at || !peek || (show.current = window.setTimeout(() => setAt(peek(x, y)), 400)))
-  const off = () => (clearTimeout(show.current), stay(), (hide.current = window.setTimeout(() => setAt(null), 500))) // time to reach the card
+  const off = () => (clearTimeout(show.current), stay(), (hide.current = window.setTimeout(() => held() || setAt(null), 500))) // time to reach the card
   const shut = () => (clearTimeout(show.current), stay(), setAt(null))
   const back = () => ((quiet.current = true), link.current?.focus(), (quiet.current = false))
   // Esc: the card's only while the keyboard is on the link or in the card (else it's the agent's), before anything else hears it
@@ -155,7 +162,7 @@ export function usePeek(peek: ((x: number, y: number) => Peek) | undefined, o: {
     if (!at) return
     const esc = (e: globalThis.KeyboardEvent) => {
       const f = document.activeElement
-      const inCard = !!f?.closest('.link-peek')
+      const inCard = !!root.current?.contains(f)
       if (e.key !== 'Escape' || !(inCard || (f && f === link.current))) return
       e.preventDefault(), e.stopImmediatePropagation()
       shut(), inCard && back()
@@ -163,7 +170,7 @@ export function usePeek(peek: ((x: number, y: number) => Peek) | undefined, o: {
     addEventListener('keydown', esc, true)
     return () => removeEventListener('keydown', esc, true)
   }, [at])
-  const stops = () => [...document.querySelectorAll<HTMLElement>('.link-peek :is([tabindex="0"], button, a[href])')]
+  const stops = () => [...(root.current?.querySelectorAll<HTMLElement>(':is([tabindex="0"], button, a[href])') ?? [])]
   const on = {
     onMouseEnter: (e: MouseEvent<HTMLElement>) => void ((link.current = e.currentTarget), matchMedia('(hover: hover)').matches && soon(e.clientX, e.clientY)),
     onMouseLeave: off,
@@ -179,6 +186,6 @@ export function usePeek(peek: ((x: number, y: number) => Peek) | undefined, o: {
     if (e.shiftKey) e.preventDefault()
     back(), off() // from the link the browser goes on to what's after it
   }
-  const card: ReactNode = at && <LinkPeek peek={at} onEnter={stay} onLeave={off} onOpen={() => (shut(), o.onOpen?.())} onFile={o.onFile && (() => (shut(), o.onFile!()))} says={o.says} onNone={o.onNone} onKeyDown={inCard} />
+  const card: ReactNode = at && <LinkPeek root={root} peek={at} onBlur={e => !e.currentTarget.contains(e.relatedTarget as Node | null) && off()} onEnter={stay} onLeave={off} onOpen={() => (shut(), o.onOpen?.())} onFile={o.onFile && (() => (shut(), o.onFile!()))} says={o.says} onNone={o.onNone} onKeyDown={inCard} />
   return { on, card }
 }
