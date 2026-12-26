@@ -189,7 +189,7 @@ test('A131: the same words with the same file are one, its second copy gone; a c
 
 test('A131: a task held by its plan’s limit waits over a restart too, till the plan is read again', async t => {
   const { rig, to, held, taken, give } = await world(t)
-  const reset = new Date(Date.now() + 7_200_000)
+  const reset = new Date(Math.max(Date.now(), localNoon()) + 7_200_000) // to come by both clocks: the rig's stands at noon
   const srv = createServer((q, r) => void setTimeout(() => {
     if (q.url !== '/api/oauth/usage') return void r.writeHead(404).end()
     r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ five_hour: { utilization: 100, resets_at: reset.toISOString() } }))
