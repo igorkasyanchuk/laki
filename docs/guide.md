@@ -1053,6 +1053,8 @@ the workspace's path, short (`~/…/app/fix-login`; hover for all of it) with a 
 `https://….trycloudflare.com` link through Cloudflare Quick Tunnels, with no Cloudflare account, or at a permanent
 address on your own domain (below). It needs
 `cloudflared` on your PATH (`brew install cloudflared`; the popup says so when it's missing).
+  Its port held by something else: nothing starts, and a question says who holds it: *Run on :3130* (the next free port, this
+  workspace's from then on), *Stop it there* (a server in another Laki tab) or *Run anyway*.
 - *Who can open it*: *Anyone with the link* (the default: public, no sign-in; what your dev server trusts from
   localhost, like Vite's `/@fs` files or a debug console, is open to them too), or *Only these emails*: addresses, or
   a whole domain: `*@yourcompany.com` (`@yourcompany.com` or just `yourcompany.com` say the same). The popup lists
@@ -4871,6 +4873,7 @@ cd "$(laki path fix-the-login)"                         # its folder, one line (
 laki search rounding error --in chats,diffs             # Search everywhere: a line a hit and its laki:// link (yours: not from an agent's tab)
 laki logs -n 50 -f --grep webhook                       # the daemon's log (--app: the app's), redacted; no daemon needed
 laki run fix-the-login test                             # the project's test script (lint, format, deploy, setup) in its tab
+laki run fix-the-login --anyway                        # its dev server though its port is held (else: who holds it, exit 1)
 laki screen shot                                        # the booted iOS Simulator's screen: a PNG's path
 laki screen shot Safari | windows                       # an app's frontmost window | the windows open
 laki screen tap 120 640 | swipe 200 700 200 200 | type "hi" | describe   # the simulator's hands (idb)

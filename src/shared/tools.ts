@@ -2,6 +2,7 @@
 // own call (daemon/ai.ts). Each is one or two rpc calls through the daemon's API; none deletes, archives or ships. Here,
 // not in cli/, so the daemon imports nothing of the CLI.
 import { ctxPct } from './botLive.ts'
+import { busySays, type PortBusy } from './portBusy.ts'
 import { rpcAny as conn } from './conn.ts' // T14: a tool's names are its own to say
 import { oldName } from './caps.ts'
 import { describe, type Edge, groupsOf, tabsOf } from './layout.ts'
@@ -1734,7 +1735,8 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     inputSchema: obj({ ws: str('the workspace id'), script: { type: 'string', enum: ['run', 'test', 'lint', 'format', 'setup'] } }, ['ws']),
     run: async a => {
       if (a.script === 'deploy') throw new Error("deploy is the user's own to start: Run ▾ › Deploy… in the status bar, which asks them first")
-      const t = await rpc<{ id: string; name: string } | undefined>('run', { ws: a.ws, ...(a.script && a.script !== 'run' && { script: a.script }) })
+      const t = await rpc<{ id: string; name: string; busy?: PortBusy } | undefined>('run', { ws: a.ws, ...(a.script && a.script !== 'run' && { script: a.script }) })
+      if (t?.busy) throw new Error(`not started: ${busySays(t.busy)}`) // F87
       return { started: a.script || 'run', ws: a.ws, ...(t?.id && { tab: t.id, name: t.name }) }
     },
   },

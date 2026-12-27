@@ -20,6 +20,7 @@ import { type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type P
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { stopCount, stopLines, stopsWhat } from '../shared/stopsWhat.ts'
 import { skipSays } from '../shared/omniSays.ts'
+import { busySays } from '../shared/portBusy.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
@@ -63,7 +64,7 @@ const wsRefs: string[] = [] // laki events' --ws, again and again
 const subagentsFlag = (v: unknown) => (v === undefined ? undefined : Number(v))
 const VALUED = new Set(['log' /* pr (A111) */, 'subagents', 'schema', 'about', 'instructions', 'goal', 'backend', 'profile', 'icon', 'on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs', 'offset'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['session', 'no-comments', 'today' /* usage (U90) */, 'no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'artifacts', 'checks' /* pr (A111) */, 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'stat', 'untested', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
+const BOOL = new Set(['anyway' /* run (F87) */, 'session', 'no-comments', 'today' /* usage (U90) */, 'no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'artifacts', 'checks' /* pr (A111) */, 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'stat', 'untested', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -1758,7 +1759,12 @@ async function main() {
       return out(r, [`Split ${r.ws} into ${r.made.length} stacked workspaces (each one's PR on the one below):`, ...r.made.map((m: { name: string; branch: string; title: string; files: number }, i: number) => `  ${i + 1}. ${m.name}  ${m.branch}  ${m.title} · ${m.files} file${m.files === 1 ? '' : 's'}`)].join('\n'))
     }
     case 'run': {
-      const t = await rpc('run', { ws: rest[0], script: rest[1], caller: caller() })
+      const t = await rpc('run', { ws: rest[0], script: rest[1], ...(flags.anyway && { anyway: true }), caller: caller() })
+      if ('busy' in t) { // F87
+        if (json) out(t)
+        else console.error(`Not started: ${busySays(t.busy)}. Free it, or: laki run ${rest[0]} --anyway`)
+        process.exit(1)
+      }
       return out(t, `started ${t.name} (${t.id})`)
     }
     case 'ship': {

@@ -162,6 +162,7 @@ import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'
 import * as botBatch from './botBatch.ts'
 import { typedAsk, typedOn } from './botTyped.ts'
+import { runAsked, runPort } from './portBusy.ts'
 import { botToolTest } from './botTools.ts'
 import { preShip } from './preShip.ts'
 import * as consultMod from './consult.ts'
@@ -822,7 +823,7 @@ const api = {
   prFile: (p: { ws: string; path: string; head?: string }) => prMod.prFile(p.ws, p.path, p.head), // a file at the PR's head (U2: the PR diff's own, head): the full review's expand arrows on PR #n
   prFiles: (p: { ws: string }) => prMod.prFiles(p.ws),
   prViewed: (p: In<typeof prMod.prViewed>) => prMod.prViewed(p),
-  run: (p: { ws: string; script?: string; caller?: { ws?: unknown; tab?: unknown } }) => core.runDev(p.ws, p.script, core.callerAgent(p.caller)), // an agent's: its tab.new the agent's
+  runPort: (p: In<typeof runPort>) => runPort(p), run: (p: In<typeof runAsked>) => runAsked(p), // F87: its port held: who, nothing started; // an agent's: its tab.new the agent's
   device: async (p: In<typeof device>) => device({ ...p, win: await windowAsk(p), ws: core.agentCaller((p as Params).from), tab: String(fromTab((p as Params).from) ?? '') }), // win: the window asked about, set here only; ws: an agent's picture in its own workspace's images/ (wrapBox.ts) // laki screen's: the iOS Simulator and apps' windows; an agent's look at a window asks you first
   sim: (p: In<typeof sim>) => sim(p), // the side panel's Simulator: iOS Simulators and Android (adb) devices
   cloudflared: (p: { ws?: string }) => remoteMod.cloudflared(p),

@@ -65,6 +65,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - On a phone, opening a terminal sends its newest 1,000 lines, not all of a long scrollback: quicker over a slow link.
 - An agent or a bot reads a PDF artifact as its text, page by page, as it does Word, Excel and PowerPoint files (on a Mac).
 - Chat search finds words in Pi's chats too, and in the last answer of Antigravity, Grok, OpenCode and Cursor; a line says what wasn't searched. *Import chats…* lists Pi's sessions.
+- **Run** says who holds the workspace's port instead of failing or showing another app: run on the next free port, stop the other Laki tab's server, or run anyway (`laki run --anyway`).
 
 ## 0.113.0 · Dec 27, 2026
 

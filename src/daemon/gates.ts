@@ -411,6 +411,7 @@ export const GATES: Record<string, Gate> = {
   planUndo: { who: 'from', agent: 'own', remote: 'full' },
   planUpload: { who: 'from', agent: 'own', remote: 'full' },
   planWrite: { who: 'from', agent: 'own', remote: 'full' },
+  runPort: { who: 'from', agent: { no: "move a workspace's port or stop what holds it" }, remote: 'full' }, // F87
   portKill: { who: 'from', agent: 'own', remote: 'full' },
   prAct: { who: 'from', agent: 'own', remote: 'full', telegram: 'control', client: { scope: 'ship', ws: 'ws' } },
   prAttach: { who: 'from', agent: 'own', remote: 'full' },

@@ -1,3 +1,4 @@
+import type { PortBusy } from '../../shared/portBusy'
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -960,7 +961,7 @@ export function App() {
       const at = (layoutNew.current[w.id] ??= { since: Date.now(), asked: new Set() })
       const has = new Set(roleTabs(w, []).map(t => t.role))
       const want = rolesIn(l.tree).filter(r => !has.has(r) && (r === 'shell' || (r === 'dev' && w.run)))
-      for (const r of want.filter(r => !at.asked.has(r))) at.asked.add(r), void (r === 'shell' ? call('tabNew', { ws: w.id, preset: 'shell' }) : call('run', { ws: w.id })).catch(() => {})
+      for (const r of want.filter(r => !at.asked.has(r))) at.asked.add(r), void (r === 'shell' ? call('tabNew', { ws: w.id, preset: 'shell' }) : call('run', { ws: w.id, anyway: true })).catch(() => {})
       if (want.length && Date.now() - at.since < 15000) continue
       layoutSeen.current.add(w.id)
       delete layoutNew.current[w.id]
@@ -1250,7 +1251,7 @@ export function App() {
     if (at === 0 || at === 1) await call<WorkspaceView>('wsFork', { id: w.id, ...(at === 1 && { files: 'commit' }) }).then(x => (showNew(x.id), w.host && toast(`Forked from its last commit: uncommitted files on ${w.host} stay there`)), () => {})
   }
 
-  const run = async () => ws && goTab(await call<TabView>('run', { ws: ws.id }))
+  const run = async () => ws && (r => ('busy' in r ? import('./portNotice').then(m => m.portNotice(ws.id, r.busy, call, goTab)) : goTab(r)))(await call<TabView | { busy: PortBusy }>('run', { ws: ws.id })) // F87
   // the side panel in a window of its own (panelWin.ts): what it shows there, its asks for what only App does (this
   // window comes forward for their dialogs), and the panel back here once it closes
   const panelHost = usePanelHost(
