@@ -2,11 +2,13 @@
 // week old (LAKI_BACKUP_MS: the tick and the week, a test's), the newest four of its own kept, nothing else in the
 // folder touched; a folder that isn't there: one notice, not one a tick; offered once after your first backup
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { syncBuiltinESMExports } from 'node:module'
 import { test } from 'node:test'
 import { connect, fresh, seen, until } from './helpers.ts'
+import { tmp } from './tmp.ts'
 import { execFileSync } from 'node:child_process'
 
 test('#B2: a backup each interval, the newest four of its own kept, a foreign file and your own backup never removed; a missing folder: one notice', async t => {
@@ -150,6 +152,79 @@ test("a restore's move that fails midway is rolled back: what was here is back, 
   assert.deepEqual(['a', 'b'].map(n => readFileSync(join(into, n), 'utf8')), ['new a', 'new b'])
   assert.deepEqual(['a', 'b'].map(n => readFileSync(join(home, 'aside', n), 'utf8')), ['old a', 'old b'])
   rmSync(home, { recursive: true, force: true })
+})
+
+// R252, R253: into has two bots with a work folder and a vault (never in a backup) and a report.md of today; the backup an
+// older report.md and a new.md. Aside has a full restored-work already: its rename, the last step, fails
+const lateFail = async (t: import('node:test').TestContext) => {
+  const home = tmp(t, 'laki-restore-')
+  process.env.LAKI_HOME = join(home, 'data') // dataBackup.ts' import: never yours
+  const { moveIn } = await import('../src/daemon/dataBackup.ts')
+  const [into, stage, aside] = ['into', 'stage', 'aside'].map(n => join(home, n))
+  const put = (at: string, text: string) => (mkdirSync(dirname(at), { recursive: true }), writeFileSync(at, text))
+  for (const b of ['b1', 'b2']) {
+    put(join(into, 'bots', b, 'chat.json'), `today ${b}`)
+    put(join(into, 'bots', b, 'work', 'a', 'x.txt'), `work ${b}`)
+    put(join(into, 'bots', b, '.vault', 'KEY'), `fake-secret ${b}`)
+    put(join(stage, 'bots', b, 'chat.json'), `old ${b}`)
+  }
+  put(join(into, 'state.json'), '{"workspaces":[],"projects":[]}')
+  put(join(stage, 'state.json'), '{"workspaces":[],"projects":[],"old":1}')
+  put(join(into, 'storage', 'fix', 'report.md'), 'today')
+  put(join(stage, 'storage', 'fix', 'report.md'), '12 Dec')
+  put(join(stage, 'storage', 'fix', 'new.md'), 'new')
+  put(join(stage, 'work', 'manifest.json'), '{}')
+  put(join(into, 'restored-work', 'old.txt'), 'older')
+  put(join(aside, 'restored-work', 'full.txt'), 'in the way')
+  const words: string[] = []
+  const restore = (kept = { stage: false }) => {
+    const was = [console.log, console.error] as const
+    console.log = console.error = (...a: unknown[]) => void words.push(a.join(' '))
+    try {
+      return moveIn(stage, aside, into, undefined, kept)
+    } finally {
+      ;[console.log, console.error] = was
+    }
+  }
+  const read = (...p: string[]) => readFileSync(join(home, ...p), 'utf8')
+  return { home, into, stage, aside, restore, words, read }
+}
+
+test("R252, R253: a restore that fails late puts back each bot's work and vault, and your own file in Artifacts", async t => {
+  const r = await lateFail(t)
+  const kept = { stage: false }
+  assert.equal(r.restore(kept), false)
+  for (const b of ['b1', 'b2']) assert.deepEqual([r.read('into', 'bots', b, 'chat.json'), r.read('into', 'bots', b, 'work', 'a', 'x.txt'), r.read('into', 'bots', b, '.vault', 'KEY')], [`today ${b}`, `work ${b}`, `fake-secret ${b}`])
+  assert.equal(r.read('into', 'storage', 'fix', 'report.md'), 'today')
+  assert.ok(!existsSync(join(r.into, 'storage', 'fix', 'new.md')), "the backup's new file gone again")
+  assert.deepEqual([r.read('stage', 'storage', 'fix', 'report.md'), r.read('stage', 'storage', 'fix', 'new.md')], ['12 Dec', 'new'])
+  assert.equal(r.read('into', 'restored-work', 'old.txt'), 'older', "an older restore's work stays")
+  assert.equal(r.read('into', 'state.json'), '{"workspaces":[],"projects":[]}')
+  assert.equal(kept.stage, false, 'all back: the stage may go')
+  assert.ok(existsSync(join(r.aside, 'restored-work', 'full.txt')), 'aside stays while a file is in it')
+})
+
+test('R252, R253: one that can\'t go back: aside and the stage stay, the log names both and never says "as it was"', async t => {
+  const r = await lateFail(t)
+  const real = fs.renameSync
+  t.after(() => {
+    fs.renameSync = real
+    syncBuiltinESMExports()
+  })
+  fs.renameSync = ((a: string, b: string) => {
+    if (a === join(r.into, 'bots', 'b1', 'work') || a === join(r.aside, 'storage', 'fix', 'report.md')) throw new Error('disk trouble') // only the way back
+    real(a, b)
+  }) as typeof fs.renameSync
+  syncBuiltinESMExports()
+  const kept = { stage: false }
+  assert.equal(r.restore(kept), false)
+  assert.equal(kept.stage, true, 'apply leaves the stage')
+  assert.equal(r.read('stage', 'bots', 'b1', 'work', 'a', 'x.txt'), 'work b1')
+  assert.equal(r.read('aside', 'storage', 'fix', 'report.md'), 'today')
+  assert.equal(r.read('into', 'bots', 'b2', 'work', 'a', 'x.txt'), 'work b2', 'the rest went back')
+  const said = r.words.join('\n')
+  assert.ok(said.includes(r.aside) && said.includes(r.stage), said)
+  assert.doesNotMatch(said, /as it was|fake-secret/)
 })
 
 test("a restore's state.json keeps this Mac's own keys: written whole (writeAtomic), 0600, no temp file left", async () => {
