@@ -323,3 +323,8 @@ notice with *Add $n today* (`botRaise`, Continue to the held agents); Needs you'
 raises the bot's; a new day or a raise past it lifts it (`botLift`).
 
 The vault, its own tools, where `botHttp` goes, the CLI and follows: [bots-vault-and-tools.md](bots-vault-and-tools.md).
+
+A182: `facts` (bots.ts) is kept by the whole chat id, a thread's and a router's lane's too. `asksYou` and `botMsgs` are the main
+chat's, `asksIn(chat)` that chat's; the view's `ask` is the oldest open question of all its chats (`asksAny`: one a chat, with its
+`thread`), `asks` all of them when there are two or more, and its state is `asks` while a chat that waits on you is idle, another at
+work or not. The window's rows and notifications are `shared/botRows.ts`'s, one a question; the answer goes to the chat it's in.

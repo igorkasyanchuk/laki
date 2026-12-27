@@ -7,6 +7,7 @@
 // detail (open but for a stale one); anywhere else on a card opens the tab, whatever its state. With a card focused,
 // 1–9 answer and Enter opens.
 import { haptic } from './haptic'
+import type { BotRow } from '../../shared/botRows'
 import { lazy, Suspense, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { Ask, AskExplained, BotView, Later, PopupView, ReviewAsk, Schedule, Suggestion, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
 import { cacheLeft, capSpent, capText } from '../../shared/types'
@@ -139,7 +140,7 @@ export async function bulkAnswer(ts: TabView[], allow: boolean, o: { view: View;
   else o.done(`${word} ${ts.length}`)
 }
 
-export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, paused = [], flows: asking = [], waiting = [], gone = [], left = [], suggested = [], reviews = [], notSent = [], bots = [], popups = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; cut?: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; bots?: BotView[]; popups?: PopupView[]; suggested?: Suggested[]; reviews?: ReviewAsk[]; notSent?: Later[]; paused?: PausedFlow[]; flows?: FlowView[]; waiting?: Schedule[]; gone?: WorkspaceView[]; left?: WorkspaceView[] /* F65: idle, kept from archiving by unfinished work */; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
+export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, paused = [], flows: asking = [], waiting = [], gone = [], left = [], suggested = [], reviews = [], notSent = [], bots = [], popups = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; cut?: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; bots?: { b: BotView; r: BotRow }[]; popups?: PopupView[]; suggested?: Suggested[]; reviews?: ReviewAsk[]; notSent?: Later[]; paused?: PausedFlow[]; flows?: FlowView[]; waiting?: Schedule[]; gone?: WorkspaceView[]; left?: WorkspaceView[] /* F65: idle, kept from archiving by unfinished work */; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
   const [early, setEarly] = useState(unfolded)
   const [one, setOne] = useState('') // a phone's finished row tapped open (its tab and since when)
   const [apart, setApart] = useState<Set<string>>(new Set()) // groups shown Separately (by their asks and tabs: one that changes groups again)
@@ -225,7 +226,7 @@ export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, 
             </div>
           )}
           {api.popupOpen && popups.map(p => <PopupRow key={p.id} p={p} open={api.popupOpen!} answer={api.popupAnswer} />)}
-          {api.botOpen && bots.map(b => <BotAskRow key={b.id} b={b} open={api.botOpen!} />)}
+          {api.botOpen && bots.map(x => <BotAskRow key={`${x.b.id}:${x.r.id}`} {...x} open={api.botOpen!} />)}
           {!front && runs.map(r => <FlowAskRow key={`${r.id}:${r.at}`} r={r} api={api} />)}
           {api.flowOn && paused.map(f => <PausedRow key={`${f.source}:${f.project ?? ''}:${f.id}`} f={f} api={api} />)}
           {api.laterDo && notSent.map(l => <LaterRow key={l.id} l={l} api={api} />)}
@@ -363,23 +364,22 @@ function PopupRow({ p, open, answer }: { p: PopupView; open: (id: string) => voi
 
 // Bots (Labs): a bot whose question waits for you (its chat's laki_ask): its words, Open goes to its chat
 // a card as an agent's ask is: its name and a mark, the question in full color, a step of a series (1/10 — …) as a chip
-function BotAskRow({ b, open }: { b: BotView; open: (id: string, thread?: string) => void }) {
-  const m = /^\s*(\d+)\s*\/\s*(\d+)\s*[—–-]\s*/.exec(b.last ?? '')
-  const card = b.cards?.[0] // A130: its card kept for you: what it asks, till when
-  const q = card ? `${card.text} Until ${clock(card.until)}.${b.cards!.length > 1 ? ` And ${b.cards!.length - 1} more.` : ''}` : m ? (b.last ?? '').slice(m[0].length) : b.last
+function BotAskRow({ b, r, open }: { b: BotView; r: BotRow; open: (id: string, thread?: string) => void }) {
+  const m = /^\s*(\d+)\s*\/\s*(\d+)\s*[—–-]\s*/.exec(r.text ?? '')
+  const q = m ? r.text!.slice(m[0].length) : r.text
   return (
-    <div className="need need-wait need-bot" data-bot={b.id} role="group" aria-label={`${b.name} asks you${q ? `: ${q}` : ''}`} onClick={() => open(b.id, card?.thread)}>
+    <div className="need need-wait need-bot" data-bot={b.id} role="group" aria-label={`${b.name} asks you${q ? `: ${q}` : ''}`} onClick={() => open(b.id, r.thread)}>
       <div className="need-head">
         <span className="need-bot-mark" aria-hidden="true">
           <Icon name="robot" size={12} />
         </span>
         <b className="need-ws">{b.name}</b>
-        <span className="need-tab">asks you</span>
+        <span className="need-tab">{r.in ? `in ${r.in} ` : ''}asks you</span>
         {m && <span className="need-step" aria-label={`question ${m[1]} of ${m[2]}`}>{`${m[1]} of ${m[2]}`}</span>}
       </div>
       {q && <div className="need-q">{q}</div>}
       <div className="need-acts" onClick={e => e.stopPropagation()}>
-        <button type="button" className="on" onClick={() => open(b.id, card?.thread)}>
+        <button type="button" className="on" onClick={() => open(b.id, r.thread)}>
           Open its chat <Icon name="arrowRight" size={12} />
         </button>
       </div>

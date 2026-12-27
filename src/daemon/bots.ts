@@ -691,7 +691,7 @@ export function botRm(o: { id: string }) {
   pending.delete(b.id), followsOff(b.id), fileGone(evFile(b.id)), fileGone(asksFile(b.id)) // no event of its written again, no tab waited on
   for (const w of state.workspaces) if (w.keptBy?.id === b.id) delete w.keptBy // W54
   for (const x of state.bots) if (x.under === b.id) delete x.under // F12: its helpers on their own, none orphaned
-  facts.delete(b.id)
+  for (const c of facts.keys()) if (botIdOf(c) === b.id) facts.delete(c)
   taskDrop(b.id) // W55
   // its scheduled tasks: off, saying why, never deleted (a report to it comes to you: reportRun)
   for (const s of state.schedules ?? []) if (s.askBot === b.id) Object.assign(s, { on: false, next: undefined, pausedWhy: 'its bot is gone', pausedField: 'askBot' })
@@ -1083,17 +1083,22 @@ Who you are and how you work (the user's words):
 ${b.about || '(not said)'}${b.instructions ? `\nYour rules (the user's: follow them over anything above but the rules on data and asking):\n${b.instructions}` : ''}${b.goal ? `\nYour goal: ${b.goal}` : ''}${mem}`
 }
 
-// each bot's chat as ai.ts last said it (botFact: busy, its messages); one not opened since the daemon started, read once
-// from its file
+// each chat of a bot (its main one, a thread, a router's lane: A182, by the whole chat id) as ai.ts last said it (botFact:
+// busy, its messages); one not opened since the daemon started, read once from its file
 const facts = new Map<string, { busy: boolean; msgs: AiMsg[] }>()
 export function botFact(chat: string, busy: boolean, msgs: AiMsg[]) {
   const id = botIdOf(chat)
   if (!id || !state.bots?.some(b => b.id === id)) return
-  facts.set(id, { busy, msgs })
+  facts.set(chat, { busy, msgs })
   changed()
 }
-export const botMsgs = (id: string) => factOf(id).msgs // U12: its chat as the daemon has it (botWork.ts botsDigest)
-const factOf = (id: string) => facts.get(id) ?? (f => (facts.set(id, f), f))({ busy: false, msgs: (c => (Array.isArray(c) ? c : []))(readJson<{ chat?: AiMsg[] }>(botChatFile(id))?.chat) })
+export const botMsgs = (id: string) => factOf(botChat(id)).msgs // its main chat's; U12: its chat as the daemon has it (botWork.ts botsDigest)
+const factOf = (chat: string) => facts.get(chat) ?? (f => (facts.set(chat, f), f))({ busy: false, msgs: (c => (Array.isArray(c) ? c : []))(readJson<{ chat?: AiMsg[] }>(botChatFile(botIdOf(chat)!, botThreadOf(chat)))?.chat) })
+// A182: its open questions, one a chat (the newest there), the oldest first: its main chat's and each open thread's
+const asksAny = (b: Bot) =>
+  [undefined, ...(b.threads ?? []).filter(t => !t.archived)]
+    .flatMap(t => (f => (m => (m ? [{ m, busy: f.busy, card: { ...askCardOf(m), ...(t && { thread: { id: t.id, title: t.title } }) } }] : []))(f.msgs.slice(f.msgs.findLastIndex(x => x.role === 'user') + 1).findLast(askOpen)))(factOf(botChat(b.id, t?.id))))
+    .sort((x, y) => (x.m.at ?? 0) - (y.m.at ?? 0))
 // the view's: each bot with its state (at work, asks you: a question since your last message, not answered), its last words and
 // an unread mark (a message since you last read its chat)
 // U13: a waiting task that doesn't say on what, in the view: on its agent while one of its workspaces' is at work or
@@ -1124,12 +1129,13 @@ export function botsView(): BotView[] | undefined {
   if (state.settings?.bots !== true || !aiOn(state.settings) || !state.bots?.length) return undefined
   return state.bots.map(b => {
     threadsTidy(b)
-    const f = factOf(b.id)
+    const f = factOf(botChat(b.id))
     const said = f.msgs.findLast(m => m.role === 'ai' || m.role === 'error')
     const last = f.msgs.at(-1)
     const cards = inboxOf(b.id) // A130
     const held = heldOf(b.id).map(k => ({ id: k.id, ...(k.o.sender && { from: k.o.sender.name, bot: k.o.sender.bot }), ...(k.run && { run: k.run }), text: plainLine(k.text.replace(/^\[[^\]\n]*\]\n/, ''), 160), at: k.at, until: k.hold!.until, words: k.hold!.words })) // A131
-    const asks = asksYou(b.id) || cards.length > 0
+    const qs = asksAny(b)
+    const asks = qs.length > 0 || cards.length > 0
     const lastSaid = said?.ask?.questions ? many(said.ask.questions) : said && plainLine(uiWords(doneAsked.has(b.id) ? said.text.replace(/^\s*Done:\s*/i, '') : said.text), 140) /* F15: a laki-ui block in words */ // R10: a Done: asked about: no notice yet
     const tasks = (b.tasks?.some(x => x.state === 'waiting' && !x.waitOn) ? b.tasks.map(waitGuess) : b.tasks)?.map(x => (x.spec ? { ...x, specShown: planBrief(x.spec.project, x.spec.slug) } : x)) // U13; A23: its spec's progress
     const claudeToken = signInOf(b)
@@ -1140,8 +1146,8 @@ export function botsView(): BotView[] | undefined {
     const capDay = botCapToday(b)
     return { ...b, tasks, ...((l => l && { shelf: l })(shelfOf(b.id))), ...(cards.length && { cards }), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
       ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0),
-      state: f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(((b.capToday?.over && b.capToday.day === dayOf(now())) || b.capMonthNow?.over) && { over: true as const }),
-      ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),
+      state: qs.some(q => !q.busy) /* A182: another chat of its at work hides no question */ ? 'asks' : f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(((b.capToday?.over && b.capToday.day === dayOf(now())) || b.capMonthNow?.over) && { over: true as const }),
+      ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((q => q && { ask: q })(qs[0]?.card ?? ((m => m && askCardOf(m))(cards.length ? openAsk(f.msgs) : undefined)))), ...(qs.length > 1 && { asks: qs.map(q => q.card) }), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),
       ...((d => d && { doing: d })(doingOf(b.id))),
       ...((l => l.length && { silent: l, ...((n => n && { behind: n })((pending.get(b.id) ?? []).filter(e => !e.out).length)) })(silentOf(chat => botIdOf(chat) === b.id))) } // A134
   })
@@ -1174,7 +1180,7 @@ function askCardOf(m: AiMsg): BotAskCard {
   if (m.ask!.questions) return { ...ask, text: many(m.ask!.questions), options: [], open: true }
   return { ...ask, ...cardOpts(m.ask!.options), ...(m.ask!.act?.kind === 'batch' && { batch: m.ask!.act.text }) }
 }
-const openAsk = (msgs: AiMsg[]) => msgs.slice(msgs.findLastIndex(x => x.role === 'user') + 1).findLast(askOpen) ?? msgs.findLast(m => m.ask?.inbox && askOpen(m))
+const openAsk = (msgs: AiMsg[]) => msgs.findLast(m => m.ask?.inbox && askOpen(m))
 // U9: what a waiting bot waits on: a task it marked waiting, its soonest check-in or its routine's next run, whichever
 // first (a task: now)
 function nextOf(b: Bot): BotNext | undefined {
@@ -1974,8 +1980,8 @@ export function botsResume() {
 }
 // a question of its in its chat not answered: a message from Laki now would pass it by (its buttons grey). askHolds: one
 // Laki acts on itself whenever it's answered (remove a tab, a to-do…) holds nothing (R58)
-const asksYou = (id: string) => (m => m.slice(m.findLastIndex(x => x.role === 'user') + 1).some(askOpen))(factOf(id).msgs)
-const asksIn = (chat: string) => (m => m.slice(m.findLastIndex(x => x.role === 'user') + 1).some(askHolds))(chat === botChat(botIdOf(chat) ?? '') ? factOf(botIdOf(chat)!).msgs : (wake?.msgs(chat) ?? []))
+const asksYou = (id: string) => (m => m.slice(m.findLastIndex(x => x.role === 'user') + 1).some(askOpen))(botMsgs(id))
+const asksIn = (chat: string) => (m => m.slice(m.findLastIndex(x => x.role === 'user') + 1).some(askHolds))(chat === botChat(botIdOf(chat) ?? '') ? factOf(chat).msgs : (wake?.msgs(chat) ?? []))
 // F9, F16: the chat an event wakes: the open thread (a lane, a side thread) its workspace was started from; else the main
 // chat (a report, a workspace it messaged, one of no thread or of a closed one)
 function wokenChat(b: Bot, e: { ws: string; thread?: string; to?: string }) {
@@ -2255,7 +2261,7 @@ const followAnew = <T extends NonNullable<Workspace['fromBot']>>({ stopped: _s, 
 // your message to it: what it stopped following (the limit, Stop, Done:) it follows again, its counts from 0
 // A99: a thread you stopped stays so till a message there (chat; none: the main one)
 export function botHeard(id: string, chat?: string) {
-  const open = factOf(id).msgs.slice(factOf(id).msgs.findLastIndex(x => x.role === 'user') + 1).some(m => askOpen(m) && m.ask!.act?.kind !== 'follow') // your answer to its question (A140: a card that it gave up is none), maybe hours later: where its workspaces stand goes after it
+  const open = botMsgs(id).slice(botMsgs(id).findLastIndex(x => x.role === 'user') + 1).some(m => askOpen(m) && m.ask!.act?.kind !== 'follow') // your answer to its question (A140: a card that it gave up is none), maybe hours later: where its workspaces stand goes after it
   const still = new Set<string | undefined>()
   for (const t of state.bots?.find(b => b.id === id)?.threads ?? []) if (t.stopped) t.archived || t.id === botThreadOf(chat) ? delete t.stopped : still.add(t.id)
   for (const w of state.workspaces) {

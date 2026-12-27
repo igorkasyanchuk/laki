@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { botRoom, leftSaid } from '../src/shared/botLive.ts'
 import { changedLine } from '../src/shared/botDone.ts'
+import { botRows } from '../src/shared/botRows.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 import { pdf } from './onePdf.ts'
 
@@ -745,6 +746,47 @@ test("bots board: the view's open question, answered from the card; what a waiti
   await rig.rpc('aiAnswer', { id: v.ask.id, n: 0, chat: `bot:${bot.id}` })
   await until(async () => (x => !x.ask && x.state !== 'working')(await view()), 'answered: no question left')
   assert.ok((await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.some((m: any) => m.ask?.picked === 'Yes'))
+})
+
+test('A182: a question in the main chat stays, and wakes nothing over it, while a thread works; one asked in a thread is named, answered there; both after a restart', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Coordinator' })
+  const view = async () => (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent') as any
+  or.answers.push(call('laki_ask', { question: 'Merge PR 12?', options: ['Merge', 'No'] }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'look' })
+  const main = (await until(async () => (x => x.state === 'asks' && x)(await view()), 'it asks') as any).ask
+  assert.equal(main.thread, undefined)
+  const th = await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'cart' })
+  const chat = `bot:${bot.id}:${th.id}`
+  or.answers.push(reply({ content: 'All fine here.' }))
+  await rig.rpc('aiAsk', { text: 'and here?', chat })
+  await until(async () => (await rig.rpc('aiState', { chat })).chat.some((m: any) => /All fine/.test(m.text)), 'the thread answered')
+  assert.deepEqual([(await view()).state, (await view()).ask.id], ['asks', main.id], 'still asks')
+  // an event for its main chat waits behind the question
+  const calls = or.hits.length
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'The fix is in' } })
+  await sleep(700)
+  assert.equal(or.hits.length, calls, 'not woken over it')
+  or.answers.push(call('laki_ask', { question: 'Which port?', options: ['3000', '4000'] }))
+  await rig.rpc('aiAsk', { text: 'start it', chat })
+  const two = await until(async () => (x => x.asks?.length === 2 && x)(await view()), 'two questions') as any
+  assert.deepEqual(two.asks.map((a: any) => [a.id === main.id, a.thread?.title]), [[true, undefined], [false, 'cart']])
+  assert.deepEqual(botRows(two).map(r => [r.in, r.thread]), [[undefined, undefined], ['cart', th.id]])
+  await rig.stop()
+  await rig.start()
+  assert.deepEqual((await view()).asks.map((a: any) => a.id), two.asks.map((a: any) => a.id), 'after a restart')
+  const port = two.asks[1]
+  await assert.rejects(rig.rpc('aiAnswer', { id: port.id, n: 0, chat: `bot:${bot.id}` }), /no such question/)
+  or.answers.push(reply({ content: 'On 3000.' }))
+  await rig.rpc('aiAnswer', { id: port.id, n: 0, chat })
+  await until(async () => (x => !x.asks && x.ask?.id === main.id)(await view()), 'the main one is left')
 })
 
 // U12: botsDigest from what's kept (acts.jsonl, the chat's Done: lines and failures), no model asked: a row per bot that

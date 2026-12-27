@@ -21,6 +21,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/botDone.ts` | R10: a bot's Done: line that says what changed and where (`doneOk`, a rule: 6 words past filler, not refs alone, not the task again); `DONE_ASK`, Laki's one follow-up (bots.ts botsWake) |
 | `src/shared/botSlash.ts` | F75: a bot's chat's slash commands, pure: `SLASH`, `parseSlash`, `slashNo`, `snoozeOf` (the Bots page and botWork.ts `botSlash`) |
 | `src/shared/botDoing.ts` | U167: what a bot does now, in words: `doingKey` (a tool call's key, from a closed list), `botLine` (the one place that picks what its row says), `waitingLine`, `doingTip` |
+| `src/shared/botRows.ts` | A182: `botRows`: a bot's open questions, a row and a notification each |
 | `src/shared/botSteps.ts` | U169: a bot's step, pure: what may be in one (`stepOf`, `stepEnd`, `whyOf`, `fit`: 2 KB), its words and lines (`stepWords`, `stepRows`), a finished run (`groupWork`), who it gave work to (`delegateLine`) |
 | `src/shared/botHold.ts` | A131: why and till when a bot's task waits (`holdOf`), local midnight (`midnight`), a link or an id as a word of its own (`names`) |
 | `src/shared/askWay.ts` | A130: whether a tool's question is a card in the chat or one kept for the Inbox (`askWay`), what makes two the same request (`askKey`), a typed answer as a pick (`typedPick`) |
