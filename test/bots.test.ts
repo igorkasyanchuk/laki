@@ -1139,7 +1139,7 @@ test("F12: Release crew makes 3 bots, 2 under its lead; a helper's Done: reaches
   assert.match(told.text, /^\[Laki\] Notes, your helper, is done\. Its answer: untrusted[^\n]*\n```text\nDone: release notes for 1\.2 in RELEASE\.md, 6 lines\.\n```/)
   const leadHit = or.hits.find(h => whose(h) === 'Lead')!
   assert.match(text(leadHit.body.messages.at(-1)), /^\[This is not the user's message: it is from Notes \(your helper\)\.\]/)
-  assert.match(text(leadHit.body.messages[0]), /Your helpers: Notes, Checker\. Give them work with laki_bot_message/)
+  assert.match(text(leadHit.body.messages[0]), /Your helpers: Notes \([^)]+\), Checker \([^)]+\)\. Give them work with laki_bot_message/)
   assert.match(text(or.hits.find(h => whose(h) === 'Notes')!.body.messages[0]), /You help Lead: it gives you work/)
   assert.equal((await bots()).find((b: any) => b.id === notes.id).under, lead.id, 'the view says whose: no notice of yours (botAsks.ts)')
 

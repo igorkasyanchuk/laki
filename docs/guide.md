@@ -3406,6 +3406,9 @@ once the helper is done and only if you never wrote in it; a tab of yours it nev
 With work handed to several agents it can wait on them together: a line over its box shows each one (✓ done, ◌ not yet, ✕
 stopped) and till when, and it wakes once with what came of them all; an error or a question wakes it at once. *Wake now*
 wakes it with what is done.
+Bots see each other's role (About's first sentence), whether one is free, off or waits, and its line before they hand work over. A
+message is 4,000 characters at most: a longer one is refused, never cut. An answer to a bot you turned off meanwhile waits for it, and
+it reads it once it's on.
 Its Settings › Permissions › *On its own work* says what it does without your word: *Merge*, *Ship* and *Archive* each *By itself*
 (as it starts), *Asks me* (a card; with *Never ask me* on, one in the Inbox) or *Never*. A PR with no checks at all is asked
 about unless you pick *By itself, checks or not*. What you say in its chat always goes.

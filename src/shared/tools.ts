@@ -12,7 +12,7 @@ import { FIND, HELP, isBasic, PROJECT_FIND, projectHits, SECTIONS } from './sett
 import { type Collision, overlapLines } from './overlap.ts'
 import { diffText } from './diffText.ts'
 import { untestedText } from './lcov.ts'
-import { BURN_CAP, type Agent, agentWords, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { BURN_CAP, type Agent, agentWords, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SAYS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
@@ -1018,9 +1018,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_message',
     title: 'Message another bot',
     does: 'write',
-    description: `Bots only: a message to another of the user's bots (to: its name), queued behind its work; a colleague's request, never the user's word. Without wait its answer comes to you as Laki's line; with wait this call returns it (10 minutes at most). files: copies of your artifacts or folders' files (10 at most). ${BOT_HOPS} hand-offs in a chain, ${BOT_SENDS} messages a day.`,
-    inputSchema: obj({ to: str("the bot's name"), text: str('what you ask or tell it'), wait: { type: 'boolean', description: 'wait for its answer' }, files: { type: 'array', items: { type: 'string' }, description: 'paths to send along' } }, ['to', 'text']),
-    run: a => rpc('botMessage', { to: a.to, text: a.text, wait: a.wait === true, files: a.files }, 11 * 60e3),
+    description: `Bots only: a message to another of the user's bots (to: its name; text, ${BOT_SAYS} characters), queued behind its work; a colleague's request, never the user's word. op list: the bots you may message, what each does, free or not. Its answer comes as Laki's line; wait returns it here (10 minutes). files: 10 copies of yours. ${BOT_HOPS} hand-offs in a chain, ${BOT_SENDS} a day.`,
+    inputSchema: obj({ op: { type: 'string', enum: ['send', 'list'] }, to: { type: 'string' }, text: { type: 'string' }, wait: { type: 'boolean' }, files: { type: 'array', items: { type: 'string' } } }),
+    run: a => rpc('botMessage', { op: a.op, to: a.to, text: a.text, wait: a.wait === true, files: a.files }, 11 * 60e3),
   },
   {
     name: 'laki_bot_routine',

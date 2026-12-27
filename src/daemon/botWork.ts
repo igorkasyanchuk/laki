@@ -20,7 +20,7 @@ import { ctxPct, followOf, botWorkspacesOf } from '../shared/botLive.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
-import { giveHeld, type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
+import { giveHeld, type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SAYS, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxKnown, ctxWindow, sizeNamed } from '../shared/ctxWindow.ts'
@@ -46,7 +46,7 @@ import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
 import { botDays, meterView } from './meters.ts'
 import { signedOutView } from './signin.ts'
-import { boardLine, botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { lineOf, peerNow, roleOf, boardLine, botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
@@ -486,8 +486,24 @@ export function botWorkspaces(o: { bot?: string; room?: unknown /* A119: with it
 // ---------- messages to another bot: into its chat as from this one (queued behind its work), never the user's word; its
 // answer back as Laki's line, or (wait) as the tool's result. BOT_HOPS hand-offs, BOT_SENDS a day, its talk settings
 const WAIT_MS = 10 * 60e3
-export async function botMessage(o: { bot?: string; botChat?: string; to?: string; text?: string; wait?: boolean; files?: unknown }) {
+// R343: a bot's words whole or refused, never cut without a word
+const wholeOf = (v: unknown, what: string) => (t => { if (t.length > BOT_SAYS) throw new Error(`${what}: ${t.length} characters, ${BOT_SAYS} at most: shorten it`); return t })(String(v ?? '').trim())
+// A190: the bots it may message, before it hands work over: what each does, the projects both see, where it is now; nothing of
+// their memory, instructions, secrets or money
+function botPeers(b: Bot) {
+  const sees = (id: string) => (p => !!p && !p.archived && (!b.projects?.length || b.projects.includes(id)) && !(state.settings?.recording && p.private))(state.projects.find(x => x.id === id))
+  return (state.bots ?? [])
+    .filter(x => x !== b && !x.talk?.closed && (!b.talk?.to || b.talk.to.includes(x.id)))
+    .map(x => {
+      const { state: s, why, on } = peerNow(x)
+      const task = x.under === b.id && x.tasks?.find(t => t.state !== 'done')
+      const projects = x.projects?.filter(sees).map(id => state.projects.find(p => p.id === id)!.name)
+      return { name: x.name, ...(x.under === b.id && { helper: true }), does: roleOf(x), ...(projects?.length && { projects }), state: s, ...(why && { why }), ...(on && { on }), inLine: lineOf(x.id), atWork: roomOf(x).atWork, ...(task && { now: plainLine(task.text, 120) }) }
+    })
+}
+export async function botMessage(o: { op?: string; bot?: string; botChat?: string; to?: string; text?: string; wait?: boolean; files?: unknown }) {
   const from = mine(o.bot)
+  if (o.op === 'list') return { bots: botPeers(from) }
   if (botsPaused()) throw new Error('bots are paused: the user resumes them (the Bots page)') // R15
   const turn = aiTurn(turnChat(from.id, o.botChat))
   const thread = botThreadOf(turnChat(from.id, o.botChat)) // U94: its answer goes back to the thread that asked
@@ -503,8 +519,9 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   const n = from.sent?.day === day ? from.sent.n : 0
   if (n >= BOT_SENDS) throw new Error(`${BOT_SENDS} messages to other bots today: more tomorrow`)
   to.cap === 0 ? botMay(to) : botOn(to) // off: the sender's told why; past its spend a day (A131) it's kept and waits
-  const text = String(o.text ?? '').trim().slice(0, 4000)
+  const text = String(o.text ?? '').trim()
   if (!text) throw new Error('what to say (text)')
+  if (text.length > BOT_SAYS) throw new Error(`not sent: ${text.length} characters, ${BOT_SAYS} at most: shorten it, or put the details in a file and send it with files`) // R343
   const files = filesTo(from, botFrom(to, from), o.files)
   const said = files.length ? `${text}\n\nFiles (copies, in your Artifacts):\n${files.map(f => `- ${f}`).join('\n')}` : text
   const o1 = { sender: { bot: from.id, name: from.name, ...(thread && { thread }) }, files }
@@ -518,7 +535,7 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   const later = () =>
     p.then(
       r => botAnswers(from.id, to.name, r, thread, to.id),
-      e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`, undefined, thread, undefined, { id: `bot:${to.id}`, end: 'bad' }),
+      e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`, undefined, thread, undefined, { id: `bot:${to.id}`, end: 'bad' }, true),
     )
   const wait = heldFor(to, said, o1)
   if (wait) return void later(), heldNote(wait)
@@ -534,7 +551,9 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
     return { sent: to.name, note: `${to.name} didn't answer in 10 minutes: its answer comes to you as a message from Laki ([From ${to.name}]).` }
   }
   void later()
-  return { sent: to.name, note: `${to.name} has it; its answer comes to you as a message from Laki ([From ${to.name}]).` }
+  const { state: is, on } = peerNow(to)
+  const line = lineOf(to.id) - (is === 'free' ? 1 : 0) // free: it starts on it now
+  return { sent: to.name, note: `${to.name} has it${line > 0 ? `, ${line === 1 ? 'first' : `number ${line}`} in line${on ? `: it works on ${on} now` : ''}` : ''}; its answer comes to you as a message from Laki ([From ${to.name}]).` }
 }
 
 // ---------- folders (bots.ts foldersOf checks each as it's set)
@@ -1143,7 +1162,7 @@ export function botRoutine(o: { bot?: string; botChat?: string; op?: string; id?
   if (on && (typeof on !== 'object' || typeof on.event !== 'string')) throw new Error('on which event? { event: pr.opened, label… }')
   if (on && o.when !== undefined) throw new Error('when or on an event, not both')
   const when = on ? '' : o.when !== undefined ? line(o.when, 120) : old?.when
-  const prompt = o.prompt !== undefined ? String(o.prompt).trim().slice(0, 4000) : old?.prompt
+  const prompt = o.prompt !== undefined ? wholeOf(o.prompt, 'prompt') : old?.prompt
   if (!prompt) throw new Error('what to do each time (prompt)')
   if (!when && !on) throw new Error('when (every weekday at 9am), or on an event (on: { event: pr.opened })')
   if (when) (rule => { if ('error' in rule) throw new Error(rule.error) })(parseWhen(when))
@@ -1174,7 +1193,7 @@ export function botNew(o: { bot?: string; botChat?: string; name?: unknown; abou
   const routines: NewRoutine[] = list.map(x => {
     const r = (x ?? {}) as Record<string, unknown>
     const when = line(r.when, 120)
-    const prompt = String(r.prompt ?? '').trim().slice(0, 4000)
+    const prompt = wholeOf(r.prompt, 'prompt')
     if (!when || !prompt) throw new Error('a routine: { name, when: every weekday at 9am, prompt }')
     const rule = parseWhen(when)
     if ('error' in rule) throw new Error(rule.error)
@@ -1182,7 +1201,7 @@ export function botNew(o: { bot?: string; botChat?: string; name?: unknown; abou
     if (project && d.projects?.length && !d.projects.includes(project)) throw new Error(`a routine in ${pname(project)}: not one of its projects`)
     return { name: line(r.name, 80) || line(prompt, 40), prompt, when, ...(project && { project }) }
   })
-  const task = String(o.task ?? '').trim().slice(0, 4000)
+  const task = wholeOf(o.task, 'task')
   const runs = [d.backend && AI_BACKENDS[d.backend], d.preset && `profile ${d.preset}`, d.model, d.effort && `effort ${d.effort}`].filter(Boolean).join(', ')
   const text = [
     `Make a bot “${d.name}”?`,
@@ -1213,7 +1232,7 @@ export async function botNewMade(act: { id: string; text?: string }, rpc: (metho
   if (o.task)
     void botRun(nb.id, o.task, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name, ...(typeof o.thread === 'string' && { thread: o.thread }) }, hops: 1 }, true).then(
       r => botAnswers(from.id, nb.name, r, o.thread, nb.id),
-      e => botReport(from.id, `${nb.name} didn't answer: ${(e as Error).message}`, undefined, o.thread, undefined, { id: `bot:${nb.id}`, end: 'bad' }),
+      e => botReport(from.id, `${nb.name} didn't answer: ${(e as Error).message}`, undefined, o.thread, undefined, { id: `bot:${nb.id}`, end: 'bad' }, true),
     )
   const n = (o.routines?.length ?? 0) - missed.length
   return `Made ${nb.name}${n ? ` with ${n} routine${n > 1 ? 's' : ''}` : ''}${o.task ? `; it has ${from.name}'s first task` : ''}.${missed.length ? ` Not saved: ${missed.join(', ')}.` : ''}`

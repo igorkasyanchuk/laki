@@ -1052,7 +1052,7 @@ export function botSystem(b: Bot, chat = botChat(b.id)) {
   // F12: its lead, or its helpers
   const lead = b.under ? state.bots?.find(x => x.id === b.under) : undefined
   const helpers = state.bots?.filter(x => x.under === b.id) ?? []
-  const team = lead ? ` You help ${lead.name}: it gives you work (a message from it). When a task of its is done, start your answer with Done: and say what changed and where: that line goes to ${lead.name}, not the user.` : helpers.length ? ` Your helpers: ${helpers.map(x => x.name).join(', ')}. Give them work with laki_bot_message; each one's Done: comes to you as a message from Laki.` : ''
+  const team = lead ? ` You help ${lead.name}: it gives you work (a message from it). When a task of its is done, start your answer with Done: and say what changed and where: that line goes to ${lead.name}, not the user.` : helpers.length ? ` Your helpers: ${helpers.map(x => (r => (r ? `${x.name} (${r})` : x.name))(roleOf(x))).join(', ')}. Give them work with laki_bot_message (op list: who is free); each one's Done: comes to you as a message from Laki.` : ''
   const quietWs = b.muteWs === false ? '' : " The user doesn't hear the agents of the workspaces you start (muted for them while you follow them; what you can't answer, a permission or a plan, still reaches them): what they need to know of that work comes from you." // phone.ts botQuiet
   const lanes = b.router ? '\nYour main chat is where tasks come in: start the work and answer in one line.\nFollow each task in its own thread, where Laki tells you what happened.' : '' // F16
   const mem = `${lanes}${owner && `\nAbout your owner (the user's own words, every bot's):\n${owner}`}${b.memory?.length ? `\nWhat you keep in mind (your memory, oldest first):\n${b.memory.map(m => `- ${m.text}`).join('\n')}` : ''}`
@@ -1353,6 +1353,20 @@ function sentOver(id: string, k: KeptAsk, how: StepOut['how'], rest: KeptAsk[] =
   const by = k.o?.sender
   if (by) workEnds('bot', id, [botChat(by.bot, by.thread)], { how, at: Date.now() }, [...(keptAsks.get(id) ?? []), ...rest].filter(x => x !== k && x.o?.sender?.bot === by.bot && x.o.sender.thread === by.thread).length, k.at)
 }
+// A190: what a bot does, for another: its About's first sentence, on one line
+export const roleOf = (b: Bot) => plainLine(b.about, 400).split(/(?<=[.!?])\s/)[0].slice(0, 120)
+// and where it is now: what it's on (its main chat's), and how many asks wait behind it
+export const lineOf = (id: string) => (asks.get(id) ?? []).length
+export function peerNow(b: Bot): { state: 'free' | 'working' | 'asks the user' | 'off' | 'paused' | 'waits'; why?: string; on?: string } {
+  if (b.off) return { state: 'off' }
+  if (botsPaused()) return { state: 'paused' }
+  const h = holdNow(b)
+  if (h) return { state: 'waits', why: h.words }
+  if (asksAny(b).some(q => !q.busy)) return { state: 'asks the user' }
+  const a = asked.get(b.id)
+  if (factOf(botChat(b.id)).busy || wake?.active(b.id)) return { state: 'working', ...(a && { on: a.o.sender ? `${a.o.sender.name}'s message` : a.o.yours ? 'a routine or an event' : 'an ask' }) }
+  return { state: 'free' }
+}
 const noMore = (b: Bot, k: KeptAsk) => (from => (b.off ? `${b.name} is off` : k.o?.sender && !from ? 'its sender is gone' : from && from.talk?.to && !from.talk.to.includes(b.id) ? `${from.name} may no longer message ${b.name}` : from && b.talk?.closed ? `${b.name} takes no messages from other bots now` : undefined))(k.o?.sender && state.bots?.find(x => x.id === k.o.sender!.bot))
 function asksBack() {
   for (const b of state.bots ?? []) {
@@ -1365,7 +1379,7 @@ function asksBack() {
         continue
       }
       const from = k.o?.sender && state.bots?.find(x => x.id === k.o.sender!.bot)
-      const tell = (what: string, quoted?: string) => from && botReport(from.id, what, quoted, k.o.sender?.thread, undefined, { id: `bot:${b.id}`, end: 'bad' })
+      const tell = (what: string, quoted?: string) => from && botReport(from.id, what, quoted, k.o.sender?.thread, undefined, { id: `bot:${b.id}`, end: 'bad' }, true)
       const fail = (why: string, e = new Error(why)) => (k.run ? askHooks.ended?.(k.run, undefined, e) : from || log(`bot ${b.name}: an ask kept over a restart: ${why}`))
       // no sender and no run to tell (a suggestion's Start, a helper's Done:): its own chat has it
       const own = (what: string, then: string) => k.run || k.o?.sender || wake?.note(botChat(b.id), `[Laki] ${what} “${line(k.text.split('\n')[0].replace(/^\[Laki\] /, ''), 160)}”. ${then}: tell me if you still want it.`)
@@ -1387,7 +1401,7 @@ function asksBack() {
       log(`bot ${b.name}: ${from ? `${from.name}'s message` : k.run ? 'a routine' : 'an ask'} kept over a restart, asked again`)
       botRun(b.id, k.text, () => void (k.run && askHooks.began?.(k.run)), k.o, { run: k.run, was: k }).then(
         r => (from ? botAnswers(from.id, b.name, r, k.o.sender?.thread, b.id) : k.run && askHooks.ended?.(k.run, r.text, againstErr(r), r.cost)),
-        e => (from ? botReport(from.id, `${b.name} didn't answer: ${(e as Error).message}`, undefined, k.o.sender?.thread, undefined, { id: `bot:${b.id}`, end: 'bad' }) : fail((e as Error).message, e as Error)), // as it is: dropped, a Cancel's
+        e => (from ? botReport(from.id, `${b.name} didn't answer: ${(e as Error).message}`, undefined, k.o.sender?.thread, undefined, { id: `bot:${b.id}`, end: 'bad' }, true) : fail((e as Error).message, e as Error)), // as it is: dropped, a Cancel's
       )
     }
   }
@@ -1522,17 +1536,17 @@ export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal)
 // another bot's answer to its asker, as Laki's line; one that asks the user first: said so, its answer once they picked
 export function botAnswers(asker: string, name: string, r: BotSaid, thread?: string, bot?: string) {
   if (!r.asks) return answerSaid({ asker, name, thread, bot }, `${r.text ?? ''}${r.against ? `\n\n[Laki: ${againstSaid(r)}]` : ''}`, !!r.against)
-  botReport(asker, `${name} asks the user first: no answer yet, it comes once they pick. Its question:`, r.asks.text, thread)
+  botReport(asker, `${name} asks the user first: no answer yet, it comes once they pick. Its question:`, r.asks.text, thread, undefined, undefined, true)
   pickWait(botIdOf(r.asks.chat), { asker, name, thread, bot, ask: r.asks })
 }
 type PickWait = { asker: string; name: string; thread?: string; bot?: string; ask: NonNullable<BotSaid['asks']> }
 // bad: its Done: didn't hold (A116)
-const answerSaid = ({ asker, name, thread, bot }: Omit<PickWait, 'ask'>, text?: string, bad?: boolean) => botReport(asker, `From ${name}${bot && owesTo(bot, asker, thread) ? ' (its work goes on, and what comes of it is told to you later)' : ''}:`, text?.trim() || '(no answer)', thread, undefined, bot ? { id: `bot:${bot}`, end: (b => b && b.owes?.some(x => x.bot === asker))(state.bots?.find(x => x.id === bot)) ? 'on' : bad ? 'bad' : 'done' } : undefined)
+const answerSaid = ({ asker, name, thread, bot }: Omit<PickWait, 'ask'>, text?: string, bad?: boolean) => botReport(asker, `From ${name}${bot && owesTo(bot, asker, thread) ? ' (its work goes on, and what comes of it is told to you later)' : ''}:`, text?.trim() || '(no answer)', thread, undefined, bot ? { id: `bot:${bot}`, end: (b => b && b.owes?.some(x => x.bot === asker))(state.bots?.find(x => x.id === bot)) ? 'on' : bad ? 'bad' : 'done' } : undefined, true)
 // R181: kept in the asked bot's asks.json till its asker is told, so a restart meanwhile still hears the pick (asksBack)
 function pickWait(id: string | undefined, p: PickWait, k: KeptAsk = { id: randomUUID().slice(0, 8), text: p.ask.text, o: { origin: p.name }, state: 'picking', at: now(), pick: p }) {
   if (id) keptAsks.set(id, [...(keptAsks.get(id) ?? []), k]), asksSave(id)
   void botPicked(p.ask)
-    .then(text => answerSaid(p, text), (e: Error) => botReport(p.asker, `${p.name} didn't answer: ${e.message}`, undefined, p.thread, undefined, p.bot ? { id: `bot:${p.bot}`, end: 'bad' } : undefined))
+    .then(text => answerSaid(p, text), (e: Error) => botReport(p.asker, `${p.name} didn't answer: ${e.message}`, undefined, p.thread, undefined, p.bot ? { id: `bot:${p.bot}`, end: 'bad' } : undefined, true))
     .finally(() => id && (keptAsks.set(id, (keptAsks.get(id) ?? []).filter(x => x !== k)), asksSave(id)))
 }
 // R94: the last "not done yet" fact pushed for a bot: an equal one isn't pushed again (a Done that passes clears it)
@@ -1563,11 +1577,12 @@ export const botSay = (id: string, text: string) => wake?.say(botChat(id), text)
 // U94: thread: the thread it was asked from: the answer goes back there (wokenChat); that one closed or gone, to the main
 // chat with a line naming it. hops (A84): the hand-offs between bots it comes after: its turn goes on from there
 // of: A116: what it's about, when a wait of its may hold it: a clean end (done) or a word before it (on) waits for the
-// rest, one that ended badly goes at once
-export function botReport(id: string, what: string, quoted?: string, thread?: string, hops?: number, of?: { id: string; end: 'done' | 'bad' | 'on' }) {
+// rest, one that ended badly goes at once. keep (R341): what comes of a message it sent waits for it while it's off, with
+// its other events (nothing starts a turn there: botsWake), and it reads it once it's on
+export function botReport(id: string, what: string, quoted?: string, thread?: string, hops?: number, of?: { id: string; end: 'done' | 'bad' | 'on' }, keep = false) {
   const b = state.bots?.find(x => x.id === id)
   const j = of && b && joinWith(b, of.id)
-  if (!b || (b.off && !j) || state.settings?.bots !== true) return false
+  if (!b || (b.off && !j && !keep) || state.settings?.bots !== true) return false
   const q = quoteOf(quoted)
   const t = thread ? b.threads?.find(x => x.id === thread) : undefined
   const open = !!t && !t.archived

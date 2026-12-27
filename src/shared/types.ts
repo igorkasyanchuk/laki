@@ -1776,6 +1776,7 @@ export const BOT_TASKS = 100
 export const BOT_FOLDERS = 10
 export const BOT_TOOLS = 8
 export const BOT_SENDS = 50 // a day, to other bots
+export const BOT_SAYS = 4000 // characters of one (String.length): past it refused, never cut (R343)
 export const BOT_HOPS = 3 // a chain of hand-offs between bots
 // a question still waiting for the user: Restore, under an act done at once, is no question
 export const askOpen = (m: AiMsg) => !!m.ask && m.ask.picked === undefined && m.ask.act?.kind !== 'restore'
