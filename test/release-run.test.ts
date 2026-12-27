@@ -197,15 +197,15 @@ test('a dry run, whole: its stages, files and report, a draft on the fake GitHub
   assert.deepEqual([s.given, s.args], [[], [...START, '--adhoc']])
   assert.match(r.out, /Not in this release: macOS Intel, Linux arm64, Linux x64/)
   assert.deepEqual([s.v, s.mode, s.status, s.version, s.tries, s.sha], [1, 'dry', 'drafted', '0.2.0', 1, w.git('rev-parse', 'HEAD')])
-  assert.deepEqual(Object.fromEntries(s.stages.map(x => [x.id, x.state])), { preflight: 'done', checks: 'done', version: 'done', build: 'done', window: 'done', sheet: 'done', sign: 'done', verify: 'done', smoke: 'done', linux: 'skip', memory: 'done', files: 'done', commit: 'done', upload: 'done', publish: 'todo', tap: 'todo' })
+  assert.deepEqual(Object.fromEntries(s.stages.map(x => [x.id, x.state])), { preflight: 'done', checks: 'done', version: 'done', build: 'done', window: 'done', sheet: 'skip', sign: 'done', verify: 'done', smoke: 'done', linux: 'skip', memory: 'done', files: 'done', commit: 'done', upload: 'done', publish: 'todo', tap: 'todo' })
   assert.ok(s.stages.every(x => x.state !== 'done' || (x.at! >= s.startedAt - 1000 && x.end! >= x.at!)))
   assert.deepEqual(s.files!.map(f => f.name).sort(), ['Laki-0.2.0-arm64.dmg', 'Laki-0.2.0-arm64.zip', 'SHA256SUMS.txt', 'latest-mac.yml'])
   assert.match(s.files!.find(f => f.name.endsWith('.dmg'))!.sha256!, /^[0-9a-f]{64}$/)
   assert.equal(s.draft, `file://${join(w.last(), 'github/releases/v0.2.0')}`)
-  assert.deepEqual(w.calls().toSorted(), ['audit:deps', 'build', 'mem', 'release', 'sheet', 'size', 'smoke', 'typecheck', 'ui'])
+  assert.deepEqual(w.calls().toSorted(), ['audit:deps', 'build', 'mem', 'release', 'size', 'smoke', 'typecheck', 'ui'])
   // its log: each smoke test's proof, and what a dry run doesn't do, said
   const log = w.read('release.log')
-  assert.equal(log.match(/^--- apart from your Laki: /gm)?.length, 4, log)
+  assert.equal(log.match(/^--- apart from your Laki: /gm)?.length, 3, log)
   assert.match(log, /kept out {3}.*\.laki-electron, /)
   assert.doesNotMatch(log, /NOT APART/)
   for (const said of [/\[dry run\] notarization: nothing goes to Apple/, /\[dry run\] SHA256SUMS\.txt not signed/, /\[dry run\] draft v0\.2\.0 made, 4 files/]) assert.match(log, said)
@@ -501,12 +501,8 @@ test('a real one: never without your terminal or from an agent, only main as ori
   assert.deepEqual(readdirSync(join(w.home, '.laki-release/runs')), [], 'none of them began')
 })
 
-test('in a tab: its question answered there, the draft left as one with ⏎, published once its version is typed', mac, async () => {
+test('in a tab, with --sheet and a page changed: nothing asked till the draft, that left as one with ⏎, published once its version is typed', mac, async () => {
   const w = world()
-  // the sheet asks: a page changed (its answer is asked for in the tab, the release waiting in its own process)
-  writeFileSync(join(w.repo, 'toy.cjs'), TOY.replace('changed: 0 of 1', 'changed: 1 of 1'))
-  writeFileSync(join(w.repo, 'scripts/release-run.ts'), readFileSync(join(w.repo, 'scripts/release-run.ts'), 'utf8').replace(", LAKI_SHEET_YES: '1'", ''))
-  w.git('commit', '-qam', 'a sheet that asks')
   const tab = (...a: string[]) => {
     const t = pty(process.execPath, w.args([...a, '--dry-run']), { cwd: w.repo, env: w.env, cols: 300, rows: 30 })
     const o = { said: '', code: undefined as number | undefined, type: (s: string) => t.write(s) }
@@ -514,16 +510,15 @@ test('in a tab: its question answered there, the draft left as one with ⏎, pub
     t.onExit(e => (o.code = e.exitCode))
     return o
   }
-  const t = tab(...START)
+  writeFileSync(join(w.repo, 'toy.cjs'), TOY.replace('changed: 0 of 1', 'changed: 1 of 1'))
+  w.git('commit', '-qam', 'a page changed')
+  const t = tab(...START, '--sheet')
   await until(() => w.calls().includes('build') || t.code !== undefined, 'its log to go by')
   t.type('\r') // ⏎ before there's a question: no answer to it
-  await until(() => /Looked at the sheet\?.*\[y\/N\]/.test(t.said) || t.code !== undefined, 'its question')
-  assert.match(w.state().ask ?? '', /^Looked at the sheet\?/)
-  t.type('y\r')
   await until(() => t.said.includes('Type 0.2.0 to publish it') || t.code !== undefined, 'the draft')
   t.type('\r')
   await until(() => t.code !== undefined, 'the tab to end')
-  assert.deepEqual([t.code, w.state().status, /Left as a draft/.test(t.said)], [0, 'drafted', true])
+  assert.deepEqual([t.code, w.state().status, /Left as a draft/.test(t.said), w.calls().includes('sheet'), w.state().stages.find(x => x.id === 'sheet')?.state], [0, 'drafted', true, true, 'done'])
   const p = tab() // Run ▾ › Deploy… again
   await until(() => p.said.includes('Type 0.2.0 to publish it') || p.code !== undefined, 'to be asked again')
   p.type('0.2.0\r')
@@ -538,7 +533,7 @@ test('in a tab: its question answered there, the draft left as one with ⏎, pub
   await until(() => n.said.includes('Type 0.2.0 to publish it') || n.code !== undefined, 'the draft again')
   n.type('n\r')
   await until(() => n.code !== undefined, 'the new one to end')
-  assert.deepEqual([w.runs().length, w.state().args, w.state().status], [2, [...START, '--adhoc'], 'failed'])
+  assert.deepEqual([w.runs().length, w.state().args, w.state().status], [2, [...START, '--sheet', '--adhoc'], 'failed'])
 })
 
 test("Laki's Deploy: started in its tab, on when the daemon dies under it, shown again by the next one, published from there", mac, async t => {

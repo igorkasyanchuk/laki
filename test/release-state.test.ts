@@ -22,7 +22,8 @@ test('a run is ready only when every wanted stage was done; what it was asked to
   assert.deepEqual(missing(run({ stages: stages({ memory: 'skip' }), args: ['--skip=mac-arm64'] })), [])
   assert.deepEqual(missing(run({ stages: stages({ linux: 'skip' }), args: ['--skip=linux-x64'] })), ['linux'])
   assert.deepEqual(missing(run({ stages: stages({ linux: 'skip' }), args: ['--skip=linux-x64,linux-arm64'] })), [])
-  assert.deepEqual(missing(run({ stages: stages({ window: 'skip', sheet: 'skip' }), skips: ['LAKI_SKIP_UI'] })), ['sheet'])
+  assert.deepEqual(missing(run({ stages: stages({ window: 'skip', sheet: 'skip' }), skips: ['LAKI_SKIP_UI'] })), [], 'E113: a sheet nobody asked for is no miss')
+  for (const o of [{ args: ['--sheet'] }, { skips: ['LAKI_WITH_SHEET'] }]) assert.deepEqual(missing(run({ stages: stages({ sheet: 'skip' }), ...o })), ['sheet'])
   assert.deepEqual(missing(run({ stages: stages({ commit: 'todo', upload: 'todo' }), args: ['--no-upload'] })), [])
   assert.deepEqual(missing(run({ stages: stages({ checks: 'skip', build: 'skip', window: 'skip', sheet: 'skip' }), args: ['--from=sign'] })), [])
   for (const s of ['fail', 'skip', 'todo'] as const) {
@@ -30,7 +31,7 @@ test('a run is ready only when every wanted stage was done; what it was asked to
     assert.deepEqual([row(f, 'real'), releaseState(f).ready], [['bad', 'not ready: verify didn’t run'], false], s)
   }
   assert.equal(releaseState({ main, real: run() }).ready, true)
-  assert.deepEqual([withSkips(undefined, {}), withSkips(undefined, { LAKI_SKIP_UI: '1', LAKI_SKIP_MEM: '0' }), withSkips(['LAKI_SKIP_UI'], { LAKI_SKIP_SHEET: '1', LAKI_SKIP_UI: '1' })], [undefined, ['LAKI_SKIP_UI'], ['LAKI_SKIP_UI', 'LAKI_SKIP_SHEET']], 'a later try\'s too')
+  assert.deepEqual([withSkips(undefined, {}), withSkips(undefined, { LAKI_SKIP_UI: '1', LAKI_SKIP_MEM: '0' }), withSkips(['LAKI_SKIP_UI'], { LAKI_WITH_SHEET: '1', LAKI_SKIP_UI: '1' })], [undefined, ['LAKI_SKIP_UI'], ['LAKI_SKIP_UI', 'LAKI_WITH_SHEET']], 'a later try\'s too')
 })
 
 test('E82: every tenth minor from 0.120.0 has all four platforms; between them Apple silicon alone, --intel and --linux put theirs back, --skip has the last word', () => {

@@ -45,7 +45,8 @@ export function unwanted(r: Pick<RunFacts, 'args' | 'skips' | 'stages'>): StageI
     ...(off.includes('mac-arm64') ? (['memory'] as const) : []), // measured on this Mac's own build alone
     ...(all('linux') ? (['linux'] as const) : []),
     ...(r.args.includes('--no-upload') ? (['commit', 'upload'] as const) : []),
-    ...(r.skips ?? []).flatMap((k): StageId[] => ({ LAKI_SKIP_UI: ['window' as const], LAKI_SKIP_SHEET: ['sheet' as const], LAKI_SKIP_MEM: ['memory' as const] })[k] ?? []),
+    ...(r.skips ?? []).flatMap((k): StageId[] => ({ LAKI_SKIP_UI: ['window' as const], LAKI_SKIP_MEM: ['memory' as const] })[k] ?? []),
+    ...(r.args.includes('--sheet') || r.skips?.includes('LAKI_WITH_SHEET') ? [] : (['sheet'] as const)), // E113: only when asked for
     'publish', 'tap', // a run of their own
   ]
 }

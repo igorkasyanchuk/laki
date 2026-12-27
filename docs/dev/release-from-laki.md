@@ -15,7 +15,7 @@ profile, `gh`, the release key) is [manual-release.md › Once](../manual-releas
 1. `## Next` written in the notes, everything on `origin/main`, your `main` pulled, the Mac plugged in (Docker and Rosetta
    only for a version with Linux or Intel, below). Laki stays open.
 2. In a workspace at `main` as origin has it: Run ▾ › *Deploy…*, and type the version it says. The tab shows the stages,
-   the log and what it asks (*Looked at the sheet?*). Close the tab, quit Laki, restart its daemon: it goes on;
+   and the log; it asks nothing more till the draft is up. Close the tab, quit Laki, restart its daemon: it goes on;
    *Deploy…* again shows it. Keep the Mac unlocked until the notarization is done.
 3. At the end: the draft's link, the files, their checksums; the report is in the workspace's Artifacts too. Read the
    draft, open a download of it.
@@ -25,6 +25,7 @@ profile, `gh`, the release key) is [manual-release.md › Once](../manual-releas
 | `npm run release:laki --` … | |
 |---|---|
 | (nothing) | the one under way; else a stopped one (⏎ goes on, `n` starts over); else a draft to publish (`n`: a new one instead, for a draft you deleted); else a new one |
+| `--sheet` (or `LAKI_WITH_SHEET=1`) | the contact sheet too, after the window's walk: what changed since the last one kept, printed and gone on from; it never asks, nor stops the release |
 | `--intel`, `--linux` | an Intel Mac's or Linux's builds in this version too: a hotfix for them (`patch --intel`) |
 | `patch`, `1.0.0`, `--skip=linux-x64`… | a new one with release.sh's options, but `--from` and `--any-branch`; the last one's very options: as with nothing, so a Deploy script may have some |
 | `status [--json]`, `follow` | where it is |
@@ -105,7 +106,7 @@ runs now with the folder it runs from. A row is ✓ only by its proof:
 - Once published for real, the worker reads the release back with no sign-in (`readBack`): the page, each download's size, the
   Apple silicon dmg's checksum; `run.json`'s `checked`, in the report too. Not tried on a real release yet.
 
-What needs you (the sheet's question, the draft to publish, a stage that failed) is one card in Laki's window from the Deploy tab
+What needs you (the draft to publish, a stage that failed) is one card in Laki's window from the Deploy tab
 (`laki notice`, when `laki` is on its PATH), once per version, stage and try (`told.json` in the run's folder, written first).
 There's no card in a chat for it, and no page of the changes: the report and this list are what there is.
 
