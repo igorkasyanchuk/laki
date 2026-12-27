@@ -22,7 +22,7 @@ import { scheduleHook } from './schedule.ts'
 import { AGAIN, hookPublish } from './remote.ts'
 import { keyFiles, keyRead, keySave, keysLocked, keyWrite } from './keychain.ts'
 import { register } from './ticks.ts'
-import { listened, widgetEvent } from './widgetEvents.ts'
+import { eventHooks, listened, widgetEvent } from './widgetEvents.ts'
 
 export const BODY_CUT = 8000 // an issue's body in the event, cut there
 
@@ -31,7 +31,7 @@ export const BODY_CUT = 8000 // an issue's body in the event, cut there
 // on an issue (not a PR) newer than the project's mark emits issue.labeled; the first read only sets the mark, kept in
 // state.json, so a restart doesn't fire again. Waits while GitHub's GraphQL quota is low, as the PR scans do.
 // An SSH host's project too: its origin read there once (hostRepo), then gh asks GitHub from this Mac as for any other.
-// ponytail: the newest 50 events a minute
+// W70: past 50 events since the last look, the pages after it too (PAGES)
 // #3: the same feed's PR events too: pr.labeled, pr.unlabeled, pr.review_requested (event.reviewer or .team, event.me:
 // you were asked); and pr.new_commits from the open PRs' heads (prHeadsOf), once a PR's head stays put PR_QUIET
 const ISSUE_EVENTS = ['issue.labeled', 'pr.labeled', 'pr.unlabeled', 'pr.review_requested']
@@ -105,11 +105,9 @@ export async function repoOf(p: Project, now: number) {
   hostRepo.set(p.id, { repo, at: now })
   return repo
 }
-async function issuesOf(p: Project, now: number) {
-  const repo = await repoOf(p, now)
-  if (!repo) return
-  const mark = p.issueMark
-  const args = ['api', '-i', `repos/${repo}/issues/events?per_page=50`, ...(mark?.etag ? ['-H', `If-None-Match: ${mark.etag}`] : [])]
+// one page of a feed's list (gh api -i: its headers first): undefined for a 304, nothing new since its ETag
+async function feedPage<T>(p: Project, path: string, etag?: string): Promise<{ list: T[]; etag?: string } | undefined> {
+  const args = ['api', '-i', path, ...(etag ? ['-H', `If-None-Match: ${etag}`] : [])]
   ghCount(args)
   const out = await run('gh', args, { cwd: p.host ? homedir() : p.path, timeout: 20000, maxBuffer: 16 << 20 }).then( // a host's folder isn't on this Mac
     r => String(r.stdout),
@@ -117,11 +115,36 @@ async function issuesOf(p: Project, now: number) {
   )
   const cut = out.search(/\r?\n\r?\n/)
   const head = cut < 0 ? out : out.slice(0, cut)
-  if (!out || /^HTTP\/[\d.]+ 304/.test(head)) return // nothing new
-  const etag = /^etag:\s*(.+?)\s*$/im.exec(head)?.[1]
+  if (!out || /^HTTP\/[\d.]+ 304/.test(head)) return
+  const list = JSON.parse(out.slice(cut).trim() || '[]') as T[] | null
+  if (!Array.isArray(list)) return
+  return { list, etag: /^etag:\s*(.+?)\s*$/im.exec(head)?.[1] }
+}
+const PER = 50 // a page
+const PAGES = 5 // W70: read back through at most, past the first one's mark (the Mac slept, a busy repo)
+async function issuesOf(p: Project, now: number) {
+  const repo = await repoOf(p, now)
+  if (!repo) return
+  const mark = p.issueMark
+  const path = `repos/${repo}/issues/events?per_page=${PER}`
   type IssueEvent = { id?: unknown; event?: unknown; label?: { name?: unknown }; actor?: { login?: unknown }; requested_reviewer?: { login?: unknown }; requested_team?: { slug?: unknown }; issue?: { number?: unknown; title?: unknown; html_url?: unknown; body?: unknown; pull_request?: unknown } }
-  const events = JSON.parse(out.slice(cut).trim() || '[]') as IssueEvent[] | null
-  if (!Array.isArray(events)) return
+  const first = await feedPage<IssueEvent>(p, path, mark?.etag)
+  if (!first) return // nothing new
+  const { etag } = first
+  // W70: the newest page may not reach the mark: the ones after it too, till one does. The mark moves only once all are
+  // read, so a page that fails (or a low quota) leaves it, and the next tick reads them again
+  const byId = new Map<number, IssueEvent>()
+  let last = first.list
+  const reached = () => (last.length < PER || Math.min(...last.map(e => Number(e?.id)).filter(Number.isFinite)) <= mark!.id)
+  const take = (l: IssueEvent[]) => l.forEach(e => byId.set(Number(e?.id), e)) // a page may shift as another is read: each id once
+  take(last)
+  for (let n = 2; mark && !reached() && n <= PAGES; n++) {
+    if (await quotaLow(now)) return
+    const next = await feedPage<IssueEvent>(p, `${path}&page=${n}`)
+    if (!next) return
+    take((last = next.list))
+  }
+  const events = [...byId.values()].sort((a, b) => Number(b?.id) - Number(a?.id)) // newest first, as a page is
   const top = Math.max(mark?.id ?? 0, ...events.map(e => Number(e?.id)).filter(Number.isFinite))
   const me = mark && events.some(e => e?.event === 'review_requested' && Number(e.id) > mark.id) ? (await ghLogin({ path: homedir() })).toLowerCase() : '' // this Mac's gh: it read the events
   if (mark)
@@ -140,29 +163,31 @@ async function issuesOf(p: Project, now: number) {
     }
   p.issueMark = { id: top, ...(etag && { etag }) }
   save()
+  if (mark && !reached()) { // after them: it's its Last events' newest line
+    const oldest = (events.at(-1) as { created_at?: unknown } | undefined)?.created_at
+    const why = `more than ${PER * PAGES} events came since the last look: the ones before ${typeof oldest === 'string' ? oldest : 'these'} were not read`
+    log(`issue.labeled ${p.name}: ${why}`)
+    eventHooks.missed?.(ISSUE_EVENTS, p.id, why)
+  }
 }
 
 // pr.new_commits: the open PRs' heads (gh api pulls, with If-None-Match: a 304 costs no quota), the first read only noted
 // (p.prHeads, kept in state.json); a new head waits PR_QUIET (pushes come in runs) and goes out once it stays put.
-// ponytail: the newest 50 open PRs; the quiet period is fixed (LAKI_PR_QUIET_MS: tests')
+// W70: by when each changed, so a push is on the first page whatever the count of open PRs: one read a tick; the first read
+// notes up to PAGES of them, and a full page keeps the heads of those past it. ponytail: over 50 changed between two ticks,
+// or the 251st PR's first push, isn't heard; the quiet period is fixed (LAKI_PR_QUIET_MS: tests')
 const PR_QUIET = () => Number(process.env.LAKI_PR_QUIET_MS) || 5 * 60_000
 const quiet = new Map<string, { at: number; p: Project; payload: Record<string, unknown> }>()
 async function prHeadsOf(p: Project, now: number) {
   const repo = await repoOf(p, now)
   if (!repo) return
   const had = p.prHeads
-  const args = ['api', '-i', `repos/${repo}/pulls?state=open&per_page=50`, ...(had?.etag ? ['-H', `If-None-Match: ${had.etag}`] : [])]
-  ghCount(args)
-  const out = await run('gh', args, { cwd: p.host ? homedir() : p.path, timeout: 20000, maxBuffer: 16 << 20 }).then(
-    r => String(r.stdout),
-    e => (/\b304\b/.test(`${e.stdout ?? ''}${e.stderr ?? ''}`) ? '' : Promise.reject(e)),
-  )
-  const cut = out.search(/\r?\n\r?\n/)
-  const head = cut < 0 ? out : out.slice(0, cut)
-  if (!out || /^HTTP\/[\d.]+ 304/.test(head)) return
   type Pull = { number?: unknown; title?: unknown; html_url?: unknown; head?: { sha?: unknown; ref?: unknown }; user?: { login?: unknown } }
-  const pulls = JSON.parse(out.slice(cut).trim() || '[]') as Pull[] | null
-  if (!Array.isArray(pulls)) return
+  const path = `repos/${repo}/pulls?state=open&sort=updated&direction=desc&per_page=${PER}`
+  const first = await feedPage<Pull>(p, path, had?.etag)
+  if (!first) return
+  const pulls = [...first.list]
+  for (let n = 2, last = first.list; !had && last.length >= PER && n <= PAGES; n++) pulls.push(...(last = (await feedPage<Pull>(p, `${path}&page=${n}`))?.list ?? []))
   const shas: Record<string, string> = {}
   for (const x of pulls) {
     const n = Number(x?.number)
@@ -172,8 +197,9 @@ async function prHeadsOf(p: Project, now: number) {
     if (had && had.shas[n] !== undefined && had.shas[n] !== sha)
       quiet.set(`${p.id}:${n}`, { at: now, p, payload: { project: { id: p.id, name: p.name }, number: n, title: String(x.title ?? ''), url: x.html_url, branch: x.head?.ref, sha, by: x.user?.login } })
   }
+  if (first.list.length >= PER) for (const [n, sha] of Object.entries(had?.shas ?? {}).slice(-1000)) shas[n] ??= sha // a full page: the others may be past it
   for (const k of quiet.keys()) if (k.startsWith(`${p.id}:`) && !(k.slice(p.id.length + 1) in shas)) quiet.delete(k) // closed or merged meanwhile
-  p.prHeads = { shas, ...((e => e && { etag: e })(/^etag:\s*(.+?)\s*$/im.exec(head)?.[1])) }
+  p.prHeads = { shas, ...(first.etag && { etag: first.etag }) }
   save()
 }
 function quietOut(now: number) {

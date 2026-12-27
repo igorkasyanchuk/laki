@@ -27,7 +27,7 @@ one read of a project at a time, `reading`: two would start from the same marks 
 only while `listened` (an extension that's on, or `eventHooks.listens`: a workflow's `on:`) and the GraphQL quota isn't
 low (pr.ts `quotaLow`): `gh api -i repos/{o}/{r}/issues/events?per_page=50` with `If-None-Match`, a 304 nothing (an SSH
 host's project too: its origin read over SSH once, `hostRepo`, then gh from this Mac; its workflows still don't run there); each
-`labeled` event on an issue past the project's `issueMark` (state.json; the first read only sets it), oldest first)
+`labeled` event on an issue past the project's `issueMark` (state.json; the first read only sets it), oldest first; W70: a full page that doesn't reach the mark: up to 5 pages, the mark moved once all are read, else each listening workflow's Last events say what wasn't)
 and `webhook` (`hookServe`: its own server, below in remote.md). Both are emitted `from: { agent }` ('github',
 'webhook'), so `fromEvent` refuses them what an agent's event is; neither has a workspace: `fromEvent` takes the
 payload's `project` instead (`pj`; `here` refused), and so do a repo extension's (widgetEvents.ts) and the project's

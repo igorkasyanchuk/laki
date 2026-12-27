@@ -2733,6 +2733,13 @@ function note(wf: WorkflowItem, e: FlowHeard, again = false) { // again: one alr
   return e
 }
 eventHooks.listens = (name, project) => flowsOn(state.settings) && flowList().some(w => w.on && w.source !== 'builtin' && onIt(w.on, name) && (!project || !w.project || w.project === project))
+eventHooks.missed = (names, project, why) => {
+  if (!flowsOn(state.settings)) return
+  for (const w of flowList()) {
+    const name = w.on && w.source !== 'builtin' && (w.source !== 'project' || w.project === project) && names.find(n => onIt(w.on, n))
+    if (name) note(w, { at: Date.now(), event: name, why })
+  }
+}
 eventHooks.flows = (name, payload, wsId, agent, hops = 0) => {
   const out = { flows: [] as string[], refused: [] as string[] }
   if (!flowsOn(state.settings)) return out
