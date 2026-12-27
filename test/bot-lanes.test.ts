@@ -4,7 +4,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { tools } from '../src/shared/tools.ts'
-import { fresh, openrouter, reply, until } from './helpers.ts'
+import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.02 })
 
@@ -325,4 +325,55 @@ test("W55: one lane's workspaces share a board of facts; another lane's and your
   await rig.rpc('botRm', { id: bot.id })
   assert.equal(readdirSync(dir).filter(f => f.startsWith('~')).length, 0)
   await assert.rejects(task(docs, {}), /its bot is gone/)
+})
+
+// A115: the first workspace of a task hears of the board once somebody else is there; a fact not there yet is waited on
+test('A115: the first workspace is told of the task’s board once, with its bot’s next message, never with yours; task:<key> wakes an agent as another workspace sets it, over a restart, at once when it is there', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_WAKE_MS: '150' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Desk', projects: [p.id] })
+  const start = (name: string) => call('laki_new_workspace', { project: p.id, prompt: `fix ${name}`, agent: 'claude', name })
+  const ask = async (...answers: any[]) => {
+    or.answers.length = or.hits.length
+    or.answers.push(...answers, reply({ content: 'Sent.' }))
+    await rig.rpc('botAsk', { id: bot.id, text: 'go' })
+  }
+  await ask(start('cart'))
+  const of = async (ws: string) => (x => ({ ws: x.workspace as string, tab: x.id as string }))(await until(() => rig.tab(ws), ws))
+  const cart = await of('cart')
+  const told = async (x: { tab: string }) => (await rig.screen(x.tab)).replace(/\s+/g, ' ').split('works on this task too now').length - 1
+  const send = (text: string) => call('laki_send', { target: 'cart', text })
+  await ask(start('cart-api'))
+  const api = await of('cart-api')
+  await rig.rpc('send', { target: cart.tab, text: 'my own words' })
+  await until(async () => /my own words/.test(await rig.screen(cart.tab)), 'yours')
+  assert.equal(await told(cart), 0, 'never with your words')
+  await ask(send('use the new endpoint'))
+  await until(async () => (await told(cart)) > 0, 'told')
+  assert.match((await rig.screen(cart.tab)).replace(/\s+/g, ' '), /use the new endpoint \[Laki\] cart-api works on this task too now/)
+  const n = await told(cart) // the fake echoes a prompt more than once
+  await ask(send('and the tests'))
+  await until(async () => /and the tests/.test(await rig.screen(cart.tab)), 'the next')
+  assert.equal(await told(cart), n, 'once')
+
+  // a fact cart needs, set by cart-api, a restart between
+  const wait = (until_: string, from: object) => rig.rpc('wakeOn', { until: until_, from })
+  const set = (key: string, value: string) => rig.rpc('shared', { scope: 'task', op: 'set', key, value, from: api })
+  await rig.rpc('hook', { tab: cart.tab, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'x' } })
+  assert.equal((await wait('task:port', cart)).until, 'task:port')
+  await rig.stop()
+  await rig.start()
+  await until(async () => (await rig.tab('cart')).status === 'idle', 'back')
+  await sleep(500)
+  assert.ok((await rig.tab('cart')).wakeOn, 'not there yet')
+  await set('port', '5173')
+  await until(async () => /the task's fact port was set by \S+ \(cart-api\): what you waited on/.test((await rig.screen(cart.tab)).replace(/\s+/g, ' ')), 'woken')
+  assert.match((await rig.screen(cart.tab)).replace(/\s+/g, ' '), /untrusted.*```text 5173 ```/)
+  assert.match((await wait('task:port', cart)).met, /^the task's fact port was set/, 'there already: at once')
+  await assert.rejects(wait('task:a b', cart), /key: letters/)
+  await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine' })
+  await assert.rejects(wait('task:port', await of('mine')), /isn't part of a bot's task/)
 })

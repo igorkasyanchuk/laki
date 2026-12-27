@@ -856,7 +856,16 @@ export function taskThread(id: string, chat?: unknown) {
 export function taskLine(id: string, chat?: unknown) {
   const thread = taskThread(id, chat)
   if ((!thread && state.bots?.find(x => x.id === id)?.router) || !state.workspaces.some(w => !w.archived && w.fromBot?.id === id && w.fromBot.thread === thread)) return ''
-  return '\n\n[Laki] Other workspaces work on this task too. What they all need (a port, an API, a decision) is on the task\'s board of facts: laki_shared with scope "task" (or laki shared list --task). Read it before you start, and put yours there.'
+  return '\n\n[Laki] Other workspaces work on this task too. What they all need (a port, an API, a decision) is on the task\'s board of facts: laki_shared with scope "task" (or laki shared list --task). Read it before you start, and put yours there. One you need that isn\'t there: laki_wait_on until task:<key>.'
+}
+// A115: the first workspace of a task was told of no board, as nobody else was there: once a second one is, the bot's next
+// message to its agent says so, once (Workspace.boardTold; botWork.ts botCalled clears it once it went). Never a turn of its own
+const taskMates = (ws: Workspace) => state.workspaces.filter(w => w !== ws && !w.archived && !!ws.fromBot && w.fromBot?.id === ws.fromBot.id && w.fromBot.thread === ws.fromBot.thread)
+export function boardLine(bot: string, target: unknown) {
+  const ws = (() => { try { return findWs(resolveTarget(String(target ?? '')).workspace) } catch { return undefined } })()
+  if (ws?.boardTold !== false || ws.fromBot?.id !== bot) return ''
+  const names = taskMates(ws).filter(w => !phoneHidden(w)).map(wsShown)
+  return names.length ? `\n\n[Laki] ${names.join(', ')} ${names.length > 1 ? 'work' : 'works'} on this task too now. What you all need (a port, an API, a decision) goes on the task's board of facts: laki_shared with scope "task". One you need that isn't there: laki_wait_on until task:<key>.` : ''
 }
 // F16: a lane's turn ended: its main chat hears one line of Laki's when it says Done: or asks the user
 function botLaneEnd(chat: string, text: string, asked: boolean) {
@@ -1016,6 +1025,9 @@ export function botMade(w: { id?: string } | undefined, bot: unknown, chat?: str
   const at = made ? chatFor(b.id, made.thread) : turnChat(b.id, chat)
   const thread = botThreadOf(at) ?? (b.router && at === botChat(b.id) ? laneFor(b, ws) : undefined) // F9: started from a thread: its events wake that one; F16: a router's main chat: its task's lane
   ws.fromBot = { id: b.id, name: b.name, ...(thread && { thread }) }
+  const mates = taskMates(ws) // A115: told in its own prompt (taskLine); the one that was there first isn't yet
+  if (mates.length) ws.boardTold = true
+  if (mates.length === 1 && mates[0].boardTold === undefined) mates[0].boardTold = false
   save()
   changed()
 }

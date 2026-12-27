@@ -55,6 +55,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Workflows and extensions can start on what a bot says: its *Done:* that nothing speaks against (`bot.done`), its question to you (`bot.asks`), a task off its list (`bot.task.done`).
 - A bot's scheduled run says what it cost, as an agent's does, and a task's row what a run costs on average (from 3 runs on; `laki schedule log` prints each).
 - What a bot starts from a group's Room comes back to the Room: its answer shows the workspace and how it stands, and its *Done:* is said there once, or why none comes.
+- The first workspace a bot starts for a task is told of the task's shared facts once a second one joins, and an agent can wait for a fact another workspace will set (`laki wait-on --until task:port`).
 
 ## 0.113.0 · Dec 27, 2026
 

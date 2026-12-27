@@ -1775,8 +1775,8 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_wait_on',
     title: 'Be woken later',
     does: 'write',
-    description: "End your turn and be woken by one message: until checks (your PR's are done), merged, review (a new one), ws:<id>,<id>… (their agents are all done, or one asks the user) or shared:<key> (that fact changes). A day at most, one at a time; the user's message calls it off; off: you do. Already so: it says so.",
-    inputSchema: obj({ until: str('checks, merged, review, ws:<ids>, shared:<key>'), what: str('what for, a few words the user sees'), off: { type: 'boolean' } }),
+    description: "End your turn and be woken by one message: until checks (your PR's are done), merged, review (a new one), ws:<id>,<id>… (their agents are all done, or one asks the user), shared:<key> (that fact changes) or task:<key> (your bot task's). A day at most, one at a time; the user's message calls it off; off: you do. Already so: it says so.",
+    inputSchema: obj({ until: str('checks, merged, review, ws:<ids>, shared:<key>, task:<key>'), what: str('what for, a few words the user sees'), off: { type: 'boolean' } }),
     run: async a => {
       const r = await rpc('wakeOn', { ...(a.off === true ? { off: true } : { until: a.until, text: a.what }) })
       return r.off ? 'not waiting any more' : r.met ? `already: ${r.met}` : `waits on ${r.on}: end your turn now`

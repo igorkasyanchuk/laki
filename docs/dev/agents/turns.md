@@ -166,7 +166,7 @@ waited for; a PR with not one check after ten minutes (`NO_CHECKS`) has none, sa
 it as Laki's); a hidden workspace (Recording mode) is none. Its PR is scanned once a minute meanwhile, the background refresh off or not. As it comes, or the PR closes or merges
 first, one `send` `whenIdle` (so behind a queue, a held turn, a spend cap), names from GitHub fenced; nothing in Safe mode till it's
 left. A79: `ws:` takes up to 8 ids (`allCame`: one that asks the user at once, else once every one is done), each held to Recording
-mode; `shared:<key>` compares the fact (mailbox.ts `factOf`) with its hash from when the wait began (`rev`) and sends the new value
+mode; `task:<key>` (A115: its bot task's board, `taskIn`, `taskFact`; one that's there already is met at once, a board gone ends the wait), `shared:<key>` compares the fact (mailbox.ts `factOf`) with its hash from when the wait began (`rev`) and sends the new value
 fenced, 4,000 characters at most. `wakeOff` (rpcGates.ts: your send, or ⏎ typed in its idle terminal) and the strip's × (WakeStrip.tsx) end it, with the workspace's
 `waitingOn` it set. No command of anyone's runs for it.
 

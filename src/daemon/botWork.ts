@@ -1380,6 +1380,7 @@ export function botCalled(bot: string, method: string, params: { target?: unknow
   const tab = (r as { tab?: string } | undefined)?.tab // @name, ws/tab: the tab it went to
   const w = state.workspaces.find(x => x.id === (state.tabs.find(t => t.id === (tab ?? params?.target))?.workspace ?? params?.target))
   botOwes(bot, by, w?.id, room)
+  if (w?.boardTold === false) w.boardTold = true // A115: boardLine went with it
   aiBotDid(turnChat(bot, chat), { kind: 'send', ws: w?.id, label: w ? wsShown(w) : String(params?.target ?? '') })
   return r
 }
