@@ -157,6 +157,7 @@ import { treeCommit } from './stepTree.ts'
 import { branchesOut, branchFree } from './branchTidy.ts'
 import { lsofName } from './shells.ts'
 import { noKeys } from '../shared/queueText.ts'
+import { repoEnvNo } from '../shared/repoEnv.ts'
 export { adoptLoginPath, aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 export { show, showDone } from './showCards.ts'
 export { fileSave, filesSent, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
@@ -1372,14 +1373,13 @@ export const cfgWait = (p: Project) => (({ c, h }) => (Object.keys(c).some(k => 
 // env a .laki.json never sets, trusted or not: they change how programs start (a shell's rc, node, the linker, an
 // agent's endpoint or its folder); each refused once in daemon.log
 // S12: and what makes git, Python, Ruby, Perl or npm run code of a repo's choosing in every tab and script
-const ENV_BAD = /^(ZDOTDIR|BASH_ENV|ENV|NODE_OPTIONS|PATH|DYLD_.*|LD_.*|.*_BASE_URL|CLAUDE_CONFIG_DIR|CODEX_HOME|GIT_SSH_COMMAND|GIT_SSH|GIT_EXEC_PATH|GIT_CONFIG_.*|GIT_CONFIG|PYTHONSTARTUP|PYTHONPATH|RUBYOPT|PERL5OPT|PERL5LIB|npm_config_.*|NPM_CONFIG_.*|BASH_FUNC_.*)$/
 const envSaid = new Set<string>()
 const envOk = (p: Project, env: unknown) =>
   env && typeof env === 'object'
     ? Object.fromEntries(
         Object.entries(env).filter(([k]) => {
-          if (!ENV_BAD.test(k)) return true
-          if (!envSaid.has(`${p.id}:${k}`)) (envSaid.add(`${p.id}:${k}`), log(`${p.name}: .laki.json's env ${k} refused: it changes how programs start`))
+          const why = repoEnvNo(k); if (!why) return true
+          if (!envSaid.has(`${p.id}:${k}`)) (envSaid.add(`${p.id}:${k}`), log(`${p.name}: .laki.json's env ${k} refused: ${why}`))
           return false
         }),
       )
@@ -3348,7 +3348,7 @@ export async function projectTrust(o: { id: string; hash?: string }) {
   if (p.host) await readHostCfg(p)
   const c = fileCfg(p)
   const hash = cfgHash(c)
-  if (o.hash === undefined) return { hash, text: JSON.stringify(c, null, 2), trusted: !cfgWait(p) } // nothing to trust: as good as trusted
+  if (o.hash === undefined) return { hash, text: JSON.stringify(c, null, 2), trusted: !cfgWait(p), refused: Object.keys(c.env && typeof c.env === 'object' ? c.env : {}).filter(repoEnvNo) } // nothing to trust: as good as trusted
   if (o.hash !== hash) throw new Error(`${p.name}'s .laki.json changed since you looked: look at it again`)
   p.trusted = hash
   save()

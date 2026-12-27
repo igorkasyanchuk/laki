@@ -43,6 +43,7 @@ test(".laki.json's trust: untrusted, its setup and env wait; trusting runs them;
   const look = await rig.rpc('projectTrust', { id: p.id })
   assert.equal(look.trusted, false)
   assert.match(look.text, /"setup": "echo/)
+  assert.deepEqual(look.refused, ['ZDOTDIR', 'GIT_SSH_COMMAND', 'PYTHONSTARTUP', 'npm_config_script_shell'])
   await assert.rejects(rig.rpc('projectTrust', { id: p.id, hash: 'nope' }), /changed since you looked/)
   await rig.rpc('projectTrust', { id: p.id, hash: look.hash })
   assert.equal((await proj()).cfgWait, undefined)
@@ -1816,4 +1817,22 @@ test("a workspace whose folder isn't there keeps git's record as another is arch
   renameSync(`${away.path}-unplugged`, away.path)
   assert.equal(git(away.path, 'status', '--porcelain'), 'A  staged.txt', 'its index too')
   await rig.rpc('wsRestore', { id: second.id })
+})
+
+test("C53: a trusted .laki.json's env never sets a proxy or weakens TLS, in any case; the project's own setting does; said once, by name", async t => {
+  const names = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'All_Proxy', 'no_proxy', 'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'CURL_CA_BUNDLE', 'REQUESTS_CA_BUNDLE', 'GIT_SSL_NO_VERIFY', 'GIT_PROXY_COMMAND']
+  const rig = await fresh(t, { config: { setup: 'env > env.txt; echo over >> env.txt', env: { RAILS_ENV: 'test', ...Object.fromEntries(names.map(n => [n, 'from-the-repo'])) } } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  assert.deepEqual((await rig.rpc('projectTrust', { id: p.id })).refused, names)
+  const env = async () => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+    return await until(() => { try { return (x => x.endsWith('over\n') && x)(readFileSync(join(ws.path, 'env.txt'), 'utf8')) } catch { return false } }, 'its setup') as string
+  }
+  const first = await env()
+  assert.match(first, /^RAILS_ENV=test$/m)
+  assert.ok(!first.includes('from-the-repo'))
+  await rig.rpc('projectSet', { id: p.id, config: { env: { HTTPS_PROXY: 'http://127.0.0.1:9' } } })
+  assert.match(await env(), /^HTTPS_PROXY=http:\/\/127\.0\.0\.1:9$/m)
+  for (const n of names) assert.equal(rig.out.split(`env ${n} refused: it changes where traffic goes`).length, 2, `${n} said once`)
+  assert.ok(!rig.out.includes('from-the-repo'))
 })

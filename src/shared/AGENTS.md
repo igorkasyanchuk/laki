@@ -28,6 +28,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/botHold.ts` | A131: why and till when a bot's task waits (`holdOf`), local midnight (`midnight`), a link or an id as a word of its own (`names`) |
 | `src/shared/askWay.ts` | A130: whether a tool's question is a card in the chat or one kept for the Inbox (`askWay`), what makes two the same request (`askKey`), a typed answer as a pick (`typedPick`) |
 | `src/shared/runStart.ts` | R173: a scheduled run's start, pure: `startOf` (delivered, queued, working, finished, skipped, lost, from facts), `skipOn` and `skipTime` (what a skip waits on), `leftNothing` (the steps after which it may start again), `startSays` (its row's words) |
+| `src/shared/repoEnv.ts` | `repoEnvNo`: the env names a repo's .laki.json never sets, and why |
 | `src/shared/leftover.ts` | U168: `tabLife` (live, ended, archived, leftover) and `leftoversOf`, pure |
 | `src/shared/botLive.ts` | what works while you look elsewhere, from the view alone, pure: `botLiveWork` (U37: a bot's agents, commands and waiting tasks, BotLiveStrip over its box), `workspacePulse` (U38: a workspace's other tabs) |
 | `src/shared/browserOps.ts` | A71: the agent browser's wait, mock and measure, their pure parts: `waitFor` (`WAIT_CAP`), `mockOk` (the workspace's own address only), `MEASURE` (run in the page: overflow, off screen, tap targets under 24 px) |

@@ -207,9 +207,9 @@ export function widgetsOf(r: WidgetsIn) {
   // hold; the files hash shown, or none
   // a repo's .laki.json not trusted as it is (cfgWait): its text, then Trust; meanwhile its setup, scripts and env wait
   const cfgSheet = async (p: Project) => {
-    const c = await call<{ hash: string; text: string; trusted: boolean }>('projectTrust', { id: p.id }).catch(() => null)
+    const c = await call<{ hash: string; text: string; trusted: boolean; refused?: string[] }>('projectTrust', { id: p.id }).catch(() => null)
     if (!c || c.trusted) return
-    const text = `Its setup, teardown, run and other scripts run on this Mac, with its env. Until you trust it, none of them runs (its port names still show), and workspaces made meanwhile get their setup as you trust it.\n\n${c.text}`
+    const text = `Its setup, teardown, run and other scripts run on this Mac, with its env. Until you trust it, none of them runs (its port names still show), and workspaces made meanwhile get their setup as you trust it.${c.refused?.length ? `\n\nNever from a repo: ${c.refused.join(', ')}. Set it in the project's settings if you need it.` : ''}\n\n${c.text}`
     if ((await choose(`Trust ${p.name}'s .laki.json?`, text, [{ label: 'Not now' }, { label: "Trust this repo's .laki.json", primary: true }])) !== 1) return
     if (await call('projectTrust', { id: p.id, hash: c.hash }).then(() => true, () => false)) done(`Trusted ${p.name}'s .laki.json`)
   }

@@ -4796,7 +4796,9 @@ a PR's checkout or a fork can't bring setup, env or scripts of its own. A repo's
 the status bar says *.laki.json waits for you*, and a click (or making a workspace there) shows the file with *Trust this
 repo's .laki.json*. Trusted as it is: an edit to it waits for you again, and workspaces made meanwhile get their setup as
 you trust it. Env that changes how programs start (`PATH`, `ZDOTDIR`, `BASH_ENV`, `ENV`, `NODE_OPTIONS`, `DYLD_*`,
-`LD_*`, `*_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`) never comes from the file. The page shows that file's values as placeholders:
+`LD_*`, `*_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`) or where traffic goes (`HTTPS_PROXY` and the like,
+`NODE_TLS_REJECT_UNAUTHORIZED`, `SSL_CERT_FILE`, `GIT_SSL_*`…) never comes from the file: the sheet names what it leaves out, and the
+project's own settings may set it. The page shows that file's values as placeholders:
 
 ```json
 { "setup": "npm install", "teardown": "docker compose down", "run": "npm run dev -- --port $PORT", "expose": "*@team.com", "env": { "NODE_ENV": "development" }, "copy": [".env*", "config/master.key"], "ports": { "3000": "web", "5432": "db" } }

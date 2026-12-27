@@ -18,8 +18,8 @@ a sandboxed codex: `writable_roots`). Its trust: a project's `trusted` (`cfgHash
 sha256 of its JSON); a file that isn't that gives its `ports` only (`cfgWait`, the view's project `cfgWait`: App's
 status bar *.laki.json waits for you* and `cfgSheet`, also after the new-workspace page makes one); `projectTrust` (no
 `hash`: its text and hash; with the shown one: trusted, then each `setupWait` workspace (made meanwhile) gets
-`copyIncludes` and its setup, a `noSetup` one's copy only). `ENV_BAD` (`ZDOTDIR`, `BASH_ENV`, `ENV`, `NODE_OPTIONS`, `PATH`, `DYLD_*`, `LD_*`,
-`*_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`) never comes from the file, trusted or not, each said once in
+`copyIncludes` and its setup, a `noSetup` one's copy only). `shared/repoEnv.ts` `repoEnvNo` (`ZDOTDIR`, `BASH_ENV`, `ENV`, `NODE_OPTIONS`, `PATH`, `DYLD_*`, `LD_*`,
+`*_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`; C53, in any case: the proxy and TLS names) never comes from the file, trusted or not, each said once in
 daemon.log. `load` trusts projects from before (no `state.cfgTrust`) as their file is (a host's `as-read`: at its first
 read). Tests: the rig's `projectAdd` trusts (`rig.trust`) unless `untrusted: true`.
 
