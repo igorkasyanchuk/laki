@@ -1,6 +1,6 @@
 // What passes between two bots: an answer to one that is off (R341), a message past its size (R343), whom to give work to (A190)
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
@@ -100,4 +100,31 @@ test('A190: whom a bot may give work: what each does, where it is, its line; the
   await until(async () => (await of('Review')).state === 'free', 'both read')
   await rig.rpc('botSet', { id: b.id, off: true })
   assert.equal((await of('Review')).state, 'off')
+})
+
+test("A283: with wait a helper's Done: that doesn't hold comes with what Laki sees against it, apart from its words, once; one that holds has none", async t => {
+  const { rig, b, reviews, send, chat, a } = await two(t)
+  mkdirSync(rig.env.FAKE_GH)
+  const pr = (conclusion: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Login', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion }] }))
+  pr('FAILURE')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'login', bot: b.id, botKey: BOT_KEY })
+  const checks = (is: string) => until(async () => (await rig.rpc('prRefresh', { ws: ws.id }), (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr?.checks === is), `checks ${is}`)
+  await checks('fail')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${b.id}` })).busy, 'its events read')
+  const done = 'Done: login fixed, PR #17 is ready.'
+  reviews.length = 0
+  reviews.push({ say: done }, { say: done })
+  const said = JSON.parse((await send({ to: 'Review', text: 'Fix the login', wait: true })).replace('tool said: ', ''))
+  assert.equal(said.answer, done)
+  assert.match(said.lakiSays, /^its Done: doesn't hold: .*17/)
+  await sleep(300)
+  assert.ok(!(await chat(a.id)).some((m: any) => m.role === 'user' && /From Review/.test(m.text)), 'told once')
+  pr('SUCCESS')
+  await checks('pass')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${b.id}` })).busy, 'its events read')
+  reviews.length = 0
+  reviews.push({ say: done })
+  const holds = JSON.parse((await send({ to: 'Review', text: 'And now?', wait: true })).replace('tool said: ', ''))
+  assert.deepEqual([holds.answer, 'lakiSays' in holds], [done, false])
 })

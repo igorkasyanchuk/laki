@@ -2,6 +2,7 @@
 // agent, on the turn's own rpc; every check of theirs kept (a gate, a secret, a changed hook)
 import type { AiAct, GateHeld, SecretFound } from '../shared/types.ts'
 import { type Rpc, type UpdateDone, updatedLine } from '../shared/tools.ts'
+import { findWs, resolveTarget, state, tabsOf, tabStatus } from './core.ts'
 
 // S92: a ship stopped by nothing but what looks like a key in test files: a card with all of them, whose Yes (yours, in the
 // window; never ask's never) lets those very hashes through. Something new found by then: another card
@@ -29,6 +30,7 @@ export async function lakiDo(a: AiAct, rpc: Rpc): Promise<string> {
     if (r?.hooks?.length) throw new Error(`not shipped: the branch changed git hooks Ship would run (${r.hooks.join(', ')}): look at them in Laki first`)
     return `Shipped ${a.label}.`
   }
+  if (!state.tabs.some(t => t.id === a.id)) throw new Error(`${a.label} is closed: not sent`)
   await rpc('send', { target: a.id, text: a.text })
   return `Sent to ${a.label}, as your words.`
 }
@@ -46,4 +48,16 @@ export async function archiveAct(a: AiAct, rpc: Rpc) {
     const again = held(await rpc<{ held?: GateHeld[] } | undefined>('wsArchive', { id: a.id })) // its uncommitted changes kept for Restore (R2)
     if (again) throw again
   }
+}
+// A282: the agent tab the user's words go to: <ws>/<tab> looked for in that workspace alone, a bare workspace's one live
+// agent; several, one that ended or none: said with the tabs there are, nothing sent
+export function relayTo(ref: string) {
+  const [w, tref] = ref.split('/')
+  const named = tref || !state.workspaces.some(x => x.id === w) // a tab's own id or an @name too
+  const tab = named ? (() => { try { return resolveTarget(ref) } catch { return undefined } })() : undefined
+  const ws = tab ? findWs(tab.workspace) : findWs(w)
+  const live = tabsOf(ws.id).filter(t => t.kind === 'agent' && tabStatus(t.id) !== 'exited')
+  const list = live.map(t => `${t.id} (${t.name})`).join(', ') || 'none running'
+  if (named ? !tab || !live.includes(tab) : live.length !== 1) throw new Error(`${named ? (tab ? `${tab.name} isn't a live agent` : `no tab ${tref ?? ref} in ${ws.id}`) : live.length ? `${ws.id} has ${live.length} agents: name one, <ws>/<tab>` : `${ws.id} has no agent running`}: ${list}. Nothing was sent`)
+  return { tab: tab ?? live[0], ws }
 }

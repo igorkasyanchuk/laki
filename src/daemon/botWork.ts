@@ -56,6 +56,7 @@ import { keepIn } from './pasted.ts'
 import { specRef } from './plans.ts'
 import { botFocus, focusSaw } from './botFocus.ts'
 import { actsSay } from '../shared/actMay.ts'
+import { againstSaid } from '../shared/botDone.ts'
 
 // Laki AI's tool calls made in this process (main.ts aiRpcOf: a bot's chat on OpenRouter or an endpoint): their params,
 // which a request's never are
@@ -546,7 +547,7 @@ export async function botMessage(o: { op?: string; bot?: string; botChat?: strin
       void later() // W61
       return { from: to.name, asks: r.asks.text, note: `${to.name} asks the user this first: no answer yet. It comes to you as a message from Laki ([From ${to.name}]) once they pick.` }
     }
-    if (r) return { from: to.name, answer: r.text ?? '(no answer)', ...(owesTo(to.id, from.id, thread) && { note: `${to.name}'s work goes on: what comes of it is told to you later, as a message from Laki.` }) }
+    if (r) return { from: to.name, answer: r.text ?? '(no answer)', ...(r.against && { lakiSays: againstSaid(r) }) /* A283 */, ...(owesTo(to.id, from.id, thread) && { note: `${to.name}'s work goes on: what comes of it is told to you later, as a message from Laki.` }) }
     void later() // 10 minutes: its answer still comes, as Laki's line
     return { sent: to.name, note: `${to.name} didn't answer in 10 minutes: its answer comes to you as a message from Laki ([From ${to.name}]).` }
   }

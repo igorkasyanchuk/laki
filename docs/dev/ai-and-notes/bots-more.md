@@ -379,3 +379,7 @@ turn there, and it reads it once it's on, in the thread that asked; a scheduled 
 Settings › Bots off nothing is kept, as ever. laki_bot_message `op: 'list'` (A190, `botPeers`) is the bots it may message: `does` (`roleOf`,
 About's first sentence), the projects both see, `peerNow`'s state, its line and workspaces at work; `botSystem` has the helpers' roles
 alone, nothing that changes from turn to turn.
+
+A282: laki_relay's target is resolved by `aiDo.ts` `relayTo`: `<ws>/<tab>` in that workspace alone, a bare workspace's one live agent;
+several, an ended one or none is refused with the tabs there are, the turn's one relay left; its card says the workspace and the tab.
+A283: laki_bot_message with `wait` has `lakiSays`, `againstSaid`'s words, beside a *Done:* its workspaces contradict, as the later report does.

@@ -37,7 +37,7 @@ import { backAdd, backAgain, backStart } from './aiBack.ts'
 import { leftSaid } from '../shared/botLive.ts'
 import { guardFor } from './tempGuards.ts'
 import { actGate } from '../shared/actMay.ts'
-import { archiveAct, FixtureStop, lakiDo } from './aiDo.ts'
+import { archiveAct, FixtureStop, relayTo, lakiDo } from './aiDo.ts'
 import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
@@ -2493,14 +2493,11 @@ export async function aiShip(p: { ws?: string; message?: string; chat?: string }
 // message, to a workspace the bot started or one their message names; card: the text shown, sent as theirs on Send (laki_relay)
 export async function aiRelay(p: { target?: string; text?: string; card?: boolean; chat?: string }) {
   const t = asking(p.chat)
-  const ref = String(p.target ?? '')
-  const tab = state.tabs.find(x => x.id === ref || x.id === ref.split('/')[1]) ?? state.tabs.find(x => x.workspace === ref.split('/')[0] && x.kind === 'agent')
-  const ws = state.workspaces.find(w => w.id === (tab?.workspace ?? ref))
-  if (!tab || !ws || tab.kind !== 'agent') throw new Error(`no agent tab ${ref}`)
+  const { tab, ws } = relayTo(String(p.target ?? '')) // A282: the very one, or none
   const b = botOf(t.id)
   const name = (ws.name || ws.id).toLowerCase()
   if (ws.fromBot?.id !== b?.id || !b) if (!(t.said ?? '').toLowerCase().includes(name)) throw new Error(`${ws.name || ws.id} isn't a workspace you started or the user's message names: laki_send (it asks the user first)`)
-  const a: AiAct = { kind: 'relay', id: tab.id, label: `${ws.name || ws.id}'s agent` }
+  const a: AiAct = { kind: 'relay', id: tab.id, label: `${ws.name || ws.id} · ${tab.name}` }
   if (p.card) {
     const text = String(p.text ?? '').trim().slice(0, 4000)
     if (!text) throw new Error('the words to show the user (text)')
@@ -2510,7 +2507,7 @@ export async function aiRelay(p: { target?: string; text?: string; card?: boolea
   if (!t.own || !t.said) throw new Error("not the user's own message: their words go only from a turn they started. Offer it with card: true and the text")
   if (t.relayed) throw new Error('their words went to an agent already this turn')
   t.relayed = true
-  return { done: await lakiDoes({ ...a, text: t.said }, turnRpc(t)), note: 'Their words went as theirs. Say it in one line.' }
+  return { done: await lakiDoes({ ...a, text: t.said }, turnRpc(t)).catch(e => ((t.relayed = undefined), Promise.reject(e))), note: 'Their words went as theirs. Say it in one line.' }
 }
 // laki_bot_allow: Never ask, turned on only from the user's own message (off: from any turn)
 export function aiAllow(p: { bot?: string; never?: boolean }) {
