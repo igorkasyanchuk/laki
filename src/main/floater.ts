@@ -2,7 +2,7 @@
 // island at the notch, the pinned circle, drops on the bar, dragging it, the talk key's pill (Q2) and its dictation,
 // whether Laki is in front (setFront), Fn's watch; main's floats IPC and the bubbles' own (each checks its window:
 // floater, card, menu, voice, talkW)
-import { AI_TO, type Heard, heardOf, NOTE_TO, SEL_SKIP, selectionOf, selLabel, flowLink, type FlowRef, talkDefault, type TalkFlow, talkFlows, talkShot, TODO_TO, withSelection } from '../shared/talk.ts'
+import { AI_TO, BOT_TO, type Heard, heardOf, NOTE_TO, SEL_SKIP, selectionOf, selLabel, flowLink, type FlowRef, talkDefault, type TalkFlow, talkFlows, talkShot, TODO_TO, withSelection } from '../shared/talk.ts'
 import { changedPath } from '../shared/tray.ts'
 import { sayOf } from '../shared/ask.ts'
 import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
@@ -55,7 +55,7 @@ type FloatOpts = {
   follow?: boolean /* Settings' Follow active display: the edge's drop goes to the screen the pointer is on (followScreen) */
   cycle?: 'h12' | 'h23' /* the app's hour cycle (Settings › Time, else the Mac's): the cards' times (cards.ts, ask.ts) */
 } // talk: the talk pill's agents, the bubbles' list even with the bubbles off (Q2); talkAi: the talk key goes to Laki AI (Q10, Settings › Voice); route: Q5's Route by first words, on (its projects, Laki AI's word, the word fixes)
-type RouteCfg = { projects: { id: string; name: string }[]; aiWord?: string; fixes?: string; note?: boolean; todo?: boolean }
+type RouteCfg = { projects: { id: string; name: string }[]; bots?: { id: string; name: string }[] /* B39 */; aiWord?: string; fixes?: string; note?: boolean; todo?: boolean }
 const BAR = 44 // the drop's window width; floater.html's too
 const VOICE = { width: 320, height: 186 } // the voice prompt's window; floater.html's #voice too
 const MENU = { width: 236, height: 196 } // the +'s menu beside the drop (floaterMenu card); floater.html's #menu too
@@ -320,7 +320,7 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     ...(o.aiShow === true && { aiShow: true }),
     ...(o.explain === true && { explain: true }),
     ...(o.flow && typeof o.flow === 'object' && Number.isInteger(o.flow.n) && o.flow.n > 0 && { flow: { n: Math.min(99, o.flow.n), asks: o.flow.asks === true, tip: String(o.flow.tip ?? '').slice(0, 400), ...((a => a.length && { ask: a })(flowAsksOk(o.flow.ask)) || {}) } }),
-    ...(o.route && typeof o.route === 'object' && Array.isArray(o.route.projects) && { route: { projects: o.route.projects.slice(0, 200), aiWord: typeof o.route.aiWord === 'string' ? o.route.aiWord.slice(0, 40) : undefined, fixes: typeof o.route.fixes === 'string' ? o.route.fixes.slice(0, 20000) : undefined, note: o.route.note !== false, todo: o.route.todo !== false } }),
+    ...(o.route && typeof o.route === 'object' && Array.isArray(o.route.projects) && { route: { projects: o.route.projects.slice(0, 200), ...(Array.isArray(o.route.bots) && { bots: o.route.bots.slice(0, 200).map(b => ({ id: String(b?.id ?? ''), name: String(b?.name ?? '').slice(0, 100) })) }), aiWord: typeof o.route.aiWord === 'string' ? o.route.aiWord.slice(0, 40) : undefined, fixes: typeof o.route.fixes === 'string' ? o.route.fixes.slice(0, 20000) : undefined, note: o.route.note !== false, todo: o.route.todo !== false } }),
   }
   if (!floats.follow) (clearTimeout(followT), (followT = undefined))
   else if (!followT) followArm()
@@ -766,6 +766,7 @@ ipcMain.handle('voice-send', async (e, tab: unknown, text: unknown, project: unk
   if (typeof text !== 'string' || !text.trim()) return { error: 'nothing to send' }
   if (text.length > 20000) return { error: 'too long: 20,000 characters at most' }
   if (tab === AI_TO && !fromCard) return (r => ('ai' in r && voice?.close(), r))(aiAsked(text.trim())) // Q5: its name said first
+  if (typeof tab === 'string' && tab.startsWith(BOT_TO) && !fromCard) return (r => ('bot' in r && !r.queued && voice?.close(), r))(await botAsked(tab, text.trim()))
   if (!fromCard && (tab === NOTE_TO || tab === TODO_TO)) { // M26
     const r = await (tab === NOTE_TO ? voiceNote(text.trim()) : voiceTodo(text.trim(), floats.route?.projects.find(p => p.id === project)?.id))
     talkTakeBack = null // Undo is the talk pill's
@@ -802,6 +803,17 @@ const TALK = { width: 320, height: 78 }
 // spoken: the talk pill's (aiTalk): its answer's first sentences to the pill, read out there while it's open (speakable)
 // (Q14: a conversation's always; its asks go one after another to Laki AI's one chat, the AI page's, so it remembers them)
 const aiAsked = (text: string, images?: string[], spoken = false) => (floats.ai ? (void rpc<{ text?: string }>('aiAsk', { text, ...(images && { images }) }).then(r => (typeof r?.text === 'string' ? speakable(r.text) : ''), () => '').then(s => spoken && (floats.speak || floats.talkConvo) && talkW && !talkW.isDestroyed() && talkW.webContents.send('talk-speak', s)), floats.aiShow && !(spoken && floats.talkConvo) && setTimeout(aiWin, 300), { ai: true, ...(spoken && (floats.speak || floats.talkConvo) && { speak: true }) }) : { error: 'Laki AI is off: Settings › AI' })
+// B39: a bot asked by its name: its chat has the answer; one at work: into its queue (said at once, a refusal too; past
+// a second it's at work on it)
+async function botAsked(tab: string, text: string): Promise<{ bot?: true; queued?: boolean; why?: string; error?: string }> {
+  const b = floats.route?.bots?.find(x => BOT_TO + x.id === tab)
+  if (!b) return { error: 'that bot is off or gone' }
+  const r = await Promise.race([
+    rpc<{ queued?: number }>('aiAsk', { chat: `bot:${b.id}`, text, queue: true }).catch((e: Error) => ({ error: e.message })),
+    new Promise<undefined>(ok => setTimeout(() => ok(undefined), 1000)),
+  ])
+  return r && 'error' in r ? r : { bot: true, ...(r?.queued && { queued: true, why: `${b.name} is at work: it goes as this turn ends` }) }
+}
 // Q10: the talk pill's ask to Laki AI: words that ask for the screen (talkShot) take the screen under the pill with it
 // (the pill and the bubbles out of the picture). No Screen Recording: asked without it, said so
 async function aiTalk(said: string, text = said): Promise<{ ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string; error?: string }> {
@@ -912,6 +924,7 @@ ipcMain.handle('talk-send', async (e, tab: unknown, said: unknown, project: unkn
   const pid = typeof project === 'string' && floats.route?.projects.some(p => p.id === project) ? project : undefined
   if (!tab) return (talkProject = pid ?? talkProject), newWsWin(text, pid), { new: true }
   if (tab === AI_TO) return aiTalk(said.trim(), text)
+  if (tab.startsWith(BOT_TO)) return botAsked(tab, text)
   if (tab === NOTE_TO) return voiceNote(text)
   if (tab === TODO_TO) return voiceTodo(text, pid)
   if (!talkTo.has(tab)) return { error: 'not an agent the pill offered' }

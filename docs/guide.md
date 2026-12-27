@@ -298,7 +298,8 @@ changing it: [AGENTS.md](../AGENTS.md).
 
 ## Install
 
-Download the dmg (Apple silicon; an Intel Mac builds it, below) from
+Download the dmg (Apple silicon; for Intel, every tenth minor version has one:
+[Laki 0.113.0 for Intel Macs](https://github.com/igorkasyanchuk/laki-releases/releases/tag/v0.113.0)) from
 [the latest release](https://github.com/igorkasyanchuk/laki-releases/releases/latest): it's signed and notarized, so
 a double-click opens it, and it updates itself (Settings › General › Updates). Drag Laki to Applications. Or with
 Homebrew:
@@ -766,7 +767,7 @@ selected workspace's PR is in the status bar.
 - *Import worktrees…* (a project's ⋯): the repo's worktrees made outside Laki (`git worktree add` in a terminal,
   another tool), each on a branch; the ones you tick become workspaces as they are (no setup script, nothing copied).
   Laki treats them as its own from then on: archiving or deleting one removes its folder.
-- *Import chats…* (a project's ⋯): Claude Code and Codex chats you ran in the project's folder (or a workspace's) from a
+- *Import chats…* (a project's ⋯): Claude Code, Codex and Pi chats you ran in the project's folder (or a workspace's) from a
   plain terminal, newest first, each with its first prompt; the ones you tick open as tabs that pick the chat up where
   it was (`--resume`), in the workspace whose folder it ran in, else the project's own folder.
 - *Private* (a workspace's or a project's ⋯): Recording mode (⌘K, the menu bar icon's *Recording Mode*) hides private
@@ -1052,6 +1053,8 @@ the workspace's path, short (`~/…/app/fix-login`; hover for all of it) with a 
 `https://….trycloudflare.com` link through Cloudflare Quick Tunnels, with no Cloudflare account, or at a permanent
 address on your own domain (below). It needs
 `cloudflared` on your PATH (`brew install cloudflared`; the popup says so when it's missing).
+  Its port held by something else: nothing starts, and a question says who holds it: *Run on :3130* (the next free port, this
+  workspace's from then on), *Stop it there* (a server in another Laki tab) or *Run anyway*.
 - *Who can open it*: *Anyone with the link* (the default: public, no sign-in; what your dev server trusts from
   localhost, like Vite's `/@fs` files or a debug console, is open to them too), or *Only these emails*: addresses, or
   a whole domain: `*@yourcompany.com` (`@yourcompany.com` or just `yourcompany.com` say the same). The popup lists
@@ -1601,7 +1604,7 @@ line, after the tab restarts.
 **Side panel** (⌥⌘B, the panel icon; drag its edge to resize; ⌘I or ⓘ opens it on *Info*, below):
 - *Files*: the workspace's files (git's, ignored ones left out; a plain folder's, without `node_modules` and
   the like). The eye (⌘K › *Show ignored files* too) shows what git ignores as well, dimmed (`.env`, build output); an
-  ignored folder such as `node_modules` lists its entries as you open it. Search filters by path. New file and new folder go in the selected folder; a new file opens in
+  ignored folder such as `node_modules` lists its entries as you open it. Search ranks as ⌘P does (*quts* finds `queue.ts`; ↓ to the list, Enter opens the first; ignored files after the rest) and says how many it left out past 200. New file and new folder go in the selected folder; a new file opens in
   your editor. A click on a file previews it next to the terminal (text with line numbers, code in color up
   to 50 KB, or an image),
   with *Open in editor* (a Word document, slides, a spreadsheet or a PDF: *Open*, in its app); a double-click opens it in the editor. The pencil edits a text file right there, for small
@@ -2461,7 +2464,7 @@ it, ⌘-click or ⇧-click several and turn them on or off (off: events and sche
 on Scheduled tasks. One an agent wrote, or that changed since you allowed it, moves only once you've saved it.
 
 A workflow can start by itself on an event (*Starts on* in its settings, `on: pr.merged` in its file): any extension
-event (not `tool.call`), or one of your own (`custom.deploy.done`, `laki widget emit`). The run goes in the event's workspace's project (`runs in: here`: in that workspace),
+event (not `tool.call`; a new artifact is `artifact.new`, a task an agent suggests `suggest.new`, a bot's *Done:* `bot.done`, its question `bot.asks`: [all of them](extensions.md)), or one of your own (`custom.deploy.done`, `laki widget emit`). The run goes in the event's workspace's project (`runs in: here`: in that workspace),
 its task the event's name, its fields as `{{event.ws.branch}}`, `{{event.data.sha}}`. It doesn't start for an event
 with no workspace, for one its own run sent (a workspace or tab it made too), for a workflow an agent wrote (until
 you save it), or for an agent's event when it runs commands (a run or extension block), a webhook or outward actions (a new workspace or tab an agent made counts as its event); `laki widget
@@ -2513,6 +2516,10 @@ server of their own, never Laki's; *Expose to the internet* puts it, and only it
 address changes when it starts again) or Tailscale Funnel. Each hook's row says what its last request got (`202 · 2m ago`), or why it was refused (a bad signature, a copy, too many, a locked secret), since Laki's daemon started; after 30 failed checks in a minute a hook refuses everything until that minute ends. Their text is someone else's: put it in a prompt as quoted
 context, and a run they start can't run commands, webhooks, extensions or an agent in bypass permissions. The
 *Issue labelled → a workspace with an agent* template starts from one.
+*While running* (under *Only when*; `while running: wait` or `restart` on the head line) says what happens to an event from a
+workspace whose run is still going. Unset, it's skipped. *Start the newest one after it*: the last of them starts once that run
+ends. *Stop it and start again*: the run is stopped for the new event, unless it already did something others see (a ship, a merge,
+a webhook, a bot): then the event waits. *Last events* says what came of each.
 
 ```sh
 SECRET='<the hook's secret>'
@@ -2775,6 +2782,9 @@ Codex agents said, in every workspace's chats (archived ones and closed tabs' to
 Reader at that message. An archived workspace's opens only from its *Restore*. Tool output isn't searched. Agents can't
 search (`laki screen` reads one tab); in Recording mode, private workspaces' chats are left out. Change its key in
 Settings › Keys.
+Pi's chats are searched too. Antigravity, Grok, OpenCode and Cursor keep theirs where Laki can't read them: their last answer is
+searched, marked *its last answer*. What was left out (those chats' earlier words, a workspace on an SSH host) is one
+line under the hits: *Not searched*.
 
 Its pills search more than chats: *All* looks everywhere at once, *Specs & Notes* your specs' and brainstorms' text and
 your notes (with those Labs on), *Diffs* every live workspace's changes against its base (a file's path, or a line it
@@ -2861,8 +2871,8 @@ files, time, length and cost (with the status bar off: a row of dots under the a
 - *New workspace from here*: a new workspace with that turn's files, uncommitted as they were, on a branch from the
   commit the worktree was on; compared with the same base.
 
-It covers files only: not installs, migrations or pushes, nothing git ignores, and no workspaces over SSH; the agent's
-chat isn't rewound. Settings › Git & worktrees › *Turns kept*: how many per workspace (50; 0: none), 14 days at most.
+It covers files only: not installs, migrations or pushes, nothing git ignores, no file over 50 MB you haven't added to
+git (left as it is, and named; one the agent deleted isn't brought back), and no workspaces over SSH; the agent's chat isn't rewound. Settings › Git & worktrees › *Turns kept*: how many per workspace (50; 0: none), 14 days at most.
 The snapshots are refs of Laki's own in the repo (`refs/laki/turns/…`): a push of branches or tags never takes them
 (`git push --mirror` would), `git log --all` lists them, and they go with the workspace.
 
@@ -3113,6 +3123,13 @@ card with both outputs) and nothing goes back to the agent; failing twice is one
 task to fix it, a card that waits for your *Start*. The first time a turn ends in a project with a test or lint script and no check, a toast offers
 to turn one on. Settings › Git & worktrees › *Done check* turns them all off. On an SSH host or a codespace the scripts run there,
 through its connection. Not for a workflow's agent blocks (they have their own loops).
+
+*Do the new tests fail without the fix?*, under a checked turn's proof in the Reader (when it touched tests): Laki runs the test files
+this branch adds or changes on the code it started from, in a worktree that goes right after, then in the workspace. They fail there
+and pass here: *2 new tests fail without the fix* ✓. They pass on the old code too: they prove nothing, and *Tell the agent* puts that
+in its box. A test that needs a file the branch adds never ran there: *Can't say*. 5 minutes each at most, on this Mac only. The
+command is by the files' kind and package.json's `test` script (Vitest, Jest, node:test, pytest, RSpec, Go), or your own in
+`.laki.json`: `"testFiles": "npx vitest run {files}"`.
 
 *Second opinion* asks for one whenever you like, Done check or not: in the Review tab's head (the changes it shows:
 all of them, or only the uncommitted ones) and on a Reader turn's card. Another agent reads the diff the same
@@ -3398,7 +3415,7 @@ buttons (several: one after another, sent as one answer); `/bots` lists them. A 
 
 **What it costs.** Usage's *Bots* lists each bot: its own asks and its workspaces' agents (a deleted workspace's too),
 and the total, in the page's range; asks on a plan (claude -p, codex, Grok, Antigravity, OpenCode) show *on your
-plan*. Its Settings › Limits shows today and this month, both apart. *Spend a day* counts both, a plan's asks at
+plan*. Its Settings › Limits shows today and this month, both apart. *Spend a month* (or `laki bot set <name> --cap-month 60`) holds it from the 1st: past it, it takes no new work till next month, and what it's given waits. *Spend a day* counts both, a plan's asks at
 their API price (claude -p's own figure, codex's tokens priced; Grok's, Antigravity's and OpenCode's say none): at 80% a notice, at
 100% it answers no more today and its workspaces' agents stop (what you send them waits), with *Add $n today* on the
 notice or Raise in Needs you; tomorrow it starts again.
@@ -3595,6 +3612,9 @@ Delete or archive a step's workspace, or close its agent's tab, and that step is
 none left that has a result the batch ends itself (a line in the chat says why). A cancelled batch leaves the strip at
 once, a done or failed one after an hour. Ask the bot to stop one and it cancels it itself.
 From the phone: *Cancel* always, the rest with *Full access*; *Allow the changes* from its row is the Mac's alone.
+Until it runs, its steps are yours in *Batches*: a step's profile, model and effort, *What it is told*, and *Leave out*. A step that
+goes on from one you left out needs *Run without*. The card follows (*Run 5 of 6 steps*), and the summary is told what's missing.
+A newer plan replaces it, your edits with it: its card says so.
 
 **While you were away**: back at the window after 4 hours or more, the Bots page starts with what each bot did since
 (merged, shipped, archived, its Done: lines, failed turns in red), what it cost and how many need you, with Open the
@@ -3698,6 +3718,9 @@ workspaces* turns it off.
 - Not yet: prebuilds, another machine type once it's made, ports other than `$PORT`.
 
 ### Keys
+
+The menu bar has the main ones too, each with its keys as you set them: *Go* (Back, Forward, the next that needs you, the pages) and
+*Workspace* (the next step, Review, Ship…, Open Pull Request, Rename…, Archive), for the workspace you're in; what doesn't apply is gray.
 
 The menu bar's File, Edit, View and Go menus list most of these, and Laki › Settings… is ⌘,. Settings › *Keys* also gives any ⌘K command a key of its own (none has one until you do; *Ship*, *Check overlaps*, *Recording mode*, *Share live view*, a layout…), and its list can be searched by name or by pressing a key, or narrowed to *Assigned*. Settings › *Keys* changes
 most of them (not ⌘1…⌘9, ⌘↑ / ⌘↓, ⌘O, ⌘E, ⌘D, ⌘⇧N or the text size); these are the defaults.
@@ -4524,7 +4547,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   the screen under the pill goes with it (Screen Recording for Laki); Tab reaches Laki AI either way. *Route by first words* (on; the talk
   key's pill and the bubbles' *Say it*): start with who gets it and a pause or a comma: "Checkout flow, fix the
   button" goes to that workspace's agent (its name as you say it, a letter or two off is fine), "@pay: retry" to the
-  agent named pay, "New task in Shop: add a dark mode" to a new task in that project, and *Laki AI's name* (Laki
+  agent named pay, "New task in Shop: add a dark mode" to a new task in that project, "Coordinator, check the PRs" to the bot of that name (into its queue
+  while it works; one name for a bot and a workspace goes to neither), and *Laki AI's name* (Laki
   unless you set another) to Laki AI. It shows where it goes for a moment first (Tab picks another, Esc stops it),
   then sends the rest; with no name first it goes where it would have. Never a terminal. Two
   words more, each its own switch, in the talk key's pill, *Say it* and the phone's talk button (Full access): "Note: check prod limits" (or *Нотатка*) adds a line with the time to the note named
@@ -4538,6 +4562,10 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   Without the start word a workspace of that name gets it, as before. "Remind me to check the build at 5pm" (or
   *Нагадай завтра о 9…*) sets a Calendar reminder, on the phone too: shown 2 s first; *tomorrow morning* is 9:00, *afternoon* 14:00, *evening* 18:00, *tonight* 20:00; with no time in it, or one that's past today, it asks when, once. A question
   ("Remind me how the login works") goes to the agent as ever.
+- **Past chats, for agents**: `laki history "<words>"` in an agent's tab (MCP: `laki_history`) finds them in its project's past chats
+  (Claude Code's, Codex's and Pi's; the last answers of the others): 5 at most, each with who said it, when, the workspace, its branch
+  and PR. Off until you turn it on: Settings › the project › *Agents may search its past chats* (on the Mac itself, never by an agent).
+  Never another project's, nor its own chat's; tokens and keys are masked; in Recording mode no private workspace's.
 - *Agent skill*: installs a skill for Claude Code, Codex, Antigravity, Grok or OpenCode in your home folder
   (`~/.claude/skills/laki`, `~/.codex/…`, `~/.gemini/config/…` (Antigravity's), `~/.grok/…`, `~/.config/opencode/…`, or `$XDG_CONFIG_HOME/opencode/…` when you set it), so every session knows Laki (Pi: Laki's tabs give it every skill by `--skill`, from Laki's data folder; `~/.pi` is never written): what it is, and how to drive it with its CLI (list
   projects and workspaces, start a workspace with an agent and a prompt, message agents, read their screens).
@@ -4565,7 +4593,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   *Helpers after*), its chat kept (not while a bot still has to read its answer, nor while its command runs in the background, 20 minutes at most); in the tab bar the finished ones fold behind a *+N* chip beside their agent's tab
   (one that asks, works or is selected stays out), whose menu opens, promotes to a tab of its own or puts to sleep each,
   and closes the finished ones. `laki consult <ws> [--preset
-  claude|codex|grok|gemini|opencode|cursor] [--model m] [--effort e] "<question>"` (MCP's `laki_consult`) asks another agent once,
+  claude|codex|grok|gemini|opencode|cursor] [--model m] [--effort e] [--no-web] "<question>"` (MCP's `laki_consult`) asks another agent once (`--no-web`: codex without its web search, this once; Laki AI's page has the same tick under the box when it runs on codex 0.180 or newer),
   in that workspace's folder, read only (Antigravity's own tools: as its settings allow), and prints its answer: no tab is left and no chat kept; on a Mac it runs in a sandbox that hides the Keychain, so claude needs a setup-token (*Accounts*' *Setup-token…*) or a key in its profile's env, and Cursor `CURSOR_API_KEY` in its profile's; another workspace's asks
   you first; each one is under Info's *Consultations*, the one at work too: its seconds, the files it read so far (a path
   each, never what's in them), its last step and *Stop*; a finished one's *Continue in new tab* opens an agent tab here with
@@ -4830,7 +4858,7 @@ laki wait fix-the-login dark --timeout 20m              # until neither's agent 
 laki answer fix-the-login                                # yours: what its agent asks, with its choices; then laki answer fix-the-login 1, or 3 "use the trash, not rm" (a no, and why); refused once it asks something else
 laki check fix-the-login --wait                          # yours: its Done check now, a line a step; exit 0 passed, 1 failed, 3 timed out, 2 it couldn't start; --tell: a failure goes to its agent
 laki wait-on "CI on main"                                # (in an agent's tab) its workspace waits on that: out of Needs you till it asks or starts again; --done: over
-laki wait-on --until checks ["the release"]             # (in an agent's tab) it ends its turn, and one message wakes it as its PR's checks are done, passed or failed; merged, review (a new one), ws:<id>,<id>… (those workspaces' agents all done, or one asks you; 8 at most), shared:<key> (that fact of `laki shared` changes: its new value comes with it). One at a time, a day at most; the strip over its tab has a ×, and your own message to it calls it off; a PR closed without merging is told too
+laki wait-on --until checks ["the release"]             # (in an agent's tab) it ends its turn, and one message wakes it as its PR's checks are done, passed or failed; merged, review (a new one), ws:<id>,<id>… (those workspaces' agents all done, or one asks you; 8 at most), shared:<key> (that fact of `laki shared` changes: its new value comes with it), task:<key> (a fact of its bot task's board is there). One at a time, a day at most; the strip over its tab has a ×, and your own message to it calls it off; a PR closed without merging is told too
 laki --version                                          # this CLI's version, and the daemon's when it runs
 laki doctor                                             # git, gh, the agents, hooks: ✓ ● ✗ and a fix each; exit 1 on a ✗; then daemon.log's most repeated lines of the last 24 hours
 laki doctor --fix                                       # the safe repairs first, each said: outdated skills and laki command rewritten, stale worktree links relinked, a repo's accidental core.bare=true set back to false
@@ -4859,6 +4887,7 @@ cd "$(laki path fix-the-login)"                         # its folder, one line (
 laki search rounding error --in chats,diffs             # Search everywhere: a line a hit and its laki:// link (yours: not from an agent's tab)
 laki logs -n 50 -f --grep webhook                       # the daemon's log (--app: the app's), redacted; no daemon needed
 laki run fix-the-login test                             # the project's test script (lint, format, deploy, setup) in its tab
+laki run fix-the-login --anyway                        # its dev server though its port is held (else: who holds it, exit 1)
 laki screen shot                                        # the booted iOS Simulator's screen: a PNG's path
 laki screen shot Safari | windows                       # an app's frontmost window | the windows open
 laki screen tap 120 640 | swipe 200 700 200 200 | type "hi" | describe   # the simulator's hands (idb)

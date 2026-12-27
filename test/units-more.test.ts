@@ -20,7 +20,7 @@ import { DATA_SECRETS } from '../src/daemon/dir.ts'
 import { scanStats, statFiles, stats } from '../src/daemon/files.ts'
 import { state } from '../src/daemon/core.ts'
 import { fillTemplate as fillPrTemplate } from '../src/shared/prTemplate.ts'
-import { toastsDue, toastsGo, toastsHold, completions, bgDoneOf, imageFit, imageSides, movedBlocks, quoteOf, findHits, paletteKey, foldersOf, fuzzyFiles, hunkNext, lastStep, shipPrimary, silentFor, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
+import { toastsDue, toastsGo, toastsHold, completions, bgDoneOf, imageFit, imageSides, movedBlocks, quoteOf, findHits, paletteKey, foldersOf, fuzzyFiles, searchFiles, hunkNext, lastStep, shipPrimary, silentFor, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
 import { FIND, findKey, freshOf } from '../src/shared/settingsMap.ts'
 import { sendIs, setSendKey } from '../src/shared/keys.ts'
 import { repoOf } from '../src/daemon/codespace.ts'
@@ -1376,6 +1376,18 @@ test('splitRows (T18): equal runs of removed and added lines pair up line by lin
   const d1 = L('-a', 1), d2 = L('-b', 2), a1 = L('+A', undefined, 1), a2 = L('+B', undefined, 2), c = L(' c', 3, 3)
   assert.deepEqual(splitRows([d1, d2, a1, a2, c]), [{ left: d1, right: a1 }, { left: d2, right: a2 }, { left: c, right: c }])
   assert.deepEqual(splitRows([a1, a2]), [{ left: undefined, right: a1 }, { left: undefined, right: a2 }], 'all added: the left side empty')
+})
+
+test('U185: the Files tab ranks as ⌘P does, git-ignored after the rest; how many it left out', () => {
+  const r = searchFiles('quts', ['src/a/other.ts', 'src/daemon/queue.ts', 'q/u/t/s.md'], ['dist/queue.ts'])
+  assert.deepEqual([r.found.map(f => [f.path, f.ign]), r.total], [[['src/daemon/queue.ts', false], ['q/u/t/s.md', false], ['dist/queue.ts', true]], 3])
+  const many = Array.from({ length: 450 }, (_, i) => `f${i}.ts`)
+  assert.deepEqual((x => [x.found.length, x.total])(searchFiles('f', many, [])), [200, 450])
+  assert.equal(searchFiles('f', many, [], 200, -1).total, undefined, 'out of time')
+  const big = Array.from({ length: 50_000 }, (_, i) => `src/folder${i % 97}/component-${i}.test.ts`)
+  const t0 = performance.now()
+  searchFiles('comp', big, [])
+  assert.ok(performance.now() - t0 < 400, 'its time budget holds (40 ms; a busy Mac more)')
 })
 
 test('fuzzyFiles (T17): the name beats the path, any case, the matched runs to bold, at most max; folders with a slash', () => {

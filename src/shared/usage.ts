@@ -97,7 +97,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki name <name>                            in an agent's tab: its @name, for other agents' send and ask
   laki bell <ws|tab> [--off]                  told once when it next finishes, asks, fails or hits a limit
   laki sleep <tab>                            its agent stops, its chat kept; a message wakes it (an agent: its own helpers)
-  laki consult <ws> [--preset p] [--model m] [--effort e] [--schema f.json] [--quiet] "<question>"   one answer from another agent there, read only, no tab
+  laki consult <ws> [--preset p] [--model m] [--effort e] [--no-web] [--schema f.json] [--quiet] "<question>"   one answer from another agent there, read only, no tab; --no-web: codex, its web search off for this one
   laki quiet [30m|1h|on|off]                  no notifications, sounds, cards or pushes for a while; on: until off; off: a summary
   laki agents [--json]                        the named agents, wherever they run
   laki ask <@name|ws[/tab]> <question> [--wait min] [--schema f.json] [--quiet]   ask another agent; prints its reply (15 minutes at most)
@@ -105,6 +105,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                     was wrong, exit 1 if it still doesn't (laki consult too); --quiet: the JSON alone
   laki inbox [--all] | reply <id> <text|->    in an agent's tab: other agents' messages to it (unread; --all: the 20 newest) |
                                               answer one, sent as its sender's turn ends
+  laki history "<words>"                      in an agent's tab: its project's past chats, when the project allows it
   laki shared [list] | get <key> | set <key> <value|-> [--version n] | rm <key> [--version n]   [--ws <ws>|--task]
                                               the facts a workspace's agents share (a port, a decision); --version: refused
                                               when the board has moved past it; --task: the board every workspace of your
@@ -117,7 +118,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               but with --tell; --wait: exit 0 passed, 1 failed, 3 timed out, 2 it couldn't start
   laki wait-on "<what>" [--ws ws] | --done    your workspace waits on something (CI, a deploy, a reply): out of the
                                               user's Needs you till you ask or start again; --done: not any more
-  laki wait-on --until checks|merged|review|ws:<id>[,<id>…]|shared:<key> ["<what>"]   in an agent's tab: end your turn, and one message wakes you as your
+  laki wait-on --until checks|merged|review|ws:<id>[,<id>…]|shared:<key>|task:<key> ["<what>"]   in an agent's tab: end your turn, and one message wakes you as your
                                               PR's checks are done, it merged, it has a review (an approval, changes asked for, or comments, by someone with write access), or that workspace's agents are done (a day at most)
   laki progress <0-100> [what you're on] [--step done:Title]…  in an agent's tab: how far along its task is, or its plan's steps (done, active, todo, skip), shown on the tab
   laki update <ws|.> [--rebase]               its base, fetched, merged into its branch (or rebased onto it), not pushed; conflicts go to its agent
@@ -146,7 +147,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki split [<ws>] --apply [--yes]                         make the plan: a stacked workspace per layer, each one commit on the one below, the last the same as its HEAD (committed first; asks unless --yes)
   laki artifacts [<ws>|.] [--kind <ext>]       a workspace's artifacts (its storage folder) and links; read <ws>|. <path>: one's text
   laki guide <topic>                           a format, before you write one: workflow, diagram, brainstorm; browser: laki browser's ops; ui: a laki-ui block
-  laki diff <ws|.> [--stat] [--untested] [--uncommitted] [-- <file>] | run <ws> [test|lint|format|deploy|setup] | ship <ws> -m <message> [--title <t>] [--body <b>] [--draft] [--base <branch>] [--reviewer a,org/team] [--files a,b] [--force] [--allow-secrets] [--allow-hooks|--no-hooks] [--proof|--no-proof] [--no-close] [--walk] | ship <ws> --update-body [--body <b>] [--replace]
+  laki diff <ws|.> [--stat] [--untested] [--uncommitted] [-- <file>] | run <ws> [test|lint|format|deploy|setup] [--anyway] | ship <ws> -m <message> [--title <t>] [--body <b>] [--draft] [--base <branch>] [--reviewer a,org/team] [--files a,b] [--force] [--allow-secrets] [--allow-hooks|--no-hooks] [--proof|--no-proof] [--no-close] [--walk] | ship <ws> --update-body [--body <b>] [--replace]
                                               diff: against its base (--uncommitted: only what isn't committed); --stat: each file's + and −; -- <file>: that one's;
                                               --untested: the added lines no test ran, by the LCOV report there (coverage/lcov.info);
                                               run: the run script (a dev server), or that script in a tab of its own
@@ -243,7 +244,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki bot new <name> [--about t] [--instructions t] [--backend id] [--profile name] [--icon i] [--group g]
   laki bot set <name> [--about t] [--instructions t] [--goal t] [--backend id] [--profile name] [--group g] [--pin|--unpin] [--rail|--no-rail]
                 [--fresh daily@04:00|turns:40|context:70|never] [--summarize]
-                [--quiet 22:00-08:00|off] [--notify all|asks|off] [--wake-model id|off] [--cap usd|off] [--snooze 2h|30m|off]
+                [--quiet 22:00-08:00|off] [--notify all|asks|off] [--wake-model id|off] [--cap usd|off] [--cap-month usd|off] [--snooze 2h|30m|off]
                                               --fresh: start a fresh chat then (the old one under Previous chats);
                                               --summarize: its memory gets a summary of it first
                                               its level, folders, sites and Never ask: in the app (its Settings)
@@ -810,7 +811,8 @@ Its artifacts (its storage folder's files) are kept in Settings › Resources �
   laki rm a1b2 --force --delete-artifacts`,
   run: `Starts the project's run script (a dev server, on $PORT) in a tab of its own, or test, lint, format or deploy
 (the project's scripts) in theirs, or setup (the setup script: a worktree made with --no-setup, or again). A repo's
-.laki.json runs nothing until the user trusts it in the app: it says so.
+.laki.json runs nothing until the user trusts it in the app: it says so. Its port held by something else: nothing
+starts, who holds it is said, and it exits 1; --anyway starts it all the same.
 
   laki run a1b2
   laki run a1b2 test`,

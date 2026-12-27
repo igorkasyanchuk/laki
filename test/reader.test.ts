@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { skipSays } from '../src/shared/omniSays.ts'
 import { connect, fresh, sleep, until } from './helpers.ts'
 import { chatOf, turnCostOf } from '../src/daemon/share.ts'
 import { matchesIn, stepTo } from '../src/renderer/src/findText.ts'
@@ -779,4 +780,54 @@ test('V99: a step’s output: all of a short one, a long one’s first lines, a 
   assert.equal(runSteps(RUN_STEPS, [], false).length, 40)
   assert.deepEqual(runSteps(60, [3, 55], false).slice(-2), [39, 55])
   assert.equal(runSteps(60, [55], true).length, 60)
+})
+
+test("F116: chat search covers Pi's chats and the last answer of an agent whose chat Laki can't read, marked; what it left out is said, never a hidden one", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'pi', name: 'cart' })
+  const pi = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'pi, its own chat begun')
+  const d = join(rig.home, '.pi', 'agent', 'sessions', '--repo--')
+  mkdirSync(d, { recursive: true })
+  writeFileSync(join(d, '2026-12-27T10-00-00_pi-chat-1.jsonl'), line({ type: 'session', version: 3, id: 'pi-chat-1', cwd: '/tmp/repo' }) + line({ type: 'message', id: 'm1', timestamp: '2026-12-27T10:00:01.000Z', message: { role: 'user', content: 'Why is the pelican late?' } }) + line({ type: 'message', id: 'm2', timestamp: '2026-12-27T10:00:05.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'The pelican waits for its queue.' }] } }))
+  await rig.rpc('hook', { tab: pi.id, state: 'start', payload: { session_id: 'pi-chat-1' } })
+  await until(async () => (await rig.tab(ws.id))?.resumeId === 'pi-chat-1', 'its chat')
+  const two = await rig.rpc('wsNew', { project: p.id, preset: 'grok', name: 'birds' })
+  const grok = await until(() => rig.tab(two.id), 'grok')
+  await rig.rpc('hook', { tab: grok.id, state: 'running', payload: { prompt: 'x' } })
+  await rig.rpc('hook', { tab: grok.id, state: 'done', payload: { last_assistant_message: 'One more Pelican\nnested in the docs.' } })
+  const find = (q: string) => rig.rpc('chatSearch', { q })
+  const hits = (r: any) => r.hits.map((h: any) => [h.agent, h.who, h.text, h.only]).sort()
+  await until(async () => (await find('pelican nested')).hits.length, 'its last answer kept')
+  assert.deepEqual(hits(await find('pelican')), [['grok', 'agent', 'One more Pelican nested in the docs.', 'last'], ['pi', 'agent', 'The pelican waits for its queue.', undefined], ['pi', 'you', 'Why is the pelican late?', undefined]])
+  assert.equal((await find('pelican waits')).hits[0].tab, pi.id, 'its tab opens')
+  assert.deepEqual((await find('pelican')).skipped, [{ agent: 'grok', n: 1 }])
+  // a page more goes on where the one before it ended (Telegram's /find)
+  const ids = (r: any) => r.hits.map((h: any) => h.id)
+  const whole = ids(await find('pelican'))
+  for (const limit of [1, 2]) assert.deepEqual(ids(await rig.rpc('chatSearch', { q: 'pelican', limit })), whole.slice(0, limit))
+  const said = (await rig.cli('search', 'pelican', '--in', 'chats')).out
+  assert.match(said, /One more Pelican nested in the docs\. \(its last answer\)/)
+  assert.match(said, /Not searched: Grok's chats before their last answer\./)
+  // a host's workspace: named, not searched
+  const far = await rig.rpc('projectAdd', { path: `devbox:${rig.repo}` })
+  await rig.rpc('wsNew', { project: far.id, preset: 'none', name: 'there' })
+  assert.deepEqual((await find('pelican')).skipped.find((x: any) => x.host), { host: 'devbox', n: 1 })
+  // a hidden workspace isn't even counted
+  await rig.rpc('wsSet', { id: two.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  const veiled = await find('pelican')
+  assert.deepEqual([veiled.hits.length, veiled.skipped], [2, [{ host: 'devbox', n: 1 }]])
+  // the last answer keeps its time past a restart
+  await rig.rpc('settingsSet', { recording: false })
+  const when = async () => (await find('nested')).hits[0]?.at
+  const at = await when()
+  await rig.stop()
+  await rig.start()
+  assert.ok(Math.abs((await when()) - at) < 5000, 'its time')
+})
+
+test('F116: what a search left out, in a line', () => {
+  assert.equal(skipSays([{ host: 'build', n: 2 }, { agent: 'grok', n: 3 }, { agent: 'cursor', n: 1 }]), "Not searched: build (2 workspaces, over SSH); Grok and Cursor's chats before their last answer.")
+  assert.equal(skipSays([{ host: 'build', n: 1 }]), 'Not searched: build (1 workspace, over SSH).')
 })

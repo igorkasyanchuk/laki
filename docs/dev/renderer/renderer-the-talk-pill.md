@@ -285,3 +285,4 @@
 **A reminder's When?** (W38, B34): asked, the pill records the answer: `recHint` keeps the question up (a quiet mic's line
 goes back to it, not to the pill's own hint) and `talkFollow` tells main, whose hold (shared/hold.ts `followUp`) then sends
 the answer as a held Right Option is let go; that hold opened no pill, so a chord with it closes none.
+- B39: a bot's name said first routes to it (`routeOf`'s `bots`: the ones on, `talkBots`; `BOT_TO` + its id as the target): `aiAsk` with `queue`, its answer in its chat. A name said exactly comes before one a letter off, an agent's or a bot's; one of each is no guess.

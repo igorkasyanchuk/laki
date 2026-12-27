@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { type RemindAsk, remindCall, remindWhen } from '../src/shared/remindSaid.ts'
-import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, LIVE_OVERLAP_MS, LIVE_WAITING, liveJoin, livePieces, liveQueue, liveUsd, phoneCall, type PhoneRun, pieceEnd, routeOf, type RouteTab, speechSpan, talkDefault, talkFlows, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
+import { AI_TO, BOT_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, LIVE_OVERLAP_MS, LIVE_WAITING, liveJoin, livePieces, liveQueue, liveUsd, phoneCall, type PhoneRun, pieceEnd, routeOf, type RouteTab, speechSpan, talkDefault, talkFlows, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
 import { convoNext, convoTake, heardNotes, heardOf, heldWord, spokenNo, talkStopped } from '../src/shared/talk.ts'
 import { heldSay, heldSpoken, PILL_MAX, pillAnswer } from '../src/shared/speak.ts'
 import { liveEngineOf, liveFinal, liveOn, rateTimes, voicePerMinute, voicePrice, voiceRecords } from '../src/shared/types.ts'
@@ -891,4 +891,21 @@ test('B37: "tomorrow morning", "ввечері", "щопонеділка", "оп
     if (was === undefined) delete process.env.TZ
     else process.env.TZ = was
   }
+})
+
+test('B39 routeOf: a bot by its name, exact before near, one name of a bot and a workspace nobody by guess; none passed: as before; the phone’s call the same', () => {
+  const bots = [{ id: 'c1', name: 'Coordinator' }, { id: 'n1', name: 'Night Watch' }]
+  const tabs: RouteTab[] = [{ tab: 't1', name: 'checkout-flow', status: 'idle' }, { tab: 't2', name: 'night-watch', status: 'idle' }]
+  const to = (text: string, o = {}) => routeOf(text, { tabs, projects: [], aiOn: true, bots, ...o })
+  assert.deepEqual(to('Coordinator, check the PRs'), { target: { kind: 'bot', bot: 'c1' }, rest: 'check the PRs', how: 'Coordinator' })
+  assert.deepEqual(to('hey coordinator: check the PRs').target, { kind: 'bot', bot: 'c1' })
+  assert.deepEqual(to('Coordinater, go').target, { kind: 'bot', bot: 'c1' }, 'a letter off, as speech to text has it')
+  assert.deepEqual(to('Nightwatch, go', { tabs: tabs.slice(0, 1) }).target, { kind: 'bot', bot: 'n1' }, 'a two-word name heard as one')
+  assert.deepEqual(to('Night watch, go').target, { kind: 'default' }, 'a bot and a workspace of one name')
+  assert.deepEqual(to('Coordinators, go', { tabs: [{ tab: 't3', name: 'coordinators', status: 'idle' }] }).target, { kind: 'tab', tab: 't3' }, 'exact before near')
+  assert.deepEqual(to('Coordinator, go', { bots: undefined }).target, { kind: 'default' })
+  assert.equal(to('Coordinator,').rest, '')
+  assert.equal(talkName([], `${BOT_TO}c1`, undefined, bots), 'Coordinator')
+  assert.deepEqual(phoneCall(to('Coordinator, check the PRs'), { tabs }), { method: 'aiAsk', params: { chat: 'bot:c1', text: 'check the PRs', queue: true }, to: 'Coordinator' })
+  assert.ok('none' in phoneCall(to('Coordinator, check the PRs'), { tabs, answerOnly: true }), 'as Laki AI: Full access')
 })

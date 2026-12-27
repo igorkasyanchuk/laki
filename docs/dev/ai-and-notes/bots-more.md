@@ -370,17 +370,4 @@ answered (bots.ts, after `evDone`).
 U82: an Activity row opens the agent tab it names (`BotAct.tab`, `wsLink(ws, tab)`) while that tab is there, else its
 workspace; chips over the list (text.ts `ACT_CHIPS`, `actIn`: All, Answers, PRs, Requests, Tasks) narrow what's loaded by kind.
 
-### One wake for several tabs (A42)
-
-`laki_bot_wake` with `tabs` (8 at most, agents' tabs in the bot's projects) and `by` (a day at most, the default): `joinSet` puts a
-`BotJoin` on `Bot.joins` (5 at most; state.json), and follows each tab it follows no other way. bots.ts `event` gives each event its
-`calm` (a turn that ended as it should, a Done check passed, a PR opened, passed, reviewed or merged): one of a join's tab (a PR's: its
-workspace) is kept with `hold`, in events.json as any, its `to` the chat the join was asked in. `joinEnd` counts the tab (`done`,
-or `lost`: an error, a close, a stop: those, an ask and a limit go at once). W60: not while the bot's own message still
-waits in that tab's queue (`toCome`): the turn before it (yours) is told as ever, the join goes on to that message's turn. The last tab, `by` (`joinTick`, botsTick's) or *Wake now*
-(`botShowNow { id, join }`): `joinOver` lets them go under one line of Laki's, so the bot takes one turn for them all.
-`joinHear` hears an end nothing told (first in `botsCatchUp`, a restart's; in `joinTick`, a tab a minute idle: the bot was Off, or
-a quiet screen ended its turn with no hook); its own close of a tab (`joinLeave`) and `cancel` drop it quietly.
-The strip over its box is Bots.tsx `BotJoins`.
-
-A85: a batch step's `perm` (auto, acceptEdits, plan) is taken only within the permission ceiling; none: its bot's `perm` (the window's), else a codex's default; under a lowered ceiling, lowered at its start.
+Several ends in one wake (A42, A116), a worker's result as JSON (A118): [bots-waits.md](bots-waits.md).

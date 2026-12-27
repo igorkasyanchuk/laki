@@ -18,7 +18,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { files as openFiles, out, procs, real, under, yours } from './isolated.ts'
-import { type Build, type Facts, missing, platformsOf, releaseState, type RunFacts, stateText } from './release-state.ts'
+import { type Build, type Facts, missing, platformsOf, releaseState, type RunFacts, stateText, withPlatforms } from './release-state.ts'
 
 const self = fileURLToPath(import.meta.url)
 const here = realpathSync(dirname(dirname(self)))
@@ -53,7 +53,8 @@ export type Run = {
   mode: 'real' | 'dry'
   job: 'release' | 'publish'
   status: 'running' | 'failed' | 'stopped' | 'built' /* --no-upload */ | 'drafted' | 'published' // running with its process gone: crashed (alive())
-  args: string[] // release.sh's
+  args: string[] // release.sh's, the platforms left out worked out (withPlatforms)
+  given?: string[] // the options as they were given (older runs: none)
   skips?: string[] // the LAKI_SKIP_* it was started with
   tree?: string // sha's tree: the same code, whatever its commit
   repo: string // the checkout it was started from
@@ -377,6 +378,7 @@ const filesOf = (out: string) => {
 // ---------- the report: report.md in the run's folder, and in the workspace's storage (Laki's Artifacts)
 const took = (ms: number) => (s => (s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`))(Math.max(0, Math.round(ms / 1000)))
 const MARK: Record<Stage['state'], string> = { todo: '·', run: '▸', done: '✓', skip: '–', fail: '✗' }
+const platformsSay = (a: string[]) => (p => `Platforms: ${p.made.join(', ')}${p.left.length ? `. Not in this release: ${p.left.join(', ')} (every tenth minor version has them; --intel, --linux: this one too)` : ''}`)(platformsOf(a))
 const nameOf = (r: Run) => `${r.mode === 'dry' ? 'Dry run' : 'Release'}${r.version ? ` ${r.version}` : ''}`
 const SAYS: Record<Run['status'], string> = { running: 'running', failed: 'failed', stopped: 'stopped', built: 'built, not uploaded', drafted: 'a draft, not live yet', published: 'published' }
 export function reportText(dir: string, r: Run) {
@@ -619,6 +621,8 @@ async function start(base: string, o: string[]): Promise<number> {
   const l = readLock(base)
   if (alive(l)) return busy(base, l!)
   const { sha, v = bumpOf(o) } = mayStart(o)
+  const platforms = withPlatforms(o, v)
+  say(platformsSay(platforms))
   // typed by you: an agent's `laki run <ws> deploy` opens this same tab, a terminal with no CLAUDECODE
   if (!dry && (await prompt(`Type ${v} to release it, from origin/main at ${sha.slice(0, 8)} to a draft:`)) !== v) return say('Not started.'), 1
   const d = new Date()
@@ -628,7 +632,7 @@ async function start(base: string, o: string[]): Promise<number> {
   const inRepo = sh('git', ['worktree', 'list', '--porcelain'], { cwd: here, ok: true }).split('\n').flatMap(x => (x.startsWith('worktree ') ? [real(x.slice(9))] : [])).find(w => under(dir, w))
   if (inRepo) fail(`${dir} is inside the worktree ${inRepo}: a release builds outside of them`)
   mkdirSync(dir, { mode: 0o700 })
-  const run: Run = { v: 1, id, mode: dry ? 'dry' : 'real', job: 'release', status: 'running', args: [...o, ...(dry && !o.includes('--adhoc') ? ['--adhoc'] : [])], repo: here, sha, tries: 1, tree: sh('git', ['rev-parse', `${sha}^{tree}`], { cwd: here, ok: true }), skips: withSkips(undefined), startedAt: Date.now(), updatedAt: Date.now(), stages: newStages(), storage: process.env.LAKI_STORAGE_FOLDER }
+  const run: Run = { v: 1, id, mode: dry ? 'dry' : 'real', job: 'release', status: 'running', given: o, args: [...platforms, ...(dry && !o.includes('--adhoc') ? ['--adhoc'] : [])], repo: here, sha, tries: 1, tree: sh('git', ['rev-parse', `${sha}^{tree}`], { cwd: here, ok: true }), skips: withSkips(undefined), startedAt: Date.now(), updatedAt: Date.now(), stages: newStages(), storage: process.env.LAKI_STORAGE_FOLDER }
   const held = await launch(dir, run)
   if (held) return rmSync(dir, { recursive: true, force: true }), busy(base, held)
   return watch(base, dir)
@@ -716,29 +720,30 @@ async function publish(base: string, dir: string, run: Run): Promise<number> {
   say(`Publishing ${run.version}${dry ? ' (a dry run: folders on this Mac)' : ''} pushes the tag v${run.version}, makes the draft live for everyone, updates the Homebrew tap, and pushes the release commit to main.\nDraft: ${run.draft}`)
   const given = dry && args.find(a => a.startsWith('--confirm='))?.slice(10)
   const typed = given || (tty ? await prompt(`Type ${run.version} to publish it, n for a new release instead (a draft you deleted), or ⏎ to leave it a draft:`) : '')
-  if (typed === 'n') return start(base, own(run.args))
+  if (typed === 'n') return start(base, own(run))
   if (typed !== run.version) return say('Left as a draft.'), tty && !given ? 0 : 1 // ⏎: as you wanted
   return resume(base, dir, { ...run, job: 'publish' })
 }
-const own = (l: string[]) => l.filter(x => x !== '--adhoc' || !dry) // its options as they were given
+const own = (r: Run) => (r.given ?? r.args).filter(x => x !== '--adhoc' || !dry) // its options as they were given
 async function next(base: string, o: string[]): Promise<number> {
   const l = readLock(base)
   if (alive(l)) return busy(base, l!)
   const last = current(base)
   // the last one goes on, or is published, with no options or its very own (a Deploy script that has some); others: a new one
-  if (!last || (o.length && own(o).join(' ') !== own(last.run.args).join(' ')) || last.run.status === 'published' || last.run.status === 'built') return start(base, o)
+  if (!last || (o.length && o.filter(x => x !== '--adhoc' || !dry).join(' ') !== own(last.run).join(' ')) || last.run.status === 'published' || last.run.status === 'built') return start(base, o)
   const { dir, run } = last
   show(dir)
   if (run.status === 'drafted' || run.job === 'publish') return publish(base, dir, run)
   if (!tty) return say(`Go on with it: ${again(run)} resume. From the start: ${again(run)} fresh`), 1
   const a = await prompt('⏎ goes on from where it stopped, n starts a new one, q leaves it:')
-  return a === '' || a === 'r' ? resume(base, dir, run) : a === 'n' ? start(base, own(run.args)) : 1
+  return a === '' || a === 'r' ? resume(base, dir, run) : a === 'n' ? start(base, own(run)) : 1
 }
 const VERBS = ['state', 'status', 'follow', 'resume', 'fresh', 'publish', 'answer', 'stop']
 async function main() {
   if (args[0] === '_work') return work(args[1])
   if (args.includes('--help') || args.includes('-h')) return say(readFileSync(self, 'utf8').split('\n').slice(0, 9).map(l => l.replace(/^\/\/ ?/, '')).join('\n'))
   const base = baseOf()
+  if (args[0] === '_skip') return say(withPlatforms(args.slice(1), nextVersion(JSON.parse(readFileSync(join(here, 'package.json'), 'utf8')).version, bumpOf(args.slice(1))) ?? '').find(a => a.startsWith('--skip='))?.slice(7) ?? '') // release.sh's: the platforms it leaves out
   if (args[0] === '_lock') { // a terminal's npm run release (release.sh): its shell's pid; gone with it, the lock is nobody's
     const held = await takeLock(base, { pid: Number(args[1]), what: 'npm run release in a terminal' })
     if (held) fail(`A release is running already, no second one is started: ${held.what}, pid ${held.pid}, since ${held.started} UTC`)

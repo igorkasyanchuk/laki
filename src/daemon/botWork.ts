@@ -13,9 +13,10 @@ import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { move, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
+import { dayKey } from '../shared/day.ts'
 import { batchHooks, hidden } from './phone.ts'
 import { plainLine } from '../shared/island.ts'
-import { followOf, botWorkspacesOf } from '../shared/botLive.ts'
+import { ctxPct, followOf, botWorkspacesOf } from '../shared/botLive.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
@@ -35,15 +36,16 @@ import { execGroup, killGroup, own } from './resources.ts'
 import { MAX_TEXT, MEDIA_MAX } from './files.ts'
 import { PDF_MAX, type PdfDoc, pdfOf } from './pdf.ts'
 import { realOf } from './wrapBox.ts'
-import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
+import { artFile, artifactList, artifacts, artNo, links, page } from './artifacts.ts'
 import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
-import { botDays } from './meters.ts'
-import { botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { botDays, meterView } from './meters.ts'
+import { signedOutView } from './signin.ts'
+import { boardLine, botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
@@ -290,6 +292,7 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
     if (why.length < 20) throw new Error('force needs a why of 20 characters at least: the user reads it in your Activity')
     botAct(b.id, { kind: 'task', label: `${why} ("${line(x.text, 40)}" marked done anyway)` /* 120 characters kept: its why first */, origin: (() => { try { return aiTurn(turnChat(b.id, o.botChat)).own ? 'your message' : 'on its own' } catch { return 'on its own' } })() }) // no turn at work: a test's tool call
   }
+  const before = x.state
   if (op === 'done') Object.assign(x, tick())
   else if (op === 'set') {
     if (o.text !== undefined) x.text = line(o.text, 300) || x.text
@@ -309,6 +312,7 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
   tasksTidy(list)
   const free = unblocked(was, list)
   if (op === 'set') taskSeen(b.id, x.id, o.botChat)
+  if (x.state === 'done' && before !== 'done') taskDoneSay(b, x, 'bot')
   return done({ task: x, ...(free.length && { unblocked: free.map(t => ({ id: t.id, text: t.text })) }) })
 }
 // A117: laki_new_workspace's task: refused before anything is made; then what it made (a race: each) is the task's, an open
@@ -389,6 +393,7 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
 }
 // F74: one task added or ticked done by the user (laki bot tasks add, done; the chat's /task): never the whole list
 // (botSet tasks), which would take back what the bot changed meanwhile. Your tick is never held (notDone)
+export const taskDoneSay = (b: Bot, x: BotTask, by: 'bot' | 'you') => botEvent('bot.task.done', b, { task: { id: x.id, text: redact(x.text) }, by }, x.ws ?? []) // W72
 export function botTask(o: { id?: unknown; op?: unknown; text?: unknown; pri?: unknown; task?: unknown }) {
   const b = findBot(o.id)
   if (o.op === 'add') return botTasks({ bot: b.id, op: 'add', text: String(o.text ?? ''), ...(o.pri !== undefined && { pri: String(o.pri) }) })
@@ -396,7 +401,7 @@ export function botTask(o: { id?: unknown; op?: unknown; text?: unknown; pri?: u
   const x = b.tasks?.find(t => t.id === o.task)
   if (!x) throw new Error(`no task ${String(o.task)}`)
   const was = b.tasks!.map(t => ({ ...t }))
-  if (x.state !== 'done') Object.assign(x, tick()), tasksTidy(b.tasks!)
+  if (x.state !== 'done') Object.assign(x, tick()), tasksTidy(b.tasks!), taskDoneSay(b, x, 'you')
   for (const t of unblocked(was, b.tasks!)) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on is done or gone`)
   return done({ task: x })
 }
@@ -412,6 +417,12 @@ export function botStop(o: { id?: string; thread?: unknown }) {
 // F75: a slash command of a bot's chat (shared/botSlash.ts), run with no turn, while it works too: what it did, a Laki
 // line there (never your word to its model); why not: thrown, the box says it. /tasks is the page's
 // A123: a bot's spend, today's and this month's (botCost's; /cost)
+export async function monthBefore(id: string, day: string) { // cap.ts monthHooks (main.ts)
+  const [y, m, d] = day.split('-').map(Number)
+  const [first, today] = [dayKey(new Date(y, m - 1, 1)), dayKey(new Date(y, m - 1, d))] // the ledgers' days have their zeros (2027-01-05), cap.ts' none
+  const own = (await aiUsage(new Date(y, m - 1, 1).getTime())).filter(r => r.bot === id)
+  return [...own, ...botDays(id, first)].reduce((n, r) => (r.day >= first && r.day < today ? n + r.cost : n), 0)
+}
 export const botCostNow = async (id: string) => botCost(id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), botDays(findBot(id).id, ''))
 export async function botSlash(o: { id?: unknown; text?: unknown; thread?: unknown }) {
   const b = findBot(o.id)
@@ -464,7 +475,7 @@ export function botWorkspaces(o: { bot?: string; room?: unknown /* A119: with it
       const tabs = state.tabs.filter(t => t.workspace === w.id && t.kind === 'agent' && (!part || part.includes(t.id)))
       const pr = prOf(w.id)
       const last = tabs.map(t => rtOf(t.id).last).findLast(Boolean)
-      return { id: w.id, name: wsShown(w), why: why === 'given' ? 'given to you' : why, tabs: tabs.map(t => ({ id: t.id, name: t.name, status: rtOf(t.id).status })), project: state.projects.find(p => p.id === w.project)?.name ?? w.project, ...(w.archived && { archived: true }), agents: tabs.map(t => rtOf(t.id).status), ...(capOver(w.id) && { cap: 'over' }) /* A103: its agents stopped, messages wait: the user's to raise */, ...(pr && { pr: { number: pr.number, state: pr.state, checks: pr.checks || 'none', ...(pr.conflict && { conflict: true }) } }), ...(c => c && { check: c.status, ...(c.status === 'passed' && (m => m && { checkNotes: m.head })(checkSays(c, proofs.get(w.id)?.facts))) })(checks.get(w.id)), ...(last && { last: plainLine(last, 300) }),
+      return { id: w.id, name: wsShown(w), why: why === 'given' ? 'given to you' : why, tabs: tabs.map(t => ({ id: t.id, name: t.name, status: rtOf(t.id).status, ...(signedOutView(rtOf(t.id)) && { signedOut: true as const }), ...(c => c && { context: ctxPct(c) })(meterView(t).context) })) /* C50: % of its context, where its agent says */, project: state.projects.find(p => p.id === w.project)?.name ?? w.project, ...(w.archived && { archived: true }), agents: tabs.map(t => rtOf(t.id).status), ...(capOver(w.id) && { cap: 'over' }) /* A103: its agents stopped, messages wait: the user's to raise */, ...(pr && { pr: { number: pr.number, state: pr.state, checks: pr.checks || 'none', ...(pr.conflict && { conflict: true }) } }), ...(c => c && { check: c.status, ...(c.status === 'passed' && (m => m && { checkNotes: m.head })(checkSays(c, proofs.get(w.id)?.facts))) })(checks.get(w.id)), ...(last && { last: plainLine(last, 300) }),
         following: followOf(w)?.id === b.id ? !followOf(w)!.stopped && !followOf(w)!.unfollowed : state.tabs.some(t => t.workspace === w.id && t.follows?.some(f => f.bot === b.id && f.state !== 'told')), artifacts: artifacts.get(w.id) ?? 0, ...(links.get(w.id)?.length && { links: links.get(w.id)!.slice(0, 5).map(l => ({ title: l.title, url: l.url })) }) } // A24: laki_artifacts reads them
     })
   return o.room === true ? { ...roomOf(b), workspaces: its } : its
@@ -505,7 +516,7 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   const later = () =>
     p.then(
       r => botAnswers(from.id, to.name, r, thread, to.id),
-      e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`, undefined, thread),
+      e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`, undefined, thread, undefined, { id: `bot:${to.id}`, end: 'bad' }),
     )
   const wait = heldFor(to, said, o1)
   if (wait) return void later(), heldNote(wait)
@@ -550,9 +561,10 @@ export function pathIn(b: Bot, p: unknown, o: { write?: boolean; own?: boolean }
   if (o.write && inInbox(b, real)) throw new Error('not its inbox: only its workspaces send there') // A25: what's there came from one
   return real
 }
+const BY_NAME = new Intl.Collator('en', { numeric: true })
 const SKIP = new Set(['node_modules', '.git', '.vault', 'dist', 'out', '.next', 'target'])
 const READ_MAX = 256 << 10
-export function botFiles(o: { bot?: string; botChat?: string; folder?: string; path?: string; pattern?: string; op?: string; to?: string }) {
+export function botFiles(o: { bot?: string; botChat?: string; folder?: string; path?: string; pattern?: string; op?: string; to?: string; from?: number }) {
   const b = mine(o.bot)
   if (!b.folders?.length) throw new Error(`${b.name} has no folders: its Settings › Folders`)
   const op = o.op ?? (o.pattern ? 'search' : 'list')
@@ -564,8 +576,10 @@ export function botFiles(o: { bot?: string; botChat?: string; folder?: string; p
   }
   const root = o.folder ? pathIn(b, o.folder) : o.path ? pathIn(b, o.path) : b.folders[0].path
   if (op === 'list') {
-    const names = readdirSync(root, { withFileTypes: true }).slice(0, 500)
-    return { folder: root, entries: names.map(d => `${d.name}${d.isDirectory() ? '/' : ''}`) }
+    // A141: by name, so its parts never overlap; total and next say when it isn't all
+    const names = readdirSync(root, { withFileTypes: true }).map(d => `${d.name}${d.isDirectory() ? '/' : ''}`).sort(BY_NAME.compare)
+    const { items, total, next } = page(names, o.from, 500)
+    return { folder: root, total, ...(next && { next }), entries: items }
   }
   if (op !== 'search') throw new Error('op: list, search, delete or move')
   const pat = String(o.pattern ?? '').toLowerCase()
@@ -698,7 +712,10 @@ export function botRead(o: { bot?: string; path?: string; from?: number; offset?
   if (lstatSync(p).isDirectory()) {
     // L9: a folder of its own artifacts (the files you added: from/you/<day>): its names, newest first
     const own = (() => { try { return realpathSync(artDir(b.id)) } catch { return '' } })()
-    if (own && (p === own || p.startsWith(own + sep))) return { path: p, files: readdirSync(p).sort().reverse().slice(0, 200) }
+    if (own && (p === own || p.startsWith(own + sep))) {
+      const { items, total, next } = page(readdirSync(p).sort().reverse(), o.from, 200)
+      return { path: p, total, ...(next && { next }), files: items }
+    }
     throw new Error(`${o.path} is a folder: laki_bot_files`)
   }
   const size = statSync(p).size
@@ -1181,7 +1198,7 @@ export async function botNewMade(act: { id: string; text?: string }, rpc: (metho
   if (o.task)
     void botRun(nb.id, o.task, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name, ...(typeof o.thread === 'string' && { thread: o.thread }) }, hops: 1 }, true).then(
       r => botAnswers(from.id, nb.name, r, o.thread, nb.id),
-      e => botReport(from.id, `${nb.name} didn't answer: ${(e as Error).message}`, undefined, o.thread),
+      e => botReport(from.id, `${nb.name} didn't answer: ${(e as Error).message}`, undefined, o.thread, undefined, { id: `bot:${nb.id}`, end: 'bad' }),
     )
   const n = (o.routines?.length ?? 0) - missed.length
   return `Made ${nb.name}${n ? ` with ${n} routine${n > 1 ? 's' : ''}` : ''}${o.task ? `; it has ${from.name}'s first task` : ''}.${missed.length ? ` Not saved: ${missed.join(', ')}.` : ''}`
@@ -1354,18 +1371,19 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
 // main.ts' api: these methods as they are (GATES has each one's row)
 // main.ts' call, once a bot's tool call went: a workspace it started is its own (botMade); a send goes in its Activity
 export function botCalled(bot: string, method: string, params: { target?: unknown; mode?: unknown } | undefined, r: unknown, chat?: string, task?: string) {
-  focusSaw(turnChat(bot, chat), method, r) // A107
+  focusSaw(turnChat(bot, chat), method, r, params) // A107
   // A109: whose message this turn answers; no turn of it at work: nobody's
-  const by = (() => { try { return aiTurn(turnChat(bot, chat)).by } catch { return undefined } })()
+  const { by, room } = (() => { try { return aiTurn(turnChat(bot, chat)) } catch { return { by: undefined, room: undefined } } })() // room: A113
   if (method === 'wsNew' || method === 'wsFan') {
-    for (const w of [r].flat() as { id?: string }[]) botMade(w, bot, chat), botOwes(bot, by, w?.id)
+    for (const w of [r].flat() as { id?: string }[]) botMade(w, bot, chat), botOwes(bot, by, w?.id, room)
     return taskMade(bot, task, r, chat)
   }
-  if (method === 'tabNew') botOwes(bot, by, (r as { workspace?: string } | undefined)?.workspace)
+  if (method === 'tabNew') botOwes(bot, by, (r as { workspace?: string } | undefined)?.workspace, room)
   if (method !== 'send') return r
   const tab = (r as { tab?: string } | undefined)?.tab // @name, ws/tab: the tab it went to
   const w = state.workspaces.find(x => x.id === (state.tabs.find(t => t.id === (tab ?? params?.target))?.workspace ?? params?.target))
-  botOwes(bot, by, w?.id)
+  botOwes(bot, by, w?.id, room)
+  if (w?.boardTold === false && boardLine(bot, tab ?? w.id)) w.boardTold = true // A115: boardLine went with it (its own bot's, once a mate shows)
   aiBotDid(turnChat(bot, chat), { kind: 'send', ws: w?.id, label: w ? wsShown(w) : String(params?.target ?? '') })
   return r
 }

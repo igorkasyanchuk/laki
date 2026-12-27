@@ -18,7 +18,9 @@ import { agentVars, eventOk, findAction, flowsOn, isAgent, WAKE_MAX, type GateHe
 import { bothClocks, stamp, zoneOf } from '../shared/when.ts'
 import { valuesMasked } from '../shared/secrets.ts'
 import { redact, redactDeep } from './share.ts'
-import { FIXTURE_MAX, heard, heardNow } from './flowHeard.ts'
+import { eventsKeep, FIXTURE_MAX, FLOW_HEARD, heard, heardNow, lastEvents } from './flowHeard.ts'
+import { sampleOf } from './flowSamples.ts'
+import { acted, flowWait, flowWaits } from './flowWaits.ts'
 import { repoRead, repoWrite } from './projectMemory.ts'
 import { askForm } from '../shared/askForm.ts'
 import { jsonFields, schemaAgain, schemaFields } from '../shared/jsonSchema.ts'
@@ -2099,12 +2101,14 @@ function ask(r: FlowRun, kind: 'ask' | 'confirm' | 'stuck' | 'sim', question: st
 }
 // W9: a bot's own run (fromBot) tells it, a line from Laki each, its end and each question for the user (bots.ts
 // botReport: Bots off, the bot off, the pause and its spend a day hold it), WAKE_MAX a run at most
-function toBot(r: FlowRun, what: string, quoted?: string) {
+function toBot(r: FlowRun, what: string, quoted?: string, end?: 'done' | 'bad') {
   const fb = r.fromBot
   if (!fb || r.sim || (fb.wakes ?? 0) >= WAKE_MAX) return
   const ws = wsOf(r)
-  if (botReport(fb.id, `Workflow ${JSON.stringify(r.flow.name)}, run ${r.id}${ws ? `, in ${JSON.stringify(ws.name ?? ws.id)}` : ''}: ${what}`, quoted, fb.thread)) fb.wakes = (fb.wakes ?? 0) + 1, save()
+  if (botReport(fb.id, `Workflow ${JSON.stringify(r.flow.name)}, run ${r.id}${ws ? `, in ${JSON.stringify(ws.name ?? ws.id)}` : ''}: ${what}`, quoted, fb.thread, undefined, end && { id: `run:${r.id}`, end })) fb.wakes = (fb.wakes ?? 0) + 1, save()
 }
+// A116: a run as a wait of its bot's looks at it (bots.ts joinHooks)
+export const runPart = (id: string) => (r => r && { bot: r.fromBot?.id, name: `workflow ${JSON.stringify(r.flow.name)}`, ok: r.status === 'done', ...(!live(r) && { over: r.status }) })(runs().find(x => x.id === id))
 // W8: an ask with a deadline, at each tick: its reminder once (a notification, a push with its choices when it says
 // phone: yes), then past it its else, decided as no one's (you: false)
 function askTick(r: FlowRun, b: Block, w: Extract<FlowWait, { kind: 'ask' | 'confirm' | 'stuck' | 'sim' }>, now: number) {
@@ -2305,7 +2309,8 @@ function finish(r: FlowRun, status: FlowStatus, why: string, notify?: boolean, p
   touch()
   if (shows?.modal) r.shown = [...(r.shown ?? []), { at: Date.now(), block: shows.id, title: `${r.flow.name}: ${status}`, body: why }].slice(-20)
   if (r.sim) return void next() // W7: no event, notification, push, schedule or archive
-  toBot(r, status, why)
+  setImmediate(waitsLook) // W71
+  toBot(r, status, why, status === 'done' ? 'done' : 'bad')
   if (r.fromBot) workEnds('flow', r.id, [botChat(r.fromBot.id, r.fromBot.thread)], { how: status === 'done' || status === 'failed' ? status : 'stopped', at: r.ended! }) // U169
   widgetEvent('flow.ended', { run: r.id, workflow: { id: r.workflow, name: r.flow.name }, status, why }, r.ws, undefined, { ...(r.by && { from: { agent: r.by } }), hops: (r.hops ?? 0) + 1 }) // an agent's run: its end is the agent's event; one hop more than the event that started it
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'end', status, name: r.flow.name, text: why, notify: !!notify || status === 'failed', popover: !!shows?.popover, modal: !!shows?.modal })
@@ -2544,6 +2549,7 @@ export function flowTick(at?: number, slept?: number /* tests: the Mac slept thi
   state.flowTickAt = now
   if (now - tickSaved > 60_000 && runs().some(r => going(r))) (tickSaved = now), save()
   if (!flowsOn(state.settings) || safeOn()) return // safe mode: runs wait at their blocks until you leave it (safe.ts)
+  waitsLook() // W71
   if (resumeLater) flowResume() // turned on since the start
   timers(now)
   for (const r of runs()) {
@@ -2675,7 +2681,7 @@ let listening: { at: number; files: number; list: WorkflowItem[] } | undefined
 const onIt = (on: string | undefined, name: string) => on === name || (on === 'custom.*' && name.startsWith('custom.'))
 // what one workflow does with one event, a real one or one tried (flowEvent): its start, or why not (untrusted: a real
 // one's is told, refused). null: not this workflow's (a project's file changed since the list was read, or it's gone)
-type Heard = { wf: WorkflowItem; start: Start } | { wf: WorkflowItem; why: string; untrusted?: boolean }
+type Heard = { wf: WorkflowItem; start: Start } | { wf: WorkflowItem; hops: number; busy: FlowRun /* W71: its live run there, its file says what then */ } | { wf: WorkflowItem; why: string; untrusted?: boolean }
 function fromEvent(wf: WorkflowItem, name: string, payload: Record<string, unknown>, ws: Workspace | undefined, o: { agent?: string; hops?: number; editor?: boolean; tried?: boolean }): Heard | null | Promise<Heard> {
   const hops = o.hops ?? 0
   if (wf.source === 'project') { // the repo's file as it is now (a pull or an agent's edit since the list was read): its trust too
@@ -2699,30 +2705,20 @@ function fromEvent(wf: WorkflowItem, name: string, payload: Record<string, unkno
   const all = o.agent ? everyBlock(wf) : [] // its calls' files read once
   if (o.agent && (bypass({ ...wf, blocks: all }).length || all.some(b => b.kind === 'run' || b.kind === 'webhook' || b.kind === 'extension' || b.kind === 'bot' || (b.kind === 'action' && OUTWARD.includes(b.action ?? ''))))) return no('an agent sent the event, and it runs commands, a webhook, a bot, outward actions or an agent that never asks')
   const mine = runs().filter(r => runOf(r, wf))
-  if (mine.some(r => r.id === payload.run || (!!ws && live(r) && (r.ws === ws.id || ws.flow === r.id || (!r.ws && !r.pick && r.where !== 'worktree' && r.status === 'running' && ws.kind === 'local' && ws.project === r.project))))) return no('its own run sent it')
+  const own = mine.find(r => r.id === payload.run || (!!ws && live(r) && (r.ws === ws.id || ws.flow === r.id || (!r.ws && !r.pick && r.where !== 'worktree' && r.status === 'running' && ws.kind === 'local' && ws.project === r.project))))
+  // W71: in a run's own workspace: a tab's event, an agent's: the run's; else what its file says (one hop more each time: no loop)
+  if (own && (own.id === payload.run || !wf.busy || o.tried || o.agent || payload.tab)) return no('its own run sent it')
   const rest = (fails: Fails): Heard => {
     if (fails) return no(fails)
-    if (ws && runs().some(r => runOf(r, wf) && live(r) && r.evWs === ws.id)) return no(`a run of it is live for ${ws.name ?? ws.id}`) // a worktree run's ws is its own: evWs is where its event came from
+    const on = own ?? (ws && runs().find(r => runOf(r, wf) && live(r) && r.evWs === ws.id))
+    const next = own ? (own.hops ?? 0) + 1 : hops
+    if (on && wf.busy && next > HOPS_MAX) return no(`${next} hops: a loop of events? dropped`)
+    if (on && ws) return wf.busy && !o.tried ? { wf, busy: on, hops: next } : no(`a run of it is live for ${ws.name ?? ws.id}`) // a worktree run's ws is its own: evWs is where its event came from
     if (wf.where === 'here' && (!ws || ws.archived)) return no(ws ? `${ws.name ?? ws.id} is archived` : 'it runs here, and the event has no workspace')
     return { wf, start: { workflow: wf.id, source: wf.source, project: pj, ...(wf.where === 'here' && ws && { ws: ws.id }), task: name, trigger: `${o.tried ? 'try' : 'event'} ${name}`, event: payload, ...(ws && { evWs: ws.id }), hops, ...(o.agent && { agent: o.agent }), ...(o.editor && { editor: true }) } }
   }
   const fails = whenFails(wf, payload) // a matches test: in the worker, so a Promise
   return fails instanceof Promise ? fails.then(rest) : rest(fails)
-}
-// each workflow's last FLOW_HEARD outcomes (its settings' Last events), the newest EVENTS_KEPT of them all kept in
-// <data>/workflow-events.json (0600, each why redacted) and read back as Laki starts; the events' bodies: flowHeard.ts
-const FLOW_HEARD = 5
-const EVENTS_KEPT = 50
-const eventsFile = join(dir, 'workflow-events.json')
-const lastEvents = new Map<string, FlowHeard[]>(Object.entries(readJson<Record<string, FlowHeard[]>>(eventsFile) ?? {}).filter(([, l]) => Array.isArray(l)))
-function eventsKeep() {
-  const out: Record<string, FlowHeard[]> = {}
-  for (const [k, e] of [...lastEvents].flatMap(([k, l]) => l.map(e => [k, e] as const)).sort((a, b) => b[1].at - a[1].at).slice(0, EVENTS_KEPT)) (out[k] ??= []).push({ ...e, ...(e.why && { why: redact(e.why) }) })
-  try {
-    writeAtomic(eventsFile, JSON.stringify(out))
-  } catch (err) {
-    log(`workflow events: not kept: ${(err as Error).message}`)
-  }
 }
 function note(wf: WorkflowItem, e: FlowHeard, again = false) { // again: one already noted, its run or why since
   const k = agentKey(wf.source, wf.id, wf.project)
@@ -2733,6 +2729,13 @@ function note(wf: WorkflowItem, e: FlowHeard, again = false) { // again: one alr
   return e
 }
 eventHooks.listens = (name, project) => flowsOn(state.settings) && flowList().some(w => w.on && w.source !== 'builtin' && onIt(w.on, name) && (!project || !w.project || w.project === project))
+eventHooks.missed = (names, project, why) => {
+  if (!flowsOn(state.settings)) return
+  for (const w of flowList()) {
+    const name = w.on && w.source !== 'builtin' && (w.source !== 'project' || w.project === project) && names.find(n => onIt(w.on, n))
+    if (name) note(w, { at: Date.now(), event: name, why })
+  }
+}
 eventHooks.flows = (name, payload, wsId, agent, hops = 0) => {
   const out = { flows: [] as string[], refused: [] as string[] }
   if (!flowsOn(state.settings)) return out
@@ -2746,66 +2749,77 @@ eventHooks.flows = (name, payload, wsId, agent, hops = 0) => {
     if (w.source === 'project' && w.project !== pj) continue // a project's own: its events only
     const h = fromEvent(w, name, payload, ws, { agent, hops })
     // a matches test in its only when: its answer, then the same (the arrays filled then: the event's log shows it)
-    if (h instanceof Promise) void h.then(x => go(x), e => log(`workflow ${w.id} on ${name}: ${(e as Error).message}`))
+    const go = (h: Heard) => took(h, { name, payload, ws, agent, hops }, out)
+    if (h instanceof Promise) void h.then(go, e => log(`workflow ${w.id} on ${name}: ${(e as Error).message}`))
     else if (h) go(h)
-  }
-  function go(h: Heard) {
-    if ('why' in h) {
-      out.refused.push(`${h.wf.id}: ${h.why}`)
-      log(`workflow ${h.wf.id} on ${name}: not started: ${h.why}`)
-      if (h.untrusted) refused(h.wf, name)
-      note(h.wf, { at: Date.now(), event: name, ...(ws && { ws: ws.id }), why: h.why })
-      return
-    }
-    out.flows.push(h.wf.id)
-    const e = note(h.wf, { at: Date.now(), event: name, ...(ws && { ws: ws.id }) })
-    flowStart(h.start).then(
-      r => ((e.run = r.id), note(h.wf, e, true)),
-      err => ((e.why = (err as Error).message), note(h.wf, e, true), log(`workflow ${h.wf.id} on ${name}: ${(err as Error).message}`)),
-    )
   }
   return out
 }
-
-// each event's fields as core sends them, on a made-up PR and workspace (flowEvent's sample; the workspace picked on
-// Run's sheet replaces its ws)
-const SAMPLE_PR = { number: 412, url: 'https://github.com/acme/web/pull/412', title: 'Fix the login redirect', draft: false }
-const SAMPLE_EVENTS: Record<string, Record<string, unknown>> = {
-  'turn.done': { last: 'Done: the redirect goes back to the page you were on; tests pass.', seconds: 95 },
-  'turn.failed': { error: 'API Error: 500', limit: false },
-  'turn.long': { minutes: 130 },
-  'script.done': { script: 'test', code: 1, secs: 128 },
-  'turn.waiting': { question: 'Claude needs your permission to use Bash', options: ['Yes', 'Yes, and don’t ask again', 'No'] },
-  'pr.opened': { pr: SAMPLE_PR },
-  'pr.checks.failed': { pr: SAMPLE_PR, failing: [{ name: 'test', url: 'https://github.com/acme/web/actions/runs/1/job/2' }] },
-  'pr.checks.passed': { pr: SAMPLE_PR },
-  'pr.review': { pr: SAMPLE_PR, approved: ['octocat'], changes: [] },
-  'pr.merged': { pr: SAMPLE_PR },
-  'pr.closed': { pr: SAMPLE_PR },
-  'workspace.new': { prompt: 'Fix the login redirect', agent: 'claude' },
-  'schedule.ran': { task: { id: 'sample', name: 'Nightly dependency bumps' }, ok: true },
-  'schedule.done': { task: { id: 'sample', name: 'Nightly dependency bumps' }, state: 'done', said: 'Bumped 4 packages; tests pass.', pr: { number: 63, url: 'https://github.com/acme/shop/pull/63' } },
-  'ship.done': { ok: true, exit: 0, pr: { url: SAMPLE_PR.url, number: SAMPLE_PR.number } },
-  'flow.ended': { run: 'sample', workflow: { id: 'fix-ci', name: 'Fix CI' }, status: 'done', why: '' },
-  'limit.hit': { agent: 'claude', until: 0 },
-  'tab.new': { kind: 'agent' },
-  'port.open': { port: 5173, command: 'node vite' },
-  'artifact.new': { path: 'reports/totals.pdf', kind: 'pdf' },
-  'suggest.new': { id: 'a1b2c3', title: 'Fix the flaky checkout test', why: 'It failed twice today', prompt: 'Make test/checkout reliable' },
-  'gate.held': { gate: 'ship', widget: 'sample', why: 'the changelog has no line for it' },
-  'issue.labeled': { project: { id: 'web', name: 'web' }, number: 128, title: 'The cart total rounds wrong', url: 'https://github.com/acme/web/issues/128', label: 'laki', by: 'octocat', body: 'Adding two items at $0.10 shows $0.30.' },
-  'pr.labeled': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', label: 'laki-review', by: 'octocat' },
-  'pr.unlabeled': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', label: 'laki-review', by: 'octocat' },
-  'pr.review_requested': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', reviewer: 'you', me: true, by: 'octocat' },
-  'base.failed': { project: { id: 'web', name: 'web' }, base: { branch: 'main', sha: '9b1e0c4', check: 'CI', title: 'Faster cart (#64)', url: 'https://github.com/acme/web/actions/runs/7', pr: 64, log: 'test/cart.test.ts: expected 10.00, got 9.99' } },
-  'base.fixed': { project: { id: 'web', name: 'web' }, base: { branch: 'main', sha: '4d2a7f1', check: 'CI', title: 'Round the cart total (#65)', url: 'https://github.com/acme/web/actions/runs/8', pr: 65 } },
-  'pr.new_commits': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', branch: 'faster-cart', sha: '3f2c1a9', by: 'octocat' },
-  webhook: { name: 'deploys', event: 'deployment_status', body: { deployment_status: { state: 'failure' } } },
+type Came = { name: string; payload: Record<string, unknown>; ws?: Workspace; agent?: string; hops: number; e?: FlowHeard /* W71: its line in Last events, from when it waited */ }
+function took(h: Heard, ev: Came, out: { flows: string[]; refused: string[] }) {
+  const { name, ws } = ev
+  const line = (why?: string) => {
+    const e = ev.e ?? { at: Date.now(), event: name, ...(ws && { ws: ws.id }) }
+    delete e.why
+    return note(h.wf, Object.assign(e, why && { why }), !!ev.e)
+  }
+  if ('busy' in h) return busyTook(h.wf, h.busy, { ...ev, hops: Math.max(ev.hops, h.hops) }, out, line)
+  if ('why' in h) {
+    out.refused.push(`${h.wf.id}: ${h.why}`)
+    log(`workflow ${h.wf.id} on ${name}: not started: ${h.why}`)
+    if (h.untrusted) refused(h.wf, name)
+    line(h.why)
+    return
+  }
+  out.flows.push(h.wf.id)
+  const e = line()
+  flowStart(h.start).then(
+    r => ((e.run = r.id), note(h.wf, e, true)),
+    err => ((e.why = (err as Error).message), note(h.wf, e, true), log(`workflow ${h.wf.id} on ${name}: ${(err as Error).message}`)),
+  )
 }
-const SAMPLE_TAB = ['turn.done', 'turn.failed', 'turn.long', 'turn.waiting', 'script.done', 'limit.hit', 'tab.new'] // a tab's events: event.tab too
-function sampleOf(name: string): Record<string, unknown> {
-  const ws = { id: 'sample', name: 'fix-login', project: 'web', branch: 'fix-login', pr: SAMPLE_PR.url }
-  return { event: name, at: Date.now(), ws, ...(SAMPLE_TAB.includes(name) && { tab: { id: 'sample', name: 'claude', agent: 'claude' } }), ...(name.startsWith('custom.') && { data: { text: 'hello' } }), ...SAMPLE_EVENTS[name] }
+// W71: an event while its run for that workspace is live: the newest one waits for that run's end (flowWaits.ts), or
+// (restart) that run is stopped for it, unless it did something others see already
+const wfKey = (w: { source: WorkflowSource; id: string; project?: string }) => agentKey(w.source, w.id, w.source === 'project' ? w.project : undefined)
+function busyTook(wf: WorkflowItem, on: FlowRun, ev: Came, out: { flows: string[]; refused: string[] }, line: (why?: string) => FlowHeard) {
+  const k = `${wfKey(wf)} ${ev.ws!.id}`
+  const old = flowWaits.get(k)
+  const was = old && heardLine(wf, old)
+  if (was) (was.why = 'replaced by a newer event'), note(wf, was, true)
+  const did = wf.busy === 'restart' ? acted(on) : undefined
+  if (wf.busy === 'restart' && !did) {
+    flowWait(k), on.wait?.kind === 'agent' && !tabOf(on.wait.tab)?.queue?.includes(on.wait.queued ?? '') && escDrawn(on.wait.tab) // its agent's turn too, once typed (your own Stop leaves it): never two at work in one folder
+    finish(on, 'stopped', `a newer ${ev.name} came: started again on it`)
+    return heardAnew(wf, ev, out)
+  }
+  const why = `waits for its live run to end${did ? ` (that one got to ${blockName(did)} already: not stopped)` : ''}`
+  out.refused.push(`${wf.id}: ${why}`)
+  flowWait(k, { at: line(why).at, name: ev.name, payload: ev.payload, ws: ev.ws!.id, hops: ev.hops, ...(ev.agent && { agent: ev.agent }), wf: { id: wf.id, source: wf.source, ...(wf.project && { project: wf.project }) } })
+}
+const heardLine = (wf: Pick<WorkflowItem, 'source' | 'id' | 'project'>, w: { at: number; name: string }) => lastEvents.get(agentKey(wf.source, wf.id, wf.project))?.find(e => e.at === w.at && e.event === w.name)
+function heardAnew(wf: WorkflowItem, ev: Came, out: { flows: string[]; refused: string[] }) {
+  const h = fromEvent(wf, ev.name, ev.payload, ev.ws, { agent: ev.agent, hops: ev.hops })
+  if (h instanceof Promise) void h.then(x => took(x, ev, out), e => log(`workflow ${wf.id} on ${ev.name}: ${(e as Error).message}`))
+  else if (h) took(h, ev, out)
+}
+// the ones whose run ended, however it ended (finish; flowTick: a restart's, Workflows off meanwhile): looked at anew, as
+// an event that comes now: the file as it is, its trust, its tests, a pause
+function waitsLook() {
+  if (!flowWaits.size || !flowsOn(state.settings) || safeOn()) return
+  for (const [k, w] of [...flowWaits]) {
+    if (runs().some(r => live(r) && (r.evWs === w.ws || r.ws === w.ws) && r.workflow === w.wf.id && r.source === w.wf.source && (w.wf.source !== 'project' || r.project === w.wf.project))) continue
+    flowWait(k)
+    let wf: WorkflowItem
+    try {
+      wf = flowFind(w.wf)
+    } catch {
+      continue // removed meanwhile
+    }
+    const ws = state.workspaces.find(x => x.id === w.ws)
+    const ev = { name: w.name, payload: w.payload, ws, agent: w.agent, hops: w.hops, e: heardLine(wf, w) }
+    if (!ws || !onIt(wf.on, w.name)) took({ wf, why: ws ? `it isn't on ${w.name} any more` : 'its workspace is gone' }, ev, { flows: [], refused: [] })
+    else heardAnew(wf, ev, { flows: [], refused: [] })
+  }
 }
 
 // a workflow tried as if on an event (Run's sheet, laki flow run --event): the payload it would get (given; else the
@@ -2851,7 +2865,7 @@ export async function flowEvent(o: Ref & { event?: string; payload?: Record<stri
     ...(!h ? { why: `${wf.name} is gone` } : 'why' in h ? { why: h.why } : {}),
   }
   if (!o.go) return res
-  if (!h || 'why' in h) throw new Error(res.why)
+  if (!h || !('start' in h)) throw new Error(res.why)
   if (o.simulate) return { ...res, run: (await flowStart({ ...h.start, simulate: { ...(typeof o.simulate === 'object' && o.simulate.from && { from: String(o.simulate.from) }), ...(fixed && { fixture: fixtureName(o.fixture) }) }, ...(o.inputs && { inputs: o.inputs }) })).id } // a dry run's trace: nothing runs, its ways worked out from the event where they can be
   const run = await flowStart({ ...h.start, dry: !!o.dry, ...(o.by && { by: o.by }), ...(o.budget !== undefined && { budget: o.budget }), ...(o.inputs && { inputs: o.inputs }) }) // its Start's inputs, as Run's sheet has them
   return { ...res, run: run.id }

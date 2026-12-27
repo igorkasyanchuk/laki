@@ -138,6 +138,12 @@ export function releaseOf(r: { tag_name?: string; body?: string | null; html_url
     feed: platform === 'linux' ? has(appImageName(version, arch)) && has('SHA256SUMS.txt') : has(feedName(arch)),
   }
 }
+// E82: an Intel Mac's or Linux's, from the releases list: the newest one published with its feed (every tenth minor has it), not a
+// newer one it couldn't install; null: none
+export function releaseFor(list: (Parameters<typeof releaseOf>[0] & { draft?: boolean; prerelease?: boolean })[], arch: string, platform = 'darwin'): Release | null {
+  const has = list.flatMap(r => (r.draft || r.prerelease ? [] : (releaseOf(r, arch, platform) ?? []))).filter(r => r.feed)
+  return has.reduce<Release | null>((a, b) => (a && newer(a.version, b.version) ? a : b), null)
+}
 // a release's AppImage (scripts/release.sh: electron-builder's artifactName, x64 as x86_64)
 export const appImageName = (version: string, arch: string) => `Laki-${version}-${arch === 'x64' ? 'x86_64' : arch}.AppImage`
 // the release key's public half (Ed25519, SPKI DER as base64): a Linux build updates itself only from a release whose

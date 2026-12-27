@@ -38,6 +38,7 @@ import { BotTurnView, BotField, BotArtifacts, BotBatches, BotCost, BotFind, BotP
 import { Grouped } from './Schedules'
 import { REFUSED } from './drafts'
 import { wsName } from './appCtx'
+import { level } from './Usage'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { type BotTab as Tab, linkWorkspaces, specLink, wsLink } from './links'
@@ -552,7 +553,7 @@ function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen
         )}
       </div>
       <BotLine b={b} view={view} card />
-      <div className="muted small bot-card-last">{b.over ? 'over its spend a day' : b.failed ? `failed: ${plainLine(b.last)}` : plainLine(b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
+      <div className="muted small bot-card-last">{b.over ? `over its spend a ${b.capMonthNow?.over ? 'month' : 'day'}` : b.failed ? `failed: ${plainLine(b.last)}` : plainLine(b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
       {b.ask && (
         <div className="bot-card-ask">
           <span>{b.ask.text}</span>
@@ -731,7 +732,8 @@ function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: V
       <span className="bot-live-name">{x.kind === 'task' ? plainLine(x.name, 60) : x.name}</span>
       {x.wsName && <span className="bot-live-ws muted">{x.wsName}</span>}
       {x.since && <Elapsed since={x.since} />}
-      <span className="bot-live-last muted">{[x.kind === 'task' && (x.quiet ? 'its agent isn’t at work now' : x.on ? `waits on ${WAIT_ON[x.on]}` : 'waits'), x.last && plainLine(x.last, 90)].filter(Boolean).join(': ')}</span>
+      {x.context !== undefined && <span className="bot-live-ws muted" data-tone={level(x.context) === 'low' ? undefined : 'waiting'}>context {x.context}%</span>}
+      <span className="bot-live-last muted">{[x.out && 'signed out', x.kind === 'task' && (x.quiet ? 'its agent isn’t at work now' : x.on ? `waits on ${WAIT_ON[x.on]}` : 'waits'), x.last && plainLine(x.last, 90)].filter(Boolean).join(': ')}</span>
     </>
   )
   return (
@@ -752,8 +754,9 @@ function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: V
               </div>
             ) : x.kind === 'tab' ? (
               <div key={x.key} className="bot-live-task">
-                <button type="button" className="bot-live-item" data-tip={x.status === 'waiting' ? 'Answer it here' : 'Open its tab'} onMouseDown={e => e.preventDefault() /* the box keeps the focus */} onClick={e => (t => t && answer(t, e.currentTarget))(view.tabs.find(t => t.id === x.tab)) || openExternal(wsLink(x.ws!, x.tab))}>{what(x)}</button>
-                {view.tabs.find(t => t.id === x.tab)?.kind === 'agent' && <IconButton icon="stop" title="Stop its turn" onClick={() => void (onErr(''), api.call('stopAll', { tab: x.tab }).catch(fail(onErr)))} />}
+                <button type="button" className="bot-live-item" data-tip={x.status === 'waiting' && !x.out ? 'Answer it here' : 'Open its tab'} onMouseDown={e => e.preventDefault() /* the box keeps the focus */} onClick={e => (t => t && answer(t, e.currentTarget))(view.tabs.find(t => t.id === x.tab)) || openExternal(wsLink(x.ws!, x.tab))}>{what(x)}</button>
+                {x.out === 'out' && <button type="button" className="link" onClick={() => void (onErr(''), api.call('signIn', { tab: x.tab!, act: 'open' }).catch(fail(onErr)))}>Sign in</button>}
+                {!x.out && view.tabs.find(t => t.id === x.tab)?.kind === 'agent' && <IconButton icon="stop" title="Stop its turn" onClick={() => void (onErr(''), api.call('stopAll', { tab: x.tab }).catch(fail(onErr)))} />}
               </div>
             ) : (
               <div key={x.key} className="bot-live-task">
@@ -775,7 +778,7 @@ function BotJoins({ b, view, thread, onErr }: { b: BotView; view: View; thread?:
   return list?.map(j => (
     <div key={j.id} className="bot-held bot-join small" role="status">
       <span className="bot-join-tabs">
-        Waits for {j.done.length + (j.lost?.length ?? 0)} of {j.tabs.length}
+        Waits for {j.done.length + (j.lost?.length ?? 0)} of {j.tabs.length + (j.also?.length ?? 0)}
         {j.tabs.map(t => {
           const s = j.done.includes(t.id) ? 'done' : j.lost?.includes(t.id) ? 'stopped' : 'not done yet'
           const name = `${t.agent} in ${(w => (w ? wsShown(w) : t.ws))(view.workspaces.find(w => w.id === t.ws))}`
@@ -785,6 +788,7 @@ function BotJoins({ b, view, thread, onErr }: { b: BotView; view: View; thread?:
             </button>
           )
         })}
+        {j.also?.map(x => <span key={x.id}>{j.done.includes(x.id) ? '✓' : j.lost?.includes(x.id) ? '✕' : '◌'} {x.name.replace(/^your /, '')}</span>)}
       </span>
       <span className="muted">till {dayClock(j.by)}</span>
       <button type="button" className="link" data-tip="Its wake-up now, with what is done" onClick={() => (onErr(''), api.call('botShowNow', { id: b.id, join: j.id }).catch(fail(onErr)))}>
@@ -1103,6 +1107,8 @@ function BotTidy({ b }: { b: BotView }) {
     </div>
   )
 }
+// A113: how a workspace a room's bot started stands now, in a word
+const roomWs = (view: View, id: string) => (l => (view.workspaces.find(w => w.id === id)?.archived ? 'archived' : l.some(t => t.status === 'waiting') ? 'needs you' : l.some(t => t.status === 'running') ? 'working' : 'idle'))(view.tabs.filter(t => t.workspace === id && t.kind === 'agent'))
 // X11: a group's Room: its messages (yours, each bot's under its name, Laki's), each member's topics and the fallback,
 // and a composer that shows who a message goes to as you type (shared/roomRoute.ts, as the daemon routes it)
 function BotRoomView({ group, view, onClose }: { group: string; view: View; onClose: () => void }) {
@@ -1133,7 +1139,18 @@ function BotRoomView({ group, view, onClose }: { group: string; view: View; onCl
             <div key={m.id} className={`bot-room-msg ${m.who === 'you' ? 'you' : m.who === 'laki' ? 'laki' : ''}`}>
               <b>{m.who === 'you' ? 'You' : m.who === 'laki' ? 'Laki' : (m.name ?? m.who)}</b>
               {m.to && <span className="muted small"> → {names(m.to)}</span>}
+              {m.result && <span className="tag">Result</span>}
               {m.who === 'you' || m.who === 'laki' ? <div className="bot-room-text">{m.text}</div> : <Markdown src={m.text} />}
+              {m.ws?.map(id => (w => w && (
+                <button key={id} type="button" className="small" data-tip="Open it" onClick={() => openExternal(wsLink(id))}>
+                  {wsName(w)}{!m.result && ` · ${roomWs(view, id)}`}
+                </button>
+              ))(view.workspaces.find(w => w.id === id)))}
+              {m.again && hasCap(view, 'room.again') && (
+                <button type="button" className="small" onClick={() => void api.call('botRoomAgain', { group, id: m.id }).catch(fail(setErr))}>
+                  Ask again
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -1771,6 +1788,15 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
         {by => (
           <span className="bot-cap">
             $<input {...by} type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="5" onBlur={num('cap', b.cap)} />
+          </span>
+        )}
+      </BotField>
+    ),
+    capMonth: name => (
+      <BotField name={name} says="From the 1st. Over it, it answers no more till next month and its workspaces wait. Empty: no limit.">
+        {by => (
+          <span className="bot-cap">
+            $<input {...by} type="number" min={0.1} max={10000} step={1} defaultValue={b.capMonth ?? ''} placeholder="60" onBlur={num('capMonth', b.capMonth)} />
           </span>
         )}
       </BotField>

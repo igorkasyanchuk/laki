@@ -132,6 +132,17 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
             <span className="wf-hint">The Case block’s tests on the event’s fields, e.g. <code>event.pr.draft equals "false"</code>. Every one must hold.</span>
           </div>
         )}
+        {(!!wf.on || !!wf.busy) && (
+          <div className="wf-field">
+            <label>While running</label>
+            <select value={wf.busy ?? ''} onChange={e => edit(w => void (w.busy = (e.target.value || undefined) as typeof w.busy))}>
+              <option value="">Skip a new event</option>
+              <option value="wait">Start the newest one after it</option>
+              <option value="restart">Stop it and start again</option>
+            </select>
+            <span className="wf-hint">{wf.busy === 'restart' ? 'A run that did something others see (a ship, a merge, a webhook, a bot) isn’t stopped: the event waits for it.' : 'An event from a workspace whose run is still going.'}</span>
+          </div>
+        )}
         {wf.on && (
           <div className="wf-field">
             <label>Last {events?.length || ''} events</label>

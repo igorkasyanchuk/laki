@@ -33,6 +33,9 @@ case "$1 $2" in
     # pr.new_commits' (repos/…/pulls?…): $FAKE_GH/pulls.json and pulls-etag the same way
     case "$3" in *"/pulls?"*) e=$(f pulls-etag); case "$*" in *"If-None-Match: $e"*) [ -n "$e" ] && { printf 'HTTP/2.0 304 Not Modified\r\nEtag: %s\r\n\r\n' "$e"; exit 0; } ;; esac
       printf 'HTTP/2.0 200 OK\r\nEtag: %s\r\n\r\n' "$e"; f pulls.json || echo '[]'; exit 0 ;; esac
+    # W70: &page=<n>: issue-events-<n>.json; issue-fail-<n> there: that page fails
+    pg=$(printf '%s' "$3" | sed -n 's/.*&page=\([0-9]*\).*/\1/p')
+    if [ -n "$pg" ]; then [ -f "$FAKE_GH/issue-fail-$pg" ] && { echo 'gh: HTTP 502' >&2; exit 1; }; printf 'HTTP/2.0 200 OK\r\n\r\n'; f "issue-events-$pg.json" || echo '[]'; exit 0; fi
     e=$(f issue-etag); case "$*" in *"If-None-Match: $e"*) [ -n "$e" ] && { printf 'HTTP/2.0 304 Not Modified\r\nEtag: %s\r\n\r\n' "$e"; exit 0; } ;; esac
     printf 'HTTP/2.0 200 OK\r\nEtag: %s\r\n\r\n' "$e"; f issue-events.json || echo '[]'
     exit 0 ;;

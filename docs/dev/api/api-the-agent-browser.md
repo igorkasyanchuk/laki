@@ -97,7 +97,7 @@ window: it can run the agent browser). Tabs on screen in a focused window get no
   `seq` is still `after`; an `after` that isn't now's, or none, answers at once). `laki mcp`'s subscribed resources wait
   on it, then read `state` as they may; never a WebSocket client (one counts in `clients`: asks, sleep and Done decide
   by them). A number only: open to agents, a trusted client and remote access (its reads).
-- `chatSearch` (`{ q, limit?, tools?, ms? }`, meters.ts; API 181, `chat.search`; `ms` and the result's `late`, cut by time: API 266): Search chats. Every claude and codex
+- `chatSearch` (`{ q, limit?, tools?, ms? }`, meters.ts; API 181, `chat.search`; `ms` and the result's `late`, cut by time: API 266): Search chats. F116: pi's session files too; gemini, grok, opencode and cursor by `lastKept` (`only: 'last'`, in the files' order by when it was kept, so a bigger `limit` goes on where a smaller one ended); `skipped` (hosts' workspaces, agents past their last answer; none of Recording mode's hidden). Every claude and codex
   transcript Laki knows (each workspace's agent tabs, an archived one's too, and `closed`'s with a `resumeId`; a host's
   left out), newest file first, read through `readline` a line at a time; a line without q's longest plain word isn't
   parsed. A line's messages are `chatOf`'s (`saidIn`): what you and the agent said, the tools' calls and output

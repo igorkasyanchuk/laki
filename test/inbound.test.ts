@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { request } from 'node:http'
 import { createHmac } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -143,6 +143,28 @@ test("#3 PR events: labeled, unlabeled, a review asked of you (event.me), new co
   assert.deepEqual(push.flows, ['push'])
   await sleep(700)
   assert.equal((await heard('pr.new_commits')).length, 1, 'once')
+})
+
+test('W70: a repo with a full page of open PRs: one pushed, then merged within the quiet spell, says nothing; one still open does', async t => {
+  const rig = await fresh(t, { env: { LAKI_ISSUE_TICK_MS: '150', LAKI_PR_QUIET_MS: '1500' } })
+  execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })
+  const gh = join(rig.home, 'gh')
+  mkdirSync(gh, { recursive: true })
+  const pulls = (ns: number[], sha: Record<number, string>, etag: string) => (writeFileSync(join(gh, 'pulls.json'), JSON.stringify(ns.map(number => ({ number, title: `t${number}`, html_url: `https://github.com/o/repo/pull/${number}`, head: { sha: sha[number] ?? 'aaa', ref: `b${number}` }, user: { login: 'octocat' } })))), writeFileSync(join(gh, 'pulls-etag'), etag))
+  const all = Array.from({ length: 50 }, (_, i) => i + 1)
+  pulls(all, {}, '"p1"')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'push', text: '# push\nruns in: main · on: pr.new_commits\nonly when: event.branch equals "b2"\n\n## start\nnext: e\n\n## e\nend: success\n' })
+  const heads = async () => (await rig.rpc('state')).projects.find((x: any) => x.id === p.id).prHeads?.shas ?? {}
+  await until(async () => (await heads())[50], 'the baseline')
+  pulls(all, { 1: 'bbb', 2: 'bbb' }, '"p2"')
+  await until(async () => (await heads())[1] === 'bbb', 'both pushes seen')
+  pulls([...all.slice(1), 51], { 2: 'bbb' }, '"p3"') // #1 merged
+  const heard = async () => (await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'pr.new_commits')
+  await until(async () => (await heard()).length > 0, 'the open one', 15000)
+  await sleep(500)
+  assert.deepEqual((await heard()).map((e: any) => e.flows), [['push']])
 })
 
 test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 404, over 1 MB refused; the secret 0600 outside state.json; Expose; agents refused', async t => {
@@ -650,4 +672,54 @@ test('R185: exposed webhooks are exposed again after a restart and as their tunn
   await until(async () => (await list()).port, 'its server again')
   await sleep(500)
   assert.deepEqual([(await list()).via, JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).hookPub], [undefined, undefined])
+})
+
+// W70: the Mac slept while labels came: the pages past the newest are read back to the mark, each event once
+test('W70: issue events past the first page: read back to the mark, oldest first, each once; a page that fails or a low quota fires nothing till the next; past 5 pages it says so; a 304 is one call', async t => {
+  const rig = await fresh(t, { env: { LAKI_ISSUE_TICK_MS: '150' } })
+  execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })
+  const gh = join(rig.home, 'gh')
+  mkdirSync(gh, { recursive: true })
+  // the feed as GitHub has it, newest first, in pages of 50; a page overlaps the one before by two (it moved as they were read)
+  const feed = (newest: number, etag: string, pages = 6) => {
+    for (let n = 1; n <= pages; n++) {
+      const top = newest - (n - 1) * 50 + (n > 1 ? 2 : 0)
+      writeFileSync(join(gh, n === 1 ? 'issue-events.json' : `issue-events-${n}.json`), JSON.stringify(Array.from({ length: 50 }, (_, i) => labeled(top - i, 1, `l${top - i}`)).filter(e => e.id > 0)))
+    }
+    writeFileSync(join(gh, 'issue-etag'), etag)
+  }
+  const reads = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith('gh api -i repos/o/repo/issues/events'))
+  feed(1000, '"e1"')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'lab', text: '# Lab\nruns in: main · on: issue.labeled\nonly when: event.label equals "none"\n\n## start\nnext: e\n\n## e\nend: success\n' })
+  const mark = async () => (await rig.rpc('state')).projects.find((x: any) => x.id === p.id).issueMark?.id
+  await until(async () => (await mark()) === 1000, 'the baseline')
+  assert.ok(!reads().some(l => l.includes('page=2')), 'the first look: its newest page alone')
+  const heard = () => (rig.out.match(/workflow lab on issue\.labeled: not started/g) ?? []).length
+
+  // a page fails: nothing fires, the mark stays; it answers again: all 100, once each
+  writeFileSync(join(gh, 'issue-fail-2'), '')
+  feed(1100, '"e2"')
+  await until(() => reads().some(l => l.includes('&page=2')), 'the second page asked')
+  await sleep(500)
+  assert.deepEqual([await mark(), heard()], [1000, 0])
+  rmSync(join(gh, 'issue-fail-2'))
+  await until(async () => (await mark()) === 1100, 'all read')
+  await sleep(300)
+  assert.equal(heard(), 100)
+  assert.ok(!reads().some(l => l.includes('&page=4')), 'no page past the mark')
+  // in order, by its own log of the events (the newest it keeps)
+  const labels = (await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'issue.labeled').map((e: any) => /l(\d+)/.exec(JSON.stringify(e))?.[1]).filter(Boolean)
+  assert.deepEqual(labels, [...labels].sort((a: string, b: string) => Number(b) - Number(a)), 'newest first in the log')
+  // nothing new: one call a tick, no page
+  const at = reads().length
+  await until(() => reads().length > at + 1, 'read again')
+  assert.ok(reads().slice(at).every(l => l.includes('If-None-Match: "e2"') && !l.includes('&page=')))
+
+  // six pages' worth: the newest five read, and the workflow says what wasn't
+  feed(1500, '"e3"')
+  await until(async () => (await mark()) === 1500, 'moved on')
+  const said = (await rig.rpc('flowList')).find((w: any) => w.id === 'lab')
+  assert.match(JSON.stringify(said), /more than 250 events came since the last look/)
 })

@@ -1,6 +1,7 @@
 // U37: a bot's background work over its chat (shared/botLive.ts botLiveWork)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import type { TabView } from '../src/shared/types.ts'
 import { boardsOf, botLiveWork, botWorkspacesOf } from '../src/shared/botLive.ts'
 import type { Bot, BotProc, BotTask } from '../src/shared/types.ts'
 
@@ -79,4 +80,12 @@ test('botWorkspacesOf: started, a task of its, a tab it opened, an agent it mess
   assert.deepEqual(its({ ...b, projects: undefined }).at(-1), ['else', 'tab', ['e1']], 'no projects: every one')
   assert.deepEqual(keys(b, { workspaces: spaces, tabs }).sort(), ['t:a1', 't:k1', 't:m1', 't:o1', 't:o2'])
   assert.deepEqual(keys(b, { workspaces: spaces, tabs }, 'thread'), [], 'a side thread: its own alone')
+})
+
+test('C50: a helper’s context in percent where its agent says one, no key else; a signed-out one waits on you, first', () => {
+  const tab = (id: string, more: object) => ({ id, workspace: 'w', name: id, kind: 'agent', status: 'running', runAt: 5, ...more }) as unknown as TabView
+  const view = { workspaces: [{ id: 'w', name: 'w', fromBot: { id: 'b', name: 'B' } }], tabs: [tab('claude 1', { preset: 'claude', context: { used: 142e3, max: 200e3 } }), tab('grok 1', { preset: 'grok' }), tab('codex 1', { preset: 'codex', status: 'idle', signedOut: { agent: 'Codex', step: 'out', at: 9 }, last: 'x' }), tab('codex 2', { preset: 'codex', status: 'idle', signedOut: { agent: 'Codex', step: 'in', at: 9 } })] }
+  const its = botLiveWork({ id: 'b' }, view)
+  assert.deepEqual(its.map(x => [x.tab, x.status, x.context, x.out, 'context' in x]), [['codex 1', 'waiting', undefined, 'out', false], ['claude 1', 'running', 71, undefined, true], ['grok 1', 'running', undefined, undefined, false]])
+  assert.deepEqual([its[0].last, its[0].since], [undefined, 9])
 })

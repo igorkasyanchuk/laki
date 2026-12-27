@@ -1,14 +1,14 @@
 # Releasing every platform from your Mac
 
-One command builds Laki for macOS (Apple silicon and Intel) and Linux (arm64 and x64), tests and smoke-tests each
-build, and uploads them as a draft release on the public releases repo,
+One command builds Laki for macOS on Apple silicon and, every tenth minor version (or `--intel`, `--linux`), for Intel
+Macs and Linux (arm64 and x64) too, tests and smoke-tests each build, and uploads them as a draft release on the public releases repo,
 [igorkasyanchuk/laki-releases](https://github.com/igorkasyanchuk/laki-releases) (`build.publish` in `package.json`).
 Nothing goes live until you publish the draft. It costs nothing but the Apple Developer Program. People download it
 from [the latest release](https://github.com/igorkasyanchuk/laki-releases/releases/latest), or with Homebrew:
 `brew install --cask igorkasyanchuk/laki/laki` (the tap, [igorkasyanchuk/homebrew-laki](https://github.com/igorkasyanchuk/homebrew-laki),
 follows each publish).
 
-Each time, after Once below (`## Next` written in the notes, Laki.app quit, Docker running, from the main checkout on a
+Each time, after Once below (`## Next` written in the notes, Laki.app quit, from the main checkout on a
 clean, up-to-date `main`):
 
 ```bash
@@ -91,7 +91,7 @@ release, like one published before these feeds existed, is offered as *Download*
    uploads no signature, and Linux copies won't update themselves from that release; a key that isn't `SUMS_KEY`
    stops the upload. Back it up as you do the Developer ID (Keychain Access › the item › *Show password*, into a
    password manager): a new key means every copy out there refuses updates until it's downloaded again.
-6. **Tools**: an Apple silicon Mac (it builds Intel too, and runs it under Rosetta); `gh auth login`; Docker Desktop running (the Linux builds); Rosetta for the Intel smoke test
+6. **Tools**: an Apple silicon Mac (it builds Intel too, and runs it under Rosetta); `gh auth login`; for a version with them (*Options*, `--intel` and `--linux`): Docker Desktop running (the Linux builds), Rosetta (the Intel smoke test)
    (`softwareupdate --install-rosetta --agree-to-license`).
 
 No Developer ID yet? `npm run release -- --adhoc` signs as `npm run dmg` does: the release works, but a download
@@ -99,7 +99,7 @@ opens only through System Settings › Privacy & Security › *Open Anyway*, and
 
 ## The first signed one
 
-Rehearse it: `npm run release -- --no-upload --skip=mac-x64,linux-arm64,linux-x64` signs, notarizes and smoke-tests the
+Rehearse it: `npm run release -- --no-upload` signs, notarizes and smoke-tests the
 Apple silicon app into `dist/release/<v>`, then puts the version back (no repo needed). A new team's first notarization
 can take hours. Send the dmg to another Mac (AirDrop or a download, so it's quarantined) and open it: a plain
 double-click, no warning. The hardened runtime is new to these, so try each: the daemon and CLI, a terminal, an agent's
@@ -116,7 +116,7 @@ version's notes.
 2. Quit Laki.app (⌘Q). Its daemon and your agents keep running; the smoke test opens the packaged app, and a running
    Laki holds the single-instance lock. The script keeps the Mac awake (`caffeinate -dimsu`) but can't stop a lock of
    yours: a locked screen hides the notary credentials, so leave it unlocked until the notarization is done.
-3. Start Docker Desktop (the Linux builds; or `--skip=linux-arm64,linux-x64`). Run it from the main checkout on a
+3. A version with Linux builds (every tenth minor, or `--linux`): start Docker Desktop. Run it from the main checkout on a
    clean, up-to-date `main`:
    ```bash
    npm run release                         # minor
@@ -170,11 +170,11 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
    this Mac's own architecture (`npm run test:release`, as on the Mac: a file that failed runs once more alone, one that
    fails twice stops the release, each is said). Both at once, each in its own folder (`dist/linux-<arch>`, `LINUX_OUT`) with its log
    (`dist/linux-<arch>.log`, the tails shown).
-8. **Commit and tag**: `Release <v>` (only `package.json`, `package-lock.json`, the notes) and the tag `v<v>`, here only.
+8. **Commit and tag**: `Release <v>` (only `package.json`, `package-lock.json`, the notes, and with an Intel build the links to it in README, install.md and guide.md) and the tag `v<v>`, here only.
 9. **Upload**: `SHA256SUMS.txt`, then a draft `v<v>` on the releases repo with the files above and this version's notes.
 10. **Publish** (`scripts/release.sh publish`, yours to run): the tag, the release live, then the tap: `Casks/laki.rb`
-    written through GitHub's API from the release's `SHA256SUMS.txt`, both Macs or, with `--skip=mac-x64`, Apple
-    silicon only (`depends_on arch: :arm64`). A pre-release leaves the tap be. The release's contact sheet
+    written through GitHub's API from the release's `SHA256SUMS.txt`, both Macs; with no
+    Intel build in it, Intel stays at the newest release that has one (`on_arm`, `on_intel`). A pre-release leaves the tap be. The release's contact sheet
     (`~/.laki-release/sheet/<v>`) becomes the next one's baseline. `zap` leaves `~/.laki`: worktrees with
     work not committed live there. Last, `tidy`: every other published release's `dist/release/<v>` goes from each
     worktree of this repo (`git worktree list`); this one's and a draft's stay. If `gh` can't list the releases,
@@ -185,7 +185,8 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 | | |
 |---|---|
 | `--no-upload` | build and check everything into `dist/release/<v>`, then put the version back: no commit, tag or upload. A rehearsal |
-| `--skip=mac-x64,linux-x64` | leave platforms out (`mac-arm64`, `mac-x64`, `linux-arm64`, `linux-x64`) |
+| `--intel`, `--linux` | an Intel Mac's or Linux's builds too, in a version that has none by itself: every tenth minor (0.120.0, 0.130.0) has all four platforms, the others Apple silicon alone ([release-from-laki.md](dev/release-from-laki.md#which-platforms)) |
+| `--skip=mac-x64,linux-x64` | leave these platforms out, whatever the version (`--skip=`: none) (`mac-arm64`, `mac-x64`, `linux-arm64`, `linux-x64`) |
 | `--adhoc` | no Developer ID: ad-hoc signed, not notarized |
 | `--any-branch` | release from a branch other than `main` |
 | `--fresh-install` | `npm ci` even when package-lock.json and node are as at the last release (it skips it then) |

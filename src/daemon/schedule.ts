@@ -209,7 +209,7 @@ function archiveSet(s: Schedule, on: boolean) {
 // why one can't run now (botMay: Bots off, it's off, its spend a day), its ask (waits for its chat), its Stop, a
 // report's line for it (false: it's gone or off)
 // W7: say, a line of the bot's own in its chat (its routine's events past their most a day)
-export const botHooks: { held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string; against?: string }>; stop?: (id: string, run: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
+export const botHooks: { held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string; against?: string; cost?: number }>; stop?: (id: string, run: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -1377,7 +1377,7 @@ export function askBotRun(r: ScheduleRun, b: { id: string }, prompt: string) {
   const s = state.schedules?.find(x => x.id === r.schedule)
   const id = r.id
   botHooks.ask!(b.id, `[Routine: ${s?.name ? stamp(s.name, r.at) : r.name}]\n${prompt}`, () => botRunBegan(id), { origin: r.event ? 'an event' : 'a routine', memo: { kind: 'routine', ref: r.schedule, label: s?.name || r.name } }, { run: id }).then(
-    a => botEnded(id, a.text, againstErr(a)),
+    a => botEnded(id, a.text, againstErr(a), a.cost),
     e => botEnded(id, undefined, e),
   )
 }
@@ -2191,14 +2191,15 @@ export function botRunWaits(id: string, why: string, at: number) {
   r.what = `${r.what.replace(ASK_WAITS, '')} · waits: ${why}, tries again at ${new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
   save()
 }
-export const botRunEnded = (id: string, text?: string, e?: Error) => botEnded(id, text, e)
-function botEnded(id: string, text?: string, e?: unknown) {
+export const botRunEnded = (id: string, text?: string, e?: Error, cost?: number) => botEnded(id, text, e, cost)
+// cost: its turn's (W74), counted in the bot's spend already (ai.ts botSpend): said in its row, added to no total
+function botEnded(id: string, text?: string, e?: unknown, cost?: number) {
   const r = state.runs?.find(x => x.id === id)
   if (!r || r.state !== 'running') return
   if (!e && skipEnded(r)) return lineNext() // R173: skipped, as its bot said: not done
   const dropped = !!(e as { dropped?: true } | undefined)?.dropped // A131: you cancelled it as it waited: your stop, no failure
   const said = dropped ? 'you cancelled it' : (e ? firstLine(e) : (text?.trim().split('\n')[0] ?? '')).slice(0, 200)
-  Object.assign(r, { state: dropped ? 'stopped' : e ? 'failed' : 'done', endedAt: clock(), ...(said && { said }) })
+  Object.assign(r, { state: dropped ? 'stopped' : e ? 'failed' : 'done', endedAt: clock(), ...(said && { said }), ...(cost && cost > 0 && { cost }) })
   save()
   changed()
   ranTold(r, 'running', false, text)

@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { AGENT_SETTINGS_NO, AGENT_SETTINGS_OK, OPEN, REMOTE_KEYS, GATES, REMOTE_NO, TELEGRAM_OK } from '../src/daemon/gates.ts'
+import { AGENT_SETTINGS_NO, AGENT_SETTINGS_OK, OPEN, REMOTE_KEYS, GATES, REMOTE_NO, SLACK_OK, TELEGRAM_OK } from '../src/daemon/gates.ts'
 import { THEMES } from '../src/renderer/src/themes.ts'
 import { ACHIEVEMENTS } from '../src/shared/achievements.ts'
 import { mcpRuleOk } from '../src/shared/ask.ts'
@@ -365,7 +365,7 @@ test("each folder's AGENTS.md names every source file in it, and no row names a 
   const root = new URL('..', import.meta.url).pathname
   for (const d of ['bin', 'scripts', 'src/cli', 'src/daemon', 'src/main', 'src/preload', 'src/ptyhost', 'src/renderer/src', 'src/shared']) {
     const md = read(`${d}/AGENTS.md`)
-    const files = readdirSync(join(root, d), { withFileTypes: true }).filter(e => e.isFile() && /\.(tsx?|css|mjs|sh|swift|json)$/.test(e.name)).map(e => e.name)
+    const files = readdirSync(join(root, d), { withFileTypes: true }).filter(e => e.isFile() && /\.(tsx?|css|[cm]?js|sh|swift|json)$/.test(e.name)).map(e => e.name)
     assert.deepEqual(files.filter(f => !new RegExp(`[\`/ (]${f.replace(/\./g, '\\.')}\\b`).test(md)), [], `${d}/AGENTS.md: add a row (| \`${d}/<file>\` | what |)`)
     const rows = [...md.matchAll(/^\| `([^`]+)` \|/gm)].map(m => m[1]).filter(f => !f.endsWith('/'))
     assert.deepEqual(rows.filter(f => !existsSync(join(root, f))), [], `${d}/AGENTS.md: rows for files that are gone`)
@@ -449,6 +449,22 @@ test("SECURITY.md: no method TELEGRAM_OK allows is called never Telegram's", () 
     const said: string | undefined = never.split(/,| and /).map(x => x.trim()).find(x => TG_WORDS[m].test(x) && !/\b(any other|other)\b/i.test(x))
     assert.equal(said, undefined, `SECURITY.md says "${said}" is never Telegram's, but TELEGRAM_OK allows ${m} (${TELEGRAM_OK[m]})`)
   }
+})
+
+// E35: Slack's the same: each method SLACK_OK allows is said in SECURITY.md's Slack section, in none of what's never
+// Slack's, and one of Telegram's Control level isn't in it
+test("SECURITY.md: every method SLACK_OK allows is in the Slack section, none is called never Slack's", () => {
+  const sec = (/### Slack\n([^]*?)\n### /.exec(read('SECURITY.md'))?.[1] ?? '').replace(/\s+/g, ' ')
+  const never = /\. ([^.]*) are never Slack's/.exec(sec)?.[1]
+  assert.ok(never, "SECURITY.md's Slack section: its \"… are never Slack's\" sentence")
+  const does = sec.replace(never, '')
+  for (const m of SLACK_OK) {
+    assert.ok(TG_WORDS[m]?.test(does), `SLACK_OK's ${m}: say what it does in SECURITY.md's Slack section (its words: TG_WORDS)`)
+    const said: string | undefined = never.split(/,| and /).map(x => x.trim()).find(x => TG_WORDS[m].test(x) && !/\b(any other|other)\b/i.test(x))
+    assert.equal(said, undefined, `SECURITY.md says "${said}" is never Slack's, but SLACK_OK allows ${m}`)
+  }
+  assert.deepEqual(Object.keys(TELEGRAM_OK).filter(m => TELEGRAM_OK[m] === 'control' && SLACK_OK.has(m)), ['stopAll'], 'a Control act: only every turn stopped, with its count')
+  assert.match(read('src/daemon/main.ts'), /slackHooks\.call = [^]{0,400}!SLACK_OK\.has\(method\)/, 'the gate reads it')
 })
 
 // the guide's project memory numbers are the code's (shared/types.ts MEMORY_MAX: each list, the learned one's oldest going past it)

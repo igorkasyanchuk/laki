@@ -27,7 +27,7 @@ one read of a project at a time, `reading`: two would start from the same marks 
 only while `listened` (an extension that's on, or `eventHooks.listens`: a workflow's `on:`) and the GraphQL quota isn't
 low (pr.ts `quotaLow`): `gh api -i repos/{o}/{r}/issues/events?per_page=50` with `If-None-Match`, a 304 nothing (an SSH
 host's project too: its origin read over SSH once, `hostRepo`, then gh from this Mac; its workflows still don't run there); each
-`labeled` event on an issue past the project's `issueMark` (state.json; the first read only sets it), oldest first)
+`labeled` event on an issue past the project's `issueMark` (state.json; the first read only sets it), oldest first; W70: a full page that doesn't reach the mark: up to 5 pages, the mark moved once all are read, else each listening workflow's Last events say what wasn't)
 and `webhook` (`hookServe`: its own server, below in remote.md). Both are emitted `from: { agent }` ('github',
 'webhook'), so `fromEvent` refuses them what an agent's event is; neither has a workspace: `fromEvent` takes the
 payload's `project` instead (`pj`; `here` refused), and so do a repo extension's (widgetEvents.ts) and the project's
@@ -135,6 +135,12 @@ TERM -- -<n>`, then KILL 3 s later, by `sh -s` there), then the ssh here. A save
 `test/inbound.test.ts`, `test/workflow-where.test.ts` (fakes/ssh's `FAKE_SSH_SESSION`: the command in a group of its own).
 ponytail: no fetch/for-each/judge blocks or schedules yet; a run command on a host that leaves its group (setsid, a daemon) runs on after Stop; a resume that fails after
 `RESUMED` went (core drops the chat within `RESUME_FAIL`) is a closed tab, the block's error way.
+
+*While running* (W71, the head's `while running: wait | restart`, `Workflow.busy`; unset: skipped, as ever): `fromEvent` gives the live run
+(`busy`) and `busyTook` keeps the newest event for its workspace (`flowWaits.ts`, in place of an older one) or, for restart, stops that
+run first (its agent's turn too: Esc), unless it `acted` (a ship, a merge, a webhook that isn't GET, a bot, an extension or a called workflow's block entered). As a
+run ends, and at each `flowTick` (a restart meanwhile), `waitsLook` hands what waited to `fromEvent` anew: the file as it is, its trust,
+its tests, a pause. In a run's own workspace a tab's or an agent's event is still its own; any other is one hop more, so HOPS_MAX ends a loop.
 
 Save as a workflow (a workspace's menu, once one of its agents finished a turn; `flow.draft` cap): `flowDraft { ws }`
 (daemon/flowDraft.ts: its first agent tab's first prompt, profile and mode, the project's Done check scripts, a PR and

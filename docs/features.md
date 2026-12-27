@@ -66,6 +66,9 @@ short version.
   (a project's *Messages between agents* switch makes them ask); `laki ask` comes back at once when the one asked
   waits for you and refuses a question that would leave two agents waiting on each other. An agent reports its plan as
   steps (`laki progress --step done:Parse`): dots on its tab, in the Reader and on the Board.
+- **Messages an agent hasn't read**: `laki inbox` lists the ones other agents sent it, `laki inbox reply` answers one.
+- **Shared facts**: agents of a workspace keep what they all need (a port, a decision) in `laki shared`; workspaces a bot
+  started for one task share the task's. Info › Shared facts shows them.
 - **Settings sync**: Settings › General › *Sync* keeps settings, profiles, prompt templates, workflows and extensions the
   same on two Macs through a private git repo of yours, only when you ask (*Sync now*, *Only bring in*, *Only send*);
   a conflict waits for you or an agent, a secret-looking value stops it (`laki sync`).
@@ -127,6 +130,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Desktops** (Labs, Settings › General › Pages): projects grouped into desktops (Personal, Work), the sidebar's top
   switching them; each lists its own projects (Terminals and Browsers on every one), a new project lands on the one
   you're on, a project's ⋯ *Move to desktop* moves it. Needs you, notifications and ⌘K still see every desktop.
+- **What a script prints, and what it complains about**: a workflow's *Outputs from: stdout only* (`out-from: stdout`)
+  keeps stderr out of its Outputs; a request it sends again carries the same `idempotency-key`; an agent block as a
+  consult (`consult: yes`) is one read-only answer, with no tab.
 - **A workflow that asks you**: its question is in Needs you, the notch island and the menu bar's Inbox with its choices as
   buttons, in Telegram and Slack too when no choice ships, sends or deletes; a spoken yes or no answers a plain one.
 - **A bot's own tools**: each tool of its MCP servers on *Allow*, *Ask* or *Off*; a server a project has already is linked, not typed again. What it works on and waits for shows over its chat.
@@ -152,6 +158,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
   (never a permission; *Change* puts the question back for you). It follows a workspace while it moves: 6 idle wake-ups
   in a row (nothing changed in its diff, PR or tasks) end that, 40 at most, and a *Done:* while its PR's checks fail or
   an agent still works gets one line from Laki instead of ending it.
+- **Give to bot…**: a workspace of yours handed to a bot to look after, with a note (`laki bot follow` too): it hears of it
+  as of one it started. In its chat `/task`, `/tasks`, `/fresh`, `/snooze`, `/stop`, `/goal` and `/cost` are Laki's own:
+  no turn, nothing spent. A batch whose reduce failed runs that step alone again (*Retry reduce*).
 - **Notes and memory in the repo**: a project's switch keeps its notes and memory in `.laki/notes.md` and `.laki/memory.md`, shared through git; a worktree's agent reads its own branch's.
 - **Questions an agent moved past**: a project's switch keeps a question an agent asked and went on from before you
   answered under Needs you › *Unanswered* (14 days by default); a choice, or *Answer…* with your own words, still goes
@@ -198,6 +207,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   the runs it missed and *Run without them*; a task can be set to never wait (*Run without locked secrets*).
 - **Who may call what** (`laki can agent`, `phone`, `telegram`, `client`): what that caller may call of Laki's API and
   why not, read from the table the daemon checks.
+- **Needs attention**: on top of Settings when something is wrong (an agent signed out, hooks that don't reach Laki, a
+  key in plain text, Telegram or Slack stopped), each line with *Fix*.
 - **Safe mode**: after the daemon stops three times in a row in its first minute, Laki starts nothing on its own
   (extensions, scheduled tasks, workflows, the PR and port scans) until you pick on its banner: *Turn on without* what
   ran before the crash, or *Turn everything on*. Terminals and agents work meanwhile.
@@ -311,6 +322,10 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Three kinds of wait**: *An agent waits for you* is three rows: *Asks permission* (a tool to allow), *Asks a
   question* (a choice, a plan, a secret) and *Waits* (a turn that stopped for you), each with its own macOS switch, phone
   switch and sound.
+- **Left unshipped**: work a tidy kept (unpushed commits, unsaved changes) waits folded at the end of Needs you, with
+  *Push*, *Ship* or *Delete…*; it's never counted.
+- **Remind me…**: a workspace's right click, ⌘K or the talk key (*remind me in 20 minutes*): a notification about it then.
+- **Pause once**: Recording mode that turns on as you share the screen skips this one share.
 - **Quiet**: no notifications, sounds, cards or phone pushes for 30 minutes, an hour or until 9:00 (the menu bar's
   menu, ⌘K, `laki quiet 1h`, Settings › Notifications); asks still show in Needs you and `laki alert` still comes. As it
   ends, one notification and card sum up what waits, finished and failed.

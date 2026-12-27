@@ -5,9 +5,10 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { holdOf, midnight, names } from '../src/shared/botHold.ts'
+import { GATES } from '../src/daemon/gates.ts'
+import { holdOf, midnight, names, nextMonth } from '../src/shared/botHold.ts'
 import { delegateLine } from '../src/shared/botSteps.ts'
-import { fresh, localNoon, openrouter, reply, until } from './helpers.ts'
+import { BOT_KEY, fresh, localNoon, openrouter, reply, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 
@@ -23,6 +24,8 @@ test('holdOf: its spend till midnight, its plan till the reset, both till the la
   const both = holdOf({ spent: 5, cap: 5, plan: { name: 'Codex', until: at(26, 30) } }, now)!
   assert.deepEqual([both.why, both.until], ['both', at(26, 30)])
   assert.match(both.words, /its \$5 for today is spent, and Codex’s plan limit is reached: next try at 02:30/)
+  // A143: its month's, till the 1st
+  assert.deepEqual(holdOf({ spent: 60, cap: 60, month: true }, now), { why: 'budget', until: new Date(2027, 0, 1).getTime(), words: 'its $60 for this month is spent, next try at Jan 1, 00:00' })
   // the nights the clocks change are 23 and 25 hours long: midnight all the same
   for (const d of [new Date(2026, 2, 29, 1, 30), new Date(2026, 9, 25, 1, 30)]) assert.deepEqual([new Date(midnight(d.getTime())).getHours(), new Date(midnight(d.getTime())).getDate()], [0, d.getDate() + 1])
 })
@@ -39,9 +42,9 @@ test('delegateLine: a message that waits says why, only its own sender’s', () 
   assert.equal(delegateLine({ kind: 'bot', bot: 'r', at: 1200 }, view, 'other').says, 'not at work')
 })
 
-async function world(t: any, now = localNoon()) {
+async function world(t: any, now = localNoon(), env: Record<string, string> = {}) {
   const or = await openrouter(t, [])
-  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_NOW: new Date(now).toISOString(), LAKI_NOW_AT: String(Date.now()) } }) // not fresh's now: a start would set it again (later)
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_NOW: new Date(now).toISOString(), LAKI_NOW_AT: String(Date.now()), ...env } }) // not fresh's now: a start would set it again (later)
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   await rig.rpc('settingsSet', { bots: true })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -51,7 +54,6 @@ async function world(t: any, now = localNoon()) {
   const chat = async (id: string): Promise<any[]> => (await rig.rpc('aiState', { chat: `bot:${id}` })).chat
   const idle = (id: string) => until(async () => !(await rig.rpc('aiState', { chat: `bot:${id}` })).busy, 'its turn over')
   const held = async (): Promise<any[]> => (await rig.rpc('state')).bots.find((b: any) => b.id === to.id).tasksHeld ?? []
-  const tick = () => rig.rpc('tick')
   // over its day: one turn of its that cost more
   const spend = async () => {
     or.answers.push(reply({ content: 'Read it.' }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.02 }))
@@ -66,7 +68,7 @@ async function world(t: any, now = localNoon()) {
     await rig.rpc('botAsk', { id: from.id, text: 'give them out' })
     return or.hits.slice(n + 1).map(h => (s => (assert.ok(s.startsWith("{"), s), JSON.parse(s)))(String(h.body.messages.at(-1).content)))
   }
-  return { or, rig, p, from, to, chat, idle, held, tick, spend, taken, give }
+  return { or, rig, p, from, to, chat, idle, held, spend, taken, give }
 }
 const later = (rig: any, at: number) => Object.assign(rig.env, { LAKI_NOW: new Date(at).toISOString(), LAKI_NOW_AT: String(Date.now()) })
 
@@ -102,6 +104,99 @@ test('A131: three tasks past its spend: three ids and one time, nothing runs; ov
   assert.deepEqual(await held(), [])
   await until(async () => (await chat(from.id)).some(m => m.laki && m.text.includes('Looked.')), 'told')
   assert.equal((await taken()).length, 3)
+})
+
+test('A143: past its spend a month, under its day: no new work till the 1st, over a day and a restart; 80% told once; today’s raise doesn’t help, the field raised does', async t => {
+  const [y, m] = (d => [d.getFullYear(), d.getMonth()])(new Date())
+  const day = (n: number) => localNoon(new Date(y, m, n)) // the 10th to the 12th of this month, whatever today is
+  const { or, rig, p, from, to, chat, idle, held, taken, give } = await world(t, day(10), { LAKI_METER_MS: '100' })
+  const pay = async (cost: number) => (or.answers.push(reply({ content: 'Read it.' }, { prompt_tokens: 100, completion_tokens: 10, cost })), await rig.rpc('botAsk', { id: to.id, text: 'hello' }), await idle(to.id))
+  const w = async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id)
+  const go = async (at: number) => (await rig.stop(), later(rig, at), await rig.start())
+  const me = async () => (await rig.rpc('state')).bots.find((b: any) => b.id === to.id)
+  for (const capMonth of [0.05, 10_001, 'x']) await assert.rejects(rig.rpc('botSet', { id: to.id, capMonth }), /a spend a month: 0\.1 to 10000/)
+  await rig.rpc('botSet', { id: to.id, cap: 5, capMonth: 1 })
+  assert.equal(typeof GATES.botSet.agent, 'object', "the user's: no agent or bot sets it")
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w', bot: to.id, botKey: BOT_KEY })
+  await rig.rpc('botFollow', { id: to.id, ws: ws.id, on: false })
+  await pay(0.6)
+  await go(day(11))
+  const app = await rig.connect()
+  await pay(0.3)
+  const notices = () => app.events.filter((e: any) => e.ev === 'notice' && e.title === 'Reviewer').map((e: any) => e.text)
+  await until(() => notices().length === 1, 'the 80% notice')
+  await new Promise(r => setTimeout(r, 400)) // a few more ticks: not again
+  assert.equal(notices().length, 1)
+  assert.match(notices()[0], /^Reviewer has spent \$0\.90 of its \$1 a month/)
+  const cost = await rig.rpc('botCost', { id: to.id })
+  assert.deepEqual([cost.spent, cost.at, cost.spentMonth, cost.atMonth], [0.3, 5, 0.9, 1])
+
+  await pay(0.2)
+  await until(() => notices().length === 2, 'over it')
+  assert.match(notices()[1], /spent \$1\.10 of its \$1 a month: it answers no more till .*1, 00:00/)
+  await assert.rejects(rig.rpc('botAsk', { id: to.id, text: 'more' }), /spent \$1\.10 of its \$1 a month .*more next month, from .*1, 00:00, or raise Spend a month/)
+  const got = await give('check the cart')
+  assert.match(got[0].note, /its \$1 for this month is spent/)
+  assert.equal(Date.parse(got[0].until), nextMonth(day(11)))
+  await until(async () => (await w()).capBot === to.id, 'its workspace held')
+  assert.equal((await me()).over, true)
+  await assert.rejects(rig.rpc('wsCapRaise', { ws: ws.id, usd: 5 }), /raise Spend a month in its Settings/)
+
+  // its month raised while its day is over too: the day's alone holds it, and nothing says the month
+  await rig.rpc('botSet', { id: to.id, cap: 0.4, capMonth: 5 })
+  await until(async () => !(await me()).capMonthNow?.over, 'the month let go')
+  assert.equal((await me()).over, true)
+  await rig.rpc('botSet', { id: to.id, cap: 5, capMonth: 1 })
+  await until(async () => (await me()).capMonthNow?.over, 'the month again')
+
+  // the next day: still held, its day's own dollars anew
+  await go(day(12))
+  await new Promise(r => setTimeout(r, 300))
+  assert.deepEqual([(await held()).length, (await taken()).length, (await me()).over], [1, 0, true])
+  // raised: what waited goes
+  or.answers.push(...Array.from({ length: 6 }, () => reply({ content: 'Looked.' })))
+  await rig.rpc('botSet', { id: to.id, capMonth: 1.15 })
+  await until(async () => (await taken()).length === 1, 'the one that waited')
+  await until(async () => !(await w()).capOver, 'its workspace let go')
+  await until(async () => (c => c.some(m => m.laki && m.text.includes('Looked.')) && c.at(-1)!.role === 'ai')(await chat(from.id)), 'its sender told, and done')
+  await idle(from.id)
+  or.answers.length = or.hits.length // the ones not taken (one a hit, by its place)
+  // over again, then the 1st: a new month
+  await rig.rpc('botSet', { id: to.id, capMonth: 1 })
+  await give('check the login')
+  assert.equal((await held()).length, 1)
+  or.answers.push(...Array.from({ length: 6 }, () => reply({ content: 'Looked.' })))
+  await go(nextMonth(day(12)) + 60_000)
+  await until(async () => (await taken()).length === 2, 'on the 1st')
+  assert.equal((await rig.rpc('botCost', { id: to.id })).spentMonth < 1, true)
+})
+
+test('A143: in January the days before are read from the ledgers, today not twice; over the month, what its workspaces did waits, said once, and comes as the field is raised', async t => {
+  const now = localNoon(new Date(2027, 0, 8))
+  const { or, rig, p, to, chat } = await world(t, now, { LAKI_METER_MS: '100', LAKI_QUIET_MS: '300' })
+  await rig.stop()
+  const paid = (at: number, cost: number) => JSON.stringify({ at, bot: to.id, backend: 'openrouter', model: 'm', in: 1, out: 1, cost, ms: 1, tools: 0, ok: true, ask: 'x', from: 'bots' })
+  writeFileSync(join(rig.data, 'ai-calls.jsonl'), [paid(localNoon(new Date(2026, 11, 31)), 9), paid(localNoon(new Date(2027, 0, 2)), 0.6), paid(now - 60_000, 0.3)].join('\n') + '\n')
+  await rig.start()
+  await rig.rpc('botSet', { id: to.id, capMonth: 5 })
+  const cost = async () => (await rig.rpc('botCost', { id: to.id })).spentMonth
+  await until(async () => (await cost()) > 0, 'read')
+  assert.equal(await cost(), 0.6)
+
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w', bot: to.id, botKey: BOT_KEY })
+  const tab = (await until(() => rig.tab(ws.id), 'its agent')).id
+  await rig.rpc('hook', { tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('botSet', { id: to.id, capMonth: 0.5 })
+  await rig.rpc('hook', { tab, state: 'done', payload: { last_assistant_message: 'The cart is fixed.' } })
+  const said = async () => (await chat(to.id)).filter((m: any) => /a month .*I stop following my workspaces until then/.test(m.text)).length
+  await until(async () => (await said()) === 1, 'said')
+  await rig.rpc('scheduleTick', {})
+  await new Promise(r => setTimeout(r, 400))
+  assert.equal(await said(), 1, 'once')
+  or.answers.push(...Array.from({ length: 4 }, () => reply({ content: 'Seen.' })))
+  await rig.rpc('botSet', { id: to.id, capMonth: 5 })
+  await rig.rpc('scheduleTick', {})
+  await until(async () => (await chat(to.id)).some((m: any) => m.laki && /The cart is fixed/.test(m.text)), 'heard after all')
 })
 
 test('A131: a raised limit lets one go and the rest wait on; one whose workspace is archived since isn’t needed; Cancel tells its sender', async t => {

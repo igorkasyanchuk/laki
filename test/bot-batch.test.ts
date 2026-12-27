@@ -1287,3 +1287,60 @@ test("R180: a step's result asked for again waits behind a message of yours: tha
   await end(m.tabId, '{"n": 3}')
   await until(() => at('m1').status === 'done', 'done')
 })
+
+test('W73: a proposed batch corrected: a step’s words, one left out, one that goes on from it refused till it runs alone; the card and the reduce follow; nothing once it runs; a newer plan says the edits are gone', async t => {
+  const queue: object[] = []
+  const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Planner' })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const saved = () => JSON.parse(readFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), 'utf8')).at(-1)
+  const plan = async () => {
+    const n = (await chat()).length
+    queue.push(call('laki_bot_plan', { project: p.id, title: 'Docs', steps: [{ title: 'Read', prompt: 'hush: read it' }, { title: 'Guide', prompt: 'hush: write it', writeScope: 'docs/' }, { title: 'Index', prompt: 'hush: index it', writeScope: 'docs/index.md' }, { phase: 'reduce', title: 'Sum up', prompt: 'hush: sum it up' }] })) // a card ends its turn
+    await rig.rpc('botAsk', { id: bot.id, text: 'the docs' })
+    return until(async () => (await chat()).slice(n).findLast((m: any) => m.ask?.act?.kind === 'batch'), 'its card')
+  }
+  await plan()
+  const step = (id: string, o: object) => rig.rpc('botBatchStep', { id: bot.id, batch: saved().id, step: id, ...o })
+  const card = async () => (await chat()).findLast((m: any) => m.ask?.act?.kind === 'batch')
+  await assert.rejects(step('r', { out: true }), /its reduce can't be left out/)
+  await assert.rejects(step('m1', { prompt: '  ' }), /its prompt: empty/)
+  await assert.rejects(step('m1', { prompt: 'x'.repeat(4001) }), /4001 characters, 4000 at most/)
+  const first = await step('m1', { prompt: 'hush: read only the changelog' })
+  assert.deepEqual([first.steps[0].prompt, first.steps[0].edited, !!first.steps[0].rec], ['hush: read only the changelog', true, true])
+  const v = await step('m2', { out: true })
+  assert.deepEqual([v.map.n, v.steps[1].out, v.steps[2].lacks], [2, true, ['Guide']])
+  assert.deepEqual((await card()).ask.options, ['Run 2 of 3 steps', 'Run sequentially', 'Cancel'])
+  assert.match((await card()).text, /2 steps, 2 at once[^]*- Read: read only · your words[^]*- Guide: left out/)
+  await step('m1', { out: true })
+  await assert.rejects(step('m3', { out: true }), /its last map step stays/)
+  await step('m1', { out: false })
+  await assert.rejects(rig.rpc('botBatchStart', { id: bot.id, batch: saved().id }), /“Index” goes on from “Guide”, which you left out/)
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: (await card()).ask.id, n: 0 }).catch(() => {})
+  assert.equal(saved().status, 'proposed', 'the card refused too')
+
+  // a newer plan: the edits are gone, said
+  assert.match((await plan()).text, /New plan: your edits to the last one are gone\.$/)
+  assert.equal(saved().steps[0].prompt, 'hush: read it')
+  await step('m1', { prompt: 'hush: read only the changelog' })
+  await step('m2', { out: true })
+  await step('m3', { alone: true })
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: (await card()).ask.id, n: 0 })
+  await until(() => [0, 2].every(i => saved().steps[i].tabId), 'both at work')
+  assert.deepEqual([saved().steps[1].status, saved().steps[1].workspaceId, saved().steps[2].after], ['skipped', undefined, undefined])
+  const told = (re: RegExp) => until(() => rig.fakeLog().some((l: any) => re.test((l.args ?? []).join(' '))), String(re))
+  await told(/read only the changelog/)
+  await told(/index it/)
+  await assert.rejects(step('m1', { out: true }), /its steps are set/)
+  for (const i of [0, 2]) {
+    await rig.rpc('hook', { tab: saved().steps[i].tabId, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: saved().steps[i].tabId, state: 'done', payload: { last_assistant_message: `found ${i}` } })
+  }
+  await until(() => saved().steps[3].tabId, 'its reduce')
+  await told(/Left out, with no result \(say what is missing for it\): "Guide"\./)
+})

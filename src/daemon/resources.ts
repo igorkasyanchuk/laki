@@ -130,9 +130,9 @@ export async function scanPorts() {
 
 // the status bar's ✕ on a port: what listens there, found by the last scan in the workspace's own processes and yours
 // (uid), gets SIGTERM, then SIGKILL 3 s later if it's still there; the ports are scanned again after each
-export async function portKill(o: { ws: string; port: number }) {
+// p: who listens there, found just now (portBusy.ts); none: the last scan's
+export async function portKill(o: { ws: string; port: number }, p: Proc | undefined = procs.get(findWs(o.ws).id)?.[Number(o.port)]) {
   const ws = findWs(o.ws)
-  const p = procs.get(ws.id)?.[Number(o.port)]
   if (!p) throw new Error(`nothing of ${ws.id}'s listens on :${o.port}`)
   // its owner and start time: the SIGKILL goes only to the same process, not one that took its pid since
   const who = () => run('ps', ['-o', 'uid=,lstart=', '-p', String(p.pid)]).then(r => r.stdout.trim(), () => '')

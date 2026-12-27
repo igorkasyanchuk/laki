@@ -12,7 +12,7 @@ import { fenced, untrusted } from '../shared/fence.ts'
 import { HIDDEN, type PR, type Tab, type WakeOn, type Workspace, wsShown } from '../shared/types.ts'
 import { agentTab, changed, checks, findWs, git, log, prOf, resolveTarget, rtOf, save, send, sessions, spawnTab, state, tabsOf, tracked, wsLog } from './core.ts'
 import { inRig } from './dir.ts'
-import { factOf } from './mailbox.ts'
+import { factOf, taskFact, taskIn } from './mailbox.ts'
 import { riskGate } from './phone.ts'
 import { scanPRs } from './pr.ts'
 import { asleep } from './resources.ts'
@@ -72,20 +72,24 @@ function allCame(ids: string[]): Came | undefined {
 }
 // A79: a shared fact as it was when the wait began (rev), and now
 const factRev = (v?: string) => (v === undefined ? '' : createHash('sha256').update(v).digest('hex').slice(0, 16))
-function factCame(w: Pick<WakeOn, 'until' | 'rev'>, ws: Workspace): Came | undefined {
-  const key = w.until.slice(7)
-  let f: ReturnType<typeof factOf>
+function factCame(w: Pick<WakeOn, 'until' | 'rev' | 'board'>, ws: Workspace): Came | undefined {
+  const task = w.until.startsWith('task:') // A115
+  const key = w.until.slice(task ? 5 : 7)
+  let f: { value: string; by: string; ws?: string } | undefined
   try {
-    f = factOf(ws, key)
+    f = task ? taskFact(w.board!, key) : factOf(ws, key)
   } catch (e) {
+    if (task) return { said: `no more of the task's fact ${key}: ${(e as Error).message}`, bad: true }
     return void log(`wait on ${w.until}: ${(e as Error).message}`) // R148: the next tick looks again
   }
   if (factRev(f?.value) === w.rev) return
-  if (!f) return { said: `the shared fact ${key} was removed` }
-  return { said: `the shared fact ${key} was set${f.by === 'you' ? ' by the user' : ''}`, more: f.value.length > VALUE_MAX ? `${f.value.slice(0, VALUE_MAX)}\n[cut: laki shared get ${key} has it all]` : f.value, of: 'Its value' }
+  const what = `the ${task ? "task's" : 'shared'} fact ${key}`
+  if (!f) return { said: `${what} was removed` }
+  const from = task && state.workspaces.find(x => x.id === f.ws)
+  return { said: `${what} was set${f.by === 'you' ? ' by the user' : task ? ` by ${f.by}${from ? ` (${from.name || from.id})` : ''}` : ''}`, more: f.value.length > VALUE_MAX ? `${f.value.slice(0, VALUE_MAX)}\n[cut: laki shared get ${key}${task ? ' --task' : ''} has it all]` : f.value, of: 'Its value' }
 }
-export const came = (w: Pick<WakeOn, 'until' | 'head' | 'rev' | 'at'>, ws: Workspace) => (w.until.startsWith('ws:') ? allCame(idsOf(w.until)) : w.until.startsWith('shared:') ? factCame(w, ws) : prCame(w, prOf(ws.id)))
-export const says = (w: Pick<WakeOn, 'until' | 'pr'>) => (w.until.startsWith('ws:') ? `workspace${w.until.includes(',') ? 's' : ''} ${idsOf(w.until).join(', ')}` : w.until.startsWith('shared:') ? `the shared fact ${w.until.slice(7)}` : `PR #${w.pr}${w.until === 'checks' ? "'s checks" : w.until === 'merged' ? ' to merge' : "'s review"}`)
+export const came = (w: Pick<WakeOn, 'until' | 'head' | 'rev' | 'at' | 'board'>, ws: Workspace) => (w.until.startsWith('ws:') ? allCame(idsOf(w.until)) : /^(shared|task):/.test(w.until) ? factCame(w, ws) : prCame(w, prOf(ws.id)))
+export const says = (w: Pick<WakeOn, 'until' | 'pr'>) => (w.until.startsWith('ws:') ? `workspace${w.until.includes(',') ? 's' : ''} ${idsOf(w.until).join(', ')}` : w.until.startsWith('shared:') ? `the shared fact ${w.until.slice(7)}` : w.until.startsWith('task:') ? `the task's fact ${w.until.slice(5)}` : `PR #${w.pr}${w.until === 'checks' ? "'s checks" : w.until === 'merged' ? ' to merge' : "'s review"}`)
 
 // its workspace's Waiting on line, of a tab that still waits; none left (called off, woken, its tab closed): gone
 function lineOf(ws: Workspace) {
@@ -119,8 +123,12 @@ export async function waitOf(ws: Workspace, what: unknown): Promise<WakeOn> {
     w.until = `ws:${[...ids].join(',')}`
   } else if (until.startsWith('shared:')) {
     w.rev = factRev(factOf(ws, until.slice(7))?.value) // factOf refuses a key that can't be one
+  } else if (until.startsWith('task:')) {
+    w.board = taskIn(ws)
+    taskFact(w.board, until.slice(5)) // refuses a key that can't be one
+    w.rev = '' // there already: come at once (a fact it needs, not a change of one)
   } else {
-    if (!(PR_UNTIL as readonly string[]).includes(until)) throw new Error('--until checks, merged, review, ws:<workspace>[,<workspace>…] or shared:<key>')
+    if (!(PR_UNTIL as readonly string[]).includes(until)) throw new Error('--until checks, merged, review, ws:<workspace>[,<workspace>…] shared:<key> or task:<key>')
     if (!prOf(ws.id)) await scanPRs(false, new Set([ws.id])).catch(() => {})
     const pr = prOf(ws.id)
     if (!pr) throw new Error('this workspace has no PR yet: open it first, then wait on it')

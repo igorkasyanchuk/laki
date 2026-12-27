@@ -1,6 +1,6 @@
 // The floating bubbles and the island's cards (E3, out of App.tsx): what main shows while Laki isn't in front
 import { type MutableRefObject, useEffect, useMemo, useRef, useState } from 'react'
-import { aiOn, earconsOn, liveEngineOf, liveOn, type Project, type TabView, type View, voiceRecords, type WorkspaceView } from '../../shared/types'
+import { aiOn, botsOn, earconsOn, liveEngineOf, liveOn, type Project, type TabView, type View, voiceRecords, type WorkspaceView } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import { emojiOf } from '../../shared/icons'
 import { atWorkOf, capFloats, extraName, floatChip, flowChip } from '../../shared/island'
@@ -15,6 +15,9 @@ import { ciText, prState, REVIEW } from './Info'
 import { isStale, prNo, STALE_AFTER } from './text'
 import { css } from './themes'
 import { TAB_COLORS } from './ui'
+
+// B39: the bots a name said first may name: the ones on
+export const talkBots = (v: View | null) => (v && botsOn(v.settings) ? v.bots?.filter(b => !b.off).map(b => ({ id: b.id, name: b.name })) : undefined)
 
 export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByWs: Map<string, TabView[]>; tabById: Map<string, TabView>; projOf: (w?: { project: string } | null) => Project | undefined; peekHidden: (project: string) => boolean; active: MutableRefObject<Record<string, number>>; waits: MutableRefObject<Map<string, string>>; turnAt: MutableRefObject<Record<string, number>>; tint: (w: WorkspaceView) => string | undefined; theme: string }) {
   const { view, live, tabsByWs, tabById, projOf, peekHidden, active, waits, turnAt, tint, theme } = o
@@ -106,7 +109,7 @@ export function useFloats(o: { view: View | null; live: WorkspaceView[]; tabsByW
       ...(talkOn && fs?.voice?.answers === false && { noAnswers: true }), ...(talkOn && fs?.talkConvo === true && !fs?.recording && !quietNow && { talkConvo: true }) /* Q14: never in Quiet or Recording mode */, ...(talkOn && fs?.talkCards === true && { talkCards: true }), ...(talkOn && earconsOn(fs, quietNow) && { earcons: true }),
       ...(talkOn && fs?.talkHold === 'rightOption' && !fs?.recording && !quietNow && { hold: true }) /* Q15: never in Quiet or Recording mode */,
       ...(talkOn && aiOn(fs) && fs?.voice?.speak === 'short' && !fs?.recording && !quietNow && { speak: true }) /* never in Quiet or Recording mode */,
-      ...(fs?.voice?.route !== false && { route: { projects: (view?.projects ?? []).filter(p => !p.kind).map(p => ({ id: p.id, name: p.name })),
+      ...(fs?.voice?.route !== false && { route: { projects: (view?.projects ?? []).filter(p => !p.kind).map(p => ({ id: p.id, name: p.name })), bots: talkBots(view),
       note: fs?.voice?.routeNote !== false, todo: fs?.voice?.routeTodo !== false, aiWord: fs?.voice?.aiWord, fixes: fs?.voice?.fixes } }) } // Q5: Route by first words' names
     // B23: every window that waits for the pill's spoken pick, bubble or not (Needs you's list), newest first
     const popups = asks.filter(p => p.choices?.length || p.pick).sort((a, b) => b.at - a.at).slice(0, 12).map(p => ({ id: p.id, title: p.title, ...(p.choices && { choices: p.choices }), ...(p.compare && { compare: true }), ...(p.pick && { pick: p.pick }) }))

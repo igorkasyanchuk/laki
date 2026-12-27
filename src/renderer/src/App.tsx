@@ -1,3 +1,4 @@
+import type { PortBusy } from '../../shared/portBusy'
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -37,6 +38,7 @@ import { bounceOf, dockProgress, inboxOf, NEEDS, plainCards, quietSummary, state
 import { RunCode } from './MarkdownView'
 import { carryDraft, flushDraft, type ReaderApi, readable } from './Reader'
 import { draftAppend } from './drafts'
+import { menuGo, menuTell } from './menuBar'
 import { readersUp } from './StepDots'
 import type { Heavy, SpendView } from './Spend'
 import { turnNext } from './Diff'
@@ -87,7 +89,7 @@ import { clockPrefs } from './clock'
 import { railPick } from './termLinks'
 import { type ClosedPage, closedPop, closedPush, KEPT_KEY, keptLoad } from './closedPages'
 import { routeLink, useBgUrl, useFolderDrop } from './appRoutes'
-import { useFloats } from './appFloats'
+import { talkBots, useFloats } from './appFloats'
 import { usePageZoom } from './pageZoom'
 
 // E8: loaded as it first shows (the floating AI chat): not in the window's first load
@@ -960,7 +962,7 @@ export function App() {
       const at = (layoutNew.current[w.id] ??= { since: Date.now(), asked: new Set() })
       const has = new Set(roleTabs(w, []).map(t => t.role))
       const want = rolesIn(l.tree).filter(r => !has.has(r) && (r === 'shell' || (r === 'dev' && w.run)))
-      for (const r of want.filter(r => !at.asked.has(r))) at.asked.add(r), void (r === 'shell' ? call('tabNew', { ws: w.id, preset: 'shell' }) : call('run', { ws: w.id })).catch(() => {})
+      for (const r of want.filter(r => !at.asked.has(r))) at.asked.add(r), void (r === 'shell' ? call('tabNew', { ws: w.id, preset: 'shell' }) : call('run', { ws: w.id, anyway: true })).catch(() => {})
       if (want.length && Date.now() - at.since < 15000) continue
       layoutSeen.current.add(w.id)
       delete layoutNew.current[w.id]
@@ -1250,7 +1252,8 @@ export function App() {
     if (at === 0 || at === 1) await call<WorkspaceView>('wsFork', { id: w.id, ...(at === 1 && { files: 'commit' }) }).then(x => (showNew(x.id), w.host && toast(`Forked from its last commit: uncommitted files on ${w.host} stay there`)), () => {})
   }
 
-  const run = async () => ws && goTab(await call<TabView>('run', { ws: ws.id }))
+  const runDev = async (id: string) => (r => ('busy' in r ? import('./portNotice').then(m => m.portNotice(id, r.busy, call, goTab)) : goTab(r)))(await call<TabView | { busy: PortBusy }>('run', { ws: id })) // F87
+  const run = async () => ws && runDev(ws.id)
   // the side panel in a window of its own (panelWin.ts): what it shows there, its asks for what only App does (this
   // window comes forward for their dialogs), and the panel back here once it closes
   const panelHost = usePanelHost(
@@ -1858,6 +1861,7 @@ export function App() {
     complete: t => ({ ...completeOf(viewRef.current, { ws: t.workspace, files: true, agent: t.preset }), key: t.id, mentions: () => mentionsOf(viewRef.current, t.workspace) }), // U173
     proof: t => (p => (p?.tab === t.id ? p : undefined))(view?.workspaces.find(w => w.id === t.workspace)?.proof), // the Proof card: its last checked turn's
     openProof: (t, path) => openFile({ ws: t.workspace, path, storage: true }),
+    prove: hasCap(view, 'test.prove'),
     proofImage: (t, path) => call<{ image?: string }>('fileRead', { ws: t.workspace, path, storage: true }).then(r => r.image),
     files: t => (w => (w ? api.call<FileList>('files', { ws: w.id }).then(r => ({ files: r.files, root: w.path, at: w.paths?.[0] })) : Promise.resolve({ files: [] })))(view?.workspaces.find(x => x.id === t.workspace)), // #8: its answers' paths
     openAt: (t, path, line, editor) => (w => w && (p => (editor ? panelApi(w).openFile(p) : panelApi(w).preview(p, line)))(path.startsWith(`${w.path}/`) ? path.slice(w.path.length + 1) : path))(view?.workspaces.find(x => x.id === t.workspace)), // an absolute one inside it (Glob's): as the panel reads it
@@ -1874,17 +1878,13 @@ export function App() {
     answer: (tab, n, label, say, note) => (allowTap(label), call('answer', { tab, n, label, ...(say && { say }), ...(note && { note }) }).then(() => true, () => false)), // note: C48; say: No, and say why; label: a menu changed meanwhile (the next of several questions) isn't answered by it (call's toast says so)
     review: () => ((turnNext.on = true), window.dispatchEvent(new CustomEvent('laki-scope', { detail: 'turn' })), showPanel('changes')), // Changes open already: the event; else turnNext as it mounts
     turnFiles: t => api.call<{ diff?: string }>('turnDiff', { tab: t.id }).then(r => r.diff ?? ''), turnFile: (t, path) => ((turnNext.on = true), window.dispatchEvent(new CustomEvent('laki-scope', { detail: 'turn' })), changesFileGo(t.workspace, path), showPanel('changes')), // U136
-    undo: t =>
-      void ask(`Undo ${t.name}'s last turn?`, { text: `${t.changes!.n} file${t.changes!.n === 1 ? '' : 's'} back as they were before it: ${t.changes!.files.slice(0, 4).map(f => f.path).join(', ')}${t.changes!.n > 4 ? '…' : ''}. Files it made are removed. Nothing is committed.`, ok: 'Undo', danger: true }).then(ok => void (ok && call<{ files: number }>('turnUndo', { tab: t.id }).then(r => done(`${r.files} file${r.files === 1 ? '' : 's'} back as before the turn`), () => {}))),
+    undo: t => void import('./turnAsk').then(m => m.undoTurn(call, done, t)),
   }
   // F1: a kept turn's menu (TurnStrip): its diff in Changes, the files back to before it, a workspace from it
   const turnApi = (ws: string): TurnApi => ({
     list: tab => api.call<TurnKept[]>('turnList', { tab }),
     show: t => ((turnNext.on = true), (turnNext.n = t.n), window.dispatchEvent(new CustomEvent('laki-scope', { detail: 'turn' })), window.dispatchEvent(new CustomEvent('laki-turn', { detail: t.n })), showPanel('changes')),
-    rewind: t =>
-      ask(t.rewind ? `Undo the rewind to before turn ${t.rewind}?` : `Rewind files to before turn ${t.n}?`, { text: `${t.rewind ? 'The files go back to what they were before you rewound.' : `Every file goes back to what it was before "${t.prompt ?? `turn ${t.n}`}": this turn's changes, later turns' and your own edits since.`} What's there now is kept as a turn of its own, so this can be undone. Files only: not installs, migrations, pushes or what git ignores. Nothing is committed.`, ok: t.rewind ? 'Undo the rewind' : 'Rewind', danger: true }).then(
-        ok => (ok ? call<{ files: number }>('turnRewind', { ws, n: t.n }).then(r => done(r.files ? `${r.files} file${r.files === 1 ? '' : 's'} back as ${t.rewind ? 'before the rewind' : `before turn ${t.n}`}` : 'The files are that way already')) : undefined),
-      ),
+    rewind: t => import('./turnAsk').then(m => m.rewindTurn(call, done, ws, t)),
     fork: t => void call<WorkspaceView>('turnFork', { ws, n: t.n }).then(w => showNew(w.id), () => {}),
   })
   // a kept pane's (ui.tsx Kept) terminal, Reader and turns call the latest render's, never the one it was kept from
@@ -2088,7 +2088,7 @@ export function App() {
   const cur = useRef<AppCtx>(null!) // the latest app: what a kept (memo'd) part's handlers call
   useEffect(() => {
     const f = (e: KeyboardEvent) => keys.current(e)
-    bridge?.onBrowserKey?.(key => keys.current(new KeyboardEvent('keydown', { key, metaKey: true }), isKeyId(key) ? key : undefined, !isKeyId(key))) // a menu bar item's (an id, or a fixed key) or a Browsers page's, as if here
+    bridge?.onBrowserKey?.(key => key.startsWith('ws:') ? cur.current && menuGo(cur.current, key.slice(3)) : keys.current(new KeyboardEvent('keydown', { key, metaKey: true }), isKeyId(key) ? key : undefined, !isKeyId(key))) // a menu bar item's (an id, or a fixed key) or a Browsers page's, as if here
     // a trackpad's swipe: back or forward, as ⌘[ and ⌘], unless what's under the pointer takes it (a terminal, a page, a
     // box that scrolls sideways)
     bridge?.onSwipe?.(dir => {
@@ -2188,7 +2188,7 @@ export function App() {
   })
 
   // Run ▾: the run script, the project's scripts and actions (RunMenu.tsx)
-  const { runMenu, runScript } = runMenuOf({ ask, call, openPort, goTab, setDialog, settings, tab, toast, view, ws })
+  const { runMenu, runScript } = runMenuOf({ ask, call, openPort, goTab, runDev, setDialog, settings, tab, toast, view, ws })
   // what the side panel and the full review call, an artifact's ways out (PanelApis.tsx); fileMenu: app's, below, called later
   const { artMenu, artPage, asFile, inBrowser, inViewer, panelApi, revealArt, reviewApi, sendPhone } = panelApisOf({
     base, call, copy, done, earn, extItems, fail, fileMenu: (...a: Parameters<typeof fileMenu>) => fileMenu(...a), intoAgent, openFile, openMenu, selectTab,
@@ -2258,6 +2258,7 @@ export function App() {
   cur.current = app
   const { wsMenu, fileMenu, applyLayout, peekCard } = app
   keys.current = (e, force, fixed) => onKey(app, e, force, fixed)
+  menuTell(app)
   const statusBar = statusBarOf(app)
   return (
     <div style={{ ...(rail && { '--rail-w': `${railIn ? railW : 0}px`, '--rail-real': `${railW}px` }), ...(!(aiFab && (!aiDock || noBar)) && { '--fab-room': '0px' }) /* no button in the corner
@@ -2322,7 +2323,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
           onSent={x => (setWsId(x.ws), setArtAt({ ws: x.ws, path: x.path }))}
           // its talk button (Phone.tsx PhoneTalk): each live agent by its workspace's name (its tab's as an alias)
           talk={voiceRecords(settings.voice) ? { popups: (view.popups ?? []).filter(p => !p.hid).sort((a, b) => b.at - a.at), tabs: view.tabs.flatMap(t => (w => (t.kind === 'agent' && t.status !== 'exited' && w && !w.archived ? [{ tab: t.id, name: wsName(w), status: t.status, at: t.needAt, project: w.project, alias: t.name }] : []))(view.workspaces.find(x => x.id === t.workspace))), projects: view.projects.map(p => ({ id: p.id, name: p.name })),
-            aiOn: aiOn(settings), aiWord: settings.voice?.aiWord, note: settings.voice?.routeNote, todo: settings.voice?.routeTodo, voiceNote: settings.voiceNote, speak: settings.voice?.speak === 'short' && !settings.recording && !view.dnd, front: ws ? tabByWs[ws.id] : undefined, flowsOn, runs: (view.flows ?? []).flatMap(r => (r.status === 'waiting' && r.wait && 'options' in r.wait && 'question' in r.wait ? [{ id: r.id, name: r.name, kind: r.wait.kind, ...(r.quick && { quick: true as const }), question: r.wait.question, options: r.wait.options }] : [])), open: openExternal, ...(liveOn(settings.voice, false) && { live: { cap: settings.voice?.maxUtteranceUsd } }) } : undefined}
+            aiOn: aiOn(settings), bots: talkBots(view), aiWord: settings.voice?.aiWord, note: settings.voice?.routeNote, todo: settings.voice?.routeTodo, voiceNote: settings.voiceNote, speak: settings.voice?.speak === 'short' && !settings.recording && !view.dnd, front: ws ? tabByWs[ws.id] : undefined, flowsOn, runs: (view.flows ?? []).flatMap(r => (r.status === 'waiting' && r.wait && 'options' in r.wait && 'question' in r.wait ? [{ id: r.id, name: r.name, kind: r.wait.kind, ...(r.quick && { quick: true as const }), question: r.wait.question, options: r.wait.options }] : [])), open: openExternal, ...(liveOn(settings.voice, false) && { live: { cap: settings.voice?.maxUtteranceUsd } }) } : undefined}
         />
       )}
 

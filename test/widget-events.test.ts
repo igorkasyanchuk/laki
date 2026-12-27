@@ -454,7 +454,7 @@ test("a workspace an agent made: its workspace.new and its tabs' tab.new are the
 
   // laki run, laki ship and laki archive from an agent's tab: their tabs' tab.new, ship.done and workspace.archived
   const me = { ws: ws.id, tab: tab.id }
-  await rig.rpc('run', { ws: two.id, caller: me })
+  await rig.rpc('run', { ws: two.id, anyway: true, caller: me })
   writeFileSync(join(two.path, 'shipped.txt'), 'x\n') // something to ship
   await rig.rpc('ship', { ws: two.id, message: 'm', from: me })
   assert.deepEqual((await evs('tab.new', two.id)).slice(2).map((e: any) => agentOf(e)), ['claude', 'claude'], 'its run and ship tabs')
@@ -462,7 +462,7 @@ test("a workspace an agent made: its workspace.new and its tabs' tab.new are the
   assert.equal(agentOf(shipped), 'claude')
   await rig.rpc('wsArchive', { id: two.id, from: me })
   assert.equal(agentOf((await evs('workspace.archived', two.id))[0]), 'claude')
-  await rig.rpc('run', { ws: ws.id })
+  await rig.rpc('run', { ws: ws.id, anyway: true })
   assert.equal(agentOf((await evs('tab.new', ws.id)).at(-1)), undefined, 'yours')
 
   // MCP's laki_new_workspace outside a Laki tab (no LAKI_WORKSPACE): an agent's all the same

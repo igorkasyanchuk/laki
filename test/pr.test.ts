@@ -1375,7 +1375,7 @@ test('merge queue: goes on after a daemon restart, from the PR it waited on', as
 
 
 test("ship: the PR's body ends with what the last Done check ran; changed since, none unless --proof (its note); proof: false, none; the sheet's own, once", async t => {
-  const rig = await fresh(t, { env: { FAKE_TURN_MS: '300' } })
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '300', LAKI_TURN_FILE_MAX: String(1 << 20) } })
   const remote = join(rig.home, 'remote.git')
   execFileSync('git', ['init', '-q', '--bare', remote], { env: rig.env })
   execFileSync('git', ['remote', 'add', 'origin', remote], { cwd: rig.repo, env: rig.env })
@@ -1388,6 +1388,15 @@ test("ship: the PR's body ends with what the last Done check ran; changed since,
   const none = () => writeFileSync(join(rig.env.FAKE_GH, `pr-${ws.branch.replace(/\//g, '_')}.json`), 'no pull requests found')
   const draft = await rig.rpc('shipDraft', { ws: ws.id })
   assert.equal(draft.proof, 'yes')
+  // R194: an untracked file too big for the check's snapshot, in Ship's all the same: checked with it there, not stale
+  writeFileSync(join(ws.path, 'big.bin'), Buffer.alloc(2 << 20))
+  const was = (await view()).check.at
+  await rig.rpc('checkAgain', { ws: ws.id })
+  await until(async () => (c => c?.status === 'passed' && c.at !== was)((await view()).check), 'checked again')
+  assert.equal((await rig.rpc('shipDraft', { ws: ws.id })).proof, 'yes')
+  writeFileSync(join(ws.path, 'big.bin'), 'another one\n') // changed since the check: stale
+  assert.equal((await rig.rpc('shipDraft', { ws: ws.id })).proof, 'stale')
+  writeFileSync(join(ws.path, 'big.bin'), Buffer.alloc(2 << 20))
   assert.match(draft.checked, /^## Checked by Laki\n\n- ✅ `lint` passed, /)
   const creates = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\ngh ').filter(l => l.startsWith('pr create'))
   const shipped = async (o: object) => {

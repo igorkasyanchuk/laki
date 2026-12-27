@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('laki', {
   onVoiceLive: (cb: (x: object) => void) => ipcRenderer.on('voice-live-ev', (_e, x) => cb(x)),
   // hold Fn (voice.ts): main watches Fn while this page asks (Chromium never gives a page Fn's own key events on macOS)
   fnWatch: (on: boolean) => ipcRenderer.send('fn-watch', on),
+  menuState: (s: object) => ipcRenderer.send('menu-state', s), // U182: the Workspace menu's state
   sidebarState: (shown: boolean) => ipcRenderer.send('sidebar-state', shown), // View's Hide Sidebar or Show Sidebar
   selected: (tab: string, ws: string) => ipcRenderer.send('win-sel', tab, ws), // this window's tab and workspace ('' none): main routes a notification's tab or a link to the window showing it
   newWindowOn: (on: boolean) => ipcRenderer.send('new-window-on', on), // Labs' New Window: File › New Window shown
@@ -213,7 +214,7 @@ contextBridge.exposeInMainWorld('laki', {
     talkPopup: (id: string, a: object): Promise<{ error?: string }> => ipcRenderer.invoke('talk-popup', id, a), // B17
     talkGuard: (text: string): Promise<{ pattern?: string; until?: number; error?: string }> => ipcRenderer.invoke('talk-guard', text), // X32
     talkRemind: (r: { text: string; at: number; every?: string }): Promise<{ error?: string }> => ipcRenderer.invoke('talk-remind', r), // W38
-    talkSend: (tab: string, text: string, project?: string, selection?: boolean): Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }> => ipcRenderer.invoke('talk-send', tab, text, project, selection), // Q10: shot: the screen went with it to Laki AI; Q11: selection: with the selection main has (the pill's × leaves it out)
+    talkSend: (tab: string, text: string, project?: string, selection?: boolean): Promise<{ kept?: boolean; error?: string; queued?: boolean; new?: boolean; bot?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }> => ipcRenderer.invoke('talk-send', tab, text, project, selection), // Q10: shot: the screen went with it to Laki AI; Q11: selection: with the selection main has (the pill's × leaves it out)
     talkUndo: (): Promise<{ error?: string }> => ipcRenderer.invoke('talk-undo'),
     // the on-device engine (Laki Speech, main's): start, its lines, stop (keep: its final text), Cloud's cleanup of that text
     talkListen: (tab?: string): Promise<{ error?: string }> => ipcRenderer.invoke('talk-listen', tab),

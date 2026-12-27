@@ -15,3 +15,8 @@ credentials changed from the fingerprint (a login elsewhere), and every tab wait
 (`SignedOutView`: out, opened, in; `in` for 8 s then gone) draws panels.tsx `SignInStrip` in the tab's foot.
 Till then it waits for you, not finished (U121, nextStep.ts `signedOutNow`): Needs you's *Sign in* card, the workspace's
 next step (*Sign in*, *Finish signing in* once its login is open), the menu bar's blocked count.
+
+C50: whoever waits on it hears it as that: `stuck(tab, 'signedout')` for its lead (once a stretch), `turnEnds`' `signedOut` for its bots
+(bots.ts: `working`, so they wait on; never "stopped on an error", no blocker failed), both with `SIGN_IN` (only the user can);
+`signedIn` tells them it goes on. A bot's strip (`botLiveWork`) has it as waiting on you, with Sign in (the band's call), and each
+helper's context in percent (`ctxPct`, where `TabView.context` is), as `laki_bot_workspaces` and `laki ls --json` do.

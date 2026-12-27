@@ -1,6 +1,8 @@
 // X11: a bot group's Room: routed without AI (@Name, @everyone, topics, a fallback); each answer its bot's own turn;
 // hand-ons between bots held to BOT_HOPS; @everyone one round
 import assert from 'node:assert/strict'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { routeRoom } from '../src/shared/roomRoute.ts'
 import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
@@ -140,4 +142,133 @@ test('W61: a Room: a bot that asks you a question naming another bot hands it no
   assert.match((await room()).msgs.at(-1).text, /asks you, in its own chat\) Is it for @Ops/)
   await sleep(700)
   assert.deepEqual([(await room()).msgs.some((m: any) => m.who === o.id), (await rig.rpc('aiState', { chat: `bot:${o.id}` })).chat.length], [false, 0])
+})
+
+test('A144: a restart midway: one line names who was answering, Ask again asks each once; a hand-on is only named; a deleted bot, all answered or a Stop: no line of it', async t => {
+  let slow = true
+  const or = await openrouter(t, [], () => ({ ...reply({ content: 'Here.' }), ...(slow && { delay: 60_000 }) }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const ids: string[] = []
+  for (const name of ['Alpha', 'Beta']) ids.push((await rig.rpc('botAdd', { name })).id), await rig.rpc('botSet', { id: ids.at(-1), group: 'Crew' })
+  const room = async () => (await rig.rpc('state')).botRooms.find((x: any) => x.group === 'Crew')
+  const again = async () => (await rig.stop(), await rig.start(), await room())
+  await rig.rpc('botRoomSay', { group: 'Crew', text: '@everyone who is up' })
+  await until(() => or.hits.length === 2, 'both asked')
+  const r = await again()
+  assert.deepEqual([r.msgs.length, r.waits, r.msgs[1].who, r.msgs[1].text], [2, undefined, 'laki', 'Laki restarted while Alpha and Beta were answering: no answer came.'])
+  assert.deepEqual(r.msgs[1].again, [{ msg: r.msgs[0].id, bots: ids.slice(0, 2), everyone: true }])
+  assert.equal((await again()).msgs.length, 2, 'said once')
+
+  slow = false
+  const n = or.hits.length
+  await rig.rpc('botRoomAgain', { group: 'Crew', id: r.msgs[1].id })
+  await assert.rejects(rig.rpc('botRoomAgain', { group: 'Crew', id: r.msgs[1].id }), /asked again already/)
+  await until(async () => (await room()).msgs.length === 4 && !(await room()).waits, 'both answered')
+  assert.equal(or.hits.length, n + 2)
+  assert.match(lastUser(or.hits[n]), /\(to every bot\): @everyone who is up/)
+  assert.equal((await room()).msgs[1].again, undefined)
+  assert.equal((await again()).msgs.length, 4, 'all answered: no line')
+
+  // stopped before the restart: none
+  slow = true
+  await rig.rpc('botRoomSay', { group: 'Crew', text: '@Alpha go' })
+  await until(() => or.hits.length === n + 3, 'asked')
+  await rig.rpc('botRoomStop', { group: 'Crew' })
+  assert.equal((await again()).msgs.at(-1).text, 'Stopped by you: Alpha.')
+  // handed on by a bot: named, never asked again by the button
+  await rig.stop()
+  const f = `${rig.data}/state.json`
+  const s = JSON.parse(readFileSync(f, 'utf8'))
+  s.botRooms[0].waits = [{ bot: ids[1], msg: r.msgs[0].id, from: ids[0] }, { bot: 'deleted', msg: r.msgs[0].id }]
+  writeFileSync(f, JSON.stringify(s))
+  await rig.start()
+  const hand = (await room()).msgs.at(-1)
+  assert.deepEqual([hand.text, hand.again], ['Laki restarted: a hand-off was cut, Alpha to Beta. Say who goes on.', undefined])
+})
+
+test('A144: a bot named by another while it answers: its first answer leaves the hand-on waited for', async t => {
+  const or = await openrouter(t, [], body => {
+    if (/^Beta \(another bot\) in the room/m.test(lastUser({ body }))) return { ...reply({ content: 'Late.' }), delay: 60_000 }
+    return /You are Beta,/.test(text(body.messages[0])) ? reply({ content: '@Alpha look too' }) : { ...reply({ content: 'Mine.' }), delay: 1500 }
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const ids: string[] = []
+  for (const name of ['Alpha', 'Beta']) ids.push((await rig.rpc('botAdd', { name })).id), await rig.rpc('botSet', { id: ids.at(-1), group: 'Crew' })
+  const room = async () => (await rig.rpc('state')).botRooms.find((x: any) => x.group === 'Crew')
+  await rig.rpc('botRoomSay', { group: 'Crew', text: '@Alpha @Beta who is up' })
+  await until(async () => (await room()).msgs.some((m: any) => m.text === 'Mine.'), 'the first answer')
+  assert.deepEqual((await room()).waits?.map((w: any) => [w.bot, w.from]), [ids])
+})
+
+test('A113: what a room’s message set off comes back to the room once: not while its agent works, over a restart, no bot named in it starts; a Stop leaves the work its mark; why none comes is said', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ids: string[] = []
+  for (const name of ['Alpha', 'Beta']) ids.push((await rig.rpc('botAdd', { name, projects: [p.id] })).id), await rig.rpc('botSet', { id: ids.at(-1), group: 'Crew' })
+  const room = async () => (await rig.rpc('state')).botRooms.find((x: any) => x.group === 'Crew')
+  const idle = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${ids[0]}` })).busy, 'its turn over')
+  const start = async (name: string) => {
+    or.answers.length = or.hits.length
+    or.answers.push(call('laki_new_workspace', { project: 'repo', name, agent: 'claude', prompt: 'fix it' }), reply({ content: `Started ${name}.` }))
+    await rig.rpc('botRoomSay', { group: 'Crew', text: `@Alpha fix the ${name}` })
+    const m = await until(async () => (await room()).msgs.find((m: any) => m.text === `Started ${name}.`), 'its answer')
+    await idle()
+    return m
+  }
+  const m = await start('cart')
+  const ws = (await rig.rpc('state')).workspaces.find((w: any) => w.fromBot?.id === ids[0])
+  assert.deepEqual(m.ws, [ws.id], 'under the answer: what it started')
+  await rig.stop()
+  await rig.start()
+
+  // its agent ends: woken, its Done: goes to the room, once, and Beta named in it isn't asked
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  or.answers.length = or.hits.length
+  or.answers.push(reply({ content: 'Done: the cart total rounds right, a test in cart.test.js. @Beta may review it.' }))
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  assert.equal((await room()).msgs.length, 2, 'at work: nothing yet')
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'Fixed.' } })
+  const got = await until(async () => (await room()).msgs.find((m: any) => m.result), 'the result')
+  assert.deepEqual([got.who, got.name, got.ws, /^Done: the cart total/.test(got.text)], [ids[0], 'Alpha', [ws.id], true])
+  await sleep(600)
+  assert.equal((await room()).msgs.length, 3, 'once, and nobody answers it')
+  assert.ok(!(await rig.rpc('aiState', { chat: `bot:${ids[1]}` })).chat.length, 'Beta: no turn')
+
+  // its Done: said in the room itself, to another bot's hand-on: that answer alone, not once more as the result
+  const tabs = await start('tabs')
+  const its = await until(() => rig.tab(tabs.ws[0]), 'its agent')
+  or.answers.length = or.hits.length
+  or.answers.push(...Array.from({ length: 4 }, () => reply({ content: 'I look at it next.' })))
+  await rig.rpc('hook', { tab: its.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: its.id, state: 'done', payload: { last_assistant_message: 'Fixed.' } })
+  await until(async () => (await rig.rpc('aiState', { chat: `bot:${ids[0]}` })).chat.some((m: any) => m.text === 'I look at it next.'), 'woken')
+  await until(async () => (await rig.tab(tabs.ws[0])).status === 'idle', 'its agent done')
+  await sleep(800)
+  await idle()
+  or.answers.length = or.hits.length
+  or.answers.push(reply({ content: '@Alpha how are the tabs?' }), reply({ content: 'Done: the tabs keep their order, a test in tabs.test.js.' }))
+  await rig.rpc('botRoomSay', { group: 'Crew', text: '@Beta see how the tabs are' })
+  const tabsDone = async () => (await room()).msgs.filter((m: any) => /^Done: the tabs/.test(m.text)).length
+  await until(tabsDone, 'its answer')
+  await idle()
+  await sleep(300)
+  assert.equal(await tabsDone(), 1)
+
+  // work whose workspace is archived first: Laki says none comes
+  const two = await start('menu')
+  assert.deepEqual(await rig.rpc('botRoomStop', { group: 'Crew' }), { stopped: 0 })
+  or.answers.push(...Array.from({ length: 6 }, () => reply({ content: 'Fine.' })))
+  await rig.rpc('wsArchive', { id: two.ws[0], force: true })
+  await rig.rpc('scheduleTick', {}) // the bots' tick
+  const no = await until(async () => (await room()).msgs.at(-1).who === 'laki' && (await room()).msgs.at(-1), 'why none comes')
+  assert.match(no.text, /^Alpha's work in “menu” isn't done: its workspace was archived\.$/)
 })

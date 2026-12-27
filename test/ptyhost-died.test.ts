@@ -54,7 +54,7 @@ for (const [sig, env] of [['SIGTERM', {}], ['SIGKILL', {}], ['SIGTERM', { LAKI_P
 test('with its host a Run tab comes back; a script tab stays ended, never run twice', async t => {
   const { rig, w, tabs, host } = await world(t, {}, { run: 'echo ran >> ran.txt; sleep 60', test: 'echo once >> once.txt; sleep 60' })
   const lines = (f: string) => (existsSync(join(w.path, f)) ? readFileSync(join(w.path, f), 'utf8').trim().split('\n').length : 0)
-  await rig.rpc('run', { ws: w.id })
+  await rig.rpc('run', { ws: w.id, anyway: true })
   await rig.rpc('run', { ws: w.id, script: 'test' })
   await until(() => lines('ran.txt') === 1 && lines('once.txt') === 1, 'both running')
   await until(() => JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).tabs.some((x: any) => x.kind === 'dev' && x.again?.run), 'the Run tab kept')

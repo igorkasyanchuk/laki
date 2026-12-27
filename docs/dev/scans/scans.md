@@ -67,6 +67,9 @@
   style's line, One next step's *Resolve* or *Continue* (nextStep.ts `opResolve`, `opContinue`), *Abort the …* in the
   ⋯ (WsActions `gitOpItems`), the palette's For items, and panels.tsx `GitOpStrip` over each agent tab's prompt.
   ponytail: an SSH host's isn't read; a cherry-pick sequence between picks isn't shown.
+- F87, `portBusy.ts`: `run` looks at `$PORT` first (`lsof`, 3 s; a failed look starts as ever; a host's, a script's and the workspace's own dev
+  tab's, or a program's outside Laki while that tab runs (Docker's): no question; a workspace Recording mode hides isn't named) and answers `{ busy }`, starting nothing, unless `anyway`. `runPort` (the user's) moves the workspace to the next free
+  port or stops what holds it in another Laki tab (`portKill`), then runs. The window's question: `portNotice.ts`, loaded only then.
 - **Short on memory** (resources.ts `loadTick`, every `LAKI_LOAD_MS`, 30 s): macOS's memory pressure (`sysctl
   kern.memorystatus_vm_pressure_level`: 1, 2 warn, 4 critical, as 0 to 2) and the 1-minute load per core (`CPU_MARKS`:
   elevated from 2, left under 1.5; severe from 3, left under 2.5); the higher is the level, memory first. While it's up
@@ -274,6 +277,10 @@
 One failed test (F122): `failsIn` gives each `FailedTest` its `cmd` (`shared/testOne.ts` `testCmd`: the runner's, or the project's `testOne`, quoted);
 `checkOne` runs those of the last check by name, through `step` (5 minutes, one workspace one at a time, not while the check runs), and keeps
 `now` on the row until the worktree's tree changes (`oneWatch`).
+
+New tests on the old code (F112, `prove.ts` `testProve`): the branch's added and changed test paths off `treeOf`'s tree over a detached worktree of
+the merge base in `<data>/prove/<ws>`, the workspace's `CLONE_DIRS` then `copyIncludes` in it (`copiedKeep` keeps no record of it), `filesCmd` run there, then in the workspace;
+a missing module's words (`MISSING`): `unsure`. `drop` in a `finally`, `proveTidy` hourly for a dead daemon's.
 
 Migrations (F121, `shared/migrations.ts`): `collisionsOf` (overlap.ts) adds a `Collision` with `migration` for two new files with one number in
 one folder (`same`), or a new one that sorts before what the base gained (`late`); a schema dump both change goes with it. Ship's sheet asks

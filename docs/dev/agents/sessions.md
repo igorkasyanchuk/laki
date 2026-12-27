@@ -14,7 +14,8 @@
 `src/daemon/session.ts`: every PTY is mirrored into an `@xterm/headless` terminal.
 
 - **Attach** sends a snapshot, built with `@xterm/addon-serialize`, plus what serialize leaves out:
-  cursor visibility and style, mouse encoding, scroll region.
+  cursor visibility and style, mouse encoding, scroll region. `lines` (E33: a phone's 1,000) caps its scrollback, not the mirror's: the
+  Mac's window takes it all (6 MB at 50,000 lines, 0.3 s of the daemon's thread).
 - The live stream follows on the same socket, in order.
 - Any number of clients can attach. The PTY takes the size of the one that typed or resized last (`resizeFor`,
   `follow`: a phone, then the Mac).

@@ -21,7 +21,7 @@ import type { SpeechLine } from '../../shared/speech'
 import { spokenMode } from '../../shared/ask'
 import { type ConvoNote, convoNext, convoTake, CUT_MS, guardOf, type Heard, heardNotes, neverAsk, heldWord, liveLine, liveUsd, popupPick, type PopupTalk, spokenNo, talkStopped } from '../../shared/talk'
 import { type RemindAsk, type RemindCall, remindCall, remindWhen } from '../../shared/remindSaid'
-import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLOW_ASKS, flowSpoken, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
+import { AI_TO, BOT_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLOW_ASKS, flowSpoken, NOTE_TO, TODO_TO, type Route, type RouteBot, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
 import { personalOutput } from '../../shared/speak'
 import { HIDDEN, stripHidden, voiceFix } from '../../shared/types'
 import { outputLabel, utter, watchOutput } from './say'
@@ -115,7 +115,7 @@ type Bridge = {
     talkPopup?: (id: string, a: { choice: string } | { values: Record<string, string> }) => Promise<{ error?: string }> // B17: popupAnswer
     talkGuard?: (text: string) => Promise<{ pattern?: string; until?: number; silent?: number; error?: string }> // X32: guardAdd
     talkRemind?: (r: { text: string; at: number; every?: string }) => Promise<{ error?: string }> // W38: reminderAdd
-    talkSend: (tab: string, text: string, project?: string, selection?: boolean) => Promise<{ kept?: boolean; error?: string; queued?: boolean; why?: string; steered?: boolean; new?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }>
+    talkSend: (tab: string, text: string, project?: string, selection?: boolean) => Promise<{ kept?: boolean; error?: string; queued?: boolean; why?: string; steered?: boolean; new?: boolean; bot?: boolean; ai?: boolean; speak?: boolean; shot?: boolean; noShot?: string }>
     talkUndo: () => Promise<{ error?: string }>
     talkClose: () => void
     talkFollow?: (on: boolean) => void // B34
@@ -142,11 +142,11 @@ type Talk = { bc?: boolean /* S59: Broadcast mode */; live?: { cap?: number } /*
 type TalkTab = RouteTab & { ask?: Ask; held?: boolean } // speech: the on-device engine's locale (main's Laki Speech), else Cloud
 // Q5: Route by first words, on: the projects (a new task in one), Laki AI's word and whether it's on, the word fixes,
 // the project last sent to (a route into another one shows a little longer)
-type RouteCfg = { projects: { id: string; name: string }[]; aiWord?: string; aiOn?: boolean; fixes?: string; last?: string; lastTab?: string; note?: boolean; todo?: boolean } // note, todo: Q5b's words on
+type RouteCfg = { projects: { id: string; name: string }[]; bots?: RouteBot[] /* B39 */; aiWord?: string; aiOn?: boolean; fixes?: string; last?: string; lastTab?: string; note?: boolean; todo?: boolean } // note, todo: Q5b's words on
 const ROUTE_MS = 1500 // a route shown before it goes; into another project than the last one: ROUTE_FAR_MS
 const ROUTE_FAR_MS = 3000
 // a route's target as the pages send it: a tab, '' (a new task, maybe in a project) or Laki AI; null: the default
-const routeTo = (r: Route) => (r.target.kind === 'tab' ? { tab: r.target.tab } : r.target.kind === 'ai' ? { tab: AI_TO } : r.target.kind === 'new' ? { tab: '', project: r.target.project } : r.target.kind === 'note' ? { tab: NOTE_TO } : r.target.kind === 'todo' ? { tab: TODO_TO, project: r.target.project } : null)
+const routeTo = (r: Route) => (r.target.kind === 'tab' ? { tab: r.target.tab } : r.target.kind === 'bot' ? { tab: BOT_TO + r.target.bot } : r.target.kind === 'ai' ? { tab: AI_TO } : r.target.kind === 'new' ? { tab: '', project: r.target.project } : r.target.kind === 'note' ? { tab: NOTE_TO } : r.target.kind === 'todo' ? { tab: TODO_TO, project: r.target.project } : null)
 const routeLong = (r: Route, list: RouteTab[], c: RouteCfg) => (p => (p && c.last && p !== c.last ? ROUTE_FAR_MS : ROUTE_MS))(r.target.kind === 'tab' ? list.find(f => f.tab === (r.target as { tab: string }).tab)?.project : r.target.kind === 'new' ? r.target.project : undefined)
 
 const laki = (window as unknown as { laki?: Bridge & { pathOf?: (f: File) => string } }).laki
@@ -1034,7 +1034,7 @@ function voicePage() {
       // Q5: its first words name who gets it (the word fixes first: macOS's dictation has none of its own); else the
       // agent that asked last or the one last sent to, as the talk pill's
       const tabs: RouteTab[] = items.map(f => ({ tab: f.tab, name: f.name, status: f.status, at: f.at, project: (f as Float & { pid?: string }).pid, alias: (f as Float & { alias?: string }).alias }))
-      const r = routeOf(text.value, { tabs, projects: route.projects, aiOn: route.aiOn, aiWord: route.aiWord, fixes: route.fixes, fix: voiceFix, note: route.note, todo: route.todo, last: route.last })
+      const r = routeOf(text.value, { tabs, bots: route.bots, projects: route.projects, aiOn: route.aiOn, aiWord: route.aiWord, fixes: route.fixes, fix: voiceFix, note: route.note, todo: route.todo, last: route.last })
       const at = routeTo(r)
       if (at && !r.rest) return void ((note.textContent = `Nothing after “${r.how}”: say what to do`), note.classList.add('bad'))
       if (at && [...to.options].some(o => o.value === at.tab)) return void ((text.value = r.rest), (to.value = at.tab), (newIn = at.project), later(r.how, routeLong(r, tabs, route)))
@@ -1102,6 +1102,7 @@ function voicePage() {
       ...(where === 'new' ? [] : [opt(PICK, 'Pick who gets it…', { disabled: true, selected: true })]),
       ...items.map(f => opt(f.tab, `${f.name} · ${WORDS[f.status] ?? f.status}`)),
       ...(route?.aiOn ? [opt(AI_TO, 'Laki AI')] : []),
+      ...(route?.bots ?? []).map(b => opt(BOT_TO + b.id, b.name)),
       ...(route && route.note !== false ? [opt(NOTE_TO, talkName([], NOTE_TO))] : []), // M26: "Note…", "To-do…" said first
       ...(route && route.todo !== false ? [opt(TODO_TO, talkName([], TODO_TO))] : []),
       opt('', 'A new session…', { selected: where === 'new' }),
@@ -1313,7 +1314,7 @@ function talkPage() {
     if (!text) return convo ? void (say("Laki AI's answer is on the AI page"), after(1500)) : close() // nothing to read out (code, a link) or no answer: it's on the AI page
     speakOut(text, () => (convo ? next() : close()))
   })
-  const show = () => (toEl.textContent = `${convo ? `Conversation${convo.turns ? ` · ${convo.turns}` : ''} ` : ''}→ ${to ? talkName(list, to, cfg?.projects.find(p => p.id === toProject)?.name) : toProject ? `new task in ${cfg?.projects.find(p => p.id === toProject)?.name ?? toProject}` : 'new task'}`)
+  const show = () => (toEl.textContent = `${convo ? `Conversation${convo.turns ? ` · ${convo.turns}` : ''} ` : ''}→ ${to ? talkName(list, to, cfg?.projects.find(p => p.id === toProject)?.name, cfg?.bots) : toProject ? `new task in ${cfg?.projects.find(p => p.id === toProject)?.name ?? toProject}` : 'new task'}`)
   const HINT = 'The key again or ⏎ sends · Tab: who gets it · Esc drops it'
   const recHint = () => (remind ? `${remind.ask} · say a time · ⏎ sends · Esc drops it` : HINT) // B34: its question stays up as it records
   // Answer cards: the words went to the newest ask card; any key (Esc too) or the talk key stops its answer
@@ -1620,7 +1621,7 @@ function talkPage() {
     const n = yes && runAsk && !list.some(x => x.status === 'waiting') ? flowSpoken(runAsk, yes) : undefined
     if (n !== undefined) return answerRun(runAsk!, n, text)
     // Q5: its first words name who gets it: shown a moment (Tab: another, ⏎: now, Esc: not at all), then the rest goes
-    const r = cfg && routeOf(text, { tabs: list, projects: cfg.projects, aiOn: cfg.aiOn, aiWord: cfg.aiWord, note: cfg.note, todo: cfg.todo, last: cfg.last, flows })
+    const r = cfg && routeOf(text, { tabs: list, bots: cfg.bots, projects: cfg.projects, aiOn: cfg.aiOn, aiWord: cfg.aiWord, note: cfg.note, todo: cfg.todo, last: cfg.last, flows })
     if (r?.target.kind === 'flow') return flowSaid(r.target.flows, r.rest, text)
     const at = r && routeTo(r)
     if (!r || !at) return send(text)
@@ -1636,7 +1637,7 @@ function talkPage() {
   // B27: its end wasn't written down: no answer, no command, nothing started; the words and who gets them shown CUT_MS
   // (Tab: another, ⏎: now, Esc: not at all), then they go
   function cutShown(text: string, was: Partial<Heard>) {
-    const r = cfg && routeOf(text, { tabs: list, projects: cfg.projects, aiOn: cfg.aiOn, aiWord: cfg.aiWord, note: cfg.note, todo: cfg.todo, last: cfg.last })
+    const r = cfg && routeOf(text, { tabs: list, bots: cfg.bots, projects: cfg.projects, aiOn: cfg.aiOn, aiWord: cfg.aiWord, note: cfg.note, todo: cfg.todo, last: cfg.last })
     const at = r && routeTo(r)
     if (at && r.rest) (to = at.tab), (toProject = at.project), (text = r.rest)
     show()
@@ -1761,7 +1762,7 @@ function talkPage() {
   async function send(text: string) {
     if (phase === 'sending' || phase === 'sent') return
     phase = 'sending'
-    const name = talkName(list, to, cfg?.projects.find(p => p.id === toProject)?.name)
+    const name = talkName(list, to, cfg?.projects.find(p => p.id === toProject)?.name, cfg?.bots)
     const r = await bridge?.talkSend(to, text, to && to !== TODO_TO ? undefined : toProject, withSel)
     phase = 'sent'
     if (ear) earcon(r?.error ? 'error' : 'send')
@@ -1773,6 +1774,7 @@ function talkPage() {
     if (r?.new && aside && !convo) return void (say(`Started a new task · ${aside}`), after(2500))
     if (r?.new) return convo ? void (say(`Started a new task: ${name}`), after(2000)) : close() // the new task's window has it
     if (r?.kept) return void (say(`Added to ${name}${aside && ` · ${aside}`}`), (undo.hidden = false), after(4000)) // Q5b: a note's line, a Backlog's item; Undo takes it out
+    if (r?.bot) return void (say(`${r.queued ? `Queued for ${name}` : `${name} has it`}${aside && ` · ${aside}`}`), after(2500)) // B39: its answer stays in its chat
     if (r?.ai && r.speak) return void ((phase = 'speak'), say(`Asked Laki AI${r.shot ? ' with your screen' : ''}: its answer is read out here · Esc stops${r.noShot ? ` (no screen: ${r.noShot})` : ''}`, !!r.noShot), (waitSpeak = setTimeout(() => (convo ? next() : close()), 120_000))) // a long answer, or one queued behind another: given up on
     if (r?.ai) return void (say(`Asked Laki AI${r.shot ? ' with your screen' : ''}: its answer is on the AI page${r.noShot ? ` (no screen: ${r.noShot})` : ''}`, !!r.noShot), after(r.noShot ? 5000 : 2500))
     say(`${r?.queued ? `In Laki's queue for ${name}: ${r.why ?? 'it goes as this turn ends'}` : r?.steered ? `Delivered: ${name} gets to it later` : `Sent to ${name}`}${convo && to ? ' · read out when it finishes · Esc ends' : ''}${aside && ` · ${aside}`}`)

@@ -47,6 +47,12 @@ what the view shows on the tab's runtime:
   (0600, `{ [tab]: { ws, before, at, asked } }`, out once `turnEnded` begins; closed tabs' by `turnsTidy`): `turnsAdopt`,
   right after `ptyAdopt`, takes back each kept terminal's still running or asking, so a restart or update mid-turn
   still gives its card, kept turn and Undo (the tree object waits in the repo, git's gc grace);
+- a snapshot leaves out untracked files over `SKIP_OVER` (R194, files.ts: 50 MB, `LAKI_TURN_FILE_MAX` in tests), or each
+  turn would write them into the user's `.git`: `treeSkipped(ws, tree)` names them (memory, the newest 200 trees), a kept
+  turn's are its `skipped`, a held one's `riskHeld.skipped`, and one's under way go with its `before` in `inflight.json`. One that grew past the limit or shrank under it between two trees looks gone or new there:
+  `besides` takes it out of the turn's files, so Undo and rewind neither remove it nor put an old one back; what they
+  answer says it's left (`left`), or not brought back when the turn deleted it, a fork's log that it isn't there. Ship's tree has them: `staleProof` (ship.ts) doesn't call a check stale for those alone, at the size they were; `reviewDiff` lists one that grew past the limit or shrank under it as changed, without its lines. Tracked files are in it at any size; an archive's,
+  Ship's and a batch step's trees are whole. ponytail: a Done check isn't stale by a change in such a file;
 - every turn kept (F1, `settings.turnsKept`: 50 unset, 0 none, 500 at most; `KEEP_DAYS` 14): `turnEnded` hands each
   turn that changed files to `turnKeep`: `<data>/turns/<ws>.json` (`{ repo, next, turns: TurnKept[] }`: n, tab, name,
   the prompt's first line (`rt.asked`) and started (both read as `turnEnded` begins, before its snapshots: a queued
@@ -166,7 +172,7 @@ waited for; a PR with not one check after ten minutes (`NO_CHECKS`) has none, sa
 it as Laki's); a hidden workspace (Recording mode) is none. Its PR is scanned once a minute meanwhile, the background refresh off or not. As it comes, or the PR closes or merges
 first, one `send` `whenIdle` (so behind a queue, a held turn, a spend cap), names from GitHub fenced; nothing in Safe mode till it's
 left. A79: `ws:` takes up to 8 ids (`allCame`: one that asks the user at once, else once every one is done), each held to Recording
-mode; `shared:<key>` compares the fact (mailbox.ts `factOf`) with its hash from when the wait began (`rev`) and sends the new value
+mode; `task:<key>` (A115: its bot task's board, `taskIn`, `taskFact`; one that's there already is met at once, a board gone ends the wait), `shared:<key>` compares the fact (mailbox.ts `factOf`) with its hash from when the wait began (`rev`) and sends the new value
 fenced, 4,000 characters at most. `wakeOff` (rpcGates.ts: your send, or ⏎ typed in its idle terminal) and the strip's × (WakeStrip.tsx) end it, with the workspace's
 `waitingOn` it set. No command of anyone's runs for it.
 

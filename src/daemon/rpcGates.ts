@@ -10,6 +10,7 @@ import { fromTab, type Params } from './agentAsks.ts'
 import { AGENT_NO, AGENT_PROJECT_OK, AGENT_SETTINGS_OK, AGENT_WS_OK, FROM, REMOTE_KEYS, REMOTE_NO } from './gates.ts'
 import { handOp, HIDDEN, isAgent, MASK, type Tab, type Workspace } from '../shared/types.ts'
 import { wrapBin } from './wrapBox.ts'
+import { typedOff } from './botTyped.ts'
 import { wakeOff } from './wakeOn.ts'
 
 // a settingsSet that changes one of these (sent back unchanged is fine: Settings saves them all)
@@ -32,7 +33,7 @@ export const remoteNo = (method: string, p: Params) =>
   (method === 'widgetSet' && (p?.on === true || p?.net === true || p?.source !== undefined)) ||
   (method === 'settingsSet' && changes(p, k => REMOTE_KEYS.test(k))) ||
   (method === 'shareStart' && Number(p?.hours ?? 0) === 0) || (method === 'ship' && p?.allowHooks !== undefined) || // S8: the branch's hooks, the Mac's own yes
-  (method === 'projectSet' && (scriptsChange(p) || p?.allow !== undefined || p?.alwaysAsk !== undefined || p?.mcpRules !== undefined || p?.teamMessages !== undefined)) || // C16: its MCP rules too; A64: whether a family's messages ask // F14: a project's auto-answer rules, F15: its Always ask for: the Mac's own
+  (method === 'projectSet' && (scriptsChange(p) || p?.allow !== undefined || p?.alwaysAsk !== undefined || p?.mcpRules !== undefined || p?.teamMessages !== undefined || p?.chatHistory !== undefined)) || // C16: its MCP rules too; A64: whether a family's messages ask // F14: a project's auto-answer rules, F15: its Always ask for: the Mac's own
   (method === 'botBatchRetry' && !!p?.allow) || // M34: files past its plan: seen and taken on the Mac
   (method === 'alertAnswer' && alertMacOnly(p) && BOUND_PICKS.includes(String(p?.choice))) // T13: a bound client's Revoke or Allow this program
 export const BOUND_PICKS = ['Revoke', 'Allow this program']
@@ -225,7 +226,7 @@ export function agentNo(method: string, p: Params) {
   else if (method === 'presetSave' && p.set && typeof p.set === 'object' && 'wrap' in p.set) notAgent(p, "change a profile's wrapper sandbox")
   else if (method === 'projectSet' && p.allow !== undefined) notAgent(p, "change a project's auto-answer rules (what Laki allows for every agent: the user's, in Settings)")
   else if (method === 'projectSet' && p.alwaysAsk !== undefined) notAgent(p, "change what a project always asks for (the user's, in Settings)")
-  else if (method === 'projectSet' && (p.mcpRules !== undefined || p.teamMessages !== undefined || p.seps !== undefined)) notAgent(p, `change a project's ${p.mcpRules !== undefined ? 'MCP tool rules' : p.teamMessages !== undefined ? 'Messages between agents' : 'sidebar groups (what a new workspace there starts with)'} (the user's)`) // S81
+  else if (method === 'projectSet' && (p.mcpRules !== undefined || p.teamMessages !== undefined || p.chatHistory !== undefined || p.seps !== undefined)) notAgent(p, `change a project's ${p.mcpRules !== undefined ? 'MCP tool rules' : p.teamMessages !== undefined ? 'Messages between agents' : p.chatHistory !== undefined ? 'Agents may search its past chats' : 'sidebar groups (what a new workspace there starts with)'} (the user's)`) // S81
   else if (method === 'projectSet' && p.paths !== undefined) notAgent(p, "change which folders of the repo a project is (the user's, in Settings)")
   else if (method === 'projectSet' && p.costWarn !== undefined) notAgent(p, "change a project's cost warning (the user's, in Settings)")
   else if (method === 'projectSet' && p.keepRunning !== undefined) notAgent(p, "change whether a host's tabs keep running (the user's, in Settings)")
@@ -326,7 +327,7 @@ export function agentSend(p: Params) {
   }
   if (!by) {
     core.youTyped(tab.id, String(p.text ?? ''), false, p.enter !== false)
-    if (p.enter !== false && !p.by && !p.byBot && !p.byClient) wakeOff(tab.id) // A36
+    if (p.enter !== false && !p.by && !p.byBot && !p.byClient) wakeOff(tab.id), typedOff(tab.id) // A36, A118
     if (p.enter !== false && !p.by && !p.byBot && !p.byClient && core.tracked(tab)) core.promptKeep(p.text, tab.workspace) // a prompt you sent an agent (not an insert, a command, Laki AI's or a side chat's: by)
   }
   else if (core.tracked(tab)) p.agent = true
@@ -338,6 +339,7 @@ export function typed(p: Params, tab: string, data: string) {
   if (core.agentCaller(p.from)) core.agentTyped(tab)
   else {
     if (/(?:^|[^\x1b])\r$/.test(data) && core.rtOf(tab).status === 'idle') wakeOff(tab) // A36: a prompt of yours; not a key to its ask
+    if (/(?:^|[^\x1b])\r$/.test(data) && !core.asking(tab)) typedOff(tab) // A118
     core.youTyped(tab, data, true)
   }
 }

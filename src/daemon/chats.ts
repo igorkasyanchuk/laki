@@ -8,11 +8,11 @@ import { join } from 'node:path'
 import { taskTitle } from '../shared/types.ts'
 import { homeDir } from './accounts.ts'
 import { addTab, presets, state, wsNew } from './core.ts'
-import { chatOf } from './share.ts'
+import { chatOf, piDir } from './share.ts'
 import { wsDir } from './sparse.ts'
 import { sideSessions } from './turns.ts'
 
-export type OutsideChat = { agent: 'claude' | 'codex'; id: string; title: string; at: number; ws?: string }
+export type OutsideChat = { agent: 'claude' | 'codex' | 'pi'; id: string; title: string; at: number; ws?: string }
 const HEAD = 256 * 1024 // a transcript's start: its folder, id and first prompt are there
 const CODEX_LOOK = 3000 // codex's newest sessions looked at (one folder for every repo)
 function head(f: string, n = HEAD) {
@@ -87,6 +87,17 @@ export function chatList(p: { project: string }): OutsideChat[] {
       if (m && at.has(m.cwd) && !open.has(m.id)) add('codex', m.id, file, head(file), at.get(m.cwd))
     } catch {} // gone meanwhile (codex tidies its own): skipped
   }
+  // F116: pi's: <its home>/sessions/--<the folder, its slashes dashes>--/<time>_<id>.jsonl, its first line the session's (id, cwd)
+  const pd = join(piDir({ ...process.env, ...state.settings?.env }), 'sessions')
+  for (const d of list(pd))
+    for (const f of list(join(pd, d)).filter(f => f.endsWith('.jsonl')).sort().reverse().slice(0, 200)) {
+      const file = join(pd, d, f)
+      try {
+        const text = head(file)
+        const m = JSON.parse(text.split('\n')[0]) as { type?: unknown; id?: unknown; cwd?: unknown }
+        if (m.type === 'session' && typeof m.id === 'string' && /^[\w-]+$/.test(m.id) && typeof m.cwd === 'string' && at.has(m.cwd)) add('pi', m.id, file, text, at.get(m.cwd))
+      } catch {} // not a session's, or gone meanwhile: skipped
+    }
   return out.sort((a, b) => b.at - a.at).slice(0, 200)
 }
 

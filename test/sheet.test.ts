@@ -144,11 +144,12 @@ test('readSheets: a zip bomb of shared parts: each part inflated once, 96 MB in 
 })
 
 test("fileRead: a crafted workbook in a worker: the file card says it's too big, and the daemon answers meanwhile", async t => {
+  const data = bomb() // before the rig: made at once, seconds under load, in which the daemon would close an idle connection the next call takes (ECONNRESET)
   const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const path = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).path
-  writeFileSync(join(path, 'bomb.xlsx'), bomb())
+  writeFileSync(join(path, 'bomb.xlsx'), data)
   const read = rig.rpc('fileRead', { ws: ws.id, path: 'bomb.xlsx' })
   const t0 = Date.now()
   await rig.rpc('ping')

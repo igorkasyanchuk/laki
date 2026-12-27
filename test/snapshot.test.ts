@@ -1,6 +1,8 @@
 // Snapshot fidelity: a fresh xterm fed only the snapshot ends up in the same state as the live one.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import headless from '@xterm/headless'
 import { Session } from '../src/daemon/session.ts'
 import { sleep, until } from './helpers.ts'
@@ -209,4 +211,100 @@ test("ask: claude's several questions, the current one read off its highlighted 
   n.term.write(`\u2190  \u2612 Database  \u2610 Auth  \x1b[7m\u2610 Cache\x1b[27m  \u2714 Submit  \u2192${menu}`)
   await n.flushed()
   assert.deepEqual([n.ask()?.steps, n.ask()?.qs?.length, n.ask()?.cur], [true, 3, 2])
+})
+
+test('E33: a snapshot of so many lines: the newest of the scrollback, the same cursor, modes and screen', async t => {
+  const s = session(`${Array.from({ length: 80 }, (_, i) => `line ${i}\\r\\n`).join('')}\\033[?2004h\\033[4;9Hhere`)
+  t.after(() => s.kill())
+  await until(async () => (await s.flushed(), s.term.modes.bracketedPasteMode && s.term.buffer.active.cursorX === 12), 'output')
+  const cut = new headless.Terminal({ cols: s.term.cols, rows: s.term.rows, scrollback: 5000, allowProposedApi: true })
+  await new Promise<void>(r => cut.write(s.snapshot(20), r))
+  const [all, few] = [state(s.term), state(cut)]
+  assert.equal(few.normal.length, 20 + s.term.rows)
+  assert.deepEqual(few.normal, all.normal.slice(-few.normal.length))
+  assert.deepEqual({ ...few, normal: 0 }, { ...all, normal: 0 })
+  assert.ok(s.snapshot(20).length < s.snapshot().length)
+})
+
+// R196: ended sessions, frozen after 200 ms untouched
+async function ended(out: string, o: { cols?: number; rows?: number; agent?: boolean } = {}) {
+  const s = new Session('t', '/bin/sh', ['-c', `printf '%b' "$OUT"`], { cwd: '/tmp', env: { ...process.env, OUT: out } as any, cols: o.cols ?? 60, rows: o.rows ?? 12 })
+  s.agent = !!o.agent
+  await until(() => s.exited, 'ended')
+  await s.flushed()
+  return s
+}
+const freezing = (t: TestContext, ms = 200) => {
+  process.env.LAKI_FREEZE_MS = String(ms)
+  t.after(() => void delete process.env.LAKI_FREEZE_MS)
+}
+
+test('R196: an ended session keeps its screen as text: the same snapshot, search text and last lines; what reads it, a line added or another size bring the terminal back', async t => {
+  freezing(t)
+  const long = `${'a'.repeat(58)}  ${'b'.repeat(30)}`
+  for (const out of [`${colored}${long}\\r\\n\\033[?2004h\\033[?1h\\033[5 q\\033[3;9r\\033[5;7Hhere\\033[?25l`, `shell\\r\\n\\033[?1049h\\033[H\\033[7mTUI\\033[0m\\033[4;4Hbox`]) {
+    const s = await ended(out)
+    t.after(() => s.kill())
+    const was = [s.snapshot(), s.allText(), s.screenText(15), s.lineCount(), s.lastOutput]
+    const live = state(s.term)
+    await until(() => s.isFrozen, 'frozen')
+    // an attach at its size, and the daemon's own looks: from the text
+    const got: any = await new Promise(ok => s.attach({ id: 1, send() {} }, 60, 12, ok))
+    assert.deepEqual([got.snapshot, got.cols, got.rows, s.screenText(15), s.isFrozen], [was[0], 60, 12, was[2], true])
+    // read whole: the terminal again, the same to the byte; left alone, it freezes again
+    assert.deepEqual([s.allText(), s.isFrozen], [was[1], false])
+    assert.deepEqual([s.snapshot(), s.allText(), s.screenText(15), s.lineCount(), s.lastOutput], was)
+    assert.deepEqual(state(s.term), live)
+    await until(() => s.isFrozen, 'frozen again')
+    // a line Laki adds is after it; another size wraps it anew
+    s.output('\r\n[press Enter]')
+    await s.flushed()
+    assert.match(s.allText(), /\[press Enter\]/)
+    await until(() => s.isFrozen, 'and again')
+    const wide: any = await new Promise(ok => s.attach({ id: 1, send() {} }, 100, 12, ok))
+    assert.equal(wide.cols, 100)
+  }
+})
+
+test('R196: one still running never freezes, nor one killed; an agent turn is read after it', async t => {
+  freezing(t, 50)
+  const s = session('here\\r\\n')
+  t.after(() => s.kill())
+  await sleep(300)
+  assert.equal(s.isFrozen, false)
+  const a = new Session('a', '/bin/sh', ['-c', "printf 'before\\r\\n'; sleep 0.5; printf '\\r\\ntwo\\r\\n'"], { cwd: '/tmp', env: process.env as any, cols: 60, rows: 12 })
+  a.agent = true
+  await until(async () => (await a.flushed(), a.screenText().includes('before')), 'its first line')
+  a.turnMark()
+  await until(() => a.exited, 'ended')
+  await a.flushed()
+  const turn = a.turnLines()
+  assert.ok(turn!.includes('two') && !turn!.join('\n').includes('before'))
+  await until(() => a.isFrozen, 'frozen')
+  assert.deepEqual(a.turnLines(), turn)
+  a.allText()
+  assert.deepEqual([a.isFrozen, a.turnLines()], [false, turn])
+  a.kill()
+  await sleep(200)
+  assert.equal(a.isFrozen, false)
+})
+
+test('R196: 20 ended sessions of 5,000 full lines give over 80% of their cells back', async t => {
+  const line = 'x'.repeat(150)
+  const all = await Promise.all(Array.from({ length: 20 }, async (_, i) => {
+    const s = new Session(`m${i}`, '/bin/sh', ['-c', `i=0; while [ $i -lt 5000 ]; do echo "$i ${line}"; i=$((i+1)); done`], { cwd: '/tmp', env: process.env as any, cols: 160, rows: 40 })
+    t.after(() => s.kill())
+    await until(() => s.exited, 'ended', 60_000)
+    await s.flushed()
+    return s
+  }))
+  const cells = () => (globalThis.gc?.(), process.memoryUsage().arrayBuffers)
+  setFlagsFromString('--expose_gc')
+  globalThis.gc ??= runInNewContext('gc')
+  const was = cells()
+  freezing(t, 1)
+  for (const s of all) s.term, (s as any).freeze() // its minute is up
+  await until(() => (all.forEach(s => (s as any).freeze()), all.every(s => s.isFrozen)), 'all frozen')
+  await until(() => cells() < was * 0.2, 'the cells given back')
+  assert.ok(all.every(s => s.screenText(3).includes('4999')))
 })

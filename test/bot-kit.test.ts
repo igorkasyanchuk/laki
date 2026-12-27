@@ -79,7 +79,7 @@ test('bot kit: prompts, quiet hours, notify, wake-up model, search, export, impo
   assert.equal(or.hits.length, before, 'no ask')
 
   // Export: its setup, its projects and routines by name; never its level; your memory only when asked
-  await rig.rpc('botSet', { id: bot.id, never: true, memoryAdd: 'likes short reports' }) // Remember this: added to the list as it is
+  await rig.rpc('botSet', { id: bot.id, never: true, capMonth: 60, memoryAdd: 'likes short reports' }) // Remember this: added to the list as it is
   await assert.rejects(rig.rpc('botSet', { id: bot.id, memoryAdd: ' ' }), /a line to remember/)
   const file = await rig.rpc('botExport', { id: bot.id })
   assert.equal(file.laki, 'bot')
@@ -87,6 +87,7 @@ test('bot kit: prompts, quiet hours, notify, wake-up model, search, export, impo
   assert.deepEqual(file.bot.quiet, q)
   assert.equal(file.bot.wakeModel, 'cheap/model')
   assert.equal(file.bot.level, undefined)
+  assert.equal(file.bot.capMonth, 60)
   assert.equal(file.bot.never, undefined, 'Never ask me: set in the app')
   assert.deepEqual(file.projects, [p.name])
   assert.deepEqual(file.routines, [{ name: 'Morning', prompt: 'check in', when: 'every day at 9am', project: p.name }])
@@ -98,7 +99,7 @@ test('bot kit: prompts, quiet hours, notify, wake-up model, search, export, impo
   const st = await rig.rpc('state')
   const made = st.bots.find((b: any) => b.id === copy.id)
   assert.deepEqual(made.projects, [p.id])
-  assert.equal(made.wakeModel, 'cheap/model')
+  assert.deepEqual([made.wakeModel, made.capMonth], ['cheap/model', 60])
   assert.deepEqual(made.memory.map((m: any) => m.text), ['likes short reports'])
   const its = st.schedules.filter((x: any) => x.askBot === copy.id)
   assert.equal(its.length, 1)
@@ -175,6 +176,8 @@ test('bot files: snooze, add files, storage, a quick prompt added, spend in the 
   assert.ok(v.snooze > Date.now() + 3500e3)
   assert.match((await rig.cli('bot', 'set', 'Keeper', '--quiet', '22-7')).err, /--quiet 22:00-08:00/)
   assert.match((await rig.cli('bot', 'set', 'Keeper', '--snooze', '0h')).err, /--snooze 2h, 30m, or off/)
+  for (const k of ['--cap', '--cap-month']) assert.match((await rig.cli('bot', 'set', 'Keeper', k, '80usd')).err, /dollars, as 5, or off/)
+  assert.equal((await rig.rpc('state')).bots.find((b: any) => b.name === 'Keeper').cap, 3, 'a slip takes no limit away')
   assert.equal((await rig.cli('bot', 'set', 'Keeper', '--quiet', 'off', '--snooze', 'off', '--cap', 'off')).code, 0)
   const w = await view()
   assert.equal(w.quiet, undefined)

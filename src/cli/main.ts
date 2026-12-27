@@ -19,6 +19,8 @@ import { untestedText } from '../shared/lcov.ts'
 import { type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { stopCount, stopLines, stopsWhat } from '../shared/stopsWhat.ts'
+import { skipSays } from '../shared/omniSays.ts'
+import { busySays } from '../shared/portBusy.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
@@ -32,7 +34,7 @@ import { can } from './can.ts'
 import { checkCmd } from './check.ts'
 import { answerCmd } from './answer.ts'
 import { splitText } from '../shared/split.ts'
-import { type UpdateDone, updatedLine, askAgent, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
+import { type UpdateDone, updatedLine, askAgent, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, type Past, pastSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
@@ -62,7 +64,7 @@ const wsRefs: string[] = [] // laki events' --ws, again and again
 const subagentsFlag = (v: unknown) => (v === undefined ? undefined : Number(v))
 const VALUED = new Set(['log' /* pr (A111) */, 'subagents', 'schema', 'about', 'instructions', 'goal', 'backend', 'profile', 'icon', 'on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs', 'offset'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['session', 'no-comments', 'today' /* usage (U90) */, 'no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'artifacts', 'checks' /* pr (A111) */, 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'stat', 'untested', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
+const BOOL = new Set(['anyway' /* run (F87) */, 'session', 'no-comments', 'today' /* usage (U90) */, 'no-project', 'quiet', 'reuse', 'update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'artifacts', 'checks' /* pr (A111) */, 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'stat', 'untested', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -136,7 +138,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'check' && (a === '--wait' || a === '--tell')) flags[k] = true // F91: laki check's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
-  else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--snooze', '--last', '--thread', '--pri', '--no-wait'].includes(a)) flags[k] = a === '--no-wait' ? true : (argv[++i] ?? '') // L2, L3: laki bot set's and laki bot chat's; F74: ask's, tasks add's
+  else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--cap-month', '--snooze', '--last', '--thread', '--pri', '--no-wait'].includes(a)) flags[k] = a === '--no-wait' ? true : (argv[++i] ?? '') // L2, L3: laki bot set's and laki bot chat's; F74: ask's, tasks add's
   else if (!textOnly && args[0] === 'show' && ['--open', '--view', '--choice', '--title', '--form', '--id'].includes(a)) (a === '--title' || a === '--form' || a === '--id' ? (v: string) => (flags[k] = v) : (v: string) => (a === '--open' ? opens : a === '--view' ? views : choices).push(v))(argv[++i] ?? '') // laki show's only
   else if (!textOnly && args[0] === 'phone' && (a === '--caption' || a === '--as')) flags[k] = argv[++i] ?? '' // laki phone send's
   else if (!textOnly && args[0] === 'show' && (a === '--compare' || a === '--popover' || a === '--close')) flags[k] = true // F34, A46
@@ -246,7 +248,7 @@ async function search(q: string) {
   if (r.late?.length) {
     const late = r.late
     const again = await rpc('omniSearch', { q, kinds: late, wait: 3000, from: caller() })
-    r = { ...again, hits: [...r.hits.filter(h => !late.includes(h.kind)), ...again.hits], more: [...new Set([...(r.more ?? []), ...(again.more ?? [])])] }
+    r = { ...again, hits: [...r.hits.filter(h => !late.includes(h.kind)), ...again.hits], ...((s => s && { skipped: s })(again.skipped ?? r.skipped)), more: [...new Set([...(r.more ?? []), ...(again.more ?? [])])] }
   }
   if (json) return out(r)
   const v: View = await rpc('state')
@@ -254,7 +256,7 @@ async function search(q: string) {
   const day = (at?: number) => (at ? new Date(at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '')
   const line = (h: OmniHit) =>
     h.kind === 'chat'
-      ? [`chat  ${wsName(h.chat.ws)} › ${h.chat.name}  ${day(h.chat.at)}  ${h.chat.who}: ${h.chat.text}`, `laki://ws/${encodeURIComponent(h.chat.ws)}${h.chat.tab ? `?tab=${encodeURIComponent(h.chat.tab)}` : ''}`]
+      ? [`chat  ${wsName(h.chat.ws)} › ${h.chat.name}  ${day(h.chat.at)}  ${h.chat.who}: ${h.chat.text}${h.chat.only ? ' (its last answer)' : ''}`, `laki://ws/${encodeURIComponent(h.chat.ws)}${h.chat.tab ? `?tab=${encodeURIComponent(h.chat.tab)}` : ''}`]
       : h.kind === 'note'
         ? [`note  ${h.title}  ${day(h.at)}  ${h.text}`]
         : h.kind === 'spec'
@@ -262,10 +264,12 @@ async function search(q: string) {
           : h.kind === 'artifact'
             ? [`artifact  ${h.name}${h.dir ? ' (deleted)' : ''}  ${h.path}${h.line ? `:${h.line}` : ''}  ${h.text}`, ...(h.dir ? [] : [`laki://ws/${encodeURIComponent(h.ws)}`])]
           : [`diff  ${wsName(h.ws)}  ${h.path}${h.line ? `:${h.line}` : ''}${h.gone ? ' (taken out)' : ''}  ${h.text}`, `laki://ws/${encodeURIComponent(h.ws)}`]
-  if (!r.hits.length) return console.log(`nothing found for ${q}`)
+  const left = r.skipped?.length ? skipSays(r.skipped) : ''
+  if (!r.hits.length) return console.log(`nothing found for ${q}${left && `\n${left}`}`)
   console.log(r.hits.map(h => line(h).map((x, i) => (i ? `  ${x}` : x.trimEnd())).join('\n')).join('\n'))
   if (r.more?.length) console.log(`more ${r.more.join(', ')} hits than shown: in the app, ⌥⌘F`)
   if (r.late?.length) console.log(`${r.late.join(', ')}: not all searched in time${r.diffs ? ` (${r.diffs.searched} of ${r.diffs.of} worktrees)` : ''}`)
+  if (left) console.log(left)
 }
 
 // laki flow check [file.md… | folder]: each workflow file read and checked as Laki does (parse, then check), with no
@@ -1453,6 +1457,12 @@ async function main() {
       const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string }[]; total: number }>('inbox', { all: !!flags.all, from: caller() }))
       return out(r, r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`)
     }
+    case 'history': { // F110
+      const q = rest.join(' ').trim()
+      if (!q) throw new Error('usage: laki history "<words>"')
+      const r = pastSaid(await rpc<Past>('historyFind', { q, from: caller() }))
+      return out(r, r.hits.map(h => `${h.at ? `${new Date(h.at).toLocaleString()}  ` : ''}${h.ws}${h.pr ? ` #${h.pr}` : ''}  ${h.who === 'you' ? 'the user' : h.agent}\n${h.text}`).join('\n\n') || 'nothing in its past chats')
+    }
     case 'shared': {
       const [op = 'list', key, ...words] = rest
       if (!['list', 'get', 'set', 'rm'].includes(op)) unknown('shared', op)
@@ -1473,7 +1483,7 @@ async function main() {
       // A17: laki consult <ws> [--preset p] [--model m] [--effort e] "<question>": one answer from another agent, no tab
       const [ws, ...words] = rest
       const prompt = words.length === 1 && words[0] === '-' ? await dashText('laki consult …', 'nothing to ask') : words.join(' ')
-      if (!ws || !prompt) throw new Error('usage: laki consult <ws> [--preset claude|codex|grok|gemini|opencode] [--model m] [--effort e] "<question>"')
+      if (!ws || !prompt) throw new Error('usage: laki consult <ws> [--preset claude|codex|grok|gemini|opencode] [--model m] [--effort e] [--no-web] "<question>"')
       const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined)
       const schema = schemaFlag()
       // X38: on a terminal, a line on stderr of what it does as it goes (consultProgress by a key of ours, every second);
@@ -1485,7 +1495,7 @@ async function main() {
         (x: { done?: true; step?: string; file?: string; files?: number; ms?: number }) => !x.done && line(`consulting ${str('preset') ?? 'claude'} · ${Math.round((x.ms ?? Date.now() - t0) / 1000)} s${x.files ? ` · ${x.files} file${x.files === 1 ? '' : 's'} read` : ''}${x.step && x.step !== 'starting' ? ` · ${x.step}${x.file ? ` ${x.file}` : ''}` : ''}`),
         () => line(`consulting · ${Math.round((Date.now() - t0) / 1000)} s`), // an older daemon: its seconds alone
       ), 1000) : undefined
-      const r = await rpc('tabConsult', { ws, prompt, preset: str('preset'), model: str('model'), effort: str('effort'), ...(schema && { schema }), ...(key && { progressKey: key }) }, schema ? 1_240_000 : 620_000).finally(() => tick && (clearInterval(tick), process.stderr.write('\r\x1b[2K'))) // --schema: a follow-up may take a second turn
+      const r = await rpc('tabConsult', { ws, prompt, preset: str('preset'), model: str('model'), effort: str('effort'), ...(flags['no-web'] === true && { web: 'off' }), ...(schema && { schema }), ...(key && { progressKey: key }) }, schema ? 1_240_000 : 620_000).finally(() => tick && (clearInterval(tick), process.stderr.write('\r\x1b[2K'))) // --schema: a follow-up may take a second turn
       if (schema && !Array.isArray(r.errors)) throw new Error("Laki's daemon is older than this laki: it doesn't know --schema (restart it: laki stop, then open Laki)")
       return schema ? jsonOut({ value: r.json, errors: r.errors ?? [], answer: r.answer, first: r.first }) : out(r, r.answer)
     }
@@ -1755,7 +1765,12 @@ async function main() {
       return out(r, [`Split ${r.ws} into ${r.made.length} stacked workspaces (each one's PR on the one below):`, ...r.made.map((m: { name: string; branch: string; title: string; files: number }, i: number) => `  ${i + 1}. ${m.name}  ${m.branch}  ${m.title} · ${m.files} file${m.files === 1 ? '' : 's'}`)].join('\n'))
     }
     case 'run': {
-      const t = await rpc('run', { ws: rest[0], script: rest[1], caller: caller() })
+      const t = await rpc('run', { ws: rest[0], script: rest[1], ...(flags.anyway && { anyway: true }), caller: caller() })
+      if ('busy' in t) { // F87
+        if (json) out(t)
+        else console.error(`Not started: ${busySays(t.busy)}. Free it, or: laki run ${rest[0]} --anyway`)
+        process.exit(1)
+      }
       return out(t, `started ${t.name} (${t.id})`)
     }
     case 'ship': {
@@ -1790,7 +1805,7 @@ async function main() {
         if (sub === 'ls') return out(v.schedules ?? [], (v.schedules ?? []).map(line).join('\n') || 'no scheduled tasks')
         // T1: how each ended (its state, the agent's last line), else how it started
         const glyph = (r: ScheduleRun) => (r.skipped ? '–' : !r.ok ? '✗' : ({ running: '◐', done: '✓', waiting: '◆', failed: '✗', stopped: '■' } as Record<string, string>)[r.state ?? ''] ?? '✓')
-        return out(v.runs ?? [], (v.runs ?? []).map((r: ScheduleRun) => `${at(r.at)}  ${glyph(r)}  ${r.name}  ${r.what}${r.state && r.state !== 'running' ? `  → ${r.state}${r.said ? `: ${r.said}` : ''}${r.pr ? ` (PR #${r.pr.number})` : ''}` : ''}`).join('\n') || 'no runs yet')
+        return out(v.runs ?? [], (v.runs ?? []).map((r: ScheduleRun) => `${at(r.at)}  ${glyph(r)}  ${r.name}  ${r.what}${r.state && r.state !== 'running' ? `  → ${r.state}${r.said ? `: ${r.said}` : ''}${r.pr ? ` (PR #${r.pr.number})` : ''}` : ''}${r.cost !== undefined ? `  $${r.cost.toFixed(2)}` : ''}`).join('\n') || 'no runs yet')
       }
       if (sub === 'add') {
         if (flags.at !== undefined && flags.when === undefined) flags.when = flags.at // --at: a cron expression (or words), the same field
@@ -2165,7 +2180,7 @@ async function main() {
       if (sub === 'tell') return (r => out(r, `told ${r.told}${r.sent ? `, ${r.sent.length} file(s) to ${r.inbox ?? 'its'}${r.inbox ? "'s" : ''} inbox` : ''}`))(await rpc<{ told: string; sent?: string[]; inbox?: string }>('botTell', { text: [name, ...words].join(' '), from: caller(), ...(tellFiles.length && { files: tellFiles }) })) // its workspace's bot: an agent's tab's
       if (sub === 'ls') {
         const bots = (await view()).bots ?? []
-        return out(bots, bots.map((b: BotView) => `${{ working: '●', asks: '?', idle: ' ' }[b.state]} ${b.name}${b.off ? ' (off)' : ''}${b.over ? ' (over its spend a day)' : ''}  ${AI_BACKENDS[b.backend ?? 'openrouter']}${b.goal ? `  goal: ${b.goal}` : ''}${b.last ? `  ${b.last}` : ''}`).join('\n') || 'no bots yet: laki bot new <name> (Bots: Settings › General › Pages)')
+        return out(bots, bots.map((b: BotView) => `${{ working: '●', asks: '?', idle: ' ' }[b.state]} ${b.name}${b.off ? ' (off)' : ''}${b.over ? ` (over its spend a ${b.capMonthNow?.over ? 'month' : 'day'})` : ''}  ${AI_BACKENDS[b.backend ?? 'openrouter']}${b.goal ? `  goal: ${b.goal}` : ''}${b.last ? `  ${b.last}` : ''}`).join('\n') || 'no bots yet: laki bot new <name> (Bots: Settings › General › Pages)')
       }
       if (sub === 'new') {
         const b = await rpc<BotView>('botAdd', { name: [name, ...words].join(' '), ...opts })
@@ -2196,11 +2211,17 @@ async function main() {
         // L3: --quiet 22:00-08:00|off, --notify all|asks|off, --wake-model <id>|off, --cap <usd>|off, --snooze 2h|off
         const q = str('quiet')
         if (q && q !== 'off' && !/^\d\d:\d\d-\d\d:\d\d$/.test(q)) throw new Error('--quiet 22:00-08:00, or off')
-        const cap = str('cap')
+        // a slip (80usd) is refused: sent as it is, NaN is JSON's null, which takes the limit away
+        const usd = (k: string) => {
+          const v = str(k)
+          if (v && v !== 'off' && !Number.isFinite(Number(v))) throw new Error(`--${k}: dollars, as 5, or off`)
+          return v ? (v === 'off' ? null : Number(v)) : undefined
+        }
+        const [cap, capMonth] = [usd('cap'), usd('cap-month')]
         const snooze = str('snooze')
         const snoozeMs = snooze ? snoozeOf(snooze) : 0
         if (snoozeMs === undefined) throw new Error('--snooze 2h, 30m, or off')
-        const more = { ...(q && { quiet: q === 'off' ? null : { from: q.slice(0, 5), to: q.slice(6) } }), ...(str('notify') && { notify: str('notify') as 'all' | 'asks' | 'off' }), ...(str('wake-model') && { wakeModel: str('wake-model') === 'off' ? '' : str('wake-model') }), ...(cap && { cap: cap === 'off' ? null : Number(cap) }), ...(snooze && { snooze: snoozeMs ? Date.now() + snoozeMs : null }) }
+        const more = { ...(q && { quiet: q === 'off' ? null : { from: q.slice(0, 5), to: q.slice(6) } }), ...(str('notify') && { notify: str('notify') as 'all' | 'asks' | 'off' }), ...(str('wake-model') && { wakeModel: str('wake-model') === 'off' ? '' : str('wake-model') }), ...(cap !== undefined && { cap }), ...(capMonth !== undefined && { capMonth }), ...(snooze && { snooze: snoozeMs ? Date.now() + snoozeMs : null }) }
         const r = await rpc('botSet', { id: b.id, ...opts, ...more, ...(rotate !== undefined && { rotate }), ...(flags.pin && { pinned: true }), ...(flags.unpin && { pinned: false }), ...(flags.rail && { railPin: true }), ...(flags['no-rail'] && { railPin: false }) })
         return out(r, `${b.name} changed`)
       }
@@ -2238,9 +2259,9 @@ async function main() {
       // L3: what it spent today and this month (its asks, its workspaces' agents), against its Spend a day
       if (sub === 'cost') {
         type Sum = { usd: number; tokens: number }
-        const r = await rpc<{ today: { own: Sum; ws: Sum }; month: { own: Sum; ws: Sum }; spent: number; at?: number; plan?: true }>('botCost', { id: b.id })
+        const r = await rpc<{ today: { own: Sum; ws: Sum }; month: { own: Sum; ws: Sum }; spent: number; at?: number; atMonth?: number; spentMonth?: number; plan?: true }>('botCost', { id: b.id })
         const row = (k: 'today' | 'month') => `${k}: $${(r[k].own.usd + r[k].ws.usd).toFixed(2)} (its asks $${r[k].own.usd.toFixed(2)}, its workspaces $${r[k].ws.usd.toFixed(2)})`
-        return out(r, [row('today'), row('month'), r.at !== undefined ? `spend a day: $${r.spent.toFixed(2)} of $${r.at}` : 'spend a day: no limit (laki bot set <name> --cap 5)', ...(r.plan ? ['some asks ran on a plan: no dollars for them'] : [])].join('\n'))
+        return out(r, [row('today'), row('month'), r.at !== undefined ? `spend a day: $${r.spent.toFixed(2)} of $${r.at}` : 'spend a day: no limit (laki bot set <name> --cap 5)', ...(r.atMonth !== undefined ? [`spend a month: $${(r.spentMonth ?? 0).toFixed(2)} of $${r.atMonth}`] : []), ...(r.plan ? ['some asks ran on a plan: no dollars for them'] : [])].join('\n'))
       }
       if (sub === 'rm') return out(await rpc('botRm', { id: b.id }), `deleted ${b.name} (its folder in Laki's Trash)`)
       if (sub === 'ask') {

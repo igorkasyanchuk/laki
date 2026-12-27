@@ -65,6 +65,6 @@ test("U40: a chat's deleted draft back with its pictures, not over a new one; wh
   const left = await putBack(was, { taken: async d => !!(kept[d.key]?.text.trim() || kept[d.key]?.images?.length), put: async d => void (kept[d.key] = { text: d.text, images: d.images }) })
   assert.equal(left, 2)
   assert.deepEqual(kept, { 'ai:': { text: 'new words' }, 'bot:b2': { text: '', images: ['/new.png'] }, 'bot:b1': { text: 'look at this', images: ['/a.png', '/b.png'] } })
-  for (const e of ['Ops is off: turn it on in its Settings', 'Laki AI is off: Settings › AI', '10 messages wait already: let it answer first', 'Ops spent $3.00 of its $3 a day (its asks and its workspaces\' agents): more tomorrow, or raise Spend a day in its Settings']) assert.match(e, REFUSED)
+  for (const e of ['Ops is off: turn it on in its Settings', 'Laki AI is off: Settings › AI', '10 messages wait already: let it answer first', 'Ops spent $3.00 of its $3 a day (its asks and its workspaces\' agents): more tomorrow, or raise Spend a day in its Settings', 'Ops spent $61.00 of its $60 a month (its asks and its workspaces\' agents): more next month, from Jan 1, 00:00, or raise Spend a month in its Settings']) assert.match(e, REFUSED)
   assert.doesNotMatch('stopped', REFUSED)
 })

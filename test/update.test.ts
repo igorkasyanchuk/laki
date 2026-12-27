@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseLink } from '../src/renderer/src/links.ts'
 import { ALLOW, localFeed, zipOf } from '../src/main/updateFeed.ts'
-import { appImageName, BACK_FREE, backOf, backRefused, backSteps, goneFree, COPY_STEPS, copyApp, feedName, feedOf, heldUntil, keepWhy, keptSwap, newer, newsSince, notesOf, outLine, proxyOf, proxyWhy, RELEASES, releaseOf, STATE_V, sumOf, verdict } from '../src/shared/update.ts'
+import { appImageName, BACK_FREE, backOf, backRefused, backSteps, goneFree, COPY_STEPS, copyApp, feedName, feedOf, heldUntil, keepWhy, keptSwap, newer, newsSince, notesOf, outLine, proxyOf, proxyWhy, RELEASES, releaseFor, releaseOf, STATE_V, sumOf, verdict } from '../src/shared/update.ts'
 
 test('newer: numbers by part, a pre-release before its release, a leading v', () => {
   assert.equal(newer('0.25.0', '0.24.0'), true)
@@ -22,6 +22,15 @@ test("releaseOf: GitHub's latest release, with this Mac's feed or not", () => {
   assert.deepEqual(releaseOf(r, 'arm64'), { version: '0.25.0', notes: '- new things', url: r.html_url, at: undefined, feed: true })
   assert.equal(releaseOf(r, 'x64')!.feed, false)
   assert.equal(releaseOf({}, 'arm64'), null)
+})
+
+test('E82 releaseFor: an Intel copy is offered the newest release with its feed, never a newer one without it', () => {
+  const r = (v: string, arches: string[], o = {}) => ({ tag_name: `v${v}`, assets: arches.map(a => ({ name: feedName(a) })), ...o })
+  const list = [r('0.115.0', ['arm64']), r('0.114.0', ['arm64']), r('0.114.0-beta.1', ['arm64', 'x64'], { prerelease: true }), r('0.116.0', ['arm64', 'x64'], { draft: true }), r('0.9.0', ['x64']), r('0.113.0', ['arm64', 'x64'])]
+  assert.deepEqual([releaseFor(list, 'x64')?.version, releaseFor(list, 'x64')?.feed], ['0.113.0', true])
+  assert.equal(releaseFor(list, 'arm64')?.version, '0.115.0')
+  assert.equal(verdict(releaseFor(list, 'x64'), '0.113.0', {}, 0), 'none', 'at the newest one for it: nothing to install')
+  assert.equal(releaseFor([r('0.114.0', ['arm64'])], 'x64'), null)
 })
 
 test("feedOf: Squirrel.Mac's static feed for one Mac's zip", () => {
@@ -191,6 +200,9 @@ test("outLine: a newer release's line in Settings › Updates; on Linux, replace
   assert.equal(releaseOf(r, 'x64', 'linux')!.feed, true)
   assert.equal(releaseOf(r, 'arm64', 'linux')!.feed, true)
   assert.equal(releaseOf({ ...r, assets: r.assets.slice(0, 2) }, 'x64', 'linux')!.feed, false, 'no sums: no self-update')
+  // E82: between every tenth minor a release has no AppImage: the newest that has one is offered
+  assert.equal(releaseFor([{ tag_name: 'v99.0.0', assets: [{ name: 'update-mac-arm64.json' }] }, r], 'x64', 'linux')!.version, releaseOf(r, 'x64', 'linux')!.version)
+  assert.equal(releaseFor([r], 'x64'), null)
   assert.equal(releaseOf(r, 'arm64')!.feed, false, "a Mac's feed is its own")
   assert.equal(appImageName('0.70.0', 'x64'), 'Laki-0.70.0-x86_64.AppImage')
   const sums = `${'a'.repeat(64)}  Laki-0.70.0-arm64.dmg\n${'B'.repeat(64)} *Laki-0.70.0-x86_64.AppImage\n`

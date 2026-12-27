@@ -68,7 +68,7 @@ limit. Remote access opens the same inbox on your phone, over Cloudflare or Tail
 | Conflicts between parallel tasks | Collision radar, while they work | At merge |
 | What the agents cost | Every agent chat on this Mac, each answer once, at API prices; each plan's limits | Each agent's own `/usage` |
 | Account needed | None | None |
-| Platforms | macOS 13+ on Apple silicon; Linux (x64, arm64); Intel Macs and Windows (WSL 2): build it yourself | Any |
+| Platforms | macOS 13+ on Apple silicon; Intel Macs and Linux (x64, arm64), every tenth minor version; Windows (WSL 2): build it yourself | Any |
 
 Everything else (themes, extensions, workflows, scheduled prompts, the CLI and its MCP server, trusted clients for apps
 outside Laki): [docs/features.md](docs/features.md).
@@ -81,6 +81,9 @@ macOS 13 or later on Apple silicon. Download the dmg from [the latest release](h
 ```bash
 brew install --cask igorkasyanchuk/laki/laki    # then: brew upgrade --cask laki
 ```
+
+An Intel Mac: [Laki 0.113.0 for Intel Macs](https://github.com/igorkasyanchuk/laki-releases/releases/tag/v0.113.0),
+or the same `brew install`. Every tenth minor version (0.120.0, 0.130.0) has an Intel build.
 
 Linux (Ubuntu 22.04+, Debian 12, Fedora 40; x64 or arm64): the AppImage from
 [the newest release that has one](https://github.com/igorkasyanchuk/laki-releases/releases) (some are for macOS only), which updates itself

@@ -36,9 +36,9 @@ export const turnDir = join(dir, 'turns')
 const lines = new Map<string, Promise<unknown>>() // by workspace: one git add at a time on its index
 export const g = async (ws: Workspace, args: string[], env?: NodeJS.ProcessEnv) => (await run('git', ['-c', 'core.quotePath=false', '--literal-pathspecs', ...noNested(ws, args)], { cwd: ws.path, env: env ?? process.env, maxBuffer: 256 << 20 })).stdout
 // g with what git reads on its stdin (--pathspec-from-file=- and the like: thousands of paths, never past E2BIG)
-export const gStdin = (ws: Workspace, args: string[], input: string) =>
+export const gStdin = (ws: Workspace, args: string[], input: string, env?: NodeJS.ProcessEnv) =>
   new Promise<string>((ok, no) => {
-    const p = execFile('git', ['-c', 'core.quotePath=false', '--literal-pathspecs', ...noNested(ws, args)], { cwd: ws.path, maxBuffer: 256 << 20 }, (e, out, err) => (e ? no(Object.assign(e, { stderr: err })) : ok(out)))
+    const p = execFile('git', ['-c', 'core.quotePath=false', '--literal-pathspecs', ...noNested(ws, args)], { cwd: ws.path, ...(env && { env }), maxBuffer: 256 << 20 }, (e, out, err) => (e ? no(Object.assign(e, { stderr: err })) : ok(out)))
     p.stdin?.on('error', () => {}) // git gone before it read it all (EPIPE): its exit says why
     p.stdin?.end(input)
   })
@@ -86,7 +86,19 @@ export async function hiddenEdits(ws: Workspace): Promise<string[]> {
 // now, as git add -A would start from, what you staged by hand or took out included; a host's worktree: Ship's only)
 // hidden (archiveKeep's, R113): files whose skip-worktree and assume-unchanged bits are off here, on an index of its own:
 // the next turn's never sees them
-export function treeOf(ws: Workspace, fresh = false, hidden: string[] = []) {
+// whole: every untracked file in it, however big (an archive's, Ship's, a batch step's; fresh is). A turn's and a Done
+// check's (R194) leave out untracked ones over SKIP_OVER: git add would write each into the user's .git, at every turn;
+// treeSkipped says which. Tracked files are always in it. ponytail: a big file stays out of Undo, rewind and a fork
+export const SKIP_OVER = Number(process.env.LAKI_TURN_FILE_MAX) || 50 << 20
+export type Skipped = { path: string; bytes: number }
+const skips = new Map<string, Skipped[]>() // by workspace and tree, the newest 200
+export const treeSkipped = (ws: Workspace, tree?: string): Skipped[] => skips.get(`${ws.id} ${tree}`) ?? []
+export const skippedBack = (ws: string, tree: string, big: Skipped[]) => void skips.set(`${ws} ${tree}`, big) // a tree of before a restart (turns.ts turnsAdopt)
+async function tooBig(ws: Workspace): Promise<Skipped[]> {
+  const out = await g(ws, ['ls-files', '--others', '--exclude-standard', '-z']).catch(() => '') // by its own index: what the user added is tracked
+  return out.split('\0').flatMap(path => (s => (s?.isFile() && s.size > SKIP_OVER ? [{ path, bytes: s.size }] : []))(path && !path.endsWith('/') ? lstatSync(join(ws.path, path), { throwIfNoEntry: false }) : undefined))
+}
+export function treeOf(ws: Workspace, fresh = false, hidden: string[] = [], whole = fresh) {
   const run1 = async () => {
     const idx = await turnIndex(ws, hidden.length ? 'keep' : 'index')
     const gi = (...args: string[]) => gAt(ws, idx, args)
@@ -106,10 +118,23 @@ export function treeOf(ws: Workspace, fresh = false, hidden: string[] = []) {
     // this index (Laki's, the agent can't touch it), add -A takes the folder back by its HEAD alone
     const links = (await gi('ls-files', '-s', '-z')).split('\0').filter(l => l.startsWith('160000 ')).map(l => ({ sha: l.split(' ')[1], path: l.slice(l.indexOf('\t') + 1) }))
     if (links.length) await gi('update-index', '--force-remove', '--', ...links.map(l => l.path))
-    await gi('add', '-A', ...all)
+    const big = whole || ws.host ? [] : await tooBig(ws)
+    if (!big.length) await gi('add', '-A', ...all)
+    else {
+      const env = { ...process.env, GIT_INDEX_FILE: idx }
+      await gStdin(ws, ['update-index', '--force-remove', '-z', '--stdin'], big.map(f => `${f.path}\0`).join(''), env) // in Laki's index from when it was small
+      await gi('add', '-u', ...all)
+      const not = new Set(big.map(f => f.path))
+      const small = (await gi('ls-files', '--others', '--exclude-standard', '-z')).split('\0').filter(p => p && !not.has(p)).map(p => p.replace(/\/$/, '')) // a repo inside: its folder, as add -A takes it
+      // not git add of these paths: one gone since the list was made would fail all of it, and it matches each file against each path
+      // --replace, as git add does: a file where the index has a folder (F6: one not checked out), or a folder where it has a file
+      if (small.length) await gStdin(ws, ['update-index', '--add', '--remove', '--replace', '-z', '--stdin'], small.map(p => `${p}\0`).join(''), env)
+    }
     // a submodule never checked out (an empty folder, as git worktree add leaves it): nothing for add -A to take back
     for (const l of links) if (ws.host ? await shOk(ws, '[ -d "$1" ] && [ -z "$(ls -A "$1")" ]', l.path) : emptyDir(join(ws.path, l.path)) || (outOfCone(ws, l.path) && !existsSync(join(ws.path, l.path)))) await gi('update-index', '--add', '--cacheinfo', `160000,${l.sha},${l.path}`)
     const tree = (await gi('write-tree')).trim()
+    if (big.length) skips.delete(`${ws.id} ${tree}`), skips.set(`${ws.id} ${tree}`, big)
+    if (skips.size > 200) skips.delete(skips.keys().next().value!)
     if (hidden.length) rmSync(idx, { force: true })
     return tree
   }

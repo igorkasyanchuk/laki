@@ -29,7 +29,7 @@ import { bulkRisk, clock, dayClock, said, withBotMentions, withQuote } from './t
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { chatActs } from './UserMsg'
 
-type AiData = { chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; earlier?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
+type AiData = { webOff?: true /* C45: its codex can turn web search off for one ask */; chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; earlier?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
 
 // what it can do, as you'd say it: a click puts it in the box
 const EXAMPLES = [
@@ -157,12 +157,14 @@ export function AiPage({
   const backend = settings.backend ?? 'openrouter'
   const ready = settings.on !== false && (backend !== 'openrouter' || !!d?.key)
   const can = ready && !saving && (!!text.trim() || !!images.length) // while it answers: queued (the daemon says when too many wait), all of it the next ask
+  const [noWeb, setNoWeb] = useState(false)
   const ask = () => {
     if (!can) return
     setErr('')
     const sent = { text, images }
     setText('')
     setImages([])
+    setNoWeb(false) // C45: that ask alone
     // refused before it asked: said here, and back in the box; an ask that failed says so in the conversation
     ;(context ? context().catch(() => '') : Promise.resolve(''))
       .then(where =>
@@ -171,6 +173,7 @@ export function AiPage({
           images: sent.images.map(i => i.path),
           ...(where && { context: where }),
           queue: true,
+          ...(noWeb && d?.webOff && { web: 'off' as const }),
         }),
       )
       .catch(e => {
@@ -178,6 +181,7 @@ export function AiPage({
         setErr(e.message)
         setText(sent.text)
         setImages(sent.images)
+        setNoWeb(noWeb)
       })
   }
   const edit = (t: string, imgs?: string[]) => (setText(t), setImages((imgs ?? []).map(path => ({ path }))))
@@ -356,6 +360,11 @@ export function AiPage({
                   ) : (
                     `${runs} · ${model}`
                   )}{' '}
+                  {d?.webOff && (
+                    <label data-tip="For the next message only: codex answers it without its web search">
+                      · <input type="checkbox" checked={noWeb} onChange={e => setNoWeb(e.target.checked)} /> no web search
+                    </label>
+                  )}{' '}
                   · {skill ? 'it removes, archives or deletes only what you confirm; never ships or merges' : 'it never archives, deletes, ships or merges'}
                 </div>
               )}
@@ -462,7 +471,7 @@ export function AiPage({
                       {cost && <span className="mono">{c.backend === 'codex' || c.backend === 'grok' || c.backend === 'gemini' || c.backend === 'opencode' ? 'plan' : c.backend === 'apple' ? 'free' : money(c.cost)}</span>}
                       <span className="ai-meta">
                         {AI_FROM[aiFromOf(c)]} · {c.backend === 'apple' ? "Apple's model" : c.backend === 'cursor' ? 'Cursor' : BACKENDS[c.backend]} · <span className="mono">{c.model}</span> · {c.ask === VOICE_ASK ? 'talk: ' : <>{tokens(c.in)}{c.cachedIn ? ` (${tokens(c.cachedIn)} cached)` : ''} → {tokens(c.out)} tokens · </>}{(c.ms / 1000).toFixed(1)}s
-                        · {ago(c.at)}
+                        {c.web && ' · no web search'} · {ago(c.at)}
                       </span>
                     </div>
                   ))}

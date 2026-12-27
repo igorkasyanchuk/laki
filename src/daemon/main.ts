@@ -109,6 +109,8 @@ import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planCopy, planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planPromote, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
 import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, noteTrashTidy, noteUpload, todoListGet, todoListSave } from './notes.ts'
+import { historyFind } from './history.ts'
+import { proveTidy, testProve } from './prove.ts'
 import { checkAgain, checkOne, checkStop, checkTidy, council, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
 import { contextExcise } from './excise.ts'
 import { reviewDiff, reviewMark, longStop, longTurnTick, restoreHeldTurns, riskKeep, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnTold, turnsAdopt, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
@@ -124,7 +126,7 @@ import { contextParts } from './contextParts.ts'
 import { wakeDismiss, wakeMark } from './wakeOffer.ts'
 import { browserLend, lendTick, lendTurnEnd } from './browse.ts'
 import { sendWith, turnBack, turnBackStart, turnBackTick } from './turnModel.ts'
-import { capTick, wsCapRaise } from './cap.ts'
+import { capTick, wsCapRaise, monthHooks } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
 import { flakeClear, flakeSuggestNow } from './flaky.ts'
 import { kcWarm, keychainOn, keySweep, setWrapper, wrapping } from './keychain.ts'
@@ -136,7 +138,7 @@ import { type Follower, followNew, followsOff } from './botFollow.ts'
 import { wakeOn, wakeTick } from './wakeOn.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { keptNames, secretsBack, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
-import { fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
+import { runPart, fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
 import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep } from './device.ts'
@@ -157,10 +159,12 @@ import { omniSearch } from './omni.ts'
 import { tabKeysTidy } from './wrapBox.ts'
 import { trashKeep, untrash, wsTrashList, wsTrashRestore, wsTrashRm, wsTrashTidy } from './wsTrash.ts'
 import { branchTidy } from './branchTidy.ts'
-import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, TELEGRAM_OK } from './gates.ts'
+import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, SLACK_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'
 import * as botBatch from './botBatch.ts'
+import { typedAsk, typedOn } from './botTyped.ts'
+import { runAsked, runPort } from './portBusy.ts'
 import { botToolTest } from './botTools.ts'
 import { preShip } from './preShip.ts'
 import * as consultMod from './consult.ts'
@@ -622,7 +626,7 @@ const api = {
   progress: (p: In<typeof core.progress>) => core.progress(p),
   botAgentAnswer: (p: In<typeof botAgentAnswer>) => botAgentAnswer(p), // A67: a bot's laki_answer
   permCeiling: (p: In<typeof agentWaits.permCeiling>) => agentWaits.permCeiling(p), // A85: the window's (main.ts' !app refusal)
-  inbox: (p: In<typeof inbox>) => inbox(p), shared: (p: In<typeof shared>) => shared(p), mailList: (p: In<typeof mailList>) => mailList(p), // A78: Info's Team mail // A66: an agent's mail, a workspace's shared facts (mailbox.ts)
+  historyFind: (p: In<typeof historyFind>) => historyFind(p), inbox: (p: In<typeof inbox>) => inbox(p), shared: (p: In<typeof shared>) => shared(p), mailList: (p: In<typeof mailList>) => mailList(p), // A78: Info's Team mail // A66: an agent's mail, a workspace's shared facts (mailbox.ts)
   askWait: (p: In<typeof askWait>) => askWait(p), askNow: (p: In<typeof askNow>) => askNow(p), // A65: laki ask's who-waits-on-whom and its one-tab look
   threadDraft: (p: In<typeof threadMod.threadDraft>) => threadMod.threadDraft(p), threadDrafts: (p: In<typeof threadMod.threadDrafts>) => threadMod.threadDrafts(p), threadDraftSet: (p: In<typeof threadMod.threadDraftSet>) => threadMod.threadDraftSet(p), threadDraftsSend: (p: In<typeof threadMod.threadDraftsSend>) => threadMod.threadDraftsSend(p), reviewNote: (p: In<typeof reviewNote>) => reviewNote(p), reviewAgentNotes: (p: In<typeof reviewAgentNotes>) => reviewAgentNotes(p), reviewNoteHide: (p: In<typeof reviewNoteHide>) => reviewNoteHide(p), // F47: an agent's notes on its diff's lines
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code
@@ -667,7 +671,7 @@ const api = {
   slackSet: ({ from: _, ...p }: In<typeof slackMod.slackSet>) => slackMod.slackSet(p), // X9: Settings › Telegram › Slack: its tokens (auth.test), Progress, off, Unpair, Forget
   serverAdd: ({ from: _, ...p }: In<typeof serversMod.serverAdd>) => serversMod.serverAdd(p), // X10: another Laki by its remote access link (and PIN), read only
   serverRm: (p: In<typeof serversMod.serverRm>) => serversMod.serverRm(p),
-  botRoomSet: ({ from: _, ...p }: In<typeof roomsMod.botRoomSet>) => roomsMod.botRoomSet(p), botRoomSay: ({ from: _, ...p }: In<typeof roomsMod.botRoomSay>) => roomsMod.botRoomSay(p), botRoomStop: ({ from: _, ...p }: In<typeof roomsMod.botRoomStop>) => roomsMod.botRoomStop(p), // X11: a bot group's Room: its topics and fallback; your message, routed
+  botRoomSet: ({ from: _, ...p }: In<typeof roomsMod.botRoomSet>) => roomsMod.botRoomSet(p), botRoomSay: ({ from: _, ...p }: In<typeof roomsMod.botRoomSay>) => roomsMod.botRoomSay(p), botRoomAgain: ({ from: _, ...p }: In<typeof roomsMod.botRoomAgain>) => roomsMod.botRoomAgain(p), botRoomStop: ({ from: _, ...p }: In<typeof roomsMod.botRoomStop>) => roomsMod.botRoomStop(p), // X11: a bot group's Room: its topics and fallback; your message, routed
   slackPair: () => slackMod.slackPair(), // X9: a one-time code for 10 minutes, its caller's only (a DM "pair <code>")
   telegramTest: () => phoneMod.telegramTest(), slackTest: () => phoneMod.slackTest(), // Send test, to the paired chat; M40: Slack's, a DM to each paired
   telegramLog: (p: In<typeof tgMod.telegramLog>) => tgMod.telegramLog(p), // what was done from Telegram, newest first (its own log, as remoteLog's)
@@ -821,7 +825,7 @@ const api = {
   prFile: (p: { ws: string; path: string; head?: string }) => prMod.prFile(p.ws, p.path, p.head), // a file at the PR's head (U2: the PR diff's own, head): the full review's expand arrows on PR #n
   prFiles: (p: { ws: string }) => prMod.prFiles(p.ws),
   prViewed: (p: In<typeof prMod.prViewed>) => prMod.prViewed(p),
-  run: (p: { ws: string; script?: string; caller?: { ws?: unknown; tab?: unknown } }) => core.runDev(p.ws, p.script, core.callerAgent(p.caller)), // an agent's: its tab.new the agent's
+  runPort: (p: In<typeof runPort>) => runPort(p), run: (p: In<typeof runAsked>) => runAsked(p), // F87: its port held: who, nothing started; // an agent's: its tab.new the agent's
   device: async (p: In<typeof device>) => device({ ...p, win: await windowAsk(p), ws: core.agentCaller((p as Params).from), tab: String(fromTab((p as Params).from) ?? '') }), // win: the window asked about, set here only; ws: an agent's picture in its own workspace's images/ (wrapBox.ts) // laki screen's: the iOS Simulator and apps' windows; an agent's look at a window asks you first
   sim: (p: In<typeof sim>) => sim(p), // the side panel's Simulator: iOS Simulators and Android (adb) devices
   cloudflared: (p: { ws?: string }) => remoteMod.cloudflared(p),
@@ -1078,6 +1082,7 @@ const api = {
   goalSet: ({ from: _, ...p }: In<typeof goalSet>) => goalSet(p), // A1b: a goal Laki runs for an agent with no /goal (verify.ts); the user's
   goalClear: ({ from: _, ...p }: In<typeof goalClear>) => goalClear(p),
   proofShot: (p: In<typeof proofShot>) => proofShot(p), // the Proof card's screenshot: the app's Preview
+  testProve: (p: In<typeof testProve>) => testProve(p), // F112
   checkOne: (p: In<typeof checkOne>) => checkOne(p), // F122: { ws, tests: [{ name, file }] }: tests its last check found failing, each alone
   checkStop: (p: In<typeof checkStop>) => checkStop(p),
   flowList: (p: In<typeof flowList>) => flowList(p), // workflows: workflow.ts
@@ -1669,7 +1674,8 @@ for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new 
 // report and acted on with the rights of the run's agent, not yours (asAgent); once that tab is gone (an empty run's
 // workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
 // Bots' scheduled tasks (schedule.ts askBot, reportTo 'bot:<id>')
-planHooks.reset = scheduleMod.planReset; Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, waits: scheduleMod.botRunWaits, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
+planHooks.reset = scheduleMod.planReset; monthHooks.before = botWork.monthBefore; roomsMod.roomsStart(); Object.assign(botsMod.joinHooks, { batch: botBatch.batchPart, run: runPart }) // A144, A116
+ Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, waits: scheduleMod.botRunWaits, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
 Object.assign(scheduleMod.botHooks, {
   may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { const b = botsMod.findBot(id); const q = restTill(b, clockNow()); if (q) return `${b.snooze && b.snooze > clockNow() ? 'snoozed' : 'its quiet hours'}, till ${q}`; b.cap === 0 ? botsMod.botMay(b) : botsMod.botOn(b) } catch (e) { return (e as Error).message } }, held: botsMod.runHeld, // K5; A131: past its spend its ask waits, not refused
   ask: async (id, ...rest) => (await planLook(botsMod.findBot(id)), botsMod.botRun(id, ...rest)), // A131: its plan's limit as it is now
@@ -1705,7 +1711,7 @@ tgMod.tgHooks.call = (method, p) => {
 slackMod.slackHooks.call = (method, p) => {
   // M20: every turn stopped, only with the count typed back (slack.ts stop all <n>): the one Control act Slack has
   if (method === 'stopAll' && typeof p.count === 'number' && p.tab === undefined) return call(method, { count: p.count })
-  if (!Object.hasOwn(TELEGRAM_OK, method) || TELEGRAM_OK[method] !== 'answer') return Promise.reject(new Error(`not from Slack (${method}): do it on the Mac`))
+  if (!SLACK_OK.has(method) || method === 'stopAll') return Promise.reject(new Error(`not from Slack (${method}): do it on the Mac`))
   const ok = Object.hasOwn(TG_SAYS, method) ? TG_SAYS[method] : Object.hasOwn(ANSWER, method) ? ANSWER[method] : true
   const why = ok === true ? '' : ok(p)
   return why ? Promise.reject(new Error(`not from Slack: ${why}`)) : call(method, p)
@@ -1981,7 +1987,10 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     let task: string | undefined // A117: a bot's task its new workspace is for: checked before it's made, never core's
     if ((method === 'wsNew' || method === 'wsFan') && params && typeof params === 'object' && 'task' in params) (task = bot && botWork.taskFor(bot, params.task)), (params = { ...params, task: undefined })
     if (/^(wsNew|wsFan|tabNew)$/.test(method) && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { prompt: botWork.botNewFiles(bot, method, params) }) } // F85: a bot's, as laki_send's; anyone else's: dropped
+    let wants: ReturnType<typeof typedAsk>['schema'] // A118
+    if (/^(wsNew|wsFan|tabNew|send)$/.test(method) && params && typeof params === 'object') ({ params, schema: wants } = typedAsk(bot, method, params))
     if (bot && method === 'wsNew' && typeof params?.prompt === 'string' && params.prompt.trim()) params = { ...params, prompt: params.prompt + botsMod.taskLine(bot, who?.chat) } // W55
+    else if (bot && method === 'send' && typeof params?.text === 'string') params = { ...params, text: params.text + botsMod.boardLine(bot, params.target) } // A115
     if ((method === 'tabNew' || method === 'send' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
@@ -2005,6 +2014,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
       const cid = (method === 'send' || method === 'answer' || method === 'wsNew') && typeof params?.cid === 'string' && params.cid ? params.cid.slice(0, 64) : undefined
       ran = true
       r = cid ? await once(c, cid, async () => h(params ?? {}, c)) : await h(params ?? {}, c)
+      if (bot && wants) typedOn(bot, method, params, r, wants)
       if (bot) r = botWork.botCalled(bot, method, params, r, who?.chat, task) // what it started is its own; a send goes in its Activity
       if (bot) r = botsMod.botReads(bot, method, r) // A75: its reads cut to its projects, Recording mode's private ones out
     } finally {
@@ -2360,6 +2370,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
           m.params.rows,
           r => c.send(r ? { id: m.id, result: { ...r, responder: !ro, exited: s.exited } } : { id: m.id, error: 'superseded by a newer attach' }),
           ro,
+          Number.isInteger(m.params.lines) && m.params.lines > 0 ? m.params.lines : undefined, // E33: a phone's: its newest lines alone
         )
       }
       try {
@@ -2511,7 +2522,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('agentVersionsTick', 6 * 3600e3, () => void agentCliMod.agentVersionsTick(), { idle: 'slow' }) // A9: the agent CLIs' newest (a dot on Settings)
   setTimeout(() => void agentCliMod.agentVersionsTick(), 60e3).unref()
   inboundStart() // issue.labeled's poll, the webhook server (inbound.ts)
-  ticks.register('tidy', 3600000, () => (core.imagesTidy(), core.storageTidy(), archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), secretsTidy(), turnsTidy(), metersMod.statusTidy(), backupToday())) // pasted images past settings.imageDays, storage folders' files past storageDays, archived workspaces past archivedDays, deleted extensions past 30 days
+  ticks.register('tidy', 3600000, () => (core.imagesTidy(), core.storageTidy(), archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), secretsTidy(), turnsTidy(), void proveTidy(), metersMod.statusTidy(), backupToday())) // pasted images past settings.imageDays, storage folders' files past storageDays, archived workspaces past archivedDays, deleted extensions past 30 days
   setTimeout(() => (archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), void scheduleMod.pendingTick(), core.state.settings?.bgRefresh !== false && !safeOn() && prMod.scanPRs(false, undefined, 'start').catch(() => {})), 2000)
   // a test's daemon (the rig's LAKI_TEST_PARENT: its test process, which the CLI's autostart passes on too) goes with
   // it, so a test run killed midway leaves none behind

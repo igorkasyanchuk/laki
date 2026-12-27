@@ -4,6 +4,7 @@
 // parts of its Settings: Folders (each Read or Read & write) and Permissions (what it may do itself: Laki only, Ask me,
 // Full behind a typed FULL; its sites; Always for this bot)
 import type { Call } from '../../shared/api'
+import { monthLeft } from './botFields'
 import { ReadChat } from './EarlierChat'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import type { PdfDoc } from '../../daemon/pdf'
@@ -443,7 +444,8 @@ export function BotCost({ b }: { b: BotView }) {
   if (!c) return null
   return (
     <div className="bot-costs">
-      {b.over && <span className="bot-over">Over its spend a day: it answers no more today, its workspaces wait</span>}
+      {b.over && <span className="bot-over">{b.capMonthNow?.over ? 'Over its spend a month: it answers no more till the 1st, its workspaces wait' : 'Over its spend a day: it answers no more today, its workspaces wait'}</span>}
+      {c.atMonth !== undefined && <span className="muted small">{monthLeft(c.spentMonth ?? 0, c.atMonth, new Date())}</span>}
       {([['Today', c.today], ['This month', c.month]] as const).map(([k, s]) => (
         <span key={k} className="muted small">
           {k}: its asks {usd(s.own, true)} · its workspaces {usd(s.ws)}
@@ -934,9 +936,9 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
       {planned.map(x => (
         <div key={x.id} className="bot-batch bot-plan" data-status="proposed" aria-label={`${x.title}: its steps`}>
           <b>{x.title}</b>
-          <span className="muted small">Proposed: change a step, then Run plan on its card.</span>
+          <span className="muted small">Proposed: change a step or leave it out, then run it on its card.</span>
           {x.steps!.map(st => (
-            <div key={st.id} className="bot-plan-step">
+            <div key={st.id} className="bot-plan-step" data-out={st.out ? '' : undefined}>
               <span className="bot-plan-title">{st.phase === 'reduce' ? 'Reduce: ' : ''}{st.title}</span>
               <select aria-label={`${st.title}: profile`} value={st.preset ?? 'claude'} onChange={e => step(x.id, st.id, { preset: e.target.value })}>
                 {presets.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
@@ -949,6 +951,22 @@ export function BotBatches({ b, presets = [] }: { b: BotView; presets?: Preset[]
                 </select>
               )}
               {st.rec && <span className="muted small bot-plan-why">{st.rec}</span>}
+              {st.prompt !== undefined && ( // W73: an older daemon's plan has none
+                <>
+                  {st.phase === 'map' && (st.out || x.map.n > 1) && <button type="button" className="link small" onClick={() => step(x.id, st.id, { out: !st.out })}>{st.out ? 'Put back' : 'Leave out'}</button>}
+                  {!st.out && !!st.lacks?.length && (
+                    <label className="small bot-plan-why">
+                      <input type="checkbox" checked={!!st.alone} onChange={e => step(x.id, st.id, { alone: e.target.checked })} /> Run without {st.lacks.join(', ')} (it goes on from {st.lacks.length > 1 ? 'them' : 'it'})
+                    </label>
+                  )}
+                  {!st.out && (
+                    <details className="small bot-plan-why">
+                      <summary>{st.edited ? 'What it is told: your words' : 'What it is told'}</summary>
+                      <textarea key={st.prompt} aria-label={`${st.title}: what it is told`} rows={5} maxLength={4000} defaultValue={st.prompt} onBlur={e => e.target.value.trim() !== st.prompt && step(x.id, st.id, { prompt: e.target.value })} />
+                    </details>
+                  )}
+                </>
+              )}
             </div>
           ))}
         </div>

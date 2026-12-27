@@ -21,3 +21,19 @@ export function testCmd(runner: Runner | undefined, t: FailedTest, own?: string)
     rspec: t.line ? `bundle exec rspec ${q(`${file(t.file)}:${t.line}`)}` : undefined,
   }[runner]
 }
+
+// F112: the command that runs whole test files: the project's own (testFiles, {files} put in quoted), else by the files'
+// kind, for JavaScript by the runner package.json's test script names. None: the project has to say
+export function filesCmd(files: string[], own?: string, script = ''): string | undefined {
+  if (!files.length || files.some(f => /[\x00-\x1f\x7f]/.test(f))) return
+  const all = files.map(f => q(file(f))).join(' ')
+  if (own?.trim()) return own.includes('{files}') ? own.replaceAll('{files}', () => all) : undefined
+  const every = (r: RegExp) => files.every(f => r.test(f))
+  if (every(/_test\.go$/)) return `go test ${[...new Set(files.map(f => q(f.includes('/') ? `./${f.slice(0, f.lastIndexOf('/'))}` : '.')))].join(' ')}`
+  if (every(/\.py$/)) return `pytest ${all}`
+  if (every(/_spec\.rb$/)) return `bundle exec rspec ${all}`
+  if (!every(/\.[cm]?[jt]sx?$/)) return
+  if (/\bvitest\b/.test(script)) return `npx vitest run ${all}`
+  if (/\bjest\b/.test(script)) return `npx jest --runTestsByPath ${all}`
+  if (/\bnode\b.*--test\b/.test(script)) return `node --test ${all}`
+}

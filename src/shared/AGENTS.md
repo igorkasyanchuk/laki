@@ -69,6 +69,8 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/tray.ts` | Q8: the menu bar icon's state (`stateOf`: idle, working, waiting, blocked), its tooltip and title, its four template pictures (`trayBitmap`); the Inbox's items (`inboxOf`, `inboxCards`) and a finished one's Peek (`peekOf`, `peekOk`) |
 | `src/shared/logSummary.ts` | R9: daemon.log's last 24 hours by shape (`summarizeLog`: numbers, addresses, ports, ids and paths as placeholders, "N more in the last minute" folded in, the top 5, 100 or more flagged), for `laki doctor` and Copy diagnostics (core.ts `doctor`'s `logs`) |
 | `src/shared/loop.ts` | an agent failing the same command: `loopFeed` counts a turn's Bash calls (3 in a row or 5 in a turn, same first 200 characters of error), `loopCmd` normalizes the command |
+| `src/shared/portBusy.ts` | F87: who holds a port, its type and in words (`busySays`) |
+| `src/shared/omniSays.ts` | F116: what a chat search left out, in a line (`skipSays`: Search's window, `laki search`) |
 | `src/shared/osc133.ts` | U43: a shell's marks (OSC 133, shell integration): `osc133` reads one, `CmdMarks` keeps the commands run (the prompt, the output's start and end, the exit code) for the daemon's mirror and the window's terminal, `cmdText` what one printed |
 | `src/shared/osc52.ts` | OSC 52, a program's copy: `osc52` parses `<targets>;<base64>` into the text for the clipboard, or none (a read, too big, bad base64) |
 | `src/shared/nextStep.ts` | One next step: what a workspace needs from you now, from its tabs, check and PR |

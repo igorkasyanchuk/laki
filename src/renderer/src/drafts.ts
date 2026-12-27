@@ -93,4 +93,4 @@ export const chatDraftRows = (all: Record<string, ChatDraft>, bots: { id: string
   })
 
 // refused before it asked (bots.ts botMay, ai.ts aiAsk): the text back in the box; any other failure its chat says
-export const REFUSED = /^(a secret in it|Bots are off|Laki AI is off|Laki AI is busy|Laki AI works in|ask something|the AI is still|no OpenRouter API key|not connected|no bot |no such thread|\d+ messages wait already)|( is at work in its| is off: turn it on| a day( \(.*\))?: more tomorrow)/
+export const REFUSED = /^(a secret in it|Bots are off|Laki AI is off|Laki AI is busy|Laki AI works in|ask something|the AI is still|no OpenRouter API key|not connected|no bot |no such thread|\d+ messages wait already)|( is at work in its| is off: turn it on| a (day|month)( \(.*\))?: more (tomorrow|next month))/

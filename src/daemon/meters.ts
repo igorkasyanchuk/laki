@@ -9,7 +9,7 @@ import { basename, dirname, join, relative, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { planDone } from '../shared/todos.ts'
-import { EFFORTS, partsTokens, type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
+import { EFFORTS, partsTokens, type ChatHit, type ChatSkip, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
 import { type StepOut, stepOut } from './stepOut.ts'
 import { cursorPct } from '../shared/cursorHook.ts'
@@ -18,7 +18,8 @@ import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
 import { type Outcome, scoreDays, scoresOf } from '../shared/scores.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries, timeBreakdown, type TimeSpent } from '../shared/spend.ts'
 import { dir, inRig } from './dir.ts'
-import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, guessOf, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowGuess, rowTokens, partsMax, piDir, type Said, sansThoughts, transcriptOf, type UseRec } from './share.ts'
+import { lastAt, lastKept } from './reply.ts'
+import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, guessOf, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowGuess, rowTokens, partsMax, piDir, type Said, sansThoughts, transcriptOf, type UseRec, redact } from './share.ts'
 export type { McpCall }
 import { claudeWindows } from './usage.ts'
 import { acpChat } from './acp.ts'
@@ -1128,30 +1129,53 @@ export function todayView(all = false): Today | undefined {
 // or what SEARCH_MS found, then more (late: cut by time, not by the limit; ms: a shorter time, Search everywhere's quick
 // look). Recording mode: no private workspace's. A host's (SSH) chats are there: left out
 const SEARCH_MS = 3000
+const LAST_ONLY = new Set(['gemini', 'grok', 'opencode', 'cursor']) // F116: their chats are in stores of their own
 let searchN = 0 // the newest search: an older one still reading stops (the window asked again as you typed)
-export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unknown; ms?: unknown }): Promise<{ hits: ChatHit[]; more?: true; late?: true }> {
+// own (F110, history.ts): one project's, without the chat of the agent that asks, wide characters of each, secrets out
+// before it's cut; it stops no search of yours, nor is stopped by one
+export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unknown; ms?: unknown }, own?: { project: string; tab: Tab; wide: number }): Promise<{ hits: ChatHit[]; more?: true; late?: true; skipped?: ChatSkip[] }> {
   const q = String(p?.q ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
   if (!q) throw new Error('search for what?')
   const limit = Math.max(1, Math.min(200, Math.floor(Number(p.limit) || 50)))
   const tools = p.tools === true
   const end = Date.now() + Math.max(50, Math.min(SEARCH_MS, Math.floor(Number(p.ms) || SEARCH_MS)))
-  const mine = ++searchN
+  const mine = own ? 0 : ++searchN
+  const stale = () => !own && mine !== searchN
+  const wide = own?.wide ?? 160
+  const clean = (s: string) => (own ? redact(s) : s).replace(/\s+/g, ' ').trim()
   let late = false // out of time (or a newer search began), not out of room
   const veil = !!state.settings?.recording
   const hid = new Set(veil ? state.projects.filter(x => x.private).map(x => x.id) : [])
-  const files = new Map<string, Omit<ChatHit, 'at' | 'who' | 'text' | 'id'> & { mtime: number }>()
+  const files = new Map<string, Omit<ChatHit, 'at' | 'who' | 'text' | 'id'> & { mtime: number; last?: ChatHit /* F116: no file to read: this is all of it */ }>()
   const add = (ws: Workspace, agent: string | undefined, id: string | undefined, account: string | undefined, name: string, tab?: string) => {
-    if ((agent !== 'claude' && agent !== 'codex') || !id) return
+    if ((agent !== 'claude' && agent !== 'codex' && agent !== 'pi') || !id || (own && (tab === own.tab.id || id === own.tab.resumeId))) return
     const live = tab ? state.tabs.find(t => t.id === tab) : undefined
-    const file = live ? chatFile(live)?.file : transcriptOf(agent, accountNamed(account)?.dir ?? homeDir(agent), id) // a tab's: Laki's copy when its own is gone
+    const file = agent === 'pi' ? (live ? piChat(live)?.file : transcriptOf('pi', piDir({ ...process.env, ...state.settings?.env }), id)) : live ? chatFile(live)?.file : transcriptOf(agent, accountNamed(account)?.dir ?? homeDir(agent), id) // a tab's: Laki's copy when its own is gone
     const st = file && !files.has(file) ? statSync(file, { throwIfNoEntry: false }) : undefined
     if (st) files.set(file!, { ws: ws.id, ...(tab && { tab }), name, agent, mtime: st.mtimeMs })
   }
+  // F116: an agent whose chat Laki doesn't read: its last answer (reply.ts), said to be that, in the files' order as one of
+  // them (a search with a bigger limit goes on where a smaller one ended: Telegram's pages); what's left out, by host and agent
+  const skip = new Map<string, ChatSkip>()
+  const skipped = (k: Omit<ChatSkip, 'n'>) => (key => skip.set(key, { ...k, n: (skip.get(key)?.n ?? 0) + 1 }))(k.host ?? k.agent!)
   for (const w of state.workspaces) {
-    if (w.host || (veil && (w.private || hid.has(w.project)))) continue
+    if ((veil && (w.private || hid.has(w.project))) || (own && w.project !== own.project)) continue
+    if (w.host) {
+      if (!w.archived) skipped({ host: w.host })
+      continue
+    }
     for (const t of state.tabs)
-      if (t.workspace === w.id && t.kind === 'agent') {
+      if (t.workspace === w.id && t.kind === 'agent' && t.id !== own?.tab.id) {
         add(w, t.preset, t.resumeId, t.account, t.name, t.id)
+        if (t.preset && LAST_ONLY.has(t.preset)) {
+          const flat = clean(lastKept(t.id))
+          if (flat) skipped({ agent: t.preset })
+          const i = flat.toLowerCase().indexOf(q)
+          const from = Math.max(0, Math.min(i - (wide >> 1) + 30, flat.length - wide))
+          const at = rtOf(t.id).endAt ?? lastAt(t.id)
+          const is = { ws: w.id, tab: t.id, name: t.name, agent: t.preset }
+          if (i >= 0) files.set(`last ${t.id}`, { ...is, mtime: at ?? 0, last: { ...is, ...(at && { at }), who: 'agent', text: `${from > 0 ? '…' : ''}${redact(flat.slice(from, from + wide))}${from + wide < flat.length ? '…' : ''}`, id: 'last', only: 'last' } })
+        }
         const k = keptOnly(t) // a restored tab's old chat, Laki's copy
         const st = k && !files.has(k) ? statSync(k, { throwIfNoEntry: false }) : undefined
         if (st && (t.preset === 'claude' || t.preset === 'codex')) files.set(k!, { ws: w.id, tab: t.id, name: t.name, agent: t.preset, mtime: st.mtimeMs })
@@ -1163,10 +1187,17 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
   const hits: ChatHit[] = []
   let more = false
   for (const [file, f] of [...files].sort((a, b) => b[1].mtime - a[1].mtime)) {
-    if (hits.length >= limit || Date.now() > end || mine !== searchN) {
+    if (hits.length >= limit) {
       more = true
-      late ||= hits.length < limit
       break
+    }
+    if (f.last) {
+      hits.push(f.last)
+      continue
+    }
+    if (Date.now() > end || stale()) {
+      more = late = true
+      continue // the last answers still to come cost nothing
     }
     const room = limit - hits.length
     const found: ChatHit[] = [] // this file's newest room, oldest first
@@ -1176,17 +1207,17 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
     try {
       for await (const line of lines) {
         n++
-        if (Date.now() > end || mine !== searchN) {
+        if (Date.now() > end || stale()) {
           more = late = true
           break
         }
         if (pre && !line.toLowerCase().includes(pre)) continue
         for (const s of saidIn(f.agent, line, tools)) {
-          const flat = s.text.replace(/\s+/g, ' ').trim()
+          const flat = clean(s.text)
           const i = flat.toLowerCase().indexOf(q)
           if (i < 0) continue
-          const from = Math.max(0, Math.min(i - 50, flat.length - 160))
-          found.push({ ws: f.ws, ...(f.tab && { tab: f.tab }), name: f.name, agent: f.agent, ...(s.at && { at: s.at }), who: s.who, text: `${from > 0 ? '…' : ''}${flat.slice(from, from + 160)}${from + 160 < flat.length ? '…' : ''}`, id: s.id ?? `L${n}` })
+          const from = Math.max(0, Math.min(i - (wide >> 1) + 30, flat.length - wide))
+          found.push({ ws: f.ws, ...(f.tab && { tab: f.tab }), name: f.name, agent: f.agent, ...(s.at && { at: s.at }), who: s.who, text: `${from > 0 ? '…' : ''}${flat.slice(from, from + wide)}${from + wide < flat.length ? '…' : ''}`, id: s.id ?? `L${n}` })
           if (found.length > room) (found.shift(), (more = true))
         }
       }
@@ -1195,7 +1226,7 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
     input.destroy()
     hits.push(...found.reverse())
   }
-  return { hits, ...(more && { more: true as const }), ...(late && hits.length < limit && { late: true as const }) } // full: more of it, not late
+  return { hits, ...(skip.size && { skipped: [...skip.values()] }), ...(more && { more: true as const }), ...(late && hits.length < limit && { late: true as const }) } // full: more of it, not late
 }
 
 // one transcript line's messages for chatSearch (share.ts' chatOf: what you and the agent said, the tools' calls), with

@@ -43,11 +43,13 @@ const realOk = (p: string) => {
 // daemon's start wait on; what asks before an answer gets the last one this command gave, else no. An answer is kept as long
 // as the binary; one that failed or ran out of time is asked again a minute later (a slow first start of the Mac)
 const PROBE_AGAIN = Number(process.env.LAKI_PROBE_AGAIN_MS) || 60_000
-const PROBES: Record<'claude' | 'codex' | 'codex-help' | 'cursor-agent' | 'grok', { bin?: string; args: string[]; read: (out: string) => Set<string> }> = {
+const PROBES: Record<'claude' | 'codex' | 'codex-help' | 'codex-exec-help' | 'cursor-agent' | 'grok', { bin?: string; args: string[]; read: (out: string) => Set<string> }> = {
   claude: { args: ['--help'], read: (out: string) => new Set(/--append-system-prompt(-file|\[-file\])/.test(out) ? ['note-file'] : []) },
   codex: { args: ['features', 'list'], read: (out: string) => new Set([...out.matchAll(/^([a-z0-9_]+)\s{2,}/gm)].map(m => m[1])) },
   // A86: codex 0.179 calls -c deprecated: the dedicated flags its --help has (--enable, --disable, --add-dir) go instead
   'codex-help': { bin: 'codex', args: ['--help'], read: (out: string) => new Set(['enable', 'disable', 'add-dir'].filter(f => new RegExp(`--${f} <`).test(out))) },
+  // C45: codex exec 0.180's --web-search <MODE>, when disabled is one of the modes its help lists
+  'codex-exec-help': { bin: 'codex', args: ['exec', '--help'], read: (out: string) => new Set(/--web-search <(?:(?!\n *-)[^])*?possible values:[^\]]*\bdisabled\b/.test(out) ? ['web-search'] : []) },
   'cursor-agent': { args: ['--help'], read: (out: string) => new Set(cursorReady(out) ? ['plugin-dir'] : []) },
   grok: { args: ['--help'], read: (out: string) => new Set(/--permission-mode </.test(out) ? ['permission-mode'] : []) }, // A166
 }
@@ -78,10 +80,13 @@ function probe(cmd: keyof typeof PROBES): Probe | undefined {
   return p
 }
 // once each has answered, or had its 5 s: before an agent starts where that can wait (a tab, a workspace, a call of Laki AI)
-export const probesReady = async () => void (await Promise.all([probe('claude')?.asking, probe('codex')?.asking, probe('codex-help')?.asking, probe('cursor-agent')?.asking, probe('grok')?.asking]))
+export const probesReady = async () => void (await Promise.all([probe('claude')?.asking, probe('codex')?.asking, probe('codex-help')?.asking, probe('codex-exec-help')?.asking, probe('cursor-agent')?.asking, probe('grok')?.asking]))
 // A86: whether this Mac's codex has a dedicated flag (--enable, --disable, --add-dir) in place of a -c key: an older one
 // keeps -c
 export const codexFlag = (name: 'enable' | 'disable' | 'add-dir'): boolean => !!probe('codex-help')?.value.has(name)
+// C45: codex exec's flag for one call with its web search off; none: this Mac's codex has none
+export const codexWebOff = (): string[] | undefined => (probe('codex-exec-help')?.value.has('web-search') ? ['--web-search', 'disabled'] : undefined)
+export const NO_WEB_OFF = "this Mac's codex can't turn web search off for one call: codex 0.180 or newer does"
 // a cursor-agent too old for Laki's flags (--trust, --plugin-dir): only once its --help answered without them
 export const cursorTooOld = (): boolean => (p => !!p?.ok && !p.value.has('plugin-dir'))(probe('cursor-agent'))
 // A166: a grok whose --help answered without --permission-mode: started without a mode of Laki's (said in the tab's log)

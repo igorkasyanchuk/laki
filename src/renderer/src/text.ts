@@ -981,6 +981,14 @@ export function findFiles(q: string, files: string[], max = 60, budgetMs = Infin
   return out.sort((a, b) => b.score - a.score).slice(0, max)
 }
 
+// U185: the Files tab's search: ⌘P's ranking, what git ignores after the rest; total: how many match, none known once its
+// time ran out (a big repo's: what it has by then)
+export function searchFiles(q: string, files: string[], ignored: string[], max = 200, budgetMs = 40) {
+  const end = performance.now() + budgetMs
+  const all = [files, ignored].flatMap((l, i) => findFiles(q, l, Infinity, end - performance.now()).map(f => ({ ...f, ign: i === 1 })))
+  return { found: all.slice(0, max), total: performance.now() > end ? undefined : all.length }
+}
+
 // T17: a box's @: findFiles with the matched characters as [from, to) runs to bold, 50 ms at most per key
 export const fuzzyFiles = (paths: string[], query: string, max = 8, budgetMs = 50) =>
   findFiles(query, paths, max, budgetMs).map(f => ({ path: f.path, ranges: f.hits.reduce<[number, number][]>((r, h) => ((l => (l && l[1] === h ? (l[1] = h + 1) : r.push([h, h + 1])))(r.at(-1)), r), []) }))

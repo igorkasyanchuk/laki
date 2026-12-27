@@ -1,11 +1,12 @@
 // R56 to R58: a bot waits on an agent's tab for its message's turn to end (daemon/botFollow.ts), and what it hears is kept
 // till a turn of its has read it (bots.ts' events)
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { followHooks, followStopped, followWhy } from '../src/daemon/botFollow.ts'
 import { badgeOf, counted, needsTab } from '../src/shared/nextStep.ts'
 import { orderOf, queueMap } from '../src/shared/queueMap.ts'
@@ -1107,6 +1108,8 @@ test('R156: taken back and given again while the bot still answers its last even
 // of it only while given
 test('A114: a given workspace whose PR conflicts: the line says it asks you, laki_update_branch is a card, Yes updates it; its files and the task board while given, none after Take back', async t => {
   const { or, rig, p, bot, as, agent } = await world(t, { LAKI_QUIET_MS: '200' })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found') // not the fake's own, #42, told before this test's
   const { ws, tab } = await agent('claude', 'billing')
   const now = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws)
   const from = { ws, tab }
@@ -1248,7 +1251,7 @@ test('A120: what changed is in the line of a clean end, read then: files and wha
 
 // A132: a helper a bot opened (laki_new_tab), in your own workspace: its turn's end is the bot's to hear (phone.ts delegated)
 test('A132: a bot’s helper that ends its turn is no card, count, Inbox row or push of yours; its bot is told, paused meanwhile or not; asks, holds and loops still reach you; one you touch is yours', async t => {
-  const { rig, bot, as, agent, hook, turn, end, heard, lakis } = await world(t, { LAKI_PUSH_WAIT_MS: '100' })
+  const { rig, bot, as, agent, hook, turn, end, heard, lakis } = await world(t, { LAKI_PUSH_WAIT_MS: '100', LAKI_QUIET_MS: '5000' /* a turn told by hooks alone, nothing printed: not over by its silence before it's looked at */ })
   const { got, webhook } = await pushes(t)
   await rig.rpc('settingsSet', { webhook: { ...webhook, done: true }, riskHold: ['DROP TABLE'] })
   const { ws, tab } = await agent('claude', 'yours')
@@ -1438,4 +1441,165 @@ test("R183: your word to a bot while a wake-up of its is under way: that one's l
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'answered')
   await sleep(300)
   assert.notEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).fromBot.stopped, true)
+})
+
+test('A116: a lead waits on two helpers and a batch: one wake with three results, over a restart; one that fails is told at once, the rest waited on; none of its own refused', async t => {
+  const q: Record<string, object[]> = { Helper: [], Beta: [], Gamma: [] }
+  const { rig, p, bot, as, heard, lakis, chatOf, end, turn } = await world(t, {}, body => q[/You are (Helper|Beta|Gamma), one of/.exec(JSON.stringify(body.messages[0]))?.[1] ?? '']?.shift() ?? reply({ content: 'Seen.' }))
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
+  const ids: Record<string, string> = {}
+  for (const name of ['Beta', 'Gamma']) ids[name] = (await rig.rpc('botAdd', { name, projects: [p.id] })).id, await rig.rpc('botSet', { id: ids[name], under: bot.id })
+  const lead = async () => (await rig.rpc('state')).bots.find((x: any) => x.id === bot.id)
+  const idle = () => until(async () => !(await chatOf()).busy, 'read')
+  const wait = (tabs: string[], more = {}) => rig.rpc('botWake', { tabs, ...more, ...as })
+  await assert.rejects(wait(['bot:Beta']), /Beta has nothing of yours to do/)
+  await assert.rejects(wait(['run:nope']), /no workflow run nope of yours/)
+  await assert.rejects(wait(['batch:nope']), /no batch nope of yours/)
+  // each helper starts an agent for it: its work goes on after its answer
+  const hand = async (n: string) => {
+    const before = (await lakis()).length
+    for (const name of ['Beta', 'Gamma']) q[name].push(call('laki_new_workspace', { project: p.id, name: `${name}${n}`, agent: 'claude', prompt: 'hush: your part' }), reply({ content: 'Started.' }))
+    q.Helper.push(call('laki_bot_message', { to: 'Beta', text: `part b${n}` }), call('laki_bot_message', { to: 'Gamma', text: `part g${n}` }), reply({ content: 'Split.' }))
+    await rig.rpc('botAsk', { id: bot.id, text: 'split it' })
+    await until(async () => (await lakis()).slice(before).join('\n').match(/its work goes on/g)?.length === 2, 'both at work')
+    await idle()
+  }
+  const done = async (name: string, n: string, said: string) => {
+    q[name].push(reply({ content: said }))
+    const tab = await until(() => rig.tab(`${name}${n}`.toLowerCase()), name)
+    await turn(tab.id)
+    await end(tab.id, 'it is in')
+  }
+  await hand('1')
+  q.Helper.push(call('laki_bot_plan', { project: p.id, title: 'Survey', steps: [{ title: 'Read', prompt: 'hush: read' }, { phase: 'reduce', title: 'Sum', prompt: 'hush: sum' }] }), reply({ content: 'Planned.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'plan it' })
+  const batch = (await lead()).batches[0]
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: (await chatOf()).chat.findLast((m: any) => m.ask?.act?.kind === 'batch').ask.id, n: 0 })
+  await wait(['bot:Beta', `bot:${ids.Gamma}`, `batch:${batch.id}`], { note: 'the parts' })
+  await assert.rejects(wait(['bot:Beta']), /you wait on Beta already/)
+  const j = (await lead()).joins[0]
+  assert.deepEqual([j.tabs, j.also.map((x: any) => x.name)], [[], ['Beta', 'Gamma', 'your batch "Survey"']])
+  const before = (await lakis()).length
+  const over = (n: number) => until(async () => ((await lead()).joins?.[0]?.done.length ?? 9) >= n, `${n} done`)
+  await done('Beta', '1', 'Done: part b is in.')
+  await over(1)
+  await rig.stop()
+  await rig.start()
+  await done('Gamma', '1', 'Done: part g is in.')
+  await over(2)
+  assert.equal((await lakis()).length, before, 'held, over a restart')
+  const saved = () => JSON.parse(readFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), 'utf8')).at(-1)
+  for (const i of [0, 1]) {
+    const x = await until(() => (s => s?.tabId && ['running', 'reducing'].includes(s.status) && s)(saved().steps[i]), `step ${i}`)
+    await turn(x.tabId)
+    await end(x.tabId, `sum ${i}`)
+  }
+  const said = await heard(before + 1)
+  assert.match(said, /What you wait on together \(the parts\): 3 of 3 done/)
+  for (const x of [/part b is in/, /part g is in/, /Your batch "Survey" is done/]) assert.match(said, x)
+  await sleep(700)
+  assert.deepEqual([(await lakis()).length, (await lead()).joins], [before + 1, undefined], 'one wake')
+
+  // one turned off: at once; the other still waited on
+  await hand('2')
+  await wait(['bot:Beta', 'bot:Gamma'])
+  const n = (await lakis()).length
+  await rig.rpc('botSet', { id: ids.Beta, off: true })
+  await rig.rpc('scheduleTick', { now: Date.now() + 1000 })
+  const bad = await heard(n + 1)
+  assert.match(bad, /What you asked Beta for[^]*isn't done: it was turned off/)
+  assert.deepEqual([(await lead()).joins[0].lost, (await lead()).joins[0].done], [[`bot:${ids.Beta}`], []])
+  await done('Gamma', '2', 'Done: part g2 is in.')
+  assert.match(await heard(n + 2), /1 of 2 done, Beta didn't end well[^]*part g2 is in|part g2 is in[^]*1 of 2 done, Beta didn't end well/)
+})
+
+test('A118: a result that comes while Laki restarts is looked at as it is back; the next plain message is asked for no JSON', async t => {
+  const { rig, send, turn, end, agent, heard, tabs } = await world(t, { LAKI_QUIET_MS: '30000' })
+  const { tab } = await agent('claude', 'worker')
+  await send(tab, 'hush: the risk', { schema: { type: 'object', properties: { risk: { type: 'string' } }, required: ['risk'] } })
+  await turn(tab)
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await until(() => !existsSync(join(rig.data, 'daemon.json')), 'down')
+  await new Promise<void>(ok => {
+    const p = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', fileURLToPath(new URL('../src/cli/hook.ts', import.meta.url)), 'hook', 'idle'], { env: { ...rig.env, LAKI_TAB: tab, LAKI_HOOK_FILE: join(rig.data, 'tabkeys', tab, 'hook') } })
+    p.on('exit', () => ok())
+    p.stdin.end(JSON.stringify({ hook_event_name: 'Stop', session_id: 's1', last_assistant_message: 'Here: { "risk": "low" }' }))
+  })
+  await rig.start()
+  assert.match(await heard(1), /claude ended its turn\. Its result, as asked:\n```text\n\{"risk":"low"\}/)
+  await until(async () => (await tabs()).find((x: any) => x.id === tab).status === 'idle', 'idle')
+  await send(tab, 'hush: plain')
+  await turn(tab)
+  await end(tab, 'plain words')
+  assert.match(await heard(2), /Its last answer:[^]*plain words/)
+  assert.doesNotMatch(await rig.screen(tab), /didn't match the schema/)
+})
+
+test('A118: a result by schema: told whole as JSON, its secret masked; a wrong one asked once more, over a restart, then told with what does not match; your message drops it; no schema: as it was', async t => {
+  const { rig, p, as, agent, send, turn, end, heard, lakis, tabs } = await world(t, { LAKI_QUIET_MS: '30000', FAKE_TURN_MS: '1200' })
+  const schema = { type: 'object', properties: { files: { type: 'array', items: { type: 'string' } }, risk: { type: 'string', enum: ['low', 'high'] } }, required: ['files', 'risk'] }
+  const wants = async (id: string) => JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).tabs.find((x: any) => x.id === id).wants
+  const { ws, tab } = await agent('claude', 'worker')
+  await assert.rejects(rig.rpc('send', { target: tab, text: 'x', schema }), /a bot's alone/)
+  await assert.rejects(send(tab, 'x', { schema: { type: 'nope' } }), /the schema: /)
+  const secret = `ghp_${'fake0'.repeat(8)}`
+
+  await send(tab, 'hush: list the files', { schema })
+  assert.match((await rig.screen(tab)).replace(/\s+/g, ' '), /Answer with JSON only.*"enum":\["low", ?"high"\]/)
+  assert.equal((await tabs()).find((x: any) => x.id === tab).wants, undefined, 'not in the view')
+  await turn(tab)
+  await end(tab, `Here it is:\n\`\`\`json\n{ "files": ["a.ts", "${secret}"], "risk": "low" }\n\`\`\``)
+  const said = await heard(1)
+  assert.match(said, /claude ended its turn[^]*Its result, as you asked:\n```text\n\{"files":\["a\.ts","/)
+  assert.ok(said.includes('"risk":"low"}') && !said.includes(secret), said)
+
+  // wrong: asked once more in the same tab, a restart in between; wrong again: told with what doesn't match
+  const { tab: wrong } = await agent('claude', 'wrong')
+  await send(wrong, 'jsonbad: again', { schema }) // the fake answers both by itself
+  await until(async () => /That didn't match the schema/.test((await rig.screen(wrong)).replace(/\s+/g, ' ')), 'asked again')
+  assert.equal((await lakis()).length, 1, 'held')
+  await until(async () => (await wants(wrong))?.again, 'kept')
+  await sleep(300) // its Enter, 150 ms after its paste: a stop between them leaves it typed till LAKI_QUIET_MS, 30 s here
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await rig.start()
+  const bad = await heard(2)
+  assert.match(bad, /asked twice, its answer doesn't match your schema[^]*risk[^]*"risk": 3/i)
+  await until(async () => !(await wants(wrong)), 'gone, on disk too')
+
+  // a new workspace's agent; yours typed there before it ended: the turn is yours; none given: as before
+  const made = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fresh', prompt: 'hush: count', schema, ...as })
+  const its = (await until(() => rig.tab(made.id), 'its agent')).id
+  await until(async () => (await wants(its))?.bot, 'kept on its tab')
+  await turn(its)
+  await rig.rpc('send', { target: its, text: 'hush: do this instead', mode: 'queue' })
+  await until(async () => !(await wants(its)), 'dropped')
+  await end(its, 'plain words')
+  assert.match(await heard(3), /ended its turn[^]*Its last answer:[^]*plain words/)
+  await send(tab, 'hush: no schema')
+  await turn(tab)
+  await end(tab, '{ "files": [] }')
+  assert.match(await heard(4), /Its last answer:\n```text\n\{ "files": \[\] \}/)
+
+  // too long for a message: a file, whole
+  const files = Array.from({ length: 900 }, (_, i) => `src/file-${i}.ts`)
+  await send(tab, 'hush: all of them', { schema })
+  await turn(tab)
+  await end(tab, JSON.stringify({ files, risk: 'low' }))
+  const at = /too long for here: (\S+\.json)/.exec(await heard(5))?.[1]
+  assert.deepEqual(JSON.parse(readFileSync(at!, 'utf8')).files, files)
+
+  // asked once more behind another message of the bot's: that one's answer is no try of it
+  await send(tab, 'hush: the risk', { schema })
+  await turn(tab)
+  await send(tab, 'hush: and rest')
+  await end(tab, 'no JSON at all')
+  await until(async () => /hush: and rest/.test(await rig.screen(tab)), 'the other one typed')
+  await turn(tab)
+  await end(tab, 'rested')
+  const other = await heard(6)
+  assert.match(other, /Its last answer:[^]*rested/)
+  assert.doesNotMatch(other, /Asked twice/)
+  assert.match(await heard(7), /Its result, as you asked:\n```text\n\{"risk":"low"/) // the fake answers that one by itself
+  assert.ok(ws)
 })

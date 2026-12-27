@@ -43,6 +43,7 @@ function keep(ws: Workspace, r: Record<string, Rec>) {
 // copyIncludes' end: what the worktree has of the list now, as the checkout has it (copied now, or before: a spare's, a
 // restore's), kept. The spare worktree keeps nothing: its workspace, once taken, does
 export function copiedKeep(proj: Project, ws: Workspace, rels: Iterable<string>) {
+  if (state.workspaces.some(w => w.id === ws.id && w.path !== ws.path)) return // F112: its try-out worktree (prove.ts): the workspace's own record stays
   void setTimeout(() => void envScan(ws).catch(() => {}), 500).unref() // F119: once its first files are in; the tick says a failure
   if (proj.host || ws.codespace !== undefined || ws.id.endsWith('.spare')) return
   const r: Record<string, Rec> = {}

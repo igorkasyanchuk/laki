@@ -124,7 +124,7 @@ await new Promise(r => setTimeout(r, 3000))
 // some changes to look at in the diff
 writeFileSync(join(a.path, 'src/cart.js'), 'export function total(items) {\n  const cents = items.reduce((s, i) => s + Math.round(i.price * 100), 0)\n  return cents / 100\n}\n\nexport const empty = () => []\n')
 writeFileSync(join(a.path, 'src/cart.test.js'), "import { total } from './cart.js'\nconsole.assert(total([{ price: 0.1 }, { price: 0.2 }]) === 0.3)\n")
-await rpc('run', { ws: a.id })
+await rpc('run', { ws: a.id, anyway: true }) // its port may be your own Laki's
 // what its agents kept: the status bar's Artifacts
 const kept = (await rpc<{ workspaces: { id: string; storage?: string }[] }>('state')).workspaces.find(w => w.id === a.id)?.storage
 // a Word document (the walk's art-doc): a heading, two items, a table

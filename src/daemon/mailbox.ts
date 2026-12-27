@@ -127,19 +127,36 @@ export function factOf(w: Workspace, key: string) {
 // W55: whose task board a call means: an agent's by its workspace's followOf (A114: one you gave a bot is its task's, while given), a bot's by the chat its turn is in; the
 // user's (the bot's Workspaces tab) says which (task)
 const taskKey = (bot: string, thread = '') => `~${bot}~${thread}`
+// an agent's: its workspace's (A115: wakeOn.ts' task:<key> too)
+export function taskIn(ws: Workspace): { bot: string; thread?: string } {
+  if (hidden(ws)) throw new Error('no task board while Recording mode hides this workspace')
+  const at = followOf(ws)
+  if (!at) throw new Error("this workspace isn't part of a bot's task: scope ws is its own board")
+  const b = botThere(at)
+  if (!botIn(b, ws.project)) throw new Error("this workspace isn't in its bot's projects any more, nor part of that task") // S86
+  return { bot: at.id, ...(at.thread && { thread: at.thread }) }
+}
+function botThere(at: { id: string; thread?: string }) {
+  const b = state.bots?.find(x => x.id === at.id)
+  if (!b || (at.thread && !b.threads?.some(t => t.id === at.thread))) throw new Error(b ? "that task's thread is gone, and its board with it" : at.id ? 'its bot is gone, and its board with it' : "whose task board? scope task is for a bot's agents and the bot (yours: its Workspaces tab)")
+  return b
+}
+// one fact of a task's board as it is now: none one a workspace Recording mode hides set (as laki_shared list)
+export function taskFact(at: { bot: string; thread?: string }, key: string) {
+  keyOk(key)
+  botThere({ id: at.bot, thread: at.thread })
+  const f = parsed(capped(boardFile(taskKey(at.bot, at.thread)))).keys[key] as (Board['keys'][string] & { ws?: string }) | undefined
+  return f && typeof f.value === 'string' && !(f.ws && hidden(state.workspaces.find(x => x.id === f.ws))) ? f : undefined
+}
 function taskOf(p: { from?: unknown; ws?: unknown; task?: unknown; byBot?: unknown; byChat?: unknown }) {
   if (p.ws !== undefined) throw new Error('scope task takes no ws: the board is the bot task’s your own workspace is part of')
   const tab = agentTab(p.from)
+  if (tab && p.task === undefined) return (t => ({ key: taskKey(t.bot, t.thread), ws: tab.workspace }))(taskIn(findWs(tab.workspace)))
   const said = p.task as { bot?: unknown; thread?: unknown } | undefined
   if ((tab || p.byBot) && said !== undefined) throw new Error("which task is yours is Laki's to say: call it without one")
-  const ws = tab && findWs(tab.workspace)
-  if (ws && hidden(ws)) throw new Error('no task board while Recording mode hides this workspace')
-  if (ws && !followOf(ws)) throw new Error("this workspace isn't part of a bot's task: scope ws is its own board")
-  const at = ws ? followOf(ws)! : p.byBot ? { id: String(p.byBot), thread: taskThread(String(p.byBot), p.byChat) } : { id: String(said?.bot ?? ''), thread: said?.thread ? String(said.thread) : undefined }
-  const b = state.bots?.find(x => x.id === at.id)
-  if (!b || (at.thread && !b.threads?.some(t => t.id === at.thread))) throw new Error(b ? "that task's thread is gone, and its board with it" : at.id ? 'its bot is gone, and its board with it' : "whose task board? scope task is for a bot's agents and the bot (yours: its Workspaces tab)")
-  if (ws && !botIn(b, ws.project)) throw new Error("this workspace isn't in its bot's projects any more, nor part of that task") // S86
-  return { key: taskKey(at.id, at.thread), ws: ws?.id }
+  const at = p.byBot ? { id: String(p.byBot), thread: taskThread(String(p.byBot), p.byChat) } : { id: String(said?.bot ?? ''), thread: said?.thread ? String(said.thread) : undefined }
+  botThere(at)
+  return { key: taskKey(at.id, at.thread), ws: undefined }
 }
 // a task board gone: with its bot (no thread given: all of it), its thread, or the last workspace of the task
 export function taskDrop(bot: string, thread?: string) {

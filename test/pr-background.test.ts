@@ -225,7 +225,7 @@ test('archiveIdle keeps a workspace with a working agent, a queued message, a de
   writeFileSync(join(gh, 'pr.json'), JSON.stringify(pr))
   await until(async () => (await rig.rpc('state')).workspaces[0].pr?.state === 'OPEN', 'scanned', 20000)
   assert.deepEqual(await tick(), [], 'an open PR')
-  const dev = await rig.rpc('run', { ws: ws.id })
+  const dev = await rig.rpc('run', { ws: ws.id, anyway: true })
   await rig.rpc('settingsSet', { archiveIdleKeepPR: false })
   assert.deepEqual(await tick(), [], 'a dev server')
   await rig.rpc('tabClose', { id: dev.id })

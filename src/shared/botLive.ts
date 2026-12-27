@@ -44,14 +44,17 @@ export function botWorkspacesOf<W extends InWs>(bot: InBot, workspaces: W[], tab
   })
 }
 
-type LiveTab = Pick<TabView, 'id' | 'workspace' | 'name' | 'status' | 'kind'> & Partial<Pick<TabView, 'runAt' | 'needAt' | 'last' | 'preset' | 'byBot' | 'follows'>>
+type LiveTab = Pick<TabView, 'id' | 'workspace' | 'name' | 'status' | 'kind'> & Partial<Pick<TabView, 'runAt' | 'needAt' | 'last' | 'preset' | 'byBot' | 'follows' | 'context' | 'signedOut'>>
+// how full its context is, in percent: where its agent says (AGENT_CAPS.context)
+export const ctxPct = (c: { used: number; max: number }) => Math.min(100, Math.round((c.used / c.max) * 100))
+const out = (t: LiveTab) => !!t.signedOut && t.signedOut.step !== 'in' // C50: only you can sign it in
 const atWork = (t: Pick<TabView, 'status'>) => t.status === 'waiting' || t.status === 'running'
 const since = (t: LiveTab) => (t.status === 'waiting' ? (t.needAt ?? t.runAt) : t.runAt)
 // what waits on you first, then what works, then what's held; each by the longest at it, one whose start isn't known last
 const RANK: Record<string, number> = { waiting: 0, held: 2 }
 const order = (a: { status: string; since?: number }, b: { status: string; since?: number }) => (RANK[a.status] ?? 1) - (RANK[b.status] ?? 1) || (a.since ?? Infinity) - (b.since ?? Infinity) || 0
 
-export type LiveItem = { key: string; kind: 'tab' | 'proc' | 'task'; status: 'waiting' | 'running' | 'held' /* a task that waits, not on you */; name: string; since?: number; last?: string; ws?: string; wsName?: string /* U45: its workspace, where name is the tab's and several workspaces are at work */; tab?: string; preset?: string; pid?: number; on?: BotWaitOn; task?: string /* a task's id */; quiet?: true /* waits on its agent, and none is at work in its workspaces */ }
+export type LiveItem = { out?: 'out' | 'opened' /* C50: signed out; opened: its login's tab is open */; context?: number /* % */; key: string; kind: 'tab' | 'proc' | 'task'; status: 'waiting' | 'running' | 'held' /* a task that waits, not on you */; name: string; since?: number; last?: string; ws?: string; wsName?: string /* U45: its workspace, where name is the tab's and several workspaces are at work */; tab?: string; preset?: string; pid?: number; on?: BotWaitOn; task?: string /* a task's id */; quiet?: true /* waits on its agent, and none is at work in its workspaces */ }
 type LiveBot = InBot & Pick<BotView, 'procs'>
 type LiveView = { workspaces: (Pick<WorkspaceView, 'id'> & Partial<Pick<WorkspaceView, 'name' | 'fromBot' | 'keptBy' | 'archived' | 'project'>>)[]; tabs: LiveTab[] }
 // a tab's own name says more than its workspace's: not just its preset's, as a new one's is (claude, claude 2)
@@ -63,7 +66,7 @@ export function botLiveWork(bot: LiveBot, view: LiveView, thread?: string): Live
   const its = botWorkspacesOf(bot, view.workspaces, view.tabs).filter(({ ws, why }) => !ws.archived && !(why === 'started' && ws.fromBot!.unfollowed) && (!thread || (why === 'started' && ws.fromBot!.thread === thread)))
   const mine = new Map(its.map(x => [x.ws.id, x.ws]))
   const part = new Map(its.flatMap(x => (x.tabs ? [[x.ws.id, x.tabs] as const] : []))) // yours: what it opened or messaged there alone
-  const live = view.tabs.filter(t => (t.kind === 'agent' || t.kind === 'shell') && atWork(t) && mine.has(t.workspace) && (part.get(t.workspace)?.includes(t.id) ?? true))
+  const live = view.tabs.filter(t => (t.kind === 'agent' || t.kind === 'shell') && (atWork(t) || out(t)) && mine.has(t.workspace) && (part.get(t.workspace)?.includes(t.id) ?? true))
   const at = new Map<string, number>() // how many in each workspace
   for (const t of live) at.set(t.workspace, (at.get(t.workspace) ?? 0) + 1)
   const named = (t: LiveTab) => {
@@ -72,7 +75,7 @@ export function botLiveWork(bot: LiveBot, view: LiveView, thread?: string): Live
     return { name, ...(at.size > 1 && ws && ws !== name && { wsName: ws }) }
   }
   const tabs = live
-    .map((t): LiveItem => ({ key: `t:${t.id}`, kind: 'tab', status: t.status as LiveItem['status'], ...named(t), since: since(t), last: t.last, ws: t.workspace, tab: t.id, preset: t.preset }))
+    .map((t): LiveItem => ({ key: `t:${t.id}`, kind: 'tab', status: out(t) ? 'waiting' : (t.status as LiveItem['status']), ...named(t), since: out(t) ? t.signedOut!.at : since(t), last: out(t) ? undefined : t.last, ...(out(t) && { out: t.signedOut!.step as 'out' | 'opened' }), ...(t.context && { context: ctxPct(t.context) }), ws: t.workspace, tab: t.id, preset: t.preset }))
   if (thread) return tabs.sort(order)
   const busy = new Set(live.filter(t => t.kind === 'agent').map(t => t.workspace))
   const procs = (bot.procs ?? []).filter(p => p.exit === undefined).map((p): LiveItem => ({ key: `p:${p.pid}:${p.at}`, kind: 'proc', status: 'running', name: p.cmd, since: p.at, pid: p.pid }))

@@ -28,6 +28,8 @@ export const AI_TO = '@ai'
 // Q5b: the note named Voice and a project's Backlog (Board's To-dos) as targets: their words said first
 export const NOTE_TO = '@note'
 export const TODO_TO = '@todo'
+// B39: a bot, its name said first: its id after it
+export const BOT_TO = '@bot:'
 
 // Tab (⇧Tab: back): the next target, the list's agents then a new task, then Laki AI while it's on, round
 export function talkNext(list: TalkTo[], cur: string, back = false, ai = false): string {
@@ -37,7 +39,7 @@ export function talkNext(list: TalkTo[], cur: string, back = false, ai = false):
 }
 
 // its name on the pill: Laki AI, the note, a Backlog (its project's name), the workspace's, else a new task
-export const talkName = (list: TalkTo[], tab: string, project?: string) => (tab === AI_TO ? 'Laki AI' : tab === NOTE_TO ? 'Notes › Voice' : tab === TODO_TO ? `Backlog${project ? ` · ${project}` : ''}` : list.find(f => f.tab === tab)?.name ?? 'new task')
+export const talkName = (list: TalkTo[], tab: string, project?: string, bots?: RouteBot[]) => (tab.startsWith(BOT_TO) ? bots?.find(b => BOT_TO + b.id === tab)?.name ?? 'a bot' : tab === AI_TO ? 'Laki AI' : tab === NOTE_TO ? 'Notes › Voice' : tab === TODO_TO ? `Backlog${project ? ` · ${project}` : ''}` : list.find(f => f.tab === tab)?.name ?? 'new task')
 
 // Q10: what's said to Laki AI asks for the screen with it ("take a screenshot", "look at my screen", скріншот, на екрані):
 // the screen under the pill goes to Laki AI's model with it, so only when it's asked for in so many words: never
@@ -61,7 +63,8 @@ export const talkTime = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math
 // agent tabs given (never a shell); nothing here runs a command. The word fixes (Settings › Voice) go first: the
 // cloud's voiceText has them in already, a dictation typed by macOS doesn't
 export type RouteTab = TalkTo & { project?: string; alias?: string }
-export type RouteTo = { kind: 'tab'; tab: string } | { kind: 'ai' } | { kind: 'new'; project?: string } | { kind: 'note' } | { kind: 'todo'; project?: string } | { kind: 'flow'; flows: string[] } | { kind: 'default' } // flow: the workflows it may be, by key
+export type RouteBot = { id: string; name: string } // B39: one that's on
+export type RouteTo = { kind: 'tab'; tab: string } | { kind: 'bot'; bot: string } | { kind: 'ai' } | { kind: 'new'; project?: string } | { kind: 'note' } | { kind: 'todo'; project?: string } | { kind: 'flow'; flows: string[] } | { kind: 'default' } // flow: the workflows it may be, by key
 export type RouteFlow = { key: string; name: string } // a workflow the pill may start: its key (source, project, id), its name
 export type TalkFlow = RouteFlow & { blocks: number; budget?: string; ask?: 'inputs' | 'untrusted' | 'here' } // ask: why it opens in Workflows instead of starting (inputs to give, not allowed yet, a workspace to pick)
 // flowList's items the talk key and the phone's button may start: not a template, none with problems or an agent wrote
@@ -128,7 +131,7 @@ const NOTE_WORD = new RegExp(`^\\s*(?:note|нотатка|замітка)(?:${SE
 const TODO_WORD = '(?:to[- ]?do|справа|зробити)'
 const TODO_IN = new RegExp(`^\\s*${TODO_WORD}\\s+(?:in|for|on|в|у|для)\\s+([^:,\\n]{1,60}?)\\s*[:,]\\s*`, 'iu')
 const TODO_AT = new RegExp(`^\\s*(?:${TODO_WORD}${SEP}|(?:todo|to-do|справа|зробити)(?:\\s+(?!${TODO_ON})|$))`, 'iu')
-export function routeOf(text: string, o: { tabs: RouteTab[]; flows?: RouteFlow[]; projects: { id: string; name: string }[]; aiOn?: boolean; aiWord?: string; fixes?: string; fix?: (t: string, fixes?: string) => { text: string }; note?: boolean; todo?: boolean; last?: string }): Route {
+export function routeOf(text: string, o: { tabs: RouteTab[]; bots?: RouteBot[]; flows?: RouteFlow[]; projects: { id: string; name: string }[]; aiOn?: boolean; aiWord?: string; fixes?: string; fix?: (t: string, fixes?: string) => { text: string }; note?: boolean; todo?: boolean; last?: string }): Route {
   const said = (o.fix ? o.fix(text, o.fixes).text : text).trim()
   const none: Route = { target: { kind: 'default' }, rest: said, how: '' }
   const noted = o.note !== false && NOTE_WORD.exec(said) // note, todo: Settings › Voice turns each off; last: the project last sent to
@@ -160,10 +163,15 @@ export function routeOf(text: string, o: { tabs: RouteTab[]; flows?: RouteFlow[]
     if (all.length) return { target: { kind: 'flow', flows: all.map(x => x.key) }, rest, how: all.length === 1 ? `the workflow ${all[0].name}` : `${all.length} workflows` }
   }
   const bare = head.replace(/^at /, '') // an @name said aloud
-  const hits = o.tabs.filter(t => exact(head, norm(t.name)) || (t.alias && exact(bare, norm(t.alias))))
-  const all = hits.length ? hits : o.tabs.filter(t => near(head, norm(t.name)) || (t.alias && near(bare, norm(t.alias))))
-  if (all.length !== 1) return none // none, or two it could be: not a guess
-  return { target: { kind: 'tab', tab: all[0].tab }, rest, how: all[0].name }
+  // B39: a bot among the agents: a name said exactly before one a letter off, whichever it is; one of each: not a guess.
+  // ponytail: a Slavic name's case endings (Координаторе) only as far as near() goes
+  const by = (same: typeof exact) => [
+    ...o.tabs.filter(t => same(head, norm(t.name)) || (t.alias && same(bare, norm(t.alias)))).map(t => ({ target: { kind: 'tab', tab: t.tab } as RouteTo, how: t.name })),
+    ...(o.bots ?? []).filter(b => same(bare, norm(b.name))).map(b => ({ target: { kind: 'bot', bot: b.id } as RouteTo, how: b.name })),
+  ]
+  const hits = by(exact)
+  const all = hits.length ? hits : by(near)
+  return all.length === 1 ? { ...all[0], rest } : none // none, or two it could be: not a guess
 }
 
 // the phone's talk button (Phone.tsx PhoneTalk): what routeOf picked, as the call that does it: a message to a tab, a
@@ -173,7 +181,7 @@ export function routeOf(text: string, o: { tabs: RouteTab[]; flows?: RouteFlow[]
 // choice's own words) while no agent waits goes to the one workflow run that asks something harmless (quick), at Answer
 // only too; a Confirm's and what ships, merges or deletes stay a tap's
 export type PhoneRun = { id: string; name: string; kind: string; quick?: true; question: string; options: string[] }
-export type PhoneCall = { method: 'noteSave'; params: { add: string }; to: string } | { method: 'todoAdd'; params: { project: string; text: string }; to: string } /* M26 */ | { method: 'popupAnswer'; params: { id: string; choice: string }; to: string; confirm?: string /* S75: the window's title: tapped, never sent by itself */ } | { method: 'flowStart'; params: { workflow: string; source: string; project: string; task?: string; trigger: 'voice' }; to: string } | { method: 'flowAnswer'; params: { id: string; n: number; q: string }; to: string } | { open: string; to: string } | { method: 'send'; params: { target: string; text: string }; to: string } | { method: 'wsNew'; params: { project?: string; prompt: string }; to: string } | { method: 'aiAsk'; params: { text: string }; to: string } | { none: string }
+export type PhoneCall = { method: 'noteSave'; params: { add: string }; to: string } | { method: 'todoAdd'; params: { project: string; text: string }; to: string } /* M26 */ | { method: 'popupAnswer'; params: { id: string; choice: string }; to: string; confirm?: string /* S75: the window's title: tapped, never sent by itself */ } | { method: 'flowStart'; params: { workflow: string; source: string; project: string; task?: string; trigger: 'voice' }; to: string } | { method: 'flowAnswer'; params: { id: string; n: number; q: string }; to: string } | { open: string; to: string } | { method: 'send'; params: { target: string; text: string }; to: string } | { method: 'wsNew'; params: { project?: string; prompt: string }; to: string } | { method: 'aiAsk'; params: { text: string; chat?: string /* B39: a bot's */; queue?: true }; to: string } | { none: string }
 // which choice a short answer is: yes or no of two (flowSpoken), or one's own words
 const runPick = (w: PhoneRun, text: string) => {
   if (w.kind !== 'ask' || !w.quick) return
@@ -219,6 +227,7 @@ export function phoneCall(r: Route, o: { tabs: RouteTab[]; front?: string; answe
   if (to) return { method: 'send', params: { target: to.tab, text: r.rest }, to: to.name }
   if (t.kind === 'new') return { method: 'wsNew', params: { ...(t.project && { project: t.project }), prompt: r.rest }, to: r.how }
   if (t.kind === 'ai') return { method: 'aiAsk', params: { text: r.rest }, to: 'Laki AI' }
+  if (t.kind === 'bot') return { method: 'aiAsk', params: { chat: `bot:${t.bot}`, text: r.rest, queue: true }, to: r.how }
   return { none: t.kind === 'default' ? 'Say who it is for first: an agent\'s name, “New task”, or Laki AI' : `${r.how}: on the Mac` }
 }
 

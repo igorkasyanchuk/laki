@@ -227,6 +227,7 @@ export const GATES: Record<string, Gate> = {
   secondOpinion: { who: 'from', agent: { no: "ask another agent to review a workspace's diff (the user does: the Review tab, the Reader)" }, remote: 'full' },
   opinionLast: { who: 'from', agent: { no: "read a workspace's last Second opinion (the user's: the Review tab, the Reader)" }, remote: 'full' },
   checkOne: { who: 'from', agent: { no: "run a check's test (it runs as the user)" }, remote: 'full' }, // F122
+  testProve: { who: 'from', agent: { no: "run a branch's tests on the code before it (they run as the user)" }, remote: 'full' }, // F112
   checkStop: { who: 'from', agent: { no: 'stop the Done check' }, remote: 'full' },
   cliInstall: { who: 'from', agent: { no: 'install the laki command on PATH (the user does, in Settings › General)' }, remote: 'no' },
   cliRemove: { who: 'from', agent: { no: 'remove the laki command from PATH' }, remote: 'no' },
@@ -411,6 +412,7 @@ export const GATES: Record<string, Gate> = {
   planUndo: { who: 'from', agent: 'own', remote: 'full' },
   planUpload: { who: 'from', agent: 'own', remote: 'full' },
   planWrite: { who: 'from', agent: 'own', remote: 'full' },
+  runPort: { who: 'from', agent: { no: "move a workspace's port or stop what holds it" }, remote: 'full' }, // F87
   portKill: { who: 'from', agent: 'own', remote: 'full' },
   prAct: { who: 'from', agent: 'own', remote: 'full', telegram: 'control', client: { scope: 'ship', ws: 'ws' } },
   prAttach: { who: 'from', agent: 'own', remote: 'full' },
@@ -444,6 +446,7 @@ export const GATES: Record<string, Gate> = {
   presence: { who: 'from', agent: { no: 'say whether the user is at the Mac (phone pushes follow it)' }, remote: 'no' },
   presetSave: { who: 'from', agent: 'ok', remote: 'no' }, // remote no: a profile's args and env, as REMOTE_KEYS' presets
   progress: { who: 'from', agent: 'own', remote: 'no' }, // S64: its own tab's plan only (agentNo); it writes the plan the to-do nudge sends and the workspace's log
+  historyFind: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // F110: its own project's, by the project's switch
   inbox: { who: 'from', agent: 'ok', remote: 'no' }, // A66: the caller tab's own mail
   shared: { who: 'from', agent: 'own', remote: 'full' }, // A66: its own workspace's board, or a worker's
   mailList: { who: 'from', agent: { no: "read the agents' mail (the user's Info › Team mail)" }, remote: 'answer', read: true }, // A78: a workspace's mail, for the window
@@ -605,6 +608,7 @@ export const GATES: Record<string, Gate> = {
   slackSet: { who: 'from', agent: { no: "set up the user's Slack app or who's paired (the user does, in Settings › Telegram › Slack)" }, remote: 'no' }, // X9
   botRoomSet: { who: 'from', agent: { no: "set a bot room's topics (the user's)" }, remote: 'full' }, // X11
   botRoomStop: { who: 'from', agent: { no: "stop a bot room's answers" }, remote: 'answer' }, // A77: as botStop
+  botRoomAgain: { who: 'from', agent: { no: "ask a bot room again (the user's own words)" }, remote: 'full' }, // A144
   botRoomSay: { who: 'from', agent: { no: "write in a bot room (the user's own words)" }, remote: 'full' },
   serverAdd: { who: 'from', agent: { no: "add another Laki to read (its remote access link: the user's)" }, remote: 'no' }, // X10
   serverRm: { who: 'from', agent: { no: 'remove another Laki' }, remote: 'no' },
@@ -731,6 +735,9 @@ export const ANSWER_OK = names(g => g.remote === 'answer') // main.ts' ANSWER: t
 export const ANSWER_NO = names(g => g.remote === 'full' || g.remote === 'no')
 export const READS = names(g => g.read === true)
 export const TELEGRAM_OK = pick(g => (g.telegram === 'answer' || g.telegram === 'control' ? g.telegram : undefined))
+// Slack's (main.ts slackHooks.call): Telegram's Answer, whatever Telegram's own level, and one act more: every turn
+// stopped, its count typed back. SECURITY.md's Slack section says each in words (test/docs.test.ts)
+export const SLACK_OK = new Set([...Object.keys(TELEGRAM_OK).filter(m => TELEGRAM_OK[m] === 'answer'), 'stopAll'])
 export const CLIENT_READ = names(g => g.client?.scope === 'read')
 export const CLIENT_SCOPE: Record<string, string[]> = Object.fromEntries(CLIENT_SCOPES.map(s => [s, rows.filter(([, g]) => g.client?.scope === s).map(([k]) => k)]))
 export const CLIENT_WS = pick(g => g.client?.ws)
@@ -738,7 +745,7 @@ export const CLIENT_WS = pick(g => g.client?.ws)
 // READ_METHODS: methods that change nothing of the user's (a screenshot's picture and a read's seen marks are Laki's own
 // bookkeeping). An MCP tool marked does: 'read' (shared/tools.ts: MCP's readOnlyHint, which lets a client run it without
 // asking) calls only these: test/read-tools.test.ts holds every read tool's run to them
-export const READ_METHODS = new Set('state aiMedia botVault botCost limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats usageDays prCosts wsSpend commits commitDiff turnList turnDiff coverage overlapCheck omniSearch fileSearchAll'.split(' ')) // L1: laki_usage's, laki_git's and laki_search's; coverage (A35): laki_diff's untested
+export const READ_METHODS = new Set('state historyFind aiMedia botVault botCost limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats usageDays prCosts wsSpend commits commitDiff turnList turnDiff coverage overlapCheck omniSearch fileSearchAll'.split(' ')) // L1: laki_usage's, laki_git's and laki_search's; coverage (A35): laki_diff's untested
 
 // is a method a client's, given its scopes: undefined (it is), else what it would take (scope: that one; none: no
 // client's, whatever its scopes). Pure: test/client-gates.test.ts runs it over every method
@@ -768,7 +775,7 @@ keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn 
 // mcpRules, teamMessages, the PR switches, paths), spend, what reaches the user (muted, important) or a camera (private),
 // what every agent is told (memory), a Browsers page
 export const AGENT_PROJECT_OK = new Set(['name', 'rows', 'notes', 'sort', 'color', 'icon', 'letters', 'picture'])
-export const AGENT_PROJECT_NO = new Set(['config', 'memory', 'inRepo', 'private', 'muted', 'cap', 'burnCap', 'costWarn', 'allow', 'alwaysAsk', 'mcpRules', 'teamMessages', 'seps', 'paths', 'keepRunning'])
+export const AGENT_PROJECT_NO = new Set(['config', 'memory', 'inRepo', 'private', 'muted', 'cap', 'burnCap', 'costWarn', 'allow', 'alwaysAsk', 'mcpRules', 'teamMessages', 'chatHistory', 'seps', 'paths', 'keepRunning'])
 export const AGENT_WS_OK = new Set(['name', 'asked', 'auto', 'color', 'icon', 'pinned', 'railPin', 'waitingOn', 'unrelate', 'cap'])
 export const AGENT_WS_NO = new Set(['autoFix', 'autoReview', 'autoMerge', 'autoLand', 'muted', 'important', 'private', 'pending', 'start', 'browser', 'setupFail'])
 

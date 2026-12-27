@@ -5,9 +5,10 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
+import type { FlowHeard } from '../shared/workflow.ts'
 import { log } from './core.ts'
 import { dir } from './dir.ts'
-import { redactDeep } from './share.ts'
+import { redact, redactDeep } from './share.ts'
 
 export const FIXTURE_MAX = 64 << 10 // a workflow's fixture too
 const HEARD_MAX = 200 // custom.<name> takes any name (an agent's emit too): past this, the oldest go
@@ -42,5 +43,21 @@ function keep(k: string) {
     if (more) for (const o of onDisk().slice(0, -HEARD_KEPT)) rmSync(join(folder, o.f), { force: true })
   } catch (e) {
     log(`workflow events: ${k} not kept: ${(e as Error).message}`)
+  }
+}
+
+// each workflow's last FLOW_HEARD outcomes (its settings' Last events), the newest EVENTS_KEPT of them all kept in
+// <data>/workflow-events.json (0600, each why redacted) and read back as Laki starts; the events' bodies: above
+export const FLOW_HEARD = 5
+const EVENTS_KEPT = 50
+const eventsFile = join(dir, 'workflow-events.json')
+export const lastEvents = new Map<string, FlowHeard[]>(Object.entries(readJson<Record<string, FlowHeard[]>>(eventsFile) ?? {}).filter(([, l]) => Array.isArray(l)))
+export function eventsKeep() {
+  const out: Record<string, FlowHeard[]> = {}
+  for (const [k, e] of [...lastEvents].flatMap(([k, l]) => l.map(e => [k, e] as const)).sort((a, b) => b[1].at - a[1].at).slice(0, EVENTS_KEPT)) (out[k] ??= []).push({ ...e, ...(e.why && { why: redact(e.why) }) })
+  try {
+    writeAtomic(eventsFile, JSON.stringify(out))
+  } catch (err) {
+    log(`workflow events: not kept: ${(err as Error).message}`)
   }
 }

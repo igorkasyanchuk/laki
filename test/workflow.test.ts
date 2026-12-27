@@ -2311,3 +2311,15 @@ test('W37: a stuck step passed over by one of its ways, its output yours; a way 
   const last = await until(async () => (x => x.status === 'done' && x)(await rig.rpc('flowGet', { id: round })), 'done')
   assert.deepEqual([last.vars['steps.ask.answer'], last.vars['steps.tell.url']], ['', 'https://example.com/2'])
 })
+
+test('W71: while running: goes round the file, skip writes nothing, other words and one with no on: refused', () => {
+  const text = (busy: string, on = ' · on: custom.x') => `# F\nruns in: main${on}${busy}\n\n## start\nnext: e\n\n## e\nend: success\n`
+  for (const busy of ['wait', 'restart']) {
+    const r = parse(text(` · while running: ${busy}`))
+    assert.deepEqual([r.problems, r.workflow.busy, check(r.workflow), parse(toFile(r.workflow)).workflow.busy], [[], busy, [], busy])
+  }
+  const unset = parse(text(' · while running: skip'))
+  assert.deepEqual([unset.problems, unset.workflow.busy, /while running/.test(toFile(unset.workflow))], [[], undefined, false])
+  assert.match(parse(text(' · while running: queue')).problems.join(), /while running: skip, wait or restart/)
+  assert.match(check(parse(text(' · while running: wait', '')).workflow).join(), /while running: is about its events: it needs on:/)
+})

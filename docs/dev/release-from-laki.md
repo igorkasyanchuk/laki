@@ -12,8 +12,8 @@ profile, `gh`, the release key) is [manual-release.md › Once](../manual-releas
 
 ## Each release
 
-1. `## Next` written in the notes, everything on `origin/main`, your `main` pulled, Docker started, the Mac plugged in.
-   Laki stays open.
+1. `## Next` written in the notes, everything on `origin/main`, your `main` pulled, the Mac plugged in (Docker and Rosetta
+   only for a version with Linux or Intel, below). Laki stays open.
 2. In a workspace at `main` as origin has it: Run ▾ › *Deploy…*, and type the version it says. The tab shows the stages,
    the log and what it asks (*Looked at the sheet?*). Close the tab, quit Laki, restart its daemon: it goes on;
    *Deploy…* again shows it. Keep the Mac unlocked until the notarization is done.
@@ -25,6 +25,7 @@ profile, `gh`, the release key) is [manual-release.md › Once](../manual-releas
 | `npm run release:laki --` … | |
 |---|---|
 | (nothing) | the one under way; else a stopped one (⏎ goes on, `n` starts over); else a draft to publish (`n`: a new one instead, for a draft you deleted); else a new one |
+| `--intel`, `--linux` | an Intel Mac's or Linux's builds in this version too: a hotfix for them (`patch --intel`) |
 | `patch`, `1.0.0`, `--skip=linux-x64`… | a new one with release.sh's options, but `--from` and `--any-branch`; the last one's very options: as with nothing, so a Deploy script may have some |
 | `status [--json]`, `follow` | where it is |
 | `resume`, `fresh` | go on with the one that stopped, from the stage it stopped in; a new one |
@@ -34,6 +35,21 @@ profile, `gh`, the release key) is [manual-release.md › Once](../manual-releas
 A real start, resume, publish, answer or stop wants a terminal and refuses Claude Code's shell: a release is the user's.
 A start waits for its version typed too: an agent's `laki run <ws> deploy` opens the same tab as the button does.
 That keeps an agent from starting one by mistake, it isn't a wall: one you let run anything can open a terminal.
+
+## Which platforms
+
+Every tenth minor version (0.120.0, 0.130.0, 1.0.0) is made for all four: Apple silicon, Intel, Linux arm64 and x64. The
+ones between, patches too, are Apple silicon alone, so *Deploy…* with no options is `--skip=mac-x64,linux-arm64,linux-x64`
+then, and needs neither Docker nor Rosetta. One rule (`withPlatforms`, `scripts/release-state.ts`) for `npm run release`,
+this and its dry run; the answer is in the run's `args`, so the plan, the report and `state` say what was left out, and a
+run gone on with keeps what it began with.
+
+- `--intel` or `--linux` puts those back into any version; `--skip=` names what to leave out by itself (`--skip=` alone:
+  nothing). Each platform that ships has its smoke test.
+- What isn't in a release stays at its newest: the draft's notes link it by tag, the Homebrew cask keeps Intel at the
+  newest version with an x64 dmg, an Intel copy of Laki is offered the newest release with `update-mac-x64.json`
+  (`releaseFor`, `src/shared/update.ts`), and README, install.md and guide.md name that release (a version with an Intel build
+  moves their links in its release commit).
 
 ## How it works
 
@@ -64,7 +80,7 @@ That keeps an agent from starting one by mistake, it isn't a wall: one you let r
 ### `run.json`
 
 `v` (1), `id`, `mode` (`real`, `dry`), `job` (`release`, `publish`), `status` (`running`, `failed`, `stopped`, `built`:
-`--no-upload`, `drafted`, `published`), `args`, `repo`, `sha`, `version`, `tries`, `startedAt`, `updatedAt`, `endedAt`,
+`--no-upload`, `drafted`, `published`), `given` (the options typed), `args` (with the platforms left out), `repo`, `sha`, `version`, `tries`, `startedAt`, `updatedAt`, `endedAt`,
 `pid`, `stages` (`id`, `state`: `todo`, `run`, `done`, `skip`, `fail`; `at`, `end`), `ask`, `error`, `draft`, `live`,
 `out`, `files` (`name`, `size`, `sha256`), `left`, `retried` (`on`, `file`, `passed`: the test files that failed and ran
 once more alone, on macOS and on Linux, in the report and in the tab too). Written whole, by rename, by the lock's holder only. `status --json`
@@ -108,7 +124,7 @@ Dock, notifications, and the screen: test windows show over your work for a few 
 
 ### The Intel app's smoke test
 
-It runs under Rosetta, which translates JavaScript's machine code as V8 makes it: a start of the daemon, the first
+Only in a version with an Intel build (above). It runs under Rosetta, which translates JavaScript's machine code as V8 makes it: a start of the daemon, the first
 opening of a page and the like take ten times as long as on arm64 (a hook 850 ms, not 60), and the daemon doesn't answer
 for seconds at a time. A new build's very first start also waits about 50 s while Rosetta translates the binary. On an M3, in seconds:
 
@@ -139,7 +155,7 @@ for seconds at a time. A new build's very first start also waits about 50 s whil
 ## The dry run
 
 ```bash
-npm run release:laki -- --dry-run [--skip=mac-x64,linux-arm64,linux-x64]
+npm run release:laki -- --dry-run [--intel] [--linux]
 npm run release:laki -- publish --dry-run --confirm=<version>
 ```
 

@@ -1096,12 +1096,12 @@ async function sayFind(m: TgMessage, arg: string, titles: boolean) {
   const lines = hits.map((h, i) => {
     const head = `${(page - 1) * FIND_PAGE + i + 1}. <b>${esc(wsName(h.ws))}</b>${h.at ? ` · ${esc(whenOf(h.at))}` : ''}`
     if (titles) return head
-    if (h.tab && state.tabs.some(t => t.id === h.tab)) {
+    if (h.tab && !h.only && state.tabs.some(t => t.id === h.tab)) { // F116: only its last answer is read: nothing around it to show
       const k = (++findN).toString(36)
       finds.set(k, { tab: h.tab, q, snip: h.text.replace(/^…|…$/g, '').toLowerCase(), until: Date.now() + TEN_MIN })
       kb.push([btn(`${(page - 1) * FIND_PAGE + i + 1}. Show more`, `nav:f:${k}`)])
     }
-    return `${head} · ${esc(h.agent)}${h.who === 'you' ? ' · you' : ''}\n${boldIn(redact(cut(h.text, 200)), q)}`
+    return `${head} · ${esc(h.agent)}${h.who === 'you' ? ' · you' : h.only ? ' · its last answer' : ''}\n${boldIn(redact(cut(h.text, 200)), q)}`
   })
   const more = r.more || r.hits.length > page * FIND_PAGE ? `\nMore: /find ${esc(q)} ${page + 1}` : ''
   void out('sendMessage', { chat_id: chat(), text: `${lines.join(titles ? '\n' : '\n\n')}${more}`, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...(m.message_thread_id && { message_thread_id: m.message_thread_id }), ...(kb.length && { reply_markup: { inline_keyboard: kb } }) }).catch(e => log(`telegram: ${(e as Error).message}`))

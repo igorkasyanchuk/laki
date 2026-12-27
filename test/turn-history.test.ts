@@ -3,6 +3,7 @@
 // files, the refs that keep the trees go with the workspace; agents rewind and fork nothing
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -182,4 +183,107 @@ test("R3: a restart mid-turn (its terminal kept) keeps the turn's start: its car
   assert.deepEqual([risky.risk?.file, risky.risk?.reason], ['src/auth.ts', 'auth'])
   assert.ok(risky.files[0].line.startsWith('+ '), 'B25: a changed line of its first files')
   assert.ok(risky.risk.line.startsWith('+ ') && !JSON.stringify(await rig.rpc('state')).includes('hunter2'), 'no secret in the view')
+})
+
+test('R194: an untracked file too big for a snapshot never goes into .git: named, left by Undo, rewind and a file that grew; a tracked one is in it; the archive has it whole', async t => {
+  const rig = await fresh(t, { env: { LAKI_TURN_FILE_MAX: String(1 << 20) } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
+  const file = (name: string) => join(ws.path, name)
+  const kb = () => Number(/^size: (\d+)/m.exec(execFileSync('git', ['-C', rig.repo, 'count-objects', '-v'], { encoding: 'utf8' }))![1])
+  const big = randomBytes(3 << 20) // nothing to compress
+  const turn = async (prompt: string, edit: () => void) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt } })
+    await sleep(400)
+    edit()
+    await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
+    return until(async () => (x => x?.prompt === prompt && x)((await rig.rpc('turnList', { ws: ws.id })).at(-1)), prompt)
+  }
+  const names = (x: any) => x.files.map((f: any) => `${f.status} ${f.path}`).sort()
+  const was = kb()
+  const odd = 'a [1] *.txt' // a name with a glob's marks is a name
+  const one = await turn('one', () => (writeFileSync(file('big.bin'), big), writeFileSync(file(odd), 'x\n'), writeFileSync(file('grow.bin'), 'small\n'), rmSync(file('README.md'))))
+  assert.deepEqual([names(one), one.skipped], [[`A ${odd}`, 'A grow.bin', 'D README.md'], [{ path: 'big.bin', bytes: big.length }]])
+  assert.ok(kb() - was < 300, `.git grew by ${kb() - was} KB`)
+  // Undo: the turn's own files back, the big one left and named
+  const back = await rig.rpc('turnUndo', { tab: tab.id })
+  assert.deepEqual([back.files, back.left], [3, ', left as it is: big.bin (3 MB)'])
+  assert.deepEqual([existsSync(file(odd)), existsSync(file('README.md')), readFileSync(file('big.bin')).equals(big)], [false, true, true])
+
+  // one that grew past it isn't the turn's: nothing puts the small one back over it; one the user tracks is, at any size
+  await turn('two', () => (writeFileSync(file('grow.bin'), 'small\n'), writeFileSync(file('kept.bin'), 'k\n')))
+  execFileSync('git', ['-C', ws.path, 'add', 'kept.bin'])
+  const three = await turn('three', () => (writeFileSync(file('grow.bin'), big), writeFileSync(file('kept.bin'), big), writeFileSync(file('note.txt'), 'n\n')))
+  assert.deepEqual(names(three), ['A note.txt', 'M kept.bin'])
+  const shown = (await rig.rpc('turnDiff', { ws: ws.id, n: three.n })).diff
+  assert.ok(shown.includes('note.txt') && !shown.includes('grow.bin'), 'nor shown as deleted')
+  const r = await rig.rpc('turnRewind', { ws: ws.id, n: three.n })
+  assert.match(r.left, /big\.bin \(3 MB\)/)
+  assert.deepEqual([readFileSync(file('grow.bin')).equals(big), readFileSync(file('kept.bin'), 'utf8'), existsSync(file('note.txt'))], [true, 'k\n', false])
+
+  // deleted in a turn: no snapshot has it, so Undo says it isn't back, not that it's as it was
+  await turn('four', () => (rmSync(file('big.bin')), writeFileSync(file('four.txt'), '4\n')))
+  assert.equal((await rig.rpc('turnUndo', { tab: tab.id })).left, ', left as it is: grow.bin (3 MB), not brought back: big.bin (3 MB)')
+  writeFileSync(file('big.bin'), big)
+
+  // archived and restored: whole
+  await rig.rpc('wsArchive', { id: ws.id, force: true })
+  await rig.rpc('wsRestore', { id: ws.id })
+  await until(() => existsSync(file('big.bin')), 'restored')
+  assert.ok(readFileSync(file('big.bin')).equals(big) && readFileSync(file('grow.bin')).equals(big))
+})
+
+test('R194: a restart keeps what a snapshot left out: a held turn and one under way neither put an old file over one that grew, nor call one that shrank new', async t => {
+  const rig = await fresh(t, { env: { LAKI_TURN_FILE_MAX: String(1 << 20) } })
+  await rig.rpc('settingsSet', { riskHold: ['DROP TABLE'] })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const idle = () => until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
+  const tab = await idle()
+  const file = (name: string) => join(ws.path, name)
+  const big = randomBytes(3 << 20)
+  const begin = (prompt: string) => rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt } })
+  const end = () => rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
+  const flight = () => (f => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8'))[tab.id] : undefined))(join(rig.data, 'turns', 'inflight.json'))
+  // held: grow.bin grew past the limit in it
+  writeFileSync(file('grow.bin'), 'small\n')
+  await begin('grows')
+  await until(flight, 'its start')
+  writeFileSync(file('grow.bin'), big)
+  writeFileSync(file('clean.ts'), "sql('DROP TABLE users')\n")
+  await end()
+  await until(async () => (await rig.tab(ws.id)).riskHeld, 'held')
+  await rig.stop()
+  await rig.start()
+  await idle()
+  const back = await until(() => rig.rpc('turnUndo', { tab: tab.id }).catch(() => undefined), 'undone after the restart')
+  assert.deepEqual([back.files, back.left], [1, ', left as it is: grow.bin (3 MB)'])
+  assert.deepEqual([existsSync(file('clean.ts')), readFileSync(file('grow.bin')).equals(big)], [false, true])
+  // under way: it shrank after the restart
+  await begin('shrinks')
+  assert.deepEqual((await until(flight, 'its start')).skipped, [{ path: 'grow.bin', bytes: big.length }])
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await until(() => !existsSync(join(rig.data, 'daemon.json')), 'the daemon stopped')
+  await rig.start()
+  writeFileSync(file('grow.bin'), 'small again\n')
+  writeFileSync(file('note.txt'), 'n\n')
+  await end()
+  const kept = await until(async () => (x => x?.prompt === 'shrinks' && x)((await rig.rpc('turnList', { ws: ws.id })).at(-1)), 'kept')
+  assert.deepEqual(kept.files.map((f: any) => f.path), ['note.txt'])
+})
+
+test('R194: Since I reviewed lists a file that grew past the limit or shrank under it as changed, without its lines; not one only added to git', async t => {
+  const rig = await fresh(t, { env: { LAKI_TURN_FILE_MAX: String(1 << 20) } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const put = (name: string, text: string) => writeFileSync(join(ws.path, name), text)
+  const big = 'a'.repeat(2 << 20)
+  put('shrinks.json', big), put('added.json', big), put('grows.txt', 'small\n')
+  await rig.rpc('reviewMark', { ws: ws.id })
+  put('shrinks.json', '{}\n'), put('grows.txt', big), put('new.txt', 'n\n')
+  execFileSync('git', ['-C', ws.path, 'add', 'added.json'])
+  const d = await rig.rpc('diff', { ws: ws.id, since: true })
+  assert.deepEqual(d.files.map((f: any) => `${f.status} ${f.path}`).sort(), ['A new.txt', 'M grows.txt', 'M shrinks.json'])
+  assert.deepEqual([...d.diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m: any) => m[1]), ['new.txt'])
 })

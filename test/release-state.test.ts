@@ -5,7 +5,7 @@ import { cpSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { builtHere, readBack, type Stage, type StageId, STAGES, tellOnce, withSkips } from '../scripts/release-run.ts'
-import { type Facts, missing, releaseState, type RunFacts, stateText } from '../scripts/release-state.ts'
+import { type Facts, missing, releaseState, type RunFacts, stateText, withPlatforms } from '../scripts/release-state.ts'
 import { tmp } from './tmp.ts'
 
 const A = 'a'.repeat(40)
@@ -18,7 +18,8 @@ const row = (f: Facts, id: string) => (r => [r.state, r.words])(releaseState(f).
 test('a run is ready only when every wanted stage was done; what it was asked to leave out is no miss', () => {
   assert.deepEqual(missing(run()), [])
   assert.deepEqual(missing(run({ stages: stages({ memory: 'skip', smoke: 'skip' }) })), ['smoke', 'memory'])
-  assert.deepEqual(missing(run({ stages: stages({ memory: 'skip' }), args: ['--skip=mac-x64'] })), [])
+  assert.deepEqual(missing(run({ stages: stages({ memory: 'skip' }), args: ['--skip=mac-x64'] })), ['memory'], 'this Mac’s own build is measured')
+  assert.deepEqual(missing(run({ stages: stages({ memory: 'skip' }), args: ['--skip=mac-arm64'] })), [])
   assert.deepEqual(missing(run({ stages: stages({ linux: 'skip' }), args: ['--skip=linux-x64'] })), ['linux'])
   assert.deepEqual(missing(run({ stages: stages({ linux: 'skip' }), args: ['--skip=linux-x64,linux-arm64'] })), [])
   assert.deepEqual(missing(run({ stages: stages({ window: 'skip', sheet: 'skip' }), skips: ['LAKI_SKIP_UI'] })), ['sheet'])
@@ -30,6 +31,17 @@ test('a run is ready only when every wanted stage was done; what it was asked to
   }
   assert.equal(releaseState({ main, real: run() }).ready, true)
   assert.deepEqual([withSkips(undefined, {}), withSkips(undefined, { LAKI_SKIP_UI: '1', LAKI_SKIP_MEM: '0' }), withSkips(['LAKI_SKIP_UI'], { LAKI_SKIP_SHEET: '1', LAKI_SKIP_UI: '1' })], [undefined, ['LAKI_SKIP_UI'], ['LAKI_SKIP_UI', 'LAKI_SKIP_SHEET']], 'a later try\'s too')
+})
+
+test('E82: every tenth minor from 0.120.0 has all four platforms; between them Apple silicon alone, --intel and --linux put theirs back, --skip has the last word', () => {
+  const ALL = '--skip=mac-x64,linux-arm64,linux-x64'
+  for (const [v, args, want] of [
+    ['0.113.0', [], [ALL]], ['0.119.0', [], [ALL]], ['0.121.0', [], [ALL]], ['0.120.1', ['patch'], ['patch', ALL]], ['0.110.0', [], [ALL]], ['', ['prerelease'], ['prerelease', ALL]],
+    ['0.120.0', [], []], ['0.130.0', ['--adhoc'], ['--adhoc']], ['0.200.0', [], []], ['1.0.0', ['major'], ['major']], ['1.10.0', [], []],
+    ['0.113.1', ['patch', '--intel'], ['patch', '--intel', '--skip=linux-arm64,linux-x64']], ['0.113.1', ['--linux'], ['--linux', '--skip=mac-x64']], ['0.113.1', ['--intel', '--linux'], ['--intel', '--linux']],
+    ['0.113.0', ['--skip=linux-x64'], ['--skip=linux-x64']], ['0.113.0', ['--intel', '--skip=mac-x64'], ['--intel', '--skip=mac-x64']], ['0.120.0', ['--skip=mac-x64'], ['--skip=mac-x64']], ['0.113.0', ['--skip='], ['--skip=']],
+  ] as [string, string[], string[]][]) assert.deepEqual(withPlatforms(args, v), want, `${v} ${args}`)
+  assert.deepEqual(row({ main, real: run({ args: withPlatforms([], '0.114.0') }) }, 'platforms'), ['skipped', 'macOS Apple silicon; not in this release: macOS Intel, Linux arm64, Linux x64'])
 })
 
 test('a stale tree, a dirty build, one that doesn’t say, another workspace’s dist: never ok', () => {

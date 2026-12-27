@@ -7,6 +7,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 - *Needs you* lists the PRs that wait for your review (*Reviews for you*: who asks, its size and age), in your projects' repositories. *Review* opens one in a workspace on its branch, with no agent; once your review is sent, its next step is Archive. *Hide this one* keeps a PR away till its next commit.
 - Before a new version of Laki first touches your data, it keeps a copy of it as it was (the last two updates'; a moment, no room taken on macOS). *Go back* asks whether to keep today's data or bring that back, with what was made since; `laki restore before-<version>` does it too. Today's data is set aside, never deleted.
+- *Do the new tests fail without the fix?* under a checked turn in the Reader: Laki runs the branch's new tests on the code before it and here. They fail there and pass here: proved. They pass there too: they prove nothing, and one click tells the agent.
 - A bot's turn whose agent has gone silent (a hung network, a tool that never answers) says so after 10 minutes, in its chat and on your phone, with *Stop and go on* and *Keep waiting*. One Laki started itself is ended after 20, and what it was told comes again; your own turn is never ended.
 - *Send a message later* takes an event, not only a time: once the PR's checks pass, it merges, it gets a review, or another workspace is done (*When…* in the ⌘L window, `laki send <ws> --when checks "…"`). It goes with Laki's window closed too; if CI fails, it stays and Needs you says why.
 - A backup can carry the work only this Mac has: `laki backup --work` (and the weekly one, *With unpushed work*, off until you turn it on) adds the commits no server has and the uncommitted files of every workspace, archived and deleted ones too, never ignored files. `laki restore --work` brings them back beside what's there; no branch moves.
@@ -44,6 +45,34 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - ⌘Z outside a text field takes back the last archive, delete or dismissed card, and a toast stays while you point at it: a line along its foot shows the time its *Undo* has left.
 - 1 to 9 answer an agent's question from the Reader's card too, as in Needs you; one that would allow something for good only lights up, and Enter presses it.
 - ⌘F on Board, Bots, Workflows, Specs and Notes goes to the page's filter, which names the key.
+- Intel Macs and Linux get a new Laki every tenth minor version (0.120.0, 0.130.0). Between them Laki, Homebrew and the release page keep offering the newest one made for that machine.
+- A bot asked about a folder with hundreds of files knows how many there are and reads the rest: it no longer takes the first 500 for all of them.
+- A bot can have a *Spend a month* beside its *Spend a day* (its Settings › Limits, `laki bot set <name> --cap-month 60`): past it, it takes no new work till the 1st, and what it's given waits. Its Limits say how far the rest goes at this pace.
+- A group's Room no longer ends in silence when Laki restarts while its bots answer: a line says who was cut, and *Ask again* asks only them.
+- Say a bot's name first (*Coordinator, check the PRs*) with the talk key or the phone's talk button, and it goes to that bot, or into its queue while it works; its answer stays in its chat.
+- On codex 0.180 or newer, one ask can go without its web search: a tick under Laki AI's box, `laki consult --preset codex --no-web`. The next one is as before.
+- The pause for a fast burn (*Spend cap for 10 minutes*) holds over a restart of Laki: what waited waits on, and goes as the 10 minutes pass.
+- Labels, reviews and new PR heads that came while the Mac slept start their workflows too: Laki reads GitHub's events back to where it stopped (250 at most; past that, the workflow's *Last events* say so).
+- Workflows and extensions can start on what a bot says: its *Done:* that nothing speaks against (`bot.done`), its question to you (`bot.asks`), a task off its list (`bot.task.done`).
+- A bot's scheduled run says what it cost, as an agent's does, and a task's row what a run costs on average (from 3 runs on; `laki schedule log` prints each).
+- What a bot starts from a group's Room comes back to the Room: its answer shows the workspace and how it stands, and its *Done:* is said there once, or why none comes.
+- The first workspace a bot starts for a task is told of the task's shared facts once a second one joins, and an agent can wait for a fact another workspace will set (`laki wait-on --until task:port`).
+- A bot's check of what it was asked for (*Working on*) takes its proof from that very workspace, PR or page: words it read in another workspace no longer pass.
+- A bot can wait at once for other bots it asked, its batches and its workflow runs, not only for agents: one wake-up with everything that came of them; one that fails is told right away.
+- A bot can ask a worker for its result as JSON that fits a schema: Laki checks it as the turn ends, asks once more when it doesn't fit, and gives the bot the whole result.
+- A helper that's signed out is told to its bot and its lead as that, once, with who can fix it (you), and again as it's signed in; in the bot's *In the background* it waits on you with **Sign in**, and each helper shows how full its context is.
+- A workflow can say what happens to an event that comes while its run for that workspace is still going (**While running**): the newest one starts after it, or the run is stopped and starts again, unless it already did something others see. Skipped, as before, when it says nothing.
+- A bot's proposed batch is yours to correct before it runs: change what a step is told, leave one out, let one run without a step left out before it; its card follows, and the summary is told what's missing.
+- On a phone, opening a terminal sends its newest 1,000 lines, not all of a long scrollback: quicker over a slow link.
+- An agent or a bot reads a PDF artifact as its text, page by page, as it does Word, Excel and PowerPoint files (on a Mac).
+- Chat search finds words in Pi's chats too, and in the last answer of Antigravity, Grok, OpenCode and Cursor; a line says what wasn't searched. *Import chats…* lists Pi's sessions.
+- **Run** says who holds the workspace's port instead of failing or showing another app: run on the next free port, stop the other Laki tab's server, or run anyway (`laki run --anyway`).
+- A turn's snapshot no longer copies untracked files over 50 MB into your repo's `.git`: Undo, Rewind and a workspace from a turn leave them as they are and say which. Archiving still keeps everything.
+- A tab whose program ended (an agent asleep, a finished script) keeps its screen as text: up to 10 MB less memory for each long one; it looks, copies and searches as before.
+- Agents can search their project's past chats (`laki history`, `laki_history`), once you turn it on in the project's settings: what was tried and why, with the workspace and PR, secrets masked. Never another project's.
+- The Files tab's search ranks as ⌘P does (*quts* finds `queue.ts`), marks what matched, opens the first with Enter and says how many it left out.
+- Changes › Artifacts draws a report only once you open it: twenty long ones no longer slow the panel.
+- The menu bar has a *Workspace* menu (the next step, Review, Ship…, Open Pull Request, Rename…, Archive) and *Go* has Back, Forward, Bots and Usage, so Help's search finds them.
 
 ## 0.113.0 · Dec 27, 2026
 

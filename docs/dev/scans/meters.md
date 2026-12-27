@@ -199,7 +199,8 @@ the tab's queue and the agent starts without it; a scheduled task's run says *wa
 block's line says its prompt waits, and its timeout still counts); `capSet`, `dayEnd` and a raise type it in (`queueResume`).
 A new day, the cap gone or raised past today's spend lifts it (`dayLift`, `dayRaise`). X48, the burn cap
 (`Settings.burnCap`, dollars; unset $15, 0 off): `burnTick` in `capTick` keeps a record each time a workspace's spend
-today moves (`todayView().ws`), and `burnOf` sums the last 10 minutes (`BURN_MS`). `burnPause`: past the cap with the
+today moves (`todayView().ws`), and `burnOf` sums the last 10 minutes (`BURN_MS`). W69: kept over a restart in
+`state.burn` (`burnKeep`; `burnLoad` before the first `burnOver`), paused scopes too, its notice said once. `burnPause`: past the cap with the
 records of workspaces whose turn has ended, or past twice it with a running turn's too (that turn shows in `View.burn.flying`
 and the menu bar's first line, App.tsx `trayItems`, but alone pauses nothing below twice); then `burnOver()` makes
 `capOver()` true everywhere (sends queue), each workspace with a running turn gets `capOver` with `capBurn` and its turns

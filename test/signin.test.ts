@@ -6,7 +6,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { signedOutIn } from '../src/daemon/signin.ts'
-import { connect, fresh, seen, until, sleep } from './helpers.ts'
+import { BOT_KEY, connect, fresh, openrouter, reply, seen, until, sleep } from './helpers.ts'
 
 test('A2: the words that mean signed out (claude, codex), and ones that don\'t', () => {
   for (const s of ['Not logged in · Please run /login', 'Invalid API key · Please run /login', 'OAuth token has expired. Please obtain a new token or refresh your existing token.', 'API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}', 'ChatGPT account ID not available, please re-run codex login', 'OAuth refresh token was rejected: sign in again'])
@@ -105,4 +105,54 @@ test('C6: Cursor over ACP: a profile of its own (cursor-agent acp; the cursor ag
   // a message of two lines: one prompt (pasted), not two
   await rig.rpc('send', { target: tab3, text: 'two\nlines' })
   await until(async () => (await rig.rpc('chatRead', { tab: tab3 })).said?.some((s: any) => s.text === 'cursor gpt-5/high: two\nlines'), 'one prompt')
+})
+
+test('C50: a signed-out helper: its bot and its lead hear that once, with who can fix it, over a restart; signed in: it goes on; a plain failure reads as before', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Seen.' }))
+  const rig = await fresh(t, { env: { LAKI_SIGNIN_MS: '300', LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Boss', projects: [p.id] })
+  const as = { bot: bot.id, botKey: BOT_KEY }
+  const lakis = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.filter((m: any) => m.laki).map((m: any) => m.text as string).join('\n')
+  const up = async (name: string, more: object) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name, ...more })
+    const tab = (await until(() => rig.tab(ws.id), name)).id as string
+    await until(async () => (await rig.tab(ws.id)).status === 'idle', `${name} up`)
+    return { ws: ws.id as string, tab }
+  }
+  const words = /is signed out[^]*only the user can sign in: wait, its message goes by itself after that; don't start another worker on its task/
+  const lead = await up('lead', {})
+  const worker = await up('worker', { caller: { ws: lead.ws, tab: lead.tab } })
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === worker.ws).fromTab, lead.tab)
+  await rig.rpc('send', { target: worker.tab, text: 'needlogin fix the header', mode: 'queue', ...as })
+  await until(async () => words.test(await lakis()), 'its bot told')
+  const said = await lakis()
+  assert.doesNotMatch(said, /stopped on an error/)
+  const screen = async () => (await rig.screen(lead.tab)).replace(/\s+/g, ' ')
+  await until(async () => /your worker worker \([^)]*\) stopped: Claude is signed out\. Next: only the user can sign in/.test(await screen()), 'its lead told')
+  assert.equal((await rig.tab(worker.ws)).stuck.kind, 'signedout')
+  const its = (await rig.rpc('botWorkspaces', as)).find((w: any) => w.id === worker.ws)
+  assert.equal(its.tabs[0].signedOut, true)
+  // signed in: it goes on, said once
+  await rig.rpc('signIn', { tab: worker.tab, act: 'open' })
+  await until(async () => /is signed in again: it goes on with its message/.test(await lakis()), 'told that it goes on')
+  await until(async () => /claude ended its turn/.test(await lakis()), 'its answer')
+  assert.equal((await lakis()).split('is signed out').length, 2, 'once')
+  // an ordinary failure
+  await rig.rpc('send', { target: worker.tab, text: 'hush: x', mode: 'queue', ...as })
+  await rig.rpc('hook', { tab: worker.tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: worker.tab, state: 'failed', payload: { hook_event_name: 'StopFailure', error: 'invalid_request', last_assistant_message: 'API Error: 400' } })
+  await until(async () => /stopped on an error/.test(await lakis()), 'as before')
+  // out again, then a restart: nobody hears it twice
+  rmSync(join(rig.home, 'keychain'))
+  await rig.rpc('send', { target: worker.tab, text: 'needlogin again', mode: 'queue', ...as })
+  const outs = async () => (await lakis()).split('is signed out:').length - 1
+  await until(async () => (await outs()) === 2, 'told of the next one')
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await until(() => !existsSync(join(rig.data, 'daemon.json')), 'the daemon stopped') // its lock goes with it
+  await rig.start()
+  await sleep(1200)
+  assert.equal(await outs(), 2, 'once, over a restart')
 })

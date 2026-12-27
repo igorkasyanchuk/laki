@@ -320,7 +320,7 @@ test('a folder without git is a project (local workspaces only); project setting
   assert.deepEqual(withActions.config.templates, [{ name: 'fix', text: 'Fix {{prompt}}' }])
   // and the run script still comes from the config with them in it
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', local: true })
-  const dev = await rig.rpc('run', { ws: ws.id })
+  const dev = await rig.rpc('run', { ws: ws.id, anyway: true })
   await until(async () => (await rig.screen(dev.id)).includes('from-app'), 'the app config wins over .laki.json')
 })
 

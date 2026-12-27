@@ -6,7 +6,7 @@
 // shell): the screen as it is, source 'pty'. A43: asleep, or woken with no turn since: what its last turn's end left in
 // run/<tab>.last (lastKeep: 0600, secrets' shapes out), source 'kept'. LAST_MAX of it, its end, unless all of it (full) or
 // a place in it (offset) is asked. ponytail: agy's and grok's own chat files aren't read (none Laki knows of)
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
 import { HOOKED, log, resolveTarget, rtOf, runDir, screen, sessions } from './core.ts'
@@ -31,6 +31,7 @@ export const lastKept = (id: string) => {
     return '' // no turn ended in it yet
   }
 }
+export const lastAt = (id: string) => (t => t && Math.round(t))(statSync(lastFile(id), { throwIfNoEntry: false })?.mtimeMs) // when it was kept: past a restart
 // an agent with no hooks and no chat to read (Grok, Antigravity), its turn over: its answer, off its terminal, its prompt's row off
 export function screenSaid(id: string, s: Session) {
   const rows = s.turnLines()
