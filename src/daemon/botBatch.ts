@@ -39,7 +39,7 @@ import { scoreDays, scoresOf } from '../shared/scores.ts'
 import { agentModels, modelsKnown, usageWho } from './accounts.ts'
 import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
-import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
+import { aiCard, aiCardDone, aiCardEdit, aiCardNow, aiWake } from './ai.ts'
 import { workEnds } from './botSteps.ts'
 import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStarts, botStepAsk, findBot, joinLook, setBatchesOf, turnChat } from './bots.ts'
 import { adopted, spawnTab, changed, checkEnds, checkHooks, checks, exec, findProject, firstLine, input, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
@@ -148,9 +148,31 @@ function heldPhone(b: BotBatch) {
 }
 // its open card closed: in its own thread, else the main chat, else (one made before A97) an open thread's
 const cardDone = (b: BotBatch) => void [b.thread, undefined, ...(state.bots?.find(x => x.id === b.bot)?.threads ?? []).filter(t => !t.archived).map(t => t.id)].some(t => aiCardDone(botChat(b.bot, t), b.id))
+// W73: its open card as the plan is now
+function cardEdit(b: BotBatch) {
+  const [n, of] = [keptOf(b).length, mapsOf(b).length]
+  const run = n < of ? `Run ${n} of ${of} steps` : 'Run plan'
+  for (const t of [b.thread, undefined, ...(state.bots?.find(x => x.id === b.bot)?.threads ?? []).filter(t => !t.archived).map(t => t.id)]) if (aiCardEdit(botChat(b.bot, t), b.id, planText(b), run)) return
+}
 const stepOf = (b: BotBatch, id: string) => b.steps.find(x => x.id === id)
 const mapsOf = (b: BotBatch) => b.steps.filter(x => x.phase === 'map')
 const reduceOf = (b: BotBatch) => b.steps.find(x => x.phase === 'reduce')!
+// its card's words: the plan as it is now, your edits in it (W73)
+const keptOf = (b: BotBatch) => mapsOf(b).filter(x => !x.out)
+function planText(b: BotBatch) {
+  const maps = keptOf(b)
+  const at = Math.min(maps.length, state.bots?.find(x => x.id === b.bot)?.wip ?? BOT_WIP)
+  const waits = maps.reduce((n, x) => n + (x.after?.filter(a => !stepOf(b, a)?.out).length ?? 0), 0)
+  const line = (x: BotPlanStep) => `- ${x.title}: ${x.writeScope ? `writes ${x.writeScope}` : 'read only'}${x.after ? ` (after ${x.after.map(a => stepOf(b, a)!.title).join(', ')})` : ''}${x.schema ? ' · its result checked as JSON' : ''}${x.edited ? ' · your words' : ''}${x.rec ? ` · ${x.rec}` : ''}`
+  return [
+    `**${b.title}** in ${findProject(b.project).name}`,
+    `Phase 1, map: ${maps.length} step${maps.length === 1 ? '' : 's'}, ${at} at once, each in a worktree of its own and into a file of its own:`,
+    ...mapsOf(b).map(x => (x.out ? `- ${x.title}: left out` : line(x))),
+    maps.some(x => x.rec) ? 'Each step\'s agent, model and effort: Laki\'s pick, yours to change in its Batches before it runs.' : '',
+    `Phase 2, reduce: ${reduceOf(b).title}, with every map result${(r => (r.writeScope ? `; writes ${r.writeScope}` : r.readOnly ? '; read only' : ''))(reduceOf(b))}.`,
+    waits ? `Write scopes: ${waits} step${waits === 1 ? '' : 's'} wait${waits === 1 ? 's' : ''} for another that writes the same.` : 'Write scopes: no two at once on one.',
+  ].filter(Boolean).join('\n')
+}
 // laki_bot_plan (its own: BOT_OWN): the plan kept as proposed, a card in its chat to run it
 // cancel: one of its own stopped (an id or a title; the newest of that title), as the card's Cancel does
 const MAX_MIN = 60
@@ -173,19 +195,11 @@ export async function botPlan(p: { bot?: string; botChat?: string; project?: unk
   const thread = botThreadOf(turnChat(bot.id, p.botChat))
   const b: BotBatch = { id, bot: bot.id, ...(thread && { thread }), project, title: s(p.title, 80) ?? 'A batch', status: 'proposed', ...(max !== undefined && max !== MAX_MIN && { maxMinutes: max as number }), at: Date.now(), steps: v.steps.map(x => ({ ...x, status: 'waiting' as const, outputPath: join(botDir(bot.id), 'batches', id, x.phase === 'map' ? `map-${x.id.slice(1)}.md` : 'reduce.md') })) }
   const was = all.get(bot.id) ?? []
+  const gone = was.some(x => x.status === 'proposed' && x.edited)
   for (const x of was) if (x.status === 'proposed') Object.assign(x, { status: 'cancelled', end: Date.now() }) // a newer plan: the one it wasn't run stands no more
   all.set(bot.id, [...was.filter(ended).slice(-KEPT), ...was.filter(x => !ended(x)), b])
   save(bot.id)
-  const maps = mapsOf(b)
-  const at = Math.min(maps.length, bot.wip ?? BOT_WIP)
-  const text = [
-    `**${b.title}** in ${findProject(project).name}`,
-    `Phase 1, map: ${maps.length} step${maps.length === 1 ? '' : 's'}, ${at} at once, each in a worktree of its own and into a file of its own:`,
-    ...maps.map(x => `- ${x.title}: ${x.writeScope ? `writes ${x.writeScope}` : 'read only'}${x.after ? ` (after ${x.after.map(a => stepOf(b, a)!.title).join(', ')})` : ''}${x.schema ? ' · its result checked as JSON' : ''}${x.rec ? ` · ${x.rec}` : ''}`),
-    maps.some(x => x.rec) ? 'Each step\'s agent, model and effort: Laki\'s pick, yours to change in its Batches before it runs.' : '',
-    `Phase 2, reduce: ${reduceOf(b).title}, with every map result${(r => (r.writeScope ? `; writes ${r.writeScope}` : r.readOnly ? '; read only' : ''))(reduceOf(b))}.`,
-    v.serialized.length ? `Write scopes: ${v.serialized.length} step${v.serialized.length === 1 ? '' : 's'} wait${v.serialized.length === 1 ? 's' : ''} for another that writes the same.` : 'Write scopes: no two at once on one.',
-  ].filter(Boolean).join('\n')
+  const text = `${planText(b)}${gone ? '\nNew plan: your edits to the last one are gone.' : ''}`
   return { batch: id, ...aiCard(turnChat(bot.id, p.botChat), text, ['Run plan', 'Run sequentially', 'Cancel'], { kind: 'batch', id: bot.id, label: b.title, text: id }) }
 }
 function batchOf(bot: unknown, id: unknown) {
@@ -211,15 +225,20 @@ export async function batchPick(bot: string, text: string, n: number, rpc: Rpc) 
 export function botBatchStart(p: { id?: string; batch?: string; sequential?: boolean }) {
   const b = batchOf(p.id, p.batch)
   if (b.status !== 'proposed') throw new Error(`${b.title} is ${b.status}`)
+  for (const x of keptOf(b)) for (const y of lacks(b, x)) if (!x.alone) throw new Error(`“${x.title}” goes on from “${y.title}”, which you left out: put it back, or let “${x.title}” run without it (its Batches)`) // W73
+  for (const x of b.steps) if (x.alone) (x.after = x.after?.filter(a => !stepOf(b, a)?.out)), x.after?.length || delete x.after
+  for (const x of mapsOf(b)) if (x.out) Object.assign(x, { status: 'skipped', end: Date.now(), why: 'you left it out' })
   mkdirSync(where(b), { recursive: true, mode: 0o700 })
   Object.assign(b, { status: 'running', ...(p.sequential && { sequential: true }) })
   save(b.bot)
   pump(b)
   return view(b)
 }
+const lacks = (b: BotBatch, x: BotPlanStep) => (x.after ?? []).flatMap(a => (y => (y?.out ? [y] : []))(stepOf(b, a)))
 // A19: a proposed batch's step, as the user changes it (its Batches row): its profile, model (none: its default) and
-// effort (none: its default); Laki's reason goes, the pick is theirs now
-export function botBatchStep(p: { id?: string; batch?: string; step?: string; preset?: unknown; model?: unknown; effort?: unknown }) {
+// effort (none: its default); Laki's reason goes, the pick is theirs now. W73: its words, left out, or run without the ones left
+// out before it
+export function botBatchStep(p: { id?: string; batch?: string; step?: string; preset?: unknown; model?: unknown; effort?: unknown; prompt?: unknown; out?: unknown; alone?: unknown }) {
   const b = batchOf(p.id, p.batch)
   if (b.status !== 'proposed') throw new Error(`${b.title} is ${b.status}: its steps are set`)
   const x = stepOf(b, String(p.step ?? ''))
@@ -236,8 +255,22 @@ export function botBatchStep(p: { id?: string; batch?: string; step?: string; pr
     if (e && !(EFFORTS[agent as Agent] ?? []).includes(e)) throw new Error(`effort: ${(EFFORTS[agent as Agent] ?? []).join(', ') || 'none for this agent'}`)
     x.effort = e
   }
-  delete x.rec
+  if (p.prompt !== undefined) {
+    const text = typeof p.prompt === 'string' ? p.prompt.trim() : ''
+    if (!text || text.length > PROMPT_MAX) throw new Error(`its prompt: ${text ? `${text.length} characters, ${PROMPT_MAX} at most` : 'empty (leave the step out instead)'}`)
+    if (text !== x.prompt) Object.assign(x, { prompt: text, edited: true })
+  }
+  if (p.out !== undefined) {
+    if (x.phase === 'reduce') throw new Error("its reduce can't be left out: it brings the results together")
+    if (p.out === true && keptOf(b).every(y => y === x)) throw new Error('its last map step stays: cancel the batch instead')
+    if (p.out === true) x.out = true
+    else delete x.out
+  }
+  if (p.alone !== undefined) p.alone === true ? (x.alone = true) : delete x.alone
+  if (p.preset !== undefined || p.model !== undefined || p.effort !== undefined) delete x.rec
+  b.edited = true
   save(b.bot)
+  cardEdit(b)
   return view(b)
 }
 
@@ -530,7 +563,7 @@ function promptOf(b: BotBatch, x: BotPlanStep) {
   const prompt =
     x.phase === 'map'
       ? `${x.prompt}\n\n[A map step of ${bot.name}'s batch "${b.title}". ${may}${before1(b, x).some(y => y.snap) ? `${before1(b, x).map(y => `"${y.title}"`).join(' and ')} went before you on the same files: their changes are in your worktree already, not committed. Go on from them. ` : ''}${how} to ${to}, then end your turn with a short summary.]`
-      : `${x.prompt}\n\n[The reduce step of ${bot.name}'s batch "${b.title}". ${may}Its map steps' results, a file each (read every one):\n${done.map(m => `- ${m.title}: $LAKI_STORAGE_FOLDER/${inputs}/${m.id}.md`).join('\n')}${x.phase === 'reduce' && done.some(m => m.schema) ? `\nThe ones whose result is JSON, in one list [{ "step", "data" }]: $LAKI_STORAGE_FOLDER/${inputs}/results.json${odd.length ? `\nNot in that list, as their result isn't the JSON asked for (read their files above): ${odd.map(j => j.m.title).join(', ')}` : ''}` : ''}\n${x.schema ? how : 'Write the one result'} to ${to}, then end your turn with it.]`
+      : `${x.prompt}\n\n[The reduce step of ${bot.name}'s batch "${b.title}". ${may}Its map steps' results, a file each (read every one):\n${done.map(m => `- ${m.title}: $LAKI_STORAGE_FOLDER/${inputs}/${m.id}.md`).join('\n')}${(l => l.length && `\nLeft out, with no result (say what is missing for it): ${l.map(m => `"${m.title}"`).join(', ')}.`)(mapsOf(b).filter(m => m.status === 'skipped' || m.status === 'stopped')) || ''}${x.phase === 'reduce' && done.some(m => m.schema) ? `\nThe ones whose result is JSON, in one list [{ "step", "data" }]: $LAKI_STORAGE_FOLDER/${inputs}/results.json${odd.length ? `\nNot in that list, as their result isn't the JSON asked for (read their files above): ${odd.map(j => j.m.title).join(', ')}` : ''}` : ''}\n${x.schema ? how : 'Write the one result'} to ${to}, then end your turn with it.]`
   return { bot, done, inputs, json, prompt: prompt + triedSaid(x) }
 }
 // W63: a step tried again: which try this is and why the last one failed, quoted (an agent's words, its files' names)
@@ -789,8 +822,9 @@ function cutCheck(x: BotPlanStep) {
 function view(b: BotBatch): BotBatchView {
   const maps = mapsOf(b)
   const n = (st: BotPlanStep['status']) => maps.filter(x => x.status === st).length
-  return { id: b.id, title: b.title, status: b.status, ...(b.thread && { thread: b.thread }), ...(b.status === 'running' && b.waits && { waits: b.waits }), steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, ...(b.status === 'proposed' ? { preset: x.preset, model: x.model, effort: x.effort, rec: x.rec } : { status: x.status, why: x.status === 'running' && x.goesOnBy ? `continues after an API error (${x.goesOnWhy})` : x.why, ...((x.status === 'done' || !!x.outside?.length) && { result: true as const }), ...(x.status === 'running' && x.checkingAt && { checking: true as const }), ...(state.workspaces.some(w => w.id === x.workspaceId) && { workspaceId: x.workspaceId }), ...(state.workspaces.some(w => w.id === x.tried?.workspaceId) && { lastTry: x.tried!.workspaceId }) }) })),
-    map: { n: maps.length, done: n('done'), running: n('running'), failed: n('failed'), ...(maps.some(x => x.limitAt) && { paused: maps.filter(x => x.status === 'running' && x.limitAt).length }), ...(k => k && { goesOn: k })(maps.filter(x => x.status === 'running' && x.goesOnBy).length) }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'held' && (n => n && { outside: n })(b.steps.reduce((n, x) => n + (x.status === 'failed' ? (x.outside?.length ?? 0) : 0), 0))), ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
+  return { id: b.id, title: b.title, status: b.status, ...(b.thread && { thread: b.thread }), ...(b.status === 'running' && b.waits && { waits: b.waits }), steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, ...(b.status === 'proposed' ? { preset: x.preset, model: x.model, effort: x.effort, rec: x.rec, prompt: x.prompt, ...(x.edited && { edited: true as const }), ...(x.out && { out: true as const }), ...(x.alone && { alone: true as const }), ...(l => l.length && { lacks: l.map(y => y.title) })(lacks(b, x)) } : {
+     status: x.status, why: x.status === 'running' && x.goesOnBy ? `continues after an API error (${x.goesOnWhy})` : x.why, ...((x.status === 'done' || !!x.outside?.length) && { result: true as const }), ...(x.status === 'running' && x.checkingAt && { checking: true as const }), ...(state.workspaces.some(w => w.id === x.workspaceId) && { workspaceId: x.workspaceId }), ...(state.workspaces.some(w => w.id === x.tried?.workspaceId) && { lastTry: x.tried!.workspaceId }) }) })),
+    map: { n: keptOf(b).length, done: n('done'), running: n('running'), failed: n('failed'), ...(maps.some(x => x.limitAt) && { paused: maps.filter(x => x.status === 'running' && x.limitAt).length }), ...(k => k && { goesOn: k })(maps.filter(x => x.status === 'running' && x.goesOnBy).length) }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'held' && (n => n && { outside: n })(b.steps.reduce((n, x) => n + (x.status === 'failed' ? (x.outside?.length ?? 0) : 0), 0))), ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
 }
 const SHOWN = 3600e3
 const viewOf = (bot: string) => (l => (l.length ? l.map(view) : undefined))((all.get(bot) ?? []).filter((b, _, l) => !ended(b) || (b === l.findLast(ended) && b.status !== 'cancelled' && Date.now() - (b.end ?? 0) < SHOWN)))

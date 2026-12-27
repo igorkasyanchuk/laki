@@ -27,3 +27,10 @@ starts, `typedOn` after). The ask is in the prompt, so every agent gets it; the 
 view) with the wait its message made. At that turn's clean end, after its Done check, `typedEnd`: a match is in the event whole, through
 `redact` and the fence, up to 8 KB, else a file in the workspace's storage (`data/result-….json`); no match: asked once more in the same
 tab, the event held; then told with what didn't. A failed turn, a stop, a close and your own message to that tab drop it.
+
+## A proposed batch, corrected (W73)
+
+`botBatchStep` takes `prompt` (`edited`), `out` and `alone` beside a step's profile, model and effort, only while it's proposed: never its
+reduce or its last map step out. `botBatchStart` refuses a step that goes on from one left out (`lacks`), unless it's `alone`: that one
+leaves its `after`. A step out is `skipped`, in no limit's count; the reduce's prompt names what has no result. The open card follows
+(`planText`, `aiCardEdit`: Run 5 of 6 steps); a newer plan says the edits are gone (`BotBatch.edited`).

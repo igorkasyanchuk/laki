@@ -369,6 +369,8 @@ button.bot-live-item:hover { background: var(--hover); }
 .bot-plan-title { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-plan-model { width: 140px; }
 .bot-plan-why { flex-basis: 100%; }
+.bot-plan-step[data-out] .bot-plan-title { color: var(--muted); text-decoration: line-through; }
+.bot-plan-why textarea { width: 100%; resize: vertical; }
 /* A76: a batch's steps under it, one's result as Markdown */
 .bot-batch-head { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0; border: 0; background: none; color: inherit; }
 .bot-batch-steps { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }

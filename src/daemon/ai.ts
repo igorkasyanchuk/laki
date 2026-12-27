@@ -2439,6 +2439,13 @@ export function aiCardDone(chat: string, batch: string) {
   for (const m of open) m.ask!.picked = 'Answered in its batch'
   return !!open.length && (changed(t), true)
 }
+// W73: a proposed batch's open card after your edits: its words, its Run plan
+export function aiCardEdit(chat: string, batch: string, text: string, run: string) {
+  const t = thread(chat)
+  const m = t.chat.findLast(m => askOpen(m) && m.ask!.act?.kind === 'batch' && m.ask!.act.text === batch)
+  if (m) (m.text = text), (m.ask!.options = [run, ...m.ask!.options.slice(1)]), changed(t)
+  return !!m
+}
 const turnRpc = (t: Thread) => t.rpc ?? aiHooks.local!
 export async function aiMerge(p: { ws?: string; method?: string; chat?: string }) {
   const t = asking(p.chat)
