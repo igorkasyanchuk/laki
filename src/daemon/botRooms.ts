@@ -13,11 +13,17 @@ import { mentioned, routeRoom } from '../shared/roomRoute.ts'
 import { BOT_HOPS, BOT_SENDS, type BotRoom, type RoomMsg } from '../shared/types.ts'
 import { botRun, botsPaused } from './bots.ts'
 import { changed, roomHooks, save, state } from './core.ts'
-import { dayOf } from './share.ts'
+import { dayOf, redact } from './share.ts'
 
 // A77: what one message of yours set off: its hand-offs so far, who is answering now, its Stop
 type Wave = { n: number; msg: string; stopped?: true; at: string[]; stop: AbortController }
 const waves = new Map<BotRoom, Set<Wave>>()
+// A113: what came of work a room's message set off, once: the bot's own words as a result, or Laki's line why none comes
+roomHooks.result = (group, id, { text, ws, why }) => {
+  const room = roomOf(group)
+  const b = members(group).find(x => x.id === id)
+  if (room && b) say(room, why ? { who: 'laki', text } : { who: id, name: b.name, text: redact(text.trim()), ws, result: true })
+}
 roomHooks.answering = room => [...new Set([...(waves.get(room) ?? [])].flatMap(w => w.at))]
 export const ROOM_CONTEXT = 20
 export const ROOM_WAVE = 6 // hand-offs between bots for one message of yours, all its chains together
@@ -153,8 +159,9 @@ async function answer(room: BotRoom, id: string, text: string, from: { bot: stri
   const o = from ? { origin: `${from.name} (another bot, in the room ${room.group})`, sender: from, hops } : { origin: `the room ${room.group} (the user's message, with other bots' words)`, yours: true as const }
   let said: string
   let asks = false
+  const had = new Set(b.owes?.filter(x => x.room === room.group).map(x => x.ws))
   try {
-    const r = await botRun(id, ask, () => {}, { ...o, signal: wave.stop.signal })
+    const r = await botRun(id, ask, () => {}, { ...o, room: room.group, signal: wave.stop.signal })
     asks = !!r.asks
     said = r.asks ? `(asks you, in its own chat) ${r.asks.text}` : r.text?.trim() || '(no answer)'
   } catch (e) {
@@ -165,7 +172,8 @@ async function answer(room: BotRoom, id: string, text: string, from: { bot: stri
   if (!state.botRooms?.includes(room)) return
   if (wave.stop.signal.aborted) return // its answer came as you stopped it: its own chat has it
   waited(room, id, wave.msg)
-  say(room, { who: id, name: b.name, text: said })
+  const ws = b.owes?.filter(x => x.room === room.group && !had.has(x.ws)).map(x => x.ws) ?? []
+  say(room, { who: id, name: b.name, text: said, ...(ws.length && { ws }) })
   if (everyone || asks) return // one round: no hand-ons; a question to you hands nothing on, whoever it names
   for (const m of members(room.group).filter(x => x.id !== id && mentioned(said, x.name))) {
     if (hops >= BOT_HOPS) return say(room, { who: 'laki', text: `Stopped: ${BOT_HOPS} hand-offs between bots. Say who goes on.` })

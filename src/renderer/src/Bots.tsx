@@ -1103,6 +1103,8 @@ function BotTidy({ b }: { b: BotView }) {
     </div>
   )
 }
+// A113: how a workspace a room's bot started stands now, in a word
+const roomWs = (view: View, id: string) => (l => (view.workspaces.find(w => w.id === id)?.archived ? 'archived' : l.some(t => t.status === 'waiting') ? 'needs you' : l.some(t => t.status === 'running') ? 'working' : 'idle'))(view.tabs.filter(t => t.workspace === id && t.kind === 'agent'))
 // X11: a group's Room: its messages (yours, each bot's under its name, Laki's), each member's topics and the fallback,
 // and a composer that shows who a message goes to as you type (shared/roomRoute.ts, as the daemon routes it)
 function BotRoomView({ group, view, onClose }: { group: string; view: View; onClose: () => void }) {
@@ -1133,7 +1135,13 @@ function BotRoomView({ group, view, onClose }: { group: string; view: View; onCl
             <div key={m.id} className={`bot-room-msg ${m.who === 'you' ? 'you' : m.who === 'laki' ? 'laki' : ''}`}>
               <b>{m.who === 'you' ? 'You' : m.who === 'laki' ? 'Laki' : (m.name ?? m.who)}</b>
               {m.to && <span className="muted small"> → {names(m.to)}</span>}
+              {m.result && <span className="tag">Result</span>}
               {m.who === 'you' || m.who === 'laki' ? <div className="bot-room-text">{m.text}</div> : <Markdown src={m.text} />}
+              {m.ws?.map(id => (w => w && (
+                <button key={id} type="button" className="small" data-tip="Open it" onClick={() => openExternal(wsLink(id))}>
+                  {wsName(w)}{!m.result && ` · ${roomWs(view, id)}`}
+                </button>
+              ))(view.workspaces.find(w => w.id === id)))}
               {m.again && hasCap(view, 'room.again') && (
                 <button type="button" className="small" onClick={() => void api.call('botRoomAgain', { group, id: m.id }).catch(fail(setErr))}>
                   Ask again

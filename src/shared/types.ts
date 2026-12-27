@@ -1641,7 +1641,7 @@ export const aiOn = (s?: { ai?: AiSettings }) => s?.ai?.on !== false // Settings
 // was started from, quote: that message, its first ask's context; n: its messages; at: its last; archived: closed
 // A9: a bot's suggestion (laki_bot_suggest): a task it proposes and why, a quiet card you Start or Dismiss
 // X11: a bot group's Room (daemon/botRooms.ts): each member's topics (shared/roomRoute.ts), a fallback, its messages
-export type RoomMsg = { id: string; at: number; who: 'you' | 'laki' | string /* a bot's id */; name?: string; text: string; to?: string[]; again?: RoomAgain[] /* A144: Laki's line after a restart: whom Ask again asks */ }
+export type RoomMsg = { id: string; at: number; who: 'you' | 'laki' | string /* a bot's id */; name?: string; text: string; to?: string[]; ws?: string[] /* A113: the workspaces it started in that turn (their state: the view's) */; result?: true /* what came of one, later */; again?: RoomAgain[] /* A144: Laki's line after a restart: whom Ask again asks */ }
 export type RoomAgain = { msg: string /* your message's id */; bots: string[]; everyone?: true }
 export type BotRoom = { waits?: { bot: string; msg: string; everyone?: true; from?: string /* handed on by that bot */ }[] /* A144: asked, not answered yet */; group: string; topics?: Record<string, string[]>; fallback?: string; msgs?: RoomMsg[] }
 export type TidyPlan = { merge: [string[], string][]; drop: string[] } // W5: Tidy memory's plan (shared/memoryTidy.ts): lines by id
@@ -1697,7 +1697,7 @@ export type Bot = { burnCap?: number /* U241: dollars its workspaces' agents may
   tidy?: { at: number; plan: TidyPlan } // W5: Tidy memory's plan waiting for your Yes (its chat's card: botTidyAnswer)
   never?: true // Never ask: no cards and no questions, it decides by its instructions and memory (ai.ts neverAsks); unset, it ships, merges a green PR and archives on its own and asks for the rest
   wakes?: BotWakeAt[] // its check-ins (laki_bot_wake), BOT_WAKES at most
-  owes?: { ws: string; bot: string; thread?: string }[] // A109: workspaces another bot's message set it to work in: told once done
+  owes?: { ws: string; bot: string; thread?: string; room?: string /* A113: a Room's group: its message set it to work there (bot: '') */ }[] // A109: workspaces another bot's message set it to work in: told once done
   joins?: BotJoin[] // A42: tabs it waits on together (laki_bot_wake's tabs), BOT_JOINS at most
   tasks?: BotTask[] // its own task list (laki_bot_tasks), BOT_TASKS open and BOT_TASKS done at most
   folders?: BotFolder[] // folders it may read (write: Read & write), BOT_FOLDERS at most

@@ -1370,16 +1370,16 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
 export function botCalled(bot: string, method: string, params: { target?: unknown; mode?: unknown } | undefined, r: unknown, chat?: string, task?: string) {
   focusSaw(turnChat(bot, chat), method, r) // A107
   // A109: whose message this turn answers; no turn of it at work: nobody's
-  const by = (() => { try { return aiTurn(turnChat(bot, chat)).by } catch { return undefined } })()
+  const { by, room } = (() => { try { return aiTurn(turnChat(bot, chat)) } catch { return { by: undefined, room: undefined } } })() // room: A113
   if (method === 'wsNew' || method === 'wsFan') {
-    for (const w of [r].flat() as { id?: string }[]) botMade(w, bot, chat), botOwes(bot, by, w?.id)
+    for (const w of [r].flat() as { id?: string }[]) botMade(w, bot, chat), botOwes(bot, by, w?.id, room)
     return taskMade(bot, task, r, chat)
   }
-  if (method === 'tabNew') botOwes(bot, by, (r as { workspace?: string } | undefined)?.workspace)
+  if (method === 'tabNew') botOwes(bot, by, (r as { workspace?: string } | undefined)?.workspace, room)
   if (method !== 'send') return r
   const tab = (r as { tab?: string } | undefined)?.tab // @name, ws/tab: the tab it went to
   const w = state.workspaces.find(x => x.id === (state.tabs.find(t => t.id === (tab ?? params?.target))?.workspace ?? params?.target))
-  botOwes(bot, by, w?.id)
+  botOwes(bot, by, w?.id, room)
   aiBotDid(turnChat(bot, chat), { kind: 'send', ws: w?.id, label: w ? wsShown(w) : String(params?.target ?? '') })
   return r
 }

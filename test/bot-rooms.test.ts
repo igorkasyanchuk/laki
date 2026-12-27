@@ -1,7 +1,8 @@
 // X11: a bot group's Room: routed without AI (@Name, @everyone, topics, a fallback); each answer its bot's own turn;
 // hand-ons between bots held to BOT_HOPS; @everyone one round
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { routeRoom } from '../src/shared/roomRoute.ts'
 import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
@@ -185,4 +186,53 @@ test('A144: a restart midway: one line names who was answering, Ask again asks e
   await rig.start()
   const hand = (await room()).msgs.at(-1)
   assert.deepEqual([hand.text, hand.again], ['Laki restarted: a hand-off was cut, Alpha to Beta. Say who goes on.', undefined])
+})
+
+test('A113: what a room’s message set off comes back to the room once: not while its agent works, over a restart, no bot named in it starts; a Stop leaves the work its mark; why none comes is said', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ids: string[] = []
+  for (const name of ['Alpha', 'Beta']) ids.push((await rig.rpc('botAdd', { name, projects: [p.id] })).id), await rig.rpc('botSet', { id: ids.at(-1), group: 'Crew' })
+  const room = async () => (await rig.rpc('state')).botRooms.find((x: any) => x.group === 'Crew')
+  const idle = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${ids[0]}` })).busy, 'its turn over')
+  const start = async (name: string) => {
+    or.answers.length = or.hits.length
+    or.answers.push(call('laki_new_workspace', { project: 'repo', name, agent: 'claude', prompt: 'fix it' }), reply({ content: `Started ${name}.` }))
+    await rig.rpc('botRoomSay', { group: 'Crew', text: `@Alpha fix the ${name}` })
+    const m = await until(async () => (await room()).msgs.find((m: any) => m.text === `Started ${name}.`), 'its answer')
+    await idle()
+    return m
+  }
+  const m = await start('cart')
+  const ws = (await rig.rpc('state')).workspaces.find((w: any) => w.fromBot?.id === ids[0])
+  assert.deepEqual(m.ws, [ws.id], 'under the answer: what it started')
+  await rig.stop()
+  await rig.start()
+
+  // its agent ends: woken, its Done: goes to the room, once, and Beta named in it isn't asked
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  or.answers.length = or.hits.length
+  or.answers.push(reply({ content: 'Done: the cart total rounds right, a test in cart.test.js. @Beta may review it.' }))
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  assert.equal((await room()).msgs.length, 2, 'at work: nothing yet')
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'Fixed.' } })
+  const got = await until(async () => (await room()).msgs.find((m: any) => m.result), 'the result')
+  assert.deepEqual([got.who, got.name, got.ws, /^Done: the cart total/.test(got.text)], [ids[0], 'Alpha', [ws.id], true])
+  await sleep(600)
+  assert.equal((await room()).msgs.length, 3, 'once, and nobody answers it')
+  assert.ok(!(await rig.rpc('aiState', { chat: `bot:${ids[1]}` })).chat.length, 'Beta: no turn')
+
+  // work whose workspace is archived first: Laki says none comes
+  const two = await start('menu')
+  assert.deepEqual(await rig.rpc('botRoomStop', { group: 'Crew' }), { stopped: 0 })
+  or.answers.push(...Array.from({ length: 6 }, () => reply({ content: 'Fine.' })))
+  await rig.rpc('wsArchive', { id: two.ws[0], force: true })
+  await rig.rpc('scheduleTick', {}) // the bots' tick
+  const no = await until(async () => (await room()).msgs.at(-1).who === 'laki' && (await room()).msgs.at(-1), 'why none comes')
+  assert.match(no.text, /^Alpha's work in “menu” isn't done: its workspace was archived\.$/)
 })

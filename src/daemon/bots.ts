@@ -43,7 +43,7 @@ import { type FollowEnd, type Follower, followHooks, followOn, followsOff, follo
 import { hhmm } from './schedule.ts'
 import type { Runtime } from './core.ts'
 import { fileGone, keepFile } from './unsavedFiles.ts'
-import { broadcast, agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, proofs, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm } from './core.ts'
+import { broadcast, agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, proofs, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm, roomHooks } from './core.ts'
 import { restoredAt } from './resources.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botOver, botSpendMonth, burnParse, botSpendToday, botSpent, monthRoll } from './cap.ts'
@@ -936,6 +936,7 @@ export function botTurnEnd(chat: string, text: string, asked: boolean, o: { ask?
 function doneUp(b: Bot, text: string, hops: number, ws: string[], by?: string, chat?: string) {
   botEvent('bot.done', b, { text, workspaces: ws.flatMap(id => (w => (w ? [wsShown(w)] : []))(state.workspaces.find(w => w.id === id))) }, ws, hops, chat)
   if (b.under && by !== b.under) botDoneUp(b, text, hops)
+  owedRoom(b, x => ws.includes(x.ws), text)
   owedSay(b, x => ws.includes(x.ws) && x.bot !== by && x.bot !== b.under, `From ${b.name}, what you asked for. ${untrusted('Its answer')}\n${fenced(redact(text.trim()).slice(0, 2000))}`, hops)
   owedDrop(b, x => ws.includes(x.ws))
 }
@@ -959,8 +960,9 @@ export function botEvent(name: 'bot.done' | 'bot.asks' | 'bot.task.done', b: Bot
 // (in the thread it asked from) once it's Done:, or that nothing more comes. ponytail: the 50 newest a bot; one it starts
 // in a later turn of its own isn't linked
 const OWES_MAX = 50
-export function botOwes(bot: string, by: BotFrom['sender'], ws?: string) {
+export function botOwes(bot: string, by: BotFrom['sender'], ws?: string, room?: string) {
   const b = state.bots?.find(x => x.id === bot)
+  if (b && ws && room && !b.owes?.some(x => x.ws === ws && x.room === room)) (b.owes = [...(b.owes ?? []), { ws, bot: '', room }].slice(-OWES_MAX)), save()
   if (!b || !by || !ws || by.bot === bot || b.owes?.some(x => x.ws === ws && x.bot === by.bot && x.thread === by.thread)) return
   b.owes = [...(b.owes ?? []), { ws, bot: by.bot, ...(by.thread && { thread: by.thread }) }].slice(-OWES_MAX)
   save()
@@ -975,7 +977,7 @@ function owedDrop(b: Bot, is: (x: Owed) => boolean) {
   save()
 }
 function owedSay(b: Bot, is: (x: Owed) => boolean, what: string, hops = 0) {
-  const all = (b.owes ?? []).filter(is)
+  const all = (b.owes ?? []).filter(x => !x.room && is(x))
   for (const x of all.filter((x, i) => all.findIndex(y => y.bot === x.bot && y.thread === x.thread) === i)) {
     const to = state.bots?.find(y => y.id === x.bot)
     if (!to) continue
@@ -986,12 +988,22 @@ function owedSay(b: Bot, is: (x: Owed) => boolean, what: string, hops = 0) {
   }
   owedDrop(b, is)
 }
+// A113: the Rooms whose message set it to work there: its Done: under its name, or why none comes (Laki's line). No turn, no
+// hand-on; nothing where it left the group or the workspace is one Recording mode hides (botRooms.ts roomHooks.result)
+function owedRoom(b: Bot, is: (x: Owed) => boolean, text: string, why?: true) {
+  const all = (b.owes ?? []).filter(x => x.room && is(x))
+  for (const room of new Set(all.map(x => x.room!))) {
+    const ws = all.filter(x => x.room === room).map(x => x.ws)
+    if (!state.workspaces.some(w => ws.includes(w.id) && phoneHidden(w))) roomHooks.result?.(room, b.id, { text, ws, ...(why && { why }) })
+  }
+}
 // what never comes: it's off, follows that workspace no more, or it was archived or deleted first (botsTick's joinTick; botRm)
 function owesTick(b: Bot) {
   for (const id of new Set(b.owes?.map(x => x.ws))) {
     const ws = state.workspaces.find(w => w.id === id)
     const f = followOf(ws)
     const why = b.off ? 'it was turned off' : !ws || ws.archived ? 'its workspace was archived' : f?.id === b.id && (f.stopped || f.unfollowed || !botIn(b, ws.project)) ? 'it follows that workspace no more' : ''
+    if (why) owedRoom(b, x => x.ws === id, `${b.name}'s work${ws ? ` in “${wsShown(ws)}”` : ''} isn't done: ${why}.`, true)
     if (why) owedSay(b, x => x.ws === id, `What you asked ${b.name} for${ws ? ` (${JSON.stringify(wsShown(ws))})` : ''} isn't done: ${why}. Nothing more comes of it by itself`)
   }
 }
@@ -1164,7 +1176,7 @@ const QUOTE_HEAD = 200, QUOTE_TAIL = 600 // A43: what it set out to say, and how
 const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_HEAD + QUOTE_TAIL ? `${t.slice(0, QUOTE_HEAD)}\n[… ${t.length - QUOTE_HEAD - QUOTE_TAIL} characters …]\n${t.slice(-QUOTE_TAIL)}` : t)}`)(redact(text ?? '').trim())
 // asks (W61): its turn ended with a question to the user, open in that chat: no answer yet (botPicked waits for it)
 export type BotSaid = { text?: string; cost?: number; asks?: { chat: string; id: string; text: string }; against?: string /* R179: what speaks against its Done: */ }
-export type BotFrom = { origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; images?: string[] /* R163: the pictures among them, for its model */; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true | ((e: unknown) => boolean) /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
+export type BotFrom = { room?: string /* A113: a Room's group: what it starts in this turn is told there once done */; origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; images?: string[] /* R163: the pictures among them, for its model */; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true | ((e: unknown) => boolean) /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
 export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<BotSaid>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; end: (chat: string, why: string) => void; waits: (chat: string) => boolean /* A134 */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
@@ -2221,7 +2233,7 @@ export function botHandWs(from: Bot, to: Bot, ids: readonly string[], byBot: boo
     else ws.keptBy = { id: to.id, name: to.name, by: from.id }
     keepDrop(from.id, ws)
     // A109: who asked the giver for it hears from the new one: the giver's Done: is no more about it
-    for (const x of from.owes?.filter(x => x.ws === ws.id) ?? []) botOwes(to.id, { bot: x.bot, name: '', ...(x.thread && { thread: x.thread }) }, ws.id)
+    for (const x of from.owes?.filter(x => x.ws === ws.id) ?? []) botOwes(to.id, x.room ? undefined : { bot: x.bot, name: '', ...(x.thread && { thread: x.thread }) }, ws.id, x.room)
     owedDrop(from, x => x.ws === ws.id)
     const its = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent')
     const says = standing(ws, its, true)

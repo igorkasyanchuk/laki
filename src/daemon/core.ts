@@ -521,7 +521,7 @@ const hookCmd = (st: string) => [...cliEnv, ...hookArgv.map(q), 'hook', st].join
 
 // where an agent's hook files are, and the command its hooks run (`<argv> hook <state>`): this Mac's `laki hook`, or
 // an SSH host's script (hostHooks)
-export const roomHooks: { answering?: (room: BotRoom) => string[] } = {} // A77: botRooms.ts'
+export const roomHooks: { answering?: (room: BotRoom) => string[]; result?: (group: string, bot: string, m: { text: string; ws: string[]; why?: true }) => void } = {} // A77, A113: botRooms.ts'
 export type Hooks = { dir: string; argv: string[]; cmd: (st: string) => string }
 export const localHooks: Hooks = { dir, argv: ['/usr/bin/env', ...cliEnv, ...hookArgv], cmd: hookCmd }
 

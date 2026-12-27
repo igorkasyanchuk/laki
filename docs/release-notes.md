@@ -54,6 +54,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Labels, reviews and new PR heads that came while the Mac slept start their workflows too: Laki reads GitHub's events back to where it stopped (250 at most; past that, the workflow's *Last events* say so).
 - Workflows and extensions can start on what a bot says: its *Done:* that nothing speaks against (`bot.done`), its question to you (`bot.asks`), a task off its list (`bot.task.done`).
 - A bot's scheduled run says what it cost, as an agent's does, and a task's row what a run costs on average (from 3 runs on; `laki schedule log` prints each).
+- What a bot starts from a group's Room comes back to the Room: its answer shows the workspace and how it stands, and its *Done:* is said there once, or why none comes.
 
 ## 0.113.0 · Dec 27, 2026
 
