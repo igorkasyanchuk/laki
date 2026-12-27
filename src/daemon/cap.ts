@@ -132,7 +132,9 @@ export const dayOver = () => !!state.capDay?.over && state.capDay.day === today(
 // the 10 minutes pass under the cap, or by the notice's Go on (its records forgotten).
 // U241: a project or a bot may have a cap of its own (Project.burnCap, Bot.burnCap: the user's alone): its workspaces' spend is
 // then summed apart, a bot's before its project's, and past it only they stop; everything else is in the global one ('')
-// ponytail: kept in memory: a daemon restart lifts it (and its marks: burnTick)
+// W69: kept over a restart (state.burn: the records, one a workspace a minute, and which scopes are paused since when): burnLoad
+// takes back what's inside the 10 minutes before anything asks burnOver; the notice isn't said again.
+// ponytail: a deleted workspace's records don't say whose it was after one: the global cap's then
 export const BURN_MS = 10 * 60e3
 export { BURN_CAP }
 export type Burn = { at: number; usd: number; ws: string; guess?: boolean; of?: Workspace /* as it was then: deleted since, it's still its bot's or its project's spend */ }
@@ -167,11 +169,33 @@ const spentWs = new Map<string, number>()
 const burnAt = new Map<string, number>() // by scope: since when it's paused
 const burnHeld = new Set<string>() // the workspaces it held at the last tick, idle ones too: their queues go as it lets go, their scope another since or not
 let burnSeen: View['burn']
-export const burnOver = (ws?: string) => burnAt.size > 0 && burnAt.has(burnScope(ws === undefined ? undefined : wsOf(ws)).key)
+let burnLoaded = false
+function burnLoad(now = Date.now()) {
+  if (burnLoaded) return
+  burnLoaded = true
+  const kept = state.burn
+  burns = (kept?.evs ?? []).filter(e => e.at > now - BURN_MS && e.at <= now)
+  if (burns.length) for (const [k, at] of Object.entries(kept?.at ?? {})) burnAt.set(k, at)
+}
+// kept as it changes, not on every tick
+function burnKeep() {
+  const by = new Map<string, { at: number; usd: number; ws: string; guess?: boolean }>()
+  for (const e of burns) {
+    const k = `${e.ws} ${Math.floor(e.at / 60e3)}`
+    const x = by.get(k)
+    by.set(k, { at: e.at, usd: Math.round(((x?.usd ?? 0) + e.usd) * 1e4) / 1e4, ws: e.ws, ...((x?.guess || e.guess) && { guess: true }) })
+  }
+  const next = by.size ? { evs: [...by.values()], at: Object.fromEntries(burnAt) } : undefined
+  if (JSON.stringify(next) === JSON.stringify(state.burn)) return
+  state.burn = next
+  save()
+}
+export const burnOver = (ws?: string) => (burnLoad(), burnAt.size > 0) && burnAt.has(burnScope(ws === undefined ? undefined : wsOf(ws)).key)
 export const burnView = () => burnSeen
 const burnWords = (s: Scope, b: NonNullable<View['burn']>, guess: boolean) => `${s.name ? `${s.name}'s own cap: its` : 'Global cap: all'} agents spent ${about(b.usd, guess)} in 10 minutes, ${s.name ? 'its' : 'your'} cap is $${b.cap}.`
 const seenNow = new Map<string, NonNullable<View['burn']>>() // by scope: past its cap, or paused
 export function burnTick(now = Date.now(), rows: { ws: string; cost: number; costGuess?: number }[] = todayView(true)?.ws ?? []) { // rows: a test's
+  burnLoad(now)
   for (const w of rows) {
     const was = spentWs.get(w.ws)
     const usd = w.cost + (w.costGuess ?? 0)
@@ -210,6 +234,7 @@ export function burnTick(now = Date.now(), rows: { ws: string; cost: number; cos
       .catch(e => log(`the burn cap's notice: ${(e as Error).message}`))
   }
   burnSeen = seenFirst()
+  burnKeep()
   if (JSON.stringify(burnSeen) !== was) changed()
   for (const w of state.workspaces) {
     const at = burnAt.get(burnScope(w).key)
@@ -236,6 +261,7 @@ function burnLift(key: string, forget = false) {
   burnAt.delete(key)
   seenNow.delete(key)
   if (forget) burns = burns.filter(e => scopeOf(e).key !== key)
+  burnKeep()
   burnSeen = seenFirst()
   for (const w of state.workspaces) if (burnScope(w).key === key) unburn(w)
   log(`the burn cap${key && ` of ${key}`} lifted`)

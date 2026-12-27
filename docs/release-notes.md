@@ -50,6 +50,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A group's Room no longer ends in silence when Laki restarts while its bots answer: a line says who was cut, and *Ask again* asks only them.
 - Say a bot's name first (*Coordinator, check the PRs*) with the talk key or the phone's talk button, and it goes to that bot, or into its queue while it works; its answer stays in its chat.
 - On codex 0.180 or newer, one ask can go without its web search: a tick under Laki AI's box, `laki consult --preset codex --no-web`. The next one is as before.
+- The pause for a fast burn (*Spend cap for 10 minutes*) holds over a restart of Laki: what waited waits on, and goes as the 10 minutes pass.
 
 ## 0.113.0 · Dec 27, 2026
 

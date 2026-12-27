@@ -1080,3 +1080,57 @@ test('A88: an unpriced model trips a workspace cap and the daily one at a guess 
   assert.equal((await rig.rpc('usageDays')).rows[0].cost, 0.5)
   assert.equal(app.events.filter(e => e.ev === 'notice' && e.title === 'A model with no price').length, 1, 'once')
 })
+
+// W69: a daemon that restarts (an update, a crash) doesn't let a fast burn go on: what waited waits still
+test('W69: the 10 minutes\' spend cap over a restart: still paused, said once; it goes as they pass; Go on stays gone; a day\'s earlier dollars pause no start', async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '100' } })
+  await rig.rpc('settingsSet', { burnCap: 1 })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, 'chat-1.jsonl')
+  let n = 0
+  const answer = (output: number) => appendFileSync(file, line({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: `m${++n}`, model: 'claude-opus-4-6', usage: { input_tokens: 0, output_tokens: output } } }))
+  answer(1000)
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-1' } })
+  await until(async () => (await rig.rpc('state')).today?.tokens === 1000, 'read')
+  const burn = async () => (await rig.rpc('state')).burn
+  const queue = async () => (await rig.tab(ws.id)).queue ?? []
+  const said = (app: any) => app.events.filter((e: any) => e.ev === 'notice' && e.choices?.includes('Go on'))
+  let app = await rig.connect()
+  answer(100_000) // $2.50
+  await until(() => said(app).length === 1, 'paused')
+  assert.equal((await rig.rpc('send', { target: tab.id, text: 'go on with it' })).over, true)
+
+  // a restart: paused still, the message waits, not a word more
+  const again = async () => (await rig.stop(), await rig.start(), (app = await rig.connect()))
+  await again()
+  await until(async () => (await burn())?.over, 'still paused')
+  await new Promise(r => setTimeout(r, 1000)) // several ticks, and its agent's start
+  assert.deepEqual([(await queue()).length, (await burn()).usd, said(app).length], [1, 2.5, 0])
+
+  // the 10 minutes pass (its records' times set back): the queue goes by itself
+  await rig.stop()
+  const f = join(rig.data, 'state.json')
+  const s = JSON.parse(readFileSync(f, 'utf8'))
+  assert.equal(s.burn.evs.length, 1)
+  s.burn.evs[0].at -= 11 * 60e3
+  writeFileSync(f, JSON.stringify(s))
+  await rig.start()
+  await until(async () => !(await queue()).length, 'its queue sent')
+  assert.equal(await burn(), undefined)
+
+  // Go on, then a restart: no pause, with more than the cap spent today
+  app = await rig.connect()
+  await until(async () => (await rig.rpc('state')).today?.tokens === 101_000, 'read again')
+  answer(100_000)
+  const ask = await until(() => said(app)[0], 'paused again')
+  await rig.rpc('alertAnswer', { id: ask.id, choice: 'Go on' })
+  await until(async () => !(await burn())?.over, 'lifted')
+  await again()
+  await until(async () => (await rig.rpc('state')).today?.tokens === 201_000, 'read once more')
+  await new Promise(r => setTimeout(r, 400))
+  assert.equal(await burn(), undefined)
+})
