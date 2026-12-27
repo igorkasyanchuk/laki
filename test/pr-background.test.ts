@@ -102,8 +102,8 @@ test('a merged PR archives its workspace once it is clean (archiveMerged), not w
   await until(async () => (await rig.rpc('state')).workspaces[0].pr?.state === 'MERGED', 'scanned')
   await scans()
   assert.ok(await live(), 'off by default')
+  writeFileSync(join(ws.path, 'wip.txt'), 'x') // first: a scan between the two would archive it clean
   await rig.rpc('settingsSet', { archiveMerged: true })
-  writeFileSync(join(ws.path, 'wip.txt'), 'x')
   await scans()
   assert.ok(await live(), 'uncommitted')
   git('add', '-A')

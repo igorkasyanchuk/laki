@@ -280,3 +280,17 @@ test("S90: the prompt history has a secret's place, never its value; an older La
   assert.match(log, /secrets masked in 1 old prompt\n/)
   assert.ok(!log.includes('fake-secret-old'))
 })
+
+test("its folder made read-only while a write is under way: the call still answers, the view says why", async t => {
+  const rig = await fresh(t, { env: { LAKI_TEST_SLOW_DISK: '600' } })
+  const set = rig.rpc('settingsSet', { nextPrompt: true })
+  await until(() => readdirSync(rig.data).some(f => /^state\.json\..*\.tmp$/.test(f)), 'its temp file there', 5000)
+  chmodSync(rig.data, 0o500) // before its rename: neither that nor the temp file's removal can work
+  try {
+    await set
+    assert.equal((await rig.rpc('state')).saveErr?.code, 'EACCES')
+  } finally {
+    chmodSync(rig.data, 0o700)
+  }
+  assert.equal((await rig.rpc('saveRetry')).saved, true)
+})

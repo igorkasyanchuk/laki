@@ -177,6 +177,12 @@ export function saveNow(): boolean {
     took(performance.now() - t0)
   }
 }
+// its folder no longer writable, the half-made file can't go either: load clears it, and the write's own failure is what's said
+const dropTmp = (tmp: string) => {
+  try {
+    rmSync(tmp, { force: true })
+  } catch {}
+}
 // E81: the same, its disk work off the thread; never throws. true too when a later write has what this one had
 async function writeLater(): Promise<boolean> {
   if (stopped) return false
@@ -198,14 +204,14 @@ async function writeLater(): Promise<boolean> {
       await f.close()
     }
     if (inRig() && process.env.LAKI_TEST_SLOW_DISK) await new Promise(r => setTimeout(r, Number(process.env.LAKI_TEST_SLOW_DISK)))
-    if (n !== gen) return rmSync(tmp, { force: true }), true // saveNow wrote since, or Laki stops
+    if (n !== gen) return dropTmp(tmp), true // saveNow wrote since, or Laki stops
     renameSync(tmp, statePath) // on the thread, right after the look: nothing gets between
     const d = await open(dir, 'r').catch(() => undefined) // as conn.ts syncDir
     await d?.sync().catch(() => {}).finally(() => d.close())
     timed.disk = performance.now() - t0
     return saved(text)
   } catch (e) {
-    if (tmp) rmSync(tmp, { force: true })
+    if (tmp) dropTmp(tmp)
     return n === gen ? unsaved(e) : true
   }
 }
