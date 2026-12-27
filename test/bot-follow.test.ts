@@ -1108,6 +1108,8 @@ test('R156: taken back and given again while the bot still answers its last even
 // of it only while given
 test('A114: a given workspace whose PR conflicts: the line says it asks you, laki_update_branch is a card, Yes updates it; its files and the task board while given, none after Take back', async t => {
   const { or, rig, p, bot, as, agent } = await world(t, { LAKI_QUIET_MS: '200' })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found') // not the fake's own, #42, told before this test's
   const { ws, tab } = await agent('claude', 'billing')
   const now = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws)
   const from = { ws, tab }
@@ -1249,7 +1251,7 @@ test('A120: what changed is in the line of a clean end, read then: files and wha
 
 // A132: a helper a bot opened (laki_new_tab), in your own workspace: its turn's end is the bot's to hear (phone.ts delegated)
 test('A132: a bot’s helper that ends its turn is no card, count, Inbox row or push of yours; its bot is told, paused meanwhile or not; asks, holds and loops still reach you; one you touch is yours', async t => {
-  const { rig, bot, as, agent, hook, turn, end, heard, lakis } = await world(t, { LAKI_PUSH_WAIT_MS: '100' })
+  const { rig, bot, as, agent, hook, turn, end, heard, lakis } = await world(t, { LAKI_PUSH_WAIT_MS: '100', LAKI_QUIET_MS: '5000' /* a turn told by hooks alone, nothing printed: not over by its silence before it's looked at */ })
   const { got, webhook } = await pushes(t)
   await rig.rpc('settingsSet', { webhook: { ...webhook, done: true }, riskHold: ['DROP TABLE'] })
   const { ws, tab } = await agent('claude', 'yours')
@@ -1558,6 +1560,7 @@ test('A118: a result by schema: told whole as JSON, its secret masked; a wrong o
   await until(async () => /That didn't match the schema/.test((await rig.screen(wrong)).replace(/\s+/g, ' ')), 'asked again')
   assert.equal((await lakis()).length, 1, 'held')
   await until(async () => (await wants(wrong))?.again, 'kept')
+  await sleep(300) // its Enter, 150 ms after its paste: a stop between them leaves it typed till LAKI_QUIET_MS, 30 s here
   assert.equal((await rig.cli('stop', '--keep')).code, 0)
   await rig.start()
   const bad = await heard(2)
