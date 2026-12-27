@@ -1001,7 +1001,7 @@ test("bot powers: a task's done waits on its workspace's agent, open PR and chec
   const pr = (state: string) => writeFileSync(join(rig.env.FAKE_GH, `pr-${branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: 17, title: 'Bump deps', state, url: 'https://github.com/o/r/pull/17', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: check('SUCCESS') }))
   pr('OPEN')
   await rig.rpc('prRefresh', { ws: ws.id })
-  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr?.state === 'OPEN', 'its PR read')
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr?.number === 17, 'its PR read') // not the fake's own, #42, read as the workspace was made
   const task = (await A('botTasks', { op: 'add', text: 'Bump deps', ws: [ws.id] })).task
   await assert.rejects(A('botTasks', { op: 'done', id: task.id }), /not done yet: deps's PR #17 is still open/)
   await assert.rejects(A('botTasks', { op: 'set', id: task.id, state: 'done' }), /PR #17 is still open/)

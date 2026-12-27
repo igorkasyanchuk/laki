@@ -462,7 +462,7 @@ test('R4: a full disk: the state stays in memory and the view says so; saved onc
   assert.equal((await rig.rpc('state')).diskFull, undefined)
   assert.equal(saved().settings.prScan, 8)
   // each save's temp copy is its own and gone after; ones a killed daemon left go as the next one starts
-  assert.deepEqual(readdirSync(rig.data).filter(f => f.startsWith('state.json') && f.endsWith('.tmp')), [])
+  await until(() => !readdirSync(rig.data).some(f => f.startsWith('state.json') && f.endsWith('.tmp')), 'no temp copy left') // another save may be at it now
   await rig.stop()
   for (const f of ['state.json.tmp', 'state.json.1.0123abcd.tmp']) writeFileSync(join(rig.data, f), '{}')
   await rig.start()
