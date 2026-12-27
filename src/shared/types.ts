@@ -1699,7 +1699,7 @@ export type Bot = { burnCap?: number /* U241: dollars its workspaces' agents may
   never?: true // Never ask: no cards and no questions, it decides by its instructions and memory (ai.ts neverAsks); unset, it ships, merges a green PR and archives on its own and asks for the rest
   wakes?: BotWakeAt[] // its check-ins (laki_bot_wake), BOT_WAKES at most
   owes?: { ws: string; bot: string; thread?: string; room?: string /* A113: a Room's group: its message set it to work there (bot: '') */ }[] // A109: workspaces another bot's message set it to work in: told once done
-  joins?: BotJoin[] // A42: tabs it waits on together (laki_bot_wake's tabs), BOT_JOINS at most
+  joins?: BotJoin[] // A42: tabs it waits on together (laki_bot_wake's tabs), and bots, batches and runs of its (A116), BOT_JOINS at most
   tasks?: BotTask[] // its own task list (laki_bot_tasks), BOT_TASKS open and BOT_TASKS done at most
   folders?: BotFolder[] // folders it may read (write: Read & write), BOT_FOLDERS at most
   router?: true // A26: Entry point: Dispatch decides where the user's message to its main chat goes first (botRoute.ts)
@@ -1758,7 +1758,7 @@ export const BOT_LEVELS = ['laki', 'ask', 'full'] as const
 export type BotLevel = (typeof BOT_LEVELS)[number]
 // A42: one wake-up for several tabs' turns: done: the ones that ended as they should (their ends held in its events till the
 // last), lost: an error, a close, a stop (told at once); by: told then anyway; thread: the side thread it asked in
-export type BotJoin = { id: string; at: number; by: number; tabs: { id: string; name: string; agent: string; ws: string }[]; done: string[]; lost?: string[]; thread?: string; note?: string }
+export type BotJoin = { id: string; at: number; by: number; tabs: { id: string; name: string; agent: string; ws: string }[]; also?: { id: string /* bot:<id>, batch:<id>, run:<id> */; name: string }[] /* A116 */; done: string[]; lost?: string[]; thread?: string; note?: string }
 export const BOT_JOINS = 5
 export const JOIN_TABS = 8
 export const BOT_WAKES = 10

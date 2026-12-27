@@ -2099,12 +2099,14 @@ function ask(r: FlowRun, kind: 'ask' | 'confirm' | 'stuck' | 'sim', question: st
 }
 // W9: a bot's own run (fromBot) tells it, a line from Laki each, its end and each question for the user (bots.ts
 // botReport: Bots off, the bot off, the pause and its spend a day hold it), WAKE_MAX a run at most
-function toBot(r: FlowRun, what: string, quoted?: string) {
+function toBot(r: FlowRun, what: string, quoted?: string, end?: 'done' | 'bad') {
   const fb = r.fromBot
   if (!fb || r.sim || (fb.wakes ?? 0) >= WAKE_MAX) return
   const ws = wsOf(r)
-  if (botReport(fb.id, `Workflow ${JSON.stringify(r.flow.name)}, run ${r.id}${ws ? `, in ${JSON.stringify(ws.name ?? ws.id)}` : ''}: ${what}`, quoted, fb.thread)) fb.wakes = (fb.wakes ?? 0) + 1, save()
+  if (botReport(fb.id, `Workflow ${JSON.stringify(r.flow.name)}, run ${r.id}${ws ? `, in ${JSON.stringify(ws.name ?? ws.id)}` : ''}: ${what}`, quoted, fb.thread, undefined, end && { id: `run:${r.id}`, end })) fb.wakes = (fb.wakes ?? 0) + 1, save()
 }
+// A116: a run as a wait of its bot's looks at it (bots.ts joinHooks)
+export const runPart = (id: string) => (r => r && { bot: r.fromBot?.id, name: `workflow ${JSON.stringify(r.flow.name)}`, ok: r.status === 'done', ...(!live(r) && { over: r.status }) })(runs().find(x => x.id === id))
 // W8: an ask with a deadline, at each tick: its reminder once (a notification, a push with its choices when it says
 // phone: yes), then past it its else, decided as no one's (you: false)
 function askTick(r: FlowRun, b: Block, w: Extract<FlowWait, { kind: 'ask' | 'confirm' | 'stuck' | 'sim' }>, now: number) {
@@ -2305,7 +2307,7 @@ function finish(r: FlowRun, status: FlowStatus, why: string, notify?: boolean, p
   touch()
   if (shows?.modal) r.shown = [...(r.shown ?? []), { at: Date.now(), block: shows.id, title: `${r.flow.name}: ${status}`, body: why }].slice(-20)
   if (r.sim) return void next() // W7: no event, notification, push, schedule or archive
-  toBot(r, status, why)
+  toBot(r, status, why, status === 'done' ? 'done' : 'bad')
   if (r.fromBot) workEnds('flow', r.id, [botChat(r.fromBot.id, r.fromBot.thread)], { how: status === 'done' || status === 'failed' ? status : 'stopped', at: r.ended! }) // U169
   widgetEvent('flow.ended', { run: r.id, workflow: { id: r.workflow, name: r.flow.name }, status, why }, r.ws, undefined, { ...(r.by && { from: { agent: r.by } }), hops: (r.hops ?? 0) + 1 }) // an agent's run: its end is the agent's event; one hop more than the event that started it
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'end', status, name: r.flow.name, text: why, notify: !!notify || status === 'failed', popover: !!shows?.popover, modal: !!shows?.modal })

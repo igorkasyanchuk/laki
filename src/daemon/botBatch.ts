@@ -41,7 +41,7 @@ import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardNow, aiWake } from './ai.ts'
 import { workEnds } from './botSteps.ts'
-import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStarts, botStepAsk, findBot, setBatchesOf, turnChat } from './bots.ts'
+import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStarts, botStepAsk, findBot, joinLook, setBatchesOf, turnChat } from './bots.ts'
 import { adopted, spawnTab, changed, checkEnds, checkHooks, checks, exec, findProject, firstLine, input, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
 import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
@@ -140,6 +140,7 @@ const phoneDo = (b: BotBatch): PhoneDo[] => {
   return [...again, ...rest, ['Cancel', () => botBatchCancel(p)]]
 }
 function heldPhone(b: BotBatch) {
+  joinLook(b.bot, `batch:${b.id}`) // A116
   const bad = b.steps.filter(x => x.status === 'failed')
   const ok = mapsOf(b).filter(x => x.status === 'done').length
   const why = bad[0]?.phase === 'reduce' ? `Its reduce ${bad[0].why ?? 'failed'}.` : `${bad.length} of ${mapsOf(b).length} steps failed: ${bad.map(x => `${x.title} (${x.why ?? 'failed'})`).join('; ')}.${ok ? ` ${ok} result${ok === 1 ? '' : 's'} ready.` : ''}`
@@ -631,7 +632,12 @@ function finish(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: s
   Object.assign(b, { status: ok ? 'done' : 'failed', end: Date.now() })
   save(b.bot)
   const left = mapsOf(b).filter(m => m.status !== 'done').length
-  botReport(b.bot, ok ? `Your batch "${b.title}" is done${left ? ` (${left} map step${left === 1 ? '' : 's'} left out)` : ''}. Its result: ${x.outputPath}` : `Your batch "${b.title}": its reduce failed (${why ?? 'its agent stopped'})`, ok ? (last ?? '').slice(0, 400) : undefined, b.thread)
+  botReport(b.bot, ok ? `Your batch "${b.title}" is done${left ? ` (${left} map step${left === 1 ? '' : 's'} left out)` : ''}. Its result: ${x.outputPath}` : `Your batch "${b.title}": its reduce failed (${why ?? 'its agent stopped'})`, ok ? (last ?? '').slice(0, 400) : undefined, b.thread, undefined, { id: `batch:${b.id}`, end: ok ? 'done' : 'bad' })
+}
+// A116: a batch as a wait of its bot's looks at it (bots.ts joinHooks)
+export function batchPart(id: string) {
+  const b = [...all.values()].flat().find(x => x.id === id)
+  return b && { bot: b.bot, name: `your batch "${b.title}"`, ok: b.status === 'done', ...((ended(b) || b.status === 'held') && { over: b.status === 'held' ? 'held, the user decides on its card' : b.status }) }
 }
 // a worker you took away (its workspace deleted or archived, its tab closed): never a turn end to hear, so looked for
 function goneWhy(x: BotPlanStep) {

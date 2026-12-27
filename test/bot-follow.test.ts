@@ -1439,3 +1439,74 @@ test("R183: your word to a bot while a wake-up of its is under way: that one's l
   await sleep(300)
   assert.notEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).fromBot.stopped, true)
 })
+
+test('A116: a lead waits on two helpers and a batch: one wake with three results, over a restart; one that fails is told at once, the rest waited on; none of its own refused', async t => {
+  const q: Record<string, object[]> = { Helper: [], Beta: [], Gamma: [] }
+  const { rig, p, bot, as, heard, lakis, chatOf, end, turn } = await world(t, {}, body => q[/You are (Helper|Beta|Gamma), one of/.exec(JSON.stringify(body.messages[0]))?.[1] ?? '']?.shift() ?? reply({ content: 'Seen.' }))
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
+  const ids: Record<string, string> = {}
+  for (const name of ['Beta', 'Gamma']) ids[name] = (await rig.rpc('botAdd', { name, projects: [p.id] })).id, await rig.rpc('botSet', { id: ids[name], under: bot.id })
+  const lead = async () => (await rig.rpc('state')).bots.find((x: any) => x.id === bot.id)
+  const idle = () => until(async () => !(await chatOf()).busy, 'read')
+  const wait = (tabs: string[], more = {}) => rig.rpc('botWake', { tabs, ...more, ...as })
+  await assert.rejects(wait(['bot:Beta']), /Beta has nothing of yours to do/)
+  await assert.rejects(wait(['run:nope']), /no workflow run nope of yours/)
+  await assert.rejects(wait(['batch:nope']), /no batch nope of yours/)
+  // each helper starts an agent for it: its work goes on after its answer
+  const hand = async (n: string) => {
+    const before = (await lakis()).length
+    for (const name of ['Beta', 'Gamma']) q[name].push(call('laki_new_workspace', { project: p.id, name: `${name}${n}`, agent: 'claude', prompt: 'hush: your part' }), reply({ content: 'Started.' }))
+    q.Helper.push(call('laki_bot_message', { to: 'Beta', text: `part b${n}` }), call('laki_bot_message', { to: 'Gamma', text: `part g${n}` }), reply({ content: 'Split.' }))
+    await rig.rpc('botAsk', { id: bot.id, text: 'split it' })
+    await until(async () => (await lakis()).slice(before).join('\n').match(/its work goes on/g)?.length === 2, 'both at work')
+    await idle()
+  }
+  const done = async (name: string, n: string, said: string) => {
+    q[name].push(reply({ content: said }))
+    const tab = await until(() => rig.tab(`${name}${n}`.toLowerCase()), name)
+    await turn(tab.id)
+    await end(tab.id, 'it is in')
+  }
+  await hand('1')
+  q.Helper.push(call('laki_bot_plan', { project: p.id, title: 'Survey', steps: [{ title: 'Read', prompt: 'hush: read' }, { phase: 'reduce', title: 'Sum', prompt: 'hush: sum' }] }), reply({ content: 'Planned.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'plan it' })
+  const batch = (await lead()).batches[0]
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: (await chatOf()).chat.findLast((m: any) => m.ask?.act?.kind === 'batch').ask.id, n: 0 })
+  await wait(['bot:Beta', `bot:${ids.Gamma}`, `batch:${batch.id}`], { note: 'the parts' })
+  await assert.rejects(wait(['bot:Beta']), /you wait on Beta already/)
+  const j = (await lead()).joins[0]
+  assert.deepEqual([j.tabs, j.also.map((x: any) => x.name)], [[], ['Beta', 'Gamma', 'your batch "Survey"']])
+  const before = (await lakis()).length
+  const over = (n: number) => until(async () => ((await lead()).joins?.[0]?.done.length ?? 9) >= n, `${n} done`)
+  await done('Beta', '1', 'Done: part b is in.')
+  await over(1)
+  await rig.stop()
+  await rig.start()
+  await done('Gamma', '1', 'Done: part g is in.')
+  await over(2)
+  assert.equal((await lakis()).length, before, 'held, over a restart')
+  const saved = () => JSON.parse(readFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), 'utf8')).at(-1)
+  for (const i of [0, 1]) {
+    const x = await until(() => (s => s?.tabId && ['running', 'reducing'].includes(s.status) && s)(saved().steps[i]), `step ${i}`)
+    await turn(x.tabId)
+    await end(x.tabId, `sum ${i}`)
+  }
+  const said = await heard(before + 1)
+  assert.match(said, /What you wait on together \(the parts\): 3 of 3 done/)
+  for (const x of [/part b is in/, /part g is in/, /Your batch "Survey" is done/]) assert.match(said, x)
+  await sleep(700)
+  assert.deepEqual([(await lakis()).length, (await lead()).joins], [before + 1, undefined], 'one wake')
+
+  // one turned off: at once; the other still waited on
+  await hand('2')
+  await wait(['bot:Beta', 'bot:Gamma'])
+  const n = (await lakis()).length
+  await rig.rpc('botSet', { id: ids.Beta, off: true })
+  await rig.rpc('scheduleTick', { now: Date.now() + 1000 })
+  const bad = await heard(n + 1)
+  assert.match(bad, /What you asked Beta for[^]*isn't done: it was turned off/)
+  assert.deepEqual([(await lead()).joins[0].lost, (await lead()).joins[0].done], [[`bot:${ids.Beta}`], []])
+  await done('Gamma', '2', 'Done: part g2 is in.')
+  assert.match(await heard(n + 2), /1 of 2 done, Beta didn't end well[^]*part g2 is in|part g2 is in[^]*1 of 2 done, Beta didn't end well/)
+})

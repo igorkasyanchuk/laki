@@ -57,6 +57,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - What a bot starts from a group's Room comes back to the Room: its answer shows the workspace and how it stands, and its *Done:* is said there once, or why none comes.
 - The first workspace a bot starts for a task is told of the task's shared facts once a second one joins, and an agent can wait for a fact another workspace will set (`laki wait-on --until task:port`).
 - A bot's check of what it was asked for (*Working on*) takes its proof from that very workspace, PR or page: words it read in another workspace no longer pass.
+- A bot can wait at once for other bots it asked, its batches and its workflow runs, not only for agents: one wake-up with everything that came of them; one that fails is told right away.
 
 ## 0.113.0 · Dec 27, 2026
 

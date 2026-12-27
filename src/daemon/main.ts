@@ -136,7 +136,7 @@ import { type Follower, followNew, followsOff } from './botFollow.ts'
 import { wakeOn, wakeTick } from './wakeOn.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { keptNames, secretsBack, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
-import { fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
+import { runPart, fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
 import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep } from './device.ts'
@@ -1669,7 +1669,7 @@ for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new 
 // report and acted on with the rights of the run's agent, not yours (asAgent); once that tab is gone (an empty run's
 // workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
 // Bots' scheduled tasks (schedule.ts askBot, reportTo 'bot:<id>')
-planHooks.reset = scheduleMod.planReset; monthHooks.before = botWork.monthBefore; roomsMod.roomsStart(); // A144
+planHooks.reset = scheduleMod.planReset; monthHooks.before = botWork.monthBefore; roomsMod.roomsStart(); Object.assign(botsMod.joinHooks, { batch: botBatch.batchPart, run: runPart }) // A144, A116
  Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, waits: scheduleMod.botRunWaits, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
 Object.assign(scheduleMod.botHooks, {
   may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { const b = botsMod.findBot(id); const q = restTill(b, clockNow()); if (q) return `${b.snooze && b.snooze > clockNow() ? 'snoozed' : 'its quiet hours'}, till ${q}`; b.cap === 0 ? botsMod.botMay(b) : botsMod.botOn(b) } catch (e) { return (e as Error).message } }, held: botsMod.runHeld, // K5; A131: past its spend its ask waits, not refused

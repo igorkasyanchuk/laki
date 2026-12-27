@@ -384,3 +384,8 @@ a quiet screen ended its turn with no hook); its own close of a tab (`joinLeave`
 The strip over its box is Bots.tsx `BotJoins`.
 
 A85: a batch step's `perm` (auto, acceptEdits, plan) is taken only within the permission ceiling; none: its bot's `perm` (the window's), else a codex's default; under a lowered ceiling, lowered at its start.
+
+A116: `tabs` takes `bot:<name>` (one with a message of its unanswered, or work it owes it: `asksOf`), `batch:<id>` and `run:<id>`
+of its own too, kept in `BotJoin.also` (`joinPart`; `joinHooks`: batchPart, runPart, wired in main.ts). Their reports come through
+`botReport`'s `of`: a clean end, or an answer whose work goes on, is held; a failure goes at once. `joinAlso` (joinTick) ends
+one nobody told of; a batch held for the user is told as it's held (`joinLook`). Let go, they take the longest chain's `hops`: one wake.

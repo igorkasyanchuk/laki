@@ -942,8 +942,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_wake',
     title: 'A check-in (a bot)',
     does: 'write',
-    description: `Bots only: a check-in later, into your chat as Laki's line with your note ("in 2h: look at PR #17's checks"). in: 30m, 2h, 3d; or at: tomorrow at 9am, fri at 5pm. ${BOT_WAKES} at most; cancel: one's id; none given: the list. Or tabs: one wake-up once all these agents' turns end (an error or a question at once).`,
-    inputSchema: obj({ in: str('30m, 2h, 3d'), at: str('or when: tomorrow at 9am'), note: str('what to look at then'), cancel: str('an id'), tabs: { type: 'array', items: { type: 'string' }, maxItems: 8, description: 'workspace ids or <ws>/<tab>' }, by: str('tabs: wake by then anyway: 2h (24h at most)') }),
+    description: `Bots only: a check-in later, into your chat as Laki's line with your note ("in 2h: look at PR #17's checks"). in: 30m, 2h, 3d; or at: tomorrow at 9am, fri at 5pm. ${BOT_WAKES} at most; cancel: one's id; none given: the list. Or tabs: one wake-up once all of these end (an error or a question at once).`,
+    inputSchema: obj({ in: str('30m, 2h, 3d'), at: str('or when: tomorrow at 9am'), note: str('what to look at then'), cancel: str('an id'), tabs: { type: 'array', items: { type: 'string' }, maxItems: 8, description: 'workspace ids, <ws>/<tab>, bot:<name> you asked, your batch:<id>, run:<id>' }, by: str('tabs: wake by then anyway: 2h (24h at most)') }),
     run: a => rpc('botWake', { in: a.in, at: a.at, note: a.note, cancel: a.cancel, tabs: a.tabs, by: a.by }),
   },
   {

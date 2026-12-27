@@ -775,7 +775,7 @@ function BotJoins({ b, view, thread, onErr }: { b: BotView; view: View; thread?:
   return list?.map(j => (
     <div key={j.id} className="bot-held bot-join small" role="status">
       <span className="bot-join-tabs">
-        Waits for {j.done.length + (j.lost?.length ?? 0)} of {j.tabs.length}
+        Waits for {j.done.length + (j.lost?.length ?? 0)} of {j.tabs.length + (j.also?.length ?? 0)}
         {j.tabs.map(t => {
           const s = j.done.includes(t.id) ? 'done' : j.lost?.includes(t.id) ? 'stopped' : 'not done yet'
           const name = `${t.agent} in ${(w => (w ? wsShown(w) : t.ws))(view.workspaces.find(w => w.id === t.ws))}`
@@ -785,6 +785,7 @@ function BotJoins({ b, view, thread, onErr }: { b: BotView; view: View; thread?:
             </button>
           )
         })}
+        {j.also?.map(x => <span key={x.id}>{j.done.includes(x.id) ? '✓' : j.lost?.includes(x.id) ? '✕' : '◌'} {x.name.replace(/^your /, '')}</span>)}
       </span>
       <span className="muted">till {dayClock(j.by)}</span>
       <button type="button" className="link" data-tip="Its wake-up now, with what is done" onClick={() => (onErr(''), api.call('botShowNow', { id: b.id, join: j.id }).catch(fail(onErr)))}>

@@ -513,7 +513,7 @@ export async function botMessage(o: { bot?: string; botChat?: string; to?: strin
   const later = () =>
     p.then(
       r => botAnswers(from.id, to.name, r, thread, to.id),
-      e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`, undefined, thread),
+      e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`, undefined, thread, undefined, { id: `bot:${to.id}`, end: 'bad' }),
     )
   const wait = heldFor(to, said, o1)
   if (wait) return void later(), heldNote(wait)
@@ -1195,7 +1195,7 @@ export async function botNewMade(act: { id: string; text?: string }, rpc: (metho
   if (o.task)
     void botRun(nb.id, o.task, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name, ...(typeof o.thread === 'string' && { thread: o.thread }) }, hops: 1 }, true).then(
       r => botAnswers(from.id, nb.name, r, o.thread, nb.id),
-      e => botReport(from.id, `${nb.name} didn't answer: ${(e as Error).message}`, undefined, o.thread),
+      e => botReport(from.id, `${nb.name} didn't answer: ${(e as Error).message}`, undefined, o.thread, undefined, { id: `bot:${nb.id}`, end: 'bad' }),
     )
   const n = (o.routines?.length ?? 0) - missed.length
   return `Made ${nb.name}${n ? ` with ${n} routine${n > 1 ? 's' : ''}` : ''}${o.task ? `; it has ${from.name}'s first task` : ''}.${missed.length ? ` Not saved: ${missed.join(', ')}.` : ''}`
