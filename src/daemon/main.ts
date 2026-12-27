@@ -2007,7 +2007,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     // alerts.ts: a card that waits goes with its caller (its socket closed: a tool's timeout, a killed CLI); gone is
     // the daemon's alone, never a caller's
     let left: (() => void) | undefined
-    if (method === 'alertShow' || method === 'noticeShow' || method === 'popupShow' || method === 'tabConsult') params = { ...(params && typeof params === 'object' ? params : {}), gone: sock && !sock.destroyed ? new Promise<void>(r => (sock.once('close', r), (left = () => sock.off('close', r)))) : undefined }
+    if (method === 'alertShow' || method === 'noticeShow' || method === 'popupShow' || method === 'tabConsult' || method === 'dataRestore') params = { ...(params && typeof params === 'object' ? params : {}), gone: sock && !sock.destroyed ? new Promise<void>(r => (sock.once('close', r), (left = () => sock.off('close', r)))) : undefined }
     running.push(method)
     begun.add(method)
     try {

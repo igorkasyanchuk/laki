@@ -332,12 +332,18 @@ export function restoreDrop() {
 // file: also the name of a copy made before an update (beforeUpdate.ts: before-0.112.0). hold: staged for Go back, moved in
 // only as the app stops the daemon to swap itself (shutdown's back: main's back.ts); any other stop, HELD_MS or restoreDrop:
 // dropped, today's data stays (R257)
-export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?: boolean; hold?: boolean }, stop: () => void) {
+// gone (R256): its caller's connection closed (⌃C in laki restore) before it was in: nothing is put in, nothing restarts
+export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?: boolean; hold?: boolean; gone?: Promise<void> }, stop: () => void) {
+  let left = false
+  void Promise.resolve(p.gone).then(() => (left = !!p.gone))
   const copy = beforeCopy(p.file)
   const file = copy ? (copy.tgz ? join(dir, copy.name, 'data.tgz') : join(dir, copy.name, 'state.json')) : fileIn(p.file)
   if (!existsSync(file) || !statSync(file).isFile()) throw new Error(`no such file: ${file}`)
   if (pending) throw new Error('a restore is already under way: Laki is restarting')
-  if (!p.dryRun && !p.force && agentsBusy(view())) throw new Error('agents are working: stop them first, or restore with --force (their turns end)')
+  const idle = () => {
+    if (!p.dryRun && !p.force && agentsBusy(view())) throw new Error('agents are working: stop them first, or restore with --force (their turns end)')
+  }
+  idle()
   const stage = copy && !copy.tgz ? mkdtempSync(join(dir, '.restore-')) : await unpack(file)
   try {
     if (copy && !copy.tgz) cloneData(join(dir, copy.name), stage), copyFileSync(join(dir, copy.name, 'manifest.json'), join(stage, 'manifest.json'))
@@ -356,6 +362,8 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     const aside = asideNew()
     if (p.dryRun) return { dryRun: true, manifest, rows, dropped, aside }
     if (pending) throw new Error('a restore is already under way: Laki is restarting') // one started while this was read
+    if (left) throw log(`restore: ${file}: whoever asked left before it was read: nothing changed`), new Error('left before it was read: nothing changed')
+    idle() // an agent that began meanwhile
     pending = { stage, aside, ...(p.hold && { held: true as const }) }
     log(`restore: ${file} (made by Laki ${manifest.laki}); the data now goes to ${aside} as the daemon restarts`)
     if (!p.hold) setTimeout(stop, 200) // after this answer

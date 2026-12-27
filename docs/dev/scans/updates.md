@@ -95,3 +95,6 @@ R257: a held restore goes in only on `shutdown { back: true }` (main's `stopForB
 minutes or `restoreDrop` drops it. `apply` then notes its moves in `went-back.json` with the state's hash (`backMark`): the same
 version starting on that same state means the swap failed, and `backUndo` puts today's data back before anything reads it. An older
 Laki ignores the note; its first save makes it stale. `beforeLate`'s copy says `late`, `by` and `stateV`.
+
+R256: `dataRestore` hears its caller go (`gone`, main.ts) and, once the archive is read, puts nothing in if it did or if an agent began
+meanwhile (without `--force`). The CLI waits an hour for it, as for `laki backup`, with the size and the seconds on a terminal.

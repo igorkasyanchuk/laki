@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { syncBuiltinESMExports } from 'node:module'
 import { test } from 'node:test'
-import { connect, fresh, seen, until } from './helpers.ts'
+import { connect, fresh, seen, sleep, until } from './helpers.ts'
 import { tmp } from './tmp.ts'
 import { execFileSync } from 'node:child_process'
 
@@ -488,4 +488,46 @@ test("R190: No project's files are in a backup, 200 MB in all unless --artifacts
   writeFileSync(join(a.home, 'out.txt'), 'x')
   execFileSync('tar', ['-czPf', join(a.home, 'bad.tgz'), '-C', bad, 'manifest.json', 'scratch/../../out.txt'])
   await assert.rejects(a.rpc('dataRestore', { file: join(a.home, 'bad.tgz') }), /not a Laki backup: it has scratch\/\.\.\//)
+})
+
+test("R256: laki restore of a slow archive: a caller that leaves changes nothing, an agent that began meanwhile stops it, and the next one goes in", async t => {
+  const bin = tmp(t, 'slow-tar')
+  const rig = await fresh(t)
+  mkdirSync(join(rig.env.HOME, 'bin'), { recursive: true }) // first on the rig's PATH
+  writeFileSync(join(rig.env.HOME, 'bin', 'tar'), `#!/bin/sh\ncase "$1" in -xzf) if [ -e "${bin}/slow" ]; then touch "${bin}/at"; while [ -e "${bin}/slow" ]; do sleep 0.05; done; fi;; esac\nexec /usr/bin/tar "$@"\n`, { mode: 0o755 })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const file = join(bin, 'b.tgz')
+  await rig.rpc('dataBackup', { file })
+  const { pid } = rig.info()
+  const stages = () => readdirSync(rig.data).filter(n => n.startsWith('.restore-'))
+  const slow = () => (rmSync(join(bin, 'at'), { force: true }), writeFileSync(join(bin, 'slow'), ''))
+  const go = () => rmSync(join(bin, 'slow'))
+  const read = () => until(() => existsSync(join(bin, 'at')), 'being read')
+  // ⌃C midway
+  slow()
+  const { port } = rig.info()
+  const stop = new AbortController()
+  const asked = fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${rig.app}`, connection: 'close' }, body: JSON.stringify({ method: 'dataRestore', params: { file } }), signal: stop.signal }).catch(() => 'left')
+  await read()
+  stop.abort()
+  assert.equal(await asked, 'left')
+  await sleep(200)
+  go()
+  await until(() => !stages().length, 'the stage gone')
+  await sleep(400)
+  assert.equal(rig.info().pid, pid, 'no restart')
+  assert.match(rig.out, /whoever asked left before it was read: nothing changed/)
+  // an agent begins while it's read
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent') as any
+  slow()
+  const second = rig.rpc('dataRestore', { file }).then(() => 'in', (e: Error) => e.message)
+  await read()
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  go()
+  assert.match(await second, /agents are working: stop them first/)
+  assert.deepEqual(stages(), [])
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
+  assert.ok((await rig.rpc('dataRestore', { file })).rows.length)
+  await until(() => !existsSync(join(rig.data, 'daemon.json')) || rig.info().pid !== pid, 'it restarts now')
 })

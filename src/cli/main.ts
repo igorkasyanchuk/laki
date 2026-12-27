@@ -351,6 +351,14 @@ async function wsHere() {
   return w.id
 }
 // laki restore's: a file that starts as gzip does (1f 8b), a backup not named .tgz; not any file named as a workspace is
+// R256: what laki restore does while a big archive is read, on a terminal: its size and the seconds; the end: the line gone
+const reading = (file?: string) => {
+  if (!process.stderr.isTTY || flags.json) return () => {}
+  const t0 = Date.now()
+  const mb = file && statSync(file).size / 1e6
+  const t = setInterval(() => process.stderr.write(`\r\x1b[KReading the backup${mb ? `, ${mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.ceil(mb)} MB`}` : ''}… ${Math.round((Date.now() - t0) / 1000)} s`), 1000)
+  return () => (clearInterval(t), process.stderr.write('\r\x1b[K'))
+}
 const gzipped = (f: string) => {
   try {
     const fd = openSync(f, 'r')
@@ -1046,7 +1054,7 @@ async function main() {
       if (cmd === 'restore' && rest[0] && (before || /\.(tgz|tar\.gz)$/.test(rest[0]) || gzipped(rest[0]))) {
         // a backup (laki backup's), not an archived workspace
         type Row = { what: string; now: number; backup: number }
-        const r = await rpc<{ dryRun?: boolean; manifest: { laki: string; made: number }; rows: Row[]; dropped: number; aside: string }>('dataRestore', { file: before ? rest[0] : resolve(rest[0]), dryRun: !!flags['dry-run'], force: !!flags.force, from: caller() })
+        const r = await rpc<{ dryRun?: boolean; manifest: { laki: string; made: number }; rows: Row[]; dropped: number; aside: string }>('dataRestore', { file: before ? rest[0] : resolve(rest[0]), dryRun: !!flags['dry-run'], force: !!flags.force, from: caller() }, 3600_000).finally(reading(before ? undefined : resolve(rest[0]))) // R256: as laki backup's: a big archive takes minutes
         const rows = r.rows.map(x => `  ${x.what.padEnd(14)} ${String(x.now).padStart(5)} → ${x.backup}${x.now === x.backup ? '' : ' *'}`).join('\n')
         const head = `Backup made by Laki ${r.manifest.laki} on ${new Date(r.manifest.made).toLocaleString()}; here now → in the backup:\n${rows}${r.dropped ? `\n  ${r.dropped} link${r.dropped === 1 ? '' : 's'} in it left out` : ''}`
         return out(r, r.dryRun ? `${head}\n\nNothing changed. laki restore ${rest[0]} puts it back (what's here goes to ${r.aside})` : `${head}\n\nRestored: Laki restarts now. What was here is in ${r.aside}`)
