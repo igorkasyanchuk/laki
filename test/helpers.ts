@@ -258,7 +258,7 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
     async sendRpc(method: string, params: object): Promise<any> {
       const { port, token } = rig.info()
       // the app's token; a daemon the CLI started (no fd 3) or a stopped one's: daemon.json's
-      const ask = (t: string) => fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${t}` }, body: JSON.stringify({ method, params }) })
+      const ask = (t: string) => fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${t}`, connection: 'close' /* a kept one the daemon closes as idle, under load, is an ECONNRESET for the next call */ }, body: JSON.stringify({ method, params }) })
       let res = await ask(rig.app || token)
       if (res.status === 401 && rig.app) res = await ask(token)
       return rig.answer(method, params, res)
