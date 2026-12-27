@@ -157,7 +157,7 @@ import { omniSearch } from './omni.ts'
 import { tabKeysTidy } from './wrapBox.ts'
 import { trashKeep, untrash, wsTrashList, wsTrashRestore, wsTrashRm, wsTrashTidy } from './wsTrash.ts'
 import { branchTidy } from './branchTidy.ts'
-import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, TELEGRAM_OK } from './gates.ts'
+import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, SLACK_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'
 import * as botBatch from './botBatch.ts'
@@ -1706,7 +1706,7 @@ tgMod.tgHooks.call = (method, p) => {
 slackMod.slackHooks.call = (method, p) => {
   // M20: every turn stopped, only with the count typed back (slack.ts stop all <n>): the one Control act Slack has
   if (method === 'stopAll' && typeof p.count === 'number' && p.tab === undefined) return call(method, { count: p.count })
-  if (!Object.hasOwn(TELEGRAM_OK, method) || TELEGRAM_OK[method] !== 'answer') return Promise.reject(new Error(`not from Slack (${method}): do it on the Mac`))
+  if (!SLACK_OK.has(method) || method === 'stopAll') return Promise.reject(new Error(`not from Slack (${method}): do it on the Mac`))
   const ok = Object.hasOwn(TG_SAYS, method) ? TG_SAYS[method] : Object.hasOwn(ANSWER, method) ? ANSWER[method] : true
   const why = ok === true ? '' : ok(p)
   return why ? Promise.reject(new Error(`not from Slack: ${why}`)) : call(method, p)

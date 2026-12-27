@@ -732,6 +732,9 @@ export const ANSWER_OK = names(g => g.remote === 'answer') // main.ts' ANSWER: t
 export const ANSWER_NO = names(g => g.remote === 'full' || g.remote === 'no')
 export const READS = names(g => g.read === true)
 export const TELEGRAM_OK = pick(g => (g.telegram === 'answer' || g.telegram === 'control' ? g.telegram : undefined))
+// Slack's (main.ts slackHooks.call): Telegram's Answer, whatever Telegram's own level, and one act more: every turn
+// stopped, its count typed back. SECURITY.md's Slack section says each in words (test/docs.test.ts)
+export const SLACK_OK = new Set([...Object.keys(TELEGRAM_OK).filter(m => TELEGRAM_OK[m] === 'answer'), 'stopAll'])
 export const CLIENT_READ = names(g => g.client?.scope === 'read')
 export const CLIENT_SCOPE: Record<string, string[]> = Object.fromEntries(CLIENT_SCOPES.map(s => [s, rows.filter(([, g]) => g.client?.scope === s).map(([k]) => k)]))
 export const CLIENT_WS = pick(g => g.client?.ws)

@@ -192,6 +192,27 @@ Only the Mac calls Telegram (one long poll to `api.telegram.org`); no port opens
   the bot; it doesn't make them the paired user, so they can't answer an ask or start anything in Laki. If it leaks,
   revoke it in @BotFather and connect the new one.
 
+### Slack
+
+Settings › Telegram › Slack is a third way in from outside: your own Slack app in Socket Mode, with the people you pair.
+Only the Mac calls Slack (its Web API, and one WebSocket out to the address Slack gives); no port opens, no tunnel runs.
+
+- **What leaves the Mac**, through Slack (your workspace's admins may read a DM with an app): an ask's question and
+  choices, a workflow's question, a bot's answer, a file an agent or a bot sends there, and on request who needs you
+  (`status`), an agent's screen and a diff, secrets' shapes masked. A turn's end only with *Progress messages* on.
+- **What it may do** (gates.ts' `SLACK_OK`, an allowlist the daemon checks on every call from Slack): Telegram's *Answer*, whatever
+  Telegram's own level. It answers asks, messages an agent, reads the state, a screen, a diff and an agent's reply, can
+  search the chats, turns Do not disturb on or off, has a voice clip written down, asks a bot or Laki AI a plain
+  question, and stops every turn at once only with their number typed back (`stop all 3`). A message to a bot there is a paired
+  person's, never the user's own word. Starting a workspace, merging a PR, ship, any other PR action, archive or delete, settings,
+  secrets, terminals and commands, remote access and anything behind Touch ID are never Slack's. An always-allow choice
+  or a risky command is answered in Laki.
+- **Who gets in**: a DM `pair <code>` while Settings shows a code (good for 10 minutes, made only in Laki's window). Anyone else
+  is told no once, and each refusal is in the log. An agent, remote access or a trusted client can't change this section.
+- **The app's two tokens** (`xapp-…`, `xoxb-…`) are in the Keychain (else 0600 files), never in `state.json`, the view, a
+  log or an error. Someone who has them can read what's written to the app and post as it, not pair with Laki. If one
+  leaks, revoke it at api.slack.com/apps; *Remove app* deletes both from this Mac.
+
 ### Bots
 
 A bot (Labs) is a Laki AI chat with a name: it has Laki AI's tools and acts with them unattended once you give it a
@@ -380,7 +401,7 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   so a program running as you can read it with that tool. While Laki's window is open, each value is stored wrapped:
   `v10:` and Electron's safeStorage encryption of it, whose key is the app's own Keychain item (another program reading
   that item is asked about), so `security find-generic-password` from an agent's tab gets the wrapped value, not the
-  secret. A secret you type or save (Laki AI's key, the Telegram bot's token, a `laki secret` you keep, an extension's
+  secret. A secret you type or save (Laki AI's key, the Telegram bot's token, the Slack app's two tokens, a `laki secret` you keep, an extension's
   secret settings, a quota source's token) is wrapped first and only then stored, so it is never in the Keychain plain
   (keyWriteSafe; read back at once from memory meanwhile); any other new value goes in plain first and is wrapped once the window gives it back (a few
   hundred milliseconds), and a plain one from before is wrapped the first time it's read with the window open. Not wrapped: a daemon with no window
