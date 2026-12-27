@@ -1108,15 +1108,17 @@ export function RouteChip({ b, m, view, onThread }: { b: BotView; m: AiMsg; view
   )
 }
 
-// Terminal: its own, one a bot: a shell in its folder (quickNew with project bot:<id>; a workspace of Terminals, listed there too), started
-// as you open this tab and kept till you end it (exit, or Terminals' Close)
+// Terminal: its own, one a bot: a shell in its folder (quickNew with project bot:<id>; a workspace of Terminals that
+// no list shows: U311, View.botTerms), started as you open this tab and kept till you end it (exit, or End terminal)
 export function BotTerm({ b, view }: { b: BotView; view: View }) {
   const [err, setErr] = useState('')
-  const w = view.workspaces.find(x => x.botTerm === b.id)
-  const t = w && view.tabs.find(x => x.workspace === w.id && x.status !== 'exited')
+  const w = view.botTerms?.find(x => x.bot === b.id)
+  const t = w?.tab
+  const [ended, setEnded] = useState(false) // End terminal: no new one till you open it
+  const end = async () => (view.settings.closeNoAsk || (await ask(`End ${b.name}'s terminal?`, { text: 'Its process will be stopped. Its folder stays.', ok: 'End terminal', danger: true }))) && (setEnded(true), void api.call('wsRm', { id: w!.ws }).catch(fail(setErr)))
   const s = view.settings as AppSettings
   const open = () => (setErr(''), void api.call('quickNew', { kind: 'shells', project: `bot:${b.id}` }).catch(fail(setErr)))
-  useEffect(() => void (t || open()), [b.id])
+  useEffect(() => void (t || ended || open()), [b.id])
   if (!t)
     return (
       <div className="bot-tab">
@@ -1129,7 +1131,14 @@ export function BotTerm({ b, view }: { b: BotView; view: View }) {
     )
   return (
     <div className="bot-term">
-      <Term key={`${t.id}${transparent() ? ':clear' : ''}`} tab={t.id} cwd={w.path} fontSize={s.fontSize ?? FONT_SIZE} fontFamily={s.fontFamily} copyOnSelect={s.copyOnSelect !== false} editKeys={s.editKeys !== false} theme={paintKey(paintOf(s))} look={termLook(s)} reader={s.screenReader} glide={s.termCursorGlide === true} onFile={p => void bridge?.openPath?.(p)} />
+      <div className="bot-term-head small">
+        <span className="muted grow mono">{w.path}</span>
+        {err && <span className="err">{err}</span>}
+        <button type="button" className="link" onClick={() => void end()}>End terminal</button>
+      </div>
+      <div className="bot-term-body">
+        <Term key={`${t.id}${transparent() ? ':clear' : ''}`} tab={t.id} cwd={w.path} fontSize={s.fontSize ?? FONT_SIZE} fontFamily={s.fontFamily} copyOnSelect={s.copyOnSelect !== false} editKeys={s.editKeys !== false} theme={paintKey(paintOf(s))} look={termLook(s)} reader={s.screenReader} glide={s.termCursorGlide === true} onFile={p => void bridge?.openPath?.(p)} />
+      </div>
     </div>
   )
 }

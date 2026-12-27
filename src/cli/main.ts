@@ -681,7 +681,7 @@ async function main() {
         for (const w of v.workspaces.filter(w => w.project === p.id)) {
           const tabs = v.tabs.filter(t => t.workspace === w.id)
           const by = !w.archived && ((v.workspaces.some(x => x.id === w.from && !x.archived) && (creatorOf(w, v.tabs)?.label ?? w.from)) || w.client) // T1: a trusted client's
-          const extra = [w.archived ? 'archived' : `:${w.port}`, w.pr ? `PR #${w.pr.number} ${w.pr.state}` : '', w.ports.length ? `listening ${w.ports.join(',')}` : '', by ? `created by ${by}` : '']
+          const extra = [w.archived ? 'archived' : `:${w.port}`, w.botTerm ? `${v.bots?.find(b => b.id === w.botTerm)?.name ?? 'a bot'}'s own terminal` : '', w.pr ? `PR #${w.pr.number} ${w.pr.state}` : '', w.ports.length ? `listening ${w.ports.join(',')}` : '', by ? `created by ${by}` : '']
           console.log(`  ${w.id}  ${w.branch || 'folder'}  ${extra.filter(Boolean).join('  ')}`)
           for (const t of tabs) console.log(`    ${t.status === 'exited' && t.code === 0 ? '✓' : (glyph[t.status] ?? ' ')}${t.done ? '●' : ' '} ${t.name} (${t.id})${t.queue?.length ? ` +${t.queue.length} queued` : ''}`)
         }
