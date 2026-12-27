@@ -1,12 +1,11 @@
 // A diff's pieces that the side panel's Changes and Review and the full review (FullReview.tsx) share: the diff read
 // into each file's lines, a file's lines drawn in one column or two, a line's comment box, an image's before and
 // after, Revert's picked lines, GitHub's Viewed boxes, and review threads with their suggestions.
-import { DraftReply } from './ThreadDrafts'
 import { viewedMarks } from './ghViewed'
 import { ImageCompare } from './ImageCompare'
 import { imageSides, type Moved, movedBlocks, prFirst, seedOf } from './text'
 import { matchesIn, stepTo } from './findText'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Folded } from './MarkdownView'
 import { ago, Avatar } from './Info'
 import { type Gap, gapsOf, linesAt, type MapKind, type MapMark, marksOf, reviewedLines, sameLines, blocksOf, inSpan, type Span, spanOf, splitRows, type Suggestion, suggestionOf, type WordSpans, wordDiff, isPage } from './text'
@@ -23,6 +22,8 @@ import type { FileContent, PanelApi, PRFiles, Thread } from './SidePanel'
 import type { Annotation, Annotations, Ask, AskExplained } from '../../shared/types'
 import { diffPath } from '../../shared/diffPath'
 import { codesOf, HIDDEN, hiddenIn } from '../../shared/types'
+
+const DraftReply = lazy(() => import('./ThreadDrafts').then(m => ({ default: m.DraftReply }))) // F102: seldom there
 
 // what load gives, again every few seconds while the window is in front, and on reload(). R153: the same as what's here (by
 // its JSON, or load, given that, says { same }): nothing drawn again
@@ -1461,7 +1462,7 @@ export function ThreadCard({ t, api, noHead, acts, reload, ...a }: { t: Thread; 
             ))(suggestionOf(c.body))}
         </div>
       ))}
-      <DraftReply t={t} at={api.drafts} done={acts?.done ?? reload} />
+      {api.drafts && !t.resolved && <Suspense fallback={null}><DraftReply t={t} at={api.drafts} done={acts?.done ?? reload} /></Suspense>}
       {acts && t.id && api.threadReply && api.threadResolve && <ThreadActs id={t.id} resolved={t.resolved} head={acts.head} api={api} done={acts.done} />}
     </div>
   )

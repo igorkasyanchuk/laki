@@ -14,7 +14,7 @@
 // Keys: j/k the next or last file, v Viewed, b blame, p pin, c a comment (the line under the mouse, else the file's
 // first change), ⌘⏎ sends to the agent.
 import { lockReadable } from '../../shared/overlap'
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { still } from './motion'
 import { haptic } from './haptic'
@@ -24,7 +24,6 @@ import { agentNotesBy, forGitHub, type ReviewNote } from '../../shared/reviewNot
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetSchema'
-import { SendDrafts } from './ThreadDrafts'
 import { GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
@@ -42,6 +41,8 @@ import { ReviewMap } from './ReviewMap'
 import { CovTotal, useCoverage, useDiffCov } from './Covered'
 import { OpinionButton } from './Opinion'
 import type { OpinionKept, OpinionResult } from './Opinion'
+
+const SendDrafts = lazy(() => import('./ThreadDrafts').then(m => ({ default: m.SendDrafts }))) // F102: seldom there
 
 export type { ReviewNote } // sent ones carry when, to which tab, and what its turn did (shared/reviewNotes.ts)
 // the PR's conversation, everyone's: a comment, or a review's summary (state: APPROVED, CHANGES_REQUESTED, COMMENTED)
@@ -1446,7 +1447,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                   {thErr && <div className="warn small">{thErr}</div>}
                   {!threads && !thErr && <Ghosts loading={2} />}
                   {threads && !live.length && <span className="muted small">{resolved.length ? 'No open review comments' : 'No review comments on the code'}</span>}
-                  <SendDrafts threads={live} at={api.drafts} done={thReload} />
+                  {api.drafts && <Suspense fallback={null}><SendDrafts threads={live} at={api.drafts} done={thReload} /></Suspense>}
                   {live.map(t => (
                     <div key={threadKey(t)} className="fr-gh">
                       <div className="fr-note-head">
