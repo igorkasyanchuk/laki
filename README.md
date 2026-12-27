@@ -82,7 +82,7 @@ macOS 13 or later on Apple silicon. Download the dmg from [the latest release](h
 brew install --cask igorkasyanchuk/laki/laki    # then: brew upgrade --cask laki
 ```
 
-An Intel Mac: [Laki 0.113.0 for Intel Macs](https://github.com/igorkasyanchuk/laki-releases/releases/tag/v0.113.0),
+An Intel Mac: [Laki 0.114.0 for Intel Macs](https://github.com/igorkasyanchuk/laki-releases/releases/tag/v0.114.0),
 or the same `brew install`. Every tenth minor version (0.120.0, 0.130.0) has an Intel build.
 
 Linux (Ubuntu 22.04+, Debian 12, Fedora 40; x64 or arm64): the AppImage from
