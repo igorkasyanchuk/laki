@@ -8,8 +8,20 @@ import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.02 })
 
+// the fake agents end turns of their own, and a wake-up for one may come between two of a test's asks: it's answered by
+// what it says (woken; none: Seen.), and takes no answer meant for the next ask
+async function scripted(t: Parameters<typeof openrouter>[0], woken: (said: string) => object | undefined = () => undefined) {
+  const next: object[] = []
+  const or = await openrouter(t, [], body => {
+    const m = body.messages.at(-1)
+    const said = typeof m.content === 'string' ? m.content : JSON.stringify(m.content)
+    return (m.role === 'user' && said.includes("not the user's message") ? woken(said) ?? reply({ content: 'Seen.' }) : next.shift())!
+  })
+  return { or, next }
+}
+
 test("F16: a router's main-chat turn that starts two workspaces makes one lane of both; a second task, a second lane; each one's events wake only it; its Done: is one Laki line in the main chat", async t => {
-  const or = await openrouter(t, [])
+  const { or, next } = await scripted(t, said => (/Fixed the docs\./.test(said) ? reply({ content: 'Done: docs fixed in README.md' }) : undefined))
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -21,7 +33,7 @@ test("F16: a router's main-chat turn that starts two workspaces makes one lane o
   const fromOf = async (name: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === name)?.fromBot
 
   // one task over two workspaces: one lane
-  or.answers.push(call('laki_new_workspace', { project: p.id, prompt: 'fix the cart', preset: 'claude', name: 'cart' }), call('laki_new_workspace', { project: p.id, prompt: 'fix the cart api', preset: 'claude', name: 'cart-api' }), reply({ content: 'On it.' }))
+  next.push(call('laki_new_workspace', { project: p.id, prompt: 'fix the cart', preset: 'claude', name: 'cart' }), call('laki_new_workspace', { project: p.id, prompt: 'fix the cart api', preset: 'claude', name: 'cart-api' }), reply({ content: 'On it.' }))
   await rig.rpc('botAsk', { id: bot.id, text: 'fix the cart' })
   let ls = await threads()
   assert.equal(ls.length, 1)
@@ -35,7 +47,7 @@ test("F16: a router's main-chat turn that starts two workspaces makes one lane o
   assert.deepEqual((await chat(one.id)).map((m: any) => [m.laki, m.text]), [[true, '[Laki] Started for this task: cart'], [true, '[Laki] Started for this task: cart-api']])
 
   // a second task: a second lane (target here: no Dispatch now there are threads)
-  or.answers.push(call('laki_new_workspace', { project: p.id, prompt: 'fix the docs', preset: 'claude', name: 'docs' }), reply({ content: 'Started docs.' }))
+  next.push(call('laki_new_workspace', { project: p.id, prompt: 'fix the docs', preset: 'claude', name: 'docs' }), reply({ content: 'Started docs.' }))
   await rig.rpc('botAsk', { id: bot.id, text: 'fix the docs', target: 'here' })
   ls = await threads()
   assert.equal(ls.length, 2)
@@ -44,7 +56,6 @@ test("F16: a router's main-chat turn that starts two workspaces makes one lane o
   const mainLen = (await chat()).length
 
   // the docs' turn end wakes its lane only; its Done: is a Laki line in the main chat, no turn there
-  or.answers.push(reply({ content: 'Done: docs fixed in README.md' }))
   const docs = (await rig.rpc('state')).workspaces.find((w: any) => w.id === 'docs')
   const tab = await until(() => rig.tab(docs.id), 'its agent')
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
@@ -258,7 +269,7 @@ test("A105: a suggestion of a lane an event woke is fenced on Start while your o
 // W55: a task's board of facts: the workspaces of one lane share it, the bot and the user's Workspaces tab read it;
 // another lane's and the user's own can't, whatever they say; stale refused; gone with its last workspace, or the bot
 test("W55: one lane's workspaces share a board of facts; another lane's and your own can't read it; its file goes with them", async t => {
-  const or = await openrouter(t, [])
+  const { or, next } = await scripted(t)
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -266,9 +277,9 @@ test("W55: one lane's workspaces share a board of facts; another lane's and your
   const bot = await rig.rpc('botAdd', { name: 'Desk' })
   await rig.rpc('botSet', { id: bot.id, router: true, projects: [p.id] })
   const start = (name: string) => call('laki_new_workspace', { project: p.id, prompt: `fix ${name}`, preset: 'claude', name })
-  or.answers.push(start('cart'), start('cart-api'), call('laki_shared', { op: 'set', key: 'port', value: '5173', scope: 'task' }), reply({ content: 'Started both.' }))
+  next.push(start('cart'), start('cart-api'), call('laki_shared', { op: 'set', key: 'port', value: '5173', scope: 'task' }), reply({ content: 'Started both.' }))
   await rig.rpc('botAsk', { id: bot.id, text: 'fix the cart' })
-  or.answers.push(start('docs'), reply({ content: 'Started docs.' }))
+  next.push(start('docs'), reply({ content: 'Started docs.' }))
   await rig.rpc('botAsk', { id: bot.id, text: 'fix the docs', target: 'here' })
   await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine' })
   const of = async (ws: string) => ({ ws, tab: (await until(() => rig.tab(ws), ws)).id as string })
