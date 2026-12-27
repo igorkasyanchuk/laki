@@ -43,3 +43,8 @@ From scans.md's PRs (pr.ts, ship.ts): what Laki does with a PR's checks past rea
   amber (`--waiting`, components.css `.ws-pr.ci.opt`, `.ci-mark.opt`) and *optional failed* (Info's `ciText`, the
   sidebar's mark, `rowFact`, `prPill`, WsActions' facts and merge verdict), *optional* beside each such check in Info's
   list. GitLab: not yet (a ponytail mark: `allow_failure` isn't read from the jobs).
+- The base after a merge (F174, `landWatch.ts`): `merge` tells `landHook`, which keeps the PR in `state.landed` (20, a day). `landTick`
+  (60 s, slow, not while `ghRests`) reads its merge commit and that one's first parent (`gh pr view --json mergeCommit`), then the check
+  runs of both (`baseCi.ts` `checkRuns`): one failing there and not before it is `red`, a card (`landRed` in the view), one notice and
+  one push (`phoneNote`); red before it, or a card of that base already: dropped. The base's newest commit passing them ends it. `landAct`
+  (`revert`, `fix`, `drop`) is the user's alone.

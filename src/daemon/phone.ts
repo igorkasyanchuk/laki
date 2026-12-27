@@ -671,8 +671,12 @@ export function phoneRemoteIdle(text: string) {
 }
 // F90: the Mac low on battery while agents work: a plain warning, no buttons; none under Quiet, or with you at the Mac (its notice is there)
 export function phoneBattery(title: string) {
+  phoneNote(`${title}: plug the Mac in, or stop them`, 'battery')
+}
+// F174: a line with no tab and no buttons, under the same rules as the battery's
+export function phoneNote(title: string, what: string) {
   const t = { ...to('any'), sl: slackOn() }
-  if ((t.hook || t.tg || t.sl) && !quiet() && !holding()) send(t, { event: 'remote', workspace: '', tab: '', agent: 'Laki', title: `${title}: plug the Mac in, or stop them` }, undefined, { what: 'battery' })
+  if ((t.hook || t.tg || t.sl) && !quiet() && !holding()) send(t, { event: 'remote', workspace: '', tab: '', agent: 'Laki', title }, undefined, { what })
 }
 // Settings' Send test: the webhook as the page has it, answered (not fired and forgotten)
 // M40: Telegram's and Slack's Send test, the same: one that gets there ends that way's failures

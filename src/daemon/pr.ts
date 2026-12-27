@@ -1642,10 +1642,10 @@ export async function prRerun(o: { ws: string; check?: string }): Promise<{ runs
 // resolve; a rebase merge of several commits is GitHub's to revert or refuse). GitLab: gitlab.ts' glabRevert. The
 // answer: the new PR, for a workspace of its own (wsNew's pr)
 const REVERT = 'mutation($id: ID!, $title: String!) { revertPullRequest(input: { pullRequestId: $id, title: $title }) { revertPullRequest { number url title } } }'
-async function prRevert(ws: Workspace, pr: PR): Promise<{ pr: { number: number; url: string; title: string } }> {
+export async function prRevert(ws: At, pr: PR): Promise<{ pr: { number: number; url: string; title: string } }> {
   if (pr.state !== 'MERGED') throw new Error(`PR #${pr.number} isn't merged: only a merged one is reverted`)
   const title = `Revert "${pr.title ?? `#${pr.number}`}"`
-  if (isLab(pr)) return { pr: await glabRevert(ws, pr, title) }
+  if (isLab(pr)) return { pr: await glabRevert(ws as Workspace, pr, title) } // a workspace's always: landWatch.ts is GitHub's alone
   const says = (e: unknown) => Promise.reject(new Error(ghSays(e, `PR #${pr.number}`)))
   const id = JSON.parse((await exec(ws, 'gh', ['pr', 'view', '--json', 'id', '--', pr.url], { timeout: 30000 }).catch(says)).stdout).id
   if (typeof id !== 'string' || !id) throw new Error(`PR #${pr.number}: gh gave no id for it`)
@@ -1909,6 +1909,7 @@ async function queueStep(project: string) {
 // Only the commit the last scan saw (--match-head-commit, glab's --sha): a push since then isn't merged unchecked;
 // refused, the scan below shows the new head and its checks
 // R231: a base with GitHub's merge queue: gh puts it there, by the queue's own method, and refuses --delete-branch
+export const landHook: { fn?: (ws: Workspace, pr: PR) => void } = {} // F174: landWatch.ts', told of each PR Laki merged
 async function merge(ws: Workspace, pr: PR, how: MergeMethod, deleteBranch: boolean): Promise<{ queued?: true }> {
   try {
     const into = !isLab(pr) && (await hasQueue(ws, pr))
@@ -1918,6 +1919,7 @@ async function merge(ws: Workspace, pr: PR, how: MergeMethod, deleteBranch: bool
         // GitHub's words for a head that isn't the one asked for; another refusal (a branch behind its base) as gh says it
         throw new Error(/head branch was modified|expected head (sha|oid)|head (sha|oid|commit) (did|does)(n.t| not) match/i.test(String(e?.stderr ?? e?.message)) ? `PR #${pr.number} got new commits: its checks run again` : ghSays(e, `PR #${pr.number}`))
       })
+    landHook.fn?.(ws, pr)
     if (!into) return {}
     queuedNow(pr)
     const now = prs.get(ws.id)

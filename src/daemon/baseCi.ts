@@ -7,7 +7,7 @@ import type { PR } from '../shared/types.ts'
 export type BaseRed = { sha: string; failed: string[] }
 const TTL = () => Number(process.env.LAKI_BASE_CI_MS) || 10 * 60_000 // tests' shorter
 const seen = new Map<string, { at: number; red: Promise<BaseRed | undefined> }>() // the call itself: scans at once share one
-type Run = { name?: unknown; conclusion?: unknown; at?: unknown }
+type Run = { name?: unknown; conclusion?: unknown; at?: unknown; url?: unknown }
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure'])
 
 // undefined: not known (no base, gh failed, not GitHub): as if none did, and asked again after TTL
@@ -19,15 +19,19 @@ export async function baseFails(at: At, pr: Pick<PR, 'url' | 'base'>): Promise<B
   const key = `${at.host ?? ''} ${u.host}/${repo} ${pr.base}`
   const had = seen.get(key)
   if (had && Date.now() - had.at < TTL()) return had.red
-  const red = exec(at, 'gh', ['api', `repos/${repo}/commits/${encodeURIComponent(pr.base)}/check-runs?per_page=100`, '--hostname', u.host, '--jq', '{sha: (.check_runs[0].head_sha // ""), runs: [.check_runs[] | {name, conclusion, at: .started_at}]}'], { timeout: 15000, why: 'base' }).then(r => {
-    const j = JSON.parse(r.stdout) as { sha?: unknown; runs?: Run[] }
-    // a check run again on that commit: its newest counts
-    const last = new Map<string, Run>()
-    for (const x of j.runs ?? []) if (typeof x.name === 'string' && String(x.at ?? '') >= String(last.get(x.name)?.at ?? '')) last.set(x.name, x)
-    return { sha: String(j.sha ?? ''), failed: [...last].filter(([, x]) => FAILED.has(String(x.conclusion))).map(([n]) => n) }
-  }).catch(() => undefined)
+  const red = checkRuns(at, u.host, repo, pr.base).then(r => ({ sha: r.sha, failed: r.failed })).catch(() => undefined)
   seen.set(key, { at: Date.now(), red })
   return red
+}
+// a commit's check runs (a branch: its newest one's), each by its newest run: F174's too (landWatch.ts)
+export async function checkRuns(at: At, host: string, repo: string, ref: string) {
+  const r = await exec(at, 'gh', ['api', `repos/${repo}/commits/${encodeURIComponent(ref)}/check-runs?per_page=100`, '--hostname', host, '--jq', '{sha: (.check_runs[0].head_sha // ""), runs: [.check_runs[] | {name, conclusion, at: (.started_at // ""), url: .details_url}]}'], { timeout: 15_000, why: 'base' })
+  const j = JSON.parse(r.stdout) as { sha?: unknown; runs?: Run[] }
+  // a check run again on that commit: its newest counts
+  const last = new Map<string, Run>()
+  for (const x of j.runs ?? []) if (typeof x.name === 'string' && String(x.at ?? '') >= String(last.get(x.name)?.at ?? '')) last.set(x.name, x)
+  const those = (f: (c: unknown) => boolean) => [...last].filter(([, x]) => f(x.conclusion)).map(([n]) => n)
+  return { sha: String(j.sha ?? ''), failed: those(c => FAILED.has(String(c))), pending: those(c => !c), passed: those(c => c === 'success'), links: Object.fromEntries([...last].flatMap(([n, x]) => (typeof x.url === 'string' ? [[n, x.url]] : []))) }
 }
 // a PR's failing checks that fail on its base too. ponytail: by name alone: one renamed since, or a matrix's under
 // another name, isn't matched, and one that fails there for another reason is

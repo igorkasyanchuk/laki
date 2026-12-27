@@ -437,6 +437,7 @@ export const GATES: Record<string, Gate> = {
   prArtifacts: { who: 'from', agent: 'own', remote: 'answer', read: true }, // its PR's reports on GitHub, read
   prRefresh: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   reviewHide: { who: 'from', agent: { no: 'hide a review asked of the user' }, remote: 'full' }, // F103
+  landAct: { who: 'from', agent: { no: "revert or answer for a base gone red (the user's)" }, remote: 'full' }, // F174
   reviewStart: { who: 'from', agent: { no: "start the user's review of a PR" }, remote: 'full' },
   prReview: { who: 'from', agent: { no: 'post a PR review as you' }, remote: 'full' },
   prSay: { who: 'from', agent: { no: 'comment on a PR as you' }, remote: 'full' },

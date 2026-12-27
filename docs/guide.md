@@ -1909,6 +1909,11 @@ into it (nothing is pushed from your Mac) and waits for its checks again: three 
 project's *Update a PR that is only behind* turns that off, and the workspace's row says what it waits for: a review, its
 base, or a check GitHub still requires.
 
+When a check fails on the base after a PR Laki merged (by its button, *Merge when green* or its queue), and passed on the
+commit before it, *Needs you* says so once (*main is red since #812*), with a notice: *Revert* (a new PR, after you
+confirm), *Fix forward* (a workspace off the base, its agent given the failing log) or *Not this one*. Nothing is done by
+itself, the card goes once the base is green again, and a base that was red before says nothing. GitHub only.
+
 A merged PR's menus (the status bar PR's right click, ⋯ in the panel, ⌘K) have *Revert…*: after you confirm, a new PR
 *Revert "<title>"* is opened that undoes it (GitHub's own revert, by `gh`; GitLab: the merge commit reverted onto a
 `revert-<sha>` branch, then an MR), and Laki offers it as a new workspace (a GitHub PR), to merge it or have an agent fix forward. A

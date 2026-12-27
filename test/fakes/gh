@@ -8,6 +8,7 @@ case "$*" in
     [ -n "$FAKE_GH" ] && [ -f "$FAKE_GH/noauth" ] && { echo 'To get started with GitHub CLI, please run:  gh auth login' >&2; exit 4; }
     f prhead.json || { echo 'GraphQL: Could not resolve to a PullRequest with the number of 99. (repository.pullRequest)' >&2; exit 1; }
     exit 0 ;;
+  "pr view --json state,mergeCommit "*) f landed.json || exit 1; exit 0 ;; # F174: what a merged PR became
   "pr view --json id "*) f prid.json || echo '{"id":"PR_fake1"}'; exit 0 ;; # prAct revert: the PR's node id
   "pr checkout "*) b=$(f checkout) || exit 1; a="$*"; case "$a" in *" --branch "*) b=${a##* --branch }; esac; git checkout -q "$b" 2>/dev/null || git checkout -q -b "$b"; exit $? ;;
 esac
@@ -100,7 +101,8 @@ case "$1 $2" in
     f "$k-p$pg.json" || { [ "$pg" = 1 ] && f "$k.json"; } || echo '[]' ;;
   "api repos/"*"/artifacts?"*) f artifacts.json || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; } ;; # a PR's reports on a commit (prArtifacts)
   "api repos/"*"/releases/tags/"*) f release-tag.json || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; } ;; # R173: one release
-  "api repos/"*"/check-runs?"*) f base-checks.json || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; } ;; # a PR's base branch's checks (baseCi.ts), as --jq gives them
+  "api repos/"*"/check-runs?"*) r=${2#*/commits/}; f "checks-${r%%/*}.json" || f base-checks.json || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; } ;; # a PR's base branch's checks (baseCi.ts), as --jq gives them
+  "api repos/"*/commits/*) f parent || exit 1 ;; # F174: the commit before
   "api repos/"*) f comment.json || { echo 'HTTP 422: Unprocessable Entity' >&2; exit 1; } ;;
   *) exit 1 ;;
 esac
