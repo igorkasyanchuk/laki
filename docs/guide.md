@@ -2514,6 +2514,10 @@ server of their own, never Laki's; *Expose to the internet* puts it, and only it
 address changes when it starts again) or Tailscale Funnel. Each hook's row says what its last request got (`202 · 2m ago`), or why it was refused (a bad signature, a copy, too many, a locked secret), since Laki's daemon started; after 30 failed checks in a minute a hook refuses everything until that minute ends. Their text is someone else's: put it in a prompt as quoted
 context, and a run they start can't run commands, webhooks, extensions or an agent in bypass permissions. The
 *Issue labelled → a workspace with an agent* template starts from one.
+*While running* (under *Only when*; `while running: wait` or `restart` on the head line) says what happens to an event from a
+workspace whose run is still going. Unset, it's skipped. *Start the newest one after it*: the last of them starts once that run
+ends. *Stop it and start again*: the run is stopped for the new event, unless it already did something others see (a ship, a merge,
+a webhook, a bot): then the event waits. *Last events* says what came of each.
 
 ```sh
 SECRET='<the hook's secret>'

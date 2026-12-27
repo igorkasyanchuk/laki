@@ -60,6 +60,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot can wait at once for other bots it asked, its batches and its workflow runs, not only for agents: one wake-up with everything that came of them; one that fails is told right away.
 - A bot can ask a worker for its result as JSON that fits a schema: Laki checks it as the turn ends, asks once more when it doesn't fit, and gives the bot the whole result.
 - A helper that's signed out is told to its bot and its lead as that, once, with who can fix it (you), and again as it's signed in; in the bot's *In the background* it waits on you with **Sign in**, and each helper shows how full its context is.
+- A workflow can say what happens to an event that comes while its run for that workspace is still going (**While running**): the newest one starts after it, or the run is stopped and starts again, unless it already did something others see. Skipped, as before, when it says nothing.
 
 ## 0.113.0 · Dec 27, 2026
 
