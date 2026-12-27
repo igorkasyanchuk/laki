@@ -14,27 +14,28 @@ profile, `gh`, the release key) is [manual-release.md › Once](../manual-releas
 
 1. `## Next` written in the notes, everything on `origin/main`, your `main` pulled, the Mac plugged in (Docker and Rosetta
    only for a version with Linux or Intel, below). Laki stays open.
-2. In a workspace at `main` as origin has it: Run ▾ › *Deploy…*, and type the version it says. The tab shows the stages,
+2. In a workspace at `main` as origin has it: Run ▾ › *Deploy…*, and a capital `Y` to *Release 0.114.0 from origin/main at 4f166142
+   to a draft?*. `n` and ⏎ are a no, unlike most `[Y/n]`; anything else (`y`, a Cyrillic У) is asked again. The tab shows the stages,
    and the log; it asks nothing more till the draft is up. Close the tab, quit Laki, restart its daemon: it goes on;
    *Deploy…* again shows it. Keep the Mac unlocked until the notarization is done.
 3. At the end: the draft's link, the files, their checksums; the report is in the workspace's Artifacts too. Read the
    draft, open a download of it.
-4. *Deploy…* again, and type the version: the tag is pushed, the draft goes live, the Homebrew tap follows, and the
+4. *Deploy…* again, and a capital `Y` to *Publish 0.114.0?* (`n` or ⏎ leaves it a draft): the tag is pushed, the draft goes live, the Homebrew tap follows, and the
    release commit is pushed to `main` (moved meanwhile: it says what to merge). Then `git pull` in your checkout.
 
 | `npm run release:laki --` … | |
 |---|---|
-| (nothing) | the one under way; else a stopped one (⏎ goes on, `n` starts over); else a draft to publish (`n`: a new one instead, for a draft you deleted); else a new one |
+| (nothing) | the one under way; else a stopped one (⏎ goes on, `n` starts over); else a draft to publish (`fresh` or `new`: a new one instead, for a draft you deleted); else a new one |
 | `--sheet` (or `LAKI_WITH_SHEET=1`) | the contact sheet too, after the window's walk: what changed since the last one kept, printed and gone on from; it never asks, nor stops the release |
 | `--intel`, `--linux` | an Intel Mac's or Linux's builds in this version too: a hotfix for them (`patch --intel`) |
 | `patch`, `1.0.0`, `--skip=linux-x64`… | a new one with release.sh's options, but `--from` and `--any-branch`; the last one's very options: as with nothing, so a Deploy script may have some |
 | `status [--json]`, `follow` | where it is |
 | `resume`, `fresh` | go on with the one that stopped, from the stage it stopped in; a new one |
-| `publish`, `answer y`, `stop` | make the draft live, once its version is typed (the last draft that waits, a later run or not); answer what it asks from another terminal; end it |
+| `publish`, `answer y`, `stop` | make the draft live, once you say `Y` (the last draft that waits, a later run or not); answer what it asks from another terminal; end it |
 | `--dry-run` with any of these | a rehearsal (below), with a folder and a lock of its own |
 
 A real start, resume, publish, answer or stop wants a terminal and refuses Claude Code's shell: a release is the user's.
-A start waits for its version typed too: an agent's `laki run <ws> deploy` opens the same tab as the button does.
+A start waits for that `Y` too: an agent's `laki run <ws> deploy` opens the same tab as the button does.
 That keeps an agent from starting one by mistake, it isn't a wall: one you let run anything can open a terminal.
 
 ## Which platforms
@@ -157,7 +158,7 @@ for seconds at a time. A new build's very first start also waits about 50 s whil
 
 ```bash
 npm run release:laki -- --dry-run [--intel] [--linux]
-npm run release:laki -- publish --dry-run --confirm=<version>
+npm run release:laki -- publish --dry-run --confirm=Y
 ```
 
 The same worker, clone and release.sh, on the checkout's own `HEAD` (committed, any branch), in

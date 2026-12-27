@@ -3,7 +3,7 @@
 // new session, no terminal, a clean environment), so the deploy tab, Laki's window and its daemon can go meanwhile, in a
 // clone of its own at origin/main, and shows it in the tab: the stages, the log, its questions, the report at the end.
 // One release at a time (lock.json: pid and start time). Run again, it shows the one under way, or goes on with the last
-// one: a stopped one from the stage it stopped at, a draft to Publish (its version typed), else a new one
+// one: a stopped one from the stage it stopped at, a draft to Publish (a capital Y), else a new one
 //   npm run release:laki [-- <release.sh's options>]     as above
 //   npm run release:laki -- state [--json]    where the release stands, from the merged PRs to Homebrew, each with its proof (release-state.ts)
 //   npm run release:laki -- status [--json] | follow | resume | fresh | publish | answer y|n | stop
@@ -547,6 +547,16 @@ async function prompt(q: string) {
     rl.close()
   }
 }
+// E83: a release starts and goes live on a strict capital Y (Latin), nothing else: ⏎ is a no here, as the question says.
+// Anything else is asked again; words: answers of the question's own. No terminal: no
+async function yes(q: string, ...words: string[]): Promise<string> {
+  for (;;) {
+    const a = tty ? await prompt(`${q} [Y/n]`) : 'n'
+    if (a === 'Y' || words.includes(a)) return a
+    if (a === '' || a === 'n' || a === 'N') return 'n'
+    say(`A capital Y (Latin) says yes, n or ⏎ no${words.length ? `, ${words.join(' or ')} a new release` : ''}: nothing done yet.`)
+  }
+}
 // what release.sh gets of this environment: these, and nothing of the tab's (as env -i). A dry run: a HOME of its own,
 // the fake gh first on PATH, no key, token or ssh agent
 const KEEP = /^(USER|LOGNAME|SHELL|LANG|LC_ALL|DOCKER_HOST|DOCKER_CONTEXT|https?_proxy|no_proxy|HTTPS?_PROXY|NO_PROXY|LAKI_SKIP_(UI|MEM|AUDIT|EVAL)|LAKI_WITH_SHEET|LAKI_TEST_(CONCURRENCY|SLOW))$/
@@ -623,8 +633,8 @@ async function start(base: string, o: string[]): Promise<number> {
   const { sha, v = bumpOf(o) } = mayStart(o)
   const platforms = withPlatforms(o, v)
   say(platformsSay(platforms))
-  // typed by you: an agent's `laki run <ws> deploy` opens this same tab, a terminal with no CLAUDECODE
-  if (!dry && (await prompt(`Type ${v} to release it, from origin/main at ${sha.slice(0, 8)} to a draft:`)) !== v) return say('Not started.'), 1
+  // your Y: an agent's `laki run <ws> deploy` opens this same tab, a terminal with no CLAUDECODE
+  if (!dry && (await yes(`Release ${v} from origin/main at ${sha.slice(0, 8)} to a draft? (n or ⏎: no)`)) !== 'Y') return say('Not started.'), 1
   const d = new Date()
   const two = (n: number) => String(n).padStart(2, '0')
   const id = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}-${randomBytes(2).toString('hex')}`
@@ -712,16 +722,17 @@ async function resume(base: string, dir: string, run: Run): Promise<number> {
   const held = await launch(dir, run)
   return held ? busy(base, held) : watch(base, dir)
 }
-// live: its version typed, by you. It can run again after it stopped halfway (release.sh publish goes on)
+// live: your capital Y (yes()). It can run again after it stopped halfway (release.sh publish goes on)
 async function publish(base: string, dir: string, run: Run): Promise<number> {
   yoursOnly('Publishing')
   if (run.status === 'published') return say(`${nameOf(run)} is published already: ${run.live}`), 0
   if (!run.version || !(run.status === 'drafted' || run.job === 'publish')) fail(`${nameOf(run)} is ${SAYS[run.status]}: there's no draft to publish`)
   say(`Publishing ${run.version}${dry ? ' (a dry run: folders on this Mac)' : ''} pushes the tag v${run.version}, makes the draft live for everyone, updates the Homebrew tap, and pushes the release commit to main.\nDraft: ${run.draft}`)
   const given = dry && args.find(a => a.startsWith('--confirm='))?.slice(10)
-  const typed = given || (tty ? await prompt(`Type ${run.version} to publish it, n for a new release instead (a draft you deleted), or ⏎ to leave it a draft:`) : '')
-  if (typed === 'n') return start(base, own(run))
-  if (typed !== run.version) return say('Left as a draft.'), tty && !given ? 0 : 1 // ⏎: as you wanted
+  if (given && given !== 'Y') fail(`--confirm=${given}: it takes a capital Y now, not the version`)
+  const said = given || (await yes(`Publish ${run.version}? (n or ⏎ leaves it a draft; fresh: a new release, for a draft you deleted)`, 'fresh', 'new'))
+  if (said === 'fresh' || said === 'new') return start(base, own(run))
+  if (said !== 'Y') return say('Left as a draft.'), tty && !given ? 0 : 1 // ⏎: as you wanted
   return resume(base, dir, { ...run, job: 'publish' })
 }
 const own = (r: Run) => (r.given ?? r.args).filter(x => x !== '--adhoc' || !dry) // its options as they were given

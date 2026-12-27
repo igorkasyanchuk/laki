@@ -218,8 +218,8 @@ test('a dry run, whole: its stages, files and report, a draft on the fake GitHub
   assert.equal(origin(w, 'tag'), '', 'a draft: no tag pushed')
   assert.ok(!existsSync(s.tmp!), 'its temp folder gone')
 
-  assert.equal(w.run('publish').code, 1, 'no version typed: left a draft')
-  assert.equal(w.run('publish', '--confirm=0.1.0').code, 1)
+  assert.equal(w.run('publish').code, 1, 'nobody to say Y: left a draft')
+  for (const c of ['0.2.0', 'y', 'У']) assert.match((r => `${r.code} ${r.out}`)(w.run('publish', `--confirm=${c}`)), /^1 [^]*it takes a capital Y now/)
   assert.match(w.read('github/releases/v0.2.0/release.json'), /"isDraft":true/)
   // E82: an older release has an Intel build: the draft's notes link it by its tag, and the cask keeps Intel there
   const older = join(w.last(), 'github/releases/v0.1.5')
@@ -228,14 +228,14 @@ test('a dry run, whole: its stages, files and report, a draft on the fake GitHub
   const up = spawnSync('/bin/bash', ['scripts/release.sh', 'upload', '0.2.0'], { cwd: join(w.last(), 'src'), encoding: 'utf8', env: { ...w.env, LAKI_RELEASE_RUN: w.last(), LAKI_DRY_RUN: '1', PATH: `${join(w.last(), 'bin')}:${w.env.PATH}` } })
   assert.equal(up.status, 0, up.stderr)
   assert.match(w.read('github/releases/v0.2.0/notes.md'), /^- A thing\.\n\n- On an Intel Mac, 0\.1\.5 stays the newest: \[its downloads\]\(https:\/\/github\.com\/[^)]+\/releases\/tag\/v0\.1\.5\)\.\n\n---/m, 'none with Linux: not a word of it')
-  const p = w.run('publish', '--confirm=0.2.0')
+  const p = w.run('publish', '--confirm=Y')
   assert.equal(p.code, 0, p.out)
   assert.deepEqual([w.state().status, w.state().live], ['published', s.draft])
   assert.match(w.read('github/releases/v0.2.0/release.json'), /"isDraft":false,.*"latest":true/)
   assert.match(w.read('github/tap/Casks/laki.rb'), /on_arm do\n {4}version "0\.2\.0"[^]*on_intel do\n {4}version "0\.1\.5"\n {4}sha256 "b{64}"/)
   assert.equal(origin(w, 'log', '--format=%s', 'main'), 'Release 0.2.0\nx', "the release commit on origin's main")
   assert.equal(origin(w, 'rev-parse', 'v0.2.0^{commit}'), origin(w, 'rev-parse', 'main'))
-  assert.match(w.run('publish', '--confirm=0.2.0').out, /published already/)
+  assert.match(w.run('publish', '--confirm=Y').out, /published already/)
   assert.deepEqual([w.gh(/^release create/).length, w.gh(/--draft=false/).length, w.gh(/-X PUT/).length], [1, 1, 1])
   assert.deepEqual([print(w.home), print(w.repo).filter(l => !l.includes('/.git/')), w.git('show-ref')], before, 'nothing of yours touched')
 })
@@ -423,14 +423,14 @@ test('killed while it uploads, then while it publishes: one commit, one tag, one
   rmSync(join(w.base, 'held-gh'), { force: true })
   writeFileSync(join(w.base, 'hold-gh'), '')
   hold('api repos')
-  const p = w.go('publish', '--confirm=0.2.0')
+  const p = w.go('publish', '--confirm=Y')
   await until(() => w.state().job === 'publish' && alive(readLock(w.base)), 'publish to begin')
   p.kill() // the tab closed: its worker goes on
   await until(() => existsSync(join(w.base, 'held-gh')), 'the tap')
   await crash(w)
   rmSync(join(w.base, 'hold-gh'))
   assert.match(w.read('github/releases/v0.2.0/release.json'), /"isDraft":false/, 'live already')
-  const again = w.run('publish', '--confirm=0.2.0')
+  const again = w.run('publish', '--confirm=Y')
   assert.equal(again.code, 0, again.out)
   assert.match(w.read('release.log'), /v0\.2\.0 is live already: only what comes after it is left/)
   assert.deepEqual([w.state().status, w.gh(/--draft=false/).length, w.gh(/-X PUT/).length, origin(w, 'tag')], ['published', 1, 1, 'v0.2.0'])
@@ -471,11 +471,13 @@ test('a real one: never without your terminal or from an agent, only main as ori
   assert.equal(signs(join(w.dir, 'wt')), 'LAKI_SIGN_ID=C')
   // in a terminal, with no gh, then one that knows v0.2.0 as a draft or says not found
   const gh = (body: string) => writeFileSync(join(w.dir, 'bin/gh'), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+  let says: string[] = []
   const inTab = (env = {}, ...a: string[]) =>
     new Promise<string>(ok => {
       const t = pty(process.execPath, w.args(a.length ? a : START), { cwd: w.repo, env: { ...w.env, ...env }, cols: 400, rows: 30 })
       let said = ''
-      t.onData(d => /Type 0\.2\.0 to release it/.test((said += d)) && !/Not started/.test(said) && t.write('\r')) // ⏎, as nobody typed it
+      let asked = 0
+      t.onData(d => ((said += d), said.split('[Y/n]').length - 1 > asked && t.write(`${says[asked++] ?? 'n'}\r`)))
       t.onExit(() => ok(said))
     })
   assert.match(await inTab(), /gh can't look at o\/laki-releases: spawnSync gh ENOENT/)
@@ -489,7 +491,14 @@ test('a real one: never without your terminal or from an agent, only main as ori
   w.git('commit', '-qm', 'not pushed')
   assert.match(await inTab(), /This workspace is at \w{8}, origin\/main at \w{8}/)
   w.git('push', '-q', 'origin', 'main')
-  assert.match(await inTab(), /Type 0\.2\.0 to release it, from origin\/main at \w{8} to a draft:[\s\S]*Not started/, 'everything as it should be: its version typed first')
+  // everything as it should be: only a capital Y starts it; ⏎ and n don't, the rest is asked again
+  for (const no of ['', 'n']) {
+    says = [no]
+    assert.match(await inTab(), /Release 0\.2\.0 from origin\/main at \w{8} to a draft\? \(n or ⏎: no\) \[Y\/n\][\s\S]*Not started/)
+  }
+  says = ['y', 'yes', '0.2.0', 'У', '']
+  const asked = await inTab()
+  assert.deepEqual([asked.match(/A capital Y \(Latin\) says yes/g)?.length, /Not started/.test(asked)], [4, true])
   gh('echo true')
   assert.match(await inTab(), /v0\.2\.0 is on o\/laki-releases already \(a draft\): nothing made twice/)
   gh('echo false')
@@ -501,7 +510,7 @@ test('a real one: never without your terminal or from an agent, only main as ori
   assert.deepEqual(readdirSync(join(w.home, '.laki-release/runs')), [], 'none of them began')
 })
 
-test('in a tab, with --sheet and a page changed: nothing asked till the draft, that left as one with ⏎, published once its version is typed', mac, async () => {
+test('in a tab, with --sheet and a page changed: nothing asked till the draft, that left as one with ⏎, published on a capital Y', mac, async () => {
   const w = world()
   const tab = (...a: string[]) => {
     const t = pty(process.execPath, w.args([...a, '--dry-run']), { cwd: w.repo, env: w.env, cols: 300, rows: 30 })
@@ -515,23 +524,26 @@ test('in a tab, with --sheet and a page changed: nothing asked till the draft, t
   const t = tab(...START, '--sheet')
   await until(() => w.calls().includes('build') || t.code !== undefined, 'its log to go by')
   t.type('\r') // ⏎ before there's a question: no answer to it
-  await until(() => t.said.includes('Type 0.2.0 to publish it') || t.code !== undefined, 'the draft')
+  await until(() => t.said.includes('Publish 0.2.0? (') || t.code !== undefined, 'the draft')
   t.type('\r')
   await until(() => t.code !== undefined, 'the tab to end')
   assert.deepEqual([t.code, w.state().status, /Left as a draft/.test(t.said), w.calls().includes('sheet'), w.state().stages.find(x => x.id === 'sheet')?.state], [0, 'drafted', true, true, 'done'])
   const p = tab() // Run ▾ › Deploy… again
-  await until(() => p.said.includes('Type 0.2.0 to publish it') || p.code !== undefined, 'to be asked again')
-  p.type('0.2.0\r')
+  await until(() => p.said.includes('Publish 0.2.0? (') || p.code !== undefined, 'to be asked again')
+  p.type('y\r') // not one
+  await until(() => p.said.split('[Y/n]').length === 3 || p.code !== undefined, 'asked again')
+  assert.equal(w.state().status, 'drafted')
+  p.type('Y\r')
   await until(() => p.code !== undefined, 'it to be published')
   assert.deepEqual([p.code, w.state().status], [0, 'published'])
   assert.ok(reportText(w.last(), w.state()).startsWith('# Dry run 0.2.0: published'))
-  // a draft you deleted: n starts a new release from the same question
+  // a draft you deleted: fresh starts a new release from the same question
   const run = join(w.last(), 'run.json')
   writeFileSync(run, JSON.stringify({ ...w.state(), status: 'drafted', job: 'release' }))
   writeFileSync(join(w.base, 'fail-typecheck'), '')
   const n = tab()
-  await until(() => n.said.includes('Type 0.2.0 to publish it') || n.code !== undefined, 'the draft again')
-  n.type('n\r')
+  await until(() => n.said.includes('Publish 0.2.0? (') || n.code !== undefined, 'the draft again')
+  n.type('fresh\r')
   await until(() => n.code !== undefined, 'the new one to end')
   assert.deepEqual([w.runs().length, w.state().args, w.state().status], [2, [...START, '--sheet', '--adhoc'], 'failed'])
 })
@@ -562,8 +574,8 @@ test("Laki's Deploy: started in its tab, on when the daemon dies under it, shown
   screen.is = ''
   await shows(tab.id, /A release is running already, no second one is started/)
   rmSync(join(w.base, 'hold-release'))
-  await shows(tab.id, /Type 0\.2\.0 to publish it/)
-  await rig.rpc('input', { tab: tab.id, data: '0.2.0\r' })
+  await shows(tab.id, /Publish 0\.2\.0\? \(/)
+  await rig.rpc('input', { tab: tab.id, data: 'Y\r' })
   await until(() => w.state().status === 'published', 'it to be published')
   assert.deepEqual([w.runs().length, w.state().tries, w.gh(/--draft=false/).length], [1, 1, 1])
 })
