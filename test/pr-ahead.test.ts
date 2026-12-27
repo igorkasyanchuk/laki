@@ -51,18 +51,18 @@ test('the view says how many, by whom; Pull fast-forwards, merges what diverged,
 
   // diverged, clean: merged
   const mine = commit(ws.path, 'c.txt', 'c\n', 'mine again')
-  push('d.txt', 'd\n', 'theirs')
+  const d = push('d.txt', 'd\n', 'theirs')
   await scan()
-  await until(ahead, 'said again')
+  await until(async () => (await ahead())?.head === d, 'said again')
   assert.match((await rig.cli('update', ws.id, '--pull')).out, /1 commit pulled from its PR's branch/)
   assert.equal(g(ws.path, 'rev-list', '--count', '--merges', `${mine}..HEAD`), '1')
   assert.equal(g(ws.path, 'status', '--porcelain'), '')
 
   // diverged, in conflict: its agent's, nothing half merged
   commit(ws.path, 'a.txt', 'mine\n', 'one way')
-  push('a.txt', 'theirs\n', 'another way')
+  const e = push('a.txt', 'theirs\n', 'another way')
   await scan()
-  await until(ahead, 'said once more')
+  await until(async () => (await ahead())?.head === e, 'said once more')
   assert.equal((await pull()).told, true)
   await until(async () => /merging them in conflicts/.test(await rig.screen(tab.id)), 'its agent asked')
   assert.equal(g(ws.path, 'status', '--porcelain'), '')
