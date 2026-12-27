@@ -52,6 +52,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - On codex 0.180 or newer, one ask can go without its web search: a tick under Laki AI's box, `laki consult --preset codex --no-web`. The next one is as before.
 - The pause for a fast burn (*Spend cap for 10 minutes*) holds over a restart of Laki: what waited waits on, and goes as the 10 minutes pass.
 - Labels, reviews and new PR heads that came while the Mac slept start their workflows too: Laki reads GitHub's events back to where it stopped (250 at most; past that, the workflow's *Last events* say so).
+- Workflows and extensions can start on what a bot says: its *Done:* that nothing speaks against (`bot.done`), its question to you (`bot.asks`), a task off its list (`bot.task.done`).
 
 ## 0.113.0 · Dec 27, 2026
 

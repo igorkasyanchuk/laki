@@ -694,7 +694,7 @@ export async function aiAsk(p: { web?: 'off' /* C45: this ask alone, on codex */
     seenAll(t, sessionKey(o)), changed(t)
     if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
-    if (bot) botTurnEnd(t.id, r.text, !!t.asked, { own: !!t.own, tg, hops: t.hops ?? 0, by: p.sender?.bot, woken: !!p.laki && !!onAccepted }) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at; A112: a helper's to its lead once nothing says otherwise
+    if (bot) botTurnEnd(t.id, r.text, !!t.asked, { ask: t.asked ? t.chat.findLast(askOpen) : undefined, own: !!t.own, tg, hops: t.hops ?? 0, by: p.sender?.bot, woken: !!p.laki && !!onAccepted }) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at; A112: a helper's to its lead once nothing says otherwise
     return { text: r.text, ...(p.laki && r.cost && { cost: r.cost }), ...(bot && t.asked ? (m => m && { asks: { chat: t.id, id: m.ask!.id, text: m.text } })(t.chat.findLast(askOpen)) : {}) } // W9: the daemon's own ask (botRun: a Bot block's run counts it); W61: a question to the user, not an answer yet
   } catch (e) {
     const msg = ctl.signal.aborted ? (typeof ctl.signal.reason === 'string' ? ctl.signal.reason : 'stopped') : (e as Error).message

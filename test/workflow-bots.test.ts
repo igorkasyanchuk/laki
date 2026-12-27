@@ -3,11 +3,11 @@
 // W35: two of them at once in a parallel, one in a for-each
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { check, parse, toFile } from '../src/shared/workflow.ts'
-import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 const said = (m: any) => (typeof m?.content === 'string' ? m.content : (m?.content ?? []).map((x: any) => x.text).join(''))
@@ -342,4 +342,65 @@ test("W61: a Bot block's card that Laki acts on: its answer is what the act did,
   const done = await until(async () => (r => r.status !== 'running' && r)(await rig.rpc('flowGet', { id: run.id })), 'it ended')
   assert.equal(done.status, 'done', done.log.join('\n'))
   assert.match(done.vars['steps.q.answer'], /^Archived the workspace “old”/)
+})
+
+// W72: what a bot says, as events: a Done: nothing speaks against once, a held one none; a task off its list; a workflow on
+// one never runs commands nor asks a bot (no loop); the samples simulate
+test('W72: bot.done starts a workflow once for a checked Done, not for a held one; bot.asks and bot.task.done; a run or a Bot block on one is refused', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found') // else its branch has one, checks pending: a Done: is held for them
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true, workflows: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper', projects: [p.id] })
+  const flow = (id: string, on: string, block = '') => rig.rpc('flowSave', { id, text: `# ${id}\nruns in: main · on: ${on}\n\n## start\nnext: ${block ? 'x' : 'e'}\n\n${block && `## x\n${block}\nok: e\n${block.startsWith('run') ? 'fail' : 'error'}: e\n\n`}## e\nend: success\n` })
+  await flow('note', 'bot.done')
+  await flow('cmd', 'bot.done', 'run: true')
+  await flow('loop', 'bot.done', 'bot: Helper\n> again')
+  await flow('ask', 'bot.asks')
+  await flow('task', 'bot.task.done')
+  const sent = async (name: string) => (await rig.rpc('widgetEvents')).filter((e: any) => e.event === name)
+  const say = async (answers: any[], text = 'go on') => {
+    or.answers.length = or.hits.length
+    or.answers.push(...answers)
+    await rig.rpc('botAsk', { id: bot.id, text })
+    await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn over')
+  }
+  // nothing of its at work: its Done: is out, once
+  await say([reply({ content: 'Done: both PRs are read, #64 can go.' })])
+  const [e] = await until(async () => (l => l.length && l)(await sent('bot.done')), 'bot.done')
+  assert.deepEqual([e.flows, e.from?.agent], [['note'], 'bot'])
+  assert.equal(e.refused.length, 2)
+  assert.ok(e.refused.every((x: string) => /^(cmd|loop): an agent sent the event, and it runs commands/.test(x)), e.refused.join('\n'))
+  const run = await until(async () => (await rig.rpc('state')).flows?.find((r: any) => r.workflow === 'note') ?? (await rig.rpc('flowRuns', {})).find((r: any) => r.workflow === 'note'), 'its run')
+  assert.equal(run.project, p.id, "the bot's one project")
+
+  // an agent of its at work: held, no event; it is done, and so is the bot: one
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(async () => (await rig.tab(ws.id))?.resumeId && rig.tab(ws.id), 'its agent')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await say([reply({ content: 'Done: the cart is fixed.' }), reply({ content: 'Waiting for its agent.' })])
+  await sleep(500)
+  assert.equal((await sent('bot.done')).length, 1, 'held: none')
+  or.answers.length = or.hits.length
+  or.answers.push(reply({ content: 'Done: the cart total rounds right now, with a test in cart.test.js; checks pass.' }))
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'Fixed the cart total.' } })
+  await until(async () => (await sent('bot.done')).length === 2, 'the checked one')
+  const last = (await sent('bot.done'))[0]
+  assert.deepEqual([last.ws, last.flows], [ws.id, ['note']])
+
+  // a task off its list: by the bot, by you; one done already: none
+  await rig.rpc('botTask', { id: bot.id, op: 'add', text: 'Review the PRs' })
+  const task = (await rig.rpc('state')).bots[0].tasks[0]
+  for (let i = 0; i < 2; i++) await rig.rpc('botTask', { id: bot.id, op: 'done', task: task.id })
+  assert.deepEqual((await sent('bot.task.done')).map((x: any) => x.flows), [['task']])
+
+  // its question to you
+  await say([call('laki_ask', { question: 'Merge #64 today?', options: ['Today', 'Wait'] }), reply({ content: 'I asked.' })])
+  await until(async () => (await sent('bot.asks')).length === 1, 'bot.asks')
+  assert.deepEqual((await sent('bot.asks'))[0].flows, ['ask'])
+  // the samples: each of the three as Test event… and --dry have it
+  for (const [on, id] of [['bot.done', 'note'], ['bot.asks', 'ask'], ['bot.task.done', 'task']]) assert.match(JSON.stringify(await rig.rpc('flowEvent', { id, project: p.id, event: on, use: 'sample', dry: true })), /Coordinator|"run"|"id"/, on)
 })

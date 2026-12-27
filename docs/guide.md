@@ -2462,7 +2462,7 @@ it, ⌘-click or ⇧-click several and turn them on or off (off: events and sche
 on Scheduled tasks. One an agent wrote, or that changed since you allowed it, moves only once you've saved it.
 
 A workflow can start by itself on an event (*Starts on* in its settings, `on: pr.merged` in its file): any extension
-event (not `tool.call`; a new artifact is `artifact.new`, a task an agent suggests `suggest.new`: [all of them](extensions.md)), or one of your own (`custom.deploy.done`, `laki widget emit`). The run goes in the event's workspace's project (`runs in: here`: in that workspace),
+event (not `tool.call`; a new artifact is `artifact.new`, a task an agent suggests `suggest.new`, a bot's *Done:* `bot.done`, its question `bot.asks`: [all of them](extensions.md)), or one of your own (`custom.deploy.done`, `laki widget emit`). The run goes in the event's workspace's project (`runs in: here`: in that workspace),
 its task the event's name, its fields as `{{event.ws.branch}}`, `{{event.data.sha}}`. It doesn't start for an event
 with no workspace, for one its own run sent (a workspace or tab it made too), for a workflow an agent wrote (until
 you save it), or for an agent's event when it runs commands (a run or extension block), a webhook or outward actions (a new workspace or tab an agent made counts as its event); `laki widget

@@ -43,7 +43,7 @@ import { inboxTick } from './ownerAsk.ts'
 import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
 import { botDays } from './meters.ts'
-import { botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
@@ -290,6 +290,7 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
     if (why.length < 20) throw new Error('force needs a why of 20 characters at least: the user reads it in your Activity')
     botAct(b.id, { kind: 'task', label: `${why} ("${line(x.text, 40)}" marked done anyway)` /* 120 characters kept: its why first */, origin: (() => { try { return aiTurn(turnChat(b.id, o.botChat)).own ? 'your message' : 'on its own' } catch { return 'on its own' } })() }) // no turn at work: a test's tool call
   }
+  const before = x.state
   if (op === 'done') Object.assign(x, tick())
   else if (op === 'set') {
     if (o.text !== undefined) x.text = line(o.text, 300) || x.text
@@ -309,6 +310,7 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
   tasksTidy(list)
   const free = unblocked(was, list)
   if (op === 'set') taskSeen(b.id, x.id, o.botChat)
+  if (x.state === 'done' && before !== 'done') taskDoneSay(b, x, 'bot')
   return done({ task: x, ...(free.length && { unblocked: free.map(t => ({ id: t.id, text: t.text })) }) })
 }
 // A117: laki_new_workspace's task: refused before anything is made; then what it made (a race: each) is the task's, an open
@@ -389,6 +391,7 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
 }
 // F74: one task added or ticked done by the user (laki bot tasks add, done; the chat's /task): never the whole list
 // (botSet tasks), which would take back what the bot changed meanwhile. Your tick is never held (notDone)
+const taskDoneSay = (b: Bot, x: BotTask, by: 'bot' | 'you') => botEvent('bot.task.done', b, { task: { id: x.id, text: redact(x.text) }, by }, x.ws ?? []) // W72
 export function botTask(o: { id?: unknown; op?: unknown; text?: unknown; pri?: unknown; task?: unknown }) {
   const b = findBot(o.id)
   if (o.op === 'add') return botTasks({ bot: b.id, op: 'add', text: String(o.text ?? ''), ...(o.pri !== undefined && { pri: String(o.pri) }) })
@@ -396,7 +399,7 @@ export function botTask(o: { id?: unknown; op?: unknown; text?: unknown; pri?: u
   const x = b.tasks?.find(t => t.id === o.task)
   if (!x) throw new Error(`no task ${String(o.task)}`)
   const was = b.tasks!.map(t => ({ ...t }))
-  if (x.state !== 'done') Object.assign(x, tick()), tasksTidy(b.tasks!)
+  if (x.state !== 'done') Object.assign(x, tick()), tasksTidy(b.tasks!), taskDoneSay(b, x, 'you')
   for (const t of unblocked(was, b.tasks!)) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on is done or gone`)
   return done({ task: x })
 }

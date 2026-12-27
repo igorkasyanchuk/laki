@@ -248,6 +248,9 @@ when it has them) and its own fields, 64 KB at most:
 | `tab.new` | a tab is opened (not the ones brought back as Laki starts) | `kind` (agent, shell, dev, script, ship) |
 | `port.open` | something of a workspace starts listening on its `$PORT` (once each time) | `port`, `pid`, `command`, `name` (`.laki.json`'s `ports`) |
 | `artifact.new` | a new file among a workspace's artifacts (not one written again, nor in `scratch/` or Laki's own folders); 20 at a time | `path` (in `$LAKI_STORAGE_FOLDER`), `kind` (its extension: `pdf`) |
+| `bot.done` | a bot says *Done:* and Laki finds nothing against it (once a Done; one it held back sends none) | `bot` (`id`, `name`), `text`, `workspaces` (names), `thread` |
+| `bot.asks` | a bot's turn ends with a question to you (not a permission, nor a request for a secret) | `bot`, `text` (its first 200 characters), `options` |
+| `bot.task.done` | a task of a bot's list is done | `bot`, `task` (`id`, `text`), `by` (`bot` or `you`) |
 | `suggest.new` | an agent (or a script) suggests a task (`laki suggest`), once per suggestion; you still Start it | `id`, `title`, `why`, `prompt` (2,000 characters) |
 | `gate.held` | a [gate](#gates-an-actions-gate) held a ship, a merge or an archive | `gate`, `widget`, `why` |
 | `tool.call` | Claude Code is about to make a tool call ([tool gates](#tool-calls-gate-tool-toolcall) can refuse it) | `tool`, `input` |

@@ -36,6 +36,7 @@ import { stats, wsStat } from './files.ts'
 import { plainLine } from '../shared/island.ts'
 import { trashRoot } from './archive.ts'
 import { taskDrop } from './mailbox.ts'
+import { widgetEvent } from './widgetEvents.ts'
 import { batchHooks, botPhone, hearHooks, hidden as phoneHidden, unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
@@ -921,17 +922,19 @@ async function doneHeld(b: Bot, chat: string, r: BotSaid, o: BotFrom): Promise<B
 // a turn of its ended (ai.ts aiAsk): a lane's line in the main chat; A107: a Done: at the end of the user's own turn
 // looked at as a wake-up's is; tg: the turn came from Telegram, so its held Done: goes there (one from the window: never)
 // by: the bot whose message it answered (its answer goes back to it by itself); woken: botsWake looks at it
-export function botTurnEnd(chat: string, text: string, asked: boolean, o: { own: boolean; tg: boolean; hops: number; by?: string; woken: boolean }) {
+export function botTurnEnd(chat: string, text: string, asked: boolean, o: { ask?: AiMsg /* its open question, when it asked */; own: boolean; tg: boolean; hops: number; by?: string; woken: boolean }) {
   if (botThreadOf(chat)) botLaneEnd(chat, text, asked)
   const b = botOf(chat)
+  if (b && asked && o.ask?.ask && !o.ask.ask.perm && o.ask.ask.act?.kind !== 'vault') (c => botEvent('bot.asks', b, { text: c.text, options: c.options }, againAbout.get(chat) ?? [], o.hops, chat))(askCardOf(o.ask))
   if (!b || o.woken || asked || !wake || !/^\s*Done:/i.test(text)) return
   const { fact, ws } = against(b, chat, againAbout.get(chat))
-  if (!fact) return doneUp(b, text, o.hops, ws, o.by)
+  if (!fact) return doneUp(b, text, o.hops, ws, o.by, chat)
   if (o.own) setImmediate(holdDone, b, chat, fact, o.tg ? ws : undefined) // once this turn has let go of the chat
 }
 // A112: a Done: nothing speaks against (against), to who waits on it: its lead (F12; one its lead asked for goes back by
 // laki_bot_message), then the bots that asked for these workspaces (A109), each once
-function doneUp(b: Bot, text: string, hops: number, ws: string[], by?: string) {
+function doneUp(b: Bot, text: string, hops: number, ws: string[], by?: string, chat?: string) {
+  botEvent('bot.done', b, { text, workspaces: ws.flatMap(id => (w => (w ? [wsShown(w)] : []))(state.workspaces.find(w => w.id === id))) }, ws, hops, chat)
   if (b.under && by !== b.under) botDoneUp(b, text, hops)
   owedSay(b, x => ws.includes(x.ws) && x.bot !== by && x.bot !== b.under, `From ${b.name}, what you asked for. ${untrusted('Its answer')}\n${fenced(redact(text.trim()).slice(0, 2000))}`, hops)
   owedDrop(b, x => ws.includes(x.ws))
@@ -939,7 +942,18 @@ function doneUp(b: Bot, text: string, hops: number, ws: string[], by?: string) {
 // a follow-up's Done: (DONE_FACT's, DONE_ASK's): botTurnEnd told what this chat follows; ws: the wake-up's, one it only
 // messaged among them, whose asker is told here
 function doneRest(b: Bot, chat: string, text: string, hops: number, ws: string[]) {
-  if (!against(b, chat, ws).fact) doneUp(b, text, hops, ws, b.under)
+  if (!against(b, chat, ws).fact) doneUp(b, text, hops, ws, b.under, chat)
+}
+// W72: a bot's Done: nothing speaks against, its question to you and a task off its list, as Laki's events: for
+// extensions, and for workflows as an agent's (fromEvent refuses one that runs commands, or a bot: no loop). Of the one
+// workspace it's about, else of the bot's one project; none of one Recording mode hides
+export function botEvent(name: 'bot.done' | 'bot.asks' | 'bot.task.done', b: Bot, extra: { text?: string; [k: string]: unknown }, ws: string[], hops = 0, chat?: string) {
+  const about = [...new Set(ws)].flatMap(id => state.workspaces.find(w => w.id === id) ?? [])
+  if (about.some(phoneHidden)) return
+  const pj = [...new Set(about.length ? about.map(w => w.project) : (b.projects ?? []))]
+  const p = pj.length === 1 ? state.projects.find(x => x.id === pj[0]) : undefined
+  const thread = chat && botThreadOf(chat)
+  widgetEvent(name, { bot: { id: b.id, name: b.name }, ...(p && { project: { id: p.id, name: p.name } }), ...(thread && { thread }), ...extra, ...(extra.text !== undefined && { text: redact(extra.text.trim()).slice(0, 4000) }) }, about.length === 1 ? about[0].id : undefined, undefined, { from: { agent: 'bot' }, hops })
 }
 // A109: another bot's message set it to work: a workspace it started or messaged in that turn (Bot.owes), told to that bot
 // (in the thread it asked from) once it's Done:, or that nothing more comes. ponytail: the 50 newest a bot; one it starts
@@ -2046,7 +2060,7 @@ export function botsWake() {
         botOut(id, r.text, go.flatMap(e => (e.ws ? [e.ws] : []))) // M28: its Done: to the messenger chat that asked it
         const mine = [...new Set(go.flatMap(e => (e.ws ? [e.ws] : [])))]
         const its = mine.length ? mine : about
-        const up = () => doneUp(b, r.text!, hops, its)
+        const up = () => doneUp(b, r.text!, hops, its, undefined, chat)
         if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return up(), stop()
         doneAsked.add(id)
         changed()
