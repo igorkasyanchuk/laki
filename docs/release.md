@@ -87,3 +87,7 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
 
 Users' daemons outlive app updates: an older one gets a yellow bar at the top, *Restart Laki's daemon*. Their
 `state.json` carries over; `state.json.bak` is the last one that loaded.
+
+After the version bump, `node --experimental-strip-types scripts/state-fixture.ts` writes this release's `state.json` to
+`test/fixtures/state/<version>.json` (the demo world's; the five newest stay): commit it. `test/state-compat.test.ts` opens each one and
+fails on a field that's gone, by its path (E46). By hand: the release doesn't run it, nor tries an older daemon on a newer state.

@@ -1,0 +1,435 @@
+{
+ "projects": [
+  {
+   "id": "shop",
+   "name": "shop",
+   "path": "/demo/shop",
+   "git": true,
+   "trusted": "c8c0c149b7568191e937baab87bd82c4b047aac0124994f9047790e6da0479d9",
+   "color": "orange",
+   "icon": "cart",
+   "seps": [
+    {
+     "id": "sep-inreview",
+     "name": "In review",
+     "color": "blue"
+    },
+    {
+     "id": "sep-building",
+     "name": "Building",
+     "color": "green"
+    }
+   ],
+   "rows": [
+    "sep-inreview",
+    "fix-cart-total",
+    "dark-mode",
+    "deps-bump",
+    "sep-building",
+    "checkout-flow"
+   ]
+  },
+  {
+   "id": "api",
+   "name": "api",
+   "path": "/demo/api",
+   "git": true,
+   "color": "teal",
+   "icon": "server",
+   "trusted": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  },
+  {
+   "id": "mobile",
+   "name": "mobile",
+   "path": "/demo/mobile",
+   "git": true,
+   "color": "purple",
+   "icon": "smartphone",
+   "trusted": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  }
+ ],
+ "workspaces": [
+  {
+   "id": "fix-cart-total",
+   "project": "shop",
+   "path": "/demo/data/worktrees/shop/fix-cart-total",
+   "branch": "laki/fix-cart-total",
+   "base": "main",
+   "kind": "worktree",
+   "port": 3100,
+   "created": 1798378246179,
+   "madeBranch": true,
+   "storage": "/demo/data/storage/fix-cart-total",
+   "busy": {
+    "from": 1798378246243
+   }
+  },
+  {
+   "id": "dark-mode",
+   "project": "shop",
+   "path": "/demo/data/worktrees/shop/dark-mode",
+   "branch": "laki/dark-mode",
+   "base": "main",
+   "kind": "worktree",
+   "port": 3110,
+   "created": 1798378246304,
+   "madeBranch": true,
+   "storage": "/demo/data/storage/dark-mode"
+  },
+  {
+   "id": "checkout-flow",
+   "project": "shop",
+   "path": "/demo/data/worktrees/shop/checkout-flow",
+   "branch": "laki/checkout-flow",
+   "base": "main",
+   "kind": "worktree",
+   "port": 3120,
+   "created": 1798378246402,
+   "madeBranch": true,
+   "storage": "/demo/data/storage/checkout-flow",
+   "busy": {
+    "from": 1798378249677,
+    "to": 1798378249984
+   }
+  },
+  {
+   "id": "deps-bump",
+   "project": "shop",
+   "path": "/demo/data/worktrees/shop/deps-bump",
+   "branch": "laki/deps-bump",
+   "base": "main",
+   "kind": "worktree",
+   "port": 3130,
+   "created": 1798378249722,
+   "madeBranch": true,
+   "storage": "/demo/data/storage/deps-bump"
+  },
+  {
+   "id": "rate-limiter",
+   "project": "api",
+   "path": "/demo/data/worktrees/api/rate-limiter",
+   "branch": "laki/rate-limiter",
+   "base": "main",
+   "kind": "worktree",
+   "port": 3140,
+   "created": 1798378249901,
+   "madeBranch": true,
+   "storage": "/demo/data/storage/rate-limiter",
+   "busy": {
+    "from": 1798378249940
+   }
+  },
+  {
+   "id": "webhook-retries",
+   "project": "api",
+   "path": "/demo/data/worktrees/api/webhook-retries",
+   "branch": "laki/webhook-retries",
+   "base": "main",
+   "kind": "worktree",
+   "port": 3150,
+   "created": 1798378250013,
+   "madeBranch": true,
+   "storage": "/demo/data/storage/webhook-retries",
+   "busy": {
+    "from": 1798378250065
+   }
+  },
+  {
+   "id": "onboarding-screens",
+   "project": "mobile",
+   "path": "/demo/data/worktrees/mobile/onboarding-screens",
+   "branch": "laki/onboarding-screens",
+   "base": "main",
+   "kind": "worktree",
+   "port": 3160,
+   "created": 1798378250188,
+   "madeBranch": true,
+   "storage": "/demo/data/storage/onboarding-screens",
+   "busy": {
+    "from": 1798378250239
+   }
+  },
+  {
+   "id": "push-notifications",
+   "project": "mobile",
+   "path": "/demo/data/worktrees/mobile/push-notifications",
+   "branch": "laki/push-notifications",
+   "base": "main",
+   "kind": "worktree",
+   "port": 3170,
+   "created": 1798378250292,
+   "madeBranch": true,
+   "storage": "/demo/data/storage/push-notifications",
+   "busy": {
+    "from": 1798378250342
+   }
+  }
+ ],
+ "tabs": [
+  {
+   "id": "85682a28",
+   "workspace": "fix-cart-total",
+   "name": "setup",
+   "kind": "setup",
+   "titled": true,
+   "cmd": "echo installing deps…; sleep 2; echo done"
+  },
+  {
+   "id": "5f6eb2a3",
+   "workspace": "fix-cart-total",
+   "name": "claude",
+   "kind": "agent",
+   "titled": true,
+   "preset": "claude",
+   "profile": "claude",
+   "usedAt": 1798378248770,
+   "account": "home",
+   "resumeId": "sess-f7a4gg"
+  },
+  {
+   "id": "d2e2fcbf",
+   "workspace": "dark-mode",
+   "name": "setup",
+   "kind": "setup",
+   "titled": true,
+   "cmd": "echo installing deps…; sleep 2; echo done"
+  },
+  {
+   "id": "83109daa",
+   "workspace": "dark-mode",
+   "name": "codex",
+   "kind": "agent",
+   "preset": "codex",
+   "profile": "codex",
+   "usedAt": 1798378246322,
+   "account": "home"
+  },
+  {
+   "id": "1e03a4be",
+   "workspace": "checkout-flow",
+   "name": "setup",
+   "kind": "setup",
+   "titled": true,
+   "cmd": "echo installing deps…; sleep 2; echo done"
+  },
+  {
+   "id": "dfd02684",
+   "workspace": "checkout-flow",
+   "name": "claude",
+   "kind": "agent",
+   "preset": "claude",
+   "profile": "claude",
+   "usedAt": 1798378249953,
+   "account": "home",
+   "resumeId": "sess-vf10nx"
+  },
+  {
+   "id": "ff2bfa6b",
+   "workspace": "fix-cart-total",
+   "name": "shell",
+   "kind": "shell",
+   "again": {
+    "cwd": "/demo/data/worktrees/shop/fix-cart-total"
+   }
+  },
+  {
+   "id": "e7d577c6",
+   "workspace": "dark-mode",
+   "name": "shell",
+   "kind": "shell",
+   "again": {
+    "cwd": "/demo/data/worktrees/shop/dark-mode"
+   }
+  },
+  {
+   "id": "88ce8754",
+   "workspace": "checkout-flow",
+   "name": "shell",
+   "kind": "shell",
+   "again": {
+    "cwd": "/demo/data/worktrees/shop/checkout-flow"
+   }
+  },
+  {
+   "id": "78a6693c",
+   "workspace": "fix-cart-total",
+   "name": "dev",
+   "kind": "dev",
+   "cmd": "exec node -e 'require(\"http\").createServer((q,r)=>r.end(\"shop on \"+process.env.PORT)).listen(process.env.PORT,()=>console.log(\"http://localhost:\"+process.env.PORT))'",
+   "again": {
+    "run": true
+   }
+  },
+  {
+   "id": "815c9d3a",
+   "workspace": "deps-bump",
+   "name": "setup",
+   "kind": "setup",
+   "titled": true,
+   "cmd": "echo installing deps…; sleep 2; echo done"
+  },
+  {
+   "id": "681dc14d",
+   "workspace": "rate-limiter",
+   "name": "claude",
+   "kind": "agent",
+   "titled": true,
+   "preset": "claude",
+   "profile": "claude",
+   "usedAt": 1798378250129,
+   "account": "home",
+   "resumeId": "sess-fz9sea"
+  },
+  {
+   "id": "0604f332",
+   "workspace": "webhook-retries",
+   "name": "codex",
+   "kind": "agent",
+   "titled": true,
+   "preset": "codex",
+   "profile": "codex",
+   "usedAt": 1798378250014,
+   "account": "home"
+  },
+  {
+   "id": "d23ba425",
+   "workspace": "onboarding-screens",
+   "name": "claude",
+   "kind": "agent",
+   "titled": true,
+   "preset": "claude",
+   "profile": "claude",
+   "usedAt": 1798378250417,
+   "account": "home",
+   "resumeId": "sess-dp0yvf"
+  },
+  {
+   "id": "de5c8f03",
+   "workspace": "push-notifications",
+   "name": "codex",
+   "kind": "agent",
+   "titled": true,
+   "preset": "codex",
+   "profile": "codex",
+   "usedAt": 1798378250293,
+   "account": "home"
+  }
+ ],
+ "schedules": [
+  {
+   "id": "f9cceef8",
+   "on": true,
+   "project": "shop",
+   "preset": "",
+   "ws": "new",
+   "prompt": "Check my PRs",
+   "when": "every day at 9am",
+   "rule": {
+    "days": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "times": [
+     540
+    ]
+   },
+   "askBot": "ad445fd4",
+   "name": "PR sweep",
+   "next": 1798441200000
+  },
+  {
+   "id": "85bdf341",
+   "on": true,
+   "project": "shop",
+   "preset": "claude",
+   "ws": "new",
+   "prompt": "Bump the dependencies",
+   "when": "every monday at 8am",
+   "rule": {
+    "days": [
+     1
+    ],
+    "times": [
+     480
+    ]
+   },
+   "name": "Bumps",
+   "next": 1798437600000
+  }
+ ],
+ "runs": [],
+ "todos": [],
+ "reminders": [],
+ "flows": [],
+ "cfgTrust": true,
+ "updatesOn": true,
+ "settings": {
+  "usageNote": false,
+  "seenVersion": "0.111.0",
+  "tmExclude": true,
+  "spotlightExclude": true,
+  "ptyHost": true,
+  "ptyHostAsked": true,
+  "hideSecrets": true,
+  "hideSecretsAsked": true,
+  "sandboxNew": true,
+  "labs": false,
+  "specs": false,
+  "calendar": false,
+  "todoList": false,
+  "videoButton": false,
+  "fun": false,
+  "timerButton": false,
+  "achievements": {
+   "off": true
+  },
+  "theme": "laki",
+  "themeAuto": true,
+  "themeLight": "laki-light",
+  "themeDark": "laki",
+  "design": "frosted",
+  "diffLook": "quiet",
+  "frostedAsked": true,
+  "motion": "high",
+  "syncBase": "origin",
+  "rowMarks": {
+   "step": true
+  },
+  "memoryCompact": {
+   "on": false
+  },
+  "notifyOn": {
+   "done": false
+  },
+  "wsTint": true,
+  "edgeGlow": true,
+  "hideFloats": true,
+  "railHide": [
+   "board",
+   "browsers"
+  ],
+  "railColors": {
+   "schedules": "red",
+   "desk": "lime",
+   "ai": "pink"
+  },
+  "bots": true
+ },
+ "coreOn": 3,
+ "v": 2,
+ "bots": [
+  {
+   "id": "ad445fd4",
+   "name": "Coordinator",
+   "about": "Watches the shop",
+   "projects": [
+    "shop"
+   ]
+  }
+ ]
+}
