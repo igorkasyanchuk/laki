@@ -37,6 +37,7 @@ import { MAX_TEXT, MEDIA_MAX } from './files.ts'
 import { PDF_MAX, type PdfDoc, pdfOf } from './pdf.ts'
 import { realOf } from './wrapBox.ts'
 import { artFile, artifactList, artifacts, artNo, links, page } from './artifacts.ts'
+import { botMark, first, shelvesNow } from './artMark.ts'
 import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
@@ -802,8 +803,16 @@ export function botFileAct(o: { id?: string; op?: string; path?: string; to?: st
 // ---------- artifacts: the files a bot keeps (<its folder>/artifacts), from text or a file of its folders or artifacts;
 // files another bot sent it under from/<sender>/<day>/
 export const artDir = (id: string) => join(botDir(id), 'artifacts')
-export function botArtifact(o: { bot?: string; botChat?: string; name?: string; text?: string; path?: string }) {
+export function botArtifact(o: { bot?: string; botChat?: string; name?: string; text?: string; path?: string; url?: string; important?: unknown }) {
   const b = mine(o.bot)
+  // F171: a link, or a mark alone (no text, no path): nothing is written
+  if (o.url !== undefined) return botMark(b, { url: String(o.url), title: o.name }, o.important !== false)
+  if (o.important !== undefined && o.text === undefined && o.path === undefined) return botMark(b, { path: String(o.name ?? '').replace(`${artDir(b.id)}${sep}`, '') }, o.important === true)
+  const r = artSave(b, o)
+  if (o.important !== undefined) botMark(b, { path: basename(r.saved) }, o.important === true)
+  return r
+}
+function artSave(b: Bot, o: { botChat?: string; name?: string; text?: string; path?: string }): { saved: string; same?: true; replaced?: unknown } {
   const asked = basename(String(o.name ?? o.path ?? '')).normalize('NFC')
   const name = fileSafe(asked)
   if (!name) throw new Error('a file name (name)')
@@ -823,12 +832,12 @@ export function botArtifact(o: { bot?: string; botChat?: string; name?: string; 
   const was = lstatSync(to, { throwIfNoEntry: false })
   if (!was) return writeFileSync(to, data), done({ saved: to })
   if (!was.isFile()) throw new Error(`${name} is a ${was.isDirectory() ? 'folder' : 'link'} there: another name`)
-  if (was.size === data.length && readFileSync(to).equals(data)) return { saved: to, same: true }
+  if (was.size === data.length && readFileSync(to).equals(data)) return { saved: to, same: true as const }
   const replaced = writeOver(b, o.botChat, to, was, data, true) // A137: as recoverable as laki_bot_write's
   return done({ saved: to, ...(replaced && { replaced }) })
 }
 // whose storage folders it reads: the workspaces it started, and the ones you gave it (A114: while given, none Recording mode hides)
-const storesOf = (b: Bot) => state.workspaces.filter(w => w.storage && (w.fromBot?.id === b.id || (w.keptBy?.id === b.id && !hidden(w))))
+export const storesOf = (b: Bot) => state.workspaces.filter(w => w.storage && (w.fromBot?.id === b.id || (w.keptBy?.id === b.id && !hidden(w))))
 // A114: a bot's laki_update_branch in a workspace you gave it: at your own message at once, else a card, as its merge and
 // ship; undefined: not that, wsUpdate goes on (byBot, byChat: main.ts' own word)
 export function updateGiven(p: { ws: string; how?: unknown; byBot?: unknown; byChat?: unknown }) {
@@ -841,23 +850,27 @@ export function updateGiven(p: { ws: string; how?: unknown; byBot?: unknown; byC
   const label = wsShown(ws)
   return aiCard(chat, `Update ${label}: ${p.how === 'rebase' ? 'rebase it onto' : 'merge in'} the newest ${ws.base ?? 'base'}?${NOT_MINE}`, ['Yes, update it', "No, don't"], { kind: 'update', id: ws.id, label, ...(p.how === 'rebase' && { text: 'rebase' }) }, refuseMine(label, 'not updated'))
 }
-// the Artifacts tab: its own files (newest first), then each workspace's of its (artifactList), marked where from
+// the Artifacts tab: the important ones first (F171), its own files (newest first), then each workspace's of its
+// (artifactList), marked where from; and links: its own, and its workspaces' (path link:<url>)
 export async function botArtifacts(o: { id?: string }) {
   const b = findBot(o.id)
-  const own: { path: string; name: string; size: number; at: number; from: string; inbox?: string; inboxName?: string }[] = []
+  const own: { path: string; name: string; size: number; at: number; from: string; inbox?: string; inboxName?: string; url?: string; ws?: string; important?: true }[] = []
+  const marks = new Set(b.important?.map(x => x.path))
   const walk = (d: string, rel = '') => {
     for (const e of existsSync(d) ? readdirSync(d, { withFileTypes: true }) : []) {
       if (e.isSymbolicLink()) continue
       const p = join(d, e.name)
       if (e.isDirectory()) walk(p, join(rel, e.name))
-      else if (own.length < 500) (st => own.push({ path: p, name: join(rel, e.name), size: st.size, at: st.mtimeMs, from: rel.startsWith(`from${sep}`) ? `from ${rel.split(sep)[1]}` : b.name, ...(rel.startsWith(`inbox${sep}`) && { inbox: rel.split(sep)[1], inboxName: (d => (w => (w ? wsShown(w) : d))(state.workspaces.find(w => d === w.id || d.endsWith(`-${w.id}`))))(rel.split(sep)[1]) }) }))(statSync(p))
+      else if (own.length < 500) (st => own.push({ path: p, name: join(rel, e.name), size: st.size, at: st.mtimeMs, ...(marks.has(join(rel, e.name)) && { important: true as const }), from: rel.startsWith(`from${sep}`) ? `from ${rel.split(sep)[1]}` : b.name, ...(rel.startsWith(`inbox${sep}`) && { inbox: rel.split(sep)[1], inboxName: (d => (w => (w ? wsShown(w) : d))(state.workspaces.find(w => d === w.id || d.endsWith(`-${w.id}`))))(rel.split(sep)[1]) }) }))(statSync(p))
     }
   }
   walk(artDir(b.id))
+  const whose = (w: Workspace) => `${wsShown(w)}${w.fromBot?.id === b.id ? '' : ' (given)'}`
   const theirs = await Promise.all(
-    storesOf(b).map(async w => (await artifactList(w.id).catch(() => [])).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: `${wsShown(w)}${w.fromBot?.id === b.id ? '' : ' (given)'}`, ws: w.id }))),
+    storesOf(b).map(async w => (await artifactList(w.id).catch(() => [])).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: whose(w), ws: w.id, ...(f.important && { important: f.important }) }))),
   )
-  return [...own.sort((x, y) => y.at - x.at), ...theirs.flat().sort((x, y) => y.at - x.at)].slice(0, 500)
+  const kept = [...(b.important ?? []).flatMap(x => (x.url !== undefined ? [{ url: x.url, name: x.title ?? x.url, at: x.at, from: b.name, important: true as const }] : [])), ...storesOf(b).flatMap(w => (links.get(w.id) ?? []).map(l => ({ url: l.url, name: l.title, at: l.at, from: whose(w), ws: w.id, ...(l.pin && { important: true as const }) })))].map(l => ({ ...l, path: `link:${l.url}`, size: 0 }))
+  return first([...own.sort((x, y) => y.at - x.at), ...[...theirs.flat(), ...kept].sort((x, y) => y.at - x.at)]).slice(0, 500)
 }
 // ---------- A25: its inbox (artifacts/inbox/<workspace>-<id>/<day>/): files a workspace's agent sent with laki_tell_bot,
 // copied (never linked) from that workspace's storage folder, only for a bot with Inbox on; INBOX_MAX a workspace. A bot's
@@ -1010,6 +1023,7 @@ export function botArtifactRm(o: { id?: string; path?: string }) {
   const bin = join(trashRoot(), `bot-artifact-${Date.now()}`)
   mkdirSync(bin, { recursive: true, mode: 0o700 })
   renameSync(p, join(bin, basename(p)))
+  if (b.important) b.important = b.important.filter(x => x.path !== relative(root, p)), shelvesNow()
   return done({ trashed: p })
 }
 

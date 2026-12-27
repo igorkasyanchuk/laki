@@ -4270,6 +4270,10 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   asks once per file until it quits: its scripts then run as a local file, and an agent may have written it; *Laki's
   viewer* there opens it in Laki instead). Over remote access (no app) it's Laki's sandboxed page of it, which can
   `fetch()` the files beside it (a report's JSON), nothing from the internet.
+- **Important artifacts:** right click an artifact › *Mark as important* (a star on a bot's Artifacts tab, or say it in its
+  chat): it comes first in Artifacts, in the bot's tab, in ＋ › *Artifacts…* and in Search, 12 a workspace. A link's mark is its
+  pin. A bot's important files and links, and its workspaces', are chips over its chat: one click opens a file there, a link in
+  the browser.
 - *Phone pushes*: a webhook that gets a push when an agent waits for you (on) or finishes (off), with what it asks.
   Settings › Notifications splits the wait into three rows, *Asks permission* (a tool to allow, a yes … no menu), *Asks
   a question* (a choice, a plan, a secret, a form) and *Waits* (a turn that stopped for you), each with its own macOS

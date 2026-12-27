@@ -72,6 +72,7 @@ import { agentCalls, toolCount, toolDaysSave } from './toolDays.ts'
 import { CONFIRM, confirmKnown, confirmOf, type ConfirmWhat, TICKET_MS } from '../shared/confirm.ts'
 import * as resourcesMod from './resources.ts'
 import * as artifactsMod from './artifacts.ts'
+import * as artMarkMod from './artMark.ts'
 import * as canvasMod from './canvas.ts'
 import * as metersMod from './meters.ts'
 import { screenReply } from './reply.ts'
@@ -772,7 +773,7 @@ const api = {
   tabPath: (p: { tab: string; path: string }) => filesMod.tabPath(String(p.tab ?? ''), String(p.path ?? '')).then(path => ({ path })), // a terminal's relative path ⌘-clicked: where it is (the shell's folder now, up)
   imageRead: (p: In<typeof filesMod.imageRead>) => filesMod.imageRead(p), // a terminal link's picture anywhere on this Mac (its hover card)
   artifactList: (p: { ws: string }) => artifactsMod.artifactList(p.ws),
-  artifactsFor: (p: In<typeof artifactsMod.artifactsFor>) => artifactsMod.artifactsFor(p), // A24: laki_artifacts' list (an agent's, a bot's: no chats/, scratch/ or hidden one)
+  artMark: (p: In<typeof artMarkMod.artMark>) => artMarkMod.artMark(p), botArtMark: (p: In<typeof artMarkMod.botArtMark>) => artMarkMod.botArtMark(p) /* F171 */, artifactsFor: (p: In<typeof artifactsMod.artifactsFor>) => artifactsMod.artifactsFor(p), // A24: laki_artifacts' list (an agent's, a bot's: no chats/, scratch/ or hidden one)
   artifactRead: (p: In<typeof artifactsMod.artifactRead>) => artifactsMod.artifactRead(p), // A24: its text
   botKeep: (p: In<typeof botWork.botKeep>) => botWork.botKeep(p), // A24: a bot's copy of a workspace's artifact
   linkPin: (p: In<typeof artifactsMod.linkPin>) => artifactsMod.linkPin(p), // a link pinned to a workspace's Links (the Reader's pin, its ⋯'s Pin a link…), or unpinned

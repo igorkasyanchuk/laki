@@ -109,6 +109,8 @@ export const GATES: Record<string, Gate> = {
   artifactAllow: { who: 'from', agent: { no: "let a report's page load from another host (the user does, in the viewer)" }, remote: 'answer' }, // S18, answer: Allow for this report, from the phone's viewer (Always is settingsSet's, gated as it is)
   artifactHosts: { who: 'from', agent: { no: "read what a report's page loads (the user's viewer asks)" }, remote: 'answer' }, // S18, answer: the viewer's bar on the phone too
   artifactList: { who: 'from', agent: 'own', remote: 'answer', read: true },
+  artMark: { who: 'from', agent: 'own', remote: 'answer' }, // F171: a file or link of its workspace important, or not
+  botArtMark: { who: 'from', agent: { no: "mark a bot's artifacts (its own tool)" }, remote: 'answer' },
   artifactsFor: { who: 'from', agent: 'own', remote: 'answer', read: true }, // A24
   artifactRead: { who: 'from', agent: 'own', remote: 'answer', read: true }, // A24
   botKeep: { who: 'from', agent: { no: "keep a copy among a bot's artifacts (a bot's own)" }, remote: 'no' }, // A24

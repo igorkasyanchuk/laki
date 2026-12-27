@@ -792,7 +792,7 @@ export function Pages({ app }: { app: AppCtx }) {
           links={ws.links}
           onClose={() => setGallery(null)}
           api={{
-            list: () => api.call<Artifact[]>('artifactList', { ws: ws.id }),
+            list: () => api.call<Artifact[]>('artifactList', { ws: ws.id }), ...(hasCap(view, 'art.mark') && { mark: o => call('artMark', { ws: ws.id, ...o }) }),
             read: (path, media) => api.call<FileContent>('fileRead', { ws: ws.id, path, storage: true, media }),
             stat: path => api.call<{ size: number; at?: number }>('fileRead', { ws: ws.id, path, storage: true, stat: true }),
             open: path => openIn('default', { ws: ws.id, file: path, storage: true }),

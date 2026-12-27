@@ -34,7 +34,7 @@ import { ModelPicker } from './ModelPicker'
 import { MemoryList } from './Project'
 import { BOT_CARDS, type BotFieldId } from './botFields'
 import { Group, Says } from './SettingsKit'
-import { BotTurnView, BotField, BotArtifacts, BotBatches, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, Unsent, WAIT_ON, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTerm, BotTools, BotVault, vaultFill } from './BotTabs'
+import { BotTurnView, BotField, BotArtifacts, BotBatches, BotShelf, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, Unsent, WAIT_ON, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTerm, BotTools, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
 import { REFUSED } from './drafts'
 import { wsName } from './appCtx'
@@ -421,6 +421,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
               {/* its own key: the tab below is keyed b.id, and two siblings with one key left each closed search
                   mounted (React's "unsupported" case: they piled up, their effects never cleaned up) */}
               {find && <BotFind key={`find-${b.id}`} b={b} onThread={t => (setTab('chat'), setThread(t))} onClose={() => setFind(false)} />}
+              {tab === 'chat' && <BotShelf key={`shelf-${b.id}`} b={b} onArts={f => (setArtAt(f), setTab('arts'))} />}
               {tab === 'chat' ? (
                 <BotChats key={b.id} b={b} view={view} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} onPage={p => (setPageAt(p), setTab('arts'))} onTasks={() => setTab('tasks')} />
               ) : tab === 'tasks' ? (

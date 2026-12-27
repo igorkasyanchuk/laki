@@ -7,6 +7,7 @@ import { stat } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { OmniHit } from '../shared/types.ts'
 import { artNo, keptList, walkFiles } from './artifacts.ts'
+import { first, marksOf } from './artMark.ts'
 import { state } from './core.ts'
 import { officeText } from './officeText.ts'
 import { redact } from './share.ts'
@@ -45,10 +46,10 @@ export async function artHits(words: string[], end: number, hidden: (ws: string)
     ...state.workspaces.filter(w => w.storage && !w.host && !hidden(w.id)).map(w => ({ root: w.storage!, ws: w.id, name: w.name ?? w.id, dir: undefined as string | undefined })),
     ...(await keptList()).map(k => ({ root: k.path, ws: k.id, name: k.name, dir: k.dir })),
   ]
-  const files = (await Promise.all(roots.map(async r => (await walkFiles(r.root)).filter(p => TEXT.test(p) && !artNo(p)).map(path => ({ ...r, path }))))).flat()
-  const all = (await Promise.all(files.map(f => stat(join(f.root, f.path)).then(s => ({ ...f, at: s.mtimeMs, size: s.size }), () => null)))).filter(f => !!f).sort((a, b) => b.at - a.at).slice(0, FILES)
+  const files = (await Promise.all(roots.map(async r => (marks => walkFiles(r.root).then(l => l.filter(p => TEXT.test(p) && !artNo(p)).map(path => ({ ...r, path, ...(marks.has(path) && { important: true as const }) }))))(new Set(marksOf(r.root)))))).flat()
+  const all = first((await Promise.all(files.map(f => stat(join(f.root, f.path)).then(s => ({ ...f, at: s.mtimeMs, size: s.size }), () => null)))).filter(f => !!f).sort((a, b) => b.at - a.at)).slice(0, FILES)
   const has = (s: string) => (t => words.every(w => t.includes(w)))(s.toLowerCase())
-  const hit = (f: (typeof all)[number], text: string, line?: number): Hit => ({ kind: 'artifact', ws: f.ws, name: f.name, path: f.path, text, at: f.at, ...(f.dir && { dir: f.dir }), ...(line && { line }) })
+  const hit = (f: (typeof all)[number], text: string, line?: number): Hit => ({ kind: 'artifact', ws: f.ws, name: f.name, path: f.path, text, at: f.at, ...(f.important && { important: f.important }), ...(f.dir && { dir: f.dir }), ...(line && { line }) })
   const byName = all.filter(f => has(f.path))
   const hits = byName.map(f => hit(f, ''))
   let n = 0

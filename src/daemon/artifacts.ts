@@ -7,6 +7,7 @@ import { closeSync, existsSync, lstatSync, openSync, readdirSync, readSync, real
 import { lstat, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
 import { SHARED, writeAtomic } from '../shared/conn.ts'
+import { first, marksOf, shelvesNow } from './artMark.ts'
 import { officeText } from './officeText.ts'
 import { pdfText } from './pdf.ts'
 import { widgetEvent } from './widgetEvents.ts'
@@ -48,7 +49,7 @@ type Kept = { url: string; title: string; at: number; pin?: true; you?: true } /
 const JSON_MAX = 1 << 20
 const URL_MAX = 8 << 10
 const small = (root: string, path: string, max: number) => readStorage(root, path, max, m => log(`artifacts: ${m}`))
-const readLinks = async (dir: string): Promise<Kept[]> => {
+export const readLinks = async (dir: string): Promise<Kept[]> => {
   try {
     const v = JSON.parse(small(dir, join(dir, LINKS), JSON_MAX) ?? '[]')
     return Array.isArray(v) ? v.filter(x => x && typeof x.url === 'string' && /^(https?:\/\/|file:\/\/\/)/.test(x.url)).map(x => ({ url: x.url, title: String(x.title ?? '') || hostOf(x.url), at: Number(x.at) || 0, ...(x.pin === true && { pin: true as const }), ...(x.you === true && { you: true as const }) })) : []
@@ -129,7 +130,7 @@ async function scanOnce() {
     }
     primed = true
   } finally {
-    if (moved) changed()
+    if (!shelvesNow() && moved) changed()
   }
 }
 
@@ -297,12 +298,13 @@ async function keepLinks(tab: Tab, found: Published[]) {
   void scanArtifacts()
 }
 
-// artifactList: the storage folder's files for the status bar's gallery, newest first (500 at most)
+// artifactList: the storage folder's files for the status bar's gallery, the important ones first (F171), then newest (500 at most)
 export async function artifactList(ref: string, agent = false) {
   const ws = findWs(ref)
   if (!ws.storage) return []
   const list = await Promise.all((await walkFiles(ws.storage)).filter(path => !agent || !artNo(path)).map(path => stat(join(ws.storage!, path)).then(st => ({ path, size: st.size, at: st.mtimeMs, kind: kindOf(path) }), () => null)))
-  return list.filter(x => !!x).sort((a, b) => b.at - a.at).slice(0, 500) // the links: the view's (links), not files; F14: each with its kind
+  const marks = new Set(marksOf(ws.storage))
+  return first(list.filter(x => !!x).map(x => ({ ...x, ...(marks.has(x.path) && { important: true as const }) })).sort((a, b) => b.at - a.at)).slice(0, 500) // the links: the view's (links), not files; F14: each with its kind
 }
 // A24: what an agent or a bot never sees of a storage folder: a hidden one (.laki-secrets, the links' file), its kept
 // chats/ and scratch/
@@ -321,12 +323,13 @@ export function page<T>(list: T[], from: unknown, n: number, room = ROOM): { ite
   return { items: list.slice(at, end), total: list.length, ...(end < list.length && { next: end }) }
 }
 // after: from that file on, in parts (its tool; `from` is who asks here)
-export async function artifactsFor(p: { ws: string; kind?: unknown; after?: unknown }) {
+export async function artifactsFor(p: { ws: string; kind?: unknown; after?: unknown; only?: unknown }) {
+  const only = p.only === 'important' // F171
   const ws = findWs(p.ws)
   const want = typeof p.kind === 'string' && p.kind.trim() ? p.kind.trim().replace(/^\./, '').toLowerCase() : ''
-  const files = (await artifactList(ws.id, true)).filter(f => !want || f.kind === want || extname(f.path).slice(1).toLowerCase() === want)
-  const { items, total, next } = page(files.map(f => ({ path: f.path, kind: f.kind, size: f.size, at: f.at })), p.after, ART_LIST, p.after === undefined ? Infinity : ROOM)
-  return { ...(p.after !== undefined && { total }), ...(next && { next, more: total - next }), files: items, links: (links.get(ws.id) ?? []).map(l => ({ title: l.title, url: l.url })) }
+  const files = (await artifactList(ws.id, true)).filter(f => (!only || f.important) && (!want || f.kind === want || extname(f.path).slice(1).toLowerCase() === want))
+  const { items, total, next } = page(files.map(f => ({ path: f.path, kind: f.kind, size: f.size, at: f.at, ...(f.important && { important: true as const }) })), p.after, ART_LIST, p.after === undefined ? Infinity : ROOM)
+  return { ...(p.after !== undefined && { total }), ...(next && { next, more: total - next }), files: items, links: (links.get(ws.id) ?? []).filter(l => !only || l.pin).map(l => ({ title: l.title, url: l.url, ...(l.pin && { important: true as const }) })) }
 }
 // laki_artifacts read: one text file's text (ART_READ at most); F71: a Word document's, a workbook's or a deck's as
 // Markdown; a picture or another binary, or one that can't be read: its size only, and why
@@ -381,11 +384,12 @@ export async function artifactPick(p: { ws?: unknown }): Promise<ArtPick[]> {
   const out: ArtPick[] = []
   for (const w of live) {
     const files = await Promise.all((await walkFiles(w.storage!)).map(path => stat(join(w.storage!, path)).then(st => ({ path, size: st.size, at: st.mtimeMs }), () => null)))
-    out.push(...files.filter(x => !!x).filter(x => counted(x.path)).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: w.name ?? w.id, where: (w === here ? 'here' : 'other') as ArtPick['where'] })))
+    const marks = new Set(marksOf(w.storage))
+    out.push(...files.filter(x => !!x).filter(x => counted(x.path)).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: w.name ?? w.id, where: (w === here ? 'here' : 'other') as ArtPick['where'], ...(marks.has(f.path) && { important: true as const }) })))
   }
   for (const k of await keptList()) out.push(...k.files.map(f => ({ path: join(k.path, f.path), name: f.path, size: f.size, at: k.deleted, from: k.name, where: 'deleted' as const })))
   const rank = { here: 0, other: 1, deleted: 2 }
-  return out.sort((a, b) => rank[a.where] - rank[b.where] || b.at - a.at).slice(0, PICK_MAX)
+  return first(out.sort((a, b) => rank[a.where] - rank[b.where] || b.at - a.at)).slice(0, PICK_MAX)
 }
 
 // C5: Artifacts of deleted workspaces (Settings › Resources): each kept folder (storage.ts' rmStorage: <storage>/.kept/<its
