@@ -27,6 +27,8 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    (electron-builder's own copies, build tools only) stay until electron-builder takes them itself (27): minimatch
    7–11.0.0 to 11 (GHSA-g3hv-75wg-m249; the older 3.x and 5.x copies stay, their API went in 11), glob to 14
    (GHSA-c6wh-w8c3-cv3g) and, with it, `@electron/asar` to 4: 3.x calls glob with a callback, which 14 never calls.
+   html-to-image (a diagram's PNG, one call) stays at 1.11.13: 2.x is 20 times its size (287 KB more in the app) and had
+   over 50 releases in its first week (21 to 27 Dec 2026). Look again once it has settled.
    Then Laki AI's evals (`npm run eval:ai -- --release --model <id>`, `scripts/ai-evals.ts`): the asks marked
    `"release"` in `scripts/ai-evals.json` (a dozen, each tool group the evals cover once) against a real model; at most 2
    may fail (`--max-fail`). release.sh runs it on its `EVAL_MODEL` when `OPENROUTER_API_KEY` is set (from your

@@ -81,7 +81,7 @@
     "electron": "^45.8.1",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
-    "html-to-image": "^2.3.3",
+    "html-to-image": "^1.11.13",
     "katex": "0.19.1",
     "mermaid": "^13.0.0",
     "react": "^19.3.1",
