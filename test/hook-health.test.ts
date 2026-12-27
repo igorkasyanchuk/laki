@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { hookCause } from '../src/daemon/hookHealth.ts'
-import { fresh, until } from './helpers.ts'
+import { fresh, sleep, until } from './helpers.ts'
 
 const LATER = 3 * 60_000 // past DEAF_AFTER
 
@@ -73,6 +73,7 @@ test('F63: what needs attention: an agent signed out is one row, none once signe
   assert.deepEqual(await rig.rpc('health'), [])
   // a key set in Settings' Environment counts as well
   rmSync(join(rig.home, '.codex/auth.json'))
+  await sleep(20) // past LAKI_HEALTH_MS: an ask in the last one's millisecond gets that answer
   assert.equal((await rig.rpc('health')).length, 1)
   await rig.rpc('settingsSet', { env: { OPENAI_API_KEY: 'fake-secret' } })
   assert.deepEqual(await rig.rpc('health'), [])
