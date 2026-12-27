@@ -213,8 +213,10 @@ changing it: [AGENTS.md](../AGENTS.md).
     select, a checkbox, Enter) as a flow; *Stop*, *Give back* or closing the window saves it to the workspace's storage
     (`flows/<name>.json`, its `laki browser batch < …` command to copy) and tells the agent where it is. Passwords,
     card numbers and anything that looks like a secret are left out: the flow won't run till you fill them (in the
-    file, or `$LAKI_SECRET_PASSWORD`…). 10 s after the last step it folds to a pill (*Agent browser · 9 steps*);
-    ◀ ▶ or ← → go through the steps. Settings › Security › *Agent browser* › *Live view* turns it off.
+    file, or `$LAKI_SECRET_PASSWORD`…). 10 s after the last step it folds to a pill (*Agent browser · 9 steps*); opened
+    by you it stays till you fold it (– or Esc). ◀ ▶ or ← → go through the steps, a click on the picture shows it big (the
+    page as it is now, for the last step), its address opens in your browser. × hides it until its next step or in this
+    workspace (⌘K › *Show the agent browser's live card here*), or clears the steps. Settings › Security › *Agent browser* › *Live view* turns it off.
 - **MCP and links**: `laki mcp` gives any MCP client (Claude Code, Codex…) Laki's tools; `laki://` links open
   a workspace, a tab or a page of the app.
 - **Board**: every workspace in a column by what it needs next (Working, Answer, Review, Fix, Merge, Done: the sidebar's rules), and to-dos

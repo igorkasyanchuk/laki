@@ -121,6 +121,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/NewWindow.tsx` | the new-workspace, AI, floated tab, floated simulator, quick bar and side panel windows (`?window=new`, `ai`, `tab`, `sim`, `quick`, `panel`, main.tsx renders them instead of App): the page alone, its own socket, the theme without glass |
 | `src/renderer/src/panelWin.ts` | L5: the side panel in its own window (main's `panelOpen`, panel.json: its bounds, open at quit): the app window's `usePanelHost` (its workspace and facts, said as they change; the panel's asks for what only App does) and the window's `usePanelGuest`, over a BroadcastChannel |
 | `src/renderer/src/AgentLive.tsx` | #1 Live view: the agent browser's page after each op (main's `agent-frame`), a card in the terminals' corner, Take over / Give back (`agent-hold`), ◀ ▶ through the last 40, a pill once quiet |
+| `src/renderer/src/AgentLiveCard.tsx`, `agentlive.css` | that card, and its picture big (U310), loaded as it's first drawn |
+| `src/renderer/src/liveCard.ts` | `liveNext`: what opens, folds and hides it; the workspaces it's hidden in |
 | `src/renderer/src/Browser.tsx` | a Browsers workspace's page: a `<webview>` in `persist:browser` with an address bar |
 | `src/renderer/src/broadcast.ts` | Broadcast mode: secrets and private details covered wherever the window draws them (shared/secrets.ts privateSpans): a CSS highlight over text, a copy over a text box with one in it, `[data-private]` blurred; the text itself unchanged (`setBroadcast`) |
 | `src/renderer/src/broadcast.css` | Broadcast mode's rules (broadcast.ts imports it): the highlight, the text box's copy, `[data-private]` |

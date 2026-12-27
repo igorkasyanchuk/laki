@@ -217,18 +217,9 @@ html[data-motion='none'] dialog.overlay::backdrop { transition: none; }
 @media (prefers-reduced-motion: reduce) { dialog.overlay::backdrop { transition: none; } }
 
 /* #1 the agent browser's Live view (AgentLive.tsx): a card in the corner of the terminals, a pill once it's quiet */
-.agent-live { position: absolute; right: var(--sp-4); bottom: var(--sp-4); z-index: var(--z-sticky); width: min(340px, calc(100% - 32px)); display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: var(--lift-2); font: var(--fs-2)/1.4 var(--ui-font); color: var(--fg); }
-.agent-live:focus-visible { outline: 2px solid var(--accent); }
-.agent-live img { width: 100%; display: block; border-radius: var(--r-s); border: 1px solid var(--line); }
-.agent-live .al-head, .agent-live .al-foot { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-.agent-live .al-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-live .al-op { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.agent-live .al-op.bad code { color: var(--del); }
-.agent-live .al-rec.on { color: var(--del); border-color: color-mix(in srgb, var(--del) 50%, var(--line)); } /* A7: Record */
-.agent-live .al-saved { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; color: var(--muted); }
-.agent-live .al-saved.bad { color: var(--del); }
-.agent-live .al-saved .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-live-pill { position: absolute; right: var(--sp-4); bottom: var(--sp-4); z-index: var(--z-sticky); border-radius: var(--r-pill); box-shadow: var(--lift-1); }
+.agent-live-pill { position: absolute; right: var(--sp-4); bottom: var(--sp-4); z-index: var(--z-sticky); display: inline-flex; }
+.agent-live-pill > button { border-radius: var(--r-pill) 0 0 var(--r-pill); box-shadow: var(--lift-1); }
+.agent-live-pill > button + button { border-radius: 0 var(--r-pill) var(--r-pill) 0; border-left: none; }
 
 /* #9 predicted typing on an SSH tab (termPredict.ts): over the screen, a cell per character, until the echo draws it */
 .term-predict { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; white-space: pre; color: var(--fg); background: var(--term-bg); text-decoration: underline dotted color-mix(in srgb, var(--accent) 70%, transparent); text-underline-offset: 3px; opacity: .75; }
