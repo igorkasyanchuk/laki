@@ -48,3 +48,7 @@ From scans.md's PRs (pr.ts, ship.ts): what Laki does with a PR's checks past rea
   runs of both (`baseCi.ts` `checkRuns`): one failing there and not before it is `red`, a card (`landRed` in the view), one notice and
   one push (`phoneNote`); red before it, or a card of that base already: dropped. The base's newest commit passing them ends it. `landAct`
   (`revert`, `fix`, `drop`) is the user's alone.
+- What an agent reads of a failed log (R305, `shared/ciLog.ts`): `ciLogs` and gitlab.ts `labCiLogs` hand `ciTexts` a reader; six logs at
+  most, two at a time, each cut by `ciExcerpt` (`testFails` over all of it, 10 lines before and 30 after the first error, 20 of its
+  end; none of these: 80 lines), alike ones (the same tests, or the same error with its numbers out) as one, three told. A workflow's
+  `{{steps.<id>.log}}` and F174's Fix forward get the same; `prLog`, the window's, stays the last 80 lines.

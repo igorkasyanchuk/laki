@@ -1899,6 +1899,10 @@ merged last in this project (*Squash and merge* at first); ▾ picks *Create a m
 which becomes the next default. Its question shows the checks and the review, and *Delete the branch on GitHub* (on
 by default). A draft has no *Merge*.
 
+What *Fix failing CI* sends of a job's log is the failure itself: the failed tests by name and file (node:test, Jest, Vitest,
+pytest, RSpec, Go), the lines around the first error and a short end; jobs that fail alike (a matrix) are one, with the others
+named. Nothing it recognizes: the log's last 80 lines.
+
 *Merge when green* (a fourth switch, in the status bar and under *When it's green* in the PR panel): Laki merges the
 PR itself, the project's last way, and deletes its branch on GitHub, once every check has passed (none failing or
 running), it has no conflicts, isn't a draft, is approved if the repo requires a review and its agent isn't at work
