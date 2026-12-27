@@ -39,7 +39,7 @@ import { changedRows, defaultSays } from './settingDefaults'
 import { ChangeColors, CssGuide, DesignMini, FontPick, InterfacePreview, SidePreview } from './SettingsLook'
 import type { AllowRule } from '../../shared/ask'
 import type { McpServer } from '../../shared/mcp'
-import { ActionsField, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type McpShare, type McpShareStat, type ProjectConfig, type ProjectInfo, ProjectSection, QuickRepliesField, type Scripts, TemplatesField } from './SettingsProject'
+import { ChecksAtOnce, ActionsField, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type McpShare, type McpShareStat, type ProjectConfig, type ProjectInfo, ProjectSection, QuickRepliesField, type Scripts, TemplatesField } from './SettingsProject'
 import { SEL_REPLIES_MAX, type SelReply } from '../../shared/nextStep'
 import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, LocalModels, localProfile, type SkillApi, SkillAudit, SkillSection, TalkEngine, VoiceSection, WhatItSees } from './SettingsAgents'
 import type { LocalModel } from '../../shared/types'
@@ -306,7 +306,7 @@ export type AppSettings = Paint & {
   diskLow?: number // Resources › Disk: a worktree's disk under this many GB free says so once (unset: DISK_LOW; 0: never)
   browserBudget?: number // Resources: MB of hidden pages before the oldest is unloaded (shared/browserBudget.ts)
   sleepAfter?: number // minutes an idle claude or codex nobody looks at keeps its process (unset: SLEEP_AFTER, 8 hours; 0: always)
-  helperSleepAfter?: number // U20: a helper tab's (unset: 5 minutes; 0: as sleepAfter)
+  checksAtOnce?: number; helperSleepAfter?: number // U20: a helper tab's (unset: 5 minutes; 0: as sleepAfter)
   webhook?: Webhook // pushes to your phone
   ai?: AiSettings // Laki AI (Settings › AI)
   aiEndpoint?: { url: string; model: string } // AI › Your endpoint: an OpenAI-compatible server (its key apart: aiEndpointKey)
@@ -1315,7 +1315,7 @@ export function SettingsPage(p: {
                 </Switch>
                 <Switch className="switch-row" on={s.doneCheck !== false} onChange={v => set({ doneCheck: v })}>
                   <Says title="Done check" hint="As an agent's turn ends having changed files, its project's check runs before you're told it's done: the scripts and second opinion a project ticks in its settings › Done check. Off: none runs anywhere" />
-                </Switch>
+                </Switch><ChecksAtOnce n={s.checksAtOnce} off={s.doneCheck === false} set={checksAtOnce => set({ checksAtOnce })} />
                 <Switch className="switch-row" on={s.radar === true} onChange={v => set({ radar: v })}>
                   <Says title="Collision radar" hint="Marks rows whose worktrees change the same lines; off: Check overlaps looks once" />
                 </Switch>

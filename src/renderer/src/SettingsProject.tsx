@@ -4,7 +4,7 @@ import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 're
 import { api, bridge } from './api'
 import { act, ask, Icon, IconButton, iconItems, iconWords, ProjectMark, Switch, TAB_COLORS, useMenu } from './ui'
 import { checkState, costSays, MAIL_OK, mergeActions, parseMails, type RunAction, type Template, templatesFor } from './text'
-import { actionSlug, type Agent, AGENT_NAMES, EFFORTS, PERMS, AGENT_VARS, AGENTS, CHECK_STEPS, COST_WARN, effortsFor, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, prefixOk, type SecretKept } from '../../shared/types'
+import { actionSlug, type Agent, AGENT_NAMES, EFFORTS, PERMS, AGENT_VARS, AGENTS, CHECK_STEPS, CHECKS_AT_ONCE, COST_WARN, effortsFor, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, prefixOk, type SecretKept } from '../../shared/types'
 import { EffortPick, ModelPicker, PermPick, useAgentModels } from './ModelPicker'
 import { Group, Says, Scope } from './SettingsKit'
 import { emojiOf, emojiWords } from '../../shared/icons'
@@ -1005,6 +1005,10 @@ export function ProjectSection(p: {
             </Switch>
             <FlakyTests project={p.project.id} flakes={p.project.flakes} />
             <label className="switch-row">
+              <input type="number" min={1} max={60} style={{ width: 80 }} value={checkNow.minutes ?? ''} placeholder="10" disabled={state === 'off' || !checkNow.steps?.length} aria-label="Minutes a script may take" onChange={e => setC(y => ({ ...y, check: { ...checkNow, minutes: e.target.value ? Math.min(60, Math.max(1, Math.round(Number(e.target.value)))) : undefined } }))} />
+              <Says title="Minutes a script may take" hint="1 to 60. One that runs over beside other checks runs once more by itself before its agent hears of it" />
+            </label>
+            <label className="switch-row">
               <select value={checkNow.review ?? ''} disabled={state === 'off'} aria-label="Second opinion" onChange={e => setC(y => ({ ...y, check: { ...checkNow, review: (e.target.value || undefined) as DoneCheck['review'], reviewModel: undefined, reviewEffort: undefined } }))}>
                 <option value="">None</option>
                 <option value="claude">Claude Code</option>
@@ -1151,3 +1155,13 @@ export function QuickRepliesField({ value, onChange }: { value?: SelReply[]; onC
     </div>
   )
 }
+
+// R304: Settings' Done checks at once
+export const ChecksAtOnce = ({ n, off, set }: { n?: number; off: boolean; set: (n: number) => void }) => (
+  <label className="switch-row">
+    <select value={n ?? CHECKS_AT_ONCE} disabled={off} aria-label="Done checks at once" onChange={e => set(Number(e.target.value))}>
+      {[1, 2, 3, 4, 6, 8].map(x => <option key={x} value={x}>{x}</option>)}
+    </select>
+    <Says title="Done checks at once" hint="How many workspaces' scripts run at a time on this Mac; the rest wait in line. Check now on a tab goes ahead of it" />
+  </label>
+)

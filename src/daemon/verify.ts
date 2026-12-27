@@ -39,6 +39,7 @@ import { findingsOf, opinionAgent } from '../shared/opinion.ts'
 import type { Finding } from '../shared/opinion.ts'
 import { wsDir } from './sparse.ts'
 import { readIn, readStorage } from './storageIO.ts'
+import { lineCrowd, lineJoin, lineLeave, lineNow } from './checkLine.ts'
 
 // a test's path as the worktree has it (the Check card opens it there): an absolute one inside it made relative
 function failsIn(ws: Workspace, f?: TestFails): TestFails | undefined {
@@ -51,7 +52,7 @@ function failsIn(ws: Workspace, f?: TestFails): TestFails | undefined {
   const own = p.config?.testOne ?? trustedCfg(p).testOne
   return { ...f, tests: tests.map(t => (cmd => (cmd ? { ...t, cmd } : t))(testCmd(f.runner, { ...t, ...(at && t.file && { file: relative(at, t.file) }) }, own))) }
 }
-const STEP_MIN = Number(process.env.LAKI_CHECK_MIN) || 10 // a script's minutes (tests' fewer)
+const STEP_MIN = Number(process.env.LAKI_CHECK_MIN) || 10 // a script's minutes, unless its project says (R304: DoneCheck.minutes); tests' fewer
 const OUT_LINES = 60
 const PROOF_LINES = 200 // a script's output kept in its proof file
 const PROOF_KEEP = 20 // turns' proof folders kept per workspace (storageTidy ages them out too)
@@ -81,7 +82,7 @@ export function checkOf(ws: Workspace): DoneCheck | undefined {
   const c = checkSet(ws)
   const cfg = projectConfig(ws)
   const steps = (c?.steps ?? []).filter(k => typeof cfg[k] === 'string' && cfg[k]!.trim()) // a step without its script: skipped
-  return steps.length || c?.review ? { steps, ...(c?.retryFlaky && { retryFlaky: true as const }), ...(c?.review && { review: c.review, reviewModel: c.reviewModel, reviewEffort: c.reviewEffort }) } : undefined
+  return steps.length || c?.review ? { steps, ...(c?.minutes && { minutes: c.minutes }), ...(c?.retryFlaky && { retryFlaky: true as const }), ...(c?.review && { review: c.review, reviewModel: c.reviewModel, reviewEffort: c.reviewEffort }) } : undefined
 }
 
 // a turn end this module checks: an agent's own turn, not a workflow's (it has its own loops), nothing queued after it
@@ -372,15 +373,32 @@ async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: 
   checks.set(ws.id, run)
   const proof: Proof = { turn: run.at, tab: tab.id, checks: [], shots: {}, facts: await factsBetween(ws, prev, tree), ...(tree && { tree }) }
   const folder = storageOf(ws) && join(storageOf(ws)!, 'proof', String(run.at))
+  const min = c.minutes ?? STEP_MIN
   changed()
   try {
+    // R304: its scripts' turn, one of a few at once on this Mac (checkLine.ts); what's there then is what's checked
+    if (!ws.host && run.steps.length && (stops.get(ws.id) ?? 0) === began) {
+      const at = Date.now()
+      if (!(await lineJoin(ws.id, { front: !!o.force }))) stops.set(ws.id, (stops.get(ws.id) ?? 0) + 1) // stopped or archived in line: none runs
+      else if (Date.now() - at > 50) {
+        const now = await treeOf(ws).catch(() => '')
+        if (now && now !== tree) lastTree.set(ws.id, (tree = proof.tree = now)), (proof.facts = await factsBetween(ws, prev, tree))
+      }
+    }
     for (const s of run.steps) {
       s.state = 'run'
       changed()
       let t0 = Date.now()
       let again2 = false
       const stopped = stops.get(ws.id) ?? 0
-      let r = stopped !== began ? { code: -1, out: 'stopped', raw: '', late: false } : await step(ws, s.name, cfg[s.name]!) // stopped before its first script: none runs
+      let r = stopped !== began ? { code: -1, out: 'stopped', raw: '', late: false } : await step(ws, s.name, cfg[s.name]!, true, [], 'check', min) // stopped before its first script: none runs
+      // R304: out of time with other checks beside it: again by itself, before anyone hears of it
+      let lone = false
+      if (r.late && !ws.host && lineCrowd(ws.id) && (stops.get(ws.id) ?? 0) === stopped) {
+        wsLog(ws, `check: ${s.name} ran out of time (${min} min) beside other checks: again by itself`)
+        lineLeave(ws.id)
+        if (await lineJoin(ws.id, { front: true, alone: true })) (lone = true), (t0 = Date.now()), (r = await step(ws, s.name, cfg[s.name]!, true, [], 'check', min))
+      }
       let fails = r.code !== 0 ? failsIn(ws, testFails(r.raw || r.out)) : undefined // its failed tests, by the runner's own words
       // F29: once more, if it named them and the files are as they were, before and after: passing then, they're flaky. Nothing
       // goes to the agent for the first one, and no try is spent on it
@@ -390,22 +408,22 @@ async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: 
         changed()
         wsLog(ws, `check: test failed: run again on the same files: ${failsLine(fails)}`)
         const t1 = Date.now()
-        const r2 = await step(ws, s.name, cfg[s.name]!)
+        const r2 = await step(ws, s.name, cfg[s.name]!, true, [], 'check', min)
         if (await same()) {
           const ok = r2.code === 0
-          proof.checks.push({ ...proofCheck(folder, 'test', cfg.test!, r, t1 - t0), ...(ok && { flaky: true as const }) })
+          proof.checks.push({ ...proofCheck(folder, 'test', cfg.test!, r, t1 - t0, min), ...(ok && { flaky: true as const }) })
           if (ok) flakySeen(ws, fails.tests)
           else delete s.flaky
           ;[t0, again2, r, fails] = [t1, true, r2, ok ? undefined : failsIn(ws, testFails(r2.raw || r2.out))]
         } else delete s.flaky // stopped, or the agent works on: the first one stands
       }
       Object.assign(s, { state: r.code === 0 ? 'pass' : 'fail', ms: Date.now() - t0, ...(r.out && { out: r.out }), ...(fails && { fails }) })
-      proof.checks.push(proofCheck(folder, s.name, cfg[s.name]!, r, s.ms!, again2))
+      proof.checks.push(proofCheck(folder, s.name, cfg[s.name]!, r, s.ms!, min, again2))
       if (r.code !== 0) {
         for (const x of run.steps) if (x.state === 'wait') x.state = 'skip'
         if (run.review) run.review.state = 'wait'
         if (!o.quiet) run.tries++
-        const words = `${s.name} (${cfg[s.name]}) ${r.late ? `took over ${STEP_MIN} minutes` : `exited with ${r.code}`}`
+        const words = `${s.name} (${cfg[s.name]}) ${r.late ? `ran out of time: over ${min} minutes${lone ? ', by itself too' : ''}` : `exited with ${r.code}`}`
         streakReset(ws.id, 'a failed Done check') // F15
         if (o.quiet) return (run.status = run.tries > CHECK_TRIES ? 'over' : 'failed'), wsLog(ws, `check: failed: ${words}: yours, its agent not told`), run
         if (run.tries > CHECK_TRIES) {
@@ -427,6 +445,7 @@ async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: 
         return run
       }
     }
+    lineLeave(ws.id) // R304: a reviewer holds no place
     const mine = rtOf(tab.id).firstAsk ?? rtOf(tab.id).asked
     const ask = mine && !mine.startsWith(SENT_BACK) ? mine : firstAsks.get(ws.id) // A55: a retry's turn (or Check again's after one) began with Laki's words
     if (ask) firstAsks.set(ws.id, ask)
@@ -450,6 +469,7 @@ async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: 
     if (o.quiet && ['running', 'waiting'].includes(tabStatus(tab.id))) wsLog(ws, `check: passed: ${said}`) // F91: yours, while its agent works or asks: no turn of its ended, so none is told as done
     else say(ws, tab, turn, 'passed', said)
   } finally {
+    lineLeave(ws.id)
     proofKeep(ws, folder, proof)
   }
   return run
@@ -463,10 +483,10 @@ async function factsBetween(ws: Workspace, from: string, to: string): Promise<Pr
 }
 
 // one script's line of the proof, its output in <name>.md beside it
-function proofCheck(folder: string | undefined, step: CheckStepName, cmd: string, r: { code: number; raw: string; late: boolean }, ms: number, again = false) {
+function proofCheck(folder: string | undefined, step: CheckStepName, cmd: string, r: { code: number; raw: string; late: boolean }, ms: number, min: number, again = false) {
   const name = again ? `${step}, again` : step // F29
   const md = `${step}${again ? '-again' : ''}.md`
-  const summary = `${r.code === 0 ? 'passed' : r.late ? `took over ${STEP_MIN} minutes` : `exited with ${r.code}`} in ${ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`}`
+  const summary = `${r.code === 0 ? 'passed' : r.late ? `took over ${min} minutes` : `exited with ${r.code}`} in ${ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`}`
   let file: string | undefined
   if (folder)
     try {
@@ -553,10 +573,11 @@ async function readRest(ws: Workspace) {
     changed()
   }
 }
-export function checkAgain(o: { ws: string; quiet?: unknown; rest?: unknown }): { skipped?: string } | Promise<{ skipped?: string }> {
+export function checkAgain(o: { ws: string; quiet?: unknown; rest?: unknown; now?: unknown }): { skipped?: string } | Promise<{ skipped?: string }> {
   const ws = state.workspaces.find(w => w.id === o.ws)
   if (!ws || !checkOf(ws)) throw new Error('no check for this workspace: tick its steps in the project settings')
   if (ws.archived) throw new Error('it is archived, its folder gone: restore it first')
+  if (o.now === true && lineNow(ws.id)) return {} // R304: Check now, from the line
   if (running.has(ws.id)) throw new Error('its check is running')
   if (o.rest === true) return readRest(ws).then(() => ({}))
   const tab = state.tabs.find(t => t.id === checks.get(ws.id)?.tab) ?? state.tabs.find(t => t.workspace === ws.id && tracked(t))
@@ -627,6 +648,7 @@ export function checkStop(o: { ws: string }) {
   const c = running.get(o.ws)
   stops.set(o.ws, (stops.get(o.ws) ?? 0) + 1)
   if (c && typeof c !== 'string') killGroup(c)
+  if (checks.get(o.ws)?.line) lineLeave(o.ws) // R304: out of the line
   return {}
 }
 

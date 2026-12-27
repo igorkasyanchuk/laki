@@ -3124,7 +3124,10 @@ A strip under the agent's terminal shows each step as it runs. A failing script 
 and its fix is checked again, 3 times in a row; then it's *over to you* (a notification, and a phone push if you have
 one, a bot's workspace too unless you muted it; its bot's *Done:* isn't taken till the check passes), with *Send to the agent* and *Check again*. From a terminal of yours, `laki check <ws> --wait` runs it and prints each step (exit 0 passed, 1 failed): its agent isn't told of a failure unless you add `--tell`. The reviewer's notes show in the strip; *Send to the agent* sends them
 (never on their own). The turn's notification waits for the check: *done and checked*, or the plain *done* when nothing
-changed. A turn that changed nothing since the last check that passed isn't checked again. A repo can bring its own in
+changed. A turn that changed nothing since the last check that passed isn't checked again. Checks that come together take turns, two
+workspaces' scripts at a time (Settings › *Done checks at once*; an SSH host's run there, in no line): the strip says *waits its turn: number 2 in line*,
+with *Check now* to go at once. A script has 10 minutes, or the project's *Minutes a script may take* (1 to 60, `"minutes": 15`), its wait not counted;
+one that runs over beside other checks runs once more by itself before anyone hears of it. A repo can bring its own in
 `.laki.json` (`"check": { "steps": ["lint", "test"], "review": "codex" }`), trusted like its setup script; the
 project's settings win. A failed test on the card has ▶ (all of them: *Run these 3*): it runs alone, by the command its runner takes (node:test, Jest, Vitest, pytest, RSpec, Go; hover it) or your own, `"testOne": "npm run test:one -- --name={name} {file}"` in `.laki.json`; *passes now* stays till the files change, the check stays red till *Check again*, and its agent is told the same command. *Run failed tests once more* (off by default; `"retryFlaky": true`) runs a failed test script a second time when
 its runner named the failed tests and no file changed: passing then, the check passes, the tests are marked flaky (the strip, the Proof

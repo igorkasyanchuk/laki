@@ -485,3 +485,4 @@ needs no bump: `settingsSet` keeps any field.
 476: `artMark({ ws, path | url, important })`, `botArtMark({ id, path | url, important })`; `artifactList`, `artifactPick`, `botArtifacts` (with links now) and Search's artifacts say `important`; `BotView.shelf` (F171, U312)
 477: `CheckRun.review.read` and `secondOpinion`'s `read` (what of the diff wasn't read), `checkAgain({ ws, rest })`, `secondOpinion({ ws, rest })`; an asked item's `unknown` (R301)
 478: `Tab.cutOff` and `cutOffGo({ tabs, go })`: the turns a restart cut off, to go on or not (R303)
+479: `CheckRun.line` (its place in line), `checkAgain({ ws, now })`, `settings.checksAtOnce`, a project's `check.minutes` (R304)

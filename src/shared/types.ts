@@ -394,7 +394,7 @@ export type Template = { name: string; text: string; repo?: true } // repo: the 
 export const CHECK_STEPS = ['format', 'lint', 'test'] as const
 export type CheckStepName = (typeof CHECK_STEPS)[number]
 // reviewModel, reviewEffort: the Second opinion's (unset: the review agent's default profile's)
-export type DoneCheck = { steps?: CheckStepName[]; retryFlaky?: true /* F29: a failed test script runs once more on the same files (daemon/flaky.ts) */; review?: 'claude' | 'codex'; reviewModel?: string; reviewEffort?: string }
+export type DoneCheck = { steps?: CheckStepName[]; minutes?: number /* R304: a script's, 1 to 60 (unset: 10) */; retryFlaky?: true /* F29: a failed test script runs once more on the same files (daemon/flaky.ts) */; review?: 'claude' | 'codex'; reviewModel?: string; reviewEffort?: string }
 const word = (x: unknown) => (typeof x === 'string' && /^\w[\w.:/[\]-]{0,99}$/.test(x.trim()) ? x.trim() : undefined) // a model id or an effort, never a flag
 // said: the efforts the agents' own models named (the daemon's effortsSaid: codex's max…), taken as EFFORTS' are
 export const checkOk = (c: unknown, said?: Map<string, Set<string>>): DoneCheck | undefined => {
@@ -403,7 +403,7 @@ export const checkOk = (c: unknown, said?: Map<string, Set<string>>): DoneCheck 
   const review = o.review === 'claude' || o.review === 'codex' ? o.review : undefined
   const model = review && word(o.reviewModel)
   const effort = review && word(o.reviewEffort)
-  return { steps: CHECK_STEPS.filter(k => Array.isArray(o.steps) && o.steps.includes(k)), ...(o.retryFlaky === true && { retryFlaky: true as const }), ...(review && { review }), ...(model && { reviewModel: model }), ...(effort && (EFFORTS[review!]?.includes(effort) || said?.get(review!)?.has(effort)) && { reviewEffort: effort }) } // none ticked: off, over the repo's
+  return { steps: CHECK_STEPS.filter(k => Array.isArray(o.steps) && o.steps.includes(k)), ...(typeof o.minutes === 'number' && o.minutes >= 1 && o.minutes <= 60 && { minutes: Math.round(o.minutes) }), ...(o.retryFlaky === true && { retryFlaky: true as const }), ...(review && { review }), ...(model && { reviewModel: model }), ...(effort && (EFFORTS[review!]?.includes(effort) || said?.get(review!)?.has(effort)) && { reviewEffort: effort }) } // none ticked: off, over the repo's
 }
 // A37: a Spec's checklist item: the script that proves it (yours to set; args as they are, never a shell's words), and how it came to be
 // ticked: by Laki's run of it (ok false: it failed, not ticked) or on its agent's word
@@ -431,7 +431,7 @@ export type Proof = { turn: number; tab: string; checks: ProofCheck[]; shots: { 
 export type ArtPick = { path: string; name: string; size: number; at: number; from: string; where: 'here' | 'other' | 'deleted'; important?: true /* F171 */ }
 export type BotShelf = { name: string; path?: string /* on this Mac */; rel?: string /* in its artifacts, or its workspace's */; url?: string; ws?: string; at: number } // U312: an important artifact of a bot's or of its workspaces', over its chat (artMark.ts)
 export const CHECK_TRIES = 3 // a Done check's failures in a row sent back to the agent, then it's over to you (verify.ts)
-export type CheckRun = { quiet?: true /* F91: laki check's: its agent isn't told, no try counted */; tab: string; status: 'checking' | 'passed' | 'failed' | 'over' | 'unchecked' /* R182: it couldn't run (its reviewer failed twice, Laki's own error), never a pass; why */; why?: string; steps: CheckStep[]; review?: { agent: string; model?: string; state: 'wait' | 'run' | 'pass' | 'note' | 'fail'; note?: string; read?: import('./reviewParts.ts').PartsRead /* R301: some of the diff wasn't read */ }; asked?: { agent: string; state: 'run' | 'done' | 'fail'; items?: import('./reviewParts.ts').AskedItem[]; note?: string } /* A55: the turn's first ask against the diff (verify.ts askedCheck) */; tries: number; at: number }
+export type CheckRun = { quiet?: true /* F91: laki check's: its agent isn't told, no try counted */; tab: string; line?: number /* R304: it waits its turn, nth in line */; status: 'checking' | 'passed' | 'failed' | 'over' | 'unchecked' /* R182: it couldn't run (its reviewer failed twice, Laki's own error), never a pass; why */; why?: string; steps: CheckStep[]; review?: { agent: string; model?: string; state: 'wait' | 'run' | 'pass' | 'note' | 'fail'; note?: string; read?: import('./reviewParts.ts').PartsRead /* R301: some of the diff wasn't read */ }; asked?: { agent: string; state: 'run' | 'done' | 'fail'; items?: import('./reviewParts.ts').AskedItem[]; note?: string } /* A55: the turn's first ask against the diff (verify.ts askedCheck) */; tries: number; at: number }
 // a project's skills for its new workspaces (its Settings', and its trusted .laki.json's): deny's off, allow's never
 // (allow wins); a workspace's own list (Tools…, laki new --no-skill, its lead's) wins over both (daemon/wsTools.ts)
 export type SkillProfile = { allow?: string[]; deny?: string[] }
@@ -1365,6 +1365,7 @@ export type Settings = {
   prBots?: string[] // review bots whose threads the review switch sends (unset: PR_BOTS)
   browserBudget?: number // MB hidden Browsers pages may hold before the oldest is unloaded (unset, 0: never): Settings › Resources
   sleepAfter?: number // minutes an idle claude or codex nobody looks at keeps its process (unset: SLEEP_AFTER; 0: always)
+  checksAtOnce?: number // R304: Done checks whose scripts run at once on this Mac (unset: CHECKS_AT_ONCE)
   helperSleepAfter?: number // U20: a helper's (Tab.helper, untouched): unset HELPER_SLEEP_AFTER; 0: as sleepAfter
   webhook?: Webhook // pushes to your phone
   inHooks?: InHook[] // Settings › Webhooks: the hooks a POST from outside starts workflows by (inbound.ts; their secrets by keychain.ts, else in <data>/hooks)
@@ -1972,6 +1973,7 @@ export type RemoteDevice = { id: string; name: string; addedAt: number; seenAt: 
 export type SavedDevice = Omit<RemoteDevice, 'notify' | 'passkey'> & { hash: string; push?: { endpoint: string; p256dh: string; auth: string }; pk?: { id: string; jwk: Record<string, unknown>; count: number }; regUntil?: number; ek?: string } // push: its Web Push subscription (push.ts WebSub); pk: its passkey (D6: the credential's id, its public key as a JWK, the signature counter); regUntil: a just-paired device may set one up until then
 export const REMOTE_TRIES = 2
 export const SLEEP_AFTER = 480 // minutes: an idle agent sleeps after 8 hours unless Settings › Resources says otherwise
+export const CHECKS_AT_ONCE = 2
 export const MERGED_SLEEP = 30 // A198: an idle agent whose workspace's PR merged (never past sleepAfter, never with it off)
 export const HELPER_SLEEP_AFTER = 5 // U20: an agent's or a bot's helper tab, its turn done: after 5 minutes (never past sleepAfter, never with it off)
 export const STORAGE_DAYS = 0 // Settings › General › Storage's Delete files after (core.ts storageTidy): never unless you pick a time (0.35 had 90)
@@ -2519,7 +2521,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 478
+export const API = 479
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined
