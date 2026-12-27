@@ -4,7 +4,7 @@
 // handler checks its sender. index.ts calls appMenu() once everything is defined
 import { app, BrowserWindow, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, powerMonitor, screen, Tray } from 'electron'
 import { barInbox, inboxHide, inboxOpen, inboxSet, sendCards, sendInbox } from './cards.ts'
-import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, menuSymbolsOn, type NativeItem, recentOk, SHARE_IDLE, shareSays, shareStep, sharingIn, withSymbols } from './guards.ts'
+import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, type MenuState, menuStateOk, menuSymbolsOn, type NativeItem, recentOk, SHARE_IDLE, shareSays, shareStep, sharingIn, withSymbols, wsMenu } from './guards.ts'
 import { hhmm, quietChoices, TRAY_PX, TRAY_STATES, trayBitmap, type TrayInfo, type TrayState, trayTip, trayTitle } from '../shared/tray.ts'
 import { join } from 'node:path'
 import { type KeyId, keyMap } from '../shared/keys.ts'
@@ -285,6 +285,14 @@ ipcMain.on('new-window-on', (e, on: unknown) => from(e) && !isMore(e.sender) && 
 // View's Hide Sidebar or Show Sidebar, as the app window's sidebar is (sidebar-state: shown or not)
 let sideShown = true
 ipcMain.on('sidebar-state', (e, on: unknown) => from(e) && !isMore(e.sender) && typeof on === 'boolean' && on !== sideShown && ((sideShown = on), appMenu()))
+// U182: the Workspace menu, as the app window's workspace is (menu-state; a New Window's isn't heard)
+let wsState: MenuState = { ws: false, review: false, ship: false, archive: false, bots: false }
+ipcMain.on('menu-state', (e, v: unknown) => {
+  const s = from(e) && !isMore(e.sender) ? menuStateOk(v) : undefined
+  if (s && JSON.stringify(s) !== JSON.stringify(wsState)) (wsState = s), appMenu()
+})
+const wsItems = (): MenuItemConstructorOptions[] =>
+  wsMenu(wsState).map(i => ('type' in i ? i : { ...(i.id === 'step' ? bound(i.label, 'step') : { label: i.label }), enabled: i.enabled, click: () => toFront(`ws:${i.id}`) }))
 // a menu of the bar opened while Fn is down: its hold ends (floater.ts fnCut); macOS says it of each menu, not of the
 // bar. ponytail: the top menus only, a submenu opens from one of them
 const fnHooked = (m: Menu) => (m.items.forEach(i => i.submenu?.on('menu-will-show', fnCut)), m)
@@ -368,14 +376,20 @@ export const appMenu = () => Menu.setApplicationMenu(
     {
       label: 'Go',
       submenu: [
+        bound('Back', 'back'),
+        bound('Forward', 'forward'),
+        { type: 'separator' },
         bound('Next That Needs You', 'next'),
         key('Previous Workspace', 'CmdOrCtrl+Up', 'ArrowUp'),
         key('Next Workspace', 'CmdOrCtrl+Down', 'ArrowDown'),
         { type: 'separator' },
         { label: 'Board', click: () => openLink('laki://board') },
         { label: 'Scheduled Tasks', click: () => openLink('laki://schedules') },
+        ...(wsState.bots ? [{ label: 'Bots', click: () => openLink('laki://bots') }] : []),
+        { label: 'Usage', click: () => openLink('laki://usage') },
       ],
     },
+    { label: 'Workspace', submenu: wsItems() },
     // macOS's own Window menu (its windows listed, Bring All to Front, tiling and Move to a display); elsewhere ours
     process.platform === 'darwin' ? { role: 'windowMenu' } : { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }] },
     {

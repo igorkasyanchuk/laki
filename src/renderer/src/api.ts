@@ -92,6 +92,7 @@ type Bridge = {
   voiceLiveStart?(locale: string, wav: boolean, id: number): Promise<{ none?: true; error?: string }> // it listens for this window; id: which of its recordings, to stop it by; wav: the recording kept for the exact text (none: not in this build)
   voiceLiveStop?(keep: boolean, id: number): Promise<{ text: string; audio?: string; error?: string }> // what it heard, and its recording; keep false: dropped
   onVoiceLive?(cb: (x: SpeechLine | { kind: 'end' }) => void): void // its lines as it listens
+  menuState?(s: object): void // U182: the menu bar's Workspace menu
   sidebarState?(shown: boolean): void // View's Hide Sidebar or Show Sidebar (menu.ts)
   selected?(tab: string, ws: string): void // this window's selection: main's show and openLink route to the window showing it
   newWindowOn?(on: boolean): void // Labs' New Window (settings.newWindow): File › New Window shown (menu.ts)

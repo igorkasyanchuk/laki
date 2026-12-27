@@ -70,6 +70,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - - A tab whose program ended (an agent asleep, a finished script) keeps its screen as text: up to 10 MB less memory for each long one; it looks, copies and searches as before.
 - - *Do the new tests fail without the fix?* under a checked turn in the Reader: Laki runs the branch's new tests on the code before it and here. They fail there and pass here: proved. They pass there too: they prove nothing, and one click tells the agent.
 - - Agents can search their project's past chats (`laki history`, `laki_history`), once you turn it on in the project's settings: what was tried and why, with the workspace and PR, secrets masked. Never another project's.
+- - The Files tab's search ranks as ⌘P does (*quts* finds `queue.ts`), marks what matched, opens the first with Enter and says how many it left out.
+- - Changes › Artifacts draws a report only once you open it: twenty long ones no longer slow the panel.
+- - The menu bar has a *Workspace* menu (the next step, Review, Ship…, Open Pull Request, Rename…, Archive) and *Go* has Back, Forward, Bots and Usage, so Help's search finds them.
 
 ## 0.113.0 · Dec 27, 2026
 

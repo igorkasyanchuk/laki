@@ -17,7 +17,7 @@ import './prArtifacts.css'
 type Got = { list: PrArtifact[]; head?: string; url: string }
 type Draft = { to?: string; put: (text: string) => Promise<unknown> }
 
-export function PrArtifacts({ ws, onBack, onOpen, draft }: { ws: string; onBack: () => void; onOpen: (url: string) => void; draft?: Draft }) {
+export default function PrArtifacts({ ws, onBack, onOpen, draft }: { ws: string; onBack: () => void; onOpen: (url: string) => void; draft?: Draft }) {
   const [d, err, reload] = useLoad(() => api.call<Got>('prArtifacts', { ws }), `${ws}:arts`, 3_600_000) // as it opens and on Refresh: never polled
   return (
     <>
@@ -44,19 +44,20 @@ function Art({ a, draft }: { a: PrArtifact; draft?: Draft }) {
   const [box, setBox] = useState<Element | null>(null)
   const page = useAutoPage(box, auto && preview)
   const [err, setErr] = useState('')
+  const [opened, setOpened] = useState(false) // E32: drawn from its first opening on: up to 20 of 2 MiB each
   const send = draft && (
     <button type="button" className="small" disabled={!draft.to} data-tip={draft.to ? `A draft in ${draft.to}'s box: its text as data, and "Fix what it found". Nothing is sent` : 'No agent here: start one first'} onClick={() => void draft.put(artifactDraft(a)).then(() => setErr(''), (e: Error) => setErr(e.message))}>
       Send to agent
     </button>
   )
   return (
-    <details className="pr-art">
+    <details className="pr-art" onToggle={e => e.currentTarget.open && setOpened(true)}>
       <summary>
         <b>{a.name}</b>{' '}
         <span className="muted small">{[a.kind === 'html' ? 'HTML' : 'Markdown', a.by, a.at && new Date(a.at).toLocaleString(), a.cut && 'cut at 2 MiB'].filter(Boolean).join(' · ')}</span>
       </summary>
       {err && <div className="warn small">{err}</div>}
-      {a.kind === 'markdown' ? (
+      {!opened ? null : a.kind === 'markdown' ? (
         <>
           {send}
           <div className="pr-art-md">

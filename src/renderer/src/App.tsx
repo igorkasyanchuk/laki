@@ -38,6 +38,7 @@ import { bounceOf, dockProgress, inboxOf, NEEDS, plainCards, quietSummary, state
 import { RunCode } from './MarkdownView'
 import { carryDraft, flushDraft, type ReaderApi, readable } from './Reader'
 import { draftAppend } from './drafts'
+import { menuGo, menuTell } from './menuBar'
 import { readersUp } from './StepDots'
 import type { Heavy, SpendView } from './Spend'
 import { turnNext } from './Diff'
@@ -2086,7 +2087,7 @@ export function App() {
   const cur = useRef<AppCtx>(null!) // the latest app: what a kept (memo'd) part's handlers call
   useEffect(() => {
     const f = (e: KeyboardEvent) => keys.current(e)
-    bridge?.onBrowserKey?.(key => keys.current(new KeyboardEvent('keydown', { key, metaKey: true }), isKeyId(key) ? key : undefined, !isKeyId(key))) // a menu bar item's (an id, or a fixed key) or a Browsers page's, as if here
+    bridge?.onBrowserKey?.(key => key.startsWith('ws:') ? cur.current && menuGo(cur.current, key.slice(3)) : keys.current(new KeyboardEvent('keydown', { key, metaKey: true }), isKeyId(key) ? key : undefined, !isKeyId(key))) // a menu bar item's (an id, or a fixed key) or a Browsers page's, as if here
     // a trackpad's swipe: back or forward, as ⌘[ and ⌘], unless what's under the pointer takes it (a terminal, a page, a
     // box that scrolls sideways)
     bridge?.onSwipe?.(dir => {
@@ -2256,6 +2257,7 @@ export function App() {
   cur.current = app
   const { wsMenu, fileMenu, applyLayout, peekCard } = app
   keys.current = (e, force, fixed) => onKey(app, e, force, fixed)
+  menuTell(app)
   const statusBar = statusBarOf(app)
   return (
     <div style={{ ...(rail && { '--rail-w': `${railIn ? railW : 0}px`, '--rail-real': `${railW}px` }), ...(!(aiFab && (!aiDock || noBar)) && { '--fab-room': '0px' }) /* no button in the corner

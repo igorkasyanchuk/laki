@@ -282,8 +282,31 @@ export function linkTarget(url: string): { ws?: string; tab?: string } {
 
 // V25: macOS 26's menus have a symbol by each item (Darwin 25 on): none before it, nor on Linux
 export const menuSymbolsOn = (platform: string, release: string) => platform === 'darwin' && Number(/^\d+/.exec(release)?.[0]) >= 25
+// U182: what the window says of the workspace you're in (menu-state), or undefined: anything malformed
+export type MenuState = { ws: boolean; review: boolean; ship: boolean; archive: boolean; bots: boolean; pr?: number; step?: string }
+export function menuStateOk(v: unknown): MenuState | undefined {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
+  const { ws, review, ship, archive, bots, pr, step } = o
+  if (typeof ws !== 'boolean' || typeof review !== 'boolean' || typeof ship !== 'boolean' || typeof archive !== 'boolean' || typeof bots !== 'boolean') return
+  if (pr !== undefined && !(Number.isSafeInteger(pr) && (pr as number) > 0)) return
+  if (step !== undefined && (typeof step !== 'string' || !step || step.length > 80 || /[\x00-\x1f\x7f]/.test(step))) return
+  return { ws, review, ship, archive, bots, ...(pr !== undefined && { pr: pr as number }), ...(step !== undefined && { step: step as string }) }
+}
+// its Workspace menu: what doesn't apply is gray. No workspace's name in it (Recording mode)
+export type WsItem = { type: 'separator' } | { id: string; label: string; enabled: boolean }
+export const wsMenu = (s: MenuState): WsItem[] => [
+  { id: 'step', label: `Next Step${s.ws && s.step ? ` (${s.step})` : ''}`, enabled: s.ws && !!s.step },
+  { type: 'separator' },
+  { id: 'review', label: 'Review', enabled: s.ws && s.review },
+  { id: 'ship', label: 'Ship…', enabled: s.ws && s.ship },
+  { id: 'pr', label: `Open Pull Request${s.ws && s.pr ? ` (#${s.pr})` : ''}`, enabled: s.ws && !!s.pr },
+  { type: 'separator' },
+  { id: 'rename', label: 'Rename…', enabled: s.ws },
+  { id: 'archive', label: 'Archive', enabled: s.ws && s.archive },
+]
 // Laki's own items' SF Symbols, by their words (less … and the app's name). Those macOS names itself (a role) have its own
 export const MENU_SYMBOLS: Record<string, string> = {
+  'Next Step': 'arrow.right.circle', Review: 'eye', Ship: 'paperplane', 'Open Pull Request': 'arrow.triangle.pull', Rename: 'pencil', Archive: 'archivebox',
   'New Task': 'square.and.pencil', 'New Workspace': 'plus.rectangle.on.folder', 'New Tab': 'plus.square.on.square', 'New Window': 'macwindow.badge.plus', 'Open Project Folder': 'folder',
   'Go to File': 'doc.text.magnifyingglass', 'Search in Files': 'magnifyingglass', 'Open in Editor': 'pencil', 'Close Tab': 'xmark', 'Reopen Closed Tab': 'arrow.uturn.backward', 'Stop All Agents': 'stop.circle',
   Find: 'magnifyingglass', 'Search Chats': 'bubble.left.and.text.bubble.right', 'Hide Sidebar': 'sidebar.left', 'Show Sidebar': 'sidebar.left', 'Filter the Sidebar': 'line.3.horizontal.decrease', 'Workspace Info': 'info.circle',

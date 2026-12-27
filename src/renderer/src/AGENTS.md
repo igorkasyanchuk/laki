@@ -68,6 +68,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/ProofLazy.tsx` | Proof.tsx' `ProofList`, loaded with the first proof shown |
 | `src/renderer/src/ProveTests.tsx` | F112: under a proof, *Do the new tests fail without the fix?* and its answer |
 | `src/renderer/src/turnAsk.ts` | a turn's Undo and a kept turn's Rewind: the question, the call, what came of it; loaded on the click |
+| `src/renderer/src/menuBar.ts` | U182: the menu bar's Workspace menu: its state told to main (`menuTell`), its items' clicks (`menuGo`) |
 | `src/renderer/src/portNotice.ts` | F87: Run on a port something else holds: who, *Run on :<next>*, *Stop it there*, *Run anyway*; loaded only then |
 | `src/renderer/src/peek.ts` | a hover card's pure part (LinkPeek.tsx): `peekOf` (which files have one), `peekPlace` (its side and room), `peekText`, `partTo` (a big text's start, a part at a time) |
 | `src/renderer/src/botCards.ts` | U163: the Bots Board's closed cards (this window only): `cardKey`, `isClosed`, `closeCard` |

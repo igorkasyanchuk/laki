@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('laki', {
   onVoiceLive: (cb: (x: object) => void) => ipcRenderer.on('voice-live-ev', (_e, x) => cb(x)),
   // hold Fn (voice.ts): main watches Fn while this page asks (Chromium never gives a page Fn's own key events on macOS)
   fnWatch: (on: boolean) => ipcRenderer.send('fn-watch', on),
+  menuState: (s: object) => ipcRenderer.send('menu-state', s), // U182: the Workspace menu's state
   sidebarState: (shown: boolean) => ipcRenderer.send('sidebar-state', shown), // View's Hide Sidebar or Show Sidebar
   selected: (tab: string, ws: string) => ipcRenderer.send('win-sel', tab, ws), // this window's tab and workspace ('' none): main routes a notification's tab or a link to the window showing it
   newWindowOn: (on: boolean) => ipcRenderer.send('new-window-on', on), // Labs' New Window: File › New Window shown

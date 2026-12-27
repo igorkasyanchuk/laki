@@ -15,7 +15,6 @@ import { highlight } from './highlight'
 import { PanelHandle } from './Panes'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Markdown, outlineItems } from './MarkdownView'
-import { PrArtifacts } from './PrArtifacts'
 import type { DraftsAt } from './ThreadDrafts'
 import { GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
 import type { Annotations, ChatHit, MergeMethod, TurnKept, AgentNote } from '../../shared/types'
@@ -26,7 +25,7 @@ import type { PdfDoc } from '../../daemon/pdf'
 import type { Coverage } from '../../shared/lcov'
 import { useCoverage } from './Covered'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
-import { type actionsFor, COMPARE, csvSep, type Fitted, fitSizes, jsonOf, fileTree, forgeName, headOpen, prName, findFiles, pageAsks, sealed, viewModes, parseCsv, parseSize, type Moved, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
+import { type actionsFor, COMPARE, csvSep, type Fitted, fitSizes, jsonOf, fileTree, forgeName, headOpen, prName, findFiles, searchFiles, pageAsks, sealed, viewModes, parseCsv, parseSize, type Moved, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
 import { slideAgain } from './slide'
 import { navTry } from './pageNav'
 import { pinchOf, pinchWebview } from './pinch'
@@ -37,6 +36,7 @@ export type { IssueView } from './Issue'
 // #1, #8: the Issue and Canvas tabs, loaded as one opens (their CSS with them: out of the first load)
 const IssueTab = lazy(() => import('./Issue').then(m => ({ default: m.IssueTab })))
 const CanvasTab = lazy(() => import('./Canvas').then(m => ({ default: m.CanvasTab })))
+const PrArtifacts = lazy(() => import('./PrArtifacts')) // E32
 const PairWifi = lazy(() => import('./PairWifi')) // #9: a phone over Wi-Fi
 const JsonView = lazy(() => import('./JsonView'))
 import type { ShotAll } from './CompareFrames'
@@ -251,8 +251,9 @@ function Files({ api, ws, root, onRoot }: { api: PanelApi; ws: string; root: Fil
       if (n.dir && open.has(n.path)) walk(n.path, depth + 1)
     }
   }
-  const query = q.trim().toLowerCase()
-  const found = query ? [...(d?.files ?? []), ...(d?.ignored ?? []).filter(f => !f.endsWith('/'))].filter(f => f.toLowerCase().includes(query)).slice(0, 300) : [] // the ignored ones shown too
+  const query = q.trim()
+  const { found, total } = useMemo(() => (query ? searchFiles(query, d?.files ?? [], (d?.ignored ?? []).filter(f => !f.endsWith('/'))) : { found: [], total: 0 }), [d, query])
+  const go = (f: string) => (setSel(f), preview(f))
   if (!query) walk('', 0)
   const dot = (p: string, dir: boolean) =>
     dir ? changedDirs.has(p) && <span className="sp-dot" /> : changed[p] && <span className={`sp-dot st-${changed[p]}`} data-tip={ST[changed[p]]} />
@@ -270,7 +271,11 @@ function Files({ api, ws, root, onRoot }: { api: PanelApi; ws: string; root: Fil
       )}
       <div className="sp-tools">
         <Icon name="search" />
-        <input value={q} placeholder={art ? 'Search artifacts' : 'Search files'} spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Escape' && (e.stopPropagation(), setQ(''))} />
+        <input value={q} placeholder={art ? 'Search artifacts' : 'Search files'} spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={e => {
+          if (e.key === 'Escape') e.stopPropagation(), setQ('')
+          else if (found.length && !e.nativeEvent.isComposing && e.key === 'Enter') go(found[0].path)
+          else if (found.length && e.key === 'ArrowDown') e.preventDefault(), e.currentTarget.closest('.sp-tools')!.parentElement!.querySelector<HTMLElement>('.sp-tree .sp-row')?.focus()
+        }} />
         {!art && <IconButton icon="filePlus" title={`New file in ${folder || 'the root'}`} onClick={() => startMaking(false)} />}
         {!art && <IconButton icon="folderPlus" title={`New folder in ${folder || 'the root'}`} onClick={() => startMaking(true)} />}
         {!art && <IconButton icon="eye" on={ign} title={ign ? 'Hide ignored files' : 'Show ignored files: what git ignores (.env, build output, logs), dimmed'} onClick={() => (keep('laki.filesIgnored', !ign), setIgn(!ign))} />}
@@ -291,16 +296,17 @@ function Files({ api, ws, root, onRoot }: { api: PanelApi; ws: string; root: Fil
           {makeErr && <div className="warn small">{makeErr}</div>}
         </div>
       )}
+      {total !== found.length && <div role="status" className="muted small pad">{found.length} of {total ?? `${found.length}+`}: type more to narrow</div>}
       <div className="sp-body sp-tree">
         <ScrollEdge glass />
         {err && <div className="warn small pad">{err}</div>}
         {!d && !err && <Ghosts className="pad" loading={4} />}
         {query
-          ? found.map(f => (
-              <div key={f} className={`sp-row ${sel === f ? 'sel' : ''}`} data-tip={f} {...act(() => (setSel(f), preview(f)), look(f))} {...drag(f)} onContextMenu={e => (setSel(f), menu(e, f, false))}>
+          ? found.map(({ path: f, hits, ign }) => (
+              <div key={f} className={`sp-row ${sel === f ? 'sel' : ''} ${ign ? 'ign' : ''}`} data-tip={f} {...act(() => go(f), look(f))} {...drag(f)} onContextMenu={e => (setSel(f), menu(e, f, false))}>
                 <Icon name="file" />
                 <span className="sp-name">
-                  {f.slice(f.lastIndexOf('/') + 1)} <span className="muted">{parentOf(f)}</span>
+                  {[...f.slice(f.lastIndexOf('/') + 1)].map((c, i) => (hits.includes(f.lastIndexOf('/') + 1 + i) ? <b key={i}>{c}</b> : c))} <span className="muted">{parentOf(f)}</span>
                 </span>
                 {dot(f, false)}
               </div>
@@ -557,7 +563,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
             </Fold>
           </div>
   )
-  if (arts && pr) return <PrArtifacts ws={ws} onBack={() => setArts(false)} onOpen={onOpen} draft={wsApi.artDraft} />
+  if (arts && pr) return <Suspense fallback={null}><PrArtifacts ws={ws} onBack={() => setArts(false)} onOpen={onOpen} draft={wsApi.artDraft} /></Suspense>
   return (
     <>
       <div className="sp-tools" ref={sp.room}>

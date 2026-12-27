@@ -1,6 +1,6 @@
 // npm run test:ui and test:sheet (--laki-smoke=<dir>, main's uiSmoke): the real window walked page by page, then the
 // risky flows, each step waited for and screenshotted; index.ts starts it once the window has loaded
-import { app, BrowserWindow, clipboard, ipcMain, nativeImage, session, webContents } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, session, webContents } from 'electron'
 import { card, floater, floats, pinGo, pinned, setFront, talk, talkW } from './floater.ts'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -381,6 +381,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await js("document.querySelectorAll('.full-review .fr-strip').forEach(b => b.click())") // the files and the comments back (each fold is remembered)
     }, async () => !(await has('.full-review .sp-diff.split')) && (await has('.full-review .sp-row'))],
     ['new-workspace', link('laki://new'), '.nw-composer'],
+    // U182: the menu bar's Workspace menu follows the workspace; its Rename… is the window's own
+    ['menu-ws', async () => {
+      const items = () => Menu.getApplicationMenu()?.items.find(i => i.label === 'Workspace')?.submenu?.items ?? []
+      await waitFor(async () => items().some(i => i.label.startsWith('Open Pull Request (#') && i.enabled) && !!items().find(i => i.label === 'Review')?.enabled, 'its items on')
+      items().find(i => i.label === 'Rename…')!.click()
+    }, () => has('dialog[open] input, .modal input')],
+    ['menu-ws-off', key('Escape'), async () => !(await has('dialog[open], .modal'))],
     // E34: a file set aside (one Laki couldn't read) is a row under Needs attention; dismissed, it's gone
     ['settings-health', async () => {
       writeFileSync(join(dataDir(), `prompts.json.broken-${Date.now()}`), '{')
@@ -1377,6 +1384,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       if (panelW && !panelW.isDestroyed()) writeFileSync(join(dir, 'panel-window.png'), (await panelW.webContents.capturePage()).toPNG())
     }, async () => !(await has('.side-panel'))],
     ['panel-back', async () => panelW?.close(), async () => (!panelW || panelW.isDestroyed()) && (await has('.side-panel'))],
+    // E32: a PR's report draws nothing until it's opened; U185: Files' search ranks and marks as ⌘P does
+    ['arts-shut', async () => {
+      writeFileSync(join(dataDir(), '../gh/artifacts.json'), JSON.stringify([{ number: 1, name: 'Bundle size', type: 'generic', body: '**+2 KB**', commit_oid: 'abc123', updated_at: '2026-12-15T12:00:00Z', updated_by_actor: { login: 'ci-bot' } }]))
+      await click('.side-panel [role=tab][aria-label="Changes"]')()
+      await clickText('.side-panel button', 'Artifacts')
+      await waitFor(() => has('.pr-art summary'), 'its report', 15000)
+    }, async () => !(await has('.pr-art-md'))],
+    ['arts-open', click('.pr-art summary'), () => hasText('.pr-art-md', '+2 KB')],
+    ['files-find', async () => {
+      await clickText('.side-panel button', '← Changes')
+      await click('.side-panel [role=tab][aria-label="Files"]')()
+      await waitFor(() => has('.side-panel .sp-tools input'), 'its search')
+      await typeIn('.side-panel .sp-tools input', 'crtjs')
+    }, () => js<boolean>("(r => !!r && /cart\\.js/.test(r.textContent) && r.querySelectorAll('b').length === 5)(document.querySelector('.side-panel .sp-tree .sp-row .sp-name'))")],
+    ['files-back', async () => (await typeIn('.side-panel .sp-tools input', ''), await click('.side-panel [role=tab][aria-label="Changes"]')()), '.side-panel :is(.sp-row, .sp-change)'],
     ['preview-shut', () => js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', metaKey: true, altKey: true, bubbles: true, cancelable: true }))"), async () => !(await has('.web-tools'))],
     // V9: behind another app the accent's fills and the picked row go neutral (the status colors don't); then back
     ['inactive', async () => (await key('Escape')(), w.webContents.send('front', false)), () => js<boolean>("document.documentElement.classList.contains('away') && getComputedStyle(document.querySelector('.app')).getPropertyValue('--accent').trim() !== getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")],

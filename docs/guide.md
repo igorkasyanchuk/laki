@@ -1604,7 +1604,7 @@ line, after the tab restarts.
 **Side panel** (⌥⌘B, the panel icon; drag its edge to resize; ⌘I or ⓘ opens it on *Info*, below):
 - *Files*: the workspace's files (git's, ignored ones left out; a plain folder's, without `node_modules` and
   the like). The eye (⌘K › *Show ignored files* too) shows what git ignores as well, dimmed (`.env`, build output); an
-  ignored folder such as `node_modules` lists its entries as you open it. Search filters by path. New file and new folder go in the selected folder; a new file opens in
+  ignored folder such as `node_modules` lists its entries as you open it. Search ranks as ⌘P does (*quts* finds `queue.ts`; ↓ to the list, Enter opens the first; ignored files after the rest) and says how many it left out past 200. New file and new folder go in the selected folder; a new file opens in
   your editor. A click on a file previews it next to the terminal (text with line numbers, code in color up
   to 50 KB, or an image),
   with *Open in editor* (a Word document, slides, a spreadsheet or a PDF: *Open*, in its app); a double-click opens it in the editor. The pencil edits a text file right there, for small
@@ -3718,6 +3718,9 @@ workspaces* turns it off.
 - Not yet: prebuilds, another machine type once it's made, ports other than `$PORT`.
 
 ### Keys
+
+The menu bar has the main ones too, each with its keys as you set them: *Go* (Back, Forward, the next that needs you, the pages) and
+*Workspace* (the next step, Review, Ship…, Open Pull Request, Rename…, Archive), for the workspace you're in; what doesn't apply is gray.
 
 The menu bar's File, Edit, View and Go menus list most of these, and Laki › Settings… is ⌘,. Settings › *Keys* also gives any ⌘K command a key of its own (none has one until you do; *Ship*, *Check overlaps*, *Recording mode*, *Share live view*, a layout…), and its list can be searched by name or by pressing a key, or narrowed to *Assigned*. Settings › *Keys* changes
 most of them (not ⌘1…⌘9, ⌘↑ / ⌘↓, ⌘O, ⌘E, ⌘D, ⌘⇧N or the text size); these are the defaults.
