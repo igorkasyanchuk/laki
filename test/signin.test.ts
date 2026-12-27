@@ -151,6 +151,7 @@ test('C50: a signed-out helper: its bot and its lead hear that once, with who ca
   const outs = async () => (await lakis()).split('is signed out:').length - 1
   await until(async () => (await outs()) === 2, 'told of the next one')
   assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await until(() => !existsSync(join(rig.data, 'daemon.json')), 'the daemon stopped') // its lock goes with it
   await rig.start()
   await sleep(1200)
   assert.equal(await outs(), 2, 'once, over a restart')

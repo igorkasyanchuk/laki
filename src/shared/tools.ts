@@ -65,6 +65,7 @@ export const toolArgs = (name: string, a: unknown) => (name === 'laki_notice' ? 
 export const toolGroup = (name: string) => Object.keys(GROUPS).find(g => GROUPS[g].tools.includes(name))
 export type Rpc = <T = any>(method: string, params?: any, timeoutMs?: number) => Promise<T> // the tools call names they're handed: conn.ts rpcAny (T14), not the typed rpc
 export const str = (description: string) => ({ type: 'string', description })
+const schemaIn = (a: { schema?: unknown }) => (a.schema === undefined ? {} : { schema: a.schema }) // no key when none is given: a gate that names what it allows (Telegram's) refuses one it doesn't know
 const BOT_SCHEMA = { type: 'object', description: 'bots: its answer as JSON of it' } // A118
 const BOT_FILES = { type: 'array', items: { type: 'string' }, description: "a bot's own files" } // laki_send's, a new workspace's and tab's (F85)
 const filesOf = (a: { files?: unknown }) => (Array.isArray(a.files) && a.files.length ? { files: a.files } : {})
@@ -458,7 +459,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, branch: a.branch || undefined, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: a.perm ? permAsk(a.perm) : (undefined as string | undefined), issue: a.issue, pr: a.pr, link: a.link, task: a.task, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars, ...filesOf(a) }, k.group) // the group's model, effort and mode too
       if (!k.prompt && !a.issue && !a.pr) throw new Error('a prompt, an issue or a PR')
       if (a.schema !== undefined && a.start_at) throw new Error('schema: not with start_at')
-      Object.assign(o, { schema: a.schema })
+      Object.assign(o, schemaIn(a))
       return Array.isArray(a.presets) && a.presets.length ? rpc('wsFan', { ...o, presets: a.presets, ...(a.efforts && typeof a.efforts === 'object' && { efforts: a.efforts }) }, 120000 * a.presets.length) : rpc<{ id: string }>('wsNew', o, 120000).then(async w => ({ ...w, agent_tab: (await rpc<View>('state').catch(() => undefined))?.tabs.find(t => t.workspace === w.id && t.kind === 'agent')?.id })) // its agent's, for laki_send
     },
   },
@@ -561,7 +562,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const v = await rpc<View>('state')
       const to = refs.map(ref => agentIn(v, ref)) // every one found before anything is typed
       // A124: two names of one agent (its workspace, its tab): sent once, said for each
-      const one = once((tab: string) => rpc<Parameters<typeof sentLine>[0]>('send', { target: tab, text: a.text, mode: ['queue', 'steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'soon', agent: true, ...filesOf(a), schema: a.schema }, 150000)) // another workspace's: the user is asked first
+      const one = once((tab: string) => rpc<Parameters<typeof sentLine>[0]>('send', { target: tab, text: a.text, mode: ['queue', 'steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'soon', agent: true, ...filesOf(a), ...schemaIn(a) }, 150000)) // another workspace's: the user is asked first
       if (refs.length === 1) return 'error' in to[0] ? Promise.reject(new Error(to[0].error)) : sentLine(await one(to[0].tab))
       const did = await Promise.all(to.map(async (t, i) => ('error' in t ? { target: refs[i], error: t.error } : one(t.tab).then(r => ({ target: refs[i], tab: t.tab, did: sentLine(r) }), (e: Error) => ({ target: refs[i], tab: t.tab, error: e.message })))))
       const no = did.filter(x => 'error' in x)
@@ -601,7 +602,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     does: 'write', world: true,
     description: 'A new agent session (a tab) in an existing workspace, with a prompt. A quick question: laki_ask_agent; more for a helper you opened: reuse.',
     inputSchema: obj({ ws: str('a workspace id'), preset: str("an agent or its preset, as laki_new_workspace (default: the user's)"), prompt: str('what it should do'), files: BOT_FILES, schema: BOT_SCHEMA, model: str('its model'), effort: str('its effort'), perm: { type: 'string', enum: ['auto', 'acceptEdits', 'plan'] }, subagents: { type: 'integer', minimum: 1 }, name: str('2-4 words, e.g. codex review'), reuse: { type: 'boolean', description: 'your idle helper of that preset and name gets it' }, close: { type: 'boolean', description: "a bot's: closed once you've read its result" }, ...PLACE }, ['ws', 'prompt']),
-    run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await rpc<View>('state')).settings?.agent || 'claude', prompt: a.prompt, ...filesOf(a), schema: a.schema, model: a.model, effort: a.effort || undefined, ...(a.perm && { perm: permAsk(a.perm) }), subagents: a.subagents, name: a.name || undefined, ...(a.reuse === true && { reuse: true }), ...(a.close === true && { close: true }), beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
+    run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await rpc<View>('state')).settings?.agent || 'claude', prompt: a.prompt, ...filesOf(a), ...schemaIn(a), model: a.model, effort: a.effort || undefined, ...(a.perm && { perm: permAsk(a.perm) }), subagents: a.subagents, name: a.name || undefined, ...(a.reuse === true && { reuse: true }), ...(a.close === true && { close: true }), beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
   },
   {
     name: 'laki_attach_pr',

@@ -148,6 +148,9 @@
               "base.fixed",
               "artifact.new",
               "suggest.new",
+              "bot.done",
+              "bot.asks",
+              "bot.task.done",
               "custom.*"
             ]
           },
