@@ -2541,6 +2541,26 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // #3: a page's sign-in (HTTP auth) as Laki's card, as main's page-ask brings a Browsers page's login; gone at its end
     ['page-ask', async () => w.webContents.send('page-ask', { id: 990001, guest: -1, kind: 'login', host: 'staging.shop.test', realm: 'Staging', url: 'http://staging.shop.test/' }), () => js<boolean>("!!document.querySelector('.page-ask input[type=password]') && document.activeElement?.getAttribute('aria-label') === 'Username'")],
     ['page-ask-end', async () => w.webContents.send('page-ask-end', 990001), async () => !(await has('.page-ask'))],
+    // F102: an agent's drafts of its replies under the reviewer's threads, and Send all over them
+    ['thread-drafts', async () => {
+      const d = await named('dark-mode')
+      mkdirSync(join(dataDir(), 'agent-notes'), { recursive: true })
+      writeFileSync(join(dataDir(), 'agent-notes', `${d.id.replace(/[^\w-]/g, '_')}.threads.json`), JSON.stringify([
+        { thread: 't1', text: 'Rounded to cents before the sum, with a test for 0.1 + 0.2.', state: 'fixed', at: Date.now(), agent: 'claude' },
+        { thread: 't2', text: 'Kept as it is: an empty cart sums to 0 already.', state: 'wont', at: Date.now(), agent: 'claude' },
+      ]))
+      await link(`laki://ws/${d.id}`)()
+      await rpc('uiDo', { do: 'panel', panel: 'review' })
+      await waitFor(() => has('.sp-draft'), 'a draft')
+      await js("document.querySelector('.sp-draft').scrollIntoView({ block: 'center' })")
+    }, async () => (await js<number>("document.querySelectorAll('.sp-draft textarea').length")) >= 2 && (await hasText('button', 'Send all'))],
+    // F119: a key of the repo's .env.example its .env hasn't, said over the agent's box
+    ['env-missing', async () => {
+      const d = await named('dark-mode')
+      writeFileSync(join(d.path, '.env.example'), 'STRIPE_KEY=\nMAIL_FROM=\n')
+      writeFileSync(join(d.path, '.env'), 'PORT=3000\n')
+      spawnSync('git', ['add', '-f', '.env.example'], { cwd: d.path })
+    }, () => hasText('.queue-strip .queue-what', 'STRIPE_KEY')],
     // #1: a workspace started from a GitHub issue has the Issue tab: the issue, its labels, its comments, a box to comment
     ['issue-tab', async () => {
       const gh = join(process.env.HOME ?? '', 'gh')

@@ -14,19 +14,21 @@ export function EnvStrip({ list, act }: { list: EnvMissing[]; act: (o: { act: 'a
     if (r?.value.trim()) go(act({ act: 'add', file: m.file, key, value: r.value.trim(), ...(r.or && { checkout: true }) }))
   }
   return (
-    <div className="exit-strip" data-dock="bottom" role="status">
-      <Icon name="key" size={13} />
-      <span className="exit-text" data-tip={m.none ? `${m.example} names ${m.keys.length} key${m.keys.length === 1 ? '' : 's'} with no value: ${m.keys.join(', ')}` : `${m.example} has it, with no default${more ? `. Missing too: ${list.flatMap(x => x.keys).slice(1, 20).join(', ')}` : ''}`}>
-        {m.none ? <>No {m.file} here: the repo has {m.example}</> : <>{m.file} has no <b>{key}</b>{more > 0 && ` (${more} more)`}</>}
-      </span>
-      {m.none ? (
-        <button onClick={() => go(act({ act: 'copy', file: m.file }))}>Copy the example</button>
-      ) : (
-        <>
-          <button onClick={() => void add()}>Add…</button>
-          <button className="ghost" data-tip="This project doesn't need it: not said again, in any of its workspaces" onClick={() => go(act({ act: 'skip', file: m.file, key }))}>Not needed</button>
-        </>
-      )}
+    <div className="queue-strip show-strip branch-strip" data-dock="bottom" role="region" aria-label="Keys its .env lacks">
+      <div className="queue-head">
+        <Icon name="key" size={13} />
+        <span className="queue-what" data-tip={m.none ? `${m.example} names ${m.keys.length} key${m.keys.length === 1 ? '' : 's'} with no value: ${m.keys.join(', ')}` : `${m.example} has it, with no default${more ? `. Missing too: ${list.flatMap(x => x.keys).slice(1, 20).join(', ')}` : ''}`}>
+          {m.none ? <>No {m.file} here: the repo has {m.example}</> : <>{m.file} has no <b>{key}</b>{more > 0 && ` (${more} more)`}</>}
+        </span>
+        {m.none ? (
+          <button onClick={() => go(act({ act: 'copy', file: m.file }))}>Copy the example</button>
+        ) : (
+          <>
+            <button onClick={() => void add()}>Add…</button>
+            <button className="ghost" data-tip="This project doesn't need it: not said again, in any of its workspaces" onClick={() => go(act({ act: 'skip', file: m.file, key }))}>Not needed</button>
+          </>
+        )}
+      </div>
     </div>
   )
 }
