@@ -1641,8 +1641,9 @@ export const aiOn = (s?: { ai?: AiSettings }) => s?.ai?.on !== false // Settings
 // was started from, quote: that message, its first ask's context; n: its messages; at: its last; archived: closed
 // A9: a bot's suggestion (laki_bot_suggest): a task it proposes and why, a quiet card you Start or Dismiss
 // X11: a bot group's Room (daemon/botRooms.ts): each member's topics (shared/roomRoute.ts), a fallback, its messages
-export type RoomMsg = { id: string; at: number; who: 'you' | 'laki' | string /* a bot's id */; name?: string; text: string; to?: string[] }
-export type BotRoom = { group: string; topics?: Record<string, string[]>; fallback?: string; msgs?: RoomMsg[] }
+export type RoomMsg = { id: string; at: number; who: 'you' | 'laki' | string /* a bot's id */; name?: string; text: string; to?: string[]; again?: RoomAgain[] /* A144: Laki's line after a restart: whom Ask again asks */ }
+export type RoomAgain = { msg: string /* your message's id */; bots: string[]; everyone?: true }
+export type BotRoom = { waits?: { bot: string; msg: string; everyone?: true; from?: string /* handed on by that bot */ }[] /* A144: asked, not answered yet */; group: string; topics?: Record<string, string[]>; fallback?: string; msgs?: RoomMsg[] }
 export type TidyPlan = { merge: [string[], string][]; drop: string[] } // W5: Tidy memory's plan (shared/memoryTidy.ts): lines by id
 export type BotSuggestion = { id: string; title: string; why: string; project?: string; at: number; from?: MemoryFrom /* S21: the turn it came in (bots.ts botMemo) */ }
 // S21: a turn that wasn't the user's own message (a routine, an event, a workspace's wake-up, another bot, Telegram below
@@ -2508,7 +2509,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 468
+export const API = 469
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

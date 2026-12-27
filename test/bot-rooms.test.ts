@@ -1,6 +1,7 @@
 // X11: a bot group's Room: routed without AI (@Name, @everyone, topics, a fallback); each answer its bot's own turn;
 // hand-ons between bots held to BOT_HOPS; @everyone one round
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { routeRoom } from '../src/shared/roomRoute.ts'
 import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
@@ -140,4 +141,48 @@ test('W61: a Room: a bot that asks you a question naming another bot hands it no
   assert.match((await room()).msgs.at(-1).text, /asks you, in its own chat\) Is it for @Ops/)
   await sleep(700)
   assert.deepEqual([(await room()).msgs.some((m: any) => m.who === o.id), (await rig.rpc('aiState', { chat: `bot:${o.id}` })).chat.length], [false, 0])
+})
+
+test('A144: a restart midway: one line names who was answering, Ask again asks each once; a hand-on is only named; a deleted bot, all answered or a Stop: no line of it', async t => {
+  let slow = true
+  const or = await openrouter(t, [], () => ({ ...reply({ content: 'Here.' }), ...(slow && { delay: 60_000 }) }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const ids: string[] = []
+  for (const name of ['Alpha', 'Beta']) ids.push((await rig.rpc('botAdd', { name })).id), await rig.rpc('botSet', { id: ids.at(-1), group: 'Crew' })
+  const room = async () => (await rig.rpc('state')).botRooms.find((x: any) => x.group === 'Crew')
+  const again = async () => (await rig.stop(), await rig.start(), await room())
+  await rig.rpc('botRoomSay', { group: 'Crew', text: '@everyone who is up' })
+  await until(() => or.hits.length === 2, 'both asked')
+  const r = await again()
+  assert.deepEqual([r.msgs.length, r.waits, r.msgs[1].who, r.msgs[1].text], [2, undefined, 'laki', 'Laki restarted while Alpha and Beta were answering: no answer came.'])
+  assert.deepEqual(r.msgs[1].again, [{ msg: r.msgs[0].id, bots: ids.slice(0, 2), everyone: true }])
+  assert.equal((await again()).msgs.length, 2, 'said once')
+
+  slow = false
+  const n = or.hits.length
+  await rig.rpc('botRoomAgain', { group: 'Crew', id: r.msgs[1].id })
+  await assert.rejects(rig.rpc('botRoomAgain', { group: 'Crew', id: r.msgs[1].id }), /asked again already/)
+  await until(async () => (await room()).msgs.length === 4 && !(await room()).waits, 'both answered')
+  assert.equal(or.hits.length, n + 2)
+  assert.match(lastUser(or.hits[n]), /\(to every bot\): @everyone who is up/)
+  assert.equal((await room()).msgs[1].again, undefined)
+  assert.equal((await again()).msgs.length, 4, 'all answered: no line')
+
+  // stopped before the restart: none
+  slow = true
+  await rig.rpc('botRoomSay', { group: 'Crew', text: '@Alpha go' })
+  await until(() => or.hits.length === n + 3, 'asked')
+  await rig.rpc('botRoomStop', { group: 'Crew' })
+  assert.equal((await again()).msgs.at(-1).text, 'Stopped by you: Alpha.')
+  // handed on by a bot: named, never asked again by the button
+  await rig.stop()
+  const f = `${rig.data}/state.json`
+  const s = JSON.parse(readFileSync(f, 'utf8'))
+  s.botRooms[0].waits = [{ bot: ids[1], msg: r.msgs[0].id, from: ids[0] }, { bot: 'deleted', msg: r.msgs[0].id }]
+  writeFileSync(f, JSON.stringify(s))
+  await rig.start()
+  const hand = (await room()).msgs.at(-1)
+  assert.deepEqual([hand.text, hand.again], ['Laki restarted: a hand-off was cut, Alpha to Beta. Say who goes on.', undefined])
 })

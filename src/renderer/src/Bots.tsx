@@ -1134,6 +1134,11 @@ function BotRoomView({ group, view, onClose }: { group: string; view: View; onCl
               <b>{m.who === 'you' ? 'You' : m.who === 'laki' ? 'Laki' : (m.name ?? m.who)}</b>
               {m.to && <span className="muted small"> → {names(m.to)}</span>}
               {m.who === 'you' || m.who === 'laki' ? <div className="bot-room-text">{m.text}</div> : <Markdown src={m.text} />}
+              {m.again && hasCap(view, 'room.again') && (
+                <button type="button" className="small" onClick={() => void api.call('botRoomAgain', { group, id: m.id }).catch(fail(setErr))}>
+                  Ask again
+                </button>
+              )}
             </div>
           ))}
         </div>

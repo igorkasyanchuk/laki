@@ -13,3 +13,5 @@ as `botMessage` does (A77: a message of yours is a `Wave`: who answers it now, t
 message of yours (S31: answers that each name several bots grow round on round), then a Laki line says it stopped (the
 wave's once); @everyone is one round (no hand-ons). S31: another bot's words reach the next one fenced, after an
 `untrusted` line (botMessage's way); the user's come as they are. Off bots aren't members; a bot moved out of the group stops being one.
+A144: who was asked is in the room's `waits` till its answer, error or Stop is said; what a restart finds there gets one
+Laki line (`roomsStart`) with `again`, and *Ask again* (`botRoomAgain`) asks those bots your same message once. A hand-on is only named.

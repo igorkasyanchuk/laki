@@ -47,6 +47,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Intel Macs and Linux get a new Laki every tenth minor version (0.120.0, 0.130.0). Between them Laki, Homebrew and the release page keep offering the newest one made for that machine.
 - A bot asked about a folder with hundreds of files knows how many there are and reads the rest: it no longer takes the first 500 for all of them.
 - A bot can have a *Spend a month* beside its *Spend a day* (its Settings › Limits, `laki bot set <name> --cap-month 60`): past it, it takes no new work till the 1st, and what it's given waits. Its Limits say how far the rest goes at this pace.
+- A group's Room no longer ends in silence when Laki restarts while its bots answer: a line says who was cut, and *Ask again* asks only them.
 
 ## 0.113.0 · Dec 27, 2026
 

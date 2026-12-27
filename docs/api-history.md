@@ -475,3 +475,4 @@ needs no bump: `settingsSet` keeps any field.
 466: `syncBack({ at?, dryRun? })`: what this Mac had before a sync put back, what's here now kept the same way (F97, cap `sync.back`)
 467: the view's `unsavedFiles` and `saveRetry`'s `files`: a chat, a bot's events and asks or the prompt history that couldn't be written (R192)
 468: `uninstall`'s `app` (the app's own folder) and its row; `uninstalled`'s `app` (S91)
+469: `botRoomAgain({ group, id })`: a bot Room's Ask again, after a restart cut its answers (A144, cap `room.again`)

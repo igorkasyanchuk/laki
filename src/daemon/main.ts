@@ -667,7 +667,7 @@ const api = {
   slackSet: ({ from: _, ...p }: In<typeof slackMod.slackSet>) => slackMod.slackSet(p), // X9: Settings › Telegram › Slack: its tokens (auth.test), Progress, off, Unpair, Forget
   serverAdd: ({ from: _, ...p }: In<typeof serversMod.serverAdd>) => serversMod.serverAdd(p), // X10: another Laki by its remote access link (and PIN), read only
   serverRm: (p: In<typeof serversMod.serverRm>) => serversMod.serverRm(p),
-  botRoomSet: ({ from: _, ...p }: In<typeof roomsMod.botRoomSet>) => roomsMod.botRoomSet(p), botRoomSay: ({ from: _, ...p }: In<typeof roomsMod.botRoomSay>) => roomsMod.botRoomSay(p), botRoomStop: ({ from: _, ...p }: In<typeof roomsMod.botRoomStop>) => roomsMod.botRoomStop(p), // X11: a bot group's Room: its topics and fallback; your message, routed
+  botRoomSet: ({ from: _, ...p }: In<typeof roomsMod.botRoomSet>) => roomsMod.botRoomSet(p), botRoomSay: ({ from: _, ...p }: In<typeof roomsMod.botRoomSay>) => roomsMod.botRoomSay(p), botRoomAgain: ({ from: _, ...p }: In<typeof roomsMod.botRoomAgain>) => roomsMod.botRoomAgain(p), botRoomStop: ({ from: _, ...p }: In<typeof roomsMod.botRoomStop>) => roomsMod.botRoomStop(p), // X11: a bot group's Room: its topics and fallback; your message, routed
   slackPair: () => slackMod.slackPair(), // X9: a one-time code for 10 minutes, its caller's only (a DM "pair <code>")
   telegramTest: () => phoneMod.telegramTest(), slackTest: () => phoneMod.slackTest(), // Send test, to the paired chat; M40: Slack's, a DM to each paired
   telegramLog: (p: In<typeof tgMod.telegramLog>) => tgMod.telegramLog(p), // what was done from Telegram, newest first (its own log, as remoteLog's)
@@ -1669,7 +1669,8 @@ for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new 
 // report and acted on with the rights of the run's agent, not yours (asAgent); once that tab is gone (an empty run's
 // workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
 // Bots' scheduled tasks (schedule.ts askBot, reportTo 'bot:<id>')
-planHooks.reset = scheduleMod.planReset; monthHooks.before = botWork.monthBefore; Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, waits: scheduleMod.botRunWaits, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
+planHooks.reset = scheduleMod.planReset; monthHooks.before = botWork.monthBefore; roomsMod.roomsStart(); // A144
+ Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, waits: scheduleMod.botRunWaits, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
 Object.assign(scheduleMod.botHooks, {
   may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { const b = botsMod.findBot(id); const q = restTill(b, clockNow()); if (q) return `${b.snooze && b.snooze > clockNow() ? 'snoozed' : 'its quiet hours'}, till ${q}`; b.cap === 0 ? botsMod.botMay(b) : botsMod.botOn(b) } catch (e) { return (e as Error).message } }, held: botsMod.runHeld, // K5; A131: past its spend its ask waits, not refused
   ask: async (id, ...rest) => (await planLook(botsMod.findBot(id)), botsMod.botRun(id, ...rest)), // A131: its plan's limit as it is now
