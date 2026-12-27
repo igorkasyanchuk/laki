@@ -8,6 +8,7 @@ import { refDrop, refOver } from './refDrop'
 import { EMOJIS, emojiOf, ICONS, iconLook, type IconLook, type IconName, iconOf, iconPx, isIconName, onIconLook } from '../../shared/icons'
 import { type Account, accountMark, HOME_ACCOUNT, TAB_COLORS } from '../../shared/types'
 import { createPortal, flushSync } from 'react-dom'
+import { UNDO_MS } from './recent'
 import { autoColor, badgeLetters, faceOf, type Face, inAim, liftAt, menuKeys, midCut, rollCols, snap, stackOrder, tipDelay, tipParts } from './text'
 import { keyShow, type KeyId } from '../../shared/keys'
 import { overUsual } from '../../shared/nextStep'
@@ -610,7 +611,7 @@ export function AskRowView({ r, on, onTick, disabled, said }: { r: AskRow; on: b
 }
 // rows: a tick box each, all ticked at first (ids: the ticked, as left); risky: the ones Untick risky ones unticks; a
 // button's {n}: how many are ticked, the primary one off at none
-type Asking = { n?: number; title: string; text?: string; verdict?: Verdict; facts?: Fact[]; rows?: AskRow[]; ids?: string[]; risky?: string[]; buttons: Choice[]; check?: Check; field?: Field; done: (i: number) => void; tag?: string }
+type Asking = { n?: number; title: string; text?: string; verdict?: Verdict; facts?: Fact[]; rows?: AskRow[]; ids?: string[]; none?: boolean; risky?: string[]; buttons: Choice[]; check?: Check; field?: Field; done: (i: number) => void; tag?: string }
 let asker: ((a: Asking) => void) | null = null
 export const ask = (title: string, o: { text?: string; verdict?: Verdict; facts?: Fact[]; ok?: string; danger?: boolean } = {}) =>
   new Promise<boolean>(done =>
@@ -621,9 +622,9 @@ let early: Asking[] = []
 let asked = 0
 export const choose = (title: string, text: string | undefined, buttons: Choice[], check?: Check, tag?: string, facts?: Fact[], verdict?: Verdict) => new Promise<number>(done => (a => (asker ? asker(a) : early.push(a)))({ title, text, verdict, facts, buttons, check, done, tag }))
 // U29: several workspaces, a row each to tick (wsRow.ts): the button picked (-1: none) and the ticked ids
-export const chooseRows = (title: string, o: { text?: string; verdict?: Verdict; rows: AskRow[]; risky?: string[]; buttons: Choice[]; check?: Check }) =>
+export const chooseRows = (title: string, o: { text?: string; verdict?: Verdict; rows: AskRow[]; risky?: string[]; buttons: Choice[]; check?: Check; none?: boolean /* F93: none ticked at first, and none is fine */ }) =>
   new Promise<{ i: number; ids: string[] }>(done => {
-    const a: Asking = { title, text: o.text, verdict: o.verdict, rows: o.rows, risky: o.risky, ids: o.rows.map(r => r.id), buttons: o.buttons, check: o.check, done: i => done({ i, ids: a.ids ?? [] }) }
+    const a: Asking = { title, text: o.text, verdict: o.verdict, rows: o.rows, risky: o.risky, none: o.none, ids: o.none ? [] : o.rows.map(r => r.id), buttons: o.buttons, check: o.check, done: i => done({ i, ids: a.ids ?? [] }) }
     if (asker) asker(a)
     else early.push(a)
   })
@@ -633,6 +634,13 @@ export const askText = (title: string, o: { text?: string; ok?: string; placehol
     const field: Field = { value: o.value ?? '', placeholder: o.placeholder, multi: o.multi, secret: o.secret }
     if (!asker) return done(null)
     asker({ title, text: o.text, field, buttons: [{ label: o.ok ?? 'OK', primary: true }, { label: 'Cancel' }], done: i => done(i === 0 ? field.value : null) })
+  })
+// the same with a second yes (or: its label): which one, with the words
+export const askTextOr = (title: string, o: { text?: string; ok: string; or: string; placeholder?: string; secret?: boolean }) =>
+  new Promise<{ value: string; or: boolean } | null>(done => {
+    const field: Field = { value: '', placeholder: o.placeholder, secret: o.secret }
+    if (!asker) return done(null)
+    asker({ title, text: o.text, field, buttons: [{ label: o.ok, primary: true }, { label: o.or }, { label: 'Cancel' }], done: i => done(i === 0 || i === 1 ? { value: field.value, or: i === 1 } : null) })
   })
 // one of a few from a dropdown in the app's own dialog (where a deleted desktop's projects go): its value, or null for
 // Cancel, Esc or outside
@@ -782,7 +790,7 @@ export function AskHost() {
         )}
         <div className="ask-buttons">
           {a.buttons.map((b, i) => (
-            <button key={i} className={`${b.primary ? 'primary' : ''} ${b.danger ? 'danger' : ''}`} disabled={!!a.rows && !!b.primary && !ticked.length} onClick={() => close(i)}>
+            <button key={i} className={`${b.primary ? 'primary' : ''} ${b.danger ? 'danger' : ''}`} disabled={!!a.rows && !a.none && !!b.primary && !ticked.length} onClick={() => close(i)}>
               {b.label.replace('{n}', String(ticked.length))}
             </button>
           ))}
@@ -2006,21 +2014,35 @@ export function useToastLift() {
 // in-window toasts (App's toast): a column at the bottom right, the front first (text.ts stackOrder: errors, then an
 // Undo's, then the newest). More than two: stacked as macOS stacks notifications, the front whole, the next two
 // behind it (smaller, lower, fainter), the rest kept but hidden and out of the keyboard's reach; the mouse on it or
-// the keyboard in it opens the column, with Close all, and it closes 600 ms after. Each keeps its own timer (App's).
+// the keyboard in it opens the column, with Close all, and it closes 600 ms after. Each keeps its own timer (App's),
+// which stands still meanwhile (U180: onHold); one with an Undo shows what's left as a line along its foot.
 // A polite live region: each is read once as it comes. Motion: Off, the plain column
-export type Toast = { id: number; at: number; text: string; undo?: () => void; label?: string; ok?: boolean; busy?: boolean; err?: boolean; more?: { label: string; run: (at: DOMRect) => void }[] } // more: other ways on (at: the button's place, for a menu), after its first button
-export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: number) => void; Busy: ReactNode }) {
+export type Toast = { ms?: number; from?: number; left?: number /* U180: text.ts ToastTime */; id: number; at: number; text: string; undo?: () => void; label?: string; ok?: boolean; busy?: boolean; err?: boolean; more?: { label: string; run: (at: DOMRect) => void }[] } // more: other ways on (at: the button's place, for a menu), after its first button
+// U179: an editor with a ⌘Z of its own is open (Workflows', a diagram's): the key is its, wherever the focus is
+export const ownUndo = () => !!document.querySelector('.react-flow, [data-own-undo]')
+// undoKey: ⌘Z works in this window (App's keydown.ts; the side panel's own window has none), so the newest Undo names it
+export function Toasts({ toasts, drop, Busy, onHold, undoKey }: { toasts: Toast[]; drop: (id?: number) => void; Busy: ReactNode; onHold?: (on: boolean) => void; undoKey?: boolean }) {
   const [open, setOpen] = useState(false)
   const shut = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const show = () => (clearTimeout(shut.current), setOpen(true))
-  const hide = () => (clearTimeout(shut.current), (shut.current = setTimeout(() => setOpen(false), 600)))
+  const show = () => (clearTimeout(shut.current), onHold?.(true), setOpen(true))
+  const hide = () => (clearTimeout(shut.current), onHold?.(false), (shut.current = setTimeout(() => setOpen(false), 600)))
   useEffect(() => () => clearTimeout(shut.current), [])
+  // the toast that had the focus or the pointer went (its Undo pressed): no blur nor leave comes for it, and the rest would
+  // stand still for good. Looked at a moment later: what's under the pointer is known once it's drawn
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const t = setTimeout(() => box.current && !box.current.matches(':hover') && !box.current.contains(document.activeElement) && hide(), 100)
+    return () => clearTimeout(t)
+  }, [toasts])
   const list = stackOrder(toasts)
+  const undoes = list.reduce((id, t) => (t.undo && (t.label ?? 'Undo') === 'Undo' && t.id > id ? t.id : id), 0) // U179: ⌘Z is the newest's
   const stacked = list.length > 2 && !open && document.documentElement.dataset.motion !== 'none'
   const root = useLayer() // a dialog open: inside it, over it (layer)
+  const keyed = undoKey && root.tagName !== 'DIALOG' && !ownUndo() && !matchMedia('(pointer: coarse)').matches
   // U148: there while it's empty (it takes no room): a screen reader reads what comes into a region it knows, not one that comes with its words
   const el = (
-    <div className={`toasts${stacked ? ' stacked' : ''}`} role="status" aria-live="polite" aria-atomic={false} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={e => !e.currentTarget.contains(e.relatedTarget as Node) && hide()}>
+    <div ref={box} className={`toasts${stacked ? ' stacked' : ''}`} role="status" aria-live="polite" aria-atomic={false} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={e => !e.currentTarget.contains(e.relatedTarget as Node) && hide()}>
       {list.map((t, i) => (
         <div key={t.id} className={`toast ${t.undo ? 'has-undo' : ''} ${t.more?.length ? 'has-more' : ''} ${t.ok || t.busy ? 'ok' : ''} ${t.err ? 'err' : ''}${stacked && i === 0 ? ' front' : ''}`} style={{ '--i': Math.min(i, 3) } as CSSProperties} inert={stacked && i > 0 ? true : undefined} role={t.err ? 'alert' : undefined /* an error interrupts, as before the stack */}>
           {t.ok && <Icon name="check" size={14} />}
@@ -2029,6 +2051,7 @@ export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: nu
           {t.undo && (
             <button className="toast-undo" onClick={() => (drop(t.id), t.undo!())}>
               {t.label ?? 'Undo'}
+              {t.id === undoes && keyed && Date.now() - t.at <= UNDO_MS /* one that waited longer, the window hidden: the key's time is over, its button's isn't */ && <kbd aria-hidden="true">⌘Z</kbd>}
             </button>
           )}
           {t.more?.map(m => (
@@ -2036,6 +2059,7 @@ export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: nu
               {m.label}
             </button>
           ))}
+          {t.undo && t.ms !== undefined && <i key={`${t.from}`} className="toast-left" aria-hidden="true" style={{ animationDuration: `${t.ms}ms`, animationPlayState: t.left === undefined ? 'running' : 'paused' }} />}
           {stacked && i === 0 && <span className="toast-count" aria-hidden="true">+{list.length - 1}</span>}
         </div>
       ))}

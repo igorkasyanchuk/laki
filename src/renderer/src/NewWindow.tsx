@@ -402,7 +402,7 @@ export function PanelWindow() {
   const [root, setRoot] = useState<FilesRoot>('ws')
   const [shown, setShown] = useState<{ path: string; line?: number; storage?: boolean; n: number; edit?: Edit } | null>(null)
   const [menu, openMenu] = useMenu()
-  const { notes, setNotes, toast, done, fail } = useToasts()
+  const { notes, setNotes, toast, done, fail, onHold } = useToasts()
   const w = says?.ws ? view?.workspaces.find(x => x.id === says.ws && !x.archived) : undefined
   useWinTitle(`${PANEL_NAME[tab] ?? (String(tab).startsWith('ext:') ? 'Extension' : 'Side panel')}${w && !veiledWs(view, w) ? ` — ${w.name || w.id}` : ''}`, hiddenNames(view)) // "<its tab> — <workspace>"
   useEffect(() => setShown(null), [says?.ws])
@@ -596,7 +596,7 @@ export function PanelWindow() {
       {menu}
       <AskHost />
       <SayRegion quiet={!!view?.dnd || !!view?.settings.recording} />
-      <Toasts toasts={notes} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
+      <Toasts toasts={notes} onHold={onHold} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
       <Tips />
     </div>
   )

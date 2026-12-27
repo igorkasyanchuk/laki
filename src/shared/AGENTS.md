@@ -39,6 +39,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/agentCaps.ts` | what each known agent can do (`AGENT_CAPS`: start, resume, cost, context, hooks, loop, skills, usageScan, limits, permissionModes; true or why not), exhaustive over `Agent`; adding an agent starts here (`test/agent-caps.test.ts`, docs/dev/agents.md) |
 | `src/shared/whatsOpen.ts` | Settings › Security › What's open (`whatsOpen`): remote access, paired devices, Telegram, trusted clients, shared tabs, tunnels and profiles that never ask, as rows (risk, since, last used, unused, not bound) with the existing method that closes each; nothing secret (`test/whats-open.test.ts`) |
 | `src/shared/tgmd.ts` | an agent's Markdown as Telegram's HTML (`mdToTg`): telegram.ts' pushes and a workspace card's last reply; a terminal's screen narrowed for a phone (`tgScreen`: /screen, a card's 📺) |
+| `src/shared/envFile.ts` | F119: an .env-like file's keys (`envPairs`), those its example asks for and nobody set (`envMissing`), a value as its line (`envLine`) |
 | `src/shared/env.ts` | `envSplit`: the secret-looking names hideSecrets keeps from agent tabs, `AGENT_KEY_ENV` (each agent's own sign-in key), `envAllowOf`; `STARTER_ENV`, `leaveTab` (a Laki tab's variables taken out of a process that starts a Laki of its own) |
 | `src/shared/plans.ts` | specs' and brainstorms' words for agents: the prompts, what a brainstorm writes, the diagram format |
 | `src/shared/workflow.ts` | workflows' model and Markdown file, `check`, the format in words (MCP's and Laki AI's) |
@@ -74,6 +75,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/todos.ts` | the agent's plan, live: a tab's to-do list from its tools' calls, `planCount`, `planNow`; the nudge's words and what isn't nudged (`nudgeText`, `planWaits`, `asksYou`, `nudgeSaid`) |
 | `src/shared/shipTests.ts` | U3: tests a branch weakened, from a -U0 diff (`findWeakenedTests`: a deleted test file, a skip or only added, assertions gone not moved): Ship's sheet warns, the Proof card counts them |
 | `src/shared/split.ts` | X9: a plan to split one diff into a stack (`laki split --dry`, the daemon's `splitPlan`): `splitKind`, `importsIn`, `importPath`, `splitPlan` (layers by imports, docs and config first, tests last, `SPLIT_MAX`, `SPLIT_MIN`), `splitText`; pure |
+| `src/shared/migrations.ts` | F121: migrations that clash by their paths: one number in one folder (`clash`), before what landed on the base (`late`) |
 | `src/shared/overlap.ts` | Collision radar: a -U0 diff's base lines per file, where two diffs meet |
 | `src/shared/paths.ts` | F6: a project's folders in a monorepo: `pathsOf` (tidied, safe ones only), `inPaths` (Changes' and Review's filter), `inCone` (what git checks out for them) |
 | `src/shared/pageTheme.ts` | V26: a bot's HTML page in the app's colors, pure: `pageQuery` (its frame's address), `themedPage` (each color checked, a `<style>` before the page's own) |
@@ -156,6 +158,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/talk.ts` | Q2: the talk key's pill (main's talkWin, floater.ts talkPage): who a recording goes to, pure (test/talk.test.ts); Cloud live's pieces (`pieceEnd`, `speechSpan`, `liveJoin`) |
 | `src/shared/remindSaid.ts` | W38: "Remind me to … at 5pm", "Нагадай…" said to the talk key's pill or the phone's button: `remindCall` (its time through when.ts `whenOf`), `remindWhen` (the time asked for once). test/talk.test.ts |
 | `src/shared/popupTaps.ts` | M22: a waiting window (laki_show) as a tap answers it: `PopupTalk`, `PopupPick`, `POPUP_TAPS` and `popupTaps` (its choices or a one-field form's options, none with a secret's shape); small, as the window's first load has it (tray.ts, Needs.tsx), talk.ts re-exports it |
+| `src/shared/testOne.ts` | F122: the command that runs one failed test alone (`testCmd`), by its runner or the project's `testOne` |
 | `src/shared/testFails.ts` | A test script's failed tests, read from its output by patterns only (the Done check's card and what goes back to the agent: daemon/verify.ts): node:test (TAP's not ok and its # counts, the spec reporter's failing tests), jest and vitest (FAIL |
 | `src/shared/title.ts` | A window's title (Mission Control, the Window menu, Stage Manager, a screen share's picker, Linux's title bar): what the page says it shows (App: "<workspace> — <project>" or the page; a floated tab "<tab> — <workspace>" |
 | `src/shared/usage.ts` | the CLI's usage (`USAGE`, `HELP`, `helpFor`; the agent skill, daemon/skill.ts, quotes it) and A4's options per command, read off its lines (`--json` and `--help` everywhere) |

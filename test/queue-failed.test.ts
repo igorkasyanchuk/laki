@@ -37,6 +37,7 @@ test('a failed turn: your queued words wait, marked, over a restart; Resume send
   await until(() => typed('by hand'), 'typed')
   // that turn ended clean (the fake's own Stop): the queue goes on, one a turn
   await until(async () => (await typed('first')) && (await typed('second')), 'both, in turn')
+  await until(async () => (await at()).status === 'idle', "its turn over: that end isn't the next one's")
   assert.deepEqual((x => [x.queue, x.queueHeld, x.heldWhy])(await at()), [undefined, undefined, undefined])
 
   await run()
@@ -45,6 +46,7 @@ test('a failed turn: your queued words wait, marked, over a restart; Resume send
   await until(async () => (await at()).heldWhy === 'failed', 'held again')
   await rig.rpc('queueResume', { tab })
   await until(() => typed('third'), 'Resume sends it')
+  await until(async () => (await at()).status === 'idle', 'over too')
   // its Clear lets go of the hold too
   await run()
   await mine('fourth')

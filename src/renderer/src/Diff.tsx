@@ -5,12 +5,12 @@ import { viewedMarks } from './ghViewed'
 import { ImageCompare } from './ImageCompare'
 import { imageSides, type Moved, movedBlocks, prFirst, seedOf } from './text'
 import { matchesIn, stepTo } from './findText'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Folded } from './MarkdownView'
 import { ago, Avatar } from './Info'
 import { type Gap, gapsOf, linesAt, type MapKind, type MapMark, marksOf, reviewedLines, sameLines, blocksOf, inSpan, type Span, spanOf, splitRows, type Suggestion, suggestionOf, type WordSpans, wordDiff, isPage } from './text'
 import { closeTo, escapes, Icon, IconButton, type MenuItem, openFrom, useMenu, act } from './ui'
-import { askScope, denyOf, diffCounts, explainWhat, letsSecret, secretText } from '../../shared/ask'
+import { askScope, denyOf, diffCounts, explainWhat, askKey, letsSecret, notable, secretText } from '../../shared/ask'
 import { inPaths } from '../../shared/paths'
 import { isTestPath } from '../../shared/walk'
 import { ATTACH, attachments, forGitHub } from '../../shared/reviewNotes'
@@ -22,6 +22,8 @@ import type { FileContent, PanelApi, PRFiles, Thread } from './SidePanel'
 import type { Annotation, Annotations, Ask, AskExplained } from '../../shared/types'
 import { diffPath } from '../../shared/diffPath'
 import { codesOf, HIDDEN, hiddenIn } from '../../shared/types'
+
+const DraftReply = lazy(() => import('./ThreadDrafts').then(m => ({ default: m.DraftReply }))) // F102: seldom there
 
 // what load gives, again every few seconds while the window is in front, and on reload(). R153: the same as what's here (by
 // its JSON, or load, given that, says { same }): nothing drawn again
@@ -666,62 +668,99 @@ export const AskSecretStrip = ({ ask }: { ask?: Ask }) => (t => t && <div classN
 // the words (answer's say: typed into the agent's own box, or a message once it took the answer), Esc closes it; its
 // Deny with no words is the plain no. on(o): a choice button's handlers; beside(o, button): that button with the note's
 // next to it, when it's the no. bare: Allow / Deny with no menu read (Needs you's): its Deny, answer's n 0
+// notes (C48; Needs you, the Reader): *Add a note* under the choices opens the same line for any answer: with words in it
+// each choice that may carry them (ask.ts notable) says so and sends them, the others are off with why; ⏎ there answers
+// nothing by itself. A question that changed meanwhile, or an answer that failed: nothing went, the words stay
 const BARE = { n: 0, label: 'Deny' }
-export function useSayWhy(ask: Ask | undefined, answer: (n: number, label: string, say?: string) => void, bare = false) {
-  const [open, setOpen] = useState(false)
+const DIGIT_MS = 400
+export function useSayWhy(ask: Ask | undefined, answer: (n: number, label: string, say?: string, note?: true) => void | Promise<boolean>, bare = false, notes = false) {
+  const [open, setOpen] = useState<'no' | 'note' | false>(false)
+  const [text, setText] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const long = useRef(false)
   const no = bare ? (daemon.answerOnly ? undefined : BARE) : ask ? denyOf(ask) : undefined // at answer only its words go with a no its menu shows (rpcGates.ts saysNo)
   const clear = () => clearTimeout(timer.current)
   useEffect(() => clear, [])
   const which = ask && `${bare}\n${ask.question ?? ''}\n${ask.what ?? ''}\n${ask.options.map(o => o.label).join('\n')}`
-  useEffect(() => setOpen(false), [which]) // another question now: the words were for the last one
+  const words = notes && open ? text.trim() : ''
+  useEffect(() => void ((words && open === 'note') || (setOpen(false), setText(''))), [which]) // another question now: a no's words were for the last one, and ⏎ would send them with its no
+  const send = (n: number, label: string, say?: string) => {
+    const had = text
+    setOpen(false), setText('')
+    void Promise.resolve(answer(n, label, say || undefined, say && notes ? true : undefined)).then(ok => ok === false && say && (setText(had), setOpen('note'))) // didn't go: kept as a note, which ⏎ sends nowhere
+  }
+  const may = (o: { label: string }) => !words || notable(ask, o.label)
   const on = (o: { n: number; label: string }) => ({
+    'data-n': o.n,
     onClick: (e: MouseEvent) => {
       if (long.current && ((long.current = false), e.detail && no && o.n === no.n)) return // a long press's own release (a key's click, detail 0, after one let go elsewhere: answers; another choice's click: answers)
-      if (no && o.n === no.n && e.altKey) return void setOpen(true)
-      answer(o.n, o.label)
+      if (no && o.n === no.n && e.altKey) return void setOpen('no')
+      send(o.n, o.label, words)
     },
+    ...(words && { 'aria-label': `${o.label}, with the note` }),
+    ...(!may(o) && { disabled: true, 'data-tip': 'This one takes no note: clear it first' }),
     ...(no && o.n === no.n && {
       'aria-keyshortcuts': 'N',
-      onPointerDown: () => ((long.current = false), clear(), (timer.current = setTimeout(() => ((long.current = true), setOpen(true)), 500))),
+      onPointerDown: () => ((long.current = false), clear(), (timer.current = setTimeout(() => ((long.current = true), setOpen('no')), 500))),
       onPointerUp: clear,
       onPointerLeave: clear,
     }),
   })
-  const key = (e: KeyEvent) => !!no && !open && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'n' || e.key === 'N') && (e.preventDefault(), setOpen(true), true)
-  const box = open && no ? <SayWhy label={no.label} onSend={t => (setOpen(false), answer(no.n, no.label, t || undefined))} onClose={() => setOpen(false)} /> : null
-  const beside = (o: { n: number }, button: ReactNode): ReactNode =>
-    !no || o.n !== no.n ? button : (
+  const key = (e: KeyEvent) => !!no && !open && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'n' || e.key === 'N') && (e.preventDefault(), setOpen('no'), true)
+  const box = open && (open === 'note' || no) ? <SayWhy label={open === 'no' ? no!.label : undefined} text={text} setText={setText} onSend={t => send(no!.n, no!.label, t)} onClose={() => (setOpen(false), setText(''))} />
+    : notes && ask && !bare && ask.options.some(o => notable(ask, o.label)) ? <button type="button" className="link small opt-add" onClick={e => (e.stopPropagation(), setOpen('note'))}>Add a note</button>
+    : null
+  const beside = (o: { n: number }, button: ReactNode): ReactNode => {
+    const w = words && may(ask?.options.find(x => x.n === o.n) ?? { label: 'No' }) ? <span className="muted small opt-with">with the note</span> : null
+    if (!no || o.n !== no.n) return w ? <span key={o.n} className="opt-no">{button}{w}</span> : button
+    return (
       <span key={o.n} className="opt-no">
         {button}
-        <button type="button" className="opt-note" aria-expanded={open} aria-label="No, with a note" data-tip="No, with a note: it gets your words with the no, and goes on from there (N)" onClick={() => setOpen(x => !x)}>
+        {w}
+        <button type="button" className="opt-note" aria-expanded={open === 'no'} aria-label="No, with a note" data-tip="No, with a note: it gets your words with the no, and goes on from there (N)" onClick={() => setOpen(x => (x === 'no' ? false : 'no'))}>
           <Icon name="message" size={13} />
         </button>
       </span>
     )
-  return { no, on, key, box, beside }
+  }
+  // a card's 1–9 (U178: ask.ts askKey): answered, or its button lit for a ⏎; true: the key was one. Not held down, nor in the
+  // first DIGIT_MS of a question: a digit you were typing as it came answers nothing
+  const came = useRef({ which, at: 0 })
+  if (came.current.which !== which || !came.current.at) came.current = { which, at: performance.now() }
+  const digit = (e: KeyEvent, agent?: string) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return false
+    const k = askKey(ask, agent, e.key)
+    if (!k) return false
+    e.preventDefault()
+    if (e.repeat || performance.now() - came.current.at < DIGIT_MS) return true
+    if ('light' in k) return (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-n="${k.light}"]`)?.focus(), true
+    const o = ask!.options.find(o => o.n === k.answer)!
+    return may(o) && send(o.n, o.label, words), true
+  }
+  return { no, on, key, box, beside, digit }
 }
-function SayWhy({ label, onSend, onClose }: { label: string; onSend: (text: string) => void; onClose: () => void }) {
-  const [text, setText] = useState('')
+// label: the no it sends with (none: C48's note, for whichever answer is picked above)
+function SayWhy({ label, text, setText, onSend, onClose }: { label?: string; text: string; setText: (text: string) => void; onSend: (text: string) => void; onClose: () => void }) {
   return (
     <div className="say-why" onClick={e => e.stopPropagation()}>
       <input
         autoFocus
-        aria-label={`${label}: say why`}
-        placeholder="Why not, or what to do instead (optional)"
+        aria-label={label ? `${label}: say why` : 'A note with your answer'}
+        placeholder={label ? 'Why not, or what to do instead (optional)' : 'A note: then pick an answer above, and it goes with it'}
         maxLength={daemon.answerOnly ? 500 : undefined}
         value={text}
         onChange={e => setText(e.target.value)}
         onKeyDown={e => {
           e.stopPropagation() // the card's 1–9 and N are its own
           if (e.key === 'Escape') e.preventDefault(), onClose()
-          else if (e.key === 'Enter' && !e.nativeEvent.isComposing && text.trim()) e.preventDefault(), onSend(text.trim())
+          else if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.preventDefault(), label && text.trim() && onSend(text.trim())
         }}
       />
-      <button type="button" data-tip={text.trim() ? 'Says no and sends your words (⏎)' : 'Says no, with no words'} onClick={() => onSend(text.trim())}>
-        Deny
-      </button>
+      {label && (
+        <button type="button" data-tip={text.trim() ? 'Says no and sends your words (⏎)' : 'Says no, with no words'} onClick={() => onSend(text.trim())}>
+          Deny
+        </button>
+      )}
     </div>
   )
 }
@@ -1391,7 +1430,7 @@ export function CopyComment({ text }: { text: string }) {
 }
 
 // acts: Reply, Resolve and Unresolve on GitHub (the side panel's; head: the PR's head commit, Fixed in's), done after each
-export function ThreadCard({ t, api, noHead, acts, ...a }: { t: Thread; api: PanelApi; noHead?: boolean; acts?: { head?: string; done: () => void } } & ApplyProps) {
+export function ThreadCard({ t, api, noHead, acts, reload, ...a }: { t: Thread; api: PanelApi; noHead?: boolean; acts?: { head?: string; done: () => void }; reload?: () => void } & ApplyProps) {
   return (
     <div className={`sp-thread${t.resolved ? ' resolved' : ''}`}>
       {!noHead && (
@@ -1423,6 +1462,7 @@ export function ThreadCard({ t, api, noHead, acts, ...a }: { t: Thread; api: Pan
             ))(suggestionOf(c.body))}
         </div>
       ))}
+      {api.drafts && !t.resolved && <Suspense fallback={null}><DraftReply t={t} at={api.drafts} done={acts?.done ?? reload} /></Suspense>}
       {acts && t.id && api.threadReply && api.threadResolve && <ThreadActs id={t.id} resolved={t.resolved} head={acts.head} api={api} done={acts.done} />}
     </div>
   )

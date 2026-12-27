@@ -8,7 +8,7 @@ import { desktopElsewhere, desktopMenu, useDesktop } from './desktops'
 import { PwaBar } from './pwa'
 import type { menusOf } from './menus'
 import type { DetachedKept, WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
-import { aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT, TRASH_FAILED } from '../../shared/types'
+import { laterWords, aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT, TRASH_FAILED } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, chooseRows, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, type Find, STEP_ICON, MINUTES, ONLY, span, STATE_WORDS, type Timer, TIMER_THEN, wsName , quickKind } from './appCtx'
 import { aheadWords, bulkRisk, suggestedIn, detachedSaid, leftSaid, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said, hiddenBadge } from './text'
@@ -17,7 +17,7 @@ import { reviewFileGo } from './reviewFile'
 import { secretLabel } from '../../shared/env'
 import { api, bridge, openExternal } from './api'
 import { rollup, rowGlyph, Glyph } from './Glyph'
-import { type Collision, spanText } from '../../shared/overlap'
+import { type Collision, migrationWords, spanText } from '../../shared/overlap'
 import { type CSSProperties, type DragEvent, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hiddenNow } from '../../shared/nextStep'
 import { short, prStale, prState, Avatar, PrCard, stuckTip } from './Info'
@@ -139,7 +139,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
       const more = await busyWith(lose.map(w => w.id), 'archiving', () => Promise.all(lose.map(w => call<Archived>('wsArchive', { id: w.id, ifClean: false, allowLose: true }).then(r => went(w, r), () => null))))
       gone = [...gone, ...more.filter((w): w is WorkspaceView => !!w)]
     }
-    if (gone.length) done(`Archived ${several(gone)}${detachedSaid(kept)}${leftSaid(left, 'Restore brings their files back once it is gone')}${held.length ? `; ${held.map(wsName).join(', ')} held by an extension (archive it alone to see why)` : ''}`, () => gone.forEach(w => restore(w.id)))
+    if (gone.length) done(`Archived ${several(gone)}${detachedSaid(kept)}${leftSaid(left, 'Restore brings their files back once it is gone')}${held.length ? `; ${held.map(wsName).join(', ')} held by an extension (archive it alone to see why)` : ''}`, () => Promise.all(gone.map(w => restore(w.id))))
     else if (held.length) toast(`${held.map(wsName).join(', ')} held by an extension: archive it alone to see why`)
   }
   // several deleted at once (the bar's trash, or Delete with them picked): their artifacts kept (C5, as one's own
@@ -171,7 +171,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const trashed = gone.filter(w => (res[go.indexOf(w)] as { trashed?: boolean }).trashed)
     const k = gone.length
     const wt = gone.some(w => w.kind === 'worktree')
-    const undo = () => void Promise.all(trashed.map(w => call('wsTrashRestore', { id: w.id }).then(() => w, () => undefined))).then(b => (back => back.length && done(`${several(back)} ${back.length === 1 ? 'is' : 'are'} back`))(b.filter((w): w is WorkspaceView => !!w)))
+    const undo = () => Promise.allSettled(trashed.map(w => call('wsTrashRestore', { id: w.id }).then(() => w))).then(b => {
+      const back = b.flatMap(x => (x.status === 'fulfilled' ? [x.value] : []))
+      if (back.length) done(`${several(back)} ${back.length === 1 ? 'is' : 'are'} back`)
+      else throw (b[0] as PromiseRejectedResult).reason // none: not undone, it may be tried again
+    })
     done(`Deleted ${several(gone)}${drop?.on ? ` and ${k === 1 ? 'its' : 'their'} artifacts` : ''}${wt ? `: ${k === 1 ? 'its branch stays' : 'their branches stay'}` : ''}${detachedSaid(gone.map(w => (res[go.indexOf(w)] as { detached?: DetachedKept }).detached))}${leftSaid(gone.map(w => (res[go.indexOf(w)] as { left?: string }).left), 'files of their own are in Deleted workspaces')}`, trashed.length ? undo : undefined)
   }
   const pickedMute = () => {
@@ -194,8 +198,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   // a timer's own (its bar): more time, a new length, what happens as it ends, or stop it
   const reminder = (t: Timer, w = live.find(x => x.id === t.ws)) => `Remind me about ${w ? wsName(w) : 'a gone workspace'}`
   const sendTo = (t: Timer) => (t.tab === 'ai' ? 'Laki AI' : (view?.tabs.find(x => x.id === t.tab)?.name ?? 'a gone tab'))
+  const onceOf = (t: Pick<Timer, 'when'>) => laterWords(t.when!, id => (x => (x ? wsName(x) : id))(live.find(x => x.id === id)))
+  const laterAgain = (t: Pick<Timer, 'id' | 'when'>) => void call('laterSet', { id: t.id, when: t.when!.until }).then(() => {}, () => {}) // F106: call says why
   const timerMenu = (t: Timer): MenuItem[] => t.then === 'send' ? [
-    { head: `Sends to ${sendTo(t)} at ${clock(t.end)}` },
+    { head: `Sends to ${sendTo(t)} ${t.when ? `once ${onceOf(t)}` : `at ${clock(t.end)}`}` },
+    ...(t.when && t.failed ? [{ label: t.over ? 'Wait another day' : 'Go on waiting', icon: 'timer', key: 'w', run: () => laterAgain(t) } as MenuItem] : []),
     { label: 'Send now', icon: 'arrowRight', key: 's', run: () => ring(t.id) },
     { label: 'Edit…', icon: 'pencil', key: 'e', run: () => setDialog({ sendLater: t.ws ?? '', edit: t.id }) },
     null,
@@ -246,8 +253,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     toast: (text, undo) => toast(text, undo),
     botOpen: (id, thread) => setDialog({ bots: id, thread }), // Bots (Labs): one that asks you
     cold: settings.coldHint !== false,
-    left: { open: w => (setDialog(null), setWsId(w.id), narrow && setSideOpen(false)), ship: w => (setWsId(w.id), setDialog('ship')), rm: w => void rmWs(w) }, // F65
+    left: { open: w => (setDialog(null), setWsId(w.id), narrow && setSideOpen(false)), push: w => void call<{ id?: string }>('ship', { ws: w.id, message: 'push', mode: 'push', files: [] }).then(r => (setWsId(w.id), r.id ? selectTab(r.id) : setDialog('ship')), () => {}) /* F86: held or a question of its hooks: the sheet says it */, ship: w => (setWsId(w.id), setDialog('ship')), rm: w => void rmWs(w) }, // F65
     suggest: api.answerOnly ? undefined : (w, s, act) => call<{ made?: string }>('suggestAnswer', { ws: w.id, id: s.id, act }).then(r => r.made && (setDialog(null), setWsId(r.made), narrow && setSideOpen(false)), () => {}), // F73: call says why
+    laterDo: (l, act) => (act === 'again' ? laterAgain(l) : void (act === 'rm' ? call('laterRm', { id: l.id }) : call('laterSet', { id: l.id, at: Date.now() })).then(() => {}, () => {})), // F106: call says why
+    laterOnce: onceOf,
+    reviewAsk: api.answerOnly ? undefined : (r, act) => (act === 'hide' ? call('reviewHide', { url: r.url }) : call<{ id: string }>('reviewStart', { url: r.url }).then(w => (reviewGo(w), narrow && setSideOpen(false)))).then(() => {}, () => {}), // F103: call says why
     unanswered: (id, o) => call('unanswered', { id, ...o }), // Needs you › Unanswered (unanswered.ts)
     flowOn: f => call('flowPause', { id: f.id, source: f.source, project: f.project, on: true }).catch(e => toast((e as Error).message)), // a paused workflow's card: on again, it leaves
     flowAnswer: flowsOn ? (r, n) => api.call('flowAnswer', { id: r.id, n, ...(r.wait && 'question' in r.wait && { q: r.wait.question }) }).catch(e => toast((e as Error).message)) : undefined, // M9
@@ -270,7 +280,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     nudge: t => void askText(`Nudge ${t.name}`, { value: `You've run ${t.loop?.cmd ?? 'that command'} ${t.loop?.n ?? 'several'} times with the same error. Stop and say what you think is wrong.`, multi: true, ok: 'Send' }).then(async text => text?.trim() && call('send', { target: t.id, text, steer: true })).catch(() => {}),
     stop: t => void call('stopAll', { tab: t.id }).catch(() => {}),
     open: (t, from) => cardMorph(from, () => (setDialog(null), selectTab(t), narrow && setSideOpen(false)), () => document.querySelector<HTMLElement>('.ask-bar') ?? document.querySelector<HTMLElement>('.tab-list > .tab.sel')),
-    answer: (t, n, label, say) => void api.call('answer', { tab: t.id, n, label, ...(say && { say }) }).catch(() => toast('It asks something else now: open it', () => needsApi.open(t), 'Open')),
+    answer: (t, n, label, say, note) => api.call('answer', { tab: t.id, n, label, ...(say && { say }), ...(note && { note }) }).then(() => true, () => (toast('It asks something else now: open it', () => needsApi.open(t), 'Open'), false)),
     answerFor: (t, n, label) => api.call('answer', { tab: t.id, n, label }),
     pick: (t, pick, say) => void api.call('answer', { tab: t.id, pick, ...(say && { say }) }).catch(e => toast((e as Error).message, () => needsApi.open(t), 'Open', false, true)),
     permission: t => /permission/i.test(waits.current.get(t.id) ?? ''),
@@ -342,7 +352,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     onDrop: (e: DragEvent) => (springOff(), L().dropProps(w).onDrop(e)),
   })
   const widgetLive = new Proxy({} as WidgetApi, { get: (_, k) => (L().widgetApi as Record<string | symbol, unknown>)[k] })
-  const radarTip = (w: WorkspaceView) => radarOf(w).map(c => `${c.file}: ${c.ws ? `${radarWhose(c)} changes it too` : `${c.base} changed it since this branched`} (${spanText(c.theirs)}; here ${spanText(c.mine)})`).join('\n')
+  const radarTip = (w: WorkspaceView) => radarOf(w).map(c => c.migration ? migrationWords(c, c.ws ? ` in ${radarWhose(c)}` : ` on ${c.base}`) : `${c.file}: ${c.ws ? `${radarWhose(c)} changes it too` : `${c.base} changed it since this branched`} (${spanText(c.theirs)}; here ${spanText(c.mine)})`).join('\n')
   const wsRow = (w: WorkspaceView, pin = false, hid = false /* U88: in the Hidden group: its badge and Unhide */) => {
     const wt = tabsByWs.get(w.id) ?? []
     const proj = projById.get(w.project)
@@ -972,7 +982,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         <ScrollEdge glass />
         {find && !found && <div className="empty-side muted">No workspace matches.</div>}
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (
-          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.filter(b => b.state === 'asks')} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} left={live.filter(w => w.left)} suggested={suggestedIn(live)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
+          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.filter(b => b.state === 'asks')} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} left={live.filter(w => w.left)} suggested={suggestedIn(live)} reviews={view.reviews} notSent={view.laters?.filter(l => l.failed && l.when)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
         )}
         {!find && (!rail || railKind === 'projects') && !!view.servers?.length && <ServersSide servers={view.servers} />}
         {pins.length > 0 && (
@@ -1100,7 +1110,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
                   <span className="ws-name">{l.name}</span>
                   <span className="tag">Leftover</span>
                   {bridge && (
-                    <button type="button" className="link small" aria-label={`Remove the leftover ${l.name}`} onClick={() => void call('leftoverRm', { kind: l.kind, id: l.id }).then(() => app.done(`Removed the leftover “${l.name}”`, () => void call('leftoverBack', { kind: l.kind, id: l.id }).then(() => {}, () => {})), () => {}) /* a refusal: call's own toast */}>
+                    <button type="button" className="link small" aria-label={`Remove the leftover ${l.name}`} onClick={() => void call('leftoverRm', { kind: l.kind, id: l.id }).then(() => app.done(`Removed the leftover “${l.name}”`, () => call('leftoverBack', { kind: l.kind, id: l.id })), () => {}) /* a refusal: call's own toast */}>
                       Remove
                     </button>
                   )}
@@ -1131,7 +1141,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         />
       )}
       {timers.map(t => (
-        <TimerBar key={t.id} end={t.end} failed={t.failed} tip={t.then === 'send' ? `To ${sendTo(t)}: ${t.text}` : undefined} label={t.then === 'send' ? `To ${sendTo(t)}: ${clip(t.text ?? '', 80)}` : t.then === 'remind' ? reminder(t) : `${t.important ? 'Important · ' : ''}${t.note ? `${t.note} · ` : ''}${span(t.ms)}${t.then === 'notify' ? '' : t.then === 'command' ? `, then ${t.cmd}` : `, then ${TIMER_THEN.find(x => x[0] === t.then)![1].toLowerCase().replace(' the video', '')}`}`} onMenu={e => openMenu(e, timerMenu(t))} left={t.left} onPause={t.then === 'send' || t.then === 'remind' ? undefined : () => pause(t.id)} onStop={() => setTimer(t.id, () => null)} />
+        <TimerBar key={t.id} end={t.end} failed={t.failed} wait={t.when && 'Waits'} tip={t.then === 'send' ? `To ${sendTo(t)}: ${t.text}` : undefined} label={t.then === 'send' ? `${t.when ? `Once ${needsApi.laterOnce!(t)}, to` : 'To'} ${sendTo(t)}: ${clip(t.text ?? '', 80)}` : t.then === 'remind' ? reminder(t) : `${t.important ? 'Important · ' : ''}${t.note ? `${t.note} · ` : ''}${span(t.ms)}${t.then === 'notify' ? '' : t.then === 'command' ? `, then ${t.cmd}` : `, then ${TIMER_THEN.find(x => x[0] === t.then)![1].toLowerCase().replace(' the video', '')}`}`} onMenu={e => openMenu(e, timerMenu(t))} left={t.left} onPause={t.then === 'send' || t.then === 'remind' ? undefined : () => pause(t.id)} onStop={() => setTimer(t.id, () => null)} />
       ))}
       {watches.map(w => (
         <StopwatchBar

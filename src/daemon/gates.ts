@@ -188,6 +188,7 @@ export const GATES: Record<string, Gate> = {
   botFollow: { who: 'from', agent: { no: "change what one of the user's bots follows" }, remote: 'full' },
   botKeepWs: { who: 'from', agent: { no: 'give a workspace to a bot' }, remote: 'full' }, // W54
   botKeepOff: { who: 'from', agent: { no: 'take a workspace back from a bot' }, remote: 'full' },
+  botKeepWaiting: { who: 'from', agent: { no: "answer for the user on a bot's silent turn" }, remote: 'answer' }, // A134
   botShowNow: { who: 'from', agent: { no: "wake one of the user's bots" }, remote: 'full' },
   botRemember: { who: 'from', agent: { no: "a bot's memory (its own tool, laki_bot_remember)" }, remote: 'answer' }, // a bot's ask's own tool: its chat's rpc, yours or the phone's
   botRm: { who: 'from', agent: { no: "delete one of the user's bots" }, remote: 'full' },
@@ -225,6 +226,7 @@ export const GATES: Record<string, Gate> = {
   checkAgain: { who: 'from', agent: { no: 'run the Done check (its scripts run as the user)' }, remote: 'full' },
   secondOpinion: { who: 'from', agent: { no: "ask another agent to review a workspace's diff (the user does: the Review tab, the Reader)" }, remote: 'full' },
   opinionLast: { who: 'from', agent: { no: "read a workspace's last Second opinion (the user's: the Review tab, the Reader)" }, remote: 'full' },
+  checkOne: { who: 'from', agent: { no: "run a check's test (it runs as the user)" }, remote: 'full' }, // F122
   checkStop: { who: 'from', agent: { no: 'stop the Done check' }, remote: 'full' },
   cliInstall: { who: 'from', agent: { no: 'install the laki command on PATH (the user does, in Settings › General)' }, remote: 'no' },
   cliRemove: { who: 'from', agent: { no: 'remove the laki command from PATH' }, remote: 'no' },
@@ -244,12 +246,17 @@ export const GATES: Record<string, Gate> = {
   csMachines: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   dataBackup: { who: 'from', agent: { no: "back up the user's data (the user does: laki backup, Settings › General)" }, remote: 'no' },
   stateRescue: { who: 'from', agent: { no: "put back or discard what Laki couldn't save (the user does, in its window)" }, remote: 'no' }, // R6
+  restoreDrop: { who: 'from', agent: { no: "give up the user's restore" }, remote: 'no' },
+  workRestore: { who: 'from', agent: { no: "bring the user's backed up work back" }, remote: 'no' }, // R189
+  workStart: { who: 'from', agent: { no: "bring the user's backed up work back" }, remote: 'no' },
+  beforeCopies: { who: 'from', agent: { no: "read the user's data copies (theirs)" }, remote: 'no' }, // R188
   dataRestore: { who: 'from', agent: { no: "restore the user's data from a backup (the user does: laki restore, Settings › General)" }, remote: 'no' },
   syncStatus: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   syncSetup: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   syncRun: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   syncResolve: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   syncStop: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
+  syncBack: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' }, // F97
   conflictApply: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
   conflictAsk: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
   conflictRead: { who: 'from', agent: { no: 'resolve a conflict through Laki (the user does, in the window; an agent edits the file)' }, remote: 'no' },
@@ -413,6 +420,7 @@ export const GATES: Record<string, Gate> = {
   prDiff: { who: 'from', agent: 'own', remote: 'answer', read: true },
   prDraft: { who: 'from', agent: 'own', remote: 'full' },
   copiedUpdate: { who: 'from', agent: { no: "copy the checkout's files over a worktree's (Update is the user's)" }, remote: 'full' },
+  envMissing: { who: 'from', agent: { no: "write the user's .env files" }, remote: 'full' }, // F119
   copiedKeys: { who: 'from', agent: { no: "compare the user's .env files" }, remote: 'full' },
   prRerun: { who: 'from', agent: { no: "re-run a PR's checks (Re-run is the user's: CI minutes)" }, remote: 'full' },
   prFile: { who: 'from', agent: 'own', remote: 'answer', read: true },
@@ -424,6 +432,8 @@ export const GATES: Record<string, Gate> = {
   prLog: { who: 'from', agent: 'own', remote: 'answer', read: true },
   prArtifacts: { who: 'from', agent: 'own', remote: 'answer', read: true }, // its PR's reports on GitHub, read
   prRefresh: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  reviewHide: { who: 'from', agent: { no: 'hide a review asked of the user' }, remote: 'full' }, // F103
+  reviewStart: { who: 'from', agent: { no: "start the user's review of a PR" }, remote: 'full' },
   prReview: { who: 'from', agent: { no: 'post a PR review as you' }, remote: 'full' },
   prSay: { who: 'from', agent: { no: 'comment on a PR as you' }, remote: 'full' },
   prTalk: { who: 'from', agent: { no: "read everyone's PR conversation (only trusted reviewers' go to agents)" }, remote: 'answer', read: true },
@@ -439,6 +449,10 @@ export const GATES: Record<string, Gate> = {
   mailList: { who: 'from', agent: { no: "read the agents' mail (the user's Info › Team mail)" }, remote: 'answer', read: true }, // A78: a workspace's mail, for the window
   askWait: { who: 'from', agent: 'ok', remote: 'no' }, // A65: laki ask's open asks (askWaits.ts): the caller's own tab's
   askNow: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // its hiddenNo for an agent
+  threadDraft: { who: 'from', agent: 'ok', remote: 'no' }, // F102: an agent's, on its own workspace's PR (agentCaller)
+  threadDrafts: { who: 'from', agent: { no: "read the drafts of replies (the user's to send)" }, remote: 'answer' },
+  threadDraftSet: { who: 'from', agent: { no: "change a draft the user is to send" }, remote: 'full' },
+  threadDraftsSend: { who: 'from', agent: { no: 'post a reply on the PR as you' }, remote: 'full' },
   reviewNote: { who: 'from', agent: 'ok', remote: 'no' }, // F47: an agent's, on its own workspace (agentCaller)
   reviewAgentNotes: { who: 'from', agent: 'own', remote: 'answer', read: true }, // S68: an agent's own workspace's or a worker's (OWN_READS); Recording mode's hidden one is none
   reviewNoteHide: { who: 'from', agent: { no: 'a review note of the user\'s to dismiss' }, remote: 'answer' },
@@ -738,14 +752,14 @@ export function clientMethod(method: string, scopes: readonly string[]): undefin
 // user's, refused as a change (sent back unchanged is fine: Settings saves them all), and so is a key nobody listed:
 // AGENT_SETTINGS_NO names the rest of the Settings type on purpose (test/settings-gates.test.ts fails on one in neither)
 export const AGENT_SETTINGS_OK = new Set('theme themeAuto clock updateDot projectBadges rowSwipe haptics termPictures termCursorGlide \
-screenReader themeLight themeDark fontSize scrollback fontFamily uiFont uiSize accent radius density pageZoom pointerHand highContrast motion backdrop vertText diffLook diffPalette iconPack iconWidth iconSize glass glassWindow glassSide glassTerm glassGlow glassGrain hoverLight glassLevel hdrGlow refraction sideClear translucent design sideStyle sideLook projectLook dimPanes wsTint projTint termPad paneInset menus layouts tabsAt panelAt predictTyping splitNew statusBar loadPill toolbar toolbarSeen keyOverlay prIcon prMarks groupCount hideEmpty hideWorkers sideView simpleRow rowMarks finishedRows timers contextMeter costs progressAt progressLook reader readerScroll readerTimes railLabels sideRight railAutoHide railShells railBrowsers railOrder railHide railColors railPlans deskTiles deskTabs aiGlow floaterStyle dockIcon fun videoButton timerButton'.split(' '))
+screenReader sayTools themeLight themeDark fontSize scrollback fontFamily uiFont uiSize accent radius density pageZoom pointerHand highContrast motion backdrop vertText diffLook diffPalette iconPack iconWidth iconSize glass glassWindow glassSide glassTerm glassGlow glassGrain hoverLight glassLevel hdrGlow refraction sideClear translucent design sideStyle sideLook projectLook dimPanes wsTint projTint termPad paneInset menus layouts tabsAt panelAt predictTyping splitNew statusBar loadPill toolbar toolbarSeen keyOverlay prIcon prMarks groupCount hideEmpty hideWorkers sideView simpleRow rowMarks finishedRows timers contextMeter costs progressAt progressLook reader readerScroll readerTimes railLabels sideRight railAutoHide railShells railBrowsers railOrder railHide railColors railPlans deskTiles deskTabs aiGlow floaterStyle dockIcon fun videoButton timerButton'.split(' '))
 // the user's (each a reason: what runs, as whom and where; what's kept or deleted; what reaches a model, the network or
 // the user's attention; keys and answers; secrets): Global memory, workflows' variables, the storage and worktree
 // folders, notifications among them
 export const AGENT_SETTINGS_NO = new Set('subagents codexCompact thinking webPics codexAgentPerm waitCardAfter agentPermMax \
-agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browserGate agentLive browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
+agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browserGate agentLive browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupWork backupWorkOffered backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
 accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
-remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake keepScreenOn turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
+remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar reviewsCount fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake keepScreenOn turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
 archivedDays prTries prBots browserBudget sleepAfter helperSleepAfter webhook inHooks continueOnError todoNudge selReplies riskHold bgHold steer coldHint warmCompact outProxy allowHeadless longTurn costWarn cap dayCap burnCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
 keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording broadcast autoRecording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))
 // E27: an agent's projectSet and wsSet, as its settingsSet: a field in neither is refused, and test/settings-gates.test.ts

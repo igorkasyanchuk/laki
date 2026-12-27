@@ -23,6 +23,7 @@
 //   tunnelTick     15 s   keep   tunnels' ends
 //   hookTick       30 s   slow   agents' hooks not heard
 //   ticketTick     30 s   slow   linked tickets' scripts, each when due
+//   silentTick     30 s   keep   bots' turns with nothing from their agent (botSilent.ts)
 //   watchLimits    30 s   keep   plan limits' resets
 //   scheduleTick   30 s   keep   scheduled tasks due
 //   eventTick      3 min  slow   scheduled tasks on events: GitHub's CI runs, PRs, issues, a branch's head (schedule.ts)
@@ -36,6 +37,7 @@
 //   simSweep       1 min  keep   devices nobody used through Laki for a while, to sleep; nothing to do: no call (device.ts)
 //   widgetTick     30 s   slow   extensions' fetches, each when due
 //   issueTick      60 s   slow   issue.labeled: GitHub's issue events, while something listens (inbound.ts)
+//   reviewsTick    60 s   slow   PRs that ask for your review, every 5 minutes (reviewsFor.ts)
 //   prTick         60 s   slow   PR scans (gh), each workspace every settings.prScan minutes
 //   sleepTick      60 s   slow   idle tabs put to sleep
 //   longTurnTick   60 s   keep   turns running too long say so (turns.ts, settings.longTurn)
@@ -52,6 +54,22 @@
 //   ghHour         1 h    keep   Laki's own gh calls in its log
 //   tidy           1 h    keep   old pasted images, storage files, archived workspaces, trash
 //   agentVersionsTick 6 h slow   the agent CLIs' newest versions, npm's registry (agentCli.ts: a dot on Settings)
+//   snoozeTick     60 s   keep   Needs you's snoozes back on time; a lent Browsers tab past its 30 minutes
+//   laterTick      30 s   keep   Send later: its due messages (later.ts)
+//   loadTick       30 s   slow   this Mac short on memory or overloaded (resources.ts)
+//   dndTick        20 s   keep   Do not disturb's end, its digest shown
+//   screensSave    5 min  slow   shell tabs' screens whose output changed, kept for a restart (screens.ts)
+//   backupTick     1 h    keep   the weekly backup, when it's due (backup.ts)
+//   turnBackTick   2 s    keep   a model or effort picked for one turn, back after it
+//   wsHide         2 s    keep   a hidden workspace back once its time passed or a tab of it asks
+//   warmCompact    20 s   keep   a big idle Claude chat compacted before its cache goes cold (warmCompact.ts)
+//   shellCwds      60 s   pause  each shell's folder, for a crash's next start (shells.ts)
+//   health         24 h   keep   the daemon's own health check, and once a minute after its start
+//   copied         60 s   keep   copied files the checkout changed (copied.ts), keys an .env lacks (envMissing.ts)
+//   usageScan      15 min keep   every agent chat on this Mac, and on its SSH hosts hourly (usageScan.ts)
+//   gitTidyTick    1 h    keep   each project's git, tidied weekly (gitTidy.ts)
+//   botBatches     5 s    keep   bots' batches of tasks (botBatch.ts)
+//   saltsCompact   10 min keep   the workspaces' salts file, compacted (wsGuard.ts)
 // Not here: one-shot waits (core.ts whenPrompt, workflow.ts esc), each a few seconds.
 export type Idle = 'pause' | 'slow' | 'keep'
 type Loop = { name: string; ms: number; idle: Idle; timer: NodeJS.Timeout; n: number }

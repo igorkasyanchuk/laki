@@ -57,7 +57,7 @@ export function followBack(tab: Tab, text: string, id?: string, by?: Follower) {
 }
 // the queue as you left it: a message edited or moved is the same one; one taken out is told to its bot (queueMap; from:
 // each one's old place, as the strip says)
-export function followQueue(tab: Tab, was: readonly string[], now: readonly string[], from?: readonly number[]) {
+export function followQueue(tab: Tab, was: readonly string[], now: readonly string[], from?: readonly (number | number[])[]) {
   const gone: BotFollow[] = []
   const to = queueMap(was, now, from)
   for (const f of tab.follows ?? []) {

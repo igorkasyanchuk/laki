@@ -5,15 +5,18 @@ import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, fchmodS
 import { request } from 'node:http'
 import { homedir } from 'node:os'
 import { randomBytes } from 'node:crypto'
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { oldName } from './caps.ts'
 import { helperBin } from './helper.ts'
 
 // ~/.laki; a Mac that ran Laki as "Laki Electron" keeps its ~/.laki-electron: workspaces' worktrees are in it, and
 // agents find their conversations by those paths
-export const dataDir = (home = homedir()) =>
-  process.env.LAKI_HOME || (!existsSync(join(home, '.laki')) && existsSync(join(home, '.laki-electron')) ? join(home, '.laki-electron') : join(home, '.laki'))
+const homeDir = (home: string) => (!existsSync(join(home, '.laki')) && existsSync(join(home, '.laki-electron')) ? join(home, '.laki-electron') : join(home, '.laki'))
+export const dataDir = (home = homedir()) => process.env.LAKI_HOME || homeDir(home)
+// S91: the data of the Laki opened with no LAKI_HOME, when this one's is another: the app's own folder (the browser's sign-ins)
+// is one for both, LAKI_HOME or not (docs/dev/in-laki.md), so Uninstall of this one leaves it
+export const otherData = (mine = dataDir(), home = homedir()) => (d => (resolve(mine) !== d && existsSync(join(d, 'state.json')) ? d : undefined))(homeDir(home))
 
 export type DaemonInfo = { port: number; token: string; pid: number }
 

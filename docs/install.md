@@ -29,7 +29,8 @@ and removes them in one click: the `laki` command on your PATH, the agent skills
 for the worktrees Laki made (their uncommitted changes go too) and *Also delete my data* for `~/.laki` (projects,
 notes, settings, kept chats, artifacts; Laki AI's keys, the Telegram bot's token and your secret env values in the Keychain). Your repos always stay, and a second Laki on
 this Mac (a dev build with its own data folder) keeps its own command and skills. A row that fails says why, with its
-command to copy. Then Laki offers to move itself to the Trash. From a terminal:
+command to copy. With *My data* it takes the app's own folder too (`~/Library/Application Support/Laki`, on Linux `~/.config/Laki`: the built-in
+browser's sign-ins, the version before), once Laki has quit; from `laki uninstall` alone it's kept, its path and command shown. A Laki opened with a `LAKI_HOME` of its own shares that folder with the one in `~/.laki`, so there it always stays. Then Laki offers to move itself to the Trash. From a terminal:
 
 ```bash
 laki uninstall                         # the list; on a terminal it asks first

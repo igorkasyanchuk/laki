@@ -26,7 +26,8 @@ export async function prAhead(ws: Workspace, pr: PR) {
   const g = (...a: string[]) => git(ws, '--no-optional-locks', ...a)
   const has = (sha: string) => exec(ws, 'git', ['--no-optional-locks', 'merge-base', '--is-ancestor', sha, 'HEAD']).then(() => true, e => ((e as { code?: unknown }).code === 1 ? false : undefined)) // undefined: not here
   const head = pr.head!
-  if ((await g('rev-parse', 'HEAD')) === head) return put(ws)
+  const here = await g('rev-parse', 'HEAD')
+  if (here === head) return put(ws)
   let is = await has(head)
   if (is === undefined && fetched.get(ws.id) !== head) {
     fetched.set(ws.id, head)
@@ -40,6 +41,7 @@ export async function prAhead(ws: Workspace, pr: PR) {
   const n = Number(await g('rev-list', '--count', '--right-only', '--cherry-pick', `HEAD...${head}`))
   if (!n) return put(ws)
   const [by, subject] = (await g('log', '-1', '--format=%an%x00%s', head)).split('\0')
+  if ((await g('rev-parse', 'HEAD')) !== here) return // pulled (or committed) meanwhile: what was read is old, the next scan looks again
   put(ws, { n, by: by.slice(0, 80), subject: subject.slice(0, 200), head })
 }
 

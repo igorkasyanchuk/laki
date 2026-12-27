@@ -371,3 +371,28 @@ export function noteOf(o: unknown): { kind?: NoteKind; group?: { groupId: string
     ...(typeof ws === 'string' && /^[\w.-]{1,120}$/.test(ws) && typeof name === 'string' && name.trim() && { group: { groupId: `ws:${ws}`, groupTitle: name.trim().slice(0, 80) } }),
   }
 }
+
+// R197: the window's page died (its renderer gone): at once again the first time, as ever; one that dies again soon after:
+// a plain page that says so, tried again in a minute, then every 5. n: the deaths of this spell; a page that lived 10
+// minutes (a minute, after a single one) ends it. tell: with the window hidden, once a spell: nobody else would say it
+export type GoneSpell = { n: number; told?: true }
+export function afterGone(was: GoneSpell, livedMs: number, hidden: boolean): { spell: GoneSpell; wait: number; page: boolean; tell: boolean } {
+  const over = livedMs >= 10 * 60_000 || (was.n === 1 && livedMs >= 60_000)
+  const n = over ? 1 : was.n + 1
+  const tell = n > 1 && hidden && (over || !was.told)
+  return { spell: { n, ...((tell || (was.told && !over)) && { told: true as const }) }, wait: n === 1 ? 0 : n === 2 ? 60_000 : 300_000, page: n > 1, tell }
+}
+const text = (s: string) => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
+// its page: no script and nothing loaded; its two links are main's to hear (will-navigate), they go nowhere
+export const STOPPED = { reload: `${APP_ORIGIN}/reload`, copy: `${APP_ORIGIN}/copy-details` }
+export const stoppedPage = (o: { why: string; next: string }) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Laki</title>
+<style>:root{color-scheme:light dark}body{font:14px/1.5 system-ui;margin:0;height:100vh;display:grid;place-content:center;background:Canvas;color:CanvasText;-webkit-app-region:drag}main{max-width:420px;padding:24px;-webkit-app-region:no-drag}h1{font-size:18px;margin:0 0 8px}a{display:inline-block;margin:12px 12px 0 0;padding:6px 14px;border-radius:8px;border:1px solid GrayText;color:inherit;text-decoration:none}small{color:GrayText}</style>
+<main><h1>Laki's window keeps stopping</h1><p>Your agents keep running in the background. Laki tries again at ${text(o.next)}.</p><a href="${STOPPED.reload}">Reload</a><a href="${STOPPED.copy}">Copy details</a><p><small>${text(o.why)}</small></p></main>`)}`
+
+// S91: the app's own folder (Electron's userData: the built-in browser's sign-ins, the version before) as Uninstall may take it:
+// a real folder right inside this Mac's app data (~/Library/Application Support, ~/.config on Linux), never the data folder's
+// parent, nor a link
+export const appDirOk = (o: { dir: string; appData: string; home: string; real: string; link: boolean; data: string }) =>
+  o.dir.startsWith('/') && o.appData !== '/' && o.appData !== o.home && o.dir.startsWith(`${o.appData}/`) && /^[^/]+$/.test(o.dir.slice(o.appData.length + 1)) && !/^\.*$/.test(o.dir.slice(o.appData.length + 1)) && !o.link && o.real === o.dir && o.data !== o.dir && !o.data.startsWith(`${o.dir}/`)
+// what removes it once the app is gone ($1: its pid, $2: the folder), a small process of its own: 5 minutes at most
+export const APP_DIR_SH = 'i=0; while kill -0 "$1" 2>/dev/null; do i=$((i+1)); [ "$i" -gt 600 ] && exit 1; sleep 0.5; done; [ -d "$2" ] && [ ! -L "$2" ] && rm -rf -- "$2"'

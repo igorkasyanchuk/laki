@@ -13,7 +13,7 @@ import type { Msg } from './api'
 import { ago } from './Info'
 import { SpecEditor } from './SpecEditor'
 import { isStale, StaleBar } from './TodoList'
-import { Ghosts, ask, colorVar, Edge, Icon, IconButton, keep, load as stored, type MenuItem, Page, TAB_COLORS, useMenu, usePageSide, ScrollEdge } from './ui'
+import { keyTip, Ghosts, ask, colorVar, Edge, Icon, IconButton, keep, load as stored, type MenuItem, Page, TAB_COLORS, useMenu, usePageSide, ScrollEdge } from './ui'
 
 const SIDE_W = 'laki.notesW' // the list's width
 const SIDE_INIT = 290
@@ -131,7 +131,7 @@ export default function NotesPage({ id, api, onOpen, onClose }: { id: string; ap
         <aside className="notes-side" hidden={!side} style={{ width: sideW }}>
           <div className="notes-find find-field">
             <Icon name="search" size={13} />
-            <input value={q} placeholder="Search notes" spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Escape' && q && (e.preventDefault(), setQ(''))} />
+            <input data-page-find value={q} placeholder={keyTip('Search notes', 'find')} aria-label="Search notes" spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Escape' && q && (e.preventDefault(), setQ(''))} />
             {q && <IconButton icon="x" title="Clear" onClick={() => setQ('')} />}
           </div>
           {colors.length > 0 && (

@@ -15,7 +15,7 @@ import { FONT_SIZE } from './settingsBase'
 import { allowTap, api, bridge, openExternal } from './api'
 import { useBotAsks } from './botAsks'
 import type { OwnWork } from '../../shared/types'
-import { NO_PROJECT, profileOn, type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, botsOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
+import { laterWords, NO_PROJECT, profileOn, type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, botsOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
 import { type AgentUsage, UsagePage, type UsageAi, type UsageDay } from './Usage'
 import type { ScoreDay } from '../../shared/scores'
 import { ask, type MenuItem, Icon } from './ui'
@@ -38,7 +38,7 @@ import { BirdPage } from './Bird'
 import { AchievementsPage } from './Achievements'
 import { clock, nameOf, said, shipDone, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
 import { ComparePage } from './Compare'
-import { spanText, type Collision } from '../../shared/overlap'
+import { migrationAsk, migrationWords, spanText, type Collision } from '../../shared/overlap'
 import { Palette, paletteItems, settingItem } from './Palette'
 import { KeyOverlay } from './KeyOverlay'
 import { ShipSheet } from './Ship'
@@ -341,7 +341,7 @@ export function Pages({ app }: { app: AppCtx }) {
           slack={view.slack} slackTest={hasCap(view, 'slack.test')} servers={view.servers}
           cli={{ state: () => api.call('cliState'), install: () => api.call('cliInstall'), remove: () => api.call('cliRemove') }}
           uninstall={hasCap(view, 'uninstall') ? o => api.call('uninstall', o) : undefined}
-          sync={hasCap(view, 'sync')}
+          sync={hasCap(view, 'sync')} syncBack={hasCap(view, 'sync.back')}
           backup={bridge && hasCap(view, 'backup') ? { make: (file, artifacts) => api.call('dataBackup', { file, ...(artifacts && { artifacts }) }), size: () => api.call('dataBackup', { dryRun: true }).then(r => ({ artifacts: r.artifacts! })), restore: o => api.call('dataRestore', o) } : undefined}
           storage={() => api.call('storageInfo')}
           uiReset={() => api.call('uiReset')}
@@ -576,7 +576,7 @@ export function Pages({ app }: { app: AppCtx }) {
                 toggleFull: () => toggleFull(),
                 links: steps => ({ stateOf: ref => nodeState(ref, view, steps), open: openExternal, options: linkOptions(view, steps) }),
                 mentions: () => specMentions(view, botsOn(settings)),
-                ...(hasCap(view, 'plan.promote') && { promote: ({ project, slug }) => call('planPromote', { project, slug }) }),
+                ...(hasCap(view, 'plan.promote') && { promote: ({ project, slug }, include) => call('planPromote', { project, slug, ...(include && { include }) }), promoteWith: hasCap(view, 'plan.include') }),
                 ...(rail && { pinned: r => (settings.railPlans ?? []).some(x => samePlan(x, r)), pin: pinPlan }),
               }}
             />
@@ -689,7 +689,7 @@ export function Pages({ app }: { app: AppCtx }) {
               })
               setWsId(winner.id)
               setDialog(null)
-              toast(`Kept ${wsName(winner)}, archived ${gone.length}${held.length ? `; a gate held ${held.join(', ')}` : ''}`, () => gone.reduce((p, id) => p.then(() => call('wsRestore', { id })), Promise.resolve<unknown>(undefined)).then(() => setWsId(winner.id), () => {}))
+              toast(`Kept ${wsName(winner)}, archived ${gone.length}${held.length ? `; a gate held ${held.join(', ')}` : ''}`, () => gone.reduce((p, id) => p.then(() => call('wsRestore', { id })), Promise.resolve<unknown>(undefined)).then(() => setWsId(winner.id)))
             },
           }}
         />
@@ -822,7 +822,7 @@ export function Pages({ app }: { app: AppCtx }) {
 
 // the dialogs over everything (and the keys overlay, between them as it always was)
 export function Dialogs({ app }: { app: AppCtx }) {
-  const { addTimer, byId, call, notesOn, specsOn, reviewGo, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setShows, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs } = app
+  const { addTimer, byId, call, notesOn, specsOn, reviewGo, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setShows, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs, inBrowser, inViewer, openFile, setArtView, showPanel } = app
   const shipStays = !app.narrow && hasCap(view, 'ship.steps') // V106: the sheet shows its steps
   useBriefs(ws?.id, dialog === 'palette' && briefsHere(view, ws)) // ⌘K's Briefs: <title>, read as it opens
   useDesktopSync(view, ws) // Desktops (Labs): a new project's desktop, the open workspace's followed
@@ -856,6 +856,16 @@ export function Dialogs({ app }: { app: AppCtx }) {
       const o = c.ws ? view.workspaces.find(x => x.id === c.ws) : undefined
       const where = `${c.file} (${spanText(c.theirs)} there, ${spanText(c.mine)} here)`
       const hide: MenuItem[] = inDialog ? [] : [{ label: 'Hide until it changes', icon: 'eye', tip: 'Shows again when either side changes those lines', run: () => setRadarHid(h => [...h, radarKey(w, c)]) }]
+      if (c.migration) {
+        const whose = o ? ` in ${wsName(o)}` : ` on ${c.base}`
+        return [
+          ...(i ? [null] : []),
+          { head: migrationWords(c, whose) },
+          { label: "Tell this one's agent to renumber", icon: 'send', sub: c.file, tip: 'Both files named; it regenerates the schema too', run: () => void call('send', { target: w.id, whenIdle: true, soon: true, text: migrationAsk(c, whose) }).then(() => done('Told its agent'), () => {}) },
+          ...(o ? [{ label: `Open ${wsName(o)}`, icon: 'arrowUpRight', sub: c.migration.theirs, run: () => (setWsId(o.id), inDialog && setOverlapsAt(null)) } as MenuItem] : []),
+          ...hide,
+        ]
+      }
       if (!o)
         return [
           ...(i ? [null] : []),
@@ -889,13 +899,20 @@ export function Dialogs({ app }: { app: AppCtx }) {
         chats={q => call('chatSearch', { q })} onChat={openHit} {...(notesOn && { notes: (q: string) => call('noteList', { q }), onNote: (note: string) => setDialog({ note }) })} memory={[...(view.projects.find(x => x.id === ws.project)?.memory ?? []).map(m => ({ text: m.text, project: ws.project })), ...(settings.memory ?? []).map(m => ({ text: m.text }))]} onMemory={proj => setDialog(proj ? { project: proj, tab: 'memory' } : { section: 'memory' })} />}
       {dialog === 'chats' && (
         <ChatSearch
-          search={(q, kinds, wait) => call<{ hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number } }>('omniSearch', { q, ...(wait && { wait }), kinds: kinds ?? [...(['chat', 'diff'] as OmniKind[]), ...(notesOn ? (['note'] as OmniKind[]) : []), ...(specsOn ? (['spec'] as OmniKind[]) : [])] })}
+          search={(q, kinds, wait) => call<{ hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number } }>('omniSearch', { q, ...(wait && { wait }), kinds: kinds ?? [...(['chat', 'diff', ...(hasCap(view, 'omni.artifact') ? ['artifact'] : [])] as OmniKind[]), ...(notesOn ? (['note'] as OmniKind[]) : []), ...(specsOn ? (['spec'] as OmniKind[]) : [])] })}
           wsName={id => (w => (w ? wsName(w) : id))(view.workspaces.find(w => w.id === id))}
           archived={id => !!view.workspaces.find(w => w.id === id)?.archived}
           onOpen={openHit}
           onNote={notesOn ? note => setDialog({ note }) : undefined}
           onSpec={specsOn ? h => setDialog({ specs: h.project, kind: h.planKind, slug: h.slug }) : undefined}
           onDiff={(id, path) => (w => w && (reviewGo(w), reviewFileGo(id, path)))(view.workspaces.find(w => w.id === id))}
+          onArtifact={h => {
+            // at its line in the side panel; a page, a Word file and an archived workspace's in the viewer; a deleted one's where they're kept
+            const w = h.dir ? undefined : view.workspaces.find(w => w.id === h.ws)
+            if (!w) return setDialog({ section: 'resources' })
+            if (w.archived || !h.line) return inViewer(h.path) ? setArtView({ ws: w.id, path: h.path }) : inBrowser(w, h.path)
+            setWsId(w.id), openFile({ ws: w.id, path: h.path, storage: true, line: h.line }), showPanel('files')
+          }}
           onRestore={h => void restore(h.ws).then(() => openHit(h))}
           onClose={() => setDialog(null)}
         />
@@ -1071,11 +1088,14 @@ export function Dialogs({ app }: { app: AppCtx }) {
             inserts={to => (t => extInserts(to === 'ai' ? hereCtx() : { ws: t?.workspace, tab: t?.id }))(view.tabs.find(x => x.id === to))}
             complete={to => (to === 'ai' ? completeOf(view, { project: w?.project }) : (t => completeOf(view, { ws: t?.workspace, agent: t?.kind === 'agent' ? t.preset : undefined }))(view.tabs.find(x => x.id === to)))}
             onClose={() => setDialog(dialog.back ?? null)}
+            on={old?.when?.until}
+            pr={w?.pr?.state === 'OPEN' ? w.pr.number : undefined}
+            others={live.filter(x => x.id !== w?.id && !x.archived && view.tabs.some(t => t.workspace === x.id && t.kind === 'agent')).map(x => ({ id: x.id, name: wsName(x) }))}
             onPick={o => {
-              if (old) setTimer(old.id, x => ({ ...x, tab: o.tab, text: o.text, end: Date.now() + o.ms, ms: o.ms }))
-              else addTimer(o.ms, { then: 'send', ws: dialog.sendLater, tab: o.tab, text: o.text })
+              if (old) setTimer(old.id, x => ({ ...x, tab: o.tab, text: o.text, ...(o.on ? { on: o.on } : { when: undefined, end: Date.now() + o.ms, ms: o.ms }) }))
+              else addTimer(o.ms, { then: 'send', ws: dialog.sendLater, tab: o.tab, text: o.text, on: o.on })
               setDialog(dialog.back ?? null) // from the AI page: back there
-              done(`It goes to ${agents.find(t => t.id === o.tab)?.name ?? 'the agent'} at ${clock(Date.now() + o.ms)}`)
+              done(`It goes to ${agents.find(t => t.id === o.tab)?.name ?? 'the agent'} ${o.on ? `once ${laterWords({ until: o.on, pr: w?.pr?.number }, id => (x => (x ? wsName(x) : id))(live.find(x => x.id === id)))}` : `at ${clock(Date.now() + o.ms)}`}`)
             }}
           />
         )

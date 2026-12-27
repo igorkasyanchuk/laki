@@ -836,7 +836,7 @@ test('W54: Take back ends what the bot waits on there: its message goes to the a
 })
 
 test('W54: a given workspace stops at its idle limit as one it started does', async t => {
-  const { rig, bot, heard, agent, turn, end } = await world(t)
+  const { or, rig, bot, heard, agent, turn, end } = await world(t)
   await rig.rpc('botSet', { id: bot.id, idleMax: 2 }) // the diff scan's first answer counts as a move
   const a = await agent('claude', 'mine')
   await rig.rpc('botKeepWs', { id: bot.id, ws: a.ws })
@@ -848,7 +848,56 @@ test('W54: a given workspace stops at its idle limit as one it started does', as
     await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
   }
   assert.equal((await wsOf()).keptBy.stopped, true)
-  assert.ok((await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.some((x: any) => /I stop following mine: say continue/.test(x.text)))
+  // A140: a card, not a line: the bot asks you; another workspace joins it; Let it go: never woken for them; Go on: from 0
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const cards = async () => (await chat()).filter((x: any) => x.ask?.act?.kind === 'follow')
+  const view = async () => (await rig.rpc('state')).bots.find((x: any) => x.id === bot.id)
+  assert.match((await cards())[0].text, /\n- mine: 2 wake-ups in a row changed nothing\. PR #42: open, checks running\.$/)
+  assert.deepEqual([(await view()).state, (await view()).ask.options.map((o: any) => o.label ?? o)], ['asks', ['Go on', 'Let it go']])
+  const b = await agent('claude', 'theirs')
+  await rig.rpc('botKeepWs', { id: bot.id, ws: b.ws })
+  const other = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === b.ws)
+  for (let i = 2; i < 12 && !(await other()).keptBy.stopped; i++) {
+    const was = (await other()).keptBy.wakes ?? 0
+    await turn(b.tab), await end(b.tab, `Turn ${i}`)
+    await until(async () => (await other()).keptBy.stopped || (await other()).keptBy.wakes === was + 1, `its wake ${i}`)
+    await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  }
+  const [card, ...rest] = await cards()
+  assert.deepEqual([rest.length, card.ask.act.ids], [0, [a.ws, b.ws]], 'one card')
+  assert.match(card.text, /\n- mine: .*\n- theirs: 2 wake-ups/)
+  const n = or.hits.length
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  await until(() => or.hits.length === n + 1, 'woken once')
+  assert.deepEqual([(await wsOf()).keptBy.stopped, (await other()).keptBy.stopped], [undefined, undefined])
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  for (let i = 2; i < 12 && !(await wsOf()).keptBy.stopped; i++) {
+    const was = (await wsOf()).keptBy.wakes ?? 0
+    await turn(a.tab), await end(a.tab, `Again ${i}`)
+    await until(async () => (await wsOf()).keptBy.stopped || (await wsOf()).keptBy.wakes === was + 1, `wake ${i}`)
+    await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  }
+  const again = (await cards()).at(-1)
+  assert.deepEqual(again.ask.act.ids, [a.ws], 'a card anew')
+  const theirs = (await other()).keptBy
+  assert.ok(theirs.mark !== undefined, 'the other one went on')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: again.ask.id, n: 1 })
+  assert.equal((await wsOf()).keptBy, undefined, 'let go')
+  assert.deepEqual((await other()).keptBy, theirs, "its card's pick is no message: the other one's counts stay")
+  const m = or.hits.length
+  await turn(a.tab), await end(a.tab, 'Nobody hears')
+  await sleep(1200)
+  assert.equal(or.hits.length, m)
+  // its workspace deleted since: either pick closes the card
+  for (let i = 2; i < 12 && !(await other()).keptBy.stopped; i++) {
+    const was = (await other()).keptBy.wakes ?? 0
+    await turn(b.tab), await end(b.tab, `Last ${i}`)
+    await until(async () => (await other()).keptBy.stopped || (await other()).keptBy.wakes === was + 1, `last wake ${i}`)
+    await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  }
+  await rig.rpc('wsRm', { id: b.ws, force: true })
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: (await cards()).at(-1).ask.id, n: 1 })
+  assert.equal((await cards()).at(-1).ask.picked, 'Let it go')
 })
 
 // R149: what one tab said holds back no other's

@@ -702,8 +702,8 @@ export function permSecrets(input: unknown, prior?: string | null): AskSecret[] 
   return [...all.values()].slice(0, 5)
 }
 const fence = (t: string) => (f => `${f}\n${t}\n${f}`)('`'.repeat(Math.max(3, ...[...t.matchAll(/`+/g)].map(m => m[0].length + 1))))
-export function shareMd(title: string, agent: string, said: Said[]) {
-  const parts = [`# ${title}`]
+export function shareMd(title: string, agent: string, said: Said[], skipped?: boolean) {
+  const parts = [`# ${title}`, ...(skipped ? ['*The earlier part of this chat is not in this share: it is too long to be read whole.*'] : [])] // C42
   for (const s of said) {
     if (s.who === 'screen') parts.push(fence(s.text))
     else if (s.who === 'new') parts.push('---')

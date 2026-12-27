@@ -1,3 +1,4 @@
+import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
 import { spansAcross } from '../src/shared/secrets.ts'
@@ -19,7 +20,7 @@ import { DATA_SECRETS } from '../src/daemon/dir.ts'
 import { scanStats, statFiles, stats } from '../src/daemon/files.ts'
 import { state } from '../src/daemon/core.ts'
 import { fillTemplate as fillPrTemplate } from '../src/shared/prTemplate.ts'
-import { bgDoneOf, imageFit, imageSides, movedBlocks, quoteOf, findHits, paletteKey, foldersOf, fuzzyFiles, hunkNext, lastStep, shipPrimary, silentFor, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
+import { toastsDue, toastsGo, toastsHold, completions, bgDoneOf, imageFit, imageSides, movedBlocks, quoteOf, findHits, paletteKey, foldersOf, fuzzyFiles, hunkNext, lastStep, shipPrimary, silentFor, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
 import { FIND, findKey, freshOf } from '../src/shared/settingsMap.ts'
 import { sendIs, setSendKey } from '../src/shared/keys.ts'
 import { repoOf } from '../src/daemon/codespace.ts'
@@ -44,11 +45,11 @@ import { menuModel } from '../src/renderer/src/menuModel.ts'
 import { SNAP_MAX, SNAP_VERSION, snapOf, snapshotOf } from '../src/renderer/src/snapshot.ts'
 import { hexToOklch, inP3, oklchToHex, p3Boost } from '../src/renderer/src/color.ts'
 import { OUT_DESK, OUT_MAX, type OutItem, outAdd, outbox, outCall, outDesk, outDrop, outFlush, outParams, outReplay, outText, reconnecting } from '../src/renderer/src/outbox.ts'
-import { RECENT_MAX, RECENT_MS, recent, type Recent, recentAdd, recentBack, recentKept, recentOf, recentShown } from '../src/renderer/src/recent.ts'
+import { lastUndo, RECENT_MAX, RECENT_MS, recent, type Recent, recentAdd, recentBack, recentKept, recentOf, recentShown } from '../src/renderer/src/recent.ts'
 import { sleep } from './helpers.ts'
 import { deflateSync } from 'node:zlib'
 import { pixelDiff, pngPixels } from '../src/shared/pixelDiff.ts'
-import { chatCtx, type PromptRec, promptAdd, promptModes, promptNoise, promptsIn, replySays, splitReply, typedOf, withRecent, withReply } from '../src/shared/promptHistory.ts'
+import { chatCtx, type PromptRec, maskPrompt, promptAdd, promptModes, promptNoise, promptsIn, replySays, splitReply, typedOf, withRecent, withReply } from '../src/shared/promptHistory.ts'
 
 test('newReview: a new thread or a higher count is new; the same or a lower count (a comment hidden) is not', () => {
   assert.equal(newReview('t1:1'), true, 'nothing sent yet')
@@ -406,7 +407,7 @@ test('Needs you and ⌘J: waiting oldest first, fresh finishes newest first, sta
 
 test("S6: DATA_SECRETS hides the MCP share key, hook deliveries, starts, tool days and the rotated log from a sandboxed claude; debt's SECURITY names their files", () => {
   const hidden = (name: string) => DATA_SECRETS.some(g => new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`).test(name))
-  for (const f of ['mcp-share.key', 'hook-deliveries.json', 'starts.json', 'tool-days.json', 'daemon.log', 'daemon.log.1', 'daemon.log.2', 'state.json.123.ab12cd34.tmp', 'clients.json.unread-1766570000000', 'mail.json.unread-1766570000000', 'tabkeys', 'bots', 'shared' /* S74 */]) assert.ok(hidden(f), f)
+  for (const f of ['before-0.112.0', 'before-0.112.0.part', '.backup-x1', '.restore-x1', 'backup-before-restore-2026-12-26T10-00-00', 'mcp-share.key', 'hook-deliveries.json', 'starts.json', 'tool-days.json', 'daemon.log', 'daemon.log.1', 'daemon.log.2', 'state.json.123.ab12cd34.tmp', 'clients.json.unread-1766570000000', 'mail.json.unread-1766570000000', 'tabkeys', 'bots', 'shared' /* S74 */]) assert.ok(hidden(f), f)
   for (const f of ['src/daemon/mcpShare.ts', 'src/shared/osc52.ts', 'src/daemon/safe.ts']) assert.ok(SECURITY.has(f) && existsSync(new URL(`../${f}`, import.meta.url)), f)
 })
 
@@ -3045,4 +3046,52 @@ test('U171: a mouse’s wheel zooms a big picture, a trackpad’s two fingers mo
   assert.deepEqual([e({ deltaY: 4 }), e({ deltaY: 61.5 }), e({ deltaX: 3, deltaY: 80 })].map(wheelZooms), [false, false, false])
   assert.deepEqual([fullZoom(3000, 1000), fullZoom(200, 200), fullZoom(1000, 1000), fullZoom(20_000, 1000), fullZoom(0, 0)], [3, 1, 1, 8, 1])
   assert.deepEqual([zoomPercent(1, 3000, 1000), zoomPercent(3, 3000, 1000), zoomPercent(1, 200, 200)], [33, 100, 100])
+})
+
+test('C49: queueMerge: all, one up, a /command in the middle, another\'s message, one message', () => {
+  const all = ['a', 'b ', '/compact', 'c', 'd']
+  assert.deepEqual(queueMerge(all, 'all', all), { queue: ['a\n\nb', '/compact', 'c\n\nd'], places: [[0, 1], 2, [3, 4]] })
+  assert.deepEqual(queueMerge(all, 4, all), { queue: ['a', 'b ', '/compact', 'c\n\nd'], places: [0, 1, 2, [3, 4]] })
+  assert.equal(queueMerge(all, 2, all), undefined, 'a command goes alone')
+  assert.equal(queueMerge(all, 3, all), undefined, 'nor is one joined to it')
+  assert.deepEqual(queueMerge(['a', 'b', 'c'], 'all', ['a', 'c']), undefined, "a bot's between")
+  assert.equal(queueMerge(['a'], 'all', ['a']), undefined)
+})
+
+test("F120: #'s rows: what's here first and in place, GitHub's older ones after it, none twice, 8 in all", () => {
+  const ref = (n: number, title: string, o: object = {}) => ({ n, title, url: `u${n}`, kind: 'issue' as const, ...o })
+  const rows = completions({ ch: '#', q: 'login', from: 0 }, { refs: [ref(90, 'Login page'), ref(80, 'Cart')], older: [ref(2, 'Login loops', { closed: true }), ref(90, 'Login page')] })
+  assert.deepEqual(rows.map(r => [r.label, r.sub, r.group]), [['#90 Login page', 'issue', undefined], ['#2 Login loops', 'issue · closed', 'Older']])
+})
+
+test('S90: maskPrompt: the secret alone, a URL keeps its user and host; two prompts that differ only by it are one', () => {
+  const p = (pw: string) => `connect to postgres://app:${pw}@db.shop.test/main and count the orders`
+  assert.equal(maskPrompt(p('fake-secret-1')), 'connect to postgres://app:••••@db.shop.test/main and count the orders')
+  assert.equal(maskPrompt(maskPrompt(p('fake-secret-1'))), maskPrompt(p('fake-secret-1')))
+  assert.equal(maskPrompt('fix the cart'), 'fix the cart')
+  assert.deepEqual(withRecent([{ text: maskPrompt(p('fake-secret-1')), at: 5 }], [{ text: p('fake-secret-1'), at: 5 }]).map(x => x.text), [maskPrompt(p('fake-secret-1'))], "the chat's own message is the one the file has: once, masked")
+  const l = [p('fake-secret-1'), p('fake-secret-2')].reduce<PromptRec[]>((l, t, at) => promptAdd(l, { text: maskPrompt(t), at }, 9), [])
+  assert.deepEqual(l.map(x => x.at), [1])
+})
+
+test('U179: lastUndo: the newest one still to undo, two minutes back at most; an error, a busy or an undone one passed over', () => {
+  const now = 1e12
+  const r = (id: number, ago: number, o: object = {}) => ({ id, at: now - ago, text: `did ${id}`, undo: () => {}, ...o })
+  assert.equal(lastUndo([r(1, 90_000), r(2, 60_000), r(3, 1000, { undone: true }), r(4, 500, { busy: true }), { id: 5, at: now, text: 'oops', err: true }], now)?.id, 2)
+  assert.equal(lastUndo([r(1, 121_000)], now), undefined)
+  assert.equal(lastUndo([], now), undefined)
+})
+
+test("U180: toasts' time stands still while held, and each has 2 s at least once let go; one under way has none", () => {
+  const l = [{ id: 1, ms: 8000, from: 0 }, { id: 2, ms: 6000, from: 1000 }, { id: 3, from: 0 }]
+  assert.deepEqual(toastsDue(l, 6500), { due: [], next: 500 })
+  assert.deepEqual(toastsDue(l, 7500), { due: [2], next: 500 })
+  const held = toastsHold(l, 6900)
+  assert.deepEqual(toastsDue(held, 60_000), { due: [], next: undefined }, 'none runs')
+  assert.deepEqual(toastsHold(held, 60_000), held, 'held already')
+  const go = toastsGo(held, 60_000)
+  assert.deepEqual(go.map(t => t.ms), [2000, 2000, undefined])
+  assert.deepEqual(toastsDue(go, 61_999), { due: [], next: 1 })
+  assert.deepEqual(toastsDue(go, 62_000), { due: [1, 2], next: undefined })
+  assert.equal(toastsGo(toastsHold([{ id: 1, ms: 8000, from: 0 }], 1000), 5000)[0].ms, 7000, 'what it had left')
 })

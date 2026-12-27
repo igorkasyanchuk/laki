@@ -1088,10 +1088,10 @@ export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' |
   const s = /(^|\n)\/([^\s/]*)$/.exec(before)
   return s ? { ch: '/', q: s[2], from: caret - s[2].length - 1 } : null
 }
-export type Ref = { n: number; title: string; url: string; kind: 'PR' | 'issue'; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number } // repo: owner/name, when the project has several GitHub remotes; blocked: the open issues it waits on
+export type Ref = { closed?: true; n: number; title: string; url: string; kind: 'PR' | 'issue'; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number } // repo: owner/name, when the project has several GitHub remotes; blocked: the open issues it waits on
 // an issue's row: its repo (several remotes: upstream's #42 isn't origin's), who has it and the PRs that close it (#12
 // draft), so you don't start what someone already does
-const refSub = (r: Ref) => [r.repo, r.kind, r.assignees?.length ? r.assignees.map(a => `@${a}`).join(', ') : '', r.prs?.length ? r.prs.map(q => `#${q.number} ${q.state}`).join(', ') : ''].filter(Boolean).join(' · ')
+const refSub = (r: Ref) => [r.repo, r.kind, r.closed && 'closed', r.assignees?.length ? r.assignees.map(a => `@${a}`).join(', ') : '', r.prs?.length ? r.prs.map(q => `#${q.number} ${q.state}`).join(', ') : ''].filter(Boolean).join(' · ')
 // the rows a trigger offers, 8 at most: files (changed ones first when nothing is typed), refs by number or title words,
 // templates by name
 // U21: a mention's name or handle has the words typed (a space in them: a - in the handle)
@@ -1108,7 +1108,7 @@ function mentionRows(ms: Mention[], q: string, max: number) {
   return hits.filter(m => keep.has(m)).map(m => ({ label: m.label, sub: `${m.sub} · @${m.token}`, value: `@${m.token}`, group: group(m), ...(m.off && { off: m.off }) }))
 }
 export type AgentCommand = { name: string; sub: string; skill?: boolean; plugin?: string; builtin?: boolean } // the daemon's agentCommands: /name (codex's skills $name)
-export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[]; secret?: boolean; lines?: Record<string, number> /* files' line counts, the ones read */ }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string; blocked?: number; secret?: true; file?: string /* with a line range: the file's path alone */; range?: string; past?: number /* its lines: the range starts after them, left out */ }[] {
+export function completions(t: Trigger, o: { files?: string[]; changed?: string[]; refs?: Ref[]; older?: Ref[] /* F120: GitHub's search for its words: under the ones already here */; templates?: Template[]; commands?: AgentCommand[]; mentions?: Mention[]; secret?: boolean; lines?: Record<string, number> /* files' line counts, the ones read */ }, max = 8): { label: string; hits?: number[]; sub?: string; value: string; template?: Template; group?: string; off?: string; blocked?: number; secret?: true; file?: string /* with a line range: the file's path alone */; range?: string; past?: number /* its lines: the range starts after them, left out */ }[] {
   const q = t.q.toLowerCase()
   // Reader's: workspaces and projects; a bot's chat's and Laki AI's: bots too. U173: with files, those first (6 at most)
   const named = t.ch === '@' && o.mentions ? mentionRows(o.mentions, q, Math.max(max, 12)) : undefined
@@ -1122,10 +1122,9 @@ export function completions(t: Trigger, o: { files?: string[]; changed?: string[
   }
   if (t.ch === '#') {
     const words = q.replace(/^#/, '').split(/\s+/).filter(Boolean)
-    return (o.refs ?? [])
-      .filter(r => words.every(w => String(r.n).startsWith(w) || r.title.toLowerCase().includes(w) || !!r.repo?.toLowerCase().includes(w))) // its repo's name too: #upstream 42
-      .slice(0, max)
-      .map(r => ({ label: `#${r.n} ${r.title}`, sub: refSub(r), value: r.url, ...(r.blocked && { blocked: r.blocked }) }))
+    const row = (r: Ref) => ({ label: `#${r.n} ${r.title}`, sub: refSub(r), value: r.url, ...(r.blocked && { blocked: r.blocked }) })
+    const here = (o.refs ?? []).filter(r => words.every(w => String(r.n).startsWith(w) || r.title.toLowerCase().includes(w) || !!r.repo?.toLowerCase().includes(w))).slice(0, max) // its repo's name too: #upstream 42
+    return [...here.map(row), ...(o.older ?? []).filter(r => !here.some(h => h.url === r.url)).slice(0, max - here.length).map(r => ({ ...row(r), group: 'Older' }))]
   }
   // #1: Laki's own /secret first (a box that attaches secrets), then your templates, then the agent's own commands and
   // skills (picked: /name as typed for the agent to run)
@@ -1969,12 +1968,12 @@ export function keepHow(f: { type: string; size: number; dir?: boolean }, o: { f
 // what the Ship sheet says first (V94), a chip each: what's in the way, what still runs, what's fine; act: the button in it
 export type ShipCheck = { key: 'check' | 'overlaps' | 'pull' | 'base' | 'body' | 'split'; tone: 'bad' | 'warn' | 'run' | 'plain' | 'ok'; text: string; act?: string }
 const TONES = ['bad', 'warn', 'run', 'plain', 'ok']
-export function shipChecks(o: { remote?: number /* F100 */; check?: string; overlaps: number; behind: number; base: string; grown?: { was: { files: number; lines: number }; now: { files: number; lines: number } }; files?: number /* set: enough of them to split */ }): ShipCheck[] {
+export function shipChecks(o: { migration?: string /* F121: two that clash, in words */; remote?: number /* F100 */; check?: string; overlaps: number; behind: number; base: string; grown?: { was: { files: number; lines: number }; now: { files: number; lines: number } }; files?: number /* set: enough of them to split */ }): ShipCheck[] {
   const { check: c, grown: g } = o
   const s = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
   const all: ShipCheck[] = [
     ...(c ? [{ key: 'check', ...(c === 'passed' ? { tone: 'ok', text: 'Done check passed' } : c === 'checking' ? { tone: 'run', text: 'Done check running' } : c === 'unchecked' ? { tone: 'warn', text: "Done check didn't run" } : { tone: 'bad', text: 'Done check failed' }) } as ShipCheck] : []),
-    o.overlaps ? { key: 'overlaps', tone: 'warn', text: `${s(o.overlaps, 'overlap')} with other work`, act: 'See them' } : { key: 'overlaps', tone: 'ok', text: 'No overlaps' },
+    o.migration ? { key: 'overlaps', tone: 'warn', text: o.migration, act: 'See them' } : o.overlaps ? { key: 'overlaps', tone: 'warn', text: `${s(o.overlaps, 'overlap')} with other work`, act: 'See them' } : { key: 'overlaps', tone: 'ok', text: 'No overlaps' },
     ...(o.remote ? [{ key: 'pull', tone: 'warn', text: `${s(o.remote, 'commit')} on its PR's branch not here`, act: 'Pull first' } as ShipCheck] : []),
     o.behind ? { key: 'base', tone: 'warn', text: `${s(o.behind, 'commit')} behind ${o.base}`, act: `Update from ${o.base}` } : { key: 'base', tone: 'ok', text: `Up to date with ${o.base}` },
     ...(g ? [{ key: 'body', tone: 'warn', text: `PR description written at ${s(g.was.files, 'file')}, ${s(g.was.lines, 'line')}; now ${g.now.files}, ${g.now.lines}`, act: 'Update description' } as ShipCheck] : []),
@@ -1995,3 +1994,12 @@ export const soon = (t: number, now = Date.now()) => {
 // a scheduled task's name: its own, else its extension's action's, else its prompt's start
 export const schedName = (s: { name?: string; prompt: string; widget?: string; action?: string }, widgets?: readonly { id: string; name: string }[]) =>
   s.name || (s.widget && !s.prompt ? `${widgets?.find(w => w.id === s.widget)?.name ?? s.widget}: ${s.action || 'fetch'}` : s.prompt.slice(0, 40))
+
+// U180: a toast's time: ms it has, from (when it began to run), left once it stood still. held (the pointer or the focus on the
+// toasts, the window hidden): none runs, and let go each has 2 s at least; one under way (no ms) has none
+export type ToastTime = { id: number; ms?: number; from?: number; left?: number }
+export const TOAST_LEAST = 2000
+export const toastsHold = <T extends ToastTime>(l: T[], now: number): T[] => l.map(t => (t.ms === undefined || t.left !== undefined ? t : { ...t, left: Math.max(0, (t.from ?? now) + t.ms - now) }))
+export const toastsGo = <T extends ToastTime>(l: T[], now: number): T[] => l.map(t => (t.left === undefined ? t : { ...t, ms: Math.max(TOAST_LEAST, t.left), from: now, left: undefined }))
+// those over, and how long till the next (none runs: undefined)
+export const toastsDue = (l: ToastTime[], now: number) => (run => ({ due: run.filter(t => (t.from ?? now) + t.ms! <= now).map(t => t.id), next: run.filter(t => (t.from ?? now) + t.ms! > now).reduce<number | undefined>((m, t) => Math.min(m ?? Infinity, (t.from ?? now) + t.ms! - now), undefined) }))(l.filter(t => t.ms !== undefined && t.left === undefined))

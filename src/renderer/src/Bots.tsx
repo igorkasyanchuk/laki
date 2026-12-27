@@ -16,7 +16,7 @@ import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
 import { type AiSettings, askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT_STARTERS, BOT_TEAMS, BOT_WIP, effortsFor, fromOutside, fromWords, IDLE_MAX, TAB_COLORS, WAKE_MAX } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
-import { parseSlash, SLASH, slashNo } from '../../shared/botSlash'
+import { parseSlash, SLASH, slashNew, slashNo } from '../../shared/botSlash'
 import { focusDone, focusOf } from '../../shared/botFocus'
 import { hm, limitWords } from '../../shared/botHold'
 import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
@@ -47,7 +47,7 @@ import { ago } from '../../shared/widget'
 import { Composer, PromptInput, useDraft } from './PromptInput'
 import { Folded, LoneRefs, Markdown } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
-import { ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
+import { keyTip, ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
 import { chatActs } from './UserMsg'
 import { botRows, stepIn } from './listFilter'
 import { closeCard, type Closed, isClosed } from './botCards'
@@ -328,7 +328,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
           <button className={`ai-new bots-new${at === 'new' ? ' on' : ''}`} aria-current={at === 'new' || undefined} onClick={() => onPick('new')}>
             <Icon name="pencil" size={13} /> New bot
           </button>
-          {(bots.length > 4 || !!q) && <input type="search" className="list-filter" value={q} placeholder="Filter" aria-label="Filter bots: name, group, project or state" onChange={e => (setQ(e.target.value), setHi(e.target.value.trim() ? 0 : -1))} onKeyDown={filterKey} />}
+          {(bots.length > 4 || !!q) && <input type="search" data-page-find className="list-filter" value={q} placeholder={keyTip('Filter', 'find')} aria-label="Filter bots: name, group, project or state" onChange={e => (setQ(e.target.value), setHi(e.target.value.trim() ? 0 : -1))} onKeyDown={filterKey} />}
           {q.trim() && !matches.length && <p className="muted small list-none">No bot matches “{q.trim()}”</p>}
           {pinned.length > 0 && (
             <div className="bots-pinned" aria-label="Pinned">
@@ -1295,7 +1295,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
     if (!can) return
     setErr('')
     // F75: a command runs in Laki, never sent: its images stay in the box, and it comes back there if it can't run
-    const cmd = hasCap(view, 'bot.slash') ? parseSlash(text) : undefined
+    const cmd = hasCap(view, 'bot.slash') ? (c => (c && (!slashNew(c.cmd) || hasCap(view, 'bot.slash2')) ? c : undefined))(parseSlash(text)) : undefined
     if (cmd) {
       const no = slashNo(cmd, !!thread)
       if (no) return setErr(no)
@@ -1461,6 +1461,20 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
             ))}
           </div>
         )}
+        {/* A134: its turn has gone silent */}
+        {b.silent?.filter(x => x.chat === chat).map(x => (
+          <div key={x.chat} className="bot-held small" role="status">
+            <span>
+              Nothing from {x.by} since {hm(x.at, Date.now())}.{b.behind ? ` ${b.behind} update${b.behind > 1 ? 's wait' : ' waits'} behind this turn.` : ''}
+            </span>
+            <button className="link" title="End this turn; what waits goes on" onClick={() => api.call('aiStop', { chat }).catch(fail(setErr))}>
+              Stop and go on
+            </button>
+            <button className="link" title="Say it again after 10 more silent minutes" onClick={() => api.call('botKeepWaiting', { id: b.id, chat }).catch(fail(setErr))}>
+              Keep waiting
+            </button>
+          </div>
+        ))}
         {/* R58: what its workspaces told it since, held behind its question */}
         {b.waits && !d?.busy && (
           <div className="bot-held small" role="status">
@@ -1520,7 +1534,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
           )}
           <PromptInput
             history={{ chat, bot: b.id, project: b.projects?.[0], here: thread ? 'This thread' : 'This bot', recent: () => yourMsgs(d?.chat) }}
-            complete={{ key: chat, mentions: () => mentions, templates: () => view.settings?.templates ?? [], ...(hasCap(view, 'bot.slash') && { commands: () => Promise.resolve(SLASH.filter(s => !thread || s.name !== 'fresh').map(s => ({ name: s.name, sub: `${'arg' in s ? `${s.arg} · ` : ''}${s.hint}` }))) }) }}
+            complete={{ key: chat, mentions: () => mentions, templates: () => view.settings?.templates ?? [], ...(hasCap(view, 'bot.slash') && { commands: () => Promise.resolve(SLASH.filter(s => (!thread || s.name !== 'fresh') && (!slashNew(s.name) || hasCap(view, 'bot.slash2'))).map(s => ({ name: s.name, sub: `${'arg' in s ? `${s.arg} · ` : ''}${s.hint}` }))) }) }}
             value={text}
             onChange={setText}
             images={images}

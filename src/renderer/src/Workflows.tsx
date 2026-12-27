@@ -29,7 +29,7 @@ import { Modal } from './panels'
 import { type At, atOf, editBlock, navOf, type Sel } from './wfNav'
 export type { Sel } from './wfNav'
 import { DiffRows, lineClass } from './Diff'
-import { Ghosts, ask, choose, Icon, IconButton, keep, load, type MenuItem, Page, Switch, useMenu, ScrollEdge } from './ui'
+import { keyTip, Ghosts, ask, choose, Icon, IconButton, keep, load, type MenuItem, Page, Switch, useMenu, ScrollEdge } from './ui'
 import './stats.css'
 import './workflows.css'
 import './pagetitle.css'
@@ -231,7 +231,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
   // to the trash at once, its toast's Undo puts it back (flowRestore); its runs stay on the list
   const removeWf = (w: WorkflowItem) =>
     api.call<{ trash: string }>('flowRm', { id: w.id, source: w.source, project: w.project }).then(
-      x => (refresh(), api.toast(`Deleted ${w.name}`, () => void api.call('flowRestore', { trash: x.trash }).then(refresh, e => api.toast((e as Error).message))), true),
+      x => (refresh(), api.toast(`Deleted ${w.name}`, () => api.call('flowRestore', { trash: x.trash }).then(refresh)), true),
       e => (api.toast((e as Error).message), false),
     )
   // Run again (an ended run's id) or Run from here (and a block): the new run opens
@@ -414,7 +414,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
               {((mine?.length ?? 0) > 4 || !!wq || !!wp) && (
                 <span className="list-filters">
                   {wps.length > 1 && [['', 'All'], ...wps.map(p => [p, p === 'yours' ? 'Yours' : pname(p)])].map(([id, label]) => <button key={id} type="button" className={`wf-chip small ${wp === id ? 'on' : ''}`} aria-pressed={wp === id} onClick={() => setWp(id)}>{label}</button>)}
-                  <input type="search" className="list-filter" value={wq} placeholder="Filter" aria-label="Filter workflows: name, group, project or state" onChange={e => (setWq(e.target.value), setWhi(e.target.value.trim() ? 0 : -1))} onKeyDown={findKey} />
+                  <input type="search" data-page-find className="list-filter" value={wq} placeholder={keyTip('Filter', 'find')} aria-label="Filter workflows: name, group, project or state" onChange={e => (setWq(e.target.value), setWhi(e.target.value.trim() ? 0 : -1))} onKeyDown={findKey} />
                 </span>
               )}
             </div>
@@ -1281,7 +1281,7 @@ function Editor({ item, block, all = [], onOpenFlow, projects, presets, actions,
     </span>
   )
   return (
-    <div className="wf-editor">
+    <div className="wf-editor" data-own-undo={ro ? undefined : '' /* its ⌘Z, above: never keydown.ts' */}>
       <div className="wf-head">
         <div className="wf-title">
           <b>{wf.name}</b>

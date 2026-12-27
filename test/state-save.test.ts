@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { rescueLook } from '../src/daemon/stateSave.ts'
-import { fresh, running, sleep, until } from './helpers.ts'
+import { fileGone, filesRescue, filesRetry, keepFile, unsavedFiles } from '../src/daemon/unsavedFiles.ts'
+import { tmp } from './tmp.ts'
+import { fresh, openrouter, reply, running, sleep, until } from './helpers.ts'
 
 test('100 saves in a row are at most 2 writes; a change an RPC answered is there after a kill -9', async t => {
   const rig = await fresh(t)
@@ -199,4 +201,96 @@ test('E81: killed at random moments of its writes, state.json always reads', asy
     assert.ok(JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).v)
     await rig.start()
   }
+})
+
+test("R192: a bot's chat that can't be written is said, kept and saved once it can; as Laki stops a copy goes aside; the log never has its words", async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'The plum answer.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_DISK_TICK_MS: '300' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Lead' })
+  const at = join(rig.data, 'bots', bot.id)
+  const unsaved = async () => (await rig.rpc('state')).unsavedFiles
+  const disk = () => (f => (existsSync(f) ? readFileSync(f, 'utf8') : ''))(join(at, 'chat.json'))
+  const log = () => rig.out
+  chmodSync(at, 0o500)
+  await rig.rpc('botAsk', { id: bot.id, text: 'the first plum' })
+  const l = await until(unsaved, 'said')
+  assert.deepEqual(l.map((f: any) => [f.name, f.code]), [["Lead's chat", 'EACCES']])
+  assert.ok(!disk().includes('plum'))
+  await sleep(1000)
+  assert.equal(log().match(/Lead's chat: not saved: EACCES/g)?.length, 1, 'one line a spell')
+  chmodSync(at, 0o700)
+  await until(async () => !(await unsaved()), 'saved by itself')
+  assert.ok(disk().includes('The plum answer.'))
+  assert.equal((await rig.rpc('saveRetry')).files, undefined)
+  // still not as Laki stops: beside its data, 0600
+  chmodSync(at, 0o500)
+  await rig.rpc('botAsk', { id: bot.id, text: 'the second plum' })
+  await until(unsaved, 'said again')
+  await rig.stop()
+  chmodSync(at, 0o700) // before the rig's folder goes
+  const copy = join(rig.data, readdirSync(rig.data).find(f => f.startsWith('unsaved-'))!)
+  assert.ok(readFileSync(copy, 'utf8').includes('the second plum'))
+  assert.equal(statSync(copy).mode & 0o777, 0o600)
+  assert.ok(log().includes(copy) && !log().includes('plum'))
+})
+
+test("R192: a file whose folder can't be made, or is away, is kept and tried again; one deleted on purpose isn't", async t => {
+  const dir = tmp(t, 'unsaved')
+  const at = join(dir, 'away')
+  writeFileSync(at, '') // a file where its folder goes: nothing can be made in it
+  const [chat, gone] = [join(at, 'bots', 'chat.json'), join(at, 'bots', 'gone.json')]
+  for (const f of [chat, gone]) assert.equal(keepFile(f, f, () => '"words"'), false)
+  fileGone(gone)
+  assert.equal(filesRetry()?.length, 1, 'kept')
+  filesRescue([dir])
+  const copies = () => readdirSync(dir).filter(f => f.startsWith('unsaved-')).map(f => readFileSync(join(dir, f), 'utf8')).sort()
+  assert.deepEqual(copies(), ['"words"'])
+  const threads = ['a', 'b', 'c'].map(b => join(at, 'bots', b, 'threads', 't1.json')) // three bots' first threads, in one go
+  for (const f of threads) keepFile(f, f, () => f)
+  filesRescue([dir])
+  assert.deepEqual(copies().filter(x => x !== '"words"'), threads)
+  threads.forEach(fileGone)
+  rmSync(at)
+  assert.deepEqual([filesRetry(), unsavedFiles(), readFileSync(chat, 'utf8'), existsSync(gone)], [undefined, undefined, '"words"', false])
+})
+
+test("S90: the prompt history has a secret's place, never its value; an older Laki's is masked once, only their count in the log", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
+  const file = join(rig.data, 'prompts.json')
+  await rig.rpc('send', { target: tab.id, text: 'use postgres://app:fake-secret-new@db.shop.test/main' })
+  await until(async () => (await rig.screen(tab.id)).includes('fake-secret-new'), 'the agent got it as typed')
+  await until(() => existsSync(file), 'kept')
+  assert.match(readFileSync(file, 'utf8'), /postgres:\/\/app:••••@db\.shop\.test/)
+  assert.ok(!readFileSync(file, 'utf8').includes('fake-secret-new'))
+  await rig.rpc('send', { target: tab.id, text: `${'a '.repeat(1985)}postgres://app:fake-secret-0123456789@db.shop.test/main` }) // its 4,000 characters end inside the password
+  await until(() => readFileSync(file, 'utf8').includes('a a a'), 'kept too')
+  assert.ok(!readFileSync(file, 'utf8').includes('fake-secret'), 'masked before the cut')
+  await rig.stop()
+  writeFileSync(file, JSON.stringify([{ text: 'old postgres://app:fake-secret-old@db.shop.test/main', at: 1 }, { text: 'plain', at: 2 }]))
+  await rig.start()
+  const had = await rig.rpc('prompts')
+  assert.ok(JSON.stringify(had).includes('••••') && !JSON.stringify(had).includes('fake-secret-old'))
+  assert.ok(!readFileSync(file, 'utf8').includes('fake-secret-old'), 'on disk too')
+  const log = rig.out
+  assert.match(log, /secrets masked in 1 old prompt\n/)
+  assert.ok(!log.includes('fake-secret-old'))
+})
+
+test("its folder made read-only while a write is under way: the call still answers, the view says why", async t => {
+  const rig = await fresh(t, { env: { LAKI_TEST_SLOW_DISK: '600' } })
+  const set = rig.rpc('settingsSet', { nextPrompt: true })
+  await until(() => readdirSync(rig.data).some(f => /^state\.json\..*\.tmp$/.test(f)), 'its temp file there', 5000)
+  chmodSync(rig.data, 0o500) // before its rename: neither that nor the temp file's removal can work
+  try {
+    await set
+    assert.equal((await rig.rpc('state')).saveErr?.code, 'EACCES')
+  } finally {
+    chmodSync(rig.data, 0o700)
+  }
+  assert.equal((await rig.rpc('saveRetry')).saved, true)
 })

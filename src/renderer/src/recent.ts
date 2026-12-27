@@ -2,6 +2,8 @@
 // adds each here, ⌘K › Recent actions (RecentActions.tsx) shows them. This window's alone: a reload keeps the errors
 // (sessionStorage, their words only), never an Undo (U53).
 // The list is pure (recentAdd, recentOf: test/units-more.test.ts); the store under it is the window's
+// undo: gives back its promise, which fails if it does (never `void call(…)`): else ⌘Z says Undone, and its next press goes on to
+// what was done before
 export type Recent = { id: number; at: number; text: string; undo?: () => unknown; undone?: true; busy?: true; err?: true /* an error's toast, to read again */; why?: string /* its Undo was refused */ }
 export const RECENT_MAX = 20
 export const RECENT_MS = 30 * 60_000
@@ -12,6 +14,10 @@ export function recentAdd(l: Recent[], t: { id: number; at: number; text: string
   if (!undo && !t.err) return l
   return recentOf([...l.filter(x => undo || x.undo || x.text !== t.text), { id: t.id, at: t.at, text: t.text, ...(undo ? { undo } : { err: true as const }) }], t.at)
 }
+
+// U179: ⌘Z's: the newest action still to undo, at most 2 minutes old
+export const UNDO_MS = 2 * 60_000
+export const lastUndo = (l: Recent[], now = Date.now()) => l.findLast(x => !!x.undo && !x.undone && !x.busy && now - x.at <= UNDO_MS)
 
 export type RecentShow = 'all' | 'err' | 'undo'
 export const recentShown = (l: Recent[], show: RecentShow) => l.filter(x => show === 'all' || (show === 'err' ? x.err : !!x.undo))

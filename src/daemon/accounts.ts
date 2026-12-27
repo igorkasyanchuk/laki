@@ -11,7 +11,7 @@ import { modelLines, piModels } from '../shared/modelParse.ts'
 import { cursorModels } from '../shared/cursorHook.ts'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { type Account, ACCOUNT_AGENTS, agentOn, accountMark, TAB_COLORS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
+import { priceOf, type Account, ACCOUNT_AGENTS, agentOn, accountMark, TAB_COLORS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
 import { keyFiles, keyRead, keySave, keyWrite } from './keychain.ts'
 import { localUrl } from './netAddr.ts'
 import { changed, log, opencodeEnv, opencodeModels, presetNamed, presetOf, presets, q, rt, save, state, watchLimits } from './core.ts'
@@ -270,7 +270,9 @@ const known = new Map<string, AgentModel[]>()
 export const modelsKnown = (agent: string, preset?: string) => (isAccountAgent(agent) ? known.get(`${agent}:${presetNamed(preset)?.account ?? accountUsed(agent)}`) : undefined) ?? []
 export const effortsSaid = new Map<string, Set<string>>() // by agent: every effort its models named (core's modelCheck takes them too: codex's max, ultra)
 const saidEfforts = (agent: string) => (l: AgentModel[]) => (l.forEach(m => m.efforts?.forEach(e => (effortsSaid.get(agent) ?? effortsSaid.set(agent, new Set()).get(agent)!).add(e))), l)
-export function agentModels(o: { agent?: string; preset?: string; refresh?: boolean }): Promise<AgentModel[]> {
+// C43: each with its API price, as Usage counts it (your own prices over the table's); the kept lists stay without
+export const agentModels = (o: { agent?: string; preset?: string; refresh?: boolean }): Promise<AgentModel[]> => modelsOf(o).then(l => l.map(m => (p => (p ? { ...m, price: { in: p.in, out: p.out } } : m))(priceOf(m.id))))
+function modelsOf(o: { agent?: string; preset?: string; refresh?: boolean }): Promise<AgentModel[]> {
   const agent = o.agent
   if (!agentOn(state.settings, agent)) return Promise.resolve([]) // turned off: never asked
   if (agent === 'command' || agent === 'acp') return acpAsk(presetNamed(o.preset), o.refresh)

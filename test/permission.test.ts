@@ -2,14 +2,14 @@
 // the hook printing nothing, the phone's push with secrets masked; permOf's words per tool
 import assert from 'node:assert/strict'
 import { execSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { alwaysOf, argsOf, diffCounts, lineDiff, mcpRuleOf, mcpRuleOk, optLabel, permDiff, permOf, permVerb } from '../src/shared/ask.ts'
 import { argsBody, noteWhole } from '../src/renderer/src/text.ts'
 import { fresh, openrouter, reply, until, shared } from './helpers.ts'
+import { tmp } from './tmp.ts'
 import { priorOf } from '../src/shared/conn.ts'
 import { looksInjected } from '../src/shared/fence.ts'
 
@@ -90,9 +90,9 @@ test('permDiff: an Edit, MultiEdit or Write as lines kept, gone and new; capped;
   assert.equal(lineDiff('a\n'.repeat(400), 'b\n'.repeat(400)).length, 802) // past the LCS cap: all out, all in
 })
 
-test("priorOf: a Write's file as it is, only a plain one in its workspace; a new one ''", () => {
-  const root = mkdtempSync(join(tmpdir(), 'laki-prior-'))
-  const out = mkdtempSync(join(tmpdir(), 'laki-out-'))
+test("priorOf: a Write's file as it is, only a plain one in its workspace; a new one ''", t => {
+  const root = tmp(t, 'prior')
+  const out = tmp(t, 'out')
   writeFileSync(join(root, 'a.ts'), 'one\n')
   writeFileSync(join(out, 'secret'), 'token')
   symlinkSync(join(out, 'secret'), join(root, 'link'))

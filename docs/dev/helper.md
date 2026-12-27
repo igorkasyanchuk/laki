@@ -47,12 +47,12 @@ daemon's `process.execPath`, which is that binary.
 
 | what | spawned at | runs |
 |---|---|---|
-| the daemon | `src/shared/conn.ts:146` `ensureDaemon` (the app's main: `src/main/index.ts:319` `start`'s env; the CLI's autostart) | `out/main/daemon.js` |
-| the pty host | `src/daemon/ptyHost.ts:164` `up`, the daemon's `process.execPath` | `out/main/ptyhost.js` |
-| the CLI | `src/daemon/core.ts:285` `cliArgv`: the launcher on PATH (`cliText`, `LAKI_CLI` :425), the skills' (`skill.ts:47`), an extension's `$LAKI_CLI` (`widgets.ts:1012`) | `out/main/cli.js` |
-| `laki mcp` | `cliArgv` too: the skills' MCP command (`skill.ts:36`), Laki AI's (`ai.ts:870` `mcpWith`) | `out/main/cli.js mcp` |
-| hooks | `core.ts:291` `hookArgv` | `out/main/hook.js` |
+| the daemon | `src/shared/conn.ts` `ensureDaemon` (the app's main: `src/main/index.ts` `daemon`, its env `start`; the CLI's autostart) | `out/main/daemon.js` |
+| the pty host | `src/daemon/ptyHost.ts` `up` and `src/daemon/ptyEarly.ts` `start`, the daemon's `process.execPath` | `out/main/ptyhost.js` |
+| the CLI | `src/daemon/core.ts` `cliArgv`: the launcher on PATH (`src/daemon/cliLauncher.ts` `cliText`, `src/daemon/core.ts` `LAKI_CLI`), the skills' (`src/daemon/skill.ts` `files`), an extension's `$LAKI_CLI` (`src/daemon/widgets.ts` `envOf`) | `out/main/cli.js` |
+| `laki mcp` | `cliArgv` too: the skills' MCP command (`src/daemon/skill.ts` `mcpArgv`), Laki AI's (`src/daemon/ai.ts` `mcpWith`) | `out/main/cli.js mcp` |
+| hooks | `src/daemon/core.ts` `hookArgv` | `out/main/hook.js` |
 | the sheet worker | `src/daemon/files.ts` `sheetsOf`: a `worker_threads` Worker in the daemon's process (no spawn) | `out/main/sheetWorker.js` |
 | the database worker | `src/daemon/files.ts` `dbOf` (#1), as the sheet worker | `out/main/dbWorker.js` |
-| widget scripts | `widgets.ts:1204` runs, `widgetEvents.ts:341` streams: the daemon's `process.execPath` | an extension's `.js` |
-| `--headless` | `src/main/index.ts:89`: main spawns `serve` | `out/main/cli.js serve` |
+| widget scripts | `src/daemon/widgets.ts` `widgetRun` runs, `src/daemon/widgetEvents.ts` `startStream` streams: the daemon's `process.execPath` | an extension's `.js` |
+| `--headless` | `src/main/index.ts` `headless`: main spawns `serve` | `out/main/cli.js serve` |

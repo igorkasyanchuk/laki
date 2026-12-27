@@ -271,7 +271,15 @@
   folders; a waiting to-do's stay (an image by its name, a file by its folder). Laki AI never takes a file: `imageOk`
   reads `<data>/images` only.
 
-**Archive when idle** (`pr.ts` `archiveIdleTick`, 30 min, `settings.archiveIdle` days, `archiveIdleKeepPR`): a worktree on this Mac whose last touch (`usedAt`, a client attached or `lookedAt`, `touchedAt`, `created`) and HEAD's commit are that old, kept for a pin, *Important*, a later start, an open PR, a queue, an agent at work (a terminal's too), a program running in a shell tab (`busyShells`), a dev server, script or port, a live workflow run, unpushed commits (`--not --remotes <base>`) or uncommitted ones; each reason logged once (`idleKept`). F65: one that is unfinished work (unpushed or uncommitted, a queue) is the workspace view's `left` (`idleLeft`: `why`, `days`), till it's touched again or a tick finds it shipped: Needs you's folded *Left unshipped* (Needs.tsx `LeftRow`: Open, Ship, Delete…), counted nowhere and never pushed. `wsArchive` with `by: 'auto'`, so gates hold it; the `archived` event's `idle` is the toast's. `wsRestore` sets `touchedAt`: an Undo counts a full period from there.
+One failed test (F122): `failsIn` gives each `FailedTest` its `cmd` (`shared/testOne.ts` `testCmd`: the runner's, or the project's `testOne`, quoted);
+`checkOne` runs those of the last check by name, through `step` (5 minutes, one workspace one at a time, not while the check runs), and keeps
+`now` on the row until the worktree's tree changes (`oneWatch`).
+
+Migrations (F121, `shared/migrations.ts`): `collisionsOf` (overlap.ts) adds a `Collision` with `migration` for two new files with one number in
+one folder (`same`), or a new one that sorts before what the base gained (`late`); a schema dump both change goes with it. Ship's sheet asks
+`overlapCheck` once as it opens.
+
+**Archive when idle** (`pr.ts` `archiveIdleTick`, 30 min, `settings.archiveIdle` days, `archiveIdleKeepPR`): a worktree on this Mac whose last touch (`usedAt`, a client attached or `lookedAt`, `touchedAt`, `created`) and HEAD's commit are that old, kept for a pin, *Important*, a later start, an open PR, a queue, an agent at work (a terminal's too), a program running in a shell tab (`busyShells`), a dev server, script or port, a live workflow run, unpushed commits (`--not --remotes <base>`) or uncommitted ones; each reason logged once (`idleKept`). F65: one that is unfinished work (unpushed or uncommitted, a queue) is the workspace view's `left` (`idleLeft`: `why`, `days`), till it's touched again or a tick finds it shipped: Needs you's folded *Left unshipped* (Needs.tsx `LeftRow`: Open, Ship, Delete…), counted nowhere and never pushed. `wsArchive` with `by: 'auto'`, so gates hold it; the `archived` event's `idle` is the toast's. `wsRestore` sets `touchedAt`: an Undo counts a full period from there. With `archiveIdle` off it only watches (F86): once an hour, 7 days, `unpushed commits` alone, pinned and important ones too; never `wsArchive`.
 
 #3 PR events (`inbound.ts`): `issueTick`'s issue events feed also gives `pr.labeled`, `pr.unlabeled` and
 `pr.review_requested` (`me`: the reviewer is `gh api user`'s login, `pr.ts` `ghLogin`); `pr.new_commits` comes from the
@@ -293,3 +301,7 @@ carries `counts`, its own tally, for LinkPeek.
 R91: the artifacts scan reads a storage folder's links file (`.laki-links.json`), its `.url` files and `.canvas/canvas.json` as Laki's own (storageIO.ts `readStorage`): a plain file only, never through a link, a FIFO or a device, 1 MB at most for JSON and 8 KB for a `.url`; one refused is skipped, said once in daemon.log (a `.url` stays a file). The canvas count's fallback lists `.canvas` only when it's a real folder.
 
 E21: each name in the data folder is classified in dir.ts: DATA_SECRETS (a sandboxed agent's Read is denied it, there yet or not), BACKUP_KEEP (`laki backup` carries it), BACKUP_PART (by rules of its own: No project's files) or DATA_PLAIN (neither: temp and trash folders, caches, flags, agents' config folders, and what agents may read: images, files, storage, worktrees). test/docs.test.ts fails on a `join(dir, '<name>')` in src/daemon that's in none of them.
+
+Artifacts' count (R195): `scanFiles` walks each live workspace's storage folder with the port scan, never into `scratch/` or Laki's own folders
+(`kindOf`), reads a folder again only once its mtime moved (one that couldn't be read: the next scan), everything every 5 minutes, and stops at 20,000 names. The gallery, the pick and
+`showWhat.ts` still list with `walkFiles`.

@@ -15,6 +15,7 @@ import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, find
 import { agentSaid } from './worked.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
+import { envScan } from './envMissing.ts'
 import { diff, genMark, inside, MAX_TEXT, mergeCheck, mergeClean, scanStats, textOf } from './files.ts'
 import { ghRepo } from './codespace.ts'
 import { away, csRefresh, HERE, readHostCfgs, slot } from './hosts.ts'
@@ -337,6 +338,7 @@ const FLOOR = 1000
 const noneAt = new Map<string, { at: number; head: string }>()
 const quietAt = new Map<string, number>()
 let limitedAt = 0
+export const ghRests = (now = Date.now()) => now - limitedAt < LIMITED || quota.low > now // F103: gh said rate limit, or its quota is low
 // P1: a worktree's branch on no remote (never pushed) has no PR to find: the timer's scans skip gh (and glab) for it,
 // asking anyway every UNPUSHED_EVERY (a PR opened for it from another machine); a push seen (onRemote), a branch move,
 // Ship and a turn's end (pushedMaybe) clear it. onRemote is one local git; an SSH host's answer is kept HOST_FRESH and
@@ -475,7 +477,7 @@ export async function prScanWs(id: string) {
 
 // who approved and who asked for changes: each one's last say (a comment review after an approval keeps it; a
 // dismissed one counts for neither), as GitHub's review decision reads them
-type GhReviewed = { reviews?: { author?: { login?: string }; state?: string; commit?: { oid?: string } }[] }
+type GhReviewed = { reviews?: { submittedAt?: string; authorAssociation?: string; author?: { login?: string }; state?: string; commit?: { oid?: string } }[] }
 // F101: who asked for changes on an older commit than the PR's now, isn't asked already, and has no open thread left on
 // it: Ask <login> again. The threads are read only then, and kept AGAIN_KEEP per commit; not read: no offer
 const AGAIN_KEEP = 5 * 60_000
@@ -492,6 +494,14 @@ async function againOf(at: At, j: GhReviewed & { state?: string; isDraft?: boole
   const open = await read.who.catch(e => void log(`PR #${j.number}: its threads not read: ${(e as Error).message}`))
   const again = open && old.filter(w => !open.has(w))
   return again?.length ? again : undefined
+}
+// A142: the newest review that only comments, of someone an agent may act on (trusted's rule: gh's reviews field has the
+// author's association; a bot by its login alone, prBots'), not the PR's author nor you. GitHub submits no COMMENT review
+// with nothing in it, so one with no words of its own has them on lines (gh doesn't say how many)
+function commentedOn(j: GhReviewed & { author?: { login?: string } }, me: string) {
+  const l = !me ? [] : (j.reviews ?? []).flatMap(r => (r.state === 'COMMENTED' && r.author?.login && ![me, j.author?.login].includes(r.author.login) && Date.parse(r.submittedAt ?? '') && trusted({ author: { login: r.author.login, ...(!/^(OWNER|MEMBER|COLLABORATOR)$/.test(r.authorAssociation ?? '') && { __typename: 'Bot' }) }, authorAssociation: r.authorAssociation, body: '' }) ? [{ by: r.author.login, at: Date.parse(r.submittedAt!) }] : []))
+  const last = l.sort((a, b) => a.at - b.at).at(-1)
+  return last && { commented: last }
 }
 function reviewersOf(j: GhReviewed) {
   const said = new Map<string, string>()
@@ -609,38 +619,60 @@ export async function prList(o: { project: string; who?: 'mine' | 'others' | 'al
 // {repo}: gh's, from the folder's remote; several GitHub remotes: one per repo, each issue with its repo, so #42 of
 // upstream and #42 of origin are two), a minute per project. blocked: how many open issues it waits on (GitHub's issue
 // dependencies; none, or a server without them: not blocked)
-export type IssueItem = { number: number; title: string; url: string; assignees: string[]; prs: { number: number; url: string; state: 'open' | 'draft' | 'merged' | 'closed' }[]; repo?: string; blocked?: number }
-const issuesQ = (deps: boolean) => `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number title url assignees(first:5){nodes{login}} closedByPullRequestsReferences(first:5,includeClosedPrs:true){nodes{number url state isDraft}}${deps ? ' issueDependenciesSummary{blockedBy}' : ''}}}}}`
-type IssueNode = { number: number; title: string; url: string; assignees?: { nodes?: { login: string }[] }; closedByPullRequestsReferences?: { nodes?: { number: number; url: string; state: string; isDraft?: boolean }[] }; issueDependenciesSummary?: { blockedBy?: number } | null }
-const issues = new Map<string, { at: number; list: Promise<IssueItem[]> }>()
-export function issueList(o: { project: string }) {
-  const p = findProject(o.project)
+export type IssueItem = { number: number; title: string; url: string; assignees: string[]; prs: { number: number; url: string; state: 'open' | 'draft' | 'merged' | 'closed' }[]; repo?: string; blocked?: number; closed?: true /* F120: one found by its number */ }
+// F120: one: that issue, whatever its state; search: GitHub's own search of the open ones, 20 (the query: issueWords)
+const issuesQ = (deps: boolean, how?: 'one' | 'search') => `query(${how === 'search' ? '$q:String!' : `$owner:String!,$name:String!${how ? ',$n:Int!' : ''}`}){${how === 'search' ? 'search(query:$q,type:ISSUE,first:20){nodes{... on Issue{' : `repository(owner:$owner,name:$name){${how ? 'issue(number:$n){state ' : 'issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){totalCount nodes{'}`}number title url assignees(first:5){nodes{login}} closedByPullRequestsReferences(first:5,includeClosedPrs:true){nodes{number url state isDraft}}${deps ? ' issueDependenciesSummary{blockedBy}' : ''}${how === 'search' ? '}}}}' : how ? '}}}' : '}}}}'}`
+type IssueNode = { state?: string; number: number; title: string; url: string; assignees?: { nodes?: { login: string }[] }; closedByPullRequestsReferences?: { nodes?: { number: number; url: string; state: string; isDraft?: boolean }[] }; issueDependenciesSummary?: { blockedBy?: number } | null }
+type Issues = { total?: number; list: IssueItem[] } // total: how many are open (GitHub's word; none: not said)
+const issues = new Map<string, { at: number; list: Promise<Issues> }>()
+// q's words as GitHub's search takes them: each quoted, so is:closed or repo:x/y are words, not filters
+export const issueWords = (q: string) => q.replace(/["\\:]/g, ' ').split(/\s+/).filter(Boolean).map(w => `"${w}"`).join(' ')
+// q (2 to 100 characters): every open issue with its words, or one by its number, closed ones too (F120), kept a minute, 30
+// of them. count: the list with how many are open in all, not the list alone
+export async function issueList(o: { project: string; q?: string; count?: boolean }): Promise<IssueItem[] | Issues> {
+  const q = typeof o.q === 'string' ? o.q.trim().replace(/^#/, '') : ''
+  if (q.length > 100) throw new Error('q: 100 characters at most')
+  const r = await issuesOf(o.project, q.length > 1 || /^\d+$/.test(q) ? q : '')
+  return o.count ? r : r.list
+}
+function issuesOf(project: string, q: string): Promise<Issues> {
+  const p = findProject(project)
   if (p.git === false || p.kind) throw new Error(`${p.name} isn't a git repository`)
-  const had = issues.get(p.id)
+  const key = `${p.id}\n${q}`
+  const had = issues.get(key)
   if (had && Date.now() - had.at < 60_000) return had.list
+  let total = 0
+  const one = async (r?: string) => (x => ((total += x.total ?? 0), x.list))(await ghIssues(p, r, q))
   const list = forgeOf(p)
-    .then(async f => (f === 'gitlab' ? glabIssues(p) : (rs => (rs.length > 1 ? eachRepo(rs, r => ghIssues(p, r)) : ghIssues(p)))((await ghRepos(p)).map(r => r.repo))))
-    .catch(e => (issues.delete(p.id), Promise.reject(e))) // a failure: asked again next time
-  issues.set(p.id, { at: Date.now(), list })
+    .then(async f => (f === 'gitlab' ? glabIssues(p, q) : (rs => (rs.length > 1 ? eachRepo(rs, one) : one(q ? rs[0] : undefined)))((await ghRepos(p)).map(r => r.repo))))
+    .then(list => ({ list, ...(total && { total }) }))
+    .catch(e => (issues.delete(key), Promise.reject(e))) // a failure: asked again next time
+  issues.delete(key), issues.set(key, { at: Date.now(), list })
+  for (const k of [...issues.keys()].filter(k => !k.endsWith('\n')).slice(0, -30)) issues.delete(k)
   return list
 }
 // repo: owner/name (-f: a name all digits stays a string); none: gh's {owner} and {repo}. A server that doesn't know
 // issue dependencies (an older GitHub Enterprise) refuses the field: asked again without it
-const ghIssues = (p: At, repo?: string, deps = true): Promise<IssueItem[]> =>
-  exec(p, 'gh', ['api', 'graphql', ...(repo ? ['-f', `owner=${repo.split('/')[0]}`, '-f', `name=${repo.split('/')[1]}`] : ['-F', 'owner={owner}', '-F', 'name={repo}']), '-f', `query=${issuesQ(deps)}`], { timeout: 30000 })
-    .then(r =>
-      ((JSON.parse(r.stdout || '{}').data?.repository?.issues?.nodes ?? []) as IssueNode[]).map(
-        (x): IssueItem => ({
+const ghIssues = async (p: At, repo?: string, q = '', deps = true): Promise<Issues> => {
+  const how = !q ? undefined : /^\d+$/.test(q) ? 'one' : 'search'
+  const at = how === 'search' ? (repo ?? (await exec(p, 'gh', ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'], { timeout: 15000 }).catch(e => Promise.reject(new Error(ghSays(e, 'the repo'))))).stdout.trim()) : repo
+  return exec(p, 'gh', ['api', 'graphql', ...(how === 'search' ? ['-f', `q=repo:${at} is:issue is:open in:title,body ${issueWords(q)}`] : repo ? ['-f', `owner=${repo.split('/')[0]}`, '-f', `name=${repo.split('/')[1]}`] : ['-F', 'owner={owner}', '-F', 'name={repo}']), ...(how === 'one' ? ['-F', `n=${q}`] : []), '-f', `query=${issuesQ(deps, how)}`], { timeout: 30000 })
+    .then(r => (d => ({
+      total: d?.repository?.issues?.totalCount as number | undefined,
+      list: ((how === 'one' ? [d?.repository?.issue] : how ? d?.search?.nodes : d?.repository?.issues?.nodes) ?? []).filter((x: IssueNode | null) => x?.number).map(
+        (x: IssueNode): IssueItem => ({
           number: x.number,
           title: x.title,
           url: x.url,
           assignees: (x.assignees?.nodes ?? []).map(a => a.login),
           prs: (x.closedByPullRequestsReferences?.nodes ?? []).map(q => ({ number: q.number, url: q.url, state: q.state === 'MERGED' ? 'merged' : q.state === 'CLOSED' ? 'closed' : q.isDraft ? 'draft' : 'open' })),
           ...((x.issueDependenciesSummary?.blockedBy ?? 0) > 0 && { blocked: x.issueDependenciesSummary!.blockedBy }),
+          ...(x.state === 'CLOSED' && { closed: true as const }),
         }),
       ),
-    )
-    .catch(e => (deps && /issueDependenciesSummary/.test(String((e as { stderr?: unknown })?.stderr ?? (e as Error)?.message)) ? ghIssues(p, repo, false) : Promise.reject(new Error(ghSays(e, repo ?? 'the repo'))))) // gh's failure or an answer that isn't JSON
+    }))(JSON.parse(r.stdout || '{}').data))
+    .catch(e => (how === 'one' && /could not resolve to an? issue/i.test(`${(e as { stderr?: unknown })?.stderr ?? ''}${(e as Error)?.message}`) ? { list: [] } : deps && /issueDependenciesSummary/.test(String((e as { stderr?: unknown })?.stderr ?? (e as Error)?.message)) ? ghIssues(p, repo, q, false) : Promise.reject(new Error(ghSays(e, repo ?? 'the repo'))))) // gh's failure or an answer that isn't JSON
+}
 
 // gh's JSON of one PR (pr view's, or pr list's item: the same fields) made a PR: its checks, who reviewed, stuck, the
 // required checks when one fails, a fork's held runs
@@ -667,6 +699,7 @@ async function prOfJson(ws: Workspace, j: ReturnType<typeof JSON.parse>) { // as
     ...who,
     ...(again && { again }),
     ...yoursOn(j, me, who.approved),
+    ...commentedOn(j, me),
     conflict: j.mergeable === 'CONFLICTING' ? true : j.mergeable === 'MERGEABLE' ? false : undefined, // UNKNOWN for a while after a push
     ...(j.isCrossRepository && { cross: true }),
     ready: j.mergeStateStatus && j.mergeStateStatus !== 'UNKNOWN' ? j.mergeStateStatus === 'CLEAN' || j.mergeStateStatus === 'HAS_HOOKS' : undefined, // GitHub would merge it now: required checks and reviews in, not behind
@@ -878,9 +911,12 @@ async function archiveMerged(ws: Workspace, pr: PR) {
 // ponytail: this Mac's worktrees only; a host that's down would be waited for at every tick
 // F65: left: unfinished work it has (unpushed commits, unsaved changes, a queued message), for Needs you's Left unshipped;
 // seen: its last touch then, days: idle for
-const idleKept = new Map<string, { why: string; left?: true; seen: number; days: number }>()
+// up (F86): its branch has one on a remote: Push would do
+const idleKept = new Map<string, { why: string; left?: true; up?: true; seen: number; days: number }>()
+const WATCH_DAYS = 7 // F86: with the setting off nothing is archived, but a week-old commit on no remote is still said
+let watched = 0
 // the view's: none once it's touched again (a turn, a look), before the next tick says so
-export const idleLeft = (ws: Workspace): { why: string; days: number } | undefined => (k => (k?.left && !ws.archived && lastTouch(ws, Date.now()) <= k.seen ? { why: k.why, days: k.days } : undefined))(idleKept.get(ws.id))
+export const idleLeft = (ws: Workspace): { why: string; days: number; up?: true } | undefined => (k => (k?.left && !ws.archived && lastTouch(ws, Date.now()) <= k.seen ? { why: k.why, days: k.days, ...(k.up && { up: k.up }) } : undefined))(idleKept.get(ws.id))
 export const lastTouch = (ws: Workspace, now: number) =>
   tabsOf(ws.id).reduce((at, t) => {
     const s = sessions.get(t.id)
@@ -906,13 +942,16 @@ export function busyWhy(ws: Workspace) {
   if (state.flows?.some(r => r.ws === ws.id && !FLOW_ENDED.includes(r.status))) return 'a workflow is running in it'
 }
 export async function archiveIdleTick(now = Date.now()) {
-  const days = Number(state.settings?.archiveIdle)
+  const watch = !(Number(state.settings?.archiveIdle) > 0) // F86: told only: pinned and important ones too, at most once an hour
+  const days = watch ? WATCH_DAYS : Number(state.settings?.archiveIdle)
   const was = [...idleKept].filter(([, k]) => k.left).map(([id, k]) => `${id} ${k.why} ${k.days}`).join('\n')
   const told = () => [...idleKept].filter(([, k]) => k.left).map(([id, k]) => `${id} ${k.why} ${k.days}`).join('\n') !== was && changed()
-  if (!(days > 0)) return idleKept.clear(), told(), []
-  const kept = (ws: Workspace, why: string, seen: number, left = false) => {
-    if (idleKept.get(ws.id)?.why !== why) wsLog(ws, `archive when idle: no, ${why}`)
-    idleKept.set(ws.id, { why, seen, days: Math.floor((now - seen) / 86400e3), ...(left && { left }) })
+  if (watch && Math.abs(now - watched) < 3600e3) return []
+  watched = watch ? now : 0
+  for (const id of idleKept.keys()) if (!state.workspaces.some(w => w.id === id && !w.archived)) idleKept.delete(id)
+  const kept = (ws: Workspace, why: string, seen: number, left = false, up = false) => {
+    if (idleKept.get(ws.id)?.why !== why) wsLog(ws, watch ? `left unshipped: ${why}` : `archive when idle: no, ${why}`)
+    idleKept.set(ws.id, { why, seen, days: Math.floor((now - seen) / 86400e3), ...(left && { left }), ...(up && { up }) })
   }
   const done: string[] = []
   for (const ws of state.workspaces.filter(w => w.kind === 'worktree' && !w.archived && !w.host && w.codespace === undefined && !projectArchived(w.project))) {
@@ -922,7 +961,7 @@ export async function archiveIdleTick(now = Date.now()) {
       idleKept.delete(ws.id)
       continue
     }
-    const why = idleKeep(ws)
+    const why = watch ? undefined : idleKeep(ws)
     if (why) {
       kept(ws, why, seen, why === QUEUED)
       continue
@@ -933,8 +972,14 @@ export async function archiveIdleTick(now = Date.now()) {
       continue
     }
     const ahead = await git(ws, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ws.base).catch(() => '?')
-    if (ahead !== '0') {
-      kept(ws, 'unpushed commits', seen, ahead !== '?') // or git can't tell
+    const pr = prs.get(ws.id)
+    const merged = watch && pr?.state === 'MERGED' && pr.head === (await git(ws, 'rev-parse', 'HEAD').catch(() => '')) // squashed in, its remote branch pruned: shipped, not left
+    if (ahead !== '0' && !merged) {
+      kept(ws, 'unpushed commits', seen, ahead !== '?', ahead !== '?' && !!(await git(ws, 'rev-parse', '--abbrev-ref', '@{u}').catch(() => ''))) // or git can't tell
+      continue
+    }
+    if (watch) {
+      idleKept.delete(ws.id)
       continue
     }
     if (await servesNow(ws.id)) { // F95: a server on a port that isn't its $PORT, which no scan sees
@@ -1189,7 +1234,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
   const locks = async (did: string) => {
     const lock = was ? (await git(ws, 'diff', '--name-only', '-z', was, 'HEAD').catch(() => '')).split('\0').filter(f => LOCKFILE.test(f) && !outOfCone(ws, f)).map(pathShown) : []
     wsLog(ws, `update: ${did}${lock.length ? `; changed: ${lock.slice(0, 5).join(', ')}` : ''}`)
-    void scanStats(ws.id)
+    void scanStats(ws.id), void envScan(ws).catch(() => {}) // F119
     return lock.length ? { lock } : {}
   }
   if (o.how === 'rebase') {
@@ -1381,7 +1426,7 @@ export function reviewMessage(pr: PR, threads: Thread[], notes: Note[] = [], iss
   const items = open.map((t, i) => {
     const where = `${t.path}${t.line ? `:${t.line}` : ''}${t.isOutdated ? ' (outdated: the code moved since)' : ''}`
     const said = t.comments.nodes.map(c => `   @${c.author?.login ?? '?'}: ${c.body.trim().replace(/\n/g, '\n   ')}`).join('\n')
-    return `\n${i + 1}. ${where}\n${said}`
+    return `\n${i + 1}. ${where}${/^[\w-]{1,200}$/.test(t.id ?? '') ? ` [thread ${t.id}]` : ''}\n${said}`
   })
   const more = notes.map(n => {
     const who = n.author?.login ?? '?'

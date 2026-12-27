@@ -5,6 +5,7 @@ import { type BotDoing, type DoingRec, doingKey } from '../shared/botDoing.ts'
 import { now } from '../shared/clock.ts'
 import { changed, state } from './core.ts'
 import { botIdOf, botThreadOf } from './bots.ts'
+import { silentTool, silentTools } from './botSilent.ts'
 import { stepEnded, stepsOver, stepStart } from './botSteps.ts'
 
 const active = new Map<string, Map<string, DoingRec>>() // chat → call id → what it does
@@ -19,7 +20,7 @@ export function wsOf(bot: string, args: unknown) {
   return w && (!its?.length || its.includes(w.project)) ? w.id : undefined
 }
 export function doingStart(chat: string, id: string, name: unknown, args: unknown) {
-  stepStart(chat, id, name, args) // U169: every tool's, not the list's alone
+  silentTool(chat, id, true), stepStart(chat, id, name, args) // U169: every tool's, not the list's alone
   const bot = botIdOf(chat)
   const key = bot && doingKey(name, args)
   if (!key || active.get(chat)?.has(id)) return
@@ -29,7 +30,7 @@ export function doingStart(chat: string, id: string, name: unknown, args: unknow
   changed()
 }
 export function doingEnd(chat: string, id: string, failed = false, result?: unknown /* U169: read for ids, numbers and why it failed; never kept */) {
-  stepEnded(chat, id, failed, result)
+  silentTool(chat, id, false), stepEnded(chat, id, failed, result)
   const r = active.get(chat)?.get(id)
   if (!r) return // not one of the list, or its turn is over
   active.get(chat)!.delete(id)
@@ -40,7 +41,7 @@ export function doingEnd(chat: string, id: string, failed = false, result?: unkn
 // a turn's end (its answer, a Stop, an error): what had no end is dropped, never called finished. An ACP agent that says no
 // end of a call: at its next words or call
 export function doingOver(chat: string) {
-  stepsOver(chat)
+  stepsOver(chat), silentTools(chat)
   if (active.get(chat)?.size) changed()
   active.delete(chat)
 }

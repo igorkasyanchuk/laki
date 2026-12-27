@@ -5,6 +5,7 @@
 // an item says what it waits on, or its answer asks you or waits (the list is right as it is); it asks you something, is
 // in plan mode, a workflow's or a goal's (they check their own ends), at a limit or over a spend cap; something is
 // queued or typed there for it; its background work still runs
+import { secretHolds } from '../shared/ask.ts'
 import { BUSY } from '../shared/screens.ts'
 import { asksYou, NUDGE_MARK, nudgeText, openTodos, planWaits, type TabPlan } from '../shared/todos.ts'
 import type { Tab } from '../shared/types.ts'
@@ -32,7 +33,7 @@ export function nudgeHold(tab: Tab, r: Runtime, p: Parameters<typeof turn>[0]): 
     if (tab.preset !== 'claude') r.nudged = undefined // no hook says their next prompt: this end was the nudge's
     return false
   }
-  if (state.settings?.todoNudge === false || p.state === 'failed' || r.escAt || r.secret || r.elicit || safeOn()) return false
+  if (state.settings?.todoNudge === false || p.state === 'failed' || r.escAt || secretHolds(r) || r.elicit || safeOn()) return false
   if (tab.flow || tab.goalRun?.state === 'working' || goalOf(tab)?.state === 'working' || tab.queue?.length || tab.draft || halfTyped(tab.id)) return false
   if ((r.mode ?? tab.perm ?? presetOf(tab)?.perm) === 'plan' || bgBusy(pl.background_tasks) || capOver(tab.workspace)) return false
   if (typeof last !== 'string' || !last.trim() || asksYou(last)) return false // none: a limit, a sign-out

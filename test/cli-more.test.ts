@@ -369,7 +369,7 @@ test('laki mcp: the core tools and laki_more; a group on ask, with list_changed;
   assert.deepEqual(names(by[2]).sort(), [...GROUPS.core.tools.filter(n => plain.includes(n)), 'laki_more'].sort(), 'the core group and laki_more')
   assert.deepEqual([by[3].result.isError, by[3].result.content[0].text], [true, 'laki_schedules is in the schedule group: call laki_more with group "schedule" first, then laki_schedules'], 'an unlisted tool: refused, as it is listed')
   assert.ok(!by[8].result.isError, `its group opened, it runs: ${by[8].result.content[0].text}`)
-  assert.equal(by[4].result.content[0].text, 'prs: laki_attach_pr, laki_pr_draft, laki_update_branch')
+  assert.equal(by[4].result.content[0].text, 'prs: laki_attach_pr, laki_pr_draft, laki_update_branch, laki_review_reply')
   assert.equal(all.filter(m => m.method === 'notifications/tools/list_changed').length, 2)
   assert.ok(names(by[5]).includes('laki_pr_draft') && !names(by[5]).includes('laki_schedules'), 'the group asked for, no other')
   assert.equal(by[6].result.isError, true)
@@ -862,7 +862,19 @@ test('F84: laki next: an ask, then a failing PR, with nothing of the ones at wor
   assert.equal((await rig.cli('next', '--project', 'repo', '--count')).out, '2\n')
   assert.match((await rig.cli('next', '--project', 'nope')).err, /no project nope/)
   // the text alone: the command where there's one, a row cut to the terminal, its words on one line
-  const { nextText } = await import('../src/cli/next.ts')
+  const { nextRows, nextText } = await import('../src/cli/next.ts')
+  // A127: a bot that asks, a run that waits for your pick, a window: with the asks, the longest waiting first
+  const v = await rig.rpc('state')
+  const more = {
+    ...v,
+    bots: [{ id: 'b1', name: 'Release lead', state: 'asks', at: 30, ask: { id: 'x', text: 'Ship\n0.110?', options: [] } }, { id: 'b2', name: 'Idle', state: 'idle' }],
+    flows: [{ id: 'r1', name: 'nightly', status: 'waiting', at: 10, wait: { kind: 'ask', question: 'Merge the 3 PRs?' }, ws: red }, { id: 'r2', name: 'busy', status: 'running' }],
+    popups: [{ id: 'p1', title: 'checkout-flow', name: 'claude', at: 20, till: 99 }, { id: 'p2', title: 'hidden', name: 'claude', at: 5, till: 99, hid: true }],
+  }
+  assert.deepEqual(nextRows(more).map((r: any) => [r.kind, r.id ?? r.ws]), [['run', 'r1'], ['popup', 'p1'], ['bot', 'b1'], ['ws', asks], ['ws', red]])
+  assert.match(nextText(nextRows(more)), /^◆ nightly {2}waits: Merge the 3 PRs\?\n◆ checkout-flow {2}a form from claude\n◆ Release lead {2}asks: Ship 0\.110\?\n {4}laki bot chat "Release lead"\n◆ asks/)
+  assert.deepEqual(nextRows(more, 'repo').map((r: any) => r.kind), ['run', 'ws', 'ws'], "no bot, the run of its workspace's")
+  assert.deepEqual(nextRows({ ...more, bots: undefined, flows: undefined, popups: undefined }).length, 2)
   const row = { ws: 'w1', name: 'a\u001b[2Jb', project: 'x', step: { id: 'setup' as const, label: 'Run setup again', tip: 'one\ntwo '.repeat(30), tone: 'bad' as const } }
   const lines = nextText([row], 40).split('\n')
   assert.deepEqual([lines.length, lines[0].length, lines[1], lines[2], /[\u001b]/.test(lines[0])], [3, 40, '    laki run w1 setup', '1 needs you', false])

@@ -16,7 +16,7 @@ export function rollup(tabs: TabView[]) {
   for (const t of tabs) {
     limit ||= !!t.limit
     const st = shownStatus(t)
-    const s = t.done && st === 'idle' ? 'done' : st
+    const s = (t.done && st === 'idle') || (t.ended && (st === 'idle' || st === 'exited')) ? 'done' : st
     if (STATUS_RANK[s] > STATUS_RANK[best]) best = s
   }
   return limit && best !== 'waiting' && best !== 'running' ? 'limit' : best

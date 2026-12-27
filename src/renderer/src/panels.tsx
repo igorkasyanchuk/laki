@@ -5,10 +5,10 @@ import { followupOf, NO_PROJECT, profileOn, aiOn as aiOnOf } from '../../shared/
 import { opLeft, opWords } from '../../shared/nextStep'
 import { parseBatchTasks } from '../../shared/batchPrompt'
 import { hasCap } from '../../shared/caps'
-import { queueWhy, sendsAlone } from '../../shared/queueText'
+import { mergeable, type Places, queueWhy, sendsAlone } from '../../shared/queueText'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
-import { type ArtPick, type GitOp, type Schedule, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, effortsFor, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, modelOf, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
+import { laterWords, type LaterWhen, type ArtPick, type GitOp, type Schedule, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, effortsFor, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, modelOf, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
 import { capOf } from '../../shared/agentCaps'
 import { still } from './motion'
 import { api, bridge, fileOf, openExternal } from './api'
@@ -322,7 +322,7 @@ export function Video({ src, min, onMin, onChange, onClose }: { src: string; min
 
 // a running timer, a bar over the sidebar's foot like the minimized video: the time left, ticking, and what it was set
 // for; its menu changes it (more time, a new length, what happens as it ends)
-export function TimerBar({ end, left, label, tip, failed, onMenu, onPause, onStop }: { end: number; left?: number; label: string; tip?: string; failed?: string; onMenu: (e: MouseEvent<HTMLElement>) => void; onPause?: () => void; onStop: () => void }) {
+export function TimerBar({ end, left, label, tip, failed, wait, onMenu, onPause, onStop }: { end: number; left?: number; label: string; tip?: string; failed?: string; wait?: string /* F106: an event's words, no clock */; onMenu: (e: MouseEvent<HTMLElement>) => void; onPause?: () => void; onStop: () => void }) {
   const [, tick] = useState(0)
   useEffect(() => {
     if (left !== undefined) return // paused: nothing moves
@@ -332,7 +332,7 @@ export function TimerBar({ end, left, label, tip, failed, onMenu, onPause, onSto
   return (
     <div className={`timer-bar ${left !== undefined ? 'paused' : ''}`} onContextMenu={onMenu} data-tip={tip}>
       <Icon name="timer" size={13} />
-      <span className={`timer-left${failed ? ' warn-soft' : ''}`}>{failed ? 'Not sent' : leftClock(left ?? end - Date.now())}</span>
+      <span className={`timer-left${failed ? ' warn-soft' : ''}`}>{failed ? 'Not sent' : wait ?? leftClock(left ?? end - Date.now())}</span>
       <span className="muted small timer-what">{failed ? `${label}: ${failed}` : left !== undefined ? `${label}, paused` : label}</span>
       <span className="spacer" />
       {onPause && <IconButton icon={left !== undefined ? 'run' : 'pause'} title={left !== undefined ? 'Go on' : 'Pause'} onClick={onPause} />}
@@ -1975,7 +1975,7 @@ export function RemindDialog({ name, onClose, onPick }: { name: string; onClose:
 // workspace's agents, or Laki AI (id 'ai'), at a time; a timer in the sidebar until then (edit: its message, agent and
 // time again). picks: Run ▾'s agent actions, a click puts one's text in; inserts: extensions' actions for the agent
 // picked (its workspace and tab), what one prints goes in at the cursor, its files as paths
-export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab?: string; text?: string; at?: number; picks?: { name: string; text: string }[]; inserts?: (tab: string) => Inserts; complete?: (tab: string) => Complete | undefined; onClose: () => void; onPick: (o: { tab: string; text: string; ms: number }) => void }) {
+export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab?: string; text?: string; at?: number; on?: string /* F106: an edit's event */; pr?: number; others?: { id: string; name: string }[]; picks?: { name: string; text: string }[]; inserts?: (tab: string) => Inserts; complete?: (tab: string) => Complete | undefined; onClose: () => void; onPick: (o: { tab: string; text: string; ms: number; on?: string }) => void }) {
   const [to, setTo] = useState(p.agents.some(a => a.id === p.tab) ? p.tab! : (p.agents[0]?.id ?? ''))
   const [text, setText] = useState(p.text ?? '')
   const [menu, openMenu] = useMenu()
@@ -1987,13 +1987,16 @@ export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab
     const el = box.current
     setText(s => (el ? s.slice(0, el.selectionStart) + add + s.slice(el.selectionEnd) : s + add))
   }
-  const [when, setWhen] = useState(() => (p.at ? laterText(p.at) : '')) // an edit: its time again
-  const ms = parseLater(when)
+  const [when, setWhen] = useState(() => (p.at && !p.on ? laterText(p.at) : '')) // an edit: its time again
+  const [ev, setEv] = useState(p.on ?? '') // F106: an event instead: checks, merged, review, ws:<id>; Laki AI's take a time alone
+  const on = to === 'ai' ? '' : ev
+  const events = p.pr ? (['checks', 'merged', 'review'] as const).map(until => [until as string, laterWords({ until, pr: p.pr })] as const) : []
+  const ms = on ? 86_400_000 : parseLater(when)
   const ok = !!(to && text.trim() && ms)
   const time = (ms: number) => clock(Date.now() + ms)
   return (
     <Modal title={p.text ? 'Change the message for later' : 'Send a message later'} onClose={p.onClose} sheet>
-      <form className="form" onSubmit={e => (e.preventDefault(), ok && p.onPick({ tab: to, text: text.trim(), ms: ms! }))}>
+      <form className="form" onSubmit={e => (e.preventDefault(), ok && p.onPick({ tab: to, text: text.trim(), ms: ms!, ...(on && { on }) }))}>
         <label>
           To
           <select value={to} onChange={e => setTo(e.target.value)}>
@@ -2030,17 +2033,37 @@ export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab
         )}
         <label>
           When
-          <input value={when} placeholder="in 10m · 2h · 1h 30m · at 15:30 · 3pm" onChange={e => setWhen(e.target.value)} />
+          <input value={when} placeholder="in 10m · 2h · 1h 30m · at 15:30 · 3pm" onChange={e => (setWhen(e.target.value), setEv(''))} />
         </label>
         <div className="remind-quick">
           {['15m', '30m', '1h', '2h'].map(q => (
-            <button key={q} type="button" className={when === q ? 'on' : ''} onClick={() => setWhen(q)}>
+            <button key={q} type="button" className={!on && when === q ? 'on' : ''} onClick={() => (setWhen(q), setEv(''))}>
               In {q.replace('m', ' min').replace('h', ' h')}
             </button>
           ))}
         </div>
+        {to !== 'ai' && (events.length > 0 || !!p.others?.length) && (
+          <div className="remind-quick" role="group" aria-label="Or when">
+            {events.map(([k, label]) => (
+              <button key={k} type="button" className={on === k ? 'on' : ''} aria-pressed={on === k} onClick={() => (setEv(on === k ? '' : k), setWhen(''))}>
+                When {label}
+              </button>
+            ))}
+            {!!p.others?.length && (
+              <select aria-label="When a workspace is done" value={on.startsWith('ws:') ? on : ''} onChange={e => (setEv(e.target.value), setWhen(''))}>
+                <option value="">When a workspace is done…</option>
+                {on.startsWith('ws:') && !p.others.some(w => on === `ws:${w.id}`) && <option value={on}>When {laterWords({ until: on }, id => p.others!.find(w => w.id === id)?.name ?? id)}</option>}
+                {p.others.map(w => (
+                  <option key={w.id} value={`ws:${w.id}`}>
+                    When {w.name} is done
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
         <div className="muted small">
-          {when.trim() && !ms
+          {on ? 'Sent as that comes, with Laki’s window closed too. If it can’t come any more (checks fail, the PR closes) it stays here with why; nothing in a day: Laki asks whether to go on.' : when.trim() && !ms
             ? 'A length (10m, 2h, 1h 30m) or a time (15:30, 3pm), within a day.'
             : `${ms ? `Sends at ${time(ms)}. ` : ''}${to === 'ai' ? 'Asked when Laki AI is free.' : 'Queued if the agent is busy then.'} Laki must be running: one due while it was closed isn't sent.`}
         </div>
@@ -2527,7 +2550,7 @@ export function SecretStrip({ tab, onGive, kept = true }: { tab: TabView; onGive
         <div className="queue-head">
           <Icon name="lock" size={13} />
           <span className="queue-what">
-            <b>{tab.name}</b> asks for <b>{s.label}</b>
+            <b>{tab.name}</b> asks for <b>{s.label}</b>{s.restarted && <span className="muted"> (before Laki restarted)</span>}
           </span>
         </div>
         {s.fields.map((f, i) => (
@@ -2555,7 +2578,7 @@ export function SecretStrip({ tab, onGive, kept = true }: { tab: TabView; onGive
       <div className="queue-head">
         <Icon name="lock" size={13} />
         <span className="queue-what">
-          <b>{tab.name}</b> asks for <b>{s.label}</b>
+          <b>{tab.name}</b> asks for <b>{s.label}</b>{s.restarted && <span className="muted"> (before Laki restarted)</span>}
         </span>
       </div>
       {saved ? (
@@ -2677,8 +2700,10 @@ export function ShowStrip({ tab, onClose, onCopy, view }: { tab: TabView; onClos
 // failing one's output; over to you: Check again; a review's notes: Send to the agent. A pass with nothing to say
 // shows nothing here (the row and the step button say checked)
 const CHECK_MARK = { wait: '·', run: '', pass: '✓', fail: '✗', skip: '–' }
-export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen }: { tab: TabView; check: CheckRun; onAgain: () => void; onStop: () => void; onSend: (text: string) => void; onHide: () => void; onOpen?: (path: string, line?: number) => void }) {
+export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen, onOne }: { tab: TabView; check: CheckRun; onOne?: (tests: { name: string; file?: string }[]) => void /* F122 */; onAgain: () => void; onStop: () => void; onSend: (text: string) => void; onHide: () => void; onOpen?: (path: string, line?: number) => void }) {
   const failed = check.steps.find(s => s.state === 'fail')
+  const alone = onOne && check.status !== 'checking' ? (failed?.fails?.tests.filter(t => t.cmd) ?? []) : [] // F122
+  const oneBusy = alone.some(t => t.now === 'run')
   const note = check.review?.state === 'note' ? check.review.note : undefined
   const flaky = check.steps.find(s => s.state === 'pass' && s.flaky)?.flaky // F29
   const missed = check.asked?.items?.filter(x => !x.done) ?? [] // A55: what the first ask names that the diff doesn't show
@@ -2725,9 +2750,12 @@ export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen
                     ) : (
                       <span>{f.name}</span>
                     )}
+                    {f.now === 'run' ? <Glyph s="running" /> : alone.includes(f) && <IconButton icon="run" disabled={oneBusy} title={`Run this test alone: ${f.cmd}`} onClick={() => onOne!([{ name: f.name, file: f.file }])} />}
+                    {f.now === 'pass' ? <span className="ok small">passes now</span> : f.now === 'fail' && <span className="muted small">still fails</span>}
                   </li>
                 ))}
                 {s.fails.failed > s.fails.tests.length && <li className="muted">and {s.fails.failed - s.fails.tests.length} more</li>}
+                {alone.length > 1 && <li><button type="button" className="link" disabled={oneBusy} data-tip="One after another; the check stays red till Check again" onClick={() => onOne!(alone.map(t => ({ name: t.name, file: t.file })))}>Run these {alone.length}</button></li>}
               </ul>
             )}
             {s.state === 'pass' && s.flaky && <ul className="check-fails" aria-label="Flaky tests">{s.flaky.map(n => <li key={n}>{n} <span className="muted">failed, then passed</span></li>)}</ul>}
@@ -3325,7 +3353,7 @@ export function SchedStrip({ tasks, menu, onRun, onOn, onEdit }: { tasks: Schedu
 
 // Send later's messages for a tab (App's timers with then 'send'), at its foot like the queue: each one's time left
 // and text; Send now, Edit, Cancel as its timer bar's menu has them
-export function LaterStrip({ tab, later, onNow, onEdit, onCancel }: { tab: TabView; later: { id: string; end: number; left?: number; text?: string; failed?: string }[]; onNow: (id: string) => void; onEdit: (id: string) => void; onCancel: (id: string) => void }) {
+export function LaterStrip({ tab, later, wsNamed, onNow, onEdit, onCancel }: { tab: TabView; wsNamed: (id: string) => string; later: { id: string; end: number; left?: number; text?: string; failed?: string; when?: LaterWhen; now?: string }[]; onNow: (id: string) => void; onEdit: (id: string) => void; onCancel: (id: string) => void }) {
   const [, tick] = useState(0)
   const any = later.length > 0
   useEffect(() => {
@@ -3346,8 +3374,8 @@ export function LaterStrip({ tab, later, onNow, onEdit, onCancel }: { tab: TabVi
       <ol className="queue-list">
         {[...later].sort((a, b) => a.end - b.end).map(t => (
           <li key={t.id}>
-            <span className={`queue-n later-left${t.failed ? ' warn-soft' : ''}`} data-tip={t.failed ? `Not sent: ${t.failed}` : t.left !== undefined ? 'Paused' : `At ${at(t.end)}`}>
-              {t.failed ? 'Not sent' : leftClock(t.left ?? t.end - Date.now())}
+            <span className={`queue-n later-left${t.failed ? ' warn-soft' : ''}`} data-tip={t.failed ? `Not sent: ${t.failed}` : t.when ? `Sent once ${laterWords(t.when, wsNamed)}. Now: ${t.now ?? 'not known yet'}` : t.left !== undefined ? 'Paused' : `At ${at(t.end)}`}>
+              {t.failed ? 'Not sent' : t.when ? `When ${laterWords(t.when, wsNamed)}${t.now ? ` (${t.now})` : ''}` : leftClock(t.left ?? t.end - Date.now())}
             </span>
             <span className="queue-text" data-tip={(t.text ?? '').slice(0, 2000)} onDoubleClick={() => onEdit(t.id)}>
               {(t.text ?? '').split('\n')[0]}
@@ -3368,13 +3396,14 @@ const ALONE = 'A /command or ! line waits here: it goes on its own, as the turn 
 // into another place, all through onSave (the daemon's queueSet, with the list it started from); Stop and send
 // stops the turn and types the first; Send all (two or more, its agent at work and one that reads what's typed while it works:
 // steers) types them all into the turn, together, and stops nothing
-export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRemove }: { tab: TabView; onResume?: () => void; onSave: (queue: string[], was: string[], from?: number[] /* each one's old place */) => Promise<boolean>; onNow: () => void; onAll?: () => void; onClear: () => void; onRemove: (i: number) => void }) {
+export function QueueStrip({ tab, onSave, onMerge, onNow, onAll, onResume, onClear, onRemove }: { tab: TabView; onResume?: () => void; onSave: (queue: string[], was: string[], from?: Places /* each one's old place */) => Promise<boolean>; onMerge: (at: number | 'all') => void /* C49 */; onNow: () => void; onAll?: () => void; onClear: () => void; onRemove: (i: number) => void }) {
   const q = tab.queue ?? []
   const [edit, setEdit] = useState<{ i: number; text: string; was: string } | null>(null)
   const [drag, setDrag] = useState<{ from: number; over: number } | null>(null)
   if (edit && q[edit.i] !== edit.was) setEdit(null) // delivered or changed meanwhile: nothing left to edit there
   if (!q.length) return null
   const alone = q.some(sendsAlone)
+  const joins = q.filter((_, i) => mergeable(q, i, tab.queueMine)).length
   const moved = (from: number, to: number) => {
     const n = [...q.keys()]
     n.splice(to, 0, ...n.splice(from, 1))
@@ -3409,6 +3438,11 @@ export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRem
               </button>
             )}
           </>
+        )}
+        {joins > 0 && !edit && (
+          <button className="ghost" onClick={() => onMerge('all')} data-tip="Your messages next to each other become one: one turn answers them">
+            Merge all
+          </button>
         )}
         <button className="ghost" onClick={onClear}>
           Clear
@@ -3456,6 +3490,7 @@ export function QueueStrip({ tab, onSave, onNow, onAll, onResume, onClear, onRem
               </>
             ) : (
               <>
+                {i > 0 && joins > 0 && <IconButton icon="arrowUp" disabled={!mergeable(q, i, tab.queueMine)} title={mergeable(q, i, tab.queueMine) ? 'Merge with the one above' : sendsAlone(m) || sendsAlone(q[i - 1]) ? 'A /command or ! line goes on its own' : 'Only your own messages merge'} onClick={() => onMerge(i)} />}
                 <IconButton icon="pencil" title="Edit" onClick={() => setEdit({ i, text: m, was: m })} />
                 <IconButton icon="x" title="Remove" onClick={() => onRemove(i)} />
               </>

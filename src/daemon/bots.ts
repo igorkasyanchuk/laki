@@ -41,6 +41,7 @@ import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
 import { hhmm } from './schedule.ts'
 import type { Runtime } from './core.ts'
+import { fileGone, keepFile } from './unsavedFiles.ts'
 import { broadcast, agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, proofs, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm } from './core.ts'
 import { restoredAt } from './resources.ts'
 import { chatRead } from './meters.ts'
@@ -53,6 +54,8 @@ import { GATES } from './gates.ts'
 import { actsToday, helperClose } from './botActs.ts'
 import { inboxTake, procsDrop, procsView } from './botWork.ts'
 import { doingOf } from './botDoing.ts'
+import { gaveUp, giveUpsDone } from './botGiveUp.ts'
+import { silentKeep, silentOf, silentWhy } from './botSilent.ts'
 import { stepsWire, workEnds } from './botSteps.ts'
 import type { StepOut } from '../shared/botSteps.ts'
 import { inboxBack, inboxOf } from './ownerAsk.ts'
@@ -670,7 +673,7 @@ export function botRm(o: { id: string }) {
   owedSay(b, () => true, `What you asked ${b.name} for isn't done: it was deleted. Nothing more comes of it by itself`) // A109
   state.bots = state.bots!.filter(x => x.id !== b.id)
   tgWsGone(botChat(b.id)) // A49: its Telegram topic
-  pending.delete(b.id), followsOff(b.id) // no event of its written again, no tab waited on
+  pending.delete(b.id), followsOff(b.id), fileGone(evFile(b.id)), fileGone(asksFile(b.id)) // no event of its written again, no tab waited on
   for (const w of state.workspaces) if (w.keptBy?.id === b.id) delete w.keptBy // W54
   for (const x of state.bots) if (x.under === b.id) delete x.under // F12: its helpers on their own, none orphaned
   facts.delete(b.id)
@@ -726,7 +729,7 @@ export const BOT_WHERE: Record<string, Where> = {
   ),
   ...Object.fromEntries(['shared', 'canvasPut', 'canvasRm', 'canvasShot', 'canvasKeep', 'canvasExport'].map(m => [m, (p: Record<string, unknown>, at: At) => each(p.ws, at.ws)] as const)), // its frames' ids aren't workspaces
   // naming no project (this Mac's apps, a simulator, Laki's update, a secret, extensions): a kept bot's refused
-  ...Object.fromEntries(['device', 'aiOpenApp', 'updateIdle', 'secretAsk', 'widgetSet', 'widgetWrite', 'widgetToolCall', 'reviewNote' /* F47: an agent's own workspace only */, 'askWait' /* A65: laki ask's, an agent's tab */, 'inbox' /* A66: an agent tab's mail */, 'progress' /* S64: its own tab's (a write now) */].map(m => [m, 'keys'] as const)),
+  ...Object.fromEntries(['device', 'aiOpenApp', 'updateIdle', 'secretAsk', 'widgetSet', 'widgetWrite', 'widgetToolCall', 'reviewNote', 'threadDraft' /* F47, F102: an agent's own workspace only */, 'askWait' /* A65: laki ask's, an agent's tab */, 'inbox' /* A66: an agent tab's mail */, 'progress' /* S64: its own tab's (a write now) */].map(m => [m, 'keys'] as const)),
 }
 // what a kept bot may do naming no project: its own memory, a card or notice to you, a plain question, a reminder or
 // timer of no workspace; its backend's permission ask (the tool's own call is checked as it runs), and reads GATES
@@ -1084,7 +1087,8 @@ export function botsView(): BotView[] | undefined {
     return { ...b, tasks, ...(cards.length && { cards }), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
       ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0),
       state: f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),
-      ...((d => d && { doing: d })(doingOf(b.id))) }
+      ...((d => d && { doing: d })(doingOf(b.id))),
+      ...((l => l.length && { silent: l, ...((n => n && { behind: n })((pending.get(b.id) ?? []).filter(e => !e.out).length)) })(silentOf(chat => botIdOf(chat) === b.id))) } // A134
   })
 }
 // U163: what its last answer names (botRefs), read once a message; #12 on its projects' one GitHub repo; an artifact: a
@@ -1139,7 +1143,7 @@ const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_HEAD 
 // asks (W61): its turn ended with a question to the user, open in that chat: no answer yet (botPicked waits for it)
 export type BotSaid = { text?: string; cost?: number; asks?: { chat: string; id: string; text: string }; against?: string /* R179: what speaks against its Done: */ }
 export type BotFrom = { origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; images?: string[] /* R163: the pictures among them, for its model */; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true | ((e: unknown) => boolean) /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
-export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<BotSaid>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
+export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<BotSaid>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; end: (chat: string, why: string) => void; waits: (chat: string) => boolean /* A134 */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
 // tools' cards, asks and Activity lines go, and what a workspace it starts is from
@@ -1166,14 +1170,14 @@ type Ev = { id: string; gave?: string /* W54: the workspace you gave it, by this
 const pending = new Map<string, Ev[]>()
 const evFile = (id: string) => join(botDir(id), 'events.json')
 const EVENTS_DAYS = 7
+const botName = (id: string) => state.bots?.find(b => b.id === id)?.name ?? 'A bot'
 function evSave(id: string) {
   const list = pending.get(id)?.map(({ out: _, ...e }) => e) ?? []
   try {
-    if (list.length) mkdirSync(botDir(id), { recursive: true, mode: 0o700 }), writeAtomic(evFile(id), JSON.stringify(list), 0o600)
-    else rmSync(evFile(id), { force: true })
-  } catch (e) {
-    log(`bot ${id}: its events not saved: ${(e as Error).message}`)
-  }
+    if (!list.length) return fileGone(evFile(id)), rmSync(evFile(id), { force: true })
+    mkdirSync(botDir(id), { recursive: true, mode: 0o700 })
+  } catch {} // its write below says it
+  keepFile(evFile(id), `${botName(id)}'s events`, () => JSON.stringify(list)) // R192
 }
 const evSet = (id: string, list: Ev[]) => void (list.length ? pending.set(id, list) : pending.delete(id), evSave(id))
 // past EVENTS_MAX the oldest go, and one line first says how many (R75: never silently)
@@ -1267,17 +1271,18 @@ const asked = new Map<string, Asked>() // the one its main chat answers now: an 
 // and a helper's Done: too; the ones with no sender say a cut in the bot's own chat. Ended: schedule.ts' run (main.ts wires them)
 // A131: held: past its spend a day or its plan's limit as its turn came: it stays first in line, with why and till when; key: the
 // same words from the same sender are one; about: what its text names, open then: over since, it isn't delivered
-type KeptAsk = { id: string; text: string; o: Omit<BotFrom, 'signal'>; state: 'queued' | 'held' | 'started'; run?: string; at: number; hold?: Hold; key?: string; about?: About[]; tries?: number; next?: number /* A139: its provider failed so often: asked again then */ }
+type KeptAsk = { id: string; text: string; o: Omit<BotFrom, 'signal'>; state: 'queued' | 'held' | 'started' | 'picking' /* R181 */; pick?: PickWait; run?: string; at: number; hold?: Hold; key?: string; about?: About[]; tries?: number; next?: number /* A139: its provider failed so often: asked again then */ }
 const keptAsks = new Map<string, KeptAsk[]>()
 const asksFile = (id: string) => join(botDir(id), 'asks.json')
 export const askHooks: { began?: (run: string) => void; waits?: (run: string, why: string, at: number) => void; ended?: (run: string, text?: string, e?: Error) => void } = {}
 function asksSave(id: string) {
   const l = keptAsks.get(id) ?? []
+  if (l.length) return void keepFile(asksFile(id), `${botName(id)}'s messages`, () => JSON.stringify(l)) // R192
+  fileGone(asksFile(id))
   try {
-    if (l.length) writeAtomic(asksFile(id), JSON.stringify(l), 0o600)
-    else rmSync(asksFile(id), { force: true })
+    rmSync(asksFile(id), { force: true })
   } catch (e) {
-    log(`bot ${id}: its asks not kept: ${(e as Error).message}`)
+    log(`bot ${id}: its asks not cleared: ${(e as Error).message}`)
   }
 }
 // U169: how a bot's message ended, on the step of its sender's chat that sent it
@@ -1292,6 +1297,10 @@ function asksBack() {
     if (!Array.isArray(l) || !l.length) continue
     rmSync(asksFile(b.id), { force: true }) // each one asked again is kept anew
     for (const [i, k] of l.entries()) {
+      if (k.state === 'picking') {
+        if (k.pick && state.bots?.some(x => x.id === k.pick!.asker)) pickWait(b.id, k.pick, k)
+        continue
+      }
       const from = k.o?.sender && state.bots?.find(x => x.id === k.o.sender!.bot)
       const tell = (what: string, quoted?: string) => from && botReport(from.id, what, quoted, k.o.sender?.thread)
       const fail = (why: string, e = new Error(why)) => (k.run ? askHooks.ended?.(k.run, undefined, e) : from || log(`bot ${b.name}: an ask kept over a restart: ${why}`))
@@ -1333,7 +1342,7 @@ function askLater(id: string, a: Asked, e: Error & { calls?: number }) {
     asksSave(id), changed(), queueMicrotask(botsWake)
     return true
   }
-  if (!k || e.calls || t >= RETRY.length || !providerDown(e) || !state.bots?.some(b => b.id === id)) return false
+  if (!k || e.calls || t >= RETRY.length || !(providerDown(e) || e.message === silentWhy) /* A134: ended for its silence: a hung provider's */ || !state.bots?.some(b => b.id === id)) return false
   Object.assign(k, { state: 'queued', tries: t + 1, next: Date.now() + RETRY[t] })
   asks.set(id, [a, ...(asks.get(id) ?? [])])
   if (k.run) askHooks.waits?.(k.run, line(e.message, 120), k.next!)
@@ -1419,7 +1428,7 @@ export function heldTick() {
 }
 // W61: what it says once the user picked (or typed something else): that turn's answer, or what the pick did (a card's act);
 // asked anew meanwhile, that one's. The chat gone (deleted, a fresh one): refused.
-// ponytail: looked at twice a second, in memory: a restart forgets who waited (a workflow's block asks again)
+// ponytail: looked at twice a second; who waited is kept over a restart by pickWait (R181; a workflow's block asks again)
 export const acting = new Set<string>() // the cards whose pick Laki does now (ai.ts aiAnswer): picked, what came of it not said yet
 export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal): Promise<string> {
   let id = q.id
@@ -1449,10 +1458,18 @@ export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal)
 }
 // another bot's answer to its asker, as Laki's line; one that asks the user first: said so, its answer once they picked
 export function botAnswers(asker: string, name: string, r: BotSaid, thread?: string, bot?: string) {
-  const said = (text?: string) => botReport(asker, `From ${name}${bot && owesTo(bot, asker, thread) ? ' (its work goes on, and what comes of it is told to you later)' : ''}:`, text?.trim() || '(no answer)', thread)
-  if (!r.asks) return said(`${r.text ?? ''}${r.against ? `\n\n[Laki: ${againstSaid(r)}]` : ''}`)
+  if (!r.asks) return answerSaid({ asker, name, thread, bot }, `${r.text ?? ''}${r.against ? `\n\n[Laki: ${againstSaid(r)}]` : ''}`)
   botReport(asker, `${name} asks the user first: no answer yet, it comes once they pick. Its question:`, r.asks.text, thread)
-  void botPicked(r.asks).then(said, (e: Error) => botReport(asker, `${name} didn't answer: ${e.message}`, undefined, thread))
+  pickWait(botIdOf(r.asks.chat), { asker, name, thread, bot, ask: r.asks })
+}
+type PickWait = { asker: string; name: string; thread?: string; bot?: string; ask: NonNullable<BotSaid['asks']> }
+const answerSaid = ({ asker, name, thread, bot }: Omit<PickWait, 'ask'>, text?: string) => botReport(asker, `From ${name}${bot && owesTo(bot, asker, thread) ? ' (its work goes on, and what comes of it is told to you later)' : ''}:`, text?.trim() || '(no answer)', thread)
+// R181: kept in the asked bot's asks.json till its asker is told, so a restart meanwhile still hears the pick (asksBack)
+function pickWait(id: string | undefined, p: PickWait, k: KeptAsk = { id: randomUUID().slice(0, 8), text: p.ask.text, o: { origin: p.name }, state: 'picking', at: now(), pick: p }) {
+  if (id) keptAsks.set(id, [...(keptAsks.get(id) ?? []), k]), asksSave(id)
+  void botPicked(p.ask)
+    .then(text => answerSaid(p, text), (e: Error) => botReport(p.asker, `${p.name} didn't answer: ${e.message}`, undefined, p.thread))
+    .finally(() => id && (keptAsks.set(id, (keptAsks.get(id) ?? []).filter(x => x !== k)), asksSave(id)))
 }
 // R94: the last "not done yet" fact pushed for a bot: an equal one isn't pushed again (a Done that passes clears it)
 const phoneSaid = new Map<string, string>()
@@ -1904,8 +1921,10 @@ function threadsTidy(b: Bot) {
 // said once that day; past WAKE_MAX for a workspace, one line and that one followed no more
 // W31: what moved in a workspace between two wake-ups: its diff (files.ts' stats), its PR's state and checks, the bot's tasks
 const progressMark = (w: Workspace, b: Bot) => (s => `${s ? `${s.add}/${s.del}/${s.files}/${s.fp ?? ''}` : ''}|${(pr => (pr ? `${pr.state}/${pr.checks}` : ''))(prOf(w.id))}|${(b.tasks ?? []).map(t => `${t.id}:${t.state}`).join(',')}`)(stats.get(w.id))
+export const wakeHooks: { back?: () => boolean; waits?: () => boolean } = {} // R181: aiBack.ts, what you sent before a restart first; waits: some still does (botsTick)
 export function botsWake() {
   if (!wake || botsPaused()) return // R15: held till Resume
+  if (wakeHooks.back?.()) return void setTimeout(botsWake, 200).unref() // R181
   for (const [id, list] of asks) {
     const chat = botChat(id)
     if (!state.bots?.some(x => x.id === id)) {
@@ -1973,7 +1992,7 @@ export function botsWake() {
       fb.mark = mark
       if ((fb.wakes ?? 0) >= WAKE_MAX || fb.idle >= (b.idleMax ?? IDLE_MAX)) {
         fb.stopped = true
-        wake.say(chat, `I stop following ${wsShown(state.workspaces.find(w => w.id === ws)!)}: say continue`)
+        gaveUp(b, chat, state.workspaces.find(w => w.id === ws)!, (fb.wakes ?? 0) >= WAKE_MAX ? `${WAKE_MAX} wake-ups` : `${fb.idle} wake-ups in a row changed nothing`)
         const lane = b.threads?.find(t => t.lane && t.id === fb.thread)
         if (lane && chat !== botChat(id)) wake.note(botChat(id), `[Laki] ${lane.title}: I stop following ${wsShown(state.workspaces.find(w => w.id === ws)!)} (say continue in its thread)`, lane.id) // F16
         continue
@@ -2043,6 +2062,7 @@ export function botsWake() {
         const { lost, again } = retrySplit(go)
         if (lost.length) evLost(id, lost)
         if (again.length) evSave(id), retryAt(again)
+        if (again.length && msg === silentWhy) wake?.note(chat, `[Laki] ${msg}. ${again.length > 1 ? 'The updates are' : 'The update is'} tried again at ${hm(Math.min(...again.map(x => x.next!)))}.`) // A134
         if (!took && refusedSaid.get(id) !== msg) refusedSaid.set(id, msg), wake?.say(chat, `I can't look at my workspaces: ${msg}`) // refused before it asked (no key…)
       },
     )
@@ -2068,6 +2088,12 @@ export function botUnlimited(b: Bot) {
   save(), changed(), setTimeout(botsWake, 0)
 }
 const limitTimer = (b: Bot) => (at => at && void setTimeout(botsWake, Math.min(2 ** 31 - 1, at - now() + 50)).unref())(limitOf(b))
+// A134: Keep waiting, on a silent turn's strip
+export function botKeepWaiting(o: { id?: string; chat?: string }) {
+  const b = findBot(String(o.id))
+  if (botIdOf(String(o.chat)) !== b.id) throw new Error(`not a chat of ${b.name}`)
+  return silentKeep(String(o.chat))
+}
 // R58: its next message from Laki, over its open question (the banner's Show now): once
 const shown = new Set<string>()
 export function botShowNow(o: { id?: string; join?: string /* A42: Wake now */ }) {
@@ -2099,7 +2125,7 @@ const followAnew = <T extends NonNullable<Workspace['fromBot']>>({ stopped: _s, 
 // your message to it: what it stopped following (the limit, Stop, Done:) it follows again, its counts from 0
 // A99: a thread you stopped stays so till a message there (chat; none: the main one)
 export function botHeard(id: string, chat?: string) {
-  const open = asksYou(id) // your answer to its question, maybe hours later: where its workspaces stand goes after it
+  const open = factOf(id).msgs.slice(factOf(id).msgs.findLastIndex(x => x.role === 'user') + 1).some(m => askOpen(m) && m.ask!.act?.kind !== 'follow') // your answer to its question (A140: a card that it gave up is none), maybe hours later: where its workspaces stand goes after it
   const still = new Set<string | undefined>()
   for (const t of state.bots?.find(b => b.id === id)?.threads ?? []) if (t.stopped) t.archived || t.id === botThreadOf(chat) ? delete t.stopped : still.add(t.id)
   for (const w of state.workspaces) {
@@ -2107,6 +2133,7 @@ export function botHeard(id: string, chat?: string) {
     if (f?.id === id && !(f.stopped && f.thread && still.has(f.thread)) && (f.stopped || f.wakes || f.mark !== undefined)) w.keptBy === f ? (w.keptBy = followAnew(f)) : (w.fromBot = followAnew(f)) // W31: idle from 0 too
   }
   save()
+  if (still.size === 0) (b => b && giveUpsDone(b, chat))(state.bots?.find(b => b.id === id)) // A140
   if (open) botsCatchUp(id)
 }
 // the Work tab's Stop following / Follow again: one workspace it started, its events dropped or back (its wakes from 0)

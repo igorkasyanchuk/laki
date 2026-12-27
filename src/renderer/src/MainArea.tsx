@@ -128,6 +128,15 @@ export function mainOf(app: AppCtx) {
             <button onClick={() => void api.call<{ saved: boolean; error?: { message: string } }>('saveRetry').then(r => toast(r.saved ? 'Saved' : `Still not saved: ${r.error?.message ?? 'the disk is full'}`), fail)}>Retry save</button>
           </div>
         )}
+        {connected && view.unsavedFiles && !view.diskFull && !view.saveErr && ( // R192: a chat, a bot's events, the prompt history
+          <div className="stale-bar" role="alert">
+            <Icon name="alertCircle" size={16} />
+            <span>
+              <b>Not saved: {view.unsavedFiles.slice(0, 3).map(f => f.name).join(', ')}{view.unsavedFiles.length > 3 ? ` and ${view.unsavedFiles.length - 3} more` : ''}</b> ({view.unsavedFiles[0].code}). Laki keeps it in memory and tries again every 30 seconds. Don't quit Laki until it's saved.
+            </span>
+            <button onClick={() => void api.call<{ files?: { code: string }[] }>('saveRetry').then(r => toast(r.files ? `Still not saved: ${r.files[0].code}` : 'Saved'), fail)}>Retry</button>
+          </div>
+        )}
         {connected && view.unsavedRescue && bridge && ( // R6: a last write that failed (a full or read-only disk as Laki stopped): yours to put back or not
           <div className="stale-bar" role="alert">
             <Icon name="alertCircle" size={16} />

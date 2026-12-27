@@ -15,7 +15,7 @@ import { Glyph, rowGlyph } from './Glyph'
 import { CiMark, prState } from './Info'
 import { completeOf, FileChip, type Img, PromptInput } from './PromptInput'
 import { wsShown } from './text'
-import { Icon, IconButton, Page, TimeLeft, TurnTime, act, keep, load, useLift, useRoving } from './ui'
+import { keyTip, Icon, IconButton, Page, TimeLeft, TurnTime, act, keep, load, useLift, useRoving } from './ui'
 import { boardAddProject, boardKeep, choicesOf, choiceTexts } from './boardFilter'
 import { useFlipXY } from './flipXY'
 import './board.css'
@@ -92,7 +92,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
     setGone(g => [...g, t.id])
     // a refusal: the app's own toast says why (Dialogs' call)
     api.rm(t.id).then(
-      () => api.toast('To-do deleted', () => void api.add(t.project, t.text, t.images ?? [], t.id).then(() => back(t.id), () => back(t.id)), 'Undo'),
+      () => api.toast('To-do deleted', () => api.add(t.project, t.text, t.images ?? [], t.id).finally(() => back(t.id)), 'Undo'),
       () => back(t.id),
     )
   }
@@ -132,7 +132,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
                 {p.name} <span className="muted">{open.filter(w => !p.id || w.project === p.id).length}</span>
               </button>
             ))}
-          <input type="search" className="board-q" value={q} placeholder="Filter" aria-label="Filter workspaces by name" onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Escape' && q && (e.stopPropagation(), setQ(''))} />
+          <input type="search" data-page-find className="board-q" value={q} placeholder={keyTip('Filter', 'find')} aria-label="Filter workspaces by name" onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Escape' && q && (e.stopPropagation(), setQ(''))} />
         </div>
         <div className="seg" role="radiogroup" aria-label="Look" onKeyDown={looks.onKeyDown}>
           {LOOKS.map((v, i) => (

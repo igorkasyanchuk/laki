@@ -10,8 +10,8 @@ import { ago } from '../../shared/widget'
 import { Markdown } from './MarkdownView'
 import type { AppSettings } from './Settings'
 import { Group, Says } from './SettingsKit'
-import { bridge, openExternal } from './api'
-import { Icon, Switch, ask } from './ui'
+import { api, bridge, openExternal } from './api'
+import { Icon, Switch, ask, choose } from './ui'
 import { useEffect, useRef, useState } from 'react'
 // the storage folder's size and folders, as it shows (read once per page; Refresh again), and Show in Finder
 export function StorageUse({ api, dir }: { api: () => Promise<{ dir: string; bytes: number; folders: number }>; dir?: string }) {
@@ -43,9 +43,23 @@ function GoBack({ back, now }: { back: NonNullable<UpdateState['back']>; now: st
   const [err, setErr] = useState('')
   const data = back.newerData ? ` Your data is in a newer format than Laki ${back.version} knows: it keeps a copy as state.json.v${STATE_V} in Laki's data folder and may not keep what ${now} added.` : ''
   const go = async () => {
-    if (!(await ask(`Go back to Laki ${back.version}?`, { text: `Laki restarts as ${back.version}, and ${now} is skipped until you offer it again. Then its bar restarts Laki's daemon to match: your agents stop and resume.${data}`, ok: 'Go back' }))) return
+    const text = `Laki restarts as ${back.version}, and ${now} is skipped until you offer it again. Then its bar restarts Laki's daemon to match: your agents stop and resume.${data}`
+    // R188: the data as that version left it, if its copy is there (daemon/beforeUpdate.ts): today's, or that
+    const copy = await api.call<{ name: string; from: string; made: number }[]>('beforeCopies', {}).then(l => l.find(c => c.from === back.version) ?? l.find(c => c.from === 'earlier'), () => undefined)
+    const was = copy && (await api.call<{ rows: { what: string; now: number; backup: number }[] }>('dataRestore', { file: copy.name, dryRun: true }).catch(() => undefined))
+    if (!copy || !was) {
+      if (!(await ask(`Go back to Laki ${back.version}?`, { text, ok: 'Go back' }))) return
+    } else {
+      const since = was.rows.filter(r => r.now !== r.backup).map(r => `${r.what.replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`)}: ${r.now} now, ${r.backup} then`).join('; ')
+      const n = await choose(`Go back to Laki ${back.version}?`, `${text}\n\nYour data as it was before ${now}, of ${new Date(copy.made).toLocaleString()}, is kept too. ${since ? `Since then: ${since}.` : 'As many of everything as now.'} With it, today's data is set aside in Laki's data folder, not deleted.`, [{ label: 'Cancel' }, { label: 'Go back with the data of then' }, { label: "Go back, keep today's data", primary: true }])
+      if (n !== 1 && n !== 2) return
+      const no = n === 1 ? await api.call('dataRestore', { file: copy.name, force: true, hold: true }).then(() => '', (e: Error) => e.message) : ''
+      if (no) return setErr(no)
+    }
     setErr('')
-    setErr(await bridge!.updateBack!().catch((e: Error) => e.message))
+    const why = await bridge!.updateBack!().catch((e: Error) => e.message)
+    if (why && copy) void api.call('restoreDrop', {}).catch(() => setErr(`${why} The data of then would still come back as Laki's daemon restarts.`))
+    setErr(why)
   }
   return (
     <div className="row cli-row">
@@ -235,10 +249,11 @@ export function CliField({ api, onSkill }: { api: CliApi; onSkill?: () => void }
 // B3: Uninstall Laki (daemon uninstall.ts): each piece Laki put outside its app as a row, looked at as it opens; the data
 // only when ticked. Uninstall (a second click confirms) removes them and stops the daemon; the app then asks to go to
 // the Trash (main's uninstalled). A failed row says why, with its command to copy
-export type UninstallApi = (o: { data?: boolean; worktrees?: boolean; scratch?: boolean; run?: boolean; stop?: boolean }) => Promise<{ rows: UninstallRow[] }>
+export type UninstallApi = (o: { data?: boolean; worktrees?: boolean; scratch?: boolean; run?: boolean; stop?: boolean; app?: string }) => Promise<{ rows: UninstallRow[] }>
 const ROW_MARK: Record<UninstallRow['state'], string> = { todo: '○', done: '✓', failed: '✕', none: '–', kept: '–', later: '…' }
 const PICKS = { worktrees: 'the worktrees', data: 'my data', scratch: 'No project files' }
-export function UninstallField({ api }: { api: UninstallApi }) {
+export function UninstallField({ api: ask }: { api: UninstallApi }) {
+  const api: UninstallApi = async o => ask({ ...o, ...(a => a && { app: a })(await bridge?.appDir?.()) }) // S91: the row of the app's own folder
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<UninstallRow[] | null>(null)
   const [pick, setPick] = useState({ data: false, worktrees: false, scratch: false }) // what goes only when ticked
@@ -304,8 +319,18 @@ export function UninstallField({ api }: { api: UninstallApi }) {
 // Restore… takes a .tgz, says what changes (a dry run), and its Restore restores it (what's here goes aside; Laki restarts)
 type Restore = { dryRun?: boolean; manifest: { laki: string; made: number }; rows: { what: string; now: number; backup: number }[]; dropped: number; aside: string }
 export type BackupApi = { make: (file: string, artifacts?: boolean) => Promise<{ file: string; bytes: number; left?: { files: number; bytes: number } }>; size: () => Promise<{ artifacts: { files: number; bytes: number } }>; restore: (o: { file: string; dryRun?: boolean }) => Promise<Restore> }
-const KINDS: Record<string, string> = { projects: 'Projects', workspaces: 'Workspaces', notes: 'Notes', specs: 'Specs & brainstorms', workflows: 'Workflows', extensions: 'Extensions', aiChats: 'Laki AI chats', prompts: 'Prompts', reviewComments: 'Review comments', bots: 'Bots', recordings: 'Browser recordings', scratch: 'No project files', artifacts: 'Artifact files' }
+const KINDS: Record<string, string> = { work: 'Unpushed work', projects: 'Projects', workspaces: 'Workspaces', notes: 'Notes', specs: 'Specs & brainstorms', workflows: 'Workflows', extensions: 'Extensions', aiChats: 'Laki AI chats', prompts: 'Prompts', reviewComments: 'Review comments', bots: 'Bots', recordings: 'Browser recordings', scratch: 'No project files', artifacts: 'Artifact files' }
 const stampOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`
+// R189: the weekly backup's unpushed work (daemon/workBackup.ts): what it would add said as it's turned on
+export function WorkBackup({ on, set }: { on: boolean; set: (on: boolean) => void }) {
+  const [said, setSaid] = useState('')
+  const look = () => (setSaid('Counting…'), void api.call<{ work?: { projects: number; entries: number; bytes: number; secrets: string[] } }>('dataBackup', { dryRun: true, work: true }).then(({ work: w }) => setSaid(!w?.entries ? 'Nothing of yours is only on this Mac now.' : `Now: ${w.entries} in ${w.projects} project${w.projects === 1 ? '' : 's'}, ${(w.bytes / 1e6).toFixed(1)} MB.${w.secrets.length ? ` Something that looks like a secret in ${w.secrets.slice(0, 5).join('; ')}${w.secrets.length > 5 ? ` and ${w.secrets.length - 5} more` : ''}.` : ''}`), (e: Error) => setSaid(e.message)))
+  return (
+    <Switch className="switch-row" on={on} onChange={v => (set(v), v ? look() : setSaid(''))}>
+      <Says title="With unpushed work" hint={said || 'Commits no server has and uncommitted files of each workspace, archived and deleted ones too; never ignored files (.env). laki restore --work brings them back beside what is there'} />
+    </Switch>
+  )
+}
 export function BackupField({ api }: { api: BackupApi }) {
   const [said, setSaid] = useState('')
   const [err, setErr] = useState('')
@@ -383,7 +408,7 @@ export function BackupField({ api }: { api: BackupApi }) {
 // a secret-looking value stops it, with Don't send and Send anyway
 type SyncState = { repo?: string; branch?: string; at?: number; dir?: string; theirs?: boolean; mine?: boolean; ask?: boolean; lacks?: { workflows: string[]; widgets: string[] } /* R147: here, not in the repo */; aside?: string /* where what was here is kept */; conflicts?: string[]; secrets?: { file: string; kind: string }[] }
 type Mode = 'both' | 'pull' | 'push'
-export function SyncField({ call }: { call: Call }) {
+export function SyncField({ call, back, toast }: { call: Call; back?: boolean /* F97: the daemon can */; toast?: (text: string, undo?: () => void) => void }) {
   const [s, setS] = useState<SyncState | null>(null)
   const [repo, setRepo] = useState('')
   const [busy, setBusy] = useState('')
@@ -392,6 +417,8 @@ export function SyncField({ call }: { call: Call }) {
   const run = (what: string, f: () => Promise<SyncState>) => (setBusy(what), setErr(''), void f().then(setS, e => setErr((e as Error).message)).finally(() => setBusy('')))
   useEffect(() => run('Checking…', () => call<SyncState>('syncStatus', { fetch: true })), []) // once, as the page opens
   const sync = (m: Mode, send?: boolean) => (setMode(m), run(m === 'pull' ? 'Bringing in…' : m === 'push' ? 'Sending…' : 'Syncing…', () => call<SyncState>('syncRun', { mode: m, ...(send && { send }) })))
+  // F97: what was here before, back again; its Undo puts this back the same way
+  const putBack = (at: string) => run('Putting back…', () => call<SyncState>('syncBack', { at }).then(r => (toast?.('Put back what this Mac had before the sync', r.aside ? () => putBack(r.aside!.split('/').pop()!) : undefined), { ...r, aside: undefined, mine: !!r.repo })))
   const connect = (o: object) => run('Connecting…', () => call<SyncState>('syncSetup', o))
   const prompt = (x: SyncState) =>
     `Resolve the git merge conflicts in ${x.dir} (Laki's settings sync): ${x.conflicts!.join(', ')}. Keep both sides' changes where they don't clash; where they do, ask me. settings.json must stay valid JSON. Leave no conflict markers, and don't commit: I finish the sync in Laki.`
@@ -434,7 +461,12 @@ export function SyncField({ call }: { call: Call }) {
           </div>
         </div>
       )}
-      {s.aside && <p className="muted small">What this Mac had before is kept in <span className="mono">{s.aside}</span></p>}
+      {s.aside && (
+        <p className="muted small">
+          What this Mac had before is kept in <span className="mono">{s.aside}</span>{' '}
+          {back && <button type="button" className="link small" disabled={!!busy} onClick={() => putBack(s.aside!.split('/').pop()!)}>Put it back</button>}
+        </p>
+      )}
       {s.repo && !s.ask && (
         <>
           <div className="row cli-row">

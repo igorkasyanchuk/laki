@@ -295,11 +295,11 @@ export function phoneOver(tab: Tab, text: string, bell: boolean, still: () => bo
 
 // a turn running too long (turns.ts longTurnTick), or an agent failing the same command (loop: core's loopCount, held
 // at the Mac as a turn's end is): told, nothing to tap (Stop is the Mac's: a stray tap ends no turn)
-export function phoneLong(tab: Tab, text: string, event: 'long' | 'loop' = 'long', question?: string) {
+export function phoneLong(tab: Tab, text: string, event: 'long' | 'loop' | 'script' = 'long', question?: string, bell = false) {
   const ws = state.workspaces.find(x => x.id === tab.workspace)
   const t = { ...to('any'), sl: slackOn() } // M30: Slack too, no buttons
-  if ((!t.hook && !t.tg && !t.sl) || tab.muted || mutedWs(ws, tab.id) || hidden(ws) || quiet(ws)) return
-  if (event === 'loop' && holding()) return void log(`push held: ${tab.name} loops, you're at the Mac`)
+  if ((!t.hook && !t.tg && !t.sl) || (!bell && (tab.muted || mutedWs(ws, tab.id))) || hidden(ws) || quiet(ws)) return
+  if (event !== 'long' && !bell && holding()) return void log(`push held: ${event === 'loop' ? `${tab.name} loops` : text}, you're at the Mac`)
   send(t, { event, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, title: text, ...(question && { question }) }, undefined, { slTaps: false }) // question: a loop's command (titles only drops it)
 }
 
@@ -539,10 +539,10 @@ export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string 
 // R82: a bot's Done: its workspaces still contradict (an agent waits for you, checks or a Done check still running…): the
 // one line, where an agent's wait goes (its row in Settings: a plain wait), no buttons; Quiet or you at the Mac: none
 // (its chat in Laki says it)
-export function botPhone(name: string, text: string) {
+export function botPhone(name: string, text: string, how = 'not done yet') {
   const t = rowOf(to('waiting'), 'wait')
   if ((!t.hook && !t.tg && !t.sl) || quiet() || holding()) return
-  send(t, { event: 'waiting', workspace: 'Laki', tab: '', agent: name, title: `${name}: not done yet`, question: text.slice(0, 500) }, undefined, { what: `bot ${name}` })
+  send(t, { event: 'waiting', workspace: 'Laki', tab: '', agent: name, title: `${name}: ${how}`, question: text.slice(0, 500) }, undefined, { what: `bot ${name}` })
 }
 // a workflow's notify with phone: yes (workflow.ts): a push like an agent's done one, when Settings has phone pushes
 // what: how it says it (shows you, is done, failed). M23: to Slack too, paired (no buttons: no ask)

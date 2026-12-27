@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { needsSorted, nextIn, waitLine } from '../src/renderer/src/text.ts'
-import { type AllowRule, allowRuleOf, botCant, alwaysAskOf, askMark, askOf, askScope, bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, hotkeyAnswer, optLabel, permOf, risky, ruleFrom, rulePattern, sayable, standing, stepAt, stepsOf, streakOf } from '../src/shared/ask.ts'
+import { askKey, notable, type AllowRule, allowRuleOf, botCant, alwaysAskOf, askMark, askOf, askScope, bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, hotkeyAnswer, optLabel, permOf, risky, ruleFrom, rulePattern, sayable, standing, stepAt, stepsOf, streakOf } from '../src/shared/ask.ts'
 
 test('ask: menus of claude, codex and gemini; not an answer’s numbered list', () => {
   const claude = [
@@ -375,4 +375,31 @@ test("A122: askMark: the same words in another folder, or an MCP tool's argument
   assert.notEqual(mark('Bash', { command: 'rm -rf build' }), mark('Bash', { command: 'rm -rf build' }, '/etc'))
   const sql = (s: string) => ({ sql: `${'-- a long note '.repeat(30)}\n${s}` })
   assert.notEqual(mark('mcp__db__query', sql('select 1')), mark('mcp__db__query', sql('drop table users')))
+})
+
+test('C48: notable: a yes, a no and a choice take a note; a standing permission, a secret let through and a text of its own none', () => {
+  for (const l of ['Yes', 'Yes, allow once', 'Postgres', 'No', 'No, and tell Claude what to do differently (esc)']) assert.equal(notable({}, l), true, l)
+  for (const l of ["Yes, and don't ask again for rm commands", 'Always allow', 'Yes, always', 'Type something.', 'Chat about this', 'Other']) assert.equal(notable({}, l), false, l)
+  assert.equal(notable({ secrets: [{}] as any }, 'Yes'), false)
+  assert.equal(notable({ secrets: [{}] as any }, 'No'), true)
+})
+
+test('U178: askKey: a digit answers a plain choice, lights a standing one or one that lets a secret through, and is nothing past them', () => {
+  const ask = (...l: string[]) => ({ options: l.map((label, i) => ({ n: i + 1, label })) })
+  const a = ask('Yes', "Yes, and don't ask again for rm commands", 'No')
+  assert.deepEqual([1, 2, 3, 4, 0].map(k => askKey(a, 'claude', String(k))), [{ answer: 1 }, { light: 2 }, { answer: 3 }, undefined, undefined])
+  assert.deepEqual(['a', '12', ''].map(k => askKey(a, 'claude', k)), [undefined, undefined, undefined])
+  const secret = { ...ask('Yes', 'No'), secrets: [{}] as any }
+  assert.deepEqual([askKey(secret, 'claude', '1'), askKey(secret, 'claude', '2')], [{ light: 1 }, { answer: 2 }])
+  assert.equal(askKey(undefined, 'claude', '1'), undefined)
+})
+
+test('R193: a secret asked for before a restart holds nothing back; one its command waits for does', () => {
+  const t = (secret: object) => ({ status: 'waiting', secret, ask: { tool: 'Bash', what: 'npm test', options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }], at: 1 } })
+  const live = { id: 'x', label: 'Key' }
+  const old = { ...live, restarted: true }
+  assert.deepEqual([hotkeyAnswer(t(live)), hotkeyAnswer(t(old))], ['refuse:it asks for a secret', 'allow'])
+  assert.deepEqual([bulkOk(t(live)), bulkOk(t(old))], [false, true])
+  const rule: AllowRule[] = [{ tool: 'Bash', pattern: 'npm test', addedAt: 1 }]
+  assert.deepEqual([allowRuleOf(rule, t(live)), allowRuleOf(rule, t(old))], [undefined, rule[0]])
 })

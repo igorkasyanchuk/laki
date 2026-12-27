@@ -28,8 +28,8 @@ import { warmedOf } from './warmCompact.ts'
 
 // ---------- transcripts: a claude or codex tab's (share.ts' transcriptOf), read as it grows, by shared tabs and the meters
 
-export type Tail = { file?: string; looked?: number; for?: string; since?: number; pos?: number; kept?: true } // kept: file is Laki's copy (storage.ts' chatFile) // for: the chat it looked for, since when
-const SHARE_READ = 32 << 20 // a transcript's most read at once: a longer one starts there (ponytail: its start is left out)
+export type Tail = { file?: string; looked?: number; for?: string; since?: number; pos?: number; kept?: true; skipped?: true /* C42: its start was past SHARE_READ: left out */ } // kept: file is Laki's copy (storage.ts' chatFile) // for: the chat it looked for, since when
+const SHARE_READ = Number(process.env.LAKI_SHARE_READ) || 32 << 20 // (tests: less) a transcript's most read at once: a longer one starts there (ponytail: its start is left out)
 // what was written to the tab's transcript since t's last read, whole lines only (the last may be half written); ''
 // nothing new; undefined none (another agent, a host's, not found yet, empty); fresh: it's read from its start again
 // (this chat's file found, or written anew)
@@ -57,12 +57,13 @@ export function tailOf(tab: Tab, t: Tail, fresh: (was?: true) => void): string |
 }
 // what a file has past t.pos, whole lines only (the last may be half written); '' nothing new; undefined empty or gone;
 // fresh: it's read from its start again (written anew)
-function readOn(file: string, t: { pos?: number; m?: Meter }, fresh: () => void): string | undefined {
+function readOn(file: string, t: { pos?: number; m?: Meter; skipped?: true }, fresh: () => void): string | undefined {
   const size = statSync(file, { throwIfNoEntry: false })?.size ?? 0
   if (!size) return
   t.pos ??= 0
-  if (size < t.pos) (t.pos = 0), fresh() // written anew
-  if (size - t.pos > SHARE_READ) (t.pos = size - SHARE_READ), t.m && (t.m.cut = true) // the line it lands in is cut off: JSON.parse skips it
+  if (!t.pos) delete t.skipped
+  if (size < t.pos) (t.pos = 0), delete t.skipped, fresh() // written anew
+  if (size - t.pos > SHARE_READ) (t.pos = size - SHARE_READ), (t.skipped = true), t.m && (t.m.cut = true) // the line it lands in is cut off: JSON.parse skips it
   if (size === t.pos) return ''
   const buf = Buffer.allocUnsafe(size - t.pos)
   const fd = openSync(file, 'r')

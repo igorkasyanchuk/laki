@@ -5,7 +5,7 @@
 // Exit 0: shown or answered; 2: not, and why. An agent's: refused by the daemon (gates.ts)
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { askMark, optLabel, sayable, secretText } from '../shared/ask.ts'
+import { askMark, optLabel, sayable, secretHolds, secretText } from '../shared/ask.ts'
 import { dataDir, rpc, writeAtomic } from '../shared/conn.ts'
 import { showHidden, type TabView, type View } from '../shared/types.ts'
 import { wsNamed } from './check.ts'
@@ -39,7 +39,7 @@ const asked = (t: TabView) => {
 const choices = (t: TabView) => t.ask!.options.map(o => `  ${o.n}  ${plain(optLabel(t.ask!, o))}`).join('\n')
 // one only the window can answer, and why
 const windowOnly = (t: TabView) =>
-  t.planAsk || t.ask?.tool === 'ExitPlanMode' ? 'has a plan to approve' : t.secret ? 'asks for a secret' : t.elicit ? 'asks you to fill in a form' : t.ask?.steps ? 'asks several questions at once' : t.ask?.guard ? `asks what a rule of yours holds (${plain(t.ask.guard.note)})` : !t.ask?.options.length ? 'waits for you, with no choices Laki can read' : ''
+  t.planAsk || t.ask?.tool === 'ExitPlanMode' ? 'has a plan to approve' : secretHolds(t) ? 'asks for a secret' : t.elicit ? 'asks you to fill in a form' : t.ask?.steps ? 'asks several questions at once' : t.ask?.guard ? `asks what a rule of yours holds (${plain(t.ask.guard.note)})` : !t.ask?.options.length ? 'waits for you, with no choices Laki can read' : ''
 
 export async function answerCmd(ref: string | undefined, n: string | undefined, say: string, from?: object): Promise<{ code: 0 | 2; text?: string; error?: string; tab?: string; picked?: string; question?: string; options?: { n: number; label: string }[] }> {
   try {

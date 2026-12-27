@@ -14,7 +14,7 @@
 // Keys: j/k the next or last file, v Viewed, b blame, p pin, c a comment (the line under the mouse, else the file's
 // first change), ⌘⏎ sends to the agent.
 import { lockReadable } from '../../shared/overlap'
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { still } from './motion'
 import { haptic } from './haptic'
@@ -41,6 +41,8 @@ import { ReviewMap } from './ReviewMap'
 import { CovTotal, useCoverage, useDiffCov } from './Covered'
 import { OpinionButton } from './Opinion'
 import type { OpinionKept, OpinionResult } from './Opinion'
+
+const SendDrafts = lazy(() => import('./ThreadDrafts').then(m => ({ default: m.SendDrafts }))) // F102: seldom there
 
 export type { ReviewNote } // sent ones carry when, to which tab, and what its turn did (shared/reviewNotes.ts)
 // the PR's conversation, everyone's: a comment, or a review's summary (state: APPROVED, CHANGES_REQUESTED, COMMENTED)
@@ -352,7 +354,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
 
   // the PR's review threads, everyone's: the open ones at their lines (the PR's side as the diff has it), all of them in
   // the comments' GitHub list; and its conversation
-  const [threads, thErr] = useLoad<Thread[] | null>(pr ? api.threadsAll : () => Promise.resolve(null), `${ws}#${pr?.number ?? ''}`, 60000)
+  const [threads, thErr, thReload] = useLoad<Thread[] | null>(pr ? api.threadsAll : () => Promise.resolve(null), `${ws}#${pr?.number ?? ''}`, 60000)
   const said = (threads ?? []).filter(t => t.comments.length)
   const live = said.filter(t => !t.resolved)
   const open = live.filter(t => !t.outdated)
@@ -1274,7 +1276,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                           <AgentNoteRows notes={(l.new !== undefined && !l.text.startsWith('@@') && noted.at.get(`${f.path}:${l.new}`)) || NO_NOTES} api={wsApi} />
                           {threadsAt(f.path, l).map(t => (
                             <div key={threadKey(t)} className="fr-thread">
-                              <ThreadCard t={t} api={api} noHead {...props(t)} />
+                              <ThreadCard t={t} api={api} noHead reload={thReload} {...props(t)} />
                             </div>
                           ))}
                           {notes.filter(n => n.path === f.path && n.line === numOf(l, n.side) && n.quote === l.text).map(n => (
@@ -1445,6 +1447,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                   {thErr && <div className="warn small">{thErr}</div>}
                   {!threads && !thErr && <Ghosts loading={2} />}
                   {threads && !live.length && <span className="muted small">{resolved.length ? 'No open review comments' : 'No review comments on the code'}</span>}
+                  {api.drafts && <Suspense fallback={null}><SendDrafts threads={live} at={api.drafts} done={thReload} /></Suspense>}
                   {live.map(t => (
                     <div key={threadKey(t)} className="fr-gh">
                       <div className="fr-note-head">
@@ -1454,7 +1457,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                         </button>
                         {t.outdated && <span className="tag">outdated</span>}
                       </div>
-                      <ThreadCard t={t} api={api} noHead {...(t.outdated ? {} : props(t))} />
+                      <ThreadCard t={t} api={api} noHead reload={thReload} {...(t.outdated ? {} : props(t))} />
                     </div>
                   ))}
                   {resolved.length > 0 && (

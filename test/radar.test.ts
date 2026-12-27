@@ -2,10 +2,10 @@
 // base that moved under one.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { overlaps, rangesOf, spanText } from '../src/shared/overlap.ts'
+import { collisionsOf, migrationAsk, overlaps, rangesOf, spanText } from '../src/shared/overlap.ts'
 import { fresh, until, sleep } from './helpers.ts'
 
 const DIFF = `diff --git cart.ts cart.ts
@@ -106,4 +106,41 @@ test('Check overlaps asks for one now; the radar, turned on, marks two worktrees
   assert.deepEqual(await until(async () => (await view(c.id)).overlaps, 'c marked'), [{ file: 'other.ts', mine: [2, 2], theirs: [2, 2], base: 'main' }])
   await rig.rpc('settingsSet', { radar: false })
   await until(async () => !(await view(a.id)).overlaps && !(await view(c.id)).overlaps, 'off: none')
+})
+
+test('F121: migrations that clash by their names: one number in one folder, late against the base; other folders, a rename, one migration of two files: none', () => {
+  const news = (...l: string[]) => Object.fromEntries(l.map(f => [f, [[0, 0]]])) as Record<string, [number, number][]>
+  const got = (a: string[], b: string[], at: { ws: string } | { base: string } = { ws: 'b' }) => collisionsOf(news(...a), news(...b), at).filter(c => c.migration).map(c => [c.file, c.migration!.theirs, c.migration!.why])
+  assert.deepEqual(got(['db/migrations/0042_discount.sql'], ['db/migrations/0042_coupons.sql']), [['db/migrations/0042_discount.sql', 'db/migrations/0042_coupons.sql', 'same']])
+  assert.deepEqual(got(['db/migrate/20261225101112_a.rb'], ['db/migrate/20261225101112_b.rb']).length, 1)
+  assert.deepEqual(got(['prisma/migrations/20261225_a/migration.sql'], ['prisma/migrations/20261225_b/migration.sql']).length, 1)
+  assert.deepEqual(got(['shop/migrations/0002_a.py'], ['cart/migrations/0002_b.py']), [], 'two folders')
+  assert.deepEqual(got(['m/migrations/1_x.up.sql', 'm/migrations/1_x.down.sql'], ['m/migrations/01_y.up.sql', 'm/migrations/01_y.down.sql']).length, 1, 'one of two files')
+  assert.deepEqual(got(['db/migrations/0042_a.sql'], ['db/migrations/0042_a.sql']), [], 'the same file: the lines say it')
+  assert.deepEqual(got(['db/migrate/2_a.rb'], ['db/migrate/3_b.rb', 'db/migrate/10_c.rb'], { base: 'main' }), [['db/migrate/2_a.rb', 'db/migrate/10_c.rb', 'late']])
+  assert.deepEqual(got(['db/migrate/2_a.rb'], ['db/migrate/3_b.rb']), [], "another workspace's later one is no matter")
+  assert.deepEqual(got(['alembic/versions/ab12_x.py'], ['alembic/versions/ab12_y.py']), [])
+  const both = collisionsOf({ ...news('db/migrate/5_a.rb'), 'db/schema.rb': [[13, 13]], 'app/cart.rb': [[1, 2]] }, { ...news('db/migrate/5_b.rb'), 'db/schema.rb': [[13, 13]], 'app/cart.rb': [[2, 2]] }, { ws: 'b' })
+  assert.deepEqual(both.map(c => [c.file, c.migration?.schema]), [['db/migrate/5_a.rb', 'db/schema.rb'], ['app/cart.rb', undefined]], 'the schema said once, with them')
+  assert.match(migrationAsk(both[0], ' in fix-cart'), /^5_a\.rb has the number of 5_b\.rb in fix-cart \(db\/migrate\/5_b\.rb\)\. Give yours, db\/migrate\/5_a\.rb, a new number after it.*regenerate db\/schema\.rb/)
+})
+
+test('F121: two worktrees that both add 0042: each is told, a renamed file is not new', async t => {
+  const rig = await fresh(t)
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env })
+  mkdirSync(join(rig.repo, 'migrations'))
+  writeFileSync(join(rig.repo, 'migrations/0041_first.sql'), 'create table a (id int, name text, made timestamp);\n')
+  git(rig.repo, 'add', '-A')
+  git(rig.repo, 'commit', '-qm', 'first')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const [a, b, c] = [await rig.rpc('wsNew', { project: p.id, preset: 'none' }), await rig.rpc('wsNew', { project: p.id, preset: 'none' }), await rig.rpc('wsNew', { project: p.id, preset: 'none' })]
+  writeFileSync(join(a.path, 'migrations/0042_discount.sql'), 'select 1;\n')
+  writeFileSync(join(b.path, 'migrations/0042_coupons.sql'), 'select 2;\n')
+  git(b.path, 'add', '-A')
+  git(b.path, 'commit', '-qm', 'coupons')
+  git(c.path, 'mv', 'migrations/0041_first.sql', 'migrations/0042_first.sql')
+  const of = async (id: string) => (await rig.rpc('overlapCheck', { ws: id })).map((x: any) => [x.file, x.ws, x.migration?.theirs])
+  assert.deepEqual(await of(a.id), [['migrations/0042_discount.sql', b.id, 'migrations/0042_coupons.sql']])
+  assert.deepEqual(await of(b.id), [['migrations/0042_coupons.sql', a.id, 'migrations/0042_discount.sql']])
+  assert.deepEqual(await of(c.id), [])
 })

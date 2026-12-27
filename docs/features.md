@@ -457,7 +457,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   and a *Live engine* for Live transcription: this Mac (free), Hybrid or Cloud live.
 - **Sounds for talking**: a soft chime as Fn or the talk key starts listening and a tick as it sends (Settings › Voice ›
   *Sounds*; never in Quiet).
-- **Search everywhere** (⌥⌘F): chats, specs and brainstorms, notes and every live workspace's changes at once, or one kind by
+- **Search everywhere** (⌥⌘F): chats, specs and brainstorms, notes, every live workspace's changes and what agents wrote in Artifacts (deleted workspaces' too) at once, or one kind by
   its pill; a diff hit opens its Review at that file.
 - **Uninstall Laki**: Settings › General › Developer or `laki uninstall` removes the `laki` command, the agent skills and the daemon in one go (the worktrees and your data only when ticked), each a row; then the app to the Trash.
 - **Resources**: memory and CPU for Laki and each agent, a graph of the last minutes; put an idle agent to sleep (now, or after a while) and it wakes as you

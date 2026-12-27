@@ -72,7 +72,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
   text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean; tail?: number;
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; step?: (tab: string, id: string) => Promise<StepOut> /* C31: a tool step's output */; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string, files?: string[]) => Promise<unknown>; answer: (tab: string, n: number,
-  label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; turnFiles?: (tab: TabView) => Promise<string> /* U136: its last turn's diff */; turnFile?: (tab: TabView, path: string) => void /* that file in Changes' This turn */; undo: (tab: TabView) => void;
+  label: string, say?: string, note?: true /* C48 */) => void | Promise<boolean>; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; turnFiles?: (tab: TabView) => Promise<string> /* U136: its last turn's diff */; turnFile?: (tab: TabView, path: string) => void /* that file in Changes' This turn */; undo: (tab: TabView) => void;
   local?: (tab: TabView) => boolean /* its agent is on this Mac: a file's own path is one it can read */; mentions?: (tab: TabView) => Mention[]; complete?: (tab: TabView) => Complete | undefined /* U173: its box's @ # / */; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
   openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; composer?: (tab: TabView) => ReactNode /* C13: the extensions placed over its prompt box (Widgets.tsx ComposerMarks) */; turnChips?: (tab: TabView,
   marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string; at?: string /* F6: the folder of it the agent starts in */ }>;
@@ -376,7 +376,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   }, [steps, tab.id])
   const hint = useSecretHint(text, setText, { ws: tab.workspace, send: () => send() })
   const imp = useImprove(box, text, setText, !!api.improve && { tab: tab.id })
-  const why = useSayWhy(tab.status === 'waiting' ? tab.ask : undefined, (n, label, say) => api.answer(tab.id, n, label, say)) // No, and say why
+  const why = useSayWhy(tab.status === 'waiting' ? tab.ask : undefined, (n, label, say, note) => api.answer(tab.id, n, label, say, note), false, true) // No, and say why
   const explain = useExplain(tab.id, tab.status === 'waiting' ? tab.ask : undefined, api.explain && (() => api.explain!(tab.id)), tab.preset) // ? or E: what its command will do
   const outs = useSyncExternalStore(outbox.on, outbox.get)
   // U132: what you sent that the chat hasn't got yet (readerTurns.ts); what's left once its turn is over goes 5 s later (a
@@ -763,7 +763,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
       {tab.planAsk && tab.ask ? (
         <div className="rd-ask muted">It asks you to approve its plan: below, where you can change it too.</div>
       ) : tab.ask && (
-        <div className="rd-ask" ref={askBox} tabIndex={-1} role="group" aria-label={`${tab.name} asks`} onKeyDown={e => void (why.key(e) || explain.key(e)) /* N and E, the card focused or a choice of it */}>
+        <div className="rd-ask" ref={askBox} tabIndex={-1} role="group" aria-label={`${tab.name} asks`} onKeyDown={e => void (why.digit(e, tab.preset) || why.key(e) || explain.key(e)) /* 1–9 (U178), N and E, the card focused or a choice of it */}>
           {tab.ask.tool && (
             // claude's permission ask: the tool and what it touches, as written (App's ask bar is hidden in the Reader)
             <span className="rd-perm"><span className="tag">{tab.ask.tool}</span> {!tab.ask.cmd && <span className="mono">{hiddenChips(tab.ask.what ?? '') ?? tab.ask.what}</span>}{explain.button}</span>
@@ -776,7 +776,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           <AskSecretStrip ask={tab.ask} />
           <div className="rd-opts">
             {tab.ask.options.map(o => why.beside(o,
-              <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} {...choiceProps(optLabel(tab.ask!, o), tab.preset, tab.ask)} {...why.on(o)} {...(why.no?.n === o.n && { 'data-tip': '⌥-click, a long press or N: say why' })}>
+              <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} {...choiceProps(optLabel(tab.ask!, o), tab.preset, tab.ask)} {...(o.n < 10 && { 'data-tip': why.no?.n === o.n ? `${o.n}; ⌥-click, a long press or N: say why` : `${o.n}` })} {...why.on(o) /* last: its tip says why one is off */}>
                 <Choice text={optLabel(tab.ask!, o)} agent={tab.preset} n={`${o.n}. `} />
               </button>
             ))}

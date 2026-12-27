@@ -49,3 +49,20 @@ is gone), and drops the tab's queue, marks and follows, so a restore types nothi
 ask). An interrupt by one bot (`ownEsc` keeps whose) tells the others armed on that turn. `followAnew` gives a new object, so a wake-up
 under way never stops what's followed since. `laki ask` over a restart: `Tab.asked` keeps what was typed into its target meanwhile
 (hashes, 20), till the last ask on it ends.
+
+**A silent turn** (A134, `botSilent.ts`): nothing from its agent (a line of claude's or codex's, an ACP update) and no tool
+at work for 10 minutes: one Laki line in that chat, one push, the view's `silent` (the chat's strip: *Stop and go on*, aiStop;
+*Keep waiting*, `botKeepWaiting`: the 10 minutes over again). 20 minutes, and the turn isn't yours (a wake-up, a routine, another
+bot's message): ended with `silentWhy` as its error, never `stopped`, so `retrySplit` tries its events again. No silence: a tool
+at work for up to 30 minutes, a permission or question that waits on you, the Mac's sleep (`flowSleep.ts` awake).
+`LAKI_BOT_SILENT_MS`: the three times, with commas.
+
+Files with a new workspace or tab (F85): `laki_new_workspace { files }` and `laki_new_tab { files }` go through main.ts to `botNewFiles` (botWork.ts):
+checked and copied by `filesTo` before anything is made, into `files/<ws>/` for a tab, `files/_global/<time>-<hex>/` for a new workspace (what a
+sandboxed agent may read once its first prompt names it: `keptNamed`); the prompt ends with *Files (copies):* and their paths. Not without a
+prompt, nor to an SSH host's; an agent's or a client's `files` are dropped.
+
+What you sent over a restart (R181, `aiBack.ts`): a bot's chat and threads keep your `queued` in their files; `aiResume` loads each
+with some as the daemon starts, and `botsWake`'s first step sends one at a time, once its bot may work (not paused, off, snoozed, quiet nor
+past its spend, a free place); `botsTick` looks again while some waits (a new day, Bots on again). A phone's, Telegram's, Slack's and a scheduled task's report are only counted (`left`) and said in the chat. A bot that asks you for another one:
+its asker, the chat and the card are kept in its `asks.json` (`picking`), and `asksBack` waits for the pick again.

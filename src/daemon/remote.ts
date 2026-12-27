@@ -608,7 +608,7 @@ async function shareRead(s: ShareRun) {
   }
   if (key === s.key && s.title === tab.name) return
   const shown = said.map(x => ({ ...x, text: redact(x.text) })) // token-shaped strings masked (L9)
-  Object.assign(s, { key, title: tab.name, md: shareMd(tab.name, name, shown), body: shareBody(name, shown), v: s.v + 1 })
+  Object.assign(s, { key, title: tab.name, md: shareMd(tab.name, name, shown, s.skipped), body: shareBody(name, shown), v: s.v + 1 })
 }
 
 async function shareServe(q: IncomingMessage, r: ServerResponse) {

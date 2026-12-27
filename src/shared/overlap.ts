@@ -1,12 +1,33 @@
 // Collision radar: where two diffs against the same base change the same lines, before git says "conflict" at merge.
 // Lines are the base's (a -U0 diff's old side); a new file is [0, 0], the whole of it.
 
+import { clash, late, SCHEMA_DUMP } from './migrations.ts'
+
 export type Span = [number, number]
 export type Ranges = Record<string, Span[]>
 // one file two diffs both change: mine and theirs, each the span of its hunks that meet the other's
 export type Overlap = { file: string; mine: Span; theirs: Span }
 // what a workspace's view carries: another live workspace's (ws) or what landed on its base since it branched (base)
-export type Collision = Overlap & { ws?: string; base?: string }
+// migration (F121): no line is shared: file's number is taken (same) or sorts before what landed (late); schema: the dump both change
+export type Collision = Overlap & { ws?: string; base?: string; migration?: { theirs: string; why: 'same' | 'late'; schema?: string } }
+const newOf = (r: Ranges) => Object.keys(r).filter(f => r[f].some(whole))
+// one side's collisions with another workspace's ranges, or with its base's since they parted
+export function collisionsOf(mine: Ranges, theirs: Ranges, at: { ws: string } | { base: string }): Collision[] {
+  const [a, b] = [newOf(mine), newOf(theirs)]
+  const taken = clash(a, b)
+  const migs = [...taken, ...('base' in at ? late(a, b).filter(l => !taken.some(t => t.mine === l.mine)) : [])]
+  const lines = overlaps(mine, theirs)
+  const schema = migs.length ? lines.find(o => SCHEMA_DUMP.test(o.file))?.file : undefined
+  return [
+    ...migs.map((m, i): Collision => ({ file: m.mine, mine: [0, 0], theirs: [0, 0], ...at, migration: { theirs: m.theirs, why: m.why, ...(schema && !i && { schema }) } })),
+    ...lines.filter(o => o.file !== schema).map(o => ({ ...o, ...at })),
+  ]
+}
+const base = (p: string) => p.slice(p.lastIndexOf('/') + 1)
+const migName = (p: string) => (base(p) === 'migration.sql' ? p.split('/').at(-2)! : base(p)) // Prisma's: its folder
+// "0042_discount.sql has the number of 0042_coupons.sql"; theirs: whose, in words
+export const migrationWords = (c: Collision, whose = '') => `${migName(c.file)} ${c.migration!.why === 'same' ? 'has the number of' : 'sorts before'} ${migName(c.migration!.theirs)}${whose}`
+export const migrationAsk = (c: Collision, whose: string) => `${migrationWords(c, whose)} (${c.migration!.theirs}). Give yours, ${c.file}, a new number after it, the way this project makes migrations${c.migration!.schema ? `, and regenerate ${c.migration!.schema}` : ', and regenerate the schema dump if it keeps one'}. Leave theirs as it is.`
 
 // a lock file (core.ts' Done check and snapshot's, a conflict's hint: regenerate it, #C1)
 export const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Gemfile\.lock|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|composer\.lock|go\.sum|mix\.lock|Podfile\.lock|flake\.lock)$/
@@ -74,9 +95,11 @@ export function overlapLines(cs: Collision[], v: Seen, tell = (to: string) => `l
   const told = new Map<string, string>()
   const lines = cs.map(c => {
     const at = `${c.file} ${spanText(c.mine)}`
+    if (c.migration && !c.ws) return `${c.file}: ${migrationWords(c, ` on ${c.base}`)}: renumber yours`
     if (!c.ws) return `${at}: ${c.base} changed ${spanText(c.theirs)} since this branch began (laki diff shows yours; merge ${c.base} in)`
     const agent = v.tabs.find(t => t.workspace === c.ws && t.kind === 'agent')
     told.set(c.ws, agent?.alias ? `@${agent.alias}` : c.ws)
+    if (c.migration) return `${c.file}: ${migrationWords(c, ` in ${v.workspaces.find(w => w.id === c.ws)?.name ?? c.ws}`)}: one of you renumbers`
     return `${at}: ${v.workspaces.find(w => w.id === c.ws)?.name ?? c.ws}${agent ? ` (${agent.name})` : ''} edits ${spanText(c.theirs)} too`
   })
   return [...lines, ...(told.size ? ['', 'Tell them:', ...[...told.values()].map(to => `  ${tell(to)}`)] : [])].join('\n')

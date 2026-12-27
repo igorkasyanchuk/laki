@@ -2,14 +2,15 @@
 // tab in Needs you, with a masked field. What you type goes to a 0600 file in <data>/ws-secrets/<ws> (S25: Laki's own
 // folder, which a sandboxed agent of that workspace reads and never writes) and the agent gets its path only, so the
 // value never goes into the chat or the model's context. Files older than SECRET_HOURS go (secretsTidy, hourly). main.ts imports it; core keeps the
-// ask on the tab's runtime (secret) for the view. ponytail: in memory, so a daemon restart drops an ask (the agent's
-// command fails and it can ask again), and an agent stopped while it waits leaves the card up to SECRET_WAIT; this Mac's workspaces only (a host has no file of Laki's)
+// ask on the tab's runtime (secret) for the view, and what it asks (never a value) in secret-asks.json, so its card is there
+// after a daemon restart too (R193, secretsBack): the agent's command is gone by then, so its answer is a message. An agent stopped while it waits leaves the card up to SECRET_WAIT; this Mac's workspaces only (a host has no file of Laki's)
 
 import { randomBytes, randomUUID } from 'node:crypto'
 import { closeSync, constants, lstatSync, mkdirSync, lutimesSync, openSync, readdirSync, renameSync, rmSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
+import { readJson, writeAtomic } from '../shared/conn.ts'
 import { SECRET_WAIT } from '../shared/types.ts'
-import { broadcast, changed, log, rtOf, save, slug, state, storageRoot, tracked } from './core.ts'
+import { broadcast, changed, log, queued, rtOf, save, send, sessions, slug, state, storageRoot, tracked } from './core.ts'
 import { dir as dataDir } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import { phone } from './phone.ts'
@@ -27,7 +28,18 @@ export function secretsDirOf(ws: string) {
 }
 export const secretsDropWs = (ws: string) => rmSync(secretsDirOf(ws), { recursive: true, force: true }) // a workspace gone (core's dropWs)
 type Field = { name: string; plain?: boolean }
-const asks = new Map<string, { tab: string; ws: string; label: string; project?: string; fields?: Field[]; done: (r: { path?: string; paths?: Record<string, string>; refused?: string }) => void }>()
+type Open = { tab: string; ws: string; label: string; project?: string; fields?: Field[]; at: number }
+const asks = new Map<string, Open & { restarted?: true; done: (r: { path?: string; paths?: Record<string, string>; refused?: string }) => void }>()
+const asksFile = () => join(dataDir, 'secret-asks.json')
+function asksKeep() {
+  const l = [...asks].map(([id, { done: _, restarted: __, ...a }]) => ({ id, ...a }))
+  try {
+    if (l.length) writeAtomic(asksFile(), JSON.stringify(l), 0o600)
+    else rmSync(asksFile(), { force: true })
+  } catch (e) {
+    log(`secret: open asks not kept: ${(e as Error).message}`) // a restart now drops them, as before
+  }
+}
 // #7: one card for a whole sign-in: each field by its name (email, password), a plain one shown as typed, the rest masked;
 // "email:plain" or { name, plain }. 2 to 8, names a slug each, none twice
 export function fieldsOf(raw: unknown): Field[] | undefined {
@@ -76,7 +88,7 @@ const cardOf = (id: string, label: string, ws: string, project?: string) => {
 function resaved() {
   for (const a of asks.values()) {
     const r = rtOf(a.tab)
-    if (r.secret && !a.fields) r.secret = cardOf(r.secret.id, r.secret.label, a.ws, a.project) // a sign-in card's (#7): none kept, its fields stay
+    if (r.secret && !a.fields) r.secret = { ...cardOf(r.secret.id, r.secret.label, a.ws, a.project), ...(a.restarted && { restarted: true as const }) } // a sign-in card's (#7): none kept, its fields stay
   }
 }
 const forget = (had: { scope: string; label: string }) => {
@@ -111,6 +123,8 @@ export function secretAsk(o: { label?: unknown; fields?: unknown; from?: { tab?:
   if (!label) throw new Error('what is it? laki secret "Stripe key"')
   const fields = fieldsOf(o.fields)
   const r = rtOf(tab.id)
+  const old = r.secret && asks.get(r.secret.id)
+  if (old?.restarted && norm(old.label) === norm(label)) old.done({}) // R193: asked again since the restart: this card instead
   if (r.secret) throw new Error(`${tab.name} asks for ${r.secret.label} already`)
   const id = randomUUID()
   const was = r.status
@@ -123,7 +137,7 @@ export function secretAsk(o: { label?: unknown; fields?: unknown; from?: { tab?:
     const timer = setTimeout(() => finish({ refused: `no answer in ${SECRET_WAIT / 60_000} minutes` }), SECRET_WAIT)
     const finish = (res: { path?: string; paths?: Record<string, string>; refused?: string }) => {
       clearTimeout(timer)
-      asks.delete(id)
+      asks.delete(id), asksKeep()
       if (r.secret?.id === id) r.secret = undefined
       if (r.status === 'waiting' && was === 'running') r.status = 'running' // its command goes on
       changed()
@@ -131,8 +145,36 @@ export function secretAsk(o: { label?: unknown; fields?: unknown; from?: { tab?:
       else if (res.path) ok({ path: res.path })
       else no(new Error(`the user didn't give ${label}: ${res.refused}`))
     }
-    asks.set(id, { tab: tab.id, ws: tab.workspace, label, project: ws.project, ...(fields && { fields }), done: finish })
+    asks.set(id, { tab: tab.id, ws: tab.workspace, label, project: ws.project, at: Date.now(), ...(fields && { fields }), done: finish }), asksKeep()
   })
+}
+// R193: the asks open as the last daemon went, once its tabs are back: each one's card again while its time lasts and its
+// agent runs (a shell's: nobody there to tell). No command waits any more: your answer goes to the agent as one message of
+// Laki's, before the card goes: an agent that ended can't be told, so the card stays till it runs again
+export function secretsBack(now = Date.now()) {
+  for (const { id, tab: tabId, ws, label, project, fields, at } of readJson<(Open & { id: string })[]>(asksFile()) ?? []) {
+    const tab = state.tabs.find(t => t.id === tabId)
+    const left = at + SECRET_WAIT - now
+    if (!tab || !tracked(tab) || !(left > 0) || !(sessions.has(tabId) || queued.has(tabId)) || rtOf(tabId).secret) continue
+    const r = rtOf(tabId)
+    r.secret = { ...(fields ? { id, label, fields } : cardOf(id, label, ws, project)), restarted: true }
+    const done = (res: { path?: string; paths?: Record<string, string>; refused?: string }) => {
+      const what = res.paths ? `in ${Object.entries(res.paths).map(([k, p]) => `${k}: ${p}`).join(', ')}` : res.path ? `in ${res.path}` : ''
+      const said = what ? `The user gave “${label}”, which you asked for before Laki restarted: it is ${what} (read it from there, never print it).` : res.refused === 'refused' ? `The user didn't give “${label}”, which you asked for before Laki restarted.` : ''
+      try {
+        if (said) send({ target: tabId, text: `[Laki] ${said}`, whenIdle: true })
+      } catch (e) {
+        if (what) throw e
+      }
+      clearTimeout(timer)
+      asks.delete(id), asksKeep()
+      if (r.secret?.id === id) r.secret = undefined
+      changed()
+    }
+    const timer = setTimeout(() => done({}), left) // its time over: the card goes, nobody waits
+    asks.set(id, { tab: tabId, ws, label, project, ...(fields && { fields }), at, restarted: true, done })
+  }
+  asksKeep()
 }
 
 // a value as you typed or pasted it (R107): one trailing newline off (a copy's), nothing else, a space at its end kept
@@ -143,6 +185,16 @@ function asTyped(v: unknown, none: string) {
   return s
 }
 
+// what was given, told. An agent that can't be (R193: it ended since the restart): its card stays, so the files written for
+// this try go: never a copy of the value a try
+function tell(a: { done: (r: { path?: string; paths?: Record<string, string> }) => void }, res: { path?: string; paths?: Record<string, string> }) {
+  try {
+    a.done(res)
+  } catch (e) {
+    for (const p of [res.path, ...Object.values(res.paths ?? {})]) if (p) rmSync(p, { force: true })
+    throw e
+  }
+}
 // your answer (the card's): the value into its file, or no. saved: the one kept for it (its card said so); keep: this
 // value kept for next time, for the ask's project or for all projects
 export async function secretGive(o: { id?: string; value?: unknown; values?: unknown; refuse?: boolean; saved?: unknown; keep?: unknown }) {
@@ -154,8 +206,8 @@ export async function secretGive(o: { id?: string; value?: unknown; values?: unk
     const vs = o.values && typeof o.values === 'object' ? (o.values as Record<string, unknown>) : {}
     const got = a.fields.map(f => ({ f, v: asTyped(vs[f.name], `${f.name} is empty: type it, or Refuse`) }))
     const paths = Object.fromEntries(got.map(g => [g.f.name, writeSecret(a.ws, `${a.label} ${g.f.name}`, g.v)]))
+    tell(a, { paths })
     log(`secret: ${a.label} (${a.fields.map(f => f.name).join(', ')}) for ${a.tab} in ${secretsDirOf(a.ws)}`) // the paths, never the values
-    a.done({ paths })
     return { ok: true }
   }
   const k = o.saved === true ? keptFor(a.project, a.label) : undefined
@@ -168,6 +220,7 @@ export async function secretGive(o: { id?: string; value?: unknown; values?: unk
     if (asks.get(String(o.id)) !== a) throw new Error('that ask is gone: the agent stopped waiting') // refused, answered or timed out meanwhile
   }
   const path = writeSecret(a.ws, a.label, value)
+  tell(a, { path })
   log(`secret: ${a.label} for ${a.tab} in ${path}`) // the path, never the value
   // who got a kept one (this give, or the first of one kept just now): its workspace's id and name as it is now
   const kk = k ?? (o.keep === 'project' || o.keep === 'all' ? keptFor(a.project, a.label) : undefined)
@@ -177,8 +230,8 @@ export async function secretGive(o: { id?: string; value?: unknown; values?: unk
     kk.count = (kk.count ?? 0) + 1
     resaved()
     save()
+    changed()
   }
-  a.done({ path })
   return { ok: true }
 }
 function writeSecret(ws: string, label: string, value: string) {

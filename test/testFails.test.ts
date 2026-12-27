@@ -1,7 +1,8 @@
 // shared/testFails.ts: a failing test script's tests, one real-looking sample per runner (test:fast: no daemon)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { FAILS_MAX, failsLine, testFails } from '../src/shared/testFails.ts'
+import { FAILS_MAX, failsLine, oneLine, testFails } from '../src/shared/testFails.ts'
+import { testCmd } from '../src/shared/testOne.ts'
 
 const NODE_TAP = `TAP version 13
 # Subtest: cart: totals
@@ -205,10 +206,13 @@ FAIL
 FAIL\texample.com/shop/cart\t0.004s
 `
 
+// F122: and which runner it was
+const RUNS: Record<string, string> = { node: NODE_TAP + NODE_SPEC, jest: JEST, vitest: VITEST, pytest: PYTEST, rspec: RSPEC, go: GO }
+const fails = (out: string) => (({ runner, ...f }) => (assert.ok(RUNS[runner!].includes(out), runner), f))(testFails(out)!)
 test('testFails: one sample per runner', () => {
-  assert.deepEqual(testFails(NODE_TAP), { failed: 2, total: 4, tests: [{ name: 'rounds down', file: '/Users/me/shop/test/cart.test.ts', line: 5 }] }, 'TAP: the subtest, not its parent')
-  assert.deepEqual(testFails(NODE_SPEC), { failed: 2, total: 4, tests: [{ name: 'rounds down', file: 'test/cart.test.ts', line: 5 }] })
-  assert.deepEqual(testFails(JEST), {
+  assert.deepEqual(fails(NODE_TAP), { failed: 2, total: 4, tests: [{ name: 'rounds down', file: '/Users/me/shop/test/cart.test.ts', line: 5 }] }, 'TAP: the subtest, not its parent')
+  assert.deepEqual(fails(NODE_SPEC), { failed: 2, total: 4, tests: [{ name: 'rounds down', file: 'test/cart.test.ts', line: 5 }] })
+  assert.deepEqual(fails(JEST), {
     failed: 2,
     total: 16,
     tests: [
@@ -216,10 +220,17 @@ test('testFails: one sample per runner', () => {
       { name: 'Discount › never below zero', file: 'src/cart/discount.test.ts', line: 21 },
     ],
   })
-  assert.deepEqual(testFails(VITEST), { failed: 1, total: 9, tests: [{ name: 'Discount › rounds to the cent', file: 'src/cart/discount.test.ts', line: 13 }] })
-  assert.deepEqual(testFails(PYTEST), { failed: 1, total: 12, tests: [{ name: 'TestDiscount::test_rounds', file: 'tests/test_cart.py', line: 14 }] })
-  assert.deepEqual(testFails(RSPEC), { failed: 1, total: 5, tests: [{ name: 'Cart discount rounds to the cent', file: 'spec/models/cart_spec.rb', line: 12 }] })
-  assert.deepEqual(testFails(GO), { failed: 1, total: 2, tests: [{ name: 'TestDiscount', file: 'cart_test.go', line: 21 }] })
+  assert.deepEqual(fails(VITEST), { failed: 1, total: 9, tests: [{ name: 'Discount › rounds to the cent', file: 'src/cart/discount.test.ts', line: 13 }] })
+  assert.deepEqual(fails(PYTEST), { failed: 1, total: 12, tests: [{ name: 'TestDiscount::test_rounds', file: 'tests/test_cart.py', line: 14 }] })
+  assert.deepEqual(fails(RSPEC), { failed: 1, total: 5, tests: [{ name: 'Cart discount rounds to the cent', file: 'spec/models/cart_spec.rb', line: 12 }] })
+  assert.deepEqual(fails(GO), { failed: 1, total: 2, tests: [{ name: 'TestDiscount', file: 'cart_test.go', line: 21 }] })
+})
+
+test('F122: names as the runner has them: TAP escapes # and \\, a pytest parameter has spaces, brackets or a dash', () => {
+  const one = (out: string) => (f => [f.tests[0].name, testCmd(f.runner, { ...f.tests[0], file: 'a.test.ts' })])(testFails(out)!)
+  assert.deepEqual(one("not ok 1 - \\#12: a\\\\b\n  ---\n  location: '/x/a.test.ts:2:1'\n  ...\n"), ['#12: a\\b', "node --test --test-name-pattern='#12: a\\\\b$' a.test.ts"])
+  const py = (l: string) => testFails(`FAILED tests/test_a.py::${l}\n`)!.tests[0].name
+  assert.deepEqual(['test_x', 'test_x - assert [1] == [2]', 'TestA::test_x[1-a b] - assert [1] == [2]', 'test_x[a - b]', 'test_x[a::b c] - no'].map(py), ['test_x', 'test_x', 'TestA::test_x[1-a b]', 'test_x[a - b]', 'test_x[a::b c]'])
 })
 
 test('testFails: colors stripped, none recognized, capped at 20, the line for the agent', () => {
@@ -231,4 +242,19 @@ test('testFails: colors stripped, none recognized, capped at 20, the line for th
   assert.equal(f.failed, 30)
   assert.match(failsLine(f), /^Failed tests \(30 of 30\): case 0 \(spec\/a_spec.rb:1\); .*; and 10 more$/)
   assert.equal(failsLine(testFails(GO)!), 'Failed tests (1 of 2): TestDiscount (cart_test.go:21)')
+})
+
+test("F122: testCmd: each runner's one test, quotes and brackets as they are, the project's own; none for what isn't sure", () => {
+  const t = { name: "adds (a) it's $5 | \"x\"", file: 'test/cart.test.ts', line: 5 }
+  assert.equal(testCmd('node', t), `node --test --test-name-pattern='adds \\(a\\) it'\\''s \\$5 \\| "x"$' test/cart.test.ts`)
+  assert.equal(testCmd('jest', { name: 'Cart › rounds', file: 'a b.test.ts' }), "npx jest 'a b.test.ts' -t 'Cart rounds$'")
+  assert.equal(testCmd('vitest', { name: 'Cart › rounds', file: '-x.test.ts' }), "npx vitest run ./-x.test.ts -t 'Cart rounds$'")
+  assert.equal(testCmd('pytest', { name: 'TestCart::test_a[1-x y]', file: 'tests/test_cart.py' }), "pytest 'tests/test_cart.py::TestCart::test_a[1-x y]'")
+  assert.equal(testCmd('rspec', { name: 'x', file: 'spec/a_spec.rb', line: 12 }), 'bundle exec rspec spec/a_spec.rb:12')
+  assert.equal(testCmd('go', { name: 'TestA/one_two', file: 'cart/a_test.go' }), "go test ./cart -run '^TestA$/^one_two$'")
+  assert.equal(testCmd('go', { name: 'TestA', file: 'a_test.go' }), "go test ./... -run '^TestA$'")
+  assert.equal(testCmd(undefined, t, 'npm run one -- --name={name} {file}'), `npm run one -- --name='adds (a) it'\\''s $5 | "x"' test/cart.test.ts`)
+  for (const x of [testCmd(undefined, t), testCmd('node', { name: 'a' }), testCmd('node', { ...t, name: 'a\nb' }), testCmd('rspec', { name: 'x', file: 'a_spec.rb' }), testCmd(undefined, { name: 'a' }, 'x {file}')]) assert.equal(x, undefined)
+  assert.equal(oneLine({ failed: 2, tests: [{ name: 'a', cmd: 'x' }, { name: 'b' }] }), 'Run one alone: x\n')
+  assert.equal(oneLine({ failed: 1, tests: [{ name: 'b' }] }), '')
 })

@@ -63,7 +63,7 @@ import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
 import { ask, AskHost, askPick, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
-import { sentWords } from '../../shared/queueText'
+import { type Places, queueMerge, sentWords } from '../../shared/queueText'
 import { type Action, type AppBase, type AppCtx, appIcon, botsAt, botsOf, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, type News, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
 import { menusOf } from './menus'
 import { onKey } from './keydown'
@@ -248,7 +248,7 @@ export function App() {
   const { notices, answer: answerNotice } = useNotices() // laki notice's cards, in the same corner
   const [sharing, setSharing] = useState<string | null>(null) // the tab whose Share popover is open
   const [reply, setReply] = useState<{ tab: string; text: string; x: number; y: number; quote?: true /* the Reader's: words, not output (U39) */ } | null>(null) // Reply on a terminal's selected text
-  const { notes, setNotes, note, setNote, toast, done, fail } = useToasts(setDialog)
+  const { notes, setNotes, note, setNote, toast, done, fail, onHold } = useToasts(setDialog)
   const [menu, showMenu] = useMenu()
   const [gallery, setGalleryOf] = useState<string | null>(null) // the workspace whose Artifacts show over the status bar
   const [artAt, setArtAt] = useState<{ ws: string; path: string } | null>(null) // M17: and the one opened big there (a file sent to this phone)
@@ -607,7 +607,7 @@ export function App() {
   useEffect(() => void localStorage.setItem('laki.timers', JSON.stringify(ownTimers)), [ownTimers])
   // Send later's for agent tabs: the daemon's (view.laters, later.ts), drawn and listed as timers; kept: theirs.
   // ponytail: Laki AI's (tab 'ai') stay in this window (askLater's retries); move them once aiAsk can queue an ask
-  const timers = useMemo(() => [...ownTimers, ...(view?.laters ?? []).map((l): Timer => ({ id: l.id, end: l.at, ms: l.ms ?? 0, then: 'send', ws: l.ws, tab: l.tab, text: l.text, kept: true, ...(l.failed && { failed: l.failed }) }))], [ownTimers, view?.laters])
+  const timers = useMemo(() => [...ownTimers, ...(view?.laters ?? []).map((l): Timer => ({ id: l.id, end: l.at, ms: l.ms ?? 0, then: 'send', ws: l.ws, tab: l.tab, text: l.text, kept: true, ...(l.failed && { failed: l.failed }), ...(l.when && { when: l.when, now: l.now, over: l.over }) }))], [ownTimers, view?.laters])
   const viewIn = !!view
   useEffect(() => {
     if (!viewIn || !moving.current.length) return
@@ -642,16 +642,16 @@ export function App() {
     setTimers(l => [...l, { id, end: Date.now() + m.ms, ms: m.ms, then: 'notify', ...then, ...(m.note && { note: m.note }), ...(m.important === true && m.act === 'timer' && { important: true }) }])
     return { id, rings: clock(Date.now() + m.ms) }
   }
-  const addTimer = (ms: number, more: Partial<Timer> = {}) => {
+  const addTimer = (ms: number, more: Partial<Timer> & { on?: string } = {}) => {
     if (more.then !== 'remind') earn(more.then === 'send' ? 'later' : 'timer')
-    if (more.then === 'send' && more.tab !== 'ai') return void call('laterAdd', { tab: more.tab ?? '', text: more.text ?? '', at: Date.now() + ms, ms }).catch(() => {}) // the daemon's: sent with no window too
+    if (more.then === 'send' && more.tab !== 'ai') return void call('laterAdd', { tab: more.tab ?? '', text: more.text ?? '', ...(more.on ? { when: more.on } : { at: Date.now() + ms, ms }) }).catch(() => {}) // the daemon's: sent with no window too
     setTimers(l => [...l, { id: Math.random().toString(36).slice(2, 10), end: Date.now() + ms, ms, then: 'notify', ...more }])
   }
-  const setTimer = (id: string, f: (t: Timer) => Timer | null) => {
+  const setTimer = (id: string, f: (t: Timer) => (Timer & { on?: string }) | null) => {
     const kept = timersRef.current.find(t => t.id === id && t.kept) // the daemon's: changed or removed there
     if (!kept) return setTimers(l => l.map(t => (t.id === id ? f(t) : t)).filter((t): t is Timer => !!t)) // null: gone
     const n = f(kept)
-    void (n ? call('laterSet', { id, tab: n.tab, text: n.text, at: n.end, ms: n.ms }) : call('laterRm', { id })).catch(() => {})
+    void (n ? call('laterSet', { id, tab: n.tab, text: n.text, ...(n.on ? { when: n.on } : n.when && n.end === kept.end ? {} : { at: n.end, ms: n.ms }) }) : call('laterRm', { id })).catch(() => {})
   }
   const restart = (id: string, ms: number) => setTimer(id, x => ({ ...x, end: Date.now() + ms, ms, left: undefined })) // a new length, running
   // one ends: what was picked, then a notification (it's what you asked for: muting doesn't apply) and a message
@@ -742,7 +742,7 @@ export function App() {
     const asks = t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') || 'waiting for you' : 'finished'
     return { tab: t.id, label: `${w ? wsName(w) : t.workspace} · ${t.name}: ${asks.replace(/\s+/g, ' ').slice(0, 60)}` }
   })
-  const trayItems = [...(view?.burn ? [{ tab: '', label: `${view.burn.over ? 'Paused: ' : ''}${view.burn.of ? `${view.burn.of}'s` : 'all'} agents spent $${view.burn.usd.toFixed(2)} in 10 minutes, cap $${view.burn.cap}${view.burn.top?.[0] ? ` (most: ${view.burn.top[0].name} $${view.burn.top[0].usd.toFixed(2)})` : ''}${view.burn.flying ? `, $${view.burn.flying.toFixed(2)} of it a running turn's` : ''}` }] : []) /* X48 */, ...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...(view ? popupWaits(view) : []).map(p => ({ tab: `${POPUP}${p.id}`, label: `${p.title.slice(0, 50)} · ${p.name}` })), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting'))]
+  const trayItems = [...(view?.burn ? [{ tab: '', label: `${view.burn.over ? 'Paused: ' : ''}${view.burn.of ? `${view.burn.of}'s` : 'all'} agents spent $${view.burn.usd.toFixed(2)} in 10 minutes, cap $${view.burn.cap}${view.burn.top?.[0] ? ` (most: ${view.burn.top[0].name} $${view.burn.top[0].usd.toFixed(2)})` : ''}${view.burn.flying ? `, $${view.burn.flying.toFixed(2)} of it a running turn's` : ''}` }] : []) /* X48 */, ...trayTabs(countedNow.filter(t => t.status === 'waiting')), ...(view ? popupWaits(view) : []).map(p => ({ tab: `${POPUP}${p.id}`, label: `${p.title.slice(0, 50)} · ${p.name}` })), ...askingRuns.map(r => ({ tab: '', label: `Workflow ${r.name}: ${(r.wait && 'question' in r.wait ? r.wait.question : '').replace(/\s+/g, ' ').slice(0, 60)}` })), ...trayTabs(countedNow.filter(t => t.status !== 'waiting')), ...(view?.settings.reviewsCount ? view.reviews ?? [] : []).map(r => ({ tab: '', label: `Review #${r.number}: ${r.title.replace(/\s+/g, ' ').slice(0, 60)}` }))]
   // Q8: what the menu bar's icon shows (Settings › General › Menu bar's Show state, on unless off): idle, working,
   // waiting, blocked (the view as drawn: Recording mode's private workspaces out of it, as out of the count)
   const trayInfo = view && view.settings.trayState !== false ? (i => (view.settings.recording ? { ...i, who: undefined } : i))(stateOf(view)) : undefined // B19: Recording mode: no tab's name beside the icon
@@ -921,12 +921,13 @@ export function App() {
   }
 
   // a tab's queue (QueueStrip): the whole list again, with what it was (a delivery meanwhile refuses it)
-  const queueSave = (t: TabView, queue: string[], was: string[], places?: number[]) => call('queueSet', { tab: t.id, queue, was, ...(places && { places }) }).then(() => true, () => false)
+  const queueJoin = (t: TabView, at: number | 'all') => (m => m && void queueSave(t, m.queue, t.queue!, m.places).then(ok => ok && toast(`Merged ${m.places.filter(Array.isArray).flat().length} messages`, () => call('queueSet', { tab: t.id, queue: t.queue!, was: m.queue, places: m.places.flatMap((p, j) => [p].flat().map(() => j)) }))))(queueMerge(t.queue ?? [], at, t.queueMine)) // C49; Undo: refused if the queue moved on
+  const queueSave = (t: TabView, queue: string[], was: string[], places?: Places) => call('queueSet', { tab: t.id, queue, was, ...(places && { places }) }).then(() => true, () => false)
   // one removed (i), or all: Undo puts the list back while nothing else changed it
   const queueRemove = (t: TabView, i?: number) => {
     const was = t.queue ?? []
     const left = i === undefined ? [] : was.filter((_, j) => j !== i)
-    void queueSave(t, left, was, i === undefined ? [] : [...was.keys()].filter(j => j !== i)).then(ok => ok && toast(i === undefined ? `Cleared ${t.name}'s queue` : `Removed from ${t.name}'s queue`, () => void queueSave(t, was, left)))
+    void queueSave(t, left, was, i === undefined ? [] : [...was.keys()].filter(j => j !== i)).then(ok => ok && toast(i === undefined ? `Cleared ${t.name}'s queue` : `Removed from ${t.name}'s queue`, () => call('queueSet', { tab: t.id, queue: was, was: left })))
   }
   // the Layout menu (the tab bar's; Settings › Keys' layout): a split by role (shared/layout.ts fillRoles) from this
   // workspace's tabs, and the side panel as it says. One that needs a Run tab or a shell starts it first, then
@@ -1023,8 +1024,8 @@ export function App() {
     toast(`${names}: ${sentWords(r, where)}`, () => {
       const was = viewRef.current?.tabs.find(t => t.id === agent.id)?.queue ?? []
       const i = was.lastIndexOf(msg)
-      if (i < 0) return toast('Already sent: it was free')
-      void queueSave(agent, was.filter((_, j) => j !== i), was, [...was.keys()].filter(j => j !== i))
+      if (i < 0) throw new Error('Already sent: it was free')
+      return call('queueSet', { tab: agent.id, queue: was.filter((_, j) => j !== i), was, places: [...was.keys()].filter(j => j !== i) })
     })
   }
   // a session by id, or one just created (its view may not have arrived yet)
@@ -1634,7 +1635,7 @@ export function App() {
   const panelKept = useKept(panelShown && !(reviewOn && reviewTight) && !!ws, 160) // the side panel's close: drawn a moment more as it slides out (styles.css data-leaving)
   const openReview = () => ws && setReviewing(m => ({ ...m, [ws.id]: true }))
   // the Review tab's Next (shared/nextStep.ts reviewQueue): another workspace's Review tab, from its bar (⌘⏎) or ⌘K
-  const reviewGo = (w: WorkspaceView) => (setDialog(null), setReviewing(m => ({ ...m, [w.id]: true })), setWsId(w.id))
+  const reviewGo = (w: Pick<WorkspaceView, 'id'>) => (setDialog(null), setReviewing(m => ({ ...m, [w.id]: true })), setWsId(w.id))
   useEffect(() => void (reviewOn && ws && setReviewSeen(m => (m[ws.id] === statKey ? m : { ...m, [ws.id]: statKey }))), [reviewOn, ws?.id, statKey])
   const lastIn = useRef<Partial<Record<RailKind, string>>>({}) // each kind's last workspace: its rail button goes back there
   useEffect(() => {
@@ -1870,7 +1871,7 @@ export function App() {
     ...(!view?.managed?.allowRules && { alwaysAllow: t => void alwaysAllow(t).catch(() => {}) }),
     ...(aiOn(view?.settings) && hasCap(view, 'ask.explain') && { explain: tab => call('askExplain', { tab }) }), // a command ask's ?: Laki AI's words for it
     ...(aiOn(view?.settings) && hasCap(view, 'prompt.improve') && { improve: true as const }), // ✨ in its box: Improve my prompt
-    answer: (tab, n, label, say) => void (allowTap(label), call('answer', { tab, n, label, ...(say && { say }) }).catch(() => {})), // say: No, and say why; label: a menu changed meanwhile (the next of several questions) isn't answered by it (call's toast says so)
+    answer: (tab, n, label, say, note) => (allowTap(label), call('answer', { tab, n, label, ...(say && { say }), ...(note && { note }) }).then(() => true, () => false)), // note: C48; say: No, and say why; label: a menu changed meanwhile (the next of several questions) isn't answered by it (call's toast says so)
     review: () => ((turnNext.on = true), window.dispatchEvent(new CustomEvent('laki-scope', { detail: 'turn' })), showPanel('changes')), // Changes open already: the event; else turnNext as it mounts
     turnFiles: t => api.call<{ diff?: string }>('turnDiff', { tab: t.id }).then(r => r.diff ?? ''), turnFile: (t, path) => ((turnNext.on = true), window.dispatchEvent(new CustomEvent('laki-scope', { detail: 'turn' })), changesFileGo(t.workspace, path), showPanel('changes')), // U136
     undo: t =>
@@ -2248,7 +2249,7 @@ export function App() {
     todosOn, toggleArtifacts, toggleFull, togglePanel, toSettings, touch, travel, leaveSettings, video, view, waits, watches,
     termFocus, whereNow, wideBar, widgetApi, ws, wsActions, phoneAt, wsAt, wsHere, wsMore, zoom, cur,
     AI_TIP, achMore, aiFab, aiFloat, behindMenu, branchFull, connected, fly, infoOf, limits, noBar, pageBar, portStop, portUp, ports, problem, readerApi, setBranchFull, shortBranch, toAi, tracked, tunnelApi, turnApi, upd,
-    artsIn, browsed, checkHid, ciLog, closeFile, detachPr, finds, guests, sound, muteWs, hookHid, label, labelApi, pageSeen, paneDeps, paneNow, previewW, queueRemove, queueSave, readerLive, reviewApi, reviewTight, setCheckHid, setHookHid, setOpenFiles, setPreviewW, setReviewTight, setShownFile, sizeOf, theme, turnLive, welcomeRun, workerAsks, wsFiles,
+    artsIn, browsed, checkHid, ciLog, closeFile, detachPr, finds, guests, sound, muteWs, hookHid, label, labelApi, pageSeen, paneDeps, paneNow, previewW, queueRemove, queueJoin, queueSave, readerLive, reviewApi, reviewTight, setCheckHid, setHookHid, setOpenFiles, setPreviewW, setReviewTight, setShownFile, sizeOf, theme, turnLive, welcomeRun, workerAsks, wsFiles,
     drag,
     alwaysAllow, glow, hung, keyOffer, locked, news, newsSeen, oldSkills, restartDaemon, setGlow, setHung, setKeyOffer, setLink, setOldSkills, setTroubleSeen, skillsLater, troubleSeen, updateSkills,
   }
@@ -2331,7 +2332,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       <AskHost />
       <PageAsks />
       <VoiceBar />
-      <SayRegion quiet={!!view?.dnd || settings.recording === true} />
+      <SayRegion quiet={!!view?.dnd || settings.recording === true} view={settings.sayTools === 'on' && view ? recorded(view) : undefined} />
       {dropping && <div className="drop-overlay">Drop a folder to add it as a project</div>}
       {unlocked.length > 0 && (
         <button className={`ach-toast ${note ? 'up' : ''}` /* over a toast at the same time (an archive's Undo) */} aria-live="polite" onClick={() => (setUnlocked([]), setDialog('achievements'))}>
@@ -2344,7 +2345,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
         </button>
       )}
       <Outbox name={id => view.tabs.find(t => t.id === id)?.name ?? 'a tab'} inline={id => visible.includes(id) && inReader(id)} />
-      <Toasts toasts={notes} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
+      <Toasts undoKey={isPlace(dialog)} toasts={notes} onHold={onHold} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
       <Dialogs app={app} />
     </div>
   )

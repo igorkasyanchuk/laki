@@ -375,3 +375,30 @@ test('R165: a tab still starting takes nothing before its prompt; an edited mess
   assert.equal(say('to grok').queued, 1)
   state.tabs.splice(state.tabs.indexOf(tab), 1)
 })
+
+// C49: messages of yours merged into one
+test('C49: three queued lines merged go as one, once, and stay yours; a changed queue refuses; Undo puts three back', async () => {
+  const { queueSet, send } = await import('../src/daemon/queue.ts')
+  const { queueMerge } = await import('../src/shared/queueText.ts')
+  const tab = { id: 't-merge', workspace: 'w', kind: 'agent', preset: 'claude', name: 'claude' } as (typeof state.tabs)[number]
+  state.tabs.push(tab)
+  const s = start(tab.id)
+  await ready(s)
+  rtOf(tab.id).status = 'running' // woken: until it's up
+  for (const text of ['fix the login', 'and its test', 'then push']) send({ target: tab.id, text, whenIdle: true, steer: true })
+  const was = [...tab.queue!]
+  const m = queueMerge(was, 'all', tab.queueMine)!
+  assert.deepEqual(m, { queue: ['fix the login\n\nand its test\n\nthen push'], places: [[0, 1, 2]] })
+  queueSet({ tab: tab.id, queue: m.queue, was, places: m.places })
+  assert.deepEqual([tab.queue, tab.queueMine], [m.queue, m.queue])
+  assert.throws(() => queueSet({ tab: tab.id, queue: m.queue, was, places: m.places }), /changed since you opened it/)
+  queueSet({ tab: tab.id, queue: was, was: m.queue, places: [0, 0, 0] }) // Undo
+  assert.deepEqual([tab.queue, tab.queueMine?.toSorted()], [was, was.toSorted()])
+  queueSet({ tab: tab.id, queue: m.queue, was, places: m.places })
+  delete tab.queueMine // at the turn's end, not into it
+  rtOf(tab.id).status = 'idle'
+  deliver(tab.id)
+  await until(() => s.screenText(12).includes('then push'), 'typed')
+  assert.equal(tab.queue, undefined)
+  state.tabs.splice(state.tabs.indexOf(tab), 1)
+})

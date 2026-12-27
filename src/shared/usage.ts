@@ -12,9 +12,9 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki open <file>[:line]                     show a file of this workspace beside your tab in Laki, at that line
   laki worker attach <ws> --lead <tab> | detach <ws>   hand a workspace to an agent tab as its worker, or let it go
   laki drafts [--all] | send|delete <tab>…    what's typed in tabs' boxes and not sent: list, send (queued behind a turn) or delete (it prints what it was)
-  laki sync [status] | now|pull|push [--send] | connect <repo> [--first merge|theirs] | create <name> | finish|undo|stop    settings, workflows and extensions through a private git repo, between your Macs
+  laki sync [status] | now|pull|push [--send] | connect <repo> [--first merge|theirs] | create <name> | finish|undo|stop | back [<copy>] [--dry-run]    settings, workflows and extensions through a private git repo, between your Macs; back: what was here before a sync
   laki ls [--json]                            projects, workspaces, tabs and their status
-  laki next [--project <name>] [--count] [--json]   what needs you now, over every workspace: questions, what broke, what can move on (--count: how many)
+  laki next [--project <name>] [--count] [--json]   what needs you now: questions (a bot's, a workflow run's, a window's too), what broke, what can move on (--count: how many)
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets
   laki limits --use-reset [account]           spend one of a Codex account's plan-limit resets, after your yes on Laki's card
   laki usage [--today | --from <day>] [--to <day>] [--json]   tokens and ≈ API price by agent and model for those days (YYYY-MM-DD; the last 30 unless said; --today: this Mac's day), and by bot
@@ -57,6 +57,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki pr <ws|.> <url|number> | --detach      attach a GitHub PR to a workspace | detach its PR (only related, kept off)
   laki pr <ws|.> --draft | --ready            its PR back to a draft (it went ready too early) | ready for review
   laki pr <ws|.> --checks                     its PR's checks, the failed first; exits 1 with one failed, 3 while one runs
+  laki pr . --draft-reply <thread> <text> [--state fixed|wont|question] [--commit <sha>]
+                                              an agent's: a draft of its reply to a review thread; the user reads and posts it
   laki pr <ws|.> --log <name>                 a failed check's log (its name or its start, or the job's id)
   laki pr <ws|.> --artifacts                  its PR's reports on GitHub (an audit, a test summary): Markdown and HTML
   laki memory [<project>|.]                   a project's memory: the user's, and what agents learned
@@ -83,6 +85,11 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki tab <tab id|ws[/tab]|@name> --session   its chat's session ID, and the command that goes on with it in a plain terminal (claude --resume …)
   laki send <ws>[/<tab>]|@name [--queue|--steer|--interrupt] <text>|-
                                               type text into an agent, into its turn where it takes that; after it (--queue, --when-idle), or stopping it; -: stdin's
+  laki send <ws>[/<tab>] --at "tomorrow 9:00" <text>|-
+                                    kept in Laki till then, over a restart; --later: what waits; --cancel <id>: one back
+  laki send --later | --cancel <id>
+  laki send <ws>[/<tab>] --when checks|merged|review|ws:<ws>[,<ws>…] <text>
+                                              yours: sent once its PR's checks pass, it merges, it gets a review, or those workspaces are done
   laki send --to <ws>,<ws>… [--queue|--steer|--interrupt] <text>|-
                                               the same text to each workspace's agent, a line each
   laki suggest <title> --prompt <task> [--why <why>] [--ws <ws>] | --withdraw <id>
@@ -111,7 +118,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki wait-on "<what>" [--ws ws] | --done    your workspace waits on something (CI, a deploy, a reply): out of the
                                               user's Needs you till you ask or start again; --done: not any more
   laki wait-on --until checks|merged|review|ws:<id>[,<id>…]|shared:<key> ["<what>"]   in an agent's tab: end your turn, and one message wakes you as your
-                                              PR's checks are done, it merged, it has a review, or that workspace's agents are done (a day at most)
+                                              PR's checks are done, it merged, it has a review (an approval, changes asked for, or comments, by someone with write access), or that workspace's agents are done (a day at most)
   laki progress <0-100> [what you're on] [--step done:Title]…  in an agent's tab: how far along its task is, or its plan's steps (done, active, todo, skip), shown on the tab
   laki update <ws|.> [--rebase]               its base, fetched, merged into its branch (or rebased onto it), not pushed; conflicts go to its agent
   laki update <ws|.> --pull                   its PR's branch's newer commits on GitHub, pulled in (someone else pushed there)
@@ -145,7 +152,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               run: the run script (a dev server), or that script in a tab of its own
   laki overlaps [<ws>|.] [--json]              who else edits the same lines of a file now (another worktree of the project, or its base since), and how to tell them
   laki path <ws|.> [--storage] [--json]       the workspace's folder (--storage: its storage folder), one line: cd "$(laki path fix-login)"
-  laki search <words> [--in chats,notes,specs,diffs] [--json]   Search everywhere: a line a hit (where, when or file:line, its words) and its laki:// link
+  laki search <words> [--in chats,notes,specs,diffs,artifacts] [--json]   Search everywhere: a line a hit (where, when or file:line, its words) and its laki:// link
   laki logs [-n 100] [-f] [--app] [--grep <word>]   the end of the daemon's log (--app: the app's), redacted; -f follows it (no daemon needed; yours only)
   laki browser [<ws>] open [url|/path] | screenshot [<css>] [--full] | click <css> | fill <css> <text> | text [--expect-url <url|/path>]
   laki browser [<ws>] hover <css> | press <key> | scroll [<css>] [--by <px>] [--to top|bottom] | select <css> <option> | check <css> [--off] | drag <css> <css>
@@ -270,12 +277,13 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               tools listed, laki_more adds a group (--all, LAKI_MCP_ALL=1: every one)
   laki daemon | stop [--keep] [--yes]         run the daemon in the foreground | stop it (--keep: the pty host's terminals go on);
                                               on a terminal it says what that ends and asks (--yes: it doesn't)
-  laki backup <file.tgz> [--artifacts] [--dry-run]
+  laki backup <file.tgz> [--artifacts] [--work] [--dry-run]
                                               your data in one file: projects, settings, notes, specs, workflows and their
                                               history, extensions and their data, bots, browser recordings, Laki AI's chats,
                                               prompts, review comments, shared facts, No project files (no keys, tokens, sign-ins or logs; kept turns, Undo
                                               and rewind history, stay on this Mac); --artifacts: the workspaces' artifacts
                                               too; --dry-run: only how much they'd add
+  laki restore --work [<n>]                   after a backup made with --work: its work into each repository, listed; with a number, a workspace of one
   laki restore <file.tgz> [--dry-run] [--force]
                                               put a backup back: what's here goes aside first, then Laki restarts;
                                               --dry-run: what would change; --force: while agents work (their turns end)
@@ -412,11 +420,17 @@ permission prompt) is never typed into or stopped: it's queued. Options go befor
 -- goes after --: laki send a1b2 -- --flag is the text. From an agent's tab, a tab in another workspace: the user is
 asked in the app first. --to ws1,ws2 sends the same text to each workspace's agent, one after another: a line each
 (sent, queued, or not sent and why), and exit 1 if any wasn't. A text of - alone is stdin's (1 MB at most).
+--when keeps it (Send later's, yours to use, not an agent's: that has laki wait-on --until) till its workspace's PR's
+checks pass, it merges or gets a review, or other workspaces' agents are done: ws:api,web. It goes with Laki's window
+closed and after a restart. Checks that fail, or a PR closed: it stays, not sent, in Needs you with why; nothing in a
+day: Laki asks whether to go on.
 
   laki send a1b2 "Now add tests for it"
   npm test 2>&1 | laki send a1b2 -
   laki send --to fix-login,api-cache "Rebase on main and run the tests again"
   laki send a1b2/codex --steer "Skip the e2e tests, they're broken on main"
+  laki send a1b2 --when checks "CI is green: update the PR's description"
+  laki send api-cache --at "tomorrow 9:00" "Rebase on main and run the tests"
   laki send @backend --interrupt "Stop: the API changed, rebase on main first"`,
   suggest: `A task you noticed outside your own (a flaky test, a bug next door), for the user to start: a card under your
 tab in Laki with its title, --why and the --prompt (what an agent of its own would get), and a mark on the workspace's
@@ -697,7 +711,9 @@ To-dos, specs and brainstorms, workflows and their history, extensions' folders 
 chats, Activity and artifacts), your browser recordings, Laki AI's chats, the prompt history and the Review tab's
 unsent comments. Not in it unless you say --artifacts: the rest of the workspaces' storage folders (reports,
 screenshots, what agents kept for you); their size is said first. No project workspaces' files go in, the newest first,
-200 MB at most without --artifacts (what's left out is said), but for node_modules and .git. Never in it: the worktrees themselves, daemon.json's
+200 MB at most without --artifacts (what's left out is said), but for node_modules and .git. Never in it: the worktrees themselves (--work: what no
+remote has of them, a git bundle a project: commits, uncommitted files, archived and deleted workspaces'; ignored files, a .env
+among them, never; --dry-run says how much and which files look like they hold a secret), daemon.json's
 token, Laki AI's keys, extensions' and bots' secrets, the phone's key, accounts and sign-ins, logs, temp files, the
 trash. Restored, what an older backup has none of (bots, extensions' data, workflows' history) stays as it is here, and
 workspaces' files go beside the ones there (a No project workspace's never over a newer one). Kept turns (Undo and rewind history) stay on this Mac: their history is in each repo. It holds your
@@ -705,8 +721,11 @@ settings' env values and webhook: keep it as you would a password file (it's wri
 there. The user's only: refused in an agent's tab.
 
   laki backup ~/laki-backup.tgz
-  laki backup ~/laki-backup.tgz --artifacts`,
-  restore: `laki restore <ws> brings back an archived workspace. laki restore <file.tgz> puts a backup back: only
+  laki backup ~/laki-backup.tgz --artifacts
+  laki backup ~/laki-backup.tgz --work --dry-run`,
+  restore: `laki restore <ws> brings back an archived workspace. laki restore before-0.112.0 brings back the data as it was
+before an update (the last two are kept). laki restore --work, after a backup made with --work was restored: its work is
+fetched into each project's repository (refs/laki/restored; no branch moves) and listed; with a number, a workspace of one. laki restore <file.tgz> puts a backup back: only
 what laki backup writes is taken (a link or any other file in it is refused or dropped), one from a newer Laki is
 refused. What's here now goes to <data>/backup-before-restore-<time> first, then the daemon restarts (open terminals
 close; the app reconnects). It refuses while agents work unless --force. --dry-run prints what would change, a line

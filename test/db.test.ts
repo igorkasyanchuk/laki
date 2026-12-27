@@ -1,12 +1,12 @@
 // #1: a SQLite database in Files (daemon/db.ts, its worker through files.ts): tables, rows, schema, a read-only query
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { DB_COUNT_MAX, dbRead, DB_ROWS } from '../src/daemon/db.ts'
 import { fresh } from './helpers.ts'
+import { tmp } from './tmp.ts'
 
 const make = (file: string) => {
   const d = new DatabaseSync(file)
@@ -17,8 +17,8 @@ const make = (file: string) => {
   d.close()
 }
 
-test('db: tables with their rows and schema; a table sorted and filtered; SELECT only, read-only', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'laki-db-')), 'dev.sqlite3')
+test('db: tables with their rows and schema; a table sorted and filtered; SELECT only, read-only', t => {
+  const file = join(tmp(t, 'db'), 'dev.sqlite3')
   make(file)
   const { tables } = dbRead(file, { op: 'tables' }) as { tables: any[] }
   assert.deepEqual(tables.map(t => [t.name, t.kind, t.rows]), [['odd "name"', 'table', 0], ['recent', 'view', undefined], ['users', 'table', 250]])
@@ -46,18 +46,18 @@ test('db: tables with their rows and schema; a table sorted and filtered; SELECT
   assert.throws(() => dbRead(file, { op: 'query', sql: 'WITH x AS (SELECT 1) INSERT INTO users (email) SELECT * FROM x' }), /readonly|read-only|attempt to write/i)
   assert.equal((dbRead(file, { op: 'tables' }) as any).tables[2].rows, 250, 'nothing written')
   // a WAL database is read through a clone: its folder keeps no -shm or -wal of Laki's
-  const dir = mkdtempSync(join(tmpdir(), 'laki-wal-'))
+  const dir = tmp(t, 'wal')
   const wal = join(dir, 'app.db')
   const w = new DatabaseSync(wal)
   w.exec('PRAGMA journal_mode=WAL; CREATE TABLE t (x); INSERT INTO t VALUES (1)')
   w.close()
-  const tmp = mkdtempSync(join(tmpdir(), 'laki-db-'))
-  assert.deepEqual((dbRead(wal, { op: 'query', sql: 'SELECT x FROM t' }, tmp) as any).rows, [['1']])
+  const clones = tmp(t, 'db')
+  assert.deepEqual((dbRead(wal, { op: 'query', sql: 'SELECT x FROM t' }, clones) as any).rows, [['1']])
   assert.deepEqual(readdirSync(dir), ['app.db'])
 })
 
-test("db: a table's count stops past DB_COUNT_MAX: 10,000 and more, not a whole scan; at it exactly, no more", () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'laki-db-')), 'big.sqlite3')
+test("db: a table's count stops past DB_COUNT_MAX: 10,000 and more, not a whole scan; at it exactly, no more", t => {
+  const file = join(tmp(t, 'db'), 'big.sqlite3')
   const d = new DatabaseSync(file)
   d.exec(`CREATE TABLE big (x); CREATE TABLE even (x);
     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${DB_COUNT_MAX + 500}) INSERT INTO big SELECT i FROM n;

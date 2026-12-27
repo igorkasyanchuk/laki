@@ -13,6 +13,7 @@ import { PLAN_KINDS, type Plan, type PlanFile, type PlanKind, specsOn } from '..
 import { findProject, save, slug, state } from './core.ts'
 import { dir } from './dir.ts'
 import { IMAGES } from './files.ts'
+import { fileGone } from './unsavedFiles.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 
 type Ref = { project: string; kind: PlanKind; slug: string }
@@ -193,14 +194,19 @@ export function planCopy(o: { page?: Partial<Ref>; to?: string; kind?: PlanKind 
   return planOf(idOf(o.to), kind, s, to)
 }
 
-// F69: a brainstorm turned into a spec of its project: its text, what's pasted or drawn in it and its diagrams under a
+// F69: a brainstorm turned into a spec of its project: its text, what's pasted or drawn in it and its diagrams (F93: a .mmd
+// and a .svg beside it too; include: its other files you picked, each one filesOf lists) under a
 // fresh slug, a line naming where it came from at the end; the brainstorm stays as it was (its ideas and prototypes there)
-export function planPromote(o: { project: string; slug: string; title?: string }): Plan {
+const PROMOTED = /^[^/\\]+\.(?:diagram\.json|mmd|svg)$/i
+export function planPromote(o: { project: string; slug: string; title?: string; include?: string[] }): Plan {
   on(o.project)
   const from: Ref = { project: o.project, kind: 'brainstorm', slug: o.slug }
   unveiled(from)
   const src = folderOf(from)
-  const files = sized(src, f => f === 'README.md' || f.startsWith(`files${sep}`) || /^[^/\\]+\.diagram\.json$/.test(f))
+  if (o.include !== undefined && !Array.isArray(o.include)) throw new Error('include: a list of its files')
+  const there = new Set(o.include?.length ? filesOf(src).map(f => f.path) : [])
+  const also = new Set((o.include ?? []).map(f => (typeof f === 'string' && there.has(f) ? f : (() => { throw new Error(`include: no file ${String(f)} in it`) })())))
+  const files = sized(src, f => f === 'README.md' || f.startsWith(`files${sep}`) || PROMOTED.test(f) || also.has(f))
   const id = idOf(o.project)
   const was = planOf(id, 'brainstorm', o.slug, src).title
   const title = String(o.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) || was
@@ -399,7 +405,9 @@ export function planOfChat(id: string) {
 // the app's Delete, after its confirm (never MCP's nor Laki AI's): the folder and everything in it
 export function planRm(o: Ref) {
   on(o.project)
-  rmSync(folderOf(o), { recursive: true, force: true })
+  const at = folderOf(o)
+  rmSync(at, { recursive: true, force: true })
+  fileGone(join(at, '.chat.json')) // R192: one that couldn't be saved, its chat ended and let go of since (ai.ts aiTick): never written again
 }
 
 // GET /plan/<project>/<kind>/<slug>/<file>.html?key=…: a prototype's page in the app's sandboxed frame, with the CSP

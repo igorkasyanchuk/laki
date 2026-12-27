@@ -78,3 +78,19 @@ test('Num exposes its value as a name; its rolling columns are aria-hidden', () 
   assert.match(num, /<span className="num-sr">\{text\}<\/span>/, 'and the value as text')
   assert.match(num, /<span className="num-cols" aria-hidden>/, 'the columns hidden')
 })
+
+test("U179: the workflow editor's own ⌘Z is never the last archive's: it marks itself, and keydown.ts (before it, in the capture phase) looks", () => {
+  const src = (f: string) => readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8')
+  assert.match(src('Workflows.tsx'), /className="wf-editor" data-own-undo=/)
+  assert.match(src('ui.tsx'), /ownUndo = \(\) => !!document\.querySelector\('[^']*\[data-own-undo\]/)
+  assert.match(src('keydown.ts'), /k === 'z'[^\n]*!ownUndo\(\)/)
+  // an Undo that drops its promise says Undone when it was refused, and the next ⌘Z takes back something older (recent.ts)
+  for (const f of ['App.tsx', 'WsRemove.tsx', 'PanelApis.tsx', 'Sidebar.tsx', 'Body.tsx', 'Board.tsx', 'Workflows.tsx', 'ExtCfg.tsx']) assert.doesNotMatch(src(f), /(?:toast|done)\([^\n]*, \(\) => void (?:queueSave|redo|restore|Promise\.all|api\.add|(?:api\.)?call\('(?:wsTrashRestore|wsRestore|flowRestore|widgetRestore|leftoverBack|fileWrite|hunkRedo|queueSet))/, f)
+})
+
+test("U181: each page with a filter marks it for ⌘F (keydown.ts), and names the key that's bound", () => {
+  for (const page of ['Board', 'Bots', 'Workflows', 'Specs', 'Notes']) {
+    const src = readFileSync(new URL(`../src/renderer/src/${page}.tsx`, import.meta.url), 'utf8')
+    assert.equal(src.match(/<input[^>]*data-page-find[^>]*placeholder=\{keyTip\(/g)?.length, 1, page)
+  }
+})

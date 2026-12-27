@@ -114,3 +114,12 @@ root that isn't there, EIO, EMFILE) counts as full, never as empty: it stays, sa
 20% and discharging: one notice (*Keep going*, *Stop all N*) and `phoneBattery`'s push a spell, over once it charges or is past 30%
 (its notice closes then; `pmset` not answering: not over). *Stop all N* is `stopAll` with N: another count by then, it asks again. `lowBattery` is schedule.ts' rule
 for a catch-up run too. Tests: `<home>/test-battery`.
+
+### Keys an .env lacks (F119)
+
+`envMissing.ts` `envScan`: for each live local worktree, the example files (`.env.example`, `.sample`, `.template`, `.dist`: one a folder, tracked
+by git) at its root and in its project's folders (5 at most) against every other `.env*` beside them, Settings' and the project's env, and
+the project's `envSkip` (Not needed): a key with no value or a placeholder there that nobody set (`shared/envFile.ts`). After the copy of a
+new or restored workspace, an Update, and with `copiedTick`, only when a file's size or mtime moved; not while its setup runs. The view's
+`envMissing` has names only; `EnvStrip.tsx` shows them; `envAct` adds a value (the user's: `gates.ts`), never through a link, in no log: to `.env`, else to one
+git doesn't track (never a tracked `.env.test`; none: the example's copy is offered).

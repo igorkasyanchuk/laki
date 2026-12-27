@@ -1,10 +1,12 @@
 // E3: Electron main's checks (src/main/guards.ts), on plain node: who may send IPC, which URLs get through
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { otherCopy, textItems, allowFrameNavigate, MENU_SYMBOLS, menuSymbolsOn, withSymbols, backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk, noteOf, noteStep, type NoteAt, type NoteEvent } from '../src/main/guards.ts'
+import { spawnSync } from 'node:child_process'
+import { tmp } from './tmp.ts'
+import { afterGone, APP_DIR_SH, appDirOk, type GoneSpell, STOPPED, stoppedPage, otherCopy, textItems, allowFrameNavigate, MENU_SYMBOLS, menuSymbolsOn, withSymbols, backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk, noteOf, noteStep, type NoteAt, type NoteEvent } from '../src/main/guards.ts'
 
 test('main guards: only the app window’s main frame on the app’s own page is the app', () => {
   const page = 'app://laki/index.html'
@@ -522,4 +524,44 @@ test('U176: Notification Center keeps what still matters: a tab’s newer one re
   assert.deepEqual(noteOf({ kind: 'ask', ws: 'login', name: ' Login ' }), { kind: 'ask', group: { groupId: 'ws:login', groupTitle: 'Login' } })
   assert.deepEqual(noteOf({ kind: 'ask' }), { kind: 'ask' }, 'a private one in Recording mode: the window sends no workspace')
   for (const x of [undefined, null, 'ask', { kind: 'alert' }, { ws: '../x', name: 'x' }, { ws: 'x', name: ' ' }]) assert.deepEqual(noteOf(x), {})
+})
+
+test('R197: afterGone: at once first; again soon after: the plain page, a minute, then 5; told once while hidden; 10 good minutes end the spell', () => {
+  const go = (spell: GoneSpell, lived: number, hidden = false) => afterGone(spell, lived, hidden)
+  let s = go({ n: 0 }, 5000)
+  assert.deepEqual([s.wait, s.page, s.tell], [0, false, false])
+  s = go(s.spell, 3000)
+  assert.deepEqual([s.wait, s.page, s.tell], [60_000, true, false], 'seen: no notification')
+  s = go(s.spell, 3000, true)
+  assert.deepEqual([s.wait, s.page, s.tell], [300_000, true, true])
+  s = go(s.spell, 90_000, true)
+  assert.deepEqual([s.wait, s.tell], [300_000, false], 'told once a spell')
+  s = go(s.spell, 10 * 60_000, true)
+  assert.deepEqual([s.spell, s.wait, s.page, s.tell], [{ n: 1 }, 0, false, false])
+  assert.equal(go({ n: 1 }, 61_000).wait, 0, 'one now and then: at once, as before')
+  const page = decodeURIComponent(stoppedPage({ why: '<b>x</b>', next: '09:00' }))
+  assert.ok(page.includes("default-src 'none'") && page.includes('&#60;b&#62;x') && !/<script/.test(page) && page.includes(STOPPED.reload))
+})
+
+test('S91: only the app\'s own folder may go; the shell that removes it waits for the app and takes no link', t => {
+  const ok = (o: object = {}) => appDirOk({ dir: '/Users/a/Library/Application Support/Laki', appData: '/Users/a/Library/Application Support', home: '/Users/a', real: '/Users/a/Library/Application Support/Laki', link: false, data: '/Users/a/.laki-electron', ...o })
+  assert.equal(ok(), true)
+  for (const dir of ['/Users/a', '/', '/Users/a/Library/Application Support', '/Users/a/Library/Application Support/', '/Users/a/Library/Application Support/Laki/sub', '/Users/a/Library/Application Support/..', '/Users/a/Other/Laki', 'Laki']) assert.equal(ok({ dir, real: dir }), false, dir)
+  assert.equal(ok({ link: true }), false)
+  assert.equal(ok({ real: '/elsewhere' }), false, 'a folder over it is a link')
+  assert.equal(ok({ appData: '/Users/a', dir: '/Users/a/Laki', real: '/Users/a/Laki' }), false)
+  assert.equal(ok({ data: '/Users/a/Library/Application Support/Laki/data' }), false, "Laki's data in it")
+  const at = tmp(t, 'appdir')
+  const dir = join(at, "it's Laki")
+  const other = join(at, 'other')
+  for (const d of [dir, other]) mkdirSync(d), writeFileSync(join(d, 'Cookies'), 'x')
+  symlinkSync(other, join(at, 'link'))
+  const gone = spawnSync('/bin/sh', ['-c', 'exit 0']).pid
+  for (const d of [dir, join(at, 'link')]) spawnSync('/bin/sh', ['-c', APP_DIR_SH, 'sh', String(gone), d], { cwd: '/' })
+  assert.deepEqual([existsSync(dir), existsSync(join(other, 'Cookies'))], [false, true])
+  // it waits 5 minutes at most: started once the question over the uninstall is answered, not under it
+  const src = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
+  const h = src.slice(src.indexOf("ipcMain.on('uninstalled'"))
+  assert.equal(src.split("['-c', APP_DIR_SH").length, 2)
+  assert.ok(h.indexOf('showMessageBox') > 0 && h.indexOf('APP_DIR_SH') > h.indexOf('showMessageBox') && h.indexOf('APP_DIR_SH') < h.indexOf('app.quit()'))
 })

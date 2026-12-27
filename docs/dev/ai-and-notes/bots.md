@@ -42,7 +42,7 @@ level, `botAsk` and `botStop` at answer, the rest at Full):
 - `botStop { id, thread? }`: `aiStop` on its chat, or on that thread's.
 - `botSlash { id, text, thread? }` (F75; the user's, Full): a command of its box (`shared/botSlash.ts` `parseSlash`: the
   whole message one line that starts with one it knows; `slashNo`: why not), run with no turn: `/task` (`botTask`), `/fresh`
-  (`aiRotate`, the main chat's; refused while it asks or a message waits), `/snooze`, `/stop`; `aiWake.note` says what it did.
+  (`aiRotate`, the main chat's; refused while it asks or a message waits), `/snooze`, `/stop`, `/remember` (botSet's `memoryAdd`), `/goal`, `/cost` (`botCostNow`, A123); `aiWake.note` says what it did.
   Bots.tsx `send` parses first (`/tasks` is the page's own): never `botAsk`, so never a prompt of the history's.
 
 The chat is read and answered with Laki AI's own methods on `bot:<id>` (`aiState`, `aiAnswer`, `aiUnqueue`, `aiNew`):
@@ -92,7 +92,7 @@ workspace, or W31's `Bot.idleMax` (`IDLE_MAX`, 6) idle ones in a row (`fromBot.i
 files.ts' `stats` (kept for a followed workspace too), its PR's state and checks and the bot's tasks, the same as the
 wake before; `progressMark`) (`fromBot.wakes`; one that fails, R84: its `idle` and `mark` given back as its wake is, so a
 short outage never stops it; one refused before it asked, no key or endpoint: not counted, said once in its chat,
-`I can't look at my workspaces: …`), then `I stop following <workspace>: say continue` and `fromBot.stopped`; an answer that
+`I can't look at my workspaces: …`), then a card (A140, `botGiveUp.ts`: act `follow`, one a chat, *Go on*, *Let it go*; a never-ask bot: the line `I stop following <workspace>: say continue`) and `fromBot.stopped`; an answer that
 starts with `Done:` (botSystem asks for one when the task is done) stops following its workspaces too (R101: only the
 ones it owns, `fromBot.id`: one it only messaged keeps its owner's follow; a failed wake gives back only the wakes it
 counted, `was`), and the window

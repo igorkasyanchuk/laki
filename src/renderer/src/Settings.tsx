@@ -50,7 +50,7 @@ import { NotifySection } from './SettingsNotify'; import { SendAtOnce } from './
 import { OutLoud, TalkOptions } from './SettingsTalk'
 import { DENSITIES, designTraits, DESIGNS, FONT_SIZE, fontStack, MONO_OWN, PAGE_ZOOMS, RAIL_ITEMS, type RailHas, railSorted, ROW_MARKS, rowMarkOn, rowMarkSet, rowMarkUsed, SCROLL, termLook } from './settingsBase'
 import { NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf } from '../../shared/island'
-import { PowerCard, BackupField, CliField, StorageUse, SyncField, UninstallField, UpdatesField, wrapNew } from './SettingsSystem'
+import { PowerCard, WorkBackup, BackupField, CliField, StorageUse, SyncField, UninstallField, UpdatesField, wrapNew } from './SettingsSystem'
 import { QuickAdd } from './QuickAdd'
 import { type ProfileActs, ProfileRow, SubagentsField } from './ProfileRow'
 import { placed } from '../../shared/starters'
@@ -192,7 +192,7 @@ export type AppSettings = Paint & {
   keepStorage?: boolean // C5: a deleted workspace's artifacts kept (unset: kept; false: deleted with it)
   storageDays?: number // a storage folder's file not changed for this many days goes (unset: STORAGE_DAYS; 0: never)
   tabsAt?: 'top' | 'bottom' | 'left' | 'right' // where the tabs are (unset: top)
-  panelAt?: 'right' | 'bottom' | 'auto'; agentLive?: boolean; predictTyping?: 'off' | 'auto' | 'always'; screenReader?: 'auto' | 'on' | 'off' /* U147 */ // #4: the side panel's place (unset: right); #1: the agent browser's Live view (unset: on); #9 (unset: off)
+  panelAt?: 'right' | 'bottom' | 'auto'; agentLive?: boolean; predictTyping?: 'off' | 'auto' | 'always'; screenReader?: 'auto' | 'on' | 'off' /* U147 */; sayTools?: 'on' | 'off' /* C41 */ // #4: the side panel's place (unset: right); #1: the agent browser's Live view (unset: on); #9 (unset: off)
   finishedRows?: boolean // Needs you's finished turns as rows
   projectBadges?: boolean // #5: badges (a repo's picture, two letters) for projects with no icon; on unless false
   density?: 'compact' | 'regular' | 'roomy' // space and control heights (themes.ts)
@@ -202,7 +202,7 @@ export type AppSettings = Paint & {
   toolbarSeen?: string[] | null
   projectLook?: ProjectLook // the sidebar's project names
   sideLook?: SideLook // the sidebar's lines, rows and button labels
-  notifyOn?: Partial<Record<NotifyKind, boolean>> // which turns notify (unset: all)
+  reviewsCount?: boolean /* F103 */; notifyOn?: Partial<Record<NotifyKind, boolean>> // which turns notify (unset: all)
   waitRows?: Partial<Record<WaitKind, { mac?: boolean; sound?: string }>> // shared/types.ts Settings': a wait's row by its kind
   dockBounce?: boolean // U15: the Dock icon bounces as a workspace starts waiting (unset: on)
   edgeGlow?: boolean // the window's edge glows while an ask waits in another tab (on only if true)
@@ -217,7 +217,7 @@ export type AppSettings = Paint & {
   dayCap?: number | null // dollars: every agent's spend today past it stops their turns till tomorrow or a raise
   burnCap?: number | null // X48: dollars in any 10 minutes past which new turns pause (unset: 15, null: none)
   costWarn?: CostWarn // #3: a workspace's cost past these dollars: colored, told once each (on only if true)
-  backupEvery?: 'off' | 'weekly' // #B2: a backup into backupDir each week
+  backupWork?: boolean /* R189 */; backupEvery?: 'off' | 'weekly' // #B2: a backup into backupDir each week
   backupDir?: string
   mcp?: McpServer[] // #6: MCP servers for every project's agents (shared/mcp.ts)
   coldHint?: boolean // Notifications › Cache went cold (unset: on)
@@ -678,7 +678,7 @@ export function SettingsPage(p: {
   cli?: CliApi // General › Developer: the laki command in any shell
   uninstall?: UninstallApi // B3: General › Developer's Uninstall Laki
   backup?: BackupApi // General › Backup: laki backup and restore
-  sync?: boolean // General › Sync (SyncField): the daemon has it
+  syncBack?: boolean; sync?: boolean // General › Sync (SyncField): the daemon has it
   storage?: () => Promise<{ dir: string; bytes: number; folders: number }> // General › Storage: its folder, size and folders (the daemon's storageInfo)
   uiReset?: () => Promise<unknown> // Reset the interface: the daemon's settings to their defaults (SETTINGS_KEPT kept), every extension off
   logs?: (key: string, title: string) => void // development mode's: new: what making a workspace ran
@@ -1549,7 +1549,7 @@ export function SettingsPage(p: {
                   </Switch>
                   {s.backupEvery === 'weekly' && (
                     <>
-                      <FolderField value={s.backupDir} placeholder={BACKUP_DIR} label="Weekly backups' folder" onChange={backupDir => set({ backupDir })} />
+                      <FolderField value={s.backupDir} placeholder={BACKUP_DIR} label="Weekly backups' folder" onChange={backupDir => set({ backupDir })} /><WorkBackup on={s.backupWork === true} set={backupWork => set({ backupWork })} />
                       <p className="muted small">{p.backupLast ? `Last: ${new Date(p.backupLast.at).toLocaleString()}, ${(p.backupLast.bytes / 1e6).toFixed(1)} MB, ${p.backupLast.file}` : 'None yet: the first one runs within the hour'}</p>
                     </>
                   )}
@@ -1557,7 +1557,7 @@ export function SettingsPage(p: {
               )}
               {p.call && p.sync && (
                 <Group title="Sync" hint="The same settings on your laptop and your desktop Mac">
-                  <SyncField call={p.call} />
+                  <SyncField call={p.call} back={p.syncBack} toast={p.done} />
                 </Group>
               )}
               <Group title="Pages" hint="On unless you turn them off; a new install starts with Labs off">
@@ -2623,7 +2623,7 @@ export function SettingsPage(p: {
                   <Switch className="switch-row" on={s.editKeys !== false} onChange={v => set({ editKeys: v })}>
                     <Says title="Mac editing keys" hint="⌘← ⌘→ to the line's start and end, ⌥← ⌥→ a word at a time, ⌘⌫ the line before the cursor" />
                   </Switch>
-                  {row('A file path clicked', "⌘-click on src/app.ts:42 in a terminal; ⌘⌥-click opens it the other way", 'fileClick', 'preview', ['preview', 'editor'], v => (v === 'editor' ? 'Your editor (Open in)' : "Laki's preview, at its line"))} {row('Screen reader', "VoiceOver reads a terminal's text and what's new in it. Auto: while a screen reader is on, on this Mac", 'screenReader', 'auto', ['auto', 'on', 'off'], v => ({ auto: 'Auto', on: 'On', off: 'Off' })[v])}
+                  {row('A file path clicked', "⌘-click on src/app.ts:42 in a terminal; ⌘⌥-click opens it the other way", 'fileClick', 'preview', ['preview', 'editor'], v => (v === 'editor' ? 'Your editor (Open in)' : "Laki's preview, at its line"))} {row('Screen reader', "VoiceOver reads a terminal's text and what's new in it. Auto: while a screen reader is on, on this Mac", 'screenReader', 'auto', ['auto', 'on', 'off'], v => ({ auto: 'Auto', on: 'On', off: 'Off' })[v])} {row('Hear the tool', "A screen reader also hears which tool an agent runs now (Claude Code's), every 5 seconds at most; not in Quiet nor for a muted workspace", 'sayTools', 'off', ['off', 'on'], v => (v === 'on' ? 'On' : 'Off'))}
                 </div>
               </Group>
             </>

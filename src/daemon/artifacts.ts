@@ -14,7 +14,8 @@ import { changed, findWs, KEPT_META, keptRoot, log, openPath, type Runtime, stat
 
 // the status bar's Artifacts: the files in each live workspace's storage folder (hidden ones, and hidden folders, not
 // walked), with the port scan; one scan at a time, one asked for meanwhile runs after it (a link just removed would be
-// read back by the scan under way). ponytail: a full walk each time; cap it if folders get huge
+// read back by the scan under way). R195: Laki's own folders and scratch/ aren't entered, and a
+// folder is read again only once its time moved (scanFiles)
 export const artifacts = new Map<string, number>()
 export const links = new Map<string, Link[]>() // its kept links, newest first: the info panel's, the gallery's first
 export const canvases = new Map<string, number>() // #8: its canvas's frames (.canvas/*.html, canvas.ts): the side panel's Canvas tab
@@ -67,6 +68,41 @@ export const walkFiles = async (dir: string, rel = ''): Promise<string[]> => {
   }
   return out
 }
+// R195: the scan's walk: walkFiles' files without scratch/ (a .url in there is no link either) and Laki's own folders, each
+// folder's names kept by its time (a file added, removed or renamed moves it, a change of its rights too), everything read anew every FULL_MS;
+// NAMES_MAX names a workspace at most, said once
+const FULL_MS = 5 * 60_000
+export const NAMES_MAX = Number(process.env.LAKI_ART_NAMES) || 20_000
+type Folder = { m: number; files: string[]; dirs: string[] }
+const folders = new Map<string, { full: number; at: Map<string, Folder>; said?: true }>() // by workspace, by the folder's path in it
+const entered = (top: string) => (k => k !== 'laki' && k !== 'scratch')(kindOf(`${top}/x`))
+let reads = 0
+export const scanReads = () => reads // folders read since the start (the test's)
+export async function scanFiles(id: string, root: string, now = Date.now()): Promise<string[]> {
+  const had = folders.get(id)
+  const c = had && now - had.full < FULL_MS ? had : { full: now, at: new Map<string, Folder>(), ...(had?.said && { said: had.said }) }
+  folders.set(id, c)
+  const out: string[] = []
+  const walk = async (rel: string): Promise<void> => {
+    if (out.length >= NAMES_MAX) return
+    const st = await lstat(join(root, rel)).catch(() => undefined)
+    if (!st?.isDirectory()) return void c.at.delete(rel)
+    let d = c.at.get(rel)
+    if (d?.m !== st.ctimeMs) { // ctime, not mtime: its rights taken away (a disk away, a chmod) are a change too
+      reads++
+      const es = (await readdir(join(root, rel), { withFileTypes: true }).catch(() => undefined))?.filter(e => !e.name.startsWith('.'))
+      if (!es) return void c.at.delete(rel) // can't be read now: looked at again the next scan, never kept as empty
+      d = { m: st.ctimeMs, files: es.filter(e => e.isFile()).map(e => e.name), dirs: es.filter(e => e.isDirectory() && (rel || entered(e.name))).map(e => e.name) }
+      c.at.set(rel, d)
+    }
+    const at = rel ? `${rel}/` : ''
+    for (const f of d!.files) if (out.length < NAMES_MAX) out.push(at + f)
+    for (const n of d!.dirs) await walk(at + n)
+  }
+  await walk('')
+  if (out.length >= NAMES_MAX && !c.said) (c.said = true), log(`artifacts ${id}: over ${NAMES_MAX} files: the rest aren't counted`)
+  return out
+}
 export function scanArtifacts(): Promise<void> {
   if (!scanning) return (scanning = scanOnce().finally(() => (scanning = undefined)))
   return (rescan ??= scanning.catch(() => {}).then(() => ((rescan = undefined), scanArtifacts())))
@@ -75,11 +111,12 @@ async function scanOnce() {
   let moved = false
   try {
     let room = NEWS
+    for (const id of folders.keys()) if (!state.workspaces.some(w => w.id === id && !w.archived)) folders.delete(id)
     for (const m of [artifacts, links, canvases, known]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones
     for (const w of state.workspaces) {
-      let all = w.storage && !w.archived ? await walkFiles(w.storage) : []
+      let all = w.storage && !w.archived ? await scanFiles(w.id, w.storage) : []
       // a .url file (an agent saved one, or an older Laki did): its link moved into LINKS, the file gone
-      if (all.some(f => /\.url$/i.test(f)) && (await serial(() => fileUrls(w.storage!, all)))) all = await walkFiles(w.storage!)
+      if (all.some(f => /\.url$/i.test(f)) && (await serial(() => fileUrls(w.storage!, all)))) all = await scanFiles(w.id, w.storage!)
       if (w.archived) known.set(w.id, null)
       else if (w.storage) room = news(w, all, room)
       const ls = w.storage && !w.archived ? viewOf(await readLinks(w.storage)) : []

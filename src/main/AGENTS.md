@@ -21,3 +21,8 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/main/update.ts` | the app's updates: GitHub's latest release, Squirrel.Mac's download and install, an AppImage's own (Updates: `docs/dev/scans.md`) |
 | `src/main/updateFeed.ts` | Squirrel.Mac behind an Outbound proxy, no electron: the release's feed and zip through the updater's proxied fetch, served from a one-shot server on 127.0.0.1 under a random path (`localFeed`) |
 | `src/main/appimage.ts` | Linux self-update, no electron: the release's AppImage beside `$APPIMAGE`, checked against its SHA256SUMS.txt, swapped in by rename (one `.previous` kept for Go back) |
+
+A window whose page dies (R197, guards.ts `afterGone`): loaded again at once; dying again soon: `stoppedPage` (a data: page with no
+script; its *Reload* and *Copy details* are links main hears in `will-navigate`), tried again in a minute, then every 5, one notification a spell
+when the window is hidden (none in Quiet); ten good minutes end the spell. Uninstall with My data (S91): `appDirGo` clears the browser's and the
+Preview's sessions, then, as the app quits, a small `/bin/sh` removes userData once this process is gone (`appDirOk`, `APP_DIR_SH`); never when this Laki's data is a `LAKI_HOME`'s and `~/.laki` is in use (conn.ts `otherData`): the folder is both's.

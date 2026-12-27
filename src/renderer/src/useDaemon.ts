@@ -28,7 +28,7 @@ import type { RiskLine } from '../../shared/walk'
 import { convoNote, type Heard, heldSpoken, isLong, personalOutput, readLevel, spokenNote } from '../../shared/speak'
 import { outputLabel, sayInit } from './say'
 import { toolLine, toolOn } from './AppParts'
-const QUIET = new Set(['turn', 'long', 'loop', 'check', 'reminder', 'started', 'archived', 'tunnel', 'peek', 'flow'])
+const QUIET = new Set(['turn', 'long', 'loop', 'script', 'check', 'reminder', 'started', 'archived', 'tunnel', 'peek', 'flow'])
 
 type St<T> = Dispatch<SetStateAction<T>>
 export type DaemonCtx = {
@@ -347,6 +347,15 @@ export function useDaemon(a: DaemonCtx) {
         const t = v?.tabs.find(x => x.id === m.tab)
         const shown = document.hasFocus() && shownTabs.current.includes(m.tab)
         if (t && !shown && !t.muted && !v?.workspaces.find(w => w.id === t.workspace)?.muted && v?.settings.notify !== false && v?.settings.notifyOn?.loop !== false) notify('Laki', String(m.text), m.tab, () => (setDialog(null), selectTab(m.tab)), v?.settings.notifySound)
+      } else if (m.ev === 'script') {
+        // F117: a script, dev server or long command that ended unseen; bell: asked for, so mutes and the switch aside
+        const v = viewRef.current
+        const t = v?.tabs.find(x => x.id === m.tab)
+        const open = () => (setDialog(null), selectTab(m.tab))
+        if (t && !(document.hasFocus() && shownTabs.current.includes(m.tab)) && (m.bell || (!t.muted && !v?.workspaces.find(w => w.id === t.workspace)?.muted && v?.settings.notifyOn?.script !== false))) {
+          if (m.bell || v?.settings.notify !== false) notify('Laki', String(m.text), m.tab, open)
+          if (document.hasFocus()) toast(String(m.text), open, 'Open')
+        }
       } else if (m.ev === 'focus') {
         setDialog(null), selectTab(m.tab) // Laki AI's "show me": that tab, in its workspace
       } else if (m.ev === 'ui') {
@@ -359,7 +368,7 @@ export function useDaemon(a: DaemonCtx) {
         const said = m.idle ? (all.length > 1 ? `Archived ${all.length} idle workspaces` : `Archived ${m.name}: untouched for ${m.idle} days`) : all.length > 1 ? `Archived ${all.length} workspaces: their PRs merged` : `Archived ${m.name}: PR #${m.pr} merged`
         toast(said, () => {
           archived.current = []
-          for (const id of all) call('wsRestore', { id }).catch(() => {})
+          return Promise.all(all.map(id => call('wsRestore', { id })))
         })
       } else if (m.ev === 'timer') {
         // Laki AI's laki_timer: the sidebar's timers live here; the answer goes back as the agent browser's does
@@ -374,7 +383,7 @@ export function useDaemon(a: DaemonCtx) {
         // the background (away: animations paused): none, not a late one when you're back
         if (viewRef.current?.settings?.aiGlow !== false && !document.documentElement.classList.contains('away')) setGlow({ tab: shownTabs.current.includes(m.tab) ? m.tab : undefined, n: Date.now() })
       } else if (m.ev === 'uninstalled') {
-        bridge?.uninstalled?.(!!m.cask) // B3: the app goes with it (main asks: to the Trash)
+        bridge?.uninstalled?.(!!m.cask, m.app === true) // B3: the app goes with it (main asks: to the Trash)
       } else if (m.ev === 'cookieImport') {
         // #2: laki browser import: yours to allow here first, then main reads and sets them; the counts back to the daemon
         const { req: id, from: browser, profile, sites, to, by } = m

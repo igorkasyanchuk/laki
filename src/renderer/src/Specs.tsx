@@ -28,7 +28,7 @@ import { normalizeDiagram } from './specmd'
 import { outView } from './shownView'
 import { CsvTable } from './SidePanel'
 import { csvSep, jsonOf, parseCsv, shortPath } from './text'
-import { Edge, Ghosts, ask, Icon, IconButton, keep, load as stored, type MenuItem, Page, ScrollEdge, useMenu } from './ui'
+import { keyTip, chooseRows, Edge, Ghosts, ask, Icon, IconButton, keep, load as stored, type MenuItem, Page, ScrollEdge, useMenu } from './ui'
 
 const JsonView = lazy(() => import('./JsonView')) // F70: with the first .json
 
@@ -47,7 +47,8 @@ export type SpecsApi = {
   pinned?: (r: Ref) => boolean // on the rail (the rail on: App passes these)
   pin?: (r: Ref & { title: string }, on: boolean) => void
   toProject?: (p: Plan, e: MouseEvent) => void // A23: a bot's page's Move to project… (a copy into a project's specs)
-  promote?: (r: Ref) => Promise<Plan> // F69: a brainstorm as a new spec (an older daemon: none)
+  promoteWith?: boolean // F93: it takes files to include
+  promote?: (r: Ref, include?: string[]) => Promise<Plan> // F69: a brainstorm as a new spec (an older daemon: none)
   mentions?: () => SpecMention[] // U25: what @ offers in the editor (workspaces, PRs, bots: the view's; the page adds its specs)
 }
 type Ref = { project: string; kind: PlanKind; slug: string }
@@ -189,7 +190,7 @@ export function SpecsPage({ projects, at, api, onNav, onClose }: { projects: Pro
             <p className="muted">{ALL_SAYS}</p>
           </header>
           <div className="plans-bar">
-            <input className="grow" type="search" value={q} placeholder="Filter by title or project" aria-label="Filter" onChange={e => setQ(e.target.value)} />
+            <input className="grow" type="search" data-page-find value={q} placeholder={keyTip('Filter by title or project', 'find')} aria-label="Filter" onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Escape' && q && (e.preventDefault(), e.stopPropagation(), setQ(''))} />
             <select value={project} aria-label="Project" onChange={e => setProject(e.target.value)}>
               <option value="">All projects</option>
               {projects.map(p => (
@@ -461,9 +462,13 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone, onMad
   }
   const brainstorm = p.kind === 'brainstorm'
   const toSpec = async () => {
+    // F93: its other files (a table, data, a prototype) stay behind unless you pick them; none there: nothing asked
+    const more = output.filter(f => /^[^/]+\.(csv|json|html?)$/i.test(f.path) && !/\.diagram\.json$/i.test(f.path))
+    const pick = more.length && api.promoteWith ? await chooseRows('Turn into a Spec', { text: 'Its text, pictures and diagrams go with it. These files too?', rows: more.map(f => ({ id: f.path, name: f.path, chips: [{ text: `${Math.ceil(f.size / 1024)} KB` }] })), buttons: [{ label: 'Cancel' }, { label: 'Turn into a Spec', primary: true }], none: true }) : { i: 1, ids: [] }
+    if (pick.i !== 1) return
     setMaking(true)
     // the text as it is now: not saved (it's said), no spec of an older one; a refusal of the call's own is toasted
-    if ((await flush()) !== false) await api.promote!(at).then(onMade, () => undefined)
+    if ((await flush()) !== false) await api.promote!(at, pick.ids.length ? pick.ids : undefined).then(onMade, () => undefined)
     setMaking(false)
   }
   return (
@@ -765,6 +770,11 @@ function OutFileNow({ at, dir, f, api, pageKey, onChange }: { at: Ref; dir: stri
   return (
     <div className="out-file">
       {head}
+      {body?.cut && ( // F93: why a table or a .json ends early
+        <p className="muted small">
+          First 2 MB. <button type="button" className="link small" onClick={() => void bridge?.reveal?.(`${dir}/${f.path}`)}>Show the file in Finder</button>
+        </p>
+      )}
       {page && src && <iframe className="out-page" title={f.path} src={src} sandbox="allow-scripts" loading="lazy" /* a prototype runs once scrolled to */ />}
       {page && big && src && <BigPage title={f.path} src={src} onClose={() => setBig(false)} />}
       {view === 'md' && body?.text !== undefined && (

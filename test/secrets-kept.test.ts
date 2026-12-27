@@ -2,7 +2,7 @@
 // 0600 file of Laki's data, only its name in the view; the next ask of the same name shows it saved, one click gives it;
 // the project's wins over the global one; Remove forgets it; an agent can't.
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readFileSync, statSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until, shared } from './helpers.ts'
@@ -189,4 +189,104 @@ test('R132: a kept secret with blanks at its ends, or of several lines, is given
     await rig.rpc('secretGive', { id: card.id, saved: true })
     assert.equal(readFileSync((await asked).path, 'utf8'), value, `${label}, after the restart`)
   }
+})
+
+for (const keep of [true, false])
+  test(`R193: an ask for a secret is there after a restart, ${keep ? 'its terminal kept' : 'its agent started again'}: given, one message with its file; refused, one; the value nowhere else`, async t => {
+    const rig = await fresh(t)
+    if (keep) await rig.rpc('settingsSet', { ptyHost: true })
+    const p = await rig.rpc('projectAdd', { path: rig.repo })
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+    const id = (await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')).id
+    const its = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)
+    const again = async () => {
+      if (keep) await rig.cli('stop', '--keep')
+      else process.kill(rig.info().pid, 'SIGTERM')
+      await until(() => !existsSync(join(rig.data, 'daemon.json')), 'stopped')
+      await rig.start()
+      return until(async () => (await its()).secret, 'its card again')
+    }
+    const file = join(rig.data, 'secret-asks.json')
+    rig.rpc('secretAsk', { label: 'Stripe key', from: { tab: id } }).catch(() => {})
+    await until(async () => (await its()).secret, 'the card')
+    assert.equal(statSync(file).mode & 0o777, 0o600)
+    const card = await again()
+    assert.deepEqual([card.label, card.restarted], ['Stripe key', true])
+    await until(async () => (await its()).status === 'idle', 'idle')
+    await rig.rpc('secretGive', { id: card.id, value: 'fake-secret-r193' })
+    const said = /The user gave .Stripe key.*?in (\S+) \(read/
+    const got = await until(async () => said.exec((await rig.screen(id)).replace(/\n/g, '')), 'its message')
+    assert.equal(readFileSync(got![1], 'utf8'), 'fake-secret-r193')
+    assert.equal(statSync(got![1]).mode & 0o777, 0o600)
+    assert.equal(existsSync(file), false, 'nothing open')
+    for (const f of ['state.json', 'daemon.log', 'prompts.json']) if (existsSync(join(rig.data, f))) assert.ok(!readFileSync(join(rig.data, f), 'utf8').includes('fake-secret-r193'), f)
+    assert.ok(!JSON.stringify(await rig.rpc('state')).includes('fake-secret-r193'))
+    // refused: said once too; asked again since the restart: the new card alone
+    rig.rpc('secretAsk', { label: 'GitHub token', from: { tab: id } }).catch(() => {})
+    await until(async () => (await its()).secret, 'another')
+    const two = await again()
+    const live = rig.rpc('secretAsk', { label: 'github token', from: { tab: id } })
+    live.catch(() => {})
+    const three = await until(async () => (s => s && s.id !== two.id && s)((await its()).secret), 'asked again')
+    assert.equal(three.restarted, undefined)
+    await rig.rpc('secretGive', { id: three.id, refuse: true })
+    await assert.rejects(live, /refused/)
+    // past its time, or its tab gone: no card
+    rig.rpc('secretAsk', { label: 'Old', from: { tab: id } }).catch(() => {})
+    await until(async () => (await its()).secret, 'a third')
+    process.kill(rig.info().pid, 'SIGTERM')
+    await until(() => !existsSync(join(rig.data, 'daemon.json')), 'stopped')
+    const l = JSON.parse(readFileSync(file, 'utf8'))
+    writeFileSync(file, JSON.stringify([{ ...l[0], at: Date.now() - 16 * 60_000 }, { ...l[0], id: 'x', tab: 'gone' }]))
+    await rig.start()
+    await until(async () => !!(await its()), 'back')
+    assert.equal((await its()).secret, undefined)
+    assert.equal(existsSync(file), false)
+  })
+
+test("R193: after a restart: a shell's ask has no card (nobody there hears a message); an agent that ended keeps its card until it runs again", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const id = (await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')).id
+  const sh = (await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })).id
+  const of = async (tab: string) => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)
+  for (const [tab, label] of [[id, 'Stripe key'], [sh, 'Shell key']]) {
+    rig.rpc('secretAsk', { label, from: { tab } }).catch(() => {})
+    await until(async () => (await of(tab)).secret, label)
+  }
+  await rig.stop()
+  await rig.start()
+  const card = await until(async () => (await of(id)).secret, "the agent's card again")
+  assert.equal((await of(sh)).secret, undefined, "the shell's: gone, as its command")
+  await until(async () => (await of(id)).status === 'idle', 'idle')
+  await rig.rpc('send', { target: id, text: 'exit' })
+  await until(async () => (await of(id)).status === 'exited', 'ended')
+  await assert.rejects(rig.rpc('secretGive', { id: card.id, value: 'fake-secret-ended' }), /isn't running/)
+  assert.equal((await of(id)).secret?.id, card.id, 'not told: its card stays')
+  assert.deepEqual(readdirSync(join(rig.data, 'ws-secrets', ws.id)), [], 'and no file of the value')
+  await rig.rpc('secretGive', { id: card.id, refuse: true })
+  assert.equal((await of(id)).secret, undefined, 'a no goes, nobody to tell')
+})
+
+test("R193: a restarted ask holds nothing back: its agent went on, so a permission your rule allows is still answered while the card is open", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, allow: [{ tool: 'Bash', pattern: 'npm test' }] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const id = (await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')).id
+  const its = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)
+  rig.rpc('secretAsk', { label: 'Stripe key', from: { tab: id } }).catch(() => {})
+  await until(async () => (await its()).secret, 'the card')
+  await rig.stop()
+  await rig.start()
+  await until(async () => (x => x.secret?.restarted && x.status === 'idle')(await its()), 'its card again, its agent up')
+  await rig.rpc('send', { target: id, text: 'perm bash :: npm test' })
+  await until(async () => /picked: Yes\b/.test(await rig.screen(id)), 'answered by the rule', 8000)
+  assert.equal((await its()).secret.label, 'Stripe key', 'the card is still there')
+  // one no rule answers: laki answer takes it too
+  await until(async () => (await its()).status === 'idle', 'idle again')
+  await rig.rpc('send', { target: id, text: 'perm bash :: npm run build' })
+  await until(async () => (await its()).ask?.options.length, 'its next ask')
+  assert.match((await rig.cli('answer', ws.id)).out, /npm run build/)
 })

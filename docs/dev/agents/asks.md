@@ -144,3 +144,16 @@ one for each open tab; with a number, `answer { tab, n,
 label, seen, say }`: core refuses when the mark of what's on screen is another. The mark stays after an answer (the same command again never
 answers the next question unseen), and an agent's look doesn't move it. A command cut short or run outside the workspace says so. A plan, a secret, a form, several questions, one a rule for
 the night holds: the window's. Yours only (gates.ts); no MCP tool.
+
+**A note with any answer** (C48): Needs you and the Reader draw *Add a note* under an ask's choices (`useSayWhy`'s `notes`): with words
+in it each choice that may carry them (`shared/ask.ts` `notable`: not a standing one, one that lets a secret through, nor one that opens
+a text of its own) sends them with `answer { say, note: true }`. A yes's go as `sayAfter` sends a plain no's: one message once the ask is
+gone, into the running turn, or queued for an agent that takes none (never stopped for it). Without `note` (the CLI, the bubbles, the
+island, Slack, Telegram, a bot, a rule) words go with a no only. A question that changed meanwhile: refused, the words stay in the box.
+
+An ask for a secret over a restart (R193, `secrets.ts`): each open one is in `<data>/secret-asks.json` (0600: names and which fields are plain,
+never a value); `secretsBack`, after the tabs are back, shows its card again (`restarted`) for what's left of SECRET_WAIT, if its tab
+is an agent's and runs (a shell's is dropped). Its `laki secret` is gone, so the answer (or the refusal) is one message queued to the agent, with the file's path (its
+agent ended: refused, the file goes, the card stays till it runs again); asked again under the same
+name, the new card takes its place. It holds nothing else back (`shared/ask.ts` `secretHolds`): the agent went on, so its next permission is
+a rule's or yours to answer; Needs you says the secret while the tab asks nothing else. `test/secrets-kept.test.ts`.

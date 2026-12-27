@@ -128,7 +128,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
     if (r === 'trash') r = (await ask(`Delete ${wsName(w)} without the trash?`, { text: "Its uncommitted files and unpushed commits couldn't be kept (the toast says why): deleted now, they're gone for good.", ok: 'Delete anyway', danger: true })) ? await rm(true) : undefined
     if (!r || r === 'trash') return // the toast says why
     // kept in the trash (wsTrash.ts): Undo makes it again, its files and commits back
-    done(`Deleted ${wsName(w)}${w.kind === 'worktree' && w.branch ? `: its branch ${w.branch} stays` : ''}${detachedSaid([r.detached])}${leftSaid([r.left], r.trashed ? 'its files are in Deleted workspaces' : 'nothing of its own was in it')}`, r.trashed ? () => void call('wsTrashRestore', { id: w.id }).then(() => done(`${wsName(w)} is back`), () => {}) : undefined)
+    done(`Deleted ${wsName(w)}${w.kind === 'worktree' && w.branch ? `: its branch ${w.branch} stays` : ''}${detachedSaid([r.detached])}${leftSaid([r.left], r.trashed ? 'its files are in Deleted workspaces' : 'nothing of its own was in it')}`, r.trashed ? () => call('wsTrashRestore', { id: w.id }).then(() => done(`${wsName(w)} is back`)) : undefined)
   }
   // a terminal closes as a tab does: asked only while something runs in it (an agent, a command, a server) or it keeps artifacts
   const closeTerm = async (w: WorkspaceView) => {

@@ -1,4 +1,4 @@
-// Search everywhere (⌥⌘F: All, Chats, Specs & Notes, Diffs): the chats (meters.ts chatSearch), Notes, Specs &
+// Search everywhere (⌥⌘F: All, Chats, Specs & Notes, Diffs, Artifacts: omniArt.ts): the chats (meters.ts chatSearch), Notes, Specs &
 // Brainstorms (their README.md) and each live worktree's diff against its base (a file's path, or a line it adds or
 // takes out), at most OMNI_EACH of each (more: a kind with more than that), within OMNI_MS, or the wait asked for up to
 // OMNI_WAIT (late: a kind cut by time, with what it had by then: the chats read so far, the worktrees whose diff came
@@ -13,12 +13,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type OmniHit, type OmniKind, specsOn, type Workspace } from '../shared/types.ts'
 import { git, state } from './core.ts'
+import { artHits } from './omniArt.ts'
 import { NEW_FILES, newText } from './files.ts'
 import { chatSearch } from './meters.ts'
 import { noteList } from './notes.ts'
 import { planList } from './plans.ts'
 
-export const OMNI_KINDS: OmniKind[] = ['chat', 'note', 'spec', 'diff']
+export const OMNI_KINDS: OmniKind[] = ['chat', 'note', 'spec', 'diff', 'artifact']
 export const OMNI_EACH = 20
 export const OMNI_MS = 200
 export const OMNI_WAIT = 3000 // the longest wait a call may ask for (the window's second ask, for the kinds that were late)
@@ -155,6 +156,9 @@ export async function omniSearch(p: { q?: unknown; kinds?: unknown; wait?: unkno
       if (hits.length > OMNI_EACH) more.add('diff')
       return hits.slice(0, OMNI_EACH)
     }),
+    kinds.has('artifact')
+      ? artHits(words, end, id => hidden(state.workspaces.find(w => w.id === id)!), OMNI_EACH, snip).then(r => ((r.late ? late : r.more ? more : undefined)?.add('artifact'), r.hits as OmniHit[]), () => [] as OmniHit[])
+      : [],
   ])
   return { hits: parts.flat(), ...(more.size && { more: [...more] }), ...(late.size && { late: [...late] }), ...(diffs && { diffs }) }
 }

@@ -55,9 +55,16 @@ test("#B2: off unless you turn it on, offered once after your first backup; an a
   await app.call('alertAnswer', { id: offer.id, choice: 'Every week' })
   await until(async () => (await rig.rpc('stateOwn')).settings.backupEvery === 'weekly', 'on')
   assert.equal((await rig.rpc('stateOwn')).settings.backupDir, folder)
+  const work = () => app.events.filter((e: any) => e.ev === 'notice' && e.title === 'Back up unpushed work too?').length
+  await rig.rpc('settingsSet', { backupEvery: 'off' })
+  await rig.rpc('dataBackup', { file: join(folder, 'off.tgz') })
+  await new Promise(ok => setTimeout(ok, 300))
+  assert.equal(work(), 0, 'no weekly one to add it to')
+  await rig.rpc('settingsSet', { backupEvery: 'weekly' })
   await rig.rpc('dataBackup', { file: join(folder, 'second.tgz') })
   await new Promise(ok => setTimeout(ok, 300))
   assert.equal(app.events.filter((e: any) => e.ev === 'notice' && e.title === 'Back up every week?').length, 1, 'offered once')
+  await until(() => work() === 1, 'its offer')
 })
 
 test('#B2: the default folder (~/Documents/Laki backups) is made the first time, when ~/Documents is there; no folder set: that one', async t => {

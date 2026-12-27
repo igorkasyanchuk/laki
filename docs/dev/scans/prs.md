@@ -177,3 +177,20 @@ that there), `--match-head-commit` stays, and `merge()` says `{ queued: true }`:
 (`queueLook`, `PR.queued`) only for one Laki put there or whose base is known to have a queue; one that left unmerged says why (`queueOut`,
 GitHub's `RemovedFromMergeQueueEvent`), with a minute's grace just after it's put there. Laki's own queue keeps its item `queued` until a scan says
 MERGED, and stops with that reason; Merge when green doesn't ask twice. The fake gh reads `mq-<number>.json`; not tried on a real queue.
+
+**Reviews for you** (F103, `daemon/reviewsFor.ts`): every 5 minutes (`LAKI_REVIEWS_MS`), with a window or phone connected and
+gh not resting (`ghRests`: a rate limit said, a low quota), one GraphQL search (`review-requested:@me`, open, no draft, 30 at
+most); kept: a repository some project has (`ghRepos`: any remote of it). The view's `reviews` leaves out one a workspace is on,
+a muted project's, a private one's in Recording mode, and one hidden at that head (`state.reviewsHidden`). `reviewStart` makes a
+workspace on its branch with a shell (`reviewOf`: nextStep's Archive once `approvedByMe` or `commentedByMe`); `prReview` and
+Approve hide it (`reviewSent`). gh failing: no rows, one line in the log.
+
+**Drafts of replies** (F102, `daemon/threadDrafts.ts`): the review's message names each thread's id; its agent drafts a reply to each
+(`laki_review_reply`, `laki pr . --draft-reply`: `threadDraft`, for its own workspace's PR, an open thread `prThreads` has, 2,000
+characters) and never posts one. `ThreadDrafts.tsx` shows it under the thread (Review, Changes): changed (`threadDraftSet`), sent alone or
+all (`threadDraftsSend`: in order, `fixed` through `prThreadResolve`, a failure stops (its thread opened again), one with a newer comment is left out of all;
+`seen`: the words and state you read, by thread: one its agent changed or wrote since isn't posted).
+
+**A review that only comments** (A142): `PR.commented` ({ by, at }) is the newest `COMMENTED` one in the view's own `reviews` (no request
+more), by someone `trusted` lets an agent act on (`authorAssociation`, or a bot in `prBots` by its login), not the PR's author nor
+`ghLogin`. `wakeOn.ts` revOf has its time; a wait an older Laki kept has none and isn't woken by one. `pr.review` stays as it was.

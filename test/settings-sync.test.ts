@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fresh } from './helpers.ts'
+import { tmp } from './tmp.ts'
+import { fresh, until } from './helpers.ts'
 
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Other', '-c', 'user.email=other@example.com', ...args], { cwd, encoding: 'utf8' })
 
@@ -406,4 +407,69 @@ test("R147: Use the repository's says what it would remove and keeps a copy; one
   const p = await rig.rpc('syncRun', { mode: 'pull' })
   assert.equal(readFileSync(join(p.aside, 'workflows', 'theirs.md'), 'utf8'), '# Theirs\n')
   assert.equal(asides().length, n + 1)
+})
+
+test("F97: sync back: what this Mac had before a sync, a dry run first; a secret's file stays, what was here since is kept and comes back the same way; a name that's no copy refused", async t => {
+  const rig = await fresh(t)
+  const root = tmp(t, 'sync')
+  const bare = join(root, 'settings.git')
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare])
+  const other = join(root, 'other')
+  sh(root, 'clone', '-q', bare, other)
+  writeFileSync(join(other, 'settings.json'), '{\n  "fontSize": 20\n}\n')
+  mkdirSync(join(other, 'workflows'))
+  writeFileSync(join(other, 'workflows', 'theirs.md'), '# Theirs\n'), writeFileSync(join(other, 'workflows', 'both.md'), '# Both, theirs\n')
+  sh(other, 'add', '-A'), sh(other, 'commit', '-qm', 'theirs'), sh(other, 'push', '-q', 'origin', 'HEAD:main')
+  const at = (...p: string[]) => join(rig.data, ...p)
+  await assert.rejects(rig.rpc('syncBack', {}), /Nothing to put back/)
+  await rig.rpc('settingsSet', { fontSize: 15 })
+  mkdirSync(at('workflows'), { recursive: true }), writeFileSync(at('workflows', 'mine.md'), '# Mine\n'), writeFileSync(at('workflows', 'both.md'), '# Both, mine\n')
+  mkdirSync(at('widgets', 'clock'), { recursive: true }), writeFileSync(at('widgets', 'clock', 'widget.json'), '{}'), writeFileSync(at('widgets', 'clock', '.env'), 'KEY=fake-secret\n')
+  const font = async () => (await rig.rpc('stateOwn')).settings.fontSize
+  await rig.rpc('syncSetup', { repo: bare, first: 'theirs' })
+  assert.deepEqual([await font(), existsSync(at('workflows', 'mine.md'))], [20, false])
+  const dry = await rig.cli('sync', 'back', '--dry-run')
+  assert.match(dry.out, /^would put back sync-before-\S+: \d settings? changed\n  back workflow: mine\.md\n  back extension: clock\n  changed workflow: both\.md\n  gone workflow: theirs\.md$/m)
+  assert.equal(await font(), 20, 'a dry run changes nothing')
+  const r = await rig.rpc('syncBack', {})
+  assert.deepEqual([await font(), existsSync(at('workflows', 'mine.md')), existsSync(at('workflows', 'theirs.md')), existsSync(at('widgets', 'clock', 'widget.json'))], [15, true, false, true])
+  assert.equal(readFileSync(at('widgets', 'clock', '.env'), 'utf8'), 'KEY=fake-secret\n')
+  assert.equal(readFileSync(at('workflows', 'both.md'), 'utf8'), '# Both, mine\n')
+  // and the other way: what was here since
+  await rig.rpc('syncBack', { at: r.aside.split('/').pop() })
+  assert.deepEqual([await font(), existsSync(at('workflows', 'mine.md')), existsSync(at('workflows', 'theirs.md'))], [20, false, true])
+  // no path out, no link, nothing by another name
+  symlinkSync(root, at('sync-before-9999'))
+  for (const bad of ['../sync-before-1', 'sync-before-9999', 'widgets', 'sync-before-1/../..']) await assert.rejects(rig.rpc('syncBack', { at: bad }), /at: a sync-before|no such copy/)
+  assert.equal((await rig.rpc('syncBack', { dryRun: true })).dryRun, true, 'the link is not the newest copy')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' })
+  await assert.rejects(rig.rpc('syncBack', { from: { ws: ws.id, tab: (await rig.tab(ws.id)).id } }), /sync the user's settings/)
+})
+
+test('F97: the last sync kept no copy (it removed nothing): sync back refuses an earlier one unless it is named', async t => {
+  const rig = await fresh(t)
+  const root = tmp(t, 'sync')
+  const bare = join(root, 'settings.git')
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare])
+  const at = (...p: string[]) => join(rig.data, ...p)
+  await rig.rpc('settingsSet', { fontSize: 15 })
+  mkdirSync(at('workflows'), { recursive: true }), writeFileSync(at('workflows', 'mine.md'), '# Mine\n')
+  await rig.rpc('syncSetup', { repo: bare })
+  const other = join(root, 'other')
+  sh(root, 'clone', '-q', bare, other)
+  const send = (msg: string) => (sh(other, 'add', '-A'), sh(other, 'commit', '-qm', msg), sh(other, 'push', '-q', 'origin', 'HEAD:main'))
+  rmSync(join(other, 'workflows', 'mine.md')), send('one gone')
+  const first = (await rig.rpc('syncRun', { mode: 'pull' })).aside.split('/').pop()
+  await rig.rpc('syncRun', { mode: 'pull' }) // nothing new there: the copy is still the last sync's that brought something in
+  await until(() => (x => !!x.at && x.kept === first)(JSON.parse(readFileSync(at('state.json'), 'utf8')).sync), 'still named')
+  const f = join(other, 'settings.json')
+  writeFileSync(f, readFileSync(f, 'utf8').replace('"fontSize": 15', '"fontSize": 20')), send('bigger')
+  assert.equal((await rig.rpc('syncRun', { mode: 'pull' })).aside, undefined)
+  await assert.rejects(rig.rpc('syncBack', {}), new RegExp(`kept no copy.*laki sync back ${first}`))
+  assert.equal((await rig.rpc('stateOwn')).settings.fontSize, 20, 'as it was')
+  await rig.rpc('syncBack', { at: first })
+  assert.deepEqual([(await rig.rpc('stateOwn')).settings.fontSize, existsSync(at('workflows', 'mine.md'))], [15, true])
+  await rig.rpc('syncBack', {})
+  assert.equal((await rig.rpc('stateOwn')).settings.fontSize, 20, 'its own undo needs no name')
 })

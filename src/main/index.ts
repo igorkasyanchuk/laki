@@ -5,13 +5,13 @@ import { OWN } from './single.ts' // first: a second start ends there, before th
 import { app, autoUpdater, BrowserWindow, safeStorage, type BrowserWindowConstructorOptions, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, nativeTheme, net, Notification, protocol, screen, session, ShareMenu, shell, systemPreferences, Tray, webContents } from 'electron'
 import { OSC52_MAX } from '../shared/osc52.ts'
 import { type ChildProcess, execFile, spawn, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { lstatSync, existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { homedir, release, userInfo } from 'node:os'
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, pairRefused, pidRunning, pingStep, rpc, stopDaemon, writeAtomic } from '../shared/conn.ts'
+import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, otherData, pairRefused, pidRunning, pingStep, rpc, stopDaemon, writeAtomic } from '../shared/conn.ts'
 import { leaveTab } from '../shared/env.ts'
 import { appOf, helperBin } from '../shared/helper.ts'
 import { DROP_IMG, DROP_NO, DROP_TEXT_MAX, type DropFile, dropPayload, plainText } from '../shared/talk.ts'
@@ -22,7 +22,7 @@ import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
 import { CLICK } from '../shared/island.ts'
 import { hhmm } from '../shared/tray.ts'
 import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
-import { otherCopy, textItems, allowFrameNavigate, AGENT_BROWSER, certAsk, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
+import { afterGone, appDirOk, APP_DIR_SH, type GoneSpell, STOPPED, stoppedPage, otherCopy, textItems, allowFrameNavigate, AGENT_BROWSER, certAsk, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, glassPlan, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
 import { signed, updater } from './update.ts'
 import { backTidy } from './back.ts'
 import { certRefused } from './agentBrowser.ts' // its IPC (browse): registered as it loads
@@ -637,14 +637,38 @@ function create(hidden = false) {
   })
   for (const e of ['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'] as const) win.on(e as 'resize', keepWin)
   pageOnly(win)
-  // its renderer crashed or was killed (not a quit): loaded again, at most once a minute (a page that dies as it loads
-  // isn't reloaded for good; View › Reload is still there)
-  let gone = 0
+  // its renderer crashed or was killed (not a quit): loaded again; one that keeps dying (guards.ts afterGone, R197): a plain
+  // page that says so, tried again in a minute, then every 5, told once when nobody sees the window
+  let spell: GoneSpell = { n: 0 }
+  let loaded = Date.now() // when the app's page was last loaded
+  let ours = 0 // the hang below crashed it: loaded again there
+  let again: NodeJS.Timeout | undefined
+  let why = ''
+  const comeBack = () => {
+    clearTimeout(again), (again = undefined)
+    if (quitting || !win || win.isDestroyed()) return
+    loaded = Date.now()
+    win.loadURL(pageURL('index.html'))
+  }
+  win.on('closed', () => clearTimeout(again))
+  win.webContents.on('will-navigate', (_e, url) => (url === STOPPED.reload && again ? comeBack() : url === STOPPED.copy && again && clipboard.writeText(why))) // the plain page's links (pageOnly lets none go)
   win.webContents.on('render-process-gone', (_, d) => {
     appLog(`the window's renderer is gone (${d.reason}, ${d.exitCode})`)
-    if (quitting || d.reason === 'clean-exit' || !win || win.isDestroyed() || Date.now() - gone < 60_000) return
-    gone = Date.now()
-    win?.webContents.reload()
+    if (quitting || d.reason === 'clean-exit' || !win || win.isDestroyed()) return
+    if (Date.now() - ours < 10_000) return void (ours = 0)
+    const step = afterGone(spell, Date.now() - loaded, !win.isVisible() && !quietOn()) // in Quiet: not told yet, so told once it's over
+    spell = step.spell
+    if (!step.page) return (loaded = Date.now()), win.webContents.reload()
+    const next = new Date(Date.now() + step.wait).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    why = `${app.name} ${app.getVersion()}, ${process.platform} ${process.getSystemVersion()}: the window's page ended ${spell.n} times (${d.reason}, exit code ${d.exitCode})`
+    appLog(`the window keeps dying: ${why}; memory: ${app.getAppMetrics().map(p => `${p.type} ${Math.round(p.memory.workingSetSize / 1024)} MB`).join(', ')}; tried again in ${step.wait / 1000} s`)
+    clearTimeout(again)
+    again = setTimeout(comeBack, step.wait)
+    void win.loadURL(stoppedPage({ why, next })).catch(e => appLog(`its plain page: ${(e as Error).message}`))
+    if (!step.tell) return
+    const n = new Notification({ title: "Laki's window keeps stopping", body: `Your agents keep running, but nothing tells you about them until it's back. Laki tries again at ${next}.` })
+    n.on('click', () => show())
+    n.show()
   })
   // R2: a hung renderer (not gone: no event above). After 10 s of it, asked once: wait on, or load the window again.
   // Agents are the daemon's: they keep running either way
@@ -657,7 +681,7 @@ function create(hidden = false) {
       const r = await dialog.showMessageBox(win, { type: 'warning', message: "The window isn't responding", detail: 'Your agents keep running in the background. Reload restarts only this window.', buttons: ['Wait', 'Reload'], defaultId: 0, cancelId: 0 })
       if (r.response !== 1 || !win || win.isDestroyed()) return
       appLog('the window reloaded after a hang')
-      gone = Date.now() // ours: not the crash handler's reload as well
+      ours = loaded = Date.now() // not the crash handler's reload as well
       win.webContents.forcefullyCrashRenderer() // a hung page takes no reload
       win.webContents.reload()
     }, 10_000)
@@ -1532,19 +1556,40 @@ ipcMain.handle('copy-file', async (e, path: unknown) => {
 
 // B3: Laki was uninstalled (Settings' Uninstall Laki or laki uninstall: the daemon's uninstalled event, through the
 // window): no daemon again, and the app goes: to the Trash on a yes (a Homebrew install: brew's command to copy)
-ipcMain.on('uninstalled', async (e, cask: unknown) => {
+// S91: with My data picked, the app's own folder goes too: the built-in browser's and the Preview's sign-ins cleared here, the
+// folder by a small process (below, as the app quits) once this one is gone. Only the folder that is ours (guards.ts appDirOk), and while this app
+// holds its lock: another build open on it keeps it. '' or why not
+async function appDirGo(): Promise<string> {
+  const at = app.getPath('userData')
+  const st = lstatSync(at, { throwIfNoEntry: false })
+  if (!st?.isDirectory() || !appDirOk({ dir: at, appData: app.getPath('appData'), home: homedir(), real: realpathSync(at), link: st.isSymbolicLink(), data: dataDir() })) return `${at} isn't a folder of the app's own`
+  if (!app.hasSingleInstanceLock()) return 'another Laki is open on it'
+  const other = app.commandLine.hasSwitch('user-data-dir') ? undefined : otherData() // the daemon's row says it too
+  if (other) return `the Laki with its data in ${other} uses it too`
+  for (const p of [PREVIEW, BROWSER]) {
+    const s = session.fromPartition(p)
+    await Promise.all([s.clearStorageData(), s.clearCache()]).then(() => s.cookies.flushStore(), err => appLog(`uninstall: ${p}: ${err}`))
+  }
+  return ''
+}
+ipcMain.handle('app-dir', e => (from(e) ? app.getPath('userData') : null)) // its path, for Uninstall's row
+ipcMain.on('uninstalled', async (e, cask: unknown, appToo: unknown) => {
   if (!from(e) || quitting) return
   quitting = true // the window's reconnect starts no daemon now (conn)
   const bundle = mac && app.isPackaged ? appOf(process.execPath) : undefined // a dev run's is node_modules' Electron.app: never
+  const goes = appToo === true && app.isPackaged // S91
+  const left = goes ? await appDirGo().catch(err => String(err)) : ''
+  if (left) appLog(`uninstall: the app's folder kept: ${left}`)
   const r = await dialog.showMessageBox({
     type: 'info',
     message: `${app.name} is uninstalled`,
-    detail: cask ? 'Its pieces are gone. To remove the app: brew uninstall --cask laki' : `Its pieces are gone.${bundle ? ' Move the app to the Trash to finish.' : ''}`,
+    detail: (cask ? 'Its pieces are gone. To remove the app: brew uninstall --cask laki' : `Its pieces are gone.${bundle ? ' Move the app to the Trash to finish.' : ''}`) + (left ? ` Kept: ${app.getPath('userData')} (${left}).` : ''),
     buttons: cask ? ['Copy the command and quit', 'Quit'] : bundle ? ['Move to Trash and quit', 'Quit'] : ['Quit'],
     defaultId: 0,
   })
   if (r.response === 0 && cask) clipboard.writeText('brew uninstall --cask laki')
   else if (r.response === 0 && bundle) await shell.trashItem(bundle).catch(err => appLog(`uninstall: the app to the Trash: ${err}`))
+  if (goes && !left) spawn('/bin/sh', ['-c', APP_DIR_SH, 'sh', String(process.pid), app.getPath('userData')], { detached: true, stdio: 'ignore', cwd: '/' }).unref() // only now: it waits 5 minutes for the app to be gone, the question above may stay open for longer
   app.quit()
 })
 

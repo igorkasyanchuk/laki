@@ -15,3 +15,14 @@ export const sentWords = (r: Sent, name: string) =>
   r?.queued ? `In Laki's queue for ${name}: ${r.why ?? (r.over ? queueWhy({ status: '', over: true }) : 'it goes as this turn ends')}` : r?.steered ? `Delivered: ${name} gets to it later` : `Sent to ${name}`
 // a slash command or a ! shell line, as it's typed: on its own at a turn's end, never inside another message (Send all's)
 export const sendsAlone = (t: string) => /^\s*[/!]/.test(noKeys(t))
+// C49: messages of yours in a queue joined into one, a blank line between, in their order: at with the one above it, or
+// all: each run of them. mine: whose words are yours (Tab.queueMine): one Laki or a bot wrote stays, as does one that goes
+// alone, and nothing is joined across it. places: each new one's old place or places (queueSet). None: nothing to join
+export type Places = (number | number[])[]
+export const mergeable = (queue: readonly string[], i: number, mine: readonly string[] | undefined) => i > 0 && [i, i - 1].every(j => !sendsAlone(queue[j]) && !!mine?.includes(queue[j]))
+export function queueMerge(queue: readonly string[], at: number | 'all', mine: readonly string[] | undefined): { queue: string[]; places: Places } | undefined {
+  const runs: number[][] = []
+  queue.forEach((_, i) => ((at === 'all' || at === i) && mergeable(queue, i, mine) ? runs.at(-1)!.push(i) : runs.push([i])))
+  if (runs.length === queue.length) return
+  return { queue: runs.map(r => r.map(i => (r.length > 1 ? queue[i].trim() : queue[i])).join('\n\n')), places: runs.map(r => (r.length > 1 ? r : r[0])) }
+}

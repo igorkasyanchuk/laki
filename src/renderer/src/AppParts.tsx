@@ -7,11 +7,11 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncEx
 import { API, type Settings, type TabView, type View } from '../../shared/types'
 import { api, bridge, type Msg, notify, type PageAsk, passkeyReady, passkeyUnlock } from './api'
 import { navTried } from './pageNav'
-import { hush, sayStore } from './announce'
+import { heard as say, hush, sayStore, toolsHeard } from './announce'
 import { askScope, optLabel } from '../../shared/ask'
 import type { CertAsk } from '../../shared/cert'
 import icon from './icon.svg'
-import { Line, noteCut, noteWhole, said, saidTo } from './text'
+import { toastsDue, toastsGo, toastsHold, Line, noteCut, noteWhole, said, saidTo } from './text'
 import { recent } from './recent'
 import type { Dialog } from './appCtx'
 
@@ -530,23 +530,39 @@ export function useToasts(open?: (to: { section: string; spot?: string }) => voi
   const noteN = useRef(0)
   const note = notes.length > 0
   // a busy one (an action running) or none: the busy one goes, a new one comes with no timer of its own
-  const setNote = (n: Omit<Toast, 'id' | 'at'> | null) => setNotes(l => [...l.filter(x => !x.busy), ...(n ? [{ ...n, id: ++noteN.current, at: Date.now() }] : [])])
+  const setNote = (n: Omit<Toast, 'id' | 'at' | 'from'> | null) => setNotes(l => [...l.filter(x => !x.busy), ...(n ? [{ ...n, id: ++noteN.current, at: Date.now(), from: Date.now() }] : [])])
+  // U180: one timer for the next one due (text.ts toastsDue); held (onHold: the pointer or the focus on them; a hidden window): none runs
+  const over = useRef(false)
+  const heldNow = () => over.current || document.hidden
+  const hold = () => setNotes(l => (l.length ? (heldNow() ? toastsHold(l, Date.now()) : toastsGo(l, Date.now())) : l))
+  const onHold = (on: boolean) => (over.current !== on ? ((over.current = on), hold()) : undefined)
+  useEffect(() => (document.addEventListener('visibilitychange', hold), () => document.removeEventListener('visibilitychange', hold)), [])
+  // undone another way (⌘Z, ⌘K's Recent actions, U179): its toast goes
+  useEffect(() => recent.sub(() => setNotes(l => (left => (left.length === l.length ? l : left))(l.filter(n => !recent.get().some(r => r.id === n.id && (r.busy || r.undone)))))), [])
+  useEffect(() => {
+    if (!notes.length) over.current = false // gone under the pointer: no leave comes
+    const { due, next } = toastsDue(notes, Date.now())
+    if (due.length) return setNotes(l => l.filter(x => !due.includes(x.id)))
+    if (next === undefined) return
+    const t = setTimeout(() => setNotes(l => (d => l.filter(x => !d.includes(x.id)))(toastsDue(l, Date.now()).due)), next + 10)
+    return () => clearTimeout(t)
+  }, [notes])
   // err: an error's (V2: the red edge only for those)
   const toast = (text: string, undo?: () => void, label?: string, ok?: boolean, err?: boolean, ms?: number, more?: Toast['more']) => {
     const id = ++noteN.current
     const at = Date.now()
     recent.add({ id, at, text, undo, label, err }) // U41: ⌘K's Recent actions has it after the toast is gone
     const kept = recent.get().some(x => x.id === id && x.undo)
-    setNotes(l => [...l.filter(x => !x.busy && x.text !== text), { id, at, text, undo: kept ? () => void recent.undo(id).then(why => why && fail(new Error(why))) : undo, label, ok, err, more }]) // the same words again: once, its timer anew
     const names = !!open && text.includes('Settings › ')
+    const life = ms ?? (undo || names ? 8000 : 6000)
+    setNotes(l => [...l.filter(x => !x.busy && x.text !== text), { ms: life, from: at, ...(heldNow() && { left: life }), id, at, text, undo: kept ? () => void recent.undo(id).then(why => why && fail(new Error(why))) : undo, label, ok, err, more }]) // the same words again: once, its timer anew
     // the map of settings is Settings' chunk, not the first load's
     if (names) void import('../../shared/settingsMap').then(m => m.settingsLink(text)).then(to => to && setNotes(l => l.map(x => (x.id === id ? { ...x, more: [...(more ?? []), { label: label === 'Open' || more?.some(m => m.label === 'Open') ? 'Open Settings' : 'Open', run: () => open(to) }] } : x))))
-    setTimeout(() => setNotes(l => l.filter(x => x.id !== id)), ms ?? (undo || names ? 8000 : 6000)) // each its own
   }
   const done = (text: string, undo?: () => void) => toast(text, undo, undefined, true) // a success, with a check
   const fail = (e: unknown) => toast((e as Error).message, undefined, undefined, false, true)
   saidTo(text => toast(text, undefined, undefined, false, true)) // text.ts said(): a click's failure, an error's toast
-  return { notes, setNotes, note, setNote, toast, done, fail }
+  return { notes, setNotes, note, setNote, toast, done, fail, onHold }
 }
 
 // an extension's tool an agent calls (widgetToolCall): what would run, asked here and as a notification; the first
@@ -687,10 +703,12 @@ export const overTabs = (d: Dialog) => d !== null && (isPlace(d) || d === 'new' 
 // screen readers' one live region (announce.ts: asks, finishes and answers, a line at most every 5 s): a component of its own,
 // so only it draws again; each line a new node, so the same words are read again. quiet: Quiet or Recording mode, a
 // window's own word (none: a modal dialog's, where the window's region isn't read, U149). One said before it came isn't its
-export function SayRegion({ quiet }: { quiet?: boolean }) {
+export function SayRegion({ quiet, view }: { quiet?: boolean; view?: View }) {
   const s = useSyncExternalStore(sayStore.on, sayStore.now)
   const old = useRef(s.n)
   useEffect(() => void (quiet !== undefined && hush(quiet)), [quiet])
+  const tools = useRef(new Map<string, string>())
+  useEffect(() => void (l => document.visibilityState !== 'hidden' && l.forEach(say))(toolsHeard(tools.current, view)), [view]) // C41
   return (
     <div className="num-sr" id={quiet === undefined ? undefined : 'say'} aria-live="polite" aria-atomic="true">
       {s.line && s.n !== old.current && <span key={s.n}>{s.line}</span>}

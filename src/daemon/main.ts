@@ -29,6 +29,7 @@ import { BUILD, BUILT_FROM, VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
 import { itemsKnown, type Sent, viewDiff } from '../shared/viewPatch.ts'
 import { conflictApply, conflictAsk, conflictRead, conflictReopen } from './conflicts.ts'
+import { filesRescue, filesRetry, unsavedWire } from './unsavedFiles.ts'
 import * as core from './core.ts'
 import { folderMove, repairBare, repairWorktrees } from './folderMove.ts'
 import { outFetch, outProxyOk } from './outProxy.ts'
@@ -36,7 +37,7 @@ import { unanswered, unansweredHeard, unansweredTick } from './unanswered.ts'
 import * as agentCliMod from './agentCli.ts'
 import * as uninstallMod from './uninstall.ts'
 import * as screensMod from './screens.ts'
-import * as backupMod from './dataBackup.ts'
+import * as backupMod from './dataBackup.ts'; import { beforeCopies, beforeLate, beforeUpdate } from './beforeUpdate.ts'; import * as workMod from './workBackup.ts'
 import * as syncMod from './settingsSync.ts'
 import * as gitTidyMod from './gitTidy.ts'
 import * as buildMod from './buildOut.ts'
@@ -58,7 +59,7 @@ import { CRASH_N, safeCrash, safeLeave, safeOn, safeStart, safeStop, stopGrace }
 import * as scheduleMod from './schedule.ts'
 import * as hostsMod from './hosts.ts'
 import * as prMod from './pr.ts'
-import { copiedKeys, copiedTick, copiedUpdate } from './copied.ts'
+import { copiedKeys, copiedTick, copiedUpdate, envAct } from './copied.ts'
 import * as filesMod from './files.ts'
 import * as remoteMod from './remote.ts'
 import * as e2e from './e2e.ts'
@@ -86,9 +87,9 @@ import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, i
 import * as briefsMod from './briefs.ts'
 import * as desktopsMod from './desktops.ts'
 import * as botsMod from './bots.ts'; import { planHooks, planLook } from './botHold.ts'
-import * as botWork from './botWork.ts'
+import * as botWork from './botWork.ts'; import { giveUpCard } from './botGiveUp.ts'
 import { botTurn, botTurns } from './botTurns.ts'
-import { reviewAgentNotes, reviewNote, reviewNoteHide } from './reviewNotes.ts'
+import { reviewAgentNotes, reviewNote, reviewNoteHide } from './reviewNotes.ts'; import * as threadMod from './threadDrafts.ts'
 import { askNow, askWait } from './askWaits.ts'
 import { inbox, mailList, mailPut, shared } from './mailbox.ts'
 import { botAgentAnswer } from './botAnswer.ts'
@@ -108,7 +109,7 @@ import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planCopy, planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planPromote, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
 import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, noteTrashTidy, noteUpload, todoListGet, todoListSave } from './notes.ts'
-import { checkAgain, checkStop, checkTidy, council, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
+import { checkAgain, checkOne, checkStop, checkTidy, council, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
 import { contextExcise } from './excise.ts'
 import { reviewDiff, reviewMark, longStop, longTurnTick, restoreHeldTurns, riskKeep, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnTold, turnsAdopt, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
 import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo, popupAnswer, popupShow } from './alerts.ts'
@@ -116,6 +117,7 @@ import { popupFile, showAgain, showsRecent } from './showWhat.ts'
 import { phoneSend } from './phoneFile.ts'
 import { guardAdd, guardRm } from './tempGuards.ts'
 import { handoff, limitGoOn, limitPair } from './handoff.ts'
+import * as reviewsMod from './reviewsFor.ts'; import { SILENT_TICK, silentTick, silentWire } from './botSilent.ts'
 import { stuckHooks } from './stuck.ts'
 import { prArtifacts } from './prArtifacts.ts'
 import { contextParts } from './contextParts.ts'
@@ -133,7 +135,7 @@ import { gatedBrowse, gateLog } from './browserGate.ts'
 import { type Follower, followNew, followsOff } from './botFollow.ts'
 import { wakeOn, wakeTick } from './wakeOn.ts'
 import { scriptLogs } from './scriptLogs.ts'
-import { keptNames, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
+import { keptNames, secretsBack, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
 import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
@@ -292,6 +294,7 @@ if (!(await takeLock())) {
   console.log('laki daemon already running')
   process.exit(0)
 }
+beforeUpdate() // R188: another version: the data as it was, before anything reads or writes it
 safeStart() // safe mode after three young deaths in a row (safe.ts)
 outFetch() // Settings' Outbound proxy: the daemon's fetch through it while one is set (outProxy.ts)
 
@@ -310,7 +313,7 @@ ptyEarly(earlyHost)
 await core.ptyAdopt(); core.flyBack(); turnsAdopt(); restoreHeldTurns(); scheduleMod.runOutcomes(); core.hookSpool(); void botWork.procsAdopt() // R18: hooks kept while it was down, at once; R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts; T1: a scheduled run's end, from its tab's turns
 tabKeysTidy(new Set(core.state.tabs.map(t => t.id))) // a closed tab's keys a crash left (wrapBox.ts)
 await core.netProxyUp().catch((e: Error) => log(`wrapper sandbox's network proxy: ${e.message}`)) // its port and passwords: a kept terminal's go on
-turnBackStart(), core.restoreAll(), scheduleMod.runsBack() // R178: runs whose turn went with the last daemon
+turnBackStart(), core.restoreAll(), secretsBack(), scheduleMod.runsBack() // R178: runs whose turn went with the last daemon
 flowResume() // workflow runs back at their blocks (safe mode: once you leave it, flowTick's)
 scanWidgets()
 try {
@@ -391,6 +394,7 @@ const api = {
   botBatchStep: (p: Parameters<typeof botBatch.botBatchStep>[0]) => botBatch.botBatchStep(p), // A19: its Batches row's profile, model, effort
   botBatchRead: (p: Parameters<typeof botBatch.botBatchRead>[0]) => botBatch.botBatchRead(p), botBatchRetry: (p: Parameters<typeof botBatch.botBatchRetry>[0]) => botBatch.botBatchRetry(p), // held: its failed steps again, or reduce: on with the rest
   botAnswer: (p: { id?: string; ask?: string; n?: number; thread?: string; byClient?: string }, c) => (b => aiAnswer({ id: String(p?.ask ?? ''), n: Number(p?.n), chat: botsMod.botAskChat(b, p?.thread).chat, ...(p?.byClient && (clientBots.clientAsked(p.byClient, b.id), { origin: `${clientsMod.clientName(p.byClient)}'s answer`, client: p.byClient })) }, aiRpcOf(c)))(botsMod.findBot(p?.id)), // X12: a client's answer to a bot's plain question (never a card); yours: aiAnswer's
+  botKeepWaiting: (p: In<typeof botsMod.botKeepWaiting>) => botsMod.botKeepWaiting(p), // A134
   botShowNow: (p: In<typeof botsMod.botShowNow>) => botsMod.botShowNow(p), // R58: its updates now, over its open question
   botFollow: (p: In<typeof botsMod.botFollow>) => botsMod.botFollow({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), on: p?.on === true }), botKeepWs: (p: In<typeof botsMod.botKeepWs>) => botsMod.botKeepWs({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), note: p?.note }), botKeepOff: (p: In<typeof botsMod.botKeepOff>) => botsMod.botKeepOff({ ws: String(p?.ws ?? '') }), // the Work tab's Stop following, Follow again; W54: Give to bot…, Take back
   botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_remember: a bot's chat's only (call() gives its bot); laki_bot_allow: Never ask, its own chat's, on only from the user's own message
@@ -406,9 +410,9 @@ const api = {
   botSearch: (p: In<typeof botKit.botSearch>) => botKit.botSearch(p),
   botFileAdd: (p: In<typeof botKit.botFileAdd>) => botKit.botFileAdd(p), // L9, L10: botKit.ts
   botDisk: (p: In<typeof botKit.botDisk>) => botKit.botDisk(p),
-  ...vaultMod.vaultApi, ...leftoverApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
+  ...vaultMod.vaultApi, ...leftoverApi, ...reviewsMod.reviewsApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
   keySweep: () => (left => (core.changed(), { left }))(keySweep()), // keySweep: Settings › Security's Try again
-  botCost: async (p: { id: string }) => botsMod.botCost(p.id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), metersMod.botDays(botsMod.findBot(p.id).id, '')), // Settings › Limits: today's and this month's
+  botCost: (p: { id: string }) => botWork.botCostNow(p.id), // Settings › Limits: today's and this month's
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
   aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way
   aiRelay: (p: In<typeof aiRelay>) => aiRelay(p), // laki_send's user: the user's own words, verbatim, into an agent's prompt; or a Send card
@@ -620,7 +624,7 @@ const api = {
   permCeiling: (p: In<typeof agentWaits.permCeiling>) => agentWaits.permCeiling(p), // A85: the window's (main.ts' !app refusal)
   inbox: (p: In<typeof inbox>) => inbox(p), shared: (p: In<typeof shared>) => shared(p), mailList: (p: In<typeof mailList>) => mailList(p), // A78: Info's Team mail // A66: an agent's mail, a workspace's shared facts (mailbox.ts)
   askWait: (p: In<typeof askWait>) => askWait(p), askNow: (p: In<typeof askNow>) => askNow(p), // A65: laki ask's who-waits-on-whom and its one-tab look
-  reviewNote: (p: In<typeof reviewNote>) => reviewNote(p), reviewAgentNotes: (p: In<typeof reviewAgentNotes>) => reviewAgentNotes(p), reviewNoteHide: (p: In<typeof reviewNoteHide>) => reviewNoteHide(p), // F47: an agent's notes on its diff's lines
+  threadDraft: (p: In<typeof threadMod.threadDraft>) => threadMod.threadDraft(p), threadDrafts: (p: In<typeof threadMod.threadDrafts>) => threadMod.threadDrafts(p), threadDraftSet: (p: In<typeof threadMod.threadDraftSet>) => threadMod.threadDraftSet(p), threadDraftsSend: (p: In<typeof threadMod.threadDraftsSend>) => threadMod.threadDraftsSend(p), reviewNote: (p: In<typeof reviewNote>) => reviewNote(p), reviewAgentNotes: (p: In<typeof reviewAgentNotes>) => reviewAgentNotes(p), reviewNoteHide: (p: In<typeof reviewNoteHide>) => reviewNoteHide(p), // F47: an agent's notes on its diff's lines
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code
   turnDiff: (p: In<typeof turnDiff>) => (turnsSeen(p), turnDiff(p)), // Changes' This turn
   turnTold: (p: In<typeof turnTold>) => turnTold(p), // B9: a finished turn's changes and riskiest line, for what's read out
@@ -687,7 +691,7 @@ const api = {
   aiHelp: (p: In<typeof aiHelp>) => aiHelp(p), // laki_help: Laki's guide, the parts a question is about
   aiQuestion: (p: In<typeof aiQuestion>) => aiQuestion(p), // the skill's laki_ask and laki_remove: a question with buttons, only while an ask works
   aiPermission: (p: In<typeof widgetPermission> & In<typeof aiPermission>) => (p.ext ? widgetPermission(p) : aiPermission(p, 'claude')), // laki mcp's laki_permission (claude -p's permission prompt): Allow / Deny in the chat (an extension's: the app's dialog), waited for
-  aiAnswer: (p: In<typeof aiAnswer>, c) => (botsMod.botIdOf(p?.chat ?? '') && botsMod.botHeard(botsMod.botIdOf(p.chat!)!, p.chat), aiAnswer(p, aiRpcOf(c))), // a bot's: your answer is your message (botHeard) // the AI page's buttons: a removal is done here, on Yes
+  aiAnswer: (p: In<typeof aiAnswer>, c) => (botsMod.botIdOf(p?.chat ?? '') && !giveUpCard(p.chat!, p.id) && botsMod.botHeard(botsMod.botIdOf(p.chat!)!, p.chat), aiAnswer(p, aiRpcOf(c))), // a bot's: your answer is your message (botHeard) // the AI page's buttons: a removal is done here, on Yes
   aiNew: ({ from, ...p }: In<typeof aiNew> & { from?: Who }) => aiNew(core.agentCaller(from) ? { chat: agentChat(String(from?.tab)) } : p), // an agent's: its own chat; the AI page's: the chat it ends kept among the earlier ones (aiChats)
   aiChats: () => aiChats(),
   aiEarlier: (p: In<typeof aiEarlier>) => aiEarlier(p), // A138: what this chat dropped past its newest 600 lines
@@ -779,15 +783,16 @@ const api = {
   agentCommands: (p: In<typeof agentCommands>) => agentCommands(p), // the prompt boxes' / menu
   skillSet: (p: In<typeof skillSet>) => skillSet(p),
   prComment: (p: In<typeof prMod.prComment>) => prMod.prComment(p),
-  prReview: (p: In<typeof prMod.prReview>) => prMod.prReview(p),
+  prReview: (p: In<typeof prMod.prReview>) => prMod.prReview(p).then(r => (reviewsMod.reviewSent(p.ws), r)),
   issueList: (p: In<typeof prMod.issueList>) => prMod.issueList(p),
-  prAct: (p: In<typeof prMod.prAct>) => prMod.prAct({ ws: p.ws, act: p.act, who: p.who, method: p.method, deleteBranch: p.deleteBranch, head: p.head, force: p.force === true, from: p.from }),
+  prAct: (p: In<typeof prMod.prAct>) => prMod.prAct({ ws: p.ws, act: p.act, who: p.who, method: p.method, deleteBranch: p.deleteBranch, head: p.head, force: p.force === true, from: p.from }).then(r => (p.act === 'approve' && reviewsMod.reviewSent(p.ws), r)),
   mergeQueueStart: (p: In<typeof prMod.mergeQueueStart>) => prMod.mergeQueueStart({ wss: p.wss }), // the user's only (gates.ts AGENT_NO): each PR's project allows merging, its merge gates apply
   mergeQueueStop: (p: In<typeof prMod.mergeQueueStop>) => prMod.mergeQueueStop({ project: p.project }),
   usageDays: async () => (usageScan(true), void hostScan(), (async u => ({ ...u, ai: await aiUsage(Date.now() - u.keep * 864e5) }))(metersMod.usageDays())), // the Usage page: tokens and $ by day, agent, model and workspace (every chat on this Mac: the machine scan, kept as it is now, a new one when due), and Laki AI's by what made each call
   commits: (p: { ws: string }) => filesMod.commits(p.ws), // the side panel's Commits: what the branch adds, each pushed or not
   commitDiff: (p: { ws: string; sha: string }) => filesMod.commitDiff(p.ws, p.sha),
   copiedUpdate: (p: In<typeof copiedUpdate>) => copiedUpdate(p), // { ws, files? } | { project }: copied files the checkout changed, copied again (copied.ts)
+  envMissing: (p: In<typeof envAct>) => envAct(p), // F119: { ws, act: add, skip or copy, file, key, value? }: a key the workspace's .env lacks (yours: the value goes to its file only)
   copiedKeys: (p: In<typeof copiedKeys>) => copiedKeys(p), // { ws, file }: an .env's keys that differ, by name
   prRerun: (p: In<typeof prMod.prRerun>) => prMod.prRerun({ ws: p.ws, ...(typeof p.check === 'string' && { check: p.check }) }), // { ws, check? }: a failed check's run again (none: every failed one)
   prDraft: (p: In<typeof prMod.prDraft>) => prMod.prDraft({ ws: p.ws, draft: p.draft === true }), // { ws, draft }: Convert to draft / Ready for review
@@ -853,13 +858,13 @@ const api = {
   keptOpen: (p: In<typeof artifactsMod.keptOpen>) => artifactsMod.keptOpen(p),
   dataBackup: (p: In<typeof backupMod.dataBackup>) => backupMod.dataBackup(p).then(r => (r.file && backupMod.weeklyOffer(r), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
   stateRescue: (p: In<typeof backupMod.stateRescue>) => backupMod.stateRescue(p, () => shutdown()), // R6: what the last stop couldn't save: put back (the daemon restarts) or discarded
-  dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
+  dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), beforeCopies: () => beforeCopies(), restoreDrop: () => backupMod.restoreDrop(), workRestore: () => workMod.workRestore(), workStart: (p: In<typeof workMod.workStart>) => workMod.workStart(p), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
   // Settings › General › Sync, laki sync: settings, workflows and extensions through a private git repo (settingsSync.ts)
   syncStatus: (p: In<typeof syncMod.syncStatus>) => syncMod.syncStatus(p),
   syncSetup: (p: In<typeof syncMod.syncSetup>) => syncMod.syncSetup(p),
   syncRun: (p: In<typeof syncMod.syncRun>) => syncMod.syncRun(p),
   syncResolve: (p: In<typeof syncMod.syncResolve>) => syncMod.syncResolve(p),
-  syncStop: () => syncMod.syncStop(),
+  syncStop: () => syncMod.syncStop(), syncBack: (p: In<typeof syncMod.syncBack>) => syncMod.syncBack(p), // F97
   uninstall: (p: In<typeof uninstallMod.uninstall>) => uninstallMod.uninstall(p, () => shutdown()), // B3: Uninstall Laki's rows; run: removed (stop: the daemon too, now)
   wakeDismiss: (p: In<typeof wakeDismiss>) => wakeDismiss(p), // { tab }: the Continue-after-sleep offer gone (its Continue or Dismiss)
   contextParts: (p: In<typeof contextParts>) => contextParts(p), // { tab }: what fills a claude tab's context (the context meter's What fills it)
@@ -1073,6 +1078,7 @@ const api = {
   goalSet: ({ from: _, ...p }: In<typeof goalSet>) => goalSet(p), // A1b: a goal Laki runs for an agent with no /goal (verify.ts); the user's
   goalClear: ({ from: _, ...p }: In<typeof goalClear>) => goalClear(p),
   proofShot: (p: In<typeof proofShot>) => proofShot(p), // the Proof card's screenshot: the app's Preview
+  checkOne: (p: In<typeof checkOne>) => checkOne(p), // F122: { ws, tests: [{ name, file }] }: tests its last check found failing, each alone
   checkStop: (p: In<typeof checkStop>) => checkStop(p),
   flowList: (p: In<typeof flowList>) => flowList(p), // workflows: workflow.ts
   flowSave: ({ caller, ...p }: In<typeof flowSave> & { caller?: { ws?: unknown; tab?: unknown } }) => flowSave(core.agentCaller(caller) ? { ...p, by: 'agent' } : p), // an agent's tab: marked, never trusted
@@ -1100,16 +1106,14 @@ const api = {
     for (const t of [...core.state.tabs])
       try {
         core.closeTab(t.id)
-      } catch (e) {
-        log(`testReset ${t.id}: ${(e as Error).message}`)
-      }
+      } catch (e) { log(`testReset ${t.id}: ${(e as Error).message}`) }
     for (const w of core.state.workspaces.filter(w => w.kind === 'worktree')) await core.wsRm(w.id).catch(e => log(`testReset ${w.id}: ${(e as Error).message}`))
     for (const k of Object.keys(core.state)) delete (core.state as Record<string, unknown>)[k]
     Object.assign(core.state, structuredClone(BORN))
     core.save()
     core.changed()
   },
-  saveRetry: () => ({ saved: core.saveNow(), ...(core.saveErrNow() && { error: core.saveErrNow() }), ...(core.diskFullNow() && { diskFull: core.diskFullNow() }) }), // the window's Retry save: state.json now
+  saveRetry: () => ({ files: filesRetry() /* R192 */, saved: core.saveNow(), ...(core.saveErrNow() && { error: core.saveErrNow() }), ...(core.diskFullNow() && { diskFull: core.diskFullNow() }) }), // the window's Retry save: state.json now
   saveBurst: async (p: { n?: number; same?: boolean }) => { // a test's: n saves in a row (same: nothing changed), the writes they made (stateSave.ts' debounce), the thread's longest hold meanwhile
     if (!inRig()) throw new Error("a test's daemon only")
     const was = saveWrites()
@@ -1572,6 +1576,7 @@ const termHeld = async (sock: Socket) => (who => !!who?.term && termAsks.has(who
 // gates), the same one each time, so a message queued behind another's ask runs with its own sender's (ai.ts drain)
 // and one sender's in a row stay one ask
 const localAi = (method: string, params: unknown) => call(method, botWork.aiMade(params)) as Promise<any>
+Object.assign(unsavedWire, { log: core.log, changed: core.changed }) // R192
 aiHooks.local = localAi // ai.ts: the queue it keeps across a restart runs with it
 aiHooks.tgControl = () => tgMod.levelAtLeast('control') // a message from Telegram at Control is the user's own word
 botsMod.botsWire(aiWake) // Bots' wake-ups: core's hooks, now that every module is loaded
@@ -1751,9 +1756,7 @@ async function runAsk(p: Params, what: 'stop' | 'delete') {
   const ws = core.state.workspaces.find(w => w.id === (r.ws ?? r.pick))
   try {
     if (ws && ownWs(me, ws, '')) return
-  } catch {
-    throw new Error(`no workflow run ${r.id}`)
-  }
+  } catch { throw new Error(`no workflow run ${r.id}`) }
   await rmAsk(p, `${what} the workflow run ${r.id} (${String(r.flow.name ?? r.workflow).slice(0, 80)})`, what === 'stop' ? 'Its agents stay as they are, in their tabs.' : 'It goes off the list; its workspace and tabs stay.')
 }
 // an agent's restore of an archived workspace: its tabs start again as they were (their profiles, terminals, its .env
@@ -1977,6 +1980,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (method === 'phoneSend' && params && typeof params === 'object') params = { ...params, chat: bot && (who?.chat || botsMod.botChat(bot)) } // A49: whose file it is, main's own word
     let task: string | undefined // A117: a bot's task its new workspace is for: checked before it's made, never core's
     if ((method === 'wsNew' || method === 'wsFan') && params && typeof params === 'object' && 'task' in params) (task = bot && botWork.taskFor(bot, params.task)), (params = { ...params, task: undefined })
+    if (/^(wsNew|wsFan|tabNew)$/.test(method) && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { prompt: botWork.botNewFiles(bot, method, params) }) } // F85: a bot's, as laki_send's; anyone else's: dropped
     if (bot && method === 'wsNew' && typeof params?.prompt === 'string' && params.prompt.trim()) params = { ...params, prompt: params.prompt + botsMod.taskLine(bot, who?.chat) } // W55
     if ((method === 'tabNew' || method === 'send' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
@@ -2081,9 +2085,7 @@ const server = createServer(async (req, res) => {
       const { cookie, ...out } = remoteMod.remotePin(JSON.parse(body) ?? {}, { cookie: req.headers.cookie, ua: String(req.headers['user-agent'] ?? '').slice(0, 400), ip: ipOf(req) })
       if (cookie) res.setHeader('set-cookie', cookie) // HttpOnly: the page never reads it
       return reply(200, out)
-    } catch (e) {
-      return reply(200, { error: (e as Error).message })
-    }
+    } catch (e) { return reply(200, { error: (e as Error).message }) }
   }
   // M4: a paired device's notification's taps (/tap: nonce:n:sig, as ntfy's), and its Web Push from a page before
   // pushSub (/push: pushSub's params in clear): from the page's origin, with the device's cookie (remoteMod.deviceOf: a
@@ -2102,9 +2104,7 @@ const server = createServer(async (req, res) => {
     if (req.url === '/tap') return phoneMod.tapIn(body).then(() => reply(200, { ok: true }), e => reply(400, { error: (e as Error).message }))
     try {
       return reply(200, pushSub(id, JSON.parse(body || '{}') ?? {}))
-    } catch (e) {
-      return reply(400, { error: (e as Error).message })
-    }
+    } catch (e) { return reply(400, { error: (e as Error).message }) }
   }
   if (req.method !== 'POST' || req.url !== '/rpc') return reply(404, { error: 'not found' })
   // S12: a tab's own token (LAKI_TAB_TOKEN, this start's: core's spawnTab) is as good as ours, and an agent tab's says
@@ -2159,9 +2159,7 @@ const server = createServer(async (req, res) => {
     if (method === 'appPair') return reply(200, !far && !mine && !client && !app && (await core.appPeer(req.socket.remotePort ?? 0)) ? { result: { token: appToken } } : { error: "only Laki's app gets its token" })
     // remote access's: a Conn of its own (no socket to look up), its device's for D7's level
     reply2(200, { result: (await (far ? call(method, params, { id: 0, remote: true, ...(device && { device }), send: () => {} }) : call(method, params, undefined, false, req.socket, mine?.kind === 'agent' ? mine : undefined, app, client))) ?? null })
-  } catch (e) {
-    reply2(200, { error: (e as Error).message })
-  }
+  } catch (e) { reply2(200, { error: (e as Error).message }) }
 })
 // R61: no limit of node's on a whole request (a consult's answer takes 10 minutes): its headers still have 30 s, its body
 // BODY_MS, and a handler its caller's own time
@@ -2346,9 +2344,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
         const answer = !!c.remote && remoteMod.levelOf(c.device) === 'answer'
         try {
           if (sock) await crossAsk(await whoCalls(sock, 'attach', { target: m.params?.tab }, undefined, apps.has(c)), 'screen') // another workspace's terminal: asked, as a screen read
-        } catch (e) {
-          return c.send({ id: m.id, error: (e as Error).message })
-        }
+        } catch (e) { return c.send({ id: m.id, error: (e as Error).message }) }
         try {
           if (!answer) resourcesMod.wake(m.params?.tab) // a look wakes an agent put to sleep
         } catch (e) {
@@ -2369,9 +2365,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
       try {
         const result = await call(m.method, m.params, c)
         if (m.id !== undefined) c.send({ id: m.id, result: result ?? null })
-      } catch (e) {
-        if (m.id !== undefined) c.send({ id: m.id, error: (e as Error).message })
-      }
+      } catch (e) { if (m.id !== undefined) c.send({ id: m.id, error: (e as Error).message }) }
     })
     ws.on('close', () => {
       core.clients.delete(c)
@@ -2404,7 +2398,7 @@ if (core.askPty.on)
     .then(() => alertShow({ title: 'Keep terminals alive when Laki restarts?', text: "Your agents' terminals then run in a process of their own: Laki's updates and restarts leave them running, and they come back as they were. New terminals from then on.", choices: ['Turn on', 'Not now'] }, 'notice', 'Laki'))
     .then(a => (a as { timedOut?: boolean }).timedOut || core.settingsSet({ ptyHostAsked: true, ...((a as { choice?: string }).choice === 'Turn on' && { ptyHost: true }) }))
     .catch(e => log(`ptyHost: no notice (${(e as Error).message})`))
-void Promise.resolve().then(backupMod.restoreSaid) // R47
+void Promise.resolve().then(backupMod.restoreSaid).then(() => beforeLate(file => backupMod.dataBackup({ file }))) // R47, R188
 // T10: remote access about to turn itself off: a push with Keep and a line in the window; off: a notice with Turn on again
 remoteMod.remoteHooks.warn = text => (phoneMod.phoneRemoteIdle(text), broadcastApps({ ev: 'remoteIdle', text }))
 remoteMod.remoteHooks.off = (text, again) =>
@@ -2467,7 +2461,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('scanPorts', Number(process.env.LAKI_PORT_SCAN_MS || 5000), resourcesMod.scanPorts, { idle: 'slow' })
   const prMs = Number(process.env.LAKI_PR_SCAN_MS) // tests' pace; else each minute, scanning every settings.prScan minutes
   ticks.register('prTick', prMs || 60000, () => (prMs ? prMod.scanPRs(process.env.LAKI_PR_BG === '1', undefined, 'timer') : prMod.prTick()), { idle: 'slow' }) // LAKI_PR_BG: tests of the timer's own (bg) scans
-  ticks.register('diskTick', 30_000, () => void ((core.diskFullNow() || core.saveErrNow()) && core.save()), { idle: 'keep' }) // R4: a full disk (or any failed write): the state written once it works
+  ticks.register('diskTick', Number(process.env.LAKI_DISK_TICK_MS) || 30_000, () => (void ((core.diskFullNow() || core.saveErrNow()) && core.save()), filesRetry()), { idle: 'keep' }) // R4: a full disk (or any failed write): the state written once it works
   ticks.register('mcpAuthTick', Number(process.env.LAKI_MCP_AUTH_MS) || 20_000, () => mcpAuthTick(), { idle: 'slow' }) // an MCP server that needs a sign-in, read off a claude or codex tab's screen (mcpAuth.ts)
   ticks.register('loadTick', Number(process.env.LAKI_LOAD_MS) || 30_000, () => resourcesMod.loadTick(), { idle: 'slow' }) // #1: short on memory or overloaded
   ticks.register('simSweep', Number(process.env.LAKI_SIM_SWEEP_MS) || 60_000, () => simSweep(), { idle: 'keep' }) // #6: devices nobody uses, to sleep (while nobody looks above all)
@@ -2494,6 +2488,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('scanStats', Number(process.env.LAKI_STAT_SCAN_MS || 10000), () => filesMod.scanStats(), { idle: 'slow' })
   ticks.register('scanOverlaps', Number(process.env.LAKI_OVERLAP_MS || 15000), filesMod.scanOverlaps, { idle: 'slow' }) // Collision radar
   ticks.register('meterTick', Number(process.env.LAKI_METER_MS || 10000), () => (metersMod.meterTick(), capTick()), { idle: 'slow' }) // claude's and codex's transcripts: the tabs' context and usage
+  reviewsMod.reviewsWire(), silentWire(core.changed), ticks.register('silentTick', SILENT_TICK, () => silentTick({ ...aiWake, push: phoneMod.botPhone })) // A134
   ticks.register('watchLimits', 30000, () => core.watchLimits())
   ticks.register('copied', Number(process.env.LAKI_COPIED_MS || 60_000), copiedTick, { unref: true }) // copied files the checkout changed (copied.ts; the env: tests')
   ticks.register('usageScan', Number(process.env.LAKI_SCAN_MS || 15 * 60_000), () => (usageScan(), void hostScan()), { unref: true }) // every agent chat on this Mac (settings.usageAll), and on its SSH hosts (hourly)
@@ -2562,9 +2557,7 @@ function shutdown(keep: unknown = false) {
   safeStop() // a clean stop: no crash (safe.ts)
   try {
     screensMod.screensSave(true) // #S1: each shell tab's screen, for the next start
-  } catch (e) {
-    log('keeping screens', e)
-  }
+  } catch (e) { log('keeping screens', e) }
   const ends: Promise<unknown>[] = [] // what the exit waits for (stopGrace): the terminals' ends, the host's frames written out, the last log lines
   for (const s of core.sessions.values()) if (!kept || !(s.pty instanceof HostPty)) (s.exited || ends.push(new Promise(r => s.pty.onExit(r))), s.kill())
   if (botWork.procsLive()) ends.push(botWork.procsStopAll(stopGrace(1) - 100)) // R29: bots' background commands, SIGKILL past it
@@ -2574,9 +2567,8 @@ function shutdown(keep: unknown = false) {
   core.sessions.clear() // their exits aren't ones to act on (onExit)
   try {
     core.saveStop() // what's waiting written now, nothing after: a restore's staged state.json moves in as it ends (backupMod.apply)
-  } catch (e) {
-    log('state not saved', e)
-  }
+  } catch (e) { log('state not saved', e) }
+  filesRescue() // R192
   rmSync(join(dir, 'daemon.json'), { force: true })
   const restoring = backupMod.restoring() // the lock kept until it's moved in: a daemon started meanwhile stops at once
   if (!restoring && lockNow()?.pid === process.pid) rmSync(lockPath, { force: true }) // ours only: another daemon's (one that took it) stays

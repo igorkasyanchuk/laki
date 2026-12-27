@@ -235,9 +235,26 @@ test("F75: a bot's chat's commands: a task, a snooze, a fresh chat and Stop, wit
   const said = (await st()).chat.slice(-3)
   assert.deepEqual(said.map((m: any) => [m.role, m.laki, m.text.split(/[:.]/)[0]]), [['ai', true, 'Added to its tasks'], ['ai', true, `Snoozed till ${said[1].text.match(/till (.*?):\d\d:/)[1]}`], ['ai', true, 'Snooze off']])
   for (const [text, why] of [['/snooze soon', /30m, 2h or off/], ['/task', /which task/], ['/usr/bin', /not a command/], ['/stop', /nothing is at work/]] as const) await assert.rejects(run(text), why)
+  // A123: its memory, its goal, what it spent; a goal too long is refused as Settings refuses it
+  const last = async () => (await st()).chat.at(-1).text
+  await run('/remember Deploys go out on  Tuesdays')
+  assert.match((await view()).memory.at(-1).text, /^Deploys go out on +Tuesdays$/)
+  assert.equal((await view()).memory.at(-1).from, undefined, "the user's")
+  assert.match(await last(), /^Kept in its memory: “Deploys go out on +Tuesdays”\.$/)
+  await run('/goal')
+  assert.equal(await last(), 'It has no goal: /goal <text> sets one.')
+  await run('/goal Ship 1.0')
+  assert.deepEqual([(await view()).goal, await last()], ['Ship 1.0', 'Its goal is now: “Ship 1.0”.'])
+  await assert.rejects(run(`/goal ${'x'.repeat(5000)}`))
+  await run('/goal off')
+  assert.deepEqual([(await view()).goal, await last()], [undefined, 'Its goal is gone.'])
+  await run('/cost')
+  assert.match(await last(), /^Today: \$\d+\.\d\d \(its asks \$\d+\.\d\d, its workspaces' agents \$0\.00\).*This month: \$/)
+  assert.equal(or.hits.length, asked, 'nothing sent to its model')
   // at work: a task goes on its list all the same; /fresh waits; Stop ends the turn
   slow = 60_000
   await rig.rpc('botAsk', { id: b.id, text: 'think long', wait: false })
+  await run('/cost')
   await until(() => or.hits.length > asked, 'its model asked')
   await run('/task Then the docs')
   await assert.rejects(run('/fresh'), /is answering: \/stop first/)

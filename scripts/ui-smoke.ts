@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 if (!existsSync(join(root, 'out/main/index.js'))) throw new Error('no build in out/: npm run build first')
 const home = mkdtempSync('/tmp/laki-ui-')
 const shots = join(root, process.env.LAKI_SHEET ? 'dist/ui-sheet' : 'dist/ui-smoke') // LAKI_SHEET: scripts/ui-sheet.ts' run
-const env = Object.fromEntries(Object.entries({ ...process.env, HOME: home, LAKI_HOME: join(home, 'data'), LAKI_ALERTS_A_TAB: '999', LAKI_ALERTS_A_MINUTE: '999' /* E15: the sheet's windows, a few in every look */, ...(process.env.LAKI_DEMO_RICH && { LAKI_OVERLAP_MS: '2000' }) }).filter(([k]) => !k.startsWith('CLAUDE') && !k.startsWith('ELECTRON_')))
+const env = Object.fromEntries(Object.entries({ ...process.env, HOME: home, LAKI_HOME: join(home, 'data'), LAKI_ALERTS_A_TAB: '999', LAKI_COPIED_MS: '2000' /* F119's strip: not a minute */, LAKI_ALERTS_A_MINUTE: '999' /* E15: the sheet's windows, a few in every look */, ...(process.env.LAKI_DEMO_RICH && { LAKI_OVERLAP_MS: '2000' }) }).filter(([k]) => !k.startsWith('CLAUDE') && !k.startsWith('ELECTRON_')))
 const node = (...a: string[]) => execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', ...a], { cwd: root, env, encoding: 'utf8' })
 let code = 1
 // E8: the JS the app window loads before it draws: the entry's static imports, and App's chunk (main.tsx' import) with its own

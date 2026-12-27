@@ -656,6 +656,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => hasText('.out-csv td', 'team')],
     ['spec-mention-off', async () => (await key('Escape')(), specsWas === false && (await rpc('settingsSet', { specs: false }))), async () => (await rpc<View>('state')).settings.specs === specsWas],
     ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await rpc<View>('state').then(v => (v.settings.agent ? rpc('presetSave', { name: v.settings.agent, rm: true }) : undefined)).catch(() => {}), await link('laki://board')()), '.board'],
+    // U181: ⌘F puts the caret in the page's filter; Esc in it, empty, gives the keys back to the page
+    ['board-find', key('f', true), () => js<boolean>("document.activeElement?.className === 'board-q'")],
+    ['board-find-esc', () => js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))"), async () => (await has('.board-q')) && !(await js<boolean>("document.activeElement?.className === 'board-q'"))],
     // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it; down to the
     // window's foot as the page (Frosted: it starts under the title row, the page in it)
     ['board-sidebar', null, () => js<boolean>(`(([s, m]) => getComputedStyle(s).visibility === 'hidden' && s.getBoundingClientRect().width > 0 && s.getBoundingClientRect().height > innerHeight / 2 && Math.abs(s.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom) < 2 && m.getBoundingClientRect().left < s.getBoundingClientRect().right)([document.querySelector('.sidebar'), document.querySelector('.main')])`)],
@@ -2378,6 +2381,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         await js("(e => e.scrollTo(0, e.scrollHeight))(document.querySelector('.link-peek .lp-md'))")
         await waitFor(() => hasText('.link-peek .lp-md', 'Line 1600'), 'more of it')
         await js("document.querySelector('.link-peek .lp-md').focus()")
+        // U166: read with the keyboard, it stays as the pointer leaves it
+        await js("document.querySelector('.link-peek').dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))")
+        w.webContents.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 })
+        await nap(800)
+        if (!(await has('.link-peek'))) throw new Error('the card you read went')
         await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
         await waitFor(async () => !(await has('.link-peek')), 'Esc closes it')
         if (!(await js<boolean>(`document.activeElement === ${link}`))) throw new Error('the focus is not back on its link')
@@ -2533,6 +2541,26 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // #3: a page's sign-in (HTTP auth) as Laki's card, as main's page-ask brings a Browsers page's login; gone at its end
     ['page-ask', async () => w.webContents.send('page-ask', { id: 990001, guest: -1, kind: 'login', host: 'staging.shop.test', realm: 'Staging', url: 'http://staging.shop.test/' }), () => js<boolean>("!!document.querySelector('.page-ask input[type=password]') && document.activeElement?.getAttribute('aria-label') === 'Username'")],
     ['page-ask-end', async () => w.webContents.send('page-ask-end', 990001), async () => !(await has('.page-ask'))],
+    // F102: an agent's drafts of its replies under the reviewer's threads, and Send all over them
+    ['thread-drafts', async () => {
+      const d = await named('dark-mode')
+      mkdirSync(join(dataDir(), 'agent-notes'), { recursive: true })
+      writeFileSync(join(dataDir(), 'agent-notes', `${d.id.replace(/[^\w-]/g, '_')}.threads.json`), JSON.stringify([
+        { thread: 't1', text: 'Rounded to cents before the sum, with a test for 0.1 + 0.2.', state: 'fixed', at: Date.now(), agent: 'claude' },
+        { thread: 't2', text: 'Kept as it is: an empty cart sums to 0 already.', state: 'wont', at: Date.now(), agent: 'claude' },
+      ]))
+      await link(`laki://ws/${d.id}`)()
+      await rpc('uiDo', { do: 'panel', panel: 'review' })
+      await waitFor(() => has('.sp-draft'), 'a draft')
+      await js("document.querySelector('.sp-draft').scrollIntoView({ block: 'center' })")
+    }, async () => (await js<number>("document.querySelectorAll('.sp-draft textarea').length")) >= 2 && (await hasText('button', 'Send all'))],
+    // F119: a key of the repo's .env.example its .env hasn't, said over the agent's box
+    ['env-missing', async () => {
+      const d = await named('dark-mode')
+      writeFileSync(join(d.path, '.env.example'), 'STRIPE_KEY=\nMAIL_FROM=\n')
+      writeFileSync(join(d.path, '.env'), 'PORT=3000\n')
+      spawnSync('git', ['add', '-f', '.env.example'], { cwd: d.path })
+    }, () => hasText('.queue-strip .queue-what', 'STRIPE_KEY')],
     // #1: a workspace started from a GitHub issue has the Issue tab: the issue, its labels, its comments, a box to comment
     ['issue-tab', async () => {
       const gh = join(process.env.HOME ?? '', 'gh')
@@ -3007,6 +3035,20 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (const p of (await rpc<View>('state')).projects) await rpc('projectRm', { id: p.id }).catch(() => {})
       await waitFor(() => has('.welcome-checks .check'), 'its checks (each agent asked whether it is signed in)', 20_000)
     }, async () => (await has('.welcome')) && (await hasText('.welcome-checks .check', 'not signed in')) && (await hasText('.welcome-checks button', 'Sign in')) && (await has('.welcome-ready'))],
+    // R197: its page dying twice in a row: at once again, then the plain page that says so, whose Reload brings Laki back. The last step
+    ['window-died', async () => {
+      const crash = async () => {
+        const gone = new Promise(r => w.webContents.once('render-process-gone', r))
+        w.webContents.forcefullyCrashRenderer()
+        await gone
+      }
+      await crash()
+      await waitFor(() => has('.app').catch(() => false), 'back at once')
+      await crash()
+      await waitFor(() => hasText('h1', "Laki's window keeps stopping").catch(() => false), 'the plain page')
+      if (await js<boolean>("!!document.querySelector('script')")) throw new Error('a script in it')
+      await js("[...document.querySelectorAll('a')].find(a => a.textContent === 'Reload').click()")
+    }, () => has('.app').catch(() => false)],
   ]
   // the first run (LAKI_SMOKE_FIRST, ui-smoke.ts' own short launch on an empty data folder, before the demo's): Welcome
   const firstRun: typeof steps = [

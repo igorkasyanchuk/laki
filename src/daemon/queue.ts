@@ -28,7 +28,7 @@ import { fenced, HANDOFF, untrusted } from '../shared/fence.ts'
 import { noKeys, queueWhy, sendsAlone } from '../shared/queueText.ts'
 import { AGENT_CAPS } from '../shared/agentCaps.ts'
 import { BUSY, menuUp } from '../shared/screens.ts'
-import { queueMap } from '../shared/queueMap.ts'
+import { placesOk, queueMap } from '../shared/queueMap.ts'
 export { noKeys, sendsAlone }
 import { widgetEvent } from './widgets.ts'
 // ---------- typing into agents, queue
@@ -503,7 +503,7 @@ export function clearQueue(target: string) {
 
 // the queue as the user left it (edited, reordered, some removed: the pane's strip); `was`, the list it started from:
 // a delivery or another edit meanwhile refuses it. Blank ones go; none left is a clear
-// places: each message's place in was, when the strip says (two alike, one taken out: which)
+// places: each message's place in was, when the strip says (two alike, one taken out: which); C49: several for one merged
 export function queueSet(p: { tab: string; queue: unknown; was: unknown; places?: unknown }) {
   const tab = resolveTarget(String(p.tab ?? ''))
   const list = (v: unknown) => (Array.isArray(v) && v.every(x => typeof x === 'string') ? (v as string[]) : null)
@@ -513,8 +513,8 @@ export function queueSet(p: { tab: string; queue: unknown; was: unknown; places?
   if (JSON.stringify(was) !== JSON.stringify(tab.queue ?? [])) throw new Error('changed since you opened it')
   const q = next.filter(t => t.trim())
   if (q.length && !tracked(tab)) throw new Error(`${tab.name} doesn't report when it's done (agents do): send it now`)
-  const from = q.length === next.length && Array.isArray(p.places) ? p.places.map(Number) : undefined
-  const still = (is: typeof mineIn) => queueMap(was, q, from).flatMap((j, i) => (j >= 0 && is(tab, was[i]) ? [q[j]] : [])) // an edited or moved one of yours is still yours
+  const from = q.length === next.length && Array.isArray(p.places) ? p.places.map(x => (Array.isArray(x) ? x.map(Number) : Number(x))) : undefined
+  const still = (is: typeof mineIn) => placesOk(was, q, from) ? q.filter((_, j) => [from[j]].flat().every(i => is(tab, was[i]))) /* C49: a merged one is yours when each part was */ : queueMap(was, q, from).flatMap((j, i) => (j >= 0 && is(tab, was[i]) ? [q[j]] : [])) // an edited or moved one of yours is still yours
   const [mine, soon] = [still(mineIn), still(soonIn)]
   if (q.length) tab.queue = q
   else delete tab.queue

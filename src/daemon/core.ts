@@ -19,7 +19,7 @@ import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
 import { teamHold, teamHook, teamSweep } from './team.ts'
-import { type AllowRule, allowRuleOf, alwaysAskOf, askMark, type Perm, permOf, rulePattern, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
+import { type AllowRule, allowRuleOf, alwaysAskOf, askMark, type Perm, permOf, rulePattern, notable, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
 import { mcpDeny, mcpHeld } from './mcpRules.ts' // C16
 import { looksInjected } from '../shared/fence.ts'
 import { guardFor } from './tempGuards.ts'
@@ -37,7 +37,7 @@ import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, L
   type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
   type BotRoom, type MachineLoad, type View, type TurnChanges, type TabLoop, agentOn, CHAT_KEEP_DAYS, NO_PROJECT, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
 import type { PromptCtx, PromptRec } from '../shared/promptHistory.ts'
-import { promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
+import { maskPrompt, promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
 import { CAPS } from '../shared/caps.ts'
 import { opencodeLines } from '../shared/modelParse.ts'
 import { VERSION } from '../shared/version.ts'
@@ -54,6 +54,8 @@ import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
 import { botsView } from './bots.ts'
 import { leftoversView } from './leftovers.ts'
+import { reviewsView } from './reviewsFor.ts'
+import { latersView } from './later.ts'
 import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
@@ -62,7 +64,7 @@ import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './t
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { busyLoad, worked } from './worked.ts'
-import { copiedOf } from './copied.ts'
+import { copiedOf, envMissingOf } from './copied.ts'
 import { envRestore, envRetry, envUnread } from './envKeys.ts'
 import { keysHeld, keysLeft, keysLocked, keysWhere, onKeys, setHeadless } from './keychain.ts'
 import { fromIssue } from './issueStart.ts'
@@ -121,9 +123,11 @@ import { ASKS, BUSY, busyPhase, CHAT_GONE, CURSOR_ASKS, escEnded } from '../shar
 import { guardsLive } from '../shared/talk.ts'
 import { newerThanTested, TESTED } from '../shared/agentTested.ts'
 import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapBin, wrapped, wrapSeen } from './wrapBox.ts'
+import { keepFile, unsavedFiles } from './unsavedFiles.ts'
 import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveSaid, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies } from './stateSave.ts'
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
+import { ended as scriptEnded, shellsBusy } from './scriptEnd.ts'
 import { checkLimit, deliver, dndNote, dndOn, failHold, fallback, joinTurn, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
 import { noPics, picBranch, picShort, titleFrom } from './naming.ts' // a workspace's and a tab's names from prompts, #7's pictures
 import { copyIncludes, spareDrop, spareMake, spareTake } from './worktreeOps.ts'
@@ -247,14 +251,17 @@ export const presetOf = (t: Tab) => presetNamed(t.profile ?? t.preset)
 export let state: State = { projects: [], workspaces: [], tabs: [] }
 priceYours.of = () => state.settings?.prices // your model prices (Settings › Usage) over Laki's, wherever priceOf runs in the daemon
 export const sessions = new Map<string, Session>()
-export type Runtime = { staleSecrets?: true /* started before the Keychain gave a secret its env has (envAgain): Restart tab */; stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; bgHold?: { at: number; tell: () => void } /* a done held for its background work (bgHold.ts) */; nudged?: number /* sent its open to-dos (nudge.ts), when */; nudgeTaken?: boolean; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
+export type Runtime = {
+  ended?: true // F117: its script or command ended while nobody looked: a dot, till it's looked at
+  tool?: string // C41: the tool its agent runs, for screen readers
+  staleSecrets?: true /* started before the Keychain gave a secret its env has (envAgain): Restart tab */; stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; bgHold?: { at: number; tell: () => void } /* a done held for its background work (bgHold.ts) */; nudged?: number /* sent its open to-dos (nudge.ts), when */; nudgeTaken?: boolean; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
   stopped, for its held turn end's words (goalTick) */; signedOut?: SignedOut /* A2, C6: signin.ts */; mcpAuth?: McpAuth /* an MCP server that needs a sign-in (mcpAuth.ts) */; boxed?: Boxed /* a command its sandbox stopped this turn
   (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; turnFrom?: number; waitFrom?: number; aliasPerm?: string /* aliasPermOf's, as it started */; askedFiles?: string[] /* C12: its turn's prompt's files (pasted.ts) */;
   waited?: number /* the turn's working time, by its hooks' at (turnTook) */; allowed?: { at: number; tool: string; what: string; rule: string }[] /* F14: asks a
   project rule answered */; failed?: string; unresumed?: string /* why it didn't come back after a restart (unresumedTell) */; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
   last?: string; seen?: number; escAt?: number; stopKey?: number /* its last Esc or ⌃C: escAt's, kept past a hook (sweepRunning) */; stopTold?: number /* the one followStopped told of */; since?: number; hooked?: boolean; noteDue?: string /* agy's: Laki's note, in front of the first message typed into a new chat (memoryFirst) */; runAt?: number; idleAt?: number; waitAt?: number; askKey?: string;
-  published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; phase?: 'thinking'; limitTold?: number /* X49: the stretch its plan limit was told for */; wentOn?: string /* X49: the tab its work went on in (limitGoOn) */; asked?: string; firstAsk?: string /* A55: its turn's first prompt (asked: the last) */; suggest?: string; secret?: { id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
+  published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; phase?: 'thinking'; limitTold?: number /* X49: the stretch its plan limit was told for */; wentOn?: string /* X49: the tab its work went on in (limitGoOn) */; asked?: string; firstAsk?: string /* A55: its turn's first prompt (asked: the last) */; suggest?: string; secret?: { restarted?: true /* R193 */; id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
   changes?: TurnChanges } // perm: the permission it asks for (claude's PermissionRequest: the ask's tool, what, rule), until its next hook that isn't a wait;
   // permCmd: a Bash ask's whole command (2,000 characters at most; perm's what is a line of 300), with it, for askExplain; permCut: it was longer than that;
   // changes: what its last turn changed (turns.ts); secret: what it asks you for (secrets.ts, laki secret); asked: its last prompt (claude's UserPromptSubmit,
@@ -777,6 +784,8 @@ export function tabView(t: Tab, status: Status): TabView {
     ...(wakeOffered(t.id) && { woke: true as const }), // a turn left quiet by the Mac's sleep: Continue offered (wakeOffer.ts)
     ...(r.unresumed && { failed: `Didn't resume after the restart: ${r.unresumed}` }), // a Needs you card, exited as it is
     ...(busyShells.get(t.id) && { front: busyShells.get(t.id) }), ...(state.settings?.ptyHost && sessions.has(t.id) && !(sessions.get(t.id)!.pty instanceof HostPty) && { inDaemon: true as const }),
+    ...(rt.get(t.id)?.ended && { ended: true as const }), // F117
+    ...(state.settings?.sayTools === 'on' && rtOf(t.id).status === 'running' && rtOf(t.id).inTool && rtOf(t.id).tool && { tool: rtOf(t.id).tool }), // C41
     ...(tracked(t) && half.has(t.id) && { typing: halfTyped(t.id) }), ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
     ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }), ...(r.askedFiles && { askedFiles: r.askedFiles }),
     ...(looping && { loop: looping }),
@@ -849,7 +858,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
     overlaps: collisions.get(w.id),
     check: checks.get(w.id),
     proof: proofs.get(w.id),
-    annotAt: annotAt.get(w.id), copied: copiedOf(w.id), // copied.ts: copied files the checkout changed since
+    annotAt: annotAt.get(w.id), envMissing: envMissingOf(w.id) /* F119 */, copied: copiedOf(w.id), // copied.ts: copied files the checkout changed since
     // its storage folder's files and links, the viewer's keys
     artifacts: artifacts.get(w.id),
     links: links.get(w.id), canvas: canvases.get(w.id), // #8: its canvas's frames
@@ -916,6 +925,7 @@ export function view(): View {
       })),
     }),
     ...(l => l && { leftovers: l })(leftoversView()), // U168
+    ...(l => l && { reviews: l })(reviewsView()), // F103
     workspaces: state.workspaces.filter(w => !hidden.has(w.id)).map(w => wsView(w, cfgOf(w.project), projById.get(w.project), tabsByWs.get(w.id) ?? [])),
     tabs: hidden.size ? tabs.filter(t => !hidden.has(t.workspace)) : tabs,
     presets: presets(),
@@ -934,7 +944,7 @@ export function view(): View {
     ...(flowsOn(state.settings) && (p => p.length && { pausedFlows: p })(pausedFlows(state.flowStats))),
     api: API,
     ...(state.ghOut && (o => Object.keys(o).length > 0 && { ghOut: o })(Object.fromEntries(Object.entries(state.ghOut).filter(([h]) => state.workspaces.some(w => !w.archived && (w.host ?? '') === h))))), // none of its workspaces left: nothing scans there to clear it
-    ...(state.unsaved && { unsavedRescue: state.unsaved }), ...(diskFullNow() && { diskFull: diskFullNow() }), ...(saveErrNow() && { saveErr: saveErrNow() }),
+    ...(state.unsaved && { unsavedRescue: state.unsaved }), ...(diskFullNow() && { diskFull: diskFullNow() }), ...(saveErrNow() && { saveErr: saveErrNow() }), ...(unsavedFiles() && { unsavedFiles: unsavedFiles() }), // R192
     ...(machine.load && { load: { ...machine.load, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) } }), // Recording mode: a private one's name not in its menu
     ...(envUnread() && { envUnread: envUnread() }), ...(keysLocked().length && { secretsLocked: keysLocked() }), ...(keysLeft().length && { secretsLeft: keysLeft() }), ...(keysHeld().length && { secretsHeld: keysHeld() }), // names only (keychain.ts)
     ...(state.secretsKept?.length && { secretsKept: state.secretsKept }),
@@ -953,7 +963,7 @@ export function view(): View {
     ...(updateIdle && { updateIdle }),
     ...(trouble && { trouble }),
     ...(safeOn() && { safe: safeView() }), // safe mode after crashes (safe.ts): MainArea's banner
-    ...(state.laters?.length && { laters: state.laters }),
+    ...(state.laters?.length && { laters: latersView() }),
     ...(state.mergeQueues?.length && { mergeQueues: state.mergeQueues }), ...(state.unanswered && { unanswered: state.unanswered }), // unanswered.ts: Needs you › Unanswered
     ...(newerData && { newerData }),
     ...(askFrosted.on && !state.settings?.frostedAsked && (state.settings?.design ?? 'classic') === 'classic' && { askFrosted: true }),
@@ -1091,7 +1101,7 @@ function whenDone(agents: boolean) {
 
 // tabs: every pane on screen; tab: the focused one (older clients send only that)
 export const shown = (v: { tab: string | null; tabs?: string[] }) => v.tabs ?? (v.tab ? [v.tab] : [])
-const viewed = (tab: string) => [...clients].some(c => c.view?.focused && shown(c.view).includes(tab))
+export const viewed = (tab: string) => [...clients].some(c => c.view?.focused && shown(c.view).includes(tab))
 
 export function setView(c: Conn, v: { tab: string | null; tabs?: string[]; focused: boolean; browse?: boolean; shown?: boolean; ws?: string | null }) {
   const hidden = c.view?.shown === false
@@ -1107,8 +1117,8 @@ export function setView(c: Conn, v: { tab: string | null; tabs?: string[]; focus
   if (!v.focused) return
   for (const id of shown(v)) {
     const r = rt.get(id)
-    if (r?.done) {
-      r.done = false
+    if (r?.done || r?.ended) {
+      r.done = false, delete r.ended
       changed()
     }
   }
@@ -2064,6 +2074,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   if (o.prompt && !o.resume) prompted.set(s, born) // hookTick: a prompt it was given
   r.since = undefined // a turn started by a prompt, not by Enter (input): it always notifies
   r.done = false
+  delete r.ended, (s.onCmd = (cmd, code, ms) => tab.kind === 'shell' && !shellAgents.has(tab.id) && scriptEnded(tab, { kind: 'shell', code, ms }, cmd)) // F117
   s.onExit = code => {
     if (sessions.get(tab.id) === s) sessionEnded(tab, s) // R118: what was being typed into it, in its queue again
     const died = s.pty instanceof HostPty && ptyDiedMod.comesBack(tab) ? s.pty.died : undefined // R175: with its host: it comes back, or stays ended
@@ -2079,6 +2090,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     if (!died && ((tab.kind === 'shell' && (!ws.host || code !== 255)) || (tab.kind === 'agent' && code === 0 && !tracked(tab))) && state.tabs.includes(tab)) return closeTab(tab.id), void termGone(ws.id).catch(() => {})
     changed()
     if (died === 'back') return void s.output("\x1b[90m[the terminals' process stopped: this one comes back]\x1b[0m\r\n")
+    if ((tab.kind === 'script' || tab.kind === 'dev') && !died) scriptEnded(tab, { kind: tab.kind, code, ms: Date.now() - born }) // F117
     if (tab.kind !== 'agent' && tab.kind !== 'dev' && tab.kind !== 'script' && !((ws.host || died) && tab.kind === 'shell')) return
     s.term.write('', () => {
       wsLog(ws, () => `${tab.name}: ended with code ${code} after ${Math.round((Date.now() - born) / 1000)} s: ${s.screenText(4).trim().slice(-300)}`) // why a chat didn't come back (development mode)
@@ -2383,8 +2395,10 @@ const ANSWER_HOLD = Number(process.env.LAKI_ANSWER_HOLD_MS) || 1000 // a tab hel
 // say ("No, and say why": Needs you, the Reader, the ask bar): with a no only; the agent's tell-why choice gets the words
 // typed into its box once its menu is gone; a plain no (agy's) sends them once it took the answer, into the turn that
 // goes on (laki send --steer: agy's is interrupted for them, so it doesn't work on without them)
+// note (C48; Needs you, the Reader: yours, no agent's or bot's): the words may go with a yes too (shared/ask.ts notable),
+// one message into the turn that goes on, or after it for an agent that takes none
 // seen (A122): the ask's mark as it was shown (shared/ask.ts askMark)
-export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'last'; label?: string; say?: unknown; seen?: unknown }) {
+export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'last'; label?: string; say?: unknown; note?: unknown /* C48 */; seen?: unknown }) {
   const t = findTab(p.tab)
   const s = sessions.get(t.id)
   if (!s || s.exited) throw new Error(`${t.name} isn't running`)
@@ -2401,7 +2415,7 @@ export async function answer(p: { tab: string; n?: number; pick?: 'first' | 'las
     if (p.label !== undefined && a.options.find(o => o.n === n)!.label !== p.label) throw new Error(`${t.name} asks something else now`)
     const picked = a.options.find(o => o.n === n)!.label
     const say = typeof p.say === 'string' ? p.say.trim().slice(0, 8000) : ''
-    if (say && !sayable(picked)) throw new Error(`say goes with a no, not with ${picked}`)
+    if (say && !sayable(picked) && !(p.note === true && notable(a, picked))) throw new Error(`say goes with a no, not with ${picked}`)
     const key = `\x1b${s.appCursor ? 'O' : '['}${n > a.at ? 'B' : 'A'}`
     // one key at a time: a TUI reads a burst as one unknown key
     for (let i = 0; i < Math.abs(n - a.at); i++) input(t.id, key), await new Promise(r => setTimeout(r, 40))
@@ -2419,7 +2433,7 @@ async function sayAfter(t: Tab, s: Session, picked: string, say: string) {
   const plain = !TELL_WHY.test(picked)
   const asks = () => (plain ? rtOf(t.id).status === 'waiting' : !!s.ask()) // its no not heard yet; its menu still up
   for (const end = Date.now() + 3000; Date.now() < end && !s.exited && asks(); ) await new Promise(r => setTimeout(r, 100)) // its box once the menu is gone
-  if (plain) return void (await sendMode({ target: t.id, text: say }, 'steer')) // still asking (another ask): queued, never typed into it
+  if (plain) return void (await sendMode({ target: t.id, text: say }, sayable(picked) || steerable(t) ? 'steer' : 'queue')) // C48: a yes's: its turn isn't stopped for them; still asking (another ask): queued, never typed into it
   if (s.exited || s.ask()) throw new Error('its menu is still up') // typed into a menu, the words would pick for it
   typeInto(s, textFor(t, say))
   if (tracked(t)) rtOf(t.id).status = 'running'
@@ -2455,7 +2469,7 @@ export function snoozeTick(now = Date.now()) {
 }
 export function seen(id: string) {
   findTab(id)
-  rtOf(id).done = false
+  rtOf(id).done = false, delete rtOf(id).ended
   changed()
 }
 
@@ -2503,7 +2517,7 @@ export function tabBell(o: { id?: string; ws?: string; on?: unknown }) {
   const all = one ? [resolveTarget(ref)] : tabsOf(findWs(ref).id).filter(t => t.kind === 'agent')
   const busy = all.filter(t => ['running', 'waiting'].includes(tabStatus(t.id)))
   const tabs = one || !on ? all : busy.length ? busy : all.slice(0, 1)
-  if (!tabs.length || tabs.some(t => t.kind !== 'agent')) throw new Error('a bell is for an agent tab')
+  if (!tabs.length || tabs.some(t => t.kind === 'setup')) throw new Error('a bell is for an agent, a script or a terminal')
   for (const t of tabs) t.bell = on || undefined
   save()
   changed()
@@ -3784,7 +3798,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
         if (next) r.plan = next.items.length ? next : undefined
         if (pl.tool_name === 'ExitPlanMode') r.planAsk = post ? undefined : String(pl.tool_input?.plan ?? '').slice(0, 20000) || undefined
       }
-      if (pl.hook_event_name === 'PreToolUse' && !pl.agent_id) r.inTool = now
+      if (pl.hook_event_name === 'PreToolUse' && !pl.agent_id) (r.inTool = now), state.settings?.sayTools === 'on' && typeof pl.tool_name === 'string' && ((r.tool = pl.tool_name.slice(0, 80)), changed()) // C41
       if ((pl.hook_event_name === 'PostToolUse' || pl.hook_event_name === 'PostToolUseFailure') && !pl.agent_id) delete r.inTool, capToolEnd(tab), toolResult(tab, pl) // over its cap: stopped as the call ends; C20: extensions' tool.result
       if (pl.hook_event_name === 'PostToolUse') {
         const got = publishedBy(pl)
@@ -4237,22 +4251,21 @@ export const sentSince = (tab: string, from: number) => (sentAt.get(tab) ?? 0) >
 export const PROMPTS_MAX = 500
 let prompts: PromptRec[] | undefined
 const promptsFile = () => join(dir, 'prompts.json')
+const promptsSave = () => void keepFile(promptsFile(), 'Your prompt history', () => JSON.stringify(prompts)) // R192
+const promptsHad = () => prompts ?? ((l, n) => ((prompts = l.map(x => (m => (m === x.text ? x : (n++, { ...x, text: m })))(maskPrompt(x.text)))), n && (log(`prompt history: secrets masked in ${n} old prompt${n === 1 ? '' : 's'}`), promptsSave()), prompts))((readJson(promptsFile()) as PromptRec[] | null) ?? [], 0) // S90: an older Laki's, once
 export function promptKeep(text: unknown, at?: string | PromptCtx) {
-  const t = typeof text === 'string' ? typedOf(text).trim().slice(0, 4000) : '' // what you typed, not the context Laki put after it
+  const t = typeof text === 'string' ? maskPrompt(typedOf(text).trim()) /* S90: before the cut: never half a secret left bare */.slice(0, 4000) : '' // what you typed, not the context Laki put after it
   if (!t || t.startsWith('/') || promptNoise(t)) return // a /command isn't a prompt to send again
   const o: PromptCtx = typeof at === 'string' ? { ws: at } : (at ?? {})
   const project = o.project ?? state.workspaces.find(w => w.id === o.ws)?.project
-  prompts ??= (readJson(promptsFile()) as typeof prompts) ?? []
-  prompts = promptAdd(prompts, { text: t, at: Date.now(), ...Object.fromEntries(Object.entries({ ...o, project }).filter(([, v]) => typeof v === 'string' && v)) }, PROMPTS_MAX)
-  try {
-    writeAtomic(promptsFile(), JSON.stringify(prompts), 0o600) // R7
-  } catch {} // unwritable: kept for this run
+  promptsHad()
+  prompts = promptAdd(prompts!, { text: t, at: Date.now(), ...Object.fromEntries(Object.entries({ ...o, project }).filter(([, v]) => typeof v === 'string' && v)) }, PROMPTS_MAX)
+  promptsSave()
 }
 // newest first, each with where it went in words (where: its label, else its workspace's or project's name) and an
 // older one's project from its workspace
 export function promptList() {
-  prompts ??= (readJson(promptsFile()) as typeof prompts) ?? []
-  return [...prompts].reverse().map(x => {
+  return [...promptsHad()].reverse().map(x => {
     const w = x.ws ? state.workspaces.find(y => y.id === x.ws) : undefined
     const project = x.project ?? w?.project
     return { ...x, ...(project && { project }), where: x.label ?? (w ? wsShown(w) : state.projects.find(p => p.id === project)?.name) }
@@ -4341,6 +4354,7 @@ async function shellScan(asked: boolean) {
     if (moved) changed()
   } else if (shellAgents.size) (shellAgents.clear(), changed())
   const now = new Map(busy.map(([id, pid]) => [id, names.get(fg.get(pid)!) ?? '']))
+  shellsBusy(now, (id, from) => (s => !s || s.marks || s.altAt >= from || shellAgents.has(id))(sessions.get(id)))
   if (now.size === busyShells.size && [...now].every(([id, name]) => busyShells.get(id) === name)) return
   busyShells.clear()
   for (const [id, name] of now) busyShells.set(id, name)

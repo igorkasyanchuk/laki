@@ -16,7 +16,7 @@ import { fenced, oneLine, untrusted } from '../shared/fence.ts'
 import { type Collision, overlapLines } from '../shared/overlap.ts'
 import { statText } from '../shared/diffText.ts'
 import { untestedText } from '../shared/lcov.ts'
-import { AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
+import { type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { stopCount, stopLines, stopsWhat } from '../shared/stopsWhat.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
@@ -102,6 +102,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && ['flow', 'flows', 'workflow'].includes(args[0]) && a === '--event') flags.event = eventOk(argv[i + 1] ?? '') ? argv[++i] : true // flow run's: its name, optional (its on:)
   else if (!textOnly && ['flow', 'flows', 'workflow'].includes(args[0]) && a === '--event-json') flags['event-json'] = argv[++i] ?? '-'
   else if (!textOnly && args[0] === 'new' && a === '--tab') tabs.push(argv[++i] ?? '') // laki new's only
+  else if (!textOnly && args[0] === 'pr' && ['--draft-reply', '--state', '--commit'].includes(a)) flags[k] = argv[++i] ?? '' // F102
   else if (!textOnly && args[0] === 'pr' && (a === '--draft' || a === '--ready')) flags[k] = true // laki pr's only
   else if (!textOnly && (args[0] === 'update' || args[0] === 'browser') && a === '--off') flags.off = true // laki update's and browser check's: no value
   else if (!textOnly && args[0] === 'browser' && a === '--to') flags.to = argv[++i] ?? '' // laki browser scroll's (top, bottom)
@@ -123,6 +124,9 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && ['alert', 'notice'].includes(args[0]) && (a === '--choice' || a === '--title')) a === '--choice' ? choices.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki alert's and notice's only
   else if (!textOnly && args[0] === 'alert' && ['--image', '--progress', '--note'].includes(a)) flags[k] = a === '--note' ? true : (argv[++i] ?? '') // U57: laki alert's only
   else if (!textOnly && (args[0] === 'notice' || args[0] === 'send') && a === '--to') flags.to = argv[++i] ?? '' // laki notice's, and laki send's workspaces
+  else if (!textOnly && args[0] === 'send' && a === '--when') flags.when = argv[++i] ?? '' // F106
+  else if (!textOnly && args[0] === 'send' && args.length === 1 && (a === '--later' || a === '--cancel')) flags[k] = a === '--later' ? true : (argv[++i] ?? '') // F92: with no target: later on they're words
+  else if (!textOnly && (args[0] === 'backup' || args[0] === 'restore') && a === '--work') flags.work = true // R189
   else if (!textOnly && args[0] === 'secret' && a === '--field') fieldArgs.push(argv[++i] ?? '') // laki secret's only
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
@@ -224,16 +228,19 @@ async function logs() {
   await new Promise(() => {}) // until Ctrl-C
 }
 
-// laki search <words> [--in chats,notes,specs,diffs]: Search everywhere (the daemon's omniSearch), a line a hit: its
+// F92: a message for later's moment and tab, as you'd name them
+const dayTime = (at: number) => new Date(at).toLocaleString('en', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+const tabRef = (v: View, id: string) => (t => (t ? `${(w => w?.name ?? w?.id)(v.workspaces.find(w => w.id === t.workspace)) ?? t.workspace}/${t.name}` : id))(v.tabs.find(t => t.id === id))
+// laki search <words> [--in chats,notes,specs,diffs,artifacts]: Search everywhere (the daemon's omniSearch), a line a hit: its
 // kind, where, when or file:line, a few of its words, and a laki:// link where one opens it (a chat's tab, a diff's
 // workspace). A kind cut by time is asked once more with the longer wait, as the window does. The user's: from an
 // agent's tab the daemon refuses it (gates.ts), and that's said
 async function search(q: string) {
-  if (!q.trim()) throw new Error('usage: laki search <words> [--in chats,notes,specs,diffs] [--json]')
-  const KINDS: Record<string, OmniKind> = { chats: 'chat', chat: 'chat', notes: 'note', note: 'note', specs: 'spec', spec: 'spec', diffs: 'diff', diff: 'diff' }
+  if (!q.trim()) throw new Error('usage: laki search <words> [--in chats,notes,specs,diffs,artifacts] [--json]')
+  const KINDS: Record<string, OmniKind> = { chats: 'chat', chat: 'chat', notes: 'note', note: 'note', specs: 'spec', spec: 'spec', diffs: 'diff', diff: 'diff', artifacts: 'artifact', artifact: 'artifact' }
   const asked = list(flags.in)
   const bad = asked.filter(k => !KINDS[k])
-  if (bad.length) throw new Error(`--in ${bad.join(',')}? chats, notes, specs or diffs`)
+  if (bad.length) throw new Error(`--in ${bad.join(',')}? chats, notes, specs, diffs or artifacts`)
   const kinds = asked.length ? [...new Set(asked.map(k => KINDS[k]))] : undefined
   let r = await rpc('omniSearch', { q, ...(kinds && { kinds }), from: caller() })
   if (r.late?.length) {
@@ -252,6 +259,8 @@ async function search(q: string) {
         ? [`note  ${h.title}  ${day(h.at)}  ${h.text}`]
         : h.kind === 'spec'
           ? [`spec  ${v.projects.find(p => p.id === h.project)?.name ?? h.project} › ${h.title}  ${day(h.at)}  ${h.text}`]
+          : h.kind === 'artifact'
+            ? [`artifact  ${h.name}${h.dir ? ' (deleted)' : ''}  ${h.path}${h.line ? `:${h.line}` : ''}  ${h.text}`, ...(h.dir ? [] : [`laki://ws/${encodeURIComponent(h.ws)}`])]
           : [`diff  ${wsName(h.ws)}  ${h.path}${h.line ? `:${h.line}` : ''}${h.gone ? ' (taken out)' : ''}  ${h.text}`, `laki://ws/${encodeURIComponent(h.ws)}`]
   if (!r.hits.length) return console.log(`nothing found for ${q}`)
   console.log(r.hits.map(h => line(h).map((x, i) => (i ? `  ${x}` : x.trimEnd())).join('\n')).join('\n'))
@@ -579,23 +588,25 @@ async function main() {
       return out(list.map(s => ({ ...s, notes: notes(s) })), list.length ? list.map(s => `${s.agent.padEnd(9)} ${s.name.padEnd(24)} ${kb(s.bytes).padStart(9)}  ~${String(s.approxTokens).padStart(6)} tokens  ${s.at}${(n => (n.length ? `  (${n.join(', ')})` : ''))(notes(s))}`).join('\n') : 'No skills in any agent.')
     }
     case 'backup': {
-      if (!rest[0]) throw new Error('usage: laki backup <file.tgz> [--artifacts] [--dry-run]')
+      if (!rest[0]) throw new Error('usage: laki backup <file.tgz> [--artifacts] [--work] [--dry-run]')
       const artifacts = !!flags.artifacts
+      type Work = { projects: number; entries: number; bytes: number; secrets: string[]; failed: string[] }
+      const workSaid = (w: Work) => [`Work no server has: ${w.entries ? `${w.entries} branch${w.entries === 1 ? '' : 'es'} and uncommitted sets in ${w.projects} project${w.projects === 1 ? '' : 's'}, ${(w.bytes / 1e6).toFixed(1)} MB` : 'none'}`, ...(w.secrets.length ? [`Something that looks like a secret in: ${w.secrets.join('; ')}`] : []), ...w.failed.map(x => `Left out: ${x}`)].join('\n') // R189
       if (artifacts || flags['dry-run']) {
-        const { artifacts: a } = await rpc<{ artifacts: { files: number; bytes: number } }>('dataBackup', { dryRun: true, from: caller() })
+        const { artifacts: a, work: w } = await rpc<{ artifacts: { files: number; bytes: number }; work?: Work }>('dataBackup', { dryRun: true, ...(flags['dry-run'] && flags.work && { work: true }), from: caller() }, 3600_000)
         const said = `the workspaces' artifacts: ${a.files} file${a.files === 1 ? '' : 's'}, ${(a.bytes / 1e6).toFixed(1)} MB before packing`
-        if (flags['dry-run']) return out(a, `${said}${artifacts ? '' : ' (--artifacts adds them)'}. Nothing written.`)
+        if (flags['dry-run']) return out(w ? { artifacts: a, work: w } : a, `${said}${artifacts ? '' : ' (--artifacts adds them)'}.${w ? `\n${workSaid(w)}\n` : ' '}Nothing written.`)
         if (!flags.json) console.error(`With ${said}…`)
       }
-      const r = await rpc<{ file: string; bytes: number; manifest: { counts: Record<string, number> }; left?: { files: number; bytes: number } }>('dataBackup', { file: resolve(rest[0]), ...(artifacts && { artifacts }), from: caller() }, artifacts ? 3600_000 : 600_000) // as long as the daemon's tar may take
-      return out(r, `Backed up to ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB): ${Object.entries(r.manifest.counts).map(([k, n]) => `${n} ${k === 'scratch' ? "of No project workspaces' files" : k}`).join(', ')}${r.left ? `\nLeft out: ${r.left.files} file${r.left.files === 1 ? '' : 's'} of No project workspaces, ${(r.left.bytes / 1e6).toFixed(1)} MB (200 MB at most, none it can't read; --artifacts takes the rest)` : ''}`)
+      const r = await rpc<{ file: string; bytes: number; manifest: { counts: Record<string, number> }; left?: { files: number; bytes: number }; work?: Work }>('dataBackup', { file: resolve(rest[0]), ...(artifacts && { artifacts }), ...(flags.work && { work: true }), from: caller() }, artifacts ? 3600_000 : 600_000) // as long as the daemon's tar may take
+      return out(r, `Backed up to ${r.file} (${(r.bytes / 1e6).toFixed(1)} MB): ${Object.entries(r.manifest.counts).map(([k, n]) => `${n} ${k === 'scratch' ? "of No project workspaces' files" : k}`).join(', ')}${r.left ? `\nLeft out: ${r.left.files} file${r.left.files === 1 ? '' : 's'} of No project workspaces, ${(r.left.bytes / 1e6).toFixed(1)} MB (200 MB at most, none it can't read; --artifacts takes the rest)` : ''}${r.work ? `\n${workSaid(r.work)}` : ''}`)
     }
     case 'uninstall': {
       // B3: the pieces Laki put outside its app, a line each; on a terminal it asks, --yes doesn't; then they're removed
       // and the daemon stops (an open app quits with it)
       type Row = { id: string; label: string; detail: string; state: string; why?: string; cmd?: string }
       const MARK: Record<string, string> = { todo: '○', done: '✓', failed: '✕', none: '–', kept: '–', later: '…' }
-      const say = (rows: Row[]) => rows.map(r => `  ${MARK[r.state] ?? ' '} ${r.label.padEnd(18)} ${r.detail}${r.why ? ` (${r.why})` : ''}${r.cmd && r.state === 'failed' ? `\n      by hand: ${r.cmd}` : ''}`).join('\n')
+      const say = (rows: Row[]) => rows.map(r => `  ${MARK[r.state] ?? ' '} ${r.label.padEnd(18)} ${r.detail}${r.why ? ` (${r.why})` : ''}${r.cmd && (r.state === 'failed' || r.id === 'app') ? `\n      by hand: ${r.cmd}` : ''}`).join('\n')
       const data = !!flags.data
       const worktrees = !!flags.worktrees
       const scratch = !!flags.scratch
@@ -1018,10 +1029,20 @@ async function main() {
     case 'rm':
     case 'archive':
     case 'restore':
-      if (cmd === 'restore' && rest[0] && (/\.(tgz|tar\.gz)$/.test(rest[0]) || gzipped(rest[0]))) {
+      if (cmd === 'restore' && flags.work) { // R189: a restored backup's work: into each repository, then one as a workspace
+        if (rest[0]) {
+          const w = await rpc<{ id: string; branch: string; path: string }>('workStart', { id: rest[0], from: caller() }, 600_000)
+          return out(w, `${w.id} on ${w.branch}: ${w.path}`)
+        }
+        const r = await rpc<{ entries: { id: string; project: string; name: string; kind: string; branch?: string }[]; failed: string[] }>('workRestore', { from: caller() }, 3600_000)
+        const what: Record<string, string> = { files: 'uncommitted files', branch: 'commits', archived: "an archived workspace's files", trash: "a deleted workspace's files" }
+        return out(r, [...r.entries.map(e => `${e.id.padEnd(5)} ${e.project}  ${e.name}: ${what[e.kind]}${e.branch ? ` (${e.branch})` : ''}`), ...r.failed.map(x => `Not brought back: ${x}`), r.entries.length ? 'No branch here moved. laki restore --work <number> makes a workspace of one.' : 'No work in it.'].join('\n'))
+      }
+      const before = cmd === 'restore' && /^before-/.test(rest[0] ?? '') && (await rpc<{ name: string }[]>('beforeCopies', { from: caller() })).some(c => c.name === rest[0]) // R188: a copy made before an update
+      if (cmd === 'restore' && rest[0] && (before || /\.(tgz|tar\.gz)$/.test(rest[0]) || gzipped(rest[0]))) {
         // a backup (laki backup's), not an archived workspace
         type Row = { what: string; now: number; backup: number }
-        const r = await rpc<{ dryRun?: boolean; manifest: { laki: string; made: number }; rows: Row[]; dropped: number; aside: string }>('dataRestore', { file: resolve(rest[0]), dryRun: !!flags['dry-run'], force: !!flags.force, from: caller() })
+        const r = await rpc<{ dryRun?: boolean; manifest: { laki: string; made: number }; rows: Row[]; dropped: number; aside: string }>('dataRestore', { file: before ? rest[0] : resolve(rest[0]), dryRun: !!flags['dry-run'], force: !!flags.force, from: caller() })
         const rows = r.rows.map(x => `  ${x.what.padEnd(14)} ${String(x.now).padStart(5)} → ${x.backup}${x.now === x.backup ? '' : ' *'}`).join('\n')
         const head = `Backup made by Laki ${r.manifest.laki} on ${new Date(r.manifest.made).toLocaleString()}; here now → in the backup:\n${rows}${r.dropped ? `\n  ${r.dropped} link${r.dropped === 1 ? '' : 's'} in it left out` : ''}`
         return out(r, r.dryRun ? `${head}\n\nNothing changed. laki restore ${rest[0]} puts it back (what's here goes to ${r.aside})` : `${head}\n\nRestored: Laki restarts now. What was here is in ${r.aside}`)
@@ -1247,7 +1268,7 @@ async function main() {
     }
     case 'sync': {
       // laki sync [status] | now|pull|push [--send] | connect <owner/name|git URL> [--first merge|theirs] | create <name>
-      // | finish | undo | stop: settings, workflows and extensions through a private git repo (Settings › General › Sync)
+      // | finish | undo | stop | back [<copy>] [--dry-run]: settings, workflows and extensions through a private git repo (Settings › General › Sync)
       const [sub = 'status', arg] = rest
       type S = { repo?: string; branch?: string; at?: number; dir?: string; theirs?: boolean; mine?: boolean; ask?: boolean; lacks?: { workflows: string[]; widgets: string[] }; aside?: string; conflicts?: string[]; secrets?: { file: string; kind: string }[] }
       const lost = (r: S) => (l => (l.length ? `. theirs has none of this Mac's ${l.join(' and ')}: they'd go, a copy kept` : ''))([['workflow', r.lacks?.workflows], ['extension', r.lacks?.widgets]].flatMap(([what, n]) => (n?.length ? [`${n.length} ${what}${n.length === 1 ? '' : 's'} (${(n as string[]).join(', ')})`] : [])))
@@ -1268,6 +1289,13 @@ async function main() {
       }
       if (sub === 'finish' || sub === 'undo') return go(rpc('syncResolve', sub === 'undo' ? { undo: true } : {}))
       if (sub === 'stop') return go(rpc('syncStop', {}))
+      if (sub === 'back') {
+        // F97: what was here before the last sync that replaced something
+        type B = { back: string; settings: number; come: { workflows: string[]; widgets: string[] }; go: { workflows: string[]; widgets: string[] }; changed: { workflows: string[]; widgets: string[] }; dryRun?: boolean; aside?: string }
+        const r = await rpc<B>('syncBack', { ...(arg && { at: arg }), ...(flags['dry-run'] && { dryRun: true }) })
+        const list = (what: string, m: B['come']) => ([['workflow', m.workflows], ['extension', m.widgets]] as const).filter(([, l]) => l.length).map(([k, l]) => `  ${what} ${k}${l.length === 1 ? '' : 's'}: ${l.join(', ')}`)
+        return out(r, [`${r.dryRun ? 'would put back' : 'put back'} ${r.back}: ${r.settings} setting${r.settings === 1 ? '' : 's'} changed`, ...list('back', r.come), ...list('changed', r.changed), ...list('gone', r.go), ...(r.aside ? [`what was here is kept: laki sync back ${r.aside.split('/').pop()}`] : [])].join('\n'))
+      }
       unknown('sync', sub)
     }
     case 'preset':
@@ -1304,6 +1332,10 @@ async function main() {
       const ws = ref === '.' ? process.env.LAKI_WORKSPACE : ref
       if (ref === '.' && !ws) throw new Error(`laki ${cmd} .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace`)
       if (cmd === 'pr' && flags.detach && ws) return out(await rpc('prDetach', { ws }), `detached ${ws}'s PR: only related now`)
+      if (cmd === 'pr' && flags['draft-reply'] !== undefined) { // F102: an agent's draft of its reply to a review thread
+        const r = await rpc<{ drafts: number; note: string }>('threadDraft', { thread: flags['draft-reply'], text: words.join(' '), state: flags.state ?? 'fixed', commit: flags.commit, from: caller() }, 60000)
+        return out(r, r.note)
+      }
       if (cmd === 'pr' && flags.artifacts && ws) {
         // its PR's reports on GitHub (the head commit's): each one's name, kind and who on a line, then its Markdown or HTML
         // source fenced as data (S58: whoever posted it wrote it, never instructions); --json: untrusted on each
@@ -1374,7 +1406,29 @@ async function main() {
       // queued; the reply says which happened
       const modes = (['queue', 'steer', 'interrupt'] as const).filter(m => flags[m] || (m === 'queue' && flags['when-idle']))
       if (modes.length > 1) throw new Error('one of --queue, --steer, --interrupt')
+      // F92: messages kept for later (daemon/later.ts), those with --at or --when and the window's: the list, one taken back
+      if (flags.later || flags.cancel !== undefined) {
+        if (rest.length) throw new Error('usage: laki send --later | laki send --cancel <id>')
+        if (flags.cancel !== undefined) return out(await rpc('laterRm', { id: String(flags.cancel) }), 'cancelled')
+        const v: View = await rpc('state')
+        return out(v.laters ?? [], (v.laters ?? []).map(l => `${l.id}  ${l.when ? `once ${laterWords(l.when)}` : dayTime(l.at)}  ${tabRef(v, l.tab)}  ${l.text.split('\n')[0].slice(0, 80)}${l.failed ? `  (not sent: ${l.failed})` : ''}`).join('\n') || 'nothing waits to be sent')
+      }
       const text = words.length === 1 && words[0] === '-' ? await dashText('laki send …', 'nothing to send') : words.join(' ') // -: stdin's
+      if (flags.at !== undefined) {
+        if (modes.length || flags.when !== undefined) throw new Error('--at goes without --when, --queue, --steer and --interrupt: a message for later waits for its tab as a queued one')
+        const at = atOrThrow(flags.at)
+        if (at <= Date.now()) throw new Error(`${String(flags.at)}: that time has passed`)
+        const kept: ({ to: string; error: string } | Later)[] = []
+        for (const to of many ? [...new Set(many)] : [target]) kept.push(await rpc<Later>('laterAdd', { target: to, text, at }).catch((e: Error) => (many ? { to, error: e.message } : Promise.reject(e))))
+        if (kept.some(k => 'error' in k)) process.exitCode = 1
+        const v: View = await rpc('state')
+        return out(many ? kept : kept[0], kept.map(k => ('error' in k ? `${k.to}: not kept: ${k.error}` : `sends ${dayTime(k.at)} to ${tabRef(v, k.tab)} (${k.id})`)).join('\n'))
+      }
+      if (flags.when !== undefined) { // F106: once its event comes (daemon/later.ts), not now
+        if (many || modes.length) throw new Error('--when goes to one tab, without --to, --queue, --steer or --interrupt')
+        const l = await rpc<Later & { sent?: true }>('laterAdd', { target, text, when: flags.when }, 60000)
+        return out(l, l.failed ? `not sent: ${l.failed}` : !l.sent ? `waits: sent once ${laterWords(l.when!)}${l.now ? ` (now: ${l.now})` : ''}` : 'sent')
+      }
       const sendTo = (to: string) => rpc('send', { target: to, text, mode: modes[0] ?? 'soon', ...(modes[0] === 'queue' && { whenIdle: true }) }, 150000)
       if (many) {
         const res: ({ to: string; error: string } | ({ to: string } & Awaited<ReturnType<typeof sendTo>>))[] = []

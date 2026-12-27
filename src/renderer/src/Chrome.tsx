@@ -147,7 +147,7 @@ export function chromeOf(r: ChromeIn) {
   }
   // Collision radar: where a workspace's changes meet another live worktree's, or what landed on its base since it
   // branched (the daemon's scanOverlaps); one you hid stays hidden while it reads the same
-  const radarKey = (w: WorkspaceView, c: Collision) => [w.id, c.ws ?? c.base, c.file, c.mine, c.theirs].join('|')
+  const radarKey = (w: WorkspaceView, c: Collision) => [w.id, c.ws ?? c.base, c.file, c.mine, c.theirs, ...(c.migration ? [c.migration.theirs] : [])].join('|')
   const radarOf = (w: WorkspaceView) => (w.overlaps ?? []).filter(c => !radarHid.includes(radarKey(w, c)))
   // One next step (shared/nextStep.ts): the toolbar's button (⌘G) and a row's chip; a click does it
   const stepsOn = settings.nextStep !== false

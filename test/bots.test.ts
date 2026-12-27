@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { botRoom } from '../src/shared/botLive.ts'
+import { botRoom, leftSaid } from '../src/shared/botLive.ts'
 import { changedLine } from '../src/shared/botDone.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 import { pdf } from './onePdf.ts'
@@ -186,8 +186,8 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   assert.equal(or.hits.length, 4)
   assert.deepEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === mine.id).fromBot, { id: bot.id, name: 'Helper' }, 'its counts from 0')
 
-  // W31: wake-ups that find nothing moved (its diff, its PR, its tasks): IDLE_MAX (6) in a row, then one line and none
-  const stopLine = async () => (await said()).includes('I stop following mine: say continue')
+  // W31: wake-ups that find nothing moved (its diff, its PR, its tasks): IDLE_MAX (6) in a row, then one card and none
+  const stopLine = async () => (await said()).some((x: string) => /^I stopped following this, and need your word to go on:\n- mine: 6 wake-ups in a row changed nothing\. /.test(x)) // A140
   for (let i = 1; !(await stopLine()); i++) {
     assert.ok(i <= 12, 'stopped by its idle ones')
     const before = or.hits.length
@@ -202,7 +202,7 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   assert.equal(or.hits.length, hits, 'followed no more')
 
   // Stop: none, until your message
-  await rig.rpc('botAsk', { id: bot.id, text: 'go on' })
+  await rig.rpc('botAsk', { id: bot.id, text: 'carry on' })
   await rig.rpc('botStop', { id: bot.id })
   await end(tab.id, 'after Stop')
   await sleep(600)
@@ -1953,7 +1953,7 @@ test("A119: a bot kept to a project reads its own numbers, not everyone's; a wak
   // another of its workspaces at work, of 1 at once: none free
   await rig.rpc('botSet', { id: bot.id, wip: 2 })
   const two = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'two', ...as })
-  const other = await until(() => rig.tab(two.id), 'the other agent')
+  const other = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(two.id)), 'the other agent up') // its own start's hook past: it would end the turn below
   await rig.rpc('hook', { tab: other.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
   await rig.rpc('botSet', { id: bot.id, wip: 1 })
   assert.match(await round('second is in'), /Your limits are near: \$0\.\d\d spent today, 1 of 1 workspaces at work \(the user sets them/)
@@ -1968,4 +1968,96 @@ test('A120: changedLine: the numbers, one file, nothing changed, not known', () 
   assert.deepEqual([changedLine(undefined), changedLine(null)], [undefined, undefined])
   // the project's own folder: against HEAD, so what the turn committed isn't seen
   assert.deepEqual([changedLine({ add: 0, del: 0, files: 0, dirty: 0 }, false), changedLine({ add: 1, del: 0, files: 1, dirty: 1 }, false)], [undefined, '+1 −0 in 1 file, 1 not committed'])
+})
+
+test("R181: what you sent to a bot's chat and to a thread goes on by itself after a restart, once, with no window; a paused bot's waits for Resume", async t => {
+  let slow = true
+  const or = await openrouter(t, [], () => ({ ...reply({ content: 'Seen.' }), ...(slow && { delay: 60_000 }) }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const [a, b] = [await rig.rpc('botAdd', { name: 'Ada' }), await rig.rpc('botAdd', { name: 'Bob' })]
+  const th = await rig.rpc('botThread', { id: b.id, op: 'new', title: 'Map' })
+  const asked = (s: string) => or.hits.filter(h => h.body.messages.at(-1).role === 'user' && text(h.body.messages.at(-1)).includes(s)).length
+  const file = (...p: string[]) => JSON.parse(readFileSync(join(rig.data, 'bots', ...p), 'utf8'))
+  const send = async (o: object, first: string, then: string) => {
+    void rig.rpc('botAsk', { ...o, text: first }).catch(() => {})
+    await until(() => asked(first) === 1, first)
+    await rig.rpc('botAsk', { ...o, text: then, queue: true })
+  }
+  await send({ id: a.id }, 'main one', 'main two')
+  await send({ id: b.id, thread: th.id }, 'thread one', 'thread two')
+  await rig.stop()
+  slow = false
+  await rig.start()
+  await until(() => asked('main two') === 1 && asked('thread two') === 1, 'both went, no chat looked at')
+  await until(() => file(a.id, 'chat.json').chat.at(-1).text === 'Seen.' && file(b.id, 'threads', `${th.id}.json`).chat.at(-1).text === 'Seen.', 'answered')
+  assert.deepEqual([asked('main two'), asked('thread two'), file(a.id, 'chat.json').queued], [1, 1, undefined])
+
+  slow = true
+  await send({ id: a.id }, 'main three', 'main four')
+  await rig.rpc('botsPause', { on: true })
+  await rig.stop()
+  slow = false
+  await rig.start()
+  await sleep(1500)
+  assert.equal(asked('main four'), 0, 'paused: nothing runs')
+  await rig.rpc('botsPause', { on: false })
+  await until(() => asked('main four') === 1, 'on Resume')
+})
+
+test("R181: one that couldn't go as Laki started (its bot past its spend, Bots off) goes at the bots' next tick once it may, nothing else waking them", async t => {
+  let slow = true
+  const or = await openrouter(t, [], () => ({ ...reply({ content: 'Seen.' }), ...(slow && { delay: 60_000 }) }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Ada' })
+  const asked = (s: string) => or.hits.filter(h => h.body.messages.at(-1).role === 'user' && text(h.body.messages.at(-1)).includes(s)).length
+  void rig.rpc('botAsk', { id: bot.id, text: 'first' }).catch(() => {})
+  await until(() => asked('first') === 1, 'first')
+  await rig.rpc('botAsk', { id: bot.id, text: 'second', queue: true })
+  await rig.rpc('settingsSet', { bots: false })
+  await rig.stop()
+  slow = false
+  await rig.start()
+  await sleep(500)
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('scheduleTick', {})
+  await until(() => asked('second') === 1, 'sent at the tick')
+})
+
+test("R181: a bot that asks you for another one: a restart before your pick, and its asker is still told, once", async t => {
+  const or = await openrouter(t, [], (b: any) => {
+    const q = text(b.messages.findLast((m: any) => m.role === 'user'))
+    const tool = b.messages.at(-1).role === 'tool'
+    if (/get it reviewed$/.test(q)) return tool ? reply({ content: 'Asked Rev.' }) : call('laki_bot_message', { to: 'Rev', text: 'review it' })
+    if (/review it/.test(q)) return tool ? reply({ content: '' }) : call('laki_ask', { question: 'Strict or quick?', options: ['Strict', 'Quick'] })
+    return reply({ content: /Quick/.test(q) ? 'Quick look: fine.' : 'Noted.' })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const [ada, rev] = [await rig.rpc('botAdd', { name: 'Ada' }), await rig.rpc('botAdd', { name: 'Rev' })]
+  const heard = async () => (await rig.rpc('aiState', { chat: `bot:${ada.id}` })).chat.filter((m: any) => m.laki).map((m: any) => m.text).join('\n')
+  const kept = () => (f => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : []).map((k: any) => k.state))(join(rig.data, 'bots', rev.id, 'asks.json'))
+  await rig.rpc('botAsk', { id: ada.id, text: 'get it reviewed' })
+  await until(async () => /Rev asks the user first/.test(await heard()), 'told it asks')
+  assert.deepEqual(kept(), ['picking'])
+  await rig.stop()
+  await rig.start()
+  const card = (await rig.rpc('aiState', { chat: `bot:${rev.id}` })).chat.findLast((m: any) => m.ask)
+  await rig.rpc('aiAnswer', { chat: `bot:${rev.id}`, id: card.ask.id, n: 1 })
+  await until(async () => /From Rev:[^]*Quick look: fine\./.test(await heard()), 'then its answer')
+  await until(() => !kept().length, 'told: nothing kept')
+  await rig.stop()
+  await rig.start()
+  await sleep(800)
+  assert.equal((await heard()).match(/From Rev:/g)?.length, 1)
+})
+
+test("R181: a phone's and Telegram's messages a restart drops are counted, never kept", () => {
+  assert.equal(leftSaid({ telegram: 2, phone: 1 }), "[Laki] Messages that waited here when Laki restarted weren't kept: 2 from Telegram, 1 from a phone. Send them again if they still matter.")
+  assert.match(leftSaid({ slack: 1, task: 1, phone: 0 }), /weren't kept: 1 from Slack, 1 from a scheduled task\./)
+  assert.deepEqual([leftSaid(undefined), leftSaid({}), leftSaid({ phone: 'x' }), leftSaid({ telegram: -1 })], ['', '', '', ''])
 })

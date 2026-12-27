@@ -4,20 +4,28 @@
 // Settings › Keys' that was given the same keys
 import type { AppCtx } from './appCtx'
 import { isPlace } from './AppParts'
-import { keyRec, keyLabel } from './ui'
+import { keyRec, keyLabel, ownUndo } from './ui'
 import { cmdFor, cmdLive, keyFor, type KeyId } from '../../shared/keys'
 import { paletteItems } from './Palette'
 import { pressOf } from '../../shared/widgetSchema'
 import { promptJump } from './Reader'
 import { api } from './api'
 import { cmdsIn } from './termCmds'
+import { lastUndo, recent } from './recent'
 import { closeWhat, digitTab, paneTo } from './roving'
 import { groupTabs, keyTabs } from './toolbar'
 import { paneBeside, tabsOf } from '../../shared/layout'
 
+const pageFind = (dialog: unknown) => {
+  const box = isPlace(dialog as AppCtx['dialog']) && !document.querySelector('dialog[open], .ask-overlay, .overlay') ? [...document.querySelectorAll<HTMLInputElement>('[data-page-find]')].find(x => x.offsetParent) : undefined
+  return !!box && (() => (box.focus(), box.select()))
+}
 export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: boolean) {
   const { byId, canLater, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, group, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, flipWs, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, view, ws, zoom } = app
   if (keyRec.on) return // a hotkey being recorded in Settings
+  // U181: Esc in a page's filter with nothing in it: the page has the keys again (with words in it, the field empties itself first)
+  const pf = e.key === 'Escape' && e.target instanceof HTMLInputElement && 'pageFind' in e.target.dataset ? e.target : undefined
+  if (pf && !pf.value) return void (e.preventDefault(), e.stopPropagation(), pf.blur())
   // development mode's element picker, over anything (a dialog, a page): its hotkey (Settings › General › Development)
   if (!force && settings.devMode === true && pickKey && !e.repeat && keyLabel(e) === pickKey) return void (e.preventDefault(), e.stopPropagation(), setPicking(p => !p))
   const field = (t => !!t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT') && !t.classList.contains('xterm-helper-textarea'))(e.target as HTMLElement | null)
@@ -44,7 +52,8 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     palette: () => setDialog(d => (d === 'palette' ? null : 'palette')),
     files: () => ws && setDialog(d => (d === 'files' ? null : 'files')),
     searchText: () => ws && setDialog(d => (d === 'search' ? null : 'search')),
-    find: () => dialog || findIn() || (tab && setFinds(m => ({ ...m, [tab.id]: (m[tab.id] ?? 0) + 1 }))), // not over a dialog; a diff's own (findIn) first
+    // U181: a page's own filter (data-page-find), its words selected; a page with none, or Settings' and Help's own ⌘F: the key goes on
+    find: dialog ? pageFind(dialog) : () => findIn() || (tab && setFinds(m => ({ ...m, [tab.id]: (m[tab.id] ?? 0) + 1 }))), // not over a dialog; a diff's own (findIn) first
     // the sidebar's filter: open, its box focused; pressed again in the box: closed
     filter: () => (document.activeElement?.closest('.side-find') ? setFind(null) : (setSideOpen(true), setFind(f => f ?? { q: '' }), requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.side-find input')?.focus()))),
     chatSearch: () => setDialog(d => (d === 'chats' ? null : 'chats')),
@@ -91,6 +100,14 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
   if (hit) return void (e.preventDefault(), e.stopPropagation(), void extRun(hit.w, hit.m, hereCtx()))
   if (!e.metaKey || e.altKey || e.ctrlKey) return
   const k = e.key.toLowerCase()
+  // U179: ⌘Z takes back the last thing Laki did for you (an archive, a delete, a card put away), where nothing has an undo of its
+  // own: not a field, a terminal, an editor of blocks open (data-own-undo: Workflows'; a diagram's), nor under a question or a dialog
+  if (k === 'z' && !e.shiftKey && !e.repeat && !field && (dialog === null || isPlace(dialog)) && !document.querySelector('dialog[open], .ask-overlay, .overlay') && !(e.target as HTMLElement | null)?.closest?.('.xterm, .bn-editor') && !ownUndo()) {
+    const last = lastUndo(recent.get())
+    if (!last) return // the key goes on
+    e.preventDefault(), e.stopPropagation()
+    return void recent.undo(last.id).then(why => (why ? app.toast(why, undefined, undefined, false, true) : app.toast(`Undone: ${last.text}`)))
+  }
   // ⌘⇧N: the tab bar's +, its menu (shell, each agent, command) to pick from with the keys
   if (e.shiftKey && k === 'n') return void (e.preventDefault(), e.stopPropagation(), dialog || document.querySelector<HTMLElement>('.newtab-btn')?.click())
   const cmds = e.shiftKey || dialog ? undefined : cmdsIn.get((e.target as HTMLElement | null)?.closest?.<HTMLElement>('.term[data-tab]')?.dataset.tab ?? '')

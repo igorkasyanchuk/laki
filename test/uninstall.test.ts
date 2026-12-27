@@ -102,3 +102,23 @@ test("R190: with scratch picked they go", async t => {
   await until(() => !running(pid), 'the daemon stops')
   await until(() => !existsSync(rig.data) || !readdirSync(rig.data).length, 'all of it goes').catch(e => assert.fail(`${e.message}: ${readdirSync(rig.data)}`))
 })
+
+test("S91: the app's own folder is a row of its own: kept without My data or a window, with its path and command; gone with My data from the app, which removes it as it quits", async t => {
+  const rig = await fresh(t)
+  const app = join(rig.home, process.platform === 'darwin' ? 'Library/Application Support/Laki' : '.config/Laki')
+  const row = async (o: object) => (await rig.rpc('uninstall', o)).rows.find((r: any) => r.id === 'app')
+  assert.equal(await row({}), undefined, 'none there')
+  mkdirSync(app, { recursive: true }), writeFileSync(join(app, 'Cookies'), 'x'.repeat(50_000))
+  assert.deepEqual((({ state, why }) => [state, why])(await row({ app })), ['kept', 'goes with My data'])
+  assert.deepEqual((({ state, detail }) => [state, /Laki, 0\.\d MB/.test(detail)])(await row({ app, data: true })), ['todo', true])
+  const cli = await row({ data: true })
+  assert.deepEqual([cli.state, cli.cmd], ['kept', `rm -r '${app}'`])
+  assert.match((await rig.cli('uninstall', '--data')).out, /Browser sign-ins and app files .*the app removes it[^]*by hand: rm -r/)
+  // this data folder is one of LAKI_HOME's: the Laki with none has its own, and the same app folder: never this one's to take, nor its command said
+  mkdirSync(join(rig.home, '.laki')), writeFileSync(join(rig.home, '.laki', 'state.json'), '{}')
+  for (const o of [{ app, data: true }, { data: true }]) assert.deepEqual((({ state, why, cmd }) => [state, why, cmd])(await row(o)), ['kept', 'the Laki with its data in ~/.laki uses it too', undefined])
+  assert.equal((await row({ app: join(rig.home, '.laki'), data: true })).state, 'todo', 'one of its own (--user-data-dir): as ever')
+  rmSync(join(rig.home, '.laki'), { recursive: true })
+  assert.equal((await rig.rpc('uninstall', { app, data: true, run: true })).rows.find((r: any) => r.id === 'app').state, 'later')
+  assert.ok(existsSync(join(app, 'Cookies')), 'the daemon never touches it')
+})

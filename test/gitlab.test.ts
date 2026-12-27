@@ -93,6 +93,9 @@ test('GitLab: Ship pushes and opens the MR with glab; an issue by number and the
   writeFileSync(join(lab, 'issues.json'), JSON.stringify([issue]))
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   assert.deepEqual(await rig.rpc('issueList', { project: p.id }), [{ number: 5, title: 'Cart rounds wrong', url: 'https://gitlab.com/o/repo/-/issues/5', assignees: ['ann'], prs: [] }])
+  await rig.rpc('issueList', { project: p.id, q: 'cart total' }) // F120
+  assert.match(log(rig), /glab issue list --search cart total --output json/)
+  assert.deepEqual((await rig.rpc('issueList', { project: p.id, q: '5' })).map((x: any) => x.number), [5])
   await assert.rejects(rig.rpc('wsNew', { project: p.id, issue: '--repo=x/y' }), /which GitLab issue\? its number/, 'never a flag to glab')
   const iw = await rig.rpc('wsNew', { project: p.id, issue: '#5', prompt: 'keep it small' })
   assert.equal(iw.id, 'issue-5-cart-rounds-wrong')
