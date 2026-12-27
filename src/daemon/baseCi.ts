@@ -25,13 +25,13 @@ export async function baseFails(at: At, pr: Pick<PR, 'url' | 'base'>): Promise<B
 }
 // a commit's check runs (a branch: its newest one's), each by its newest run: F174's too (landWatch.ts)
 export async function checkRuns(at: At, host: string, repo: string, ref: string) {
-  const r = await exec(at, 'gh', ['api', `repos/${repo}/commits/${encodeURIComponent(ref)}/check-runs?per_page=100`, '--hostname', host, '--jq', '{sha: (.check_runs[0].head_sha // ""), runs: [.check_runs[] | {name, conclusion, at: (.started_at // ""), url: .details_url}]}'], { timeout: 15_000, why: 'base' })
-  const j = JSON.parse(r.stdout) as { sha?: unknown; runs?: Run[] }
+  const r = await exec(at, 'gh', ['api', `repos/${repo}/commits/${encodeURIComponent(ref)}/check-runs?per_page=100`, '--paginate', '--hostname', host, '--jq', '{sha: (.check_runs[0].head_sha // ""), runs: [.check_runs[] | {name, conclusion, at: (.started_at // ""), url: .details_url}]}'], { timeout: 15_000, why: 'base' })
+  const pages = r.stdout.split('\n').filter(l => l.trim()).map(l => JSON.parse(l) as { sha?: unknown; runs?: Run[] }) // --jq's answer a page, a line each: a big matrix has over 100
   // a check run again on that commit: its newest counts
   const last = new Map<string, Run>()
-  for (const x of j.runs ?? []) if (typeof x.name === 'string' && String(x.at ?? '') >= String(last.get(x.name)?.at ?? '')) last.set(x.name, x)
+  for (const x of pages.flatMap(p => p.runs ?? [])) if (typeof x.name === 'string' && String(x.at ?? '') >= String(last.get(x.name)?.at ?? '')) last.set(x.name, x)
   const those = (f: (c: unknown) => boolean) => [...last].filter(([, x]) => f(x.conclusion)).map(([n]) => n)
-  return { sha: String(j.sha ?? ''), failed: those(c => FAILED.has(String(c))), pending: those(c => !c), passed: those(c => c === 'success'), links: Object.fromEntries([...last].flatMap(([n, x]) => (typeof x.url === 'string' ? [[n, x.url]] : []))) }
+  return { sha: String(pages[0]?.sha ?? ''), failed: those(c => FAILED.has(String(c))), pending: those(c => !c), passed: those(c => c === 'success'), links: Object.fromEntries([...last].flatMap(([n, x]) => (typeof x.url === 'string' ? [[n, x.url]] : []))) }
 }
 // a PR's failing checks that fail on its base too. ponytail: by name alone: one renamed since, or a matrix's under
 // another name, isn't matched, and one that fails there for another reason is

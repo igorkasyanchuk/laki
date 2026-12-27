@@ -45,10 +45,11 @@ From scans.md's PRs (pr.ts, ship.ts): what Laki does with a PR's checks past rea
   list. GitLab: not yet (a ponytail mark: `allow_failure` isn't read from the jobs).
 - The base after a merge (F174, `landWatch.ts`): `merge` tells `landHook`, which keeps the PR in `state.landed` (20, a day). `landTick`
   (60 s, slow, not while `ghRests`) reads its merge commit and that one's first parent (`gh pr view --json mergeCommit`), then the check
-  runs of both (`baseCi.ts` `checkRuns`): one failing there and not before it is `red`, a card (`landRed` in the view), one notice and
-  one push (`phoneNote`); red before it, or a card of that base already: dropped. The base's newest commit passing them ends it. `landAct`
+  runs of both (`baseCi.ts` `checkRuns`; a parent with no check of its own, a rebase's, is looked past): one failing there that passed
+  before it is `red`, a card (`landRed` in the view), one notice and one push (`phoneNote`); red before it, not known, or a card of that
+  base already: dropped, and one green 10 minutes after the merge. The base's newest commit passing them ends it, the same one run again too. `landAct`
   (`revert`, `fix`, `drop`) is the user's alone.
 - What an agent reads of a failed log (R305, `shared/ciLog.ts`): `ciLogs` and gitlab.ts `labCiLogs` hand `ciTexts` a reader; six logs at
   most, two at a time, each cut by `ciExcerpt` (`testFails` over all of it, 10 lines before and 30 after the first error, 20 of its
-  end; none of these: 80 lines), alike ones (the same tests, or the same error with its numbers out) as one, three told. A workflow's
+  end; one among the last 80 lines: from the first of those; none of these: 80 lines; the tests' names in a fence), alike ones (the same tests, or the same error with its numbers out) as one, three told. A workflow's
   `{{steps.<id>.log}}` and F174's Fix forward get the same; `prLog`, the window's, stays the last 80 lines.

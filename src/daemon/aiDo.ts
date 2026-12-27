@@ -2,7 +2,7 @@
 // agent, on the turn's own rpc; every check of theirs kept (a gate, a secret, a changed hook)
 import type { AiAct, GateHeld, SecretFound } from '../shared/types.ts'
 import { type Rpc, type UpdateDone, updatedLine } from '../shared/tools.ts'
-import { findWs, resolveTarget, state, tabsOf, tabStatus } from './core.ts'
+import { findWs, resolveTarget, state, statusOf, tabsOf } from './core.ts'
 
 // S92: a ship stopped by nothing but what looks like a key in test files: a card with all of them, whose Yes (yours, in the
 // window; never ask's never) lets those very hashes through. Something new found by then: another card
@@ -53,10 +53,10 @@ export async function archiveAct(a: AiAct, rpc: Rpc) {
 // agent; several, one that ended or none: said with the tabs there are, nothing sent
 export function relayTo(ref: string) {
   const [w, tref] = ref.split('/')
-  const named = tref || !state.workspaces.some(x => x.id === w) // a tab's own id or an @name too
+  const named = !!tref || ref.startsWith('@') || state.tabs.some(t => t.id === ref) // a tab's own id or an @name too; else a workspace's, its id's start as well
   const tab = named ? (() => { try { return resolveTarget(ref) } catch { return undefined } })() : undefined
   const ws = tab ? findWs(tab.workspace) : findWs(w)
-  const live = tabsOf(ws.id).filter(t => t.kind === 'agent' && tabStatus(t.id) !== 'exited')
+  const live = tabsOf(ws.id).filter(t => t.kind === 'agent' && statusOf(t) !== 'exited') // tabStatus never says so: a turn's status alone
   const list = live.map(t => `${t.id} (${t.name})`).join(', ') || 'none running'
   if (named ? !tab || !live.includes(tab) : live.length !== 1) throw new Error(`${named ? (tab ? `${tab.name} isn't a live agent` : `no tab ${tref ?? ref} in ${ws.id}`) : live.length ? `${ws.id} has ${live.length} agents: name one, <ws>/<tab>` : `${ws.id} has no agent running`}: ${list}. Nothing was sent`)
   return { tab: tab ?? live[0], ws }

@@ -361,6 +361,7 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     const rows = (Object.keys(manifest.counts ?? there) as (keyof Counts)[]).map(what => ({ what, now: here[what] ?? 0, backup: there[what] ?? 0 }))
     const aside = asideNew()
     if (p.dryRun) return { dryRun: true, manifest, rows, dropped, aside }
+    if (p.gone) await new Promise(r => setTimeout(r, 50)) // what's above holds the event loop: a close that came meanwhile is heard now
     if (pending) throw new Error('a restore is already under way: Laki is restarting') // one started while this was read
     if (left) throw log(`restore: ${file}: whoever asked left before it was read: nothing changed`), new Error('left before it was read: nothing changed')
     idle() // an agent that began meanwhile

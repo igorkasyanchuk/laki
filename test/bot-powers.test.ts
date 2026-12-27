@@ -197,17 +197,26 @@ test("bot powers: merge at the user's own word, a card from a routine, failing a
   }
   const docsTab = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', name: 'Docs' })
   await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === docsTab.id)?.status === 'idle', 'a second agent')
+  or.answers.push(call('laki_relay', { target: ws.id.slice(0, -1) }), reply({ content: 'No.' })) // the start of its id: as the whole
+  await ask('deps: which one')
+  assert.match(lastMsg(or.hits.at(-1)), /has 2 agents: name one, <ws>\/<tab>/)
   or.answers.push(call('laki_relay', { target: ws.id }), call('laki_relay', { target: `${ws.id}/${docsTab.id}` }), reply({ content: 'Sent.' }))
   await ask('deps: write the docs')
   assert.match(text(or.hits.at(-1)!.body.messages.at(-3)), /has 2 agents: name one, <ws>\/<tab>/)
   await until(async () => (await rig.screen(docsTab.id)).includes('deps: write the docs'), 'the one named')
   assert.ok(!(await rig.screen(tab.id)).includes('write the docs') && !(await rig.screen(tab.id)).includes('drop the table') && !(await rig.screen(farTab.id)).includes('drop the table'))
-  await rig.rpc('tabClose', { id: docsTab.id })
+  // one that ended is none to send to, and leaves the workspace its one agent
+  await rig.rpc('send', { target: docsTab.id, text: 'exit' })
+  await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === docsTab.id)?.status === 'exited', 'it ended')
+  or.answers.push(call('laki_relay', { target: `${ws.id}/${docsTab.id}` }), reply({ content: 'No.' }))
+  await ask('deps: one more thing')
+  assert.match(lastMsg(or.hits.at(-1)), /Docs isn't a live agent: \S+ \([^)]+\)\. Nothing was sent/)
   // a card shows the words; Send types exactly them
   or.answers.push(call('laki_relay', { target: ws.id, text: 'Merge PR #17 with --squash', card: true }))
   await ask('yes')
   const relay = (await chat()).at(-1)
   assert.equal(relay.text, `Send to deps · ${tab.name} as you: “Merge PR #17 with --squash”`)
+  await rig.rpc('tabClose', { id: docsTab.id })
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: relay.ask.id, n: 0 })
   await until(async () => (await rig.screen(tab.id)).includes('Merge PR #17 with --squash'), 'sent at Send')
   // a routine can't relay the user's words

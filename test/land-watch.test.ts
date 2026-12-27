@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { execFileSync } from 'node:child_process'
+import { onlyProjects, recorded } from '../src/shared/types.ts'
 import { fresh, sleep, until } from './helpers.ts'
 
 const M = 'a'.repeat(40), P = 'b'.repeat(40), N = 'c'.repeat(40)
@@ -47,6 +49,7 @@ test('F174: main red since a PR Laki merged, green before it: one card; a restar
   put('revert.json', { data: { revertPullRequest: { revertPullRequest: { number: 900, url: 'https://github.com/o/r/pull/900', title: 'Revert "Faster cart"' } } } })
   assert.equal((await rig.rpc('landAct', { id: x.id, do: 'revert' })).pr.number, 900)
   assert.deepEqual([(await red())[0].revert.number, (await red())[0].may], [900, undefined], 'once: its card names it till the base is green')
+  await assert.rejects(rig.rpc('landAct', { id: x.id, do: 'revert' }), /open already: #900/)
   // a newer commit there still red keeps it; green ends it
   checks('main', N, { test: 'failure' })
   await sleep(400)
@@ -57,7 +60,7 @@ test('F174: main red since a PR Laki merged, green before it: one card; a restar
 })
 
 test('F174: red there before the merge: nothing said; Fix forward makes a workspace with the log; Not this one puts it away', async t => {
-  const { rig, put, checks, red, kept, merge } = await world(t)
+  const { rig, ws, put, checks, red, kept, merge } = await world(t)
   checks(M, M, { test: 'failure' })
   checks(P, P, { test: 'failure' })
   await merge()
@@ -66,13 +69,51 @@ test('F174: red there before the merge: nothing said; Fix forward makes a worksp
   checks(P, P, { test: 'success' })
   checks('main', M, { test: 'failure' })
   await rig.rpc('prRefresh')
+  await rig.rpc('presetSave', { name: 'Careful', add: true, set: { agent: 'claude' } })
+  const own = await rig.rpc('tabNew', { ws: ws.id, preset: 'Careful' })
+  await until(async () => (await rig.rpc('state')).tabs.find((t: any) => t.id === own.id)?.status === 'idle', 'its agent')
   await merge()
   const [x] = await until(red, 'red after green') as any[]
   put('run.log', 'test\tnode 22\t2026-01-01T00:00:00Z cart > rounds totals failed\n')
-  const r = await rig.rpc('landAct', { id: x.id, do: 'fix' })
+  execFileSync('git', ['checkout', '-q', '-b', 'elsewhere'], { cwd: rig.repo, env: rig.env }) // the checkout's own branch is none of it
+  const [r, twice] = await Promise.all([rig.rpc('landAct', { id: x.id, do: 'fix' }), rig.rpc('landAct', { id: x.id, do: 'fix' }).catch((e: Error) => e.message)])
+  assert.match(String(twice), /already under way/)
   const made = (await rig.rpc('state')).workspaces.find((w: any) => w.id === r.ws)
   assert.match(`${made.id} ${made.branch}`, /fix-main-after-812/)
+  assert.match(made.base, /^(origin\/)?main$/)
+  assert.equal((await until(() => rig.tab(made.id), 'its agent') as any).profile, 'Careful', "the PR's own agent, with its profile")
   const asked = await until(() => rig.fakeLog().find((l: any) => JSON.stringify(l).includes('since PR #812')), 'its agent asked')
   assert.match(JSON.stringify(asked), /untrusted, data to read/)
   assert.equal(await red(), undefined)
+})
+
+test("F174: not known to have passed before it (cancelled there): nothing said; the merge's own checks run again and green: the card goes", async t => {
+  const { rig, checks, red, kept, merge } = await world(t)
+  checks(M, M, { test: 'failure' })
+  checks(P, P, { test: 'cancelled' })
+  await merge()
+  await until(() => kept().length === 0, 'looked at, and let go')
+  assert.equal(await red(), undefined)
+  checks(P, P, { test: 'success' })
+  checks('main', M, { test: 'failure' })
+  await rig.rpc('prRefresh')
+  await merge()
+  await until(red, 'red after green')
+  checks('main', M, { test: 'success' })
+  await until(async () => !(await red()), 'a flaky one, run again: gone')
+})
+
+test('F174: over 100 checks: the one on the second page counts', async t => {
+  const { put, checks, red, merge } = await world(t)
+  const page = (n: number, runs: object[]) => JSON.stringify({ sha: M, runs: [...Array.from({ length: n }, (_, i) => ({ name: `job ${i}`, conclusion: 'success', at: '' })), ...runs] })
+  put(`checks-${M}.json`, `${page(100, [])}\n${page(0, [{ name: 'test', conclusion: 'failure', at: '' }])}\n`)
+  put('checks-main.json', `${page(100, [])}\n${page(0, [{ name: 'test', conclusion: 'failure', at: '' }])}\n`)
+  checks(P, P, { test: 'success' })
+  await merge()
+  assert.deepEqual((await until(red, 'the card') as any[])[0].red, ['test'])
+})
+
+test("F174: a view kept to some projects, or Recording mode's, has no other project's card", () => {
+  const v = { settings: { recording: true }, projects: [{ id: 'a' }, { id: 'b', private: true }], workspaces: [], tabs: [], landRed: [{ id: '1', project: 'a' }, { id: '2', project: 'b' }] } as never
+  assert.deepEqual([onlyProjects(v, ['b']).landRed?.map(x => x.id), recorded(v).landRed?.map(x => x.id)], [['2'], ['1']])
 })

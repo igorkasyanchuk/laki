@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { STATE_V } from '../src/shared/update.ts'
 import { VERSION } from '../src/shared/version.ts'
-import { fresh, until } from './helpers.ts'
+import { fresh, sleep, until } from './helpers.ts'
 
 // R188: the data as it was before a new version touched it
 test('R188: another version’s first start keeps one copy of the data, the newest two stay, and one brings a deleted note back', async t => {
@@ -88,4 +88,23 @@ test('R257: a copy too slow to make before the update says it was made after it,
   await rig.start()
   const c = await until(async () => (await rig.rpc('beforeCopies')).find((x: any) => x.late), 'made once it was up') as any
   assert.deepEqual([c.name, c.from, c.tgz, c.stateV], ['before-0.100.0', '0.100.0', true, STATE_V])
+})
+
+test('R256: laki restore of a copy, all of it in one go: a caller that left meanwhile is heard before anything goes in', async t => {
+  const rig = await fresh(t, { env: { LAKI_TEST_BUSY: 'dataRestore' } }) // 3 s with the event loop held, as a big copy does
+  const { pid, port } = rig.info()
+  const copy = join(rig.data, 'before-0.1.0')
+  await until(() => existsSync(join(rig.data, 'state.json')), 'its state')
+  mkdirSync(copy)
+  copyFileSync(join(rig.data, 'state.json'), join(copy, 'state.json'))
+  writeFileSync(join(copy, 'manifest.json'), JSON.stringify({ laki: '0.1.0', stateV: STATE_V, made: Date.now() }))
+  const stop = new AbortController()
+  const asked = fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${rig.app}`, connection: 'close' }, body: JSON.stringify({ method: 'dataRestore', params: { file: 'before-0.1.0' } }), signal: stop.signal }).catch(() => 'left')
+  await sleep(1000)
+  stop.abort()
+  assert.equal(await asked, 'left')
+  await until(() => /whoever asked left before it was read: nothing changed/.test(rig.out), 'heard')
+  await sleep(400)
+  assert.equal(rig.info().pid, pid, 'no restart')
+  assert.deepEqual(readdirSync(rig.data).filter(n => /^\.restore-|^backup-before-restore-/.test(n)), [])
 })

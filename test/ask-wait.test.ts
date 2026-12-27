@@ -146,6 +146,9 @@ test("A285: every open question of a tab counts for a cycle: the end of one leav
   const cycle = (tab: string, target: string) => assert.rejects(ask(tab, target), /a cycle: it waits on your answer already/)
   const [ab, ac] = [await ask(a, b), await ask(a, c)]
   await cycle(b, a)
+  // one that fails as it's sent (no such tab) ends none of the others
+  await assert.rejects(askAgent(((m: string, x: object) => rig.rpc(m, { ...x, from: { ws: ws.id, tab: a } })) as any, `${ws.id}/none`, 'and you?', a, 1), /no tab none/)
+  await cycle(b, a)
   await over(a, ac.id)
   await cycle(b, a)
   await over(a, ab.id)

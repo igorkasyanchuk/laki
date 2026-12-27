@@ -280,7 +280,7 @@ export async function askFor(rpc: Rpc, target: string, question: string, me = pr
     }
     throw new Error(`no answer from ${target} in ${Math.round(waitMs / 60000)} minutes (it may still be working: laki screen ${target})`)
   } finally {
-    if (agent) await rpc('askWait', { on: false, ...(wait?.id && { id: wait.id }) }).catch(() => {}) // an older daemon, or gone: nothing to drop
+    if (wait) await rpc('askWait', { on: false, ...(wait.id && { id: wait.id }) }).catch(() => {}) // none kept (no such tab): an end with no id would drop the tab's other asks; gone: nothing to drop
   }
 }
 

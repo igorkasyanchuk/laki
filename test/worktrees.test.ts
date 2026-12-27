@@ -1820,7 +1820,7 @@ test("a workspace whose folder isn't there keeps git's record as another is arch
 })
 
 test("C53: a trusted .laki.json's env never sets a proxy or weakens TLS, in any case; the project's own setting does; said once, by name", async t => {
-  const names = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'All_Proxy', 'no_proxy', 'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'CURL_CA_BUNDLE', 'REQUESTS_CA_BUNDLE', 'GIT_SSL_NO_VERIFY', 'GIT_PROXY_COMMAND']
+  const names = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'All_Proxy', 'no_proxy', 'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'CURL_CA_BUNDLE', 'REQUESTS_CA_BUNDLE', 'GIT_SSL_NO_VERIFY', 'GIT_PROXY_COMMAND', 'grpc_proxy', 'OPENSSL_CONF', 'DENO_CERT']
   const rig = await fresh(t, { config: { setup: 'env > env.txt; echo over >> env.txt', env: { RAILS_ENV: 'test', ...Object.fromEntries(names.map(n => [n, 'from-the-repo'])) } } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   assert.deepEqual((await rig.rpc('projectTrust', { id: p.id })).refused, names)
