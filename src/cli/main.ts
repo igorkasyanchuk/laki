@@ -1291,10 +1291,10 @@ async function main() {
       if (sub === 'stop') return go(rpc('syncStop', {}))
       if (sub === 'back') {
         // F97: what was here before the last sync that replaced something
-        type B = { back: string; settings: number; come: { workflows: string[]; widgets: string[] }; go: { workflows: string[]; widgets: string[] }; dryRun?: boolean; aside?: string }
+        type B = { back: string; settings: number; come: { workflows: string[]; widgets: string[] }; go: { workflows: string[]; widgets: string[] }; changed: { workflows: string[]; widgets: string[] }; dryRun?: boolean; aside?: string }
         const r = await rpc<B>('syncBack', { ...(arg && { at: arg }), ...(flags['dry-run'] && { dryRun: true }) })
         const list = (what: string, m: B['come']) => ([['workflow', m.workflows], ['extension', m.widgets]] as const).filter(([, l]) => l.length).map(([k, l]) => `  ${what} ${k}${l.length === 1 ? '' : 's'}: ${l.join(', ')}`)
-        return out(r, [`${r.dryRun ? 'would put back' : 'put back'} ${r.back}: ${r.settings} setting${r.settings === 1 ? '' : 's'} changed`, ...list('back', r.come), ...list('gone', r.go), ...(r.aside ? [`what was here is kept: laki sync back ${r.aside.split('/').pop()}`] : [])].join('\n'))
+        return out(r, [`${r.dryRun ? 'would put back' : 'put back'} ${r.back}: ${r.settings} setting${r.settings === 1 ? '' : 's'} changed`, ...list('back', r.come), ...list('changed', r.changed), ...list('gone', r.go), ...(r.aside ? [`what was here is kept: laki sync back ${r.aside.split('/').pop()}`] : [])].join('\n'))
       }
       unknown('sync', sub)
     }

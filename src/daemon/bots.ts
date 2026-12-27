@@ -673,7 +673,7 @@ export function botRm(o: { id: string }) {
   owedSay(b, () => true, `What you asked ${b.name} for isn't done: it was deleted. Nothing more comes of it by itself`) // A109
   state.bots = state.bots!.filter(x => x.id !== b.id)
   tgWsGone(botChat(b.id)) // A49: its Telegram topic
-  pending.delete(b.id), followsOff(b.id) // no event of its written again, no tab waited on
+  pending.delete(b.id), followsOff(b.id), fileGone(evFile(b.id)), fileGone(asksFile(b.id)) // no event of its written again, no tab waited on
   for (const w of state.workspaces) if (w.keptBy?.id === b.id) delete w.keptBy // W54
   for (const x of state.bots) if (x.under === b.id) delete x.under // F12: its helpers on their own, none orphaned
   facts.delete(b.id)
@@ -1921,7 +1921,7 @@ function threadsTidy(b: Bot) {
 // said once that day; past WAKE_MAX for a workspace, one line and that one followed no more
 // W31: what moved in a workspace between two wake-ups: its diff (files.ts' stats), its PR's state and checks, the bot's tasks
 const progressMark = (w: Workspace, b: Bot) => (s => `${s ? `${s.add}/${s.del}/${s.files}/${s.fp ?? ''}` : ''}|${(pr => (pr ? `${pr.state}/${pr.checks}` : ''))(prOf(w.id))}|${(b.tasks ?? []).map(t => `${t.id}:${t.state}`).join(',')}`)(stats.get(w.id))
-export const wakeHooks: { back?: () => boolean } = {} // R181: aiBack.ts, what you sent before a restart first
+export const wakeHooks: { back?: () => boolean; waits?: () => boolean } = {} // R181: aiBack.ts, what you sent before a restart first; waits: some still does (botsTick)
 export function botsWake() {
   if (!wake || botsPaused()) return // R15: held till Resume
   if (wakeHooks.back?.()) return void setTimeout(botsWake, 200).unref() // R181

@@ -8,7 +8,7 @@
 // S33: a link and a secret's file (.env, a .pem, a .key) are never taken, either way, and what's here of them stays; git
 // there makes no link and runs no hook.
 // The user's alone: gates.ts
-import { createHash } from 'node:crypto'
+import { createHash, type Hash } from 'node:crypto'
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
@@ -54,19 +54,16 @@ function writeOut() {
     if (existsSync(from)) copy(from, to)
   }
 }
+// a file or a folder as writeOut would write it, into h
+function hashIn(h: Hash, f: string, rel: string): Hash {
+  if (!isDir(f)) return h.update(readFileSync(f))
+  for (const n of readdirSync(f).sort()) if (!SKIP.has(n) && !left(join(f, n))) hashIn(h.update(`\0${rel}/${n}\0`), join(f, n), `${rel}/${n}`)
+  return h
+}
 // what writeOut would write, as one hash: the same as at the last look, nothing here changed since
 function hereKey() {
   const h = createHash('sha1').update(settingsText())
-  const walk = (d: string, rel: string) => {
-    for (const n of readdirSync(d).sort()) {
-      const f = join(d, n)
-      if (SKIP.has(n) || left(f)) continue
-      h.update(`\0${rel}/${n}\0`)
-      if (isDir(f)) walk(f, `${rel}/${n}`)
-      else h.update(readFileSync(f))
-    }
-  }
-  for (const [name, from] of folders()) if (existsSync(from)) walk(from, name)
+  for (const [name, from] of folders()) if (existsSync(from)) hashIn(h, from, name)
   return h.digest('hex')
 }
 // the clone's, here: its settings over ours (a synced one it lacks: gone), its workflows and extensions for ours
@@ -163,16 +160,21 @@ function back(p: { at?: string; dryRun?: boolean }) {
   if (p.at !== undefined && !ASIDE.test(String(p.at))) throw new Error('at: a sync-before-… folder of Laki\'s')
   const name = p.at ?? readdirSync(dir).filter(n => ASIDE.test(n) && isDir(join(dir, n))).sort().at(-1)
   const src = name && join(dir, name)
+  // the last sync removed nothing here, so it kept no copy (R147): the newest is an earlier one's, put back only by its name
+  if (src && p.at === undefined && !p.dryRun && state.sync?.kept !== undefined && state.sync.kept !== name) throw new Error(`The last sync removed nothing here, so it kept no copy. The newest is from an earlier one: laki sync back ${name}`)
   if (!src || !isDir(src)) throw new Error(p.at ? `${p.at}: no such copy any more` : 'Nothing to put back: no sync has replaced anything here')
   const kept = (f => (existsSync(f) && !isLink(f) ? (JSON.parse(readFileSync(f, 'utf8')) as Record<string, unknown>) : {}))(join(src, 'settings.json'))
   const now = JSON.parse(settingsText()) as Record<string, unknown>
   const names = (d: string) => (isDir(d) ? readdirSync(d).filter(n => !SKIP.has(n) && !onlyLeft(join(d, n))) : [])
   const diff = (which: 'come' | 'go') => Object.fromEntries(folders().map(([n, here]) => (([a, b]) => [n, a.filter(x => !b.includes(x))])(which === 'come' ? [names(join(src, n)), names(here)] : [names(here), names(join(src, n))]))) as { workflows: string[]; widgets: string[] }
-  const r = { back: name, settings: [...new Set([...Object.keys(kept), ...Object.keys(now)])].filter(k => synced(k) && JSON.stringify(kept[k]) !== JSON.stringify(now[k])).length, come: diff('come'), go: diff('go') }
+  const other = (a: string, b: string) => isDir(a) !== isDir(b) || hashIn(createHash('sha1'), a, '').digest('hex') !== hashIn(createHash('sha1'), b, '').digest('hex')
+  const changed = Object.fromEntries(folders().map(([n, here]) => [n, names(here).filter(x => names(join(src, n)).includes(x) && other(join(src, n, x), join(here, x)))])) as { workflows: string[]; widgets: string[] } // there both times, not the same inside
+  const r = { back: name, settings: [...new Set([...Object.keys(kept), ...Object.keys(now)])].filter(k => synced(k) && JSON.stringify(kept[k]) !== JSON.stringify(now[k])).length, come: diff('come'), go: diff('go'), changed }
   if (p.dryRun) return { ...syncView(), ...r, dryRun: true }
   const no = onlyHere(src)
   if (no) throw new Error(no)
   const was = aside(name)
+  if (state.sync) (state.sync = { ...state.sync, kept: basename(was) }), save()
   // a folder the copy never had (none here then): empty, so what came since goes
   for (const [n] of folders()) mkdirSync(join(src, n), { recursive: true })
   readIn(src)
@@ -286,6 +288,7 @@ async function setup(p: { repo?: string; create?: string; first?: 'merge' | 'the
       stop()
       throw new Error(`What's here couldn't be kept first, so nothing changed: ${(e as Error).message}`)
     }
+    state.sync = { ...state.sync!, kept: basename(kept) }
     return readIn(), done({ aside: kept })
   }
   // merge both: this Mac's as a commit of its own, merged with the repo's as two Macs' would be
@@ -342,7 +345,7 @@ async function finish(mode: 'both' | 'pull', send?: boolean) {
   const kept = removes() ? aside() : undefined
   readIn()
   // read in: nothing to go on with, so a push that's refused leaves a next sync that fetches
-  state.sync = { ...state.sync!, mode: undefined, mine: undefined, was: undefined }
+  state.sync = { ...state.sync!, mode: undefined, mine: undefined, was: undefined, kept: kept ? basename(kept) : '' }
   save()
   await git(at(), 'branch', '-q', '-D', 'laki-here').catch(() => {})
   if (mode === 'both') await push()

@@ -4254,12 +4254,12 @@ const promptsFile = () => join(dir, 'prompts.json')
 const promptsSave = () => void keepFile(promptsFile(), 'Your prompt history', () => JSON.stringify(prompts)) // R192
 const promptsHad = () => prompts ?? ((l, n) => ((prompts = l.map(x => (m => (m === x.text ? x : (n++, { ...x, text: m })))(maskPrompt(x.text)))), n && (log(`prompt history: secrets masked in ${n} old prompt${n === 1 ? '' : 's'}`), promptsSave()), prompts))((readJson(promptsFile()) as PromptRec[] | null) ?? [], 0) // S90: an older Laki's, once
 export function promptKeep(text: unknown, at?: string | PromptCtx) {
-  const t = typeof text === 'string' ? typedOf(text).trim().slice(0, 4000) : '' // what you typed, not the context Laki put after it
+  const t = typeof text === 'string' ? maskPrompt(typedOf(text).trim()) /* S90: before the cut: never half a secret left bare */.slice(0, 4000) : '' // what you typed, not the context Laki put after it
   if (!t || t.startsWith('/') || promptNoise(t)) return // a /command isn't a prompt to send again
   const o: PromptCtx = typeof at === 'string' ? { ws: at } : (at ?? {})
   const project = o.project ?? state.workspaces.find(w => w.id === o.ws)?.project
   promptsHad()
-  prompts = promptAdd(prompts!, { text: maskPrompt(t) /* S90 */, at: Date.now(), ...Object.fromEntries(Object.entries({ ...o, project }).filter(([, v]) => typeof v === 'string' && v)) }, PROMPTS_MAX)
+  prompts = promptAdd(prompts!, { text: t, at: Date.now(), ...Object.fromEntries(Object.entries({ ...o, project }).filter(([, v]) => typeof v === 'string' && v)) }, PROMPTS_MAX)
   promptsSave()
 }
 // newest first, each with where it went in words (where: its label, else its workspace's or project's name) and an

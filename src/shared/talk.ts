@@ -1,7 +1,7 @@
 // Q2: the talk key's pill (main's talkWin, floater.ts talkPage): who a recording goes to, pure (test/talk.test.ts)
 import { SECRETS } from './secrets.ts'
 import type { Ask } from './types.ts'
-import { denyOf, risky, sayable, standing } from './ask.ts'
+import { denyOf, risky, sayable, secretHolds, standing } from './ask.ts'
 import { parseAt } from './when.ts'
 
 const ALLOW = /^(yes|allow|approve)\b/i // a plain allow: what a spoken yes picks (cardPick)
@@ -542,7 +542,7 @@ export function cardPick(text: string, t: { status?: string; ask?: Pick<Ask, 'op
     }
   }
   if (!o) return
-  if (t.secret) return { refuse: 'it asks for a secret' }
+  if (secretHolds(t)) return { refuse: 'it asks for a secret' }
   if (t.planAsk) return { refuse: 'a plan to approve' }
   if (a.what?.endsWith('…')) return { refuse: "its command isn't all there" }
   if (a.secrets?.length) return { refuse: 'a secret in it' }

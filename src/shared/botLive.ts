@@ -82,7 +82,7 @@ export function botLiveWork(bot: LiveBot, view: LiveView, thread?: string): Live
 
 // U48: an ask a small card can show and answer whole (AskPop.tsx): a menu read off it; a secret to type, a server's form
 // and a plan to change are answered in its tab
-export const asksHere = (t: Pick<TabView, 'status' | 'ask' | 'planAsk' | 'elicit' | 'secret'>) => t.status === 'waiting' && !!t.ask?.options.length && !t.planAsk && !t.elicit && !t.secret
+export const asksHere = (t: Pick<TabView, 'status' | 'ask' | 'planAsk' | 'elicit' | 'secret'>) => t.status === 'waiting' && !!t.ask?.options.length && !t.planAsk && !t.elicit && (!t.secret || !!t.secret.restarted) // R193: a restarted one holds nothing
 // a workspace's other tabs at work or waiting on you
 export const workspacePulse = <T extends LiveTab>(tabs: T[], ws: string, active?: string): T[] =>
   tabs
@@ -135,6 +135,6 @@ export function botRefs(md: string, o: { repo?: string; art?: (name: string) => 
 // R181: what never outlives a restart (its sender's gates end with its socket), said in its chat as it loads
 export function leftSaid(left: unknown) {
   const n = (k: string) => Math.min(99, Math.max(0, Math.floor(Number((left as Record<string, unknown> | null)?.[k]) || 0)))
-  const by = [['Telegram', n('telegram')], ['a phone', n('phone')]].flatMap(([from, k]) => (k ? [`${k} from ${from}`] : []))
+  const by = [['Telegram', n('telegram')], ['Slack', n('slack')], ['a phone', n('phone')], ['a scheduled task', n('task')]].flatMap(([from, k]) => (k ? [`${k} from ${from}`] : []))
   return by.length ? `[Laki] Messages that waited here when Laki restarted weren't kept: ${by.join(', ')}. Send them again if they still matter.` : ''
 }

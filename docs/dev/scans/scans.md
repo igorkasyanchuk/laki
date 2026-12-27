@@ -303,5 +303,5 @@ R91: the artifacts scan reads a storage folder's links file (`.laki-links.json`)
 E21: each name in the data folder is classified in dir.ts: DATA_SECRETS (a sandboxed agent's Read is denied it, there yet or not), BACKUP_KEEP (`laki backup` carries it), BACKUP_PART (by rules of its own: No project's files) or DATA_PLAIN (neither: temp and trash folders, caches, flags, agents' config folders, and what agents may read: images, files, storage, worktrees). test/docs.test.ts fails on a `join(dir, '<name>')` in src/daemon that's in none of them.
 
 Artifacts' count (R195): `scanFiles` walks each live workspace's storage folder with the port scan, never into `scratch/` or Laki's own folders
-(`kindOf`), reads a folder again only once its mtime moved, everything every 5 minutes, and stops at 20,000 names. The gallery, the pick and
+(`kindOf`), reads a folder again only once its mtime moved (one that couldn't be read: the next scan), everything every 5 minutes, and stops at 20,000 names. The gallery, the pick and
 `showWhat.ts` still list with `walkFiles`.

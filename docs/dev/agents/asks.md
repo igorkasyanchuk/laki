@@ -153,5 +153,7 @@ island, Slack, Telegram, a bot, a rule) words go with a no only. A question that
 
 An ask for a secret over a restart (R193, `secrets.ts`): each open one is in `<data>/secret-asks.json` (0600: names and which fields are plain,
 never a value); `secretsBack`, after the tabs are back, shows its card again (`restarted`) for what's left of SECRET_WAIT, if its tab
-runs. Its `laki secret` is gone, so the answer (or the refusal) is one message queued to the agent, with the file's path; asked again under the same
-name, the new card takes its place. `test/secrets-kept.test.ts`.
+is an agent's and runs (a shell's is dropped). Its `laki secret` is gone, so the answer (or the refusal) is one message queued to the agent, with the file's path (its
+agent ended: refused, the card stays till it runs again); asked again under the same
+name, the new card takes its place. It holds nothing else back (`shared/ask.ts` `secretHolds`): the agent went on, so its next permission is
+a rule's or yours to answer; Needs you says the secret while the tab asks nothing else. `test/secrets-kept.test.ts`.

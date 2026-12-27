@@ -351,8 +351,9 @@ export function thread(id = ''): Thread {
 }
 // the AI page's chat and the bots' (aiBack.ts) as the daemon starts: what was waiting in them goes (main.ts)
 export const aiResume = () => void (backStart({ load: c => void thread(c), waits: c => !busy.has(c) && !!threads.get(c)?.queue?.length, active: id => aiWake.active(id), room: () => aiWake.room(), go: c => drain(thread(c)) }), Array.isArray(readJson<{ queued?: unknown }>(chatPath)?.queued) && thread('')) // only with something queued: else it loads as it's first asked for
-// R181: a phone's and Telegram's, which a restart drops: how many, said as the chat loads again
-const notKept = (t: Thread) => (l => l.length && { left: { telegram: l.filter(q => tgRpcs.has(q.rpc)).length, phone: l.filter(q => !tgRpcs.has(q.rpc)).length } })((t.queue ?? []).filter(q => q.rpc !== aiHooks.local))
+// R181: Telegram's, Slack's, a phone's and a scheduled task's report (main.ts' hooks), which a restart drops: how many, said as the chat loads again
+const whose = (q: Queued) => (tgRpcs.has(q.rpc) ? 'telegram' : q.origin?.startsWith('Slack') ? 'slack' : q.text.startsWith("[Not the user's words: a scheduled task's report") ? 'task' : 'phone')
+const notKept = (t: Thread) => (l => l.length && { left: Object.fromEntries(['telegram', 'slack', 'phone', 'task'].map(k => [k, l.filter(q => whose(q) === k).length])) })((t.queue ?? []).filter(q => q.rpc !== aiHooks.local))
 const keptQueue = (t: Thread) => [...(t.going ?? []), ...(t.queue ?? [])].filter(q => q.rpc === aiHooks.local).map(({ rpc: _, at: __, ...q }) => q)
 const chatSays = (id: string) => (b => (b ? `${b.name}'s chat` : AGENT_CHAT.test(id) || id ? 'A chat with Laki AI' : "Laki AI's chat"))(botOf(id))
 export function changed(t: Thread) {

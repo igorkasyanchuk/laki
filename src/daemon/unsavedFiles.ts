@@ -2,9 +2,9 @@
 // prompts': kept in memory, said (the view's unsavedFiles, one line in the log a spell) and tried again every 30 s with
 // state.json (main.ts' diskTick, saveRetry); as the daemon stops, once more, then a copy beside stateSave's (0600), its path
 // in the log. Names and codes only leave here, never what a file says. No core import: core's modules use it
-import { existsSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { join, sep } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
 import type { UnsavedFile } from '../shared/types.ts'
 import { dir } from './dir.ts'
@@ -30,15 +30,14 @@ export function keepFile(path: string, name: string, data: () => string, mode = 
 export const fileGone = (path: string) => void failed.delete(path) // deleted on purpose: nothing to save
 export const unsavedFiles = (): UnsavedFile[] | undefined => (failed.size ? [...failed.values()].map(({ name, code, since }) => ({ name, code, since })) : undefined)
 export function filesRetry(): UnsavedFile[] | undefined {
-  for (const [path, k] of failed) if (existsSync(dirname(path))) keepFile(path, k.name, k.data, k.mode)
-  else failed.delete(path), unsavedWire.changed() // its bot or workspace deleted meanwhile
+  for (const [path, k] of failed) keepFile(path, k.name, k.data, k.mode) // its folder gone too (a disk away): kept all the same; one deleted on purpose: fileGone's
   return unsavedFiles()
 }
 // the daemon stops: what still can't be written goes where it may fit
 export function filesRescue(at = [dir, tmpdir()]) {
   filesRetry()
-  for (const [path, k] of failed) {
-    const name = `unsaved-${Date.now()}-${basename(dirname(path))}-${basename(path)}`
+  for (const [i, [path, k]] of [...failed].entries()) {
+    const name = `unsaved-${Date.now()}-${i}-${path.split(sep).slice(-3).join('-')}` // i: every bot's first thread is t1.json
     const to = at.map(d => join(d, name)).find(f => { try { return writeFileSync(f, k.data(), { mode: 0o600, flag: 'wx' }), true } catch { return false } })
     unsavedWire.log(`${k.name}: not saved as Laki stopped (${k.code})${to ? `: a copy is in ${to}` : ', and no copy could be written'}`)
   }

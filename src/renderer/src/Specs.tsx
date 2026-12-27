@@ -772,7 +772,7 @@ function OutFileNow({ at, dir, f, api, pageKey, onChange }: { at: Ref; dir: stri
       {head}
       {body?.cut && ( // F93: why a table or a .json ends early
         <p className="muted small">
-          First 2 MB. <button type="button" className="link small" onClick={() => api.reveal(`${dir}/${f.path}`)}>Show the file in Finder</button>
+          First 2 MB. <button type="button" className="link small" onClick={() => void bridge?.reveal?.(`${dir}/${f.path}`)}>Show the file in Finder</button>
         </p>
       )}
       {page && src && <iframe className="out-page" title={f.path} src={src} sandbox="allow-scripts" loading="lazy" /* a prototype runs once scrolled to */ />}

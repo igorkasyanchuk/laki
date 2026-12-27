@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { rescueLook } from '../src/daemon/stateSave.ts'
+import { fileGone, filesRescue, filesRetry, keepFile, unsavedFiles } from '../src/daemon/unsavedFiles.ts'
+import { tmp } from './tmp.ts'
 import { fresh, openrouter, reply, running, sleep, until } from './helpers.ts'
 
 test('100 saves in a row are at most 2 writes; a change an RPC answered is there after a kill -9', async t => {
@@ -234,6 +236,26 @@ test("R192: a bot's chat that can't be written is said, kept and saved once it c
   assert.ok(log().includes(copy) && !log().includes('plum'))
 })
 
+test("R192: a file whose folder can't be made, or is away, is kept and tried again; one deleted on purpose isn't", async t => {
+  const dir = tmp(t, 'unsaved')
+  const at = join(dir, 'away')
+  writeFileSync(at, '') // a file where its folder goes: nothing can be made in it
+  const [chat, gone] = [join(at, 'bots', 'chat.json'), join(at, 'bots', 'gone.json')]
+  for (const f of [chat, gone]) assert.equal(keepFile(f, f, () => '"words"'), false)
+  fileGone(gone)
+  assert.equal(filesRetry()?.length, 1, 'kept')
+  filesRescue([dir])
+  const copies = () => readdirSync(dir).filter(f => f.startsWith('unsaved-')).map(f => readFileSync(join(dir, f), 'utf8')).sort()
+  assert.deepEqual(copies(), ['"words"'])
+  const threads = ['a', 'b', 'c'].map(b => join(at, 'bots', b, 'threads', 't1.json')) // three bots' first threads, in one go
+  for (const f of threads) keepFile(f, f, () => f)
+  filesRescue([dir])
+  assert.deepEqual(copies().filter(x => x !== '"words"'), threads)
+  threads.forEach(fileGone)
+  rmSync(at)
+  assert.deepEqual([filesRetry(), unsavedFiles(), readFileSync(chat, 'utf8'), existsSync(gone)], [undefined, undefined, '"words"', false])
+})
+
 test("S90: the prompt history has a secret's place, never its value; an older Laki's is masked once, only their count in the log", async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -245,6 +267,9 @@ test("S90: the prompt history has a secret's place, never its value; an older La
   await until(() => existsSync(file), 'kept')
   assert.match(readFileSync(file, 'utf8'), /postgres:\/\/app:••••@db\.shop\.test/)
   assert.ok(!readFileSync(file, 'utf8').includes('fake-secret-new'))
+  await rig.rpc('send', { target: tab.id, text: `${'a '.repeat(1985)}postgres://app:fake-secret-0123456789@db.shop.test/main` }) // its 4,000 characters end inside the password
+  await until(() => readFileSync(file, 'utf8').includes('a a a'), 'kept too')
+  assert.ok(!readFileSync(file, 'utf8').includes('fake-secret'), 'masked before the cut')
   await rig.stop()
   writeFileSync(file, JSON.stringify([{ text: 'old postgres://app:fake-secret-old@db.shop.test/main', at: 1 }, { text: 'plain', at: 2 }]))
   await rig.start()

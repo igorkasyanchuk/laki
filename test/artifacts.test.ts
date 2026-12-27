@@ -87,5 +87,10 @@ test('R195: the scan never opens scratch/ or a folder of Laki; a folder is read 
   assert.equal(scanReads(), before + 4, 'all of it anew every 5 minutes')
   symlinkSync(join(root, 'reports'), join(root, 'link'))
   assert.ok(!(await scanFiles('w', root, now + 6 * 60_000 + 1)).some(f => f.startsWith('link')))
+  // one that can't be read (its time doesn't move as it can be again) is never kept as empty
+  chmodSync(join(root, 'reports/a/b'), 0)
+  if (process.getuid?.() !== 0) assert.deepEqual(await scanFiles('w2', root, now), ['top.md'])
+  chmodSync(join(root, 'reports/a/b'), 0o700)
+  assert.equal((await scanFiles('w2', root, now + 5000)).length, 3, 'read as it can be')
   assert.equal(NAMES_MAX, 20_000)
 })

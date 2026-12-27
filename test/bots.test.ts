@@ -1953,7 +1953,7 @@ test("A119: a bot kept to a project reads its own numbers, not everyone's; a wak
   // another of its workspaces at work, of 1 at once: none free
   await rig.rpc('botSet', { id: bot.id, wip: 2 })
   const two = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'two', ...as })
-  const other = await until(() => rig.tab(two.id), 'the other agent')
+  const other = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(two.id)), 'the other agent up') // its own start's hook past: it would end the turn below
   await rig.rpc('hook', { tab: other.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
   await rig.rpc('botSet', { id: bot.id, wip: 1 })
   assert.match(await round('second is in'), /Your limits are near: \$0\.\d\d spent today, 1 of 1 workspaces at work \(the user sets them/)
@@ -2006,6 +2006,27 @@ test("R181: what you sent to a bot's chat and to a thread goes on by itself afte
   await until(() => asked('main four') === 1, 'on Resume')
 })
 
+test("R181: one that couldn't go as Laki started (its bot past its spend, Bots off) goes at the bots' next tick once it may, nothing else waking them", async t => {
+  let slow = true
+  const or = await openrouter(t, [], () => ({ ...reply({ content: 'Seen.' }), ...(slow && { delay: 60_000 }) }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Ada' })
+  const asked = (s: string) => or.hits.filter(h => h.body.messages.at(-1).role === 'user' && text(h.body.messages.at(-1)).includes(s)).length
+  void rig.rpc('botAsk', { id: bot.id, text: 'first' }).catch(() => {})
+  await until(() => asked('first') === 1, 'first')
+  await rig.rpc('botAsk', { id: bot.id, text: 'second', queue: true })
+  await rig.rpc('settingsSet', { bots: false })
+  await rig.stop()
+  slow = false
+  await rig.start()
+  await sleep(500)
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('scheduleTick', {})
+  await until(() => asked('second') === 1, 'sent at the tick')
+})
+
 test("R181: a bot that asks you for another one: a restart before your pick, and its asker is still told, once", async t => {
   const or = await openrouter(t, [], (b: any) => {
     const q = text(b.messages.findLast((m: any) => m.role === 'user'))
@@ -2037,5 +2058,6 @@ test("R181: a bot that asks you for another one: a restart before your pick, and
 
 test("R181: a phone's and Telegram's messages a restart drops are counted, never kept", () => {
   assert.equal(leftSaid({ telegram: 2, phone: 1 }), "[Laki] Messages that waited here when Laki restarted weren't kept: 2 from Telegram, 1 from a phone. Send them again if they still matter.")
+  assert.match(leftSaid({ slack: 1, task: 1, phone: 0 }), /weren't kept: 1 from Slack, 1 from a scheduled task\./)
   assert.deepEqual([leftSaid(undefined), leftSaid({}), leftSaid({ phone: 'x' }), leftSaid({ telegram: -1 })], ['', '', '', ''])
 })

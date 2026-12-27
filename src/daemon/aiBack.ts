@@ -16,6 +16,7 @@ export const backAgain = (chat: string) => letGo.delete(chat) && (backAdd(chat),
 export function backStart(c: Chats) {
   chats = c
   wakeHooks.back = back
+  wakeHooks.waits = () => waiting.size > 0
   for (const b of state.bots ?? [])
     for (const thread of [undefined, ...(b.threads ?? []).filter(t => !t.archived).map(t => t.id)]) {
       const j = readJson<{ queued?: unknown; left?: unknown }>(botChatFile(b.id, thread))

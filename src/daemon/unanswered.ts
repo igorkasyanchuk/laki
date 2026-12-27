@@ -6,6 +6,7 @@
 // moved past again replaces the older one, and one asked again on screen drops it (Needs you has it live); Dismiss; its
 // workspace archived or gone, its project's setting off, or past its days: gone. state.unanswered, the view's as is
 import { randomBytes } from 'node:crypto'
+import { secretHolds } from '../shared/ask.ts'
 import type { Unanswered } from '../shared/types.ts'
 import { changed, findProject, log, rt, save, send, sessions, state, touched } from './core.ts'
 
@@ -35,7 +36,7 @@ export function unansweredTick(now = Date.now()) {
     }
     if (r?.status === 'waiting' && s && !s.exited) {
       const quiz = r.perm?.tool === 'AskUserQuestion' // claude's questions come as a PermissionRequest of their own
-      const a = (r.perm && !quiz) || r.planAsk || r.secret ? undefined : s.ask()
+      const a = (r.perm && !quiz) || r.planAsk || secretHolds(r) ? undefined : s.ask()
       const q = a && (quiz || !a.tool) ? a.question?.trim() : undefined
       if (!q) continue
       if (live.get(t.id)?.q !== q) live.set(t.id, { q, options: a!.options.map(o => o.label), at: now })

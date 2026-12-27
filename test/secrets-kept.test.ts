@@ -243,3 +243,44 @@ for (const keep of [true, false])
     assert.equal((await its()).secret, undefined)
     assert.equal(existsSync(file), false)
   })
+
+test("R193: after a restart: a shell's ask has no card (nobody there hears a message); an agent that ended keeps its card until it runs again", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const id = (await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')).id
+  const sh = (await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })).id
+  const of = async (tab: string) => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab)
+  for (const [tab, label] of [[id, 'Stripe key'], [sh, 'Shell key']]) {
+    rig.rpc('secretAsk', { label, from: { tab } }).catch(() => {})
+    await until(async () => (await of(tab)).secret, label)
+  }
+  await rig.stop()
+  await rig.start()
+  const card = await until(async () => (await of(id)).secret, "the agent's card again")
+  assert.equal((await of(sh)).secret, undefined, "the shell's: gone, as its command")
+  await until(async () => (await of(id)).status === 'idle', 'idle')
+  await rig.rpc('send', { target: id, text: 'exit' })
+  await until(async () => (await of(id)).status === 'exited', 'ended')
+  await assert.rejects(rig.rpc('secretGive', { id: card.id, value: 'fake-secret-ended' }), /isn't running/)
+  assert.equal((await of(id)).secret?.id, card.id, 'not told: its card stays')
+  await rig.rpc('secretGive', { id: card.id, refuse: true })
+  assert.equal((await of(id)).secret, undefined, 'a no goes, nobody to tell')
+})
+
+test("R193: a restarted ask holds nothing back: its agent went on, so a permission your rule allows is still answered while the card is open", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, allow: [{ tool: 'Bash', pattern: 'npm test' }] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const id = (await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')).id
+  const its = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)
+  rig.rpc('secretAsk', { label: 'Stripe key', from: { tab: id } }).catch(() => {})
+  await until(async () => (await its()).secret, 'the card')
+  await rig.stop()
+  await rig.start()
+  await until(async () => (x => x.secret?.restarted && x.status === 'idle')(await its()), 'its card again, its agent up')
+  await rig.rpc('send', { target: id, text: 'perm bash :: npm test' })
+  await until(async () => /picked: Yes\b/.test(await rig.screen(id)), 'answered by the rule', 8000)
+  assert.equal((await its()).secret.label, 'Stripe key', 'the card is still there')
+})

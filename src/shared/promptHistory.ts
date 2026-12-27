@@ -49,6 +49,6 @@ export const promptModes = (scope: PromptScope): PromptMode[] => [...(scope.chat
 // here's, with the thread's own messages you sent (newest first) that the file doesn't have yet (sent before U18)
 export function withRecent(here: PromptRec[], recent: { text: string; at: number }[]): PromptRec[] {
   const seen = new Set(here.map(x => promptNorm(x.text)))
-  const more = recent.map(r => ({ text: typedOf(r.text), at: r.at })).filter(r => !promptNoise(r.text) && !seen.has(promptNorm(r.text)) && (seen.add(promptNorm(r.text)), true)) // as the file keeps them
+  const more = recent.map(r => ({ text: maskPrompt(typedOf(r.text)), at: r.at })).filter(r => !promptNoise(r.text) && !seen.has(promptNorm(r.text)) && (seen.add(promptNorm(r.text)), true)) // as the file keeps them
   return [...here, ...more].sort((a, b) => b.at - a.at)
 }

@@ -393,3 +393,13 @@ test('U178: askKey: a digit answers a plain choice, lights a standing one or one
   assert.deepEqual([askKey(secret, 'claude', '1'), askKey(secret, 'claude', '2')], [{ light: 1 }, { answer: 2 }])
   assert.equal(askKey(undefined, 'claude', '1'), undefined)
 })
+
+test('R193: a secret asked for before a restart holds nothing back; one its command waits for does', () => {
+  const t = (secret: object) => ({ status: 'waiting', secret, ask: { tool: 'Bash', what: 'npm test', options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }], at: 1 } })
+  const live = { id: 'x', label: 'Key' }
+  const old = { ...live, restarted: true }
+  assert.deepEqual([hotkeyAnswer(t(live)), hotkeyAnswer(t(old))], ['refuse:it asks for a secret', 'allow'])
+  assert.deepEqual([bulkOk(t(live)), bulkOk(t(old))], [false, true])
+  const rule: AllowRule[] = [{ tool: 'Bash', pattern: 'npm test', addedAt: 1 }]
+  assert.deepEqual([allowRuleOf(rule, t(live)), allowRuleOf(rule, t(old))], [undefined, rule[0]])
+})

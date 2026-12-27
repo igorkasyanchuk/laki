@@ -149,22 +149,27 @@ export function secretAsk(o: { label?: unknown; fields?: unknown; from?: { tab?:
   })
 }
 // R193: the asks open as the last daemon went, once its tabs are back: each one's card again while its time lasts and its
-// tab runs. No command waits any more: your answer goes to the agent as one message of Laki's
+// agent runs (a shell's: nobody there to tell). No command waits any more: your answer goes to the agent as one message of
+// Laki's, before the card goes: an agent that ended can't be told, so the card stays till it runs again
 export function secretsBack(now = Date.now()) {
   for (const { id, tab: tabId, ws, label, project, fields, at } of readJson<(Open & { id: string })[]>(asksFile()) ?? []) {
     const tab = state.tabs.find(t => t.id === tabId)
     const left = at + SECRET_WAIT - now
-    if (!tab || !(left > 0) || !(sessions.has(tabId) || queued.has(tabId)) || rtOf(tabId).secret) continue
+    if (!tab || !tracked(tab) || !(left > 0) || !(sessions.has(tabId) || queued.has(tabId)) || rtOf(tabId).secret) continue
     const r = rtOf(tabId)
     r.secret = { ...(fields ? { id, label, fields } : cardOf(id, label, ws, project)), restarted: true }
     const done = (res: { path?: string; paths?: Record<string, string>; refused?: string }) => {
+      const what = res.paths ? `in ${Object.entries(res.paths).map(([k, p]) => `${k}: ${p}`).join(', ')}` : res.path ? `in ${res.path}` : ''
+      const said = what ? `The user gave “${label}”, which you asked for before Laki restarted: it is ${what} (read it from there, never print it).` : res.refused === 'refused' ? `The user didn't give “${label}”, which you asked for before Laki restarted.` : ''
+      try {
+        if (said) send({ target: tabId, text: `[Laki] ${said}`, whenIdle: true })
+      } catch (e) {
+        if (what) throw e
+      }
       clearTimeout(timer)
       asks.delete(id), asksKeep()
       if (r.secret?.id === id) r.secret = undefined
       changed()
-      const what = res.paths ? `in ${Object.entries(res.paths).map(([k, p]) => `${k}: ${p}`).join(', ')}` : res.path ? `in ${res.path}` : ''
-      const said = what ? `The user gave “${label}”, which you asked for before Laki restarted: it is ${what} (read it from there, never print it).` : res.refused === 'refused' ? `The user didn't give “${label}”, which you asked for before Laki restarted.` : ''
-      if (said) send({ target: tabId, text: `[Laki] ${said}`, whenIdle: true })
     }
     const timer = setTimeout(() => done({}), left) // its time over: the card goes, nobody waits
     asks.set(id, { tab: tabId, ws, label, project, ...(fields && { fields }), at, restarted: true, done })

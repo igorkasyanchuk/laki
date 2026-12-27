@@ -14,7 +14,7 @@ import type { FlowView, PausedFlow } from '../../shared/workflow'
 import { FLOW_WHY } from '../../shared/island'
 import type { PopupPick } from '../../shared/popupTaps'
 import { popupTaps } from '../../shared/popupTaps'
-import { bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, limitSaid, optLabel } from '../../shared/ask'
+import { bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, limitSaid, optLabel, secretHolds } from '../../shared/ask'
 import { api } from './api'
 import { ElicitStrip } from './Elicit'
 import { wsName } from './appCtx'
@@ -683,10 +683,11 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const [, grow] = useState(0)
   const swipe = useSwipe(() => api.seenUndo?.(t))
   const held = !waiting && !!t.riskHeld // U50: Risk Hold's: Keep or Undo turn, in place of a finish's
-  const plain = !waiting && !held && !failedNeed({ t, w })
+  const secret = !waiting && !held ? t.secret : undefined // R193: from before a restart (its agent went on), or a shell's: the tab isn't waiting, its card is
+  const plain = !waiting && !held && !secret && !failedNeed({ t, w })
   const raise = !!w.capOver && !!api.capRaise && t.kind === 'agent' && (!!w.capDay || (!!w.spend?.cap.usd && !(w.spend.cap.tokens && (w.spend.tokens ?? 0) >= w.spend.cap.tokens))) // over on tokens: its Spend cap… menu (dollars raised would lift nothing)
   const useReset = !!t.limit && !!t.resets && !!api.useReset // #1: its account has a plan-limit reset: Use reset (Reply then waits for room: off)
-  const canReply = !!api.reply && !waiting && !t.loop && !t.failed && !out && t.kind === 'agent' && !useReset
+  const canReply = !!api.reply && !waiting && !secret && !t.loop && !t.failed && !out && t.kind === 'agent' && !useReset
   if (plain && (api.phone ? !shown : api.rows && !opened.has(id))) {
     const expand = () => (api.phone ? show?.() : (opened.add(id), grow(n => n + 1)))
     return (
@@ -710,9 +711,9 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
     )
   }
   return (
-    <div className={`need ${waiting || held ? 'need-wait' : 'need-done'}${stale ? ' need-stale' : ''}${shown ? ' need-shown' : ''}`} data-flip={flip} data-swipe-tab={t.id} data-key={next ? 'next' : undefined} data-newest={newest || undefined} tabIndex={0} role="group" aria-label={`${api.name(w)} · ${t.name}: ${waiting ? `asks ${(t.secret ? `for a secret: ${t.secret.label}` : t.ask?.question || t.ask?.what || (allow ? 'for permission' : 'for you')).slice(0, 160)}` : t.loop ? 'looping' : 'done'}`} onClick={e => api.open(t, e.currentTarget)} onKeyDown={key}>
+    <div className={`need ${waiting || held || secret ? 'need-wait' : 'need-done'}${stale ? ' need-stale' : ''}${shown ? ' need-shown' : ''}`} data-flip={flip} data-swipe-tab={t.id} data-key={next ? 'next' : undefined} data-newest={newest || undefined} tabIndex={0} role="group" aria-label={`${api.name(w)} · ${t.name}: ${waiting || secret ? `asks ${(secret || secretHolds(t) ? `for a secret: ${t.secret!.label}` : t.ask?.question || t.ask?.what || (allow ? 'for permission' : 'for you')).slice(0, 160)}` : t.loop ? 'looping' : 'done'}`} onClick={e => api.open(t, e.currentTarget)} onKeyDown={key}>
       <div className="need-head">
-        <Glyph s={waiting || held ? 'waiting' : t.loop ? 'running' : 'done'} />
+        <Glyph s={waiting || held || secret ? 'waiting' : t.loop ? 'running' : 'done'} />
         <b className="need-ws">
           <MidText text={api.name(w)} />
         </b>
@@ -741,7 +742,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
       {!open ? null : waiting ? (
         <>
           {t.elicit && <div onClick={e => e.stopPropagation()}><ElicitStrip tab={t} compact /></div>}
-          {!t.elicit && <div className="need-q">{t.secret ? `Asks for a secret: ${t.secret.label}${t.secret.saved ? " (kept: one click gives it)" : ""}` : t.ask?.question || (allow ? 'Asks for permission' : 'Waiting for you')}</div>}
+          {!t.elicit && <div className="need-q">{secretHolds(t) ? `Asks for a secret: ${t.secret!.label}${t.secret!.saved ? " (kept: one click gives it)" : ""}` : t.ask?.question || (allow ? 'Asks for permission' : 'Waiting for you')}</div>}
           {t.held && <div className="muted small">Asked because it touches {t.held}</div>}
           {t.limitUp && <div className="muted small">{limitSaid(t.limitUp)}</div>}
           {api.cold && <CacheLeft t={t} />}
@@ -795,6 +796,8 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
         </>
       ) : held ? (
         <HeldTurn t={t} onLine={api.heldLine} onFail={e => api.toast?.(e.message)} />
+      ) : secret ? (
+        <div className="need-q">Asks for a secret: {secret.label}{secret.restarted && ' (before Laki restarted)'}</div>
       ) : t.loop ? (
         <>
           <div className="need-q">

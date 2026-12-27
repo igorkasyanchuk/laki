@@ -7,7 +7,7 @@
 // permission ask read whole; once per wait, none under Do not disturb, a muted or hidden workspace (Recording mode);
 // closed as the tab stops waiting
 import { type Agent, codexBoxed, isAgent, PERM_RANK, PERM_WORDS, permRank, PERMS, type RunAction, type Sep, type Tab, type View, withinCeiling } from '../shared/types.ts'
-import { OPEN_TAB, waitKind } from '../shared/ask.ts'
+import { OPEN_TAB, secretHolds, waitKind } from '../shared/ask.ts'
 import { alertClose, alertShow } from './alerts.ts'
 import { answer, broadcast, changed, clients, leadMode, log, presetNamed, save, sessions, startsAskless, state, tabStatus, turnWaits, view } from './core.ts'
 import { ownArgs } from './loginShell.ts'
@@ -111,7 +111,7 @@ export function waitCardsWire() {
     if (!whose(t) || cards.has(t.id)) return
     const tv = (view() as View).tabs.find(x => x.id === t.id)
     const kind = waitKind({ ask: tv?.ask, planAsk: tv?.planAsk, secret: tv?.secret, elicit: tv?.elicit }, o.question)
-    const mayNot = kind === 'perm' || !!tv?.planAsk || !!tv?.secret || !!tv?.elicit || tv?.ask?.tool === 'ExitPlanMode'
+    const mayNot = kind === 'perm' || !!tv?.planAsk || (!!tv && secretHolds(tv)) || !!tv?.elicit || tv?.ask?.tool === 'ExitPlanMode'
     const c: { id?: string; timer?: NodeJS.Timeout; watch?: NodeJS.Timeout } = {}
     cards.set(t.id, c)
     if (mayNot) show(t, o.question)

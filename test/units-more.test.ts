@@ -3069,6 +3069,7 @@ test('S90: maskPrompt: the secret alone, a URL keeps its user and host; two prom
   assert.equal(maskPrompt(p('fake-secret-1')), 'connect to postgres://app:••••@db.shop.test/main and count the orders')
   assert.equal(maskPrompt(maskPrompt(p('fake-secret-1'))), maskPrompt(p('fake-secret-1')))
   assert.equal(maskPrompt('fix the cart'), 'fix the cart')
+  assert.deepEqual(withRecent([{ text: maskPrompt(p('fake-secret-1')), at: 5 }], [{ text: p('fake-secret-1'), at: 5 }]).map(x => x.text), [maskPrompt(p('fake-secret-1'))], "the chat's own message is the one the file has: once, masked")
   const l = [p('fake-secret-1'), p('fake-secret-2')].reduce<PromptRec[]>((l, t, at) => promptAdd(l, { text: maskPrompt(t), at }, 9), [])
   assert.deepEqual(l.map(x => x.at), [1])
 })

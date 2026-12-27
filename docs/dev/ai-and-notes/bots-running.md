@@ -64,5 +64,5 @@ prompt, nor to an SSH host's; an agent's or a client's `files` are dropped.
 
 What you sent over a restart (R181, `aiBack.ts`): a bot's chat and threads keep your `queued` in their files; `aiResume` loads each
 with some as the daemon starts, and `botsWake`'s first step sends one at a time, once its bot may work (not paused, off, snoozed, quiet nor
-past its spend, a free place). A phone's and Telegram's are only counted (`left`) and said in the chat. A bot that asks you for another one:
+past its spend, a free place); `botsTick` looks again while some waits (a new day, Bots on again). A phone's, Telegram's, Slack's and a scheduled task's report are only counted (`left`) and said in the chat. A bot that asks you for another one:
 its asker, the chat and the card are kept in its `asks.json` (`picking`), and `asksBack` waits for the pick again.

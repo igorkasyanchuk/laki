@@ -78,5 +78,5 @@ rate limit). Tested in `test/restart.test.ts` (*didn't resume*).
 
 What else can't be written (R192, `unsavedFiles.ts`): a Laki AI or bot chat, a bot's events and asks, `prompts.json` go through `keepFile`: a write that
 fails keeps what to write (read anew at each try), says it once in the log and as the view's `unsavedFiles` (names and codes only: the bar
-over the tabs, its *Retry* is `saveRetry`), is tried again by `diskTick`, and as the daemon stops goes to `<data>/unsaved-…` or the
+over the tabs, its *Retry* is `saveRetry`), is tried again by `diskTick` (its folder away too; one deleted on purpose: `fileGone`), and as the daemon stops goes to `<data>/unsaved-…` or the
 temp folder, 0600. `prompts.json` never has a secret's value (S90: `maskPrompt`, an older one's once as it's read).

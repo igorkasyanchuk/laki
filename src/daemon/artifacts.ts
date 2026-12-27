@@ -69,7 +69,7 @@ export const walkFiles = async (dir: string, rel = ''): Promise<string[]> => {
   return out
 }
 // R195: the scan's walk: walkFiles' files without scratch/ (a .url in there is no link either) and Laki's own folders, each
-// folder's names kept by its time (a file added, removed or renamed moves it), everything read anew every FULL_MS;
+// folder's names kept by its time (a file added, removed or renamed moves it, a change of its rights too), everything read anew every FULL_MS;
 // NAMES_MAX names a workspace at most, said once
 const FULL_MS = 5 * 60_000
 export const NAMES_MAX = Number(process.env.LAKI_ART_NAMES) || 20_000
@@ -88,10 +88,11 @@ export async function scanFiles(id: string, root: string, now = Date.now()): Pro
     const st = await lstat(join(root, rel)).catch(() => undefined)
     if (!st?.isDirectory()) return void c.at.delete(rel)
     let d = c.at.get(rel)
-    if (d?.m !== st.mtimeMs) {
+    if (d?.m !== st.ctimeMs) { // ctime, not mtime: its rights taken away (a disk away, a chmod) are a change too
       reads++
-      const es = (await readdir(join(root, rel), { withFileTypes: true }).catch(() => [])).filter(e => !e.name.startsWith('.'))
-      d = { m: st.mtimeMs, files: es.filter(e => e.isFile()).map(e => e.name), dirs: es.filter(e => e.isDirectory() && (rel || entered(e.name))).map(e => e.name) }
+      const es = (await readdir(join(root, rel), { withFileTypes: true }).catch(() => undefined))?.filter(e => !e.name.startsWith('.'))
+      if (!es) return void c.at.delete(rel) // can't be read now: looked at again the next scan, never kept as empty
+      d = { m: st.ctimeMs, files: es.filter(e => e.isFile()).map(e => e.name), dirs: es.filter(e => e.isDirectory() && (rel || entered(e.name))).map(e => e.name) }
       c.at.set(rel, d)
     }
     const at = rel ? `${rel}/` : ''
