@@ -5,7 +5,7 @@
 import { ARCHIVE_FAILED, type DetachedKept, TRASH_FAILED, WS_TRASH_DAYS, type Gate, type GateHeld, type View, type WorkspaceView } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import type { Dispatch, SetStateAction } from 'react'
-import { api } from './api'
+import { api, bridge } from './api'
 import { type AppBase, wsName } from './appCtx'
 import { ago, prState } from './Info'
 import { detachedSaid, forgeName, leftSaid, prNo, rmVerdict, shortPath } from './text'
@@ -117,12 +117,14 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const v = view ?? { tabs: [], workspaces: [], projects: [], settings: undefined, caps: undefined, api: undefined }
     return wsRiskRow(w, v as Pick<View, 'tabs' | 'workspaces' | 'projects' | 'settings' | 'caps' | 'api'>, archive, { dirty: pk.dirty, ahead: pk.ahead, unpushed: pk.unpushed, subs: pk.subs?.length, ignored: pk.ignored?.length, op: pk.op, unseen: pk.unseen, kept: pk.kept })
   }
+  // C51: refused for another git worktree in its folder: the same words, with the way to it
+  const inside = (e: Error) => ((at => at && bridge?.reveal && toast(e.message, () => void bridge!.reveal!(at), 'Show in Finder'))(/another git worktree inside it \((.+?)(?:, branch |\):)/.exec(e?.message ?? '')?.[1]), undefined)
   const rmWs = async (w: WorkspaceView) => {
     // C5: its artifacts are kept (Settings › Resources › Artifacts of deleted workspaces) unless this is ticked
     const drop = w.artifacts && view?.settings?.keepStorage !== false ? { label: `Also delete its ${w.artifacts === 1 ? 'artifact' : `${w.artifacts} artifacts`}`, on: false } : undefined
     const { facts, verdict } = await rmFacts(w)
     if ((await choose(`Delete ${wsName(w)}?`, `Its tabs stop${w.kind === 'worktree' ? ', the worktree is removed (the branch stays)' : ''}.`, [{ label: 'Cancel' }, { label: 'Delete', primary: true, danger: true }], drop, undefined, facts, verdict)) !== 1) return
-    const rm = (allowLose?: true) => busyWith([w.id], 'deleting', () => call<{ trashed?: boolean; detached?: DetachedKept; left?: string } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }), ...(allowLose && { allowLose }) }).then(x => x ?? {}, (e: Error) => (e?.message?.includes(TRASH_FAILED) ? ('trash' as const) : undefined)))
+    const rm = (allowLose?: true) => busyWith([w.id], 'deleting', () => call<{ trashed?: boolean; detached?: DetachedKept; left?: string } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }), ...(allowLose && { allowLose }) }).then(x => x ?? {}, (e: Error) => (inside(e), e?.message?.includes(TRASH_FAILED) ? ('trash' as const) : undefined)))
     let r = await rm()
     // git couldn't keep its work in the trash (wsTrash.ts): nothing was deleted; gone for good only on a second yes
     if (r === 'trash') r = (await ask(`Delete ${wsName(w)} without the trash?`, { text: "Its uncommitted files and unpushed commits couldn't be kept (the toast says why): deleted now, they're gone for good.", ok: 'Delete anyway', danger: true })) ? await rm(true) : undefined
@@ -162,7 +164,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
     return f(true)
   }
   // R109: git couldn't keep these ones' uncommitted files, so nothing was archived: only on this second yes, without them
-  const lost = (e: Error) => (e?.message?.includes(ARCHIVE_FAILED) ? ('lost' as const) : undefined)
+  const lost = (e: Error) => (inside(e), e?.message?.includes(ARCHIVE_FAILED) ? ('lost' as const) : undefined)
   const loseAsk = (ws_: WorkspaceView[]) =>
     ws_.length === 1
       ? ask(`Archive ${wsName(ws_[0])} without its uncommitted files?`, { text: "They couldn't be kept for Restore (the toast says why): archived now, they're lost for good. The branch stays.", ok: 'Archive anyway', danger: true })

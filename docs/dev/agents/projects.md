@@ -133,3 +133,7 @@ one's kept files are looked for by `refAt`: git failing stops the delete, it isn
 an archive): a bot that follows the workspace gets an event (`followHooks.setup`), a lead a line in its chat (the output
 fenced), the window `ev: 'setupFailed'` (a notification unless that workspace is in front), the phone `phoneOver` while
 `setupFail` still stands, neither when a mute or its bot keeps it from you. `laki_state` has `setupFailed: { code }`.
+
+C51: a worktree with another one of its repository inside its folder (`wsArchive.ts` `nestedNo`: `git worktree list`, real paths) is never
+archived nor deleted, by you or by itself (the trash's `mayStop` too), whatever is allowed; the window's toast shows it in Finder. A record
+whose folder is gone doesn't count; a clone inside, and an SSH host's, aren't looked for.

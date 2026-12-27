@@ -4,7 +4,7 @@
 // loads (test/load-order.test.ts).
 import { followsLeft } from './botFollow.ts'
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { ARCHIVE_FAILED, type DetachedKept, type GateHeld, type Project, RAIL_PINS, type Tab, type Unrestored, type Workspace } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { branchGone } from './branchTidy.ts'
@@ -41,6 +41,7 @@ function stopWs(ws: Workspace) {
 const detachedAs = new WeakMap<Workspace, DetachedKept>()
 export async function mayStop(ws: Workspace) {
   lockNo(ws)
+  await nestedNo(ws)
   const kept = await keepDetached(ws)
   if (kept) detachedAs.set(ws, kept)
 }
@@ -89,6 +90,18 @@ export async function alone<T>(ws: Workspace, f: () => Promise<T>): Promise<T> {
 // (an imported one's folder is never deleted: git refuses, its record goes)
 const lockNo = (ws: Workspace, lock = ws.kind === 'worktree' && !ws.host && ws.codespace === undefined ? worktreeLock(ws.path) : undefined) => {
   if (lock !== undefined && !ws.imported) throw new Error(`${ws.name ?? ws.id}'s worktree is locked${lock ? ` (${lock})` : ''}: nothing removed. Unlock it first: git worktree unlock ${ws.path}`)
+}
+// C51: another worktree of its repository inside its folder (agents make them under .claude/worktrees): both removals would take
+// it, and what isn't committed there is in no copy (a nested repo is only its commit in one). Nothing passes it, allowLose
+// neither. One whose folder is gone is git's stale record: no matter. ponytail: a clone inside, or an SSH host's, isn't looked for
+export async function nestedNo(ws: Workspace) {
+  if (ws.kind !== 'worktree' || ws.host || ws.codespace !== undefined || !existsSync(ws.path)) return
+  const root = realpathSync(ws.path) + sep
+  const list = await git(ws, 'worktree', 'list', '--porcelain').catch(() => '') // git can't say: as before
+  for (const b of list.split(/\n\n+/)) {
+    const path = /^worktree (.+)$/m.exec(b)?.[1]
+    if (path && existsSync(path) && realpathSync(path).startsWith(root)) throw new Error(`${ws.name ?? ws.id} has another git worktree inside it (${path}${(x => (x ? `, branch ${x}` : ''))(/^branch refs\/heads\/(.+)$/m.exec(b)?.[1])}): nothing removed. Remove or move it first`)
+  }
 }
 // R121: ones whose folder and git's record of it began to go: what was kept of their files is the only copy (wsTrash.ts untrash)
 export const begun = new WeakSet<Workspace>()
@@ -143,6 +156,7 @@ async function teardown(ws: Workspace): Promise<{ detached?: DetachedKept; left?
 export async function wsRm(ref: string, o: { dropArtifacts?: boolean } = {}) { // dropArtifacts (C5): Also delete its artifacts
   const ws = findWs(ref)
   lockNo(ws)
+  await nestedNo(ws)
   // first: one left there is billed (a failure leaves the workspace, to try again); '': none for dropWs to delete
   if (ws.codespace) await cs.remove(ws.codespace).then(() => (ws.codespace = ''))
   const prMerged = prs.get(ws.id)?.state === 'MERGED' // dropWs forgets it
@@ -171,6 +185,7 @@ async function archive(ws: Workspace, o: { ifClean?: boolean; allowLose?: boolea
   const scratch = scratchOf(ws) // No project's: its tabs stop, its folder stays as it is (no git to keep it in)
   if (ws.kind !== 'worktree' && !scratch) throw new Error('only worktree workspaces can be archived')
   lockNo(ws)
+  await nestedNo(ws)
   if (scratch) return (h => h ?? void (stopWs(ws), archivedNow(ws, o)))(await gated('archive', ws, o))
   // R128: what git keeps of a paused merge or rebase is in the worktree's own git dir: gone with it, a Restore has only its files
   const op = !ws.host && ws.codespace === undefined && existsSync(ws.path) ? opOf(ws.path) : undefined
