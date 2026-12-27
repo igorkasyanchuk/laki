@@ -3,6 +3,7 @@
 // opinion's verdict in a line (never its words), what the checked turn touched. Nothing else: no output, no paths, no
 // pictures; each line through mask (the daemon's redact, as shared tabs mask). stale: the check saw another tree than
 // the one shipped (a change since, a file left out): only that is said. No script ran and no review: nothing
+import { readWords } from './reviewParts.ts'
 import type { CheckRun, Proof } from './types.ts'
 
 export const PROOF_HEAD = '## Checked by Laki'
@@ -16,7 +17,7 @@ export function proofMd(p: Proof | undefined, o: { stale?: boolean; mask?: (s: s
   const lines = p.checks.map(c => `- ${c.ok ? '✅' : c.flaky ? '⚠️' : '❌'} ${code(c.name)} ${c.ok ? 'passed' : c.flaky ? `failed once (exit ${c.code}), then passed on the same files` : /^took over/.test(c.summary) ? 'timed out' : `failed (exit ${c.code})`}, ${took(c.ms)}`)
   if (r) {
     const n = r.note ? r.note.split('\n').filter(l => l.trim()).length : 0
-    lines.push(`- Second opinion (${code(r.agent)}${r.model ? ` on ${code(r.model)}` : ''}): ${r.state === 'pass' ? 'no notes' : r.state === 'note' ? `${n} note${n === 1 ? '' : 's'}` : "couldn't review"}`)
+    lines.push(`- Second opinion (${code(r.agent)}${r.model ? ` on ${code(r.model)}` : ''}): ${r.state === 'pass' ? 'no notes' : r.state === 'note' ? `${n} note${n === 1 ? '' : 's'}` : "couldn't review"}${r.read ? `, ${readWords(r.read)}` : ''}`)
   }
   const f = p.facts
   const touched = [f.tests && 'tests', f.ci && 'CI', f.migrations && 'migrations', f.lockfiles && 'lockfiles'].filter(Boolean)

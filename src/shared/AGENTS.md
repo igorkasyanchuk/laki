@@ -41,6 +41,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/tgmd.ts` | an agent's Markdown as Telegram's HTML (`mdToTg`): telegram.ts' pushes and a workspace card's last reply; a terminal's screen narrowed for a phone (`tgScreen`: /screen, a card's 📺) |
 | `src/shared/envFile.ts` | F119: an .env-like file's keys (`envPairs`), those its example asks for and nobody set (`envMissing`), a value as its line (`envLine`) |
 | `src/shared/fixture.ts` | S92: what Ship's secret check passes over: `placeholder` (a template, a mask, a call, a type), `testFile`, `reservedHost` (test/fixture.test.ts) |
+| `src/shared/reviewParts.ts` | R301: `reviewParts`: a diff in parts for a reviewer, and what it leaves out; `askedMerge` |
 | `src/shared/env.ts` | `envSplit`: the secret-looking names hideSecrets keeps from agent tabs, `AGENT_KEY_ENV` (each agent's own sign-in key), `envAllowOf`; `STARTER_ENV`, `leaveTab` (a Laki tab's variables taken out of a process that starts a Laki of its own) |
 | `src/shared/plans.ts` | specs' and brainstorms' words for agents: the prompts, what a brainstorm writes, the diagram format |
 | `src/shared/workflow.ts` | workflows' model and Markdown file, `check`, the format in words (MCP's and Laki AI's) |
