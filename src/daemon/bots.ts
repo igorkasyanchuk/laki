@@ -49,6 +49,7 @@ import { chatRead } from './meters.ts'
 import { botCapToday, botOver, botSpendMonth, burnParse, botSpendToday, botSpent, monthRoll } from './cap.ts'
 import { checkClean, checkOld, checkTurn } from './checkTurn.ts'
 import { typedEnd, typedOff, typedSays } from './botTyped.ts'
+import { SIGN_IN } from './stuck.ts'
 import { dayOf, redact } from './share.ts'
 import { vaultDrop } from './botVault.ts'
 import { dir, inRig } from './dir.ts'
@@ -1850,15 +1851,15 @@ export function botsWire(w: BotWake) {
   }
   followHooks.setup = (ws, f) => followed(ws.id) && event(ws.id, `its setup script ended with code ${f.code}: its worktree may not be ready`, f.lines.join('\n')) // A128
   turnEnds.add((tab, o) => (turn => unheld(tab, !o.failed && !o.limit, () => {
-    if (o.failed && !o.again && tab.workspace) blockerFailed(tab.workspace, `${agentOf(tab)} stopped on an error`) // W6
+    if (o.failed && !o.again && !o.signedOut && tab.workspace) blockerFailed(tab.workspace, `${agentOf(tab)} stopped on an error`) // W6
     if (!followed(tab.workspace)) return
     if (!o.limit && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void lasts.set(tab.id, { last: o.last, turn }) // its Done check tells (checkEnds): it runs on a clean end only, never on a goal's tab (verify.ts wants)
     // R57: what Laki goes on from by itself (a limit's reset, continue after an API error) ends nothing
-    const goes = o.limit ? `hit its usage limit; Laki goes on with it ${o.limit > Date.now() ? `at ${hhmm(o.limit)}` : 'as that resets'}` : o.again ? `stopped on an API error; Laki sends continue in ${o.again < 90_000 ? `${Math.max(1, Math.round(o.again / 1000))} s` : `${Math.round(o.again / 60_000)} min`}` : undefined
+    const goes = o.limit ? `hit its usage limit; Laki goes on with it ${o.limit > Date.now() ? `at ${hhmm(o.limit)}` : 'as that resets'}` : o.again ? `stopped on an API error; Laki sends continue in ${o.again < 90_000 ? `${Math.max(1, Math.round(o.again / 1000))} s` : `${Math.round(o.again / 60_000)} min`}` : o.signedOut ? `is signed out: ${SIGN_IN}` : undefined
     const typed = goes || o.failed ? undefined : typedEnd(tab, o.last) // A118
     if (typed === 'again') return
     if (o.failed && !goes) typedOff(tab.id)
-    const [what, quoted] = typedSays(typed, `${agentOf(tab)} ${goes ?? (o.failed ? 'stopped on an error' : `ended its turn${checkHooks.later?.(tab) ? ' (more is queued: its Done check comes after that)' : ''}`)}${artGrew(tab.workspace)}`, o.last ? '. Its last answer:' : '', o.last, quoteOf)
+    const [what, quoted] = typedSays(typed, `${agentOf(tab)} ${goes ?? (o.failed ? 'stopped on an error' : `ended its turn${checkHooks.later?.(tab) ? ' (more is queued: its Done check comes after that)' : ''}`)}${artGrew(tab.workspace)}`, o.last && !o.signedOut ? '. Its last answer:' : '', o.signedOut ? undefined : o.last, quoteOf)
     event(tab.workspace, what, quoted, undefined, goes ? 'working' : 'done', tab.id, undefined, undefined, !goes && !o.failed, false, goes || o.failed ? undefined : `${agentOf(tab)} ended its turn`)
   }, () => undid(tab)))(checkTurn(tab)))
   turnWaits.add((tab, o) => event(tab.workspace, `${agentOf(tab)} asks the user (its tab waits):`, askText(tab, o), undefined, 'ask', tab.id))

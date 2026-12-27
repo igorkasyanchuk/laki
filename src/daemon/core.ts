@@ -285,7 +285,7 @@ export const gitTidyMod: { loose?: (p: Project) => Promise<number> } = {} // B8:
 export const checkHooks: { will?: (tab: Tab) => boolean; again?: (tab: Tab) => boolean /* W56: its check now, forced; false: there's none */; later?: (tab: Tab) => boolean /* R182: what's queued goes first, its check after that turn */; prompt?: (tab: Tab, prompt: unknown) => void } = {} // verify.ts': a check follows this turn's end (the app waits for it to notify); A1b: a prompt the agent took (yours pauses Laki's goal)
 // each turn's start (claude's UserPromptSubmit: its first hook, before any edit) and end
 export const turnStarts = new Set<(tab: Tab) => void>()
-export const turnEnds = new Set<(tab: Tab, o: { last?: string; limit?: number; failed: boolean; again?: number /* an API error: Laki sends continue in so many ms */ }) => void>()
+export const turnEnds = new Set<(tab: Tab, o: { last?: string; limit?: number; failed: boolean; again?: number /* an API error: Laki sends continue in so many ms */; signedOut?: true /* C50: only the user can sign in; failed too */ }) => void>()
 // and each turn that stops to ask (a moment after its hook: the menu it draws, askOf's options; none read: none)
 export const turnWaits = new Set<(tab: Tab, o: { question: string; options: { n: number; label: string }[] }) => void>()
 // and each Done check's end (verify.ts say; R182: skipped: nothing to check; unchecked: it couldn't run, text says why; red: the workspace's check fails, by another tab's turn), each change of a workspace's PR (pr.ts prEvents: the pr.* events): Bots' wake-ups
@@ -3882,7 +3882,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       else if (p.state !== 'failed' && !out) r.autoContinued = false // a clean end: an agent with no prompt hook (opencode) has only this
       r.endAt = now
       if (r.limit) stuck(tab, 'limit', { reset: r.limit }) // #3: its lead told (a worker's)
-      else if (r.failed && !goesOn) stuck(tab, 'failed', { failed: r.failed })
+      else if ((out && r.signedOut) || (r.failed && !goesOn)) stuck(tab, out ? 'signedout' : 'failed', { failed: r.failed }) // C50
       const checking = !r.limit && !out && p.state !== 'failed' && !!checkHooks.will?.(tab)
       const clean = !r.limit && !out && p.state !== 'failed' && !checking
       bgHold(tab, r, clean, () => riskTold(tab, clean, () => { // told now, or as its background work ends (settings.bgHold: bgHold.ts); X26: or once you keep it
@@ -3899,7 +3899,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       if (state.settings?.contextMeter !== false || state.settings?.costs !== false) setTimeout(() => meterRead(tab, true) && changed(), 1000) // its answer's usage, written by now (both off: none, as meterTick)
       for (const f of turnEnds)
         try {
-          f(tab, { last: last ? String(last) : p.said, limit: r.limit, failed: (p.state === 'failed' || out) && !r.limit, ...(r.failed && goesOn && { again: CONTINUE_MS }) }) // this turn's answer: r.last may be an earlier one's
+          f(tab, { last: last ? String(last) : p.said, limit: r.limit, failed: (p.state === 'failed' || out) && !r.limit, ...(r.failed && goesOn && { again: CONTINUE_MS }), ...(out && r.signedOut && { signedOut: true as const }) }) // this turn's answer: r.last may be an earlier one's
         } catch (e) {
           log(`turn ${tab.id}: ${(e as Error).message}`)
         }

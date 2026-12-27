@@ -18,6 +18,8 @@ export const BG_MS = Number(process.env.LAKI_STUCK_BG_MS) || 20 * 60_000 // its 
 const AGENT_WORDS: Record<string, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Antigravity', grok: 'Grok', opencode: 'OpenCode' }
 const hm = (ms: number) => (d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}${ms - Date.now() > 20 * 3600e3 ? ` ${d.toDateString().slice(4, 10)}` : ''}`)(new Date(ms)) // 14:20; a day off: its date too
 
+// C50: what whoever waits on a signed-out agent hears: nothing of theirs helps
+export const SIGN_IN = "only the user can sign in: wait, its message goes by itself after that; don't start another worker on its task"
 // what it says, by kind: why (a line) and the next step (laki's words for the lead)
 export function stuckWords(t: Tab, kind: TabStuck['kind'], o: { reset?: number; failed?: string; code?: number; retry?: string; bg?: string } = {}) {
   const ws = state.workspaces.find(w => w.id === t.workspace)
@@ -28,6 +30,8 @@ export function stuckWords(t: Tab, kind: TabStuck['kind'], o: { reset?: number; 
   switch (kind) {
     case 'limit':
       return { why: `${agent} plan limit${o.reset ? ` (resets ${hm(o.reset)})` : ''}`, next: `${again} after the reset, or start its task again on another agent: laki new <project> --preset ${other} --prompt "<its task>"` }
+    case 'signedout':
+      return { why: `${agent} is signed out`, next: SIGN_IN }
     case 'failed':
       return { why: `its turn failed (its error: "${(o.failed ?? 'an API error').replace(/\s+/g, ' ').slice(0, 200)}")`, next: `${again} to try again, or laki screen ${ref} to see it` }
     case 'exited':
@@ -45,8 +49,8 @@ export function stuckWords(t: Tab, kind: TabStuck['kind'], o: { reset?: number; 
 export function stuck(t: Tab, kind: TabStuck['kind'], o: Parameters<typeof stuckWords>[2] = {}) {
   const ws = state.workspaces.find(w => w.id === t.workspace)
   if (kind === 'exited' || kind === 'silent') stuckHooks.step?.(t, kind) // R76: a batch's step: failed, its batch held
-  // R57: a bot that waits on it (botFollow.ts) hears of it too; a limit and a failed turn its turn's end tells it (bots.ts)
-  const bots = kind !== 'limit' && kind !== 'failed' && !!followHooks.on?.(t)
+  // R57: a bot that waits on it (botFollow.ts) hears of it too; a limit, a sign-in and a failed turn its turn's end tells it (bots.ts)
+  const bots = kind !== 'limit' && kind !== 'signedout' && kind !== 'failed' && !!followHooks.on?.(t)
   // X49: a plan limit is told whoever opened the workspace (a lead or you): its reset and Continue on the paired agent
   // (phone.ts limitPhone: the push and its button; the view's stuck: Needs you's), once a stretch
   if (kind === 'limit' && ws && tracked(t) && rtOf(t.id).limitTold !== (rtOf(t.id).stretchAt ?? 0)) {

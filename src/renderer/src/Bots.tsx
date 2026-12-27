@@ -38,6 +38,7 @@ import { BotTurnView, BotField, BotArtifacts, BotBatches, BotCost, BotFind, BotP
 import { Grouped } from './Schedules'
 import { REFUSED } from './drafts'
 import { wsName } from './appCtx'
+import { level } from './Usage'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { type BotTab as Tab, linkWorkspaces, specLink, wsLink } from './links'
@@ -731,7 +732,8 @@ function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: V
       <span className="bot-live-name">{x.kind === 'task' ? plainLine(x.name, 60) : x.name}</span>
       {x.wsName && <span className="bot-live-ws muted">{x.wsName}</span>}
       {x.since && <Elapsed since={x.since} />}
-      <span className="bot-live-last muted">{[x.kind === 'task' && (x.quiet ? 'its agent isn’t at work now' : x.on ? `waits on ${WAIT_ON[x.on]}` : 'waits'), x.last && plainLine(x.last, 90)].filter(Boolean).join(': ')}</span>
+      {x.context !== undefined && <span className="bot-live-ws muted" data-tone={level(x.context) === 'low' ? undefined : 'waiting'}>context {x.context}%</span>}
+      <span className="bot-live-last muted">{[x.out && 'signed out', x.kind === 'task' && (x.quiet ? 'its agent isn’t at work now' : x.on ? `waits on ${WAIT_ON[x.on]}` : 'waits'), x.last && plainLine(x.last, 90)].filter(Boolean).join(': ')}</span>
     </>
   )
   return (
@@ -752,8 +754,9 @@ function BotLiveStrip({ b, view, thread, onTasks, onErr }: { b: BotView; view: V
               </div>
             ) : x.kind === 'tab' ? (
               <div key={x.key} className="bot-live-task">
-                <button type="button" className="bot-live-item" data-tip={x.status === 'waiting' ? 'Answer it here' : 'Open its tab'} onMouseDown={e => e.preventDefault() /* the box keeps the focus */} onClick={e => (t => t && answer(t, e.currentTarget))(view.tabs.find(t => t.id === x.tab)) || openExternal(wsLink(x.ws!, x.tab))}>{what(x)}</button>
-                {view.tabs.find(t => t.id === x.tab)?.kind === 'agent' && <IconButton icon="stop" title="Stop its turn" onClick={() => void (onErr(''), api.call('stopAll', { tab: x.tab }).catch(fail(onErr)))} />}
+                <button type="button" className="bot-live-item" data-tip={x.status === 'waiting' && !x.out ? 'Answer it here' : 'Open its tab'} onMouseDown={e => e.preventDefault() /* the box keeps the focus */} onClick={e => (t => t && answer(t, e.currentTarget))(view.tabs.find(t => t.id === x.tab)) || openExternal(wsLink(x.ws!, x.tab))}>{what(x)}</button>
+                {x.out === 'out' && <button type="button" className="link" onClick={() => void (onErr(''), api.call('signIn', { tab: x.tab!, act: 'open' }).catch(fail(onErr)))}>Sign in</button>}
+                {!x.out && view.tabs.find(t => t.id === x.tab)?.kind === 'agent' && <IconButton icon="stop" title="Stop its turn" onClick={() => void (onErr(''), api.call('stopAll', { tab: x.tab }).catch(fail(onErr)))} />}
               </div>
             ) : (
               <div key={x.key} className="bot-live-task">

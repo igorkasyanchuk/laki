@@ -1,6 +1,7 @@
 // Laki's tools for agents: what laki mcp gives an MCP client (cli/mcp.ts) and what Laki AI calls through the daemon's
 // own call (daemon/ai.ts). Each is one or two rpc calls through the daemon's API; none deletes, archives or ships. Here,
 // not in cli/, so the daemon imports nothing of the CLI.
+import { ctxPct } from './botLive.ts'
 import { rpcAny as conn } from './conn.ts' // T14: a tool's names are its own to say
 import { oldName } from './caps.ts'
 import { describe, type Edge, groupsOf, tabsOf } from './layout.ts'
@@ -203,7 +204,7 @@ function shape(v: View, fence?: boolean) {
     projects: v.projects.map(p => ({ id: p.id, name: p.name, path: p.path, host: p.host, git: p.git !== false, kind: p.kind, groups: p.seps?.length ? p.seps.map(s => s.name || 'Unnamed group') : undefined, groupTemplates: (t => (Object.keys(t).length ? t : undefined))(Object.fromEntries((p.seps ?? []).filter(s => s.template).map(s => [s.name || 'Unnamed group', s.template!]))), groupAgents: (t => (Object.keys(t).length ? t : undefined))(Object.fromEntries((p.seps ?? []).filter(s => s.preset && v.presets.some(x => x.name === s.preset && !x.off)).map(s => [s.name || 'Unnamed group', s.preset!]))) })), // kind: shells (the Terminals project) or browsers, the user's own; groups: the sidebar's, laki_new_workspace's group; groupTemplates and groupAgents: a group's prompt template and agent, which a new workspace in it starts with
     workspaces: live
       .map(w => ({ id: w.id, name: w.name, project: w.project, group: groupOf.get(w.id), kind: w.kind, created: when(w.created), active: when(activeOf(w, v.tabs)), branch: f(w.branch), path: w.path, host: w.host, port: w.port, ports: w.ports, pr: w.pr && { number: w.pr.number, state: w.pr.state, url: w.pr.url, title: f(w.pr.title), author: w.pr.author, mine: w.pr.mine, draft: w.pr.draft, checks: w.pr.checks || undefined, conflict: w.pr.conflict || undefined, review: w.pr.review, updated: w.pr.updated }, setupFailed: w.setupFail && { code: w.setupFail.code } /* A128 */, related: w.related, from: live.some(x => x.id === w.from) ? w.from : undefined, createdBy: live.some(x => x.id === w.from) ? creatorOf(w, v.tabs) : undefined, tabs: layoutOf(w.id) })), // related: other PRs and issues it's about; from: the workspace that started it; createdBy: its agent's tab ({ id, label: @name or its name }); tabs: its tabs with splits, as the app shows them
-    tabs: v.tabs.filter(t => live.some(w => w.id === t.workspace)).map(t => ({ id: t.id, workspace: t.workspace, name: t.name, alias: t.alias && `@${t.alias}`, kind: t.kind, agent: t.kind === 'agent' ? t.preset : undefined, status: t.status, code: t.code, done: t.done, queued: t.queue?.length || undefined, last: f(t.last?.slice(0, 500)) })),
+    tabs: v.tabs.filter(t => live.some(w => w.id === t.workspace)).map(t => ({ id: t.id, workspace: t.workspace, name: t.name, alias: t.alias && `@${t.alias}`, kind: t.kind, agent: t.kind === 'agent' ? t.preset : undefined, status: t.status, code: t.code, done: t.done, queued: t.queue?.length || undefined, context: t.context && ctxPct(t.context), last: f(t.last?.slice(0, 500)) })),
     ...(v.leftovers?.length && { leftovers: v.leftovers }), // U168: a workspace or project of theirs is gone; an archived one's tabs aren't listed (laki_restore)
   }
 }

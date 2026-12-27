@@ -14,6 +14,7 @@ import { isAccountAgent, type SignedOutView, type Tab } from '../shared/types.ts
 import { CURSOR, isCursor } from '../shared/install.ts'
 import { accountFor, accountIds, accountNamed, accounts, loginCmd } from './accounts.ts'
 import { changed, fallbackPaused, presetOf, quickNew, rt, rtOf, save, sessions, spawnTab, state, tabAccount, typeInto, whenPrompt, wsLog } from './core.ts'
+import { followHooks } from './botFollow.ts'
 import { claudeCred } from './usage.ts'
 
 export type SignedOut = { agent: 'claude' | 'codex' | 'cursor'; step: SignedOutView['step']; account?: string; text?: string; mark?: string; login?: string; at: number } // mark: its credentials as they were ('': none; unset: not read yet); login: the script tab running its login
@@ -140,6 +141,8 @@ function signedIn(tab: Tab, o: SignedOut, one = false) {
     const r = rtOf(t.id)
     const msg = r.signedOut?.text
     r.signedOut = { ...r.signedOut!, step: 'in' }
+    if (r.stuck?.kind === 'signedout') r.stuck = undefined
+    followHooks.tell?.(t, msg ? 'is signed in again: it goes on with its message' : 'is signed in again', undefined, 'working') // C50
     wsLog({ id: t.workspace }, `${t.name}: signed in${msg ? ', its message sent again' : ''}`)
     spawnTab(t, { resume: true })
     if (o.agent === 'cursor') {

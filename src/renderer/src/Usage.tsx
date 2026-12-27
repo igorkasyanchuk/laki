@@ -2,6 +2,7 @@
 // limit (the 5-hour session, the week, per model) and when each resets. The daemon reads them with the agents' own
 // sign-in, at most every 5 minutes (usage.ts); Settings › Appearance picks the agents. Under them, today's tokens and
 // their ≈ cost at API prices (the daemon's meters, View.today); and the words a tab's context and usage are said in.
+import { ctxPct } from '../../shared/botLive'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AcctBadge, Ghosts, Backdrop, Icon, IconButton, markOf, type MenuItem, Page, ScrollEdge, act } from './ui'
 import type { CtxParts } from '../../shared/types'
@@ -37,7 +38,7 @@ export const levelWord = (p: number) => ({ high: 'nearly full', mid: 'filling up
 
 // a tab's context (142K of 200K tokens · 71%) and what its chat used (≈ $0.42 · 1.2M tokens)
 export const tokensText = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : `${n}`)
-export const ctxPct = (c: { used: number; max: number }) => Math.min(100, Math.round((c.used / c.max) * 100))
+export { ctxPct }
 // what fills a claude tab's context (the meter's menu, contextParts): one bar of marks (the free part ░) and a row each
 const CTX_MARKS = ['■', '▓', '▒', '▪', '◆', '●', '▲', '◇', '◼']
 export function ctxItems(p: CtxParts): MenuItem[] {
