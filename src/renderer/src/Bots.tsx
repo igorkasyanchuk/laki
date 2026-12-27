@@ -552,7 +552,7 @@ function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen
         )}
       </div>
       <BotLine b={b} view={view} card />
-      <div className="muted small bot-card-last">{b.over ? 'over its spend a day' : b.failed ? `failed: ${plainLine(b.last)}` : plainLine(b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
+      <div className="muted small bot-card-last">{b.over ? `over its spend a ${b.capMonthNow?.over ? 'month' : 'day'}` : b.failed ? `failed: ${plainLine(b.last)}` : plainLine(b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
       {b.ask && (
         <div className="bot-card-ask">
           <span>{b.ask.text}</span>
@@ -1771,6 +1771,15 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
         {by => (
           <span className="bot-cap">
             $<input {...by} type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="5" onBlur={num('cap', b.cap)} />
+          </span>
+        )}
+      </BotField>
+    ),
+    capMonth: name => (
+      <BotField name={name} says="From the 1st. Over it, it answers no more till next month and its workspaces wait. Empty: no limit.">
+        {by => (
+          <span className="bot-cap">
+            $<input {...by} type="number" min={0.1} max={10000} step={1} defaultValue={b.capMonth ?? ''} placeholder="60" onBlur={num('capMonth', b.capMonth)} />
           </span>
         )}
       </BotField>

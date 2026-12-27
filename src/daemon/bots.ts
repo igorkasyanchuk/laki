@@ -45,7 +45,7 @@ import { fileGone, keepFile } from './unsavedFiles.ts'
 import { broadcast, agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, proofs, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm } from './core.ts'
 import { restoredAt } from './resources.ts'
 import { chatRead } from './meters.ts'
-import { botCapToday, burnParse, botSpendToday, botSpent } from './cap.ts'
+import { botCapToday, botOver, botSpendMonth, burnParse, botSpendToday, botSpent, monthRoll } from './cap.ts'
 import { checkClean, checkOld, checkTurn } from './checkTurn.ts'
 import { dayOf, redact } from './share.ts'
 import { vaultDrop } from './botVault.ts'
@@ -59,7 +59,7 @@ import { silentKeep, silentOf, silentWhy } from './botSilent.ts'
 import { stepsWire, workEnds } from './botSteps.ts'
 import type { StepOut } from '../shared/botSteps.ts'
 import { inboxBack, inboxOf } from './ownerAsk.ts'
-import { type About, type Hold, HELD_MAX, limitedNext, limitWords, hm, midnight } from '../shared/botHold.ts'
+import { type About, type Hold, HELD_MAX, limitedNext, limitWords, hm } from '../shared/botHold.ts'
 import { aboutOf, aboutOver, holdNow, limitOf, planLook } from './botHold.ts'
 import { alertShow } from './alerts.ts'
 import { limitHit } from './limits.ts'
@@ -126,9 +126,8 @@ export function findBot(id: unknown) {
 // on, and Laki AI too; the bot on and under its spend a day: else no ask starts (ai.ts aiAsk, every ask of its chat)
 export function botMay(b: Bot) {
   botOn(b)
-  const { usd: spent, guess } = botSpendToday(b)
-  const at = botCapToday(b)
-  if (at !== undefined && spent >= at) throw new Error(`${b.name} spent ${guess ? '~' : ''}$${spent.toFixed(2)} of its $${at} a day (its asks and its workspaces' agents): more tomorrow, from ${hm(midnight(now()))}, or raise Spend a day in its Settings`)
+  const o = botOver(b)
+  if (o) throw new Error(`${b.name} spent ${o.guess ? '~' : ''}$${o.spent.toFixed(2)} of its $${o.cap} a ${o.why} (its asks and its workspaces' agents): more ${o.why === 'day' ? `tomorrow, from ${hm(o.until)}` : `next month, from ${hm(o.until, now())}`}, or raise Spend a ${o.why} in its Settings`)
 }
 // A131: on, or not at all: what's given to it past its spend waits instead (holdNow)
 export function botOn(b: Bot) {
@@ -138,7 +137,7 @@ export function botOn(b: Bot) {
 }
 
 // A90: it can hear its workspaces now: on, no Pause all, no snooze or quiet hours, under its spend a day (phone.ts botQuiet)
-export const botHears = (b: Bot) => !b.off && !botsPaused() && !restTill(b, now()) && (at => at === undefined || botSpent(b) < at)(botCapToday(b))
+export const botHears = (b: Bot) => !b.off && !botsPaused() && !restTill(b, now()) && !botOver(b)
 
 const spentToday = (b: Bot) => (b.spent?.day === dayOf(now()) ? b.spent.usd : 0)
 // Settings › Limits: today's and this month's dollars and tokens, its own asks (ai.ts aiUsage's rows) and its workspaces'
@@ -151,13 +150,14 @@ export function botCost(id: unknown, ai: { day: string; bot?: string; tokens: nu
   const add = (rs: { day: string; tokens: number; cost: number }[], since: string): Sum => rs.filter(r => r.day >= since).reduce((s, r) => ({ usd: Math.round((s.usd + r.cost) * 100) / 100, tokens: s.tokens + r.tokens }), { usd: 0, tokens: 0 })
   const own = ai.filter(r => r.bot === b.id)
   const month = day.slice(0, 8) + '01'
-  return { today: { own: add(own, day), ws: add(ws, day) }, month: { own: add(own, month), ws: add(ws, month) }, ...(own.some(r => r.plan) && { plan: true as const }), spent: botSpent(b), ...(botCapToday(b) !== undefined && { at: botCapToday(b) }) }
+  return { today: { own: add(own, day), ws: add(ws, day) }, month: { own: add(own, month), ws: add(ws, month) }, ...(own.some(r => r.plan) && { plan: true as const }), spent: botSpent(b), ...(botCapToday(b) !== undefined && { at: botCapToday(b) }), ...(b.capMonth !== undefined && { atMonth: b.capMonth, spentMonth: botSpendMonth(b).usd }) }
 }
 // an ask's cost (ai.ts, as it ends): today's spend; codex exec's priced from its tokens (ai.ts codexCost)
 export function botSpend(chat: string, usd?: number) {
   const b = botOf(chat)
   if (!b || !usd) return
   b.spent = { day: dayOf(now()), usd: spentToday(b) + usd }
+  if (b.capMonth !== undefined) monthRoll(b) // A143: kept at once, a stop before the next tick loses none of it
   save()
 }
 const done = <T>(r: T) => (save(), changed(), r)
@@ -238,6 +238,13 @@ function patch(b: Bot, o: Record<string, unknown>) {
     const c = o.cap === null || o.cap === '' ? undefined : Number(o.cap)
     if (c !== undefined && !(c >= 0.01 && c <= 1000)) throw new Error('a spend a day: 0.01 to 1000 dollars, or none')
     b.cap = c
+  }
+  if (o.capMonth !== undefined) {
+    const c = o.capMonth === null || o.capMonth === '' ? undefined : Number(o.capMonth)
+    if (c !== undefined && !(c >= 0.1 && c <= 10_000)) throw new Error('a spend a month: 0.1 to 10000 dollars, or none')
+    b.capMonth = c
+    if (c !== undefined) monthRoll(b)
+    setImmediate(botsWake)
   }
   if (o.burnCap !== undefined) b.burnCap = burnParse(o.burnCap) // U241
   if (o.off !== undefined) (b.off = o.off === true || undefined), b.off || setImmediate(botsWake) // on: what it hadn't heard
@@ -607,7 +614,7 @@ export function botDraft(o: Record<string, unknown>): Bot {
   return b
 }
 export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; goal?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null; under?: string | null; router?: boolean | null; routes?: string | null
-  burnCap?: number | null /* U241 */; answerAgents?: boolean | null /* A67 */; muteWs?: boolean | null; idleMax?: number | null /* W31 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
+  capMonth?: number | null /* A143 */; burnCap?: number | null /* U241 */; answerAgents?: boolean | null /* A67 */; muteWs?: boolean | null; idleMax?: number | null /* W31 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   const was = b.tasks?.map(t => ({ ...t })) ?? []
@@ -1086,7 +1093,8 @@ export function botsView(): BotView[] | undefined {
     const capDay = botCapToday(b)
     return { ...b, tasks, ...(cards.length && { cards }), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
       ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0),
-      state: f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),
+      state: f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(((b.capToday?.over && b.capToday.day === dayOf(now())) || b.capMonthNow?.over) && { over: true as const }),
+      ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((m => m && { ask: askCardOf(m) })(asks ? openAsk(f.msgs) : undefined)), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),
       ...((d => d && { doing: d })(doingOf(b.id))),
       ...((l => l.length && { silent: l, ...((n => n && { behind: n })((pending.get(b.id) ?? []).filter(e => !e.out).length)) })(silentOf(chat => botIdOf(chat) === b.id))) } // A134
   })

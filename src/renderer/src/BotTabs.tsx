@@ -4,6 +4,7 @@
 // parts of its Settings: Folders (each Read or Read & write) and Permissions (what it may do itself: Laki only, Ask me,
 // Full behind a typed FULL; its sites; Always for this bot)
 import type { Call } from '../../shared/api'
+import { monthLeft } from './botFields'
 import { ReadChat } from './EarlierChat'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import type { PdfDoc } from '../../daemon/pdf'
@@ -443,7 +444,8 @@ export function BotCost({ b }: { b: BotView }) {
   if (!c) return null
   return (
     <div className="bot-costs">
-      {b.over && <span className="bot-over">Over its spend a day: it answers no more today, its workspaces wait</span>}
+      {b.over && <span className="bot-over">{b.capMonthNow?.over ? 'Over its spend a month: it answers no more till the 1st, its workspaces wait' : 'Over its spend a day: it answers no more today, its workspaces wait'}</span>}
+      {c.atMonth !== undefined && <span className="muted small">{monthLeft(c.spentMonth ?? 0, c.atMonth, new Date())}</span>}
       {([['Today', c.today], ['This month', c.month]] as const).map(([k, s]) => (
         <span key={k} className="muted small">
           {k}: its asks {usd(s.own, true)} · its workspaces {usd(s.ws)}

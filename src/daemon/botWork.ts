@@ -412,6 +412,11 @@ export function botStop(o: { id?: string; thread?: unknown }) {
 // F75: a slash command of a bot's chat (shared/botSlash.ts), run with no turn, while it works too: what it did, a Laki
 // line there (never your word to its model); why not: thrown, the box says it. /tasks is the page's
 // A123: a bot's spend, today's and this month's (botCost's; /cost)
+export async function monthBefore(id: string, day: string) { // cap.ts monthHooks (main.ts)
+  const [y, m] = day.split('-').map(Number)
+  const own = (await aiUsage(new Date(y, m - 1, 1).getTime())).filter(r => r.bot === id)
+  return [...own, ...botDays(id, `${day.slice(0, 7)}-01`)].reduce((n, r) => (r.day < day && r.day.startsWith(day.slice(0, 7)) ? n + r.cost : n), 0)
+}
 export const botCostNow = async (id: string) => botCost(id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), botDays(findBot(id).id, ''))
 export async function botSlash(o: { id?: unknown; text?: unknown; thread?: unknown }) {
   const b = findBot(o.id)

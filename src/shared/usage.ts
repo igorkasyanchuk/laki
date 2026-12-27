@@ -243,7 +243,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki bot new <name> [--about t] [--instructions t] [--backend id] [--profile name] [--icon i] [--group g]
   laki bot set <name> [--about t] [--instructions t] [--goal t] [--backend id] [--profile name] [--group g] [--pin|--unpin] [--rail|--no-rail]
                 [--fresh daily@04:00|turns:40|context:70|never] [--summarize]
-                [--quiet 22:00-08:00|off] [--notify all|asks|off] [--wake-model id|off] [--cap usd|off] [--snooze 2h|30m|off]
+                [--quiet 22:00-08:00|off] [--notify all|asks|off] [--wake-model id|off] [--cap usd|off] [--cap-month usd|off] [--snooze 2h|30m|off]
                                               --fresh: start a fresh chat then (the old one under Previous chats);
                                               --summarize: its memory gets a summary of it first
                                               its level, folders, sites and Never ask: in the app (its Settings)

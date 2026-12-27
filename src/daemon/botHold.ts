@@ -3,7 +3,7 @@
 import { type About, type Hold, holdOf, limitedTill, names } from '../shared/botHold.ts'
 import { now } from '../shared/clock.ts'
 import { AGENT_NAMES, type Agent, AI_BACKENDS, type Bot, LIMIT_AGENTS } from '../shared/types.ts'
-import { botCapToday, botSpendToday } from './cap.ts'
+import { botCapToday, botOver, botSpendToday } from './cap.ts'
 import { prOf, state } from './core.ts'
 
 export const planHooks: { reset?: (preset: string, now: number) => Promise<number | undefined> } = {} // schedule.ts' reading (main.ts)
@@ -21,7 +21,8 @@ export function holdNow(b: Bot): Hold | undefined {
   const { usd: spent, guess } = botSpendToday(b)
   const until = limitOf(b) ?? plans[b.id]
   const on = onOf(b)
-  return holdOf({ spent, cap: botCapToday(b), guess: !!guess, ...(until && on && { plan: { name: (AGENT_NAMES[on as Agent] ?? AI_BACKENDS[on] ?? on).split(' ')[0], until } }) }, now())
+  const month = (o => (o?.why === 'month' ? { spent: o.spent, cap: o.cap, month: true as const } : undefined))(botOver(b))
+  return holdOf({ spent, cap: botCapToday(b), ...month, guess: !!guess, ...(until && on && { plan: { name: (AGENT_NAMES[on as Agent] ?? AI_BACKENDS[on] ?? on).split(' ')[0], until } }) }, now())
 }
 const openPr = (ws: string) => (pr => (pr?.state === 'OPEN' ? pr : undefined))(prOf(ws))
 export function aboutOf(text: string, from?: Bot): About[] {

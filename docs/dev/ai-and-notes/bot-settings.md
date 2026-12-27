@@ -15,5 +15,5 @@ are under `.bot-set`: *New bot* and the team form share `.bot-form` and stay as 
 General: `IconPick` (*Character* on or off, then ui.tsx `iconItems` in a menu; an icon picked clears `face`), the group
 a datalist of the groups or a new name; Quick prompts `BotPromptsEdit`, Quiet hours `BotQuietEdit`, Fresh chat
 `BotFresh`. Runs with: `BackendPick`, model, effort; the wake-up model; `BotSignIn`; R16's `BotFallbacks`. Limits:
-Projects, Spend a day with `BotCost`, Idle wake-ups, Workspaces at once, `BotStorage`. Smoke's `bot-settings-parts` walks every part: each control named, each
+Projects, Spend a day, Spend a month (A143: `Bot.capMonth`, cap.ts `botOver`: the month's first, then the day's; `spentMonth` keeps the days before today, `monthRoll`; lifted on the 1st or as the field is raised, never by today's raise) with `BotCost`, Idle wake-ups, Workspaces at once, `BotStorage`. Smoke's `bot-settings-parts` walks every part: each control named, each
 explanation in sight; test:sheet has the page (`bot-settings`, the phone's too).

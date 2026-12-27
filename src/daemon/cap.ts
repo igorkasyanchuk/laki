@@ -16,6 +16,7 @@
 import type { View } from '../shared/types.ts'
 import { BURN_CAP, type Cap, type CapView, capSpent, capText, COST_WARN, type CostLevel, type CostWarn, type Bot, type Project, type Tab, type TabView, type Workspace } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
+import { hm, midnight, nextMonth } from '../shared/botHold.ts'
 import { now as clock } from '../shared/clock.ts'
 import { followWhy } from './botFollow.ts'
 import { broadcast, changed, findWs, input, log, presetOf, queueResume, rtOf, save, send, sessions, state, wsLog } from './core.ts'
@@ -99,6 +100,28 @@ export function botSpendToday(b: Bot) {
   return { usd: Math.round(((b.spent?.day === today() ? b.spent.usd : 0) + t.usd + t.guess) * 100) / 100, guess: t.guess > 0 }
 }
 const about = (usd: number, guess: unknown) => `${guess ? '~' : ''}$${usd.toFixed(2)}`
+// A143: its Spend a month (Bot.capMonth), from the 1st: the days before today (spentMonth.before, kept as each day ends,
+// read once a day from the ledgers: monthRoll) and today's, so a check costs no scan
+const monthOf = (day: string) => day.slice(0, 7)
+const daysBefore = (b: Bot) => (m => (!m || monthOf(m.day) !== monthOf(today()) ? 0 : m.day === today() ? m.before : m.before + m.last))(b.spentMonth)
+export const botSpendMonth = (b: Bot) => (t => ({ usd: Math.round((daysBefore(b) + t.usd) * 100) / 100, guess: t.guess }))(botSpendToday(b))
+export const monthHooks: { before?: (bot: string, day: string) => Promise<number> } = {} // botWork.ts: its days of this month before that one, both ledgers'
+export function monthRoll(b: Bot) {
+  const day = today()
+  const { usd } = botSpendToday(b)
+  if (b.spentMonth?.day === day) return b.spentMonth.last === usd ? undefined : ((b.spentMonth.last = usd), save())
+  const m = (b.spentMonth = { day, before: Math.round(daysBefore(b) * 100) / 100, last: usd })
+  save()
+  void monthHooks.before?.(b.id, day).then(n => n > m.before && ((m.before = Math.round(n * 100) / 100), save(), changed())).catch(e => log(`bot ${b.id}: its month's spend: ${(e as Error).message}`))
+}
+// what it spent past its Spend a month or, else, its Spend a day; until: when it's lifted by itself
+export function botOver(b: Bot): { why: 'month' | 'day'; spent: number; cap: number; guess: boolean; until: number } | undefined {
+  const m = b.capMonth === undefined ? undefined : botSpendMonth(b)
+  if (m && m.usd >= b.capMonth!) return { why: 'month', spent: m.usd, cap: b.capMonth!, guess: m.guess, until: nextMonth(clock()) }
+  const cap = botCapToday(b)
+  const d = botSpendToday(b)
+  return cap !== undefined && d.usd >= cap ? { why: 'day', spent: d.usd, cap, guess: d.guess, until: midnight(clock()) } : undefined
+}
 export const botCapToday = (b: Bot) => (b.cap === undefined ? undefined : b.cap + (b.capToday?.day === today() ? (b.capToday.add ?? 0) : 0))
 export const dayOver = () => !!state.capDay?.over && state.capDay.day === today()
 // X48: a swarm's burn. Each meter tick, a workspace's spend today that moved is a record ({ at, usd, ws }); burnOf sums
@@ -331,7 +354,7 @@ export function capTick() {
 const PRICE = 'Set price'
 function priceTick() {
   const s = state.settings
-  if (!((s?.burnCap ?? BURN_CAP) > 0 || s?.dayCap || state.projects.some(p => p.burnCap) || state.bots?.some(b => b.cap !== undefined || b.burnCap) || state.workspaces.some(w => !w.archived && capOf(w)?.usd))) return
+  if (!((s?.burnCap ?? BURN_CAP) > 0 || s?.dayCap || state.projects.some(p => p.burnCap) || state.bots?.some(b => b.cap !== undefined || b.capMonth !== undefined || b.burnCap) || state.workspaces.some(w => !w.archived && capOf(w)?.usd))) return
   for (const { model } of todayView()?.unpriced ?? []) {
     if (!model || model === 'unknown' || state.priceTold?.includes(model)) continue
     state.priceTold = [...(state.priceTold ?? []), model].slice(-200)
@@ -357,7 +380,7 @@ function stopTurns(w: Workspace, now = Date.now()) {
 function whichCap(w: Workspace) {
   const spent = (usd: number, cap: number, guess: unknown) => `${capSpent({ cap: { usd: cap }, usd, measured: true, ...(guess ? { guess: usd } : {}) })} of ${capText({ usd: cap })}`
   const b = state.bots?.find(x => x.id === w.capBot)
-  if (b) return (s => `${b.name}'s spend a day, ${spent(s.usd, botCapToday(b) ?? 0, s.guess)}`)(botSpendToday(b))
+  if (b) return (o => (o?.why === 'month' ? `${b.name}'s spend a month, ${spent(o.spent, o.cap, o.guess)}` : (s => `${b.name}'s spend a day, ${spent(s.usd, botCapToday(b) ?? 0, s.guess)}`)(botSpendToday(b))))(botOver(b))
   if (w.capDay) return (s => `the user's daily cap, ${spent(s.usd, (state.settings?.dayCap ?? 0) + (state.capDay?.add ?? 0), s.guess)}`)(daySpent())
   const bs = w.capBurn ? seenNow.get(burnScope(w).key) : undefined
   if (bs) return `the user's ${bs.of ? `cap for ${bs.of}` : 'global cap'} on 10 minutes of spend, ${spent(bs.usd, bs.cap, burns.some(e => e.guess))}${topSaid(bs.top).replace(/^ Most of it: /, ', most of it by ').replace(/\.$/, '')}`
@@ -459,25 +482,47 @@ function dayEnd() {
 }
 // a bot's Spend a day: at 80% one notice; at 100% bots.ts botMay refuses its asks, and its workspaces are held as one
 // over its own cap (capOver, capBot: turns stopped, sends wait), one notice: Add for today (and Continue them), or leave
-// it; a new day, a raise past it or its cap gone lifts it. Needs you's Raise on one of its workspaces raises the bot's
+// it; a new day, a raise past it or its cap gone lifts it. Its Spend a month (A143) the same way, till the 1st or its
+// field raised: today's raise doesn't help. Needs you's Raise on one of its workspaces raises the bot's
 function botTick() {
   const day = today()
   for (const w of state.workspaces) if (w.capBot && !state.bots?.some(b => b.id === w.capBot)) botLift(w.capBot) // its bot deleted: let go
   for (const b of state.bots ?? []) {
-    if (b.capToday && b.capToday.day !== day) (b.capToday = undefined), botLift(b.id), save()
+    if (b.capMonth !== undefined && !b.off) monthRoll(b)
+    const over = b.off ? undefined : botOver(b)
+    const ended = (b.capToday && b.capToday.day !== day) || (b.capMonthNow && b.capMonthNow.month !== monthOf(day))
+    if (b.capToday && b.capToday.day !== day) b.capToday = undefined
+    if (b.capMonthNow && b.capMonthNow.month !== monthOf(day)) b.capMonthNow = undefined
+    if (ended) over || botLift(b.id), save()
     const at = botCapToday(b)
-    if (at === undefined || b.off) {
-      if (b.capToday?.over) (b.capToday.over = undefined), botLift(b.id), save(), changed()
+    if (!over) {
+      const was = b.capToday?.over || b.capMonthNow?.over
+      if (was) {
+        if (b.capToday) b.capToday.over = undefined
+        if (b.capMonthNow) b.capMonthNow.over = undefined
+        botLift(b.id, !b.off && (at !== undefined || b.capMonth !== undefined))
+        save()
+        changed()
+        continue
+      }
+      if (b.off) continue
+      const { usd, guess } = botSpendToday(b)
+      if (at !== undefined && usd >= at * WARN && !b.capToday?.told) (b.capToday = { ...b.capToday, day, told: true }), save(), botTell(b, `${b.name} has spent ${about(usd, guess)} of its $${at} a day (its asks and its workspaces' agents).`)
+      const m = b.capMonth === undefined ? undefined : botSpendMonth(b)
+      if (m && m.usd >= b.capMonth! * WARN && !b.capMonthNow?.told) (b.capMonthNow = { month: monthOf(day), told: true }), save(), botTell(b, `${b.name} has spent ${about(m.usd, m.guess)} of its $${b.capMonth} a month (its asks and its workspaces' agents).`)
       continue
     }
-    const { usd, guess } = botSpendToday(b)
+    const { spent: usd, guess } = over
     const d = b.capToday
-    if (usd < at) {
-      if (d?.over) (d.over = undefined), botLift(b.id, true), save(), changed()
-      else if (usd >= at * WARN && !d?.told) (b.capToday = { ...d, day, told: true }), save(), botTell(b, `${b.name} has spent ${about(usd, guess)} of its $${at} a day (its asks and its workspaces' agents).`)
-      continue
-    }
-    if (!d?.over) {
+    if (over.why === 'month' && !b.capMonthNow?.over) {
+      b.capMonthNow = { month: monthOf(day), told: true, over: Date.now() }
+      save()
+      changed()
+      log(`bot ${b.id}: over its spend a month ($${over.cap})`)
+      const text = `${b.name} spent ${about(usd, guess)} of its $${over.cap} a month: it answers no more till ${hm(over.until, clock())}, its workspaces' agents are stopped, and what you send them waits. Raise Spend a month in its Settings to let it go on.`
+      flowPhone(b.name, undefined, 'is over its spend a month', text, 'Workspace')
+      botTell(b, text)
+    } else if (over.why === 'day' && !d?.over) {
       const over = Date.now()
       b.capToday = { ...d, day, told: true, over }
       save()
@@ -489,7 +534,7 @@ function botTick() {
       botTell(b, text, [add, LEAVE], [add], a => a === add && botRaise(b.id, b.cap!, true))
     }
     for (const w of state.workspaces)
-      if (w.fromBot?.id === b.id && !w.archived && !w.capOver) (w.capOver = b.capToday!.over), (w.capBot = b.id), save(), changed()
+      if (w.fromBot?.id === b.id && !w.archived && !w.capOver) (w.capOver = b.capMonthNow?.over ?? b.capToday!.over), (w.capBot = b.id), save(), changed()
     for (const w of state.workspaces) if (w.capBot === b.id && w.capOver) stopTurns(w)
   }
 }
@@ -500,6 +545,7 @@ const botTell = (b: Bot, text: string, choices?: string[], mac?: string[], then?
 // today's raise (the notice's, Needs you's on one of its workspaces): under it again, its workspaces go on
 function botRaise(id: string, usd: number, go?: boolean) {
   const b = state.bots?.find(x => x.id === id)
+  if (b && !b.off && botOver(b)?.why === 'month') throw new Error(`${b.name} spent its $${b.capMonth} a month: raise Spend a month in its Settings`) // A143
   if (!b || b.cap === undefined) return botLift(id, go) // its bot gone, or its cap: nothing holds them
   const d = (b.capToday = b.capToday?.day === today() ? b.capToday : { day: today() })
   d.add = Math.round(((d.add ?? 0) + usd) * 100) / 100

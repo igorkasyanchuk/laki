@@ -136,7 +136,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'check' && (a === '--wait' || a === '--tell')) flags[k] = true // F91: laki check's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
-  else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--snooze', '--last', '--thread', '--pri', '--no-wait'].includes(a)) flags[k] = a === '--no-wait' ? true : (argv[++i] ?? '') // L2, L3: laki bot set's and laki bot chat's; F74: ask's, tasks add's
+  else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--cap-month', '--snooze', '--last', '--thread', '--pri', '--no-wait'].includes(a)) flags[k] = a === '--no-wait' ? true : (argv[++i] ?? '') // L2, L3: laki bot set's and laki bot chat's; F74: ask's, tasks add's
   else if (!textOnly && args[0] === 'show' && ['--open', '--view', '--choice', '--title', '--form', '--id'].includes(a)) (a === '--title' || a === '--form' || a === '--id' ? (v: string) => (flags[k] = v) : (v: string) => (a === '--open' ? opens : a === '--view' ? views : choices).push(v))(argv[++i] ?? '') // laki show's only
   else if (!textOnly && args[0] === 'phone' && (a === '--caption' || a === '--as')) flags[k] = argv[++i] ?? '' // laki phone send's
   else if (!textOnly && args[0] === 'show' && (a === '--compare' || a === '--popover' || a === '--close')) flags[k] = true // F34, A46
@@ -2165,7 +2165,7 @@ async function main() {
       if (sub === 'tell') return (r => out(r, `told ${r.told}${r.sent ? `, ${r.sent.length} file(s) to ${r.inbox ?? 'its'}${r.inbox ? "'s" : ''} inbox` : ''}`))(await rpc<{ told: string; sent?: string[]; inbox?: string }>('botTell', { text: [name, ...words].join(' '), from: caller(), ...(tellFiles.length && { files: tellFiles }) })) // its workspace's bot: an agent's tab's
       if (sub === 'ls') {
         const bots = (await view()).bots ?? []
-        return out(bots, bots.map((b: BotView) => `${{ working: '●', asks: '?', idle: ' ' }[b.state]} ${b.name}${b.off ? ' (off)' : ''}${b.over ? ' (over its spend a day)' : ''}  ${AI_BACKENDS[b.backend ?? 'openrouter']}${b.goal ? `  goal: ${b.goal}` : ''}${b.last ? `  ${b.last}` : ''}`).join('\n') || 'no bots yet: laki bot new <name> (Bots: Settings › General › Pages)')
+        return out(bots, bots.map((b: BotView) => `${{ working: '●', asks: '?', idle: ' ' }[b.state]} ${b.name}${b.off ? ' (off)' : ''}${b.over ? ` (over its spend a ${b.capMonthNow?.over ? 'month' : 'day'})` : ''}  ${AI_BACKENDS[b.backend ?? 'openrouter']}${b.goal ? `  goal: ${b.goal}` : ''}${b.last ? `  ${b.last}` : ''}`).join('\n') || 'no bots yet: laki bot new <name> (Bots: Settings › General › Pages)')
       }
       if (sub === 'new') {
         const b = await rpc<BotView>('botAdd', { name: [name, ...words].join(' '), ...opts })
@@ -2200,7 +2200,7 @@ async function main() {
         const snooze = str('snooze')
         const snoozeMs = snooze ? snoozeOf(snooze) : 0
         if (snoozeMs === undefined) throw new Error('--snooze 2h, 30m, or off')
-        const more = { ...(q && { quiet: q === 'off' ? null : { from: q.slice(0, 5), to: q.slice(6) } }), ...(str('notify') && { notify: str('notify') as 'all' | 'asks' | 'off' }), ...(str('wake-model') && { wakeModel: str('wake-model') === 'off' ? '' : str('wake-model') }), ...(cap && { cap: cap === 'off' ? null : Number(cap) }), ...(snooze && { snooze: snoozeMs ? Date.now() + snoozeMs : null }) }
+        const more = { ...(q && { quiet: q === 'off' ? null : { from: q.slice(0, 5), to: q.slice(6) } }), ...(str('notify') && { notify: str('notify') as 'all' | 'asks' | 'off' }), ...(str('wake-model') && { wakeModel: str('wake-model') === 'off' ? '' : str('wake-model') }), ...(cap && { cap: cap === 'off' ? null : Number(cap) }), ...(str('cap-month') && { capMonth: str('cap-month') === 'off' ? null : Number(str('cap-month')) }), ...(snooze && { snooze: snoozeMs ? Date.now() + snoozeMs : null }) }
         const r = await rpc('botSet', { id: b.id, ...opts, ...more, ...(rotate !== undefined && { rotate }), ...(flags.pin && { pinned: true }), ...(flags.unpin && { pinned: false }), ...(flags.rail && { railPin: true }), ...(flags['no-rail'] && { railPin: false }) })
         return out(r, `${b.name} changed`)
       }
@@ -2238,9 +2238,9 @@ async function main() {
       // L3: what it spent today and this month (its asks, its workspaces' agents), against its Spend a day
       if (sub === 'cost') {
         type Sum = { usd: number; tokens: number }
-        const r = await rpc<{ today: { own: Sum; ws: Sum }; month: { own: Sum; ws: Sum }; spent: number; at?: number; plan?: true }>('botCost', { id: b.id })
+        const r = await rpc<{ today: { own: Sum; ws: Sum }; month: { own: Sum; ws: Sum }; spent: number; at?: number; atMonth?: number; spentMonth?: number; plan?: true }>('botCost', { id: b.id })
         const row = (k: 'today' | 'month') => `${k}: $${(r[k].own.usd + r[k].ws.usd).toFixed(2)} (its asks $${r[k].own.usd.toFixed(2)}, its workspaces $${r[k].ws.usd.toFixed(2)})`
-        return out(r, [row('today'), row('month'), r.at !== undefined ? `spend a day: $${r.spent.toFixed(2)} of $${r.at}` : 'spend a day: no limit (laki bot set <name> --cap 5)', ...(r.plan ? ['some asks ran on a plan: no dollars for them'] : [])].join('\n'))
+        return out(r, [row('today'), row('month'), r.at !== undefined ? `spend a day: $${r.spent.toFixed(2)} of $${r.at}` : 'spend a day: no limit (laki bot set <name> --cap 5)', ...(r.atMonth !== undefined ? [`spend a month: $${(r.spentMonth ?? 0).toFixed(2)} of $${r.atMonth}`] : []), ...(r.plan ? ['some asks ran on a plan: no dollars for them'] : [])].join('\n'))
       }
       if (sub === 'rm') return out(await rpc('botRm', { id: b.id }), `deleted ${b.name} (its folder in Laki's Trash)`)
       if (sub === 'ask') {

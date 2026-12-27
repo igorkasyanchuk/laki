@@ -113,7 +113,7 @@ export type BotLine = { kind: 'off' | 'asks' | 'failed' | 'doing' | 'working' | 
 // plain: an answer in one line (the caller's plainLine). thread: that chat's own action ('' its main one)
 export function botLine(b: Lined, view: DoingView, plain: (s: string) => string, rest?: string): BotLine {
   if (b.off) return { kind: 'off', text: 'off' }
-  if (b.over) return { kind: 'off', text: 'over its spend a day' }
+  if (b.over) return { kind: 'off', text: `over its spend a ${b.capMonthNow?.over ? 'month' : 'day'}` }
   if (b.quietTill && rest) return { kind: 'off', text: rest }
   const last = plain(b.last ?? '')
   if (b.state === 'asks') return { kind: 'asks', text: last || 'asks you' }

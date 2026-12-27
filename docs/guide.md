@@ -3399,7 +3399,7 @@ buttons (several: one after another, sent as one answer); `/bots` lists them. A 
 
 **What it costs.** Usage's *Bots* lists each bot: its own asks and its workspaces' agents (a deleted workspace's too),
 and the total, in the page's range; asks on a plan (claude -p, codex, Grok, Antigravity, OpenCode) show *on your
-plan*. Its Settings › Limits shows today and this month, both apart. *Spend a day* counts both, a plan's asks at
+plan*. Its Settings › Limits shows today and this month, both apart. *Spend a month* (or `laki bot set <name> --cap-month 60`) holds it from the 1st: past it, it takes no new work till next month, and what it's given waits. *Spend a day* counts both, a plan's asks at
 their API price (claude -p's own figure, codex's tokens priced; Grok's, Antigravity's and OpenCode's say none): at 80% a notice, at
 100% it answers no more today and its workspaces' agents stop (what you send them waits), with *Add $n today* on the
 notice or Raise in Needs you; tomorrow it starts again.

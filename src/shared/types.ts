@@ -1709,6 +1709,9 @@ export type Bot = { burnCap?: number /* U241: dollars its workspaces' agents may
   net?: string[] // Ask me and Full: the sites its sandbox reaches (none: all)
   vault?: { name: string; note?: string; sites: string[]; at: number; body?: true }[] // its secrets' names (botVault.ts): never a value; body: it may go in a request's body too (the user's tick, in the window only), else headers only
   tools?: BotTool[] // A13: MCP servers of its own (botTools.ts), BOT_TOOLS at most: on in its turns at Ask me and Full
+  capMonth?: number // A143: its Spend a month, dollars from the 1st, over the same spend as cap
+  capMonthNow?: { month: string; told?: true; over?: number } // this month's: the 80% notice told, over since
+  spentMonth?: { day: string; before: number; last: number } // with capMonth: its month's days before that day, and that day's as last seen (cap.ts monthRoll)
   capToday?: { day: string; add?: number; told?: true; over?: number } // its Spend a day today (cap.ts botTick): raised by add, the 80% notice told, over since
   rotate?: BotRotate // R11: a fresh chat on its own (botWork.ts botRotate)
   rotatedAt?: number // its last fresh chat
