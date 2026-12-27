@@ -1551,7 +1551,7 @@ export function projectSet(ref: string, o: ProjectPatch) {
 // a project's PR switches: only the ones turned from their default (prAllows)
 function prAllowOk(a: unknown): PRAllow | undefined {
   if (!a || typeof a !== 'object') return undefined
-  const r = Object.fromEntries((['approve', 'close', 'merge', 'land', 'revert', 'optional', 'askAgain'] as const).filter(k => typeof (a as PRAllow)[k] === 'boolean' && (a as PRAllow)[k] !== !PR_OFF.includes(k)).map(k => [k, (a as PRAllow)[k]]))
+  const r = Object.fromEntries((['approve', 'close', 'merge', 'land', 'revert', 'optional', 'askAgain', 'update'] as const).filter(k => typeof (a as PRAllow)[k] === 'boolean' && (a as PRAllow)[k] !== !PR_OFF.includes(k)).map(k => [k, (a as PRAllow)[k]]))
   return Object.keys(r).length ? r : undefined
 }
 
@@ -2574,7 +2574,7 @@ export function wsSet(o: { setupFail?: null; waitingOn?: string | null; id: stri
   if (o.autoFix !== undefined) w.autoFix = o.autoFix || undefined
   if (o.autoReview !== undefined) w.autoReview = o.autoReview || undefined
   if (o.autoMerge !== undefined) w.autoMerge = o.autoMerge || undefined
-  if (o.autoLand && !w.autoLand && w.fix?.land) retry.add(`${w.id}:land`) // the head it tried may go again
+  if (o.autoLand && !w.autoLand && (w.fix?.land || w.fix?.updated)) retry.add(`${w.id}:land`) // the head it tried may go again
   if (o.autoLand !== undefined) w.autoLand = o.autoLand || undefined
   if (o.muted !== undefined) w.muted = o.muted ? true : w.fromBot || w.keptBy ? false : undefined // false: you unmuted one a bot started (phone.ts botQuiet)
   if (o.important !== undefined) w.important = o.important || undefined

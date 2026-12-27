@@ -123,6 +123,7 @@ const PR_PERMS: [keyof PRAllow, string, string][] = [
   ['revert', 'Revert', 'A merged PR undone: a new PR that reverts it, opened as you'],
   ['optional', 'Fix optional checks', "Fix CI sends a failed check the base branch doesn't require (coverage, bundle size) to the agent too. Off unless turned on: those show amber and wait for you"],
   ['askAgain', 'Ask reviewers again by itself', 'Once the changes a reviewer asked for are pushed, their threads resolved and the checks pass, your PR asks them again, once per push. Off unless turned on here'],
+  ['update', 'Update a PR that is only behind', 'Merge when green has GitHub merge the newest base into the PR when that alone holds it, 3 times at most; its checks run again. Nothing is pushed from here'],
 ]
 
 // a folder typed (~ is home) or picked (the app's folder picker; a browser has none)

@@ -58,6 +58,7 @@ case "$1 $2" in
     case "$out" in "{"*) printf '%s\n' "$out" ;; *) printf '%s\n' "$out" >&2; exit 1 ;; esac ;;
   "pr checks") case "$*" in *--required*) f checks-required.json || { echo "no required checks reported on the 'main' branch" >&2; exit 1; }; exit 1 ;; esac # requiredOf's: $FAKE_GH/checks-required.json
     f checks.json || echo '[]'; exit 8 ;;
+  "pr update-branch") f update-refuse >&2 && exit 1; exit 0 ;; # R302
   "pr review"|"pr close"|"pr merge"|"pr edit"|"pr ready") f refuse >&2 && exit 1; exit 0 ;;
   "pr comment") f refuse >&2 && exit 1; echo "https://example.invalid/pr/7#issuecomment-1" ;; # the conversation's reply (prSay)
   "repo view") f repo || exit 1 ;; # issueList's q, a folder with no github.com remote

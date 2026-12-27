@@ -9,6 +9,8 @@ import { redact } from './share.ts'
 import { storageOf } from './storage.ts'
 import { diffPath } from '../shared/diffPath.ts'
 import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
+import { landWhy } from '../shared/landWhy.ts'
+import { updateBehind } from './prUpdate.ts'
 import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, runOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
 import { baseFails, redThere } from './baseCi.ts'
 import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, GH_NOT_HOST, GH_OUT, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prNone, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
@@ -1069,7 +1071,7 @@ async function autoPR(ws: Workspace, pr: PR) {
   const f: PRFix = ws.fix?.pr === pr.number ? { ...ws.fix } : { pr: pr.number }
   if (retry.delete(`${ws.id}:ci`)) Object.assign(f, { ci: undefined, tries: 0, saved: undefined }) // and the current commit's failure goes again (W28: its kept tries stay in Artifacts)
   if (retry.delete(`${ws.id}:merge`)) Object.assign(f, { merge: undefined, merges: 0 })
-  if (retry.delete(`${ws.id}:land`)) f.land = undefined
+  if (retry.delete(`${ws.id}:land`)) f.land = f.updates = f.updated = undefined
   const max = state.settings?.prTries || PR_TRIES
   if (ws.autoFix) {
     if (pr.checks === 'pass') (f.tries = 0), (f.saved = undefined), wsLog(ws, 'fix CI: checks pass') // W28: its kept diffs stay in Artifacts
@@ -1133,8 +1135,9 @@ async function autoPR(ws: Workspace, pr: PR) {
     const proj = state.projects.find(p => p.id === ws.project)
     // its agent at work (a review just sent, a fix under way): a push may come, so not under it
     const working = tabsOf(ws.id).some(t => tracked(t) && isLive(t) && (rtOf(t.id).status === 'running' || !!t.queue?.length))
-    const not = !prAllows(proj?.config, 'land') ? "off in the project's settings" : pr.queued ? "in GitHub's merge queue" : working ? 'its agent is working: a push may come' : pr.draft ? 'a draft' : pr.checks !== 'pass' ? `checks ${pr.checks || 'none yet'}` : pr.conflict !== false ? (pr.conflict ? 'conflicts' : 'GitHub is still working out whether it merges') : pr.review && pr.review !== 'APPROVED' ? `review ${pr.review}` : pr.ready === false ? 'GitHub blocks it still (a required check or review to come, or behind its base)' : pr.head === f.land && !(f.held && f.held !== gatesKey(f.held.split(',').map(x => x.split(':')[0]))) ? `tried ${pr.head?.slice(0, 7)} already` : ''
-    if (not) wsLog(ws, `merge when green: not yet, ${not}`)
+    const why = landWhy(pr, { off: !prAllows(proj?.config, 'land'), working, tried: pr.head === f.land && !(f.held && f.held !== gatesKey(f.held.split(',').map(x => x.split(':')[0]))) })
+    if (why?.key === 'behind' && prAllows(proj?.config, 'update')) await updateBehind(ws, pr, repoOf(pr), f, t => overToYou(ws, t))
+    else if (why) wsLog(ws, `merge when green: not yet, ${why.says}`)
     else {
       f.land = pr.head // once per head commit: a failure waits for a push (or a click)
       f.held = undefined

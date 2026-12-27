@@ -1904,6 +1904,10 @@ PR itself, the project's last way, and deletes its branch on GitHub, once every 
 running), it has no conflicts, isn't a draft, is approved if the repo requires a review and its agent isn't at work
 (a push may come). It asks once, as you turn it on, and tries once per commit: a failure marks the agent ◆ and
 notifies you. The workspace stays (*Archive workspace when its PR merges* still applies).
+When all is green and the PR is only behind its base, which its repository wants in first, Laki has GitHub merge the base
+into it (nothing is pushed from your Mac) and waits for its checks again: three times at most, then it's yours. The
+project's *Update a PR that is only behind* turns that off, and the workspace's row says what it waits for: a review, its
+base, or a check GitHub still requires.
 
 A merged PR's menus (the status bar PR's right click, ⋯ in the panel, ⌘K) have *Revert…*: after you confirm, a new PR
 *Revert "<title>"* is opened that undoes it (GitHub's own revert, by `gh`; GitLab: the merge commit reverted onto a
