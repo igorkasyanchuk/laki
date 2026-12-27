@@ -6,6 +6,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 
 | file | what |
 |---|---|
+| `src/shared/actMay.ts` | A189: `actGate`: what a bot merges, ships and archives by itself, asks or never does; `actsSay`: its prompt's words |
 | `src/shared/flowWords.ts` | a workflow's block kinds, exits, whole-line keys and run statuses: what the window needs before the Workflows page (highlight.ts, the status bar); workflow.ts gives them too |
 | `src/shared/cursorHook.ts` | cursor-agent as an agent: `cursorHook` (its hooks' JSON as Laki's states: its chat's id, a turn's start, its end and last answer from its transcript, Esc's two stops as one interrupted), `cursorAnswer`, `cursorModels` (`cursor-agent models`) (`test/cursor.test.ts`) |
 | `src/shared/canvasEdge.ts` | F53: where an arrow between two canvas frames starts and ends (`edgeLine`): the Canvas tab's and the exported page's |

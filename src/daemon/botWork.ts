@@ -55,6 +55,7 @@ import { todoListAdd } from './notes.ts'
 import { keepIn } from './pasted.ts'
 import { specRef } from './plans.ts'
 import { botFocus, focusSaw } from './botFocus.ts'
+import { actsSay } from '../shared/actMay.ts'
 
 // Laki AI's tool calls made in this process (main.ts aiRpcOf: a bot's chat on OpenRouter or an endpoint): their params,
 // which a request's never are
@@ -479,7 +480,7 @@ export function botWorkspaces(o: { bot?: string; room?: unknown /* A119: with it
       return { id: w.id, name: wsShown(w), why: why === 'given' ? 'given to you' : why, tabs: tabs.map(t => ({ id: t.id, name: t.name, status: rtOf(t.id).status, ...(signedOutView(rtOf(t.id)) && { signedOut: true as const }), ...(c => c && { context: ctxPct(c) })(meterView(t).context) })) /* C50: % of its context, where its agent says */, project: state.projects.find(p => p.id === w.project)?.name ?? w.project, ...(w.archived && { archived: true }), agents: tabs.map(t => rtOf(t.id).status), ...(capOver(w.id) && { cap: 'over' }) /* A103: its agents stopped, messages wait: the user's to raise */, ...(pr && { pr: { number: pr.number, state: pr.state, checks: pr.checks || 'none', ...(pr.conflict && { conflict: true }) } }), ...(c => c && { check: c.status, ...(c.status === 'passed' && (m => m && { checkNotes: m.head })(checkSays(c, proofs.get(w.id)?.facts))) })(checks.get(w.id)), ...(last && { last: plainLine(last, 300) }),
         following: followOf(w)?.id === b.id ? !followOf(w)!.stopped && !followOf(w)!.unfollowed : state.tabs.some(t => t.workspace === w.id && t.follows?.some(f => f.bot === b.id && f.state !== 'told')), artifacts: artifacts.get(w.id) ?? 0, ...(links.get(w.id)?.length && { links: links.get(w.id)!.slice(0, 5).map(l => ({ title: l.title, url: l.url })) }) } // A24: laki_artifacts reads them
     })
-  return o.room === true ? { ...roomOf(b), workspaces: its } : its
+  return o.room === true ? { ...roomOf(b), ...(b.acts && { byItself: actsSay(b.acts) }) /* A189 */, workspaces: its } : its
 }
 
 // ---------- messages to another bot: into its chat as from this one (queued behind its work), never the user's word; its

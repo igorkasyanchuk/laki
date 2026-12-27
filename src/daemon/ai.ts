@@ -26,7 +26,7 @@ import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
 import { chatCut, chatIn, type Earlier, keepLines, pastDir, pastList, pastName, pastRm, pastThere, readPast, shelve } from './chatKeep.ts'
 import { limitHit, limitTill } from './limits.ts'
-import type { BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
+import type { BotActs, BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
 import { consultBox } from './wrapBox.ts'
 import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
 import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
@@ -36,6 +36,7 @@ import { fileGone, keepFile } from './unsavedFiles.ts'
 import { backAdd, backAgain, backStart } from './aiBack.ts'
 import { leftSaid } from '../shared/botLive.ts'
 import { guardFor } from './tempGuards.ts'
+import { actGate } from '../shared/actMay.ts'
 import { archiveAct, FixtureStop, lakiDo } from './aiDo.ts'
 import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
@@ -1972,7 +1973,9 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
     const all = act.items ?? [{ id: act.id, label: act.label }]
     others = all.filter(i => notMine(t, wsOf(i.id))).map(i => i.id)
     const named = t.own && !neverAsks(t) && (act.items ?? [act]).some(i => i.goes) // A198: files it would lose: the card names them first
-    if (!named && (act.items ?? [act]).every(i => mayNow(t, wsOf(i.id)))) return archiveNow(t, act, left())
+    const ways = all.map(i => actWay(t, wsOf(i.id), 'archive', bare(i.label)))
+    if (!named && ways.every(w => w === 'go')) return archiveNow(t, act, left())
+    if (ways.includes('inbox')) return inboxCard(t, act, askText(act) + (others.length ? NOT_MINE : ''), askOptions(act), left())
   }
   if (act?.kind === 'tab' && b) others = (act.items ?? [act]).filter(i => notMine(t, state.workspaces.find(w => w.id === state.tabs.find(x => x.id === i.id)?.workspace))).map(i => i.id)
   if (act && toInbox(t.id, act.kind, others.length > 0)) return inboxCard(t, act, askText(act) + (others.length && act.kind === 'archive' ? NOT_MINE : ''), askOptions(act), left())
@@ -2407,7 +2410,12 @@ const prWords = (pr: { number: number; title?: string }) => `PR #${pr.number}${p
 // a bot's own turn (a routine, a check-in, a wake-up: no hand-off) acts at once only on a workspace it started (ws.fromBot,
 // unfollowed or stopped too): another's waits for the user's Yes, its card saying so; never ask refuses it (notMine)
 const mine = (t: Thread, ws?: { fromBot?: { id: string } }) => (b => !!b && ws?.fromBot?.id === b.id)(botOf(t.id))
-const mayNow = (t: Thread, ws?: { fromBot?: { id: string } }) => !!t.own || (!t.hops && mine(t, ws))
+// A189: its Permissions' word on merge, ship and archive; ask: a card, kept in the Inbox with never ask on
+const actWay = (t: Thread, ws: { fromBot?: { id: string } } | undefined, kind: keyof BotActs, what: string, bare = false) => {
+  const g = actGate(kind, botOf(t.id), { own: !!t.own, other: notMine(t, ws), handed: !!t.hops, bare, what })
+  if (typeof g === 'object') throw new Error(g.no)
+  return g
+}
 const notMine = (t: Thread, ws?: { fromBot?: { id: string } }) => !t.own && !!botOf(t.id) && !mine(t, ws)
 export const NOT_MINE = " It isn't a workspace I started."
 // Bots' Activity (botActs.ts): what a bot did on a turn not the user's own message, where that turn came from
@@ -2459,9 +2467,12 @@ export async function aiMerge(p: { ws?: string; method?: string; chat?: string }
   if (red && neverAsks(t)) throw new Error(`${a.label}'s checks are failing and never ask is on: not merged. Say so in a line`)
   const other = notMine(t, ws) ? NOT_MINE : ''
   const no = other ? refuseMine(`PR #${pr.number}`, 'not merged') : undefined
+  const way = actWay(t, ws, 'merge', `PR #${pr.number}`, !pr.checks)
   if (red) return card(t, `${a.label}'s checks are failing: merge anyway?${other}`, ['Yes, merge anyway', "No, don't"], a)
-  if (pr.checks === 'pending') return card(t, `${a.label}'s checks are running: merge when they pass?${other}`, ['Yes, when they pass', "No, don't"], { ...a, kind: 'automerge' }, no)
-  if (!mayNow(t, ws)) return card(t, `Merge ${a.label}${method ? ` (${method})` : ''}? ${pr.checks === 'pass' ? 'Its checks passed.' : 'It has no checks.'}${other}`, ['Yes, merge it', "No, don't"], a, no)
+  const pend = pr.checks === 'pending'
+  if (way === 'inbox') return inboxCard(t, { ...a, ...(pend && { kind: 'automerge' as const }) }, `${pend ? 'Merge when its checks pass:' : 'Merge'} ${a.label}? ${pr.checks === 'pass' ? 'Its checks passed.' : pend ? '' : 'It has no checks.'}`, ['Yes, merge it', "No, don't"])
+  if (pend) return card(t, `${a.label}'s checks are running: merge when they pass?${other}`, ['Yes, when they pass', "No, don't"], { ...a, kind: 'automerge' }, no)
+  if (way === 'card') return card(t, `Merge ${a.label}${method ? ` (${method})` : ''}? ${pr.checks === 'pass' ? 'Its checks passed.' : 'It has no checks.'}${other}`, ['Yes, merge it', "No, don't"], a, no)
   return { done: await lakiDoes(a, turnRpc(t), { t }), note: 'Say it in one line.' }
 }
 export async function aiShip(p: { ws?: string; message?: string; chat?: string }) {
@@ -2469,7 +2480,9 @@ export async function aiShip(p: { ws?: string; message?: string; chat?: string }
   const ws = findWs(String(p.ws ?? ''))
   const a: AiAct = { kind: 'ship', id: ws.id, label: ws.name || ws.id, text: String(p.message ?? '').trim().slice(0, 2000) || ws.name || ws.id }
   const other = notMine(t, ws)
-  if (!mayNow(t, ws)) return card(t, `Ship ${a.label} (commit, push, open its PR) as “${a.text!.split('\n')[0].slice(0, 100)}”?${other ? NOT_MINE : ''}`, ['Yes, ship it', "No, don't"], a, other ? refuseMine(a.label, 'not shipped') : undefined)
+  const way = actWay(t, ws, 'ship', a.label), ask = `Ship ${a.label} (commit, push, open its PR) as “${a.text!.split('\n')[0].slice(0, 100)}”?`
+  if (way === 'inbox') return inboxCard(t, a, ask, ['Yes, ship it', "No, don't"])
+  if (way === 'card') return card(t, `${ask}${other ? NOT_MINE : ''}`, ['Yes, ship it', "No, don't"], a, other ? refuseMine(a.label, 'not shipped') : undefined)
   try {
     return { done: await lakiDoes(a, turnRpc(t), { t }), note: 'Say it in one line.' }
   } catch (e) {

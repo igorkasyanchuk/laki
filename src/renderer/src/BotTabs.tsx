@@ -3,6 +3,7 @@
 // in Finder, Delete its own), Routines (its scheduled tasks: On, Run now, Skip next, New routine with starters); and two
 // parts of its Settings: Folders (each Read or Read & write) and Permissions (what it may do itself: Laki only, Ask me,
 // Full behind a typed FULL; its sites; Always for this bot)
+import { BOT_ACTS } from '../../shared/actMay'
 import type { Call } from '../../shared/api'
 import { monthLeft } from './botFields'
 import { ReadChat } from './EarlierChat'
@@ -831,6 +832,19 @@ export function BotPermissions({ b, permMax }: { b: BotView; permMax?: string })
       ))}
       {sandbox && <p className="muted small">{sandbox}</p>}
       {b.backend === 'codex' && level !== 'laki' && <p className="muted small">Codex can't ask per action: Ask me works as Full, inside the same sandbox.</p>}
+      <h4 className="muted small">On its own work</h4>{/* A189 */}
+      {BOT_ACTS.map(k => (
+        <label key={k} className="row small">
+          <span className="grow">{{ merge: 'Merge', ship: 'Ship', archive: 'Archive' }[k]}</span>
+          <select value={b.acts?.[k] ?? ''} disabled={!bridge} aria-label={`${k} by itself`} onChange={e => void set(b, { acts: { ...b.acts, [k]: e.target.value || undefined } }, setErr)}>
+            <option value="">{k === 'merge' ? 'By itself, asks when there are no checks' : 'By itself'}</option>
+            {k === 'merge' && <option value="self">By itself, checks or not</option>}
+            <option value="ask">Asks me</option>
+            <option value="never">Never</option>
+          </select>
+        </label>
+      ))}
+      <p className="muted small">Your own words in its chat always go.</p>
       <h4 className="muted small">Agents it starts</h4>{/* A85: their mode, under your ceiling (the window's alone) */}
       <PermPick value={b.perm} max={permMax} onChange={perm => void set(b, { perm: perm ?? null }, setErr)} />
       <BotSignIn b={b} />

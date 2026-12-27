@@ -10,9 +10,10 @@ import { type AiAct, type AiAsk, type AiMsg, askOpen, type BotView } from '../sh
 import { aiAnswer, aiHooks, changed, doItems, doneWords, tgRpcs, thread } from './ai.ts'
 import type { Rpc } from '../shared/tools.ts'
 import { botChat, botIdOf, botReport, botThreadOf } from './bots.ts'
-import { log, state, tabStatus } from './core.ts'
+import { log, prs, state, tabStatus } from './core.ts'
 
 type Chat = ReturnType<typeof thread>
+const ONE: AiAct['kind'][] = ['relay', 'merge', 'automerge', 'ship'] // A189: done as one, by the card's Yes
 const boxed = (m: AiMsg) => !!m.ask?.inbox && askOpen(m)
 const botOfChat = (chat?: string) => state.bots?.find(b => b.id === botIdOf(chat))
 export const toInbox = (chat: string, act?: AiAct['kind'], others = false) => askWay({ never: !!botOfChat(chat)?.never, act, others }) === 'inbox'
@@ -28,7 +29,7 @@ export function inboxCard(t: Chat, act: AiAct, text: string, options: string[], 
   const same = open.find(m => askKey(m.ask!.act!) === askKey(act))
   if (same) return said(same.ask!)
   if (open.length >= INBOX_MAX) throw new Error(`${INBOX_MAX} cards of yours wait in the user's Inbox already: wait for their answers`)
-  if (act.kind !== 'relay') act.items ??= [{ id: act.id, label: act.label, ...(act.text !== undefined && { text: act.text }) }] // a result an item, one or many: a restart knows what was done
+  if (!ONE.includes(act.kind)) act.items ??= [{ id: act.id, label: act.label, ...(act.text !== undefined && { text: act.text }) }] // a result an item, one or many: a restart knows what was done
   const busy = (act.items ?? [act]).flatMap(i => (busyNow(act.kind, i.id) ? [i.id] : []))
   const ask: AiAsk = { id: randomBytes(6).toString('hex'), options, act, inbox: true, until: now() + INBOX_TTL, ...(busy.length && { busy }) }
   t.chat.push({ role: 'ai', text: `${text}\n\nValid until ${hhmm(ask.until!)}.`, at: Date.now(), ask })
@@ -52,6 +53,9 @@ export async function inboxAnswer(t: Chat, m: AiMsg, p: Parameters<typeof aiAnsw
   if (tgRpcs.has(rpc)) throw new Error('answer this one in Laki: its card is in the bot’s chat')
   if ((ask.act!.kind === 'delete' || ask.act!.kind === 'relay') && p.window !== true) throw new Error('only in Laki’s window')
   if (ask.until! <= now()) return expire(t, m), { kept: true }
+  // A189: hours may have passed: a PR that went red, closed or isn't the one it named stays unmerged, its card open
+  const pr = ask.act!.kind === 'merge' ? prs.get(ask.act!.id) : undefined
+  if (ask.act!.kind === 'merge' && Number(p.n) === 0 && (pr?.state !== 'OPEN' || !ask.act!.label.includes(`#${pr.number}`) || pr.checks === 'fail' || pr.checks === 'cancelled')) throw new Error(pr?.state === 'OPEN' ? `PR #${pr.number}'s checks fail now: not merged` : 'its PR is closed or merged already')
   waiting.delete(ask.id)
   seen.add(ask)
   try {

@@ -1705,6 +1705,7 @@ export type Bot = { important?: { path?: string; url?: string; title?: string; a
   pinned?: number // Pinned, above the groups: when, their order
   railPin?: number // on the rail, with pinned workspaces, specs and brainstorms (RAIL_PINS in all): when, their order
   tidy?: { at: number; plan: TidyPlan } // W5: Tidy memory's plan waiting for your Yes (its chat's card: botTidyAnswer)
+  acts?: BotActs // A189: what it merges, ships and archives by itself, asks about or never does (shared/actMay.ts)
   never?: true // Never ask: no cards and no questions, it decides by its instructions and memory (ai.ts neverAsks); unset, it ships, merges a green PR and archives on its own and asks for the rest
   wakes?: BotWakeAt[] // its check-ins (laki_bot_wake), BOT_WAKES at most
   owes?: { ws: string; bot: string; thread?: string; room?: string /* A113: a Room's group: its message set it to work there (bot: '') */ }[] // A109: workspaces another bot's message set it to work in: told once done
@@ -1789,6 +1790,8 @@ export type BotToolTest = { ok: true; ms: number; tools: { name: string; descrip
 export type BotTurnLine = { kind: 'trigger'; at: number; origin?: string; text: string } | { kind: 'call'; at: number; name: string; args: string; result: string } | { kind: 'end'; at: number; ms: number; text?: string; cost?: number; model?: string; error?: string }
 export type BotTurnRow = { at: number; text: string; origin?: string; calls: number; cost?: number; error?: string; open?: true /* no end yet: at work, or cut by a restart */ }
 export type BotProcOut = { pid: number; cmd: string; cwd: string; at: number; end?: number; exit?: number | string; adopted?: true; out: string } // botProcOut: its output's last 32 KB, masked
+export type BotActMay = 'self' | 'ask' | 'never'
+export type BotActs = { merge?: BotActMay; ship?: BotActMay; archive?: BotActMay }
 export type BotAskCard = { id: string; text: string; options: string[]; thread?: { id: string; title: string } /* A182: the thread it's asked in (none: its main chat) */; more?: number /* U113: options past the card's, in its chat */; vault?: true /* a secret it asks for: typed on its chat's card only (no options here) */; open?: true /* more to read than this line: answered on its chat's card (no options here either) */; batch?: string /* S85: a batch's (its act's text): batchCard.ts batchMay hides what this window may not pick */ }
 // U12: While you were away (botWork.ts botsDigest): a row per bot that did something since; failed: the first such
 export type BotDigestRow = { id: string; name: string; merged: number; shipped: number; archived: number; other: number; done: string[]; failed: number; spend: number }
