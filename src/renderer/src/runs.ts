@@ -39,6 +39,14 @@ export function needsRetry(runs: ScheduleRun[], tasks: { id: string; archived?: 
 // V101: each task's newest runs, newest first (a skip and a held one passed over), for its row: how the last one ended and
 // a dot each; skip: its newest entry when it never really ran, so a condition that never passes shows. runs: newest first
 export type LastRuns = { last: ScheduleRun[]; skip?: ScheduleRun }
+// W74: what a task's run costs: the average of its newest 10 runs with a cost, from 3 on, a bot's and an agent's alike.
+// runs: newest first
+export function runCost(runs: ScheduleRun[], id: string): string {
+  const l = runs.filter(r => r.schedule === id && r.cost !== undefined).slice(0, 10)
+  if (l.length < 3) return ''
+  const avg = l.reduce((n, r) => n + r.cost!, 0) / l.length
+  return `${avg < 0.01 ? 'under $0.01' : `about $${avg.toFixed(2)}`} a run, ${l.length} runs`
+}
 export function lastRuns(runs: ScheduleRun[], n = 5): Map<string, LastRuns> {
   const by = new Map<string, LastRuns>()
   for (const r of runs) {

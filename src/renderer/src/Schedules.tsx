@@ -14,7 +14,7 @@ import { ago } from '../../shared/widget'
 import { bothClocks, describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle, zoneName, zoneOf } from '../../shared/when'
 import { CheckFirst, type CheckTest } from './CheckFirst'
 import { still } from './motion'
-import { dotsSay, heldSays, lastRuns, lastSays, needsRetry, runClass, runFailed, runIcon, runLine, runMissed, runTarget, type RunTarget } from './runs'
+import { dotsSay, heldSays, lastRuns, lastSays, needsRetry, runClass, runCost, runFailed, runIcon, runLine, runMissed, runTarget, type RunTarget } from './runs'
 import { EVENT_WORDS, triggerWords } from './triggerWords'
 import { ask, askText, cardOpen, choose, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, ScrollEdge, Switch, useMenu, act } from './ui'
 import './stats.css'
@@ -638,6 +638,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                           <span className="sched-dots" role="img" aria-label={dotsSay(t.last)}>
                             {[...t.last].reverse().map(r => <i key={r.id} className={runClass(r)} />)}
                           </span>
+                          {(c => c && ` ${c}`)(runCost(runs, s.id))}
                         </>
                       ) : (
                         <span>{t.skip!.what}</span>

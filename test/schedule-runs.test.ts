@@ -6,8 +6,18 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileS
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { ScheduleRun } from '../src/shared/types.ts'
-import { dotsSay, heldSays, lastRuns, lastSays, needsRetry, runClass, runFailed, runIcon, runLine, runMissed, runTarget } from '../src/renderer/src/runs.ts'
+import { dotsSay, heldSays, lastRuns, lastSays, needsRetry, runClass, runCost, runFailed, runIcon, runLine, runMissed, runTarget } from '../src/renderer/src/runs.ts'
 import { until, fresh, shared } from './helpers.ts'
+
+test('W74 runCost: the average from three runs with a cost, the newest ten; one without is no zero; its line has its own', () => {
+  const run = (cost?: number, schedule = 's'): ScheduleRun => ({ id: `${Math.random()}`, schedule, name: 'x', at: 1, ok: true, what: 'asked Helper', state: 'done', ...(cost !== undefined && { cost }) })
+  assert.equal(runCost([run(0.3), run(0.3)], 's'), '')
+  assert.equal(runCost([run(0.4), run(), run(0.2), run(0.3), run(9, 'other')], 's'), 'about $0.30 a run, 3 runs')
+  assert.equal(runCost([...Array.from({ length: 10 }, () => run(0.1)), run(50)], 's'), 'about $0.10 a run, 10 runs')
+  assert.equal(runCost([run(0.001), run(0.001), run(0.002)], 's'), 'under $0.01 a run, 3 runs')
+  assert.match(runLine(run(0.31)), /\$0\.31$/)
+  assert.doesNotMatch(runLine(run()), /\$/)
+})
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 

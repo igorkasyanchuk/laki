@@ -34,6 +34,8 @@ test("schedule: a task for a bot asks its chat at its time, ends with its answer
   const run = await until(async () => (await runs(s.id)).find((r: any) => r.state === 'done'), 'its run done')
   assert.equal(run.bot, bot.id)
   assert.equal(run.said, 'All 3 PRs are green.')
+  // W74: what its turn cost is in its row, and in the bot's day once
+  assert.deepEqual([run.cost, (await rig.rpc('botCost', { id: bot.id })).spent], [0.02, 0.02])
   const asked = (await chat()).chat.find((m: any) => m.laki)
   assert.match(asked.text, /^\[Routine: PR sweep\]\nCheck my PRs$/)
   assert.equal(or.hits.length, 1)

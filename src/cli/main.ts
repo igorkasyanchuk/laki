@@ -1790,7 +1790,7 @@ async function main() {
         if (sub === 'ls') return out(v.schedules ?? [], (v.schedules ?? []).map(line).join('\n') || 'no scheduled tasks')
         // T1: how each ended (its state, the agent's last line), else how it started
         const glyph = (r: ScheduleRun) => (r.skipped ? '–' : !r.ok ? '✗' : ({ running: '◐', done: '✓', waiting: '◆', failed: '✗', stopped: '■' } as Record<string, string>)[r.state ?? ''] ?? '✓')
-        return out(v.runs ?? [], (v.runs ?? []).map((r: ScheduleRun) => `${at(r.at)}  ${glyph(r)}  ${r.name}  ${r.what}${r.state && r.state !== 'running' ? `  → ${r.state}${r.said ? `: ${r.said}` : ''}${r.pr ? ` (PR #${r.pr.number})` : ''}` : ''}`).join('\n') || 'no runs yet')
+        return out(v.runs ?? [], (v.runs ?? []).map((r: ScheduleRun) => `${at(r.at)}  ${glyph(r)}  ${r.name}  ${r.what}${r.state && r.state !== 'running' ? `  → ${r.state}${r.said ? `: ${r.said}` : ''}${r.pr ? ` (PR #${r.pr.number})` : ''}` : ''}${r.cost !== undefined ? `  $${r.cost.toFixed(2)}` : ''}`).join('\n') || 'no runs yet')
       }
       if (sub === 'add') {
         if (flags.at !== undefined && flags.when === undefined) flags.when = flags.at // --at: a cron expression (or words), the same field
