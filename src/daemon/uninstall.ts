@@ -11,6 +11,7 @@ import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { otherData } from '../shared/conn.ts'
 import type { UninstallRow } from '../shared/types.ts'
 import { broadcast, cliRemove, cliState, log, q, scratchDir, state } from './core.ts'
 import { dir } from './dir.ts'
@@ -85,15 +86,17 @@ export async function uninstall(p: { data?: boolean; worktrees?: boolean; scratc
   rows.push({ id: 'scratch', label: 'No project files', detail: plain ? `${plain} folder${plain === 1 ? '' : 's'} of No project workspaces${size}: the only copy of what's in them` : 'none', state: !plain ? 'none' : !p.scratch ? 'kept' : p.run ? (p.stop ? 'done' : 'later') : 'todo' })
   // S91: Electron's folder (the built-in browser's sign-ins, the version before): the app's to remove, with My data, once it
   // has quit; asked for with no window: kept, its path and the command said
-  const appDir = typeof p.app === 'string' && p.app.startsWith('/') ? p.app : join(homedir(), process.platform === 'darwin' ? 'Library/Application Support' : '.config', 'Laki')
-  if (existsSync(appDir)) rows.push({ id: 'app', label: 'Browser sign-ins and app files', detail: `${tilde(appDir)}${await sizeOf(appDir)}`, ...(!p.app ? { state: 'kept', why: 'the app removes it: Settings › General › Developer › Uninstall Laki', cmd: `rm -r ${q(appDir)}` } : !p.data ? { state: 'kept', why: 'goes with My data' } : { state: p.run ? 'later' : 'todo' }) })
+  const usual = join(process.platform === 'darwin' ? join(homedir(), 'Library/Application Support') : process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'Laki')
+  const appDir = typeof p.app === 'string' && p.app.startsWith('/') ? p.app : usual
+  const other = appDir === usual ? otherData(dir) : undefined // one with a --user-data-dir of its own: this Laki's alone
+  if (existsSync(appDir)) rows.push({ id: 'app', label: 'Browser sign-ins and app files', detail: `${tilde(appDir)}${await sizeOf(appDir)}`, ...(other ? { state: 'kept', why: `the Laki with its data in ${tilde(other)} uses it too` } : !p.app ? { state: 'kept', why: 'the app removes it: Settings › General › Developer › Uninstall Laki', cmd: `rm -r ${q(appDir)}` } : !p.data ? { state: 'kept', why: 'goes with My data' } : { state: p.run ? 'later' : 'todo' }) })
   const cask = CASKS.some(c => existsSync(c))
   rows.push({ id: 'next', label: 'Then', detail: cask ? 'brew uninstall --cask laki (it was installed with Homebrew)' : 'Quit Laki and move it to the Trash', state: 'todo', ...(cask && { cmd: 'brew uninstall --cask laki' }) })
   if (p.run) {
     const repos = [...new Set(state.workspaces.filter(w => w.kind === 'worktree' && !w.host && !w.imported).map(w => state.projects.find(x => x.id === w.project)?.path).filter((x): x is string => !!x))]
     wiping = { data: !!p.data, scratch: !!p.scratch, worktrees: p.worktrees ? trees : [], repos }
     log(`uninstall: ${rows.map(r => `${r.id} ${r.state}`).join(', ')}`)
-    if (p.stop && stopNow) setTimeout(() => (broadcast({ ev: 'uninstalled', cask, ...(p.data && p.app && { app: true }) }), setTimeout(stopNow, 300)), 200) // after the answer; an open app quits (main's uninstalled)
+    if (p.stop && stopNow) setTimeout(() => (broadcast({ ev: 'uninstalled', cask, ...(p.data && p.app && !other && { app: true }) }), setTimeout(stopNow, 300)), 200) // after the answer; an open app quits (main's uninstalled)
   }
   return { rows }
 }

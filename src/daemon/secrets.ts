@@ -185,6 +185,16 @@ function asTyped(v: unknown, none: string) {
   return s
 }
 
+// what was given, told. An agent that can't be (R193: it ended since the restart): its card stays, so the files written for
+// this try go: never a copy of the value a try
+function tell(a: { done: (r: { path?: string; paths?: Record<string, string> }) => void }, res: { path?: string; paths?: Record<string, string> }) {
+  try {
+    a.done(res)
+  } catch (e) {
+    for (const p of [res.path, ...Object.values(res.paths ?? {})]) if (p) rmSync(p, { force: true })
+    throw e
+  }
+}
 // your answer (the card's): the value into its file, or no. saved: the one kept for it (its card said so); keep: this
 // value kept for next time, for the ask's project or for all projects
 export async function secretGive(o: { id?: string; value?: unknown; values?: unknown; refuse?: boolean; saved?: unknown; keep?: unknown }) {
@@ -196,8 +206,8 @@ export async function secretGive(o: { id?: string; value?: unknown; values?: unk
     const vs = o.values && typeof o.values === 'object' ? (o.values as Record<string, unknown>) : {}
     const got = a.fields.map(f => ({ f, v: asTyped(vs[f.name], `${f.name} is empty: type it, or Refuse`) }))
     const paths = Object.fromEntries(got.map(g => [g.f.name, writeSecret(a.ws, `${a.label} ${g.f.name}`, g.v)]))
+    tell(a, { paths })
     log(`secret: ${a.label} (${a.fields.map(f => f.name).join(', ')}) for ${a.tab} in ${secretsDirOf(a.ws)}`) // the paths, never the values
-    a.done({ paths })
     return { ok: true }
   }
   const k = o.saved === true ? keptFor(a.project, a.label) : undefined
@@ -210,6 +220,7 @@ export async function secretGive(o: { id?: string; value?: unknown; values?: unk
     if (asks.get(String(o.id)) !== a) throw new Error('that ask is gone: the agent stopped waiting') // refused, answered or timed out meanwhile
   }
   const path = writeSecret(a.ws, a.label, value)
+  tell(a, { path })
   log(`secret: ${a.label} for ${a.tab} in ${path}`) // the path, never the value
   // who got a kept one (this give, or the first of one kept just now): its workspace's id and name as it is now
   const kk = k ?? (o.keep === 'project' || o.keep === 'all' ? keptFor(a.project, a.label) : undefined)
@@ -219,8 +230,8 @@ export async function secretGive(o: { id?: string; value?: unknown; values?: unk
     kk.count = (kk.count ?? 0) + 1
     resaved()
     save()
+    changed()
   }
-  a.done({ path })
   return { ok: true }
 }
 function writeSecret(ws: string, label: string, value: string) {

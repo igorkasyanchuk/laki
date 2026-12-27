@@ -44,7 +44,7 @@ export function panelApisOf(r: PanelApisIn) {
     const name = file.split('/').pop()
     return ask(part ? `Revert ${part} in ${name}?` : `Revert ${name}?`, { text: [`Back to how ${part ? 'it is' : 'the file is'} ${uncommitted ? 'in the last commit' : `on ${w.base ?? 'the base'}`}${part ? '' : ': every change in it goes'}. Nothing is committed; Undo is in the toast.`, warn].filter(Boolean).join(' '), ok: 'Revert', danger: true })
   }
-  const redo = (w: WorkspaceView, id: string, then?: () => void) => call('hunkRedo', { ws: w.id, id }).then(() => (then?.(), done('Back as it was')), () => {})
+  const redo = (w: WorkspaceView, id: string, then?: () => void) => call('hunkRedo', { ws: w.id, id }).then(() => (then?.(), done('Back as it was')))
   // F44: the workspace's agent tab that's open, else its newest: a PR artifact's draft goes in its box, after a blank line
   // when it holds some already; the tab shown, nothing sent
   const artDraft = (w: WorkspaceView): PanelApi['artDraft'] => {
@@ -107,7 +107,7 @@ export function panelApisOf(r: PanelApisIn) {
       }
       await call('fileWrite', { ws: w.id, path, text, was })
       then?.()
-      done(said ?? `Applied ${edits.length === 1 ? 'the suggestion' : `${edits.length} suggestions`} to ${path.split('/').pop()}`, () => void call('fileWrite', { ws: w.id, path, text: was, was: text }).then(() => (then?.(), done('Back as it was')), () => {}))
+      done(said ?? `Applied ${edits.length === 1 ? 'the suggestion' : `${edits.length} suggestions`} to ${path.split('/').pop()}`, () => call('fileWrite', { ws: w.id, path, text: was, was: text }).then(() => (then?.(), done('Back as it was'))))
     },
     comment: c => api.call('prComment', { ws: w.id, ...c }).then(() => (earn('comment'), toast(`Commented on PR #${w.pr?.number}`))),
     ...(view && aiOn(view.settings) && { promptBlame: (path: string, hunk: string, tab: string) => api.call<{ quote?: string }>('promptBlame', { ws: w.id, tab, hunk: { path, text: hunk } }) }),
@@ -132,17 +132,17 @@ export function panelApisOf(r: PanelApisIn) {
       if (!(await revertOk(w, path, lines ? `${lines.length} line${lines.length === 1 ? '' : 's'}` : 'this hunk', uncommitted))) return false
       const { id } = await call<{ id: string }>('hunkUndo', { ws: w.id, path, hunk, lines, uncommitted })
       then?.()
-      done(`Reverted ${lines ? `${lines.length} line${lines.length === 1 ? '' : 's'}` : '1 hunk'} in ${path.split('/').pop()}`, () => void redo(w, id, then))
+      done(`Reverted ${lines ? `${lines.length} line${lines.length === 1 ? '' : 's'}` : '1 hunk'} in ${path.split('/').pop()}`, () => redo(w, id, then))
       return true
     },
     undoFile: async (path, then, uncommitted) => {
       if (!(await revertOk(w, path, undefined, uncommitted))) return false
       const { id } = await call<{ id: string }>('fileUndo', { ws: w.id, path, uncommitted })
       then?.()
-      done(`Reverted ${path.split('/').pop()}`, () => void redo(w, id, then))
+      done(`Reverted ${path.split('/').pop()}`, () => redo(w, id, then))
       return true
     },
-    redo: id => redo(w, id),
+    redo: id => redo(w, id).then(() => {}, () => {}), // call's toast says why
     artifacts: w.storage
       ? {
           files: () => api.call<{ path: string }[]>('artifactList', { ws: w.id }).then(l => ({ files: l.map(f => f.path), changed: {} })),

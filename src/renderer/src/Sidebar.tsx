@@ -139,7 +139,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
       const more = await busyWith(lose.map(w => w.id), 'archiving', () => Promise.all(lose.map(w => call<Archived>('wsArchive', { id: w.id, ifClean: false, allowLose: true }).then(r => went(w, r), () => null))))
       gone = [...gone, ...more.filter((w): w is WorkspaceView => !!w)]
     }
-    if (gone.length) done(`Archived ${several(gone)}${detachedSaid(kept)}${leftSaid(left, 'Restore brings their files back once it is gone')}${held.length ? `; ${held.map(wsName).join(', ')} held by an extension (archive it alone to see why)` : ''}`, () => gone.forEach(w => restore(w.id)))
+    if (gone.length) done(`Archived ${several(gone)}${detachedSaid(kept)}${leftSaid(left, 'Restore brings their files back once it is gone')}${held.length ? `; ${held.map(wsName).join(', ')} held by an extension (archive it alone to see why)` : ''}`, () => Promise.all(gone.map(w => restore(w.id))))
     else if (held.length) toast(`${held.map(wsName).join(', ')} held by an extension: archive it alone to see why`)
   }
   // several deleted at once (the bar's trash, or Delete with them picked): their artifacts kept (C5, as one's own
@@ -171,7 +171,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const trashed = gone.filter(w => (res[go.indexOf(w)] as { trashed?: boolean }).trashed)
     const k = gone.length
     const wt = gone.some(w => w.kind === 'worktree')
-    const undo = () => void Promise.all(trashed.map(w => call('wsTrashRestore', { id: w.id }).then(() => w, () => undefined))).then(b => (back => back.length && done(`${several(back)} ${back.length === 1 ? 'is' : 'are'} back`))(b.filter((w): w is WorkspaceView => !!w)))
+    const undo = () => Promise.allSettled(trashed.map(w => call('wsTrashRestore', { id: w.id }).then(() => w))).then(b => {
+      const back = b.flatMap(x => (x.status === 'fulfilled' ? [x.value] : []))
+      if (back.length) done(`${several(back)} ${back.length === 1 ? 'is' : 'are'} back`)
+      else throw (b[0] as PromiseRejectedResult).reason // none: not undone, it may be tried again
+    })
     done(`Deleted ${several(gone)}${drop?.on ? ` and ${k === 1 ? 'its' : 'their'} artifacts` : ''}${wt ? `: ${k === 1 ? 'its branch stays' : 'their branches stay'}` : ''}${detachedSaid(gone.map(w => (res[go.indexOf(w)] as { detached?: DetachedKept }).detached))}${leftSaid(gone.map(w => (res[go.indexOf(w)] as { left?: string }).left), 'files of their own are in Deleted workspaces')}`, trashed.length ? undo : undefined)
   }
   const pickedMute = () => {
@@ -1106,7 +1110,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
                   <span className="ws-name">{l.name}</span>
                   <span className="tag">Leftover</span>
                   {bridge && (
-                    <button type="button" className="link small" aria-label={`Remove the leftover ${l.name}`} onClick={() => void call('leftoverRm', { kind: l.kind, id: l.id }).then(() => app.done(`Removed the leftover “${l.name}”`, () => void call('leftoverBack', { kind: l.kind, id: l.id }).then(() => {}, () => {})), () => {}) /* a refusal: call's own toast */}>
+                    <button type="button" className="link small" aria-label={`Remove the leftover ${l.name}`} onClick={() => void call('leftoverRm', { kind: l.kind, id: l.id }).then(() => app.done(`Removed the leftover “${l.name}”`, () => call('leftoverBack', { kind: l.kind, id: l.id })), () => {}) /* a refusal: call's own toast */}>
                       Remove
                     </button>
                   )}

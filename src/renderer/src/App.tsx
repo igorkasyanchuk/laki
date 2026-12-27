@@ -921,13 +921,13 @@ export function App() {
   }
 
   // a tab's queue (QueueStrip): the whole list again, with what it was (a delivery meanwhile refuses it)
-  const queueJoin = (t: TabView, at: number | 'all') => (m => m && void queueSave(t, m.queue, t.queue!, m.places).then(ok => ok && toast(`Merged ${m.places.filter(Array.isArray).flat().length} messages`, () => void queueSave(t, t.queue!, m.queue, m.places.flatMap((p, j) => [p].flat().map(() => j))))))(queueMerge(t.queue ?? [], at, t.queueMine)) // C49; Undo: refused if the queue moved on
+  const queueJoin = (t: TabView, at: number | 'all') => (m => m && void queueSave(t, m.queue, t.queue!, m.places).then(ok => ok && toast(`Merged ${m.places.filter(Array.isArray).flat().length} messages`, () => call('queueSet', { tab: t.id, queue: t.queue!, was: m.queue, places: m.places.flatMap((p, j) => [p].flat().map(() => j)) }))))(queueMerge(t.queue ?? [], at, t.queueMine)) // C49; Undo: refused if the queue moved on
   const queueSave = (t: TabView, queue: string[], was: string[], places?: Places) => call('queueSet', { tab: t.id, queue, was, ...(places && { places }) }).then(() => true, () => false)
   // one removed (i), or all: Undo puts the list back while nothing else changed it
   const queueRemove = (t: TabView, i?: number) => {
     const was = t.queue ?? []
     const left = i === undefined ? [] : was.filter((_, j) => j !== i)
-    void queueSave(t, left, was, i === undefined ? [] : [...was.keys()].filter(j => j !== i)).then(ok => ok && toast(i === undefined ? `Cleared ${t.name}'s queue` : `Removed from ${t.name}'s queue`, () => void queueSave(t, was, left)))
+    void queueSave(t, left, was, i === undefined ? [] : [...was.keys()].filter(j => j !== i)).then(ok => ok && toast(i === undefined ? `Cleared ${t.name}'s queue` : `Removed from ${t.name}'s queue`, () => call('queueSet', { tab: t.id, queue: was, was: left })))
   }
   // the Layout menu (the tab bar's; Settings › Keys' layout): a split by role (shared/layout.ts fillRoles) from this
   // workspace's tabs, and the side panel as it says. One that needs a Run tab or a shell starts it first, then
@@ -1024,8 +1024,8 @@ export function App() {
     toast(`${names}: ${sentWords(r, where)}`, () => {
       const was = viewRef.current?.tabs.find(t => t.id === agent.id)?.queue ?? []
       const i = was.lastIndexOf(msg)
-      if (i < 0) return toast('Already sent: it was free')
-      void queueSave(agent, was.filter((_, j) => j !== i), was, [...was.keys()].filter(j => j !== i))
+      if (i < 0) throw new Error('Already sent: it was free')
+      return call('queueSet', { tab: agent.id, queue: was.filter((_, j) => j !== i), was, places: [...was.keys()].filter(j => j !== i) })
     })
   }
   // a session by id, or one just created (its view may not have arrived yet)
@@ -2345,7 +2345,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
         </button>
       )}
       <Outbox name={id => view.tabs.find(t => t.id === id)?.name ?? 'a tab'} inline={id => visible.includes(id) && inReader(id)} />
-      <Toasts toasts={notes} onHold={onHold} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
+      <Toasts undoKey={isPlace(dialog)} toasts={notes} onHold={onHold} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
       <Dialogs app={app} />
     </div>
   )

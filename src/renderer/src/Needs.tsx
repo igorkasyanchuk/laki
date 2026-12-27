@@ -662,9 +662,9 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const no = guard && t.ask && opts.length ? denyOf(t.ask) : undefined
   const x = useExplain(t.id, waiting ? t.ask : undefined, api.explain && (() => api.explain!(t)), t.preset) // ? or E: what its command will do
   const key = (e: KeyboardEvent) => {
+    if ((e.target === e.currentTarget || (e.target as HTMLElement).closest('[data-n]')) && why.digit(e, t.preset)) return // U178: from a choice too: one lit has the focus, another digit is still another choice
     if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return // a button of its own has the key
     if (why.key(e) || x.key(e)) return
-    if (why.digit(e, t.preset)) return // U178
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && waiting && t.ask?.steps && api.keys) e.preventDefault(), api.keys(t, e.key === 'ArrowLeft' ? '\x1b[D' : '\x1b[C') // its other questions
     else if (e.key === 'Enter') e.preventDefault(), api.open(t, e.currentTarget as HTMLElement)
     else if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey && canReply) e.preventDefault(), reply()
@@ -684,6 +684,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const swipe = useSwipe(() => api.seenUndo?.(t))
   const held = !waiting && !!t.riskHeld // U50: Risk Hold's: Keep or Undo turn, in place of a finish's
   const secret = !waiting && !held ? t.secret : undefined // R193: from before a restart (its agent went on), or a shell's: the tab isn't waiting, its card is
+  const secretSaid = secret && <div className="need-q">Asks for a secret: {secret.label}{secret.restarted && ' (before Laki restarted)'}</div>
   const plain = !waiting && !held && !secret && !failedNeed({ t, w })
   const raise = !!w.capOver && !!api.capRaise && t.kind === 'agent' && (!!w.capDay || (!!w.spend?.cap.usd && !(w.spend.cap.tokens && (w.spend.tokens ?? 0) >= w.spend.cap.tokens))) // over on tokens: its Spend cap… menu (dollars raised would lift nothing)
   const useReset = !!t.limit && !!t.resets && !!api.useReset // #1: its account has a plan-limit reset: Use reset (Reply then waits for room: off)
@@ -796,10 +797,11 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
         </>
       ) : held ? (
         <HeldTurn t={t} onLine={api.heldLine} onFail={e => api.toast?.(e.message)} />
-      ) : secret ? (
-        <div className="need-q">Asks for a secret: {secret.label}{secret.restarted && ' (before Laki restarted)'}</div>
+      ) : secret && !failedNeed({ t, w }) ? (
+        secretSaid
       ) : t.loop ? (
         <>
+          {secretSaid}
           <div className="need-q">
             Ran <code>{t.loop.cmd}</code> {t.loop.n} times with the same error
           </div>
@@ -812,6 +814,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
         </>
       ) : (
         <>
+          {secretSaid /* its agent went on and stopped (an error, a limit): both said, its Continue there */}
           {last && <div className="need-q need-last">{last}</div>}
           {w.proof?.tab === t.id && api.openProof && <ProofList p={w.proof} open={path => api.openProof!(t, path)} spend={api.spend && (() => api.spend!(t))} image={api.proofImage && (path => api.proofImage!(t, path))} />}
           {api.turnChips?.(t)}

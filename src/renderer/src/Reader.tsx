@@ -776,7 +776,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           <AskSecretStrip ask={tab.ask} />
           <div className="rd-opts">
             {tab.ask.options.map(o => why.beside(o,
-              <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} {...choiceProps(optLabel(tab.ask!, o), tab.preset, tab.ask)} {...why.on(o)} {...(o.n < 10 && { 'data-tip': why.no?.n === o.n ? `${o.n}; ⌥-click, a long press or N: say why` : `${o.n}` })}>
+              <button key={o.n} className={o.n === tab.ask!.options[0].n ? 'primary' : ''} {...choiceProps(optLabel(tab.ask!, o), tab.preset, tab.ask)} {...(o.n < 10 && { 'data-tip': why.no?.n === o.n ? `${o.n}; ⌥-click, a long press or N: say why` : `${o.n}` })} {...why.on(o) /* last: its tip says why one is off */}>
                 <Choice text={optLabel(tab.ask!, o)} agent={tab.preset} n={`${o.n}. `} />
               </button>
             ))}

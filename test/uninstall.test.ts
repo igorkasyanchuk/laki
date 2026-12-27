@@ -114,6 +114,11 @@ test("S91: the app's own folder is a row of its own: kept without My data or a w
   const cli = await row({ data: true })
   assert.deepEqual([cli.state, cli.cmd], ['kept', `rm -r '${app}'`])
   assert.match((await rig.cli('uninstall', '--data')).out, /Browser sign-ins and app files .*the app removes it[^]*by hand: rm -r/)
+  // this data folder is one of LAKI_HOME's: the Laki with none has its own, and the same app folder: never this one's to take, nor its command said
+  mkdirSync(join(rig.home, '.laki')), writeFileSync(join(rig.home, '.laki', 'state.json'), '{}')
+  for (const o of [{ app, data: true }, { data: true }]) assert.deepEqual((({ state, why, cmd }) => [state, why, cmd])(await row(o)), ['kept', 'the Laki with its data in ~/.laki uses it too', undefined])
+  assert.equal((await row({ app: join(rig.home, '.laki'), data: true })).state, 'todo', 'one of its own (--user-data-dir): as ever')
+  rmSync(join(rig.home, '.laki'), { recursive: true })
   assert.equal((await rig.rpc('uninstall', { app, data: true, run: true })).rows.find((r: any) => r.id === 'app').state, 'later')
   assert.ok(existsSync(join(app, 'Cookies')), 'the daemon never touches it')
 })

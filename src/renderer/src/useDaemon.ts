@@ -368,7 +368,7 @@ export function useDaemon(a: DaemonCtx) {
         const said = m.idle ? (all.length > 1 ? `Archived ${all.length} idle workspaces` : `Archived ${m.name}: untouched for ${m.idle} days`) : all.length > 1 ? `Archived ${all.length} workspaces: their PRs merged` : `Archived ${m.name}: PR #${m.pr} merged`
         toast(said, () => {
           archived.current = []
-          for (const id of all) call('wsRestore', { id }).catch(() => {})
+          return Promise.all(all.map(id => call('wsRestore', { id })))
         })
       } else if (m.ev === 'timer') {
         // Laki AI's laki_timer: the sidebar's timers live here; the answer goes back as the agent browser's does

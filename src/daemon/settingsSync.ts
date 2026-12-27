@@ -343,9 +343,10 @@ async function finish(mode: 'both' | 'pull', send?: boolean) {
   const no = onlyHere()
   if (no) throw new Error(no) // state.sync.mine stays: the next sync goes on here
   const kept = removes() ? aside() : undefined
+  const had = hereKey()
   readIn()
   // read in: nothing to go on with, so a push that's refused leaves a next sync that fetches
-  state.sync = { ...state.sync!, mode: undefined, mine: undefined, was: undefined, kept: kept ? basename(kept) : '' }
+  state.sync = { ...state.sync!, mode: undefined, mine: undefined, was: undefined, kept: kept ? basename(kept) : hereKey() === had ? state.sync!.kept /* F97: nothing came in: sync back is still the one before's */ : '' }
   save()
   await git(at(), 'branch', '-q', '-D', 'laki-here').catch(() => {})
   if (mode === 'both') await push()

@@ -231,7 +231,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
   // to the trash at once, its toast's Undo puts it back (flowRestore); its runs stay on the list
   const removeWf = (w: WorkflowItem) =>
     api.call<{ trash: string }>('flowRm', { id: w.id, source: w.source, project: w.project }).then(
-      x => (refresh(), api.toast(`Deleted ${w.name}`, () => void api.call('flowRestore', { trash: x.trash }).then(refresh, e => api.toast((e as Error).message))), true),
+      x => (refresh(), api.toast(`Deleted ${w.name}`, () => api.call('flowRestore', { trash: x.trash }).then(refresh)), true),
       e => (api.toast((e as Error).message), false),
     )
   // Run again (an ended run's id) or Run from here (and a block): the new run opens
@@ -1281,7 +1281,7 @@ function Editor({ item, block, all = [], onOpenFlow, projects, presets, actions,
     </span>
   )
   return (
-    <div className="wf-editor">
+    <div className="wf-editor" data-own-undo={ro ? undefined : '' /* its ⌘Z, above: never keydown.ts' */}>
       <div className="wf-head">
         <div className="wf-title">
           <b>{wf.name}</b>

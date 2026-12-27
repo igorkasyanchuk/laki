@@ -64,7 +64,7 @@ export function extCfgOf(r: ExtCfgIn) {
       const name = view?.widgets?.find(w => w.id === id)?.name ?? id
       if (!(await ask(`Delete ${name}?`, { text: 'Its folder, settings and data go to the trash, and it stops running. Undo brings it back.', ok: 'Delete', danger: true }))) return
       const r = await call<{ trash: string }>('widgetRm', { id })
-      if (r) done(`Deleted ${name}`, () => void call('widgetRestore', { trash: r.trash }))
+      if (r) done(`Deleted ${name}`, () => call('widgetRestore', { trash: r.trash }))
     }),
     // Laki AI's extension chats where you left off: the ones with nothing made yet, and the one at work
     chats: studioOn ? studioChats.filter(c => c.busy || !view?.widgets?.some(w => w.id === c.id)) : [],

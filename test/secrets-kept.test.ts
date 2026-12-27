@@ -2,7 +2,7 @@
 // 0600 file of Laki's data, only its name in the view; the next ask of the same name shows it saved, one click gives it;
 // the project's wins over the global one; Remove forgets it; an agent can't.
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until, shared } from './helpers.ts'
@@ -264,6 +264,7 @@ test("R193: after a restart: a shell's ask has no card (nobody there hears a mes
   await until(async () => (await of(id)).status === 'exited', 'ended')
   await assert.rejects(rig.rpc('secretGive', { id: card.id, value: 'fake-secret-ended' }), /isn't running/)
   assert.equal((await of(id)).secret?.id, card.id, 'not told: its card stays')
+  assert.deepEqual(readdirSync(join(rig.data, 'ws-secrets', ws.id)), [], 'and no file of the value')
   await rig.rpc('secretGive', { id: card.id, refuse: true })
   assert.equal((await of(id)).secret, undefined, 'a no goes, nobody to tell')
 })
@@ -283,4 +284,9 @@ test("R193: a restarted ask holds nothing back: its agent went on, so a permissi
   await rig.rpc('send', { target: id, text: 'perm bash :: npm test' })
   await until(async () => /picked: Yes\b/.test(await rig.screen(id)), 'answered by the rule', 8000)
   assert.equal((await its()).secret.label, 'Stripe key', 'the card is still there')
+  // one no rule answers: laki answer takes it too
+  await until(async () => (await its()).status === 'idle', 'idle again')
+  await rig.rpc('send', { target: id, text: 'perm bash :: npm run build' })
+  await until(async () => (await its()).ask?.options.length, 'its next ask')
+  assert.match((await rig.cli('answer', ws.id)).out, /npm run build/)
 })

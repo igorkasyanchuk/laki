@@ -559,4 +559,9 @@ test('S91: only the app\'s own folder may go; the shell that removes it waits fo
   const gone = spawnSync('/bin/sh', ['-c', 'exit 0']).pid
   for (const d of [dir, join(at, 'link')]) spawnSync('/bin/sh', ['-c', APP_DIR_SH, 'sh', String(gone), d], { cwd: '/' })
   assert.deepEqual([existsSync(dir), existsSync(join(other, 'Cookies'))], [false, true])
+  // it waits 5 minutes at most: started once the question over the uninstall is answered, not under it
+  const src = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
+  const h = src.slice(src.indexOf("ipcMain.on('uninstalled'"))
+  assert.equal(src.split("['-c', APP_DIR_SH").length, 2)
+  assert.ok(h.indexOf('showMessageBox') > 0 && h.indexOf('APP_DIR_SH') > h.indexOf('showMessageBox') && h.indexOf('APP_DIR_SH') < h.indexOf('app.quit()'))
 })

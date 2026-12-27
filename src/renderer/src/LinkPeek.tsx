@@ -23,7 +23,7 @@ const WIDTH: Record<PeekKind, number> = { gh: 376, img: 556, md: 696, text: 556 
 
 export type Big = { src: string; name: string; size: string; kind?: 'img' | 'md' | 'text' } // a card opened larger (Term's modal)
 // onFile: the file itself (a big one's Open); says: what a click does, for its foot; onNone: no card after all
-export function LinkPeek({ root, peek, onEnter, onLeave, onOpen, onFile, says = 'click for larger · ⌘-click the link to open', onNone, ...keys }: { root?: RefObject<HTMLDivElement | null> /* U166: its own box, for usePeek */; peek: Peek; onEnter: () => void; onLeave: () => void; onOpen: (b: Big) => void; onFile?: () => void; says?: string; onNone?: () => void; onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void; onBlur?: (e: FocusEvent<HTMLDivElement>) => void }) {
+export function LinkPeek({ root, peek, onEnter, onLeave, onOpen, onFile, says = 'click for larger · ⌘-click the link to open', onNone, ...keys }: { root?: RefObject<HTMLDivElement | null> /* U166: its own box, for usePeek */; peek: Peek; onEnter: () => void; onLeave: () => void; onOpen: (b: Big) => void; onFile?: () => void; says?: string; onNone?: () => void; onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void; onBlur?: (e: FocusEvent<HTMLDivElement>) => void; onFocus?: () => void }) {
   const [card, setCard] = useState<GhCard>()
   const [src, setSrc] = useState<string>() // a picture's data URL, a Markdown file's text
   const [size, setSize] = useState('')
@@ -100,10 +100,11 @@ export function LinkPeek({ root, peek, onEnter, onLeave, onOpen, onFile, says = 
           )}
         </button>
         {err && !card && (
-          // U166: a button of its own beside the one that opens GitHub: Enter and Space press it
+          // U166: a button of its own beside the one that opens GitHub: Enter and Space press it. It goes as it's pressed: the
+          // focus stays in the card (lost, no blur comes, and Esc isn't the card's any more)
           <span className="lp-err">
             {err}{' '}
-            <button type="button" className="link" onClick={() => setN(n + 1)}>
+            <button type="button" className="link" onClick={e => (e.currentTarget.closest('.link-peek')?.querySelector<HTMLElement>('.lp-gh')?.focus(), setN(n + 1))}>
               Retry
             </button>
           </span>
@@ -186,6 +187,6 @@ export function usePeek(peek: ((x: number, y: number) => Peek) | undefined, o: {
     if (e.shiftKey) e.preventDefault()
     back(), off() // from the link the browser goes on to what's after it
   }
-  const card: ReactNode = at && <LinkPeek root={root} peek={at} onBlur={e => !e.currentTarget.contains(e.relatedTarget as Node | null) && off()} onEnter={stay} onLeave={off} onOpen={() => (shut(), o.onOpen?.())} onFile={o.onFile && (() => (shut(), o.onFile!()))} says={o.says} onNone={o.onNone} onKeyDown={inCard} />
+  const card: ReactNode = at && <LinkPeek root={root} peek={at} onBlur={e => !e.currentTarget.contains(e.relatedTarget as Node | null) && off()} onFocus={stay /* also the card of a link in this one: its parent in React, not on the page, which would close with it */} onEnter={stay} onLeave={off} onOpen={() => (shut(), o.onOpen?.())} onFile={o.onFile && (() => (shut(), o.onFile!()))} says={o.says} onNone={o.onNone} onKeyDown={inCard} />
   return { on, card }
 }

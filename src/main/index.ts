@@ -11,7 +11,7 @@ import { homedir, release, userInfo } from 'node:os'
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, pairRefused, pidRunning, pingStep, rpc, stopDaemon, writeAtomic } from '../shared/conn.ts'
+import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, otherData, pairRefused, pidRunning, pingStep, rpc, stopDaemon, writeAtomic } from '../shared/conn.ts'
 import { leaveTab } from '../shared/env.ts'
 import { appOf, helperBin } from '../shared/helper.ts'
 import { DROP_IMG, DROP_NO, DROP_TEXT_MAX, type DropFile, dropPayload, plainText } from '../shared/talk.ts'
@@ -656,7 +656,7 @@ function create(hidden = false) {
     appLog(`the window's renderer is gone (${d.reason}, ${d.exitCode})`)
     if (quitting || d.reason === 'clean-exit' || !win || win.isDestroyed()) return
     if (Date.now() - ours < 10_000) return void (ours = 0)
-    const step = afterGone(spell, Date.now() - loaded, !win.isVisible())
+    const step = afterGone(spell, Date.now() - loaded, !win.isVisible() && !quietOn()) // in Quiet: not told yet, so told once it's over
     spell = step.spell
     if (!step.page) return (loaded = Date.now()), win.webContents.reload()
     const next = new Date(Date.now() + step.wait).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -665,7 +665,7 @@ function create(hidden = false) {
     clearTimeout(again)
     again = setTimeout(comeBack, step.wait)
     void win.loadURL(stoppedPage({ why, next })).catch(e => appLog(`its plain page: ${(e as Error).message}`))
-    if (!step.tell || quietOn()) return
+    if (!step.tell) return
     const n = new Notification({ title: "Laki's window keeps stopping", body: `Your agents keep running, but nothing tells you about them until it's back. Laki tries again at ${next}.` })
     n.on('click', () => show())
     n.show()
@@ -1556,19 +1556,20 @@ ipcMain.handle('copy-file', async (e, path: unknown) => {
 
 // B3: Laki was uninstalled (Settings' Uninstall Laki or laki uninstall: the daemon's uninstalled event, through the
 // window): no daemon again, and the app goes: to the Trash on a yes (a Homebrew install: brew's command to copy)
-// S91: with My data picked, the app's own folder goes too: the built-in browser's and the Preview's sign-ins cleared, the
-// folder by a small process once this one is gone. Only the folder that is ours (guards.ts appDirOk), and while this app
+// S91: with My data picked, the app's own folder goes too: the built-in browser's and the Preview's sign-ins cleared here, the
+// folder by a small process (below, as the app quits) once this one is gone. Only the folder that is ours (guards.ts appDirOk), and while this app
 // holds its lock: another build open on it keeps it. '' or why not
 async function appDirGo(): Promise<string> {
   const at = app.getPath('userData')
   const st = lstatSync(at, { throwIfNoEntry: false })
   if (!st?.isDirectory() || !appDirOk({ dir: at, appData: app.getPath('appData'), home: homedir(), real: realpathSync(at), link: st.isSymbolicLink(), data: dataDir() })) return `${at} isn't a folder of the app's own`
   if (!app.hasSingleInstanceLock()) return 'another Laki is open on it'
+  const other = app.commandLine.hasSwitch('user-data-dir') ? undefined : otherData() // the daemon's row says it too
+  if (other) return `the Laki with its data in ${other} uses it too`
   for (const p of [PREVIEW, BROWSER]) {
     const s = session.fromPartition(p)
     await Promise.all([s.clearStorageData(), s.clearCache()]).then(() => s.cookies.flushStore(), err => appLog(`uninstall: ${p}: ${err}`))
   }
-  spawn('/bin/sh', ['-c', APP_DIR_SH, 'sh', String(process.pid), at], { detached: true, stdio: 'ignore', cwd: '/' }).unref()
   return ''
 }
 ipcMain.handle('app-dir', e => (from(e) ? app.getPath('userData') : null)) // its path, for Uninstall's row
@@ -1576,7 +1577,8 @@ ipcMain.on('uninstalled', async (e, cask: unknown, appToo: unknown) => {
   if (!from(e) || quitting) return
   quitting = true // the window's reconnect starts no daemon now (conn)
   const bundle = mac && app.isPackaged ? appOf(process.execPath) : undefined // a dev run's is node_modules' Electron.app: never
-  const left = appToo === true && app.isPackaged ? await appDirGo().catch(err => String(err)) : '' // S91
+  const goes = appToo === true && app.isPackaged // S91
+  const left = goes ? await appDirGo().catch(err => String(err)) : ''
   if (left) appLog(`uninstall: the app's folder kept: ${left}`)
   const r = await dialog.showMessageBox({
     type: 'info',
@@ -1587,6 +1589,7 @@ ipcMain.on('uninstalled', async (e, cask: unknown, appToo: unknown) => {
   })
   if (r.response === 0 && cask) clipboard.writeText('brew uninstall --cask laki')
   else if (r.response === 0 && bundle) await shell.trashItem(bundle).catch(err => appLog(`uninstall: the app to the Trash: ${err}`))
+  if (goes && !left) spawn('/bin/sh', ['-c', APP_DIR_SH, 'sh', String(process.pid), app.getPath('userData')], { detached: true, stdio: 'ignore', cwd: '/' }).unref() // only now: it waits 5 minutes for the app to be gone, the question above may stay open for longer
   app.quit()
 })
 

@@ -8,6 +8,7 @@ import { refDrop, refOver } from './refDrop'
 import { EMOJIS, emojiOf, ICONS, iconLook, type IconLook, type IconName, iconOf, iconPx, isIconName, onIconLook } from '../../shared/icons'
 import { type Account, accountMark, HOME_ACCOUNT, TAB_COLORS } from '../../shared/types'
 import { createPortal, flushSync } from 'react-dom'
+import { UNDO_MS } from './recent'
 import { autoColor, badgeLetters, faceOf, type Face, inAim, liftAt, menuKeys, midCut, rollCols, snap, stackOrder, tipDelay, tipParts } from './text'
 import { keyShow, type KeyId } from '../../shared/keys'
 import { overUsual } from '../../shared/nextStep'
@@ -2017,19 +2018,31 @@ export function useToastLift() {
 // which stands still meanwhile (U180: onHold); one with an Undo shows what's left as a line along its foot.
 // A polite live region: each is read once as it comes. Motion: Off, the plain column
 export type Toast = { ms?: number; from?: number; left?: number /* U180: text.ts ToastTime */; id: number; at: number; text: string; undo?: () => void; label?: string; ok?: boolean; busy?: boolean; err?: boolean; more?: { label: string; run: (at: DOMRect) => void }[] } // more: other ways on (at: the button's place, for a menu), after its first button
-export function Toasts({ toasts, drop, Busy, onHold }: { toasts: Toast[]; drop: (id?: number) => void; Busy: ReactNode; onHold?: (on: boolean) => void }) {
+// U179: an editor with a ⌘Z of its own is open (Workflows', a diagram's): the key is its, wherever the focus is
+export const ownUndo = () => !!document.querySelector('.react-flow, [data-own-undo]')
+// undoKey: ⌘Z works in this window (App's keydown.ts; the side panel's own window has none), so the newest Undo names it
+export function Toasts({ toasts, drop, Busy, onHold, undoKey }: { toasts: Toast[]; drop: (id?: number) => void; Busy: ReactNode; onHold?: (on: boolean) => void; undoKey?: boolean }) {
   const [open, setOpen] = useState(false)
   const shut = useRef<ReturnType<typeof setTimeout>>(undefined)
   const show = () => (clearTimeout(shut.current), onHold?.(true), setOpen(true))
   const hide = () => (clearTimeout(shut.current), onHold?.(false), (shut.current = setTimeout(() => setOpen(false), 600)))
   useEffect(() => () => clearTimeout(shut.current), [])
+  // the toast that had the focus or the pointer went (its Undo pressed): no blur nor leave comes for it, and the rest would
+  // stand still for good. Looked at a moment later: what's under the pointer is known once it's drawn
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const t = setTimeout(() => box.current && !box.current.matches(':hover') && !box.current.contains(document.activeElement) && hide(), 100)
+    return () => clearTimeout(t)
+  }, [toasts])
   const list = stackOrder(toasts)
   const undoes = list.reduce((id, t) => (t.undo && (t.label ?? 'Undo') === 'Undo' && t.id > id ? t.id : id), 0) // U179: ⌘Z is the newest's
   const stacked = list.length > 2 && !open && document.documentElement.dataset.motion !== 'none'
   const root = useLayer() // a dialog open: inside it, over it (layer)
+  const keyed = undoKey && root.tagName !== 'DIALOG' && !ownUndo() && !matchMedia('(pointer: coarse)').matches
   // U148: there while it's empty (it takes no room): a screen reader reads what comes into a region it knows, not one that comes with its words
   const el = (
-    <div className={`toasts${stacked ? ' stacked' : ''}`} role="status" aria-live="polite" aria-atomic={false} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={e => !e.currentTarget.contains(e.relatedTarget as Node) && hide()}>
+    <div ref={box} className={`toasts${stacked ? ' stacked' : ''}`} role="status" aria-live="polite" aria-atomic={false} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={e => !e.currentTarget.contains(e.relatedTarget as Node) && hide()}>
       {list.map((t, i) => (
         <div key={t.id} className={`toast ${t.undo ? 'has-undo' : ''} ${t.more?.length ? 'has-more' : ''} ${t.ok || t.busy ? 'ok' : ''} ${t.err ? 'err' : ''}${stacked && i === 0 ? ' front' : ''}`} style={{ '--i': Math.min(i, 3) } as CSSProperties} inert={stacked && i > 0 ? true : undefined} role={t.err ? 'alert' : undefined /* an error interrupts, as before the stack */}>
           {t.ok && <Icon name="check" size={14} />}
@@ -2038,7 +2051,7 @@ export function Toasts({ toasts, drop, Busy, onHold }: { toasts: Toast[]; drop: 
           {t.undo && (
             <button className="toast-undo" onClick={() => (drop(t.id), t.undo!())}>
               {t.label ?? 'Undo'}
-              {t.id === undoes && !matchMedia('(pointer: coarse)').matches && <kbd aria-hidden="true">⌘Z</kbd>}
+              {t.id === undoes && keyed && Date.now() - t.at <= UNDO_MS /* one that waited longer, the window hidden: the key's time is over, its button's isn't */ && <kbd aria-hidden="true">⌘Z</kbd>}
             </button>
           )}
           {t.more?.map(m => (

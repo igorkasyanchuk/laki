@@ -2,6 +2,8 @@
 // adds each here, ⌘K › Recent actions (RecentActions.tsx) shows them. This window's alone: a reload keeps the errors
 // (sessionStorage, their words only), never an Undo (U53).
 // The list is pure (recentAdd, recentOf: test/units-more.test.ts); the store under it is the window's
+// undo: gives back its promise, which fails if it does (never `void call(…)`): else ⌘Z says Undone, and its next press goes on to
+// what was done before
 export type Recent = { id: number; at: number; text: string; undo?: () => unknown; undone?: true; busy?: true; err?: true /* an error's toast, to read again */; why?: string /* its Undo was refused */ }
 export const RECENT_MAX = 20
 export const RECENT_MS = 30 * 60_000

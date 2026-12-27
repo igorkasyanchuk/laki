@@ -25,4 +25,4 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 A window whose page dies (R197, guards.ts `afterGone`): loaded again at once; dying again soon: `stoppedPage` (a data: page with no
 script; its *Reload* and *Copy details* are links main hears in `will-navigate`), tried again in a minute, then every 5, one notification a spell
 when the window is hidden (none in Quiet); ten good minutes end the spell. Uninstall with My data (S91): `appDirGo` clears the browser's and the
-Preview's sessions, then a small `/bin/sh` removes userData once this process is gone (`appDirOk`, `APP_DIR_SH`).
+Preview's sessions, then, as the app quits, a small `/bin/sh` removes userData once this process is gone (`appDirOk`, `APP_DIR_SH`); never when this Laki's data is a `LAKI_HOME`'s and `~/.laki` is in use (conn.ts `otherData`): the folder is both's.

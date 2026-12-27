@@ -92,7 +92,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
     setGone(g => [...g, t.id])
     // a refusal: the app's own toast says why (Dialogs' call)
     api.rm(t.id).then(
-      () => api.toast('To-do deleted', () => void api.add(t.project, t.text, t.images ?? [], t.id).then(() => back(t.id), () => back(t.id)), 'Undo'),
+      () => api.toast('To-do deleted', () => api.add(t.project, t.text, t.images ?? [], t.id).finally(() => back(t.id)), 'Undo'),
       () => back(t.id),
     )
   }

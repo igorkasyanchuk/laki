@@ -131,7 +131,7 @@ export function bodyOf(app: AppCtx) {
       const r: { dirty?: number; held?: unknown[] } | null = await call<{ dirty?: number; held?: unknown[] } | null>('wsArchive', { id, ifClean: true }).catch(() => ({ dirty: -1 }))
       ;(r && (r.dirty || r.held?.length) ? kept : gone).push(id)
     }
-    const undo = gone.length ? () => void Promise.all(gone.map(id => app.restore(id))) : undefined
+    const undo = gone.length ? () => Promise.all(gone.map(id => app.restore(id))) : undefined
     if (kept.length) toast(`Archived ${gone.length}; kept (uncommitted changes, or held): ${kept.map(name).join(', ')}`, undo)
     else done(`Archived ${gone.length}`, undo)
   }

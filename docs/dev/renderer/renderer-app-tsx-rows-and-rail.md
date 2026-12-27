@@ -80,6 +80,6 @@
     into More; a right click on the rail (`railMenu`) colors one (`settings.railColors`, by its `data-rail` key, a pinned spec's `plan:<project>/<kind>/<slug>`; `.rail-icon.tinted` in `--tab-c`) or moves one there, More's foot shows them all again or opens it. A new install's (core.ts `NEW_DEFAULTS`):
     `railHide` board and browsers, `railColors` schedules red, desk lime, ai pink.
 
-keydown.ts, off a text field: ⌘Z runs `recent.ts`' `lastUndo` (U179: two minutes; never in a terminal, a canvas or under a dialog); ⌘F on a page
+keydown.ts, off a text field: ⌘Z runs `recent.ts`' `lastUndo` (U179: two minutes; never in a terminal, under a dialog, or with an editor open that has its own: `ownUndo`, marked `data-own-undo`); ⌘F on a page
 focuses its `data-page-find` input (U181), or goes on where there's none. The toasts' time (U180) is text.ts' `toastsHold`, `toastsGo` and `toastsDue`:
 one timer in `useToasts`, still while `Toasts`' `onHold` or a hidden window says so.

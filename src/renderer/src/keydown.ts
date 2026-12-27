@@ -4,7 +4,7 @@
 // Settings › Keys' that was given the same keys
 import type { AppCtx } from './appCtx'
 import { isPlace } from './AppParts'
-import { keyRec, keyLabel } from './ui'
+import { keyRec, keyLabel, ownUndo } from './ui'
 import { cmdFor, cmdLive, keyFor, type KeyId } from '../../shared/keys'
 import { paletteItems } from './Palette'
 import { pressOf } from '../../shared/widgetSchema'
@@ -101,8 +101,8 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
   if (!e.metaKey || e.altKey || e.ctrlKey) return
   const k = e.key.toLowerCase()
   // U179: ⌘Z takes back the last thing Laki did for you (an archive, a delete, a card put away), where nothing has an undo of its
-  // own: not a field, a terminal, a canvas (Workflows', a diagram's, the canvas's), nor under a question or a dialog
-  if (k === 'z' && !e.shiftKey && !e.repeat && !field && (dialog === null || isPlace(dialog)) && !document.querySelector('dialog[open], .ask-overlay, .overlay') && !(e.target as HTMLElement | null)?.closest?.('.xterm, .react-flow, .bn-editor, [data-own-undo]') && !document.querySelector('.react-flow')) {
+  // own: not a field, a terminal, an editor of blocks open (data-own-undo: Workflows'; a diagram's), nor under a question or a dialog
+  if (k === 'z' && !e.shiftKey && !e.repeat && !field && (dialog === null || isPlace(dialog)) && !document.querySelector('dialog[open], .ask-overlay, .overlay') && !(e.target as HTMLElement | null)?.closest?.('.xterm, .bn-editor') && !ownUndo()) {
     const last = lastUndo(recent.get())
     if (!last) return // the key goes on
     e.preventDefault(), e.stopPropagation()

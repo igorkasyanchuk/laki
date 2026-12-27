@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmp } from './tmp.ts'
-import { fresh } from './helpers.ts'
+import { fresh, until } from './helpers.ts'
 
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Other', '-c', 'user.email=other@example.com', ...args], { cwd, encoding: 'utf8' })
 
@@ -461,6 +461,8 @@ test('F97: the last sync kept no copy (it removed nothing): sync back refuses an
   const send = (msg: string) => (sh(other, 'add', '-A'), sh(other, 'commit', '-qm', msg), sh(other, 'push', '-q', 'origin', 'HEAD:main'))
   rmSync(join(other, 'workflows', 'mine.md')), send('one gone')
   const first = (await rig.rpc('syncRun', { mode: 'pull' })).aside.split('/').pop()
+  await rig.rpc('syncRun', { mode: 'pull' }) // nothing new there: the copy is still the last sync's that brought something in
+  await until(() => (x => !!x.at && x.kept === first)(JSON.parse(readFileSync(at('state.json'), 'utf8')).sync), 'still named')
   const f = join(other, 'settings.json')
   writeFileSync(f, readFileSync(f, 'utf8').replace('"fontSize": 15', '"fontSize": 20')), send('bigger')
   assert.equal((await rig.rpc('syncRun', { mode: 'pull' })).aside, undefined)

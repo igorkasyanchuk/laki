@@ -13,6 +13,7 @@ import { PLAN_KINDS, type Plan, type PlanFile, type PlanKind, specsOn } from '..
 import { findProject, save, slug, state } from './core.ts'
 import { dir } from './dir.ts'
 import { IMAGES } from './files.ts'
+import { fileGone } from './unsavedFiles.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 
 type Ref = { project: string; kind: PlanKind; slug: string }
@@ -404,7 +405,9 @@ export function planOfChat(id: string) {
 // the app's Delete, after its confirm (never MCP's nor Laki AI's): the folder and everything in it
 export function planRm(o: Ref) {
   on(o.project)
-  rmSync(folderOf(o), { recursive: true, force: true })
+  const at = folderOf(o)
+  rmSync(at, { recursive: true, force: true })
+  fileGone(join(at, '.chat.json')) // R192: one that couldn't be saved, its chat ended and let go of since (ai.ts aiTick): never written again
 }
 
 // GET /plan/<project>/<kind>/<slug>/<file>.html?key=…: a prototype's page in the app's sandboxed frame, with the CSP

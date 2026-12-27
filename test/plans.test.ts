@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { blocksToMarkdown, containerOf, diagramToText, layoutDiagram, liftDiagrams, normalizeDiagram, readmeBody, restoreBlocks, SEQ } from '../src/renderer/src/specmd.ts'
@@ -410,6 +410,17 @@ test('Brainstorm with Laki AI: a chat of its own, in its folder; its ideas land 
   // deleted: its chat with it
   await rig.rpc('planRm', { project: p.id, kind: 'brainstorm', slug: b.slug })
   await assert.rejects(rig.rpc('aiState', { chat }), /no brainstorm dark-mode/)
+  // R192: one whose end couldn't be written, let go of since: deleted, it isn't written again (an empty brainstorm back in the list)
+  if (process.getuid?.() === 0) return
+  const b3 = await rig.rpc('planNew', { project: p.id, kind: 'brainstorm', title: 'Full disk' })
+  await rig.rpc('aiAsk', { text: 'hi', chat: planChat(b3) })
+  chmodSync(b3.path, 0o500)
+  await rig.rpc('aiTick', { now: Date.now() + PLAN_CHAT_IDLE + 60000 })
+  assert.equal((await rig.rpc('saveRetry', {})).files?.length, 1, 'not saved')
+  chmodSync(b3.path, 0o755)
+  await rig.rpc('planRm', { project: p.id, kind: 'brainstorm', slug: b3.slug })
+  assert.equal((await rig.rpc('saveRetry', {})).files, undefined)
+  assert.equal(existsSync(b3.path), false)
 })
 
 test('F70: which view a spec’s file gets: JSON a tree, broken JSON its text, a CSV a table, a name Laki draws nothing for none', () => {
