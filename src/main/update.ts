@@ -14,7 +14,7 @@ import { backOf, feedName, proxyOf, proxyWhy, RELEASES, type Release, releaseFor
 import type { UpdateProxy } from '../shared/update.ts'
 import { localFeed } from './updateFeed.ts'
 import { appImageBack, appImageGet, appImageOf, appImageSwap, appImageTidy, backWhy, keptOf } from './appimage.ts'
-import { goBack, keepNow, keepWait, kept as keptBack, refused } from './back.ts'
+import { goBack, keepNow, keepWait, kept as keptBack, refused, stopForBack } from './back.ts'
 
 const linux = process.platform === 'linux'
 const some = linux || (process.platform === 'darwin' && process.arch === 'x64') // an Intel Mac's and Linux's: made in every tenth minor only (E82)
@@ -253,6 +253,7 @@ export function updater(send: (s: UpdateState) => void) {
       const why = f ? appImageBack(f, app.getVersion(), keptLinux()) : 'Going back is for an AppImage Laki updated'
       if (why) return set({ back: undefined }), why
       keep({ pass: app.getVersion() }) // the version it leaves: not offered again until a newer one
+      await stopForBack().catch(() => false) // R257: the data you picked goes in now, not at some later stop
       relaunch(f!)
       return ''
     }

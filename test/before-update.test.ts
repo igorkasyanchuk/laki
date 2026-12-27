@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { STATE_V } from '../src/shared/update.ts'
 import { VERSION } from '../src/shared/version.ts'
 import { fresh, until } from './helpers.ts'
 
@@ -48,11 +49,43 @@ test('R188: another version’s first start keeps one copy of the data, the newe
   await rig.rpc('dataRestore', { file: 'before-0.102.0', force: true, hold: true })
   await rig.rpc('restoreDrop')
   assert.ok(!readdirSync(rig.data).some(n => n.startsWith('.restore-')))
+  // R257: any stop that isn't Go back's drops it: today's data
   await rig.rpc('dataRestore', { file: 'before-0.102.0', force: true, hold: true })
   await rig.stop()
+  assert.deepEqual([existsSync(at('notes', 'new.md')), existsSync(at('notes', 'mine.md')), readdirSync(rig.data).some(n => /^\.restore-|^backup-before-restore-/.test(n))], [true, false, false])
+  const goBack = async () => {
+    await rig.rpc('dataRestore', { file: 'before-0.102.0', force: true, hold: true })
+    await rig.rpc('shutdown', { back: true })
+    await until(() => !existsSync(at('daemon.json')) && !existsSync(at('daemon.lock')), 'stopped, the data in')
+  }
+  // the swap failed: this version starts again, and today's data is back
+  await rig.start()
+  await goBack()
+  assert.deepEqual([existsSync(at('notes', 'new.md')), existsSync(at('notes', 'mine.md')), existsSync(at('went-back.json'))], [false, true, true])
+  const today = readdirSync(rig.data).filter(n => n.startsWith('backup-before-restore-')).map(n => readFileSync(at(n, 'state.json'), 'utf8'))[0]
+  await rig.start()
+  assert.deepEqual([existsSync(at('notes', 'new.md')), existsSync(at('notes', 'mine.md')), existsSync(at('went-back.json'))], [true, false, false])
+  assert.deepEqual(readdirSync(rig.data).filter(n => /^\.restore-|^backup-before-restore-/.test(n)), [])
+  assert.deepEqual((await rig.rpc('state')).bots.map((b: any) => b.name), JSON.parse(today).bots.map((b: any) => b.name))
+  // it went back, was used there (its state saved) and updated again: the note is stale, nothing undone
+  await goBack()
+  writeFileSync(at('state.json'), readFileSync(at('state.json'), 'utf8').replace(/^\{/, '{ '))
+  await rig.start()
+  await rig.stop()
+  assert.equal(existsSync(at('went-back.json')), false)
   assert.equal(readFileSync(at('notes', 'mine.md'), 'utf8'), 'keep me')
   assert.equal(existsSync(at('notes', 'new.md')), false)
   const aside = await until(() => readdirSync(rig.data).find(n => n.startsWith('backup-before-restore-')), 'aside')
   assert.equal(readFileSync(at(String(aside), 'notes', 'new.md'), 'utf8'), 'made since')
   assert.ok(existsSync(at('before-0.102.0', 'notes', 'mine.md')), 'the copy stays')
+})
+
+test('R257: a copy too slow to make before the update says it was made after it, by whom and in which format', async t => {
+  const rig = await fresh(t)
+  await rig.stop()
+  writeFileSync(join(rig.data, 'last-version'), '0.100.0')
+  rig.env.LAKI_BEFORE_MS = '-1'
+  await rig.start()
+  const c = await until(async () => (await rig.rpc('beforeCopies')).find((x: any) => x.late), 'made once it was up') as any
+  assert.deepEqual([c.name, c.from, c.tgz, c.stateV], ['before-0.100.0', '0.100.0', true, STATE_V])
 })

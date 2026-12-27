@@ -5340,6 +5340,8 @@ turn isn't waited for, and the daemon waits for it. Not while *Check for updates
 those are yours.
 The first start of a new version keeps your data as it was in Laki's data folder (`before-<the version before>`, the last two updates'; bots' vaults
 stay out). *Go back* then asks: today's data, or that, with what was made since. The one you don't take is set aside, not deleted.
+The data goes in only with the app: one that couldn't be swapped, or a window closed halfway, leaves today's. A copy made only
+after the update (more data than 5 seconds copy) says so, and isn't offered when the older Laki can't read it.
 `laki restore before-0.112.0` brings one back without changing the version (`--dry-run` says what would change).
 
 By hand: quit it (⌘Q: the daemon and your agents keep running), then either `brew upgrade --cask laki` or download

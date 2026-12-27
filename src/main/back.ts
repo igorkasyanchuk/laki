@@ -136,11 +136,12 @@ export async function goBack(skip: (version: string) => void): Promise<string | 
   })
 }
 // the daemon stopped as an update's restart stops it (keep: the pty host's terminals go on), else as the Restart button
-// does (SIGTERM); true once its pid is gone (none running: true)
-async function stopForBack() {
+// does (SIGTERM). back (R257): the data you picked goes in as it stops; a swap that fails after has the next daemon put
+// today's back (daemon/beforeUpdate.ts backUndo). True once its pid is gone (none running: true)
+export async function stopForBack() {
   const pid = daemonInfo()?.pid
   if (!pid || !pidRunning(pid)) return true
-  const asked = await rpc('shutdown', { keep: true }, 10000).then(() => true, () => false)
+  const asked = await rpc('shutdown', { keep: true, back: true }, 10000).then(() => true, () => false)
   for (let i = 0; asked && i < 40 && pidRunning(pid); i++) await new Promise(r => setTimeout(r, 250))
   if (pidRunning(pid)) await stopDaemon(pid)
   return !pidRunning(pid)

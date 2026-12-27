@@ -21,7 +21,7 @@ import { SCRATCH } from '../shared/storage.ts'
 import { BACKUP_DIR } from '../shared/types.ts'
 import { agentsBusy, changed, log, save, scratchDir, scratchOf, settingsSet, state, STATE_V, view } from './core.ts'
 import { alertShow } from './alerts.ts'
-import { beforeCopy, cloneData, SKIP } from './beforeUpdate.ts'
+import { backMark, beforeCopy, cloneData, SKIP } from './beforeUpdate.ts'
 import { BACKUP_KEEP as KEEP, dir, inRig } from './dir.ts'
 import { envJson, envKept } from './envKeys.ts'
 import { SECRETS_DIR } from './secrets.ts'
@@ -282,6 +282,7 @@ export function weeklyOffer(r: { file: string; bytes: number; work?: WorkDone })
     .catch(() => {})
 }
 
+const HELD_MS = 10 * 60_000 // R257: how long a Go back's copy waits for the app to say go
 let pending: { held?: true; stage: string; aside: string; names?: readonly string[]; done?: () => void } | undefined // names: those alone (stateRescue's state.json); done: once they're in
 export const restoring = () => !!pending
 
@@ -328,8 +329,9 @@ export function restoreDrop() {
 }
 // a restore: dryRun says what changes (counts here and in the archive); else it's staged and the daemon restarts
 // (stop), apply moving it in as it stops
-// file: also the name of a copy made before an update (beforeUpdate.ts: before-0.112.0). hold: staged, moved in as the
-// daemon next stops, whoever stops it (Go back's restart: main's back.ts; restoreDrop: given up)
+// file: also the name of a copy made before an update (beforeUpdate.ts: before-0.112.0). hold: staged for Go back, moved in
+// only as the app stops the daemon to swap itself (shutdown's back: main's back.ts); any other stop, HELD_MS or restoreDrop:
+// dropped, today's data stays (R257)
 export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?: boolean; hold?: boolean }, stop: () => void) {
   const copy = beforeCopy(p.file)
   const file = copy ? (copy.tgz ? join(dir, copy.name, 'data.tgz') : join(dir, copy.name, 'state.json')) : fileIn(p.file)
@@ -357,6 +359,7 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     pending = { stage, aside, ...(p.hold && { held: true as const }) }
     log(`restore: ${file} (made by Laki ${manifest.laki}); the data now goes to ${aside} as the daemon restarts`)
     if (!p.hold) setTimeout(stop, 200) // after this answer
+    else setTimeout(() => pending?.stage === stage && (log('restore: Go back never came: today\'s data stays'), restoreDrop()), HELD_MS).unref()
     return { manifest, rows, dropped, aside }
   } catch (e) {
     rmSync(stage, { recursive: true, force: true })
@@ -410,24 +413,26 @@ function drop(at: string): number {
   return n
 }
 
-// main.ts' shutdown, last: the data now aside, the backup's in its place, this Mac's remote access kept
-export function apply() {
+// main.ts' shutdown, last: the data now aside, the backup's in its place, this Mac's remote access kept. back (R257): the
+// app swaps itself for the kept version next; should that fail, this version's next start puts it all back (beforeUpdate.ts backUndo)
+export function apply(back = false) {
   if (!pending) return
-  const { stage, aside, names, done } = pending
+  if (pending.held && !back) return log("restore: Go back didn't go on: today's data stays"), restoreDrop()
+  const { stage, aside, names, done, held } = pending
   pending = undefined
-  const kept = { stage: false }
+  const kept: Parameters<typeof moveIn>[4] = { stage: false }
   try {
-    if (moveIn(stage, aside, dir, names, kept)) done?.()
+    if (moveIn(stage, aside, dir, names, kept)) done?.(), held && kept.moves && backMark(stage, aside, kept.moves)
   } finally {
     if (!kept.stage) rmSync(stage, { recursive: true, force: true })
   }
 }
 // R252, R253: every move of a restore, in order: one that fails later undoes them, newest first. Each on its own: one that
 // can't be undone is named, the rest still go back
-type Went = { to: string; back: () => void }
+type Went = { from: string; to: string; back: () => void }
 function go(did: Went[], from: string, to: string, by = renameSync as (a: string, b: string) => void, check = () => {}) {
   by(from, to)
-  did.push({ to, back: () => (check(), by(to, from)) })
+  did.push({ from, to, back: () => (check(), by(to, from)) })
 }
 const undo = (did: Went[]) =>
   did.reverse().flatMap(w => {
@@ -500,7 +505,7 @@ export function restoreSaid() {
 // each of names: what's here moved aside, the backup's moved in; a step that fails puts back each one moved, last
 // first (the backup's to the stage, what was here from aside), so the data is as it was, not half a restore. One that
 // can't go back: aside and the stage (kept.stage) both stay, a bot's only work folder or your own file may be in either
-export function moveIn(stage: string, aside: string, into = dir, names: readonly string[] = KEEP, kept = { stage: false }) {
+export function moveIn(stage: string, aside: string, into = dir, names: readonly string[] = KEEP, kept: { stage: boolean; moves?: [string, string][] } = { stage: false }) {
   const did: Went[] = []
   try {
     mkdirSync(aside, { recursive: true, mode: 0o700 })
@@ -526,6 +531,7 @@ export function moveIn(stage: string, aside: string, into = dir, names: readonly
       if (existsSync(join(into, 'restored-work'))) go(did, join(into, 'restored-work'), join(aside, 'restored-work'))
       go(did, join(stage, 'work'), join(into, 'restored-work'))
     }
+    kept.moves = did.map(w => [w.from, w.to])
     log(`restore: done; what was here is in ${aside} (a bot's vault and work folder there too, when that bot isn't in the backup)`)
     return true
   } catch (e) {

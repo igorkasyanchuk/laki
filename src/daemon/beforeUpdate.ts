@@ -4,8 +4,11 @@
 // .tgz once Laki is up: beforeLate). A .part until it's whole; the newest KEPT stay. laki restore and Settings' Go back
 // take one (dataBackup.ts dataRestore). No link is followed or kept, nothing dataBackup.ts leaves out goes in (bots'
 // vaults, their work folders), and no agent reads one (DATA_SECRETS). Under 1 GB free: none, said in the log
+import { createHash } from 'node:crypto'
 import { constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
+import { move } from '../shared/conn.ts'
+import { STATE_V } from '../shared/update.ts'
 import { VERSION } from '../shared/version.ts'
 import { BACKUP_KEEP, dir, inRig } from './dir.ts'
 
@@ -14,15 +17,15 @@ export const SKIP = ['*.tmp', '*.broken-*', '*.unread-*', '._*', 'bots/*/.vault'
 const SKIPPED = new RegExp(`^(?:${SKIP.map(p => `(?:.*/)?${p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}`).join('|')})$`)
 const NAME = /^before-[\w.+-]+$/
 const KEPT = 2
-const LIMIT_MS = 5_000 // the app gives a daemon 10 s to come up (conn.ts ensureDaemon), this among them
+const LIMIT_MS = Number(process.env.LAKI_BEFORE_MS ?? 5_000) // (the env: tests') the app gives a daemon 10 s to come up (conn.ts ensureDaemon), this among them
 const FREE = 1 << 30
 const log = (s: string) => console.log(new Date().toISOString(), s) // core's isn't there yet
-export type BeforeCopy = { name: string; from: string; made: number; tgz?: true }
+export type BeforeCopy = { name: string; from: string; made: number; tgz?: true; late?: true /* R257: made by the version after it, once it ran: laki restore says when */; stateV?: number }
 
 const meta = (name: string): BeforeCopy | undefined => {
   try {
-    const m = JSON.parse(readFileSync(join(dir, name, 'manifest.json'), 'utf8')) as { laki?: unknown; made?: unknown }
-    return { name, from: String(m.laki ?? ''), made: Number(m.made) || 0, ...(existsSync(join(dir, name, 'data.tgz')) && { tgz: true as const }) }
+    const m = JSON.parse(readFileSync(join(dir, name, 'manifest.json'), 'utf8')) as { laki?: unknown; made?: unknown; late?: unknown; stateV?: unknown }
+    return { name, from: String(m.laki ?? ''), made: Number(m.made) || 0, ...(typeof m.stateV === 'number' && { stateV: m.stateV }), ...(m.late === true && { late: true as const }), ...(existsSync(join(dir, name, 'data.tgz')) && { tgz: true as const }) }
   } catch {
     return undefined
   }
@@ -99,12 +102,46 @@ export async function beforeLate(backup: (file: string) => Promise<unknown>) {
   try {
     mkdirSync(part, { recursive: true, mode: 0o700 })
     await backup(join(part, 'data.tgz'))
-    writeFileSync(join(part, 'manifest.json'), JSON.stringify({ laki: late, made: Date.now() }), { mode: 0o600 })
+    writeFileSync(join(part, 'manifest.json'), JSON.stringify({ laki: late, made: Date.now(), late: true, by: VERSION, stateV: STATE_V }), { mode: 0o600 })
     rmSync(to, { recursive: true, force: true })
     renameSync(part, to)
     prune()
   } catch (e) {
     rmSync(part, { recursive: true, force: true })
     log(`the data's copy before this update: ${(e as Error).message}`)
+  }
+}
+
+// R257: Go back put the old data in as the daemon stopped, and the app is swapped next. Every move is noted, with the
+// state.json it left: this version starting again on that same state means the swap never came, and it's all put back.
+// The old version doesn't read the note; its first save makes it stale, so a later update never undoes your work
+const NOTE = 'went-back.json'
+type Note = { laki: string; state: string; stage: string; aside: string; moves: [string, string][] }
+const stateHash = () => createHash('sha256').update(readFileSync(join(dir, 'state.json'))).digest('hex')
+export function backMark(stage: string, aside: string, moves: [string, string][]) {
+  writeFileSync(join(dir, NOTE), JSON.stringify({ laki: VERSION, state: stateHash(), stage, aside, moves } satisfies Note), { mode: 0o600 })
+}
+// main.ts, before beforeUpdate
+export function backUndo(version = VERSION) {
+  const file = join(dir, NOTE)
+  if (!existsSync(file)) return
+  try {
+    const n = JSON.parse(readFileSync(file, 'utf8')) as Note
+    const last = readFileSync(join(dir, 'last-version'), 'utf8').trim()
+    if (n.laki !== version || last !== version || n.state !== stateHash()) return rmSync(file, { force: true })
+    const stuck: string[] = []
+    for (const [from, to] of [...n.moves].reverse())
+      try {
+        mkdirSync(dirname(from), { recursive: true, mode: 0o700 })
+        move(to, from)
+      } catch (e) {
+        stuck.push(`${to} (${(e as Error).message})`)
+      }
+    rmSync(file, { force: true })
+    if (!stuck.length) rmSync(n.stage, { recursive: true, force: true })
+    if (!stuck.length && existsSync(n.aside) && !readdirSync(n.aside, { recursive: true, withFileTypes: true }).some(e => !e.isDirectory())) rmSync(n.aside, { recursive: true, force: true })
+    log(`Go back didn't swap the app: today's data is back${stuck.length ? `, all but ${stuck.join(', ')}: see ${n.aside} and ${n.stage}` : ''}`)
+  } catch (e) {
+    log(`Go back's note: ${(e as Error).message}`)
   }
 }

@@ -37,7 +37,7 @@ import { unanswered, unansweredHeard, unansweredTick } from './unanswered.ts'
 import * as agentCliMod from './agentCli.ts'
 import * as uninstallMod from './uninstall.ts'
 import * as screensMod from './screens.ts'
-import * as backupMod from './dataBackup.ts'; import { beforeCopies, beforeLate, beforeUpdate } from './beforeUpdate.ts'; import * as workMod from './workBackup.ts'
+import * as backupMod from './dataBackup.ts'; import { backUndo, beforeCopies, beforeLate, beforeUpdate } from './beforeUpdate.ts'; import * as workMod from './workBackup.ts'
 import * as syncMod from './settingsSync.ts'
 import * as gitTidyMod from './gitTidy.ts'
 import * as buildMod from './buildOut.ts'
@@ -299,7 +299,7 @@ if (!(await takeLock())) {
   console.log('laki daemon already running')
   process.exit(0)
 }
-beforeUpdate() // R188: another version: the data as it was, before anything reads or writes it
+backUndo(); beforeUpdate() // R257; R188: another version: the data as it was, before anything reads or writes it
 safeStart() // safe mode after three young deaths in a row (safe.ts)
 outFetch() // Settings' Outbound proxy: the daemon's fetch through it while one is set (outProxy.ts)
 
@@ -1165,7 +1165,7 @@ const api = {
   kcWrapper: (p: { on?: boolean }, c) => (typeof p?.on === 'boolean' && wrapperSet(c, p.on), { on: wrapping(), keychain: keychainOn() }), // keychain.ts: this window wraps the Keychain's values (main's safeStorage), or no longer (the app's token only); none said: only whether this daemon keeps them there (the window asks main only then)
   kcWrapped: (p: { req?: string; value?: unknown; error?: unknown }) => void (w => w && (typeof p?.value === 'string' ? w.ok(p.value) : w.no(new Error(String(p?.error ?? 'refused')))))(wraps.get(String(p?.req))), // its answer to a kcWrap
   clientWho: (p: { byClient?: string }) => (p.byClient ? clientsMod.clientWho(p.byClient) : null), // laki mcp's: the calling client's scopes (call() sets byClient)
-  shutdown: (p: { keep?: unknown; from?: unknown } = {}) => void setTimeout(() => shutdown(p?.keep === true), 50), // keep: R6, the pty host's terminals go on (laki stop --keep)
+  shutdown: (p: { keep?: unknown; back?: unknown /* R257: Go back's */; from?: unknown } = {}) => void setTimeout(() => shutdown(p?.keep === true, p?.back === true), 50), // keep: R6, the pty host's terminals go on (laki stop --keep)
 } satisfies Record<string, Handler>
 export type Api = typeof api
 const table: Record<string, Handler> = api // a name looked up at run time
@@ -2539,7 +2539,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
 })
 
 // keep (R6): the pty host's terminals aren't ended: the next daemon takes them back (core.ptyAdopt)
-function shutdown(keep: unknown = false) {
+function shutdown(keep: unknown = false, back: unknown = false) {
   const kept = keep === true && ptyOn() // SIGINT's name otherwise
   log(kept ? 'shutting down, the terminals kept' : 'shutting down')
   ticks.stopAll()
@@ -2586,7 +2586,7 @@ function shutdown(keep: unknown = false) {
   if (!restoring && lockNow()?.pid === process.pid) rmSync(lockPath, { force: true }) // ours only: another daemon's (one that took it) stays
   server.close()
   for (const o of [process.stdout, process.stderr]) ends.push(new Promise(r => o.write('', r)))
-  void Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, grace))]).then(() => (uninstallMod.wipe(), backupMod.apply(), restoring && rmSync(lockPath, { force: true }), process.exit(0))) // B3: the data folder too, when Uninstall Laki said so; a restore's data moved in
+  void Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, grace))]).then(() => (uninstallMod.wipe(), backupMod.apply(back === true), restoring && rmSync(lockPath, { force: true }), process.exit(0))) // B3: the data folder too, when Uninstall Laki said so; a restore's data moved in
 }
 process.on('SIGTERM', () => shutdown(!allAsked())) // R176: a stray one leaves the pty host's terminals running; conn.ts stopAllMark (Quit Laki Completely, laki serve's) ends them too
 process.on('SIGINT', shutdown)
