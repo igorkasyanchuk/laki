@@ -1875,17 +1875,13 @@ export function App() {
     answer: (tab, n, label, say, note) => (allowTap(label), call('answer', { tab, n, label, ...(say && { say }), ...(note && { note }) }).then(() => true, () => false)), // note: C48; say: No, and say why; label: a menu changed meanwhile (the next of several questions) isn't answered by it (call's toast says so)
     review: () => ((turnNext.on = true), window.dispatchEvent(new CustomEvent('laki-scope', { detail: 'turn' })), showPanel('changes')), // Changes open already: the event; else turnNext as it mounts
     turnFiles: t => api.call<{ diff?: string }>('turnDiff', { tab: t.id }).then(r => r.diff ?? ''), turnFile: (t, path) => ((turnNext.on = true), window.dispatchEvent(new CustomEvent('laki-scope', { detail: 'turn' })), changesFileGo(t.workspace, path), showPanel('changes')), // U136
-    undo: t =>
-      void ask(`Undo ${t.name}'s last turn?`, { text: `${t.changes!.n} file${t.changes!.n === 1 ? '' : 's'} back as they were before it: ${t.changes!.files.slice(0, 4).map(f => f.path).join(', ')}${t.changes!.n > 4 ? '…' : ''}. Files it made are removed. Nothing is committed.`, ok: 'Undo', danger: true }).then(ok => void (ok && call<{ files: number }>('turnUndo', { tab: t.id }).then(r => done(`${r.files} file${r.files === 1 ? '' : 's'} back as before the turn`), () => {}))),
+    undo: t => void import('./turnAsk').then(m => m.undoTurn(call, done, t)),
   }
   // F1: a kept turn's menu (TurnStrip): its diff in Changes, the files back to before it, a workspace from it
   const turnApi = (ws: string): TurnApi => ({
     list: tab => api.call<TurnKept[]>('turnList', { tab }),
     show: t => ((turnNext.on = true), (turnNext.n = t.n), window.dispatchEvent(new CustomEvent('laki-scope', { detail: 'turn' })), window.dispatchEvent(new CustomEvent('laki-turn', { detail: t.n })), showPanel('changes')),
-    rewind: t =>
-      ask(t.rewind ? `Undo the rewind to before turn ${t.rewind}?` : `Rewind files to before turn ${t.n}?`, { text: `${t.rewind ? 'The files go back to what they were before you rewound.' : `Every file goes back to what it was before "${t.prompt ?? `turn ${t.n}`}": this turn's changes, later turns' and your own edits since.`} What's there now is kept as a turn of its own, so this can be undone. Files only: not installs, migrations, pushes or what git ignores. Nothing is committed.`, ok: t.rewind ? 'Undo the rewind' : 'Rewind', danger: true }).then(
-        ok => (ok ? call<{ files: number }>('turnRewind', { ws, n: t.n }).then(r => done(r.files ? `${r.files} file${r.files === 1 ? '' : 's'} back as ${t.rewind ? 'before the rewind' : `before turn ${t.n}`}` : 'The files are that way already')) : undefined),
-      ),
+    rewind: t => import('./turnAsk').then(m => m.rewindTurn(call, done, ws, t)),
     fork: t => void call<WorkspaceView>('turnFork', { ws, n: t.n }).then(w => showNew(w.id), () => {}),
   })
   // a kept pane's (ui.tsx Kept) terminal, Reader and turns call the latest render's, never the one it was kept from

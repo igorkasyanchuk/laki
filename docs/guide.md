@@ -2871,8 +2871,8 @@ files, time, length and cost (with the status bar off: a row of dots under the a
 - *New workspace from here*: a new workspace with that turn's files, uncommitted as they were, on a branch from the
   commit the worktree was on; compared with the same base.
 
-It covers files only: not installs, migrations or pushes, nothing git ignores, and no workspaces over SSH; the agent's
-chat isn't rewound. Settings › Git & worktrees › *Turns kept*: how many per workspace (50; 0: none), 14 days at most.
+It covers files only: not installs, migrations or pushes, nothing git ignores, no file over 50 MB you haven't added to
+git (left as it is, and named), and no workspaces over SSH; the agent's chat isn't rewound. Settings › Git & worktrees › *Turns kept*: how many per workspace (50; 0: none), 14 days at most.
 The snapshots are refs of Laki's own in the repo (`refs/laki/turns/…`): a push of branches or tags never takes them
 (`git push --mirror` would), `git log --all` lists them, and they go with the workspace.
 

@@ -1065,7 +1065,7 @@ export type TabLoop = { cmd: string; n: number; since: number } // the command i
 export type TurnFile = { path: string; add: number; del: number; status: string; line?: string /* B25: one of its changed lines, masked: a finished turn's first TURN_LINES files' (turns.ts) */ } // status: git's A, M, D (no renames)
 // F1: a turn kept on disk (turns.ts): n: its number in its workspace; before, after: the worktree's trees; count: how
 // many files (files: the first TURN_FILES); rewind: a rewind to before that turn (You, undone by rewinding this one)
-export type TurnKept = { n: number; tab: string; name: string; prompt?: string; started?: number; ended: number; before: string; after: string; add: number; del: number; count: number; files: TurnFile[]; cost?: number; rewind?: number }
+export type TurnKept = { n: number; tab: string; name: string; prompt?: string; started?: number; ended: number; before: string; after: string; add: number; del: number; count: number; files: TurnFile[]; cost?: number; rewind?: number; skipped?: { path: string; bytes: number }[] /* R194: untracked files too big for its snapshots: never undone, rewound or forked */ }
 export type TurnChanges = { at: number; add: number; del: number; n: number; files: TurnFile[]; risk?: RiskLine /* B1: its riskiest changed line, masked (walk.ts topRiskLine) */ } // n: how many files; files: the first TURN_FILES
 export const WHEN_DONE = ['sleep', 'lock', 'shutdown'] as const
 export type WhenDone = (typeof WHEN_DONE)[number] | 'off'

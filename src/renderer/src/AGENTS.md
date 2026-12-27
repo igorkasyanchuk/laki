@@ -65,6 +65,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/sideLook.ts` | the sidebar's look as attributes and variables (`phAttrs`, `phVars`, `sideVars`, `sideAttrs`), apart from SettingsLook.tsx so the window doesn't load Settings' map |
 | `src/renderer/src/readerTurns.ts` | the Reader's turns, pure: a message on its way till the chat has it (U132 `landed`, `wayWords`), where you are in a long answer (U133 `readingAt`) |
 | `src/renderer/src/ReaderBar.tsx` | U133: a long answer read from its start: `readStore` (the answer under the top edge, measured once a frame), `ReadStart` (the chip at the chat's end), `ReadBar` (question, section, progress); its styles `src/renderer/src/readerBar.css` |
+| `src/renderer/src/turnAsk.ts` | a turn's Undo and a kept turn's Rewind: the question, the call, what came of it; loaded on the click |
 | `src/renderer/src/portNotice.ts` | F87: Run on a port something else holds: who, *Run on :<next>*, *Stop it there*, *Run anyway*; loaded only then |
 | `src/renderer/src/peek.ts` | a hover card's pure part (LinkPeek.tsx): `peekOf` (which files have one), `peekPlace` (its side and room), `peekText`, `partTo` (a big text's start, a part at a time) |
 | `src/renderer/src/botCards.ts` | U163: the Bots Board's closed cards (this window only): `cardKey`, `isClosed`, `closeCard` |

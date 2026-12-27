@@ -21,7 +21,7 @@ import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { typedOf } from '../shared/promptHistory.ts'
 import { HIDDEN_RISK, holdLine, isTestPath, matchesRiskHold, type RiskLine, riskWeight, riskWords, topRiskLine, turnLines } from '../shared/walk.ts'
-import { diff, genMark, g as gHere, gStdin, inside, treeOf, turnDir } from './files.ts'
+import { diff, genMark, g as gHere, gStdin, inside, treeOf, turnDir, treeSkipped, type Skipped } from './files.ts'
 import { chunked } from './ship.ts'
 import { chatRead, usageWs } from './meters.ts'
 import { aiOnce, hasKey, sysArgs } from './ai.ts'
@@ -259,7 +259,7 @@ const rmIn = (ws: Workspace, rel: string) => {
   if (!ws.host) return void rmSync(abs, { force: true })
   return exec(ws, 'sh', ['-c', 'root=$(cd "$2" && pwd -P) && d=$(cd "$(dirname -- "$1")" 2>/dev/null && pwd -P) || exit 0; case "$d/" in "$root"/*) rm -f -- "$d/$(basename -- "$1")" ;; esac', 'sh', abs, ws.path]).then(() => {})
 }
-type Turn = { before: string; after: string; files: TurnFile[] }
+type Turn = { before: string; after: string; files: TurnFile[]; skipped?: Skipped[] }
 const cuts = new Map<string, { start?: Promise<string | undefined>; at?: number; last?: string; turn?: Turn; risk?: Promise<RiskLine | undefined>; held?: Promise<HoldEnd> }>() // by tab; at: when its turn started; risk (M7): its last turn's riskiest line, while it's read and after, for its push (phone.ts); held: its last turn's hold, till you say and after
 const wsFor = (tab: Tab) => {
   const ws = state.workspaces.find(w => w.id === tab.workspace)
@@ -439,6 +439,11 @@ export function turnsAdopt() {
     }
   })
 }
+// R194: untracked files too big for a snapshot (files.ts treeOf): one that grew past it, or shrank under it, between two
+// trees looks gone or new there: no turn's file, so nothing removes it or puts an old one in its place
+const bigOf = (ws: Workspace, ...trees: (string | undefined)[]) => [...new Map(trees.flatMap(t => treeSkipped(ws, t)).map(f => [f.path, f])).values()]
+const besides = (files: TurnFile[], big: Skipped[]) => files.filter(f => !big.some(b => b.path === f.path))
+const leftSays = (big: Skipped[]) => (big.length ? `, left as ${big.length > 1 ? 'they are' : 'it is'}: ${big.slice(0, 3).map(f => `${f.path} (${Math.round(f.bytes / (1 << 20))} MB)`).join(', ')}${big.length > 3 ? ` and ${big.length - 3} more` : ''}` : '')
 async function turnEnded(tab: Tab, ws: Workspace): Promise<RiskLine | undefined> {
   const ended = rtOf(tab.id).endAt ?? Date.now() // R187: when it did, not when Laki heard of it
   const c = cutOf(tab.id)
@@ -454,9 +459,10 @@ async function turnEnded(tab: Tab, ws: Workspace): Promise<RiskLine | undefined>
     const after = await treeOf(ws)
     c.last = after
     const r = rtOf(tab.id)
-    const files = before && before !== after ? await filesOf(ws, before, after) : []
-    c.turn = files.length ? { before: before!, after, files } : undefined
-    const kept = files.length ? await turnKeep(ws, { tab: tab.id, name: tab.name, prompt: asked, started: at, ended, before: before!, after, files, cost: costOf(tab) }).catch(e => said(ws, e)) : undefined // kept before the view says the turn changed: the strip under the tab asks then (E3's flow caught it missing)
+    const skipped = bigOf(ws, before, after)
+    const files = before && before !== after ? besides(await filesOf(ws, before, after), skipped) : []
+    c.turn = files.length ? { before: before!, after, files, ...(skipped.length && { skipped }) } : undefined
+    const kept = files.length ? await turnKeep(ws, { tab: tab.id, name: tab.name, prompt: asked, started: at, ended, before: before!, after, files, cost: costOf(tab), ...(skipped.length && { skipped }) }).catch(e => said(ws, e)) : undefined // kept before the view says the turn changed: the strip under the tab asks then (E3's flow caught it missing)
     // the Review tab's comments sent to this tab: changed here or not, by this turn's diff (-U0: the lines it touched)
     if (before) await reviewNotesTurn(ws, tab.id, at, paths => (files.some(f => paths.includes(f.path)) ? g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '-U0', '--src-prefix=a/', '--dst-prefix=b/', before, after, '--', ...paths]) : Promise.resolve('')), kept?.n).catch(e => said(ws, e))
     r.changes = files.length ? { at: ended, add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0), n: files.length, files: files.slice(0, TURN_FILES) } : undefined
@@ -608,10 +614,11 @@ export async function turnRewind(o: { ws?: string; tab?: string; n?: number }) {
   atWork(ws, 'rewind')
   const t = keptTurn(ws, o.n)
   const now = await treeOf(ws)
-  const files = await filesOf(ws, now, t.before) // what the rewind does: A a file that comes back, D one that goes
+  const big = [...new Map([...(t.skipped ?? []), ...bigOf(ws, now)].map(f => [f.path, f])).values()]
+  const files = besides(await filesOf(ws, now, t.before), big) // what the rewind does: A a file that comes back, D one that goes
   if (!files.length) return { files: 0 }
   atWork(ws, 'rewind') // a turn started meanwhile: nothing rewound
-  const kept = await turnKeep(ws, { tab: t.tab, name: 'You', prompt: `Rewound to before turn ${t.n}`, rewind: t.n, before: now, after: t.before, files }, true)
+  const kept = await turnKeep(ws, { tab: t.tab, name: 'You', prompt: `Rewound to before turn ${t.n}`, rewind: t.n, before: now, after: t.before, files, ...(big.length && { skipped: big }) }, true)
   const back = files.filter(f => f.status !== 'D').map(f => f.path)
   if (back.length) await restore(ws, t.before, back)
   for (const f of files)
@@ -627,9 +634,9 @@ export async function turnRewind(o: { ws?: string; tab?: string; n?: number }) {
     rtOf(x.id).changes = undefined
     holds.get(x.id)?.end('undone')
   }
-  wsLog(ws, `rewound to before turn ${t.n}: ${files.length} file${files.length === 1 ? '' : 's'}`)
+  wsLog(ws, `rewound to before turn ${t.n}: ${files.length} file${files.length === 1 ? '' : 's'}${leftSays(big)}`)
   changed()
-  return { files: files.length, n: kept?.n }
+  return { files: files.length, n: kept?.n, ...(big.length && { left: leftSays(big) }) }
 }
 
 // a new workspace on turn n's files: its branch starts on the HEAD of then, the turn's files over it uncommitted as
@@ -643,6 +650,7 @@ export async function turnFork(o: { ws?: string; tab?: string; n?: number }) {
   const tab = state.tabs.find(x => x.id === t.tab)
   const made = await wsNew({ project: src.project, base: at, snap: at, name: `${src.id}-turn-${t.n}`, preset: tab?.profile ?? tab?.preset ?? undefined })
   if (src.base) (made.base = src.base), save()
+  if (t.skipped?.length) wsLog(made, `started from turn ${t.n} without its big files${leftSays(t.skipped).replace(/^, left as (they are|it is)/, '')}`)
   changed()
   return made
 }
@@ -672,9 +680,9 @@ export async function turnUndo(o: { tab?: string }) {
   c.last = await treeOf(ws).catch(() => undefined) // codex's next turn starts from here (it has no start of its own)
   rtOf(tab.id).changes = undefined
   holds.get(tab.id)?.end('undone')
-  wsLog(ws, `${tab.name}'s last turn undone: ${paths.length} file${paths.length === 1 ? '' : 's'}`)
+  wsLog(ws, `${tab.name}'s last turn undone: ${paths.length} file${paths.length === 1 ? '' : 's'}${leftSays(t.skipped ?? [])}`)
   changed()
-  return { files: paths.length }
+  return { files: paths.length, ...(t.skipped?.length && { left: leftSays(t.skipped) }) }
 }
 
 // hourly (main.ts): the indexes of workspaces gone or archived, the turns of tabs closed

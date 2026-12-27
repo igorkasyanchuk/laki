@@ -9,7 +9,7 @@ const ME = { GIT_AUTHOR_NAME: 'Laki', GIT_AUTHOR_EMAIL: 'laki@localhost', GIT_CO
 // batch's next step on the same files starts from. ponytail: no ref keeps it: git's own two weeks before a prune
 export async function treeCommit(ws: Workspace, msg: string): Promise<string> {
   const head = (await g(ws, ['rev-parse', '-q', '--verify', 'HEAD^{commit}'])).trim()
-  return (await g(ws, ['commit-tree', '--no-gpg-sign', await treeOf(ws), '-p', head, '-m', msg], { ...process.env, ...ME })).trim()
+  return (await g(ws, ['commit-tree', '--no-gpg-sign', await treeOf(ws, false, [], true), '-p', head, '-m', msg], { ...process.env, ...ME })).trim()
 }
 // two of those that don't build on one another, merged into one more; a conflict throws with its files' names
 export async function treeMerge(ws: Workspace, a: string, b: string): Promise<string> {
