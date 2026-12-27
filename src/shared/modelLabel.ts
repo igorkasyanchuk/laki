@@ -15,3 +15,7 @@ export function runsLabel(what: 'model' | 'effort', o: { said?: AgentModel[]; pi
   const whose = from[0] === 'profile' ? 'from its profile' : ''
   return { text, tip: [id, whose].filter(Boolean).join(', '), set: true }
 }
+
+// the line under the list: it's asked, or why it couldn't be, over an earlier list too (a refresh that failed says so)
+export const modelNote = ({ status, items, error }: { status: string; items: readonly unknown[]; error?: string }) =>
+  status === 'loading' ? (items.length ? 'Asking for the newest…' : 'Loading models…') : error ? `Couldn't ${items.length ? 'refresh: the list is the one from before' : 'list them'}: ${error}` : status === 'ok' && !items.length ? 'No models came back: check its sign-in, or Refresh' : undefined

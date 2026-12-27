@@ -50,3 +50,15 @@ export function piModels(out: string): AgentModel[] {
   }
   return [...seen.values()]
 }
+
+// claude's own list names its aliases only (opus, sonnet…: each the newest your version of it has), so a newer model has no
+// row till the alias moves. The full names it leaves out: the ones used here (used), then the newest two of each family
+// Laki knows (known: models.json's ids), newest first. Pure (test/model-names.test.ts)
+const CLAUDE_ID = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?$/
+export function claudeNames(said: AgentModel[], known: string[], used: AgentModel[]): AgentModel[] {
+  const families = new Set(said.map(m => m.id))
+  const at = known.flatMap(id => (m => (m && families.has(m[1]) ? [{ id, of: m[1], v: Number(m[2]) * 100 + Number(m[3] ?? 0), name: `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` }] : []))(CLAUDE_ID.exec(id))).sort((a, b) => b.v - a.v)
+  const newest = [...families].flatMap(f => at.filter(x => x.of === f).slice(0, 2))
+  const rows = [...used.map(m => ({ ...m, name: at.find(x => x.id === m.id)?.name ?? m.name })), ...newest.map(x => ({ id: x.id, name: x.name, sub: 'by its full name' }))]
+  return [...said, ...rows.filter((m, i) => !families.has(m.id) && rows.findIndex(x => x.id === m.id) === i)]
+}

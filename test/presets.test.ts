@@ -240,7 +240,7 @@ test('a model and effort go into the agent\'s flags (a wrong one makes nothing);
   assert.deepEqual(rig.fakeLog().filter(l => l.bin === 'claude')[n].args.slice(-4), ['--model', 'sonnet', '--model', 'haiku'])
   // the models each agent says it has (its handshake, hooks off; a gateway's custom one too), and an effort only codex
   // names (ultra) taken once it said so
-  assert.deepEqual(await rig.rpc('agentModels', { agent: 'claude' }), [{ id: 'opus', name: 'Opus', sub: 'everyday', efforts: ['low', 'high'] }, { id: 'gw/custom-1', name: 'Custom 1' }])
+  assert.deepEqual((await rig.rpc('agentModels', { agent: 'claude' })).slice(0, 2), [{ id: 'opus', name: 'Opus', sub: 'everyday', efforts: ['low', 'high'] }, { id: 'gw/custom-1', name: 'Custom 1' }])
   await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'u', preset: 'codex', effort: 'ultra' }), /effort ultra\?/)
   assert.deepEqual(await rig.rpc('agentModels', { agent: 'codex' }), [{ id: 'gpt-x', name: 'GPT-X', efforts: ['medium', 'ultra'], def: true }])
   assert.equal((await rig.rpc('wsNew', { project: p.id, name: 'u', preset: 'codex', effort: 'ultra' })).id, 'u')
@@ -499,6 +499,33 @@ test('U16: refresh asks again at once after a failure, inside MODELS_RETRY', asy
   assert.equal(asks(), 2)
   assert.equal((await rig.rpc('agentModels', { agent: 'codex' }))[0].id, 'gpt-x', 'the new list, kept')
   assert.equal(asks(), 2)
+})
+
+// the Board's a697cdd7: Refresh models in a bot's settings did nothing you could see: a failure gave the old list back
+test('Refresh models: a failed or an empty refresh says why, never the old list; claude is looked at again, a newer one runs what it refused; the new names are there', async t => {
+  const rig = await fresh(t)
+  const ids = async (o: object = {}) => (await rig.rpc('agentModels', { agent: 'claude', ...o })).map((m: any) => m.id)
+  const l = await ids()
+  assert.deepEqual(l.slice(0, 2), ['opus', 'gw/custom-1'])
+  assert.ok(l.includes('claude-opus-5-6'), l.join(' '))
+  const bin = join(rig.home, 'bin', 'claude') // over the fake on PATH
+  mkdirSync(join(rig.home, 'bin'), { recursive: true })
+  writeFileSync(bin, '#!/bin/sh\necho "not signed in" >&2\nexit 1\n', { mode: 0o755 })
+  await assert.rejects(rig.rpc('agentModels', { agent: 'claude', refresh: true }), /claude/)
+  assert.deepEqual(await ids(), l, 'a menu that asks for no refresh: the list it had')
+  rmSync(bin)
+  await rig.rpc('settingsSet', { env: { FAKE_MODELS: 'empty' } })
+  await rig.rpc('agentModels', { agent: 'codex' })
+  await assert.rejects(rig.rpc('agentModels', { agent: 'codex', refresh: true }), /codex named no models/)
+  // one the installed claude was too old for: back at the first Refresh once claude is updated, not 10 minutes on
+  const state = join(rig.data, 'state.json')
+  await rig.stop()
+  writeFileSync(state, JSON.stringify({ ...JSON.parse(readFileSync(state, 'utf8')), modelNeeds: { 'claude-opus-5-6': '2.1.300' } }))
+  await rig.start()
+  assert.ok(!(await ids()).includes('claude-opus-5-6'), 'claude 2.1.200 is too old for it')
+  writeFileSync(join(rig.home, 'claude-version'), '2.1.352')
+  assert.ok(!(await ids()).includes('claude-opus-5-6'), 'its version kept 10 minutes')
+  assert.ok((await ids({ refresh: true })).includes('claude-opus-5-6'), 'Refresh looks at it now')
 })
 
 test('A16: models: codex fails at once on an error it says and reads every page; agy, grok, opencode and pi from their own CLI; on disk over a restart; refresh asks now', async t => {
