@@ -127,7 +127,8 @@ export function treeOf(ws: Workspace, fresh = false, hidden: string[] = [], whol
       const not = new Set(big.map(f => f.path))
       const small = (await gi('ls-files', '--others', '--exclude-standard', '-z')).split('\0').filter(p => p && !not.has(p)).map(p => p.replace(/\/$/, '')) // a repo inside: its folder, as add -A takes it
       // not git add of these paths: one gone since the list was made would fail all of it, and it matches each file against each path
-      if (small.length) await gStdin(ws, ['update-index', '--add', '--remove', '-z', '--stdin'], small.map(p => `${p}\0`).join(''), env)
+      // --replace, as git add does: a file where the index has a folder (F6: one not checked out), or a folder where it has a file
+      if (small.length) await gStdin(ws, ['update-index', '--add', '--remove', '--replace', '-z', '--stdin'], small.map(p => `${p}\0`).join(''), env)
     }
     // a submodule never checked out (an empty folder, as git worktree add leaves it): nothing for add -A to take back
     for (const l of links) if (ws.host ? await shOk(ws, '[ -d "$1" ] && [ -z "$(ls -A "$1")" ]', l.path) : emptyDir(join(ws.path, l.path)) || (outOfCone(ws, l.path) && !existsSync(join(ws.path, l.path)))) await gi('update-index', '--add', '--cacheinfo', `160000,${l.sha},${l.path}`)

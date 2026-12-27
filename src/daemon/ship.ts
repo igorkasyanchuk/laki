@@ -297,11 +297,12 @@ async function secretsIn(ws: Workspace, from: string, to: string, ok: Set<string
 
 // the last Done check as a PR's section (shared/proof.ts proofMd), masked, with its second opinion's verdict when that
 // check was the proof's; stale (it checked another tree than this one): its note only when stale is asked for, else none
-// R194: a check's tree leaves out untracked files too big for a snapshot, Ship's has them: those alone don't make it stale
+// R194: a check's tree leaves out untracked files too big for a snapshot, Ship's has them: those alone, at the size they
+// were then, don't make it stale
 async function staleProof(ws: Workspace, tree: string) {
   const was = proofs.get(ws.id)?.tree
   if (!was || was === tree) return false
-  const big = new Set(treeSkipped(ws, was).map(f => f.path))
+  const big = new Set(treeSkipped(ws, was).filter(f => statSync(join(ws.path, f.path), { throwIfNoEntry: false })?.size === f.bytes).map(f => f.path))
   return !big.size || (await git(ws, 'diff', '--name-only', '--no-renames', '-z', was, tree).then(o => o.split('\0').some(f => f && !big.has(f)), () => true))
 }
 async function proofOf(ws: Workspace, tree: string, stale: boolean) {

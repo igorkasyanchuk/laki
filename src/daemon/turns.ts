@@ -734,7 +734,10 @@ export async function reviewDiff(o: { ws?: unknown; noSpace?: boolean }) {
   const before = ws.reviewed.tree
   const after = await treeOf(ws)
   const big = bigOf(ws, before, after)
-  const files = before === after ? [] : besides(await filesOf(ws, before, after), big)
+  // one too big for a snapshot then or now: listed as changed, without its lines (never hidden, nor called gone or new),
+  // unless it's the size it was as you reviewed it
+  const same = (f: TurnFile) => treeSkipped(ws, before).some(b => b.path === f.path && statSync(join(ws.path, b.path), { throwIfNoEntry: false })?.size === b.bytes)
+  const files = before === after ? [] : (await filesOf(ws, before, after)).filter(f => !same(f)).map(f => (big.some(b => b.path === f.path) ? { ...f, status: 'M', add: 0, del: 0 } : f))
   const text = files.length ? await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', ...(o.noSpace === true ? ['-w'] : []), before, after]) : ''
   return { base: 'what you reviewed', from: before, files: await genMark(ws, files), diff: textBesides(text, big).replace(/\n$/, '').slice(0, 4 << 20), at: ws.reviewed.at }
 }

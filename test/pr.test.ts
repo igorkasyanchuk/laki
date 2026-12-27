@@ -1394,6 +1394,9 @@ test("ship: the PR's body ends with what the last Done check ran; changed since,
   await rig.rpc('checkAgain', { ws: ws.id })
   await until(async () => (c => c?.status === 'passed' && c.at !== was)((await view()).check), 'checked again')
   assert.equal((await rig.rpc('shipDraft', { ws: ws.id })).proof, 'yes')
+  writeFileSync(join(ws.path, 'big.bin'), 'another one\n') // changed since the check: stale
+  assert.equal((await rig.rpc('shipDraft', { ws: ws.id })).proof, 'stale')
+  writeFileSync(join(ws.path, 'big.bin'), Buffer.alloc(2 << 20))
   assert.match(draft.checked, /^## Checked by Laki\n\n- ✅ `lint` passed, /)
   const creates = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\ngh ').filter(l => l.startsWith('pr create'))
   const shipped = async (o: object) => {

@@ -272,3 +272,18 @@ test('R194: a restart keeps what a snapshot left out: a held turn and one under 
   const kept = await until(async () => (x => x?.prompt === 'shrinks' && x)((await rig.rpc('turnList', { ws: ws.id })).at(-1)), 'kept')
   assert.deepEqual(kept.files.map((f: any) => f.path), ['note.txt'])
 })
+
+test('R194: Since I reviewed lists a file that grew past the limit or shrank under it as changed, without its lines; not one only added to git', async t => {
+  const rig = await fresh(t, { env: { LAKI_TURN_FILE_MAX: String(1 << 20) } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const put = (name: string, text: string) => writeFileSync(join(ws.path, name), text)
+  const big = 'a'.repeat(2 << 20)
+  put('shrinks.json', big), put('added.json', big), put('grows.txt', 'small\n')
+  await rig.rpc('reviewMark', { ws: ws.id })
+  put('shrinks.json', '{}\n'), put('grows.txt', big), put('new.txt', 'n\n')
+  execFileSync('git', ['-C', ws.path, 'add', 'added.json'])
+  const d = await rig.rpc('diff', { ws: ws.id, since: true })
+  assert.deepEqual(d.files.map((f: any) => `${f.status} ${f.path}`).sort(), ['A new.txt', 'M grows.txt', 'M shrinks.json'])
+  assert.deepEqual([...d.diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m: any) => m[1]), ['new.txt'])
+})
