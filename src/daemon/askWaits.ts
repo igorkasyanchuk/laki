@@ -2,34 +2,46 @@
 // answer, queue and question, read as the view moves (viewTick); and who waits on whom while an ask is open (asker tab →
 // target tab, till its end or its minutes), so a question that would close a cycle (B asks A while A waits on B) is
 // refused: neither turn could start
+import { randomUUID } from 'node:crypto'
 import { agentCaller, agentTab, resolveTarget, save, state, statusOf, tabView } from './core.ts'
 import { hiddenNo } from './rpcGates.ts'
 import { askKey, wentIn } from './queue.ts'
 import { agentSaid } from '../shared/fence.ts'
 
-const waits = new Map<string, { to: string; until: number }>()
-const live = (id: string) => (w => (w && w.until > Date.now() ? w.to : (w && waits.delete(id), undefined)))(waits.get(id))
-// the asker: the calling agent's own tab (from: the daemon's reading of who calls, never a word of the caller's)
-export function askWait(p: { from?: unknown; target?: unknown; on?: unknown; minutes?: unknown }) {
+// A285: every open question of a tab is an edge of its own, by its id: a second one hides none
+type Edge = { to: string; until: number }
+const waits = new Map<string, Map<string, Edge>>()
+const live = (id: string) => {
+  const m = waits.get(id)
+  for (const [k, w] of m ?? []) if (w.until <= Date.now()) m!.delete(k)
+  if (m && !m.size) waits.delete(id)
+  return [...(m?.values() ?? [])].map(w => w.to)
+}
+// the asker: the calling agent's own tab (from: the daemon's reading of who calls, never a word of the caller's). on: its
+// id, for its end; an end without one (an older laki): all of the tab's
+export function askWait(p: { from?: unknown; target?: unknown; on?: unknown; minutes?: unknown; id?: unknown }): { ok: true; tab?: string; id?: string } {
   const asker = agentTab(p.from)?.id ?? ''
   if (!asker) return { ok: true } // not an agent's: nothing waits on it
-  if (p.on !== true) return askOver(asker), { ok: true }
+  if (p.on !== true) return askOver(asker, typeof p.id === 'string' ? p.id : undefined), { ok: true }
   const to = resolveTarget(String(p.target ?? '')).id
-  for (let x: string | undefined = to, n = 0; x && n < 50; x = live(x), n++) if (x === asker) throw new Error(`a cycle: ${to === asker ? 'that is you' : 'it waits on your answer already'}: answer it first, then ask`)
+  const seen = new Set([to])
+  for (const x of seen) for (const y of live(x)) seen.add(y) // a Set's walk takes what's added on the way
+  if (seen.has(asker)) throw new Error(`a cycle: ${to === asker ? 'that is you' : 'it waits on your answer already'}: answer it first, then ask`)
   const until = Date.now() + Math.min(Math.max(Number(p.minutes) || 15, 1), 24 * 60) * 60_000
-  if (asker) {
-    waits.set(asker, { to, until })
-    const t = state.tabs.find(x => x.id === to)
-    if (t) (t.asked = { ...t.asked, until: Math.max(t.asked?.until ?? 0, until) }), save()
-  }
-  return { ok: true, tab: to }
-}
-// R183: its end: the target keeps what was typed in only while another ask waits on it
-function askOver(asker: string) {
-  const to = waits.get(asker)?.to
-  waits.delete(asker)
+  const id = randomUUID().slice(0, 8)
+  waits.set(asker, (waits.get(asker) ?? new Map<string, Edge>()).set(id, { to, until }))
   const t = state.tabs.find(x => x.id === to)
-  if (t?.asked && ![...waits.keys()].some(k => live(k) === t.id)) delete t.asked, save()
+  if (t) (t.asked = { ...t.asked, until: Math.max(t.asked?.until ?? 0, until) }), save()
+  return { ok: true, tab: to, id }
+}
+// R183: its end: a target keeps what was typed in only while another ask waits on it
+function askOver(asker: string, id?: string) {
+  const m = waits.get(asker)
+  const over = id === undefined ? [...(m?.values() ?? [])] : [m?.get(id)].filter(w => !!w)
+  if (id === undefined) waits.delete(asker)
+  else if (m?.delete(id) && !m.size) waits.delete(asker)
+  const still = new Set([...waits.keys()].flatMap(live))
+  for (const t of state.tabs) if (t.asked && over.some(w => w.to === t.id) && !still.has(t.id)) delete t.asked, save()
 }
 // one tab as an ask reads it: its status, last answer, queue, usage limit and what it asks the user. text (R155): that
 // ask's own message, sent after: went: typed in, with the answer it had by then; null: not (it's in the queue, or was

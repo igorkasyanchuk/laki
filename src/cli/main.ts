@@ -34,7 +34,7 @@ import { can } from './can.ts'
 import { checkCmd } from './check.ts'
 import { answerCmd } from './answer.ts'
 import { splitText } from '../shared/split.ts'
-import { type UpdateDone, updatedLine, askAgent, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, type Past, pastSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
+import { type UpdateDone, updatedLine, askFor, type AskSaid, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, type Past, pastSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
@@ -1565,7 +1565,7 @@ async function main() {
     case 'wait': {
       // A5: laki wait <ws>[/<tab>]… [--timeout 20m]: until none of their agents works; exit 0 idle, 2 one waits or is stuck (#3), 3 timed out
       const r = await waitTabs(rpcAny, rest, parseWait(flags.timeout))
-      out(r, r.tabs.map(t => `${t.ws}/${t.name}  ${t.status}${t.text ? `: ${t.text}` : ''}`).join('\n') || 'no agent tab there')
+      out(r, r.tabs.map(t => `${t.ws}/${t.name}  ${t.status}${t.text ? `: ${t.text}` : ''}${t.queued ? ` (${t.queued} queued after it)` : ''}`).join('\n') || 'no agent tab there')
       process.exitCode = r.timedOut ? 3 : r.waiting ? 2 : 0
       return
     }
@@ -1631,9 +1631,19 @@ async function main() {
       const [target, ...words] = rest
       if (!target || !words.length) throw new Error('usage: laki ask <@name|ws[/tab]> <question> [--wait minutes]')
       const schema = schemaFlag()
-      const send = (q: string) => askAgent(rpcAny, target, q, process.env.LAKI_TAB, Number(flags.wait))
-      if (schema) return jsonOut(await askJson(send, words.join(' '), schema)) // its chat goes on: the follow-up names only what was wrong
-      const said = await send(words.join(' '))
+      const send = (q: string) => askFor(rpcAny, target, q, process.env.LAKI_TAB, Number(flags.wait))
+      if (schema) {
+        // A284: Laki's own line about where the question is isn't an answer to check, nor one to ask again about
+        let at: AskSaid | undefined
+        const answer = async (q: string) => ((r => (r.state ? Promise.reject(((at = r), new Error(r.said))) : r.said))(await send(q)))
+        const j = await askJson(answer, words.join(' '), schema).catch(e => (at ? undefined : Promise.reject(e))) // its chat goes on: the follow-up names only what was wrong
+        if (j) return jsonOut(j)
+        console.error(at!.said)
+        if (json) out(at)
+        process.exitCode = 2
+        return
+      }
+      const { said } = await send(words.join(' '))
       return out({ answer: said }, said || '(it answered with no text)')
     }
     case 'update': {

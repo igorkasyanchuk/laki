@@ -4862,7 +4862,7 @@ laki new app --link 57 --prompt "review it"            # about PR #57 without it
 laki new app --fan claude,codex --prompt "…"            # a race: a worktree each, Compare in the app
 laki new app --no-setup --prompt "…"                    # without the setup script (laki run <ws> setup: later)
 laki new --no-project "try three CSV parsers"           # No project: a folder of its own, no git (⋯ › Make it a project… later)
-laki consult app --schema answer.json --quiet "…"       # its answer as JSON that matches that JSON Schema (laki ask too)
+laki consult app --schema answer.json --quiet "…"       # its answer as JSON that matches that JSON Schema (laki ask too: one that waits for you or gave no text: exit 2, why on stderr, --json has its state)
 laki new app --prompt "…" --tab codex --tab "npm run dev"  # more tabs there: an agent (agent:model) or a command
 laki new app --preset opencode --model openrouter/moonshotai/kimi-k3  # opencode's model as `opencode models` lists it
 laki new app --perm acceptEdits --fast --prompt "…"     # its permission mode (auto, acceptEdits, plan, bypassPermissions) and fast mode
@@ -4891,7 +4891,7 @@ laki suggest "Fix the flaky test" --why "…" --prompt "…"  # (in an agent's t
 laki name backend                                       # in an agent's tab: other agents reach it as @backend, in any workspace
 laki agents                                             # the named agents: where, which agent, what they're doing
 laki ask @backend "which endpoint lists teams?"         # typed in when its turn ends, its reply printed (laki send @backend: no wait)
-laki wait fix-the-login dark --timeout 20m              # until neither's agent works: a line each; exit 0 idle, 2 one asks or is stuck, 3 timed out
+laki wait fix-the-login dark --timeout 20m              # until neither's agent works: a line each; exit 0 idle, 2 one asks (at once, whatever is queued behind it) or is stuck, 3 timed out
 laki answer fix-the-login                                # yours: what its agent asks, with its choices; then laki answer fix-the-login 1, or 3 "use the trash, not rm" (a no, and why); refused once it asks something else
 laki check fix-the-login --wait                          # yours: its Done check now, a line a step; exit 0 passed, 1 failed, 3 timed out, 2 it couldn't start; --tell: a failure goes to its agent
 laki wait-on "CI on main"                                # (in an agent's tab) its workspace waits on that: out of Needs you till it asks or starts again; --done: over

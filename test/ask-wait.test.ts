@@ -1,8 +1,11 @@
 // A65: laki ask returns at once when its target waits for the user; a question that would close a cycle is refused
 // before anything is sent; the target is read alone (askNow) as the view moves
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { askAgent } from '../src/shared/tools.ts'
+import { askJson, type Schema } from '../src/shared/jsonSchema.ts'
+import { askAgent, askFor, waitSaid, waitTabs } from '../src/shared/tools.ts'
 import { fresh, until } from './helpers.ts'
 
 test('laki ask: a target waiting for a permission answers within 3 s with its question; A asks B while B asks A: a cycle', async t => {
@@ -23,11 +26,24 @@ test('laki ask: a target waiting for a permission answers within 3 s with its qu
   assert.doesNotMatch(said, /ask again/)
   assert.equal((await rig.rpc('askNow', { tab: b.id })).status, 'waiting')
   // its ask is gone once it returned: a new one from B to A is no cycle
-  assert.deepEqual(await as(b.id)('askWait', { target: a.id, on: true }), { ok: true, tab: a.id })
+  assert.equal((await as(b.id)('askWait', { target: a.id, on: true })).tab, a.id)
   assert.deepEqual(await rig.rpc('askWait', { target: a.id, on: true }), { ok: true }, 'not an agent: nothing waits')
   // A asks B while B waits on A: refused before anything is sent
   await assert.rejects(askAgent(as(a.id), b.id, 'and you?', a.id, 1), /^Error: a cycle: it waits on your answer already/)
   await as(b.id)('askWait', { on: false })
+  // A284, A287: from a terminal: --schema ends with where the question is (exit 2), and laki wait at once, two queued behind the ask
+  const schema = join(rig.data, 'ok.schema.json')
+  writeFileSync(schema, JSON.stringify({ type: 'object', required: ['ok'] }))
+  const quiet = await rig.cli('ask', b.id, 'Done?', '--schema', schema, '--quiet')
+  assert.deepEqual([quiet.code, quiet.out.trim()], [2, ''])
+  assert.match(quiet.err, /is waiting for the user/)
+  const json = await rig.cli('ask', b.id, 'Done now?', '--schema', schema, '--json')
+  assert.deepEqual([json.code, JSON.parse(json.out).state], [2, 'queued'])
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === b.id).queue.filter((q: string) => /didn't match/.test(q)).length, 0, 'no follow-up')
+  const w0 = Date.now()
+  const wait = await rig.cli('wait', `${ws.id}/${b.id}`, '--timeout', '20m')
+  assert.ok(wait.code === 2 && Date.now() - w0 < 15_000, `${wait.code} in ${Date.now() - w0} ms`)
+  assert.match(wait.out, /waiting: .*\(\d queued after it\)/)
   // Recording mode: a private workspace's tab is none to another workspace's agent
   const other = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'other' })
   const o = await until(() => rig.tab(other.id), 'its agent')
@@ -117,4 +133,67 @@ test("R183: a question typed in before a restart is known to have gone after it,
   assert.ok((await as('askNow', { tab: b.id, text: 'hush: is it done?', after })).went, 'after a restart too')
   assert.equal((await as('askNow', { tab: b.id, text: 'never sent', after })).went, null)
   assert.equal(JSON.stringify(await rig.rpc('state')).includes('"asked"'), false, 'not in the view')
+})
+
+test("A285: every open question of a tab counts for a cycle: the end of one leaves the others; through a third too; an end with no id clears all; one past its time holds nobody", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'asks' })
+  const a = (await until(() => rig.tab(ws.id), 'its agent') as any).id
+  const [b, c] = [(await rig.rpc('tabNew', { ws: ws.id, kind: 'agent', preset: 'claude', name: 'b' })).id, (await rig.rpc('tabNew', { ws: ws.id, kind: 'agent', preset: 'claude', name: 'c' })).id]
+  const ask = (tab: string, target: string) => rig.rpc('askWait', { target, on: true, from: { ws: ws.id, tab } })
+  const over = (tab: string, id?: string) => rig.rpc('askWait', { on: false, id, from: { ws: ws.id, tab } })
+  const cycle = (tab: string, target: string) => assert.rejects(ask(tab, target), /a cycle: it waits on your answer already/)
+  const [ab, ac] = [await ask(a, b), await ask(a, c)]
+  await cycle(b, a)
+  await over(a, ac.id)
+  await cycle(b, a)
+  await over(a, ab.id)
+  const ba = await ask(b, a)
+  await over(b, ba.id)
+  // A, B, C, A
+  await ask(a, b)
+  await ask(b, c)
+  await cycle(c, a)
+  await over(b) // an older laki: no id
+  await over(c, (await ask(c, a)).id)
+  await ask(a, c)
+  await over(a)
+  await ask(c, a)
+})
+
+test("A284: --schema checks the agent's words alone: a question that waits is sent once, a wrong answer twice, a wait on the follow-up no third", async () => {
+  const schema = { type: 'object', required: ['ok'] } as unknown as Schema
+  const run = (turns: { status: string; last?: string; queued?: boolean }[]) => {
+    const sent: string[] = []
+    const rpc = (async (m: string, p: any = {}) => {
+      if (m === 'state') return { tabs: [{ id: 'b', kind: 'agent', name: 'helper', workspace: 'w', last: sent.length ? turns[sent.length - 1].last : undefined }], workspaces: [{ id: 'w', name: 'w' }] }
+      if (m === 'send') return sent.push(p.text), { tab: 'b' }
+      if (m === 'viewTick') return { seq: 1 }
+      if (m === 'askNow') return (x => ({ status: x.status, last: x.last, ask: 'Bash: npm test', queue: x.queued ? [sent.at(-1)] : [], went: x.queued ? null : { last: undefined } }))(turns[sent.length - 1])
+      throw new Error(m)
+    }) as any
+    const answer = async (q: string) => (r => (r.state ? Promise.reject(new Error(`state ${r.state}`)) : r.said))(await askFor(rpc, 'b', q, undefined, 1))
+    return askJson(answer, 'Done?', schema).then(r => ({ sent: sent.length, r }), (e: Error) => ({ sent: sent.length, e: e.message }))
+  }
+  assert.deepEqual(await run([{ status: 'waiting', queued: true }]), { sent: 1, e: 'state queued' })
+  assert.deepEqual(await run([{ status: 'waiting' }]), { sent: 1, e: 'state started' })
+  assert.equal((await run([{ status: 'idle', last: 'yes' }, { status: 'idle', last: '{"ok":true}' }]) as any).sent, 2)
+  assert.deepEqual(await run([{ status: 'idle', last: 'yes' }, { status: 'waiting' }]), { sent: 2, e: 'state started' })
+})
+
+test('A287: one that asks the user ends laki wait whatever is queued behind it; an idle one with a queue still works; stuck is not asking', async () => {
+  const tab = (id: string, o: object) => ({ id, kind: 'agent', name: id, workspace: 'w', status: 'idle', ...o })
+  const run = async (...tabs: object[]) => {
+    const r = await waitTabs((async () => ({ workspaces: [{ id: 'w', name: 'w' }], tabs })) as any, ['w'], 30, 10)
+    return [r.timedOut, r.tabs.map(x => [x.status, x.queued]), waitSaid(r)]
+  }
+  const asks = tab('a', { status: 'waiting', ask: { tool: 'Bash', what: 'npm publish' }, queue: ['x', 'y'] })
+  assert.deepEqual(await run(asks), [false, [['waiting', 2]], 'w/a waits for the user'])
+  assert.equal((await run(asks, tab('b', { status: 'running' })))[0], true, 'another one works: on')
+  assert.deepEqual(await run(tab('b', { queue: ['x'] })), [true, [['running', undefined]], 'still running: call laki_wait again'])
+  const stuck = tab('c', { status: 'running', stuck: { why: 'its limit', next: 'wait' } })
+  assert.deepEqual(await run(stuck), [false, [['stuck', undefined]], 'w/c is stuck: its line says why'])
+  assert.deepEqual((await run(stuck, asks))[2], 'w/a waits for the user; w/c is stuck')
+  assert.equal((await run(tab('d', {})))[2], 'all idle')
 })

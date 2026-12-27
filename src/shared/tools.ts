@@ -19,7 +19,7 @@ import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
 import { widgetFormat } from './widgetGuide.ts'
 import { UI_GUIDE } from './uiBlock.ts'
 import { agentSaid, fenced, oneLine, untrusted } from './fence.ts'
-import type { DiskUsage, Resources, TurnKept } from './types.ts'
+import type { TabView, DiskUsage, Resources, TurnKept } from './types.ts'
 
 // max: what Laki AI's model may read of its result (TOOL_TEXT). title, does and world: MCP's annotations in tools/list
 // (mcpHints), so a client runs the read ones unasked and warns before the rest. does: read (Laki's state only, nothing
@@ -234,7 +234,11 @@ function compactState(v: View, fence?: boolean) {
 // laki ask (and MCP's laki_ask_agent): a question to another agent, saying who asks, typed in when its turn ends; then
 // the reply its next turn ends with. send and deliver set it running as they type, so once the message has left its
 // queue a turn that's over is ours (ran), or, quicker than a look, its last answer changed since the message waited
-export async function askAgent(rpc: Rpc, target: string, question: string, me = process.env.LAKI_TAB, minutes = 15, asker = 'the user') {
+// state (A284): what came isn't the agent's word but where the question is: queued behind one of its own to the user, started
+// and now waiting on them, ended with no text, at its usage limit
+export type AskSaid = { said: string; state?: 'queued' | 'started' | 'silent' | 'limit' }
+export const askAgent = async (...a: Parameters<typeof askFor>) => (await askFor(...a)).said
+export async function askFor(rpc: Rpc, target: string, question: string, me = process.env.LAKI_TAB, minutes = 15, asker = 'the user'): Promise<AskSaid> {
   const waitMs = Math.min(Math.max(Number(minutes) || 15, 1), 24 * 60) * 60000 // 1 minute to a day
   const v0: View = await rpc('state')
   const mine = v0.tabs.find(t => t.id === me)
@@ -248,7 +252,7 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
   const text = agentWords(`A question from ${who}${ws ? `, an agent in Laki's workspace ${ws.name ?? ws.id}` : ''}, sent with laki ask. Answer it in your reply: your reply goes back to it as this turn ends.\n\n${question}`) // as the send keeps it: looked for by its text below
   // A65: an agent's ask is kept as it waits (one that would close a cycle refused before anything is sent), its end
   // drops it; the target read alone as the view moves (viewTick), not the whole view each second
-  if (agent) await rpc('askWait', { target, on: true, minutes }).catch((e: Error) => { if (/^a cycle/.test(e.message)) throw e }) // an older daemon: no map
+  const wait = agent ? await rpc<{ id?: string } | undefined>('askWait', { target, on: true, minutes }).catch((e: Error) => { if (/^a cycle/.test(e.message)) throw e }) : undefined // an older daemon: no map, or no id (A285)
   try {
     const after = Date.now()
     const r = await rpc<{ tab: string; sent?: boolean }>('send', { target, text, whenIdle: true, agent: true }, 150000) // another workspace's: the user is asked first
@@ -263,19 +267,20 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
       // R155: out of its queue and never typed in: nobody answers it, least of all the turn under way (an older daemon: went unsaid)
       if (!queued && t.went === null) throw new Error(`your question to ${target} was taken out of its queue, or changed there, before its agent got it: no answer comes`)
       if (t.went) was = t.went.last // its answer is the one after this
-      if (t.status === 'waiting') return queued ? `(${target} is waiting for the user${t.ask ? `: ${t.ask}` : ''}; your question is queued, not started: laki screen ${target})` : `(${target} started on your question and now waits for the user${t.ask ? `: ${t.ask}` : ''}; do not ask again: laki screen ${target})`
+      if (t.status === 'waiting') return queued ? { state: 'queued', said: `(${target} is waiting for the user${t.ask ? `: ${t.ask}` : ''}; your question is queued, not started: laki screen ${target})` } : { state: 'started', said: `(${target} started on your question and now waits for the user${t.ask ? `: ${t.ask}` : ''}; do not ask again: laki screen ${target})` }
       if (queued) was = t.last
       else if (t.status === 'running') ran = true
       else if (t.status === 'exited') throw new Error(`${target} ended before it answered`)
       else if (ran || t.last !== was) {
         // an agent with no end-of-turn hook (grok, agy) keeps its last answer: never hand that back as this one's
-        const said = t.last && t.last !== was ? t.last : `(no reply text came back: laki screen ${target} shows it)`
-        return t.limit ? `(${target} hit its usage limit) ${said}`.trim() : said
+        const own = t.last && t.last !== was
+        const said = own ? t.last! : `(no reply text came back: laki screen ${target} shows it)`
+        return t.limit ? { state: 'limit', said: `(${target} hit its usage limit) ${said}`.trim() } : { said, ...(!own && { state: 'silent' as const }) }
       }
     }
     throw new Error(`no answer from ${target} in ${Math.round(waitMs / 60000)} minutes (it may still be working: laki screen ${target})`)
   } finally {
-    if (agent) await rpc('askWait', { on: false }).catch(() => {}) // an older daemon, or gone: nothing to drop
+    if (agent) await rpc('askWait', { on: false, ...(wait?.id && { id: wait.id }) }).catch(() => {}) // an older daemon, or gone: nothing to drop
   }
 }
 
@@ -283,7 +288,10 @@ export async function askAgent(rpc: Rpc, target: string, question: string, me = 
 // is running, a look every few seconds; then each one's line: idle with its last answer's first line, or waiting with
 // what it asks, or stuck with why and the next step. waiting: one waits for the user or is stuck; timedOut: some still run when ms ran out. The first look comes after a
 // moment: a prompt sent just before may not have started its turn yet (one queued counts as running)
-export type Waited = { ws: string; tab: string; name: string; status: string; text: string }
+// A287: what the wait goes by: one that asks the user ends it whatever is queued behind (queued: how many); a queue on an idle one is
+// work about to start
+export type Waited = { ws: string; tab: string; name: string; status: string; text: string; queued?: number }
+const waitState = (t: Pick<TabView, 'status' | 'stuck' | 'queue'>) => (t.status === 'waiting' ? 'waiting' : t.stuck ? 'stuck' : t.status === 'running' || t.queue?.length ? 'running' : t.status)
 export async function waitTabs(rpc: Rpc, targets: string[], ms: number, every = 3000): Promise<{ tabs: Waited[]; waiting: boolean; timedOut: boolean }> {
   if (!targets.length) throw new Error('which workspaces? laki wait <ws>[/<tab>]…')
   const end = Date.now() + ms
@@ -299,12 +307,18 @@ export async function waitTabs(rpc: Rpc, targets: string[], ms: number, every = 
       return of.map(y => ({ ws: ws.id, t: y }))
     })
     // #3: a stuck worker (a plan limit, a failed turn, its process gone, silent or retrying for minutes) ends the wait too
-    const running = tabs.some(({ t }) => (t.status === 'running' || !!t.queue?.length) && !t.stuck)
+    const running = tabs.some(({ t }) => waitState(t) === 'running')
     if (running && Date.now() < end) continue
     const line = (s?: string) => (s ?? '').trim().split('\n')[0].slice(0, 200)
-    const rows = tabs.map(({ ws, t }) => ({ ws, tab: t.id, name: t.name, status: t.stuck && t.status !== 'waiting' ? 'stuck' : t.status === 'running' || t.queue?.length ? 'running' : t.status, text: t.stuck && t.status !== 'waiting' ? `${t.stuck.why}. Next: ${t.stuck.next}` : t.status === 'waiting' ? line((t.ask?.tool ? `${t.ask.tool}: ${t.ask.what ?? ''}` : '') || t.ask?.question || 'it asks you something') : line(t.last) }))
+    const rows = tabs.map(({ ws, t }) => ({ ws, tab: t.id, name: t.name, status: waitState(t), ...(t.status === 'waiting' && t.queue?.length && { queued: t.queue.length }), text: t.stuck && t.status !== 'waiting' ? `${t.stuck.why}. Next: ${t.stuck.next}` : t.status === 'waiting' ? line((t.ask?.tool ? `${t.ask.tool}: ${t.ask.what ?? ''}` : '') || t.ask?.question || 'it asks you something') : line(t.last) }))
     return { tabs: rows, waiting: rows.some(r => r.status === 'waiting' || r.status === 'stuck'), timedOut: running }
   }
+}
+// laki_wait's line: who waits on the user, else who is stuck
+export function waitSaid(r: { tabs: Waited[]; timedOut: boolean }) {
+  const of = (s: string) => r.tabs.filter(t => t.status === s).map(t => `${t.ws}/${t.name}`).join(', ')
+  const [asks, stuck] = [of('waiting'), of('stuck')]
+  return asks ? `${asks} waits for the user${stuck ? `; ${stuck} is stuck` : ''}` : r.timedOut ? 'still running: call laki_wait again' : stuck ? `${stuck} is stuck: its line says why` : 'all idle'
 }
 // "20m", "90s", "1h", a bare number: minutes
 export function parseWait(s: unknown, def = 20 * 60000) {
@@ -1148,7 +1162,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     inputSchema: obj({ targets: { type: 'array', items: { type: 'string' }, description: 'workspace ids (their agents), or <ws>/<tab>' }, minutes: { type: 'number', description: 'at most this long (default and most: 4.5)' } }, ['targets']),
     run: async a => {
       const r = await waitTabs(rpc, (Array.isArray(a.targets) ? a.targets : [a.targets]).map(String), Math.min(Number(a.minutes) || 4.5, 4.5) * 60000)
-      return { ...r, said: r.timedOut ? 'still running: call laki_wait again' : r.waiting ? 'one waits for the user' : 'all idle' }
+      return { ...r, said: waitSaid(r) }
     },
   },
   {
