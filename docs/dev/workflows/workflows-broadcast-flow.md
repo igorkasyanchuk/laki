@@ -138,7 +138,7 @@ ponytail: no fetch/for-each/judge blocks or schedules yet; a run command on a ho
 
 *While running* (W71, the head's `while running: wait | restart`, `Workflow.busy`; unset: skipped, as ever): `fromEvent` gives the live run
 (`busy`) and `busyTook` keeps the newest event for its workspace (`flowWaits.ts`, in place of an older one) or, for restart, stops that
-run first, unless it `acted` (a ship, a merge, a webhook that isn't GET, a bot, an extension or a called workflow's block entered). As a
+run first (its agent's turn too: Esc), unless it `acted` (a ship, a merge, a webhook that isn't GET, a bot, an extension or a called workflow's block entered). As a
 run ends, and at each `flowTick` (a restart meanwhile), `waitsLook` hands what waited to `fromEvent` anew: the file as it is, its trust,
 its tests, a pause. In a run's own workspace a tab's or an agent's event is still its own; any other is one hop more, so HOPS_MAX ends a loop.
 

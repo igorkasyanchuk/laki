@@ -1,11 +1,12 @@
 // R56 to R58: a bot waits on an agent's tab for its message's turn to end (daemon/botFollow.ts), and what it hears is kept
 // till a turn of its has read it (bots.ts' events)
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { followHooks, followStopped, followWhy } from '../src/daemon/botFollow.ts'
 import { badgeOf, counted, needsTab } from '../src/shared/nextStep.ts'
 import { orderOf, queueMap } from '../src/shared/queueMap.ts'
@@ -1511,8 +1512,30 @@ test('A116: a lead waits on two helpers and a batch: one wake with three results
   assert.match(await heard(n + 2), /1 of 2 done, Beta didn't end well[^]*part g2 is in|part g2 is in[^]*1 of 2 done, Beta didn't end well/)
 })
 
+test('A118: a result that comes while Laki restarts is looked at as it is back; the next plain message is asked for no JSON', async t => {
+  const { rig, send, turn, end, agent, heard, tabs } = await world(t, { LAKI_QUIET_MS: '30000' })
+  const { tab } = await agent('claude', 'worker')
+  await send(tab, 'hush: the risk', { schema: { type: 'object', properties: { risk: { type: 'string' } }, required: ['risk'] } })
+  await turn(tab)
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await until(() => !existsSync(join(rig.data, 'daemon.json')), 'down')
+  await new Promise<void>(ok => {
+    const p = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', fileURLToPath(new URL('../src/cli/hook.ts', import.meta.url)), 'hook', 'idle'], { env: { ...rig.env, LAKI_TAB: tab, LAKI_HOOK_FILE: join(rig.data, 'tabkeys', tab, 'hook') } })
+    p.on('exit', () => ok())
+    p.stdin.end(JSON.stringify({ hook_event_name: 'Stop', session_id: 's1', last_assistant_message: 'Here: { "risk": "low" }' }))
+  })
+  await rig.start()
+  assert.match(await heard(1), /claude ended its turn\. Its result, as asked:\n```text\n\{"risk":"low"\}/)
+  await until(async () => (await tabs()).find((x: any) => x.id === tab).status === 'idle', 'idle')
+  await send(tab, 'hush: plain')
+  await turn(tab)
+  await end(tab, 'plain words')
+  assert.match(await heard(2), /Its last answer:[^]*plain words/)
+  assert.doesNotMatch(await rig.screen(tab), /didn't match the schema/)
+})
+
 test('A118: a result by schema: told whole as JSON, its secret masked; a wrong one asked once more, over a restart, then told with what does not match; your message drops it; no schema: as it was', async t => {
-  const { rig, p, as, agent, send, turn, end, heard, lakis, tabs } = await world(t, { LAKI_QUIET_MS: '30000' })
+  const { rig, p, as, agent, send, turn, end, heard, lakis, tabs } = await world(t, { LAKI_QUIET_MS: '30000', FAKE_TURN_MS: '1200' })
   const schema = { type: 'object', properties: { files: { type: 'array', items: { type: 'string' } }, risk: { type: 'string', enum: ['low', 'high'] } }, required: ['files', 'risk'] }
   const wants = async (id: string) => JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).tabs.find((x: any) => x.id === id).wants
   const { ws, tab } = await agent('claude', 'worker')
@@ -1530,19 +1553,16 @@ test('A118: a result by schema: told whole as JSON, its secret masked; a wrong o
   assert.ok(said.includes('"risk":"low"}') && !said.includes(secret), said)
 
   // wrong: asked once more in the same tab, a restart in between; wrong again: told with what doesn't match
-  await send(tab, 'hush: again', { schema })
-  await turn(tab)
-  await end(tab, '{ "files": "a.ts" }')
-  await until(async () => /That didn't match the schema/.test((await rig.screen(tab)).replace(/\s+/g, ' ')), 'asked again')
+  const { tab: wrong } = await agent('claude', 'wrong')
+  await send(wrong, 'jsonbad: again', { schema }) // the fake answers both by itself
+  await until(async () => /That didn't match the schema/.test((await rig.screen(wrong)).replace(/\s+/g, ' ')), 'asked again')
   assert.equal((await lakis()).length, 1, 'held')
-  await until(async () => (await wants(tab))?.again, 'kept')
+  await until(async () => (await wants(wrong))?.again, 'kept')
   assert.equal((await rig.cli('stop', '--keep')).code, 0)
   await rig.start()
-  await turn(tab)
-  await end(tab, '{ "files": [], "risk": "none" }')
   const bad = await heard(2)
-  assert.match(bad, /Asked twice, its answer doesn't match your schema[^]*risk[^]*"risk": "none"/)
-  assert.equal(await wants(tab), undefined)
+  assert.match(bad, /asked twice, its answer doesn't match your schema[^]*risk[^]*"risk": 3/i)
+  await until(async () => !(await wants(wrong)), 'gone, on disk too')
 
   // a new workspace's agent; yours typed there before it ended: the turn is yours; none given: as before
   const made = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fresh', prompt: 'hush: count', schema, ...as })
@@ -1557,5 +1577,26 @@ test('A118: a result by schema: told whole as JSON, its secret masked; a wrong o
   await turn(tab)
   await end(tab, '{ "files": [] }')
   assert.match(await heard(4), /Its last answer:\n```text\n\{ "files": \[\] \}/)
+
+  // too long for a message: a file, whole
+  const files = Array.from({ length: 900 }, (_, i) => `src/file-${i}.ts`)
+  await send(tab, 'hush: all of them', { schema })
+  await turn(tab)
+  await end(tab, JSON.stringify({ files, risk: 'low' }))
+  const at = /too long for here: (\S+\.json)/.exec(await heard(5))?.[1]
+  assert.deepEqual(JSON.parse(readFileSync(at!, 'utf8')).files, files)
+
+  // asked once more behind another message of the bot's: that one's answer is no try of it
+  await send(tab, 'hush: the risk', { schema })
+  await turn(tab)
+  await send(tab, 'hush: and rest')
+  await end(tab, 'no JSON at all')
+  await until(async () => /hush: and rest/.test(await rig.screen(tab)), 'the other one typed')
+  await turn(tab)
+  await end(tab, 'rested')
+  const other = await heard(6)
+  assert.match(other, /Its last answer:[^]*rested/)
+  assert.doesNotMatch(other, /Asked twice/)
+  assert.match(await heard(7), /Its result, as you asked:\n```text\n\{"risk":"low"/) // the fake answers that one by itself
   assert.ok(ws)
 })

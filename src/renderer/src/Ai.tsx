@@ -181,6 +181,7 @@ export function AiPage({
         setErr(e.message)
         setText(sent.text)
         setImages(sent.images)
+        setNoWeb(noWeb)
       })
   }
   const edit = (t: string, imgs?: string[]) => (setText(t), setImages((imgs ?? []).map(path => ({ path }))))

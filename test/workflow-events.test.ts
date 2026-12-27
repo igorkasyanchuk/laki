@@ -513,3 +513,33 @@ test('W71: while running: an event while its run is live: skipped unless said; w
   const hook = await over('hook', 2)
   assert.deepEqual([hook.map((x: any) => x.status), await said(hook[1]), hits.length], [['done', 'done'], '2', 2])
 })
+
+test('W71: restart: the stopped run’s agent stops with it; a webhook in a parallel block is something others see', async t => {
+  const hits: string[] = []
+  const srv = createServer((q, r) => (hits.push(q.url!), r.end('ok')))
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
+  t.after(() => srv.close())
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'here' })
+  const runsOf = async (id: string) => ((await rig.rpc('state')).flows ?? []).filter((r: any) => r.workflow === id).sort((a: any, b: any) => a.started - b.started)
+  const emit = (name: string, n: string) => rig.rpc('widgetEmit', { name, data: { n }, ws: ws.id })
+  const agents = async () => (await rig.rpc('state')).tabs.filter((x: any) => x.workspace === ws.id && x.kind === 'agent')
+  await rig.rpc('flowSave', { id: 'fix', text: '# fix\nruns in: here · on: custom.fix · while running: restart\n\n## start\nnext: work\n\n## work\nagent: claude\nsession: new\n> slow: fix it\nnext: e\nerror: e\n\n## e\nend: success\n' })
+  await emit('fix', '1')
+  const [old] = await until(async () => (l => l.length === 1 && l[0].status === 'running' && l)(await agents()), 'its agent at work')
+  await sleep(2500) // drawn: an Esc sooner waits for that
+  await emit('fix', '2')
+  await until(async () => (await agents()).length === 2, 'the new run’s agent')
+  await until(async () => (await agents()).find((x: any) => x.id === old.id).status !== 'running', 'the old one stopped')
+
+  const go = join(rig.home, 'go')
+  await rig.rpc('flowSave', { id: 'par', text: `# par\nruns in: main · on: custom.par · while running: restart\n\n## start\nnext: both\n\n## both\nparallel: all\nok: e\nfail: e\n\n  ## post\n  webhook: http://127.0.0.1:${(srv.address() as AddressInfo).port}/x\n\n  ## hold\n  run: while [ ! -e ${go} ]; do sleep 0.1; done\n\n## e\nend: success\n` })
+  await emit('par', '1')
+  await until(() => hits.length === 1, 'posted')
+  await emit('par', '2')
+  assert.equal((await runsOf('par'))[0].status, 'running', 'not stopped')
+  writeFileSync(go, '')
+  await until(async () => (l => l.length === 2 && l.every((x: any) => x.status === 'done'))(await runsOf('par')), 'one after the other', 20000)
+})

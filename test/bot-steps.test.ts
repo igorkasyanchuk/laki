@@ -53,7 +53,7 @@ test('U169: a step\'s words: at work, done, failed with why, stopped, not known;
 
 test('U169: why a call failed, by its error\'s shape', () => {
   const is = (e: unknown) => whyOf(e)
-  assert.deepEqual(['The user said no.', 'no workspace w9', 'ENOENT: a', 'timed out after 5 s', 'its rate limit', 'the AI is busy', 'boom', { message: 'not found' }, undefined].map(is), ['refused', 'notFound', 'notFound', 'timeout', 'limit', 'busy', 'error', 'notFound', 'error'])
+  assert.deepEqual(['The user said no.', 'no workspace w9', 'ENOENT: a', 'timed out after 5 s', 'its rate limit', 'Ops spent $61.00 of its $60 a month: more next month, or raise Spend a month in its Settings', 'the AI is busy', 'boom', { message: 'not found' }, undefined].map(is), ['refused', 'notFound', 'notFound', 'timeout', 'limit', 'limit', 'busy', 'error', 'notFound', 'error'])
 })
 
 test('U169: a result\'s ids: from MCP\'s blocks, a string, JSON in JSON; a step is 2 KB at most', () => {

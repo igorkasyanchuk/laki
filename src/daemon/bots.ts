@@ -55,7 +55,7 @@ import { vaultDrop } from './botVault.ts'
 import { dir, inRig } from './dir.ts'
 import { GATES } from './gates.ts'
 import { actsToday, helperClose } from './botActs.ts'
-import { inboxTake, procsDrop, procsView } from './botWork.ts'
+import { inboxTake, procsDrop, procsView, taskDoneSay } from './botWork.ts'
 import { doingOf } from './botDoing.ts'
 import { gaveUp, giveUpsDone } from './botGiveUp.ts'
 import { silentKeep, silentOf, silentWhy } from './botSilent.ts'
@@ -635,6 +635,7 @@ export function botSet(o: { id: string; name?: string; about?: string; instructi
   }
   if (kept.length) wake?.note(botChat(b.id), `[Laki] Its projects changed: it no longer looks after ${kept.map(w => wsShown(w)).join(', ')}`)
   if ((rested && !restTill(b, now())) || (lim && !limitOf(b))) queueMicrotask(botsWake) // L7: woken (or quiet hours off): what waited goes now, not at the next tick
+  if (o.tasks !== undefined) for (const t of b.tasks ?? []) if (t.state === 'done' && was.some(y => y.id === t.id && y.state !== 'done')) taskDoneSay(b, t, 'you') // W72: ticked in the window
   if (o.tasks !== undefined) for (const t of unblocked(was, b.tasks ?? [])) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on is done or gone`) // W6
   for (const k of Object.keys(b) as (keyof Bot)[]) if (b[k] === undefined) delete b[k]
   batchHooks.free?.() // W58
@@ -936,35 +937,36 @@ async function doneHeld(b: Bot, chat: string, r: BotSaid, o: BotFrom): Promise<B
 // a turn of its ended (ai.ts aiAsk): a lane's line in the main chat; A107: a Done: at the end of the user's own turn
 // looked at as a wake-up's is; tg: the turn came from Telegram, so its held Done: goes there (one from the window: never)
 // by: the bot whose message it answered (its answer goes back to it by itself); woken: botsWake looks at it
-export function botTurnEnd(chat: string, text: string, asked: boolean, o: { ask?: AiMsg /* its open question, when it asked */; own: boolean; tg: boolean; hops: number; by?: string; woken: boolean }) {
+export function botTurnEnd(chat: string, text: string, asked: boolean, o: { ask?: AiMsg /* its open question, when it asked */; own: boolean; tg: boolean; hops: number; by?: string; room?: string /* A113: the Room its answer goes to */; woken: boolean }) {
   if (botThreadOf(chat)) botLaneEnd(chat, text, asked)
   const b = botOf(chat)
   if (b && asked && o.ask?.ask && !o.ask.ask.perm && o.ask.ask.act?.kind !== 'vault') (c => botEvent('bot.asks', b, { text: c.text, options: c.options }, againAbout.get(chat) ?? [], o.hops, chat))(askCardOf(o.ask))
   if (!b || o.woken || asked || !wake || !/^\s*Done:/i.test(text)) return
   const { fact, ws } = against(b, chat, againAbout.get(chat))
-  if (!fact) return doneUp(b, text, o.hops, ws, o.by, chat)
+  if (!fact) return doneUp(b, text, o.hops, ws, o.by, chat, o.room)
   if (o.own) setImmediate(holdDone, b, chat, fact, o.tg ? ws : undefined) // once this turn has let go of the chat
 }
 // A112: a Done: nothing speaks against (against), to who waits on it: its lead (F12; one its lead asked for goes back by
-// laki_bot_message), then the bots that asked for these workspaces (A109), each once
-function doneUp(b: Bot, text: string, hops: number, ws: string[], by?: string, chat?: string) {
-  botEvent('bot.done', b, { text, workspaces: ws.flatMap(id => (w => (w ? [wsShown(w)] : []))(state.workspaces.find(w => w.id === id))) }, ws, hops, chat)
+// laki_bot_message), then the bots that asked for these workspaces (A109), each once. chat: where it was said, for its
+// event (none: that went out already); room: the Room that has this very answer (botRooms.ts), never told it twice
+function doneUp(b: Bot, text: string, hops: number, ws: string[], by?: string, chat?: string, room?: string) {
+  if (chat) botEvent('bot.done', b, { text, workspaces: ws.flatMap(id => (w => (w ? [wsShown(w)] : []))(state.workspaces.find(w => w.id === id))) }, ws, hops, chat)
   if (b.under && by !== b.under) botDoneUp(b, text, hops, ws)
-  owedRoom(b, x => ws.includes(x.ws), text)
+  owedRoom(b, x => ws.includes(x.ws) && x.room !== room, text)
   owedSay(b, x => ws.includes(x.ws) && x.bot !== by && x.bot !== b.under, `From ${b.name}, what you asked for. ${untrusted('Its answer')}\n${fenced(redact(text.trim()).slice(0, 2000))}`, hops, true)
   owedDrop(b, x => ws.includes(x.ws))
 }
 // a follow-up's Done: (DONE_FACT's, DONE_ASK's): botTurnEnd told what this chat follows; ws: the wake-up's, one it only
-// messaged among them, whose asker is told here
+// messaged among them, whose asker is told here; its event went out as that turn ended
 function doneRest(b: Bot, chat: string, text: string, hops: number, ws: string[]) {
-  if (!against(b, chat, ws).fact) doneUp(b, text, hops, ws, b.under, chat)
+  if (!against(b, chat, ws).fact) doneUp(b, text, hops, ws, b.under)
 }
 // W72: a bot's Done: nothing speaks against, its question to you and a task off its list, as Laki's events: for
 // extensions, and for workflows as an agent's (fromEvent refuses one that runs commands, or a bot: no loop). Of the one
 // workspace it's about, else of the bot's one project; none of one Recording mode hides
 export function botEvent(name: 'bot.done' | 'bot.asks' | 'bot.task.done', b: Bot, extra: { text?: string; [k: string]: unknown }, ws: string[], hops = 0, chat?: string) {
   const about = [...new Set(ws)].flatMap(id => state.workspaces.find(w => w.id === id) ?? [])
-  if (about.some(phoneHidden)) return
+  if (about.length ? about.some(phoneHidden) : state.workspaces.some(w => phoneHidden(w) && botIn(b, w.project))) return // of no workspace: its words may name a hidden one
   const pj = [...new Set(about.length ? about.map(w => w.project) : (b.projects ?? []))]
   const p = pj.length === 1 ? state.projects.find(x => x.id === pj[0]) : undefined
   const thread = chat && botThreadOf(chat)
@@ -1577,7 +1579,8 @@ export function botStepAsk(id: string, tab: Tab, what: string, o: Parameters<typ
   setImmediate(botsWake)
 }
 const askOver = (e: Ev) => !!e.ask && !e.out && rtOf(e.ask.tab).waitAt !== e.ask.at
-const capSaid = new Map<string, string>() // bot id → the day it said its spend a day is reached
+const capSaid = new Map<string, string>() // bot id → the day it said its spend a day is reached, or the month (monthKey) its spend a month is
+const monthKey = (t: number) => dayOf(t).split('-', 2).join('-')
 const doneAsked = new Set<string>() // R10: bots asked once to say more of a Done: (its answer taken as it is)
 const refusedSaid = new Map<string, string>() // bot id → the refusal it said last (no key…), once till one goes
 const liveBot = (id?: string) => (b => (b && !b.off ? b : undefined))(state.bots?.find(x => x.id === id))
@@ -1795,7 +1798,7 @@ function joinHear(b: Bot, restart = false, t = Date.now()) {
     const r = rtOf(tab.id)
     const asks = restart && r.status === 'waiting'
     if (!asks && (joinBusy(tab) || (!restart && t - Math.max(x.at, r.idleAt ?? t, tab.follows?.find(f => f.bot === b.id && f.state === 'armed')?.at ?? 0) < 60_000))) continue
-    const says = standing(ws, [tab], false)
+    const says = standing(ws, [tab], false, restart)
     if (says) event(ws.id, says.what, says.quoted, true, asks ? 'ask' : 'done', tab.id, b.id, undefined, !asks && !r.failed)
   }
 }
@@ -1910,19 +1913,20 @@ export function botsCatchUp(id?: string) {
     const owner = ownerOf(ws)
     let lined = false
     if (owner && (!id || owner.id === id) && !has(owner.id)) {
-      const says = standing(ws, its, true)
+      const says = standing(ws, its, true, !id)
       if ((lined = !!says)) event(ws.id, says!.what, says!.quoted, true, 'done', undefined, owner.id)
     }
     for (const t of its)
       for (const bot of new Set((t.follows ?? []).filter(f => f.state === 'armed' && (!id || f.bot === id)).map(f => f.bot))) {
-        const says = has(bot, t) ? undefined : standing(ws, [t], bot !== owner?.id)
+        const says = has(bot, t) ? undefined : standing(ws, [t], bot !== owner?.id, !id)
         if (says && lined && bot === owner?.id) followsRead((t.follows ?? []).filter(f => f.bot === bot && f.state === 'armed').map(f => f.id)) // its workspace's line says it
         else if (says) event(ws.id, says.what, says.quoted, true, 'done', t.id, bot)
       }
   }
 }
 // its line: undefined while there's nothing to say (every agent at work)
-function standing(ws: Workspace, tabs: Tab[], whole: boolean) {
+// late: as Laki comes back: a turn that ended meanwhile has its JSON looked at here (A118: no turn's end was heard)
+function standing(ws: Workspace, tabs: Tab[], whole: boolean, late = false) {
   const idle = tabs.filter(t => rtOf(t.id).status !== 'running' && !t.riskHeld) // a held turn (Risk Hold) hasn't ended yet: its Keep or Undo tells
   if (tabs.length && !idle.length) return
   const says: string[] = []
@@ -1937,8 +1941,10 @@ function standing(ws: Workspace, tabs: Tab[], whole: boolean) {
     } else if (r.failed) says.push(`${a} stopped on an error`), quotes.push(r.failed)
     else {
       const last = r.last ?? (() => { try { return chatRead({ tab: t.id }).said?.findLast(x => x.who === 'agent')?.text } catch { return undefined } })() ?? lastKept(t.id)
-      says.push(`${a} ended its turn`)
-      if (last?.trim()) quotes.push(`${idle.length > 1 ? `${a}: ` : ''}${last.trim()}`)
+      const typed = late ? typedEnd(t, last) : undefined
+      if (typed === 'again') continue
+      says.push(`${a} ended its turn${!typed ? '' : typed.bad ? `; asked twice, its answer doesn't match your schema (${typed.bad})` : `. Its result, as asked${typed.path ? `, too long for here: ${typed.path}` : `:\n${fenced(typed.json!)}`}`}`)
+      if (last?.trim() && (!typed || typed.bad)) quotes.push(`${idle.length > 1 ? `${a}: ` : ''}${last.trim()}`)
     }
   }
   const c = whole ? checks.get(ws.id) : undefined
@@ -2092,10 +2098,11 @@ export function botsWake() {
     try {
       botMay(b)
     } catch (e) {
-      const day = dayOf(now())
-      if (!/a day/.test((e as Error).message)) evDone(id, (pending.get(id) ?? []).filter(e => !e.hold))
-      // its spend a day: its events wait for the next one (botsTick), said once
-      else if (capSaid.get(id) !== day) capSaid.set(id, day), wake.say(chat, `${(e as Error).message}. I stop following my workspaces until then.`)
+      const over = / a (day|month) \(its asks/.exec((e as Error).message)?.[1]
+      const till = over === 'month' ? monthKey(now()) : dayOf(now())
+      if (!over) evDone(id, (pending.get(id) ?? []).filter(e => !e.hold))
+      // its spend a day or a month: its events wait for the next one (botsTick), said once
+      else if (capSaid.get(id) !== till) capSaid.set(id, till), wake.say(chat, `${(e as Error).message}. I stop following my workspaces until then.`)
       continue
     }
     if (evs.length === here.length) shown.delete(id)
@@ -2238,8 +2245,8 @@ function waitingOf(b: Bot) {
 }
 // the next day (botsTick): a bot held at its spend a day hears what waited
 export function botsNewDay() {
-  const day = dayOf(now())
-  for (const [id, said] of capSaid) if (said !== day) capSaid.delete(id), botsCatchUp(id), setImmediate(botsWake)
+  const [day, month] = [dayOf(now()), monthKey(now())]
+  for (const [id, said] of capSaid) if (said !== day && said !== month) capSaid.delete(id), botsCatchUp(id), setImmediate(botsWake)
 }
 // R156, R183: a new object, for its caller to put in place: a wake under way was for the one before, its late answer stops nothing
 const followAnew = <T extends NonNullable<Workspace['fromBot']>>({ stopped: _s, wakes: _w, idle: _i, mark: _m, ...f }: T) => f

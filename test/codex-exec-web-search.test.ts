@@ -51,6 +51,15 @@ test("C45: web search off for one ask and one consult, said in each one's record
   assert.ok(!existsSync(join(rig.home, '.codex', 'config.toml')))
 })
 
+test('C45: one that waited over a restart still goes with it off', async t => {
+  const { rig, runs } = await world(t, HELP)
+  await rig.stop()
+  writeFileSync(join(rig.data, 'ai-chat.json'), JSON.stringify({ chat: [], queued: [{ text: 'what is new', images: [], web: 'off' }] }))
+  await rig.start()
+  await until(() => runs().length === 1, 'it went')
+  assert.deepEqual(runs().map(off), ['disabled'])
+})
+
 for (const [what, help] of [['no flag', undefined], ['the flag without that value', HELP.replace('disabled, ', '')]] as const)
   test(`C45: a codex whose help has ${what}: no switch, the ask and the consult refused, argv as before`, async t => {
     const { rig, ws, runs, ask } = await world(t, help)

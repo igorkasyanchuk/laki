@@ -2788,7 +2788,7 @@ function busyTook(wf: WorkflowItem, on: FlowRun, ev: Came, out: { flows: string[
   if (was) (was.why = 'replaced by a newer event'), note(wf, was, true)
   const did = wf.busy === 'restart' ? acted(on) : undefined
   if (wf.busy === 'restart' && !did) {
-    flowWait(k)
+    flowWait(k), on.wait?.kind === 'agent' && !tabOf(on.wait.tab)?.queue?.includes(on.wait.queued ?? '') && escDrawn(on.wait.tab) // its agent's turn too, once typed (your own Stop leaves it): never two at work in one folder
     finish(on, 'stopped', `a newer ${ev.name} came: started again on it`)
     return heardAnew(wf, ev, out)
   }

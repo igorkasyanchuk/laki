@@ -26,4 +26,5 @@ export function flowWait(k: string, w?: FlowWaiting) {
 }
 // restart: the block by which a run did something others see already (entered: it may have), so it isn't stopped
 const acts = (b: Block) => b.kind === 'call' || b.kind === 'bot' || b.kind === 'extension' || (b.kind === 'webhook' && b.method !== 'GET') || (b.kind === 'action' && OUTWARD.includes(b.action ?? ''))
-export const acted = (r: FlowRun) => r.flow.blocks.flatMap(b => [b, ...(b.children ?? [])]).find(b => acts(b) && Object.keys(r.visits).some(k => k.split('/').includes(b.id)))
+// a parallel's children have no visit of their own: they run as it's entered
+export const acted = (r: FlowRun) => r.flow.blocks.flatMap(b => [b, ...(b.children ?? [])].map(x => ({ x, at: b.kind === 'parallel' ? b.id : x.id }))).find(({ x, at }) => acts(x) && Object.keys(r.visits).some(k => k.split('/').includes(at)))?.x

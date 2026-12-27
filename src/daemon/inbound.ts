@@ -197,8 +197,9 @@ async function prHeadsOf(p: Project, now: number) {
     if (had && had.shas[n] !== undefined && had.shas[n] !== sha)
       quiet.set(`${p.id}:${n}`, { at: now, p, payload: { project: { id: p.id, name: p.name }, number: n, title: String(x.title ?? ''), url: x.html_url, branch: x.head?.ref, sha, by: x.user?.login } })
   }
+  // closed or merged meanwhile: by the read alone, before the old heads below. ponytail: one pushed, then 50 others changed within PR_QUIET, goes too
+  for (const k of quiet.keys()) if (k.startsWith(`${p.id}:`) && !(k.slice(p.id.length + 1) in shas)) quiet.delete(k)
   if (first.list.length >= PER) for (const [n, sha] of Object.entries(had?.shas ?? {}).slice(-1000)) shas[n] ??= sha // a full page: the others may be past it
-  for (const k of quiet.keys()) if (k.startsWith(`${p.id}:`) && !(k.slice(p.id.length + 1) in shas)) quiet.delete(k) // closed or merged meanwhile
   p.prHeads = { shas, ...(first.etag && { etag: first.etag }) }
   save()
 }

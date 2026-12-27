@@ -145,6 +145,28 @@ test("#3 PR events: labeled, unlabeled, a review asked of you (event.me), new co
   assert.equal((await heard('pr.new_commits')).length, 1, 'once')
 })
 
+test('W70: a repo with a full page of open PRs: one pushed, then merged within the quiet spell, says nothing; one still open does', async t => {
+  const rig = await fresh(t, { env: { LAKI_ISSUE_TICK_MS: '150', LAKI_PR_QUIET_MS: '1500' } })
+  execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })
+  const gh = join(rig.home, 'gh')
+  mkdirSync(gh, { recursive: true })
+  const pulls = (ns: number[], sha: Record<number, string>, etag: string) => (writeFileSync(join(gh, 'pulls.json'), JSON.stringify(ns.map(number => ({ number, title: `t${number}`, html_url: `https://github.com/o/repo/pull/${number}`, head: { sha: sha[number] ?? 'aaa', ref: `b${number}` }, user: { login: 'octocat' } })))), writeFileSync(join(gh, 'pulls-etag'), etag))
+  const all = Array.from({ length: 50 }, (_, i) => i + 1)
+  pulls(all, {}, '"p1"')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'push', text: '# push\nruns in: main · on: pr.new_commits\nonly when: event.branch equals "b2"\n\n## start\nnext: e\n\n## e\nend: success\n' })
+  const heads = async () => (await rig.rpc('state')).projects.find((x: any) => x.id === p.id).prHeads?.shas ?? {}
+  await until(async () => (await heads())[50], 'the baseline')
+  pulls(all, { 1: 'bbb', 2: 'bbb' }, '"p2"')
+  await until(async () => (await heads())[1] === 'bbb', 'both pushes seen')
+  pulls([...all.slice(1), 51], { 2: 'bbb' }, '"p3"') // #1 merged
+  const heard = async () => (await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'pr.new_commits')
+  await until(async () => (await heard()).length > 0, 'the open one', 15000)
+  await sleep(500)
+  assert.deepEqual((await heard()).map((e: any) => e.flows), [['push']])
+})
+
 test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 404, over 1 MB refused; the secret 0600 outside state.json; Expose; agents refused', async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

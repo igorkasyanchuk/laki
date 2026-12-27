@@ -2196,11 +2196,17 @@ async function main() {
         // L3: --quiet 22:00-08:00|off, --notify all|asks|off, --wake-model <id>|off, --cap <usd>|off, --snooze 2h|off
         const q = str('quiet')
         if (q && q !== 'off' && !/^\d\d:\d\d-\d\d:\d\d$/.test(q)) throw new Error('--quiet 22:00-08:00, or off')
-        const cap = str('cap')
+        // a slip (80usd) is refused: sent as it is, NaN is JSON's null, which takes the limit away
+        const usd = (k: string) => {
+          const v = str(k)
+          if (v && v !== 'off' && !Number.isFinite(Number(v))) throw new Error(`--${k}: dollars, as 5, or off`)
+          return v ? (v === 'off' ? null : Number(v)) : undefined
+        }
+        const [cap, capMonth] = [usd('cap'), usd('cap-month')]
         const snooze = str('snooze')
         const snoozeMs = snooze ? snoozeOf(snooze) : 0
         if (snoozeMs === undefined) throw new Error('--snooze 2h, 30m, or off')
-        const more = { ...(q && { quiet: q === 'off' ? null : { from: q.slice(0, 5), to: q.slice(6) } }), ...(str('notify') && { notify: str('notify') as 'all' | 'asks' | 'off' }), ...(str('wake-model') && { wakeModel: str('wake-model') === 'off' ? '' : str('wake-model') }), ...(cap && { cap: cap === 'off' ? null : Number(cap) }), ...(str('cap-month') && { capMonth: str('cap-month') === 'off' ? null : Number(str('cap-month')) }), ...(snooze && { snooze: snoozeMs ? Date.now() + snoozeMs : null }) }
+        const more = { ...(q && { quiet: q === 'off' ? null : { from: q.slice(0, 5), to: q.slice(6) } }), ...(str('notify') && { notify: str('notify') as 'all' | 'asks' | 'off' }), ...(str('wake-model') && { wakeModel: str('wake-model') === 'off' ? '' : str('wake-model') }), ...(cap !== undefined && { cap }), ...(capMonth !== undefined && { capMonth }), ...(snooze && { snooze: snoozeMs ? Date.now() + snoozeMs : null }) }
         const r = await rpc('botSet', { id: b.id, ...opts, ...more, ...(rotate !== undefined && { rotate }), ...(flags.pin && { pinned: true }), ...(flags.unpin && { pinned: false }), ...(flags.rail && { railPin: true }), ...(flags['no-rail'] && { railPin: false }) })
         return out(r, `${b.name} changed`)
       }

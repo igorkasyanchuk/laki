@@ -200,6 +200,9 @@ test("outLine: a newer release's line in Settings › Updates; on Linux, replace
   assert.equal(releaseOf(r, 'x64', 'linux')!.feed, true)
   assert.equal(releaseOf(r, 'arm64', 'linux')!.feed, true)
   assert.equal(releaseOf({ ...r, assets: r.assets.slice(0, 2) }, 'x64', 'linux')!.feed, false, 'no sums: no self-update')
+  // E82: between every tenth minor a release has no AppImage: the newest that has one is offered
+  assert.equal(releaseFor([{ tag_name: 'v99.0.0', assets: [{ name: 'update-mac-arm64.json' }] }, r], 'x64', 'linux')!.version, releaseOf(r, 'x64', 'linux')!.version)
+  assert.equal(releaseFor([r], 'x64'), null)
   assert.equal(releaseOf(r, 'arm64')!.feed, false, "a Mac's feed is its own")
   assert.equal(appImageName('0.70.0', 'x64'), 'Laki-0.70.0-x86_64.AppImage')
   const sums = `${'a'.repeat(64)}  Laki-0.70.0-arm64.dmg\n${'B'.repeat(64)} *Laki-0.70.0-x86_64.AppImage\n`

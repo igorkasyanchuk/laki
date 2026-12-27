@@ -142,6 +142,13 @@ test('A143: past its spend a month, under its day: no new work till the 1st, ove
   assert.equal((await me()).over, true)
   await assert.rejects(rig.rpc('wsCapRaise', { ws: ws.id, usd: 5 }), /raise Spend a month in its Settings/)
 
+  // its month raised while its day is over too: the day's alone holds it, and nothing says the month
+  await rig.rpc('botSet', { id: to.id, cap: 0.4, capMonth: 5 })
+  await until(async () => !(await me()).capMonthNow?.over, 'the month let go')
+  assert.equal((await me()).over, true)
+  await rig.rpc('botSet', { id: to.id, cap: 5, capMonth: 1 })
+  await until(async () => (await me()).capMonthNow?.over, 'the month again')
+
   // the next day: still held, its day's own dollars anew
   await go(day(12))
   await new Promise(r => setTimeout(r, 300))
@@ -162,6 +169,34 @@ test('A143: past its spend a month, under its day: no new work till the 1st, ove
   await go(nextMonth(day(12)) + 60_000)
   await until(async () => (await taken()).length === 2, 'on the 1st')
   assert.equal((await rig.rpc('botCost', { id: to.id })).spentMonth < 1, true)
+})
+
+test('A143: in January the days before are read from the ledgers, today not twice; over the month, what its workspaces did waits, said once, and comes as the field is raised', async t => {
+  const now = localNoon(new Date(2027, 0, 8))
+  const { or, rig, p, to, chat } = await world(t, now, { LAKI_METER_MS: '100', LAKI_QUIET_MS: '300' })
+  await rig.stop()
+  const paid = (at: number, cost: number) => JSON.stringify({ at, bot: to.id, backend: 'openrouter', model: 'm', in: 1, out: 1, cost, ms: 1, tools: 0, ok: true, ask: 'x', from: 'bots' })
+  writeFileSync(join(rig.data, 'ai-calls.jsonl'), [paid(localNoon(new Date(2026, 11, 31)), 9), paid(localNoon(new Date(2027, 0, 2)), 0.6), paid(now - 60_000, 0.3)].join('\n') + '\n')
+  await rig.start()
+  await rig.rpc('botSet', { id: to.id, capMonth: 5 })
+  const cost = async () => (await rig.rpc('botCost', { id: to.id })).spentMonth
+  await until(async () => (await cost()) > 0, 'read')
+  assert.equal(await cost(), 0.6)
+
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w', bot: to.id, botKey: BOT_KEY })
+  const tab = (await until(() => rig.tab(ws.id), 'its agent')).id
+  await rig.rpc('hook', { tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('botSet', { id: to.id, capMonth: 0.5 })
+  await rig.rpc('hook', { tab, state: 'done', payload: { last_assistant_message: 'The cart is fixed.' } })
+  const said = async () => (await chat(to.id)).filter((m: any) => /a month .*I stop following my workspaces until then/.test(m.text)).length
+  await until(async () => (await said()) === 1, 'said')
+  await rig.rpc('scheduleTick', {})
+  await new Promise(r => setTimeout(r, 400))
+  assert.equal(await said(), 1, 'once')
+  or.answers.push(...Array.from({ length: 4 }, () => reply({ content: 'Seen.' })))
+  await rig.rpc('botSet', { id: to.id, capMonth: 5 })
+  await rig.rpc('scheduleTick', {})
+  await until(async () => (await chat(to.id)).some((m: any) => m.laki && /The cart is fixed/.test(m.text)), 'heard after all')
 })
 
 test('A131: a raised limit lets one go and the rest wait on; one whose workspace is archived since isn’t needed; Cancel tells its sender', async t => {

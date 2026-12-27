@@ -191,6 +191,24 @@ test("S83: a kept bot's target stays in its projects and folders: another projec
   assert.equal((await me()).focus.items[0].state, 'open')
 })
 
+test('A125: a page that moves on as it is opened: where it lands is the target’s; another page is not', async t => {
+  const { rig, p, ask, me } = await world(t)
+  const ws = await rig.rpc('wsNew', { project: p.id, local: true })
+  const app = await rig.connect()
+  app.notify('view', { tab: null, tabs: [], focused: false, browse: true })
+  const relay = setInterval(() => {
+    for (const m of app.events.splice(0)) if (m.ev === 'browse') app.call('browseDone', { id: m.req, ok: true, result: { url: `${new URL(m.url ?? m.home).origin}/en/${/other/.test(m.url ?? '') ? 'other' : 'home'}`, title: '', ...(m.op === 'text' && { text: 'Dark mode is on' }) } })
+  }, 20)
+  t.after(() => clearInterval(relay))
+  const url = `http://localhost:${ws.port}`
+  const see = (path: string) => [call('laki_browser', { ws: ws.id, op: 'open', url: `${url}/${path}` }), call('laki_browser', { ws: ws.id, op: 'text' })]
+  const mark = (body: any) => call('laki_bot_focus', { op: 'mark', ids: [idOf(body, 'dark mode')], state: 'done', proof: 'Dark mode is on' })
+  await ask('work on this page', [call('laki_bot_focus', { op: 'set', kind: 'link', ref: `${url}/start`, title: 'Start', items: ['dark mode'] }), say('Ok.')])
+  await ask('is it there?', [...see('other'), mark, body => (assert.match(last(body), /failed: not seen in Start/), say('No.'))])
+  await ask('look again', [...see('start'), mark, say('It is there.')])
+  assert.equal((await me()).focus.items[0].state, 'done')
+})
+
 test('A125: a quote from another workspace proves nothing of this one; the same words from its own diff do', async t => {
   const { rig, p, ask, me } = await world(t)
   const [a, b] = [await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' }), await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'two' })]

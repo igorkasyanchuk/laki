@@ -46,7 +46,7 @@ export function whyOf(error: unknown): StepWhy {
   const e = (typeof error === 'string' ? error : (JSON.stringify(error) ?? '')).slice(0, 4000).toLowerCase()
   if (/\b(refused|denied|not allowed|may (not|only)|said no|permission|never yours|needs? your yes|the user's (alone|only)|only the user)\b/.test(e)) return 'refused'
   if (/timed? ?out|timeout|took too long|minutes: /.test(e)) return 'timeout'
-  if (/\blimit|rate.?limit|over its spend|spend (a day|cap)|more tomorrow|at once\b/.test(e)) return 'limit'
+  if (/\blimit|rate.?limit|over its spend|spend (a day|a month|cap)|more (tomorrow|next month)|at once\b/.test(e)) return 'limit'
   if (/\bbusy\b|still at work|at work already|already runs/.test(e)) return 'busy'
   if (/\bno (such |open |live )?(workspace|tab|project|bot|agent|pr|file|tool|task|run|batch|workflow|spec|note)\b|not found|\bis gone\b|enoent|doesn't exist|no longer/.test(e)) return 'notFound'
   return 'error'

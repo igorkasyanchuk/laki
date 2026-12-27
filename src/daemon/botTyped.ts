@@ -3,7 +3,8 @@
 // the bot whole, one that doesn't is asked for once more in the same tab, then told with what didn't match. The Done
 // check comes first (bots.ts calls typedEnd at a clean end only); your own message to that tab: the turn is yours
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fenced } from '../shared/fence.ts'
 import { type Schema, schemaAgain, schemaAsk, schemaCheck, schemaGiven } from '../shared/jsonSchema.ts'
 import type { Tab } from '../shared/types.ts'
@@ -15,6 +16,7 @@ import { storageOf } from './storage.ts'
 import { writeNoFollow } from './storageIO.ts'
 
 const INLINE = 8 << 10 // the JSON in the bot's message at most; past it, a file
+const AGAIN = schemaAgain([]).split(':')[0] // how the message that asks once more starts
 
 // before anything starts: the schema read (a bad one throws), its ask at the end of the prompt, the parameter gone
 export function typedAsk<P extends Record<string, unknown>>(bot: string | undefined, method: string, params: P): { params: P; schema?: Schema } {
@@ -43,10 +45,12 @@ export type Typed = { bot: string; json?: string; path?: string; bad?: string }
 export function typedEnd(tab: Tab, last?: string): Typed | 'again' | undefined {
   const w = tab.wants
   if (!w || (w.follow && tab.follows?.some(f => f.id === w.follow && f.state === 'queued'))) return // the turn before its message
+  if (w.again && tab.queue?.some(q => q.startsWith(AGAIN))) return // asked again behind another's message: that turn's answer isn't it
   const c = schemaCheck(w.schema, last ?? '')
   if (c.errors.length && !w.again)
     try {
-      send({ target: tab.id, text: schemaAgain(c.errors), whenIdle: true })
+      const f = tab.follows?.find(x => x.id === w.follow) // queued behind another message, whose end uses up the wait so far: one of its own
+      send({ target: tab.id, text: schemaAgain(c.errors), whenIdle: true, ...(f && { follow: { bot: f.bot, name: f.name, ...(f.thread && { thread: f.thread }) } }) })
       w.again = true
       save()
       return 'again'
@@ -61,9 +65,10 @@ export function typedEnd(tab: Tab, last?: string): Typed | 'again' | undefined {
   try {
     const at = storageOf(state.workspaces.find(x => x.id === tab.workspace)!)
     if (!at) throw new Error('no storage folder on this Mac')
-    const name = `data/result-${randomUUID().slice(0, 8)}.json`
-    writeNoFollow(at, name, json)
-    return { bot: w.bot, path: join(at, name) }
+    const path = join(at, 'data', `result-${randomUUID().slice(0, 8)}.json`)
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+    writeNoFollow(at, path, json)
+    return { bot: w.bot, path }
   } catch (e) {
     log(`${tab.id}: its JSON not saved: ${(e as Error).message}`)
     return { bot: w.bot, json: `${json.slice(0, INLINE)}\n[cut: ${json.length} characters]` }

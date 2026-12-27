@@ -17,7 +17,7 @@ import { appImageBack, appImageGet, appImageOf, appImageSwap, appImageTidy, back
 import { goBack, keepNow, keepWait, kept as keptBack, refused } from './back.ts'
 
 const linux = process.platform === 'linux'
-const intel = process.platform === 'darwin' && process.arch === 'x64' // made in every tenth minor only (E82)
+const some = linux || (process.platform === 'darwin' && process.arch === 'x64') // an Intel Mac's and Linux's: made in every tenth minor only (E82)
 const appImage = () => (app.isPackaged ? appImageOf() : undefined) // an AppImage this copy may replace
 const keptLinux = () => join(app.getPath('userData'), 'previous-appimage.json') // the .previous one's version
 const relaunch = (f: string) => (app.relaunch({ execPath: f, args: process.argv.slice(1) }), app.quit()) // before-quit: its windows close for good
@@ -124,9 +124,9 @@ export function updater(send: (s: UpdateState) => void) {
     await known
     await ready
     try {
-      const r = await via(`https://api.github.com/repos/${RELEASES}/releases${intel ? '?per_page=100' : '/latest'}`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(30_000) })
+      const r = await via(`https://api.github.com/repos/${RELEASES}/releases${some ? '?per_page=100' : '/latest'}`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(30_000) })
       if (!r.ok && r.status !== 404) throw new Error(`GitHub answered ${r.status}`)
-      fetched = !r.ok ? null : intel ? releaseFor(await r.json(), 'x64') : releaseOf(await r.json(), process.arch, process.platform) // 404: no release published yet
+      fetched = !r.ok ? null : some ? releaseFor(await r.json(), process.arch, process.platform) : releaseOf(await r.json(), process.arch, process.platform) // 404: no release published yet
       s.checked = Date.now()
       judge(auto)
     } catch (e) {

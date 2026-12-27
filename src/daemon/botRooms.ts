@@ -143,7 +143,7 @@ function turn(room: BotRoom, id: string, text: string, from: { bot: string; name
   changed()
   void answer(room, id, text, from, hops, everyone, wave).finally(() => {
     wave.at.splice(wave.at.indexOf(id), 1)
-    waited(room, id, wave.msg)
+    waited(room, id, wave.msg) // once a turn, here alone: the same bot may have a hand-on of this message still to answer
     save()
     if (!wave.at.length) waves.get(room)?.delete(wave)
     if (!waves.get(room)?.size) waves.delete(room)
@@ -166,12 +166,10 @@ async function answer(room: BotRoom, id: string, text: string, from: { bot: stri
     said = r.asks ? `(asks you, in its own chat) ${r.asks.text}` : r.text?.trim() || '(no answer)'
   } catch (e) {
     if (wave.stop.signal.aborted) return // said once, by botRoomStop
-    waited(room, id, wave.msg)
     return say(room, { who: 'laki', text: `${b.name} didn't answer: ${(e as Error).message}` })
   }
   if (!state.botRooms?.includes(room)) return
   if (wave.stop.signal.aborted) return // its answer came as you stopped it: its own chat has it
-  waited(room, id, wave.msg)
   const ws = b.owes?.filter(x => x.room === room.group && !had.has(x.ws)).map(x => x.ws) ?? []
   say(room, { who: id, name: b.name, text: said, ...(ws.length && { ws }) })
   if (everyone || asks) return // one round: no hand-ons; a question to you hands nothing on, whoever it names

@@ -540,6 +540,7 @@ function botTick() {
     }
     const { spent: usd, guess } = over
     const d = b.capToday
+    if (over.why === 'day' && b.capMonthNow?.over) (b.capMonthNow.over = undefined), save(), changed() // its month's raised: the day's alone holds it
     if (over.why === 'month' && !b.capMonthNow?.over) {
       b.capMonthNow = { month: monthOf(day), told: true, over: Date.now() }
       save()

@@ -13,6 +13,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { move, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
+import { dayKey } from '../shared/day.ts'
 import { batchHooks, hidden } from './phone.ts'
 import { plainLine } from '../shared/island.ts'
 import { ctxPct, followOf, botWorkspacesOf } from '../shared/botLive.ts'
@@ -44,7 +45,7 @@ import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
 import { botDays, meterView } from './meters.ts'
 import { signedOutView } from './signin.ts'
-import { botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { boardLine, botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
 import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
@@ -392,7 +393,7 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
 }
 // F74: one task added or ticked done by the user (laki bot tasks add, done; the chat's /task): never the whole list
 // (botSet tasks), which would take back what the bot changed meanwhile. Your tick is never held (notDone)
-const taskDoneSay = (b: Bot, x: BotTask, by: 'bot' | 'you') => botEvent('bot.task.done', b, { task: { id: x.id, text: redact(x.text) }, by }, x.ws ?? []) // W72
+export const taskDoneSay = (b: Bot, x: BotTask, by: 'bot' | 'you') => botEvent('bot.task.done', b, { task: { id: x.id, text: redact(x.text) }, by }, x.ws ?? []) // W72
 export function botTask(o: { id?: unknown; op?: unknown; text?: unknown; pri?: unknown; task?: unknown }) {
   const b = findBot(o.id)
   if (o.op === 'add') return botTasks({ bot: b.id, op: 'add', text: String(o.text ?? ''), ...(o.pri !== undefined && { pri: String(o.pri) }) })
@@ -417,9 +418,10 @@ export function botStop(o: { id?: string; thread?: unknown }) {
 // line there (never your word to its model); why not: thrown, the box says it. /tasks is the page's
 // A123: a bot's spend, today's and this month's (botCost's; /cost)
 export async function monthBefore(id: string, day: string) { // cap.ts monthHooks (main.ts)
-  const [y, m] = day.split('-').map(Number)
+  const [y, m, d] = day.split('-').map(Number)
+  const [first, today] = [dayKey(new Date(y, m - 1, 1)), dayKey(new Date(y, m - 1, d))] // the ledgers' days have their zeros (2027-01-05), cap.ts' none
   const own = (await aiUsage(new Date(y, m - 1, 1).getTime())).filter(r => r.bot === id)
-  return [...own, ...botDays(id, `${day.slice(0, 7)}-01`)].reduce((n, r) => (r.day < day && r.day.startsWith(day.slice(0, 7)) ? n + r.cost : n), 0)
+  return [...own, ...botDays(id, first)].reduce((n, r) => (r.day >= first && r.day < today ? n + r.cost : n), 0)
 }
 export const botCostNow = async (id: string) => botCost(id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), botDays(findBot(id).id, ''))
 export async function botSlash(o: { id?: unknown; text?: unknown; thread?: unknown }) {
@@ -1381,7 +1383,7 @@ export function botCalled(bot: string, method: string, params: { target?: unknow
   const tab = (r as { tab?: string } | undefined)?.tab // @name, ws/tab: the tab it went to
   const w = state.workspaces.find(x => x.id === (state.tabs.find(t => t.id === (tab ?? params?.target))?.workspace ?? params?.target))
   botOwes(bot, by, w?.id, room)
-  if (w?.boardTold === false) w.boardTold = true // A115: boardLine went with it
+  if (w?.boardTold === false && boardLine(bot, tab ?? w.id)) w.boardTold = true // A115: boardLine went with it (its own bot's, once a mate shows)
   aiBotDid(turnChat(bot, chat), { kind: 'send', ws: w?.id, label: w ? wsShown(w) : String(params?.target ?? '') })
   return r
 }

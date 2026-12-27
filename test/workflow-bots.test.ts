@@ -391,16 +391,38 @@ test('W72: bot.done starts a workflow once for a checked Done, not for a held on
   const last = (await sent('bot.done'))[0]
   assert.deepEqual([last.ws, last.flows], [ws.id, ['note']])
 
+  // one that says too little is asked for more: its second answer is the event, once
+  await say([reply({ content: 'Go on, then.' })])
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  or.answers.length = or.hits.length
+  or.answers.push(reply({ content: 'Done: task complete' }), reply({ content: 'Done: the cart total rounds right now, with a test in cart.test.js; checks pass.' }))
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'Fixed the cart total again.' } })
+  await until(async () => (await sent('bot.done')).length === 3, 'the second answer')
+  await sleep(500)
+  assert.equal((await sent('bot.done')).length, 3, 'once')
+
   // a task off its list: by the bot, by you; one done already: none
   await rig.rpc('botTask', { id: bot.id, op: 'add', text: 'Review the PRs' })
   const task = (await rig.rpc('state')).bots[0].tasks[0]
   for (let i = 0; i < 2; i++) await rig.rpc('botTask', { id: bot.id, op: 'done', task: task.id })
   assert.deepEqual((await sent('bot.task.done')).map((x: any) => x.flows), [['task']])
+  // ticked in the window: the whole list
+  await rig.rpc('botTask', { id: bot.id, op: 'add', text: 'Read the docs' })
+  const ticked = (await rig.rpc('state')).bots[0].tasks.map((x: any) => ({ ...x, state: 'done' }))
+  for (let i = 0; i < 2; i++) await rig.rpc('botSet', { id: bot.id, tasks: ticked })
+  assert.equal((await sent('bot.task.done')).length, 2)
 
   // its question to you
   await say([call('laki_ask', { question: 'Merge #64 today?', options: ['Today', 'Wait'] }), reply({ content: 'I asked.' })])
   await until(async () => (await sent('bot.asks')).length === 1, 'bot.asks')
   assert.deepEqual((await sent('bot.asks'))[0].flows, ['ask'])
+  // Recording mode: a hidden workspace of its may be in its words: no event
+  await rig.rpc('projectSet', { id: p.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  await say([call('laki_ask', { question: 'Ship the secret cart?', options: ['Yes', 'No'] }), reply({ content: 'I asked.' })])
+  await sleep(300)
+  assert.equal((await sent('bot.asks')).length, 1)
+  await rig.rpc('settingsSet', { recording: false })
   // the samples: each of the three as Test event… and --dry have it
   for (const [on, id] of [['bot.done', 'note'], ['bot.asks', 'ask'], ['bot.task.done', 'task']]) assert.match(JSON.stringify(await rig.rpc('flowEvent', { id, project: p.id, event: on, use: 'sample', dry: true })), /Coordinator|"run"|"id"/, on)
 })

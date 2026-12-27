@@ -4,7 +4,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { tools } from '../src/shared/tools.ts'
-import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.02 })
 
@@ -338,7 +338,7 @@ test('A115: the first workspace is told of the task’s board once, with its bot
   const start = (name: string) => call('laki_new_workspace', { project: p.id, prompt: `fix ${name}`, agent: 'claude', name })
   const ask = async (...answers: any[]) => {
     or.answers.length = or.hits.length
-    or.answers.push(...answers, reply({ content: 'Sent.' }))
+    or.answers.push(...answers, ...Array.from({ length: 3 }, () => reply({ content: 'Sent.' }))) // a wake-up of its may take one meanwhile
     await rig.rpc('botAsk', { id: bot.id, text: 'go' })
   }
   await ask(start('cart'))
@@ -350,11 +350,15 @@ test('A115: the first workspace is told of the task’s board once, with its bot
   const api = await of('cart-api')
   await rig.rpc('send', { target: cart.tab, text: 'my own words' })
   await until(async () => /my own words/.test(await rig.screen(cart.tab)), 'yours')
-  assert.equal(await told(cart), 0, 'never with your words')
+  const other = await rig.rpc('botAdd', { name: 'Other' })
+  await rig.rpc('send', { target: cart.tab, text: 'from another bot', mode: 'queue', bot: other.id, botKey: BOT_KEY })
+  assert.equal(await told(cart), 0, 'never with your words, nor another bot’s, which leaves it for its own')
   await ask(send('use the new endpoint'))
   await until(async () => (await told(cart)) > 0, 'told')
   assert.match((await rig.screen(cart.tab)).replace(/\s+/g, ' '), /use the new endpoint \[Laki\] cart-api works on this task too now/)
-  const n = await told(cart) // the fake echoes a prompt more than once
+  await until(async () => (t => t.status === 'idle' && !t.queue?.length)(await rig.tab('cart')), 'its turns over')
+  await sleep(600) // the fake says the prompt again in its answer: drawn, then counted
+  const n = await told(cart)
   await ask(send('and the tests'))
   await until(async () => /and the tests/.test(await rig.screen(cart.tab)), 'the next')
   assert.equal(await told(cart), n, 'once')
