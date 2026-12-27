@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.114.0 · Dec 27, 2026
 
 - *Needs you* lists the PRs that wait for your review (*Reviews for you*: who asks, its size and age), in your projects' repositories. *Review* opens one in a workspace on its branch, with no agent; once your review is sent, its next step is Archive. *Hide this one* keeps a PR away till its next commit.
 - Before a new version of Laki first touches your data, it keeps a copy of it as it was (the last two updates'; a moment, no room taken on macOS). *Go back* asks whether to keep today's data or bring that back, with what was made since; `laki restore before-<version>` does it too. Today's data is set aside, never deleted.

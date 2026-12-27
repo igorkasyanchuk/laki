@@ -6,7 +6,7 @@ macOS 13 or later on Apple silicon. Download the `arm64` dmg from
 [the latest release](https://github.com/igorkasyanchuk/laki-releases/releases/latest) and drag Laki to Applications.
 It's signed and notarized: a double-click opens it, and it updates itself (Settings › General › Updates).
 
-An Intel Mac: [Laki 0.113.0 for Intel Macs](https://github.com/igorkasyanchuk/laki-releases/releases/tag/v0.113.0).
+An Intel Mac: [Laki 0.114.0 for Intel Macs](https://github.com/igorkasyanchuk/laki-releases/releases/tag/v0.114.0).
 Every tenth minor version (0.120.0, 0.130.0) is made for Intel too; Laki offers it the newest one that is, and so does
 Homebrew. The versions between: build them yourself (below).
 
