@@ -2366,6 +2366,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
           m.params.rows,
           r => c.send(r ? { id: m.id, result: { ...r, responder: !ro, exited: s.exited } } : { id: m.id, error: 'superseded by a newer attach' }),
           ro,
+          Number.isInteger(m.params.lines) && m.params.lines > 0 ? m.params.lines : undefined, // E33: a phone's: its newest lines alone
         )
       }
       try {

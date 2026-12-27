@@ -210,3 +210,16 @@ test("ask: claude's several questions, the current one read off its highlighted 
   await n.flushed()
   assert.deepEqual([n.ask()?.steps, n.ask()?.qs?.length, n.ask()?.cur], [true, 3, 2])
 })
+
+test('E33: a snapshot of so many lines: the newest of the scrollback, the same cursor, modes and screen', async t => {
+  const s = session(`${Array.from({ length: 80 }, (_, i) => `line ${i}\\r\\n`).join('')}\\033[?2004h\\033[4;9Hhere`)
+  t.after(() => s.kill())
+  await until(async () => (await s.flushed(), s.term.modes.bracketedPasteMode && s.term.buffer.active.cursorX === 12), 'output')
+  const cut = new headless.Terminal({ cols: s.term.cols, rows: s.term.rows, scrollback: 5000, allowProposedApi: true })
+  await new Promise<void>(r => cut.write(s.snapshot(20), r))
+  const [all, few] = [state(s.term), state(cut)]
+  assert.equal(few.normal.length, 20 + s.term.rows)
+  assert.deepEqual(few.normal, all.normal.slice(-few.normal.length))
+  assert.deepEqual({ ...few, normal: 0 }, { ...all, normal: 0 })
+  assert.ok(s.snapshot(20).length < s.snapshot().length)
+})

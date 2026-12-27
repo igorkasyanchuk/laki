@@ -11,6 +11,7 @@ import { type MouseEvent as ReactMouseEvent, useEffect, useRef, useState, useSyn
 import { predictTyping } from './termPredict'
 import type { PredictMode } from './termPredict'
 import { api, bridge, openExternal } from './api'
+import { NARROW } from './AppParts'
 import { FindBar } from './Find'
 import type { PeekText } from './peek'
 import { type Big, IMAGE, LinkPeek, MD, type Peek, peekOf, TEXT } from './LinkPeek'
@@ -333,7 +334,7 @@ export function Term({
     const attach = async (quiet = false) => {
       try {
         // attach: the socket's own, not in the api table (callAny)
-        const r = await api.callAny('attach', { tab, ...(sizing() && { cols: term.cols, rows: term.rows }), ...(readOnly && { ro: true }) }) // ro: it can't answer the program's queries (disableStdin), so never the responder
+        const r = await api.callAny('attach', { tab, ...(sizing() && { cols: term.cols, rows: term.rows }), ...(readOnly && { ro: true }), ...(!bridge && NARROW.now() && { lines: 1000 }) /* E33: a phone's: not 50,000 lines over its link */ }) // ro: it can't answer the program's queries (disableStdin), so never the responder
         if (!alive) return
         term.reset()
         term.write(r.snapshot, () => (where(), alive && cmds?.load(r.cmds))) // the scroll button as the snapshot leaves it

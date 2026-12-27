@@ -247,7 +247,7 @@ export class Session {
   // attach hands the snapshot to reply; live data for this client follows it, in order, on the same channel.
   // reply gets null when a newer attach (or a detach) of the same client came first. ro: one that only shows it (an
   // extension's terminal in a cell): it can't answer queries, so it never becomes the responder
-  attach(c: Client, cols: number | undefined, rows: number | undefined, reply: (r: { snapshot: string; cols: number; rows: number; cmds?: CmdSent[] } | null) => void, ro = false) {
+  attach(c: Client, cols: number | undefined, rows: number | undefined, reply: (r: { snapshot: string; cols: number; rows: number; cmds?: CmdSent[] } | null) => void, ro = false, lines?: number) {
     if (cols && rows) this.resize(cols, rows)
     const st = { ready: false, ro, pending: [] as string[], size: cols && rows ? ([cols, rows] as [number, number]) : undefined }
     this.clients.set(c, st)
@@ -256,7 +256,7 @@ export class Session {
       if (this.clients.get(c) !== st) return reply(null)
       const b = this.term.buffer.normal
       const cmds = this.cmds.send(b.baseY + b.cursorY)
-      reply({ snapshot: this.snapshot(), cols: this.term.cols, rows: this.term.rows, ...(cmds.length > 0 && { cmds }) })
+      reply({ snapshot: this.snapshot(lines), cols: this.term.cols, rows: this.term.rows, ...(cmds.length > 0 && { cmds }) })
       if (st.pending.length) c.send({ ev: 'data', tab: this.tab, d: st.pending.join('') })
       st.ready = true
       st.pending = []
@@ -333,8 +333,9 @@ export class Session {
 
   // snapshot is the serialize addon's output plus the state it leaves out: cursor visibility and style,
   // mouse encoding, scroll region.
-  snapshot(): string {
-    let s = this.ser.serialize({ scrollback: termOpts.scrollback })
+  // lines: this much of the scrollback at most, the newest (E33: a phone's)
+  snapshot(lines = termOpts.scrollback): string {
+    let s = this.ser.serialize({ scrollback: Math.min(lines, termOpts.scrollback) })
     const core = coreOf(this.term)
     const enc = core?.coreMouseService?.activeEncoding
     if (enc === 'SGR') s += '\x1b[?1006h'

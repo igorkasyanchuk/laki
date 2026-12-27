@@ -478,3 +478,4 @@ needs no bump: `settingsSet` keeps any field.
 469: `botRoomAgain({ group, id })`: a bot Room's Ask again, after a restart cut its answers (A144, cap `room.again`)
 470: `aiAsk`'s and `tabConsult`'s `web: 'off'`: codex exec's web search off for that call; `aiState`'s `webOff` (this Mac's codex has the flag), a call's and a consult's `web` (C45)
 471: `botBatchStep`'s `prompt`, `out` and `alone`; a proposed batch's steps in the view with their `prompt`, `edited`, `out`, `alone`, `lacks` (W73)
+472: the WebSocket's `attach` takes `lines`: that much of the scrollback at most in its snapshot, the newest (E33)

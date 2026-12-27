@@ -62,6 +62,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A helper that's signed out is told to its bot and its lead as that, once, with who can fix it (you), and again as it's signed in; in the bot's *In the background* it waits on you with **Sign in**, and each helper shows how full its context is.
 - A workflow can say what happens to an event that comes while its run for that workspace is still going (**While running**): the newest one starts after it, or the run is stopped and starts again, unless it already did something others see. Skipped, as before, when it says nothing.
 - A bot's proposed batch is yours to correct before it runs: change what a step is told, leave one out, let one run without a step left out before it; its card follows, and the summary is told what's missing.
+- On a phone, opening a terminal sends its newest 1,000 lines, not all of a long scrollback: quicker over a slow link.
 
 ## 0.113.0 · Dec 27, 2026
 
