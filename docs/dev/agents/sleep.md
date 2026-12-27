@@ -11,6 +11,12 @@ quiet and delivers), the ● kept. Enter's restart of an ended agent with a queu
 runs count an asleep tab as live. A replaced session's `kill` sends its clients `exit` with code -1, which `Term.tsx`
 takes as "attach again" (a wake, Enter on an ended agent).
 
+R196: an ended program's mirror is let go too, asleep or not (session.ts `freeze`): a minute after its end and the last
+read of it (`freezeMs`, `LAKI_FREEZE_MS` in tests) its snapshot stays as text with its last 60 lines and the turn's
+lines, the terminal goes (12 bytes a cell: 5,000 full lines are 9.6 MB). `Session.term` is a getter: an attach at its
+size and `screenText` take the text; anything else (a search, Copy contents, a resize, `output`) has the terminal made
+again from the snapshot, which wraps anew at another size. A shell whose commands are marked keeps its mirror.
+
 #7 Suspend and Resume (`resources.ts` `suspendSync`): once every agent of a worktree workspace is asleep, its project's
 `suspend` script runs there (`wsScript`: its env, two minutes at most, development mode's log); `ws.suspended` is saved,
 and `resume` runs as one is up again (a wake, or a restart's tab started by a look: sleepTick checks). One at a time per

@@ -36,6 +36,8 @@ const START_WAIT = 1000
 const PROGRAM_SETTLE = 2000 // a report has stood this long before it's compared: a hook and a report of one change never come at once
 // R26: a program still there this long after its SIGHUP (it traps it) gets SIGKILL; LAKI_KILL_MS in the rig
 const killMs = () => Number(process.env.LAKI_KILL_MS) || 5000
+const freezeMs = () => Number(process.env.LAKI_FREEZE_MS) || 60_000
+const TAIL = 60 // the last lines a frozen one still says without a terminal: what the daemon's own looks read
 
 // The serialize addon drops OSC 8 links (claude's [#12](url), with FORCE_HYPERLINK): a reattached terminal would show
 // #12 and lose the URL. Its row writer gets a buffer whose cells carry the link's open and close in their text: a
@@ -91,7 +93,50 @@ export class Session {
   readonly tab: string
   readonly pty: Pty
   private muted = false // R6: an adopted terminal's earlier output drawn again (replay): its old queries get no answer, its old hooks and reports aren't heard twice
-  readonly term: InstanceType<typeof headless.Terminal>
+  // R196: a program that ended leaves its screen as text: freezeMs() after its end and the last look at its terminal, the
+  // mirror (12 bytes a cell: 5,000 lines are up to 9.6 MB) goes and its snapshot stays, which an attach gets as it is.
+  // Whatever else reads the terminal (a search, Copy contents, a resize, a line Laki adds) has it made again from the
+  // snapshot, for another freezeMs(). ponytail: a shell that marks its commands keeps its mirror (the marks are its lines')
+  private _term?: InstanceType<typeof headless.Terminal>
+  private frozen?: { snap: string; cols: number; rows: number; tail: string[]; turn?: string[] }
+  private readAt = 0
+  private freezeT?: ReturnType<typeof setTimeout>
+  get term(): InstanceType<typeof headless.Terminal> {
+    if (this.exited) this.readAt = Date.now()
+    if (this._term) return this._term
+    const f = this.frozen!
+    this.frozen = undefined
+    const t = this.makeTerm(f.cols, f.rows)
+    const alt = this.altAt
+    ;(t as unknown as { _core: { writeSync: (d: string) => void } })._core.writeSync(f.snap)
+    this.altAt = alt
+    this.turnWas = f.turn
+    this.freezeSoon()
+    return t
+  }
+  private turnWas?: string[] // turnLines' as it froze: its marker went with the terminal
+  get isFrozen() {
+    return !!this.frozen
+  }
+  private freezeSoon(ms = freezeMs()) {
+    clearTimeout(this.freezeT)
+    if (!this.killed) this.freezeT = setTimeout(() => this.freeze(), ms).unref()
+  }
+  private freeze() {
+    const t = this._term
+    if (!t || !this.exited || this.killed || this.disposed) return
+    const left = this.readAt + freezeMs() - Date.now()
+    if (left > 0) return this.freezeSoon(left)
+    t.write('', () => {
+      if (t !== this._term || this.killed || this.disposed || this.cmds.live().length) return
+      const turn = this.turnLines()
+      this.frozen = { snap: this.snapshot(), cols: t.cols, rows: t.rows, tail: this.screenText(TAIL).split('\n'), turn }
+      this.turn = undefined
+      this._term = undefined
+      this.ser = new serializeAddon.SerializeAddon()
+      t.dispose()
+    })
+  }
   private ser = new serializeAddon.SerializeAddon()
   private clients = new Map<Client, { ready: boolean; ro?: boolean; pending: string[]; size?: [number, number] }>() // size: the client's own
   responder: Client | null = null
@@ -150,7 +195,27 @@ export class Session {
     this.storage = opts.env.LAKI_STORAGE_FOLDER || undefined
     const cols = opts.cols || 120
     const rows = opts.rows || 32
-    this.term = new headless.Terminal({ cols, rows, scrollback: termOpts.scrollback, allowProposedApi: true })
+    this.makeTerm(cols, rows)
+    this.pty = opts.pty ? opts.pty({ file, args, cwd: opts.cwd, env: opts.env, cols, rows }) : pty.spawn(file, args, { name: 'xterm-256color', cols, rows, cwd: opts.cwd, env: opts.env })
+    this.pty.onData(d => (this.printed || ((this.printed = true), this.begin(true)), this.output(d)))
+    this.startT = setTimeout(() => this.begin(), START_WAIT)
+    this.pty.onExit(({ exitCode: code, signal }) => {
+      const exitCode = signal ? 128 + signal : code // killed: not a clean exit
+      this.exited = true
+      this.exitCode = exitCode
+      clearTimeout(this.killT)
+      clearTimeout(this.startT)
+      this.program.clear()
+      clearTimeout(this.settle)
+      this.output(this.note || `\r\n\x1b[90m[process exited${exitCode ? ` with code ${exitCode}` : ''}]\x1b[0m\r\n`)
+      for (const c of this.clients.keys()) c.send({ ev: 'exit', tab: this.tab, code: exitCode })
+      this.onExit(exitCode)
+      this.freezeSoon()
+      if (this.killed) this.term.write('', () => this.disposeTerm()) // after what onExit queued (a setup tab's log reads it)
+    })
+  }
+  private makeTerm(cols: number, rows: number) {
+    this._term = new headless.Terminal({ cols, rows, scrollback: termOpts.scrollback, allowProposedApi: true })
     this.term.loadAddon(this.ser as unknown as Parameters<headless.Terminal['loadAddon']>[0]) // the serialize addon's types are xterm's, not headless'
     keepLinks(this.ser as unknown as { _serializeBufferByRange?: unknown }, coreOf(this.term))
     this.term.onTitleChange(t => (this.title = t))
@@ -170,22 +235,7 @@ export class Session {
     this.term.onData(d => {
       if (!this.responder && !this.exited && !this.muted) this.pty.write(d)
     })
-    this.pty = opts.pty ? opts.pty({ file, args, cwd: opts.cwd, env: opts.env, cols, rows }) : pty.spawn(file, args, { name: 'xterm-256color', cols, rows, cwd: opts.cwd, env: opts.env })
-    this.pty.onData(d => (this.printed || ((this.printed = true), this.begin(true)), this.output(d)))
-    this.startT = setTimeout(() => this.begin(), START_WAIT)
-    this.pty.onExit(({ exitCode: code, signal }) => {
-      const exitCode = signal ? 128 + signal : code // killed: not a clean exit
-      this.exited = true
-      this.exitCode = exitCode
-      clearTimeout(this.killT)
-      clearTimeout(this.startT)
-      this.program.clear()
-      clearTimeout(this.settle)
-      this.output(this.note || `\r\n\x1b[90m[process exited${exitCode ? ` with code ${exitCode}` : ''}]\x1b[0m\r\n`)
-      for (const c of this.clients.keys()) c.send({ ev: 'exit', tab: this.tab, code: exitCode })
-      this.onExit(exitCode)
-      if (this.killed) this.term.write('', () => this.disposeTerm()) // after what onExit queued (a setup tab's log reads it)
-    })
+    return this._term
   }
 
   private programReport(d: string) {
@@ -252,11 +302,13 @@ export class Session {
     const st = { ready: false, ro, pending: [] as string[], size: cols && rows ? ([cols, rows] as [number, number]) : undefined }
     this.clients.set(c, st)
     // the callback runs once the headless terminal parsed everything written so far
-    this.term.write('', () => {
+    const f = lines === undefined ? this.frozen : undefined
+    const parsed = (cb: () => void) => (f ? queueMicrotask(cb) : this.term.write('', cb))
+    parsed(() => {
       if (this.clients.get(c) !== st) return reply(null)
-      const b = this.term.buffer.normal
-      const cmds = this.cmds.send(b.baseY + b.cursorY)
-      reply({ snapshot: this.snapshot(lines), cols: this.term.cols, rows: this.term.rows, ...(cmds.length > 0 && { cmds }) })
+      const b = f ? undefined : this.term.buffer.normal
+      const cmds = b ? this.cmds.send(b.baseY + b.cursorY) : []
+      reply({ snapshot: f?.snap ?? this.snapshot(lines), cols: (f ?? this.term).cols, rows: (f ?? this.term).rows, ...(cmds.length > 0 && { cmds }) })
       if (st.pending.length) c.send({ ev: 'data', tab: this.tab, d: st.pending.join('') })
       st.ready = true
       st.pending = []
@@ -310,7 +362,8 @@ export class Session {
   resize(cols: number, rows: number) {
     cols = Math.max(2, Math.min(1000, cols | 0))
     rows = Math.max(1, Math.min(500, rows | 0))
-    if (cols === this.term.cols && rows === this.term.rows) return
+    const now = this.frozen ?? this.term
+    if (cols === now.cols && rows === now.rows) return
     this.term.resize(cols, rows)
     if (this.exited) return
     if (this.started) this.pty.resize(cols, rows)
@@ -358,6 +411,7 @@ export class Session {
 
   // screenText is the bottom of the active screen: its last `lines` lines with text, from line `from` on.
   screenText(lines = 20, from = 0): string {
+    if (this.frozen && lines <= TAIL && !from) return this.frozen.tail.slice(-lines).join('\n')
     const b = this.term.buffer.active
     let end = b.length
     while (end > from && !b.getLine(end - 1)?.translateToString(true).trim()) end-- // from the bottom: sweepRunning reads every claude's, the scrollback is 5,000 lines unless Settings says more
@@ -388,6 +442,7 @@ export class Session {
   private turn?: { alt: boolean; at?: IMarker; left: Map<string, number>; prev: string[]; keep: TurnKeep }
   turnMark() {
     if (!this.agent) return
+    this.turnWas = undefined
     this.turn?.at?.dispose()
     const alt = this.term.buffer.active.type === 'alternate'
     const rows = this.rows()
@@ -423,6 +478,7 @@ export class Session {
   }
   // the turn's lines (turnMark's), undefined when none was marked or its screen changed kind since
   turnLines(): string[] | undefined {
+    if (this.frozen || this.turnWas) return this.frozen?.turn ?? this.turnWas
     const t = this.turn
     const b = this.term.buffer.active
     if (!t || t.alt !== (b.type === 'alternate')) return
@@ -520,7 +576,7 @@ export class Session {
 
   // flushed resolves once the headless terminal parsed everything written so far.
   flushed(): Promise<void> {
-    return this.disposed ? Promise.resolve() : new Promise(r => this.term.write('', r))
+    return this.disposed || this.frozen ? Promise.resolve() : new Promise(r => this.term.write('', r))
   }
 
   // end ends the program and keeps its screen and clients (an agent put to sleep): note is the line it leaves
@@ -537,7 +593,8 @@ export class Session {
   private disposeTerm() {
     if (this.disposed) return
     this.disposed = true
-    this.term.dispose()
+    clearTimeout(this.freezeT)
+    this._term?.dispose()
   }
 
   private hup() {
