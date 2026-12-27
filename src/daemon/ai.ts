@@ -20,7 +20,7 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile, codexFlag, codexWebOff, NO_WEB_OFF, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
-import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
+import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type LosePeek, loseWords, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { AGENT_NAMES, agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
@@ -29,14 +29,14 @@ import { limitHit, limitTill } from './limits.ts'
 import type { BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
 import { consultBox } from './wrapBox.ts'
 import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
-import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, exec, findWs, save, memoryOf, modelCheck, onPath, presets, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
 import { fileGone, keepFile } from './unsavedFiles.ts'
 import { backAdd, backAgain, backStart } from './aiBack.ts'
 import { leftSaid } from '../shared/botLive.ts'
 import { guardFor } from './tempGuards.ts'
-import { FixtureStop, lakiDo } from './aiDo.ts'
+import { archiveAct, FixtureStop, lakiDo } from './aiDo.ts'
 import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
@@ -1949,6 +1949,11 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
     if (items.length > 1) (act.items = items), delete act.text
     else if (items.length && items[0].text !== undefined) act.text = items[0].text
   }
+  if (act?.kind === 'archive' && !act.items) { // A198: one alone: what its card names
+    const one: AiItem = { id: act.id, label: '' }
+    await withLose(act, [one])
+    if (one.goes) act.goes = one.goes
+  }
   if (act) act.label = whatOf(act) ?? '' // the thing itself, never the model's words: a Yes removes what it says
   if (act && !act.label) throw none(act)
   // a bot's archive, on the user's own message or its own turn (no hand-off): done at once, Restore under it
@@ -1966,7 +1971,8 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
     const wsOf = (id: string) => state.workspaces.find(w => w.id === id)
     const all = act.items ?? [{ id: act.id, label: act.label }]
     others = all.filter(i => notMine(t, wsOf(i.id))).map(i => i.id)
-    if ((act.items ?? [act]).every(i => mayNow(t, wsOf(i.id)))) return archiveNow(t, act, left())
+    const named = t.own && !neverAsks(t) && (act.items ?? [act]).some(i => i.goes) // A198: files it would lose: the card names them first
+    if (!named && (act.items ?? [act]).every(i => mayNow(t, wsOf(i.id)))) return archiveNow(t, act, left())
   }
   if (act?.kind === 'tab' && b) others = (act.items ?? [act]).filter(i => notMine(t, state.workspaces.find(w => w.id === state.tabs.find(x => x.id === i.id)?.workspace))).map(i => i.id)
   if (act && toInbox(t.id, act.kind, others.length > 0)) return inboxCard(t, act, askText(act) + (others.length && act.kind === 'archive' ? NOT_MINE : ''), askOptions(act), left())
@@ -1978,13 +1984,13 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   const open = act && MANY.includes(act.kind) ? t.chat.find((m, i) => i > at && m.ask?.picked === undefined && !m.ask?.inbox /* A130: the Inbox's stays as it was shown */ && m.ask?.act?.kind === act.kind && m.ask.act.project === act.project) : undefined
   if (open?.ask?.act) {
     const was = open.ask.act
-    const have = was.items ?? [{ id: was.id, label: itemOf(was, was.id)?.label ?? was.label, ...(was.text !== undefined && { text: was.text }) }]
+    const have = was.items ?? [{ id: was.id, label: itemOf(was, was.id)?.label ?? was.label, ...(was.text !== undefined && { text: was.text }), ...(was.goes && { goes: was.goes }) }]
     const more = (act!.items ?? [itemOf(act!, act!.id, act!.text)!]).filter(x => !have.some(h => h.id === x.id))
     const items = [...have, ...more].slice(0, AI_ITEMS)
     await withLose(was, items.filter(i => !i.ws))
     const over = have.length + more.length - items.length
     if (over) out.push(`${over} more than the ${AI_ITEMS} one question holds: ask about them once the user has answered`)
-    if (items.length > 1) (was.items = items), delete was.text
+    if (items.length > 1) (was.items = items), delete was.text, delete was.goes
     open.text = askText(was) + (was.kind === 'archive' && items.some(i => notMine(t, state.workspaces.find(w => w.id === i.id))) ? NOT_MINE : '')
     open.ask.options = askOptions(was)
     t.chat.splice(t.chat.indexOf(open), 1) // last again, under the tool calls that came since
@@ -2042,7 +2048,7 @@ async function archiveNow(t: Thread, act: AiAct, left: string) {
   const no: string[] = []
   for (const i of act.items ?? [{ id: act.id, label: act.label }]) {
     const name = /“(.*)”$/s.exec(i.label)?.[1] ?? i.label
-    await archiveAct({ ...act, id: i.id }, t.rpc ?? aiHooks.local!).then(
+    await archiveAct({ ...act, id: i.id, goes: undefined }, t.rpc ?? aiHooks.local!).then(
       () => (done.push(name), botDid(t, { kind: 'archive', ws: i.id, label: name }), t.chat.push({ role: 'ai', text: `Archived ${name}.`, at: (t.at = Date.now()), ask: { id: randomBytes(6).toString('hex'), options: ['Restore'], act: { kind: 'restore', id: i.id, label: name } } })),
       e => no.push(`${name}: ${(e as Error).message}`),
     )
@@ -2057,7 +2063,10 @@ const MANY: AiAct['kind'][] = ['memory', 'schedule', 'tab', 'todo', 'archive', '
 // the model's words; the question's text (the model's history, the CLI) stays as it was
 async function withLose(a: AiAct, items: AiItem[]) {
   if (a.kind !== 'archive' && a.kind !== 'delete') return
-  await Promise.all(items.map(async i => Object.assign(i, { ws: i.id, lose: wsLoseParts(await wsPeek(i.id).catch(() => ({ unseen: true }))) })))
+  await Promise.all(items.map(async i => {
+    const p: LosePeek = await wsPeek(i.id).catch(() => ({ unseen: true }))
+    Object.assign(i, { ws: i.id, lose: wsLoseParts(p), ...(a.kind === 'archive' && p.merged && p.ignored && p.ignored.length <= 50 && { goes: p.ignored }) }) // A198: a merged one's alone; more than 50: the sidebar's own ask
+  }))
 }
 // what a delete would lose, as the question says it: Laki's words only (digits, letters, commas)
 const loseText = (s: unknown) => String(s ?? '').replace(/[^\w ,]/g, '').slice(0, 120)
@@ -2075,24 +2084,25 @@ export const doneWords = (a: AiAct) => (a.kind === 'archive' ? 'archived' : a.ki
 function askText(a: AiAct) {
   if (a.kind === 'run') return runIn(a)
   if (a.kind === 'profile') return profilesAsk(a)
-  if (!a.items) return a.kind === 'archive' ? `Archive ${a.label}? Its agents and shells stop and its worktree goes; its branch and uncommitted changes are kept, and Archived in the sidebar brings it back.` : a.kind === 'delete' ? `Delete ${a.label} for good? Its agents and shells stop, and its worktree and branch are deleted${a.text ? `, with ${a.text}` : ''}: nothing brings it back. Archive keeps it instead.` : `Remove ${a.label}?`
+  const goes = (g?: string[]) => loseWords({ ignored: g }, true).join('')
+  if (!a.items) return a.kind === 'archive' ? `Archive ${a.label}?${prs.get(a.id)?.state === 'MERGED' ? ' Its PR is merged.' : ''}${a.goes ? ` Goes for good: ${goes(a.goes)}.` : ''} Its agents and shells stop and its worktree goes; its branch and uncommitted changes are kept, and Archived in the sidebar brings it back.` : a.kind === 'delete' ? `Delete ${a.label} for good? Its agents and shells stop, and its worktree and branch are deleted${a.text ? `, with ${a.text}` : ''}: nothing brings it back. Archive keeps it instead.` : `Remove ${a.label}?`
   const n = `these ${a.items.length} ${NOUN[a.kind]}`
   const head = a.kind === 'archive' ? `Archive ${n}? Their agents and shells stop and their worktrees go; their branches and uncommitted changes are kept, and Archived in the sidebar brings them back.` : a.kind === 'delete' ? `Delete ${n} for good? Their agents and shells stop, and their worktrees and branches are deleted: nothing brings them back. Archive keeps them instead.` : `Remove ${n}?`
-  return `${head}\n\n${a.items.map(i => `- ${i.label.replace(/\s+/g, ' ')}${i.note ? ` (${i.note})` : ''}${i.text ? `: loses ${i.text}` : ''}`).join('\n')}`
+  return `${head}\n\n${a.items.map(i => `- ${i.label.replace(/\s+/g, ' ')}${i.note ? ` (${i.note})` : ''}${i.text || i.goes ? `: loses ${i.text || goes(i.goes)}` : ''}`).join('\n')}`
 }
 const askOptions = (a: AiAct) => (a.kind === 'run' ? ['Yes, run it', "No, don't"] : a.kind === 'profile' ? ['Yes, save them', "No, don't"] : a.items ? [`Yes, ${VERB(a)} ${a.items.length}`, 'No, keep them'] : a.kind === 'archive' ? ['Yes, archive it', 'No, keep it'] : a.kind === 'delete' ? ['Yes, delete it', 'No, keep it'] : [`Yes, remove ${a.label}`, 'No, keep it'])
 // what a delete would lose, by its kind: "2 uncommitted files, 1 commit not pushed" as uncommitted file 2, commit not pushed 1
 const loseParts = (s: string) => new Map(s.split(', ').filter(Boolean).map(x => [x.replace(/^\d+ /, '').replace(/s\b/, ''), Number(/^\d+/.exec(x)?.[0] ?? 1)] as const))
 // one of them done at the user's Yes. A delete: what it would lose looked at again, and one with more to lose now than
 // the question said stays (an agent wrote since); less (it pushed, it committed) goes
-async function doOne(a: AiAct, id: string, shown: string | undefined, rpc: Rpc) {
+async function doOne(a: AiAct, id: string, shown: string | undefined, rpc: Rpc, auto?: boolean) {
   if (a.kind === 'delete') {
     const now = loseText(await wsLose(rpc, id))
     const was = loseParts(shown ?? '')
     if ([...loseParts(now)].some(([k, n]) => n > (was.get(k) ?? 0))) throw new Error(`it has ${now} now, more than you were shown: ask again`)
     return rpc('wsRm', { id })
   }
-  if (a.kind === 'archive') return archiveAct({ ...a, id }, rpc)
+  if (a.kind === 'archive') return archiveAct({ ...a, id, goes: auto ? undefined : a.items?.find(i => i.id === id)?.goes }, rpc)
   return remove({ ...a, id }, rpc)
 }
 // the Yes to several: the ticked ones (only: their ids; none given: all), one after another, each one's outcome on its
@@ -2124,7 +2134,7 @@ export async function doItems(t: Thread, m: AiMsg, ticked: AiItem[], rpc: Rpc, a
       i.said = '…'
       changed(t)
       const not = m.ask!.inbox ? inboxStill(m.ask!, act.kind, i.id) : '' // A130: looked at again
-      i.said = not ? `not ${done}: ${not}` : await doOne(act, i.id, i.text, rpc).then(() => done, e => `not ${done}: ${(e as Error).message}`)
+      i.said = not ? `not ${done}: ${not}` : await doOne(act, i.id, i.text, rpc, auto).then(() => done, e => `not ${done}: ${(e as Error).message}`)
       if (auto && act.kind === 'archive' && i.said === done) botDid(t, { kind: 'archive', ws: i.id, label: bare(i.label), auto: true })
     }
     const ok = items.filter(i => i.said === done) // all of them: inboxBack's ticked are only the ones a restart left
@@ -2242,7 +2252,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
       return { deleted: true }
     }
     if (act.kind === 'archive') {
-      await archiveAct(act, rpc)
+      await archiveAct(p.auto ? { ...act, goes: undefined } : act, rpc)
       if (p.auto) botDid(t, { kind: 'archive', ws: act.id, label: bare(act.label), auto: true })
       say(t, 'ai', `Archived ${act.label}: Archived in the sidebar brings it back.`)
       return { archived: true }
@@ -2387,20 +2397,6 @@ function whatOf(a: AiAct) {
   }
   const x = memoryOf(state.projects.find(x => x.id === a.project))?.find(m => m.id === a.id)
   return x && `the memory ${cut(x.text)}`
-}
-
-// Q12: the user's Yes to laki_archive: as the sidebar's Archive, but what archiving would lose (ignored files, a
-// submodule's work: unsaved's) is never lost on a model's ask: those go back to the sidebar's own ask, which names them
-async function archiveAct(a: AiAct, rpc: Rpc) {
-  const held = (r?: { held?: GateHeld[] }) => r?.held?.length && new Error(`held: ${r.held.map(h => `${h.name}: ${h.why}`).join('; ')}`)
-  const first = await rpc<{ dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[] } | undefined>('wsArchive', { id: a.id, ifClean: true })
-  const no = held(first)
-  if (no) throw no
-  if (first?.subs?.length || first?.ignored?.length) throw new Error(`it has ${[first.subs?.length && 'submodule changes', first.ignored?.length && `${first.ignored.length} ignored file${first.ignored.length > 1 ? 's' : ''}`].filter(Boolean).join(' and ')} that archiving would lose: archive it from its menu in the sidebar, which asks about them`)
-  if (first?.dirty) {
-    const again = held(await rpc<{ held?: GateHeld[] } | undefined>('wsArchive', { id: a.id })) // its uncommitted changes kept for Restore (R2)
-    if (again) throw again
-  }
 }
 
 // ---------- Laki merges, ships and passes the user's words on, never the workspace's agent (laki_pr_merge, laki_ship,

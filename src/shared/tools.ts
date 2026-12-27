@@ -1610,7 +1610,7 @@ export const wsLoseParts = (p: LosePeek): LoseParts => ({
 // laki rm, an agent's wsRmAsk). named: with up to 5 paths of its submodules and ignored files (an agent may have made
 // them: control characters out, one with more than a plain path's characters in quotes, so it can't pass for Laki's
 // words). unseen: wsPeek couldn't look, which is never nothing. kept: an archived one's files
-export type LosePeek = { dirty?: number; unpushed?: number; subs?: string[]; ignored?: string[]; op?: string; unseen?: boolean; kept?: boolean; noTrash?: 'codespace' | 'host' | 'off' | 'gone' }
+export type LosePeek = { dirty?: number; unpushed?: number; subs?: string[]; ignored?: string[]; merged?: boolean; op?: string; unseen?: boolean; kept?: boolean; noTrash?: 'codespace' | 'host' | 'off' | 'gone' }
 export function loseWords(p: LosePeek, named = false): string[] {
   const n = (k: number, one: string) => `${k} ${one}${k > 1 ? 's' : ''}`
   const few = (a: string[]) => (named ? ` (${a.slice(0, 5).map(x => (s => (/^[\w./@+-]+$/.test(s) ? s : JSON.stringify(s)))(oneLine(x))).join(', ')}${a.length > 5 ? ` and ${a.length - 5} more` : ''})` : '')

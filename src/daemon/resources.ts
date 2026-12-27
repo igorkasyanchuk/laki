@@ -6,7 +6,7 @@ import { existsSync, lstatSync, readFileSync, statfsSync } from 'node:fs'
 import { stat, statfs } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { cpus, freemem, loadavg, totalmem } from 'node:os'
-import { DISK_LOW, type DiskPart, wsShown, type DiskTidyWhat, type DiskUsage, type DiskWs, type Proc, type ProcUse, type Resources, HELPER_SLEEP_AFTER, SLEEP_AFTER, type Tab, type Workspace } from '../shared/types.ts'
+import { DISK_LOW, type DiskPart, wsShown, type DiskTidyWhat, type DiskUsage, type DiskWs, type Proc, type ProcUse, type Resources, HELPER_SLEEP_AFTER, MERGED_SLEEP, SLEEP_AFTER, type Tab, type Workspace } from '../shared/types.ts'
 import { dir, inRig } from './dir.ts'
 import { alertShow } from './alerts.ts'
 import { archivedTidy, storageTrash } from './archive.ts'
@@ -402,9 +402,11 @@ function cantSleep(t: Tab) {
 function sleepy(t: Tab, now: number) {
   const all = Number(state.settings?.sleepAfter ?? SLEEP_AFTER) || 0 // 0: never
   const help = Number(state.settings?.helperSleepAfter ?? HELPER_SLEEP_AFTER) || 0 // 0: as the others
-  const min = t.helper && !t.userTouched && help > 0 && all > 0 ? Math.min(help, all) : all // U20: a helper you never touched: sooner
   const s = sessions.get(t.id)
   const ws = state.workspaces.find(w => w.id === t.workspace)
+  const pr = ws && prs.get(ws.id)
+  const merged = pr?.state === 'MERGED' && Date.parse(pr.mergedAt ?? '') >= ws!.created // A198: its work is in: sooner too
+  const min = all && Math.min(all, t.helper && !t.userTouched && help > 0 ? help : all, merged ? MERGED_SLEEP : all) // U20: a helper you never touched: sooner
   return !!(min > 0 && s && !s.exited && !asleep.has(t.id) && !s.attachedClients().length && !cantSleep(t) && !stillNeeded(t, now) && now - Math.max(rt.get(t.id)?.idleAt ?? now, s.lookedAt) > min * 60000 && ws && !ws.archived && !ws.autoFix && !ws.autoReview && !ws.autoMerge)
 }
 export async function sleepTick(now = Date.now()) {

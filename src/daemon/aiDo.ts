@@ -32,3 +32,18 @@ export async function lakiDo(a: AiAct, rpc: Rpc): Promise<string> {
   await rpc('send', { target: a.id, text: a.text })
   return `Sent to ${a.label}, as your words.`
 }
+// Q12: the user's Yes to laki_archive: as the sidebar's Archive, but what archiving would lose (ignored files, a
+// submodule's work: unsaved's) is never lost on a model's ask: those go back to the sidebar's own ask, which names them.
+// A198: but the ignored files the card named (goes), at the user's own Yes; a new one since: back to that ask too
+export async function archiveAct(a: AiAct, rpc: Rpc) {
+  const held = (r?: { held?: GateHeld[] }) => r?.held?.length && new Error(`held: ${r.held.map(h => `${h.name}: ${h.why}`).join('; ')}`)
+  const first = await rpc<{ dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[] } | undefined>('wsArchive', { id: a.id, ifClean: true })
+  const no = held(first)
+  if (no) throw no
+  if (first?.ignored) first.ignored = first.ignored.filter(f => !a.goes?.includes(f))
+  if (first?.subs?.length || first?.ignored?.length) throw new Error(`it has ${[first.subs?.length && 'submodule changes', first.ignored?.length && `${first.ignored.length} ignored file${first.ignored.length > 1 ? 's' : ''}`].filter(Boolean).join(' and ')} that archiving would lose: archive it from its menu in the sidebar, which asks about them`)
+  if (first?.dirty) {
+    const again = held(await rpc<{ held?: GateHeld[] } | undefined>('wsArchive', { id: a.id })) // its uncommitted changes kept for Restore (R2)
+    if (again) throw again
+  }
+}
