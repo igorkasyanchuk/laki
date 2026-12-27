@@ -11,7 +11,7 @@ import type { IconName } from './ui'
 import { Icon, keep, load, Num, trapTab } from './ui'
 import { still } from './motion'
 import type { RemindAsk, RemindCall } from '../../shared/remindSaid'
-import { CUT_MS, type Heard, heardNotes, liveLine, liveUsd, phoneCall, type PhoneCall, type PhoneRun, type PopupTalk, quietWatch, routeOf, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
+import { CUT_MS, type Heard, heardNotes, liveLine, liveUsd, phoneCall, type PhoneCall, type PhoneRun, type PopupTalk, quietWatch, routeOf, type RouteBot, type RouteTab, talkFlows, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
 import { pillAnswer, speakable } from '../../shared/speak'
 import { utter } from './say'
 import { levels, MIC, recordMic, wavB64 } from './voiceRec'
@@ -262,7 +262,7 @@ export function useDrawerSwipe(on: boolean, open: boolean, set: (open: boolean) 
 // the phone's talk button: tap to talk and tap again, or hold and let go (HOLD_TALK); the words (the daemon's voiceText)
 // go where their first words say (shared/talk.ts routeOf, phoneCall): an agent by its name, "New task…", Laki AI, "Run
 // <workflow>" (M8; a short answer goes to the run that asks), else the tab in front. Shown 2 s first (Send now, Cancel), then sent, by this connection's own calls: Answer only's gates hold
-export type PhoneTalkCtx = { popups?: PopupTalk[] /* M22: windows that wait, newest first: a short pick answers one */; tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn: boolean; aiWord?: string; note?: boolean; todo?: boolean; voiceNote?: string /* M26: "Note…" and "To-do…" said first, Settings › Voice's; the note's id */; front?: string; runs?: PhoneRun[]; flowsOn?: boolean; open: (link: string) => void; speak?: boolean /* M27: Laki AI's answer read out too */; live?: { cap?: number } /* Cloud live is on (M10) */ }
+export type PhoneTalkCtx = { bots?: RouteBot[] /* B39 */; popups?: PopupTalk[] /* M22: windows that wait, newest first: a short pick answers one */; tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn: boolean; aiWord?: string; note?: boolean; todo?: boolean; voiceNote?: string /* M26: "Note…" and "To-do…" said first, Settings › Voice's; the note's id */; front?: string; runs?: PhoneRun[]; flowsOn?: boolean; open: (link: string) => void; speak?: boolean /* M27: Laki AI's answer read out too */; live?: { cap?: number } /* Cloud live is on (M10) */ }
 type Rec = { device?: string; stop: (keep: boolean) => Promise<{ said: LiveSaid; note?: string } | null> }
 async function wholeRec(on?: (l: number) => void): Promise<Rec> {
   const r = await recordMic(on)
@@ -358,7 +358,7 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
       if (asked && !when) return void (setPhase(''), flash(`No time in “${text.slice(0, 40)}”: no reminder set`))
       const rem = cut ? undefined : (when ?? remindCall(text))
       if (rem && 'ask' in rem) return void ((remind.current = { ...rem, at: Date.now() }), setPhase(''), flash(`${rem.ask}: tap and say a time`))
-      const c = rem ?? phoneCall(routeOf(text, { tabs: t.tabs, flows: flows.current, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: t.note, todo: t.todo, last: t.tabs.find(x => x.tab === t.front)?.project }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly, flows: flows.current, runs: t.runs, projects: t.projects, popups: t.popups })
+      const c = rem ?? phoneCall(routeOf(text, { tabs: t.tabs, bots: t.bots, flows: flows.current, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: t.note, todo: t.todo, last: t.tabs.find(x => x.tab === t.front)?.project }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly, flows: flows.current, runs: t.runs, projects: t.projects, popups: t.popups })
       if ('none' in c) return void (setPhase(''), flash(c.none))
       if ('open' in c) return void (setPhase(''), flash(`${c.to}: opening it`), t.open(c.open))
       setPhase('route')
@@ -383,6 +383,10 @@ function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
     clearTimeout(n.timer)
     setPhase('')
     const c = n.c
+    if (c.method === 'aiAsk' && c.params.chat) { // B39: a bot: its answer stays in its chat
+      flash(`${c.to} has it`)
+      return void (await api.call<{ queued?: number }>('aiAsk', c.params).then(r => r?.queued && flash(`Queued for ${c.to}`), (e: Error) => flash(`Not sent: ${e.message}`)))
+    }
     if (c.method === 'aiAsk') {
       const at = ++asks.current
       clearTimeout(said.current)

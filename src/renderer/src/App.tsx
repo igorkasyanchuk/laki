@@ -87,7 +87,7 @@ import { clockPrefs } from './clock'
 import { railPick } from './termLinks'
 import { type ClosedPage, closedPop, closedPush, KEPT_KEY, keptLoad } from './closedPages'
 import { routeLink, useBgUrl, useFolderDrop } from './appRoutes'
-import { useFloats } from './appFloats'
+import { talkBots, useFloats } from './appFloats'
 import { usePageZoom } from './pageZoom'
 
 // E8: loaded as it first shows (the floating AI chat): not in the window's first load
@@ -2322,7 +2322,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
           onSent={x => (setWsId(x.ws), setArtAt({ ws: x.ws, path: x.path }))}
           // its talk button (Phone.tsx PhoneTalk): each live agent by its workspace's name (its tab's as an alias)
           talk={voiceRecords(settings.voice) ? { popups: (view.popups ?? []).filter(p => !p.hid).sort((a, b) => b.at - a.at), tabs: view.tabs.flatMap(t => (w => (t.kind === 'agent' && t.status !== 'exited' && w && !w.archived ? [{ tab: t.id, name: wsName(w), status: t.status, at: t.needAt, project: w.project, alias: t.name }] : []))(view.workspaces.find(x => x.id === t.workspace))), projects: view.projects.map(p => ({ id: p.id, name: p.name })),
-            aiOn: aiOn(settings), aiWord: settings.voice?.aiWord, note: settings.voice?.routeNote, todo: settings.voice?.routeTodo, voiceNote: settings.voiceNote, speak: settings.voice?.speak === 'short' && !settings.recording && !view.dnd, front: ws ? tabByWs[ws.id] : undefined, flowsOn, runs: (view.flows ?? []).flatMap(r => (r.status === 'waiting' && r.wait && 'options' in r.wait && 'question' in r.wait ? [{ id: r.id, name: r.name, kind: r.wait.kind, ...(r.quick && { quick: true as const }), question: r.wait.question, options: r.wait.options }] : [])), open: openExternal, ...(liveOn(settings.voice, false) && { live: { cap: settings.voice?.maxUtteranceUsd } }) } : undefined}
+            aiOn: aiOn(settings), bots: talkBots(view), aiWord: settings.voice?.aiWord, note: settings.voice?.routeNote, todo: settings.voice?.routeTodo, voiceNote: settings.voiceNote, speak: settings.voice?.speak === 'short' && !settings.recording && !view.dnd, front: ws ? tabByWs[ws.id] : undefined, flowsOn, runs: (view.flows ?? []).flatMap(r => (r.status === 'waiting' && r.wait && 'options' in r.wait && 'question' in r.wait ? [{ id: r.id, name: r.name, kind: r.wait.kind, ...(r.quick && { quick: true as const }), question: r.wait.question, options: r.wait.options }] : [])), open: openExternal, ...(liveOn(settings.voice, false) && { live: { cap: settings.voice?.maxUtteranceUsd } }) } : undefined}
         />
       )}
 

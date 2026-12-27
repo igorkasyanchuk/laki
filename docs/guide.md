@@ -4525,7 +4525,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   the screen under the pill goes with it (Screen Recording for Laki); Tab reaches Laki AI either way. *Route by first words* (on; the talk
   key's pill and the bubbles' *Say it*): start with who gets it and a pause or a comma: "Checkout flow, fix the
   button" goes to that workspace's agent (its name as you say it, a letter or two off is fine), "@pay: retry" to the
-  agent named pay, "New task in Shop: add a dark mode" to a new task in that project, and *Laki AI's name* (Laki
+  agent named pay, "New task in Shop: add a dark mode" to a new task in that project, "Coordinator, check the PRs" to the bot of that name (into its queue
+  while it works; one name for a bot and a workspace goes to neither), and *Laki AI's name* (Laki
   unless you set another) to Laki AI. It shows where it goes for a moment first (Tab picks another, Esc stops it),
   then sends the rest; with no name first it goes where it would have. Never a terminal. Two
   words more, each its own switch, in the talk key's pill, *Say it* and the phone's talk button (Full access): "Note: check prod limits" (or *Нотатка*) adds a line with the time to the note named
