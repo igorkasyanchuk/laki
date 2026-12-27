@@ -109,6 +109,7 @@ import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planCopy, planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planPromote, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
 import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, noteTrashTidy, noteUpload, todoListGet, todoListSave } from './notes.ts'
+import { proveTidy, testProve } from './prove.ts'
 import { checkAgain, checkOne, checkStop, checkTidy, council, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
 import { contextExcise } from './excise.ts'
 import { reviewDiff, reviewMark, longStop, longTurnTick, restoreHeldTurns, riskKeep, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnTold, turnsAdopt, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
@@ -1080,6 +1081,7 @@ const api = {
   goalSet: ({ from: _, ...p }: In<typeof goalSet>) => goalSet(p), // A1b: a goal Laki runs for an agent with no /goal (verify.ts); the user's
   goalClear: ({ from: _, ...p }: In<typeof goalClear>) => goalClear(p),
   proofShot: (p: In<typeof proofShot>) => proofShot(p), // the Proof card's screenshot: the app's Preview
+  testProve: (p: In<typeof testProve>) => testProve(p), // F112
   checkOne: (p: In<typeof checkOne>) => checkOne(p), // F122: { ws, tests: [{ name, file }] }: tests its last check found failing, each alone
   checkStop: (p: In<typeof checkStop>) => checkStop(p),
   flowList: (p: In<typeof flowList>) => flowList(p), // workflows: workflow.ts
@@ -2519,7 +2521,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('agentVersionsTick', 6 * 3600e3, () => void agentCliMod.agentVersionsTick(), { idle: 'slow' }) // A9: the agent CLIs' newest (a dot on Settings)
   setTimeout(() => void agentCliMod.agentVersionsTick(), 60e3).unref()
   inboundStart() // issue.labeled's poll, the webhook server (inbound.ts)
-  ticks.register('tidy', 3600000, () => (core.imagesTidy(), core.storageTidy(), archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), secretsTidy(), turnsTidy(), metersMod.statusTidy(), backupToday())) // pasted images past settings.imageDays, storage folders' files past storageDays, archived workspaces past archivedDays, deleted extensions past 30 days
+  ticks.register('tidy', 3600000, () => (core.imagesTidy(), core.storageTidy(), archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), secretsTidy(), turnsTidy(), void proveTidy(), metersMod.statusTidy(), backupToday())) // pasted images past settings.imageDays, storage folders' files past storageDays, archived workspaces past archivedDays, deleted extensions past 30 days
   setTimeout(() => (archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), void scheduleMod.pendingTick(), core.state.settings?.bgRefresh !== false && !safeOn() && prMod.scanPRs(false, undefined, 'start').catch(() => {})), 2000)
   // a test's daemon (the rig's LAKI_TEST_PARENT: its test process, which the CLI's autostart passes on too) goes with
   // it, so a test run killed midway leaves none behind

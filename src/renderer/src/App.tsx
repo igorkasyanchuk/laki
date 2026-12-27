@@ -1859,6 +1859,7 @@ export function App() {
     complete: t => ({ ...completeOf(viewRef.current, { ws: t.workspace, files: true, agent: t.preset }), key: t.id, mentions: () => mentionsOf(viewRef.current, t.workspace) }), // U173
     proof: t => (p => (p?.tab === t.id ? p : undefined))(view?.workspaces.find(w => w.id === t.workspace)?.proof), // the Proof card: its last checked turn's
     openProof: (t, path) => openFile({ ws: t.workspace, path, storage: true }),
+    prove: hasCap(view, 'test.prove'),
     proofImage: (t, path) => call<{ image?: string }>('fileRead', { ws: t.workspace, path, storage: true }).then(r => r.image),
     files: t => (w => (w ? api.call<FileList>('files', { ws: w.id }).then(r => ({ files: r.files, root: w.path, at: w.paths?.[0] })) : Promise.resolve({ files: [] })))(view?.workspaces.find(x => x.id === t.workspace)), // #8: its answers' paths
     openAt: (t, path, line, editor) => (w => w && (p => (editor ? panelApi(w).openFile(p) : panelApi(w).preview(p, line)))(path.startsWith(`${w.path}/`) ? path.slice(w.path.length + 1) : path))(view?.workspaces.find(x => x.id === t.workspace)), // an absolute one inside it (Glob's): as the panel reads it

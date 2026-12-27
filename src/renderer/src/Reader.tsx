@@ -12,7 +12,7 @@ import { plainLine } from '../../shared/island'
 import { readerSel, ReaderReply, type SelectionUse } from './SelPill'
 import { createContext, memo, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AskCmd, AskDiff, AskSecretStrip, AskSteps, Choice, choiceProps, DiffFind, hiddenChips, useExplain, useSayWhy } from './Diff'
-import { ProofList } from './Proof'
+import { ProofList } from './ProofLazy'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
 import { ask, BigPic, closeTo, Fold, Icon, IconButton, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
@@ -74,7 +74,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string, files?: string[]) => Promise<unknown>; answer: (tab: string, n: number,
   label: string, say?: string, note?: true /* C48 */) => void | Promise<boolean>; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; turnFiles?: (tab: TabView) => Promise<string> /* U136: its last turn's diff */; turnFile?: (tab: TabView, path: string) => void /* that file in Changes' This turn */; undo: (tab: TabView) => void;
   local?: (tab: TabView) => boolean /* its agent is on this Mac: a file's own path is one it can read */; mentions?: (tab: TabView) => Mention[]; complete?: (tab: TabView) => Complete | undefined /* U173: its box's @ # / */; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
-  openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; composer?: (tab: TabView) => ReactNode /* C13: the extensions placed over its prompt box (Widgets.tsx ComposerMarks) */; turnChips?: (tab: TabView,
+  prove?: boolean /* F112 */; openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; composer?: (tab: TabView) => ReactNode /* C13: the extensions placed over its prompt box (Widgets.tsx ComposerMarks) */; turnChips?: (tab: TabView,
   marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string; at?: string /* F6: the folder of it the agent starts in */ }>;
   openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void; peek?: (tab: TabView, path: string, kind: PeekKind) => Promise<PeekText | undefined | null> /* U165 */; next?: (sent: string) => void /* Send and next's jump (App's nextNeed) */; nextKey?: string;
   artifacts?: (tab: TabView) => Promise<ArtPick[]> /* its box's Artifacts…: the picked ones' paths in the message (ArtPick.tsx) */ } // drag (C10): a turn's file dragged out to Finder or any app // turnChips
@@ -707,7 +707,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           <ReaderRows said={said ?? NONE} earlier={earlier} shown={shown} fold={fold} times={times} apps={apps} opened={opened} chipsAt={chipsAt} running={running} exited={tab.status === 'exited'} thoughts={look.thoughts !== false} width={paneW} known={known} allowed={allowed} ws={tab.workspace} api={api} tabOf={tabOf} acts={acts} />
           </Chips.Provider>
           {tab.changes && tab.status !== 'running' && <TurnCard tab={tab} api={api} />}
-          {tab.status !== 'running' && api.openProof && (p => p && <div className="rd-proof"><ProofList p={p} open={path => api.openProof!(tab, path)} spend={api.spend && (() => api.spend!(tab))} image={api.proofImage && (path => api.proofImage!(tab, path))} /></div>)(api.proof?.(tab))}
+          {tab.status !== 'running' && api.openProof && (p => p && <div className="rd-proof"><ProofList p={p} prove={api.prove ? tab : undefined} open={path => api.openProof!(tab, path)} spend={api.spend && (() => api.spend!(tab))} image={api.proofImage && (path => api.proofImage!(tab, path))} /></div>)(api.proof?.(tab))}
           {late.length > 0 && <div className="rd-marks">{api.turnChips!(tab, late)}</div>}
           {onWay.filter(m => !outs.box.some(it => it.tab === tab.id && it.method === 'send' && outText(it) === m.text) /* the outbox's own bubble, below */).map(m => (
             <div key={m.key} className="rd-you rd-pending rd-way">

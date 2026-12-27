@@ -116,7 +116,7 @@ const fence = (s: string) => (f => `${f}text\n${s}\n${f}`)('`'.repeat(Math.max(3
 // env as a script's exports on ssh's stdin (never a command line: hostScript), the same time limit and output caps.
 // ponytail: past the limit the ssh ends, and a script on the host that ignores the hang-up may run on there
 // args (A37): given to the script as its own argv ("$@" of sh -c's), never written into the command's words
-export function step(ws: Workspace, name: CheckStepName, cmd: string, own = true, args: string[] = [], says = own ? 'check' : 'goal', min = STEP_MIN): Promise<{ code: number; out: string; raw: string; late: boolean }> {
+export function step(ws: Workspace, name: CheckStepName | 'prove', cmd: string, own = true, args: string[] = [], says = own ? 'check' : 'goal', min = STEP_MIN): Promise<{ code: number; out: string; raw: string; late: boolean }> {
   if (ws.host) {
     const host = ws.host
     const env = { ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, CI: '1' }
@@ -132,7 +132,7 @@ export function step(ws: Workspace, name: CheckStepName, cmd: string, own = true
   return ran(ws, name, cmd, own, spawn(shell, args.length ? ['-lc', `${cmd} "$@"`, 'sh', ...args] : ['-lc', cmd], { cwd: wsDir(ws), detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, ...(storage && { LAKI_STORAGE_FOLDER: storage }), CI: '1' } }), undefined, says, min)
 }
 // its output, time limit and end; script: what goes to its stdin (a host's), else none
-function ran(ws: Workspace, name: CheckStepName, cmd: string, own: boolean, child: ChildProcess, script?: string, says = own ? 'check' : 'goal', min = STEP_MIN): Promise<{ code: number; out: string; raw: string; late: boolean }> {
+function ran(ws: Workspace, name: CheckStepName | 'prove', cmd: string, own: boolean, child: ChildProcess, script?: string, says = own ? 'check' : 'goal', min = STEP_MIN): Promise<{ code: number; out: string; raw: string; late: boolean }> {
   return new Promise(ok => {
     if (own) running.set(ws.id, child) // a goal's (A1b) isn't the Done check's
     child.stdin?.on('error', () => {}) // it ended first: its exit says why

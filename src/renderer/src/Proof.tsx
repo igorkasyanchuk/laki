@@ -2,8 +2,9 @@
 // opens the output Laki kept), the Preview's pictures (before and after), git's facts on what the turn touched. Never
 // the agent's words. Under the Reader's last turn and on Needs you's finish card, for that tab's turn only
 import { useEffect, useState } from 'react'
-import type { Proof } from '../../shared/types'
+import type { Proof, TabView } from '../../shared/types'
 import { ImageCompare } from './ImageCompare'
+import ProveTests from './ProveTests'
 import { SpendSection } from './Spend'
 import type { SpendView } from './Spend'
 import { Icon } from './ui'
@@ -17,7 +18,8 @@ const TOUCHED = [
 
 // spend: its workspace's Where it went (wsSpend), its cost's line: read when clicked; image: a picture of its storage
 // folder as a data URL (fileRead's), for Compare
-export function ProofList({ p, open, spend, image }: { p: Proof; open: (path: string) => void; spend?: () => Promise<SpendView>; image?: (path: string) => Promise<string | undefined> }) {
+// prove: the tab whose branch's new tests can be tried on the old code (F112): Reader's
+export default function ProofList({ p, open, spend, image, prove }: { prove?: TabView; p: Proof; open: (path: string) => void; spend?: () => Promise<SpendView>; image?: (path: string) => Promise<string | undefined> }) {
   const touched = TOUCHED.filter(([k]) => p.facts[k]).map(([, w]) => w)
   const [cmp, setCmp] = useState(false)
   return (
@@ -60,6 +62,7 @@ export function ProofList({ p, open, spend, image }: { p: Proof; open: (path: st
           Passed with {p.facts.weakened} weakened test{p.facts.weakened === 1 ? '' : 's'}
         </div>
       )}
+      {prove && p.facts.tests && <ProveTests tab={prove} />}
       {spend && <SpendSection load={spend} title="Where its tokens went" />}
     </div>
   )

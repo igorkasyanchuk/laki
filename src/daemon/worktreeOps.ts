@@ -80,9 +80,9 @@ export const within = (root: string, p: string) => p === root || p.startsWith(ro
 // ponytail: a daemon that dies during a cp leaves the part it had copied: delete that folder yourself
 // ponytail: its time in the workspace's log and daemon.log, not its size (a du of node_modules takes as long as the clone)
 export const CLONE_DIRS = ['node_modules', '.venv', 'venv', 'vendor/bundle', 'target', 'Pods', '.gradle']
-async function cloneDirs(proj: Project, ws: Workspace, skip: (rel: string) => boolean) {
+export async function cloneDirs(proj: Project, ws: Workspace, skip: (rel: string) => boolean, deps = !!state.settings?.cloneDeps) {
   const own = projectConfig(ws).clone
-  const list = [...new Set([...(Array.isArray(own) ? own : []).filter((p): p is string => typeof p === 'string'), ...(state.settings?.cloneDeps ? CLONE_DIRS : [])].map(p => p.trim().replace(/\/+$/, '')).filter(Boolean))]
+  const list = [...new Set([...(Array.isArray(own) ? own : []).filter((p): p is string => typeof p === 'string'), ...(deps ? CLONE_DIRS : [])].map(p => p.trim().replace(/\/+$/, '')).filter(Boolean))]
   for (const rel of list) {
     const began = Date.now()
     let part = '' // R134: the copy as it's made, nothing of the worktree's own: gone again if cp fails half way

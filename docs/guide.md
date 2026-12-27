@@ -3124,6 +3124,13 @@ task to fix it, a card that waits for your *Start*. The first time a turn ends i
 to turn one on. Settings › Git & worktrees › *Done check* turns them all off. On an SSH host or a codespace the scripts run there,
 through its connection. Not for a workflow's agent blocks (they have their own loops).
 
+*Do the new tests fail without the fix?*, under a checked turn's proof in the Reader (when it touched tests): Laki runs the test files
+this branch adds or changes on the code it started from, in a worktree that goes right after, then in the workspace. They fail there
+and pass here: *2 new tests fail without the fix* ✓. They pass on the old code too: they prove nothing, and *Tell the agent* puts that
+in its box. A test that needs a file the branch adds never ran there: *Can't say*. 5 minutes each at most, on this Mac only. The
+command is by the files' kind and package.json's `test` script (Vitest, Jest, node:test, pytest, RSpec, Go), or your own in
+`.laki.json`: `"testFiles": "npx vitest run {files}"`.
+
 *Second opinion* asks for one whenever you like, Done check or not: in the Review tab's head (the changes it shows:
 all of them, or only the uncommitted ones) and on a Reader turn's card. Another agent reads the diff the same
 read-only way (Codex when the workspace runs Claude Code, else Claude Code; whichever is installed) and lists

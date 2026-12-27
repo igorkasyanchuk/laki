@@ -278,6 +278,10 @@ One failed test (F122): `failsIn` gives each `FailedTest` its `cmd` (`shared/tes
 `checkOne` runs those of the last check by name, through `step` (5 minutes, one workspace one at a time, not while the check runs), and keeps
 `now` on the row until the worktree's tree changes (`oneWatch`).
 
+New tests on the old code (F112, `prove.ts` `testProve`): the branch's added and changed test paths off `treeOf`'s tree over a detached worktree of
+the merge base in `<data>/prove/<ws>`, `copyIncludes` and the workspace's `CLONE_DIRS` in it, `filesCmd` run there, then in the workspace;
+a missing module's words (`MISSING`): `unsure`. `drop` in a `finally`, `proveTidy` hourly for a dead daemon's.
+
 Migrations (F121, `shared/migrations.ts`): `collisionsOf` (overlap.ts) adds a `Collision` with `migration` for two new files with one number in
 one folder (`same`), or a new one that sorts before what the base gained (`late`); a schema dump both change goes with it. Ship's sheet asks
 `overlapCheck` once as it opens.
