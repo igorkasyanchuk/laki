@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.113.0 · Dec 27, 2026
 
 - When the process that keeps your terminals stops or is killed, its tabs come back by themselves: a shell in its folder under its old text, an agent in its chat with its queue, a Run tab that ran. One notice says how many and why. Shell tabs closed for good with their screens, and every agent waited for Enter.
 - A message waiting in an agent's queue goes exactly once whatever restarts in between: it used to stay there after a restart, or be lost when Laki stopped as it was being typed.
