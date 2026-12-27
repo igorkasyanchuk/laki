@@ -7,6 +7,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { nthOf, orderOf, queueMap } from '../shared/queueMap.ts'
 import type { BotFollow, SetupFail, Tab, Workspace } from '../shared/types.ts'
+import { cutOffHook } from './cutOff.ts'
 import { state } from './core.ts'
 import { save } from './stateSave.ts'
 
@@ -100,6 +101,7 @@ const whys = new Map<string, { words: string; at: number }>()
 export const followWhy = (tab: string, words?: string) => void (words ? whys.set(tab, { words, at: Date.now() }) : whys.delete(tab))
 export function followStopped(tab?: Tab) {
   if (!tab) return
+  cutOffHook.stopped?.(tab) // R303
   followHooks.over?.(tab, 'stopped')
   const late = Date.now() - 15_000
   const own = (e => (e && e.at > late ? e.bot : undefined))(ownEsc.get(tab.id))

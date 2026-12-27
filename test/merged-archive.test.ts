@@ -73,6 +73,19 @@ test("A198: a merged, clean workspace: build leftovers don't hold its archive, o
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
   assert.equal((await wsOf(kept.id)).archived, true)
 
+  // asks first, with never ask on: a card in the Inbox that names them too, and its Yes takes them
+  const boxed = await make('boxed', ['.env'], 5)
+  await rig.rpc('botSet', { id: bot.id, never: true, acts: { archive: 'ask' } })
+  or.answers.push(call('laki_archive', { id: boxed.id }), reply({ content: 'Asked.' }))
+  await rig.rpc('scheduleRun', { id: s.id })
+  const inbox = await until(async () => (await chat()).find((m: any) => m.ask?.inbox && m.ask.picked === undefined), 'the Inbox card')
+  assert.match(inbox.text, /Goes for good: 1 ignored file \(\.env\)/)
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn over')
+  or.answers.push(reply({ content: 'Good.' }))
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: inbox.ask.id, n: 0 })
+  assert.equal((await wsOf(boxed.id)).archived, true)
+  await rig.rpc('botSet', { id: bot.id, never: null, acts: null })
+
   // sleep: 30 minutes after its last turn in a merged workspace, 8 hours in another; off is off
   const quiet = await make('quiet', [], 4)
   for (const id of [open.id, quiet.id]) {

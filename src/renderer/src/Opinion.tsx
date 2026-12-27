@@ -96,7 +96,7 @@ export function OpinionButton({ ws, ask, send, to, open, small, last }: { ws: st
               </button>
             )}
             {res?.read && ( // R301
-              <span className="muted small" data-tip={res.read.left?.join('\n')}>
+              <span className="muted small" data-tip={res.read.left?.slice(0, 200).join('\n')}>
                 It read {res.read.files} of {res.read.of} files.{' '}
                 <button type="button" className="link" onClick={() => go(true)}>Read the rest</button>
               </span>

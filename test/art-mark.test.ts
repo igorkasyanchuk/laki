@@ -73,6 +73,13 @@ test('F171, U312: an important file or link comes first in every list and over i
   await rig.rpc('botArtifactRm', { id: bot.id, path: mine.path })
   assert.ok(!(await shelf()).includes('draft.md'))
 
+  // a link's mark off: the link stays, to mark again
+  const link = async () => (await at(ws.id)).links.map((l: any) => [l.url, l.pin])
+  await rig.rpc('artMark', { ws: ws.id, url: LINK, important: false })
+  assert.deepEqual(await link(), [[LINK, undefined]])
+  await rig.rpc('artMark', { ws: ws.id, url: LINK })
+  assert.deepEqual(await link(), [[LINK, true]])
+
   // a restart, an archive and a Restore keep them
   await rig.rpc('artMark', { ws: ws.id, path: 'reports/plan.md' })
   await rig.stop()

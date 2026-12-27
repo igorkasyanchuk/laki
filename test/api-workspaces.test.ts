@@ -525,7 +525,7 @@ test('storage: its size, and files not changed for storageDays go (only the fold
   for (const f of ['old.png', 'shots/old.png']) writeFileSync(join(dir, f), 'x'), utimesSync(join(dir, f), old, old)
   writeFileSync(join(dir, 'new.md'), 'fresh')
   mkdirSync(join(dir, 'empty-now')) // an agent's, its files still to come
-  writeFileSync(join(dir, '.laki-links.json'), '[]\n'), utimesSync(join(dir, '.laki-links.json'), old, old)
+  for (const f of ['.laki-links.json', '.laki-important.json']) writeFileSync(join(dir, f), '[]\n'), utimesSync(join(dir, f), old, old)
   const other = join(dirname(dir), 'not-lakis')
   mkdirSync(other)
   writeFileSync(join(other, 'old.txt'), 'x'), utimesSync(join(other, 'old.txt'), old, old)
@@ -536,7 +536,7 @@ test('storage: its size, and files not changed for storageDays go (only the fold
   assert.equal(await rig.rpc('storageTidy', {}), 0)
   await rig.rpc('settingsSet', { storageDays: 30 })
   assert.equal(await rig.rpc('storageTidy', {}), 2)
-  assert.deepEqual(readdirSync(dir).sort(), ['.laki-links.json', 'empty-now', 'new.md']) // the emptied folder too; its links and a folder just made stay
+  assert.deepEqual(readdirSync(dir).sort(), ['.laki-important.json', '.laki-links.json', 'empty-now', 'new.md']) // the emptied folder too; its links, its marks and a folder just made stay
   assert.ok(existsSync(join(other, 'old.txt')), 'another folder of storageDir: never')
 })
 

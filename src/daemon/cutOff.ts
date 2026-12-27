@@ -7,7 +7,7 @@ import { changed, save, send, state } from './core.ts'
 
 const KEEP = 7 * 86_400_000
 export const GO_ON = 'Continue: Laki restarted in the middle of your last turn. Look at what is already changed (git status), then finish it.'
-export const cutOffHook: { died?: (ts: Tab[]) => void } = {} // turns.ts': the pty host's terminals went (ptyDied.ts, which core imports: never turns.ts itself)
+export const cutOffHook: { died?: (ts: Tab[]) => void; stopped?: (t: Tab) => void } = {} // turns.ts': the pty host's terminals went (ptyDied.ts), a turn stopped with Esc or ⌃C (botFollow.ts followStopped), both of which core imports: never turns.ts itself
 // a run of Laki's own that this turn was part of. ponytail: a workflow's tabs by their id anywhere in its live run
 const ownRun = (t: Tab, at: number) =>
   !!state.workspaces.find(w => w.id === t.workspace)?.fromBot?.batch ||
@@ -30,10 +30,13 @@ export function cutOffDone(t: Tab) {
 export async function cutOffGo(p: { tabs?: unknown; go?: unknown }) {
   const ts = state.tabs.filter(t => t.cutOff && Array.isArray(p.tabs) && p.tabs.includes(t.id))
   const failed: string[] = []
-  for (const t of ts) {
-    if (p.go === true) await Promise.resolve(send({ target: t.id, text: GO_ON, whenIdle: true })).catch(e => failed.push(`${t.name}: ${(e as Error).message}`))
-    if (!failed.some(f => f.startsWith(`${t.name}: `))) cutOffDone(t)
-  }
+  for (const t of ts)
+    try {
+      if (p.go === true) send({ target: t.id, text: GO_ON, whenIdle: true }) // it throws at once: one that isn't running keeps its offer, the rest go on
+      cutOffDone(t)
+    } catch (e) {
+      failed.push(`${t.name}: ${(e as Error).message}`)
+    }
   changed()
   if (failed.length) throw new Error(failed.join('; '))
   return { sent: p.go === true ? ts.length : 0 }

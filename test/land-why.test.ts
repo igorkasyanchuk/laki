@@ -23,6 +23,7 @@ test('R302: why it does not merge yet: a review before behind, behind before blo
   const label = (pr: object, w: object = {}) => nextStep({ kind: 'worktree', pr: { ...green, ...pr }, ...w } as unknown as WorkspaceView, [], { merge: true })?.label
   assert.equal(label({ ready: false, behind: true }), 'Behind main')
   assert.equal(label({ ready: false, behind: true }, { autoLand: true, fix: { pr: 9, updated: 'aaa', updates: 2 } }), 'Updating from main · 2 of 3')
+  assert.equal(label({ ready: false, behind: true }, { autoLand: true, fix: { pr: 9, updated: 'aaa', updates: 4, updateNo: 'aaa' } }), 'Behind main', 'refused, or past the third: nothing is under way')
   assert.equal(label({ ready: false, review: 'APPROVED' }), 'Blocked on GitHub')
   assert.equal(label({ ready: false, review: 'REVIEW_REQUIRED', behind: true }), 'In review')
 })

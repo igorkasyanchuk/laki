@@ -228,9 +228,9 @@ export async function linkAdd(dir: string, url: string, title: string) {
 }
 // linkPin: a link pinned to a workspace's Links (a link in an agent's answer, or one you paste in its ⋯), first there,
 // kept in its storage folder (a restart and an archive keep it); http(s) only, no user or password in it, PIN_MAX at
-// most. Unpinned: one an agent published stays a link, one you pasted goes
+// most. Unpinned: one an agent published stays a link, one you pasted goes (keep, a star taken off: it stays too)
 export const PIN_MAX = 8
-export async function linkPin(p: { ws?: unknown; url?: unknown; title?: unknown; pin?: unknown }) {
+export async function linkPin(p: { ws?: unknown; url?: unknown; title?: unknown; pin?: unknown; keep?: unknown }) {
   const ws = findWs(String(p.ws ?? ''))
   const dir = storageOf(ws)
   if (!dir) throw new Error(`${ws.name || ws.id}: links are kept only for a workspace on this Mac`)
@@ -255,7 +255,7 @@ export async function linkPin(p: { ws?: unknown; url?: unknown; title?: unknown;
     const next = at
       ? pin
         ? kept.map(l => (l === at ? { ...l, pin: true as const } : l))
-        : at.you
+        : at.you && p.keep !== true
           ? kept.filter(l => l !== at)
           : kept.map(l => (l === at ? (({ pin: _, ...rest }) => rest)(l) : l))
       : pin

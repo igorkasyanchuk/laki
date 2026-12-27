@@ -76,9 +76,9 @@ export function AgentLive({ ws }: { ws: string }) {
       e => saved.set(ws, { err: String((e as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }),
     ).then(() => redraw(n => n + 1))
   }
-  // ×, on the card and the pill: held or recording, it stays (its Give back is there)
+  // ×, on the card and the pill: held or recording, it only folds (its Give back is there, and no step comes to bring it back)
   const hide = (e: React.MouseEvent) =>
-    openMenu(e, [
+    held ? on('fold') : openMenu(e, [
       { label: 'Hide until its next step', icon: 'timer', run: () => on('hide') },
       { label: 'Hide in this workspace', icon: 'x', tip: '⌘K brings it back', run: () => (liveHide(ws, true), frames.delete(ws), redraw(n => n + 1)) },
       { label: 'Clear the steps', icon: 'trash', run: () => (frames.delete(ws), on('fold')) },

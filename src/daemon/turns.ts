@@ -458,6 +458,12 @@ function cutTurn(tab: Tab, f: Flight) {
   rtOf(tab.id).asked ??= f.asked
   void turnEnded(tab, ws)
 }
+// a turn you stopped has no end of its own (turnEnded): over all the same, so no later restart cut it off. at cleared too:
+// its start may still be on its way to the file (turnStarts)
+cutOffHook.stopped = t => {
+  cutOf(t.id).at = undefined
+  fly(m => void delete m[t.id])
+}
 // ptyDied.ts': the pty host ended with the daemon up: the same for each tab that was mid-turn
 cutOffHook.died = ts => {
   const m = readJson<Record<string, Flight>>(flightFile) ?? {}

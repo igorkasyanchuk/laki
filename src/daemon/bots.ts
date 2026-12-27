@@ -2263,7 +2263,8 @@ const followAnew = <T extends NonNullable<Workspace['fromBot']>>({ stopped: _s, 
 // your message to it: what it stopped following (the limit, Stop, Done:) it follows again, its counts from 0
 // A99: a thread you stopped stays so till a message there (chat; none: the main one)
 export function botHeard(id: string, chat?: string) {
-  const open = botMsgs(id).slice(botMsgs(id).findLastIndex(x => x.role === 'user') + 1).some(m => askOpen(m) && m.ask!.act?.kind !== 'follow') // your answer to its question (A140: a card that it gave up is none), maybe hours later: where its workspaces stand goes after it
+  const msgs = factOf(botIdOf(chat) === id ? chat! : botChat(id)).msgs // A182: the chat you answered in, a thread's too
+  const open = msgs.slice(msgs.findLastIndex(x => x.role === 'user') + 1).some(m => askOpen(m) && m.ask!.act?.kind !== 'follow') // your answer to its question (A140: a card that it gave up is none), maybe hours later: where its workspaces stand goes after it
   const still = new Set<string | undefined>()
   for (const t of state.bots?.find(b => b.id === id)?.threads ?? []) if (t.stopped) t.archived || t.id === botThreadOf(chat) ? delete t.stopped : still.add(t.id)
   for (const w of state.workspaces) {

@@ -21,5 +21,5 @@ explanation in sight; test:sheet has the page (`bot-settings`, the phone's too).
 A189: `Bot.acts` (`merge`, `ship`, `archive`: `self`, `ask`, `never`; the window's alone, as `level`): `shared/actMay.ts` `actGate`,
 asked by `aiMerge`, `aiShip` and laki_archive on a turn that isn't your message (ai.ts `actWay`). Unset is `self`, but a PR whose
 `checks` are '' asks (refused with never ask on). `ask` with never ask is an Inbox card (`ownerAsk.ts`; a PR gone red or closed by
-then isn't merged and the card stays). A hand-off or a workspace it didn't start keeps its own, stricter rule. `actsSay` is
+then isn't merged, nor a workspace shipped where an agent began to work since, and the card stays). A hand-off or a workspace it didn't start keeps its own, stricter rule. `actsSay` is
 `botSystem`'s sentence and laki_bot_workspaces' `byItself`. A bot's file (Export) doesn't carry it: permissions never go.

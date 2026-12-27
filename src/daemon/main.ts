@@ -773,7 +773,7 @@ const api = {
   tabPath: (p: { tab: string; path: string }) => filesMod.tabPath(String(p.tab ?? ''), String(p.path ?? '')).then(path => ({ path })), // a terminal's relative path ⌘-clicked: where it is (the shell's folder now, up)
   imageRead: (p: In<typeof filesMod.imageRead>) => filesMod.imageRead(p), // a terminal link's picture anywhere on this Mac (its hover card)
   artifactList: (p: { ws: string }) => artifactsMod.artifactList(p.ws),
-  artMark: (p: In<typeof artMarkMod.artMark>) => artMarkMod.artMark(p), botArtMark: (p: In<typeof artMarkMod.botArtMark>) => artMarkMod.botArtMark(p) /* F171 */, artifactsFor: (p: In<typeof artifactsMod.artifactsFor>) => artifactsMod.artifactsFor(p), // A24: laki_artifacts' list (an agent's, a bot's: no chats/, scratch/ or hidden one)
+  artMark: (p: In<typeof artMarkMod.artMark>) => artMarkMod.artMark(p), botArtMark: (p: In<typeof artMarkMod.botArtMark>) => artMarkMod.botArtMark(p), artifactsFor: (p: In<typeof artifactsMod.artifactsFor>) => artifactsMod.artifactsFor(p), // F171: important or not; A24: laki_artifacts' list (an agent's, a bot's: no chats/, scratch/ or hidden one)
   artifactRead: (p: In<typeof artifactsMod.artifactRead>) => artifactsMod.artifactRead(p), // A24: its text
   botKeep: (p: In<typeof botWork.botKeep>) => botWork.botKeep(p), // A24: a bot's copy of a workspace's artifact
   linkPin: (p: In<typeof artifactsMod.linkPin>) => artifactsMod.linkPin(p), // a link pinned to a workspace's Links (the Reader's pin, its ⋯'s Pin a link…), or unpinned
@@ -871,7 +871,7 @@ const api = {
   syncResolve: (p: In<typeof syncMod.syncResolve>) => syncMod.syncResolve(p),
   syncStop: () => syncMod.syncStop(), syncBack: (p: In<typeof syncMod.syncBack>) => syncMod.syncBack(p), // F97
   uninstall: (p: In<typeof uninstallMod.uninstall>) => uninstallMod.uninstall(p, () => shutdown()), // B3: Uninstall Laki's rows; run: removed (stop: the daemon too, now)
-  cutOffGo: (p: In<typeof cutOffGo>) => cutOffGo(p) /* R303 */, wakeDismiss: (p: In<typeof wakeDismiss>) => wakeDismiss(p), // { tab }: the Continue-after-sleep offer gone (its Continue or Dismiss)
+  cutOffGo: (p: In<typeof cutOffGo>) => cutOffGo(p), wakeDismiss: (p: In<typeof wakeDismiss>) => wakeDismiss(p), // R303: the turns a restart cut off, Continue or Dismiss; { tab }: the Continue-after-sleep offer gone (its Continue or Dismiss)
   contextParts: (p: In<typeof contextParts>) => contextParts(p), // { tab }: what fills a claude tab's context (the context meter's What fills it)
   skillOpen: (p: In<typeof metersMod.skillOpen>) => metersMod.skillOpen(p), // B7: a skill a tab's chat loaded, its SKILL.md in the editor // A9: each agent CLI's version, the newest, how it updates
   tabAccount: (p: In<typeof core.tabAccount>) => core.tabAccount(p, true), accountMove: (p: In<typeof core.accountMove>) => core.accountMove(p),

@@ -1071,7 +1071,7 @@ async function autoPR(ws: Workspace, pr: PR) {
   const f: PRFix = ws.fix?.pr === pr.number ? { ...ws.fix } : { pr: pr.number }
   if (retry.delete(`${ws.id}:ci`)) Object.assign(f, { ci: undefined, tries: 0, saved: undefined }) // and the current commit's failure goes again (W28: its kept tries stay in Artifacts)
   if (retry.delete(`${ws.id}:merge`)) Object.assign(f, { merge: undefined, merges: 0 })
-  if (retry.delete(`${ws.id}:land`)) f.land = f.updates = f.updated = undefined
+  if (retry.delete(`${ws.id}:land`)) f.land = f.updates = f.updated = f.updateNo = undefined
   const max = state.settings?.prTries || PR_TRIES
   if (ws.autoFix) {
     if (pr.checks === 'pass') (f.tries = 0), (f.saved = undefined), wsLog(ws, 'fix CI: checks pass') // W28: its kept diffs stay in Artifacts

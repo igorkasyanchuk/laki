@@ -193,8 +193,7 @@ async function review(ws: Workspace, agent: 'claude' | 'codex', run: CheckRun, r
   try {
     const r = await askReviewer(ws, agent, (await diff(ws.id)).diff, { of: `branch ${ws.branch} against ${ws.base}`, system: REVIEW_SYSTEM, ask: `check review: ${ws.id}`, name: `Done check · ${ws.name ?? ws.id}` }, { only: rest?.read?.left, go: () => (stops.get(ws.id) ?? 0) === began })
     const said = r.notes.filter(n => n && !LGTM.test(n))
-    // one part's answer as it came; of several, the first five lines
-    const note = [...(rest?.note ? [rest.note] : []), ...(said.length > 1 ? [said.flatMap(n => n.split('\n').filter(l => l.trim())).slice(0, 5).join('\n')] : said)].join('\n').slice(0, 3000)
+    const note = [...(rest?.note ? [rest.note] : []), ...said].join('\n').slice(0, 12_000) // every part's: up to 5 lines each
     const read = rest?.read ? readMore(rest.read, r.read) : r.read
     run.review = { agent, model, ...(note ? { state: 'note', note } : { state: 'pass' }), ...(read.left && { read }) }
   } catch (e) {
@@ -231,7 +230,9 @@ async function askedCheck(ws: Workspace, agent: 'claude' | 'codex', run: CheckRu
 // shows them and you send the ones you pick. One at a time per workspace
 const OPINION_SYSTEM = `${REVIEW_SYSTEM} Write each problem on its own line as: <high|medium|low> <file>:<line> <what is wrong>.`
 const asking = new Set<string>()
-// rest (R301): the files the kept one left, their findings beside its own
+const FINDINGS_MAX = 100 // kept: up to 5 a part, 4 parts a read, and each Read the rest adds its own
+// rest (R301): the files the kept one left, their findings beside its own, of what that one read (uncommitted or not) and
+// as old as it is: its first part isn't read again
 export async function runSecondOpinion(o: { ws: string; agent?: unknown; uncommitted?: boolean; rest?: unknown }): Promise<{ agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; empty?: true; read?: PartsRead }> {
   const ws = state.workspaces.find(w => w.id === o.ws || w.name === o.ws)
   if (!ws) throw new Error(`no workspace ${o.ws}`)
@@ -240,15 +241,16 @@ export async function runSecondOpinion(o: { ws: string; agent?: unknown; uncommi
   asking.add(ws.id)
   try {
     const tree = await treeOf(ws).catch(() => '') // the tree it reads, before the review: one the agent moves meanwhile is stale
-    const text = (await diff(ws.id, o.uncommitted === true)).diff
-    if (!text.trim()) return { agent, lgtm: true, findings: [], empty: true }
     const was = o.rest === true ? keptOf(ws) : undefined
-    const r = await askReviewer(ws, agent, text, { of: o.uncommitted ? 'its uncommitted changes' : `branch ${ws.branch} against ${ws.base}`, system: OPINION_SYSTEM, ask: `second opinion: ${ws.id}`, name: `Second opinion · ${ws.name ?? ws.id}` }, { only: was?.read?.left })
-    const findings = [...(was?.findings ?? []), ...r.notes.flatMap(n => (!n || LGTM.test(n) ? [] : findingsOf(n)))].slice(0, 20)
+    const unc = was ? was.uncommitted === true : o.uncommitted === true
+    const text = (await diff(ws.id, unc)).diff
+    if (!text.trim()) return { agent, lgtm: true, findings: [], empty: true }
+    const r = await askReviewer(ws, agent, text, { of: unc ? 'its uncommitted changes' : `branch ${ws.branch} against ${ws.base}`, system: OPINION_SYSTEM, ask: `second opinion: ${ws.id}`, name: `Second opinion · ${ws.name ?? ws.id}` }, { only: was?.read?.left })
+    const findings = [...(was?.findings ?? []), ...r.notes.flatMap(n => (!n || LGTM.test(n) ? [] : findingsOf(n)))].slice(0, FINDINGS_MAX)
     const all = was?.read ? readMore(was.read, r.read) : r.read
     const read = all.left && { read: all }
     wsLog(ws, `second opinion (${agent}): ${findings.length ? `${findings.length} findings` : 'nothing found'}${read ? `, ${readWords(all)}` : ''}`)
-    keep(ws, { agent, lgtm: !findings.length, findings, at: Date.now(), tree, ...read, ...(o.uncommitted === true && { uncommitted: true }), ...(was?.sent && { sent: was.sent }) })
+    keep(ws, { agent, lgtm: !findings.length, findings, at: Date.now(), tree: was ? was.tree : tree, ...read, ...(unc && { uncommitted: true }), ...(was?.sent && { sent: was.sent }) })
     return { agent, lgtm: !findings.length, findings, ...read }
   } finally {
     asking.delete(ws.id)
@@ -278,7 +280,7 @@ function keptOf(ws: Workspace): Kept | undefined {
     const k = f ? JSON.parse(readStorage(dirname(f), f, 1 << 20, m => wsLog(ws, `second opinion: ${m}`)) ?? 'null') : undefined // R89: never a FIFO's wait
     const ok = k && (k.agent === 'claude' || k.agent === 'codex') && typeof k.at === 'number' && typeof k.tree === 'string' && Array.isArray(k.findings) && k.findings.every((x: Finding) => x && SEVS.has(x.severity) && typeof x.text === 'string')
     if (!ok) return
-    const v: Kept = { agent: k.agent, lgtm: !k.findings.length, findings: k.findings.slice(0, 20), at: k.at, tree: k.tree, ...((r => Array.isArray(r?.left) && r.left.every((x: unknown) => typeof x === 'string') && Number.isInteger(r.files) && Number.isInteger(r.of) && { read: { files: r.files, of: r.of, left: r.left } })(k.read)), ...(k.uncommitted === true && { uncommitted: true }), ...(Array.isArray(k.sent) && { sent: k.sent.filter(Number.isInteger) }) }
+    const v: Kept = { agent: k.agent, lgtm: !k.findings.length, findings: k.findings.slice(0, FINDINGS_MAX), at: k.at, tree: k.tree, ...((r => Array.isArray(r?.left) && r.left.every((x: unknown) => typeof x === 'string') && Number.isInteger(r.files) && Number.isInteger(r.of) && { read: { files: r.files, of: r.of, left: r.left } })(k.read)), ...(k.uncommitted === true && { uncommitted: true }), ...(Array.isArray(k.sent) && { sent: k.sent.filter(Number.isInteger) }) }
     kept.set(ws.id, v)
     return v
   } catch {
@@ -317,14 +319,19 @@ export async function check(tab: Tab, o: { force?: boolean; after?: boolean; qui
   } finally {
     running.delete(ws.id)
     changed()
-    const next = again.get(ws.id)
-    again.delete(ws.id)
-    let redo = !!o.quiet && run?.status !== 'passed' // F91: the first turn that ended meanwhile is checked itself then, as nobody was told; the rest as ever
-    if (run?.status === 'failed' && !redo) next?.delete(tab) // what failed is on its way to it: that turn's end is checked and told
-    // one after another: each tab's end is told once, a tree unchanged since: skipped. After one you asked for, a second
-    // on: laki check --wait looks every 0.5 s, and must see how its own ended before the next one takes its place
-    if (next) setTimeout(async () => { for (const t of next) if (state.tabs.includes(t)) await checkTold(t, { after: true, redo }), (redo = false) }, o.force ? 1000 : 0)
+    const redo = !!o.quiet && run?.status !== 'passed' // F91: the first turn that ended meanwhile is checked itself then, as nobody was told; the rest as ever
+    if (run?.status === 'failed' && !redo) again.get(ws.id)?.delete(tab) // what failed is on its way to it: that turn's end is checked and told
+    // after one you asked for, a second on: laki check --wait looks every 0.5 s, and must see how its own ended before the
+    // next one takes its place
+    waited(ws, redo, o.force ? 1000 : 0)
   }
+}
+// the turns that ended while the workspace was taken (a check, Read the rest), one after another: each tab's end is told
+// once, a tree unchanged since: skipped
+function waited(ws: Workspace, redo = false, ms = 0) {
+  const next = again.get(ws.id)
+  again.delete(ws.id)
+  if (next) setTimeout(async () => { for (const t of next) if (state.tabs.includes(t)) await checkTold(t, { after: true, redo }), (redo = false) }, ms)
 }
 // R182: its setup script still runs (a prompt sent at once, Settings): the check waits for it, one a tab. A tab at work by
 // then: that turn's end has its own
@@ -379,8 +386,15 @@ async function checkNow(ws: Workspace, tab: Tab, c: DoneCheck, turn: number, o: 
     // R304: its scripts' turn, one of a few at once on this Mac (checkLine.ts); what's there then is what's checked
     if (!ws.host && run.steps.length && (stops.get(ws.id) ?? 0) === began) {
       const at = Date.now()
-      if (!(await lineJoin(ws.id, { front: !!o.force }))) stops.set(ws.id, (stops.get(ws.id) ?? 0) + 1) // stopped or archived in line: none runs
-      else if (Date.now() - at > 50) {
+      if (!(await lineJoin(ws.id, { front: !!o.force }))) { // stopped or archived in line: nothing ran, so nothing failed: no try spent, its agent told nothing
+        for (const s of run.steps) s.state = 'skip'
+        run.why = 'stopped before its turn came'
+        run.status = 'unchecked'
+        if (o.quiet) wsLog(ws, `check: unchecked: ${run.why}`)
+        else say(ws, tab, turn, 'unchecked', run.why)
+        return run
+      }
+      if (Date.now() - at > 50) {
         const now = await treeOf(ws).catch(() => '')
         if (now && now !== tree) lastTree.set(ws.id, (tree = proof.tree = now)), (proof.facts = await factsBetween(ws, prev, tree))
       }
@@ -571,6 +585,7 @@ async function readRest(ws: Workspace) {
   } finally {
     running.delete(ws.id)
     changed()
+    waited(ws)
   }
 }
 export function checkAgain(o: { ws: string; quiet?: unknown; rest?: unknown; now?: unknown }): { skipped?: string } | Promise<{ skipped?: string }> {

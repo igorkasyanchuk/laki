@@ -1443,6 +1443,7 @@ test('A108: checkSays: a passed check with notes, things not done or weakened te
   assert.equal(s.body.split('\n').length, 9)
   assert.ok(s.body.split('\n').every(l => l.length <= 202))
   assert.match(s.body, /- and 2 more\nAsked for, not done:\n- the docs$/)
+  assert.equal(checkSays({ asked: { agent: 'claude', state: 'done', items: [{ done: false, text: 'the docs', unknown: true }] } }), undefined, 'not known is not not done')
   assert.deepEqual(checkSays(undefined, { weakened: 1 }), { head: '1 weakened test', body: '', notes: 0, left: 0, weakened: 1 })
 })
 

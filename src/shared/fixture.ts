@@ -6,9 +6,10 @@ const END = '(?=$|[\\s\'"`;,)\\]}@&/|<\\\\])' // nothing more of the value after
 const NO_VALUE = new RegExp(
   `^(?:(?:\\$\\{[^}\\n]*\\}[-/:._]?)+|\\$\\([^)\\n]*\\)|\\$[A-Z_][A-Z0-9_]*|[•*]{2,}|<[^<>\\n]*>|(?:string|number|boolean|undefined|null)|(?:process|import\\.meta|Deno)\\.env(?:\\.\\w+!?|\\[['"]\\w+['"]\\])|os\\.(?:environ\\[['"]\\w+['"]\\]|(?:environ\\.get|getenv)\\(['"]\\w+['"]\\)))${END}`,
 )
-// a call with no text of its own in it: readToken(), await token(id); decode('…') may hold the key
-const CALL = /^(?:await\s+)?(?:new\s+)?[A-Za-z_$][\w.$]{0,100}\([^'"`\n]{0,200}\)/
-export const placeholder = (rest: string) => NO_VALUE.test(rest) || CALL.test(rest)
+// a call with no text of its own in it: readToken(), await token(id); decode('…') may hold the key. code: the value stands
+// bare in code; a quoted one, a URL's password or a token is itself, brackets in it or not ("Tr0ub4dor(3)")
+const CALL = /^(?:await\s+)?(?:new\s+)?[A-Za-z_$][\w.$]{0,100}\([^'"`\n]{0,200}\)(?!\w)/
+export const placeholder = (rest: string, code = true) => NO_VALUE.test(rest) || (code && CALL.test(rest))
 // a file of tests by its path: a folder of them, or its own name
 export const testFile = (path: string) => /(?:^|\/)(?:tests?|__tests__|spec)\/|[._](?:test|spec)\.[^/.]+$/.test(path)
 // the host after user:password@: one of RFC 2606's (nobody has it), or this Mac

@@ -41,6 +41,7 @@ test('R304: six checks at once: two at a time, the rest numbered in line; stoppe
   assert.equal(log().length, 2)
   await rig.rpc('checkStop', { ws: f })
   await until(async () => (await check(f)).status !== 'checking', 'stopped in line')
+  assert.deepEqual([(await check(f)).status, (await check(f)).tries, (await check(f)).steps[0].state], ['unchecked', 0, 'skip'], 'nothing ran, so nothing failed')
   assert.equal((await check(e)).line, 1)
   await rig.rpc('checkAgain', { ws: c, now: true })
   await until(() => log().includes(`+${c}`), 'Check now: a third at once')

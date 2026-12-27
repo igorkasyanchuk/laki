@@ -37,7 +37,7 @@ export async function artMark(p: { ws?: unknown; path?: unknown; url?: unknown; 
   const marks = marksOf(dir).filter(x => existsSync(join(dir, x)))
   if (p.url !== undefined) {
     if (on && !pins.some(l => l.url === p.url) && marks.length + pins.length >= MARK_MAX) throw new Error(FULL)
-    await linkPin({ ws: ws.id, url: p.url, title: p.title, pin: on })
+    await linkPin({ ws: ws.id, url: p.url, title: p.title, pin: on, keep: true })
   } else {
     const path = on ? relative(realpathSync(dir), artFile(dir, p.path)) : String(p.path ?? '')
     if (on && !marks.includes(path) && marks.length + pins.length >= MARK_MAX) throw new Error(FULL)

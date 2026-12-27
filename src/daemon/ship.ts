@@ -283,7 +283,7 @@ async function secretsIn(ws: Workspace, from: string, to: string, ok: Set<string
     // alone: its first half) still stops it, said where
     if (file && lines.length)
       for (const f of findSecrets(lines.join('\n'), ws.id, file, m => {
-        if (placeholder(m.rest) || (testFile(file) && m.kind === 'password in a URL' && reservedHost(m.rest))) return true
+        if (placeholder(m.rest, m.code) || (testFile(file) && m.kind === 'password in a URL' && reservedHost(m.rest))) return true
         if (testFile(file)) raw.set(m.hash, m.value)
         return false
       }))

@@ -71,6 +71,21 @@ test("A189: a routine's merge by the bot's Permissions: no checks asks, by itsel
   next(call('laki_pr_merge', { ws: ws.id }), reply({ content: 'Merged.' }))
   await rig.rpc('botAsk', { id: bot.id, text: 'merge it' })
   assert.equal(merges(), 2, 'your word')
+  // a ship kept for the Inbox: not done over an agent that began to work there since, the card stays
+  await rig.rpc('botSet', { id: bot.id, never: true, acts: { ship: 'ask' } })
+  writeFileSync(join(ws.path, 'done.txt'), 'x\n')
+  next(call('laki_ship', { ws: ws.id, message: 'Deps' }), reply({ content: 'Asked.' }))
+  await rig.rpc('scheduleRun', { id: s.id })
+  const ship = await until(async () => (await rig.rpc('state')).bots[0].cards?.[0], 'its card') as any
+  await until(async () => !(await chat()).busy, 'its turn over')
+  const agent = (await rig.tab(ws.id)) as any
+  await rig.rpc('hook', { tab: agent.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'refactor it' } })
+  await assert.rejects(rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: ship.id, n: 0 }), /not shipped: an agent started working there since/)
+  assert.equal((await rig.rpc('state')).bots[0].cards?.[0]?.id, ship.id, 'it stays')
+  await rig.rpc('hook', { tab: agent.id, state: 'done', payload: { last_assistant_message: 'done' } })
+  next(reply({ content: 'Fine.' }))
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: ship.id, n: 1 })
+  await until(async () => !(await chat()).busy, 'it heard')
   // asks me, with Never ask on: a card in the Inbox, nothing by itself; red meanwhile: not merged, the card stays
   await rig.rpc('botSet', { id: bot.id, never: true, acts: { merge: 'ask' } })
   await round()
@@ -79,6 +94,8 @@ test("A189: a routine's merge by the bot's Permissions: no checks asks, by itsel
   assert.equal(merges(), 2)
   await pr([{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion: 'FAILURE' }], 'fail')
   await assert.rejects(rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.id, n: 0 }), /checks fail now: not merged/)
+  await pr([{ __typename: 'CheckRun', name: 'ci', status: 'IN_PROGRESS' }], 'pending')
+  await assert.rejects(rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.id, n: 0 }), /checks are running again: not merged/)
   await pr([{ __typename: 'CheckRun', name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], 'pass')
   next(reply({ content: 'Good.' }))
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.id, n: 0 })

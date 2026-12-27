@@ -2775,7 +2775,7 @@ export function CheckStrip({ tab, check, onNow, onRest, onAgain, onStop, onSend,
         {check.review && (
           <li className={`c-${check.review.state === 'note' ? 'fail' : check.review.state}`}>
             <span className="check-mark">{check.review.state === 'run' ? <Glyph s="running" /> : check.review.state === 'note' ? '!' : check.review.state === 'fail' ? '–' : CHECK_MARK[check.review.state]}</span>
-            <span className="queue-text">{check.review.agent} reviews the diff{check.review.state === 'fail' && check.review.note ? `: couldn't (${check.review.note})` : ''}{read && <span className="muted" data-tip={check.review.read?.left?.join('\n')}> · {read}</span>}{read && onRest && check.status !== 'checking' && check.review.state !== 'run' && <> <button type="button" className="link" onClick={onRest}>Read the rest</button></>}</span>
+            <span className="queue-text">{check.review.agent} reviews the diff{check.review.state === 'fail' && check.review.note ? `: couldn't (${check.review.note})` : ''}{read && <span className="muted" data-tip={check.review.read?.left?.slice(0, 200).join('\n')}> · {read}</span>}{read && onRest && check.status !== 'checking' && check.review.state !== 'run' && <> <button type="button" className="link" onClick={onRest}>Read the rest</button></>}</span>
           </li>
         )}
         {check.asked && (

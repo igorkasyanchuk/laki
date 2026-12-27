@@ -75,7 +75,7 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (pr && pr.draft) return { id: 'wait', label: 'Draft PR', tip: `#${pr.number} is a draft`, busy: true }
   if (pr && pr.ready !== false && pr.review !== 'REVIEW_REQUIRED' && o.merge) return { id: 'merge', label: `Merge #${pr.number}`, tip: `${pr.title ?? ''}${pr.title ? ': ' : ''}${pr.checks ? 'checks pass' : 'no checks'}, no conflicts`, tone: 'go' }
   // R302: what it really waits for: only its base moved on, a check or a rule GitHub still wants, or reviews
-  if (pr?.ready === false && pr.behind && pr.review !== 'REVIEW_REQUIRED') return { id: 'wait', label: w.autoLand && w.fix?.updated === pr.head ? `Updating from ${pr.base ?? 'its base'} · ${w.fix?.updates ?? 1} of 3` : `Behind ${pr.base ?? 'its base'}`, tip: `#${pr.number} is green, only behind ${pr.base ?? 'its base'}, which its repository wants in first`, busy: true }
+  if (pr?.ready === false && pr.behind && pr.review !== 'REVIEW_REQUIRED') return { id: 'wait', label: w.autoLand && w.fix?.updated === pr.head && w.fix?.updateNo !== pr.head ? `Updating from ${pr.base ?? 'its base'} · ${w.fix?.updates ?? 1} of 3` : `Behind ${pr.base ?? 'its base'}`, tip: `#${pr.number} is green, only behind ${pr.base ?? 'its base'}, which its repository wants in first`, busy: true }
   if (pr?.ready === false && pr.review === 'APPROVED') return { id: 'wait', label: 'Blocked on GitHub', tip: `#${pr.number}: a check or a rule its repository requires isn't met yet`, busy: true }
   if (pr) return { id: 'wait', label: 'In review', tip: `#${pr.number} waits for its reviews`, busy: true }
   const done = mine.find(t => t.kind === 'agent' && t.done && t.status === 'idle')

@@ -29,7 +29,7 @@ export function inboxCard(t: Chat, act: AiAct, text: string, options: string[], 
   const same = open.find(m => askKey(m.ask!.act!) === askKey(act))
   if (same) return said(same.ask!)
   if (open.length >= INBOX_MAX) throw new Error(`${INBOX_MAX} cards of yours wait in the user's Inbox already: wait for their answers`)
-  if (!ONE.includes(act.kind)) act.items ??= [{ id: act.id, label: act.label, ...(act.text !== undefined && { text: act.text }) }] // a result an item, one or many: a restart knows what was done
+  if (!ONE.includes(act.kind)) act.items ??= [{ id: act.id, label: act.label, ...(act.text !== undefined && { text: act.text }), ...(act.goes && { goes: act.goes }) }] // a result an item, one or many: a restart knows what was done
   const busy = (act.items ?? [act]).flatMap(i => (busyNow(act.kind, i.id) ? [i.id] : []))
   const ask: AiAsk = { id: randomBytes(6).toString('hex'), options, act, inbox: true, until: now() + INBOX_TTL, ...(busy.length && { busy }) }
   t.chat.push({ role: 'ai', text: `${text}\n\nValid until ${hhmm(ask.until!)}.`, at: Date.now(), ask })
@@ -53,9 +53,13 @@ export async function inboxAnswer(t: Chat, m: AiMsg, p: Parameters<typeof aiAnsw
   if (tgRpcs.has(rpc)) throw new Error('answer this one in Laki: its card is in the bot’s chat')
   if ((ask.act!.kind === 'delete' || ask.act!.kind === 'relay') && p.window !== true) throw new Error('only in Laki’s window')
   if (ask.until! <= now()) return expire(t, m), { kept: true }
-  // A189: hours may have passed: a PR that went red, closed or isn't the one it named stays unmerged, its card open
+  // A189: hours may have passed: a PR that went red, runs its checks again (a push since), closed or isn't the one it named
+  // stays unmerged, its card open
   const pr = ask.act!.kind === 'merge' ? prs.get(ask.act!.id) : undefined
-  if (ask.act!.kind === 'merge' && Number(p.n) === 0 && (pr?.state !== 'OPEN' || !ask.act!.label.includes(`#${pr.number}`) || pr.checks === 'fail' || pr.checks === 'cancelled')) throw new Error(pr?.state === 'OPEN' ? `PR #${pr.number}'s checks fail now: not merged` : 'its PR is closed or merged already')
+  if (ask.act!.kind === 'merge' && Number(p.n) === 0 && (pr?.state !== 'OPEN' || !ask.act!.label.includes(`#${pr.number}`) || pr.checks === 'fail' || pr.checks === 'cancelled' || pr.checks === 'pending')) throw new Error(pr?.state === 'OPEN' ? `PR #${pr.number}'s checks ${pr.checks === 'pending' ? 'are running again' : 'fail now'}: not merged` : 'its PR is closed or merged already')
+  // a ship commits what's there now: not half of what an agent began since
+  const not = ask.act!.kind === 'ship' && Number(p.n) === 0 ? inboxStill(ask, 'ship', ask.act!.id) : ''
+  if (not) throw new Error(`not shipped: ${not}`)
   waiting.delete(ask.id)
   seen.add(ask)
   try {

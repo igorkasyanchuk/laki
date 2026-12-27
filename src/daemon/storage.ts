@@ -15,6 +15,7 @@ import type { Tab, Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
 import { alertShow } from './alerts.ts'
 import { LINKS } from './artifacts.ts'
+import { MARKS } from './artMark.ts'
 import { firstLine, log, run, save, slug, state, tabsOf, tilde, wsLog } from './core.ts'
 import { dir } from './dir.ts'
 import { hidden } from './phone.ts'
@@ -36,7 +37,7 @@ export async function storageInfo() {
 // files in workspaces' storage folders not changed for settings.storageDays (unset: STORAGE_DAYS; 0: never) go, then the
 // folders left empty under them: hourly (main.ts). Only the folders Laki made (each workspace's own, live or
 // archived), never anything else in storageDir; a link is removed, not followed. F14 (shared/storage.ts): never Laki's
-// own (proof/: verify.ts keeps PROOF_KEEP turns itself; a brief, a recorded flow, the kept chats), .canvas/ or the links;
+// own (proof/: verify.ts keeps PROOF_KEEP turns itself; a brief, a recorded flow, the kept chats), .canvas/, the links or the marks;
 // scratch/ always after SCRATCH_DAYS, whatever storageDays (0 too). ponytail: a sync walk, hourly; async if folders get huge
 export function storageTidy(now = Date.now()) {
   const days = Number(state.settings?.storageDays ?? STORAGE_DAYS)
@@ -52,7 +53,7 @@ export function storageTidy(now = Date.now()) {
       return
     }
     for (const f of names) {
-      if (top && (f === LINKS || f === '.canvas' || LAKI_OWN.includes(f) || LAKI_FILES.includes(f))) continue // its kept links, its canvas, Laki's own (the chats go with the archive)
+      if (top && (f === LINKS || f === MARKS || f === '.canvas' || LAKI_OWN.includes(f) || LAKI_FILES.includes(f))) continue // its kept links, its important ones, its canvas, Laki's own (the chats go with the archive)
       const p = join(d, f)
       const st = statSafe(p)
       if (!st) continue

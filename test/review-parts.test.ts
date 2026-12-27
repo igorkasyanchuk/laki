@@ -24,10 +24,20 @@ test('R301: a diff in parts: code, tests, docs; lock and generated files named, 
   const rest = reviewParts(big, r.read.left)
   assert.equal(rest.parts.length, 4)
   assert.deepEqual(readMore(r.read, rest.read), { files: 9, of: 11, left: ['src/f8.ts', 'src/f9.ts'] })
-  // one over a part: its start, and it's said
-  const giant = reviewParts(file('src/giant.ts', 200_000))
-  assert.deepEqual([giant.parts.length, giant.read], [1, { files: 0, of: 1, left: ['src/giant.ts (its start only)'] }])
+  // one over a part: its start, and how far is said; Read the rest goes on from there, to its end
+  const long = file('src/giant.ts', 100_000) + file('src/z.ts', 10)
+  const giant = reviewParts(long)
+  assert.deepEqual([giant.parts.length, giant.read], [2, { files: 1, of: 2, left: ['src/giant.ts (its first 60000 characters only)'] }])
   assert.match(giant.parts[0], /cut at 60000 characters/)
+  const more = reviewParts(long, giant.read.left)
+  assert.match(more.parts[0], /^\n\(src\/giant\.ts's diff, from its character 60000 on\)\nx+\n$/)
+  assert.deepEqual(readMore(giant.read, more.read), { files: 2, of: 2 })
+  // every file left is named, however many: the rest is never taken for read
+  const many = Array.from({ length: 900 }, (_, i) => file(`src/m${i}.ts`, 900)).join('')
+  let read = reviewParts(many).read
+  while (read.left) read = readMore(read, reviewParts(many, read.left).read)
+  assert.deepEqual(read, { files: 900, of: 900 })
+  assert.match(reviewParts(file('package-lock.json', 10)).parts[0], /not shown: package-lock\.json/, 'nothing else changed: said all the same')
   assert.deepEqual(reviewParts(''), { parts: [], read: { files: 0, of: 0 } })
 })
 
@@ -59,6 +69,11 @@ test('R301: a bug in the last file of a 150 KB diff is found; of 400 KB what was
   assert.deepEqual([one.status, one.review.state, one.review.read], ['passed', 'note', undefined])
   assert.match(one.review.note, /z\.js:1 it drops the last row/)
   assert.ok(calls() >= 3, 'a call a part')
+  // every part's notes are kept, not the first five of them all
+  await rig.rpc('settingsSet', { env: { FAKE_REVIEW: 'src/a.js:1 one\nsrc/a.js:2 two\nsrc/a.js:3 three' } })
+  const parts = await checked()
+  assert.ok(parts.review.note.split('\n').length >= 9, parts.review.note)
+  await rig.rpc('settingsSet', { env: { FAKE_REVIEW: 'find' } })
   // 400 KB, the bug where it isn't read
   put(9)
   writeFileSync(join(ws.path, 'src/z.js'), `BUG_HERE\n${'// line\n'.repeat(5000)}`)
@@ -75,4 +90,19 @@ test('R301: a bug in the last file of a 150 KB diff is found; of 400 KB what was
   await rig.rpc('secondOpinion', { ws: ws.id, agent: 'claude', rest: true })
   const all = await rig.rpc('secondOpinion', { ws: ws.id, agent: 'claude', rest: true })
   assert.deepEqual([all.lgtm, all.findings.length, all.read], [false, 1, undefined])
+  // the diff changed between the two reads: the kept one stays as old as its first part
+  await rig.rpc('secondOpinion', { ws: ws.id, agent: 'claude' })
+  writeFileSync(join(ws.path, 'src/f0.js'), '// changed\n'.repeat(5000))
+  await rig.rpc('secondOpinion', { ws: ws.id, agent: 'claude', rest: true })
+  assert.equal((await rig.rpc('opinionLast', { ws: ws.id })).stale, true)
+  // a turn that ends while Read the rest runs is checked once it's over, not dropped
+  const four = await checked()
+  const tab = (await rig.tab(ws.id)) as any
+  const going = rig.rpc('checkAgain', { ws: ws.id, rest: true })
+  writeFileSync(join(ws.path, 'src/late.js'), 'late\n')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'done' } })
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).check.at, four.at, 'it waits')
+  await going
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).check.at !== four.at, 'its own check')
 })

@@ -55,6 +55,48 @@ test("R303: turns a restart cut off are offered to go on, with their ask and the
   await until(async () => !(await tab(docs.tab)).cutOff, 'your prompt')
 })
 
+test('R303: Continue on several: one that cannot be told keeps its offer, the ones after it go on', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const tabs: string[] = []
+  for (const name of ['one', 'two']) {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })
+    const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), `${name} up`) as any
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: name } })
+    await turnKept(rig, tab.id)
+    tabs.push(tab.id)
+  }
+  await rig.stop()
+  await rig.start()
+  const tab = async (id: string) => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)
+  for (const id of tabs) await until(async () => (x => x.cutOff && x.status === 'idle')(await tab(id)), 'offered, up')
+  await rig.rpc('input', { tab: tabs[0], data: '\x03' }) // it ends with an error: its tab stays
+  await until(async () => (await tab(tabs[0])).status === 'exited', 'the first ended')
+  await assert.rejects(rig.rpc('cutOffGo', { tabs, go: true }), /isn't running/)
+  await until(async () => (await rig.screen(tabs[1])).includes('Laki restarted in the middle'), 'the second told')
+  assert.deepEqual([!!(await tab(tabs[0])).cutOff, (await tab(tabs[1])).cutOff], [true, undefined])
+})
+
+test('R303: a turn you stopped with Esc before the restart is not offered; one still at work is', async t => {
+  const rig = await fresh(t, { env: { FAKE_PROMPT_EVENT: '1' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const tab = async (id: string) => (await rig.rpc('state')).tabs.find((x: any) => x.id === id)
+  const tabs: string[] = []
+  for (const name of ['stopped', 'working']) {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })
+    const id = (await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), `${name} up`) as any).id
+    await rig.rpc('send', { target: id, text: 'slow job' })
+    await turnKept(rig, id)
+    tabs.push(id)
+  }
+  await rig.rpc('input', { tab: tabs[0], data: '\x1b' })
+  await until(async () => (await tab(tabs[0])).status === 'idle', 'stopped')
+  await rig.stop()
+  await rig.start()
+  await until(async () => (await tab(tabs[1])).cutOff, 'the other one offered')
+  assert.equal((await tab(tabs[0])).cutOff, undefined)
+})
+
 test("R303: a scheduled run's turn is told its own way, never offered", async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
