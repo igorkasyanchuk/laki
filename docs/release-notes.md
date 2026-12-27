@@ -63,6 +63,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A workflow can say what happens to an event that comes while its run for that workspace is still going (**While running**): the newest one starts after it, or the run is stopped and starts again, unless it already did something others see. Skipped, as before, when it says nothing.
 - A bot's proposed batch is yours to correct before it runs: change what a step is told, leave one out, let one run without a step left out before it; its card follows, and the summary is told what's missing.
 - On a phone, opening a terminal sends its newest 1,000 lines, not all of a long scrollback: quicker over a slow link.
+- An agent or a bot reads a PDF artifact as its text, page by page, as it does Word, Excel and PowerPoint files (on a Mac).
 
 ## 0.113.0 · Dec 27, 2026
 

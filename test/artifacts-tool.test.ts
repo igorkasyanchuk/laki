@@ -2,13 +2,15 @@
 // projects'), never .laki-secrets, chats/ or scratch/; read one's text; a bot keeps a copy under from/<ws>/<day>/;
 // laki_bot_workspaces counts them; laki artifacts . --json is the tool's list
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { ART_READ } from '../src/daemon/artifacts.ts'
 import { docMd } from '../src/daemon/officeText.ts'
+import { pdfText } from '../src/daemon/pdf.ts'
 import { BOT_KEY, fresh, until } from './helpers.ts'
 import { docx, locked, pptx, xlsx } from './office.ts'
+import { tmp } from './tmp.ts'
 
 test('A24: a kept bot reads its project’s workspace artifacts, not another’s; an agent its own; secrets and chats refused; keep copies, never a link; the CLI lists the same', async t => {
   const rig = await fresh(t)
@@ -92,9 +94,39 @@ test('F71: a Word document, a workbook and a deck read as Markdown; a locked one
   const no = await read('locked.docx', locked)
   assert.deepEqual([no.binary, no.text, /encrypted/.test(no.note)], [true, undefined, true])
   assert.match((await read('fake.xlsx', Buffer.from('just text'))).note, /not a workbook/)
+  if (process.platform === 'darwin') { // F94
+    const page = await read('plan.pdf', pdf('Ship on Friday'))
+    assert.deepEqual([page.text, page.extracted, page.kind], ['## Page 1\n\nShip on Friday', true, 'pdf'])
+    const scan = await read('scan.pdf', pdf(''))
+    assert.deepEqual([scan.binary, scan.text, /no text in it/.test(scan.note)], [true, undefined, true])
+  }
   const long = await read('long.docx', docx(...Array.from({ length: 300 }, () => 'é'.repeat(700))))
   assert.ok(long.extracted && long.cut && Buffer.byteLength(long.text) <= ART_READ && !long.text.includes('\uFFFD'), 'cut on a whole letter')
   assert.equal((await read('notes.md', Buffer.from('# Hi'))).extracted, undefined, 'a text file as before')
   // lists keep their marks, two tables in a row are two
   assert.equal(docMd({ blocks: [{ k: 'li', t: 'one', kind: 'decimal', i: 1 }, { k: 'li', t: 'in', kind: 'bullet', n: 1 }, { k: 'row', cells: ['a'], head: true }, { k: 'row', cells: ['1'] }, { k: 'row', cells: ['b'], head: true }] }), '1. one\n  - in\n\n| a |\n| --- |\n| 1 |\n\n| b |\n| --- |')
+})
+
+// a PDF with a page for each text (none: a page with no text), its cross-reference table right
+function pdf(...pages: string[]) {
+  const kids = pages.map((_, i) => `${4 + i * 2} 0 R`).join(' ')
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', ...pages.flatMap((t, i) => {
+    const s = t && `BT /F1 18 Tf 40 100 Td (${t}) Tj ET`
+    return [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 200] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`, `<< /Length ${s.length} >>\nstream\n${s}\nendstream`]
+  })]
+  let out = '%PDF-1.4\n'
+  const at = objs.map((o, i) => { const n = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return n })
+  const xref = out.length
+  return Buffer.from(`${out}xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map(n => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`)
+}
+test('F94: a PDF is read as its text, a heading a page; one with no text layer stays binary and says why', { skip: process.platform !== 'darwin' && "macOS's PDFKit" }, async t => {
+  const dir = tmp(t, 'laki-pdf')
+  writeFileSync(join(dir, 'a.pdf'), pdf('Release plan for March', '', 'The total is 42'))
+  writeFileSync(join(dir, 'scan.pdf'), pdf(''))
+  const size = (f: string) => statSync(join(dir, f)).size
+  assert.deepEqual(await pdfText(join(dir, 'a.pdf'), size('a.pdf'), 1000), { text: '## Page 1\n\nRelease plan for March\n\n## Page 3\n\nThe total is 42' })
+  assert.deepEqual(await pdfText(join(dir, 'a.pdf'), size('a.pdf'), 5), { text: '## Page 1\n\nRelease plan for March', cut: true })
+  await assert.rejects(pdfText(join(dir, 'scan.pdf'), size('scan.pdf'), 1000), /^Error: no text in it \(a scan\?\)/)
+  writeFileSync(join(dir, 'no.pdf'), 'not one')
+  await assert.rejects(pdfText(join(dir, 'no.pdf'), 7, 1000), /not a PDF it can read/)
 })

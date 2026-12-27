@@ -106,3 +106,31 @@ export function pdfOf(abs: string, st: Pick<Stats, 'mtimeMs' | 'size'>, runner: 
   pending.set(key, doc)
   return doc
 }
+
+// F94: its words for an agent (laki_artifacts read), page by page as Markdown: no page drawn. None off a Mac (the file is
+// binary there); a locked one or one with no text (a scan) says so. most: stops once it has so many characters
+const TEXT = `ObjC.import('Quartz')
+function run(argv) {
+  const [path, most] = [argv[0], Number(argv[1])]
+  const doc = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(path))
+  if (doc.isNil()) throw new Error('not a PDF it can read')
+  if (doc.isLocked) throw new Error('locked with a password')
+  const pages = []
+  let n = 0, i = 0
+  for (; i < doc.pageCount && n <= most; i++) {
+    const t = doc.pageAtIndex(i).string
+    const s = t.isNil() ? '' : t.js.trim()
+    if (s) pages.push('## Page ' + (i + 1) + '\\n\\n' + s), (n += s.length)
+  }
+  return JSON.stringify({ text: pages.join('\\n\\n'), cut: i < doc.pageCount })
+}`
+export async function pdfText(abs: string, size: number, most: number): Promise<{ text: string; cut?: true } | undefined> {
+  if (process.platform !== 'darwin') return
+  if (size > PDF_MAX) throw new Error(`over ${PDF_MAX >> 20} MB: its text isn't read`)
+  const out = await placed(() => run('osascript', ['-l', 'JavaScript', '-e', TEXT, abs, String(most)], { timeout: 60000, maxBuffer: 32 << 20 })).catch(e => {
+    throw new Error(/locked with a password|not a PDF it can read/.exec(String((e as { stderr?: unknown }).stderr ?? (e as Error).message))?.[0] ?? "macOS couldn't read its text")
+  })
+  const r = JSON.parse(String(out.stdout)) as { text: string; cut: boolean }
+  if (!r.text) throw new Error('no text in it (a scan?): only its pages as pictures')
+  return { text: r.text, ...(r.cut && { cut: true as const }) }
+}

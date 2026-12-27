@@ -8,6 +8,7 @@ import { lstat, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
 import { SHARED, writeAtomic } from '../shared/conn.ts'
 import { officeText } from './officeText.ts'
+import { pdfText } from './pdf.ts'
 import { widgetEvent } from './widgetEvents.ts'
 import type { ArtPick, KeptArts, Link, Tab, Workspace } from '../shared/types.ts'
 import { changed, findWs, KEPT_META, keptRoot, log, openPath, type Runtime, state, storageHas, storageOf, wsLog } from './core.ts'
@@ -349,7 +350,7 @@ export async function artifactRead(p: { ws: string; path: string }): Promise<{ p
   const size = lstatSync(abs).size
   const kind = extname(abs).slice(1).toLowerCase() || 'file'
   try {
-    const got = await officeText(abs, size)
+    const got = (await officeText(abs, size)) ?? (kind === 'pdf' ? await pdfText(abs, size, ART_READ) : undefined)
     if (got) {
       const all = Buffer.from(got.text)
       const text = all.length > ART_READ ? all.subarray(0, ART_READ).toString('utf8').replace(/\uFFFD$/, '') : got.text // never half a letter
