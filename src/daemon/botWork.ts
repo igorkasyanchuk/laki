@@ -35,7 +35,7 @@ import { execGroup, killGroup, own } from './resources.ts'
 import { MAX_TEXT, MEDIA_MAX } from './files.ts'
 import { PDF_MAX, type PdfDoc, pdfOf } from './pdf.ts'
 import { realOf } from './wrapBox.ts'
-import { artFile, artifactList, artifacts, artNo, links } from './artifacts.ts'
+import { artFile, artifactList, artifacts, artNo, links, page } from './artifacts.ts'
 import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
@@ -550,9 +550,10 @@ export function pathIn(b: Bot, p: unknown, o: { write?: boolean; own?: boolean }
   if (o.write && inInbox(b, real)) throw new Error('not its inbox: only its workspaces send there') // A25: what's there came from one
   return real
 }
+const BY_NAME = new Intl.Collator('en', { numeric: true })
 const SKIP = new Set(['node_modules', '.git', '.vault', 'dist', 'out', '.next', 'target'])
 const READ_MAX = 256 << 10
-export function botFiles(o: { bot?: string; botChat?: string; folder?: string; path?: string; pattern?: string; op?: string; to?: string }) {
+export function botFiles(o: { bot?: string; botChat?: string; folder?: string; path?: string; pattern?: string; op?: string; to?: string; from?: number }) {
   const b = mine(o.bot)
   if (!b.folders?.length) throw new Error(`${b.name} has no folders: its Settings › Folders`)
   const op = o.op ?? (o.pattern ? 'search' : 'list')
@@ -564,8 +565,10 @@ export function botFiles(o: { bot?: string; botChat?: string; folder?: string; p
   }
   const root = o.folder ? pathIn(b, o.folder) : o.path ? pathIn(b, o.path) : b.folders[0].path
   if (op === 'list') {
-    const names = readdirSync(root, { withFileTypes: true }).slice(0, 500)
-    return { folder: root, entries: names.map(d => `${d.name}${d.isDirectory() ? '/' : ''}`) }
+    // A141: by name, so its parts never overlap; total and next say when it isn't all
+    const names = readdirSync(root, { withFileTypes: true }).map(d => `${d.name}${d.isDirectory() ? '/' : ''}`).sort(BY_NAME.compare)
+    const { items, total, next } = page(names, o.from, 500)
+    return { folder: root, total, ...(next && { next }), entries: items }
   }
   if (op !== 'search') throw new Error('op: list, search, delete or move')
   const pat = String(o.pattern ?? '').toLowerCase()
@@ -698,7 +701,10 @@ export function botRead(o: { bot?: string; path?: string; from?: number; offset?
   if (lstatSync(p).isDirectory()) {
     // L9: a folder of its own artifacts (the files you added: from/you/<day>): its names, newest first
     const own = (() => { try { return realpathSync(artDir(b.id)) } catch { return '' } })()
-    if (own && (p === own || p.startsWith(own + sep))) return { path: p, files: readdirSync(p).sort().reverse().slice(0, 200) }
+    if (own && (p === own || p.startsWith(own + sep))) {
+      const { items, total, next } = page(readdirSync(p).sort().reverse(), o.from, 200)
+      return { path: p, total, ...(next && { next }), files: items }
+    }
     throw new Error(`${o.path} is a folder: laki_bot_files`)
   }
   const size = statSync(p).size

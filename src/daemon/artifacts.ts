@@ -309,11 +309,23 @@ export const artNo = (rel: string) => rel.split(/[\\/]+/).filter(x => x && x !==
 // laki_artifacts' list: its files (newest first, ART_LIST at most; kind: one of shared/storage.ts' (screenshots,
 // reports…: F14) or an extension, md or .png) and its links
 const ART_LIST = 200
-export async function artifactsFor(p: { ws: string; kind?: unknown }) {
+// A141: a part of a list for a tool: n of it at most from the from'th, as many as fit in its answer (room characters);
+// total, and next (where to go on) only when there's more. They come before the list: a cut answer still says so
+const ROOM = 11_000 // under laki_bot_files' and laki_artifacts' max
+export function page<T>(list: T[], from: unknown, n: number, room = ROOM): { items: T[]; total: number; next?: number } {
+  const at = from ?? 0
+  if (typeof at !== 'number' || !Number.isInteger(at) || at < 0 || at > list.length) throw new Error(`from: a number from 0 to ${list.length} (the last answer's next)`)
+  let end = at
+  for (let left = room; end < list.length && end - at < n; end++) if ((left -= JSON.stringify(list[end]).length + 1) < 0 && end > at) break
+  return { items: list.slice(at, end), total: list.length, ...(end < list.length && { next: end }) }
+}
+// after: from that file on, in parts (its tool; `from` is who asks here)
+export async function artifactsFor(p: { ws: string; kind?: unknown; after?: unknown }) {
   const ws = findWs(p.ws)
   const want = typeof p.kind === 'string' && p.kind.trim() ? p.kind.trim().replace(/^\./, '').toLowerCase() : ''
   const files = (await artifactList(ws.id, true)).filter(f => !want || f.kind === want || extname(f.path).slice(1).toLowerCase() === want)
-  return { files: files.slice(0, ART_LIST).map(f => ({ path: f.path, kind: f.kind, size: f.size, at: f.at })), ...(files.length > ART_LIST && { more: files.length - ART_LIST }), links: (links.get(ws.id) ?? []).map(l => ({ title: l.title, url: l.url })) }
+  const { items, total, next } = page(files.map(f => ({ path: f.path, kind: f.kind, size: f.size, at: f.at })), p.after, ART_LIST, p.after === undefined ? Infinity : ROOM)
+  return { ...(p.after !== undefined && { total }), ...(next && { next, more: total - next }), files: items, links: (links.get(ws.id) ?? []).map(l => ({ title: l.title, url: l.url })) }
 }
 // laki_artifacts read: one text file's text (ART_READ at most); F71: a Word document's, a workbook's or a deck's as
 // Markdown; a picture or another binary, or one that can't be read: its size only, and why

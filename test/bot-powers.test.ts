@@ -353,6 +353,21 @@ test('bot powers: check-ins, tasks, its workspaces; messages between bots; routi
   await rig.rpc('botSet', { id: a.id, folders: [{ path: docs }, { path: out, write: true }] })
   assert.deepEqual((await A('botFiles', { op: 'search', pattern: 'totals' })).hits, ['sub/plan.md:2: ship the totals fix'])
   assert.match((await A('botRead', { path: 'sub/plan.md' })).text, /^# Plan/)
+  // A141: a list says how many there are, and goes on from next: 700 files, each once
+  const few = await A('botFiles', { path: docs })
+  assert.deepEqual([few.entries, few.total, 'next' in few], [['leak.txt', 'sub/'], 2, false])
+  const lots = join(docs, 'lots')
+  mkdirSync(lots)
+  for (let i = 1; i <= 700; i++) writeFileSync(join(lots, `f${i}.pdf`), '')
+  const one = await A('botFiles', { op: 'list', path: lots })
+  assert.deepEqual([one.entries.length, one.total, one.next, one.entries[1]], [500, 700, 500, 'f2.pdf'])
+  const two = await A('botFiles', { op: 'list', path: lots, from: one.next })
+  assert.deepEqual([two.entries.length, two.total, 'next' in two, new Set([...one.entries, ...two.entries]).size], [200, 700, false, 700])
+  for (const from of [-1, 1.5, 701, '3']) await assert.rejects(A('botFiles', { path: lots, from }), /from: a number from 0 to 700/)
+  for (let i = 0; i < 100; i++) writeFileSync(join(lots, `${'long '.repeat(40)}${i}.pdf`), '')
+  const long = await A('botFiles', { path: lots })
+  assert.ok(JSON.stringify(long).length < 12_000 && long.next === long.entries.length && long.total === 800, 'long names: fewer, never cut by the tool') // laki_bot_files' max
+  rmSync(lots, { recursive: true })
   await assert.rejects(A('botRead', { path: 'leak.txt' }), /not in its folders/)
   // A96: in parts, by whole lines
   const rows = Array.from({ length: 1312 }, (_, i) => `row ${i + 1} "${'x'.repeat(40)}" \u0416`)

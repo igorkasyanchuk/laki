@@ -45,6 +45,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - 1 to 9 answer an agent's question from the Reader's card too, as in Needs you; one that would allow something for good only lights up, and Enter presses it.
 - ⌘F on Board, Bots, Workflows, Specs and Notes goes to the page's filter, which names the key.
 - Intel Macs and Linux get a new Laki every tenth minor version (0.120.0, 0.130.0). Between them Laki, Homebrew and the release page keep offering the newest one made for that machine.
+- A bot asked about a folder with hundreds of files knows how many there are and reads the rest: it no longer takes the first 500 for all of them.
 
 ## 0.113.0 · Dec 27, 2026
 
