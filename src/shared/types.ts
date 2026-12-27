@@ -456,7 +456,7 @@ export const MERGE_METHODS: MergeMethod[] = ['squash', 'merge', 'rebase']
 
 // git: false for a plain folder (local workspaces only: no worktrees, branches, diff or PRs)
 // host: an SSH host (a ~/.ssh/config name or user@host): the folder is there, and so are git, gh and its tabs' programs
-export type Project = { teamMessages?: 'ask' /* A64: messages within a family (a lead and its workers) ask the user too; unset: they don't */; mcpSeen?: Record<string, string> /* A58: each MCP server's fingerprint as you confirmed it, by agent:scope:name (sees.ts mcpCheck; never env) */; flakes?: Flake[]; unanswered?: number /* Needs you › Unanswered: its agents' questions moved past are kept this many days (unanswered.ts; unset: off) */;
+export type Project = { chatHistory?: true /* F110: its agents may search its past chats */; teamMessages?: 'ask' /* A64: messages within a family (a lead and its workers) ask the user too; unset: they don't */; mcpSeen?: Record<string, string> /* A58: each MCP server's fingerprint as you confirmed it, by agent:scope:name (sees.ts mcpCheck; never env) */; flakes?: Flake[]; unanswered?: number /* Needs you › Unanswered: its agents' questions moved past are kept this many days (unanswered.ts; unset: off) */;
   id: string
   skills?: SkillProfile // its new workspaces' skills (wsTools.ts projectSkills), with its .laki.json's
   tidied?: GitTidied // B8: its git's last weekly tidy (daemon/gitTidy.ts)
@@ -2516,7 +2516,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 474
+export const API = 475
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

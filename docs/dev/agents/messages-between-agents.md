@@ -64,3 +64,9 @@ turn under way; typed in: the answer that isn't the one before it. Moved in the 
 
 **One agent named twice** (A124): laki_send's `targets` and laki_run's `tabs` are resolved first; two names of one tab (its
 workspace, `<ws>/<tab>`, its @name) are one `send`, its answer said for each (tools.ts `once`).
+
+F110 (`history.ts` `historyFind`): an agent's search of its project's past chats, by `Project.chatHistory` (`projectSet`, the user's, on
+the Mac: `AGENT_PROJECT_NO`, `remoteNo`). The project is the caller tab's (`agentTab(from)`). `chatSearch`'s second argument (never an
+RPC's) keeps it to that project, leaves the caller's chat out, redacts before it matches and cuts, and neither stops your search nor
+is stopped by one. `pastSaid` (shared/tools.ts) fences each hit for MCP and the CLI. `HISTORY_NOTE` is told at an agent's start only
+while it's on.

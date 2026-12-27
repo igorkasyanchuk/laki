@@ -181,7 +181,7 @@ function FlakyTests({ project, flakes }: { project: string; flakes?: Flake[] }) 
 }
 
 const unansweredFail = (e: Error) => void ask("That didn't work", { text: e.message, ok: 'OK' }) // Questions an agent moved past: the switch snaps back, this says why
-export type ProjectInfo = { burnCap?: number /* U241 */; teamMessages?: 'ask' /* A64 */; flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; mcpRules?: { act: 'deny' | 'ask'; rule: string }[] /* C16 */; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
+export type ProjectInfo = { chatHistory?: true /* F110 */; burnCap?: number /* U241 */; teamMessages?: 'ask' /* A64 */; flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; mcpRules?: { act: 'deny' | 'ask'; rule: string }[] /* C16 */; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -965,6 +965,13 @@ export function ProjectSection(p: {
         <div className="setting-box">
           <Switch className="switch-row" disabled={!bridge} tip={bridge ? undefined : 'Set it on the Mac itself'} on={p.project.teamMessages !== 'ask'} onChange={v => void api.call('projectSet', { id: p.project.id, teamMessages: v ? 'family' : 'ask' }).catch(unansweredFail)}>
             <Says title="A lead and its workers talk without asking" hint="On by default. Off: every message between workspaces waits for your Allow" />
+          </Switch>
+        </div>
+      </Group>
+      <Group title="Past chats">
+        <div className="setting-box">
+          <Switch className="switch-row" disabled={!bridge} tip={bridge ? undefined : 'Set it on the Mac itself'} on={!!p.project.chatHistory} onChange={v => void api.call('projectSet', { id: p.project.id, chatHistory: v }).catch(unansweredFail)}>
+            <Says title="Agents may search its past chats" hint="Off by default. This project's only, secrets masked, 5 results at a time; a chat may hold words from a page or a log, so agents are told it's data" />
           </Switch>
         </div>
       </Group>

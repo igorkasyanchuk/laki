@@ -109,6 +109,7 @@ import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planCopy, planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planPromote, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
 import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, noteTrashTidy, noteUpload, todoListGet, todoListSave } from './notes.ts'
+import { historyFind } from './history.ts'
 import { proveTidy, testProve } from './prove.ts'
 import { checkAgain, checkOne, checkStop, checkTidy, council, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
 import { contextExcise } from './excise.ts'
@@ -625,7 +626,7 @@ const api = {
   progress: (p: In<typeof core.progress>) => core.progress(p),
   botAgentAnswer: (p: In<typeof botAgentAnswer>) => botAgentAnswer(p), // A67: a bot's laki_answer
   permCeiling: (p: In<typeof agentWaits.permCeiling>) => agentWaits.permCeiling(p), // A85: the window's (main.ts' !app refusal)
-  inbox: (p: In<typeof inbox>) => inbox(p), shared: (p: In<typeof shared>) => shared(p), mailList: (p: In<typeof mailList>) => mailList(p), // A78: Info's Team mail // A66: an agent's mail, a workspace's shared facts (mailbox.ts)
+  historyFind: (p: In<typeof historyFind>) => historyFind(p), inbox: (p: In<typeof inbox>) => inbox(p), shared: (p: In<typeof shared>) => shared(p), mailList: (p: In<typeof mailList>) => mailList(p), // A78: Info's Team mail // A66: an agent's mail, a workspace's shared facts (mailbox.ts)
   askWait: (p: In<typeof askWait>) => askWait(p), askNow: (p: In<typeof askNow>) => askNow(p), // A65: laki ask's who-waits-on-whom and its one-tab look
   threadDraft: (p: In<typeof threadMod.threadDraft>) => threadMod.threadDraft(p), threadDrafts: (p: In<typeof threadMod.threadDrafts>) => threadMod.threadDrafts(p), threadDraftSet: (p: In<typeof threadMod.threadDraftSet>) => threadMod.threadDraftSet(p), threadDraftsSend: (p: In<typeof threadMod.threadDraftsSend>) => threadMod.threadDraftsSend(p), reviewNote: (p: In<typeof reviewNote>) => reviewNote(p), reviewAgentNotes: (p: In<typeof reviewAgentNotes>) => reviewAgentNotes(p), reviewNoteHide: (p: In<typeof reviewNoteHide>) => reviewNoteHide(p), // F47: an agent's notes on its diff's lines
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code

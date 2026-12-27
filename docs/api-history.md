@@ -481,3 +481,4 @@ needs no bump: `settingsSet` keeps any field.
 472: the WebSocket's `attach` takes `lines`: that much of the scrollback at most in its snapshot, the newest (E33)
 473: `run`'s `anyway`, and its `{ busy }` when something else holds the workspace's port; `runPort({ ws, how: 'move' | 'stop' })` (F87)
 474: `testProve({ ws })`: do the branch's new tests fail on the code before it (F112)
+475: `historyFind({ q })`, an agent's: its project's past chats; `projectSet`'s `chatHistory` allows it (F110)

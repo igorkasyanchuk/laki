@@ -69,6 +69,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - - A turn's snapshot no longer copies untracked files over 50 MB into your repo's `.git`: Undo, Rewind and a workspace from a turn leave them as they are and say which. Archiving still keeps everything.
 - - A tab whose program ended (an agent asleep, a finished script) keeps its screen as text: up to 10 MB less memory for each long one; it looks, copies and searches as before.
 - - *Do the new tests fail without the fix?* under a checked turn in the Reader: Laki runs the branch's new tests on the code before it and here. They fail there and pass here: proved. They pass there too: they prove nothing, and one click tells the agent.
+- - Agents can search their project's past chats (`laki history`, `laki_history`), once you turn it on in the project's settings: what was tried and why, with the workspace and PR, secrets masked. Never another project's.
 
 ## 0.113.0 · Dec 27, 2026
 

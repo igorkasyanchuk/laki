@@ -34,7 +34,7 @@ import { can } from './can.ts'
 import { checkCmd } from './check.ts'
 import { answerCmd } from './answer.ts'
 import { splitText } from '../shared/split.ts'
-import { type UpdateDone, updatedLine, askAgent, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
+import { type UpdateDone, updatedLine, askAgent, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, type Past, pastSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
@@ -1456,6 +1456,12 @@ async function main() {
       if (sub) unknown('inbox', sub)
       const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string }[]; total: number }>('inbox', { all: !!flags.all, from: caller() }))
       return out(r, r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`)
+    }
+    case 'history': { // F110
+      const q = rest.join(' ').trim()
+      if (!q) throw new Error('usage: laki history "<words>"')
+      const r = pastSaid(await rpc<Past>('historyFind', { q, from: caller() }))
+      return out(r, r.hits.map(h => `${h.at ? `${new Date(h.at).toLocaleString()}  ` : ''}${h.ws}${h.pr ? ` #${h.pr}` : ''}  ${h.who === 'you' ? 'the user' : h.agent}\n${h.text}`).join('\n\n') || 'nothing in its past chats')
     }
     case 'shared': {
       const [op = 'list', key, ...words] = rest

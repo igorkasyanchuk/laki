@@ -1131,19 +1131,24 @@ export function todayView(all = false): Today | undefined {
 const SEARCH_MS = 3000
 const LAST_ONLY = new Set(['gemini', 'grok', 'opencode', 'cursor']) // F116: their chats are in stores of their own
 let searchN = 0 // the newest search: an older one still reading stops (the window asked again as you typed)
-export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unknown; ms?: unknown }): Promise<{ hits: ChatHit[]; more?: true; late?: true; skipped?: ChatSkip[] }> {
+// own (F110, history.ts): one project's, without the chat of the agent that asks, wide characters of each, secrets out
+// before it's cut; it stops no search of yours, nor is stopped by one
+export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unknown; ms?: unknown }, own?: { project: string; tab: Tab; wide: number }): Promise<{ hits: ChatHit[]; more?: true; late?: true; skipped?: ChatSkip[] }> {
   const q = String(p?.q ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
   if (!q) throw new Error('search for what?')
   const limit = Math.max(1, Math.min(200, Math.floor(Number(p.limit) || 50)))
   const tools = p.tools === true
   const end = Date.now() + Math.max(50, Math.min(SEARCH_MS, Math.floor(Number(p.ms) || SEARCH_MS)))
-  const mine = ++searchN
+  const mine = own ? 0 : ++searchN
+  const stale = () => !own && mine !== searchN
+  const wide = own?.wide ?? 160
+  const clean = (s: string) => (own ? redact(s) : s).replace(/\s+/g, ' ').trim()
   let late = false // out of time (or a newer search began), not out of room
   const veil = !!state.settings?.recording
   const hid = new Set(veil ? state.projects.filter(x => x.private).map(x => x.id) : [])
   const files = new Map<string, Omit<ChatHit, 'at' | 'who' | 'text' | 'id'> & { mtime: number }>()
   const add = (ws: Workspace, agent: string | undefined, id: string | undefined, account: string | undefined, name: string, tab?: string) => {
-    if ((agent !== 'claude' && agent !== 'codex' && agent !== 'pi') || !id) return
+    if ((agent !== 'claude' && agent !== 'codex' && agent !== 'pi') || !id || (own && (tab === own.tab.id || id === own.tab.resumeId))) return
     const live = tab ? state.tabs.find(t => t.id === tab) : undefined
     const file = agent === 'pi' ? (live ? piChat(live)?.file : transcriptOf('pi', piDir({ ...process.env, ...state.settings?.env }), id)) : live ? chatFile(live)?.file : transcriptOf(agent, accountNamed(account)?.dir ?? homeDir(agent), id) // a tab's: Laki's copy when its own is gone
     const st = file && !files.has(file) ? statSync(file, { throwIfNoEntry: false }) : undefined
@@ -1154,20 +1159,20 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
   const skip = new Map<string, ChatSkip>()
   const skipped = (k: Omit<ChatSkip, 'n'>) => (key => skip.set(key, { ...k, n: (skip.get(key)?.n ?? 0) + 1 }))(k.host ?? k.agent!)
   for (const w of state.workspaces) {
-    if (veil && (w.private || hid.has(w.project))) continue
+    if ((veil && (w.private || hid.has(w.project))) || (own && w.project !== own.project)) continue
     if (w.host) {
       if (!w.archived) skipped({ host: w.host })
       continue
     }
     for (const t of state.tabs)
-      if (t.workspace === w.id && t.kind === 'agent') {
+      if (t.workspace === w.id && t.kind === 'agent' && t.id !== own?.tab.id) {
         add(w, t.preset, t.resumeId, t.account, t.name, t.id)
         if (t.preset && LAST_ONLY.has(t.preset)) {
-          const flat = lastKept(t.id).replace(/\s+/g, ' ').trim()
+          const flat = clean(lastKept(t.id))
           if (flat) skipped({ agent: t.preset })
           const i = flat.toLowerCase().indexOf(q)
-          const from = Math.max(0, Math.min(i - 50, flat.length - 160))
-          if (i >= 0) lasts.push({ ws: w.id, tab: t.id, name: t.name, agent: t.preset, ...((at => at && { at })(rtOf(t.id).endAt)), who: 'agent', text: `${from > 0 ? '…' : ''}${redact(flat.slice(from, from + 160))}${from + 160 < flat.length ? '…' : ''}`, id: 'last', only: 'last' })
+          const from = Math.max(0, Math.min(i - (wide >> 1) + 30, flat.length - wide))
+          if (i >= 0) lasts.push({ ws: w.id, tab: t.id, name: t.name, agent: t.preset, ...((at => at && { at })(rtOf(t.id).endAt)), who: 'agent', text: `${from > 0 ? '…' : ''}${redact(flat.slice(from, from + wide))}${from + wide < flat.length ? '…' : ''}`, id: 'last', only: 'last' })
         }
         const k = keptOnly(t) // a restored tab's old chat, Laki's copy
         const st = k && !files.has(k) ? statSync(k, { throwIfNoEntry: false }) : undefined
@@ -1180,7 +1185,7 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
   const hits: ChatHit[] = []
   let more = false
   for (const [file, f] of [...files].sort((a, b) => b[1].mtime - a[1].mtime)) {
-    if (hits.length >= limit || Date.now() > end || mine !== searchN) {
+    if (hits.length >= limit || Date.now() > end || stale()) {
       more = true
       late ||= hits.length < limit
       break
@@ -1193,17 +1198,17 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
     try {
       for await (const line of lines) {
         n++
-        if (Date.now() > end || mine !== searchN) {
+        if (Date.now() > end || stale()) {
           more = late = true
           break
         }
         if (pre && !line.toLowerCase().includes(pre)) continue
         for (const s of saidIn(f.agent, line, tools)) {
-          const flat = s.text.replace(/\s+/g, ' ').trim()
+          const flat = clean(s.text)
           const i = flat.toLowerCase().indexOf(q)
           if (i < 0) continue
-          const from = Math.max(0, Math.min(i - 50, flat.length - 160))
-          found.push({ ws: f.ws, ...(f.tab && { tab: f.tab }), name: f.name, agent: f.agent, ...(s.at && { at: s.at }), who: s.who, text: `${from > 0 ? '…' : ''}${flat.slice(from, from + 160)}${from + 160 < flat.length ? '…' : ''}`, id: s.id ?? `L${n}` })
+          const from = Math.max(0, Math.min(i - (wide >> 1) + 30, flat.length - wide))
+          found.push({ ws: f.ws, ...(f.tab && { tab: f.tab }), name: f.name, agent: f.agent, ...(s.at && { at: s.at }), who: s.who, text: `${from > 0 ? '…' : ''}${flat.slice(from, from + wide)}${from + wide < flat.length ? '…' : ''}`, id: s.id ?? `L${n}` })
           if (found.length > room) (found.shift(), (more = true))
         }
       }

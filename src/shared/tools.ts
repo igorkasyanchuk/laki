@@ -40,7 +40,7 @@ export const LAKI_TOOLS = ['laki_usage', 'laki_health', 'laki_git', 'laki_issues
 // own backends list them all. Every tool has one (test/cli-more.test.ts)
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot, the guides', tools: ['laki_guide', 'laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
-  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_inbox', 'laki_shared', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
+  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_inbox', 'laki_shared', 'laki_history', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
   prs: { words: "pull requests: a workspace's PR, its draft, your reply to a review, the PR list, be woken by its checks, merge or review; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_update_branch', 'laki_prs', 'laki_wait_on', 'laki_pr_merge', 'laki_ship', 'laki_relay', 'laki_review_reply'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
@@ -90,6 +90,9 @@ const allowed = async (rpc: Rpc, tool: string, what: string, body?: string, long
 const outside = (whose: string, v: unknown) => `${untrusted(whose)}\n${fenced(typeof v === 'string' ? v : JSON.stringify(v))}`
 // S67: another agent's mail and a workspace's shared facts as an agent gets them (laki_inbox, laki_shared, laki inbox,
 // laki shared): their words fenced as data; ids, senders, re and version plain
+// F110: old chats may hold a page or a log someone else wrote: each hit fenced
+export type Past = { hits: { at?: number; ws: string; branch?: string; pr?: number; who: string; agent: string; text: string }[]; more?: true }
+export const pastSaid = (r: Past) => ({ ...r, hits: r.hits.map(h => ({ ...h, text: outside('Past chats', h.text) })) })
 export const mailSaid = <M extends { text: string }, R extends { messages: M[] }>(r: R) => ({ ...r, messages: r.messages.map(m => ({ ...m, text: outside("Another agent's message", m.text) })) })
 export type Facts = { version: number; value?: unknown; by?: string; at?: number; keys?: { key: string; value: string; by: string; at: number; ws?: string }[]; ws?: string; toAgent?: true /* the caller is an agent (mailbox.ts) */ }
 export const factsSaid = ({ toAgent: _, ...r }: Facts) => {
@@ -648,6 +651,14 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const m = await rpc<{ msg: { from: string } }>('inbox', { id: a.re })
       return rpc('send', { target: m.msg.from, text: a.text, re: a.re, whenIdle: true, soon: true, agent: true }, 150000)
     },
+  },
+  {
+    name: 'laki_history',
+    title: 'Past chats',
+    does: 'read',
+    description: "Words in your project's past chats (yours left out): who said it, when, in which workspace. 5 at most.",
+    inputSchema: obj({ q: { type: 'string', description: 'the words, as they were said' } }, ['q']),
+    run: async a => pastSaid(await rpc<Past>('historyFind', { q: a.q })),
   },
   {
     name: 'laki_shared',
