@@ -665,8 +665,8 @@ export const redactDeep = <T>(v: T): T => (typeof v === 'string' ? redact(v) : A
 // Ship's secret check (core.ts shipSecrets): each of SECRETS' shapes in the text, by its line (1-based, where it starts),
 // with its kind and itself masked (one masked whole keeps its first 4 characters: sk_l••••), and hash, salt's and its
 // sha-256 (a "Not a secret" is remembered by it); S10: with a scope (its file), the value's half and the scope's, so one
-// said in pay.ts lets that file's alone through. One match where two shapes overlap (PASSWORD=sk-…). Never the match
-export function findSecrets(text: string, salt = '', scope?: string): Omit<SecretFound, 'file'>[] {
+// said in pay.ts lets that file's alone through; S92: skip, Ship's: one it says yes to is left out. One match where two shapes overlap (PASSWORD=sk-…). Never the match
+export function findSecrets(text: string, salt = '', scope?: string, skip?: (m: { value: string; kind: string; rest: string; hash: string }) => boolean): Omit<SecretFound, 'file'>[] {
   const out: (Omit<SecretFound, 'file'> & { at: number })[] = []
   const took: [number, number][] = []
   for (const [re, to, kind] of SECRETS)
@@ -675,7 +675,10 @@ export function findSecrets(text: string, salt = '', scope?: string): Omit<Secre
       if (took.some(([a, b]) => at < b && end > a)) continue
       took.push([at, end])
       const masked = to === '••••' ? `${m[0].slice(0, 4)}••••` : m[0].replace(re, to)
-      out.push({ at, line: 0, kind, masked: masked.length > 80 ? `${masked.slice(0, 40)}…${masked.slice(-8)}` : masked, hash: (h => (scope === undefined ? h(`${salt}\0${m[0]}`).slice(0, 32) : h(`${salt}\0${m[0]}`).slice(0, 16) + h(`${salt}\0${scope}\0${m[0]}`).slice(0, 16)))((x: string) => createHash('sha256').update(x).digest('hex')) })
+      const hash = (h => (scope === undefined ? h(`${salt}\0${m[0]}`).slice(0, 32) : h(`${salt}\0${m[0]}`).slice(0, 16) + h(`${salt}\0${scope}\0${m[0]}`).slice(0, 16)))((x: string) => createHash('sha256').update(x).digest('hex'))
+      const from = to.startsWith('$1') ? m[1].length + (m[2] ? 1 : 0) : 0 // the value alone, past its name and quote
+      if (skip?.({ value: m[0].slice(from, m[2] || kind === 'password in a URL' ? -1 : undefined), kind, rest: text.slice(at + from, at + from + 400).split('\n')[0], hash })) continue
+      out.push({ at, line: 0, kind, masked: masked.length > 80 ? `${masked.slice(0, 40)}…${masked.slice(-8)}` : masked, hash })
     }
   out.sort((x, y) => x.at - y.at)
   let line = 1, i = 0

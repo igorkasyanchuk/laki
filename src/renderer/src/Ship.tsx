@@ -248,9 +248,10 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
       setGoing(null)
     }
   }
+  const fixtures = shown.filter(f => f.test) // S92: one yes for them all
   // Not a secret: remembered as it ships; the last one of a stopped ship's ships it again at once
-  const notSecret = (f: SecretFound) => {
-    const allow = new Set(ok).add(f.hash)
+  const notSecret = (...f: SecretFound[]) => {
+    const allow = new Set([...ok, ...f.map(x => x.hash)])
     setOk(allow)
     if (tried && !shown.some(x => !allow.has(x.hash))) void go(tried, allow)
   }
@@ -462,6 +463,14 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
         {!!shown.length && (
           <div className="ship-secrets" role="alert">
             <div className="warn small">{tried ? 'Not shipped: ' : ''}{shown.length === 1 ? 'this looks like a secret' : `${shown.length} of these look like secrets`}. Leave the file out, or say it isn't one.{shown.some(f => f.commit) && " One in a commit stays in the branch's history: take it out of that commit first."}</div>
+            {fixtures.length > 1 && (
+              <div className="small">
+                {fixtures.length} of them in test files.{' '}
+                <button type="button" className="link" disabled={!!going} onClick={() => notSecret(...fixtures)}>
+                  They’re test fixtures
+                </button>
+              </div>
+            )}
             {shown.map(f => (
               <div key={`${f.file}:${f.line}:${f.hash}`} className="ship-secret small">
                 <span className="ship-name mono" title={`${f.file}:${f.line}`}>

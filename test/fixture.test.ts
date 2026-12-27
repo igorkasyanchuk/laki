@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { placeholder, reservedHost, testFile } from '../src/shared/fixture.ts'
+
+test('S92: a template, a mask, a call and a type are no value; with anything of their own after them they are', () => {
+  for (const s of ['${tok}', '${tok}`)', "${a}/${b}'", '••••', '****', '<your-key>', 'tabToken()', 'await readToken(id),', 'string;', 'process.env.TOKEN', "process.env['TOKEN']", '$API_TOKEN', '$(op read x)', '${pass}@git.acme.test/x']) assert.equal(placeholder(s), true, s)
+  for (const s of ['${tok}hunter2', '••••hunter2', 'hunter2', "decode('aGVsbG8')", "process.env.TOKEN||'dev-hunter2'".replace('||', '-'), 'stringent', '$ecretWord', 'Token', 'x()y'.slice(3)]) assert.equal(placeholder(s), false, s)
+})
+
+test('S92: a test file by its path; a host nobody has', () => {
+  for (const f of ['test/a.ts', 'src/__tests__/a.js', 'packages/x/tests/a.py', 'src/pr.test.ts', 'a.spec.tsx', 'pkg/pay_test.go', 'spec/models/a_spec.rb']) assert.equal(testFile(f), true, f)
+  for (const f of ['src/pay.ts', 'src/latest/a.ts', 'contest/a.ts', 'src/test-utils.ts', '.env.test']) assert.equal(testFile(f), false, f)
+  for (const h of ['x@git.acme.test/r', 'x@db.example:5432', 'x@localhost:3000', "x@example.com'", 'x@127.0.0.1/']) assert.equal(reservedHost(h), true, h)
+  for (const h of ['x@github.com/r', 'x@acme.test.evil.com', 'x@mytest', 'x@testing.io', 'x@example.community']) assert.equal(reservedHost(h), false, h)
+})

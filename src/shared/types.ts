@@ -2328,7 +2328,7 @@ export type MergedBranch = { project: string; branch: string; rule: string }
 // names it for "Not a secret" (ship's allowSecrets, remembered for that workspace)
 // a key's file keychain.ts keySweep couldn't move into the Keychain: its name, its file (in the data folder), why; never its value
 export type KeyLeft = { name: string; file: string; why: string }
-export type SecretFound = { file: string; line: number; kind: string; masked: string; hash: string; commit?: string /* in a commit of the branch (short hash), not what it would commit */; note?: string /* S10: the same value said not a secret in another file */ }
+export type SecretFound = { file: string; line: number; kind: string; masked: string; hash: string; commit?: string /* in a commit of the branch (short hash), not what it would commit */; note?: string /* S10: the same value said not a secret in another file */; test?: true /* S92: in a test file: one box, one yes for all of them */ }
 // events of your own (laki widget emit): custom.<name>; "custom.*" in on: answers every one
 export const CUSTOM_EVENT = /^custom\.[a-z0-9][a-z0-9._-]{0,40}$/
 export type WidgetEvent = (typeof WIDGET_EVENTS)[number] | `custom.${string}`

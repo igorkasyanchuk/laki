@@ -1002,7 +1002,10 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   Touch ID and extension gates included), *Merge when green* while its checks run (turns that switch on). Before the commit it looks for secrets (API keys, private keys, passwords in URLs, a
   `TOKEN=` value) in the lines it adds, lockfiles, binary files and files over 1 MB aside: each found shows its file,
   line and itself masked, and stops the ship; *Untick* leaves the file out, *Not a secret* ships it and remembers that
-  one for that file in the workspace (`laki ship` exits 1 unless `--allow-secrets`; an agent can't pass it). A branch that added or
+  one for that file in the workspace (`laki ship` exits 1 unless `--allow-secrets`; an agent can't pass it). A value that
+  is all a template (`${token}`), a mask (`••••`) or a call isn't one; in test files, nor is the password of a `.test`,
+  `.example` or `localhost` address, or a value origin's own tests have already. What's left in test files has one button for
+  all of it, *They're test fixtures*, and a bot's ship stopped by those alone asks you with one card. A branch that added or
   changed a git hook Ship would run as you (`.husky`, a `core.hooksPath` in the worktree), or, while a hook is there,
   what it runs (lint-staged's, lefthook's, pre-commit's or commitlint's config; `package.json`'s `lint-staged`, `husky`,
   `simple-git-hooks`, `commitlint` or a script the hook runs) stops it the same way, each

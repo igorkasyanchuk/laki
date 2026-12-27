@@ -20,7 +20,7 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile, codexFlag, codexWebOff, NO_WEB_OFF, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
-import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type UpdateDone, updatedLine, wsLose, wsLoseParts } from '../shared/tools.ts'
+import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { AGENT_NAMES, agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
@@ -36,6 +36,7 @@ import { fileGone, keepFile } from './unsavedFiles.ts'
 import { backAdd, backAgain, backStart } from './aiBack.ts'
 import { leftSaid } from '../shared/botLive.ts'
 import { guardFor } from './tempGuards.ts'
+import { FixtureStop, lakiDo } from './aiDo.ts'
 import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
@@ -2024,7 +2025,7 @@ const NEVER_Q = 'never ask is on: no questions. Decide yourself by your instruct
 const NEVER_YES = 'Never ask is on: no card for the user; Laki does it as soon as your turn ends. Go on, then say in one line what you did.'
 // a card Laki puts up itself (a merge, a ship, the user's words to an agent): its question and buttons, one open a chat
 function card(t: Thread, text: string, options: string[], act: AiAct, refuse?: string /* never ask's No: another's workspace (notMine) */) {
-  const auto = neverAsks(t) && act.kind !== 'vault' && act.kind !== 'bot' // a secret is the user's to type, a new bot the user's to make, never ask or not
+  const auto = neverAsks(t) && act.kind !== 'vault' && act.kind !== 'bot' && !(act.kind === 'ship' && act.hash) // a secret is the user's to type, a new bot the user's to make, a key in a test theirs to pass (S92), never ask or not
   if (auto && refuse) throw new Error(refuse)
   const shut = auto ? undefined : oneQuestion(t, text, options)
   if (shut) return shut
@@ -2171,6 +2172,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   if (act.items) return answerMany(t, m, Number(p.n), p.only, rpc, p.auto)
   if (act.kind === 'vault' && Number(p.n) === 0 && !vaultSaved(act.id, act.label, m.at)) throw new Error("type it on the card in Laki's window (or the bot's Settings › Vault): only there does it go to the vault")
   if (act.kind === 'bot' && Number(p.n) === 0 && p.window !== true) throw new Error("a new bot is made only from Laki's window: answer its card there") // its folders and projects: the user's own Yes
+  if (act.kind === 'ship' && act.hash && Number(p.n) === 0 && p.window !== true) throw new Error("what looks like a key ships only on your Yes in Laki's window: answer its card there")
   // never ask's Yes as the turn ends: only a workspace the bot started (card() refuses another's; this holds it at the act)
   const target = act.kind === 'relay' ? undefined : state.workspaces.find(w => w.id === act.id)
   if (p.auto && ['merge', 'automerge', 'ship', 'update', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
@@ -2225,8 +2227,9 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
       return { done: true }
     }
     if (act.kind === 'merge' || act.kind === 'automerge' || act.kind === 'ship' || act.kind === 'relay' || act.kind === 'update') {
-      say(t, 'ai', await lakiDoes(act, rpc, p.auto ? { t, auto: true } : undefined))
-      return { done: true }
+      const said = await lakiDoes(act, rpc, p.auto ? { t, auto: true } : undefined).catch(e => void fixtureCard(t, e))
+      if (said) say(t, 'ai', said)
+      return { done: !!said }
     }
     if (act.kind === 'run') {
       const fails = await runAct(act, rpc)
@@ -2471,7 +2474,11 @@ export async function aiShip(p: { ws?: string; message?: string; chat?: string }
   const a: AiAct = { kind: 'ship', id: ws.id, label: ws.name || ws.id, text: String(p.message ?? '').trim().slice(0, 2000) || ws.name || ws.id }
   const other = notMine(t, ws)
   if (!mayNow(t, ws)) return card(t, `Ship ${a.label} (commit, push, open its PR) as “${a.text!.split('\n')[0].slice(0, 100)}”?${other ? NOT_MINE : ''}`, ['Yes, ship it', "No, don't"], a, other ? refuseMine(a.label, 'not shipped') : undefined)
-  return { done: await lakiDoes(a, turnRpc(t), { t }), note: 'Say it in one line.' }
+  try {
+    return { done: await lakiDoes(a, turnRpc(t), { t }), note: 'Say it in one line.' }
+  } catch (e) {
+    return fixtureCard(t, e)
+  }
 }
 // the user's own words from this turn, verbatim, into an agent's prompt (user: true; the model's text never goes), once a
 // message, to a workspace the bot started or one their message names; card: the text shown, sent as theirs on Send (laki_relay)
@@ -2512,24 +2519,9 @@ async function lakiDoes(a: AiAct, rpc: Rpc, by?: { t: Thread; auto?: boolean }):
   if (by) botDid(by.t, { kind: a.kind === 'automerge' ? 'merge' : (a.kind as BotAct['kind']), ws: a.kind === 'relay' ? state.tabs.find(x => x.id === a.id)?.workspace : a.id, label: a.kind === 'automerge' ? `${a.label} (when green)` : a.label, auto: by.auto })
   return r
 }
-async function lakiDo(a: AiAct, rpc: Rpc): Promise<string> {
-  const held = (r: unknown) => (r as { held?: GateHeld[] })?.held?.length ? new Error(`held: ${(r as { held: GateHeld[] }).held.map(h => `${h.name}: ${h.why}`).join('; ')}`) : undefined
-  if (a.kind === 'merge') {
-    const r = await rpc<{ queued?: true }>('prAct', { ws: a.id, act: 'merge', ...(a.text && { method: a.text }) }), no = held(r)
-    if (no) throw no
-    return r?.queued ? `${a.label} is in GitHub's merge queue: not merged yet.` : `Merged ${a.label}.`
-  }
-  if (a.kind === 'update') return `${a.label}: ${updatedLine(await rpc<UpdateDone>('wsUpdate', { ws: a.id, fetch: true, ...(a.text === 'rebase' && { how: a.text }) }))}.`; if (a.kind === 'automerge') return await rpc('wsSet', { id: a.id, autoLand: true }), `${a.label} merges when its checks pass (Merge when green).`
-  if (a.kind === 'ship') {
-    const r = await rpc<{ held?: GateHeld[]; secrets?: { file?: string }[]; hooks?: string[] }>('ship', { ws: a.id, message: a.text })
-    const no = held(r)
-    if (no) throw no
-    if (r?.secrets?.length) throw new Error(`not shipped: what looks like a secret in ${r.secrets.map(s => s.file).join(', ')}: look at it in Laki first`)
-    if (r?.hooks?.length) throw new Error(`not shipped: the branch changed git hooks Ship would run (${r.hooks.join(', ')}): look at them in Laki first`)
-    return `Shipped ${a.label}.`
-  }
-  await rpc('send', { target: a.id, text: a.text })
-  return `Sent to ${a.label}, as your words.`
+const fixtureCard = (t: Thread, e: unknown) => {
+  if (!(e instanceof FixtureStop)) throw e
+  return card(t, `${e.message}. Test fixtures?`, ['It’s a test fixture, ship', 'Leave it'], e.a) // S92
 }
 
 async function remove(a: AiAct, rpc: Rpc) {

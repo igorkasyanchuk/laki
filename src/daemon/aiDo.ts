@@ -1,0 +1,34 @@
+// What Laki does itself on a bot's or Laki AI's act (ai.ts lakiDoes): a merge, a ship, an update, the user's words to an
+// agent, on the turn's own rpc; every check of theirs kept (a gate, a secret, a changed hook)
+import type { AiAct, GateHeld, SecretFound } from '../shared/types.ts'
+import { type Rpc, type UpdateDone, updatedLine } from '../shared/tools.ts'
+
+// S92: a ship stopped by nothing but what looks like a key in test files: a card with all of them, whose Yes (yours, in the
+// window; never ask's never) lets those very hashes through. Something new found by then: another card
+export class FixtureStop extends Error {
+  a: AiAct
+  constructor(a: AiAct, found: SecretFound[]) {
+    super(`${a.label} isn't shipped: ${found.length === 1 ? '1 line in a test file looks' : `${found.length} lines in test files look`} like a key: ${found.slice(0, 5).map(f => `${f.file}:${f.line} ${f.masked}`).join('; ')}${found.length > 5 ? '; …' : ''}`)
+    this.a = { ...a, hash: [...(a.hash ? a.hash.split(',') : []), ...found.map(f => f.hash)].join(',') }
+  }
+}
+export async function lakiDo(a: AiAct, rpc: Rpc): Promise<string> {
+  const held = (r: unknown) => (r as { held?: GateHeld[] })?.held?.length ? new Error(`held: ${(r as { held: GateHeld[] }).held.map(h => `${h.name}: ${h.why}`).join('; ')}`) : undefined
+  if (a.kind === 'merge') {
+    const r = await rpc<{ queued?: true }>('prAct', { ws: a.id, act: 'merge', ...(a.text && { method: a.text }) }), no = held(r)
+    if (no) throw no
+    return r?.queued ? `${a.label} is in GitHub's merge queue: not merged yet.` : `Merged ${a.label}.`
+  }
+  if (a.kind === 'update') return `${a.label}: ${updatedLine(await rpc<UpdateDone>('wsUpdate', { ws: a.id, fetch: true, ...(a.text === 'rebase' && { how: a.text }) }))}.`; if (a.kind === 'automerge') return await rpc('wsSet', { id: a.id, autoLand: true }), `${a.label} merges when its checks pass (Merge when green).`
+  if (a.kind === 'ship') {
+    const r = await rpc<{ held?: GateHeld[]; secrets?: SecretFound[]; hooks?: string[] }>('ship', { ws: a.id, message: a.text, ...(a.hash && { allowSecrets: a.hash.split(',') }) })
+    const no = held(r)
+    if (no) throw no
+    if (r?.secrets?.length && r.secrets.every(s => s.test)) throw new FixtureStop(a, r.secrets)
+    if (r?.secrets?.length) throw new Error(`not shipped: what looks like a secret in ${r.secrets.map(s => s.file).join(', ')}: look at it in Laki first`)
+    if (r?.hooks?.length) throw new Error(`not shipped: the branch changed git hooks Ship would run (${r.hooks.join(', ')}): look at them in Laki first`)
+    return `Shipped ${a.label}.`
+  }
+  await rpc('send', { target: a.id, text: a.text })
+  return `Sent to ${a.label}, as your words.`
+}

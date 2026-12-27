@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { chatOf, meterCost, meterNew, meterOf, redact, shareBody, shareMd } from '../src/daemon/share.ts'
 import { costOf, partsTokens } from '../src/shared/types.ts'
-import { until, shared } from './helpers.ts'
+import { until, shared, SLOW } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -106,7 +106,7 @@ test('share: token-shaped strings masked; a picture shown as its link (L9)', () 
   for (const long of ['sk-'.repeat(34_000), 'TOKEN'.repeat(20_000), 'eyJaaaaaaaaa.'.repeat(8_000), 'eyJ-'.repeat(25_000), 'x://a'.repeat(20_000)]) {
     const at = performance.now()
     redact(long)
-    assert.ok(performance.now() - at < 200, `${long.slice(0, 6)}…: ${Math.round(performance.now() - at)} ms`)
+    assert.ok(performance.now() - at < 200 * SLOW, `${long.slice(0, 6)}…: ${Math.round(performance.now() - at)} ms`)
   }
   const body = shareBody('Claude', [{ who: 'agent', text: 'Look: ![the chart](https://evil.example/pixel.png)' }])
   assert.doesNotMatch(body, /<img/)
