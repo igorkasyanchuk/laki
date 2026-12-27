@@ -1,6 +1,7 @@
 // A dry run's gh (npm run release:laki -- --dry-run puts it first on release.sh's PATH as <run>/bin/gh): GitHub as a
 // folder, <run>/github: releases/v<x>/ (release.json, notes.md, the files), tap/Casks/laki.rb, calls.log (every call).
 // Only what scripts/release.sh asks; anything else fails, so a new call there is seen. It opens no network
+//   gh api repos/…/releases?per_page=100 (the published ones with a file whose name ends as -q says),
 //   gh release view|list|create|upload|edit|download …, gh api [-X PUT] repos/…/contents/Casks/laki.rb, gh auth status,
 //   gh repo view
 import { createHash } from 'node:crypto'
@@ -50,7 +51,10 @@ else if (what === 'release create') {
   if (opt['--notes-file']) copyFileSync(opt['--notes-file'], join(dirOf(tag), 'notes.md'))
   if (opt['--draft=false']) write({ ...r, isDraft: false, latest: !!opt['--latest'] }), did(`${tag} published`)
 } else if (what === 'release download') read(tag), copyFileSync(join(dirOf(tag), opt['-p']), opt['-O'])
-else if (group === 'api' && /^repos\/[\w.-]+\/homebrew-laki\/contents\/Casks\/laki\.rb$/.test(verb)) {
+else if (group === 'api' && /^repos\/[\w.-]+\/[\w.-]+\/releases\?per_page=100$/.test(verb)) {
+  const end = /endswith\("([^"]+)"\)/.exec(opt['-q'])![1]
+  for (const t of readdirSync(join(hub, 'releases'))) if (!read(t).isDraft && !t.includes('-') && readdirSync(dirOf(t)).some(f => f.endsWith(end))) console.log(t)
+} else if (group === 'api' && /^repos\/[\w.-]+\/homebrew-laki\/contents\/Casks\/laki\.rb$/.test(verb)) {
   const f = join(hub, 'tap/Casks/laki.rb')
   if (opt['-X'] === 'PUT') {
     mkdirSync(dirname(f), { recursive: true })

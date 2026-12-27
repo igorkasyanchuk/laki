@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -33,6 +33,35 @@ test("the Homebrew tap's cask: both Macs, Apple silicon only, none without an ar
   assert.match(arm.stdout, /uninstall quit: "dev\.laki\.app"/)
 
   assert.equal(cask(`${b}  Laki-1.2.3-x64.dmg\n`).status, 1)
+})
+
+test('E82: after a release with no Intel build, the cask keeps Intel at the newest version that has one', t => {
+  const d = tmp(t, 'cask2')
+  const sums = (v: string, s: string) => (f => (writeFileSync(f, s), f))(join(d, v))
+  const now = sums('1.3.0', `${a}  Laki-1.3.0-arm64.dmg\n`)
+  const r = spawnSync('bash', ['scripts/release.sh', 'cask', '1.3.0', now, 'v1.2.0', sums('1.2.0', `${a}  Laki-1.2.0-arm64.dmg\n${b}  Laki-1.2.0-x64.dmg\n`)], { cwd: root, encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /^cask "laki" do\n {2}arch arm: "arm64", intel: "x64"\n\n {2}on_arm do\n {4}version "1\.3\.0"\n {4}sha256 "a{64}"\n {2}end\n {2}on_intel do\n {4}version "1\.2\.0"\n {4}sha256 "b{64}"\n {2}end\n\n {2}url "[^"]*\/v#\{version\}\/Laki-#\{version\}-#\{arch\}\.dmg"/)
+  assert.doesNotMatch(r.stdout, /depends_on arch/)
+  // an Intel version whose checksums don't have its dmg: refused, never a cask with a hole
+  assert.equal(spawnSync('bash', ['scripts/release.sh', 'cask', '1.3.0', now, '1.2.0', now], { cwd: root }).status, 1)
+})
+
+test('E82: README, install.md and guide.md name one release for an Intel Mac by its tag; notes.ts moves them for a version that has one', t => {
+  const docs = ['README.md', 'docs/install.md', 'docs/guide.md']
+  const link = /\[Laki ([\d.]+) for Intel Macs\]\(https:\/\/github\.com\/igorkasyanchuk\/laki-releases\/releases\/tag\/v([\d.]+)\)/g
+  const named = (dir: string) => docs.map(f => [...readFileSync(join(dir, f), 'utf8').matchAll(link)].flatMap(m => [m[1], m[2]]))
+  const now = named(root)
+  assert.ok(now.every(x => x.length === 2 && x[0] === x[1] && x[0] === now[0][0]), JSON.stringify(now))
+  const d = tmp(t, 'stamp')
+  mkdirSync(join(d, 'docs'))
+  writeFileSync(join(d, 'package.json'), '{"version":"9.10.0"}')
+  for (const f of [...docs, 'docs/release-notes.md']) cpSync(join(root, f), join(d, f))
+  const stamp = (...f: string[]) => assert.equal(spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', join(root, 'scripts/notes.ts'), ...f], { cwd: d }).status, 0)
+  stamp()
+  assert.deepEqual(named(d), now, 'no Intel build: they stay')
+  stamp(...docs)
+  assert.deepEqual(named(d), docs.map(() => ['9.10.0', '9.10.0']))
 })
 
 test('the dependency audit (scripts/audit.ts auditOf): a high production advisory fails, allowed passes, an expired allowance fails and is named, moderate ones warn', async () => {

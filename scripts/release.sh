@@ -3,12 +3,12 @@
 # (signed and notarized with the Developer ID in the Keychain), Linux arm64 and x64 AppImages (Docker), each one
 # smoke-tested (and the window walked first: npm run test:ui, LAKI_SKIP_UI=1 skips it, loudly; then the contact sheet against the last release's, LAKI_SKIP_SHEET=1; the memory budget after: npm run mem, LAKI_SKIP_MEM=1), then a draft release on the public releases repo (package.json's build.publish). Nothing goes live
 # until `publish`.
-#   scripts/release.sh [minor|patch|major|<x.y.z>] [--no-upload] [--adhoc] [--skip=mac-x64,linux-x64,…] [--any-branch] [--fresh-install] [--retest] [--from=build|sign|smoke|upload]
+#   scripts/release.sh [minor|patch|major|<x.y.z>] [--no-upload] [--adhoc] [--intel] [--linux] [--skip=mac-x64,linux-x64,…] [--any-branch] [--fresh-install] [--retest] [--from=build|sign|smoke|upload]
 #   scripts/release.sh upload <x.y.z>     upload dist/release/<x.y.z> to its draft (again, after a failed upload)
 #   scripts/release.sh publish <x.y.z>    push the tag, and the draft goes live, then the Homebrew tap follows it
 #   scripts/release.sh tidy <x.y.z>       the other published releases' builds out of every worktree's dist/release (publish's)
 #   scripts/release.sh tap <x.y.z>        the tap's cask to a published release (again, after a failed bump)
-#   scripts/release.sh cask <x.y.z> <SHA256SUMS.txt>   print that cask
+#   scripts/release.sh cask <x.y.z> <SHA256SUMS.txt> [<Intel's x.y.z> <its SHA256SUMS.txt>]   print that cask
 # Started from Laki (Run ▾ › Deploy, npm run release:laki: scripts/release-run.ts, docs/dev/release-from-laki.md) it's this
 # script too, in a clone of its own, with LAKI_RELEASE_RUN: the run's folder, where it says its stages and asks.
 # LAKI_DRY_RUN=1 (that one's --dry-run): the same steps against a fake GitHub on this Mac
@@ -62,6 +62,11 @@ rel() {
   fi
 }
 
+# the newest published release (no draft, no pre-release) with a file that ends in $1, without its v; none: nothing
+newest() {
+  gh api "repos/$REPO/releases?per_page=100" -q ".[] | select((.draft or .prerelease) | not) | select(any(.assets[]; .name | endswith(\"$1\"))) | .tag_name" | sed 's/^v//' | sort -V | tail -1
+}
+
 # what a release holds, besides SHA256SUMS.txt: the downloads and the updaters' feeds (latest-mac.yml…)
 files() { (cd "$ROOT/dist/release/$1" && shopt -s nullglob && printf '%s\n' Laki-"$1"-*.dmg Laki-"$1"-*.zip Laki-"$1"-*.AppImage \
   *.blockmap *-mac.yml *-linux*.yml update-mac-*.json); }
@@ -86,6 +91,14 @@ upload() {
     esac
     node --experimental-strip-types --no-warnings -e 'import("./src/shared/update.ts").then(m => { const [v, a, repo, notes] = process.argv.slice(1); console.log(m.feedOf(v, a, require("fs").readFileSync(notes, "utf8").trim(), new Date().toISOString(), repo)) })' \
       "$v" "$a" "$REPO" "$notes" > "$dir/update-mac-$a.json"
+  done
+  # E82: made without Intel or Linux (every tenth minor has them): the page says which release has the newest, for the
+  # copies out there too (they're told of the latest release, whatever it holds)
+  local kind new
+  for kind in 'an Intel Mac:-x64.dmg' 'Linux:.AppImage'; do
+    case $(files "$v") in *"${kind#*:}"*) continue ;; esac
+    new=$(newest "${kind#*:}")
+    [ -z "$new" ] || printf -- '- On %s, %s stays the newest: [its downloads](https://github.com/%s/releases/tag/v%s).\n' "${kind%%:*}" "$new" "$REPO" "$new" >> "$notes"
   done
   # the release page's notes (not the app's feed above) end with the way to Laki's own repo: its source, guide and issues
   printf '\n---\n\n[Laki on GitHub](https://github.com/%s): the source, the guide, issues and discussions.\n' "$(node -p "require('./package.json').repository.replace(/^github:/, '')")" >> "$notes"
@@ -188,24 +201,37 @@ tidy() {
   if [ -n "$gone" ]; then echo "Removed the builds of published releases:$gone"; else echo "No older published release's builds here."; fi
 }
 
-# the tap's Casks/laki.rb for version $1 from its SHA256SUMS.txt ($2): both Macs, or Apple silicon only (--skip=mac-x64).
-# zap leaves ~/.laki: worktrees with work not committed live there
+# the tap's Casks/laki.rb for version $1 from its SHA256SUMS.txt ($2): both Macs; with no Intel build in it (E82), Intel
+# stays at the newest version that has one ($3, its SHA256SUMS.txt $4); Apple silicon only when there's none. zap leaves ~/.laki: worktrees with work not committed live there
 cask() {
-  local v=$1 arm x64 arch sha dmg dep
+  local v=$1 arm x64 iv= arch=$'  arch arm: "arm64", intel: "x64"\n\n' which dmg='#{arch}' dep=
   arm=$(awk -v f="Laki-$v-arm64.dmg" '$2 == f { print $1 }' "$2")
   x64=$(awk -v f="Laki-$v-x64.dmg" '$2 == f { print $1 }' "$2")
   [ -n "$arm" ] || return 1
-  if [ -n "$x64" ]; then
-    arch=$'  arch arm: "arm64", intel: "x64"\n\n' dmg='#{arch}' dep=
-    sha="sha256 arm:   \"$arm\",
+  if [ -z "$x64" ] && [ -n "$3" ]; then
+    iv=$3 x64=$(awk -v f="Laki-$3-x64.dmg" '$2 == f { print $1 }' "$4")
+    [ -n "$x64" ] || return 1
+  fi
+  if [ -n "$iv" ]; then
+    which="on_arm do
+    version \"$v\"
+    sha256 \"$arm\"
+  end
+  on_intel do
+    version \"$iv\"
+    sha256 \"$x64\"
+  end"
+  elif [ -n "$x64" ]; then
+    which="version \"$v\"
+  sha256 arm:   \"$arm\",
          intel: \"$x64\""
   else
-    arch= sha="sha256 \"$arm\"" dmg=arm64 dep=$'  depends_on arch: :arm64\n'
+    arch= which="version \"$v\"
+  sha256 \"$arm\"" dmg=arm64 dep=$'  depends_on arch: :arm64\n'
   fi
   cat << EOF
 cask "laki" do
-${arch}  version "$v"
-  $sha
+${arch}  $which
 
   url "https://github.com/$REPO/releases/download/v#{version}/Laki-#{version}-$dmg.dmg"
   name "Laki"
@@ -230,15 +256,26 @@ EOF
 
 # a published release into the tap: its cask written through GitHub's API (no clone); a pre-release leaves it be
 tap() {
-  local v=$1 sums file sha was
+  local v=$1 sums file sha was iv= isums=
   case $v in *-*) echo "v$v is a pre-release: the tap stays as it is"; return ;; esac
   [ "$(rel "$v")" = published ] || die "v$v isn't published on $REPO: the tap stays as it is"
   sums=$(mktemp) file=$(mktemp)
   gh release download "v$v" -R "$REPO" -p SHA256SUMS.txt -O "$sums" --clobber
-  cask "$v" "$sums" > "$file" || die "no Laki-$v-arm64.dmg in v$v's SHA256SUMS.txt: the tap stays as it is"
+  case $(cat "$sums") in
+    *"Laki-$v-x64.dmg"*) ;;
+    *)
+      iv=$(newest -x64.dmg)
+      if [ -n "$iv" ]; then
+        isums=$(mktemp)
+        gh release download "v$iv" -R "$REPO" -p SHA256SUMS.txt -O "$isums" --clobber
+        echo "Tap: Intel Macs stay at $iv, the newest with a build for them"
+      fi
+      ;;
+  esac
+  cask "$v" "$sums" "$iv" "$isums" > "$file" || die "no Laki-$v-arm64.dmg in v$v's SHA256SUMS.txt: the tap stays as it is"
   was=$(gh api "repos/$TAP/contents/Casks/laki.rb" -q .content 2> /dev/null | base64 -d 2> /dev/null) || was=
   if [ -n "$was" ] && [ "$was" = "$(cat "$file")" ]; then # run again: no second commit of the same cask
-    rm -f "$sums" "$file"
+    rm -f "$sums" "$file" "$isums"
     echo "Tap: at $v already"
     return
   fi
@@ -246,13 +283,13 @@ tap() {
   sha=$(gh api "repos/$TAP/contents/Casks/laki.rb" -q .sha 2> /dev/null) || sha= # none yet: the first one
   gh api -X PUT "repos/$TAP/contents/Casks/laki.rb" -f message="laki $v" -f content="$(base64 < "$file")" \
     ${sha:+-f "sha=$sha"} > /dev/null || die "$TAP's cask wasn't written: scripts/release.sh tap $v"
-  rm -f "$sums" "$file"
+  rm -f "$sums" "$file" "$isums"
   echo "Tap: brew install --cask ${TAP%%/*}/laki/laki ($v)"
 }
 
 case $1 in
   upload | publish | tap | tidy) [ -n "$2" ] || die "usage: scripts/release.sh $1 <version>"; "$1" "${2#v}"; exit ;;
-  cask) [ -f "$3" ] || die "usage: scripts/release.sh cask <version> <SHA256SUMS.txt>"; cask "${2#v}" "$3" || die "no Laki-${2#v}-arm64.dmg in $3"; exit ;;
+  cask) [ -f "$3" ] || die "usage: scripts/release.sh cask <version> <SHA256SUMS.txt> [<Intel's version> <its SHA256SUMS.txt>]"; cask "${2#v}" "$3" "${4#v}" "$5" || die "no Laki-${2#v}-arm64.dmg in $3"; exit ;;
 esac
 
 BUMP=minor UPLOAD=1 ADHOC=0 SKIP= ANY=0 FRESH=0 RETEST=0 FROM=
@@ -265,7 +302,7 @@ for a in "$@"; do
     --retest) RETEST=1 ;;
     --from=build | --from=sign | --from=smoke | --from=upload) FROM=${a#--from=} ;;
     --from=*) die "--from: build, sign, smoke or upload" ;;
-    --skip=*) SKIP=${a#--skip=} ;;
+    --skip=* | --intel | --linux) ;; # which platforms: _skip, below
     -h | --help) sed -n '2,8p' "$0"; exit ;;
     -*) die "unknown option $a (--help)" ;;
     *) BUMP=$a ;;
@@ -307,12 +344,16 @@ smoke() {
   cat "$T/smoke.log"
   [ "$(cat "$T/smoke.status" 2> /dev/null)" = 0 ] || die "the packaged app's smoke test ($2) failed: no release"
 }
+# E82: between every tenth minor (0.120.0, 0.130.0) Apple silicon alone, unless --intel, --linux or a --skip of its own
+# (release-state.ts withPlatforms; a run from Laki has it worked out already)
+SKIP=$(node --experimental-strip-types --no-warnings scripts/release-run.ts _skip "$@") || die "which platforms? (above)"
 want() { case ",$SKIP," in *",$1,"*) return 1 ;; esac; }
 for s in ${SKIP//,/ }; do case $s in mac-arm64 | mac-x64 | linux-arm64 | linux-x64) ;; *) die "--skip: no $s (mac-arm64, mac-x64, linux-arm64, linux-x64)" ;; esac; done
 want mac-arm64 || want mac-x64 || want linux-arm64 || want linux-x64 || die "--skip leaves nothing to build"
 
 say "Preflight"
 mark preflight
+[ -z "$SKIP" ] || echo "Not in this release: ${SKIP//,/, } (every tenth minor version has them all; --intel, --linux: this one too)"
 # ponytail: Apple silicon only. An Intel Mac has only node-pty's x64 binary and can't run the arm64 smoke test
 [ "$(uname)" = Darwin ] && [ "$(uname -m)" = arm64 ] || die "release from an Apple silicon Mac"
 # an hour or more of work, and under 20% the spare worktree's tests fail (worktreeOps.ts onPower)
@@ -445,9 +486,11 @@ else skipped "the typecheck, the tests, the dependency audit and Laki AI's evals
 
 say "Version"
 BUMPED=0 DONE=0
+INTEL_DOCS=(README.md docs/install.md docs/guide.md) # they name the newest release with an Intel build (E82)
+STAMPED=(package.json package-lock.json docs/release-notes.md) # what the release commit takes
 undo() { # a run that didn't get to its commit puts the version and the notes back (edits to them meanwhile too)
   [ $BUMPED = 1 ] && [ $DONE = 0 ] || return 0
-  git checkout -- package.json package-lock.json docs/release-notes.md
+  git checkout -- "${STAMPED[@]}"
   echo "Version and release notes put back."
 }
 # both Linux arches at once, each in its own Docker run, container and folder (dist/linux-<arch>: its AppImage, its feed,
@@ -488,7 +531,8 @@ linuxStop() { # each background build: its subshell and script, and its containe
 trap 'linuxStop; undo' EXIT
 npm version "$BUMP" --no-git-tag-version > /dev/null
 BUMPED=1
-node --experimental-strip-types --no-warnings scripts/notes.ts
+if want mac-x64; then STAMPED+=("${INTEL_DOCS[@]}"); fi
+node --experimental-strip-types --no-warnings scripts/notes.ts "${STAMPED[@]:3}"
 V=$(node -p "require('./package.json').version")
 echo "Laki $V"
 mark version "$V"
@@ -598,7 +642,7 @@ fi
 
 say "Commit and tag"
 mark commit
-git commit -qm "Release $V" -- package.json package-lock.json docs/release-notes.md
+git commit -qm "Release $V" -- "${STAMPED[@]}"
 git tag -a "v$V" -m "Laki $V"
 DONE=1
 

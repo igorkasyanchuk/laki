@@ -77,7 +77,7 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    It holds the first load and the main window to `lakiSize` right after its build (`npm run size`, as dmg does), and starts both Linux
    builds in Docker in the background as the macOS signing and notarization begin (after `test:ui` and the sheet, whose
    timing Docker's load would throw off), waiting for them before `npm run mem`; a failure on the way stops them and
-   their containers (`linuxStop`, from its EXIT trap). With no Mac build (`--skip=mac-arm64,mac-x64`), Linux runs alone.
+   their containers (`linuxStop`, from its EXIT trap). With no Mac build (`--skip=mac-arm64,mac-x64`), Linux runs alone. Intel and Linux are made every tenth minor version, or with `--intel`, `--linux` ([release-from-laki.md](dev/release-from-laki.md#which-platforms)).
    Linux copies update themselves only from a release whose `SHA256SUMS.txt.sig` verifies with `src/shared/update.ts`
    `SUMS_KEY`: `scripts/release.sh` signs it with the Keychain's release key (`scripts/sums-key.ts`, made once:
    [manual-release.md](manual-release.md) › Once) and stops if that key isn't `SUMS_KEY`; with none it uploads no

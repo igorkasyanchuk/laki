@@ -20,6 +20,16 @@ export type Row = { id: string; label: string; state: 'ok' | 'run' | 'wait' | 'b
 
 const PLATFORMS = [['mac-arm64', 'macOS Apple silicon'], ['mac-x64', 'macOS Intel'], ['linux-arm64', 'Linux arm64'], ['linux-x64', 'Linux x64']] as const
 export const skippedOf = (args: string[]) => (args.find(a => a.startsWith('--skip='))?.slice(7).split(',') ?? []).filter(p => PLATFORMS.some(x => x[0] === p))
+// E82: macOS Intel and Linux are made in every tenth minor only (0.120.0, 0.130.0, 1.0.0); a release between them is Apple
+// silicon alone, unless --intel or --linux asks for the rest (a hotfix), or --skip names what to leave out itself. One
+// npm works out by itself (a pre… bump, '' here) isn't due. The answer goes into the run's args, so its plan, report
+// and state say what was left out
+export const due = (v: string) => (([major, minor, patch]) => patch === 0 && minor % 10 === 0 && (major > 0 || minor >= 120))(v.split('-')[0].split('.').map(Number))
+export function withPlatforms(args: string[], v: string): string[] {
+  if (due(v) || args.some(a => a.startsWith('--skip='))) return args
+  const off = PLATFORMS.map(p => p[0]).filter(p => p !== 'mac-arm64' && !args.includes(p === 'mac-x64' ? '--intel' : '--linux'))
+  return off.length ? [...args, `--skip=${off.join(',')}`] : args
+}
 export const platformsOf = (args: string[]) => (off => ({ made: PLATFORMS.filter(p => !off.includes(p[0])).map(p => p[1]), left: PLATFORMS.filter(p => off.includes(p[0])).map(p => p[1]) }))(skippedOf(args))
 // the stages this run was asked not to do: a platform left out, LAKI_SKIP_*, --no-upload, --from
 const MAC: StageId[] = ['build', 'window', 'sheet', 'sign', 'verify', 'smoke', 'memory']
@@ -32,7 +42,7 @@ export function unwanted(r: Pick<RunFacts, 'args' | 'skips' | 'stages'>): StageI
   return [
     ...before,
     ...(all('mac') ? MAC : []),
-    ...(off.some(p => p.startsWith('mac')) ? (['memory'] as const) : []), // measured on this Mac's own build alone
+    ...(off.includes('mac-arm64') ? (['memory'] as const) : []), // measured on this Mac's own build alone
     ...(all('linux') ? (['linux'] as const) : []),
     ...(r.args.includes('--no-upload') ? (['commit', 'upload'] as const) : []),
     ...(r.skips ?? []).flatMap((k): StageId[] => ({ LAKI_SKIP_UI: ['window' as const], LAKI_SKIP_SHEET: ['sheet' as const], LAKI_SKIP_MEM: ['memory' as const] })[k] ?? []),
