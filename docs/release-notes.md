@@ -7,6 +7,46 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 - *Needs you* lists the PRs that wait for your review (*Reviews for you*: who asks, its size and age), in your projects' repositories. *Review* opens one in a workspace on its branch, with no agent; once your review is sent, its next step is Archive. *Hide this one* keeps a PR away till its next commit.
 - Before a new version of Laki first touches your data, it keeps a copy of it as it was (the last two updates'; a moment, no room taken on macOS). *Go back* asks whether to keep today's data or bring that back, with what was made since; `laki restore before-<version>` does it too. Today's data is set aside, never deleted.
+- A bot's turn whose agent has gone silent (a hung network, a tool that never answers) says so after 10 minutes, in its chat and on your phone, with *Stop and go on* and *Keep waiting*. One Laki started itself is ended after 20, and what it was told comes again; your own turn is never ended.
+- *Send a message later* takes an event, not only a time: once the PR's checks pass, it merges, it gets a review, or another workspace is done (*When…* in the ⌘L window, `laki send <ws> --when checks "…"`). It goes with Laki's window closed too; if CI fails, it stays and Needs you says why.
+- A backup can carry the work only this Mac has: `laki backup --work` (and the weekly one, *With unpushed work*, off until you turn it on) adds the commits no server has and the uncommitted files of every workspace, archived and deleted ones too, never ignored files. `laki restore --work` brings them back beside what's there; no branch moves.
+- An agent that addressed a review leaves a draft of its reply under each reviewer's comment (Review, Changes): change it, *Send* it, or *Send all…* after one look. They go as you, a fixed one also resolves its thread, and nothing is posted without your click.
+- In a bot's chat `/remember <text>` keeps a line in its memory exactly as you wrote it, `/goal` shows, sets or clears its goal, and `/cost` says what it spent today and this month: no turn, while it works too.
+- `laki next` lists what else waits for you: a bot that asks, a workflow run that waits for your pick, a window an agent put up. It said *Nothing needs you now* while they waited; `--count` counts them too.
+- A bot that gives up on a workspace (too many wake-ups, or several that changed nothing) asks you instead of falling silent: a card with why and where the PR stands, *Go on* or *Let it go*. Several such workspaces share one card, and it counts among what waits for you.
+- `laki wait-on --until review` (and *Send later*'s review) wakes on a review that only comments too, not only on an approval or changes asked for: by someone with write access or a review bot of yours, never the PR's author or you.
+- A screen reader can also hear which tool an agent runs now (Settings › Terminal › *Hear the tool*, off), every 5 seconds at most, never in Quiet.
+- The Markdown of a shared chat so long that its start isn't read says so at its top, instead of looking whole.
+- The model menu shows a model's API price beside its context window (*200k · $3 / $15 per M*, input and output per million tokens), your own prices from Settings › Usage first.
+- An answer to an agent's question can carry a note, a yes as well as a no: *Add a note* under the choices (Needs you, the Reader), then pick one, and it gets your words right after, in the same turn. A standing permission takes none.
+- Messages waiting in an agent's queue can become one: *Merge all*, or *Merge with the one above* on a row, so one thought is one turn. Undo puts them back; a /command or a ! line still goes on its own.
+- For developers: the tests remove the temp folders they make, and a run clears what older ones left (gigabytes, on a busy Mac).
+- For developers: docs/dev/helper.md names functions, not lines, and `ticks.ts` lists every loop of the daemon; a test keeps both true.
+- A script or a long command that ends while you look elsewhere says so: a dot on its tab and a notification (*test failed in cart-ui · exit 1 · 2 min*); a dev server that stopped by itself always. Settings › Notifications has its row, the phone off. *Tell me when it finishes* works for terminals and scripts too, and *Send its end to the agent…* takes its last lines.
+- A workspace whose `.env` lacks a key of the repo's example file says which one, over the box: *Add…* takes its value (masked; into the file only, the checkout's too if you say so), *Not needed* never says it again for the project.
+- Typing `#login` finds an issue of any age: past the newest 50, GitHub's (or GitLab's) own search adds the rest under *Older*, a number finds a closed one too. Laki AI and bots search them all, and say how many are open.
+- Two agents that add a migration with the same number, or one that sorts before what landed on the base, are told while both still work: the overlap radar, *Check overlaps*, `laki overlaps` and Ship's sheet name both files, and one click asks the agent to renumber.
+- A failed test runs alone from the Done check's card (▶, or *Run these 3*), without the whole suite: Laki knows the command for node:test, Jest, Vitest, pytest, RSpec and Go, or takes your project's (`testOne` in `.laki.json`). Its agent is told the same command.
+- Search everywhere (⌥⌘F) finds what agents wrote in Artifacts too: Markdown, HTML, text, CSV, JSON and Word files of live, archived and deleted workspaces, opened at the line. `laki search --in artifacts`, Laki AI and bots as well.
+- A bot can start a workspace or a tab with files (a screenshot, a table, another agent's report): the agent has them from its first turn, instead of asking where they are.
+- Commits that are only on this Mac are said even with *Archive when idle* off: a worktree untouched for a week with unpushed commits is in Needs you › *Left unshipped*, with *Push* when its branch is on a remote already. Nothing is archived.
+- `laki send api-cache --at "tomorrow 9:00" "Rebase on main"` keeps a message in Laki till then, over a restart; `laki send --later` lists what waits, `--cancel <id>` takes one back.
+- *Turn into a Spec* takes a brainstorm's `.mmd` and `.svg` files too, and asks about its tables, data and prototypes; a file shown only in part says *First 2 MB*, with *Show the file in Finder*.
+- *Put it back* in Settings › General › Sync returns what this Mac had before a sync replaced it, with an Undo (`laki sync back [--dry-run]`).
+- What you sent to a bot before Laki restarted goes on by itself, in its chat and its threads, with no window open; a bot that waited for your pick still tells the bot that asked it, and messages from a phone or Telegram that a restart drops are said.
+- A chat, a bot's events or your prompt history that can't be saved (a full disk, no rights) is said over the tabs with *Retry*, saved as soon as it can be, and kept in a copy if Laki stops first.
+- Your prompt history keeps `••••` in place of a password or a token you typed; the agent still gets it as typed, and what an older Laki kept is masked once.
+- An agent's ask for a secret is still there after Laki restarts: what you type goes to its file as ever, and the agent gets a message with the path.
+- A big `scratch/` in a workspace's Artifacts (a clone, `node_modules`) no longer costs a walk every 5 seconds: Laki doesn't enter it, and reads other folders again only when they changed.
+- Uninstall with *My data* takes the built-in browser's sign-ins and the app's other files too (`~/Library/Application Support/Laki`), once Laki has quit; without it the row says they're kept, and where.
+- A window whose page keeps crashing comes back by itself: a plain page says what happened, with *Reload* and *Copy details*, and Laki tries again in a minute, then every 5; with the window hidden, one notification says so.
+- The preview card of a link or a file works fully from the keyboard: *Retry* takes Enter, Tab goes into the card of the link you're on, and a card you read stays when the pointer brushes past it.
+- ⌘Z outside a text field takes back the last archive, delete or dismissed card, and a toast stays while you point at it: a line along its foot shows the time its *Undo* has left.
+- 1 to 9 answer an agent's question from the Reader's card too, as in Needs you; one that would allow something for good only lights up, and Enter presses it.
+- ⌘F on Board, Bots, Workflows, Specs and Notes goes to the page's filter, which names the key.
+
+## 0.113.0 · Dec 27, 2026
+
 - When the process that keeps your terminals stops or is killed, its tabs come back by themselves: a shell in its folder under its old text, an agent in its chat with its queue, a Run tab that ran. One notice says how many and why. Shell tabs closed for good with their screens, and every agent waited for Enter.
 - A message waiting in an agent's queue goes exactly once whatever restarts in between: it used to stay there after a restart, or be lost when Laki stopped as it was being typed.
 - Ship stays in its sheet and shows its steps (your hooks, the commit, the push, the PR), with the terminal a click away; a step that fails says so with its last lines, and Back to the form keeps your words.
@@ -47,43 +87,6 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's check-in that comes due while the bot is off waits, and is told once it's on again, with how late it is. It was dropped without a word.
 - A bot that goes on in another agent (its plan's limit, a new profile, a lost session) knows the chat so far. It began with nothing but your last message, and asked again what you had told it.
 - What another agent or a bot sends to a working Claude Code or Codex, and what Laki writes when you press a button (*Fix CI*, a conflict, a check's output, a question's answer), goes into the turn under way, not after it. It still waits for a question on screen and behind your own words, and `laki send --queue` keeps the turn's end.
-- A bot's turn whose agent has gone silent (a hung network, a tool that never answers) says so after 10 minutes, in its chat and on your phone, with *Stop and go on* and *Keep waiting*. One Laki started itself is ended after 20, and what it was told comes again; your own turn is never ended.
-- *Send a message later* takes an event, not only a time: once the PR's checks pass, it merges, it gets a review, or another workspace is done (*When…* in the ⌘L window, `laki send <ws> --when checks "…"`). It goes with Laki's window closed too; if CI fails, it stays and Needs you says why.
-- A backup can carry the work only this Mac has: `laki backup --work` (and the weekly one, *With unpushed work*, off until you turn it on) adds the commits no server has and the uncommitted files of every workspace, archived and deleted ones too, never ignored files. `laki restore --work` brings them back beside what's there; no branch moves.
-- An agent that addressed a review leaves a draft of its reply under each reviewer's comment (Review, Changes): change it, *Send* it, or *Send all…* after one look. They go as you, a fixed one also resolves its thread, and nothing is posted without your click.
-- In a bot's chat `/remember <text>` keeps a line in its memory exactly as you wrote it, `/goal` shows, sets or clears its goal, and `/cost` says what it spent today and this month: no turn, while it works too.
-- `laki next` lists what else waits for you: a bot that asks, a workflow run that waits for your pick, a window an agent put up. It said *Nothing needs you now* while they waited; `--count` counts them too.
-- A bot that gives up on a workspace (too many wake-ups, or several that changed nothing) asks you instead of falling silent: a card with why and where the PR stands, *Go on* or *Let it go*. Several such workspaces share one card, and it counts among what waits for you.
-- `laki wait-on --until review` (and *Send later*'s review) wakes on a review that only comments too, not only on an approval or changes asked for: by someone with write access or a review bot of yours, never the PR's author or you.
-- A screen reader can also hear which tool an agent runs now (Settings › Terminal › *Hear the tool*, off), every 5 seconds at most, never in Quiet.
-- The Markdown of a shared chat so long that its start isn't read says so at its top, instead of looking whole.
-- The model menu shows a model's API price beside its context window (*200k · $3 / $15 per M*, input and output per million tokens), your own prices from Settings › Usage first.
-- An answer to an agent's question can carry a note, a yes as well as a no: *Add a note* under the choices (Needs you, the Reader), then pick one, and it gets your words right after, in the same turn. A standing permission takes none.
-- Messages waiting in an agent's queue can become one: *Merge all*, or *Merge with the one above* on a row, so one thought is one turn. Undo puts them back; a /command or a ! line still goes on its own.
-- For developers: the tests remove the temp folders they make, and a run clears what older ones left (gigabytes, on a busy Mac).
-- For developers: docs/dev/helper.md names functions, not lines, and `ticks.ts` lists every loop of the daemon; a test keeps both true.
-- A script or a long command that ends while you look elsewhere says so: a dot on its tab and a notification (*test failed in cart-ui · exit 1 · 2 min*); a dev server that stopped by itself always. Settings › Notifications has its row, the phone off. *Tell me when it finishes* works for terminals and scripts too, and *Send its end to the agent…* takes its last lines.
-- A workspace whose `.env` lacks a key of the repo's example file says which one, over the box: *Add…* takes its value (masked; into the file only, the checkout's too if you say so), *Not needed* never says it again for the project.
-- Typing `#login` finds an issue of any age: past the newest 50, GitHub's (or GitLab's) own search adds the rest under *Older*, a number finds a closed one too. Laki AI and bots search them all, and say how many are open.
-- Two agents that add a migration with the same number, or one that sorts before what landed on the base, are told while both still work: the overlap radar, *Check overlaps*, `laki overlaps` and Ship's sheet name both files, and one click asks the agent to renumber.
-- A failed test runs alone from the Done check's card (▶, or *Run these 3*), without the whole suite: Laki knows the command for node:test, Jest, Vitest, pytest, RSpec and Go, or takes your project's (`testOne` in `.laki.json`). Its agent is told the same command.
-- Search everywhere (⌥⌘F) finds what agents wrote in Artifacts too: Markdown, HTML, text, CSV, JSON and Word files of live, archived and deleted workspaces, opened at the line. `laki search --in artifacts`, Laki AI and bots as well.
-- A bot can start a workspace or a tab with files (a screenshot, a table, another agent's report): the agent has them from its first turn, instead of asking where they are.
-- Commits that are only on this Mac are said even with *Archive when idle* off: a worktree untouched for a week with unpushed commits is in Needs you › *Left unshipped*, with *Push* when its branch is on a remote already. Nothing is archived.
-- `laki send api-cache --at "tomorrow 9:00" "Rebase on main"` keeps a message in Laki till then, over a restart; `laki send --later` lists what waits, `--cancel <id>` takes one back.
-- *Turn into a Spec* takes a brainstorm's `.mmd` and `.svg` files too, and asks about its tables, data and prototypes; a file shown only in part says *First 2 MB*, with *Show the file in Finder*.
-- *Put it back* in Settings › General › Sync returns what this Mac had before a sync replaced it, with an Undo (`laki sync back [--dry-run]`).
-- What you sent to a bot before Laki restarted goes on by itself, in its chat and its threads, with no window open; a bot that waited for your pick still tells the bot that asked it, and messages from a phone or Telegram that a restart drops are said.
-- A chat, a bot's events or your prompt history that can't be saved (a full disk, no rights) is said over the tabs with *Retry*, saved as soon as it can be, and kept in a copy if Laki stops first.
-- Your prompt history keeps `••••` in place of a password or a token you typed; the agent still gets it as typed, and what an older Laki kept is masked once.
-- An agent's ask for a secret is still there after Laki restarts: what you type goes to its file as ever, and the agent gets a message with the path.
-- A big `scratch/` in a workspace's Artifacts (a clone, `node_modules`) no longer costs a walk every 5 seconds: Laki doesn't enter it, and reads other folders again only when they changed.
-- Uninstall with *My data* takes the built-in browser's sign-ins and the app's other files too (`~/Library/Application Support/Laki`), once Laki has quit; without it the row says they're kept, and where.
-- A window whose page keeps crashing comes back by itself: a plain page says what happened, with *Reload* and *Copy details*, and Laki tries again in a minute, then every 5; with the window hidden, one notification says so.
-- The preview card of a link or a file works fully from the keyboard: *Retry* takes Enter, Tab goes into the card of the link you're on, and a card you read stays when the pointer brushes past it.
-- ⌘Z outside a text field takes back the last archive, delete or dismissed card, and a toast stays while you point at it: a line along its foot shows the time its *Undo* has left.
-- 1 to 9 answer an agent's question from the Reader's card too, as in Needs you; one that would allow something for good only lights up, and Enter presses it.
-- ⌘F on Board, Bots, Workflows, Specs and Notes goes to the page's filter, which names the key.
 
 ## 0.112.0 · Dec 26, 2026
 
