@@ -3,6 +3,36 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- When the base goes red after a PR Laki merged, *Needs you* says so once (*main is red since #812*) if the commit before it was green: *Revert* (a new PR), *Fix forward* (a workspace whose agent has the failing log) or *Not this one*. Nothing is done without your click, and the card goes once the base is green again.
+- Agents whose turn a restart cut off (the Mac's, or Laki's with its terminals) are one card in *Needs you*: what each was asked and how many files it had changed, *Continue* for the ones you tick. Nothing is sent by itself, and *Undo turn* works on what they left.
+- You decide what a bot does by itself (its Settings › Permissions › *On its own work*): *Merge*, *Ship* and *Archive*, each *By itself*, *Asks me* or *Never*. New: a PR with no checks at all is asked about first, unless you pick *By itself, checks or not*. What you say in its chat always goes.
+- Done checks take turns, two workspaces' scripts at a time (Settings › *Done checks at once*), so six agents that finish together don't time each other out; the strip says its place, with *Check now*. A project can give a script its own minutes (1 to 60), and one out of time beside others runs once more by itself before its agent hears of it.
+- *Merge when green* has GitHub update a PR that is only behind its base, three times at most, then merges it once its checks pass again; the workspace's row says what it waits for: a review, its base, or a check GitHub requires. Off per project: *Update a PR that is only behind*.
+- A second opinion and the Done check's review read a big diff in parts, the code first, instead of its first 60,000 characters; what wasn't read is said (*read 140 of 215 files*), with *Read the rest*.
+- *Fix failing CI* gives the agent the failure itself: the failed tests by name and file, the lines around the first error and a short end, instead of the log's last 80 lines. Jobs that fail alike (a matrix) are told once.
+- An artifact or a link can be called important (its ☆, by you, its agent or a bot): first in every list, and a bot's are chips over its chat, open with a click.
+- *Go back* to the version before an update puts the old data in only together with the old app: a swap that fails, or a window closed halfway, leaves today's data. A copy made only after the update says so.
+- A restore that fails midway puts back everything it moved: each bot's work folder and vault, and your own files in Artifacts.
+- `laki restore` waits for a big archive and shows its size and the seconds; ⌃C before it's read, or an agent that began meanwhile, and nothing is changed.
+- Archiving a merged, clean workspace that has build leftovers takes one Yes: the card names what else would go. Its idle agents go to sleep after 30 minutes.
+- A workspace with another git worktree inside its folder is never archived or deleted, by you or by itself: Laki says which, with *Show in Finder*.
+- Ship's secret check passes over templates, masked values and fixtures that are on the server already; what's left in test files takes one yes (*They're test fixtures*), a bot's ship too.
+- A repo's `.laki.json` can't set a proxy or weaken TLS (`HTTPS_PROXY`, `NODE_TLS_REJECT_UNAUTHORIZED`, `SSL_CERT_FILE`…), trusted or not; the trust sheet names what it leaves out. The project's own settings still can.
+- A bot's question stays in *Needs you* while another chat of its works; one asked in a thread says which, and its buttons answer there. Two questions are two rows, a notification each.
+- A bot sees what each bot it may message does, whether it's free and how long its line is, before it hands work over; a message over 4,000 characters is refused whole instead of cut, and an answer to a bot you turned off waits until it's on.
+- A bot that relays your words sends them to the very tab it named, or to none: its Send card says the workspace and the tab.
+- A bot that waits for a helper's answer also hears what Laki sees against its *Done:* (failing checks, a turn that broke off).
+- A bot's own terminal is in its *Terminal* tab alone, with *End terminal*, not among your workspaces' tabs.
+- The agent browser's live card stays when you opened it, its picture opens big, and it can be hidden for a workspace (⌘K brings it back).
+- *Refresh models* says why it failed instead of showing the old list as new, looks at claude again too, and the menu has each model's full name.
+- `laki ask --schema` checks only the agent's words: one that waits for you gets no *fix your JSON*, and the command ends with exit 2 and why (`--json`: its state).
+- `laki wait` ends at once when an agent asks you something, whatever is queued behind it (*2 queued after it*), and laki_wait tells one that asks from one that's stuck.
+- Two agents that would wait on each other are refused even when one of them has several questions open.
+- For developers: `npm run release` starts and is published on a capital Y instead of the version typed, makes no contact sheet unless `--sheet` asks for one, and never waits for an answer about it.
+- For developers: TypeScript 7.1.2, BlockNote 0.59 and plugin-react 6.4.
+
 ## 0.114.0 · Dec 27, 2026
 
 - *Needs you* lists the PRs that wait for your review (*Reviews for you*: who asks, its size and age), in your projects' repositories. *Review* opens one in a workspace on its branch, with no agent; once your review is sent, its next step is Archive. *Hide this one* keeps a PR away till its next commit.
