@@ -17,7 +17,7 @@ import { abortAfter, readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { basename, dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
-import { claudeNoteFile, codexFlag, probesReady } from './agentCli.ts'
+import { claudeNoteFile, codexFlag, codexWebOff, NO_WEB_OFF, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type UpdateDone, updatedLine, wsLose, wsLoseParts } from '../shared/tools.ts'
@@ -310,7 +310,7 @@ const threads = new Map<string, Thread>()
 // it waited behind. The Mac's (aiHooks.local's) are kept in the chat's file too (`queued`) and go as it loads again after a
 // restart (aiResume: the AI page's chat as the daemon starts; another chat as it's opened). ponytail: a phone's or
 // Telegram's aren't kept: their sender's gates don't outlive its socket, and a restart never runs them with the Mac's
-type Queued = { text: string; images: string[]; context?: string; rpc: Rpc; origin?: string; laki?: boolean; at?: number; target?: string /* A26: the box's thread, or here */ } // origin, laki: whose it is when not the user's, kept to its turn; at (A15): when it was queued, a bot's other chats drained oldest first
+type Queued = { web?: 'off' /* C45 */; text: string; images: string[]; context?: string; rpc: Rpc; origin?: string; laki?: boolean; at?: number; target?: string /* A26: the box's thread, or here */ } // origin, laki: whose it is when not the user's, kept to its turn; at (A15): when it was queued, a bot's other chats drained oldest first
 export const aiHooks: { local?: Rpc; tgControl?: () => boolean } = {} // main.ts: the Mac's own rpc (a window's, the CLI's); Telegram at its Control level
 const QUEUE_MAX = 10
 // the chats whose ask is at work, each its stop: one ask per chat, AI_AT_ONCE chats at a time (a new extension starts
@@ -515,14 +515,14 @@ export function aiForget(id: string) {
 export function aiState(p: { chat?: string } = {}) {
   const t = thread(p.chat)
   const calls = readCalls()
-  return { chat: t.chat, chatSeq: chatsSent.get(t.id)?.seq ?? 0, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), earlier: earlierOf(t)?.n, partial: partOf(t), key: hasKey(), endpointKey: !!readEndpointKey(), calls: calls.filter(c => c.ask !== VOICE_PIECE).slice(-100).reverse(), totals: aiTotals(calls) }
+  return { chat: t.chat, chatSeq: chatsSent.get(t.id)?.seq ?? 0, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), earlier: earlierOf(t)?.n, partial: partOf(t), key: hasKey(), endpointKey: !!readEndpointKey(), ...(!t.id && state.settings?.ai?.backend === 'codex' && codexWebOff() && { webOff: true as const }), calls: calls.filter(c => c.ask !== VOICE_PIECE).slice(-100).reverse(), totals: aiTotals(calls) }
 }
 
 // ---------- asking
 
 type Run = { cont?: true /* R74: it stopped at its rounds' ceiling: its summary gets a Continue chip */; text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number; est?: true /* A4: its cost guessed from its words */; last?: number /* R11: the last request's prompt (cached in it): the context botRotate weighs */ }
 // r: what the ask spent so far, kept when it fails too
-type Opts = { t: Thread; ask: string; lost?: string /* A133: aiAcp.ts' */; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; preset?: Preset; model?: string; effort?: string; signIn?: SignInWay /* how its claude signed in (claudeSignIn.ts) */ } // preset: the chat's profile (a bot's, else Settings › AI's); model, effort: the bot's, else the profile's, else Settings › AI's (choiceOf)
+type Opts = { web?: string[] /* C45: codexWebOff's */; t: Thread; ask: string; lost?: string /* A133: aiAcp.ts' */; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; preset?: Preset; model?: string; effort?: string; signIn?: SignInWay /* how its claude signed in (claudeSignIn.ts) */ } // preset: the chat's profile (a bot's, else Settings › AI's); model, effort: the bot's, else the profile's, else Settings › AI's (choiceOf)
 const runOnce = (o: Opts) => (o.backend === 'claude' ? claude(o) : o.backend === 'codex' ? codex(o) : isAcp(o.backend) ? acp(o) : openrouter(o)) // openrouter: Your endpoint's too
 // R16: a bot's Runs with fallbacks (Bot.fallbacks): its backend at its plan's limit (limits.ts limitHit), the turn goes
 // on the next one that can (fallbackWhy, each one skipped said why), Laki's line in its chat; meanwhile its turns start
@@ -591,7 +591,7 @@ export const tgRpcs = new WeakSet<Rpc>()
 // conversation keeps their words alone
 // origin: who sent it when not the user (Laki's wake-up, a routine, another bot: sender, its name): the turn isn't the user's
 // own (t.own: what only their word allows, merge, ship, an archive at once, a relay of their words, a standing permission)
-export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */; again?: true | ((e: unknown) => boolean) /* R58: bots.ts RETRY; A139: which failures */ }, rpc: Rpc, was?: AiMsg /* R43: the message as it is in this chat already (botRoute.ts) */, onAccepted?: () => void /* R48: it's in a turn or the queue now; a refusal before that leaves it as it was */): Promise<{ text?: string; queued?: number; cost?: number }> {
+export async function aiAsk(p: { web?: 'off' /* C45: this ask alone, on codex */; text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */; again?: true | ((e: unknown) => boolean) /* R58: bots.ts RETRY; A139: which failures */ }, rpc: Rpc, was?: AiMsg /* R43: the message as it is in this chat already (botRoute.ts) */, onAccepted?: () => void /* R48: it's in a turn or the queue now; a refusal before that leaves it as it was */): Promise<{ text?: string; queued?: number; cost?: number }> {
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
   let ask = (p.text ?? '').trim()
@@ -614,7 +614,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   if (!ask && !images.length) throw new Error('ask something')
   if (p.queue && (busy.has(t.id) || elsewhere)) {
     if ((t.queue ??= []).length >= QUEUE_MAX) throw new Error(`${QUEUE_MAX} messages wait already: let it answer first`)
-    t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc, ...(p.origin && { origin: p.origin }), ...(p.laki && { laki: true }), ...(typeof p.target === 'string' && p.target && { target: p.target }), at: Date.now() })
+    t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc, ...(p.origin && { origin: p.origin }), ...(p.laki && { laki: true }), ...(p.web === 'off' && { web: p.web }), ...(typeof p.target === 'string' && p.target && { target: p.target }), at: Date.now() })
     if (was) unsay(t, was)
     onAccepted?.()
     changed(t)
@@ -649,6 +649,8 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   if (!backend) throw new Error(`Laki AI on ${AI_BACKENDS[s.backend ?? 'openrouter']} doesn't answer from Telegram: Settings › AI › From Telegram picks its backend (or Full access)`)
   const pre = presetOf(on ? on.preset : bot?.backend && !tg ? bot.preset : s.preset, backend)
   if (backend === 'openrouter' && !hasKey()) throw new Error('no OpenRouter API key: Settings › AI')
+  const web = p.web === 'off' && backend === 'codex' ? codexWebOff() : undefined
+  if (p.web === 'off' && backend === 'codex' && !web) throw new Error(NO_WEB_OFF)
   if (backend === 'endpoint') target(backend) // its URL and model set, before anything is said
   if (t.ended) fresh(t)
   const ctl = new AbortController()
@@ -679,9 +681,9 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   // F9: a side thread's first message: the main chat's message it was started from, with it (the model's only)
   const quote = bot && heard(t.chat).filter(m => m.role === 'user').length === 1 ? bot.threads?.find(x => x.id === botThreadOf(t.id))?.quote : undefined
   const said = bot ? `${from ? `[This is not the user's message: it is from ${from}.]` : "[This message is the user's own.]"}\n${quote ? `[A side thread of your chat with the user, started from this message of your main chat:]\n${fenced(quote)}\n\n` : ''}${ask}` : ask
-  const o: Opts = { backend, t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: (on ? on.effort : bot?.effort) || pre?.effort || undefined }
+  const o: Opts = { backend, ...(web && { web }), t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: (on ? on.effort : bot?.effort) || pre?.effort || undefined }
   Object.assign(t, { trace: undefined, turnAt: bot ? t0 : undefined, rec: bot ? turnRec(bot.id, t0, { origin: t.origin ?? (from || (t.own ? 'you' : undefined)), text: ask }) : undefined }) // F45: its record
-  const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat', ...(bot && { bot: bot.id }), ...(AI_CLIS.includes(backend) && { plan: true as const }) }
+  const call: AiCall = { at: t0, backend, ...(web && { web: 'off' as const }), model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat', ...(bot && { bot: bot.id }), ...(AI_CLIS.includes(backend) && { plan: true as const }) }
   try {
     await runWith(o, bot && !tg ? bot : undefined, call)
     ;(call.ok = true), bot && (r.text = focusTurn(t.id, r.text, t.own && !t.asked ? { said: ask, at: t0 } : undefined)) // A107
@@ -769,7 +771,7 @@ function drain(t: Thread) {
   const text = next.map(q => q.text).filter(Boolean).join('\n\n')
   const was = t.chat.findLast(m => m.role === 'user')
   setImmediate(() =>
-    aiAsk({ chat: t.id, text, images: next.flatMap(q => q.images), context: next.findLast(q => q.context)?.context, origin: next[0].origin, laki: next[0].laki, ...(next.length === 1 && next[0].target && { target: next[0].target }) }, next[0].rpc).finally(() => t.going === next && ((t.going = undefined), changed(t))).catch(e => {
+    aiAsk({ chat: t.id, text, images: next.flatMap(q => q.images), context: next.findLast(q => q.context)?.context, origin: next[0].origin, laki: next[0].laki, ...(next.some(q => q.web) && { web: 'off' as const }), ...(next.length === 1 && next[0].target && { target: next[0].target }) }, next[0].rpc).finally(() => t.going === next && ((t.going = undefined), changed(t))).catch(e => {
       const last = t.chat.findLast(m => m.role === 'user')
       if (last !== was && last?.text === text) return // it asked: its end went on to the rest
       if (busy.has(t.id) || (b => !!b && !!aiWake.active(b) && aiWake.active(b) !== t.id)(botIdOf(t.id)) || (busy.size >= atOnce() && backAgain(t.id))) return void ((t.queue ??= []).unshift(...next), changed(t)) // its bot at work in another chat (A15): that turn's end sends it
@@ -1140,7 +1142,7 @@ export async function aiHere(apple: string, o: { system: string; prompt: string;
 // that agent's model, effort, env and account, 10 minutes. perm (an extension's AI source or action, its id): the user's
 // own config too (its MCP servers; claude's tools: the ones it may use unasked, its other asks refused; codex's sandbox
 // read-only)
-export async function aiOnce(o: { onProgress?: (p: Progress) => void /* X38: a consult's steps as they come (claude's tool calls, codex's items): a path in its folder, never a file's text */; prompt: string; system: string; ask: string; json?: boolean; fast?: boolean; cwd?: string /* A17: a consult's workspace (else Laki AI's folder) */; read?: boolean /* A17: it may read files there, nothing more */; box?: Workspace /* S27: a consult's: its CLI in that workspace's read-only sandbox (wrapBox.ts consultBox) */; preset?: Preset & { agent: 'claude' | 'codex' | 'grok' | 'gemini' | 'opencode' }; via?: { backend: AiBackend; preset?: string }; tools?: string; perm?: string; name?: string; stop?: string; signal?: AbortSignal; onCall?: (c: AiCall, answer: string) => void }): Promise<string> {
+export async function aiOnce(o: { web?: string[] /* C45: codexWebOff's */; onProgress?: (p: Progress) => void /* X38: a consult's steps as they come (claude's tool calls, codex's items): a path in its folder, never a file's text */; prompt: string; system: string; ask: string; json?: boolean; fast?: boolean; cwd?: string /* A17: a consult's workspace (else Laki AI's folder) */; read?: boolean /* A17: it may read files there, nothing more */; box?: Workspace /* S27: a consult's: its CLI in that workspace's read-only sandbox (wrapBox.ts consultBox) */; preset?: Preset & { agent: 'claude' | 'codex' | 'grok' | 'gemini' | 'opencode' }; via?: { backend: AiBackend; preset?: string }; tools?: string; perm?: string; name?: string; stop?: string; signal?: AbortSignal; onCall?: (c: AiCall, answer: string) => void }): Promise<string> {
   const s = state.settings?.ai ?? {}
   const agent = !!o.preset // the preset's model, effort, env and account
   // perm: an extension's id, the user's own config: claude asks you for a tool it may not use unasked in the app, not in
@@ -1160,7 +1162,7 @@ export async function aiOnce(o: { onProgress?: (p: Progress) => void /* X38: a c
   if (backend === 'openrouter' || backend === 'endpoint') return (r => (o.onCall?.({ at: Date.now(), backend, model: r.model ?? backend, in: 0, out: 0, ms: 0, tools: 0, ok: true, ask: o.ask.slice(0, 120), cost: r.cost }, r.text), r.text))(await aiComplete({ prompt: o.prompt, system: o.system, json: o.json, ask: o.ask, model: fast, ...(o.via && { backend }) })) // onCall: its cost (R11's summary); ai-calls.jsonl has the rest
   const pre = o.preset ?? presetOf(o.via ? o.via.preset : s.preset, backend)
   const model = agent ? o.preset!.model : fast || pre?.model?.trim() || s.models?.[backend]
-  const call: AiCall = { at: Date.now(), backend, model: model || backend, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: o.ask.slice(0, 120) }
+  const call: AiCall = { at: Date.now(), backend, ...(o.web && { web: 'off' as const }), model: model || backend, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: o.ask.slice(0, 120) }
   if (isAcp(backend)) return acpOnce(o, backend, call, pre, model, agent ? pre?.effort : pre?.effort || s.efforts?.[backend])
   const acct = accountEnv(pre?.account ?? accountUsed(backend))
   const box = o.box && consultBox(o.box, backend, Object.values(acct))
@@ -1170,7 +1172,7 @@ export async function aiOnce(o: { onProgress?: (p: Progress) => void /* X38: a c
   const args =
     backend === 'claude'
       ? ['-p', '--output-format', o.onProgress ? 'stream-json' : 'json', ...(o.onProgress ? ['--verbose'] : []), '--no-session-persistence', ...(userCfg ? (o.tools ? ['--allowedTools', o.tools] : []) : ['--tools', o.read ? 'Read,Grep,Glob' : '', '--strict-mcp-config']), ...(cfg ? ['--mcp-config', cfg, '--permission-prompt-tool', 'mcp__laki_ask__laki_permission'] : []), ...sys!.args, ...(model ? ['--model', model] : []), ...effort, '--', o.prompt]
-      : ['exec', '--json', '--skip-git-repo-check', ...(userCfg ? [] : ['--ignore-user-config', ...CODEX_TOOLS.flatMap(f => (codexFlag('disable') ? ['--disable', f] : ['-c', `features.${f}=false`]))]), '-s', 'read-only', '-c', `developer_instructions=${JSON.stringify(o.system)}`, ...(model ? ['-m', model] : []), ...effort, '-'] // the prompt (a project's memory in some) on stdin, not argv
+      : ['exec', '--json', '--skip-git-repo-check', ...(o.web ?? []), ...(userCfg ? [] : ['--ignore-user-config', ...CODEX_TOOLS.flatMap(f => (codexFlag('disable') ? ['--disable', f] : ['-c', `features.${f}=false`]))]), '-s', 'read-only', '-c', `developer_instructions=${JSON.stringify(o.system)}`, ...(model ? ['-m', model] : []), ...effort, '-'] // the prompt (a project's memory in some) on stdin, not argv
   mkdirSync(home, { recursive: true })
   const env: Record<string, string | undefined> = { ...process.env, ...state.settings?.env, ...pre?.env, ...acct, ...(!userCfg && backend === 'claude' && { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) } // claude.ai's connectors: --strict-mcp-config keeps them out too, this for an older claude
   let answer = ''
@@ -1798,6 +1800,7 @@ async function codex(o: Opts) {
     ...(resume[sk] ? ['resume', resume[sk]!] : []),
     '--json',
     '--skip-git-repo-check',
+    ...((o.backend === 'codex' && o.web) || []),
     '--ignore-user-config', // the user's config.toml: its MCP servers would be tools past Laki's (claude: --strict-mcp-config)
     // Ask me, Full: Laki's sandbox around it holds it (its writes, reads, network), so codex's own is off (a seatbelt
     // can't nest in another); codex exec can't ask per call, so Ask me is Full here. ponytail: until codex app-server

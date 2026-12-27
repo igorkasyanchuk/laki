@@ -4567,7 +4567,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   *Helpers after*), its chat kept (not while a bot still has to read its answer, nor while its command runs in the background, 20 minutes at most); in the tab bar the finished ones fold behind a *+N* chip beside their agent's tab
   (one that asks, works or is selected stays out), whose menu opens, promotes to a tab of its own or puts to sleep each,
   and closes the finished ones. `laki consult <ws> [--preset
-  claude|codex|grok|gemini|opencode|cursor] [--model m] [--effort e] "<question>"` (MCP's `laki_consult`) asks another agent once,
+  claude|codex|grok|gemini|opencode|cursor] [--model m] [--effort e] [--no-web] "<question>"` (MCP's `laki_consult`) asks another agent once (`--no-web`: codex without its web search, this once; Laki AI's page has the same tick under the box when it runs on codex 0.180 or newer),
   in that workspace's folder, read only (Antigravity's own tools: as its settings allow), and prints its answer: no tab is left and no chat kept; on a Mac it runs in a sandbox that hides the Keychain, so claude needs a setup-token (*Accounts*' *Setup-token…*) or a key in its profile's env, and Cursor `CURSOR_API_KEY` in its profile's; another workspace's asks
   you first; each one is under Info's *Consultations*, the one at work too: its seconds, the files it read so far (a path
   each, never what's in them), its last step and *Stop*; a finished one's *Continue in new tab* opens an agent tab here with

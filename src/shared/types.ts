@@ -1070,7 +1070,7 @@ export const BURN_CAP = 15 // dollars in any 10 minutes, unless you set another 
 export const ALERT_WAIT = 30 * 60_000 // laki alert's wait for your pick, then timedOut (daemon/alerts.ts)
 // A17: one laki consult (daemon/consult.ts): who asked (parentTab), which agent and model, its prompt (300 characters) and
 // answer, how long and what it cost; ok, or why not
-export type ConsultRecord = { id: string; ws: string; parentTab?: string; preset: string; model: string; prompt: string; answer: string; ms: number; cost?: number; at: number; ok: boolean; error?: string; schema?: { tries: number; failed: number } /* A80: one was given: its tries, how many of its rules the last answer broke (counts only) */; live?: true /* X38: at work now: what it did so far */; files?: number; step?: string }
+export type ConsultRecord = { web?: 'off' /* C45 */; id: string; ws: string; parentTab?: string; preset: string; model: string; prompt: string; answer: string; ms: number; cost?: number; at: number; ok: boolean; error?: string; schema?: { tries: number; failed: number } /* A80: one was given: its tries, how many of its rules the last answer broke (counts only) */; live?: true /* X38: at work now: what it did so far */; files?: number; step?: string }
 // A20: a bot's alerts, notices and popups on its own (a turn not from your own message): off, notice (notices and
 // popovers: the default), all (alerts and modal popups too); POPUP_RATE an hour at most
 export type BotAlerts = 'off' | 'notice' | 'all'
@@ -1855,7 +1855,7 @@ export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'update' /* A114: a g
 export type AiAct = { kind: (typeof AI_ACTS)[number] | (typeof AI_LAKI_ACTS)[number]; id: string; ids?: string[]; items?: AiItem[]; project?: string; label: string; hash?: string; text?: string } // hash: an extension's files as asked about (widgetTrust.ts filesHash): a Yes needs them still; text: run's command, profile's profiles
 // one ask's cost, in <data>/ai-calls.jsonl: tokens in and out, USD (OpenRouter's; claude -p's is Claude Code's own
 // estimate; codex: none), the tool calls it made (settings' steps: rounds of them)
-export type AiCall = { at: number; backend: AiBackend | 'apple' | 'cursor' /* F52: a consult's */; model: string; in: number; out: number; cachedIn?: number; cost?: number; ms: number; tools: number; ok: boolean; ask: string; error?: string; from?: AiFrom; bot?: string /* a bot's chat's: Usage's row per bot */; plan?: true /* a CLI's: paid by your plan */; turn?: true /* R251: a codex chat's ask, its own turn's tokens: one without it counted its whole chat again */; est?: true /* A4: cost guessed from its words (codex exec said no tokens) */ } // cachedIn: of in, the tokens read from the provider's prompt cache (A3); from: what made it
+export type AiCall = { web?: 'off' /* C45: codex's web search off for this call */; at: number; backend: AiBackend | 'apple' | 'cursor' /* F52: a consult's */; model: string; in: number; out: number; cachedIn?: number; cost?: number; ms: number; tools: number; ok: boolean; ask: string; error?: string; from?: AiFrom; bot?: string /* a bot's chat's: Usage's row per bot */; plan?: true /* a CLI's: paid by your plan */; turn?: true /* R251: a codex chat's ask, its own turn's tokens: one without it counted its whole chat again */; est?: true /* A4: cost guessed from its words (codex exec said no tokens) */ } // cachedIn: of in, the tokens read from the provider's prompt cache (A3); from: what made it
 // what made a Laki AI call (the Usage page's Where it went): a chat (the AI page's), a spec's or brainstorm's, an agent's
 // laki ai, an extension (its studio's chat, its AI source or action), a workflow's block, memory's compaction, the Done
 // check's review, the next prompt guessed, the side chat, Ask me first, an ask explained
@@ -2509,7 +2509,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 469
+export const API = 470
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

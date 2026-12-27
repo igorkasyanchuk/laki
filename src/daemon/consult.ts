@@ -17,6 +17,7 @@ import { type AiCall, type ConsultRecord, HOME_ACCOUNT, type Preset, type Worksp
 import { CONSULT_AGENTS } from '../shared/workflow.ts'
 import { accountNamed } from './accounts.ts'
 import { aiOnce, type Progress } from './ai.ts'
+import { codexWebOff, NO_WEB_OFF, probesReady } from './agentCli.ts'
 import { broadcast, findWs, log, modelCheck, presetNamed, presets } from './core.ts'
 import { cursorAsk } from './cursorAsk.ts'
 import { dir } from './dir.ts'
@@ -43,7 +44,7 @@ export function consultStop(p: { id?: unknown }) {
   return { ok: true }
 }
 
-export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: unknown; effort?: unknown; prompt?: unknown; schema?: unknown; parentTab?: string; signal?: AbortSignal; progressKey?: unknown /* X38: laki consult's, its line on stderr */ }) {
+export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: unknown; effort?: unknown; prompt?: unknown; schema?: unknown; parentTab?: string; signal?: AbortSignal; web?: unknown /* C45: 'off': codex's web search off for this one */; progressKey?: unknown /* X38: laki consult's, its line on stderr */ }) {
   const ws = findWs(String(p.ws ?? ''))
   if (ws.archived) throw new Error(`${ws.name ?? ws.id} is archived: restore it first`)
   if (ws.host) throw new Error(`${ws.name ?? ws.id} runs on an SSH host: consult an agent there with laki ask`)
@@ -57,13 +58,17 @@ export async function tabConsult(p: { ws?: unknown; preset?: unknown; model?: un
   const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
   const model = str(p.model, 100) ?? pre?.model?.trim() ?? undefined
   const effort = str(p.effort, 20) ?? pre?.effort
+  if (p.web === 'off' && agent !== 'codex') throw new Error(`web search off: codex's alone, not ${agent}'s`)
+  if (p.web === 'off') await probesReady()
+  const web = p.web === 'off' ? codexWebOff() : undefined
+  if (p.web === 'off' && !web) throw new Error(NO_WEB_OFF)
   modelCheck(agent, model) // a name, never a flag (as a tab's)
-  const rec: ConsultRecord = { id: randomUUID().slice(0, 8), ws: ws.id, ...(p.parentTab && { parentTab: p.parentTab }), preset: pre?.name ?? agent, model: model ?? '', prompt: prompt.slice(0, 300), answer: '', ms: 0, at: Date.now(), ok: false }
+  const rec: ConsultRecord = { id: randomUUID().slice(0, 8), ...(web && { web: 'off' as const }), ws: ws.id, ...(p.parentTab && { parentTab: p.parentTab }), preset: pre?.name ?? agent, model: model ?? '', prompt: prompt.slice(0, 300), answer: '', ms: 0, at: Date.now(), ok: false }
   // one turn: its answer, a key it read in a file redacted (never kept, nor handed on); cut to ANSWER_MAX as it's kept,
   // after --schema's check (a long JSON answer whole)
   const onCall = (c: AiCall) => void Object.assign(rec, { model: c.model, ms: rec.ms + c.ms, ...(c.cost !== undefined && { cost: (rec.cost ?? 0) + c.cost }) }) // --schema's follow-up: both calls'
   const how = { system: SYSTEM, ask: `consult: ${prompt.slice(0, 80)}`, cwd: ws.path, box: ws, onCall }
-  const once = async (text: string) => redact(agent === 'cursor' ? await cursorAsk({ ...how, prompt: text, preset: pre ?? { name: agent, agent }, model, signal }) : await aiOnce({ ...how, prompt: text, read: true, preset: { ...(pre ?? { name: agent, agent }), agent, ...(model && { model }), ...(effort && { effort }) } as Preset & { agent: typeof agent }, name: `Consult · ${pre?.name ?? agent}`, signal, onProgress }))
+  const once = async (text: string) => redact(agent === 'cursor' ? await cursorAsk({ ...how, prompt: text, preset: pre ?? { name: agent, agent }, model, signal }) : await aiOnce({ ...how, prompt: text, read: true, ...(web && { web }), preset: { ...(pre ?? { name: agent, agent }), agent, ...(model && { model }), ...(effort && { effort }) } as Preset & { agent: typeof agent }, name: `Consult · ${pre?.name ?? agent}`, signal, onProgress }))
   const l: Live = { rec, ...(typeof p.progressKey === 'string' && p.progressKey && { key: p.progressKey.slice(0, 64) }), step: 'starting', files: new Set(), stop: new AbortController(), told: 0 }
   live.set(rec.id, l)
   const tell = (force = false) => (force || Date.now() - l.told > 500) && ((l.told = Date.now()), broadcast({ ev: 'consult.progress', ws: ws.id, id: rec.id, step: l.step, ...(l.file && { file: l.file }), files: l.files.size, ms: Date.now() - rec.at }))

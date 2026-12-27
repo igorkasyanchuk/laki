@@ -49,6 +49,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot can have a *Spend a month* beside its *Spend a day* (its Settings › Limits, `laki bot set <name> --cap-month 60`): past it, it takes no new work till the 1st, and what it's given waits. Its Limits say how far the rest goes at this pace.
 - A group's Room no longer ends in silence when Laki restarts while its bots answer: a line says who was cut, and *Ask again* asks only them.
 - Say a bot's name first (*Coordinator, check the PRs*) with the talk key or the phone's talk button, and it goes to that bot, or into its queue while it works; its answer stays in its chat.
+- On codex 0.180 or newer, one ask can go without its web search: a tick under Laki AI's box, `laki consult --preset codex --no-web`. The next one is as before.
 
 ## 0.113.0 · Dec 27, 2026
 

@@ -476,3 +476,4 @@ needs no bump: `settingsSet` keeps any field.
 467: the view's `unsavedFiles` and `saveRetry`'s `files`: a chat, a bot's events and asks or the prompt history that couldn't be written (R192)
 468: `uninstall`'s `app` (the app's own folder) and its row; `uninstalled`'s `app` (S91)
 469: `botRoomAgain({ group, id })`: a bot Room's Ask again, after a restart cut its answers (A144, cap `room.again`)
+470: `aiAsk`'s and `tabConsult`'s `web: 'off'`: codex exec's web search off for that call; `aiState`'s `webOff` (this Mac's codex has the flag), a call's and a consult's `web` (C45)

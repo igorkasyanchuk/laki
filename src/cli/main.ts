@@ -1473,7 +1473,7 @@ async function main() {
       // A17: laki consult <ws> [--preset p] [--model m] [--effort e] "<question>": one answer from another agent, no tab
       const [ws, ...words] = rest
       const prompt = words.length === 1 && words[0] === '-' ? await dashText('laki consult …', 'nothing to ask') : words.join(' ')
-      if (!ws || !prompt) throw new Error('usage: laki consult <ws> [--preset claude|codex|grok|gemini|opencode] [--model m] [--effort e] "<question>"')
+      if (!ws || !prompt) throw new Error('usage: laki consult <ws> [--preset claude|codex|grok|gemini|opencode] [--model m] [--effort e] [--no-web] "<question>"')
       const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined)
       const schema = schemaFlag()
       // X38: on a terminal, a line on stderr of what it does as it goes (consultProgress by a key of ours, every second);
@@ -1485,7 +1485,7 @@ async function main() {
         (x: { done?: true; step?: string; file?: string; files?: number; ms?: number }) => !x.done && line(`consulting ${str('preset') ?? 'claude'} · ${Math.round((x.ms ?? Date.now() - t0) / 1000)} s${x.files ? ` · ${x.files} file${x.files === 1 ? '' : 's'} read` : ''}${x.step && x.step !== 'starting' ? ` · ${x.step}${x.file ? ` ${x.file}` : ''}` : ''}`),
         () => line(`consulting · ${Math.round((Date.now() - t0) / 1000)} s`), // an older daemon: its seconds alone
       ), 1000) : undefined
-      const r = await rpc('tabConsult', { ws, prompt, preset: str('preset'), model: str('model'), effort: str('effort'), ...(schema && { schema }), ...(key && { progressKey: key }) }, schema ? 1_240_000 : 620_000).finally(() => tick && (clearInterval(tick), process.stderr.write('\r\x1b[2K'))) // --schema: a follow-up may take a second turn
+      const r = await rpc('tabConsult', { ws, prompt, preset: str('preset'), model: str('model'), effort: str('effort'), ...(flags['no-web'] === true && { web: 'off' }), ...(schema && { schema }), ...(key && { progressKey: key }) }, schema ? 1_240_000 : 620_000).finally(() => tick && (clearInterval(tick), process.stderr.write('\r\x1b[2K'))) // --schema: a follow-up may take a second turn
       if (schema && !Array.isArray(r.errors)) throw new Error("Laki's daemon is older than this laki: it doesn't know --schema (restart it: laki stop, then open Laki)")
       return schema ? jsonOut({ value: r.json, errors: r.errors ?? [], answer: r.answer, first: r.first }) : out(r, r.answer)
     }

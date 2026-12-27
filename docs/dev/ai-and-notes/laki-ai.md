@@ -312,4 +312,6 @@ from the model's arguments; `askText`'s list stays as it was. Ai.tsx `Message`, 
 text.ts `bulkRisk` over them and *Untick risky ones*; answered, each row keeps its `said`. One no longer in the view, or a
 daemon before API 355: its line as before.
 
+C45: one ask or consult with codex's web search off (`web: 'off'`): `codexWebOff` (agentCli.ts) gives `--web-search disabled` only when
+`codex exec --help` lists both; else no tick (`aiState`'s `webOff`) and a plain refusal. Its record says `web`.
 A86: codex exec's sandbox is `-s read-only` (`-s danger-full-access` under Laki's box); `exec resume` has no `-s`, so a resumed one keeps `-c sandbox_mode`. A consult's tools off: `--disable <feature>` where `codex --help` lists it, else `-c features.<f>=false`.
