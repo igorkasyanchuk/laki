@@ -48,6 +48,7 @@ import { restoredAt } from './resources.ts'
 import { chatRead } from './meters.ts'
 import { botCapToday, botOver, botSpendMonth, burnParse, botSpendToday, botSpent, monthRoll } from './cap.ts'
 import { checkClean, checkOld, checkTurn } from './checkTurn.ts'
+import { typedEnd, typedOff, typedSays } from './botTyped.ts'
 import { dayOf, redact } from './share.ts'
 import { vaultDrop } from './botVault.ts'
 import { dir, inRig } from './dir.ts'
@@ -1842,7 +1843,7 @@ export function botsWire(w: BotWake) {
   for (const t of state.tabs) if (t.riskHeld) unheld(t, true, () => botsCatchUp(), () => undid(t))
   followHooks.on = tab => !!followed(tab.workspace) && (!!ownerOf(state.workspaces.find(w => w.id === tab.workspace)) || !!tab.follows?.some(f => f.state !== 'told'))
   turnStarts.add(tab => followWhy(tab.id)) // A103
-  followHooks.tell = (tab, what, quoted, end, only) => event(tab.workspace, `${agentOf(tab)}${only ? ': ' : ' '}${what}`, quoted, undefined, end, tab.id, undefined, only)
+  followHooks.tell = (tab, what, quoted, end, only) => (end === 'done' && !only && typedOff(tab.id), event(tab.workspace, `${agentOf(tab)}${only ? ': ' : ' '}${what}`, quoted, undefined, end, tab.id, undefined, only))
   followHooks.left = (ws, tab, how, to) => { // R183: no workspace's event: it's gone, and what it waits for with it
     evAdd(to.bot, { ws: '', ...(to.thread && { thread: to.thread }), text: `- ${where(ws)}: it was ${how} before ${agentOf(tab)} finished: no answer to what you sent it comes.${to.lost.length ? ` Never sent: ${quoteOf(to.lost.join('\n'))}` : ''}` })
     setImmediate(botsWake)
@@ -1854,7 +1855,11 @@ export function botsWire(w: BotWake) {
     if (!o.limit && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void lasts.set(tab.id, { last: o.last, turn }) // its Done check tells (checkEnds): it runs on a clean end only, never on a goal's tab (verify.ts wants)
     // R57: what Laki goes on from by itself (a limit's reset, continue after an API error) ends nothing
     const goes = o.limit ? `hit its usage limit; Laki goes on with it ${o.limit > Date.now() ? `at ${hhmm(o.limit)}` : 'as that resets'}` : o.again ? `stopped on an API error; Laki sends continue in ${o.again < 90_000 ? `${Math.max(1, Math.round(o.again / 1000))} s` : `${Math.round(o.again / 60_000)} min`}` : undefined
-    event(tab.workspace, `${agentOf(tab)} ${goes ?? (o.failed ? 'stopped on an error' : `ended its turn${checkHooks.later?.(tab) ? ' (more is queued: its Done check comes after that)' : ''}`)}${artGrew(tab.workspace)}${o.last ? '. Its last answer:' : ''}`, o.last, undefined, goes ? 'working' : 'done', tab.id, undefined, undefined, !goes && !o.failed, false, goes || o.failed ? undefined : `${agentOf(tab)} ended its turn`)
+    const typed = goes || o.failed ? undefined : typedEnd(tab, o.last) // A118
+    if (typed === 'again') return
+    if (o.failed && !goes) typedOff(tab.id)
+    const [what, quoted] = typedSays(typed, `${agentOf(tab)} ${goes ?? (o.failed ? 'stopped on an error' : `ended its turn${checkHooks.later?.(tab) ? ' (more is queued: its Done check comes after that)' : ''}`)}${artGrew(tab.workspace)}`, o.last ? '. Its last answer:' : '', o.last, quoteOf)
+    event(tab.workspace, what, quoted, undefined, goes ? 'working' : 'done', tab.id, undefined, undefined, !goes && !o.failed, false, goes || o.failed ? undefined : `${agentOf(tab)} ended its turn`)
   }, () => undid(tab)))(checkTurn(tab)))
   turnWaits.add((tab, o) => event(tab.workspace, `${agentOf(tab)} asks the user (its tab waits):`, askText(tab, o), undefined, 'ask', tab.id))
   // a tick later: a check said at once (settingUp) is said inside verify's turnEnds listener, before this one's lasts
@@ -1864,12 +1869,16 @@ export function botsWire(w: BotWake) {
       const last = lasts.get(tab.id)?.last
       lasts.delete(tab.id)
       if (status === 'over') blockerFailed(ws.id, 'its Done check failed again and is over to you') // W6
+      const typed = checkClean(status) ? typedEnd(tab, last) : undefined // A118
+      if (typed === 'again') return
+      if (status === 'over') typedOff(tab.id)
       const a = agentOf(tab)
       const out = status === 'failed' || status === 'over' ? text.trim() : ''
       const said = status === 'skipped' ? `${a} ended its turn` : status === 'unchecked' ? `${a} ended its turn, not checked: its Done check didn't run (${redact(text).slice(0, 300)})` : status === 'red' ? `${a} ended its turn; ${text}, for another tab's turn` : status === 'passed' ? `${a} ended its turn and its Done check passed` : status === 'failed' ? `${a}'s Done check failed (the agent works on it)` : `${a}'s Done check failed again and is over to the user`
       const q = [out && `Check: ${out}`, last && `Answer: ${last}`].filter(Boolean).join('\n\n')
       const more = status === 'passed' ? checkSays(checks.get(ws.id), proofs.get(ws.id)?.facts) : undefined // A108
-      event(ws.id, `${said}${more ? `, with ${more.head}` : ''}${artGrew(ws.id)}${more?.body ? `:\n${fenced(redact(more.body))}\n` : q ? '. ' : ''}${q ? `Its ${out ? 'check output' : ''}${out && last ? ' and ' : ''}${last ? 'last answer' : ''}:` : ''}`, q, undefined, status === 'failed' ? 'working' : 'done', tab.id, undefined, undefined, status === 'passed' || status === 'skipped', false, checkClean(status) ? `${said}${more ? `, with ${more.head}` : ''}` : undefined)
+      const [what, quoted] = typedSays(typed, `${said}${more ? `, with ${more.head}` : ''}${artGrew(ws.id)}`, `${more?.body ? `:\n${fenced(redact(more.body))}\n` : q ? '. ' : ''}${q ? `Its ${out ? 'check output' : ''}${out && last ? ' and ' : ''}${last ? 'last answer' : ''}:` : ''}`, q, quoteOf)
+      event(ws.id, what, quoted, undefined, status === 'failed' ? 'working' : 'done', tab.id, undefined, undefined, status === 'passed' || status === 'skipped', false, checkClean(status) ? `${said}${more ? `, with ${more.head}` : ''}` : undefined)
     })),
   )
   prChanges.add((ws, ev, pr, extra) => {

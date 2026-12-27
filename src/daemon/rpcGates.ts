@@ -10,6 +10,7 @@ import { fromTab, type Params } from './agentAsks.ts'
 import { AGENT_NO, AGENT_PROJECT_OK, AGENT_SETTINGS_OK, AGENT_WS_OK, FROM, REMOTE_KEYS, REMOTE_NO } from './gates.ts'
 import { handOp, HIDDEN, isAgent, MASK, type Tab, type Workspace } from '../shared/types.ts'
 import { wrapBin } from './wrapBox.ts'
+import { typedOff } from './botTyped.ts'
 import { wakeOff } from './wakeOn.ts'
 
 // a settingsSet that changes one of these (sent back unchanged is fine: Settings saves them all)
@@ -326,7 +327,7 @@ export function agentSend(p: Params) {
   }
   if (!by) {
     core.youTyped(tab.id, String(p.text ?? ''), false, p.enter !== false)
-    if (p.enter !== false && !p.by && !p.byBot && !p.byClient) wakeOff(tab.id) // A36
+    if (p.enter !== false && !p.by && !p.byBot && !p.byClient) wakeOff(tab.id), typedOff(tab.id) // A36, A118
     if (p.enter !== false && !p.by && !p.byBot && !p.byClient && core.tracked(tab)) core.promptKeep(p.text, tab.workspace) // a prompt you sent an agent (not an insert, a command, Laki AI's or a side chat's: by)
   }
   else if (core.tracked(tab)) p.agent = true
@@ -338,6 +339,7 @@ export function typed(p: Params, tab: string, data: string) {
   if (core.agentCaller(p.from)) core.agentTyped(tab)
   else {
     if (/(?:^|[^\x1b])\r$/.test(data) && core.rtOf(tab).status === 'idle') wakeOff(tab) // A36: a prompt of yours; not a key to its ask
+    if (/(?:^|[^\x1b])\r$/.test(data) && !core.asking(tab)) typedOff(tab) // A118
     core.youTyped(tab, data, true)
   }
 }

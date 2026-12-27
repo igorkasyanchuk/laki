@@ -766,7 +766,7 @@ export function tabView(t: Tab, status: Status): TabView {
   const share = shareLink(t.id)
   const hookless = deafOf(t.id) // hooks not heard (hookTick)
   return { // its record, less what's the daemon's own
-    ...t, flying: undefined, asked: undefined,
+    ...t, flying: undefined, wants: undefined, asked: undefined,
     ...(u && { usual: u }),
     usedAt: undefined,
     bgTold: undefined,

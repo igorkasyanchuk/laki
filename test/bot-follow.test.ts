@@ -1510,3 +1510,52 @@ test('A116: a lead waits on two helpers and a batch: one wake with three results
   await done('Gamma', '2', 'Done: part g2 is in.')
   assert.match(await heard(n + 2), /1 of 2 done, Beta didn't end well[^]*part g2 is in|part g2 is in[^]*1 of 2 done, Beta didn't end well/)
 })
+
+test('A118: a result by schema: told whole as JSON, its secret masked; a wrong one asked once more, over a restart, then told with what does not match; your message drops it; no schema: as it was', async t => {
+  const { rig, p, as, agent, send, turn, end, heard, lakis, tabs } = await world(t, { LAKI_QUIET_MS: '30000' })
+  const schema = { type: 'object', properties: { files: { type: 'array', items: { type: 'string' } }, risk: { type: 'string', enum: ['low', 'high'] } }, required: ['files', 'risk'] }
+  const wants = async (id: string) => JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).tabs.find((x: any) => x.id === id).wants
+  const { ws, tab } = await agent('claude', 'worker')
+  await assert.rejects(rig.rpc('send', { target: tab, text: 'x', schema }), /a bot's alone/)
+  await assert.rejects(send(tab, 'x', { schema: { type: 'nope' } }), /the schema: /)
+  const secret = `ghp_${'fake0'.repeat(8)}`
+
+  await send(tab, 'hush: list the files', { schema })
+  assert.match((await rig.screen(tab)).replace(/\s+/g, ' '), /Answer with JSON only.*"enum":\["low", ?"high"\]/)
+  assert.equal((await tabs()).find((x: any) => x.id === tab).wants, undefined, 'not in the view')
+  await turn(tab)
+  await end(tab, `Here it is:\n\`\`\`json\n{ "files": ["a.ts", "${secret}"], "risk": "low" }\n\`\`\``)
+  const said = await heard(1)
+  assert.match(said, /claude ended its turn[^]*Its result, as you asked:\n```text\n\{"files":\["a\.ts","/)
+  assert.ok(said.includes('"risk":"low"}') && !said.includes(secret), said)
+
+  // wrong: asked once more in the same tab, a restart in between; wrong again: told with what doesn't match
+  await send(tab, 'hush: again', { schema })
+  await turn(tab)
+  await end(tab, '{ "files": "a.ts" }')
+  await until(async () => /That didn't match the schema/.test((await rig.screen(tab)).replace(/\s+/g, ' ')), 'asked again')
+  assert.equal((await lakis()).length, 1, 'held')
+  await until(async () => (await wants(tab))?.again, 'kept')
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await rig.start()
+  await turn(tab)
+  await end(tab, '{ "files": [], "risk": "none" }')
+  const bad = await heard(2)
+  assert.match(bad, /Asked twice, its answer doesn't match your schema[^]*risk[^]*"risk": "none"/)
+  assert.equal(await wants(tab), undefined)
+
+  // a new workspace's agent; yours typed there before it ended: the turn is yours; none given: as before
+  const made = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fresh', prompt: 'hush: count', schema, ...as })
+  const its = (await until(() => rig.tab(made.id), 'its agent')).id
+  await until(async () => (await wants(its))?.bot, 'kept on its tab')
+  await turn(its)
+  await rig.rpc('send', { target: its, text: 'hush: do this instead', mode: 'queue' })
+  await until(async () => !(await wants(its)), 'dropped')
+  await end(its, 'plain words')
+  assert.match(await heard(3), /ended its turn[^]*Its last answer:[^]*plain words/)
+  await send(tab, 'hush: no schema')
+  await turn(tab)
+  await end(tab, '{ "files": [] }')
+  assert.match(await heard(4), /Its last answer:\n```text\n\{ "files": \[\] \}/)
+  assert.ok(ws)
+})

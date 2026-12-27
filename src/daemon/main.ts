@@ -161,6 +161,7 @@ import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_REA
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'
 import * as botBatch from './botBatch.ts'
+import { typedAsk, typedOn } from './botTyped.ts'
 import { botToolTest } from './botTools.ts'
 import { preShip } from './preShip.ts'
 import * as consultMod from './consult.ts'
@@ -1982,6 +1983,8 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     let task: string | undefined // A117: a bot's task its new workspace is for: checked before it's made, never core's
     if ((method === 'wsNew' || method === 'wsFan') && params && typeof params === 'object' && 'task' in params) (task = bot && botWork.taskFor(bot, params.task)), (params = { ...params, task: undefined })
     if (/^(wsNew|wsFan|tabNew)$/.test(method) && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { prompt: botWork.botNewFiles(bot, method, params) }) } // F85: a bot's, as laki_send's; anyone else's: dropped
+    let wants: ReturnType<typeof typedAsk>['schema'] // A118
+    if (/^(wsNew|wsFan|tabNew|send)$/.test(method) && params && typeof params === 'object') ({ params, schema: wants } = typedAsk(bot, method, params))
     if (bot && method === 'wsNew' && typeof params?.prompt === 'string' && params.prompt.trim()) params = { ...params, prompt: params.prompt + botsMod.taskLine(bot, who?.chat) } // W55
     else if (bot && method === 'send' && typeof params?.text === 'string') params = { ...params, text: params.text + botsMod.boardLine(bot, params.target) } // A115
     if ((method === 'tabNew' || method === 'send' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
@@ -2007,6 +2010,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
       const cid = (method === 'send' || method === 'answer' || method === 'wsNew') && typeof params?.cid === 'string' && params.cid ? params.cid.slice(0, 64) : undefined
       ran = true
       r = cid ? await once(c, cid, async () => h(params ?? {}, c)) : await h(params ?? {}, c)
+      if (bot && wants) typedOn(bot, method, params, r, wants)
       if (bot) r = botWork.botCalled(bot, method, params, r, who?.chat, task) // what it started is its own; a send goes in its Activity
       if (bot) r = botsMod.botReads(bot, method, r) // A75: its reads cut to its projects, Recording mode's private ones out
     } finally {

@@ -127,6 +127,6 @@ export function followsLeft(ws: Workspace, how: 'archived' | 'deleted') {
       if (text) x.lost.push(text.trim().split('\n')[0].slice(0, 200))
     }
     for (const x of by.values()) followHooks.left?.(ws, tab, how, x)
-    for (const k of ['queue', 'queueMine', 'queueSoon', 'queueHeld', 'heldWhy', 'flying', 'follows', 'asked'] as const) delete tab[k]
+    for (const k of ['queue', 'queueMine', 'queueSoon', 'queueHeld', 'heldWhy', 'flying', 'follows', 'asked', 'wants'] as const) delete tab[k]
   }
 }

@@ -58,6 +58,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The first workspace a bot starts for a task is told of the task's shared facts once a second one joins, and an agent can wait for a fact another workspace will set (`laki wait-on --until task:port`).
 - A bot's check of what it was asked for (*Working on*) takes its proof from that very workspace, PR or page: words it read in another workspace no longer pass.
 - A bot can wait at once for other bots it asked, its batches and its workflow runs, not only for agents: one wake-up with everything that came of them; one that fails is told right away.
+- A bot can ask a worker for its result as JSON that fits a schema: Laki checks it as the turn ends, asks once more when it doesn't fit, and gives the bot the whole result.
 
 ## 0.113.0 · Dec 27, 2026
 

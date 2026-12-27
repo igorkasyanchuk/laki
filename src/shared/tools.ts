@@ -64,6 +64,7 @@ export const toolArgs = (name: string, a: unknown) => (name === 'laki_notice' ? 
 export const toolGroup = (name: string) => Object.keys(GROUPS).find(g => GROUPS[g].tools.includes(name))
 export type Rpc = <T = any>(method: string, params?: any, timeoutMs?: number) => Promise<T> // the tools call names they're handed: conn.ts rpcAny (T14), not the typed rpc
 export const str = (description: string) => ({ type: 'string', description })
+const BOT_SCHEMA = { type: 'object', description: 'bots: its answer as JSON of it' } // A118
 const BOT_FILES = { type: 'array', items: { type: 'string' }, description: "a bot's own files" } // laki_send's, a new workspace's and tab's (F85)
 const filesOf = (a: { files?: unknown }) => (Array.isArray(a.files) && a.files.length ? { files: a.files } : {})
 export const obj = (properties: Record<string, object>, required: string[] = []) => ({ type: 'object', properties, required })
@@ -425,20 +426,21 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     inputSchema: obj(
       {
         project: str('a project id (laki_state)'),
-        prompt: str('as told to a new colleague: the goal, where to look, when it is done'),
+        prompt: str('as to a new colleague: the goal, where to look, when it is done'),
         files: BOT_FILES,
+        schema: BOT_SCHEMA,
         preset: str("claude (default), codex, gemini, grok, opencode, pi, cursor, their preset, shell or none"),
         name: str('short (its branch too)'),
-        base: str('start branch (default: current)'),
-        branch: str('a local branch, as it is'),
-        local: { type: 'boolean', description: 'its folder, no worktree' },
+        base: str('start branch (current)'),
+        branch: str('a local one, as it is'),
+        local: { type: 'boolean' },
         model: str("opus, sonnet or a full name"),
         effort: str('claude low…max, codex minimal…xhigh'),
         perm: { type: 'string', enum: ['auto', 'acceptEdits', 'plan'] },
         efforts: { type: 'object', description: 'a race: { "codex": "xhigh" }' },
         subagents: { type: 'integer', minimum: 1 },
-        issue: str('an issue (URL, number), then prompt'),
-        pr: str('a PR (URL, number) to work on'),
+        issue: str('URL or number, then prompt'),
+        pr: str('a PR to work on'),
         link: str("a PR it reviews, not checked out"),
         task: str("bots: your task's id it's for"),
         presets: { type: 'array', items: { type: 'string' }, description: 'a race: 2-6, a worktree each' },
@@ -454,6 +456,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const k = await newWsKit(rpc, a)
       const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, branch: a.branch || undefined, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: a.perm ? permAsk(a.perm) : (undefined as string | undefined), issue: a.issue, pr: a.pr, link: a.link, task: a.task, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars, ...filesOf(a) }, k.group) // the group's model, effort and mode too
       if (!k.prompt && !a.issue && !a.pr) throw new Error('a prompt, an issue or a PR')
+      if (a.schema !== undefined && a.start_at) throw new Error('schema: not with start_at')
+      Object.assign(o, { schema: a.schema })
       return Array.isArray(a.presets) && a.presets.length ? rpc('wsFan', { ...o, presets: a.presets, ...(a.efforts && typeof a.efforts === 'object' && { efforts: a.efforts }) }, 120000 * a.presets.length) : rpc<{ id: string }>('wsNew', o, 120000).then(async w => ({ ...w, agent_tab: (await rpc<View>('state').catch(() => undefined))?.tabs.find(t => t.workspace === w.id && t.kind === 'agent')?.id })) // its agent's, for laki_send
     },
   },
@@ -548,7 +552,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Message an agent',
     does: 'write', world: true,
     description: "Message one or several agents' tabs; an agent's arrives signed, with an id. No mode: into a running turn that takes it (Claude Code, Codex), else after. mode: queue (after its turn), steer (now: one that takes none is stopped first) or interrupt (stopped, then sent). Agents only, never into a question one asks the user. Another workspace's tab: the user is asked first.",
-    inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), targets: { type: 'array', items: { type: 'string' }, description: '12 at most' }, text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'] }, files: BOT_FILES }, ['text']),
+    inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), targets: { type: 'array', items: { type: 'string' }, description: '12 at most' }, text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'] }, files: BOT_FILES, schema: BOT_SCHEMA }, ['text']),
     run: async a => {
       const refs: string[] = [...new Set<string>((Array.isArray(a.targets) && a.targets.length ? a.targets : [a.target]).map((x: unknown) => String(x ?? '').trim()).filter(Boolean))]
       if (!refs.length) throw new Error('who to? target, or targets')
@@ -556,7 +560,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const v = await rpc<View>('state')
       const to = refs.map(ref => agentIn(v, ref)) // every one found before anything is typed
       // A124: two names of one agent (its workspace, its tab): sent once, said for each
-      const one = once((tab: string) => rpc<Parameters<typeof sentLine>[0]>('send', { target: tab, text: a.text, mode: ['queue', 'steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'soon', agent: true, ...filesOf(a) }, 150000)) // another workspace's: the user is asked first
+      const one = once((tab: string) => rpc<Parameters<typeof sentLine>[0]>('send', { target: tab, text: a.text, mode: ['queue', 'steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'soon', agent: true, ...filesOf(a), schema: a.schema }, 150000)) // another workspace's: the user is asked first
       if (refs.length === 1) return 'error' in to[0] ? Promise.reject(new Error(to[0].error)) : sentLine(await one(to[0].tab))
       const did = await Promise.all(to.map(async (t, i) => ('error' in t ? { target: refs[i], error: t.error } : one(t.tab).then(r => ({ target: refs[i], tab: t.tab, did: sentLine(r) }), (e: Error) => ({ target: refs[i], tab: t.tab, error: e.message })))))
       const no = did.filter(x => 'error' in x)
@@ -567,8 +571,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_suggest',
     title: 'Suggest a task',
     does: 'write',
-    description: "Suggest a task you noticed outside your own (a flaky test, a bug next door) instead of starting it: a card under your tab, which the user starts as a workspace of its own, edits first or dismisses; nothing starts without them. The same title while open is the same card; one the user dismissed is refused. Work the user asked you for goes to laki_new_workspace instead.",
-    inputSchema: obj({ title: str('a few words'), prompt: str('the task, whole, for an agent of its own'), why: str('what you saw that makes it worth doing'), withdraw: str('instead: the id of a suggestion of yours to take back') }),
+    description: "Suggest a task you noticed outside your own (a flaky test, a bug next door): a card under your tab the user starts as a workspace, edits or dismisses. An open one's title again is the same card; one dismissed is refused. Work they asked for: laki_new_workspace.",
+    inputSchema: obj({ title: str('a few words'), prompt: str('the task, whole'), why: str('what you saw'), withdraw: str('instead: the id of one of yours to take back') }),
     run: a => rpc('suggest', a.withdraw ? { withdraw: a.withdraw, ws: process.env.LAKI_WORKSPACE } : { title: a.title, prompt: a.prompt, why: a.why, ws: process.env.LAKI_WORKSPACE }),
   },
   {
@@ -595,8 +599,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'New agent tab',
     does: 'write', world: true,
     description: 'A new agent session (a tab) in an existing workspace, with a prompt. A quick question: laki_ask_agent; more for a helper you opened: reuse.',
-    inputSchema: obj({ ws: str('a workspace id'), preset: str("an agent or its preset, as laki_new_workspace (default: the user's)"), prompt: str('what it should do'), files: BOT_FILES, model: str('its model'), effort: str('its effort'), perm: { type: 'string', enum: ['auto', 'acceptEdits', 'plan'] }, subagents: { type: 'integer', minimum: 1 }, name: str('2-4 words, e.g. codex review'), reuse: { type: 'boolean', description: 'your idle helper of that preset and name gets it' }, close: { type: 'boolean', description: "a bot's: closed once you've read its result" }, ...PLACE }, ['ws', 'prompt']),
-    run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await rpc<View>('state')).settings?.agent || 'claude', prompt: a.prompt, ...filesOf(a), model: a.model, effort: a.effort || undefined, ...(a.perm && { perm: permAsk(a.perm) }), subagents: a.subagents, name: a.name || undefined, ...(a.reuse === true && { reuse: true }), ...(a.close === true && { close: true }), beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
+    inputSchema: obj({ ws: str('a workspace id'), preset: str("an agent or its preset, as laki_new_workspace (default: the user's)"), prompt: str('what it should do'), files: BOT_FILES, schema: BOT_SCHEMA, model: str('its model'), effort: str('its effort'), perm: { type: 'string', enum: ['auto', 'acceptEdits', 'plan'] }, subagents: { type: 'integer', minimum: 1 }, name: str('2-4 words, e.g. codex review'), reuse: { type: 'boolean', description: 'your idle helper of that preset and name gets it' }, close: { type: 'boolean', description: "a bot's: closed once you've read its result" }, ...PLACE }, ['ws', 'prompt']),
+    run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await rpc<View>('state')).settings?.agent || 'claude', prompt: a.prompt, ...filesOf(a), schema: a.schema, model: a.model, effort: a.effort || undefined, ...(a.perm && { perm: permAsk(a.perm) }), subagents: a.subagents, name: a.name || undefined, ...(a.reuse === true && { reuse: true }), ...(a.close === true && { close: true }), beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
   },
   {
     name: 'laki_attach_pr',
