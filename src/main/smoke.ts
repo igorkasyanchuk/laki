@@ -2,7 +2,7 @@
 // risky flows, each step waited for and screenshotted; index.ts starts it once the window has loaded
 import { app, BrowserWindow, clipboard, ipcMain, nativeImage, session, webContents } from 'electron'
 import { card, floater, floats, pinGo, pinned, setFront, talk, talkW } from './floater.ts'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -278,6 +278,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['projects', null, async () => (await has('.sidebar .ws')) && js<boolean>("[...document.querySelectorAll('.need-row-last')].every(e => { const box = e.closest('.need-row-line')?.getBoundingClientRect(); const r = e.getBoundingClientRect(); return !box || !r.width || r.top >= box.bottom - 1 || e.scrollWidth <= e.clientWidth || e.clientWidth / (e.scrollWidth / e.textContent.length) >= 8 })")],
     // Needs you: the sidebar's cards from its head (the demo's checkout-flow waits on you); on a phone, in the drawer
     ['needs-you', async () => ((await has('.app.narrow')) && !(await has('.sidebar')) && (await click('.phone-bar .pb-item')()), await js("document.querySelector('.side-scroll')?.scrollTo(0, 0)")), '.needs-cards > .need'],
+    // E34: a task an agent noticed: Suggested in Needs you; dismissed, it's gone
+    ['needs-suggested', async () => rpc('suggest', { ws: (await rpc<View>('state')).workspaces.find(w => !w.archived && w.kind === 'worktree')!.id, title: 'Fix the flaky checkout test', why: 'It failed twice today', prompt: 'Make test/checkout reliable' }), () => hasText('.need-unans[data-suggested]', 'Fix the flaky checkout test')],
+    ['needs-suggested-off', () => clickText('.need-unans[data-suggested] button', 'Dismiss'), async () => !(await has('.need-unans[data-suggested]'))],
     ['switch-apart', null, () => apart('.reader-switch', '.pane.active .xterm-screen')], // U2: Terminal | Reader off the terminal's lines
     // Settings › Terminal › Smooth cursor (termCursor.ts): on, the focused terminal still takes keys and its cursor element
     // sits inside the screen at the prompt; off again for the rest
@@ -378,6 +381,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await js("document.querySelectorAll('.full-review .fr-strip').forEach(b => b.click())") // the files and the comments back (each fold is remembered)
     }, async () => !(await has('.full-review .sp-diff.split')) && (await has('.full-review .sp-row'))],
     ['new-workspace', link('laki://new'), '.nw-composer'],
+    // E34: a file set aside (one Laki couldn't read) is a row under Needs attention; dismissed, it's gone
+    ['settings-health', async () => {
+      writeFileSync(join(dataDir(), `prompts.json.broken-${Date.now()}`), '{')
+      await link('laki://settings')()
+    }, () => has('.setting-box.health .row button')],
+    ['settings-health-off', async () => {
+      for (let n = 0; n < 10 && (await has('.setting-box.health')); n++) await js("document.querySelector('.setting-box.health [aria-label^=\"Dismiss\"]')?.click()"), await nap(100)
+      for (const f of readdirSync(dataDir()).filter(f => f.startsWith('prompts.json.broken-'))) rmSync(join(dataDir(), f))
+      await waitFor(async () => !(await has('.setting-box.health')), 'no row left')
+      await click('.settings-page .settings-head button[aria-label^="Close"]')()
+    }, async () => !(await has('.settings-page'))],
     ['settings', link('laki://settings'), '.settings-page .settings-nav > button.on'], // its content, not the page's frame: Settings loads as it opens (E8)
     // U10: Basic shows four heads, each only its cards (Look: Theme first); All again; Layout by its link
     ['settings-basic', async () => { await waitFor(() => has('.settings-view button'), 'Basic | All'); await clickText('.settings-view button', 'Basic'); await waitFor(() => hasText('.settings-nav button', 'Git & PRs'), 'the Basic heads'); await clickText('.settings-nav button', 'Look') }, async () => (await has('.settings-main[data-basic]')) && (await js<string>("document.querySelector('.settings-main .set-group h3')?.textContent ?? ''")) === 'Theme' && !(await hasText('.settings-main h3', 'Rail'))],
@@ -1176,6 +1190,19 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await botSays(helper.bot, 'The cart it is.', { name: 'laki_bot_focus', args: { op: 'set', kind: 'workspace', ref: helper.ws, title: 'The cart total', items: ['round the tax', 'a test for it', 'the changelog'] } })
     }, async () => (await hasText('.bot-goal', 'Working on')) && (await hasText('.bot-goal', 'The cart total')) && (await hasText('.bot-goal', '0 of 3'))],
     ['bots-focus-clear', () => js("document.querySelector('.bot-goal [aria-label=\"Clear what it works on\"]').click()"), async () => !(await hasText('.bot-goal', 'Working on'))],
+    // E34, W73: a proposed batch over its chat: a step left out changes its card; run, its steps unfold; cancelled
+    ['bot-plan', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      await clickText('.bots-page .seg button', 'Chat')
+      await botSays(helper.bot, 'Planned.', { name: 'laki_bot_plan', args: { project: helper.project, title: 'Read the docs', steps: [{ title: 'Install', prompt: 'hush: read docs/install.md' }, { title: 'Guide', prompt: 'hush: read docs/guide.md' }, { phase: 'reduce', title: 'Sum up', prompt: 'hush: sum it up' }] } })
+    }, async () => (await js<number>("document.querySelectorAll('.bot-plan .bot-plan-step').length")) === 3],
+    ['bot-plan-out', () => clickText('.bot-plan .bot-plan-step button', 'Leave out'), async () => (await has('.bot-plan-step[data-out]')) && (await hasText('.bots-page button', 'Run 1 of 2 steps'))],
+    ['bot-batch-steps', async () => {
+      await clickText('.bots-page button', 'Run 1 of 2 steps')
+      await waitFor(() => has('.bot-batch-head'), 'its row')
+      await click('.bot-batch-head')()
+    }, async () => (await js<number>("document.querySelectorAll('.bot-batch-steps li').length")) === 3],
+    ['bot-batch-cancel', () => clickText('.bot-batch button', 'Cancel'), async () => !(await has('.bot-batch'))],
     // U127: Created by in the status bar follows the open tab: the bot's, an agent's helper, yours; none in the tab bar
     ['made-by', async () => {
       if (!helper) throw new Error('bots-work made no bot')

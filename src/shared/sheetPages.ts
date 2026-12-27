@@ -1,7 +1,7 @@
 // npm run test:sheet's pages (src/main/smoke.ts): each with what must show (`want`: some match visible) and what must
 // not (`not`: no match visible), checked before its picture is taken. `not` is what the page before it in the walk can
 // leave over it (the Review tab on Projects and the Reader once did); test/sheet-pages.test.ts holds every page to both
-export const SHEET_PAGES = ['projects', 'needs-you', 'reader', 'review', 'new-workspace', 'settings', 'board', 'schedule', 'schedule-scrolled', 'sched-retry', 'calendar', 'usage', 'ai', 'bot-settings', 'workflows', 'palette', 'show-image', 'show-compare', 'show-ui', 'show-form', 'pdf-mark', 'art-doc', 'followup-strip', 'secret-dialog'] as const
+export const SHEET_PAGES = ['projects', 'needs-you', 'reader', 'review', 'new-workspace', 'settings-health', 'settings', 'board', 'schedule', 'schedule-scrolled', 'sched-retry', 'calendar', 'usage', 'ai', 'bot-settings', 'workflows', 'palette', 'show-image', 'show-compare', 'show-ui', 'show-form', 'pdf-mark', 'art-doc', 'followup-strip', 'secret-dialog'] as const
 // ponytail: PHONE by hand, the pages a phone gets to from the remote page's rail
 export const SHEET_PHONE = ['projects', 'needs-you', 'reader', 'new-workspace', 'settings', 'board', 'bot-settings'] as const
 // again with macOS's Increase contrast emulated (prefers-contrast: more): <page>-contrast, first in the sheet
@@ -14,6 +14,7 @@ const SEL: Record<string, SheetSel> = {
   reader: { want: '.reader', not: '.full-review' },
   review: { want: '.full-review', not: '.reader' }, // under the review the panes (and their Reader) are hidden
   'new-workspace': { want: '.nw-composer', not: '.full-review' },
+  'settings-health': { want: '.setting-box.health .row', not: '.nw-composer' }, // E34
   settings: { want: '.settings-page .settings-nav > button.on', not: '.nw-composer' },
   board: { want: '.board', not: '.palette-input, .ask-box' }, // a Page: .settings-page itself
   schedule: { want: '.sched-empty, .sched-row, .ghosts', not: '.board' },

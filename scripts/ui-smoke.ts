@@ -46,6 +46,7 @@ type Step = { name: string; ok: boolean; ms: number; why?: string }
 // a window your other windows cover goes on drawing: macOS hides it else, and what waits for a frame (a scroll to the
 // end, a PDF's page) never comes. You work on beside a release from Laki
 const DRAWS = '--disable-backgrounding-occluded-windows'
+const MOST_MS = process.env.LAKI_SHEET ? 1_800_000 : 900_000 // the window's, then it's killed
 const electron = createRequire(import.meta.url)('electron') as string // Electron's binary itself: .bin/electron is a node script, and a version manager's node shim can't find node under the temp HOME
 // the first run, before the demo world: a short launch of its own on an empty data folder (no state.json, no project),
 // its daemon the app's own, the fakes first on PATH (main's uiSmoke firstRun: Welcome)
@@ -104,7 +105,7 @@ try {
   if (process.env.LAKI_UI_THEME) await rpc('settingsSet', { theme: process.env.LAKI_UI_THEME, themeAuto: false }) // LAKI_UI_THEME=laki-light: the walk in that theme (a look's check in each)
   const app = spawn(electron, [
     join(root, 'out/main/index.js'), `--user-data-dir=${join(home, 'userdata')}`, `--laki-smoke=${join(home, 'shots')}`, DRAWS], { cwd: root, env, stdio: 'ignore' })
-  const timer = setTimeout(() => app.kill(), process.env.LAKI_SHEET ? 1_800_000 : 900_000) // E3: the flows too (330 steps, ~7 min, more on a busy Mac); the sheet's every look
+  const timer = setTimeout(() => app.kill(), MOST_MS) // E3: the flows too (330 steps, ~7 min, more on a busy Mac); the sheet's every look
   code = await new Promise<number>(ok => app.on('exit', c => ok(c ?? 1)))
   clearTimeout(timer)
   const result = join(home, 'shots/result.json')
@@ -121,7 +122,7 @@ try {
     else if (process.env.LAKI_DEMO_RICH) for (const f of readdirSync(shots).filter(f => /^\d+-readme-(?!setup|done)/.test(f))) cpSync(join(shots, f), join(root, 'docs/img', f.replace(/^\d+-readme-/, '')))
     console.log(firstLoad())
     console.log(`screenshots: ${shots}`)
-  } else console.log(`the window never finished: no result.json (${process.env.LAKI_SHEET ? 30 * 60 : 120} s at most)`)
+  } else console.log(`the window never finished: no result.json (${MOST_MS / 1000} s at most)`)
 } finally {
   let pid = 0
   try {
