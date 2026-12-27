@@ -1368,7 +1368,7 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
 // main.ts' api: these methods as they are (GATES has each one's row)
 // main.ts' call, once a bot's tool call went: a workspace it started is its own (botMade); a send goes in its Activity
 export function botCalled(bot: string, method: string, params: { target?: unknown; mode?: unknown } | undefined, r: unknown, chat?: string, task?: string) {
-  focusSaw(turnChat(bot, chat), method, r) // A107
+  focusSaw(turnChat(bot, chat), method, r, params) // A107
   // A109: whose message this turn answers; no turn of it at work: nobody's
   const { by, room } = (() => { try { return aiTurn(turnChat(bot, chat)) } catch { return { by: undefined, room: undefined } } })() // room: A113
   if (method === 'wsNew' || method === 'wsFan') {

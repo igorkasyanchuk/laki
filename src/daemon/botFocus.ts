@@ -19,8 +19,23 @@ const holder = (b: Bot, chat: string): { focus?: BotFocus } => (t => (t ? (b.thr
 
 // what a bot opened itself this turn, by its turn's signal. Never laki_state or a screen: an agent's own words are there
 const SEES = new Set(['botHttp', 'browse', 'artifactRead', 'artifactsFor', 'diff'])
-const seen = new WeakMap<AbortSignal, string[]>()
-export function focusSaw(chat: string | undefined, method: string, r: unknown) {
+// A125: with whose it is, from what was asked: the workspace read, the page's address (the browser says where it was)
+type Saw = { text: string; ws?: string; url?: string }
+const seen = new WeakMap<AbortSignal, Saw[]>()
+const pageOf = (u: unknown) => { try { return cleanLink(String(u)).replace(/#.*$/, '').replace(/\/$/, '') } catch { return undefined } } // no address (a path, none)
+function sawAt(params: unknown, r: unknown): Omit<Saw, 'text'> {
+  const p = (params ?? {}) as { ws?: unknown; url?: unknown }
+  const url = pageOf((r as { url?: unknown } | undefined)?.url) ?? pageOf(p.url)
+  const ws = (() => { try { return p.ws === undefined ? undefined : findWs(String(p.ws)).id } catch { return undefined } })()
+  return { ...(ws && { ws }), ...(url && { url }) }
+}
+// one read's text proves an item of this target: its own page, its own workspace; a PR's: its page, or the workspace it's of
+const ofTarget = (f: BotFocus) => (s: Saw) => {
+  if (f.kind === 'workspace') return s.ws === f.ref
+  const at = pageOf(f.ref)
+  return (!!at && !!s.url && (s.url === at || (f.kind === 'pr' && s.url.startsWith(`${at}/`)))) || (f.kind === 'pr' && !!s.ws && prOf(s.ws)?.url === f.ref)
+}
+export function focusSaw(chat: string | undefined, method: string, r: unknown, params?: unknown) {
   if (!chat || !SEES.has(method)) return
   let signal: AbortSignal | undefined
   try {
@@ -28,7 +43,7 @@ export function focusSaw(chat: string | undefined, method: string, r: unknown) {
   } catch {
     return // no turn of it at work (its key used between turns): the read stands, there's nothing to check in it
   }
-  if (signal) seen.set(signal, [...(seen.get(signal) ?? []), (typeof r === 'string' ? r : JSON.stringify(r) ?? '').slice(0, 500_000)].slice(-20))
+  if (signal) seen.set(signal, [...(seen.get(signal) ?? []), { ...sawAt(params, r), text: (typeof r === 'string' ? r : JSON.stringify(r) ?? '').slice(0, 500_000) }].slice(-20))
 }
 // S83: a target is in the bot's projects, as what its other tools name is (bots.ts botScope): one kept to none may
 // take one of whichever project, its own pages always
@@ -42,7 +57,7 @@ function resultOf(b: Bot, f: BotFocus, chat: string): string[] {
   if (f.kind === 'file') return (at => (existsSync(at) && statSync(at).size <= FILE_MAX ? [readFileSync(at, 'utf8')] : []))(pathIn(b, f.ref, { own: true }))
   if (f.kind === 'spec') return (([project, slug]) => (keptTo(b, project), [planGet({ project, kind: 'spec', slug }).markdown]))(f.ref.split('/'))
   const pr = f.kind === 'pr' && state.workspaces.filter(w => inIts(b, w.project)).map(w => prOf(w.id)).find(p => p?.url === f.ref)
-  return [...(seen.get(aiTurn(chat).signal as AbortSignal) ?? []), ...(pr ? [JSON.stringify(pr)] : [])]
+  return [...(seen.get(aiTurn(chat).signal as AbortSignal) ?? []).filter(ofTarget(f)).map(s => s.text), ...(pr ? [JSON.stringify(pr)] : [])]
 }
 // its address, checked and as it's kept
 function refOf(b: Bot, kind: BotFocus['kind'], ref: string) {
