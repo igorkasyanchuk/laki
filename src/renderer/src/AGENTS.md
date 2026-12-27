@@ -170,6 +170,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/noteShot.ts` | `markedShot`: a picture or a video's frame with its numbered marks drawn on, a PNG (MediaNotes', PdfView's: F59) |
 | `src/renderer/src/noteKeep.ts` | U101: notes not sent yet on a PDF, a picture or a video, kept by workspace, place and path while the window is open (PdfView, MediaNotes) |
 | `src/renderer/src/Needs.tsx` | The sidebar's Needs you list (settings.needsList, on unless false): every tab App's needsYou matches (the Dock count's and ⌘J's rule) in text.ts' needsSorted order: waiting ones first, the oldest first; then done ones, the newest first |
+| `src/renderer/src/CutOff.tsx` | R303: Needs you's card of the turns a restart cut off, lazy |
 | `src/renderer/src/OutboxStrip.tsx` | the remote page's outbox (outbox.ts): what waits to go again, Not sent yet with Cancel; what was dropped, and why |
 | `src/renderer/src/Panes.tsx` | A tab's terminal area split into panes (layout.ts), panes and tabs dragged around, and the sidebar's resize handle. Panes are absolutely placed siblings keyed by session, so splitting never remounts a terminal. |
 | `src/renderer/src/Phone.tsx` | A phone's (App's .narrow, ≤640px) bottom tab bar and its More sheet, and the drawer's swipes. The bar: the first four of the rail's items (Projects first, with the Needs you count) and More, five equal columns, each an icon over its label |

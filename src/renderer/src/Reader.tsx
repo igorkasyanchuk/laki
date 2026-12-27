@@ -737,6 +737,12 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               <button type="button" onClick={() => void api.dismiss(tab.id).catch(() => {})}>Dismiss</button>
             </div>
           )}
+          {tab.cutOff && tab.status !== 'running' && ( // R303
+            <div className="rd-failed small" role="status">
+              <span className="rd-failed-why">Laki restarted in the middle of this turn{tab.changes?.n ? `: ${tab.changes.n} file${tab.changes.n === 1 ? '' : 's'} changed so far` : ''}.</span>
+              {[true, false].map(go => <button key={`${go}`} type="button" onClick={() => void daemon.call('cutOffGo', { tabs: [tab.id], go }).catch((e: Error) => console.warn(`cut off: ${e.message}`))}>{go ? 'Continue' : 'Dismiss'}</button>)}
+            </div>
+          )}
           {tab.woke && tab.status === 'running' && (
             // the Mac slept mid-turn and its chat has been quiet since it woke (daemon/wakeOffer.ts): Continue is Esc, then
             // "Continue" (send's interrupt mode); nothing goes unless you click

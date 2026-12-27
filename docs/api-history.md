@@ -484,3 +484,4 @@ needs no bump: `settingsSet` keeps any field.
 475: `historyFind({ q })`, an agent's: its project's past chats; `projectSet`'s `chatHistory` allows it (F110)
 476: `artMark({ ws, path | url, important })`, `botArtMark({ id, path | url, important })`; `artifactList`, `artifactPick`, `botArtifacts` (with links now) and Search's artifacts say `important`; `BotView.shelf` (F171, U312)
 477: `CheckRun.review.read` and `secondOpinion`'s `read` (what of the diff wasn't read), `checkAgain({ ws, rest })`, `secondOpinion({ ws, rest })`; an asked item's `unknown` (R301)
+478: `Tab.cutOff` and `cutOffGo({ tabs, go })`: the turns a restart cut off, to go on or not (R303)

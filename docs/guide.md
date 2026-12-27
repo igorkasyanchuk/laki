@@ -3869,6 +3869,9 @@ title large at the top and small in the glass head once you scroll.
   bar counts down a minute with *Cancel*, then the Mac does it, and the setting goes back to Do nothing: leave it on for
   the night, not for good), and
   *Terminals outlive the daemon*. *Storage* has *Keep Claude Code chats*.
+- **A turn cut off by a restart** (the Mac's, Laki's with its terminals): *Needs you* names each agent, what it was asked and
+  how many files it had changed, a tick each: *Continue* tells the ticked ones to look at what's there and finish,
+  *Dismiss* leaves them. Nothing is sent by itself. Its changes are on the turn's card, with *Undo turn*.
 - *Usage*: *Count every agent chat on this Mac* (on: Claude Code, Codex, Grok, OpenCode and Antigravity chats you ran
   outside Laki too, read from their own files, the last 90 days; off: Laki's own tabs only), *Tokens and cost* (what each chat used, on its tab's tooltip, and today's in the plan limits' popup, on),
   *Plan limits* (*Ask Claude Code for its plan limits*, *Ask Codex…*, on; Grok's off; *Read Claude's status line*: its own context and plan limits numbers, on), *Model prices* (your own

@@ -124,7 +124,7 @@ import * as reviewsMod from './reviewsFor.ts'; import { SILENT_TICK, silentTick,
 import { stuckHooks } from './stuck.ts'
 import { prArtifacts } from './prArtifacts.ts'
 import { contextParts } from './contextParts.ts'
-import { wakeDismiss, wakeMark } from './wakeOffer.ts'
+import { cutOffGo } from './cutOff.ts'; import { wakeDismiss, wakeMark } from './wakeOffer.ts'
 import { browserLend, lendTick, lendTurnEnd } from './browse.ts'
 import { sendWith, turnBack, turnBackStart, turnBackTick } from './turnModel.ts'
 import { capTick, wsCapRaise, monthHooks } from './cap.ts'
@@ -871,7 +871,7 @@ const api = {
   syncResolve: (p: In<typeof syncMod.syncResolve>) => syncMod.syncResolve(p),
   syncStop: () => syncMod.syncStop(), syncBack: (p: In<typeof syncMod.syncBack>) => syncMod.syncBack(p), // F97
   uninstall: (p: In<typeof uninstallMod.uninstall>) => uninstallMod.uninstall(p, () => shutdown()), // B3: Uninstall Laki's rows; run: removed (stop: the daemon too, now)
-  wakeDismiss: (p: In<typeof wakeDismiss>) => wakeDismiss(p), // { tab }: the Continue-after-sleep offer gone (its Continue or Dismiss)
+  cutOffGo: (p: In<typeof cutOffGo>) => cutOffGo(p) /* R303 */, wakeDismiss: (p: In<typeof wakeDismiss>) => wakeDismiss(p), // { tab }: the Continue-after-sleep offer gone (its Continue or Dismiss)
   contextParts: (p: In<typeof contextParts>) => contextParts(p), // { tab }: what fills a claude tab's context (the context meter's What fills it)
   skillOpen: (p: In<typeof metersMod.skillOpen>) => metersMod.skillOpen(p), // B7: a skill a tab's chat loaded, its SKILL.md in the editor // A9: each agent CLI's version, the newest, how it updates
   tabAccount: (p: In<typeof core.tabAccount>) => core.tabAccount(p, true), accountMove: (p: In<typeof core.accountMove>) => core.accountMove(p),

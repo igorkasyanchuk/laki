@@ -3453,7 +3453,7 @@ export function restoreLost(ts: Tab[]) {
   nextRestore()
 }
 function nextRestore() {
-  const t = state.tabs.find(x => queued.has(x.id) && !dormant.has(x.id)) // the oldest first
+  const due = state.tabs.filter(x => queued.has(x.id) && !dormant.has(x.id)), t = due.find(x => x.cutOff || x.queue?.length) ?? due[0] // R303: a turn cut off or a message waiting, then the oldest
   if (!t) return void (unresumed && !unresumedAt && (unresumedAt = setTimeout(unresumedTell, RESUME_WATCH()).unref()))
   restoreNow(t.id)
   setTimeout(nextRestore, tracked(t) ? RESTORE_GAP : RESTORE_GAP / 10).unref()

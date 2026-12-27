@@ -555,6 +555,7 @@ export const GATES: Record<string, Gate> = {
   sideState: { who: 'from', agent: { no: "read the user's side chat" }, remote: 'answer', read: true },
   signIn: { who: 'from', agent: { no: 'signing an agent in is yours' }, remote: 'full' },
   sim: { who: 'from', agent: 'own', remote: 'full' }, // an agent's: simulators and emulators only, never a phone on USB (main.ts agentNo)
+  cutOffGo: { who: 'from', agent: { no: "the user's offer to continue a turn a restart cut off" }, remote: 'answer' }, // R303
   wakeDismiss: { who: 'from', agent: { no: "the user's offer to continue a turn after sleep" }, remote: 'answer' }, // its Continue or Dismiss
   contextParts: { who: 'from', agent: { no: "read a tab's chat (the context meter's breakdown is the user's)" }, remote: 'answer', read: true }, // what fills a claude tab's context
   skillOpen: { who: 'from', agent: { no: "open a file in the user's editor (the user does, from the context meter)" }, remote: 'no' },

@@ -80,3 +80,8 @@ What else can't be written (R192, `unsavedFiles.ts`): a Laki AI or bot chat, a b
 fails keeps what to write (read anew at each try), says it once in the log and as the view's `unsavedFiles` (names and codes only: the bar
 over the tabs, its *Retry* is `saveRetry`), is tried again by `diskTick` (its folder away too; one deleted on purpose: `fileGone`), and as the daemon stops goes to `<data>/unsaved-…` or the
 temp folder, 0600. `prompts.json` never has a secret's value (S90: `maskPrompt`, an older one's once as it's read).
+
+R303: a turn whose terminal went with the last daemon (`turns/inflight.json` has its start, `turnsAdopt` finds no session; the pty
+host's end: `ptyDied.ts`) leaves `Tab.cutOff` (`cutOff.ts`), 7 days at most and not for a scheduled run, a workflow or a batch:
+its changes card and Undo turn as for a finished one, Needs you's `CutOffCard` and the Reader's strip offer Continue
+(`cutOffGo`: one message, once it can take it). `nextRestore` brings those tabs and the ones with a queue back first.

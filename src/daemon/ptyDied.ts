@@ -7,6 +7,7 @@
 import type { Tab } from '../shared/types.ts'
 import type { HostPty } from './ptyHost.ts'
 import { alertShow, popupShow } from './alerts.ts'
+import { cutOffHook } from './cutOff.ts'
 import { dormant, log, queued, restoreHold, restoreLost, sessions, state } from './core.ts'
 import { ptyUp } from './ptyHost.ts'
 import { screensSave } from './screens.ts'
@@ -29,6 +30,7 @@ export function died(why: string, ps: HostPty[]): boolean {
   } catch (e) {
     log(`keeping screens: ${(e as Error).message}`)
   }
+  cutOffHook.died?.(ts) // R303
   const soon = Date.now() - last < AGAIN
   last = Date.now()
   if (!ts.length) return !soon
