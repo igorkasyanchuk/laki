@@ -64,6 +64,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's proposed batch is yours to correct before it runs: change what a step is told, leave one out, let one run without a step left out before it; its card follows, and the summary is told what's missing.
 - On a phone, opening a terminal sends its newest 1,000 lines, not all of a long scrollback: quicker over a slow link.
 - An agent or a bot reads a PDF artifact as its text, page by page, as it does Word, Excel and PowerPoint files (on a Mac).
+- Chat search finds words in Pi's chats too, and in the last answer of Antigravity, Grok, OpenCode and Cursor; a line says what wasn't searched. *Import chats…* lists Pi's sessions.
 
 ## 0.113.0 · Dec 27, 2026
 

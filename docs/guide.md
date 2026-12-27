@@ -767,7 +767,7 @@ selected workspace's PR is in the status bar.
 - *Import worktrees…* (a project's ⋯): the repo's worktrees made outside Laki (`git worktree add` in a terminal,
   another tool), each on a branch; the ones you tick become workspaces as they are (no setup script, nothing copied).
   Laki treats them as its own from then on: archiving or deleting one removes its folder.
-- *Import chats…* (a project's ⋯): Claude Code and Codex chats you ran in the project's folder (or a workspace's) from a
+- *Import chats…* (a project's ⋯): Claude Code, Codex and Pi chats you ran in the project's folder (or a workspace's) from a
   plain terminal, newest first, each with its first prompt; the ones you tick open as tabs that pick the chat up where
   it was (`--resume`), in the workspace whose folder it ran in, else the project's own folder.
 - *Private* (a workspace's or a project's ⋯): Recording mode (⌘K, the menu bar icon's *Recording Mode*) hides private
@@ -2780,6 +2780,9 @@ Codex agents said, in every workspace's chats (archived ones and closed tabs' to
 Reader at that message. An archived workspace's opens only from its *Restore*. Tool output isn't searched. Agents can't
 search (`laki screen` reads one tab); in Recording mode, private workspaces' chats are left out. Change its key in
 Settings › Keys.
+Pi's chats are searched too. Antigravity, Grok, OpenCode and Cursor keep theirs where Laki can't read them: their last answer is
+searched, marked *its last answer*. What was left out (those chats' earlier words, a workspace on an SSH host) is one
+line under the hits: *Not searched*.
 
 Its pills search more than chats: *All* looks everywhere at once, *Specs & Notes* your specs' and brainstorms' text and
 your notes (with those Labs on), *Diffs* every live workspace's changes against its base (a file's path, or a line it

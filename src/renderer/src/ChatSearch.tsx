@@ -3,7 +3,8 @@
 // changed, or a line: its Review at that file). ↑↓ and Enter, ←→ on an empty box (or a pill's click) the kinds. An
 // archived workspace's chat opens only from its Restore (a click)
 import { useEffect, useRef, useState } from 'react'
-import type { ChatHit, OmniHit, OmniKind } from '../../shared/types'
+import type { ChatHit, ChatSkip, OmniHit, OmniKind } from '../../shared/types'
+import { skipSays } from '../../shared/omniSays'
 import { Icon, ResultCount, useListbox } from './ui'
 import { hc } from './text'
 
@@ -22,7 +23,7 @@ const flatOf = (hits: OmniHit[]) => groupsOf(hits).flatMap(g => g.hits)
 
 // the daemon's answer: more (a kind with more hits than it sends), late (a kind cut by time, with what it had: asked once
 // more with LONG_MS), diffs (the worktrees whose diff came back, of those searched)
-type Found = { hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number } }
+type Found = { hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number }; skipped?: ChatSkip[] }
 const LONG_MS = 3000 // omni.ts OMNI_WAIT
 const KIND_WORD: Record<OmniKind, string> = { chat: 'chats', note: 'notes', spec: 'specs', diff: 'changes', artifact: 'artifacts' }
 const ORDER: OmniKind[] = ['chat', 'note', 'spec', 'diff', 'artifact']
@@ -61,7 +62,7 @@ export function ChatSearch(p: {
                 x => {
                   if (!alive) return
                   const hits = [...r.hits.filter(h => !r.late!.includes(h.kind)), ...x.hits].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))
-                  setGot({ q: words, hits, more: [...new Set([...(r.more ?? []), ...(x.more ?? [])])], late: x.late, diffs: x.diffs })
+                  setGot({ q: words, hits, more: [...new Set([...(r.more ?? []), ...(x.more ?? [])])], late: x.late, diffs: x.diffs, skipped: x.skipped ?? r.skipped })
                   // the chosen row stays chosen as the late ones land above it (one of a late kind itself: the same place in the list)
                   setI(n => {
                     const at = flatOf(hits).indexOf(flatOf(r.hits)[n])
@@ -153,7 +154,7 @@ export function ChatSearch(p: {
                     <Icon name={c.who === 'you' ? 'user' : c.who === 'tool' ? 'terminal' : 'robot'} />
                     <span className="cs-text">{c.text}</span>
                     <span className="cs-where small muted">
-                      {c.tab ? c.name : `${c.name} (closed)`} · {when(c.at)}
+                      {c.tab ? c.name : `${c.name} (closed)`}{c.only && ' · its last answer'} · {when(c.at)}
                     </span>
                   </div>
                 )
@@ -175,6 +176,7 @@ export function ChatSearch(p: {
               {got.again ? `Still searching ${got.late.map(k => KIND_WORD[k]).join(' and ')}…` : `Not all ${got.late.map(k => KIND_WORD[k]).join(' and ')} searched: it took too long${got.diffs ? ` (changes: ${got.diffs.searched} of ${got.diffs.of} workspaces)` : ''}`}
             </div>
           )}
+          {!!got?.skipped?.length && <div className="muted small pad">{skipSays(got.skipped)}</div>}
           {!!got?.more?.length && <div className="muted small pad">More… (the first ones shown: add words to narrow it)</div>}
         </div>
       </div>

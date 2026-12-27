@@ -19,6 +19,7 @@ import { untestedText } from '../shared/lcov.ts'
 import { type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { stopCount, stopLines, stopsWhat } from '../shared/stopsWhat.ts'
+import { skipSays } from '../shared/omniSays.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
@@ -246,7 +247,7 @@ async function search(q: string) {
   if (r.late?.length) {
     const late = r.late
     const again = await rpc('omniSearch', { q, kinds: late, wait: 3000, from: caller() })
-    r = { ...again, hits: [...r.hits.filter(h => !late.includes(h.kind)), ...again.hits], more: [...new Set([...(r.more ?? []), ...(again.more ?? [])])] }
+    r = { ...again, hits: [...r.hits.filter(h => !late.includes(h.kind)), ...again.hits], ...((s => s && { skipped: s })(again.skipped ?? r.skipped)), more: [...new Set([...(r.more ?? []), ...(again.more ?? [])])] }
   }
   if (json) return out(r)
   const v: View = await rpc('state')
@@ -254,7 +255,7 @@ async function search(q: string) {
   const day = (at?: number) => (at ? new Date(at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '')
   const line = (h: OmniHit) =>
     h.kind === 'chat'
-      ? [`chat  ${wsName(h.chat.ws)} › ${h.chat.name}  ${day(h.chat.at)}  ${h.chat.who}: ${h.chat.text}`, `laki://ws/${encodeURIComponent(h.chat.ws)}${h.chat.tab ? `?tab=${encodeURIComponent(h.chat.tab)}` : ''}`]
+      ? [`chat  ${wsName(h.chat.ws)} › ${h.chat.name}  ${day(h.chat.at)}  ${h.chat.who}: ${h.chat.text}${h.chat.only ? ' (its last answer)' : ''}`, `laki://ws/${encodeURIComponent(h.chat.ws)}${h.chat.tab ? `?tab=${encodeURIComponent(h.chat.tab)}` : ''}`]
       : h.kind === 'note'
         ? [`note  ${h.title}  ${day(h.at)}  ${h.text}`]
         : h.kind === 'spec'
@@ -262,10 +263,12 @@ async function search(q: string) {
           : h.kind === 'artifact'
             ? [`artifact  ${h.name}${h.dir ? ' (deleted)' : ''}  ${h.path}${h.line ? `:${h.line}` : ''}  ${h.text}`, ...(h.dir ? [] : [`laki://ws/${encodeURIComponent(h.ws)}`])]
           : [`diff  ${wsName(h.ws)}  ${h.path}${h.line ? `:${h.line}` : ''}${h.gone ? ' (taken out)' : ''}  ${h.text}`, `laki://ws/${encodeURIComponent(h.ws)}`]
-  if (!r.hits.length) return console.log(`nothing found for ${q}`)
+  const left = r.skipped?.length ? skipSays(r.skipped) : ''
+  if (!r.hits.length) return console.log(`nothing found for ${q}${left && `\n${left}`}`)
   console.log(r.hits.map(h => line(h).map((x, i) => (i ? `  ${x}` : x.trimEnd())).join('\n')).join('\n'))
   if (r.more?.length) console.log(`more ${r.more.join(', ')} hits than shown: in the app, ⌥⌘F`)
   if (r.late?.length) console.log(`${r.late.join(', ')}: not all searched in time${r.diffs ? ` (${r.diffs.searched} of ${r.diffs.of} worktrees)` : ''}`)
+  if (left) console.log(left)
 }
 
 // laki flow check [file.md… | folder]: each workflow file read and checked as Laki does (parse, then check), with no

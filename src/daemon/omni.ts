@@ -11,7 +11,7 @@
 // fingerprint if that ever matters
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type OmniHit, type OmniKind, specsOn, type Workspace } from '../shared/types.ts'
+import { type ChatSkip, type OmniHit, type OmniKind, specsOn, type Workspace } from '../shared/types.ts'
 import { git, state } from './core.ts'
 import { artHits } from './omniArt.ts'
 import { NEW_FILES, newText } from './files.ts'
@@ -88,7 +88,7 @@ async function newAsDiff(w: Workspace, list: string) {
   return out
 }
 
-export async function omniSearch(p: { q?: unknown; kinds?: unknown; wait?: unknown }): Promise<{ hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number } }> {
+export async function omniSearch(p: { q?: unknown; kinds?: unknown; wait?: unknown }): Promise<{ hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number }; skipped?: ChatSkip[] /* F116 */ }> {
   const q = String(p?.q ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
   if (!q) throw new Error('search for what?')
   const kinds = new Set(Array.isArray(p.kinds) ? OMNI_KINDS.filter(k => (p.kinds as unknown[]).includes(k)) : OMNI_KINDS)
@@ -105,11 +105,12 @@ export async function omniSearch(p: { q?: unknown; kinds?: unknown; wait?: unkno
         .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
         .slice(0, DIFF_WS)
     : []
+  let skipped: ChatSkip[] | undefined // F116
   const parts = await Promise.all([
     // the chats: chatSearch's own clock, within this call's wait: what it read by then, never none for being slow
     kinds.has('chat')
       ? chatSearch({ q, limit: OMNI_EACH, ms: wait }).then(
-          r => ((r.late ? late : r.more ? more : undefined)?.add('chat'), r.hits.map(chat => ({ kind: 'chat', chat }) as OmniHit)),
+          r => ((skipped = r.skipped), (r.late ? late : r.more ? more : undefined)?.add('chat'), r.hits.map(chat => ({ kind: 'chat', chat }) as OmniHit)),
           () => [] as OmniHit[],
         )
       : [],
@@ -160,5 +161,5 @@ export async function omniSearch(p: { q?: unknown; kinds?: unknown; wait?: unkno
       ? artHits(words, end, id => hidden(state.workspaces.find(w => w.id === id)!), OMNI_EACH, snip).then(r => ((r.late ? late : r.more ? more : undefined)?.add('artifact'), r.hits as OmniHit[]), () => [] as OmniHit[])
       : [],
   ])
-  return { hits: parts.flat(), ...(more.size && { more: [...more] }), ...(late.size && { late: [...late] }), ...(diffs && { diffs }) }
+  return { hits: parts.flat(), ...(more.size && { more: [...more] }), ...(late.size && { late: [...late] }), ...(diffs && { diffs }), ...(skipped && { skipped }) }
 }

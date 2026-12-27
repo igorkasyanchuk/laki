@@ -586,7 +586,9 @@ export type OmniHit =
   | { kind: 'spec'; project: string; planKind: PlanKind; slug: string; title: string; text: string; at: number }
   | { kind: 'artifact'; ws: string; name: string; dir?: string; path: string; text: string; line?: number; at: number } // F124: dir: a deleted workspace's kept folder (name: whose)
   | { kind: 'diff'; ws: string; path: string; text: string; line?: number; gone?: true } // gone: a line it takes out
-export type ChatHit = { ws: string; tab?: string; name: string; agent: string; at?: number; who: 'you' | 'agent' | 'tool'; text: string; id: string }
+export type ChatHit = { ws: string; tab?: string; name: string; agent: string; at?: number; who: 'you' | 'agent' | 'tool'; text: string; id: string; only?: 'last' /* F116: its last answer alone is read */ }
+// F116: what a chat search left out: a host's workspaces, or an agent whose chats past their last answer Laki can't read
+export type ChatSkip = { host?: string; agent?: string; n: number }
 export type SetupFail = { code: number; tab: string; at: number; lines: string[] } // F82: its setup script ended so, in that tab, its last lines (redacted)
 export type ClosedTab = { tab?: string /* R93: the closed tab's id (its long-turn files) */; draft?: string; name: string; kind: 'agent' | 'shell'; preset?: string; profile?: string; resumeId?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; account?: string; cmd?: string; cwd?: string; at: number; spent?: number /* its chat's cost as it closed: taken off the workspace's spentClosed if it's resumed */ }
 export type Workspace = {
