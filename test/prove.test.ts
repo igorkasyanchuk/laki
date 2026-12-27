@@ -2,7 +2,7 @@
 // file, none; the worktree it's tried in is gone after, one a dead daemon left too
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { filesCmd } from '../src/shared/testOne.ts'
@@ -25,7 +25,9 @@ test('F112: a real fix is proved, a tautology is told, a new import says nothing
   writeFileSync(join(rig.repo, 'package.json'), '{"type":"module","scripts":{"test":"node --test"}}')
   writeFileSync(join(rig.repo, 'sum.js'), 'export const sum = (a, b) => a - b\n')
   writeFileSync(join(rig.repo, 'test/old.test.js'), "import { test } from 'node:test'\ntest('old', () => {})\n")
-  writeFileSync(join(rig.repo, '.gitignore'), 'node_modules\n')
+  writeFileSync(join(rig.repo, '.gitignore'), 'node_modules\n.env\n')
+  writeFileSync(join(rig.repo, '.worktreeinclude'), '.env\n')
+  writeFileSync(join(rig.repo, '.env'), 'A=1\n')
   git(rig.repo, 'add', '-A')
   git(rig.repo, 'commit', '-qm', 'a bug')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -38,6 +40,13 @@ test('F112: a real fix is proved, a tautology is told, a new import says nothing
   }
   await assert.rejects(prove(), /adds or changes no test file/)
 
+  // the checkout moved on since the workspace was made: its own dependencies and copied files are what counts
+  writeFileSync(join(rig.repo, '.env'), 'A=1\nB=2\n')
+  mkdirSync(join(rig.repo, 'node_modules/one'), { recursive: true })
+  await rig.rpc('settingsSet', { cloneDeps: true })
+  const copied = () => readFileSync(join(rig.data, 'storage', readdirSync(join(rig.data, 'storage')).find(d => d.includes(ws.id))!, '.laki-copied.json'), 'utf8')
+  const was = copied()
+
   // the fix, uncommitted, its test using a helper of its own and a dependency installed only in the workspace
   put('sum.js', 'export const sum = (a, b) => a + b\n')
   mkdirSync(join(ws.path, 'node_modules/two'), { recursive: true })
@@ -48,7 +57,14 @@ test('F112: a real fix is proved, a tautology is told, a new import says nothing
   put('test/sum.test.js', `${good}test('adds', () => assert.equal(sum(1, 1), two))\ntest('adds more', () => assert.equal(sum(2, 2), 4))\n`)
   const ok = await prove()
   assert.deepEqual([ok.verdict, ok.n, ok.files], ['proved', 2, ['test/sum.test.js']], JSON.stringify(ok))
+  assert.equal(copied(), was, "the workspace's own record of what it copied stays")
   clean()
+
+  // a snapshot and a fixture beside it are no test files: they aren't run, nor do they hide the runner
+  mkdirSync(join(ws.path, '__tests__'))
+  put('__tests__/data.json', '{}\n')
+  put('test/sum.test.js.snap', 'x\n')
+  assert.deepEqual((await prove()).files, ['test/sum.test.js'])
 
   // a test that passes either way
   put('test/sum.test.js', `${good}test('adds', () => assert.equal(sum(two, 0), 2))\n`)

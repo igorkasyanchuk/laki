@@ -21,7 +21,7 @@ import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { typedOf } from '../shared/promptHistory.ts'
 import { HIDDEN_RISK, holdLine, isTestPath, matchesRiskHold, type RiskLine, riskWeight, riskWords, topRiskLine, turnLines } from '../shared/walk.ts'
-import { diff, genMark, g as gHere, gStdin, inside, treeOf, turnDir, treeSkipped, type Skipped } from './files.ts'
+import { diff, genMark, g as gHere, gStdin, inside, treeOf, turnDir, skippedBack, treeSkipped, type Skipped } from './files.ts'
 import { chunked } from './ship.ts'
 import { chatRead, usageWs } from './meters.ts'
 import { aiOnce, hasKey, sysArgs } from './ai.ts'
@@ -271,7 +271,7 @@ const said = (ws: Workspace, e: unknown) => (wsLog(ws, `turn's changes: ${(e as 
 // R3: each tab's turn in flight, its start's tree, in <data>/turns/inflight.json (0600): a daemon started again mid-turn
 // (an update, a restart; its terminal kept: ptyAdopt) takes it back (turnsAdopt), so the turn's card, kept turn and Undo
 // still come. The tree stays in the repo's objects as git's gc grace keeps any (2 weeks)
-type Flight = { ws: string; before: string; at: number; asked?: string }
+type Flight = { ws: string; before: string; at: number; asked?: string; skipped?: Skipped[] /* R194: what before leaves out */ }
 const flightFile = join(turnDir, 'inflight.json')
 const fly = (f: (m: Record<string, Flight>) => void) => {
   try {
@@ -346,7 +346,7 @@ async function hold(tab: Tab, ws: Workspace, phrases: string[], h: Hold) {
   const t = cuts.get(tab.id)?.turn
   if (!read?.line || !t) return h.end('keep')
   if (rtOf(tab.id).status === 'running') return h.end('next')
-  tab.riskHeld = { file: read.line.file, line: redact(read.line.line), reason: read.line.reason, ...(read.line.n && { n: read.line.n }), at: Date.now(), before: t.before, after: t.after }
+  tab.riskHeld = { file: read.line.file, line: redact(read.line.line), reason: read.line.reason, ...(read.line.n && { n: read.line.n }), at: Date.now(), before: t.before, after: t.after, ...(t.skipped && { skipped: t.skipped }) }
   save()
   changed()
   const what = heldWhat(tab.riskHeld)
@@ -391,11 +391,11 @@ export function restoreHeldTurns() {
     }
     const h = holdNew(tab)
     void (async () => {
-      const files = await filesOf(ws, x.before, x.after)
+      const files = besides(await filesOf(ws, x.before, x.after), x.skipped ?? [])
       const same = turnList({ tab: tab.id }).at(-1)?.after === x.after || (await treeOf(ws)) === x.after
       if (holds.get(tab.id) !== h) return // it works again
       if (!same) throw new Error('its files moved on')
-      cutOf(tab.id).turn = { before: x.before, after: x.after, files }
+      cutOf(tab.id).turn = { before: x.before, after: x.after, files, ...(x.skipped && { skipped: x.skipped }) }
       heldCard(tab, ws, h, true)
     })().catch(e => (wsLog(ws, `${tab.name}'s held turn let go after the restart: ${(e as Error).message}`), h.end('keep')))
   }
@@ -409,7 +409,7 @@ turnStarts.add(tab => {
   const c = cutOf(tab.id)
   const at = (c.at = Date.now())
   // kept once it's known, unless the turn ended first (turnEnded clears at before it waits on start)
-  c.start = treeOf(ws).then(before => (before && c.at === at && fly(m => void (m[tab.id] = { ws: ws.id, before, at, asked: firstLine(rtOf(tab.id).asked) })), before)).catch(e => said(ws, e))
+  c.start = treeOf(ws).then(before => (before && c.at === at && fly(m => void (m[tab.id] = { ws: ws.id, before, at, asked: firstLine(rtOf(tab.id).asked), ...((big => big.length && { skipped: big })(treeSkipped(ws, before))) })), before)).catch(e => said(ws, e))
   c.turn = rtOf(tab.id).changes = undefined // the card is the last turn's: not while the next one works or asks
 })
 turnEnds.add((tab, o) => {
@@ -435,6 +435,7 @@ export function turnsAdopt() {
         continue
       }
       Object.assign(cutOf(id), { start: Promise.resolve(f.before), at: f.at })
+      if (Array.isArray(f.skipped)) skippedBack(f.ws, f.before, f.skipped)
       r.asked ??= f.asked
     }
   })
@@ -443,7 +444,14 @@ export function turnsAdopt() {
 // trees looks gone or new there: no turn's file, so nothing removes it or puts an old one in its place
 const bigOf = (ws: Workspace, ...trees: (string | undefined)[]) => [...new Map(trees.flatMap(t => treeSkipped(ws, t)).map(f => [f.path, f])).values()]
 const besides = (files: TurnFile[], big: Skipped[]) => files.filter(f => !big.some(b => b.path === f.path))
-const leftSays = (big: Skipped[]) => (big.length ? `, left as ${big.length > 1 ? 'they are' : 'it is'}: ${big.slice(0, 3).map(f => `${f.path} (${Math.round(f.bytes / (1 << 20))} MB)`).join(', ')}${big.length > 3 ? ` and ${big.length - 3} more` : ''}` : '')
+// a diff between two trees without theirs: one that grew past the limit isn't deleted, nor one under it new
+const textBesides = (text: string, big: Skipped[]) => (big.length ? text.split(/^(?=diff --git )/m).filter(d => !big.some(b => d.startsWith(`diff --git a/${b.path} b/${b.path}\n`))).join('') : text)
+const bigNames = (big: Skipped[]) => `${big.slice(0, 3).map(f => `${f.path} (${Math.round(f.bytes / (1 << 20))} MB)`).join(', ')}${big.length > 3 ? ` and ${big.length - 3} more` : ''}`
+// what an Undo or a rewind did with them: nothing; one the turn itself deleted is gone, no snapshot has it
+function leftSays(ws: Workspace, big: Skipped[]) {
+  const [here, gone] = [true, false].map(is => big.filter(f => existsSync(join(ws.path, f.path)) === is))
+  return `${here.length ? `, left as ${here.length > 1 ? 'they are' : 'it is'}: ${bigNames(here)}` : ''}${gone.length ? `, not brought back: ${bigNames(gone)}` : ''}`
+}
 async function turnEnded(tab: Tab, ws: Workspace): Promise<RiskLine | undefined> {
   const ended = rtOf(tab.id).endAt ?? Date.now() // R187: when it did, not when Laki heard of it
   const c = cutOf(tab.id)
@@ -604,7 +612,7 @@ export async function turnDiff(o: { ws?: string; tab?: string; n?: number; noSpa
   const ws = tab ? findWs(tab.workspace) : wsOf(o)
   const text = await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', ...(o.noSpace === true ? ['-w'] : []), t.before, t.after])
   const MAX = 4 << 20
-  return { base: tab ? `${tab.name}'s last turn` : kept!.rewind ? kept!.prompt! : `${kept!.name}'s turn ${kept!.n}`, from: t.before, files: await genMark(ws, t.files), diff: text.replace(/\n$/, '').slice(0, MAX), tab: tab?.id ?? kept!.tab, ...(kept && { n: kept.n }) }
+  return { base: tab ? `${tab.name}'s last turn` : kept!.rewind ? kept!.prompt! : `${kept!.name}'s turn ${kept!.n}`, from: t.before, files: await genMark(ws, t.files), diff: textBesides(text, t.skipped ?? []).replace(/\n$/, '').slice(0, MAX), tab: tab?.id ?? kept!.tab, ...(kept && { n: kept.n }) }
 }
 
 // the worktree's files as they were before turn n. What's there now is kept first, as a turn of its own (its n comes
@@ -634,9 +642,9 @@ export async function turnRewind(o: { ws?: string; tab?: string; n?: number }) {
     rtOf(x.id).changes = undefined
     holds.get(x.id)?.end('undone')
   }
-  wsLog(ws, `rewound to before turn ${t.n}: ${files.length} file${files.length === 1 ? '' : 's'}${leftSays(big)}`)
+  wsLog(ws, `rewound to before turn ${t.n}: ${files.length} file${files.length === 1 ? '' : 's'}${leftSays(ws, big)}`)
   changed()
-  return { files: files.length, n: kept?.n, ...(big.length && { left: leftSays(big) }) }
+  return { files: files.length, n: kept?.n, ...(big.length && { left: leftSays(ws, big) }) }
 }
 
 // a new workspace on turn n's files: its branch starts on the HEAD of then, the turn's files over it uncommitted as
@@ -650,7 +658,7 @@ export async function turnFork(o: { ws?: string; tab?: string; n?: number }) {
   const tab = state.tabs.find(x => x.id === t.tab)
   const made = await wsNew({ project: src.project, base: at, snap: at, name: `${src.id}-turn-${t.n}`, preset: tab?.profile ?? tab?.preset ?? undefined })
   if (src.base) (made.base = src.base), save()
-  if (t.skipped?.length) wsLog(made, `started from turn ${t.n} without its big files${leftSays(t.skipped).replace(/^, left as (they are|it is)/, '')}`)
+  if (t.skipped?.length) wsLog(made, `started from turn ${t.n} without its big files: ${bigNames(t.skipped)}`)
   changed()
   return made
 }
@@ -680,9 +688,9 @@ export async function turnUndo(o: { tab?: string }) {
   c.last = await treeOf(ws).catch(() => undefined) // codex's next turn starts from here (it has no start of its own)
   rtOf(tab.id).changes = undefined
   holds.get(tab.id)?.end('undone')
-  wsLog(ws, `${tab.name}'s last turn undone: ${paths.length} file${paths.length === 1 ? '' : 's'}${leftSays(t.skipped ?? [])}`)
+  wsLog(ws, `${tab.name}'s last turn undone: ${paths.length} file${paths.length === 1 ? '' : 's'}${leftSays(ws, t.skipped ?? [])}`)
   changed()
-  return { files: paths.length, ...(t.skipped?.length && { left: leftSays(t.skipped) }) }
+  return { files: paths.length, ...(t.skipped?.length && { left: leftSays(ws, t.skipped) }) }
 }
 
 // hourly (main.ts): the indexes of workspaces gone or archived, the turns of tabs closed
@@ -725,9 +733,10 @@ export async function reviewDiff(o: { ws?: unknown; noSpace?: boolean }) {
   if (!ws.reviewed) throw new Error('no review yet: Since I reviewed starts at your next one')
   const before = ws.reviewed.tree
   const after = await treeOf(ws)
-  const files = before === after ? [] : await filesOf(ws, before, after)
+  const big = bigOf(ws, before, after)
+  const files = before === after ? [] : besides(await filesOf(ws, before, after), big)
   const text = files.length ? await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', ...(o.noSpace === true ? ['-w'] : []), before, after]) : ''
-  return { base: 'what you reviewed', from: before, files: await genMark(ws, files), diff: text.replace(/\n$/, '').slice(0, 4 << 20), at: ws.reviewed.at }
+  return { base: 'what you reviewed', from: before, files: await genMark(ws, files), diff: textBesides(text, big).replace(/\n$/, '').slice(0, 4 << 20), at: ws.reviewed.at }
 }
 
 // a workspace that's gone: its kept turns' refs out of its repo, then its list

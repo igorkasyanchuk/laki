@@ -5,6 +5,7 @@ import { busySays, type PortBusy } from '../shared/portBusy.ts'
 import { BLOCK, PORT_BASE, wsPort } from '../shared/isolation.ts'
 import { type RunScript, type Workspace, wsShown } from '../shared/types.ts'
 import { callerAgent, changed, findWs, runDev, save, sessions, state, wsLog } from './core.ts'
+import { hidden } from './phone.ts'
 import { portKill } from './resources.ts'
 import { run } from './toolStop.ts'
 
@@ -37,9 +38,14 @@ async function portBusy(ws: Workspace): Promise<PortBusy | undefined> {
   return { port, ...by, next: await nextPort(ws), ...(at && { ws: at.id, wsName: wsShown(at), tab: tab.name }) }
 }
 
+// its own dev server through a program outside its tab (docker compose's port is Docker's): Restart, as with a tab's own
+const devUp = (ws: Workspace) => state.tabs.some(t => t.workspace === ws.id && t.kind === 'dev' && sessions.get(t.id)?.exited === false)
 export async function runAsked(p: { ws: string; script?: string; anyway?: unknown; caller?: { ws?: unknown; tab?: unknown } }) {
-  const busy = (p.script === undefined || p.script === 'run') && p.anyway !== true ? await portBusy(findWs(p.ws)) : undefined
-  return busy ? { busy } : runDev(p.ws, p.script === 'run' ? undefined : (p.script as RunScript | undefined), callerAgent(p.caller))
+  const ws = findWs(p.ws)
+  const by = (p.script === undefined || p.script === 'run') && p.anyway !== true ? await portBusy(ws) : undefined
+  // one Recording mode hides isn't named: on the screen, nor to an agent
+  const busy = by?.ws && by.ws !== ws.id && hidden(findWs(by.ws)) ? { ...by, ws: 'private', wsName: 'a private workspace', tab: undefined } : by
+  return busy && (busy.ws || !devUp(ws)) ? { busy } : runDev(p.ws, p.script === 'run' ? undefined : (p.script as RunScript | undefined), callerAgent(p.caller))
 }
 // how: move (the next free port is this workspace's from now on), stop (what holds it in another Laki tab)
 export async function runPort(p: { ws: string; how: 'move' | 'stop' }) {

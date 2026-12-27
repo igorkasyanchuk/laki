@@ -18,7 +18,7 @@ import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
 import { type Outcome, scoreDays, scoresOf } from '../shared/scores.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries, timeBreakdown, type TimeSpent } from '../shared/spend.ts'
 import { dir, inRig } from './dir.ts'
-import { lastKept } from './reply.ts'
+import { lastAt, lastKept } from './reply.ts'
 import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, guessOf, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowGuess, rowTokens, partsMax, piDir, type Said, sansThoughts, transcriptOf, type UseRec, redact } from './share.ts'
 export type { McpCall }
 import { claudeWindows } from './usage.ts'
@@ -1146,7 +1146,7 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
   let late = false // out of time (or a newer search began), not out of room
   const veil = !!state.settings?.recording
   const hid = new Set(veil ? state.projects.filter(x => x.private).map(x => x.id) : [])
-  const files = new Map<string, Omit<ChatHit, 'at' | 'who' | 'text' | 'id'> & { mtime: number }>()
+  const files = new Map<string, Omit<ChatHit, 'at' | 'who' | 'text' | 'id'> & { mtime: number; last?: ChatHit /* F116: no file to read: this is all of it */ }>()
   const add = (ws: Workspace, agent: string | undefined, id: string | undefined, account: string | undefined, name: string, tab?: string) => {
     if ((agent !== 'claude' && agent !== 'codex' && agent !== 'pi') || !id || (own && (tab === own.tab.id || id === own.tab.resumeId))) return
     const live = tab ? state.tabs.find(t => t.id === tab) : undefined
@@ -1154,8 +1154,8 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
     const st = file && !files.has(file) ? statSync(file, { throwIfNoEntry: false }) : undefined
     if (st) files.set(file!, { ws: ws.id, ...(tab && { tab }), name, agent, mtime: st.mtimeMs })
   }
-  // F116: an agent whose chat Laki doesn't read: its last answer (reply.ts), said to be that; what's left out, by host and agent
-  const lasts: ChatHit[] = []
+  // F116: an agent whose chat Laki doesn't read: its last answer (reply.ts), said to be that, in the files' order as one of
+  // them (a search with a bigger limit goes on where a smaller one ended: Telegram's pages); what's left out, by host and agent
   const skip = new Map<string, ChatSkip>()
   const skipped = (k: Omit<ChatSkip, 'n'>) => (key => skip.set(key, { ...k, n: (skip.get(key)?.n ?? 0) + 1 }))(k.host ?? k.agent!)
   for (const w of state.workspaces) {
@@ -1172,7 +1172,9 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
           if (flat) skipped({ agent: t.preset })
           const i = flat.toLowerCase().indexOf(q)
           const from = Math.max(0, Math.min(i - (wide >> 1) + 30, flat.length - wide))
-          if (i >= 0) lasts.push({ ws: w.id, tab: t.id, name: t.name, agent: t.preset, ...((at => at && { at })(rtOf(t.id).endAt)), who: 'agent', text: `${from > 0 ? '…' : ''}${redact(flat.slice(from, from + wide))}${from + wide < flat.length ? '…' : ''}`, id: 'last', only: 'last' })
+          const at = rtOf(t.id).endAt ?? lastAt(t.id)
+          const is = { ws: w.id, tab: t.id, name: t.name, agent: t.preset }
+          if (i >= 0) files.set(`last ${t.id}`, { ...is, mtime: at ?? 0, last: { ...is, ...(at && { at }), who: 'agent', text: `${from > 0 ? '…' : ''}${redact(flat.slice(from, from + wide))}${from + wide < flat.length ? '…' : ''}`, id: 'last', only: 'last' } })
         }
         const k = keptOnly(t) // a restored tab's old chat, Laki's copy
         const st = k && !files.has(k) ? statSync(k, { throwIfNoEntry: false }) : undefined
@@ -1185,10 +1187,17 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
   const hits: ChatHit[] = []
   let more = false
   for (const [file, f] of [...files].sort((a, b) => b[1].mtime - a[1].mtime)) {
-    if (hits.length >= limit || Date.now() > end || stale()) {
+    if (hits.length >= limit) {
       more = true
-      late ||= hits.length < limit
       break
+    }
+    if (f.last) {
+      hits.push(f.last)
+      continue
+    }
+    if (Date.now() > end || stale()) {
+      more = late = true
+      continue // the last answers still to come cost nothing
     }
     const room = limit - hits.length
     const found: ChatHit[] = [] // this file's newest room, oldest first
@@ -1217,9 +1226,6 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
     input.destroy()
     hits.push(...found.reverse())
   }
-  const room = limit - hits.length
-  if (lasts.length > room) more = true
-  if (room > 0) hits.push(...lasts.slice(0, room)), hits.sort((a, b) => (b.at ?? 0) - (a.at ?? 0) || 0)
   return { hits, ...(skip.size && { skipped: [...skip.values()] }), ...(more && { more: true as const }), ...(late && hits.length < limit && { late: true as const }) } // full: more of it, not late
 }
 

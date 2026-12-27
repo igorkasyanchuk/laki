@@ -6,7 +6,8 @@ import type { AppCtx } from './appCtx'
 let was = ''
 export function menuTell(app: AppCtx) {
   const { ws, git, stepsOn, stepOf, settings } = app
-  const step = ws && stepsOn ? stepOf(ws)?.label : undefined
+  const label = ws && stepsOn ? stepOf(ws)?.label : undefined
+  const step = label && label.length > 80 ? `${label.slice(0, 79)}…` : label // an agent's plan step may be 200: main takes 80 (menuStateOk)
   const s = { ws: !!ws, review: !!ws && !!git, ship: ws?.kind === 'worktree', archive: ws?.kind === 'worktree', bots: settings.bots === true, ...(ws?.pr && { pr: ws.pr.number }), ...(step && { step }) }
   const now = JSON.stringify(s)
   if (now !== was) (was = now), bridge?.menuState?.(s)

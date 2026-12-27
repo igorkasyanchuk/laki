@@ -20,6 +20,8 @@ import { cloneDirs, copyIncludes } from './worktreeOps.ts'
 const PROVE_MIN = 5
 // a runner's words for a module, a name or a package that isn't there: the test never ran, which proves nothing
 const MISSING = /cannot find (module|package)|ERR_MODULE_NOT_FOUND|ModuleNotFoundError|ImportError|No module named|does not provide an export|cannot load such file|uninitialized constant|failed to resolve import|no required module provides|command not found|is not a function|\.go:\d+:\d+: undefined: /i
+// named or placed as a test, but nothing a runner takes: a snapshot, a fixture, tsconfig.spec.json
+const DATA = /\.(snap|json|ya?ml|md|txt|csv|html|css|xml|svg|png|jpe?g|gif|webp)$/i
 const proveDir = () => join(dir, 'prove')
 const busy = new Set<string>()
 
@@ -50,7 +52,8 @@ export async function testProve(o: { ws: string }): Promise<Proved> {
     return await prove(ws)
   } finally {
     await drop(ws)
-    busy.delete(ws.id)
+      .catch(e => log(`prove ${ws.id}: ${(e as Error).message}`)) // a file still being written there: proveTidy's
+      .finally(() => busy.delete(ws.id))
   }
 }
 async function prove(ws: Workspace): Promise<Proved> {
@@ -59,7 +62,7 @@ async function prove(ws: Workspace): Promise<Proved> {
   const tree = await treeOf(ws)
   const all = (await g(ws, ['diff', '--name-only', '--no-renames', '--diff-filter=AM', '-z', base, tree])).split('\0').filter(f => f && (isTestPath(f) || TEST_PATH.test(f)))
   const at = relative(ws.path, wsDir(ws)) // F6: where its scripts run
-  const files = all.filter(f => TEST_PATH.test(f) && (!at || f.startsWith(`${at}/`)))
+  const files = all.filter(f => TEST_PATH.test(f) && !DATA.test(f) && (!at || f.startsWith(`${at}/`)))
   if (!files.length) throw new Error('this branch adds or changes no test file')
   const script = (() => {
     try {
@@ -75,8 +78,8 @@ async function prove(ws: Workspace): Promise<Proved> {
   mkdirSync(proveDir(), { recursive: true, mode: 0o700 })
   const there: Workspace = { ...ws, path: join(proveDir(), ws.id), cloned: undefined, unrestored: undefined }
   await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'add', '--detach', there.path, base))
+  await cloneDirs({ ...proj, path: ws.path }, there, () => false, true) // the workspace's first: copyIncludes clones the checkout's where none is
   await copyIncludes(proj, there)
-  await cloneDirs({ ...proj, path: ws.path }, there, () => false, true)
   await gStdin(there, [...SAFE_GIT, 'checkout', tree, '--pathspec-from-file=-', '--pathspec-file-nul'], all.join('\0'))
 
   const before = await step(there, 'prove', cmd, false, [], 'the new tests on the old code', PROVE_MIN)

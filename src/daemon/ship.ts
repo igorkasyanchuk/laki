@@ -21,7 +21,7 @@ import * as cs from './codespace.ts'
 import { hookChanges, RUNNER_SPECS, SHIP_HOOKS } from './gitFence.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, ghSays, git, gitGuard, hasRef, noNested, presets, projectConfig, proofs, prs, q, replaceTab, save, sessions, state, wsLog, wsPeek, wsVars } from './core.ts'
-import { gAt, inside, treeOf, turnIndex } from './files.ts'
+import { gAt, inside, treeOf, treeSkipped, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
 import { chatRead } from './meters.ts'
 import { ghLogin, opConflicts, opOf, pushedMaybe, repoOf, scanOps, scanPRs } from './pr.ts'
@@ -297,12 +297,19 @@ async function secretsIn(ws: Workspace, from: string, to: string, ok: Set<string
 
 // the last Done check as a PR's section (shared/proof.ts proofMd), masked, with its second opinion's verdict when that
 // check was the proof's; stale (it checked another tree than this one): its note only when stale is asked for, else none
-const staleProof = (ws: Workspace, tree: string) => (p => !!p?.tree && p.tree !== tree)(proofs.get(ws.id))
-function proofOf(ws: Workspace, tree: string, stale: boolean) {
+// R194: a check's tree leaves out untracked files too big for a snapshot, Ship's has them: those alone don't make it stale
+async function staleProof(ws: Workspace, tree: string) {
+  const was = proofs.get(ws.id)?.tree
+  if (!was || was === tree) return false
+  const big = new Set(treeSkipped(ws, was).map(f => f.path))
+  return !big.size || (await git(ws, 'diff', '--name-only', '--no-renames', '-z', was, tree).then(o => o.split('\0').some(f => f && !big.has(f)), () => true))
+}
+async function proofOf(ws: Workspace, tree: string, stale: boolean) {
   const p = proofs.get(ws.id)
   const c = checks.get(ws.id)
-  if (!p || (staleProof(ws, tree) && !stale)) return ''
-  return proofMd(p, { stale: staleProof(ws, tree), mask: redact, review: c?.at === p.turn ? c.review : undefined })
+  const old = await staleProof(ws, tree)
+  if (!p || (old && !stale)) return ''
+  return proofMd(p, { stale: old, mask: redact, review: c?.at === p.turn ? c.review : undefined })
 }
 
 // the Review tab's kept Walk through (ai.ts reviewSteps' kept: never a model call) as a PR's reading order, masked:
@@ -335,8 +342,8 @@ export async function shipDraft(ref: string) {
   const ahead = Number((await git(ws, 'rev-list', '--count', `${ws.base}..HEAD`).catch(() => '0')).trim()) || 0
   const { title, pr, body } = await shipWords(ws)
   const { found: secrets, unscanned, failed } = await shipSecrets(ws, tree).then(r => ({ ...r, failed: false }), () => ({ found: [], unscanned: [] as string[], failed: true })) // failed: the sheet says it couldn't check (Ship stops on it)
-  const checked = proofOf(ws, tree, true) // the sheet's Add what Laki checked: on when it's current
-  const proof = checked ? (staleProof(ws, tree) ? 'stale' : 'yes') : undefined
+  const checked = await proofOf(ws, tree, true) // the sheet's Add what Laki checked: on when it's current
+  const proof = checked ? ((await staleProof(ws, tree)) ? 'stale' : 'yes') : undefined
   const walk = await walkOf(ws) // the sheet's Add reading order (off unless you tick it)
   const owners = await ownersFor(ws, files.map(f => f.path)).catch(() => []) // the sheet's Reviewers to start: yours to take out
   const grown = await grownOf(ws) // the sheet's Update description: the diff outgrew the PR's
@@ -522,7 +529,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   // sheet shows it, so --fill's words go): unset, when it checked this tree; true, a stale one's note too; false, none.
   // A body that has the section already (the sheet's, edited there) gets none
   const given = o.body ?? filled
-  const checked = mode === 'pr' && o.proof !== false && !given?.includes(PROOF_HEAD) ? proofOf(ws, tree, o.proof === true) : ''
+  const checked = mode === 'pr' && o.proof !== false && !given?.includes(PROOF_HEAD) ? await proofOf(ws, tree, o.proof === true) : ''
   // the reading order only when asked for (walk: true; the daemon writes it, never the caller's text), after the proof
   const walked = mode === 'pr' && o.walk === true && !given?.includes(WALK_HEAD) ? await walkOf(ws, files ? (await changedIn(ws, all)).map(f => f.path).filter(p => !files.includes(p)) : []) : ''
   // no body given (laki ship, a workflow's): Closes #n of its issue last, unless close: false (--no-close); a given one
@@ -661,7 +668,7 @@ export async function shipBody(o: GateOpts & { ws: string; body?: string; replac
   if (o.body === undefined) {
     const tree = (await git(ws, 'rev-parse', 'HEAD^{tree}')).trim()
     const closes = await closesOf(ws).catch(() => undefined) // its Closes #n kept
-    const draft = (d => (closes ? withCloses(d, closes.number) : d))([(await shipWords(ws)).body.trim(), proofOf(ws, tree, false)].filter(Boolean).join('\n\n'))
+    const draft = (d => (closes ? withCloses(d, closes.number) : d))([(await shipWords(ws)).body.trim(), await proofOf(ws, tree, false)].filter(Boolean).join('\n\n'))
     return { current, draft, edited, ...(rec && { was: { files: rec.files, lines: rec.lines } }), now: await sizeOf(ws) }
   }
   const body = String(o.body)

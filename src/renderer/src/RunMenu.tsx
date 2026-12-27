@@ -14,13 +14,14 @@ const SCRIPT_LABELS: Record<RunScript, string> = { test: 'Test', lint: 'Lint', f
 
 export type RunMenuIn = Pick<AppBase, 'call' | 'openPort' | 'goTab' | 'setDialog' | 'settings' | 'toast'> & {
   ask: typeof import('./ui').ask
+  runDev: (ws: string) => Promise<unknown> // App's: its port held by something else asks first (F87)
   tab: TabView | undefined // the focused tab
   view: View | null
   ws: WorkspaceView | null | undefined // the shown workspace
 }
 
 export function runMenuOf(r: RunMenuIn) {
-  const { ask, call, openPort, goTab, setDialog, settings, tab, toast, view, ws } = r
+  const { ask, call, openPort, goTab, runDev, setDialog, settings, tab, toast, view, ws } = r
   // a RUN_SCRIPTS one (Run ▾, ⌘K): its tab, the last one's replaced; deploy once you say so
   const runScript = async (w: WorkspaceView, k: RunScript) => {
     if (k === 'deploy' && !(await ask(`Deploy ${w.name ?? w.id}?`, { text: "Runs the project's deploy script in a deploy tab.", ok: 'Deploy' }))) return
@@ -48,7 +49,7 @@ export function runMenuOf(r: RunMenuIn) {
     const p = view?.projects.find(x => x.id === w.project)
     const edit = () => p && setDialog({ settings: p.id, script: 'run', spot: 'Scripts' }) // opened at its Scripts, lit
     return [
-      { label: dev ? 'Restart' : 'Run', icon: 'run', key: 'r', tip: w.run ? `Runs the project's run script in its own tab, $PORT set to ${w.port}${dev ? ': stopped first' : ''}` : 'No run script yet: set one in the project\'s settings', run: () => (w.run ? call<TabView>('run', { ws: w.id }).then(goTab, () => {}) : edit()) },
+      { label: dev ? 'Restart' : 'Run', icon: 'run', key: 'r', tip: w.run ? `Runs the project's run script in its own tab, $PORT set to ${w.port}${dev ? ': stopped first' : ''}` : 'No run script yet: set one in the project\'s settings', run: () => (w.run ? runDev(w.id).then(undefined, () => {}) /* call's toast says why */ : edit()) },
       ...(dev && dev.status !== 'exited' ? [{ label: 'Stop', icon: 'stop', key: 's', tip: 'Sends ⌃C to the run tab', run: () => api.send('input', { tab: dev.id, data: '\x03' }) } as MenuItem] : []),
       ...(dev ? [{ label: 'Show the run tab', icon: 'terminal', key: 't', tip: 'Brings the run script\'s tab to the front', run: () => goTab(dev.id) } as MenuItem] : []),
       ...(w.scripts ?? []).map((k): MenuItem => ({ label: SCRIPT_LABELS[k], icon: SCRIPT_ICONS[k], tip: `Runs the project's ${k} script in a tab of its own`, run: () => runScript(w, k) })),

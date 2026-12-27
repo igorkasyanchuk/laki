@@ -4,7 +4,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { fresh, onFreePort, until } from './helpers.ts'
 
 const SERVE = (port: string) => `require('net').createServer(() => {}).listen(${port}, '127.0.0.1', () => console.log('up'))`
 async function server(t: TestContext, port: number): Promise<ChildProcess> {
@@ -17,7 +17,7 @@ async function server(t: TestContext, port: number): Promise<ChildProcess> {
 test("F87: the workspace's port held: who, and no tab; --anyway starts; its own dev tab restarts; a look that fails starts it; moved or stopped by the user alone", async t => {
   const rig = await fresh(t, { config: { run: `node -e "${SERVE('process.env.PORT')}"` } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
-  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' })
+  const ws = await onFreePort(rig, p.id, { preset: 'none', name: 'one' })
   const devs = async (id = ws.id) => (await rig.rpc('state')).tabs.filter((x: any) => x.workspace === id && x.kind === 'dev')
   const by = await server(t, ws.port)
   const { busy } = await rig.rpc('run', { ws: ws.id })
@@ -43,17 +43,30 @@ test("F87: the workspace's port held: who, and no tab; --anyway starts; its own 
   // another workspace's tab on it: named, and stopped there (the first port, free in Laki again, is this one's)
   by.kill('SIGKILL')
   await new Promise(ok => by.once('exit', ok))
-  const two = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'two' })
+  const two = await onFreePort(rig, p.id, { preset: 'none', name: 'two' })
   const sh = await rig.rpc('tabNew', { ws: ws.id, preset: 'shell' })
   await rig.rpc('send', { target: sh.id, text: `node -e "${SERVE(String(two.port))}"` })
   await until(async () => /^up/m.test(await rig.screen(sh.id)), 'a server on its port')
   const { busy: held } = await rig.rpc('run', { ws: two.id, script: 'run' })
   assert.deepEqual([held.ws, held.wsName, held.tab], [ws.id, 'one', sh.name])
+  // one Recording mode hides isn't named
+  await rig.rpc('wsSet', { id: ws.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  const { busy: veiled } = await rig.rpc('run', { ws: two.id })
+  assert.deepEqual([veiled.ws, veiled.wsName, veiled.tab], ['private', 'a private workspace', undefined])
+  await rig.rpc('settingsSet', { recording: false })
   assert.equal((await rig.rpc('runPort', { ws: two.id, how: 'stop' })).kind, 'dev')
   await until(async () => /up/.test(await rig.screen((await devs(two.id))[0].id)), 'on its port')
 
+  // its dev tab up, its port a program's outside it (docker compose's is Docker's): Restart asks nothing
+  await rig.rpc('projectSet', { id: p.id, config: { run: 'sleep 60' } })
+  const four = await onFreePort(rig, p.id, { preset: 'none', name: 'four' })
+  assert.equal((await rig.rpc('run', { ws: four.id })).kind, 'dev')
+  await server(t, four.port)
+  assert.equal((await rig.rpc('run', { ws: four.id })).kind, 'dev', 'Restart')
+
   // lsof that fails says nothing of the port
-  const three = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'three' })
+  const three = await onFreePort(rig, p.id, { preset: 'none', name: 'three' })
   await server(t, three.port)
   writeFileSync(join(rig.home, 'bin', 'lsof'), '#!/bin/sh\nexit 2\n')
   chmodSync(join(rig.home, 'bin', 'lsof'), 0o755)

@@ -10,6 +10,6 @@ export async function portNotice(ws: string, b: PortBusy, call: Call, goTab: (t:
     ...(b.ws ? [{ label: 'Stop it there', go: () => call<TabView>('runPort', { ws, how: 'stop' }) }] : []),
     { label: 'Run anyway', go: () => call<TabView>('run', { ws, anyway: true }) },
   ]
-  const i = await choose(`Port ${b.port} is taken`, `${busySays(b)}. A new port is this workspace's from now on: its open terminals keep the old $PORT.`, acts.map(({ go: _, ...o }) => o))
+  const i = await choose(`Port ${b.port} is taken`, `${busySays(b)}. A new port is this workspace's from now on, with a LAKI_DB_SUFFIX and COMPOSE_PROJECT_NAME of its own (run its setup again if it uses them): its open terminals keep the old ones.`, acts.map(({ go: _, ...o }) => o))
   if (i !== undefined && acts[i]) goTab(await acts[i].go())
 }

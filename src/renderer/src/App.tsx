@@ -1252,7 +1252,8 @@ export function App() {
     if (at === 0 || at === 1) await call<WorkspaceView>('wsFork', { id: w.id, ...(at === 1 && { files: 'commit' }) }).then(x => (showNew(x.id), w.host && toast(`Forked from its last commit: uncommitted files on ${w.host} stay there`)), () => {})
   }
 
-  const run = async () => ws && (r => ('busy' in r ? import('./portNotice').then(m => m.portNotice(ws.id, r.busy, call, goTab)) : goTab(r)))(await call<TabView | { busy: PortBusy }>('run', { ws: ws.id })) // F87
+  const runDev = async (id: string) => (r => ('busy' in r ? import('./portNotice').then(m => m.portNotice(id, r.busy, call, goTab)) : goTab(r)))(await call<TabView | { busy: PortBusy }>('run', { ws: id })) // F87
+  const run = async () => ws && runDev(ws.id)
   // the side panel in a window of its own (panelWin.ts): what it shows there, its asks for what only App does (this
   // window comes forward for their dialogs), and the panel back here once it closes
   const panelHost = usePanelHost(
@@ -2187,7 +2188,7 @@ export function App() {
   })
 
   // Run ▾: the run script, the project's scripts and actions (RunMenu.tsx)
-  const { runMenu, runScript } = runMenuOf({ ask, call, openPort, goTab, setDialog, settings, tab, toast, view, ws })
+  const { runMenu, runScript } = runMenuOf({ ask, call, openPort, goTab, runDev, setDialog, settings, tab, toast, view, ws })
   // what the side panel and the full review call, an artifact's ways out (PanelApis.tsx); fileMenu: app's, below, called later
   const { artMenu, artPage, asFile, inBrowser, inViewer, panelApi, revealArt, reviewApi, sendPhone } = panelApisOf({
     base, call, copy, done, earn, extItems, fail, fileMenu: (...a: Parameters<typeof fileMenu>) => fileMenu(...a), intoAgent, openFile, openMenu, selectTab,

@@ -93,6 +93,7 @@ export const SKIP_OVER = Number(process.env.LAKI_TURN_FILE_MAX) || 50 << 20
 export type Skipped = { path: string; bytes: number }
 const skips = new Map<string, Skipped[]>() // by workspace and tree, the newest 200
 export const treeSkipped = (ws: Workspace, tree?: string): Skipped[] => skips.get(`${ws.id} ${tree}`) ?? []
+export const skippedBack = (ws: string, tree: string, big: Skipped[]) => void skips.set(`${ws} ${tree}`, big) // a tree of before a restart (turns.ts turnsAdopt)
 async function tooBig(ws: Workspace): Promise<Skipped[]> {
   const out = await g(ws, ['ls-files', '--others', '--exclude-standard', '-z']).catch(() => '') // by its own index: what the user added is tracked
   return out.split('\0').flatMap(path => (s => (s?.isFile() && s.size > SKIP_OVER ? [{ path, bytes: s.size }] : []))(path && !path.endsWith('/') ? lstatSync(join(ws.path, path), { throwIfNoEntry: false }) : undefined))
@@ -123,8 +124,10 @@ export function treeOf(ws: Workspace, fresh = false, hidden: string[] = [], whol
       const env = { ...process.env, GIT_INDEX_FILE: idx }
       await gStdin(ws, ['update-index', '--force-remove', '-z', '--stdin'], big.map(f => `${f.path}\0`).join(''), env) // in Laki's index from when it was small
       await gi('add', '-u', ...all)
-      const small = (await gi('ls-files', '--others', '--exclude-standard', '-z')).split('\0').filter(p => p && !big.some(f => f.path === p))
-      if (small.length) await gStdin(ws, ['add', ...all, '--pathspec-from-file=-', '--pathspec-file-nul'], small.join('\0'), env)
+      const not = new Set(big.map(f => f.path))
+      const small = (await gi('ls-files', '--others', '--exclude-standard', '-z')).split('\0').filter(p => p && !not.has(p)).map(p => p.replace(/\/$/, '')) // a repo inside: its folder, as add -A takes it
+      // not git add of these paths: one gone since the list was made would fail all of it, and it matches each file against each path
+      if (small.length) await gStdin(ws, ['update-index', '--add', '--remove', '-z', '--stdin'], small.map(p => `${p}\0`).join(''), env)
     }
     // a submodule never checked out (an empty folder, as git worktree add leaves it): nothing for add -A to take back
     for (const l of links) if (ws.host ? await shOk(ws, '[ -d "$1" ] && [ -z "$(ls -A "$1")" ]', l.path) : emptyDir(join(ws.path, l.path)) || (outOfCone(ws, l.path) && !existsSync(join(ws.path, l.path)))) await gi('update-index', '--add', '--cacheinfo', `160000,${l.sha},${l.path}`)

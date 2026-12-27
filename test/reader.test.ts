@@ -802,6 +802,10 @@ test("F116: chat search covers Pi's chats and the last answer of an agent whose 
   assert.deepEqual(hits(await find('pelican')), [['grok', 'agent', 'One more Pelican nested in the docs.', 'last'], ['pi', 'agent', 'The pelican waits for its queue.', undefined], ['pi', 'you', 'Why is the pelican late?', undefined]])
   assert.equal((await find('pelican waits')).hits[0].tab, pi.id, 'its tab opens')
   assert.deepEqual((await find('pelican')).skipped, [{ agent: 'grok', n: 1 }])
+  // a page more goes on where the one before it ended (Telegram's /find)
+  const ids = (r: any) => r.hits.map((h: any) => h.id)
+  const whole = ids(await find('pelican'))
+  for (const limit of [1, 2]) assert.deepEqual(ids(await rig.rpc('chatSearch', { q: 'pelican', limit })), whole.slice(0, limit))
   const said = (await rig.cli('search', 'pelican', '--in', 'chats')).out
   assert.match(said, /One more Pelican nested in the docs\. \(its last answer\)/)
   assert.match(said, /Not searched: Grok's chats before their last answer\./)
@@ -814,6 +818,13 @@ test("F116: chat search covers Pi's chats and the last answer of an agent whose 
   await rig.rpc('settingsSet', { recording: true })
   const veiled = await find('pelican')
   assert.deepEqual([veiled.hits.length, veiled.skipped], [2, [{ host: 'devbox', n: 1 }]])
+  // the last answer keeps its time past a restart
+  await rig.rpc('settingsSet', { recording: false })
+  const when = async () => (await find('nested')).hits[0]?.at
+  const at = await when()
+  await rig.stop()
+  await rig.start()
+  assert.ok(Math.abs((await when()) - at) < 5000, 'its time')
 })
 
 test('F116: what a search left out, in a line', () => {

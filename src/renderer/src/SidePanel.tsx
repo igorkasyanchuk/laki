@@ -2406,7 +2406,7 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
                       <>
                         <Icon name={x.h.who === 'you' ? 'user' : x.h.who === 'tool' ? 'terminal' : 'robot'} />
                         <span className="ff-hit-text">{lit(x.h.text)}</span>
-                        <span className="cs-where small muted">{x.h.name}</span>
+                        <span className="cs-where small muted">{x.h.name}{x.h.only && ' · its last answer'}</span>
                       </>
                     ) : x.kind === 'note' ? (
                       <>

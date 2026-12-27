@@ -218,7 +218,7 @@ test('shells come back after a daemon restart: their folder, an agent resumed, a
   const agent = await until(() => rig.tab(ws.id, 'shell'), 'a shell')
   const cmd = await rig.rpc('tabNew', { ws: ws.id })
   const idle = await rig.rpc('tabNew', { ws: ws.id })
-  await rig.rpc('run', { ws: ws.id })
+  await rig.rpc('run', { ws: ws.id, anyway: true })
   for (const s of [agent, cmd, idle]) await until(async () => (await rig.screen(s.id)).includes('$'), 'a prompt')
   // claude typed in a shell: it keeps its chat id in ~/.claude/sessions/<pid>.json
   const bin = join(rig.home, 'agent')

@@ -73,7 +73,7 @@ test('a worktree of two folders: only they and the root files, its agent and scr
   assert.equal(await at('agent-at'), first, 'its agent starts in the first folder')
   assert.equal(await at('ran'), first, 'its setup')
   assert.equal(await at('lint-ran'), first, 'its Done check')
-  await rig.rpc('run', { ws: ws.id })
+  await rig.rpc('run', { ws: ws.id, anyway: true })
   assert.equal(await at('run-ran'), first, 'Run')
   assert.ok(!existsSync(join(rig.home, 'hook-ran')), 'no repo hook ran')
   const claude = await until(() => rig.fakeLog().find(l => l.bin === 'claude' && l.args.includes('--add-dir')), 'the agent')

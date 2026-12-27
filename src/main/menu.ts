@@ -292,7 +292,7 @@ ipcMain.on('menu-state', (e, v: unknown) => {
   if (s && JSON.stringify(s) !== JSON.stringify(wsState)) (wsState = s), appMenu()
 })
 const wsItems = (): MenuItemConstructorOptions[] =>
-  wsMenu(wsState).map(i => ('type' in i ? i : { ...(i.id === 'step' ? bound(i.label, 'step') : { label: i.label }), enabled: i.enabled, click: () => toFront(`ws:${i.id}`) }))
+  wsMenu(wsState).map(i => ('type' in i ? i : { ...(i.id === 'step' ? bound(i.label, 'step') : { label: i.label }), enabled: i.enabled, click: () => (show(), win?.webContents.send('browser-key', `ws:${i.id}`)) })) // the first window's, whose workspace it says: never a New Window's in front
 // a menu of the bar opened while Fn is down: its hold ends (floater.ts fnCut); macOS says it of each menu, not of the
 // bar. ponytail: the top menus only, a submenu opens from one of them
 const fnHooked = (m: Menu) => (m.items.forEach(i => i.submenu?.on('menu-will-show', fnCut)), m)

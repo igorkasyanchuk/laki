@@ -49,9 +49,9 @@ what the view shows on the tab's runtime:
   still gives its card, kept turn and Undo (the tree object waits in the repo, git's gc grace);
 - a snapshot leaves out untracked files over `SKIP_OVER` (R194, files.ts: 50 MB, `LAKI_TURN_FILE_MAX` in tests), or each
   turn would write them into the user's `.git`: `treeSkipped(ws, tree)` names them (memory, the newest 200 trees), a kept
-  turn's are its `skipped`. One that grew past the limit or shrank under it between two trees looks gone or new there:
+  turn's are its `skipped`, a held one's `riskHeld.skipped`, and one's under way go with its `before` in `inflight.json`. One that grew past the limit or shrank under it between two trees looks gone or new there:
   `besides` takes it out of the turn's files, so Undo and rewind neither remove it nor put an old one back; what they
-  answer says it's left (`left`), a fork's log that it isn't there. Tracked files are in it at any size; an archive's,
+  answer says it's left (`left`), or not brought back when the turn deleted it, a fork's log that it isn't there. Ship's tree has them: `staleProof` (ship.ts) doesn't call a check stale for those alone. Tracked files are in it at any size; an archive's,
   Ship's and a batch step's trees are whole. ponytail: a Done check isn't stale by a change in such a file;
 - every turn kept (F1, `settings.turnsKept`: 50 unset, 0 none, 500 at most; `KEEP_DAYS` 14): `turnEnded` hands each
   turn that changed files to `turnKeep`: `<data>/turns/<ws>.json` (`{ repo, next, turns: TurnKept[] }`: n, tab, name,
