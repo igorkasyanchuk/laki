@@ -316,7 +316,8 @@ case $BUMP in # npm version's words or a version; anything else is a typo, caugh
 esac
 # a release takes an hour or more: a Mac that sleeps meanwhile hides the notary credentials (Keychain) and the
 # notarization fails late. A build's run (not upload, publish, tidy, tap or cask: quick ones, dispatched above) goes on
-# under caffeinate, started once (LAKI_CAFFEINATED=1), macOS only. ponytail: no caffeinate stops a lock of yours (⌃⌘Q)
+# under caffeinate, started once (LAKI_CAFFEINATED=1), macOS only. ponytail: no caffeinate stops a lock of yours (⌃⌘Q),
+# nor the sleep of a closed lid on battery
 awake() {
   [ "$(uname)" = Darwin ] && [ "${LAKI_CAFFEINATED:-}" != 1 ] || return 0
   echo "Under caffeinate -dimsu: the Mac stays awake until the release ends"
@@ -350,8 +351,6 @@ mark preflight
 [ -z "$SKIP" ] || echo "Not in this release: ${SKIP//,/, } (every tenth minor version has them all; --intel, --linux: this one too)"
 # ponytail: Apple silicon only. An Intel Mac has only node-pty's x64 binary and can't run the arm64 smoke test
 [ "$(uname)" = Darwin ] && [ "$(uname -m)" = arm64 ] || die "release from an Apple silicon Mac"
-# an hour or more of work, and under 20% the spare worktree's tests fail (worktreeOps.ts onPower)
-case $(pmset -g batt 2> /dev/null) in *"'Battery Power'"*) die "on battery: plug the Mac in first" ;; esac
 [ -z "$(git status --porcelain)" ] || die "commit first: the release commit takes only the version and the notes"
 BRANCH=$(git branch --show-current)
 [ "$BRANCH" = main ] || [ $ANY = 1 ] || die "on ${BRANCH:-a detached HEAD}: release from main (or --any-branch)"

@@ -12,8 +12,8 @@ profile, `gh`, the release key) is [manual-release.md › Once](../manual-releas
 
 ## Each release
 
-1. `## Next` written in the notes, everything on `origin/main`, your `main` pulled, the Mac plugged in (Docker and Rosetta
-   only for a version with Linux or Intel, below). Laki stays open.
+1. `## Next` written in the notes, everything on `origin/main`, your `main` pulled (Docker and Rosetta only for a
+   version with Linux or Intel, below). On battery the lid stays open: closed, the Mac sleeps. Laki stays open.
 2. In a workspace at `main` as origin has it: Run ▾ › *Deploy…*, and a capital `Y` to *Release 0.114.0 from origin/main at 4f166142
    to a draft?*. `n` and ⏎ are a no, unlike most `[Y/n]`; anything else (`y`, a Cyrillic У) is asked again. The tab shows the stages,
    and the log; it asks nothing more till the draft is up. Close the tab, quit Laki, restart its daemon: it goes on;

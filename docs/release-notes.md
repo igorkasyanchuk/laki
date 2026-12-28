@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- For developers: a release and its dry run start on battery too; nothing asks to plug the Mac in.
+
 ## 0.115.0 · Dec 28, 2026
 
 - When the base goes red after a PR Laki merged, *Needs you* says so once (*main is red since #812*) if the commit before it was green: *Revert* (a new PR), *Fix forward* (a workspace whose agent has the failing log) or *Not this one*. Nothing is done without your click, and the card goes once the base is green again.
