@@ -38,6 +38,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A workflow's command that a restart of Laki cut off (an update too) never runs a second time unasked: the run asks *Run it again*, *It's done, go on* or *Stop the run*. Tests and builds can say `after a restart: again` (or `retry:`) and go on by themselves; one still alive after a crash gets no second beside it.
 - A message sent from Slack to a bot at work hears its place in line, and gets the bot's answer in its own thread when its turn is over (it used to say *(no answer)*).
 - A bot asked from Slack asks you back there: its question comes to the same thread with a button per option, and a tap (or a reply that names one) answers it; answered in Laki first, the buttons go.
+- A bot's question reaches your phone, as an agent's does (Settings › Phone pushes, Telegram, a paired Slack): a plain one with its choices as buttons, one Laki acts on to answer on the Mac; its *Done* too. The bot's *Notifications*, Do not disturb and *I'm at the Mac* hold as ever.
 
 ## 0.115.0 · Dec 28, 2026
 

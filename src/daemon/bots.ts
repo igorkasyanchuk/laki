@@ -38,6 +38,7 @@ import { whenSays } from '../shared/botWhen.ts'
 import { plainLine } from '../shared/island.ts'
 import { mailTaken } from './mailbox.ts'
 import { widgetEvent } from './widgetEvents.ts'
+import { phoneBotAsk, phoneBotDone, type Shown } from './botPhone.ts'
 import { batchHooks, botPhone, hearHooks, hidden as phoneHidden, unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
@@ -954,19 +955,22 @@ async function doneHeld(b: Bot, chat: string, r: BotSaid, o: BotFrom): Promise<B
 // a turn of its ended (ai.ts aiAsk): a lane's line in the main chat; A107: a Done: at the end of the user's own turn
 // looked at as a wake-up's is; tg: the turn came from Telegram, so its held Done: goes there (one from the window: never)
 // by: the bot whose message it answered (its answer goes back to it by itself); woken: botsWake looks at it
-export function botTurnEnd(chat: string, text: string, asked: boolean, o: { ask?: AiMsg /* its open question, when it asked */; own: boolean; tg: boolean; hops: number; by?: string; room?: string /* A113: the Room its answer goes to */; woken: boolean }) {
+export function botTurnEnd(chat: string, text: string, asked: boolean, o: { ask?: AiMsg /* its open question, when it asked */; own: boolean; tg: boolean; hops: number; by?: string; room?: string /* A113: the Room its answer goes to */; woken: boolean; slack?: boolean /* M45: asked from there: shown in its thread */ }) {
   if (botThreadOf(chat)) botLaneEnd(chat, text, asked)
   const b = botOf(chat)
   if (b && asked && o.ask?.ask && !o.ask.ask.perm && o.ask.ask.act?.kind !== 'vault') (c => botEvent('bot.asks', b, { text: c.text, options: c.options }, againAbout.get(chat) ?? [], o.hops, chat))(askCardOf(o.ask))
+  const shown: Shown | undefined = o.tg ? 'telegram' : o.slack ? 'slack' : undefined
+  if (asked && o.ask && !o.ask.ask?.perm) phoneBotAsk(chat, o.ask, shown) // a permission's went as it was asked
   if (!b || o.woken || asked || !wake || !/^\s*Done:/i.test(text)) return
   const { fact, ws } = against(b, chat, againAbout.get(chat))
-  if (!fact) return doneUp(b, text, o.hops, ws, o.by, chat, o.room)
+  if (!fact) return doneUp(b, text, o.hops, ws, o.by, chat, o.room, shown ?? (againAbout.get(chat)?.length ? b.via?.to : undefined)) // a follow-up's: botOut has it
   if (o.own) setImmediate(holdDone, b, chat, fact, o.tg ? ws : undefined) // once this turn has let go of the chat
 }
 // A112: a Done: nothing speaks against (against), to who waits on it: its lead (F12; one its lead asked for goes back by
 // laki_bot_message), then the bots that asked for these workspaces (A109), each once. chat: where it was said, for its
 // event (none: that went out already); room: the Room that has this very answer (botRooms.ts), never told it twice
-function doneUp(b: Bot, text: string, hops: number, ws: string[], by?: string, chat?: string, room?: string) {
+function doneUp(b: Bot, text: string, hops: number, ws: string[], by?: string, chat?: string, room?: string, shown?: Shown) {
+  if (chat) phoneBotDone(b, text, ws, shown) // M45
   if (chat) botEvent('bot.done', b, { text, workspaces: ws.flatMap(id => (w => (w ? [wsShown(w)] : []))(state.workspaces.find(w => w.id === id))) }, ws, hops, chat)
   if (b.under && by !== b.under) botDoneUp(b, text, hops, ws)
   owedRoom(b, x => ws.includes(x.ws) && x.room !== room, text)
@@ -1587,7 +1591,7 @@ export function botVia(id: string, via: Omit<NonNullable<Bot['via']>, 'at'>) {
   if (b) (b.via = { ...via, at: Date.now() }), save()
 }
 const VIA_MAX = 1500
-export function botOut(id: string, text: string | undefined, wss: string[] = []) {
+export function botOut(id: string, text: string | undefined, wss: string[] = []): Shown | undefined {
   const b = state.bots?.find(x => x.id === id)
   const t = text?.trim()
   if (!b?.via || !t || (state.dnd?.until ?? 0) > Date.now() || wss.some(w => phoneHidden(state.workspaces.find(x => x.id === w))) || (!wss.length && state.settings?.recording)) return // Recording mode: one that names no workspace may name a private one
@@ -1595,6 +1599,7 @@ export function botOut(id: string, text: string | undefined, wss: string[] = [])
   try {
     if (b.via.to === 'telegram') viaHooks.telegram?.(b.name, said, b.via.thread)
     else if (b.via.channel) viaHooks.slack?.(b.name, said, b.via.channel, b.via.ts)
+    return b.via.to
   } catch (e) {
     log(`bot ${b.name}: its line to ${b.via.to} not sent (${(e as Error).message})`)
   }
@@ -2238,10 +2243,10 @@ export function botsWake() {
         if (!fact) phoneSaid.delete(id) // R94: a Done that passes: the next fact is pushed again
         else if (told && phoneSaid.get(id) !== told) phoneSaid.set(id, told), botPhone(b.name, told) // R94: the same fact once, not each wake-up
         if (fact && wake) return holdDone(b, chat, fact, about, hops)
-        botOut(id, r.text, go.flatMap(e => (e.ws ? [e.ws] : []))) // M28: its Done: to the messenger chat that asked it
+        const shown = botOut(id, r.text, go.flatMap(e => (e.ws ? [e.ws] : []))) // M28: its Done: to the messenger chat that asked it
         const mine = [...new Set(go.flatMap(e => (e.ws ? [e.ws] : [])))]
         const its = mine.length ? mine : about
-        const up = () => doneUp(b, r.text!, hops, its, undefined, chat)
+        const up = () => doneUp(b, r.text!, hops, its, undefined, chat, undefined, shown)
         if (doneOk((r.text ?? '').trim().split('\n')[0], tasks) || !wake) return up(), stop()
         doneAsked.add(id)
         changed()

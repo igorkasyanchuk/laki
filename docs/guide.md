@@ -3513,7 +3513,8 @@ folders, sites, vault, tools and Never ask me are set in the app.
   workspace, *Ask a bot about <workspace>…* names that workspace for it.
 - **Quiet hours** (Settings › General): from and to, local time. Its workspaces' news and its check-ins wait till they
   end, its routines are skipped; you, other bots and workflows still reach it.
-- **Notifications** (Settings › General): *Questions and Done*, *Questions only* or *Off*, for this bot alone.
+- **Notifications** (Settings › General): *Questions and Done*, *Questions only* or *Off*, for this bot alone. They reach your phone too, where an
+  agent's do (Settings › Phone pushes, Telegram, a paired Slack): a plain question with its choices as buttons, one Laki acts on (a merge, a delete) to answer on the Mac.
 - **Idle wake-ups** (Settings, beside *Spend a day*): how many wake-ups in a row may find nothing moved in a workspace
   it started before it stops following it (6); the Work tab shows *n wakes, k idle of 6*. Settings › AI › *Chats at
   once* (1 to 8, 4) is how many chats, bots' too, Laki AI works in at a time.

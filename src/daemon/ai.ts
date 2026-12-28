@@ -76,7 +76,7 @@ import { botNewMade, botRotate } from './botWork.ts'
 import { botAttached, imageOk } from './botAttach.ts'
 import { aiDayAdd, callsPath } from './aiDay.ts'
 import { type BotLeft, botLeft, dayMay } from './cap.ts'; import { cappedEnd, cappedOf } from './botCapEnd.ts'; import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'; import { claudeSpent, spentAll, spentBefore, spentIn } from './claudeSpent.ts'; import { giveUpPick } from './botGiveUp.ts'; import { haltBack } from './botHalt.ts'; import { silentOver, silentSign, silentStart, silentTool } from './botSilent.ts'
-import { typedPick } from '../shared/askWay.ts'
+import { typedPick } from '../shared/askWay.ts'; import { phoneBotAsk } from './botPhone.ts'; import { SLACK_SAYS } from './slack.ts'
 import { inboxAnswer, inboxCard, inboxStill, seen, toInbox } from './ownerAsk.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
@@ -699,7 +699,7 @@ export async function aiAsk(p: { room?: string /* A113 */; done?: Queued['done']
     seenAll(t, sessionKey(o)), changed(t)
     if (bot && r.capped) cappedEnd(bot, t.id, r.capped, !!from && !!p.again); if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
-    if (bot) botTurnEnd(t.id, r.text, !!t.asked, { ask: t.asked ? t.chat.findLast(askOpen) : undefined, own: !!t.own, tg, hops: t.hops ?? 0, by: p.sender?.bot, room: p.room, woken: !!p.laki && !!onAccepted }) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at; A112: a helper's to its lead once nothing says otherwise
+    if (bot) botTurnEnd(t.id, r.text, !!t.asked, { ask: t.asked ? t.chat.findLast(askOpen) : undefined, own: !!t.own, tg, hops: t.hops ?? 0, by: p.sender?.bot, room: p.room, slack: p.origin === SLACK_SAYS, woken: !!p.laki && !!onAccepted }) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at; A112: a helper's to its lead once nothing says otherwise
     return { text: r.text, ...(r.capped && { capped: r.capped }), ...(p.laki && spentAll(r) && { cost: spentAll(r) }), ...(bot && t.asked ? (m => m && { asks: { chat: t.id, id: m.ask!.id, text: m.text } })(t.chat.findLast(askOpen)) : {}) } // W9: the daemon's own ask (botRun: a Bot block's run counts it); W61: a question to the user, not an answer yet
   } catch (e) {
     const msg = ctl.signal.aborted ? (typeof ctl.signal.reason === 'string' ? ctl.signal.reason : 'stopped') : (e as Error).message
@@ -2635,8 +2635,8 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
   const id = randomBytes(6).toString('hex')
   const { what, more } = permShows(i, tool)
   const m: AiMsg = { role: 'ai', text: `May I use **${unhide(tool)}**${what ? ` on \`${what}\`` : ''}? ${LAKI_OP.test(tool) ? LAKI_WHY : PERM_WHY}${more}`, at: (t.at = Date.now()), ask: { id, options, perm: true } }
-  t.chat.push(m)
-  changed(t)
+  t.chat.push(m), changed(t)
+  phoneBotAsk(t.id, m) // M45
   return new Promise(resolve => {
     const done = (n: number) => {
       clearTimeout(timer)
