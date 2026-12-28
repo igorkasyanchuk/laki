@@ -2836,6 +2836,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.need-bot .need-acts button', 'Postgres')
     }, async () => !(await has('.need-bot')) && (await has('.bots-page')) && (await rpc<{ chat: { ask?: { picked?: string } }[] }>('aiState', { chat: `bot:${(await rpc<View>('state')).bots![0].id}` })).chat.some(m => m.ask?.picked === 'Postgres')],
     ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],
+    // A187, A186: its Tasks: the queue's switch and its line, a task moved up by its grip's arrow
+    ['bot-tasks', async () => {
+      const id = (await rpc<View>('state')).bots![0].id
+      await rpc('botSet', { id, quiet: { from: '00:00', to: '23:59' } }) // nothing handed out here
+      for (const text of ['Tidy the docs', 'Fix the login']) await rpc('botTask', { id, op: 'add', text })
+      await clickText('.bot-bar [role=tab]', 'Tasks')
+      await waitFor(() => js<boolean>("document.querySelectorAll('.bot-task-grip').length === 2"), 'two tasks')
+      await js("(e => (e.focus(), e.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))))(document.querySelectorAll('.bot-task-grip')[1])")
+      await waitFor(async () => (await rpc<View>('state')).bots![0].tasks?.[0].text === 'Fix the login', 'moved up')
+      await click('.bot-part .switch-row')()
+      await waitFor(() => hasText('.bot-part .switch-row', 'Next: “Fix the login” · waits: quiet till'), 'its line')
+    }, async () => {
+      const id = (await rpc<View>('state')).bots![0].id
+      await rpc('botSet', { id, queue: null, quiet: null, tasks: [] })
+      return !(await rpc<View>('state')).bots![0].queue
+    }],
     ['bot-memory', () => clickText('.bot-bar [role=tab]', 'Memory'), () => has('.bot-mem-tab .mem-new textarea')],
     // U172: Settings from a bot's tab, two sections, Escape: that bot, that tab
     ['settings-back', async () => {

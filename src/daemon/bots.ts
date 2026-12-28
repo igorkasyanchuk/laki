@@ -61,6 +61,7 @@ import { doingOf } from './botDoing.ts'
 import { gaveUp, giveUpsDone } from './botGiveUp.ts'
 import { givenSync } from './botGiven.ts'
 import { halt, haltHeard } from './botHalt.ts'
+import { queueSays, queueTick } from './botQueue.ts'
 import { OLDER_RE, olderCount, olderNames, threadOlder } from './botOlder.ts'
 import { silentKeep, silentOf, silentWhy } from './botSilent.ts'
 import { stepsWire, workEnds } from './botSteps.ts'
@@ -257,7 +258,9 @@ function patch(b: Bot, o: Record<string, unknown>) {
   if (o.burnCap !== undefined) b.burnCap = burnParse(o.burnCap) // U241
   if (o.off !== undefined) (b.off = o.off === true || undefined), b.off || setImmediate(botsWake) // on: what it hadn't heard
   if (o.memory !== undefined) memorySet(b, o.memory)
-  if (o.tasks !== undefined) b.tasks = tasksOf(o.tasks, b.tasks)
+  if (o.tasks !== undefined) b.tasks = tasksOf(o.tasks, b.tasks), b.queue && setImmediate(botsWake)
+  if (o.queue !== undefined) (b.queue = o.queue === true || undefined), (b.queueAt = b.queuePaused = undefined), setImmediate(botsWake) // A187
+  if (o.queuePaused === null) (b.queueAt = b.queuePaused = undefined), setImmediate(botsWake)
   if (o.wakes !== undefined) b.wakes = Array.isArray(o.wakes) ? b.wakes?.filter(w => (o.wakes as unknown[]).includes(w.id)) : undefined // Cancel: the ids kept
   if (o.folders !== undefined) b.folders = o.folders === null ? undefined : foldersOf(o.folders)
   if (o.never !== undefined) b.never = o.never === true || undefined // Never ask me
@@ -624,7 +627,7 @@ export function botDraft(o: Record<string, unknown>): Bot {
   return b
 }
 export function botSet(o: { id: string; acts?: unknown; name?: string; about?: string; instructions?: string | null; goal?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null; under?: string | null; router?: boolean | null; routes?: string | null
-  capMonth?: number | null /* A143 */; burnCap?: number | null /* U241 */; answerAgents?: boolean | null /* A67 */; muteWs?: boolean | null; idleMax?: number | null /* W31 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
+  capMonth?: number | null /* A143 */; burnCap?: number | null /* U241 */; answerAgents?: boolean | null /* A67 */; muteWs?: boolean | null; idleMax?: number | null /* W31 */; queue?: boolean | null; queuePaused?: null /* A187 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   const was = b.tasks?.map(t => ({ ...t })) ?? []
@@ -1152,7 +1155,7 @@ export function botsView(): BotView[] | undefined {
     const qt = restTill(b, now()) // K5, L7
     const { usd: spentDay, guess } = botSpendToday(b) // L4: the bar's meter
     const capDay = botCapToday(b)
-    return { ...b, halted: undefined, ...((n => n && { older: n })(olderCount(b.id))), tasks, ...((l => l && { shelf: l })(shelfOf(b.id))), ...(cards.length && { cards }), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
+    return { ...b, halted: undefined, queueAt: undefined, ...((s => s && { queueSays: s })(queueSays(b))), ...((n => n && { older: n })(olderCount(b.id))), tasks, ...((l => l && { shelf: l })(shelfOf(b.id))), ...(cards.length && { cards }), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
       ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0),
       state: qs.some(q => !q.busy) /* A182: another chat of its at work hides no question */ ? 'asks' : f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(((b.capToday?.over && b.capToday.day === dayOf(now())) || b.capMonthNow?.over) && { over: true as const }),
       ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((q => q && { ask: q })(qs[0]?.card ?? ((m => m && askCardOf(m))(cards.length ? openAsk(f.msgs) : undefined)))), ...(qs.length > 1 && { asks: qs.map(q => q.card) }), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),
@@ -2244,6 +2247,7 @@ export function botsWake() {
       },
     )
   }
+  queueTick() // A187: nothing of its own waits: its next task
 }
 // A181: its turn hit its plan's limit and nothing is left to go on with (ai.ts runWith): its events and what's given to it
 // wait for the reset (limitOf), said once a limit, in its chat and a notice; any answer of its model ends it
@@ -2311,7 +2315,7 @@ export function botHeard(id: string, chat?: string) {
     if (f?.id === id && !(f.stopped && f.thread && still.has(f.thread)) && (f.stopped || f.wakes || f.mark !== undefined)) w.keptBy === f ? (w.keptBy = followAnew(f)) : (w.fromBot = followAnew(f)) // W31: idle from 0 too
   }
   save()
-  ;(b => b && (haltHeard(b, still), still.size === 0 && giveUpsDone(b, chat)))(state.bots?.find(b => b.id === id)) // A185, A140
+  ;(b => b && (haltHeard(b, still), still.size === 0 && (giveUpsDone(b, chat), delete b.queuePaused, delete b.queueAt)))(state.bots?.find(b => b.id === id)) // A185, A140
   if (open) botsCatchUp(id)
 }
 // the Work tab's Stop following / Follow again: one workspace it started, its events dropped or back (its wakes from 0)
@@ -2412,6 +2416,7 @@ export function botQuiet(id: string, thread?: string) {
   evSet(id, (pending.get(id) ?? []).filter(e => !goes(e)))
   b.joins = thread ? b.joins?.filter(j => j.thread !== thread) : undefined // A42
   if (!b.joins?.length) delete b.joins
+  if (b.queue && !thread) b.queuePaused = 'stop' // A187
   for (const t of b.threads ?? []) if (!thread) delete t.stopped
     else if (t.id === thread) t.stopped = true
   for (const w of state.workspaces) (f => f?.id === id && (!thread || f.thread === thread) && (f.stopped = true))(followOf(w))

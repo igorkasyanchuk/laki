@@ -2177,3 +2177,72 @@ test("R181: a phone's and Telegram's messages a restart drops are counted, never
   assert.match(leftSaid({ slack: 1, task: 1, phone: 0 }), /weren't kept: 1 from Slack, 1 from a scheduled task\./)
   assert.deepEqual([leftSaid(undefined), leftSaid({}), leftSaid({ phone: 'x' }), leftSaid({ telegram: -1 })], ['', '', '', ''])
 })
+
+// A187: a bot that works through its tasks
+test('A187: off: a task starts nothing; on: one turn, high first, a blocked one passed by; not twice over a restart; none past its limits, said why; unmoved twice: stopped, a card; Stop; an agent or a bot sets nothing', async t => {
+  let act: (id: string) => object | undefined = () => undefined
+  const next = /Next in your task list: “([^”]+)” \((\w+)\)/
+  const lastOf = (body: any) => (m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))(body.messages.at(-1))
+  const or = await openrouter(t, [], body => (m => (m && body.messages.at(-1).role === 'user' && act(m[2])) || reply({ content: 'Ok.' }))(next.exec(lastOf(body))))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Worker' })
+  const as = { bot: bot.id, botKey: BOT_KEY }
+  const its = async () => (await rig.rpc('state')).bots[0]
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat as any[]
+  const handed = async () => (await chat()).filter(m => m.laki).flatMap(m => (x => (x ? [x[1]] : []))(next.exec(m.text)))
+  const calm = async () => (await sleep(400), until(async () => (await its()).state !== 'working', 'idle'))
+  const plain = async (o: object) => (await (await fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { Authorization: `Bearer ${rig.info().token}` }, body: JSON.stringify({ method: 'botSet', params: o }) })).json()) as { error?: string }
+  // off: the list alone
+  await rig.rpc('botSlash', { id: bot.id, text: '/task Tidy the docs' })
+  await sleep(400)
+  assert.equal(or.hits.length, 0, 'no turn')
+  for (const by of [{}, as]) assert.match(String((await plain({ id: bot.id, queue: true, ...by })).error), /only Laki's window sets|change one of the user's bots/)
+  const fix = (await rig.rpc('botTasks', { ...as, op: 'add', text: 'Fix the login', pri: 'high' })).task
+  await rig.rpc('botTasks', { ...as, op: 'add', text: 'Ship the login', pri: 'high', after: [fix.id] })
+  // on: the high one that's free; set waiting on its agent: no other goes
+  act = id => call('laki_bot_tasks', { op: 'set', id, state: 'waiting', waitOn: 'agent' })
+  await rig.rpc('botSet', { id: bot.id, queue: true })
+  await until(async () => (await handed()).length === 1, 'handed')
+  await calm()
+  assert.deepEqual(await handed(), ['Fix the login'])
+  assert.equal((await its()).queueSays, 'At “Fix the login” now')
+  assert.match((await rig.rpc('botSlash', { id: bot.id, text: '/task Later' })).said, /: number 2 in line\.$/)
+  await rig.stop()
+  await rig.start()
+  await sleep(500)
+  assert.deepEqual(await handed(), ['Fix the login'], 'not again after a restart')
+  // done: the next, freed by it; in its quiet hours none, and why
+  await rig.stop()
+  const file = join(rig.data, 'state.json')
+  const st = JSON.parse(readFileSync(file, 'utf8'))
+  st.bots[0].quiet = { from: '00:00', to: '23:59' }
+  writeFileSync(file, JSON.stringify(st))
+  await rig.start()
+  await rig.rpc('botTasks', { ...as, op: 'done', id: fix.id, force: true, why: 'the fix is merged already' })
+  await sleep(500)
+  assert.deepEqual(await handed(), ['Fix the login'], 'its quiet hours')
+  assert.match((await its()).queueSays, /^Next: “Ship the login” · waits: quiet till /)
+  // unmoved after two turns: stopped, a card with three ways
+  act = () => undefined
+  await rig.rpc('botSet', { id: bot.id, quiet: null })
+  const card = await until(async () => (await chat()).find(m => m.ask?.act?.ids?.[0]?.startsWith('task:')), 'its card')
+  assert.deepEqual(await handed(), ['Fix the login', 'Ship the login', 'Ship the login'])
+  assert.deepEqual(card.ask.options, ['Skip it', 'Try again', 'Turn it off'])
+  assert.match((await its()).queueSays, /^Stopped at “Ship the login”: two turns didn't move it/)
+  act = id => call('laki_bot_tasks', { op: 'done', id })
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  await until(async () => (await its()).queueSays === 'No open task to start', 'the rest, one by one')
+  assert.deepEqual((await handed()).slice(3), ['Tidy the docs', 'Later'])
+  assert.equal((await its()).tasks.find((x: any) => x.text === 'Ship the login').waitOn, 'you')
+  // your Stop: none till your word
+  await calm()
+  await rig.rpc('botStop', { id: bot.id })
+  await rig.rpc('botSlash', { id: bot.id, text: '/task One more' })
+  await sleep(500)
+  assert.equal((await handed()).length, 5)
+  assert.match((await its()).queueSays, /^Stopped: your next message/)
+  await rig.rpc('botAsk', { id: bot.id, text: 'go on' })
+  await until(async () => (await handed()).length === 6, 'goes on')
+})

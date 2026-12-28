@@ -185,7 +185,9 @@ on, the end comes back along the chain; `takeBack` (`botTask` `back`, laki_bot_t
 again, a loop refused; R12 passes it by while the other bot is on. Unblocked: the bot's own change says it in its answer (`unblocked`), the user's (botSet, Give to)
 wakes it once (`botReport`). A blocker's workspace failing (its agent stopped on an error, its Done check over, its PR
 closed unmerged: `blockerFailed`) tells each bot with a task on it that another waits on, once a task and workspace
-(`failSaid`, in memory); the dependents stay blocked. botSystem: never start a blocked one. **Its workspaces**
+(`failSaid`, in memory); the dependents stay blocked. botSystem: never start a blocked one. A187: `Bot.queue` (botQueue.ts; the window's alone, `botSet`): `queueTick`, at the end of each `botsWake`, hands a bot that's free
+(`botStarts`, its quiet hours, its plan; no turn, question or event of its waiting) its `nextTask` by `botReport`, `queueAt` saved first; two that didn't move it:
+`queuePaused` and a card of the `follow` kind (`ids: ['task:<id>']`, `queuePick`); `queueSays` is the Tasks tab's line. **Its workspaces**
 (`laki_bot_workspaces`: where it works, A44: `why` it's there (started, a task, a tab it opened, an agent it messaged: shared/botLive.ts `botWorkspacesOf`), each one's tabs, PR, checks, Done check and last line; only the started ones are its to merge, ship or archive). **Another bot**
 (`laki_bot_message { to, text, wait, files }`): `botRun` with `sender` and `origin` "<name> (another bot)", never the
 user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask the user"), `BOT_SENDS` a day

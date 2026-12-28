@@ -21,6 +21,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A teardown, suspend or resume script that fails says so, with *Show log*: failed scripts' output is kept without Development mode too, secrets masked (Settings › General and ⌘K › *Setup & teardown logs*).
 - A bot's open question holds only the news of the workspaces it's about: its other workspaces go on waking it, the question's buttons stay alive, and your answer reaches it with the question even hours later.
 - A task one bot gives another stays in its list, *with Reviewer*, till that bot has done it: what comes after it waits till then, the giver hears of the end once, and gets it back if it's deleted there; *Take back* while it hasn't begun.
+- A bot can work through its tasks by itself: *Works through its tasks* in its Tasks tab (off until you turn it on) hands a free bot its next open task, high ones first, one at a time and within its limits; one it can't move stops it and asks you. Drag tasks to reorder them.
 
 ## 0.115.0 · Dec 28, 2026
 

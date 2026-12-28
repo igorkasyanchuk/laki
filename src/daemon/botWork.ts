@@ -20,7 +20,7 @@ import { ctxPct, followOf, botWorkspacesOf } from '../shared/botLive.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
-import { giveHeld, type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SAYS, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
+import { blockersOf, giveHeld, type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SAYS, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxKnown, ctxWindow, sizeNamed } from '../shared/ctxWindow.ts'
@@ -417,7 +417,7 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
 export const taskDoneSay = (b: Bot, x: BotTask, by: 'bot' | 'you') => botEvent('bot.task.done', b, { task: { id: x.id, text: redact(x.text) }, by }, x.ws ?? []) // W72
 export function botTask(o: { id?: unknown; op?: unknown; text?: unknown; pri?: unknown; task?: unknown }) {
   const b = findBot(o.id)
-  if (o.op === 'add') return botTasks({ bot: b.id, op: 'add', text: String(o.text ?? ''), ...(o.pri !== undefined && { pri: String(o.pri) }) })
+  if (o.op === 'add') return b.queue && setImmediate(botsWake), botTasks({ bot: b.id, op: 'add', text: String(o.text ?? ''), ...(o.pri !== undefined && { pri: String(o.pri) }) })
   if (o.op !== 'done' && o.op !== 'back') throw new Error('op: add, done or back')
   const x = b.tasks?.find(t => t.id === o.task)
   if (!x) throw new Error(`no task ${String(o.task)}`)
@@ -477,7 +477,7 @@ export async function botSlash(o: { id?: unknown; text?: unknown; thread?: unkno
   if (s.cmd === 'remember') return botSet({ id: b.id, memoryAdd: s.arg }), noted(chat, `Kept in its memory: “${b.memory?.at(-1)?.text ?? s.arg}”.`)
   if (s.cmd === 'task') botTask({ id: b.id, op: 'add', text: s.arg })
   else botSet({ id: b.id, snooze: snoozeOf(s.arg) ? now() + snoozeOf(s.arg)! : null })
-  const said = s.cmd === 'task' ? `Added to its tasks: “${line(s.arg, 300)}”.` : b.snooze ? `Snoozed till ${restTill(b, now())}: its own turns wait.` : 'Snooze off.'
+  const said = s.cmd === 'task' ? `Added to its tasks: “${line(s.arg, 300)}”${b.queue ? `: number ${(b.tasks ?? []).filter(x => x.state === 'open' && !blockersOf(b.tasks!, x).length).toSorted((x, y) => taskOrder(x) - taskOrder(y)).findIndex(x => x === b.tasks!.at(-1)) + 1} in line` : ''}.` : b.snooze ? `Snoozed till ${restTill(b, now())}: its own turns wait.` : 'Snooze off.'
   return noted(chat, said)
 }
 const noted = (chat: string, said: string) => (aiWake.note(chat, said), { said })

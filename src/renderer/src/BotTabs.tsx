@@ -89,8 +89,23 @@ export function BotTasks({ b, bots, onSpec, onLimit, onBot }: { b: BotView; bots
   const save = (next: BotTask[]) => void set(b, { tasks: next }, setErr)
   const give = (x: BotTask, to: string) => void (setErr(''), api.call<{ stayed?: { name?: string; why: string }[] }>('botTaskGive', { id: b.id, task: x.id, to }).then(r => r.stayed?.length && setErr(`Given. ${r.stayed.map(w => `${w.name ?? 'A workspace'} stays with ${b.name}: ${w.why}`).join('. ')}`), fail(setErr)))
   const takers = bots.filter(y => y.id !== b.id && !y.talk?.closed && (!b.talk?.to || b.talk.to.includes(y.id)))
+  // A187: its place in line, by a drag of its grip or the arrows on it: past one of another priority, that one's is its own
+  const [drag, setDrag] = useState('')
+  const line = tasks.filter(t => t.state !== 'done').toSorted((x, y) => taskOrder(x) - taskOrder(y))
+  const move = (id: string, to: number) => {
+    const x = line.find(t => t.id === id)
+    if (!x || !line[to] || line[to].id === id) return
+    const rest = line.filter(t => t.id !== id)
+    rest.splice(to, 0, { ...x, pri: line[to].pri })
+    save([...rest, ...tasks.filter(t => t.state === 'done')])
+  }
   const row = (x: BotTask) => (
-    <li key={x.id} className={`bot-task t-${x.state}`}>
+    <li key={x.id} className={`bot-task t-${x.state}${drag === x.id ? ' dragging' : ''}`} onDragOver={e => drag && x.state !== 'done' && e.preventDefault()} onDrop={e => drag && (e.preventDefault(), move(drag, line.indexOf(x)), setDrag(''))}>
+      {x.state !== 'done' && line.length > 1 && (
+        <button type="button" className="bot-task-grip" draggable data-tip="Drag to move it (↑ ↓)" aria-label={`Move “${x.text}”: up and down arrows`} onDragStart={e => (e.dataTransfer.setData('text/plain', x.text), (e.dataTransfer.effectAllowed = 'move'), setDrag(x.id))} onDragEnd={() => setDrag('')} onKeyDown={e => (e.key === 'ArrowUp' || e.key === 'ArrowDown') && (e.preventDefault(), move(x.id, line.indexOf(x) + (e.key === 'ArrowUp' ? -1 : 1)))}>
+          ⋮⋮
+        </button>
+      )}
       <input type="checkbox" aria-label="Done" checked={x.state === 'done'} onChange={e => save(tasks.map(t => (t.id === x.id ? { ...t, state: e.target.checked ? 'done' : 'open' } : t)))} />
       {x.state !== 'done' && (
         <button type="button" className={`bot-task-pri p-${x.pri ?? 'normal'}`} data-tip={`${x.pri === 'high' ? 'High' : x.pri === 'low' ? 'Low' : 'Normal'} priority: a click changes it`} aria-label={`Priority: ${x.pri ?? 'normal'}`} onClick={() => save(tasks.map(t => (t.id === x.id ? { ...t, pri: (p => (p === 'normal' ? undefined : p))(PRI_NEXT[x.pri ?? 'normal']) } : t)))}>
@@ -147,8 +162,13 @@ export function BotTasks({ b, bots, onSpec, onLimit, onBot }: { b: BotView; bots
         </>
       )}
       <h4 className="muted small">Tasks</h4>
+      {bridge && ( // A187: Laki's window alone turns it on
+        <Switch className="switch-row" on={!!b.queue} onChange={v => void set(b, { queue: v || null }, setErr)}>
+          <Says title="Works through its tasks" hint={b.queueSays ?? 'Free, it starts its next open task by itself, one at a time, within its limits'} />
+        </Switch>
+      )}
       {!tasks.length && <p className="muted">Its task list: it keeps one as it works (ask it to). None yet.</p>}
-      <ul className="bot-tasks">{tasks.filter(t => t.state !== 'done').toSorted((x, y) => taskOrder(x) - taskOrder(y)).map(row)}</ul>
+      <ul className="bot-tasks">{line.map(row)}</ul>
       {!!done.length && (
         <>
           <button type="button" className="link small" onClick={() => setShowDone(!showDone)}>

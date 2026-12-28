@@ -490,3 +490,4 @@ needs no bump: `settingsSet` keeps any field.
 481: `botChats` lists a bot's older tasks too (`threads/…`: `title`, `thread`) and reads one by `thread`; `BotView.older` (A192)
 482: the view's `scriptRuns` and the `scriptFailed` event (`name`, `kind`, `code`, `at`): a teardown, suspend or resume script that failed, its log kept without development mode too (R366)
 483: `BotTask.gave` and `botTask`'s `back`: a task a bot gave another stays in its list till it's done there; Take back (A186)
+484: `Bot.queue` (`botSet`, the window's alone), `queuePaused` and the view's `queueSays`: a bot works through its tasks (A187)

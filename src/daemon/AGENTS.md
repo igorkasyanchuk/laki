@@ -208,6 +208,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/botOlder.ts` | A192: a bot's closed threads past 30, kept among its previous chats (`threadOlder`, `olderNames`), 200 MB a bot, the oldest to the Trash |
 | `src/daemon/botHalt.ts` | A185: what a bot missed while your Stop held it (`Bot.halted`): `halt` keeps it, `haltHeard` (your message), `haltBack` (its turn's folded Laki line) |
 | `src/daemon/botGiven.ts` | A186: a task a bot gave another (`BotTask.gave`): `givenSync` (done there: done here; gone there: open again), `takeBack`, `giversOf` |
+| `src/daemon/botQueue.ts` | A187: Bot.queue: a free bot gets its next open task (`queueTick`), stops and asks when it isn't moved twice (`queuePick`), the Tasks tab's line (`queueSays`) |
 | `src/daemon/botGiveUp.ts` | A140: a bot that gives up on a workspace asks you: one card a chat (`gaveUp`), its pick (`giveUpPick`: Go on, Let it go) |
 | `src/daemon/botHold.ts` | A131: whether a bot may take a task now (`holdNow`: its spend a day, its backend's plan as `planLook` last read it), and what the task's text names and whether that's over since (`aboutOf`, `aboutOver`); the line itself is bots.ts' (`holdLine`, `heldOf`, `heldTick`) |
 | `src/daemon/ownerAsk.ts` | A130: a Never ask bot's card for what still needs the user's Yes, kept in its chat for the Inbox (`inboxCard`, `inboxAnswer`: each item looked at again, `inboxStill`; `inboxTick`: its time; `inboxBack`: over a restart; `inboxOf`: the view's `cards`) |
