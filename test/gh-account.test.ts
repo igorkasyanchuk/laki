@@ -60,6 +60,12 @@ test("C52: two projects, two accounts: each one's gh calls, push and tabs as its
   await until(() => existsSync(pushed), 'pushed')
   assert.equal(readFileSync(pushed, 'utf8'), asWork)
 
+  // a workspace from a PR: its branch checked out as its account too
+  writeFileSync(join(gh, 'prhead.json'), JSON.stringify({ number: 3, title: 'Three', url: 'https://github.com/o/r/pull/3', headRefName: 'three', baseRefName: 'main' }))
+  writeFileSync(join(gh, 'checkout'), 'three')
+  await rig.rpc('wsNew', { project: a.p.id, preset: 'none', pr: 'https://github.com/o/r/pull/3' })
+  assert.deepEqual(calls().length && readFileSync(join(gh, 'who'), 'utf8').split('\n').filter(l => / gh pr checkout /.test(l)).map(l => l.split(' ')[0]), [asWork])
+
   // a tab's GH_TOKEN; the project's own env wins
   const tabSays = async (x: typeof a, name: string) => {
     const f = join(rig.home, name)
@@ -87,6 +93,14 @@ test("C52: two projects, two accounts: each one's gh calls, push and tabs as its
   await rig.rpc('prSay', { ws: a.w.id, body: 'hi' })
   assert.equal(asked(), before + 1)
 
+  // swapped by gh for a new one since it was kept: once more with that, no word of signing in
+  const newer = [asWork, 'newer'].join('-')
+  writeFileSync(join(gh, 'as-ann-work'), newer)
+  writeFileSync(join(gh, 'dead'), asWork)
+  await rig.rpc('prSay', { ws: a.w.id, body: 'hi again' })
+  assert.deepEqual(readFileSync(join(gh, 'who'), 'utf8').split('\n').filter(l => / gh pr comment /.test(l)).slice(-2).map(l => l.split(' ')[0]), [asWork, newer])
+  rmSync(join(gh, 'dead'))
+
   // signed out of it: the others as before
   rmSync(join(gh, 'as-ann-work'))
   await rig.stop()
@@ -99,4 +113,22 @@ test("C52: two projects, two accounts: each one's gh calls, push and tabs as its
   // back to the one gh uses
   await rig.rpc('projectSet', { id: a.p.id, ghAccount: '' })
   assert.deepEqual((await rig.rpc('prList', { project: a.p.id, who: 'all' })).length, 2)
+})
+
+// gh swaps an expiring token as it's asked: ended midway it can lose the account, so Laki stops waiting, never gh
+test("C52: gh slow to hand over a token: Laki's ask and a tab's start go on without it, and gh finishes", async t => {
+  const rig = await fresh(t, { env: { LAKI_GH_TOKEN_MS: '300' } })
+  const gh = join(rig.home, 'gh')
+  mkdirSync(gh, { recursive: true })
+  writeFileSync(join(gh, 'as-ann'), ['fake', 'of', 'ann'].join('-'))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, ghAccount: 'ann' })
+  writeFileSync(join(gh, 'slow'), '')
+  const swapped = join(gh, 'swapped') // written as gh is done
+  await assert.rejects(rig.rpc('prList', { project: p.id, who: 'all' }))
+  assert.ok(!existsSync(swapped), 'not waited for')
+  await until(() => existsSync(swapped), 'gh finished by itself')
+  rmSync(swapped)
+  await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'slow' })
+  await until(() => existsSync(swapped), "a tab's too")
 })

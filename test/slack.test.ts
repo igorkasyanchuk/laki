@@ -777,6 +777,18 @@ test("M44: a bot's question goes to the Slack thread that asked, with buttons: t
   await until(() => said('3.0').length === 2, 'answered by a reply')
   assert.equal((await open()).ask.picked, 'api')
 
+  // a reply that names none is the bot's: the question it passed by loses its buttons, and isn't asked again
+  dm('Reviewer: where?', '3.5')
+  const past = await buttons('3.5')
+  await idle()
+  dm('neither, wait', '3.6', { thread_ts: '3.5' })
+  await until(() => edits().at(-1) === '*Reviewer* asks: Which project?\n_Answered in words._', 'its buttons gone')
+  await until(() => said('3.5').length === 2, 'its words answered')
+  await idle()
+  tap('U1', past[0])
+  await sleep(300)
+  assert.deepEqual([said('3.5').length, cards('3.5').length], [2, 1])
+
   // several, one after another, sent as one answer
   dm('Reviewer: two things', '4.0')
   const colour = await buttons('4.0')

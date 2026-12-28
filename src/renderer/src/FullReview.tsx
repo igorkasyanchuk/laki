@@ -707,10 +707,8 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     const to = api.agents.find(a => unchanged.some(n => n.tab === a.id)) ?? api.agents[0] // its tab closed since: the first agent's
     if (to) send(to.id, unchanged.some(n => n.tab === to.id) ? unchanged.filter(n => n.tab === to.id) : unchanged, true)
   }
-  // F264: Finish review…: the comments of now go with it; the head its Approve is of: the PR diff's, else the PR's as this diff was read
+  // F264: Finish review…: the comments of now go with it
   const [finishing, setFinishing] = useState(false)
-  const readAt = useRef<string>(undefined)
-  useEffect(() => void (readAt.current = all ? d?.head : pr?.head), [d]) // eslint-disable-line react-hooks/exhaustive-deps
   const forPr = (l: ReviewNote[]) => l.map(({ path, line, startLine, side, body }) => ({ path, line, startLine, side, body: forGitHub(body) }))
   const posted = (out: ReviewNote[]) => (setNotes(l => l.filter(x => !out.includes(x))), void api.mark().catch(() => {}))
   const post = () => {
@@ -1420,7 +1418,8 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                         ws={ws}
                         n={notDone.length}
                         mine={!!pr.mine}
-                        head={readAt.current}
+                        no={prNo(pr)}
+                        head={all ? d?.head : 'HEAD'}
                         finish={{ approve: api.finish.approve, send: o => api.finish!.send(o, forPr(notDone)).then(r => (r.moved || posted(notDone), r)) }}
                         onSent={() => setFinishing(false)}
                         onClose={() => setFinishing(false)}

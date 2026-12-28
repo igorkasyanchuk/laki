@@ -62,18 +62,20 @@ export type CmdMark = NonNullable<FlowRun['cmds']>[string]
 const lastOf = new Map<CmdMark, () => string>() // this daemon's own, and its last output line so far
 let kept = false // Laki stops: what's cut stays on its run
 // ponytail: a crash in the 80 ms before state.json is written leaves no mark: that command runs again unasked (saveNow here if it ever matters)
-export function cmdBegan(r: FlowRun, b: Block, c: ChildProcess, cmd: string, host: string | undefined, last: () => string) {
+export function cmdBegan(r: FlowRun, b: Block, c: ChildProcess, cmd: string, host: string | undefined, last: () => string): CmdMark {
   const m: CmdMark = { at: Date.now(), cmd: clip(cmd, 200), ...(c.pid && { pid: c.pid }), ...(host && { host }) }
   ;(r.cmds ??= {})[b.id] = m
   lastOf.set(m, last)
   save()
   if (c.pid) void lstartOf(c.pid).then(l => l && r.cmds?.[b.id] === m && ((m.lstart = l), save()))
+  return m
 }
-// it ended, or was stopped (no id: all of the run's); one of the daemon before, still alive: ended now
-export function cmdOver(r: FlowRun, id?: string) {
+// it ended, or was stopped (no id: all of the run's); one of the daemon before, still alive: ended now. of: that command's
+// own mark alone (its block may be at work again by the time a stopped one closes)
+export function cmdOver(r: FlowRun, id?: string, of?: CmdMark) {
   if (kept || !r.cmds) return
   for (const [k, m] of Object.entries(r.cmds)) {
-    if (id !== undefined && k !== id) continue
+    if ((id !== undefined && k !== id) || (of && m !== of)) continue
     if (!lastOf.delete(m)) void cmdAlive(m).then(yes => (yes ? cmdEnd(m) : undefined))
     delete r.cmds[k]
   }

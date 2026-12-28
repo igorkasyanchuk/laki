@@ -1805,6 +1805,9 @@ export function asksLive(msgs: readonly AiMsg[]) {
   return (m: AiMsg, i: number) => i > (m.ask?.perm || m.ask?.cont || m.ask?.act?.kind === 'vault' ? any : own)
 }
 export const openAsks = (msgs: readonly AiMsg[]) => (live => msgs.filter((m, i) => askOpen(m) && live(m, i)))(asksLive(msgs))
+// M44: a person's words that aren't the user's own (Slack's, a client's) pass a plain question by too (asksLive): closed, or
+// its buttons would be refused ever after and its bot could ask nothing more (ai.ts oneQuestion)
+export const passAsks = (msgs: readonly AiMsg[]) => msgs.forEach(m => askOpen(m) && plainAsk(m) && Object.assign(m.ask!, { picked: 'Answered in words', words: true }))
 // it holds the news of its own workspaces alone (about); any other ask, all of them
 export const askHoldsWs = (m: AiMsg, ws?: string) => askHolds(m) && (!plainAsk(m) || (!!ws && !!m.ask!.about?.includes(ws)))
 // its pick, sent after wake-ups or other bots' messages came between: with the question's words

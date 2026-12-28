@@ -3211,7 +3211,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     const want = slug(words)
     const id = await uniqueWsId(want, proj, reuse)
     const path = proj.host ? `${(await hostUp(proj.host)).dir}/worktrees/${proj.id}/${id}` : join(worktreesOf(proj), id)
-    const at: At = { path, host: proj.host }
+    const at: At & { project: string } = { path, host: proj.host, project: proj.id } // C52: gh pr checkout as its project's account
     let base = o.base || (reuse ? (await branches(proj.id)).main : current)
     if (base === reuse && (await hasRef(proj, `refs/remotes/origin/${base}`))) base = `origin/${base}` // the main branch itself: its commits against origin's, and synced leaves it as it is
     let branch = reuse ?? `${branchPrefix(proj)}${id}`

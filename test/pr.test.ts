@@ -735,6 +735,12 @@ test('a diff line comment on the PR: gh api with the head commit, a line not in 
   assert.equal(sent().length, n0 + 3, 'not sent')
   await done({ event: 'APPROVE', head: 'cafe' })
   assert.match(sent().at(-1)!, /event=APPROVE -f commit_id=cafe$/)
+  // read as the worktree's own diff: its commit, not the last scan's head
+  assert.deepEqual(await done({ event: 'APPROVE', head: 'HEAD' }), { n: 0, moved: { head: 'cafe' } })
+  const here = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ws.path, env: rig.env, encoding: 'utf8' }).trim()
+  head({ headRefOid: here, commits: [{ oid: here }] })
+  await done({ event: 'APPROVE', head: 'HEAD' })
+  assert.ok(sent().at(-1)!.endsWith(`event=APPROVE -f commit_id=${here}`))
   // your own: a comment only
   head({ author: { login: 'me' } })
   await rig.rpc('prRefresh', { ws: ws.id })

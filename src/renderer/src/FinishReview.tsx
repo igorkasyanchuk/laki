@@ -11,13 +11,14 @@ const WAYS: [ReviewEvent, string, string][] = [
   ['APPROVE', 'Approve', 'It may merge, as far as you are concerned'],
   ['REQUEST_CHANGES', 'Request changes', 'It may not merge until you approve it'],
 ]
-export function FinishReview({ ws, n, mine, head, finish, onSent, onClose }: { ws: string; n: number; mine: boolean; head?: string /* the PR's, as the diff you read has it */; finish: Finish; onSent: () => void; onClose: () => void }) {
+export function FinishReview({ ws, no: pr, n, mine, head, finish, onSent, onClose }: { ws: string; no: string /* #42 */; n: number; mine: boolean; head?: string /* the commit the diff you read is of; HEAD: the worktree's */; finish: Finish; onSent: () => void; onClose: () => void }) {
   const at = `laki.finishReview:${ws}`
   const [body, setBody] = useState(() => load(at, ''))
   const [event, setEvent] = useState<ReviewEvent>('COMMENT')
   const [said, setSaid] = useState('')
   const [read, setRead] = useState(head)
   const [busy, setBusy] = useState(false)
+  useEffect(() => setRead(head), [head]) // the diff read again meanwhile
   const text = useRef<HTMLTextAreaElement>(null)
   useEffect(() => text.current?.focus(), [])
   const type = (v: string) => (setBody(v), keep(at, v))
@@ -29,7 +30,7 @@ export function FinishReview({ ws, n, mine, head, finish, onSent, onClose }: { w
     setSaid('')
     finish
       .send({ event, body: body.trim(), head: read })
-      .then(r => (r.moved ? (setRead(r.moved.head), setSaid(`${r.moved.n ? `${r.moved.n} new commit${r.moved.n === 1 ? '' : 's'}` : 'New commits'} since you read it: Refresh to see ${r.moved.n === 1 ? 'it' : 'them'}, or Submit again to approve all the same`)) : (type(''), onSent())), e => setSaid(String(e?.message ?? e))) // GitHub's no: all of it stays
+      .then(r => (r.moved ? (setRead(r.moved.head), setSaid(`${r.moved.n ? `${r.moved.n} new commit${r.moved.n === 1 ? '' : 's'}` : 'New commits'} since the ones you read: PR ${pr} shows ${r.moved.n === 1 ? 'it' : 'them'}. Submit again to approve all the same`)) : (type(''), onSent())), e => setSaid(String(e?.message ?? e))) // GitHub's no: all of it stays
       .finally(() => setBusy(false))
   }
   return (

@@ -150,7 +150,8 @@ export function skipEnded(r: ScheduleRun) {
 }
 async function skipLook(r: ScheduleRun, now: number) {
   const skip = r.start!.skip!
-  const saw = await holds(skip.on!, state.workspaces.filter(w => w.project === r.project), () => releaseRepo(state.projects.find(p => p.id === r.project), now), skip.at, now)
+  const proj = state.projects.find(p => p.id === r.project)
+  const saw = await holds(skip.on!, state.workspaces.filter(w => w.project === r.project), () => releaseRepo(proj, now), skip.at, now, proj)
   const s = r.start
   if (s?.is !== 'skipped' || s.again || !state.runs?.includes(r)) return
   const next = now - skip.at < CHECK ? skip.at + CHECK : undefined

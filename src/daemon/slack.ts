@@ -44,7 +44,7 @@ type Rpc = (method: string, params?: Record<string, unknown>) => Promise<any>
 export const SLACK_SAYS = 'Slack, at Answer level (a paired person)' // whose words a bot hears: never the user's own, as Telegram's below Control
 type Said = { text?: string; queued?: number /* its bot is at work: its place in line, done called later */; asks?: { chat: string; id: string; text: string } }
 export const slackHooks: { via?: (bot: string, channel: string, ts?: string) => void /* M28 */; tool?: (bot: string, since: number) => string | undefined /* C15: the newest tool its turn called since (ai.ts aiLastTool) */; card?: (channel: string, ts: string) => ((text: string) => Promise<string>) | undefined /* phone.ts askOfSlack */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot: string; done?: (r?: Said, e?: Error) => void /* M43 */ }, rpc: Rpc) => Promise<Said>;
-  aiPick?: (p: { chat: string; id: string; n?: number; picks?: AskPicks; context: string }, rpc: Rpc) => Promise<Said> /* M44 */; asked?: (chat: string, id: string) => { text: string; options: string[]; questions?: { text: string; options: string[] }[]; plain: boolean /* Laki does nothing at a pick: its words go to the bot */; picked?: string } | undefined /* its question as it is now; its chat gone: none */; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => { id: string; name: string; state: string; off?: boolean }[] } = {}
+  aiPick?: (p: { chat: string; id: string; n?: number; picks?: AskPicks; context: string }, rpc: Rpc) => Promise<Said> /* M44 */; asked?: (chat: string, id: string) => { text: string; options: string[]; questions?: { text: string; options: string[] }[]; plain: boolean /* Laki does nothing at a pick: its words go to the bot */; picked?: string; words?: true /* answered in words, not by a pick */ } | undefined /* its question as it is now; its chat gone: none */; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => { id: string; name: string; state: string; off?: boolean }[] } = {}
 
 const LIVE_MS = Number(process.env.LAKI_SLACK_LIVE_MS) || 30_000 // C15: a bot's live line, edited this far apart at most (tests' shorter)
 export const slackOn = () => !!state.slack?.keyed && !!state.slack.users?.length && !state.slack.off
@@ -449,7 +449,7 @@ function asksGone() {
     const a = slackHooks.asked?.(o.chat, o.id)
     if ((a && a.picked === undefined) || !o.ts) continue
     asksOut.delete(o.id)
-    askEdit(o, a ? `Answered in Laki: ${a.picked}` : 'That question moved on.')
+    askEdit(o, !a ? 'That question moved on.' : a.words ? 'Answered in words.' : `Answered in Laki: ${a.picked}`)
   }
   if (!asksOut.size) clearInterval(asksLook), (asksLook = undefined)
 }
@@ -467,7 +467,7 @@ function askTap(id: string, picks: string, channel: string) {
   log(`slack: picked for ${o.bot.name}`)
   void slackHooks.aiPick?.({ chat: o.chat, id, context: AI_WHERE, ...(part ? { picks: [...picks].map(x => (x === 's' ? null : Number(x))) } : { n: Number(last) }) }, (m, x = {}) => slackHooks.call!(m, x)).then(answerIn(o.bot, o.channel, o.thread), e => {
     answerIn(o.bot, o.channel, o.thread)(undefined, e as Error)
-    if (slackHooks.asked?.(o.chat, id)?.picked === undefined) askSay(o.bot, o, o.channel, o.thread) // not taken (its bot at work): it asks still
+    if ((now => now && now.picked === undefined)(slackHooks.asked?.(o.chat, id))) askSay(o.bot, o, o.channel, o.thread) // not taken (its bot at work): it asks still
   })
 }
 // M13: a voice clip or a sound file, by its type, else its name (a video is a file)

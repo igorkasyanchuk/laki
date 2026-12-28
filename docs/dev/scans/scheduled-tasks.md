@@ -31,7 +31,7 @@ the run saying what differed; `fresh` (Start fresh: only where a
 workspace is shared) always a new tab (`Tab.schedule`: its task), and `freshTidy` first closes this task's older ones past
 `keepTabs` (unset: `KEEP_TABS`, 3, the new one counted; 0: all), the oldest first, but never one you typed in, messaged
 or answered (core's `touched`: `Tab.userTouched`), one at work or asking, or one with a queue. Every run, or a missed one (more
-than `MISSED_AFTER`, 30 minutes, late), goes to `state.runs` (200, `trimRuns`: past it the oldest skips go first, each task's newest 5, held and running ones stay, 250 at most;
+than `MISSED_AFTER`, 30 minutes, late), goes to `state.runs` (200, `trimRuns`: past it the oldest skips go first, each task's newest 5, held ones and those running or waiting for you stay, 250 at most;
 the view has 50; no condition or count reads it: W52, `Schedule.agentAt` and `today`, written as the run is logged). A tick moves
 every due task on before it runs any, so a slow worktree isn't started twice. Removing a project removes its tasks; a
 gone or archived workspace is a failed run.

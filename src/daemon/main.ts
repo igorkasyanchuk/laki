@@ -99,7 +99,7 @@ import * as vaultMod from './botVault.ts'; import { leftoverApi } from './leftov
 // a bot's own tools' methods: call() gives them the bot whose chat calls
 const BOT_OWN = new Set(['botKeep', 'botPlan', 'botRemember', 'botAllow', 'botWake', 'botTasks', 'botFocus', 'botSuggest', 'botWorkspaces', 'botMessage', 'botRoutine', 'botNew', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp', 'botAgentAnswer'])
 import { devCapture } from './devCapture.ts'
-import { ownWork } from './toolStop.ts'; import { ghAccounts } from './ghAccount.ts'
+import { ownWork } from './toolStop.ts'; import { ghAccounts } from './ghAccount.ts'; import { botAskNow } from './botPhone.ts'
 import * as shellsMod from './shells.ts'
 import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skillAudit, skills, skillsDid, skillSet } from './skill.ts'
@@ -1722,7 +1722,7 @@ slackMod.slackHooks.tool = (bot, since) => { try { return aiState({ chat: botsMo
 tgMod.tgHooks.via = (bot, thread) => botsMod.botVia(bot, { to: 'telegram', ...(thread && { thread }) })
 slackMod.slackHooks.via = (bot, channel, ts) => botsMod.botVia(bot, { to: 'slack', channel, ...(ts && { ts }) })
 Object.assign(botsMod.viaHooks, { telegram: tgMod.tgBotLine, slack: slackMod.slackBotLine })
-slackMod.slackHooks.ai = ({ bot, ...p }, rpc) => (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true, origin: slackMod.SLACK_SAYS }, rpc)), Object.assign(slackMod.slackHooks, { aiPick: (p, rpc) => (botsMod.botHeard(botsMod.botIdOf(p.chat)!), aiAnswer({ ...p, origin: slackMod.SLACK_SAYS }, rpc) as ReturnType<typeof aiAsk>), asked: (chat, id) => { try { return (m => m?.ask && { ...m.ask, text: m.text, plain: !m.ask.act && !m.ask.perm && !m.ask.inbox })(aiState({ chat }).chat.find(m => m.ask?.id === id)) } catch { return undefined } } } satisfies Partial<typeof slackMod.slackHooks>) // M44: a plain question's pick alone (aiAnswer refuses an act's); its chat gone: none
+slackMod.slackHooks.ai = ({ bot, ...p }, rpc) => (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true, origin: slackMod.SLACK_SAYS }, rpc)), Object.assign(slackMod.slackHooks, { aiPick: (p, rpc) => (botsMod.botHeard(botsMod.botIdOf(p.chat)!), aiAnswer({ ...p, origin: slackMod.SLACK_SAYS }, rpc) as ReturnType<typeof aiAsk>), asked: (chat, id) => (m => m?.ask && { ...m.ask, text: m.text, plain: !m.ask.act && !m.ask.perm && !m.ask.inbox })(botAskNow(chat, id)) } satisfies Partial<typeof slackMod.slackHooks>) // M44: a plain question's pick alone (aiAnswer refuses an act's); its chat gone: none
 slackMod.slackHooks.tap = (nonce, n) => phoneMod.takeTap({ nonce, n }, false, true)
 core.turnEnds.add(lendTurnEnd) // S61: a Browsers tab lent for a turn goes back as it ends
 stuckHooks.limit = (t, reset) => phoneMod.limitPhone(t, reset) // X49: a plan limit to the phone, with Continue on the paired agent

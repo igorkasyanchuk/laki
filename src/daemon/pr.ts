@@ -1463,7 +1463,8 @@ export type ReviewComment = { path: string; line: number; startLine?: number; si
 // Every line must be in the PR's diff on its side (gh pr diff): one that isn't refuses them all, by name, before
 // anything is posted. Fields as gh's comments[][…], so no body file (a host's gh too); ponytail: gh 2.50+ reads them
 // F264: with a verdict (event; unset: COMMENT) and a summary (body), an Approve or a summary with no comments too. head: the
-// PR's head as the diff you read has it: an Approve of a newer one isn't sent, moved says how many commits since
+// PR's head as the diff you read has it (HEAD: the worktree's diff, so its own commit): an Approve of another isn't sent,
+// moved says how many commits since
 export async function prReview(o: { ws: string; body?: string; comments: ReviewComment[]; event?: ReviewEvent; head?: string }): Promise<{ url?: string; n: number; moved?: { head: string; n?: number } }> {
   const ws = findWs(o.ws)
   const pr = prs.get(ws.id)
@@ -1484,7 +1485,7 @@ export async function prReview(o: { ws: string; body?: string; comments: ReviewC
     if (c.startLine !== undefined && (!Number.isInteger(c.startLine) || c.startLine < 1 || c.startLine >= c.line)) throw new Error(`${c.path}:${c.line}: its range starts after it ends`)
     if (typeof c.body !== 'string' || !c.body.trim()) throw new Error(`${c.path}:${c.line}: the comment is empty`)
   }
-  const read = event === 'APPROVE' && typeof o.head === 'string' ? o.head : undefined
+  const read = event !== 'APPROVE' || typeof o.head !== 'string' ? undefined : o.head === 'HEAD' ? await git(ws, 'rev-parse', 'HEAD') : o.head
   const now = read && (await headNow(ws, pr))
   if (now && now.head !== read) return { n: 0, moved: { head: now.head, ...(now.since(read) && { n: now.since(read) }) } }
   const shown = cs.length ? diffLines((await prDiff(ws.id)).diff) : new Map<string, { LEFT: Set<number>; RIGHT: Set<number> }>()

@@ -10,8 +10,8 @@ import { ghRun } from './ghAccount.ts'
 import { repoOf } from './inbound.ts'
 
 export type Fact = { holds: boolean; now: string }
-// its: the workspaces it may name; repo: where a release is looked for
-export async function holds(on: SkipOn, its: Workspace[], repo: () => Promise<string | undefined>, from: number, now: number): Promise<Fact | undefined> {
+// its: the workspaces it may name; repo: where a release is looked for; p: whose repo that is (C52: asked as its GitHub account)
+export async function holds(on: SkipOn, its: Workspace[], repo: () => Promise<string | undefined>, from: number, now: number, p?: Project): Promise<Fact | undefined> {
   const ws = () => its.find(w => w.id === on.ref || w.name === on.ref)
   if (on.kind === 'time') return (t => (t === undefined ? undefined : t > now ? { holds: true, now: `it’s not ${on.ref} yet` } : { holds: false, now: `it’s past ${on.ref}` }))(skipTime(on.ref, from))
   if (on.kind === 'pr') {
@@ -33,7 +33,7 @@ export async function holds(on: SkipOn, its: Workspace[], repo: () => Promise<st
   for (const tag of [`v${on.ref}`, on.ref]) {
     const args = ['api', `repos/${at}/releases/tags/${tag}`]
     ghCount(args)
-    const e = await ghRun(its[0] ?? { path: homedir() }, 'gh', args, { cwd: homedir(), timeout: 20_000 }).then(x => JSON.parse(String(x.stdout)) as { draft?: boolean }, (e: Error & { stderr?: unknown }) => e)
+    const e = await ghRun(p ?? { path: homedir() }, 'gh', args, { cwd: homedir(), timeout: 20_000 }).then(x => JSON.parse(String(x.stdout)) as { draft?: boolean }, (e: Error & { stderr?: unknown }) => e)
     if (!(e instanceof Error)) return e.draft === false ? { holds: false, now: `release ${on.ref} is published` } : { holds: true, now: `release ${on.ref} is a draft` }
     if (!/\b404\b|not found/i.test(`${e.message} ${String(e.stderr ?? '')}`)) return // offline, signed out
   }

@@ -42,7 +42,8 @@ async function look(b: Bot, w: WakeWhen, t: number): Promise<Saw> {
   }
   const mine = its(b)
   const spaces = state.workspaces.filter(x => mine.some(p => p.id === x.project) && !(state.settings?.recording && x.private))
-  const f = await holds({ kind: w.kind, ref: w.ref }, spaces, async () => w.repo ?? releaseRepo(mine.filter(p => onGitHub(p.path))[0], t), t, t)
+  const from = mine.find(p => (w.repo ? inRepo(p, w.repo) : onGitHub(p.path)))
+  const f = await holds({ kind: w.kind, ref: w.ref }, spaces, async () => w.repo ?? releaseRepo(from, t), t, t, from)
   return f ? { ...(!f.holds && { is: true as const }), now: f.now } : { now: w.kind === 'check' ? `can’t look: no workspace ${w.ref}` : 'can’t look: GitHub didn’t answer (is gh signed in?)' }
 }
 const line = (w: BotWakeAt, saw: Saw) => `${saw.now[0].toUpperCase()}${saw.now.slice(1)}: you waited for ${whenSays(w.when!)}${w.note ? `. Your note: ${w.note}` : ''}${saw.title ? '. Its title:' : ''}`

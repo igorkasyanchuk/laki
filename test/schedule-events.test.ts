@@ -607,6 +607,16 @@ test('W52: a run logged past midnight leaves the new day’s count', async () =>
   assert.deepEqual(todayOf(s, new Date(2026, 11, 24, 1).getTime()), { day: new Date(2026, 11, 24).getTime(), events: 0, after: 0 })
 })
 
+// the log's cut never takes a run that waits for you: its answer would end nothing, and the task after it never start
+test('W114: a run that waits for you stays in the log past its 200, as one at work does; a done one as old goes', async () => {
+  const { trimRuns } = await import('../src/daemon/schedule.ts')
+  const row = (id: string, schedule: string, state: string) => ({ id, schedule, project: 'p', name: id, at: 0, ok: true, what: '', state }) as any
+  const all = [...Array.from({ length: 200 }, (_, i) => row(`n${i}`, 'busy', 'done')), ...['waiting', 'running', 'done'].flatMap(st => [...Array.from({ length: 5 }, (_, i) => row(`${st}-new${i}`, st, 'done')), row(st, st, st)])]
+  const kept = trimRuns(all).map(r => r.id)
+  assert.equal(kept.length, 200)
+  assert.deepEqual(['waiting', 'running', 'done'].map(id => kept.includes(id)), [true, true, false])
+})
+
 test('W49: three webhooks at a plan limit, a restart, then the reset: three runs, in order, one at a time', async t => {
   let used = 97
   const reset = Date.now() + 3600e3

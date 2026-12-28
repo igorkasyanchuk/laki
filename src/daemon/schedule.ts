@@ -1214,7 +1214,8 @@ export function todayOf(s: Schedule, now: number) {
   return s.today
 }
 // the log's cut (RUNS_KEPT), the oldest skips first, then the oldest of any; each task's newest RUNS_EACH, what's held for
-// a click and what runs stay. ponytail: 50 past it at most (held, running), the oldest go then
+// a click, what runs and what waits for you stay (an answer ends its run, W114). ponytail: 50 past it at most (held, under
+// way), the oldest go then
 const RUNS_EACH = 5
 export function trimRuns(all: ScheduleRun[], most = RUNS_KEPT) {
   const over = all.length - most
@@ -1223,7 +1224,7 @@ export function trimRuns(all: ScheduleRun[], most = RUNS_KEPT) {
   const newest = new Set(all.filter(r => (n.set(r.schedule, (n.get(r.schedule) ?? 0) + 1), n.get(r.schedule)! <= RUNS_EACH)))
   const gone = new Set<ScheduleRun>()
   for (const may of [(r: ScheduleRun) => r.skipped && !newest.has(r), (r: ScheduleRun) => !newest.has(r), () => true])
-    for (let i = all.length - 1; i > 0 && gone.size < over; i--) if (!gone.has(all[i]) && !all[i].held && all[i].state !== 'running' && may(all[i])) gone.add(all[i])
+    for (let i = all.length - 1; i > 0 && gone.size < over; i--) if (!gone.has(all[i]) && !all[i].held && !underWay(all[i]) && may(all[i])) gone.add(all[i])
   return all.filter(r => !gone.has(r)).slice(0, most + 50)
 }
 export const logRun = (r: ScheduleRun) => {

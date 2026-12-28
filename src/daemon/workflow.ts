@@ -1687,7 +1687,7 @@ function cmdSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, strin
       if (signal.aborted) return ok({ exit: 'fail', why: 'stopped', vars: {} })
       const child = spawnIn(r, ws, cmd, env)
       let out = ''
-      cmdBegan(r, b, child, cmd, ws.host, () => linesOf(r, out).at(-1) ?? '')
+      const mark = cmdBegan(r, b, child, cmd, ws.host, () => linesOf(r, out).at(-1) ?? '')
       let std = '' // W42
       const take = (d: string) => (out = (out + d).slice(-64000))
       child.stdout!.setEncoding('utf8').on('data', d => (take(d), (std = (std + d).slice(-64000))))
@@ -1696,7 +1696,7 @@ function cmdSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, strin
       signal.addEventListener('abort', stop, { once: true })
       child.on('error', e => (out += `\n${e.message}`))
       child.on('close', (code, sig) => {
-        signal.removeEventListener('abort', stop), cmdOver(r, b.id)
+        signal.removeEventListener('abort', stop), cmdOver(r, b.id, mark)
         const lines = linesOf(r, out)
         const tail = lines.slice(-OUTPUT_LINES).join('\n')
         if (tail.trim()) say(`${blockName(b)}: its output`, tail)
@@ -2186,7 +2186,8 @@ async function cutAnswer(r: FlowRun, b: Block, w: FlowWait, ids: string[], label
   Object.assign(r, { wait: undefined, status: 'running' as FlowStatus })
   if (label === 'Stop the run') return decide(r, b, 'stop', 'you stopped it', true), finish(r, 'stopped', 'you stopped it'), r
   if (label !== CUT_DONE) return decide(r, b, 'again', `you: ${label}`, true), enter(r, b, true), r
-  for (const id of ids) keepVars(r, b.children?.find(c => c.id === id) ?? b, { [`steps.${id}.output`]: '', [`steps.${id}.code`]: '0' })
+  // what it printed is gone: its out: names empty, never the braces or an earlier visit's (as flowStepOverride's)
+  for (const c of ids.map(id => b.children?.find(x => x.id === id) ?? b)) keepVars(r, c, { [`steps.${c.id}.output`]: '', [`steps.${c.id}.code`]: '0', ...Object.fromEntries((c.out ?? []).map(k => [`steps.${c.id}.${k}`, ''])) })
   if (b.kind !== 'parallel') return leave(r, b, 'ok', 'you said it’s done', true), r
   for (const id of ids) ((r.par ??= {})[b.id] ??= {})[id] = 'ok'
   return say(r, `${blockName(b)}: ${ids.join(', ')}: you said it’s done`), enter(r, b, true), r
@@ -2209,7 +2210,7 @@ export function flowStepOverride(o: { id: string; exit: string; output?: string 
   }
   const go = () => {
     kill0(r)
-    Object.assign(r, { status: 'running' as FlowStatus, wait: undefined })
+    Object.assign(r, { status: 'running' as FlowStatus, wait: undefined, resumed: undefined })
     if (given !== undefined) keepVars(r, b, vars), b.out?.length && outs(r, b, given)
     else {
       // nothing given: what the blocks after it read of it is empty, never the braces or what an earlier visit gave; a
@@ -2610,9 +2611,9 @@ export function flowResume() {
       void cutLook(r, b, off).then(({ said, ask: q }) => {
         if (!live(r) || asks(r) || r.cur !== was.get(r)) return // stopped, or moved on, meanwhile
         for (const l of said) say(r, l)
-        if (q) return ask(r, 'stuck', q.question, q.show, q.options, { cut: q.cut }) // W115
         if (b.kind === 'agent') r.resumed = { block: b.id, chat: chats.get(r) }
         else if (b.kind === 'parallel') r.resumed = { block: b.id, chats: kids.get(r) }
+        if (q) return ask(r, 'stuck', q.question, q.show, q.options, { cut: q.cut }) // W115: its agents' chats kept till you answer (cutAnswer enters it)
         for (const h of b.kind === 'parallel' ? (b.children ?? []).filter(c => !r.par?.[b.id]?.[c.id]) : [b]) if (h.kind === 'webhook' && h.method !== 'GET' && !r.dry) say(r, `${blockName(h)}: the restart cut its request short: sent again with the same idempotency-key`) // W50
         enter(r, b, true, true)
       }).catch(e => log(`workflow run ${r.id}: ${(e as Error).message}`))
