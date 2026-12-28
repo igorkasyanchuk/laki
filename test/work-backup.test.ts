@@ -131,7 +131,7 @@ test('R259: a clean detached commit, an archived workspace whose branch is gone 
   git(rig.repo, 'add', 'stranded.txt')
   const files = git(rig.repo, 'commit-tree', git(rig.repo, 'write-tree'), '-p', 'HEAD', '-m', 'Laki: stuck as archived')
   git(rig.repo, 'rm', '-q', '-f', 'stranded.txt')
-  git(rig.repo, 'update-ref', 'refs/laki/unrestored/stuck-1765000000000', files)
+  git(rig.repo, 'update-ref', `refs/laki/unrestored/stuck-${Date.now()}`, files) // now: the tidy soon after a start drops one past the trash's days
   const refs = git(rig.repo, 'for-each-ref')
   const file = join(rig.home, 'x.tgz')
   await rig.rpc('dataBackup', { file, work: true })
