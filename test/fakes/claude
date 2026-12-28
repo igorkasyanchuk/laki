@@ -119,6 +119,16 @@ if (args[0] === '-p') {
   const session = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : 'sess-p1'
   out({ type: 'system', subtype: 'init', session_id: session, model: 'fake-sonnet' })
   if (prompt.startsWith('fail')) return out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'it broke', session_id: session }), (process.exitCode = 1) // as the real one: its error, then 1
+  // A331: "spend…": two answers with their usage, the first in two lines of one id, then it hangs ("spend limit": its plan's
+  // limit; "spend done": a result with its price), "spend new": a model with no price
+  if (prompt.replace(/^\[This[^\n]*\]\n/, '').startsWith('spend')) {
+    const model = /spend new/.test(prompt) ? 'fake-new-model' : 'claude-opus-4-6'
+    const said = (id, output_tokens, text) => out({ type: 'assistant', message: { id, model, content: [{ type: 'text', text }], usage: { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens } } })
+    said('msg_1', 20000, 'Reading'), said('msg_1', 20000, ' the cart.'), said('msg_2', 20000, 'Now the tests.')
+    if (/spend limit/.test(prompt)) return out({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets in 3 seconds", session_id: session }), (process.exitCode = 1)
+    if (/spend done/.test(prompt)) return out({ type: 'result', subtype: 'success', is_error: false, result: 'Done.', session_id: session, total_cost_usd: 0.7, usage: { input_tokens: 0, output_tokens: 40000 } })
+    return setTimeout(() => {}, 60000)
+  }
   // "limit…" (a bot's: after its origin line): its plan's limit, as the real one says it, then 1 (ai.ts runWith's fallbacks)
   if (prompt.replace(/^\[This[^\n]*\]\n/, '').startsWith('revoked')) return out({ type: 'result', subtype: 'success', is_error: true, result: 'Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator.', session_id: session }), (process.exitCode = 1) // its sign-in refused
   if (prompt.replace(/^\[This[^\n]*\]\n/, '').startsWith('limit')) return out({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets in 3 seconds", session_id: session }), (process.exitCode = 1)

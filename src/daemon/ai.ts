@@ -74,7 +74,7 @@ import { turnRec } from './botTurns.ts'
 import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'; import { focusTurn } from './botFocus.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { botAttached, imageOk } from './botAttach.ts'
-import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'; import { giveUpPick } from './botGiveUp.ts'; import { haltBack } from './botHalt.ts'; import { silentOver, silentSign, silentStart, silentTool } from './botSilent.ts'
+import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'; import { claudeSpent, spentAll, spentBefore, spentIn } from './claudeSpent.ts'; import { giveUpPick } from './botGiveUp.ts'; import { haltBack } from './botHalt.ts'; import { silentOver, silentSign, silentStart, silentTool } from './botSilent.ts'
 import { typedPick } from '../shared/askWay.ts'
 import { inboxAnswer, inboxCard, inboxStill, seen, toInbox } from './ownerAsk.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
@@ -522,7 +522,7 @@ export function aiState(p: { chat?: string } = {}) {
 
 // ---------- asking
 
-type Run = { cont?: true /* R74: it stopped at its rounds' ceiling: its summary gets a Continue chip */; text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number; est?: true /* A4: its cost guessed from its words */; last?: number /* R11: the last request's prompt (cached in it): the context botRotate weighs */ }
+type Run = { before?: number /* A331: what the backends before a fallback spent this turn */; cont?: true /* R74: it stopped at its rounds' ceiling: its summary gets a Continue chip */; text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number; est?: true /* A4: its cost guessed from its words */; last?: number /* R11: the last request's prompt (cached in it): the context botRotate weighs */ }
 // r: what the ask spent so far, kept when it fails too
 type Opts = { web?: string[] /* C45: codexWebOff's */; t: Thread; ask: string; lost?: string /* A133: aiAcp.ts' */; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; preset?: Preset; model?: string; effort?: string; signIn?: SignInWay /* how its claude signed in (claudeSignIn.ts) */ } // preset: the chat's profile (a bot's, else Settings › AI's); model, effort: the bot's, else the profile's, else Settings › AI's (choiceOf)
 const runOnce = (o: Opts) => (o.backend === 'claude' ? claude(o) : o.backend === 'codex' ? codex(o) : isAcp(o.backend) ? acp(o) : openrouter(o)) // openrouter: Your endpoint's too
@@ -577,7 +577,7 @@ async function runWith(o: Opts, b: Bot | undefined, call: AiCall) {
       const pre = presetOf(f.preset, f.backend)
       const model = f.model || pre?.model?.trim() || (f.backend === 'endpoint' ? undefined : state.settings?.ai?.models?.[f.backend]) || undefined
       Object.assign(o, { backend: f.backend, preset: pre, model, effort: f.effort || pre?.effort || undefined })
-      Object.assign(o.r, { text: '', model: model || (f.backend === 'endpoint' ? state.settings?.aiEndpoint?.model || f.backend : f.backend === 'openrouter' ? AI_MODEL : f.backend), calls: 0, in: 0, out: 0, cached: undefined, cost: undefined, est: undefined, last: undefined })
+      Object.assign(o.r, { text: '', model: model || (f.backend === 'endpoint' ? state.settings?.aiEndpoint?.model || f.backend : f.backend === 'openrouter' ? AI_MODEL : f.backend), calls: 0, in: 0, out: 0, cached: undefined, cost: undefined, est: undefined, last: undefined, before: spentBefore(o.r, call, msg, logCall) })
       call.backend = f.backend
       if (AI_CLIS.includes(f.backend)) call.plan = true
       else delete call.plan
@@ -699,7 +699,7 @@ export async function aiAsk(p: { room?: string /* A113 */; web?: 'off' /* C45: t
     if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
     if (bot) botTurnEnd(t.id, r.text, !!t.asked, { ask: t.asked ? t.chat.findLast(askOpen) : undefined, own: !!t.own, tg, hops: t.hops ?? 0, by: p.sender?.bot, room: p.room, woken: !!p.laki && !!onAccepted }) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at; A112: a helper's to its lead once nothing says otherwise
-    return { text: r.text, ...(p.laki && r.cost && { cost: r.cost }), ...(bot && t.asked ? (m => m && { asks: { chat: t.id, id: m.ask!.id, text: m.text } })(t.chat.findLast(askOpen)) : {}) } // W9: the daemon's own ask (botRun: a Bot block's run counts it); W61: a question to the user, not an answer yet
+    return { text: r.text, ...(p.laki && spentAll(r) && { cost: spentAll(r) }), ...(bot && t.asked ? (m => m && { asks: { chat: t.id, id: m.ask!.id, text: m.text } })(t.chat.findLast(askOpen)) : {}) } // W9: the daemon's own ask (botRun: a Bot block's run counts it); W61: a question to the user, not an answer yet
   } catch (e) {
     const msg = ctl.signal.aborted ? (typeof ctl.signal.reason === 'string' ? ctl.signal.reason : 'stopped') : (e as Error).message
     call.error = msg
@@ -708,7 +708,7 @@ export async function aiAsk(p: { room?: string /* A113 */; web?: 'off' /* C45: t
     throw Object.assign(new Error(msg), { calls: r.calls, status: (e as { status?: number }).status, net: (e as { net?: true }).net }) // A139: whether it may be asked again
   } finally {
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), ...(backend === 'codex' && { turn: true as const }), tools: r.calls, ms: Date.now() - t0 })
-    t.rec = void t.rec?.end({ text: r.text, cost: r.cost, model: r.model, ...(call.error && { error: call.error }) })
+    t.rec = void t.rec?.end({ text: r.text, cost: spentAll(r), model: r.model, ...(call.error && { error: call.error }) })
     if (r.in) (t.lastIn = r.last ?? r.in), (t.lastModel = r.model) // its context now, and whose (A92): the last request's prompt, cached tokens in it (every backend's in counts them)
     busy.delete(t.id), doingOver(t.id), silentOver(t.id)
     if (bot) botKeyDrop(t.id) // F16: its key goes with its turn
@@ -716,7 +716,7 @@ export async function aiAsk(p: { room?: string /* A113 */; web?: 'off' /* C45: t
     t.autoYes = undefined
     // never ask: its cards' Yes, now its turn is over (not after a Stop), each past its checks before drain starts another
     for (const id of yes) aiAnswer({ id, n: 0, chat: t.id, auto: true }, rpc).catch(() => {}) // an act's error: said in the chat by aiAnswer; answered by hand meanwhile: nothing to do
-    botSpend(t.id, r.cost) // A4: a bot's spend a day, a plan's asks too at their API price (Usage shows them on your plan): a runaway on a plan stops as well
+    botSpend(t.id, spentAll(r)) // A4: a bot's spend a day, a plan's asks too at their API price (Usage shows them on your plan): a runaway on a plan stops as well
     for (const p of perms.values()) if (p.chat === t.id) p.done(-1) // its agent is gone: nothing waits on them
     try {
       logCall(call)
@@ -1192,7 +1192,7 @@ export async function aiOnce(o: { web?: string[] /* C45: codexWebOff's */; onPro
     const out = await new Promise<string>((ok, no) => {
       // a group of its own: a stop or a timeout ends its MCP servers and tools too
       const r = box ? box(backend, args, [cfg, sys?.file].filter((f): f is string => !!f)) : { cmd: backend, args, done: () => {} }
-      const c = execGroup(r.cmd, r.args, { cwd: o.cwd ?? home, env, maxBuffer: o.onProgress ? 64 << 20 : 16 << 20 /* stream-json: the files it read are in it */, timeout: agent ? 600_000 : 300_000, signal: o.signal, ...(backend === 'codex' && { stdin: o.prompt }) }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`${backend}: ${e.code === 'ENOENT' || (box && /execvp.*No such file/.test(se)) ? 'not installed (not on PATH)' : o.signal?.aborted ? 'stopped' : e.message === 'maxBuffer exceeded' ? `printed more than ${o.onProgress ? 64 : 16} MB` : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so)))
+      const c = execGroup(r.cmd, r.args, { cwd: o.cwd ?? home, env, maxBuffer: o.onProgress ? 64 << 20 : 16 << 20 /* stream-json: the files it read are in it */, timeout: agent ? 600_000 : 300_000, signal: o.signal, ...(backend === 'codex' && { stdin: o.prompt }) }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? (backend === 'claude' && o.onProgress && Object.assign(call, spentIn(so, model)) /* A331 */, no)(new Error(`${backend}: ${e.code === 'ENOENT' || (box && /execvp.*No such file/.test(se)) ? 'not installed (not on PATH)' : o.signal?.aborted ? 'stopped' : e.message === 'maxBuffer exceeded' ? `printed more than ${o.onProgress ? 64 : 16} MB` : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so)))
       c.once('close', r.done).once('error', r.done)
       if (o.onProgress) stepsOn(c, backend, o.cwd, o.onProgress)
       own(c, o.name ?? `Laki AI · ${backend}`, agent ? o.stop : 'ai') // an extension's: agent:<id>, its runs (widgets.ts stopAgents)
@@ -1206,11 +1206,11 @@ export async function aiOnce(o: { web?: string[] /* C45: codexWebOff's */; onPro
         continue
       }
       if (backend === 'claude' && j.type === 'result') {
-        if (j.is_error) throw signInHelp(new Error(j.result || j.subtype), token ? 'consult' : signInWay(env)) // signed out: said with what to do
-        text = j.result ?? ''
         call.cost = j.total_cost_usd
         call.in = (j.usage?.input_tokens ?? 0) + (j.usage?.cache_read_input_tokens ?? 0) + (j.usage?.cache_creation_input_tokens ?? 0)
         call.out = j.usage?.output_tokens ?? 0
+        if (j.is_error) throw signInHelp(new Error(j.result || j.subtype), token ? 'consult' : signInWay(env)) // signed out: said with what to do
+        text = j.result ?? ''
       }
       if (j.type === 'thread.started') usageSkip(j.thread_id) // its rollout: the call log counts it, not the machine scan
       if (j.type === 'item.completed' && j.item?.type === 'agent_message') text = j.item.text ?? ''
@@ -1751,11 +1751,13 @@ async function claude(o: Opts) {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', ...own, ...[...new Set(o.images.map(dirname))].flatMap(d => ['--add-dir', d]), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude', o.effort), ...(resume[sk] ? ['--resume', resume[sk]] : []), '--', prompt]
   const r = o.r
   let failed = ''
+  const spent = claudeSpent(model) // A331
   try {
     const used = new Map<string, { name?: unknown; input?: unknown }>() // F45: its tool calls, till their results
     await cli<ClaudeLine>(o, 'claude', args, j => {
       if (j.session_id) (resume[sk] = j.session_id), usageSkip(j.session_id) // resumed: its transcript kept, the call log counts it
       if (j.type === 'system' && j.model) r.model = j.model
+      spent.line(j)
       if (j.type === 'assistant' && j.message?.usage) r.last = (u => (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0))(j.message.usage)
       if (j.type === 'assistant')
         for (const b of j.message?.content ?? []) {
@@ -1777,6 +1779,7 @@ async function claude(o: Opts) {
       throw signInHelp(failed ? new Error(failed) : e, o.signIn ?? 'login') // its own words over the exit code; signed out: what to do
     })
   } finally {
+    if (r.cost === undefined) Object.assign(r, spent.sum()) // stopped, silent, failed: no last line with its price
     for (const f of [cfg, sys.file]) if (f) rmSync(f, { force: true })
     box?.bridge.close()
   }

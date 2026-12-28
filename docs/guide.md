@@ -3329,7 +3329,7 @@ acts only there, none: every project; *Spend a day* in dollars: past it, what ot
 *created by <bot>* in its Info and its tab bar, a click to its chat. A bot follows the workspaces it started: an
 agent's turn ending, asking you, a failed Done check, its PR's checks or review wake it, and the chat shows a small
 *Laki* line of what happened before its answer. It follows a workspace until 6 wake-ups in a row find nothing moved there (its changes, its PR,
-its tasks; Settings › *Idle wake-ups*), 40 at most (then it says so: *say continue*), stops at its spend a day, and says *Done:* once when the task is done (a notification); a *Done:* while its
+its tasks; Settings › *Idle wake-ups*), 40 at most (then it says so: *say continue*), stops at its spend a day (a turn you stopped, or one that hung, counts what it had spent, as an estimate), and says *Done:* once when the task is done (a notification); a *Done:* while its
 PR's checks fail, its Done check failed or an agent still works gets one line from Laki saying so, and it keeps following. Stop stops it
 following (in a thread: that thread's work alone); your next message starts it again (a routine, an event or another bot's message doesn't). A workspace it starts is muted for you while it follows it (a muted mark by its name):
 the bot hears when its agents finish or ask, you don't; you hear only what it can't answer (a permission, a plan, a secret, a form, a turn Risk Hold holds, an agent failing the same command, and

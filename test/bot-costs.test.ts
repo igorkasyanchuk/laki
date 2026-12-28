@@ -7,8 +7,9 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { spentIn } from '../src/daemon/claudeSpent.ts'
 import { GATES } from '../src/daemon/gates.ts'
-import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 const said = (m: any) => (typeof m.content === 'string' ? m.content : (m.content ?? []).map((x: any) => x.text).join(''))
@@ -99,6 +100,47 @@ test("a codex bot's asks count toward its Spend a day, priced from its tokens; o
   assert.equal(c.spent, 1.15, '100k at $5, 100k cached at $0.50, 20k out at $30 a million')
   assert.equal(c.today.own.usd, 0, 'Usage: on your plan')
   await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'more' }), /Coder spent \$1\.15 of its \$1 a day/)
+})
+
+// A331: claude says a turn's price with its last line: one stopped, silent or at its limit has none, and still spent
+test('A331: a stopped or limited claude turn counts what its answers took, once, marked a guess; over the cap: no next turn; a result with its price is taken as it is', async t => {
+  const rig = await fresh(t, { env: { FAKE_CODEX_USAGE: JSON.stringify({ input_tokens: 200000, cached_input_tokens: 100000, output_tokens: 20000 }) } })
+  await rig.rpc('settingsSet', { bots: true })
+  const calls = () => readFileSync(join(rig.data, 'ai-calls.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l))
+  const make = async (name: string, more: object) => (b => (rig.rpc('botSet', { id: b.id, backend: 'claude', ...more }).then(() => b)))(await rig.rpc('botAdd', { name }))
+  const of = (id: string) => calls().filter(c => c.bot === id).map(c => [c.backend, c.cost, !!c.est, c.out, c.ok])
+  const stop = async (id: string, text: string) => {
+    const turn = rig.rpc('botAsk', { id, text }).catch((e: Error) => e.message)
+    await until(async () => (await rig.rpc('aiState', { chat: `bot:${id}` })).busy, 'at work')
+    await sleep(700) // its two answers out
+    await rig.rpc('botStop', { id })
+    assert.match(String(await turn), /stopped/)
+  }
+  // two answers of 20k out at $25 a million, the first in two lines: once
+  const a = await make('Stopped', { cap: 0.9 })
+  await stop(a.id, 'spend it')
+  assert.deepEqual(of(a.id), [['claude', 1, true, 40000, false]])
+  assert.equal((await rig.rpc('botCost', { id: a.id })).spent, 1)
+  assert.equal((await rig.rpc('usageDays')).ai.find((r: any) => r.bot === a.id).tokens, 40000)
+  await assert.rejects(rig.rpc('botAsk', { id: a.id, text: 'more' }), /Stopped spent \$1\.00 of its \$0\.9 a day/)
+  assert.equal(calls().filter(c => c.bot === a.id).length, 1)
+  // its last line came: its own price, nothing added
+  const b = await make('Finished', {})
+  await rig.rpc('botAsk', { id: b.id, text: 'spend done' })
+  assert.deepEqual(of(b.id), [['claude', 0.7, false, 40000, true]])
+  // a model with no price: a careful guess, never free
+  const c = await make('Unpriced', {})
+  await stop(c.id, 'spend new')
+  assert.ok((await rig.rpc('botCost', { id: c.id })).spent > 0.1)
+  // at its limit, on with codex: a line each, both in the bot's day
+  const d = await make('Both', { fallbacks: [{ backend: 'codex' }] })
+  await rig.rpc('botAsk', { id: d.id, text: 'spend limit' })
+  assert.deepEqual(of(d.id).map(x => [x[0], x[1], x[4]]), [['claude', 1, false], ['codex', 1.15, true]])
+  assert.equal((await rig.rpc('botCost', { id: d.id })).spent, 2.15)
+  // a consult stopped halfway (aiOnce): its stream's numbers, the line it was cut in left out
+  const line = (id: string, out: number) => JSON.stringify({ type: 'assistant', message: { id, model: 'claude-opus-4-6', usage: { input_tokens: 0, output_tokens: out } } })
+  assert.deepEqual(spentIn(`${line('m1', 10000)}\n${line('m1', 20000)}\n${line('m2', 20000)}\n${line('m3', 5).slice(0, 40)}`), { cost: 1, est: true, in: 0, out: 40000 })
+  assert.equal(spentIn('{"type":"system"}'), undefined)
 })
 
 test("R251: a codex bot's resumed turns count each its own tokens, not the thread's running total again: over a restart and a failed turn too", async t => {
