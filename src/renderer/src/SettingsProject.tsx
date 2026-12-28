@@ -182,7 +182,7 @@ function FlakyTests({ project, flakes }: { project: string; flakes?: Flake[] }) 
 }
 
 const unansweredFail = (e: Error) => void ask("That didn't work", { text: e.message, ok: 'OK' }) // Questions an agent moved past: the switch snaps back, this says why
-export type ProjectInfo = { chatHistory?: true /* F110 */; burnCap?: number /* U241 */; teamMessages?: 'ask' /* A64 */; flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; mcpRules?: { act: 'deny' | 'ask'; rule: string }[] /* C16 */; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
+export type ProjectInfo = { ghAccount?: string /* C52 */; chatHistory?: true /* F110 */; burnCap?: number /* U241 */; teamMessages?: 'ask' /* A64 */; flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; mcpRules?: { act: 'deny' | 'ask'; rule: string }[] /* C16 */; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -587,6 +587,31 @@ export function ActionsField({ value = [], onChange, taken = [], permMax }: { va
 }
 
 export type GlobalSec = 'actions' | 'templates' | 'git' | 'notifications'
+// C52: which of gh's accounts this project's gh runs as (daemon/ghAccount.ts); not there with fewer than two, and none picked
+function GhAccount({ id, value }: { id: string; value?: string }) {
+  const [list, setList] = useState<string[]>()
+  const [err, setErr] = useState('')
+  useEffect(() => void api.call<string[]>('ghAccounts').then(setList, () => setList(undefined)), []) // a phone's, an older daemon's: no such list
+  if (!list || (list.length < 2 && !value)) return null
+  return (
+    <Group title="GitHub account" hint="Who Laki is on GitHub here: PRs, checks, Ship, issues, and gh and git over HTTPS in this project's tabs from their next start. SSH hosts and cloud workspaces use their own gh" act={
+        <select aria-label="GitHub account" value={value ?? ''} onChange={e => void api.call('projectSet', { id, ghAccount: e.target.value }).then(() => setErr(''), (x: Error) => setErr(x.message))}>
+          <option value="">The one gh uses</option>
+          {[...new Set([...list, ...(value ? [value] : [])])].map(x => (
+            <option key={x} value={x}>
+              {x}
+              {!list.includes(x) && ' (signed out)'}
+            </option>
+          ))}
+        </select>
+      }
+    >
+      {value && !list.includes(value) && <p className="hint">gh isn't signed in as {value}: run gh auth login in a terminal</p>}
+      {err && <div className="warn small">{err}</div>}
+    </Group>
+  )
+}
+
 // #3: a project's cost warning: Settings' (none of its own), its own amounts, or off here
 function CostWarnField({ value, all, link, onSave }: { value?: CostWarn; all?: CostWarn; link: ReactNode; onSave: (v: CostWarn | null) => unknown }) {
   const mode = value?.on === false ? 'off' : value?.yellow || value?.red ? 'own' : 'all'
@@ -937,6 +962,7 @@ export function ProjectSection(p: {
           {(c.trailers ?? []).filter(l => l.trim()).length > TRAILERS_MAX && <span className="field-err">{TRAILERS_MAX} at most: the first {TRAILERS_MAX} are added</span>}
         </Group>
       )}
+      {p.project.git && !p.project.host && <GhAccount id={p.project.id} value={p.project.ghAccount} />}
       {p.project.git && (
         <Group title="Pull requests" hint="What Laki may do to this project's PRs, as you on GitHub. Each asks first; merge when green asks as it's turned on for a workspace">
           <div className="setting-box">

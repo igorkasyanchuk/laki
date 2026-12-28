@@ -25,6 +25,7 @@ import { keptEnv } from '../shared/env.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
+import { ghRun } from './ghAccount.ts'
 import { redact, redactDeep } from './share.ts'
 import { lastKept } from './reply.ts'
 import { lowBattery } from './battery.ts'
@@ -603,7 +604,7 @@ async function onlyIfCheck(s: Schedule, now: number): Promise<{ skip?: string; c
     type P = { number: number; isDraft?: boolean; reviewDecision?: string; statusCheckRollup?: { conclusion?: string; state?: string }[] }
     const args = ['pr', 'list', '--state', 'open', '--limit', '100', '--json', 'number,isDraft,reviewDecision,statusCheckRollup']
     ghCount(args)
-    const prs = JSON.parse((await run('gh', args, { cwd: p.path, timeout: 60000 })).stdout || '[]') as P[]
+    const prs = JSON.parse((await ghRun(p, 'gh', args, { cwd: p.path, timeout: 60000 })).stdout || '[]') as P[]
     const failing = (x: P) => (x.statusCheckRollup ?? []).some(c => /^(FAILURE|ERROR|TIMED_OUT|CANCELLED|STARTUP_FAILURE)$/.test(c.conclusion || c.state || ''))
     const hit = prs.filter(x => (o.what === 'any' ? true : o.what === 'failing' ? failing(x) : !x.isDraft && x.reviewDecision === 'REVIEW_REQUIRED'))
     if (!hit.length) return { skip: o.what === 'failing' ? 'no PR with failing checks' : o.what === 'review' ? 'no PR waiting for review' : 'no open PR', check: '' }
@@ -612,7 +613,7 @@ async function onlyIfCheck(s: Schedule, now: number): Promise<{ skip?: string; c
   if (o.kind === 'issues') {
     const args = ['issue', 'list', '--state', 'open', '--limit', '50', '--json', 'number,createdAt', ...(o.label ? ['--label', o.label] : [])]
     ghCount(args)
-    const issues = JSON.parse((await run('gh', args, { cwd: p.path, timeout: 60000 })).stdout || '[]') as { number: number; createdAt?: string }[]
+    const issues = JSON.parse((await ghRun(p, 'gh', args, { cwd: p.path, timeout: 60000 })).stdout || '[]') as { number: number; createdAt?: string }[]
     const fresh = issues.filter(x => Date.parse(x.createdAt ?? '') > since)
     if (!fresh.length) return { skip: `no new issues${o.label ? ` labeled ${o.label}` : ''}`, check: '' }
     return { check: fresh.map(x => `#${x.number}`).join(' ') }
@@ -847,8 +848,8 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promi
   const t = s.trigger!
   const m = s.marks
   const branch = t.branch || (await ask('main', async () => (await branches(p.id)).main)) || 'main'
-  const gh = <T>(args: string[]) => (a => ask(a.join(' '), () => (ghCount(a), run('gh', a, { cwd: repo ? homedir() : p.path, timeout: 30000, maxBuffer: 8 << 20 }).then(r => JSON.parse(String(r.stdout) || '[]') as T))))(onRepo(args, repo))
-  const me = t.by ? await ask('me', () => run('gh', ['api', 'user', '--jq', '.login'], { timeout: 10000 }).then(r => String(r.stdout).trim().toLowerCase())) : ''
+  const gh = <T>(args: string[]) => (a => ask(a.join(' '), () => (ghCount(a), ghRun(p, 'gh', a, { cwd: repo ? homedir() : p.path, timeout: 30000, maxBuffer: 8 << 20 }).then(r => JSON.parse(String(r.stdout) || '[]') as T))))(onRepo(args, repo))
+  const me = t.by ? await ask('me', () => ghRun(p, 'gh', ['api', 'user', '--jq', '.login'], { timeout: 10000 }).then(r => String(r.stdout).trim().toLowerCase())) : ''
   const whose = (login?: string) => !t.by || (t.by === 'me') === (!!login && login.toLowerCase() === me)
   const marks: TaskMarks = {}
   const seen = new Set(s.seen)
@@ -900,7 +901,7 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promi
     // review comments read apart: one gh can't read (a token without pull requests) leaves the issue comments' as before
     const issueC = await since('issues', m?.comment)
     const reviewC = await since('pulls', m?.reviewComment).catch(e => void log(`scheduled task ${s.id}: its review comments not read: ${firstLine(e)}`))
-    const me = await ask('me', () => run('gh', ['api', 'user', '--jq', '.login'], { timeout: 10000 }).then(r => String(r.stdout).trim().toLowerCase()))
+    const me = await ask('me', () => ghRun(p, 'gh', ['api', 'user', '--jq', '.login'], { timeout: 10000 }).then(r => String(r.stdout).trim().toLowerCase()))
     const who = new Set([me, ...(t.logins ?? [])].filter(Boolean))
     const newest = (cs: C[], was = '') => cs.reduce((a, c) => (c.created_at && c.created_at > a ? c.created_at : a), was)
     marks.comment = newest(issueC, m?.comment)
@@ -2053,7 +2054,7 @@ async function replyOn(r: ScheduleRun, text?: string) {
   if (p.host && !repo) return log(`scheduled task ${r.schedule}: its reply on #${n} not posted: ${p.name}'s GitHub repo not known`)
   const args = onRepo(['api', `repos/{owner}/{repo}/issues/${n}/comments`, '-f', `body=${body}`], repo)
   ghCount(args)
-  run('gh', args, { cwd: repo ? homedir() : p.path, timeout: 30000 }).then(
+  ghRun(p, 'gh', args, { cwd: repo ? homedir() : p.path, timeout: 30000 }).then(
     () => log(`scheduled task ${r.schedule}: replied on #${n}`),
     e => log(`scheduled task ${r.schedule}: its reply on #${n} not posted: ${firstLine(e)}`),
   )

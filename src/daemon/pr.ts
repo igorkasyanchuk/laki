@@ -1,6 +1,7 @@
 // pull requests: branches followed, PR scans (gh), the PR switches' feedback to the agent (failing CI, review comments,
 // conflicts), merge when green, and the side panel's PR calls. core.ts imports it, and its users import it directly.
 
+import { ghAs, GH_AS_OUT } from './ghAccount.ts'
 import { hasQueue, queuedNow, queueLook } from './ghQueue.ts'
 import { prAhead, pullIn } from './prAhead.ts'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -562,6 +563,8 @@ function yoursOn(j: { author?: { login?: string }; reviews?: { author?: { login?
 // a failure not at all
 const logins = new Map<string, { at: number; p: Promise<string> }>()
 export function ghLogin(at: At) {
+  const as = ghAs(at) // C52: its project's own account
+  if (as) return Promise.resolve(as)
   const k = at.host ?? ''
   const had = logins.get(k)
   if (had && Date.now() - had.at < 3_600_000) return had.p
@@ -781,10 +784,11 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
     // gh failed (a rate limit, the network, a timeout, an answer that isn't JSON): the last PR stays, and from the
     // third failure in a row it's marked as of the last good scan (asOf): its chip dimmed. No switch acts (autoPR runs
     // after a good scan only); the merge queue and Telegram's Merge wait on it
-    if (!lab && GH_NOT_HOST.test(said)) { // R141: not on GitHub, no sign-out: said in its PR panel alone, asked again as a branch with no PR is
+    const as = GH_AS_OUT.test(said) // C52: its project's account is out, gh itself isn't
+    if (!lab && (as || GH_NOT_HOST.test(said))) { // R141: not on GitHub, no sign-out: said in its PR panel alone, asked again as a branch with no PR is
       noneAt.set(ws.id, { at: Date.now(), head: ws.kind === 'worktree' ? await remoteHead(ws) : '' })
       const had = prs.get(ws.id)
-      if (had && !had.asOf) prs.set(ws.id, { ...had, asOf: scanFails.get(ws.id)?.okAt ?? Date.now() }), changed()
+      if (had && !had.asOf) prs.set(ws.id, { ...had, asOf: scanFails.get(ws.id)?.okAt ?? Date.now(), ...(as && { signedOut: true as const }) }), changed()
       const why = ghSays(e, 'the PR')
       if (prNone.get(ws.id) !== why) prNone.set(ws.id, why), changed()
       return ghAuth(ws, false)

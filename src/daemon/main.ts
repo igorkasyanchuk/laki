@@ -99,7 +99,7 @@ import * as vaultMod from './botVault.ts'; import { leftoverApi } from './leftov
 // a bot's own tools' methods: call() gives them the bot whose chat calls
 const BOT_OWN = new Set(['botKeep', 'botPlan', 'botRemember', 'botAllow', 'botWake', 'botTasks', 'botFocus', 'botSuggest', 'botWorkspaces', 'botMessage', 'botRoutine', 'botNew', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp', 'botAgentAnswer'])
 import { devCapture } from './devCapture.ts'
-import { ownWork } from './toolStop.ts'
+import { ownWork } from './toolStop.ts'; import { ghAccounts } from './ghAccount.ts'
 import * as shellsMod from './shells.ts'
 import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skillAudit, skills, skillsDid, skillSet } from './skill.ts'
@@ -433,7 +433,7 @@ const api = {
   projectSet: (p: Parameters<typeof core.projectSet>[1] & { id: string; from?: unknown; mcpRules?: unknown }) => {
     if (p.mcpRules !== undefined) (mcpRulesSet(core.findProject(p.id), p.mcpRules), core.save(), core.changed(), toolGateFlag()) // C16: its MCP rules (rpcGates: the Mac's only); claude's PreToolUse waits on them
     if (p.mcpRules !== undefined && Object.keys(p).every(k => k === 'id' || k === 'mcpRules' || k === 'from')) return { ok: true }
-    return inTurn(() => withSecrets(() => (x => ({ projects: p.config ? [{ id: x.id, config: x.config }] : [] }))(core.projectOk(p.id, p)), () => core.projectSet(p.id, p))) // S26: checked whole, then its secret env values wrapped before its save (envKeys.ts)
+    return inTurn(() => withSecrets(() => (x => ({ projects: p.config ? [{ id: x.id, config: x.config }] : [] }))(core.projectOk(p.id, p)), () => (was => (x => (x.ghAccount !== was && void prMod.scanPRs(false, undefined, 'refresh') /* C52 */, x))(core.projectSet(p.id, p)))(core.findProject(p.id).ghAccount))) // S26: checked whole, then its secret env values wrapped before its save (envKeys.ts)
   },
   memoryAdd: (p: In<typeof core.memoryAdd> & { from?: { tab?: string } }) => core.memoryAdd({ ...p, tab: p.from?.tab ?? p.tab }), // an agent's (auto-memory), or --mine (yours: agentNo); by: the tab found by its process
   memoryRm: (p: In<typeof core.memoryRm>) => core.memoryRm(p), // an agent's only
@@ -456,7 +456,7 @@ const api = {
   splitPlan: (p: In<typeof filesMod.splitPlan>) => filesMod.splitPlan(p), // X9: laki split --dry: its diff as layers, a plan only
   wsToProject: (p: In<typeof core.wsToProject>) => core.wsToProject(p), // No project's: its folder a project
   wsArchive: (p: Parameters<typeof core.wsArchive>[1] & { id: string }) => core.wsArchive(p.id, { ifClean: !!p.ifClean || !!core.agentCaller(p.from), force: p.force === true, allowLose: p.allowLose === true, from: p.from }), // R1: an agent's only with nothing uncommitted; allowLose: the user's (below, rpcGates agentNo); // { held }: a gate said no (force: yours only)
-  doctor: () => core.doctor(), health: (p: { from?: unknown }) => (notAgent(p, "read what needs attention in Settings"), health()), // F63
+  doctor: () => core.doctor(), health: (p: { from?: unknown }) => (notAgent(p, "read what needs attention in Settings"), health()), ghAccounts: (p: { from?: unknown }) => (notAgent(p, 'read which GitHub accounts gh has'), ghAccounts()), // F63; C52
   diagnostics: (p: { from?: unknown }) => (notAgent(p, 'read the diagnostics (they hold the logs)'), core.diagnostics()), // R6: laki doctor --bundle, Copy diagnostics
   agentContext: (p: In<typeof agentContext>) => (notAgent(p, "read what an agent sees (the user's rule files and MCP servers)"), agentContext(p)), // F6: Settings › Agents & profiles' What it sees, Info's
   agentContextOpen: (p: In<typeof agentContextOpen>) => (notAgent(p, 'open a rule file in the editor'), agentContextOpen(p)),

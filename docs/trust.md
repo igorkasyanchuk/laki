@@ -57,7 +57,7 @@ Counting every agent chat on this Mac (Settings › Usage) reads their files her
 | `github.com` (and the release asset it redirects to) | The update's download: what any download sends | Only when you install an update (a signed Mac: Squirrel downloads it; an AppImage: Laki downloads it and the release's `SHA256SUMS.txt`) | Don't install it; Updates off |
 | `avatars.githubusercontent.com` | A GitHub login in the URL, to draw a PR author's picture | When a PR panel or a widget shows one | Settings › Layout › GitHub pictures |
 | `*.githubusercontent.com`, `github.com/user-attachments` | A request for a picture in an issue or its comments, by the link GitHub gives (a private repo's is signed for a few minutes) | When the Issue tab shows one | Don't open the Issue tab |
-| GitHub, through your `gh` | What `gh` sends, as you: PRs, checks, reviews, issues, codespaces of the repos you add | While a workspace has a branch on GitHub (the PR scans), and as you act | Don't sign `gh` in, or use projects without a GitHub remote |
+| GitHub, through your `gh` | What `gh` sends, as you: PRs, checks, reviews, issues, codespaces of the repos you add. A project with a *GitHub account* of its own: as that one, its token asked of `gh`, kept in memory ten minutes and given to that project's tabs (`GH_TOKEN`), in no file or log | While a workspace has a branch on GitHub (the PR scans), and as you act | Don't sign `gh` in, or use projects without a GitHub remote |
 | Your git remotes, through `git` | `git fetch` and `git push`, as you | New worktrees fetch their base; Ship pushes | Projects without a remote |
 
 ### Only when you set it up or click it

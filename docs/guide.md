@@ -4808,6 +4808,11 @@ tab). Saved as you type:
   message has already, with that value, isn't added again. A value may use the agent variables (`{{agent}}`: Claude
   Code, Codex…; `{{workspace}}`, `{{branch}}`). The Ship sheet shows them under the message. A line that isn't
   `Token: value` is refused. A trusted `.laki.json`'s `trailers` count when the project has none of its own.
+- *GitHub account* (with two or more in `gh auth status`): which of them this project is. Its PRs, checks, Ship, issues and
+  *Reviews for you* go as that account, and so do `gh` and git over HTTPS (when `gh` is git's credential helper) in its tabs from their
+  next start, with no `gh auth switch`; a `GH_TOKEN` in the project's own *Env* wins. Laki asks `gh` for its token as it's
+  needed and writes it nowhere. Signed out of it: *gh isn't signed in as <login>: gh auth login*. Remotes over SSH use your
+  SSH keys, and SSH hosts and cloud workspaces their own `gh`, as before.
 - *Pull requests* (a git repository): what Laki may do to its PRs: *Merge*, *Merge when green*, *Approve*, *Close*, *Revert*
   (above, in *PRs*), and *Fix optional checks* (off): a failed check the base branch doesn't require (coverage, bundle
   size) goes to the agent with *Send CI failures* too; off, a PR whose only failed checks are such shows amber,

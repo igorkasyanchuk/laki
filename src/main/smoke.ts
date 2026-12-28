@@ -424,6 +424,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => !(await has('.settings-page'))],
     ['settings', link('laki://settings'), '.settings-page .settings-nav > button.on'], // its content, not the page's frame: Settings loads as it opens (E8)
     // U10: Basic shows four heads, each only its cards (Look: Theme first); All again; Layout by its link
+    // C52: a project's GitHub account: gh signed in to two, one picked
+    ['settings-gh', async () => {
+      const f = join(process.env.HOME ?? '', 'gh', 'auth')
+      const was = existsSync(f) ? readFileSync(f, 'utf8') : undefined
+      writeFileSync(f, 'github.com\n  Logged in to github.com account ann-work (keyring)\n  Logged in to github.com account ann (keyring)\n')
+      try {
+        await clickText('.settings-nav button', 'shop')
+        await waitFor(() => has('select[aria-label="GitHub account"]'), 'the account')
+        await js("(e => (e.scrollIntoView({ block: 'center' }), (Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, 'ann'), e.dispatchEvent(new Event('change', { bubbles: true })))))(document.querySelector('select[aria-label=\"GitHub account\"]'))")
+        await waitFor(async () => (await rpc('state')).projects.some((p: { ghAccount?: string }) => p.ghAccount === 'ann'), 'kept')
+      } finally {
+        if (was === undefined) rmSync(f)
+        else writeFileSync(f, was)
+      }
+    }, () => js<boolean>("document.querySelector('select[aria-label=\"GitHub account\"]')?.value === 'ann'")],
+    ['settings-gh-off', async () => { const p = (await rpc('state')).projects.find((x: { ghAccount?: string }) => x.ghAccount)!; await rpc('projectSet', { id: p.id, ghAccount: '' }); await link('laki://settings')() }, () => js<boolean>("!document.querySelector('select[aria-label=\"GitHub account\"]')?.value")],
     ['settings-basic', async () => { await waitFor(() => has('.settings-view button'), 'Basic | All'); await clickText('.settings-view button', 'Basic'); await waitFor(() => hasText('.settings-nav button', 'Git & PRs'), 'the Basic heads'); await clickText('.settings-nav button', 'Look') }, async () => (await has('.settings-main[data-basic]')) && (await js<string>("document.querySelector('.settings-main .set-group h3')?.textContent ?? ''")) === 'Theme' && !(await hasText('.settings-main h3', 'Rail'))],
     ['settings-layout', async () => (await clickText('.settings-view button', 'All'), await link('laki://settings/layout?spot=Rail')()), async () => !(await has('.settings-main[data-basic]')) && (await hasText('.settings-main h2', 'Layout')) && (await hasText('.settings-main h3', 'Rail'))],
     // All's list is taller than the window: it scrolls, no row squeezed under its text

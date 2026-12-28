@@ -1,6 +1,7 @@
 #!/bin/sh
 # fake gh: a PR for every branch, CI pending; files in $FAKE_GH answer instead when there
 echo "gh $*" >> "${FAKE_LOG:-/dev/null}"
+[ -n "$FAKE_GH" ] && [ -f "$FAKE_GH/who" ] && echo "$(printenv GH_TOKEN || echo none) $PWD gh $*" >> "$FAKE_GH/who" # C52: as whom, where
 case "$*" in "pr create"*) case "$*" in *--head*) ;; *) git status --porcelain >/dev/null 2>&1 ;; esac ;; esac # the real one, without --head: into any gitlink in the index
 f() { [ -n "$FAKE_GH" ] && [ -f "$FAKE_GH/$1" ] && cat "$FAKE_GH/$1"; }
 case "$*" in
@@ -91,6 +92,7 @@ case "$1 $2" in
   "label list") f labels.json || echo "[]" ;;
   "pr diff") f pr.diff || exit 1 ;;
   "auth status") f auth || exit 1 ;;
+  "auth token") f "as-$6" || { echo "no oauth token found for github.com account $6" >&2; exit 1; } ;; # C52: --hostname github.com --user <login>
   "issue list") f issues.json || exit 1 ;;
   "issue view") f issue.json || { echo "GraphQL: Could not resolve to an issue" >&2; exit 1; } ;;
   "api repos/"*"/actions/runs?"*) f held.json || echo '[]' ;; # a fork's PR: the ids of its runs held for approval (--jq's answer)

@@ -269,6 +269,7 @@ export const GATES: Record<string, Gate> = {
   dbRead: { who: 'from', agent: 'own', remote: 'answer', read: true },
   detach: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   device: { who: 'from', agent: 'own', remote: 'no' }, // remote no: an app's window. An agent's look at other apps' windows: asked, none sandboxed or in Recording mode (main.ts windowAsk, boxNo)
+  ghAccounts: { who: 'from', agent: { no: 'read which GitHub accounts gh has' }, remote: 'no' }, // C52
   health: { who: 'from', agent: { no: 'read what needs attention in Settings' }, remote: 'no' },
   diagnostics: { who: 'from', agent: { no: 'read the diagnostics (they hold the logs)' }, remote: 'no' },
   diff: { who: 'from', agent: 'own', remote: 'answer', read: true, telegram: 'answer', client: { scope: 'read', ws: 'ws' } },
@@ -783,7 +784,7 @@ keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn 
 // mcpRules, teamMessages, the PR switches, paths), spend, what reaches the user (muted, important) or a camera (private),
 // what every agent is told (memory), a Browsers page
 export const AGENT_PROJECT_OK = new Set(['name', 'rows', 'notes', 'sort', 'color', 'icon', 'letters', 'picture'])
-export const AGENT_PROJECT_NO = new Set(['config', 'memory', 'inRepo', 'private', 'muted', 'cap', 'burnCap', 'costWarn', 'allow', 'alwaysAsk', 'mcpRules', 'teamMessages', 'chatHistory', 'seps', 'paths', 'keepRunning'])
+export const AGENT_PROJECT_NO = new Set(['config', 'memory', 'inRepo', 'private', 'muted', 'cap', 'burnCap', 'costWarn', 'allow', 'alwaysAsk', 'mcpRules', 'teamMessages', 'chatHistory', 'seps', 'paths', 'keepRunning', 'ghAccount'])
 export const AGENT_WS_OK = new Set(['name', 'asked', 'auto', 'color', 'icon', 'pinned', 'railPin', 'waitingOn', 'unrelate', 'cap'])
 export const AGENT_WS_NO = new Set(['autoFix', 'autoReview', 'autoMerge', 'autoLand', 'muted', 'important', 'private', 'pending', 'start', 'browser', 'setupFail'])
 

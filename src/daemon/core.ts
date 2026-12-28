@@ -54,7 +54,7 @@ import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
 import { botsView } from './bots.ts'
 import { leftoversView } from './leftovers.ts'
-import { reviewsView } from './reviewsFor.ts'; import { landView } from './landWatch.ts'
+import { ghAccountOk, GH_AS_OUT, ghRun, ghTab } from './ghAccount.ts'; import { reviewsView } from './reviewsFor.ts'; import { landView } from './landWatch.ts'
 import { latersView } from './later.ts'
 import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
@@ -1243,7 +1243,7 @@ export function noNested(at: At, args: string[]) {
 export async function exec(at: At, cmd: string, args: string[], { why, ...o }: { timeout?: number; maxBuffer?: number; env?: NodeJS.ProcessEnv /* this Mac's only */; why?: string /* a gh's reason (ghCount) */ } = {}) {
   if (cmd === 'gh') ghCount(args, why)
   if (cmd === 'git') args = noNested(at, args)
-  if (!at.host) return run(cmd, args, { cwd: at.path, maxBuffer: 64 << 20, ...o })
+  if (!at.host) return ghRun(at, cmd, args, { cwd: at.path, maxBuffer: 64 << 20, ...o }) // C52: as its project's account
   const h = await hostUp(at.host)
   return slot(at.host, () => run('ssh', [...sshOpts(at.host!), at.host!, `export PATH=${q(h.path)}; cd ${q(at.path)} && exec ${[cmd, ...args].map(q).join(' ')}`], { maxBuffer: 64 << 20, ...o }))
 }
@@ -1424,7 +1424,7 @@ function slugActions(first?: RunAction[]) {
 
 // a group's own model, effort, permission mode and base (Edit group): short words, a branch's characters
 const sepWords = (x: Sep) => Object.fromEntries((['perm', 'model', 'effort', 'base'] as const).flatMap(k => (typeof x[k] === 'string' && (k === 'perm' || x[k]!.trim()) && /^[\w./:@[\]-]{0,120}$/.test(x[k]!.trim()) ? [[k, x[k]!.trim()]] : [])))
-type ProjectPatch = { chatHistory?: unknown; burnCap?: unknown; teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
+type ProjectPatch = { ghAccount?: unknown; chatHistory?: unknown; burnCap?: unknown; teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
 // S26: the project as the patch leaves it, on a copy: refused whole, or nothing of it changed yet (main.ts asks it before
 // a secret is stored). then: what else it does, once it's taken
 function projectDraft(ref: string, o: ProjectPatch) {
@@ -1432,7 +1432,7 @@ function projectDraft(ref: string, o: ProjectPatch) {
   const then: (() => void)[] = []
   // Commit trailers: up to five Token: value lines (shared/prTemplate.ts TRAILER), else the whole set refused
   const trailers = o.config ? trailersOk(o.config.trailers) : undefined
-  if (o.burnCap !== undefined) p.burnCap = burnParse(o.burnCap) // U241
+  if (o.burnCap !== undefined) p.burnCap = burnParse(o.burnCap); if (o.ghAccount !== undefined) p.ghAccount = ghAccountOk(o.ghAccount) // U241; C52
   if (o.costWarn !== undefined) p.costWarn = costWarnParse(o.costWarn) // #3: its own amounts over Settings' (cap.ts costWarnOf); null: Settings'
   if (o.keepRunning !== undefined && p.host) p.keepRunning = o.keepRunning === true || undefined // #2 (hosts.ts keepOn)
   if (o.teamMessages !== undefined) p.teamMessages = o.teamMessages === 'ask' ? 'ask' : undefined // A64: a family's messages ask first too (unset: they don't)
@@ -1872,7 +1872,7 @@ export function lakiEnv(ws: Workspace, tab: Tab, extra: Record<string, string> =
     // an agent's links as links (OSC 8: claude's [#12](url) shows #12, xterm opens it); an env below may say 0. Not
     // in shells: tools that honor it put the escapes in piped output too
     ...(tab.kind === 'agent' && { FORCE_HYPERLINK: '1' }),
-    ...state.settings?.env, // Settings → General: every session's
+    ...(!ws.host && ghTab(ws)), ...state.settings?.env, // C52: its project's GitHub account; Settings → General: every session's
     ...projectConfig(ws).env,
     ...presetOf(tab)?.env,
     ...(!ws.host && accountEnv(tab.account)), // its account's config folder (accounts.ts): none for the agent's own
@@ -3009,7 +3009,7 @@ export function ghSays(x: unknown, what: string, e = (x ?? {}) as { stderr?: unk
   if (e.code === 'ENOENT') return `gh isn't installed: ${process.platform === 'darwin' ? 'brew' : 'sudo apt'} install gh, then gh auth login`
   if (/exec: gh: not found|gh: command not found|command not found: gh/.test(err)) return "gh isn't installed on the SSH host: install it there, then gh auth login" // exec's
   if (GH_NOT_HOST.test(err)) return "This repository's remote isn't a GitHub host gh knows. For GitHub Enterprise: gh auth login --hostname <host>"
-  if (GH_OUT.test(err)) return "gh isn't signed in: run gh auth login"
+  if (GH_OUT.test(err)) return GH_AS_OUT.exec(err)?.[0] ?? "gh isn't signed in: run gh auth login"
   if (/could not resolve to (a pull ?request|an issue)|no pull requests found|not found/i.test(err)) return `${what} not found`
   return `gh: ${err.trim().split('\n')[0]}`
 }

@@ -40,6 +40,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot asked from Slack asks you back there: its question comes to the same thread with a button per option, and a tap (or a reply that names one) answers it; answered in Laki first, the buttons go.
 - A bot's question reaches your phone, as an agent's does (Settings › Phone pushes, Telegram, a paired Slack): a plain one with its choices as buttons, one Laki acts on to answer on the Mac; its *Done* too. The bot's *Notifications*, Do not disturb and *I'm at the Mac* hold as ever.
 - *Finish review…* in the Review tab ends your review of a PR in Laki: a summary, and *Comment*, *Approve* or *Request changes*, sent as one review with your comments. Commits pushed since you read the diff hold an *Approve* until you say so again.
+- *GitHub account* in a project's settings: a work and a personal account on one Mac, each project as its own, with no `gh auth switch`. PRs, checks, Ship, issues, reviews asked of you and `gh` in its tabs go as it; the token stays with `gh`.
 
 ## 0.115.0 · Dec 28, 2026
 

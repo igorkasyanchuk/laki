@@ -5,7 +5,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { type SkipOn, skipTime } from '../shared/runStart.ts'
 import type { Project, Workspace } from '../shared/types.ts'
-import { checks, ghCount, prOf, run, state, tabStatus } from './core.ts'
+import { checks, ghCount, prOf, state, tabStatus } from './core.ts'
+import { ghRun } from './ghAccount.ts'
 import { repoOf } from './inbound.ts'
 
 export type Fact = { holds: boolean; now: string }
@@ -32,7 +33,7 @@ export async function holds(on: SkipOn, its: Workspace[], repo: () => Promise<st
   for (const tag of [`v${on.ref}`, on.ref]) {
     const args = ['api', `repos/${at}/releases/tags/${tag}`]
     ghCount(args)
-    const e = await run('gh', args, { cwd: homedir(), timeout: 20_000 }).then(x => JSON.parse(String(x.stdout)) as { draft?: boolean }, (e: Error & { stderr?: unknown }) => e)
+    const e = await ghRun(its[0] ?? { path: homedir() }, 'gh', args, { cwd: homedir(), timeout: 20_000 }).then(x => JSON.parse(String(x.stdout)) as { draft?: boolean }, (e: Error & { stderr?: unknown }) => e)
     if (!(e instanceof Error)) return e.draft === false ? { holds: false, now: `release ${on.ref} is published` } : { holds: true, now: `release ${on.ref} is a draft` }
     if (!/\b404\b|not found/i.test(`${e.message} ${String(e.stderr ?? '')}`)) return // offline, signed out
   }

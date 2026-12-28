@@ -479,6 +479,7 @@ export type Project = { chatHistory?: true /* F110: its agents may search its pa
   cap?: Cap // a new workspace's spend cap here, unless its agent's profile has one (cap.ts)
   burnCap?: number // U241: dollars its agents may spend in any 10 minutes, apart from the global cap (cap.ts burnTick); none: in the global one
   costWarn?: CostWarn // #3: its workspaces' cost warning amounts, over Settings' (on: false turns it off here)
+  ghAccount?: string // C52: the GitHub login its gh runs as, of those gh is signed in to (ghAccount.ts); unset: the one gh uses
   keepRunning?: boolean // #2: an SSH host's: its tabs under tmux or dtach there, attached again as the connection comes back (hosts.ts)
   memory?: Memory[] // the project page's Memory, newest last: the user's (MEMORY_MAX) and what agents learned (auto, MEMORY_MAX); claude and codex get both at every start
   compacted?: CompactRun // its learned memories' last compaction (daemon/memory.ts): when, how many before and after, why, or what failed
@@ -2559,7 +2560,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 493
+export const API = 494
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined
