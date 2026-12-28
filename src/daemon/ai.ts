@@ -668,7 +668,7 @@ export async function aiAsk(p: { room?: string /* A113 */; web?: 'off' /* C45: t
     throw e
   }
   if (was) unsay(t, was)
-  ;(x => x && say(t, 'user', x, undefined, true))(bot && haltBack(bot, t.id)) // A185: before your words: history's, and what a CLI's session missed (aiSeen.ts)
+  const missed = bot && haltBack(bot, t.id); if (missed) say(t, 'user', missed, undefined, true) // A185: before your words: history's, and what a CLI's session missed (aiSeen.ts)
   say(t, 'user', ask, images, p.laki)
   onAccepted?.()
   if (p.sender || p.files?.length) Object.assign(t.chat.at(-1)!, { ...(p.sender && { from: p.sender }), ...(p.files?.length && { files: p.files }) }), changed(t)
@@ -684,7 +684,7 @@ export async function aiAsk(p: { room?: string /* A113 */; web?: 'off' /* C45: t
   const where = typeof p.context === 'string' ? p.context.trim().slice(0, CONTEXT_MAX) : ''
   // a bot hears whose message it is: only the user's own is their word (the daemon's to say, never the text's)
   // F9: a side thread's first message: the main chat's message it was started from, with it (the model's only)
-  const quote = bot && heard(t.chat).filter(m => m.role === 'user').length === 1 ? bot.threads?.find(x => x.id === botThreadOf(t.id))?.quote : undefined
+  const quote = bot && heard(t.chat).filter(m => m.role === 'user').length === (missed ? 2 : 1) ? bot.threads?.find(x => x.id === botThreadOf(t.id))?.quote : undefined
   const said = bot ? `${from ? `[This is not the user's message: it is from ${from}.]` : "[This message is the user's own.]"}\n${quote ? `[A side thread of your chat with the user, started from this message of your main chat:]\n${fenced(quote)}\n\n` : ''}${ask}` : ask
   const o: Opts = { backend, ...(web && { web }), t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: (on ? on.effort : bot?.effort) || pre?.effort || undefined, ...(bot && { left: () => (l => l && { ...l, usd: l.usd - (r.before ?? 0) })(botLeft(bot)) }) }
   Object.assign(t, { trace: undefined, turnAt: bot ? t0 : undefined, rec: bot ? turnRec(bot.id, t0, { origin: t.origin ?? (from || (t.own ? 'you' : undefined)), text: ask }) : undefined }) // F45: its record
@@ -700,7 +700,7 @@ export async function aiAsk(p: { room?: string /* A113 */; web?: 'off' /* C45: t
     if (bot && r.capped) cappedEnd(bot, t.id, r.capped, !!from && !!p.again); if (said && r.cont) (t.chat.at(-1)!.ask = { id: randomBytes(6).toString('hex'), options: ['Continue'], cont: true }), changed(t) // R74: its summary at the ceiling: Continue goes on
     if (bot) clientBotTurn(t.id, r.text, t.asked ? t.chat.findLast(m => m.ask)?.ask : undefined, p.client) // X12: a client that asked it hears back (its webhook)
     if (bot) botTurnEnd(t.id, r.text, !!t.asked, { ask: t.asked ? t.chat.findLast(askOpen) : undefined, own: !!t.own, tg, hops: t.hops ?? 0, by: p.sender?.bot, room: p.room, woken: !!p.laki && !!onAccepted }) // F16: a lane's Done: or ask, a line in the main chat; A107: your turn's Done: looked at; A112: a helper's to its lead once nothing says otherwise
-    return { text: r.text, ...(p.laki && spentAll(r) && { cost: spentAll(r) }), ...(bot && t.asked ? (m => m && { asks: { chat: t.id, id: m.ask!.id, text: m.text } })(t.chat.findLast(askOpen)) : {}) } // W9: the daemon's own ask (botRun: a Bot block's run counts it); W61: a question to the user, not an answer yet
+    return { text: r.text, ...(r.capped && { capped: r.capped }), ...(p.laki && spentAll(r) && { cost: spentAll(r) }), ...(bot && t.asked ? (m => m && { asks: { chat: t.id, id: m.ask!.id, text: m.text } })(t.chat.findLast(askOpen)) : {}) } // W9: the daemon's own ask (botRun: a Bot block's run counts it); W61: a question to the user, not an answer yet
   } catch (e) {
     const msg = ctl.signal.aborted ? (typeof ctl.signal.reason === 'string' ? ctl.signal.reason : 'stopped') : (e as Error).message
     if (!cappedOf(e)) call.error = msg

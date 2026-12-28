@@ -2243,3 +2243,70 @@ test('A187: off: a task starts nothing; on: one turn, high first, a blocked one 
   await rig.rpc('botAsk', { id: bot.id, text: 'go on' })
   await until(async () => (await handed()).length === 6, 'goes on')
 })
+
+test("A187: its stuck card: a task you ticked meanwhile stays done after Skip it, Turn it off turns it off; your words let it go on, a thread you stopped or not", async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Ok.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Worker' })
+  const chat = `bot:${bot.id}`
+  const its = async () => (await rig.rpc('state')).bots[0]
+  const card = () => until(async () => (await rig.rpc('aiState', { chat })).chat.findLast((m: any) => m.ask?.act?.ids?.[0]?.startsWith('task:') && m.ask.picked === undefined), 'its card')
+  const add = async (text: string) => (await rig.rpc('botTask', { id: bot.id, op: 'add', text })).task
+  const login = await add('Fix the login')
+  await rig.rpc('botSet', { id: bot.id, queue: true })
+  const first = await card()
+  await rig.rpc('botTask', { id: bot.id, op: 'done', task: login.id })
+  await rig.rpc('aiAnswer', { chat, id: first.ask.id, n: 0 })
+  assert.equal((await its()).tasks.find((x: any) => x.id === login.id).state, 'done')
+  // a thread stopped: your message in the main chat lets the queue go on all the same
+  const th = await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'Side' })
+  await rig.rpc('botStop', { id: bot.id, thread: th.id })
+  await add('Ship it')
+  const second = await card()
+  await rig.rpc('botAsk', { id: bot.id, text: 'look at it again from the start' })
+  const third = await until(async () => (c => c.ask.id !== second.ask.id && c)(await card()), 'handed out again, stuck again')
+  await rig.rpc('aiAnswer', { chat, id: third.ask.id, n: 2 })
+  assert.deepEqual([(await its()).queue, (await its()).queueSays], [undefined, undefined])
+})
+
+test("A187: a card that your bot's spend a day is reached holds no next task the day after", async t => {
+  let cost = 0.6
+  const next = /Next in your task list: “[^”]+” \((\w+)\)/
+  const or = await openrouter(t, [], body => (m => reply(m && body.tool_choice !== 'none' && body.messages.at(-1).role === 'user' ? { content: '', tool_calls: [{ id: `c${or.hits.length}`, type: 'function', function: { name: 'laki_bot_tasks', arguments: JSON.stringify({ op: 'done', id: m[1] }) } }] } : { content: 'Ok.' }, { prompt_tokens: 1, completion_tokens: 1, cost }))(next.exec(JSON.stringify(body.messages.at(-1).content))))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Worker' })
+  await rig.rpc('botSet', { id: bot.id, cap: 0.5 })
+  for (const text of ['One', 'Two', 'Three']) await rig.rpc('botTask', { id: bot.id, op: 'add', text })
+  await rig.rpc('botSet', { id: bot.id, queue: true })
+  const card = await until(async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.find((m: any) => m.ask?.act?.ids?.[0]?.startsWith('cap:')), 'its card')
+  assert.match(card.text, /I go on with this tomorrow/)
+  cost = 0.001
+  await rig.stop()
+  Object.assign(rig.env, { LAKI_NOW: new Date(Date.now() + 86400e3).toISOString(), LAKI_NOW_AT: String(Date.now()) })
+  await rig.start()
+  await rig.rpc('scheduleTick', { now: Date.now() + 86400e3 })
+  await until(async () => (await rig.rpc('state')).bots[0].tasks.every((x: any) => x.state === 'done'), 'the rest done, the card unanswered')
+})
+
+test("A185: a thread's first message after a Stop still has the message it was started from", async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Ok.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  await rig.rpc('botsPause', { on: true })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'yours' })
+  await rig.rpc('botKeepWs', { id: bot.id, ws: ws.id })
+  await rig.rpc('botStop', { id: bot.id })
+  await rig.rpc('botsPause', { on: false })
+  const th = await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'Side', quote: 'The totals round down.' })
+  await rig.rpc('botAsk', { id: bot.id, thread: th.id, text: 'why?' })
+  const sent = JSON.stringify(or.hits[0].body.messages)
+  assert.ok(sent.includes('While you were stopped'), 'what it missed')
+  assert.ok(sent.includes('The totals round down.'), 'the message it was started from')
+})

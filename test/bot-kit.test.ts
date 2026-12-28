@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { quietTill, restTill } from '../src/shared/types.ts'
 import { fileSafe } from '../src/daemon/botKit.ts'
-import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 test('quietTill: inside, outside, past midnight, unset or the same', () => {
   const at = (h: number, m = 0) => new Date(2026, 11, 14, h, m).getTime()
@@ -330,4 +330,32 @@ test('A191: a deleted bot comes back with its id, instructions, memory, tasks, t
   assert.deepEqual((await rig.rpc('botTrashList')).bots, [])
   const trash = process.platform === 'darwin' ? join(rig.home, '.Trash') : join(rig.data, 'trash')
   assert.ok(readdirSync(trash).some(n => /^bot-Keeper-2-\d+$/.test(n) && existsSync(join(trash, n, bot.id, 'bot.json'))))
+})
+
+test('A191: a bot deleted while it answers comes back too; a task it gave away and that ended meanwhile is done; what waited to be asked of it is not asked again', async t => {
+  const or = await openrouter(t, [], body => (/slow one/.test(JSON.stringify(body.messages.at(-1))) ? { slow: true } : reply({ content: 'Ok.' })))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Keeper' })
+  const other = await rig.rpc('botAdd', { name: 'Hand' })
+  const task = (await rig.rpc('botTask', { id: bot.id, op: 'add', text: 'Watch the PRs' })).task
+  await rig.rpc('botTaskGive', { id: bot.id, task: task.id, to: other.id })
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'look', when: 'every day at 9am', name: 'Daily' })
+  const ask = rig.rpc('botAsk', { id: bot.id, text: 'a slow one' }).catch(() => {})
+  await until(async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'at work')
+  await rig.rpc('scheduleRun', { id: s.id })
+  const at = join(rig.data, 'bots', bot.id)
+  await until(() => existsSync(join(at, 'asks.json')), 'the routine waits in its line')
+  await rig.rpc('botRm', { id: bot.id })
+  await ask
+  await sleep(300)
+  const row = (await rig.rpc('state')).bots.find((b: any) => b.id === other.id).tasks[0]
+  await rig.rpc('botTask', { id: other.id, op: 'done', task: row.id })
+  await rig.rpc('botRestore', { key: (await rig.rpc('botTrashList')).bots[0].key })
+  const back = (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id)
+  assert.deepEqual([back.name, back.tasks[0].state, back.tasks[0].gave], ['Keeper', 'done', undefined])
+  assert.match(readFileSync(join(at, 'chat.json'), 'utf8'), /a slow one/)
+  assert.ok(!existsSync(join(at, 'asks.json')))
 })

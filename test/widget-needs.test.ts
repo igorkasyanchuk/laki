@@ -123,3 +123,14 @@ test("F125: a repo's extension that adds a name to needs.env is off until you lo
   assert.deepEqual([w.on, w.changed], [false, true])
   assert.match((await rig.rpc('widgetWhat', { id })).text, /`FAKE_API_TOKEN`/)
 })
+
+test('F125: a rewrite that only adds a name to needs.env turns it off, as a new command does', async t => {
+  const rig = await fresh(t, { env: { FAKE_API_TOKEN: 'fake-secret' } })
+  const write = (more: object) => rig.rpc('widgetWrite', { id: 'v', files: { 'widget.json': JSON.stringify({ name: 'V', fetch: 'echo "{}"', sample: {}, ui: { type: 'text', value: 'x' }, ...more }) } })
+  await write({})
+  await rig.rpc('widgetSet', { id: 'v', on: true, seen: (await rig.rpc('widgetWhat', { id: 'v' })).hash })
+  await write({ description: 'Only its looks' })
+  assert.equal((await find(rig, 'v')).on, true, 'what it runs is the same')
+  await write({ needs: { env: ['FAKE_API_TOKEN'] } })
+  assert.equal((await find(rig, 'v')).on, false)
+})

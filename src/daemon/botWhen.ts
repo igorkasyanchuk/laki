@@ -26,7 +26,7 @@ function repoNo(b: Bot, repo: string): string | undefined {
   if (b.projects?.length && !its(b).some(p => inRepo(p, repo))) return `${repo} is in none of your projects`
 }
 const repoIn = (w: WakeWhen) => (w.kind === 'pr' || w.kind === 'issue' ? w.ref.split('/').slice(3, 5).join('/') : w.repo)
-const ownPr = (w: WakeWhen) => (w.kind === 'pr' ? state.workspaces.map(x => prOf(x.id)).find(p => p?.url.toLowerCase() === w.ref.toLowerCase()) : undefined) // the PR scan's: no gh call
+const ownPr = (w: WakeWhen) => (w.kind === 'pr' && state.settings?.bgRefresh !== false /* else nothing scans it */ ? state.workspaces.filter(x => !x.archived /* not scanned any more */).map(x => prOf(x.id)).find(p => p?.url.toLowerCase() === w.ref.toLowerCase()) : undefined) // the PR scan's: no gh call
 const asksGh = (w: WakeWhen) => (w.kind === 'pr' ? !ownPr(w) : w.kind === 'issue' || w.kind === 'release')
 async function look(b: Bot, w: WakeWhen, t: number): Promise<Saw> {
   const repo = repoIn(w)

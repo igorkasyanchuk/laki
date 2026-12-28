@@ -9,6 +9,7 @@ import { move, readJson, writeAtomic } from '../shared/conn.ts'
 import type { Bot, Workspace } from '../shared/types.ts'
 import { nextRun } from '../shared/when.ts'
 import { trashRoot } from './archive.ts'
+import { givenSync } from './botGiven.ts'
 import { botDir } from './bots.ts'
 import { changed, log, save, state } from './core.ts'
 import { dir } from './dir.ts'
@@ -61,8 +62,13 @@ export function botRestore(o: { key?: unknown }) {
   if (there?.length) b.projects = there // every one gone: they stay, or it would work in all of them
   if (b.under && !state.bots?.some(x => x.id === b.under && !x.under)) delete b.under
   const to = botDir(b.id)
-  if (existsSync(to)) throw new Error(`${to} is there already: move it away first`)
+  if (existsSync(to)) { // what a turn that was ending as it was deleted still wrote (botTurns.ts): no bot's, to the Trash
+    const aside = join(trashRoot(), `bot-left-${Date.now()}`)
+    mkdirSync(aside, { recursive: true, mode: 0o700 })
+    move(to, join(aside, b.id))
+  }
   renameSync(from, to)
+  rmSync(join(to, 'asks.json'), { force: true }) // who asked was told it was deleted: nothing of it starts again
   taskBoards(b.id, join(to, 'boards'), false)
   rmSync(join(to, 'bot.json'), { force: true })
   ;(state.bots ??= []).push(b)
@@ -74,6 +80,7 @@ export function botRestore(o: { key?: unknown }) {
       delete s.pausedWhy, delete s.pausedField
       if (k.routines?.includes(s.id) && !s.archived) (s.on = true), (s.next = nextRun(s.rule, now())), routines++
     }
+  givenSync() // A186: a task it gave away may have ended meanwhile
   log(`bot ${b.name}: restored`)
   save(), changed()
   return { id: b.id, name: b.name, routines, ...(lost && { lost }), ...(b.vault?.length && { secrets: b.vault.map(v => v.name) }) }

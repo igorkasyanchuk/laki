@@ -5,7 +5,7 @@
 // none out twice. Not moved after the second: the queue stops there (queuePaused) and asks you on a card, as a bot that
 // gives up does (botGiveUp.ts' kind). Your Stop stops it too; your next message lets it go on (botHeard)
 import { now as clockNow } from '../shared/clock.ts'
-import { blockersOf, type Bot, type BotTask, BOT_WIP, nextTask, restTill } from '../shared/types.ts'
+import { askHolds, blockersOf, type Bot, type BotTask, BOT_WIP, nextTask, openAsks, restTill } from '../shared/types.ts'
 import { aiCardNow, aiChatNow, aiWake } from './ai.ts'
 import { botChat, botHeld, botReport, botStarts, botsWake } from './bots.ts'
 import { limitOf } from './botHold.ts'
@@ -39,7 +39,7 @@ export function queueTick() {
   for (const b of state.bots ?? []) {
     if (!b.queue || b.queuePaused || whyNot(b) || botHeld(b.id)) continue
     const c = aiChatNow(botChat(b.id))
-    if (c.busy || c.asks || c.queued || aiWake.active(b.id)) continue
+    if (c.busy || c.queued || openAsks(aiWake.msgs(botChat(b.id))).some(askHolds) /* a question: not a card Laki acts on itself, its spend's (botCapEnd.ts) among them */ || aiWake.active(b.id)) continue
     const now = under(b)
     if (now && (now.state !== 'open' || atWork(now))) {
       b.queueAt!.n = 0 // it moved: open again later, it's handed out anew
@@ -68,7 +68,8 @@ export async function queuePick(bot: string, task: string, n: number, rpc: (meth
   const b = state.bots?.find(x => x.id === bot)
   if (!b) return 'That bot is gone.'
   if (n === 2) return await rpc('botSet', { id: bot, queue: null }), 'Off: it waits for you to hand it its tasks.'
-  await rpc('botSet', { id: bot, queuePaused: null, ...(n === 0 && { tasks: b.tasks?.map(x => (x.id === task ? { ...x, state: 'waiting', waitOn: 'you', waitNote: 'skipped' } : x)) ?? [] }) })
+  const open = b.tasks?.some(x => x.id === task && x.state === 'open') // not done or given away since
+  await rpc('botSet', { id: bot, queuePaused: null, ...(n === 0 && open && { tasks: b.tasks?.map(x => (x.id === task ? { ...x, state: 'waiting', waitOn: 'you', waitNote: 'skipped' } : x)) ?? [] }) })
   setImmediate(botsWake) // its card closed by then
-  return n === 0 ? 'Skipped: it waits for you in its Tasks. On to the next.' : 'It tries again.'
+  return n !== 0 ? 'It tries again.' : open ? 'Skipped: it waits for you in its Tasks. On to the next.' : 'It isn’t open any more: on to the next.'
 }

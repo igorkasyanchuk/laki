@@ -119,3 +119,38 @@ test('A188: a workspace done and a release out; a hidden project never', async t
   await assert.rejects(wake({ when: 'pr https://github.com/acme/shop/pull/1 merged' }), /acme\/shop is hidden/)
   await assert.rejects(wake({ when: `workspace ${ws.id} done` }), /no workspace mine/)
 })
+
+test("A188: the PR of a workspace archived since is looked at on GitHub: the PR scan leaves it as it was", async t => {
+  const rig = await fresh(t)
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/shop.git'], { cwd: rig.repo, env: rig.env })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Waiter', projects: [p.id] })
+  const url = 'https://github.com/acme/shop/pull/812'
+  const pr = (state: string) => JSON.stringify({ number: 812, title: 'Cart totals', state, url, headRefOid: 'h1' })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), pr('OPEN'))
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'cart' })
+  await rig.rpc('prRefresh', { ws: ws.id })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)?.pr?.state === 'OPEN', 'its PR')
+  await rig.rpc('wsArchive', { id: ws.id })
+  writeFileSync(join(rig.env.FAKE_GH, `pr-${url.replace(/\//g, '_')}.json`), pr('MERGED'))
+  assert.equal((await rig.rpc('botWake', { bot: bot.id, botKey: BOT_KEY, when: `pr ${url} merged` })).already, 'PR #812 is merged')
+})
+
+test('A188: with PR checks on their own off, a PR of its own workspace is looked at on GitHub', async t => {
+  const rig = await fresh(t)
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/shop.git'], { cwd: rig.repo, env: rig.env })
+  await rig.rpc('settingsSet', { bots: true, bgRefresh: false })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Waiter', projects: [p.id] })
+  const url = 'https://github.com/acme/shop/pull/812'
+  const pr = (state: string) => JSON.stringify({ number: 812, title: 'Cart totals', state, url, headRefOid: 'h1' })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), pr('OPEN'))
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'cart' })
+  await rig.rpc('prRefresh', { ws: ws.id })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)?.pr?.state === 'OPEN', 'its PR')
+  writeFileSync(join(rig.env.FAKE_GH, `pr-${url.replace(/\//g, '_')}.json`), pr('MERGED'))
+  assert.equal((await rig.rpc('botWake', { bot: bot.id, botKey: BOT_KEY, when: `pr ${url} merged` })).already, 'PR #812 is merged')
+})

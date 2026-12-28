@@ -1894,7 +1894,7 @@ function botSend(r: FlowRun, b: Block, vars: Record<string, string>): Send {
     say(`${blockName(b)}: asks ${bot.name}`, text); const { began, ...clock } = dayClock((b.timeout ?? CALL_TIMEOUT) * MIN_MS, stop); signal = clock.signal
     const call = async (text: string) => {
       const a = await botRun(bot.id, text, began, { origin: `the workflow ${JSON.stringify(r.flow.name)}'s request`, signal })
-      let answer = (a.text ?? '').trim()
+      let answer = (a.text ?? '').trim(); if (a.capped) throw ((r.cost = (r.cost ?? 0) + (a.cost ?? 0)), new Error(`${bot.name} stopped before it was done: its $${a.capped.cap} a ${a.capped.why} is spent`)) // A332: half of it is no answer
       if (a.against) say(`${bot.name}: ${againstSaid(a)}`, answer)
       if (a.asks) {
         // W61: it asks you: the block waits for your pick in its chat, however long, then for its answer to that

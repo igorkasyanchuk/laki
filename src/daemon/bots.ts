@@ -47,7 +47,7 @@ import { fileGone, keepFile } from './unsavedFiles.ts'
 import { broadcast, agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, proofs, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm, roomHooks } from './core.ts'
 import { restoredAt } from './resources.ts'
 import { chatRead } from './meters.ts'
-import { botCapToday, botOver, dayOver, dayWhy, botRaise, botSpendMonth, burnParse, botSpendToday, botSpent, monthRoll } from './cap.ts'
+import { type BotLeft, botCapToday, botOver, dayOver, dayWhy, botRaise, botSpendMonth, burnParse, botSpendToday, botSpent, monthRoll } from './cap.ts'
 import { AGAIN, cappedOf } from './botCapEnd.ts'
 import { checkClean, checkOld, checkTurn } from './checkTurn.ts'
 import { typedEnd, typedOff, typedSays } from './botTyped.ts'
@@ -1217,7 +1217,7 @@ const QUOTE_HEAD = 200, QUOTE_TAIL = 600 // A43: what it set out to say, and how
 // secrets' shapes masked
 export const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_HEAD + QUOTE_TAIL ? `${t.slice(0, QUOTE_HEAD)}\n[… ${t.length - QUOTE_HEAD - QUOTE_TAIL} characters …]\n${t.slice(-QUOTE_TAIL)}` : t)}`)(redact(text ?? '').trim())
 // asks (W61): its turn ended with a question to the user, open in that chat: no answer yet (botPicked waits for it)
-export type BotSaid = { text?: string; cost?: number; asks?: { chat: string; id: string; text: string }; against?: string /* R179: what speaks against its Done: */ }
+export type BotSaid = { text?: string; cost?: number; asks?: { chat: string; id: string; text: string }; against?: string /* R179: what speaks against its Done: */; capped?: BotLeft /* A332: it stopped there, not done */ }
 export type BotFrom = { room?: string /* A113: a Room's group: what it starts in this turn is told there once done */; origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; images?: string[] /* R163: the pictures among them, for its model */; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true | ((e: unknown) => boolean) /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
 export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<BotSaid>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; end: (chat: string, why: string) => void; waits: (chat: string) => boolean /* A134 */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
@@ -2125,7 +2125,8 @@ export function botsWake() {
     const held = holdLine(rb) // A131: the kept ones wait; a workflow's or a room's goes on and is refused, as before
     for (const x of held ? [] : [...list]) (why => why && dropAsk(id, x, `not needed: ${why}`))(x.k?.about ? noMore(rb, x.k) || aboutOver(x.k.about, state.bots.find(s => s.id === x.k!.o.sender?.bot)) : '')
     const line = asks.get(id) ?? [] // without the dropped ones
-    const next = line.findIndex(x => !x.look && (!held || !x.k) && !((x.k?.next ?? 0) > Date.now()))
+    const waits = (x: Asked) => !!x.k || (dayOver() && !x.o.room) // A333: a workflow's Bot block waits for today's cap too (flowDay.ts dayClock); a room's message is refused, as yours
+    const next = line.findIndex(x => !x.look && (!held || !waits(x)) && !((x.k?.next ?? 0) > Date.now()))
     if (next < 0 || !turnMay(rb, chat) || asksIn(chat)) continue // one turn a bot at once (F9: its threads'), a router's a chat each (F16)
     const [a] = line.splice(next, 1)
     if (!line.length) asks.delete(id)
@@ -2333,7 +2334,7 @@ export function botHeard(id: string, chat?: string) {
     if (f?.id === id && !(f.stopped && f.thread && still.has(f.thread)) && (f.stopped || f.wakes || f.mark !== undefined)) w.keptBy === f ? (w.keptBy = followAnew(f)) : (w.fromBot = followAnew(f)) // W31: idle from 0 too
   }
   save()
-  ;(b => b && (haltHeard(b, still), still.size === 0 && (giveUpsDone(b, chat), delete b.queuePaused, delete b.queueAt)))(state.bots?.find(b => b.id === id)) // A185, A140
+  ;(b => b && (haltHeard(b, still), delete b.queuePaused, delete b.queueAt /* A187: a thread still stopped holds none of it */, still.size === 0 && giveUpsDone(b, chat)))(state.bots?.find(b => b.id === id)) // A185, A140
   if (open) botsCatchUp(id)
 }
 // the Work tab's Stop following / Follow again: one workspace it started, its events dropped or back (its wakes from 0)

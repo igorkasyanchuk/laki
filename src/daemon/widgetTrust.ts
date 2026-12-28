@@ -5,7 +5,7 @@ import { basename, join } from 'node:path'
 import { type Dirent, readdirSync, readFileSync, realpathSync, type Stats, statSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { actionCmd, gateOf, globMatch } from '../shared/widgetSchema.ts'
+import { actionCmd, gateOf, globMatch, needsOf } from '../shared/widgetSchema.ts'
 import { hasScript } from '../shared/widget.ts'
 import { termsOf } from '../shared/widgetUi.ts'
 import { type Entry, find, guarded, type Manifest, manifestOf, oneFile, onOf, scanWidgets, sourceOf, under, widgets } from './widgets.ts'
@@ -107,7 +107,7 @@ export function filesHash(w: Entry, fresh = false) {
 export function runsOf(d: string) {
   const m = manifestOf(d)
   if (typeof m === 'string') return
-  const said = JSON.stringify([m.fetch, m.script, m.source, m.stream, m.on, m.actions, m.config, m.scope])
+  const said = JSON.stringify([m.fetch, m.script, m.source, m.stream, m.on, m.actions, m.config, m.scope, needsOf(m).env /* F125 */])
   const h = createHash('sha256').update(said)
   for (const n of filesUnder(d).sort()) {
     if (n === 'widget.json' || ((n.startsWith('fixtures/') || /\.md$/i.test(n)) && !said.includes(n))) continue // a look, unless a command names it
