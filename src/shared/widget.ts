@@ -289,6 +289,21 @@ export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unkno
     const ts = all('.k-table')
     sorted.forEach(([j, dir], i) => ts[i] && !ts[i].querySelector('th[aria-sort$="ending"]') && sortBy(ts[i], j, dir))
   }
+  // a form's fields as its action gets them; U346: drawn again while its action ran, its box or form is the one now in its place
+  const FIELDS = 'input[name], select[name], textarea[name]'
+  const BOXES = '[data-inbox] input, [data-inbox] textarea'
+  const valuesOf = (form: Element) => {
+    const v: Record<string, unknown> = {}
+    form.querySelectorAll<HTMLInputElement>(FIELDS).forEach(f => (v[f.name] = f.type === 'checkbox' ? f.checked : f.type === 'number' ? (f.value === '' ? null : Number(f.value)) : f.value))
+    return JSON.stringify(v)
+  }
+  const emptied = (i: number, was: string, box: { value: string }) => (x => x.value.trim() === was && (x.value = ''))(all<HTMLInputElement>(BOXES)[i] ?? box)
+  const formSent = (i: number, form: Element, was: string) => {
+    const now = all<Element>('[data-form]')[i] ?? form
+    if (valuesOf(now) !== was) return
+    if (now === form) return now.setAttribute('data-sent', '') // drawn again: empty (widgetState.ts)
+    now.querySelectorAll<HTMLInputElement>(FIELDS).forEach(f => (f.type === 'checkbox' ? (f.checked = f.defaultChecked) : isSelect(f) ? [...(f as unknown as HTMLSelectElement).options].forEach(o => (o.selected = o.defaultSelected)) : (f.value = f.defaultValue)))
+  }
   const target = (r => (r.nodeType ? r : typeof document !== 'undefined' ? document : null))(root as unknown as globalThis.Node) // a shadow root's, a page's (its window: the document)
   const mo = target && typeof MutationObserver !== 'undefined' ? new MutationObserver(drawn) : null
   if (target) mo?.observe(target, { childList: true, subtree: true })
@@ -349,17 +364,14 @@ export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unkno
         if (!arg) return void box.focus()
       }
       const form = r.hasAttribute('data-submit') && r.closest('[data-form]')
-      if (form) {
-        const v: Record<string, unknown> = {}
-        form.querySelectorAll<HTMLInputElement>('input[name], select[name], textarea[name]').forEach(f => (v[f.name] = f.type === 'checkbox' ? f.checked : f.type === 'number' ? (f.value === '' ? null : Number(f.value)) : f.value))
-        arg = JSON.stringify(v)
-      }
+      if (form) arg = valuesOf(form)
+      const place = form ? all<Element>('[data-form]').indexOf(form) : box ? all<Element>(BOXES).indexOf(box) : -1
       if (r.hasAttribute('data-bulk-run')) arg = JSON.stringify({ ids: picked(r.closest('.k-table')!) }) // K3: the picked rows'
       r.setAttribute('data-busy', '')
       const p = sent({ laki: 'run', action: r.getAttribute('data-run'), arg, label: (r.getAttribute('data-label') || r.textContent || '').trim(), confirm: r.getAttribute('data-confirm') || undefined })
-      const clear = () => box && !r.hasAttribute('data-keep') && box.value.trim() === arg && (box.value = '')
+      const clear = () => (form ? formSent(place, form, arg) : box && !r.hasAttribute('data-keep') && emptied(place, arg, box))
       if (p) p.then(ok => (r.removeAttribute('data-busy'), ok !== false && clear()), () => r.removeAttribute('data-busy'))
-      else clear() // a JS page's: the app says when it's done
+      else if (box) clear() // a JS page's: the app says when it's done
     } else if (d) {
       // a Laki command: the app says what it will do and asks first
       e.preventDefault()
@@ -378,7 +390,8 @@ export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unkno
       }
       const p = sent({ laki: 'do', cmd, label: (d.getAttribute('data-label') || d.textContent || d.getAttribute('aria-label') || '').trim(), confirm: d.getAttribute('data-confirm') || undefined })
       // emptied once it went. ponytail: a JS page's box keeps its words (the app doesn't say back when a do went)
-      const done = (ok: unknown) => box && (d.removeAttribute('data-busy'), ok === true && !d.hasAttribute('data-keep') && box.value.trim() === cmd.prompt && (box.value = ''))
+      const place = box ? all<Element>(BOXES).indexOf(box) : -1
+      const done = (ok: unknown) => box && (d.removeAttribute('data-busy'), ok === true && !d.hasAttribute('data-keep') && emptied(place, cmd.prompt, box))
       if (p) p.then(done, () => done(false))
       else done(false)
     } else if (c) e.preventDefault(), send({ laki: 'copy', text: c.getAttribute('data-copy') })
@@ -390,6 +403,7 @@ export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unkno
   const input = (e: Event) => {
     const t = elOf<HTMLInputElement>(e.target)
     if (!t) return
+    t.closest('[data-form]')?.removeAttribute('data-sent') // typed in again
     if (t.type === 'range') return void (v => v && (v.textContent = t.value))(t.closest('.k-range')?.querySelector('[data-rv]')) // a slider's number as it moves
     const f = t.closest<HTMLInputElement>('[data-filter]')
     const box = f && f.closest('[data-rows]')

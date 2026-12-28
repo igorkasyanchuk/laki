@@ -828,6 +828,23 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const now = await page<unknown[]>('[q.value, scrollY, window.__stay]')
       if (JSON.stringify(now) !== '["login",400,1]') throw new Error(`its page was loaded again: ${JSON.stringify(now)}`)
     }, '.desk-tile .widget-frame'],
+    // U346: one the app draws: a filter and a ticked row outlive a fetch, the keyboard and the caret in the filter too
+    ['widget-kept', async () => {
+      const d = join(dataDir(), 'smoke-ext', 'smoke-tile')
+      rmSync(join(d, 'widget.html'))
+      writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Smoke tile', size: [4, 3], fetch: 'n=$(date +%s); echo "{\\"n\\": $n, \\"prs\\": [{\\"id\\": \\"$n\\", \\"t\\": \\"new login $n\\"}, {\\"id\\": \\"a\\", \\"t\\": \\"login page\\"}, {\\"id\\": \\"b\\", \\"t\\": \\"cart\\"}]}"', actions: { close: { run: 'true' } }, ui: { type: 'stack', children: [{ type: 'number', value: '{{n}}' }, { type: 'table', each: 'prs', filter: true, select: true, bulk: [{ label: 'Close', run: 'close' }], columns: [{ title: 'Title', value: '{{t}}' }] }] } }))
+      await rpc('widgetReload')
+      const { hash } = await rpc<{ hash: string }>('widgetWhat', { id: 'smoke-tile' })
+      await rpc('widgetSet', { id: 'smoke-tile', on: true, seen: hash })
+      const root = "document.querySelector('.desk-tile .widget-body')?.shadowRoot"
+      await waitFor(() => js<boolean>(`!!${root}?.querySelector('[data-sel][value="a"]')`), 'its table')
+      const was = await js<string>(`(r => (r.querySelector('[data-sel][value="a"]').click(), (f => (f.focus(), f.value = 'login', f.dispatchEvent(new Event('input', { bubbles: true })), f.setSelectionRange(2, 3)))(r.querySelector('[data-filter]')), r.textContent))(${root})`)
+      await nap(1100)
+      await rpc('widgetRun', { id: 'smoke-tile' })
+      await waitFor(() => js<boolean>(`${root}.textContent !== ${JSON.stringify(was)}`), 'drawn again')
+      const now = await js<unknown[]>(`(r => (f => [f.value, r.activeElement === f, f.selectionStart, f.selectionEnd, [...r.querySelectorAll('[data-sel]:checked')].map(x => x.value).join(), [...r.querySelectorAll('tr[data-row]')].filter(x => !x.hidden).length, r.querySelector('[data-bulk-n]').textContent])(r.querySelector('[data-filter]')))(${root})`)
+      if (JSON.stringify(now) !== '["login",true,2,3,"a",2,"1 selected"]') throw new Error(`what was done in it: ${JSON.stringify(now)}`)
+    }, '.desk-tile .widget-body'],
     // U162: its full view, from ⌘K: the keyboard stays in it, its body's own controls included
     ['widget-keys', async () => {
       writeFileSync(join(dataDir(), 'smoke-ext', 'smoke-tile', 'widget.html'), '<p>Hello from a tile</p><template full><button>Inside</button></template>')

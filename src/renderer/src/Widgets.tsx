@@ -182,6 +182,9 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
   const none = w.here === null && !sample // per workspace, none on screen (a sample has a made-up one)
   const { kit, failed: noKit } = useKit(!w.js || none) // a page of its own has its styles in it
   const hide = `${w.hide?.refresh ? 'r' : ''}${w.hide?.at ? 'a' : ''}`
+  // U346: what you did in it since it was drawn (did: anything at all), for the same extension, workspace and view alone
+  const view = JSON.stringify([w.id, w.here, full, sample, turn?.tab, turn?.at])
+  const seen = useRef<{ view: string; drawn: boolean[]; did: boolean; scrolled: Set<Element> }>(undefined)
   useEffect(() => {
     let live = true
     setErr('')
@@ -210,7 +213,11 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
         if (!live) return
         const style = document.createElement('style')
         style.textContent = kit.WIDGET_CSS
+        const was = seen.current
+        const kept = was?.did && was.view === view ? kit.viewState(root, was.drawn, was.scrolled) : undefined
         root.replaceChildren(style, clean(html ?? ''))
+        seen.current = { view, drawn: kit.viewDrawn(root), did: !!kept, scrolled: new Set() }
+        if (kept) kit.viewRestore(root, kept)
         diagramsIn(root, () => live)
         // its terminals: not a sample's, a turn's, nor a peek's (still: the command's words, nothing started)
         const keys = sample || turn || still || !now.current.api.term ? [] : [...new Set([...root.querySelectorAll<HTMLElement>('.k-term[data-term]')].map(e => e.dataset.term!))]
@@ -224,8 +231,13 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
   // clicked is done at once: uiBehave waits on what this returns)
   useEffect(() => {
     if (w.js || !host.current) return
-    return uiBehave(rootOf(host.current), m => (n => (n.sample ? undefined : act(m, n.w, n.full, n.api)) ?? Promise.resolve())(now.current))
-  }, [w.js])
+    const root = rootOf(host.current)
+    const did = (e: Event) => seen.current && ((seen.current.did = true), e.type === 'scroll' && e.target instanceof Element && seen.current.scrolled.add(e.target))
+    const on = ['input', 'change', 'click', 'toggle', 'scroll', 'focusin']
+    for (const k of on) root.addEventListener(k, did, true)
+    const off = uiBehave(root, m => (n => (n.sample ? undefined : act(m, n.w, n.full, n.api)) ?? Promise.resolve())(now.current))
+    return () => (off(), on.forEach(k => root.removeEventListener(k, did, true)))
+  }, [w.js, view]) // another workspace's: a table's sort starts anew too
   // a JS widget's messages: only from its own frame, and only right after a click in it (the frame has the focus,
   // the page a user activation), never on its script's own say (a refresh on load would loop: each fetch reloads it);
   // Esc in it closes the full view. The UI kit's HTML (laki.ui, laki.mount) it gets any time: nothing runs

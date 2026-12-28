@@ -2,3 +2,4 @@
 export { uiHtml } from '../../shared/widgetUi'
 export { WIDGET_CSS } from '../../shared/widgetCss'
 export { specOf } from '../../shared/uiSpec'
+export { viewDrawn, viewRestore, viewState } from '../../shared/widgetState'
