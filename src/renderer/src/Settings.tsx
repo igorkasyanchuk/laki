@@ -42,7 +42,7 @@ import type { McpServer } from '../../shared/mcp'
 import { ChecksAtOnce, ActionsField, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type McpShare, type McpShareStat, type ProjectConfig, type ProjectInfo, ProjectSection, QuickRepliesField, type Scripts, TemplatesField } from './SettingsProject'
 import { SEL_REPLIES_MAX, type SelReply } from '../../shared/nextStep'
 import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, LocalModels, localProfile, type SkillApi, SkillAudit, SkillSection, TalkEngine, VoiceSection, WhatItSees } from './SettingsAgents'
-import type { LocalModel } from '../../shared/types'
+import type { DaySpend, LocalModel } from '../../shared/types'
 import { HeadlessSecrets, hookOf, KeysLeft, type RemoteApi, RemoteSection, ServersSection, type SimApi, SimSection, SlackSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
 import { type ResourcesApi, ResourcesSection } from './SettingsResources'
@@ -637,7 +637,7 @@ const aiWho = (ai?: AppSettings['ai'], endpoint?: AppSettings['aiEndpoint']) => 
 export function SettingsPage(p: {
   own?: number // its own ⌘± size (App's), over Pages size
   settings: AppSettings
-  quiet?: { until?: number; set: (o: { off?: true; minutes?: number }) => void } // U8: Notifications › Quiet (the view's dnd, the daemon's dndSet)
+  day?: DaySpend; quiet?: { until?: number; set: (o: { off?: true; minutes?: number }) => void } // A333; U8: Notifications › Quiet (the view's dnd, the daemon's dndSet)
   apps: AppInfo[]
   onSave: (s: AppSettings) => void
   onClose: () => void
@@ -1637,7 +1637,7 @@ export function SettingsPage(p: {
               </Group>
             </>
           )}
-          {on('notifications') && <NotifySection s={s} set={set} quiet={p.quiet} cli={p.cli} openSec={openSec} />}
+          {on('notifications') && <NotifySection s={s} set={set} day={p.day} quiet={p.quiet} cli={p.cli} openSec={openSec} />}
           {on('appearance') && (
             <>
               <h2>Theme & type</h2>

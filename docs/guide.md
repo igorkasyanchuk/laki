@@ -101,7 +101,10 @@ changing it: [AGENTS.md](../AGENTS.md).
   most: *Go on* lets them run (the 10 minutes count from zero), *Change the cap* opens the setting. A long turn that
   still runs pauses the rest only at twice the cap. It lifts by itself as the last 10 minutes come under it. A project
   (Settings › its name › *Spend cap for 10 minutes*) or a bot (its Settings › Limits) can have its own: then its agents
-  count apart, and past it only they stop. *Daily spend cap*, beside it, holds everyone till tomorrow. Only you set these.
+  count apart, and past it only they stop. *Daily spend cap*, beside it, holds everyone till tomorrow:
+  it counts agents, bots, Laki AI and workflows' AI calls together (the line under it says each one's part). Past it agents' turns
+  stop, and what Laki starts by itself waits without failing: a bot's wake-ups and routines, a workflow's AI, decision, Bot and
+  consult blocks. Your own message to a bot or Laki AI is refused with why, and *Add $20 today* beside it. Only you set these.
 - **Cost warning**: Settings › Notifications › *A workspace costs over $5, then $20* (off until you turn it on; the
   amounts are yours). A workspace whose agents' chats pass the first amount (at API prices, its tabs together) shows its
   cost in the status bar in yellow and a yellow `$` on its row; past the second, red. Laki tells you once at each amount,

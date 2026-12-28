@@ -9,6 +9,7 @@ import { blockersOf, type Bot, type BotTask, BOT_WIP, nextTask, restTill } from 
 import { aiCardNow, aiChatNow, aiWake } from './ai.ts'
 import { botChat, botHeld, botReport, botStarts, botsWake } from './bots.ts'
 import { limitOf } from './botHold.ts'
+import { dayOver } from './cap.ts'
 import { changed, rtOf, save, state } from './core.ts'
 
 const ASK = ['Skip it', 'Try again', 'Turn it off']
@@ -20,7 +21,7 @@ const under = (b: Bot) => b.tasks?.find(x => x.id === b.queueAt?.task && x.state
 function whyNot(b: Bot): string | undefined {
   const s = botStarts(b)
   const till = restTill(b, clockNow())
-  return b.off ? `${b.name} is off` : s.why ?? (till ? `quiet till ${till}` : limitOf(b) ? 'its plan is at its limit' : s.room ? undefined : `${b.wip ?? BOT_WIP} workspaces are at work`)
+  return b.off ? `${b.name} is off` : s.why ?? (till ? `quiet till ${till}` : limitOf(b) ? 'its plan is at its limit' : dayOver() ? "today's spend cap is reached" : s.room ? undefined : `${b.wip ?? BOT_WIP} workspaces are at work`)
 }
 // the Tasks tab's line under the switch
 export function queueSays(b: Bot): string | undefined {

@@ -710,3 +710,37 @@ test('W113: a wait on checks: the Mac asleep is not its hour, a green CI after i
   const r = await until(async () => (x => x.status !== 'running' && x)(await get(b.id)), 'over')
   assert.deepEqual([r.status, r.decisions.at(-1).exit], ['done', 'pass'], 'looked once more before it gave up')
 })
+
+// A333: past today's cap a block that asks a model waits where it is, over a restart too, then finishes
+test("A333: an AI call past today's spend cap waits, its time stopped, then finishes after a raise; a parallel's waits while its command runs", async t => {
+  let n = 0
+  const srv = createServer((_req, res) => {
+    n++
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'x/fast', choices: [{ message: { content: 'Short.' } }], usage: { prompt_tokens: 1, completion_tokens: 1, cost: 1.5 } }))
+  })
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
+  t.after(() => (srv.closeAllConnections(), srv.close()))
+  const rig = await fresh(t, { env: { LAKI_AI_API: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, LAKI_METER_MS: '100' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { dayCap: 1 })
+  await rig.rpc('flowSave', { id: 'two', text: '# Two\nruns in: main\n\n## start\ninput: none\nnext: one\n\n## one\nllm: x/fast\n> a\nok: two\n\n## two\nllm: x/fast\ntimeout: 1\n> b\nok: both\n\n## both\nparallel: all\n  ## cmd\n  run: echo hi\n  ## ask\n  llm: x/fast\n  > c\nok: e\nfail: e\n\n## e\nend: success\n' })
+  const run = await rig.rpc('flowStart', { workflow: 'two', project: p.id })
+  const get = () => rig.rpc('flowGet', { id: run.id })
+  const r = await until(async () => (x => x.wait?.kind === 'day' && x)(await get()), 'the second waits')
+  assert.deepEqual([r.cur, r.status, n], ['two', 'paused', 1])
+  assert.deepEqual((await rig.rpc('state')).day.parts.workflows, 1.5)
+  const spent = r.spent ?? 0
+  await rig.stop()
+  await rig.start()
+  await until(async () => (x => x.wait?.kind === 'day' && x.log.some((l: any) => /back at two/.test(l.text ?? l)))(await get()), 'waits again after a restart')
+  await rig.rpc('flowTick', { now: Date.now() + 3 * 60_000 })
+  assert.deepEqual([(await get()).status, n], ['paused', 1], 'past its timeout: still waits')
+  assert.ok(((await get()).spent ?? 0) - spent < 5000, 'not its working time')
+  await rig.rpc('dayMore', { usd: 1 }) // $1.50 of $2: the second goes, and past it again
+  const par = await until(async () => (x => x.cur === 'both' && x.log.some((l: any) => /ask: waits: today's spend cap is reached/.test(l.text ?? l)) && x.par?.both?.cmd === 'ok' && x)(await get()), 'the parallel: its command done, its call waits')
+  assert.deepEqual([par.status, n], ['running', 2])
+  await rig.rpc('dayMore', { usd: 10 })
+  const end = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await get()), 'the end')
+  assert.deepEqual([end.status, n, end.decisions.map((d: any) => `${d.block}:${d.exit}`)], ['done', 3, ['start:next', 'one:ok', 'two:ok', 'both:ok']])
+})

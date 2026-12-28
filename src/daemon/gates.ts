@@ -699,6 +699,7 @@ export const GATES: Record<string, Gate> = {
   worktreeImport: { who: 'from', agent: { no: "import worktrees as workspaces (a delete removes their folder; the user does, from the project's menu)" }, remote: 'full' },
   worktreeList: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   wsArchive: { who: 'from', agent: 'ok', remote: 'full', client: { scope: 'remove', ws: 'id' } },
+  dayMore: { who: 'from', agent: { no: "raise today's spend cap (the user does)" }, remote: 'full' },
   wsCapRaise: { who: 'from', agent: { no: 'raise a spend cap (the user does: Needs you › Raise and Continue)' }, remote: 'full' },
   wsBase: { who: 'from', agent: { no: "change a workspace's base branch (what its diff and reviews compare with; the user does, from Changes)" }, remote: 'full' },
   wsFan: { who: 'caller', agent: 'own', remote: 'full', client: { scope: 'create', ws: 'project' } },

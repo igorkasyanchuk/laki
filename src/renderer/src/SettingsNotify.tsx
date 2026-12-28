@@ -2,7 +2,8 @@
 // sounds, the per-event table (macOS, card, phone, sound), the window's edge glow and the Dock's bounce
 import { type ReactNode, useEffect, useState } from 'react'
 import { quietUntil } from '../../shared/tray'
-import { capText, COST_WARN, type NotifyKind } from '../../shared/types'
+import type { DaySpend } from '../../shared/types'
+import { capText, COST_WARN, dayPartsSaid, type NotifyKind } from '../../shared/types'
 import type { WaitKind } from '../../shared/ask'
 import { api, bridge, openExternal } from './api'
 import type { AppSettings } from './Settings'
@@ -58,7 +59,7 @@ function FocusQuiet({ cli }: { cli: CliApi }) {
   )
 }
 
-export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings; set: (k: Partial<AppSettings>) => void; quiet?: { until?: number; set: (o: { off?: true; minutes?: number }) => void }; cli?: CliApi; openSec: (id: string) => void }) {
+export function NotifySection({ s, set, day, quiet, cli, openSec }: { s: AppSettings; set: (k: Partial<AppSettings>) => void; day?: DaySpend; quiet?: { until?: number; set: (o: { off?: true; minutes?: number }) => void }; cli?: CliApi; openSec: (id: string) => void }) {
   const [blocked, setBlocked] = useState(false) // macOS shows none of Laki's notifications (main's cards.ts), as it opened
   useEffect(() => void bridge?.notifyBlocked?.().then(setBlocked), [])
   const [longTyped, setLongTyped] = useState(false) // Custom picked: its field stays while a typed number passes through a preset's (30 on the way to 300)
@@ -212,8 +213,9 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
               </label>
               <label className="nt-when">
               Daily spend cap $
-              <input type="number" min={1} step={1} style={{ width: 64 }} aria-label="Daily spend cap" placeholder="none" data-tip="Past it, Laki stops every agent's turn and holds what you send till tomorrow, or till you raise it (Needs you)" defaultValue={s.dayCap ?? ''} onBlur={e => e.target.value !== e.target.defaultValue && set({ dayCap: Number(e.target.value) || null })} />
+              <input type="number" min={1} step={1} style={{ width: 64 }} aria-label="Daily spend cap" placeholder="none" data-tip="Agents, bots, Laki AI and workflows together. Past it, Laki stops every agent's turn and holds what you send and what it starts by itself till tomorrow, or till you raise it" defaultValue={s.dayCap ?? ''} onBlur={e => e.target.value !== e.target.defaultValue && set({ dayCap: Number(e.target.value) || null })} />
               </label>
+              {s.dayCap && day && <span className={`small ${day.over ? 'warn' : 'muted'}`}>{`Today ${day.guess ? '~' : ''}$${day.usd.toFixed(2)} of $${day.cap}${dayPartsSaid(day.parts) && `: ${dayPartsSaid(day.parts)}`}`}</span>}
               <label className="nt-when">
               Spend cap for 10 minutes $
               <input type="number" min={1} step={1} style={{ width: 64 }} aria-label="Spend cap for 10 minutes" placeholder="none" data-tip="Past it, new turns pause and running ones stop as their tool call ends, with one push; a running turn alone pauses the rest only at twice it. Empty: none" defaultValue={s.burnCap === undefined ? 15 : (s.burnCap ?? '') || ''} onBlur={e => e.target.value !== e.target.defaultValue && set({ burnCap: Number(e.target.value) || null })} />

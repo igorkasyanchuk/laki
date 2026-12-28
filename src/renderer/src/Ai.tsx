@@ -350,7 +350,7 @@ export function AiPage({
                 />
               </Composer>
               {err ? (
-                <div className="ai-err">{err}</div>
+                <div className="ai-err">{err}<DayMore err={err} said={setErr} /></div>
               ) : (
                 !compact && <div className="ai-foot">
                   {onSettings ? (
@@ -662,6 +662,17 @@ export function Thumbs({ paths }: { paths: string[] }) {
 // the questions still open: none of yours after them (an older one's moment has passed; A183: a wake-up isn't yours), but one Laki acts on itself (a
 // removal, a run: ask.act) stays open until it's answered, so several are answered in any order
 export const openAsks = (chat: AiMsg[] = []) => (live => new Set(chat.flatMap((m, i) => (m.ask && (live(m, i) || (m.ask.act && !m.ask.perm)) ? [m.ask.id] : []))))(asksLive(chat))
+
+// A333: a message refused past today's spend cap (cap.ts dayMay's words): Add beside them, then it's sent again by you
+export function DayMore({ err, said }: { err: string; said: (s: string) => void }) {
+  const usd = Number(/, or add \$([\d.]+) to today's/.exec(err)?.[1])
+  if (!usd) return null
+  return (
+    <button type="button" className="small" onClick={() => void api.call<{ over: boolean }>('dayMore', { usd }).then(r => said(r.over ? `$${usd} more today, and it's still over: add again` : ''), (e: Error) => said(e.message))}>
+      Add ${usd} today
+    </button>
+  )
+}
 
 // a wake-up's events (its '- ' lines), not the quoted answers' own (inside a fence: shared/fence.ts, as long as it needs)
 const lakiLines = (text: string) => {

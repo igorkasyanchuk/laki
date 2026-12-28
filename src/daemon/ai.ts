@@ -74,7 +74,8 @@ import { turnRec } from './botTurns.ts'
 import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroups.ts'; import { focusTurn } from './botFocus.ts'
 import { botNewMade, botRotate } from './botWork.ts'
 import { botAttached, imageOk } from './botAttach.ts'
-import { type BotLeft, botLeft } from './cap.ts'; import { cappedEnd, cappedOf } from './botCapEnd.ts'; import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'; import { claudeSpent, spentAll, spentBefore, spentIn } from './claudeSpent.ts'; import { giveUpPick } from './botGiveUp.ts'; import { haltBack } from './botHalt.ts'; import { silentOver, silentSign, silentStart, silentTool } from './botSilent.ts'
+import { aiDayAdd, callsPath } from './aiDay.ts'
+import { type BotLeft, botLeft, dayMay } from './cap.ts'; import { cappedEnd, cappedOf } from './botCapEnd.ts'; import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'; import { claudeSpent, spentAll, spentBefore, spentIn } from './claudeSpent.ts'; import { giveUpPick } from './botGiveUp.ts'; import { haltBack } from './botHalt.ts'; import { silentOver, silentSign, silentStart, silentTool } from './botSilent.ts'
 import { typedPick } from '../shared/askWay.ts'
 import { inboxAnswer, inboxCard, inboxStill, seen, toInbox } from './ownerAsk.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
@@ -85,8 +86,7 @@ const chatPath = join(dir, 'ai-chat.json')
 // an ask of yours, which acts as you. ponytail: its file stays after the tab closes (a few KB; it ends as a spec's does)
 export const agentChat = (tab: string) => `agent:${tab}`
 const AGENT_CHAT = /^agent:[\w.-]{1,80}$/
-const callsPath = join(dir, 'ai-calls.jsonl')
-export const logCall = (call: AiCall) => (rotateLog(callsPath), appendFileSync(callsPath, JSON.stringify({ ...call, from: aiFromOf(call) }) + '\n', { mode: 0o600 })) // R7: past 10 MB, the older ones in .1
+export const logCall = (call: AiCall) => (aiDayAdd(call), rotateLog(callsPath), appendFileSync(callsPath, JSON.stringify({ ...call, from: aiFromOf(call) }) + '\n', { mode: 0o600 })) // R7: past 10 MB, the older ones in .1
 const home = join(dir, 'ai') // the CLI agents' folder: no repo, no project's CLAUDE.md or AGENTS.md
 const KEEP = 600 // the conversation's messages kept, its tool lines too (the model's history is HISTORY_CHARS' own). ponytail: each change sends the whole chat to the windows; deltas if 600 grows
 const TOOL_TEXT = 4000 // what a tool's result may give the model; the page shows less
@@ -602,7 +602,7 @@ export async function aiAsk(p: { room?: string /* A113 */; web?: 'off' /* C45: t
   if (!ask && !images.length) throw new Error('ask something')
   const t = thread(p.chat)
   const bot = botOf(t.id)
-  if (bot) botMay(bot) // off, or past its spend a day: nothing goes, queued neither
+  dayMay(), bot && botMay(bot) // A333: today's cap; off, or past its spend a day: nothing goes, queued neither
   // F9: one turn a bot at once, its main chat's or a thread's. A15: a message to another of its chats meanwhile waits in
   // that chat's queue (the box's), sent as this turn ends (aiAsk's finally: the oldest of its chats' next); one not
   // queueable (a bot's ask of it, laki bot ask) is refused; a wake-up waits (botsWake)

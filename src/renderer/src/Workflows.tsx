@@ -2209,7 +2209,7 @@ function RunView({ id, entry, item, onOpenFlow, ahead, api, pname, ws, tabs, onG
       {r.status === 'queued' && <div className="wf-note">Queued: {ahead ? `${ahead} ${ahead === 1 ? 'run' : 'runs'} of ${r.flow.name} ahead of it` : 'next in line'}. It starts {r.pick ? 'in the workspace you picked' : r.where === 'main' ? 'in the project’s folder' : 'in a worktree of its own'} once a run of it ends (at once: {r.flow.runs ?? RUNS_AT_ONCE}).</div>}
       {r.hold && !parked && <div className="wf-note">Pausing: {r.cur ? `${blockName(blockIn(r, r.cur) ?? { id: r.cur, kind: 'agent' })} is finishing. ` : ''}No next block will start.</div>}
       {parked && <div className="wf-note">{parked.brk === 'breakpoint' ? 'At a breakpoint: paused' : 'Paused'} before {parked.end !== undefined ? 'the end' : blockName(blockIn(r, r.cur) ?? { id: r.cur ?? '', kind: 'agent' })}{parked.again ? ' (its try again)' : ''}: {parked.brk ? 'Step runs it, Continue goes on' : 'Resume goes on from there'}. Its variables can change now (State).</div>}
-      {r.status === 'paused' && r.wait?.kind === 'limit' && <div className="wf-note">Paused at a usage limit: it goes on when the limit resets{r.wait.until ? `, at ${clock(r.wait.until)}` : ''}.</div>}
+      {r.wait?.kind === 'day' && <div className="wf-note">Waits: today’s spend cap is reached. It goes on tomorrow, or as you raise it (Settings › Notifications).</div>}{r.status === 'paused' && r.wait?.kind === 'limit' && <div className="wf-note">Paused at a usage limit: it goes on when the limit resets{r.wait.until ? `, at ${clock(r.wait.until)}` : ''}.</div>}
       {mode === 'log' ? (
         <RunLog log={r.log} />
       ) : mode === 'time' ? (

@@ -452,3 +452,71 @@ test("A332: OpenRouter's rounds are counted against the cap as they come: past i
   await rig.rpc('botSet', { id: bot.id, capAdd: 5 })
   await until(async () => (await chat()).filter(m => m.laki && /The cart is fixed/.test(m.text)).length === 2 && (await chat()).at(-1).text === 'Finished it.', 'heard again, and answered')
 })
+
+// A333: the daily cap counts Laki's own calls beside the agents', and what Laki starts by itself waits for it too
+test("A333: today's cap over a bot's $0.60 and an agent's $0.50: reached, with its parts; a wake-up waits and isn't lost, over a restart too; your own message is refused with why and Add; the next day it goes", async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Looked.' }, { prompt_tokens: 1, completion_tokens: 1, cost: 0.6 }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_METER_MS: '100', LAKI_SCAN_AGAIN_MS: '100' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true, dayCap: 1 })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Spender' })
+  let app = await rig.connect()
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat as any[]
+  const day = async () => (await rig.rpc('state')).day
+  await rig.rpc('botAsk', { id: bot.id, text: 'look around' })
+  assert.deepEqual((await until(async () => (d => d?.usd === 0.6 && d)(await day()), 'its call counted')).parts, { agents: 0, bots: 0.6, ai: 0, workflows: 0, checks: 0 })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'chat-1.jsonl'), answer('a', 20000))
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-1' } })
+  const notice = await until(() => app.events.find(e => e.ev === 'notice' && /your daily cap of \$1/.test(e.text)), 'the cap reached')
+  assert.match(notice.text, /^Laki spent \$1\.10 today \(agents \$0\.50, bots \$0\.60\), your daily cap of \$1/)
+  // a wake-up: it waits, said once
+  const asked = or.hits.length
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'The cart is fixed.' } })
+  await until(async () => /^Today's spend cap of \$1 is reached \(\$1\.10: agents \$0\.50, bots \$0\.60\): I stop following/.test((await chat()).at(-1).text), 'said in its chat')
+  // yours: refused, with what to add
+  const why = /Today's spend cap of \$1 is reached \(.*\)\. More tomorrow, from 00:00, or add \$1 to today's\./
+  await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'and now?' }), why)
+  await assert.rejects(rig.rpc('aiAsk', { text: 'hello' }), why)
+  await assert.rejects(rig.rpc('dayMore', { usd: 1, from: { ws: ws.id, tab: tab.id } }), /an agent can't raise today's spend cap/)
+  await assert.rejects(rig.rpc('dayMore', { usd: 0 }), /dollars, 1 to 10000/)
+  // a restart: the same sum, still held
+  await rig.stop()
+  await rig.start()
+  assert.deepEqual((await until(async () => (d => d?.over && d)(await day()), 'read back')).parts, { agents: 0.5, bots: 0.6, ai: 0, workflows: 0, checks: 0 })
+  await sleep(500)
+  assert.equal(or.hits.length, asked, 'nothing asked meanwhile')
+  // the next day
+  await rig.stop()
+  Object.assign(rig.env, { LAKI_NOW: new Date(Date.now() + 86400e3).toISOString(), LAKI_NOW_AT: String(Date.now()) })
+  await rig.start()
+  await until(async () => (await chat()).some(m => m.laki && /The cart is fixed/.test(m.text)) && (await chat()).at(-1).text === 'Looked.', 'its wake-up went')
+  assert.equal((await day())?.over, undefined)
+})
+
+test("A333: a raise lets a routine's ask go the same day; a bot's calls are in its own cap for 10 minutes", async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Looked.' }, { prompt_tokens: 1, completion_tokens: 1, cost: 1.2 }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_METER_MS: '100' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true, dayCap: 1 })
+  await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Spender' })
+  await rig.rpc('botSet', { id: bot.id, burnCap: 1 })
+  const app = await rig.connect()
+  await rig.rpc('botAsk', { id: bot.id, text: 'look around' })
+  await until(() => app.events.find(e => e.ev === 'notice' && /^Spender's own cap: its agents and AI calls spent \$1\.20 in 10 minutes, its cap is \$1\..*Most of it: Spender \$1\.20/.test(e.text)), 'its own burn cap')
+  await until(async () => (await rig.rpc('state')).day?.over, 'the day over')
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'the daily look', when: 'every day at 9am', name: 'Daily' })
+  await rig.rpc('scheduleRun', { id: s.id })
+  const run = async () => (await rig.rpc('state')).runs.find((r: any) => r.schedule === s.id)
+  await sleep(500)
+  assert.deepEqual([(await run()).state, or.hits.length], ['running', 1], 'it waits, not failed')
+  assert.deepEqual(await rig.rpc('dayMore', { usd: 5 }), { over: false })
+  await until(async () => (await run()).state === 'done', 'it went')
+  await assert.rejects(rig.rpc('dayMore', { usd: 5 }), /isn't reached/)
+})

@@ -29,9 +29,8 @@ import { agentAnswer, ANSWER_MAX, clip, LOG_DETAIL, noFields, typedSend, unmatch
 import { popupShow } from './alerts.ts'
 import { CALL_TIMEOUT, decideSend, type Got, hookSend, llmSend, type Send, why } from './flowSend.ts'
 import { SCHEMA_KINDS, answerAsk, carryFromRun, filesOf, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
-import { capOver } from './cap.ts'
-import { BUSY, busyPhase } from '../shared/screens.ts'
-import { awake, napAdd, napsGet, napsSet, napTick, wokeAt } from './flowSleep.ts'
+import { capOver, dayOver } from './cap.ts'; import { BUSY, busyPhase } from '../shared/screens.ts'
+import { awake, napAdd, napsGet, napsSet, napTick, wokeAt } from './flowSleep.ts'; import { DAY_WAITS, dayClock, dayHolds, dayKid, dayStill } from './flowDay.ts'
 import { addTab, clients, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
 import { dir, flowTrustDrop, flowTrustFile } from './dir.ts'
@@ -943,6 +942,7 @@ async function work(r: FlowRun, b: Block) {
   const vars = varsOf(r)
   if (r.sim && b.kind === 'wait' && b.pause) return leave(r, b, 'pass', `wait ${pauseText(b.pause)}: skipped (simulated)`) // W9
   if (r.sim && b.kind !== 'end' && b.kind !== 'call') return simWork(r, b, vars) // a call: its blocks are simulated
+  if (dayHolds(r, b)) return sample(r), Object.assign(r, { status: 'paused' as FlowStatus, wait: { kind: 'day' } }), say(r, `${blockName(b)}: ${DAY_WAITS}`), touch() // A333: flowTick goes on
   switch (b.kind) {
     case 'parallel':
       return parallel(r, b, vars)
@@ -1570,7 +1570,7 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
       const sp: Span = { block: c.id, parent: b.id, start: Date.now() } // its own time, beside the others'
       ;(r.spans ??= []).push(sp)
       const min = c.timeout ?? (c.kind === 'run' ? RUN_TIMEOUT : c.kind === 'agent' ? AGENT_TIMEOUT : CALL_TIMEOUT)
-      const signal = c.kind === 'agent' && !c.consult ? ctl.signal : abortAfter(min * MIN_MS, ctl.signal) // an agent's clock is its own (agentSend: a usage limit's wait isn't its time)
+      await dayKid(r, c, ctl.signal, line => say(r, `  ${blockName(c)}: ${line}`)).catch(() => {}); const signal = c.kind === 'agent' && !c.consult ? ctl.signal : abortAfter(min * MIN_MS, ctl.signal) // an agent's clock is its own (agentSend: a usage limit's wait isn't its time)
       const log = (line: string, detail?: string) => mine() && say(r, `  ${line}`, detail)
       let got: Got
       try {
@@ -1891,9 +1891,9 @@ function botSend(r: FlowRun, b: Block, vars: Record<string, string>): Send {
     if (!bot) throw new Error(`no bot ${b.bot ?? ''}: it was deleted or renamed`)
     botMay(bot)
     if (botsPaused()) throw new Error('bots are paused: Resume on the Bots page')
-    say(`${blockName(b)}: asks ${bot.name}`, text)
+    say(`${blockName(b)}: asks ${bot.name}`, text); const { began, ...clock } = dayClock((b.timeout ?? CALL_TIMEOUT) * MIN_MS, stop); signal = clock.signal
     const call = async (text: string) => {
-      const a = await botRun(bot.id, text, () => {}, { origin: `the workflow ${JSON.stringify(r.flow.name)}'s request`, signal })
+      const a = await botRun(bot.id, text, began, { origin: `the workflow ${JSON.stringify(r.flow.name)}'s request`, signal })
       let answer = (a.text ?? '').trim()
       if (a.against) say(`${bot.name}: ${againstSaid(a)}`, answer)
       if (a.asks) {
@@ -2252,7 +2252,7 @@ export function flowStepOverride(o: { id: string; exit: string; output?: string 
 // status between two looks counts as the later one's (a few seconds); the Mac asleep mid-run counts
 function sample(r: FlowRun, now = Date.now()) {
   const from = r.clock ?? now
-  if (r.status === 'running' && !parLimits(r) && now > from) r.spent = (r.spent ?? 0) + awake(from, now)
+  if (r.status === 'running' && !parLimits(r) && !dayStill(r) && now > from) r.spent = (r.spent ?? 0) + awake(from, now)
   r.clock = Math.max(now, from)
 }
 // past its budget (spent, or cost: its AI calls', decisions' and agents' turns', the one under way too): what's used up;
@@ -2587,7 +2587,7 @@ export function flowTick(at?: number, slept?: number /* tests: the Mac slept thi
     if (!b) continue
     if (r.wait?.kind === 'ask' && r.status === 'waiting') askTick(r, b, r.wait, now)
     else if (r.wait?.kind === 'wait' && r.status === 'running') waitTick(r, b, now)
-    else if (r.wait?.kind === 'retry' && now >= r.wait.until) again(r, b)
+    else if (r.wait?.kind === 'day') dayOver() || enter(r, b, true, true); else if (r.wait?.kind === 'retry' && now >= r.wait.until) again(r, b)
     else if ((r.wait?.kind === 'agent' || r.wait?.kind === 'agent-ask' || r.wait?.kind === 'limit') && !alive(r.wait.tab)) leave(r, b, 'error', `${tabOf(r.wait.tab)?.name ?? 'its tab'} stopped`)
     else if (r.wait?.kind === 'agent-ask' && tabStatus(r.wait.tab) !== 'waiting') {
       // answered in its tab: the turn goes on

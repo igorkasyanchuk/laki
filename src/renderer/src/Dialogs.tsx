@@ -273,7 +273,7 @@ export function Pages({ app }: { app: AppCtx }) {
           settings={view.settings}
           presets={view.presets}
           done={done}
-          quiet={{ until: view.dnd?.until, set: o => void call('dndSet', o).catch(() => {}) }}
+          day={view.settings.recording ? undefined : view.day} quiet={{ until: view.dnd?.until, set: o => void call('dndSet', o).catch(() => {}) }}
           apps={apps}
           onClose={app.leaveSettings}
           onSection={id => {

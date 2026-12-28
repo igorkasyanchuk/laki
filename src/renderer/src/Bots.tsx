@@ -28,7 +28,7 @@ import { followChat } from './aiChat'
 import { chatHeard } from './announce'
 import { SayRegion } from './AppParts'
 import { useAskPop } from './AskPop'
-import { AiView, BACKENDS, ChatAct, focusComposer, Message, openAsks, type Picks, turns, yourMsgs } from './Ai'
+import { AiView, BACKENDS, ChatAct, DayMore, focusComposer, Message, openAsks, type Picks, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
@@ -1590,7 +1590,7 @@ function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage,
             }
           />
         </Composer>
-        {err && <div className="ai-err">{err}</div>}
+        {err && <div className="ai-err">{err}<DayMore err={err} said={setErr} /></div>}
       </div>
     </>
   )

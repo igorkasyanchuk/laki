@@ -495,3 +495,4 @@ needs no bump: `settingsSet` keeps any field.
 486: `botTrashList` and `botRestore({ key })`: a deleted bot kept 30 days, brought back whole but for its secrets, off (A191)
 487: `askNow` for a trusted client with the `send` scope, of a question it sent (A281)
 488: `botSet`'s `capAdd`: a bot's Spend a day raised for today (A332)
+489: `dayMore({ usd })` (the user's), `View.day` (today's spend against the daily cap, by who made it), a run's `wait.kind` `day` (A333)

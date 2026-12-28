@@ -1492,7 +1492,7 @@ export type FlowWait =
   | { kind: 'ask' | 'confirm' | 'stuck' | 'sim'; question: string; show?: string; options: string[]; form?: true /* W36: a stuck's: a Show you block's form, waited for: Show it again puts its window up anew */; tab?: string; used?: number; capped?: boolean; until?: number; fallback?: string; remindAt?: number; reminded?: boolean } // until, fallback: an ask's deadline (W8: absolute, a restart keeps it) and the option it takes then; remindAt: when it reminds you (reminded: it did); tab, used: a stalled agent's or one past its $ budget mid turn (stuck), what its block's turn has had of its timeout; capped: that one's turn stopped at twice its budget (W2)
   | { kind: 'decide'; question: string; show?: string; options: string[]; key: string; rest: string[] } // an AI decision it isn't sure of: key's answer is yours, then rest's
   | { kind: 'agent'; tab: string; queued?: string; since?: number; used?: number; nudged?: number } // queued: the prompt, while it waits in the tab's queue; since: when its timeout's clock last started, used: what it had before (time it waited for you or a limit doesn't count); nudged: when Laki checked in on it, silent
-  | { kind: 'run' | 'wait' }
+  | { kind: 'run' | 'wait' | 'day' } // day: A333: today's spend cap is reached: its block goes on as that lifts
   | { kind: 'retry'; until: number } // a bad exit's try again, at until
   | { kind: 'timer'; until: number; from?: number; tz?: string /* W17: the zone it was counted in, when the run has one */ } // from: when it began to wait; W9: a wait block's time: it goes on at until (absolute: a restart keeps it), holding nothing meanwhile
   | { kind: 'limit'; tab: string; until?: number }

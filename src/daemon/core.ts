@@ -101,7 +101,7 @@ import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
 import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
-import { burnParse, burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
+import { burnParse, burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, dayView, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
 import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
@@ -951,7 +951,7 @@ export function view(): View {
     ...(state.secretsKept?.length && { secretsKept: state.secretsKept }),
     ...(dndOn() && { dnd: { until: state.dnd!.until, ...(state.dnd!.open && { open: true }) } }), // U8; open: until it's turned off
     ...((g => g.length > 0 && { tempGuards: g })(guardsLive(state.tempGuards))), // X32
-    ...((b => b && { burn: b })(burnView())), // X48: the 10 minutes' spend past the burn cap
+    ...((b => b && { burn: b })(burnView())), ...(dayView() && { day: dayView() }) /* A333 */, // X48: the 10 minutes' spend past the burn cap
     ...((l => l.length > 0 && { lends: l })(lendsView())), // Lend to agent: which Browsers tab each workspace's agent drives
     ...(state.digest && { digest: state.digest }),
     caps: CAPS,
@@ -1072,7 +1072,7 @@ function goingNow(agents: boolean) {
   const soon = Date.now() + WHEN_DONE_AHEAD
   return (
     agents ||
-    (state.flows ?? []).some(r => !r.sim && (r.status === 'running' || (r.status === 'waiting' && r.wait?.kind !== 'timer') || r.status === 'queued' || r.status === 'paused')) || // W9: a wait for a time holds nothing // a simulation (W7) does nothing
+    (state.flows ?? []).some(r => !r.sim && (r.status === 'running' || (r.status === 'waiting' && r.wait?.kind !== 'timer') || r.status === 'queued' || (r.status === 'paused' && r.wait?.kind !== 'day'))) || // W9: a wait for a time holds nothing // a simulation (W7) does nothing
     (state.schedules ?? []).some(s => s.on && s.next !== undefined && s.next <= soon) ||
     state.workspaces.some(w => !w.archived && w.pending && !w.pending.failed && (w.pending.at === undefined || w.pending.at <= soon))
   )

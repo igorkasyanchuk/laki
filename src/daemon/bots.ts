@@ -47,7 +47,7 @@ import { fileGone, keepFile } from './unsavedFiles.ts'
 import { broadcast, agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, proofs, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm, roomHooks } from './core.ts'
 import { restoredAt } from './resources.ts'
 import { chatRead } from './meters.ts'
-import { botCapToday, botOver, botRaise, botSpendMonth, burnParse, botSpendToday, botSpent, monthRoll } from './cap.ts'
+import { botCapToday, botOver, dayOver, dayWhy, botRaise, botSpendMonth, burnParse, botSpendToday, botSpent, monthRoll } from './cap.ts'
 import { AGAIN, cappedOf } from './botCapEnd.ts'
 import { checkClean, checkOld, checkTurn } from './checkTurn.ts'
 import { typedEnd, typedOff, typedSays } from './botTyped.ts'
@@ -148,7 +148,7 @@ export function botOn(b: Bot) {
 }
 
 // A90: it can hear its workspaces now: on, no Pause all, no snooze or quiet hours, under its spend a day (phone.ts botQuiet)
-export const botHears = (b: Bot) => !b.off && !botsPaused() && !restTill(b, now()) && !botOver(b)
+export const botHears = (b: Bot) => !b.off && !botsPaused() && !restTill(b, now()) && !botOver(b) && !dayOver()
 
 const spentToday = (b: Bot) => (b.spent?.day === dayOf(now()) ? b.spent.usd : 0)
 // Settings › Limits: today's and this month's dollars and tokens, its own asks (ai.ts aiUsage's rows) and its workspaces'
@@ -2158,6 +2158,10 @@ export function botsWake() {
     const here = all.filter(e => wokenChat(b, e) === chat)
     const hops = here[0].hops ?? 0 // A84: one turn, one chain: a routine's or a workspace's never goes on from another bot's give; the rest after it
     const evs = here.filter(e => (e.hops ?? 0) === hops)
+    if (dayOver()) { // A333: its events wait for tomorrow, or your raise; said once a day
+      if (capSaid.get(id) !== dayOf(now())) capSaid.set(id, dayOf(now())), wake.say(chat, `${dayWhy()}: I stop following my workspaces until tomorrow, or until you raise it.`)
+      continue
+    }
     try {
       botMay(b)
     } catch (e) {
