@@ -1796,7 +1796,7 @@ pictures and with deleted text left out. An old `.doc` or an encrypted one says 
 A Markdown or Word file, in the side panel's preview or as an artifact: select some of its words and press *Comment*, then
 say what to change there; the words stay marked with a number, and *Send to the agent* sends all your notes in one message,
 each with the words it's on (marked as the file's text, not yours). ⏎ adds a note, Esc leaves its field with what you
-typed kept, and notes not sent yet are still there when you come back to the file.
+typed kept, and notes not sent yet are still there when you come back to the file, or after the window reloads.
 
 A PDF (up to 50 MB, on a Mac) shows as its pages, drawn by macOS, the first 30 of them, with − and + to zoom. To comment:
 *Text* (select words on a page) or *Box* (drag one on a page), then say what to change; each note is numbered on its
@@ -2641,7 +2641,7 @@ and each block's, with what it holds; a click copies one, a drag drops it into a
 of it: *This workflow's* (kept in its file, `var REPO: acme/web` lines) and *Every workflow's* (global, kept in Laki's
 settings: a team name, a channel, a URL), each `{{vars.NAME}}` in any block; a workflow's own wins over a global one of
 the same name. Laki AI works on the Workflows page too: in a workflow, ✦ (or the
-chat button) opens its chat with the workflow in every ask (the file, your unsaved changes): ask it to add or change a
+chat button) opens its chat with the workflow in every ask (the file, your unsaved changes, which a window reload keeps too): ask it to add or change a
 step, it writes the workflow, you read it and *Save*.
 
 Seven templates come with Laki, under *Start from a template* (the page's main content until you have a workflow of your

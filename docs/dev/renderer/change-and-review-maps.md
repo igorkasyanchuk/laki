@@ -29,7 +29,7 @@ words to the agent's tab (`send`, with the file and line), *Got it* is `reviewNo
 U81: grouped once (shared/reviewNotes.ts `agentNotesBy`: by `path:line` for the rows; per file its not stale ones), each
 file's row in the list has their count (`.fr-anotes`: amber with a risk, accent with a question), and *N agent notes ›*
 over the list scrolls to the next one in the diff and focuses it.
-U105: the agent pane's message (`AgentPane`) is in paneDraft.ts by workspace: kept as the side column shows another tab, sent
+U105: the agent pane's message (`AgentPane`) is in paneDraft.ts by workspace: kept as the side column shows another tab and past a reload (U302), sent
 once while a send is on its way (*Sending…*, also after the pane was closed and opened), dropped once sent unless you went
 on typing.
 

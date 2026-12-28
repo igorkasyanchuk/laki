@@ -3107,3 +3107,34 @@ test("U180: toasts' time stands still while held, and each has 2 s at least once
   assert.deepEqual(toastsDue(go, 62_000), { due: [1, 2], next: undefined })
   assert.equal(toastsGo(toastsHold([{ id: 1, ms: 8000, from: 0 }], 1000), 5000)[0].ms, 7000, 'what it had left')
 })
+
+test('U302: keptMap keeps the newest 20 over a reload, tells what came from before, and reads a broken store as empty', async () => {
+  const { keptMap } = await import('../src/renderer/src/keptMap.ts')
+  const m = new Map<string, string>()
+  const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }
+  const open = (o = {}) => keptMap<string>('k', { ok: v => typeof v === 'string', store, ...o })
+  const a = open()
+  for (let i = 1; i <= 21; i++) a.set(`d${i}`, `text ${i}`)
+  a.set('d2', 'again') // the newest now
+  assert.deepEqual([a.has('d1'), a.get('d2'), a.back('d2')], [false, 'again', false])
+  a.set('d22', 'one more')
+  assert.deepEqual([a.has('d3'), a.has('d2')], [false, true], 'the oldest goes, not the one set again')
+  const b = open() // the window reloaded
+  assert.deepEqual([b.get('d22'), b.back('d22'), b.has('d1')], ['one more', true, false])
+  b.set('d22', 'edited')
+  assert.equal(b.back('d22'), false, 'this window’s now')
+  b.delete('d21')
+  assert.equal(open().has('d21'), false, 'sent or saved: not back')
+  // too big for the store: this window's alone, and the small one before it is not left behind
+  const c = open({ maxBytes: 50 })
+  c.set('d22', 'x'.repeat(60))
+  assert.deepEqual([c.get('d22')?.length, open().has('d22')], [60, false])
+  for (const bad of ['{"cut', '{}', '[1,["a"],["b",3],["c","fine"]]']) {
+    m.set('k', bad)
+    assert.deepEqual([open().has('a'), open().has('b'), open().get('c')], [false, false, bad.includes('fine') ? 'fine' : undefined])
+  }
+  // a full store: the oldest left out of it, none lost here
+  const full = keptMap<string>('f', { store: { ...store, setItem: (k, v) => { if (v.length > 60) throw new Error('QuotaExceededError'); m.set(k, v) } } })
+  for (const k of ['a', 'b', 'c']) full.set(k, 'y'.repeat(20))
+  assert.deepEqual([full.has('a'), JSON.parse(m.get('f')!).map((x: string[]) => x[0])], [true, ['b', 'c']])
+})

@@ -9,6 +9,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot you stopped forgets nothing: your next message brings it what it missed (an agent that finished, a check that failed, another bot's answer), once and in the same turn. Nothing runs before you write.
 - The chat of a bot's finished task is never deleted by itself any more: past the newest 30, closed threads are under *Threads › Older tasks*, read only and found by the bot's Search, with the task's facts beside them.
 - A bot's turn on Claude that you stop, that hangs or that hits a limit counts what it had already spent (an estimate, marked ~) in its spend a day and in Usage, instead of nothing; a turn that went on with a fallback counts both.
+- What you haven't saved or sent yet survives a reload of Laki's window: a workflow's edits (*Restored what you hadn't saved*, with *Discard*), your notes on a PDF, a picture or a file, and the message in Review's agent pane.
 
 ## 0.115.0 · Dec 28, 2026
 

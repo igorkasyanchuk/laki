@@ -35,6 +35,7 @@ import './workflows.css'
 import './pagetitle.css'
 import { hc, dayClock, clock, said } from './text'
 import { haptic } from './haptic'
+import { drafts, Restored } from './flowDrafts'
 import { Inspector, shows, VarList, VarsBody } from './WorkflowsInspector'
 
 export type WorkflowsApi = {
@@ -68,8 +69,6 @@ export const asksYou = (r: { status: string; wait?: FlowRun['wait'] }) => r.stat
 const atEnd = (r: { wait?: FlowRun['wait'] }) => r.wait?.kind === 'hold' && r.wait.end !== undefined // parked before the run's end: cur is the block it finished
 export const same = (a: Sel | null | undefined, w: { id: string; source: WorkflowSource; project?: string }) => !!a && a.id === w.id && a.source === w.source && (a.project ?? '') === (w.project ?? '')
 export const ended = (r: { status: FlowRun['status'] }) => FLOW_ENDED.includes(r.status)
-// unsaved edits, by workflow: kept while Laki runs, whatever closes the editor (the rail, another page, a notification)
-const drafts = new Map<string, string>()
 const breaks = new Map<string, string[]>() // each workflow's breakpoints (keyOf): the canvas's dots, its next Start's
 export type Brk = { on: string[]; toggle: (id: string) => void } // the canvas's breakpoint dots
 const keyOf = (w: { id: string; source: WorkflowSource; project?: string }) => `${w.source}/${w.project ?? ''}/${w.id}`
@@ -1133,7 +1132,7 @@ function Editor({ item, block, all = [], onOpenFlow, projects, presets, actions,
       `the workflow "${wf.name}" open in its editor (id ${item.id}, source ${item.source}${item.project ? `, project ${item.project}` : ''}${dirty ? ', with changes not saved yet' : ''}). To change it, write the whole file back with laki_workflow_write, the same id and project. Its file as the editor shows it now:\n<workflow>\n${text.slice(0, 6000)}${text.length > 6000 ? '\n… (cut: laki_workflows with its id has all of it)' : ''}\n</workflow>`
     return () => void (pageNow.workflow = undefined)
   })
-  useEffect(() => void (dirty ? drafts.set(keyOf(item), text) : drafts.delete(keyOf(item))), [text, item.text])
+  useEffect(() => void (dirty ? drafts.set(keyOf(item), text, seen.current) : drafts.delete(keyOf(item))), [text, item.text])
   const edit = (f: (w: Workflow) => void) => {
     const w: Workflow = JSON.parse(JSON.stringify(wf))
     f(w)
@@ -1288,6 +1287,7 @@ function Editor({ item, block, all = [], onOpenFlow, projects, presets, actions,
           <span className="wf-src">{item.source === 'yours' ? 'yours' : ro ? 'a template that comes with Laki' : `${projects.find(p => p.id === item.project)?.name ?? item.project} · .laki/workflows/${item.id}.md`}</span>
           {wf.desc && <span className="wf-desc">{wf.desc}</span>}
           {ro && <span className="wf-agent">A template: Use this… copies it into yours or a project's, where you change it and run it{wf.on ? <>; the copy starts on <code>{wf.on}</code></> : ''}</span>}
+          <Restored id={keyOf(item)} file={item.text} text={text} onDiscard={() => replace(item.text)} />
           {item.byAgent && <span className="wf-agent">An agent wrote it: read it, then Save it. Until then only Start here runs it (no schedule, event or agent)</span>}
           {item.untrusted && !item.byAgent && (
             <span className="wf-agent">

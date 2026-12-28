@@ -46,7 +46,7 @@ Seven small features that share the prompt box, the queue and a workspace's bran
   goes as a picture with its notes' boxes drawn on (noteShot.ts `markedShot`, MediaNotes' too; `shot`: imageSave), named
   in the message; one that can't be saved: the error, the notes kept. Unsent notes (and the one being
   written) outlive a switch of file, tab or workspace (U101, noteKeep.ts, MediaNotes.tsx' too): a Map by workspace,
-  storage or workspace, and path, in memory until they're sent or removed; a PDF that got shorter loses only the notes on
+  storage or workspace, and path, until they're sent or removed, a window's reload too (U302, `keptMap.ts`: localStorage, the newest 20); a PDF that got shorter loses only the notes on
   pages it no longer has. A saved note's number and page is a button that scrolls its mark into view and lights it
   (`goTo`, `.pdf-mark.lit`). Keys on its root (U96, `keys`; focused as it opens in a dialog, never beside a terminal, and again when a note
   added or taken out leaves nothing focused): ⌘⏎

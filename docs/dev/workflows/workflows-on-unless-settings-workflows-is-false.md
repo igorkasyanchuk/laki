@@ -111,6 +111,8 @@ core's `flowFiles.at` (the view's `flowFiles`): the list refreshes, an open work
 takes the file. `workflowAsk` is *New workflow* ▾ › *With Laki AI…*'s ask (laki_ask questions first; the index keeps
 the list's keys then, `awaiting`, and opens the first new one as it's written); the Editor sets api.ts'
 `pageNow.workflow` (its id, source, unsaved changes, the file), App's `whereNow` sends it with the floating chat's asks.
+U302: an editor's unsaved edits are flowDrafts.tsx' `drafts` (`keptMap.ts`, localStorage: a reload keeps them), with a hash of the file they were made on;
+`Restored` says so as the editor opens on an earlier window's, *Discard* back to the file.
 `schema:` (X22; `SCHEMA_KINDS`: agent, llm, bot; one line of JSON, `schemaOf`; `check` refuses one `schemaProblems` names,
 over `SCHEMA_MAX`, or with a keyword Laki doesn't check, `UNREAD`): the answer must be JSON that matches. An llm's and a
 bot's go through `askJson` (daemon/flowSchema.ts `typedSend`; an llm's second ask has the first and its answer, a bot's

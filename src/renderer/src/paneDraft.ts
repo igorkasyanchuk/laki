@@ -1,7 +1,9 @@
 // U105: the message being typed to an agent in Review's agent pane (FullReview.tsx AgentPane), by workspace: kept as the
 // side column shows another tab, sent once however often ⌘⏎ is pressed
-// ponytail: in memory, gone with a window reload
-const drafts = new Map<string, string>()
+// U302: past a window reload too (keptMap.ts); what's on its way isn't
+import { keptMap } from './keptMap.ts'
+
+const drafts = keptMap<string>('laki.paneDrafts', { ok: v => typeof v === 'string' })
 const going = new Map<string, Promise<void>>()
 export const draftOf = (ws: string) => drafts.get(ws) ?? ''
 export const draftKeep = (ws: string, text: string) => void (text ? drafts.set(ws, text) : drafts.delete(ws))
