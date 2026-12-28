@@ -26,7 +26,7 @@ import { ICON_PACKS, ICON_SIZES, ICON_WIDTHS, lookOf, lucideLoad } from '../../s
 import { Backdrop, BACKDROP, BACKDROPS, type BackdropKind } from './Backdrop'
 import { ask, askText, cardOpen, ScrollEdge, HOTKEY, QUICK_KEY, SHOT_KEY, TALK_KEY, TELL_KEY, Icon, IconButton, type IconName, keep, load, ProjectMark, Switch, useMenu, usePageMark, usePageTitle, useToTop } from './ui'
 import { findClamp, findCut, findMove } from './listFilter'
-import { PICKER_KEY } from './Picker'
+import { PICKER_KEY } from './text'
 import { ANSWER_KEYS, hotkeyClash, keyMap, keyShow } from '../../shared/keys'
 import { USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'; import { PriceForm, QuotaSources } from './UsagePage'
 import { Markdown } from './MarkdownView'

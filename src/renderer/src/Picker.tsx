@@ -8,8 +8,6 @@ import { api, bridge } from './api'
 import { Modal } from './panels'
 import { Icon } from './ui'
 
-export const PICKER_KEY = '⇧⌘C' // settings.pickerKey unset: as a browser's Inspect
-
 // ext: an extension the element is in or is (its body, a JS page's frame, its button), and the UI kit's element there
 export type Picked = { selector: string; components: string[]; tag: string; classes: string[]; attrs: [string, string][]; text: string; rect: { x: number; y: number; w: number; h: number }; styles: [string, string][]; html: string; shot?: string; png?: string; ext?: PickedExt }
 const VIEWS: Record<string, string> = { preview: 'preview', full: 'full view', button: 'button' }

@@ -9,7 +9,8 @@
 // the data paths it reads (readsOf), a path the elements that read it.
 import { type DragEvent, type ReactElement, useEffect, useMemo, useRef, useState } from 'react'
 import type { WidgetView } from '../../shared/types'
-import { uiBehave, WIDGET_CSS } from '../../shared/widget'
+import { uiBehave } from '../../shared/widget'
+import { WIDGET_CSS } from '../../shared/widgetCss'
 import { COMMON, type Prop, readsOf, UI, UI_GROUPS, UI_SAMPLES, uiCheck, uiHtml, type UiGroup, type UiProblem } from '../../shared/widgetUi'
 import type { WidgetsApi } from './Settings'
 import { Icon } from './ui'

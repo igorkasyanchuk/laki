@@ -50,6 +50,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/earcon.ts` | Fn's and the talk key's sounds: Web Audio sines, a chime as it listens, a tick as it sends, a low one on a failure (Settings › Voice › Sounds: shared/types.ts earconsOn) |
 | `src/renderer/src/voice.ts` | Settings › Voice's cloud: recording (or Live transcription's, main's Laki Speech), hold Fn, the text typed where the cursor was |
 | `src/renderer/src/UiKit.tsx` | Settings › Extensions › UI kit: every element with its sample, at each size, its JSON |
+| `src/renderer/src/kit.ts` | F268: loads the UI kit once something is drawn with it (`useKit`, `kitLoad`) |
+| `src/renderer/src/kitAll.ts` | F268: the kit's chunk: `uiHtml`, `WIDGET_CSS`, `specOf` |
 | `src/renderer/src/widgetFrame.ts` | F126: a JS extension's frame's address, kept while only its data moves for a page with `laki.onData` |
 | `src/renderer/src/Widgets.tsx` | the sidebar's widget grid, a widget's dialog, the sanitizer |
 | `src/renderer/src/settingsBase.ts` | what the rest of the app reads of Settings (E8: the Settings page loads as it opens): `FONT_SIZE`, `fontStack`, `termLook`, `PAGE_ZOOMS`, `DESIGNS`, the rail's `RAIL_ITEMS`, the rows' `ROW_MARKS`, `isSection`; Settings.tsx re-exports it. `extMenu.ts`: an extension's menu (`extMenuItems`) |

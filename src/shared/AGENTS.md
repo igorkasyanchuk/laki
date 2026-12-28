@@ -55,6 +55,11 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/island.ts` | the bubbles' island (floaterAt notch): where the pill and its card go, which card shows next, when one folds; a reply's words |
 | `src/shared/widget.ts` | widgets' template language, views, base CSS (the UI kit's too), `uiBehave`, a JS widget's page |
 | `src/shared/widgetUi.ts` | the UI kit: its elements, `uiHtml`, `uiCheck`, `UI_SAMPLES` |
+| `src/shared/widgetCss.ts` | F268: the UI kit's styles (`UI_CSS`) and every extension's (`WIDGET_CSS`) |
+| `src/shared/widgetDo.ts` | F268: a button's `do` commands (`DO`, `UiDo`), all the window needs of the kit before it draws one |
+| `src/shared/widgetPage.ts` | `pageOf`: a JS extension's whole page (`window.laki`), the daemon's to serve |
+| `src/shared/widgetWords.ts` | F268: a key press, a glob and `when`, asked at each render: out of widgetSchema.ts |
+| `src/shared/uiSpec.ts` | F268: `specOf`: a laki-ui block's JSON checked against the kit |
 | `src/shared/widgetSchema.ts` | widget.json's keys: the JSON Schema (`docs/widget.schema.json`, by `scripts/widget-schema.ts`), `laki.d.ts`, `manifestCheck`, an action's tool (`toolOf`, `toolSchema`, `toolArgs`) |
 | `src/shared/widgetStarters.ts` | `laki widget new`'s starters: each kind's files |
 | `src/shared/icons.ts` | the line icons' paths: the app's `Icon` and the UI kit's `iconSvg`; the icons' look (Settings › Appearance › Icons: `iconPack`, Tabler unset, `iconWidth` as at a 24 grid, `iconSize`; `lookOf`, `setIconLook`: themes.ts' `applyTheme` in each window, core's `settingsSet`/`uiReset`/`load` for the daemon's kit HTML, `iconTurns` as a widget's `icons`; `iconPx`, and `--icon-k` for the CSS-sized marks), a name a pack lacks drawn by Laki's own |

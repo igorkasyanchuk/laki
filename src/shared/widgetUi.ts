@@ -7,9 +7,10 @@ import { ICONS as ICON_WORDS, iconSvg, type IconName, isIconName } from './icons
 import { neverAsks } from './types.ts'
 import { markdownHtml } from './markdown.ts'
 import { qr, qrPath } from './qr.ts'
-import { ago, date, esc, fill, num, spark, truthy, UI_CSS, valueAt } from './widget.ts'
+import { ago, date, esc, fill, num, spark, truthy, valueAt } from './widget.ts'
+import { DO, DO_PERMS, type UiDo } from './widgetDo.ts'
 
-export { UI_CSS }
+export { DO, DO_PERMS, type UiDo }
 
 // a prop's kind: text (a template: {{field}}, helpers, #if), path (looked up raw: each, items, values), number, bool,
 // children (elements), button (a button's props), icon (a name of Laki's or an emoji), tone, or one of some words
@@ -39,11 +40,6 @@ export const TONES = ['good', 'bad', 'warn', 'accent', 'muted'] as const
 export type Tone = (typeof TONES)[number]
 // a color: a tone, one of Laki's palette by name (the app's tab colors, each theme's own), or a hex (d73a4a, #d73a4a)
 export const COLORS = ['blue', 'green', 'red', 'orange', 'yellow', 'purple', 'pink', 'teal', 'lime', 'brown', 'gray'] as const
-// what a button may ask Laki to do (the app asks you first, showing what): a new workspace whose agent starts on a
-// prompt, a prompt to the workspace's agent or to Laki AI, a command in a new terminal, a page in a Laki browser tab
-export const DO = ['new', 'send', 'ai', 'terminal', 'browse'] as const
-// #30: the modes a do new may ask for: never bypassPermissions (nor a profile or agent that never asks: neverAsks)
-export const DO_PERMS = ['auto', 'acceptEdits', 'plan'] as const
 export const CHARTS = ['line', 'area', 'bars', 'stacked', 'hbars', 'pie', 'donut', 'scatter'] as const
 const GAP = ['sm', 'md', 'lg'] as const
 
@@ -397,8 +393,6 @@ const more = (left: number) => (left > 0 ? `<button type="button" class="k-more"
 const filterBox = (e: El, s: S) => (s.full && e.filter === true ? '<input class="k-filter" type="search" data-filter placeholder="Filter…" aria-label="Filter">' : '')
 const empty = (e: El, s: S, rows: number) => (rows ? '' : `<div class="k-empty small">${h(e.empty ?? 'Nothing here', s)}</div>`)
 
-// a Laki command a button asks for (the app shows it and asks first): its words filled in
-export type UiDo = { do: (typeof DO)[number]; prompt?: string; command?: string; url?: string; agent?: string; project?: string; model?: string; effort?: string; perm?: string; fast?: boolean }
 const doOf = (b: El, s: S): UiDo | undefined => {
   const w = txt(b.do, s).trim()
   if (!(DO as readonly string[]).includes(w)) return undefined

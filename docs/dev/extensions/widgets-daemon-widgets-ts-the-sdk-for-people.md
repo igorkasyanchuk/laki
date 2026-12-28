@@ -93,7 +93,7 @@ repeats rows itself with `each`, and its props: the guide's catalog, `laki widge
 prop is `valueAt`'s; an error with no data: the error block; one element's throw: a `.k-chip-err`), `uiCheck` (unknown
 types and props with `near`'s guess, wrong kinds, a run not in `actions`, a row field not in the data), `UI_SAMPLES` (one
 per type: the gallery's, the guide's catalog, the tests'). Rows a preview fits: `cells` down × 64 px (`data-line` at ½:
-the first row, a bar's line). `UI_CSS` (`shared/widget.ts`, in `WIDGET_CSS`, so a JS page has it): `.k` is a container
+the first row, a bar's line). `UI_CSS` (`shared/widgetCss.ts`, in `WIDGET_CSS`, so a JS page has it): `.k` is a container
 (`kit`), container queries per element, `[data-line]` for the bars, tones last (`.k .t-*`). Icons are `shared/icons.ts`
 (`ICONS`, `iconSvg`; ui.tsx's `Icon` reads it). `uiBehave(root, send)` (`shared/widget.ts`, no outer names: `pageOf`
 embeds `String(uiBehave)`): +N more, `data-run` (`data-arg`, `data-confirm`, `data-submit`: the nearest `[data-form]`'s

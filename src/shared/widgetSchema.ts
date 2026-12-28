@@ -3,8 +3,11 @@
 // (LAKI_DTS: window.laki and the UI kit's elements, for a JS page), and manifestCheck, the checker's widget.json part
 // (widgetCheck in daemon/widgetDev.ts adds the files, the ui against data, the fixtures and a fetch). The ui elements'
 // words are the UI kit's own (widgetUi.ts UI), so the schema, the types, the guide and the gallery say the same.
+import { globMatch, globTest, pressOf, whenOk } from './widgetWords.ts'
 import { CUSTOM_EVENT, eventOk, type Gate, GATES, REPO, WHEN_AGENT, WIDGET_EVENTS, WIDGET_PLACES, type WidgetWhen } from './types.ts'
 import { BUTTON, COMMON, type Kind, near, type Prop, UI, UI_TYPES, type UiProblem } from './widgetUi.ts'
+
+export { globMatch, globTest, pressOf, whenOk }
 
 export const WIDGET_SCHEMA_URL = `${REPO.replace('https://github.com/', 'https://raw.githubusercontent.com/')}/main/docs/widget.schema.json`
 export const SIZES_ACROSS = [1, 2, 3, 4] // the sidebar's grid: 4 cells across
@@ -69,19 +72,6 @@ export function normKey(s: unknown): string | undefined {
   }
   if (!key || !(mods.has('Cmd') || mods.has('Ctrl') || mods.has('Alt'))) return
   return [...['Ctrl', 'Alt', 'Shift', 'Cmd'].filter(m => mods.has(m)), key].join('+')
-}
-const CODES: Record<string, string> = { Space: 'Space', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`' }
-// a key press as normKey writes it (letters, digits and punctuation by their place: Alt changes what they type on a Mac)
-export function pressOf(e: { metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; key: string; code: string }) {
-  const k = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : /^Digit\d$/.test(e.code) ? e.code.slice(5) : (CODES[e.code] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key))
-  return [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Cmd', k].filter(Boolean).join('+')
-}
-// a glob over a path in the workspace: * (not /), ** (any folders), ?; one without / matches the file's name
-export const globMatch = (glob: string, path: string) => globTest(glob)(path)
-// the same, compiled once for many paths (the full review's filter)
-export function globTest(glob: string) {
-  const re = new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '\0').replace(/\*\*/g, '\x01').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\0/g, '(?:.*/)?').replace(/\x01/g, '.*')}$`)
-  return (path: string) => re.test(glob.includes('/') ? path : (path.split('/').pop() ?? path))
 }
 export type ActionMenu = { title: string; show: string[]; match?: string[]; key?: string; ask?: string; confirm?: string; insert?: boolean; view?: boolean }
 // where an action is offered: one with show or a key (an object action's menu fields)
@@ -335,18 +325,6 @@ export function whenOf(v: unknown): WidgetWhen | undefined {
   if (typeof v.pr === 'boolean') w.pr = v.pr
   if ((WHEN_AGENT as readonly unknown[]).includes(v.agent)) w.agent = v.agent as WidgetWhen['agent']
   return Object.keys(w).length ? w : undefined
-}
-// does the selected workspace (none: undefined) meet it: a project by id or name, a branch by glob (globMatch), a PR or
-// none, an agent tab running, waiting, or idle (one there, none at work or asking). No when: always
-export function whenOk(when: WidgetWhen | undefined, ws: { project: string; branch?: string; pr?: unknown } | undefined, o: { projectName?: string; agents?: string[] } = {}): boolean {
-  if (!when) return true
-  if (!ws) return false
-  if (when.project !== undefined && when.project !== ws.project && when.project.toLowerCase() !== o.projectName?.toLowerCase()) return false
-  if (when.branch !== undefined && !globMatch(when.branch, ws.branch ?? '')) return false
-  if (when.pr !== undefined && when.pr !== !!ws.pr) return false
-  const a = o.agents ?? []
-  if (when.agent === 'idle') return a.length > 0 && !a.some(s => s === 'running' || s === 'waiting')
-  return when.agent === undefined || a.includes(when.agent)
 }
 // R2: widget.json's needs, read leniently (manifestCheck says what's wrong): its programs' names, its oldest Laki
 export const NEED_BIN = /^[\w.+-]+$/

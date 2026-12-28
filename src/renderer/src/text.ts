@@ -10,6 +10,8 @@ export type { Template }
 
 import { clock, hc } from './clock.ts'
 import type { Dialog } from './appCtx'
+
+export const PICKER_KEY = '⇧⌘C' // settings.pickerKey unset: as a browser's Inspect
 export { clock, clockPrefs, dayClock, hc, weekdayOfApple, weekStart } from './clock.ts' // times (clock.ts: out of the first load's way)
 
 // a group's defaults for a new workspace under it (Edit group): where it's made, permission mode ('ask': Ask first),

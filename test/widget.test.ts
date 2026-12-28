@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { ago, hasFull, hasScript, pageOf, render, sayOf, spark, viewOf } from '../src/shared/widget.ts'
+import { pageOf } from '../src/shared/widgetPage.ts'
+import { ago, hasFull, hasScript, render, sayOf, spark, viewOf } from '../src/shared/widget.ts'
 import { fixtureWidgets, fresh, type Rig, shared, until } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)

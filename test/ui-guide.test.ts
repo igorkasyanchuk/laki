@@ -1,7 +1,8 @@
 // laki_guide ui: its examples are what the kit draws, with no error or warning, each in the guide as a laki-ui block
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { specOf, UI_GUIDE, UI_GUIDE_EXAMPLES, UI_LINES } from '../src/shared/uiBlock.ts'
+import { specOf } from '../src/shared/uiSpec.ts'
+import { UI_GUIDE, UI_GUIDE_EXAMPLES, UI_LINES } from '../src/shared/uiBlock.ts'
 import { uiCheck, uiHtml } from '../src/shared/widgetUi.ts'
 import { guideOf } from '../src/shared/tools.ts'
 

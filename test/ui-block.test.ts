@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { openUrlCheck, RUN_OFF, runsOff, sendOrFill, specOf, UI_EXAMPLE, UI_LINES, UI_MAX, UI_WORDS, uiCap, uiValue, uiWords } from '../src/shared/uiBlock.ts'
+import { specOf } from '../src/shared/uiSpec.ts'
+import { openUrlCheck, RUN_OFF, runsOff, sendOrFill, UI_EXAMPLE, UI_LINES, UI_MAX, UI_WORDS, uiCap, uiValue, uiWords } from '../src/shared/uiBlock.ts'
 import { uiBehave } from '../src/shared/widget.ts'
 import { uiCheck, uiHtml } from '../src/shared/widgetUi.ts'
 import { mdToTg } from '../src/shared/tgmd.ts'

@@ -29,7 +29,6 @@ import { ToolsDialog } from './WsTools'
 import { phoneOn } from './PanelApis'
 import { GitOpStrip, ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, AddProject, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
 import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
-import { Picker } from './Picker'
 import { DeskPage } from './Desk'
 import { aiCompleteOf, completeOf, redrawn, withImages } from './PromptInput'
 import { specPrompt, planTemplates } from '../../shared/plans'
@@ -57,6 +56,7 @@ const WorkflowsPage = lazy(() => import('./Workflows').then(m => ({ default: m.W
 const NotesPage = lazy(() => import('./Notes')) // BlockNote with it: loaded as it opens
 const BriefPage = lazy(() => import('./Brief')) // Labs; BlockNote with it: loaded as it opens
 const Conflicts = lazy(() => import('./Conflicts').then(m => ({ default: m.Conflicts }))) // F17: loaded as it opens
+const Picker = lazy(() => import('./Picker').then(m => ({ default: m.Picker }))) // F268: the UI kit with it: loaded as it opens
 const DraftsSheet = lazy(() => import('./DraftsSheet').then(m => ({ default: m.DraftsSheet }))) // loaded as it opens
 const RecentShown = lazy(() => import('./RecentShown').then(m => ({ default: m.RecentShown }))) // U60: loaded as it opens
 const RecentActions = lazy(() => import('./RecentActions').then(m => ({ default: m.RecentActions }))) // loaded as it opens
@@ -456,7 +456,11 @@ export function Pages({ app }: { app: AppCtx }) {
           </Suspense>
         </Modal>
       )}
-      {picking && <Picker copy={copy} widgets={view?.widgets} onClose={() => setPicking(false)} />}
+      {picking && (
+        <Suspense fallback={null}>
+          <Picker copy={copy} widgets={view?.widgets} onClose={() => setPicking(false)} />
+        </Suspense>
+      )}
       {dialog === 'desk' && deskOn && (
         <DeskPage
           widgets={deskWidgets}

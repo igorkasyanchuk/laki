@@ -19,7 +19,7 @@ import { Loading, type NewWsParams, type Shot, SnapSkeleton, videoCommand, wsTas
 import type { AppInfo, SkillInfo } from './Settings'
 import { type PeekText, peekText } from './peek'
 import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
-import { PICKER_KEY } from './Picker'
+import { PICKER_KEY } from './text'
 import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey } from '../../shared/keys'
 import { aiCompleteOf, completeOf, keepFile, VoiceBar } from './PromptInput'
 import { ACHIEVEMENTS, earnedBy, pageEarns, upsOf, wentUp } from '../../shared/achievements'
