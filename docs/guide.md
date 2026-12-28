@@ -213,8 +213,10 @@ changing it: [AGENTS.md](../AGENTS.md).
     select, a checkbox, Enter) as a flow; *Stop*, *Give back* or closing the window saves it to the workspace's storage
     (`flows/<name>.json`, its `laki browser batch < …` command to copy) and tells the agent where it is. Passwords,
     card numbers and anything that looks like a secret are left out: the flow won't run till you fill them (in the
-    file, or `$LAKI_SECRET_PASSWORD`…). 10 s after the last step it folds to a pill (*Agent browser · 9 steps*);
-    ◀ ▶ or ← → go through the steps. Settings › Security › *Agent browser* › *Live view* turns it off.
+    file, or `$LAKI_SECRET_PASSWORD`…). 10 s after the last step it folds to a pill (*Agent browser · 9 steps*); opened
+    by you it stays till you fold it (– or Esc). ◀ ▶ or ← → go through the steps, a click on the picture shows it big (the
+    page as it is now, for the last step), its address opens in your browser. × hides it until its next step or in this
+    workspace (⌘K › *Show the agent browser's live card here*), or clears the steps. Settings › Security › *Agent browser* › *Live view* turns it off.
 - **MCP and links**: `laki mcp` gives any MCP client (Claude Code, Codex…) Laki's tools; `laki://` links open
   a workspace, a tab or a page of the app.
 - **Board**: every workspace in a column by what it needs next (Working, Answer, Review, Fix, Merge, Done: the sidebar's rules), and to-dos
@@ -1002,7 +1004,10 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   Touch ID and extension gates included), *Merge when green* while its checks run (turns that switch on). Before the commit it looks for secrets (API keys, private keys, passwords in URLs, a
   `TOKEN=` value) in the lines it adds, lockfiles, binary files and files over 1 MB aside: each found shows its file,
   line and itself masked, and stops the ship; *Untick* leaves the file out, *Not a secret* ships it and remembers that
-  one for that file in the workspace (`laki ship` exits 1 unless `--allow-secrets`; an agent can't pass it). A branch that added or
+  one for that file in the workspace (`laki ship` exits 1 unless `--allow-secrets`; an agent can't pass it). A value that
+  is all a template (`${token}`), a mask (`••••`) or a call isn't one; in test files, nor is the password of a `.test`,
+  `.example` or `localhost` address, or a value origin's own tests have already. What's left in test files has one button for
+  all of it, *They're test fixtures*, and a bot's ship stopped by those alone asks you with one card. A branch that added or
   changed a git hook Ship would run as you (`.husky`, a `core.hooksPath` in the worktree), or, while a hook is there,
   what it runs (lint-staged's, lefthook's, pre-commit's or commitlint's config; `package.json`'s `lint-staged`, `husky`,
   `simple-git-hooks`, `commitlint` or a script the hook runs) stops it the same way, each
@@ -1894,11 +1899,24 @@ merged last in this project (*Squash and merge* at first); ▾ picks *Create a m
 which becomes the next default. Its question shows the checks and the review, and *Delete the branch on GitHub* (on
 by default). A draft has no *Merge*.
 
+What *Fix failing CI* sends of a job's log is the failure itself: the failed tests by name and file (node:test, Jest, Vitest,
+pytest, RSpec, Go), the lines around the first error and a short end; jobs that fail alike (a matrix) are one, with the others
+named. Nothing it recognizes: the log's last 80 lines.
+
 *Merge when green* (a fourth switch, in the status bar and under *When it's green* in the PR panel): Laki merges the
 PR itself, the project's last way, and deletes its branch on GitHub, once every check has passed (none failing or
 running), it has no conflicts, isn't a draft, is approved if the repo requires a review and its agent isn't at work
 (a push may come). It asks once, as you turn it on, and tries once per commit: a failure marks the agent ◆ and
 notifies you. The workspace stays (*Archive workspace when its PR merges* still applies).
+When all is green and the PR is only behind its base, which its repository wants in first, Laki has GitHub merge the base
+into it (nothing is pushed from your Mac) and waits for its checks again: three times at most, then it's yours. The
+project's *Update a PR that is only behind* turns that off, and the workspace's row says what it waits for: a review, its
+base, or a check GitHub still requires.
+
+When a check fails on the base after a PR Laki merged (by its button, *Merge when green* or its queue), and passed on the
+commit before it, *Needs you* says so once (*main is red since #812*), with a notice: *Revert* (a new PR, after you
+confirm), *Fix forward* (a workspace off the base, its agent given the failing log) or *Not this one*. Nothing is done by
+itself, the card goes once the base is green again, and a base that was red before says nothing. GitHub only.
 
 A merged PR's menus (the status bar PR's right click, ⋯ in the panel, ⌘K) have *Revert…*: after you confirm, a new PR
 *Revert "<title>"* is opened that undoes it (GitHub's own revert, by `gh`; GitLab: the merge commit reverted onto a
@@ -3115,7 +3133,10 @@ A strip under the agent's terminal shows each step as it runs. A failing script 
 and its fix is checked again, 3 times in a row; then it's *over to you* (a notification, and a phone push if you have
 one, a bot's workspace too unless you muted it; its bot's *Done:* isn't taken till the check passes), with *Send to the agent* and *Check again*. From a terminal of yours, `laki check <ws> --wait` runs it and prints each step (exit 0 passed, 1 failed): its agent isn't told of a failure unless you add `--tell`. The reviewer's notes show in the strip; *Send to the agent* sends them
 (never on their own). The turn's notification waits for the check: *done and checked*, or the plain *done* when nothing
-changed. A turn that changed nothing since the last check that passed isn't checked again. A repo can bring its own in
+changed. A turn that changed nothing since the last check that passed isn't checked again. Checks that come together take turns, two
+workspaces' scripts at a time (Settings › *Done checks at once*; an SSH host's run there, in no line): the strip says *waits its turn: number 2 in line*,
+with *Check now* to go at once and *Stop* to leave it (*Not checked*; its agent isn't told). A script has 10 minutes, or the project's *Minutes a script may take* (1 to 60, `"minutes": 15`), its wait not counted;
+one that runs over beside other checks runs once more by itself before anyone hears of it. A repo can bring its own in
 `.laki.json` (`"check": { "steps": ["lint", "test"], "review": "codex" }`), trusted like its setup script; the
 project's settings win. A failed test on the card has ▶ (all of them: *Run these 3*): it runs alone, by the command its runner takes (node:test, Jest, Vitest, pytest, RSpec, Go; hover it) or your own, `"testOne": "npm run test:one -- --name={name} {file}"` in `.laki.json`; *passes now* stays till the files change, the check stays red till *Check again*, and its agent is told the same command. *Run failed tests once more* (off by default; `"retryFlaky": true`) runs a failed test script a second time when
 its runner named the failed tests and no file changed: passing then, the check passes, the tests are marked flaky (the strip, the Proof
@@ -3137,7 +3158,8 @@ read-only way (Codex when the workspace runs Claude Code, else Claude Code; whic
 problems, each with how bad it is and its file and line (a click goes there). Tick the ones that matter and *Send*
 gives them to the workspace's agent, or *Copy* them; nothing goes on its own. Settings › the project › Done check ›
 *Model* and *Effort* pick the reviewer's (*Agent's default* unless you pick; changing the reviewer clears them). One at a time per workspace; it shows
-in both places while it runs. The last one is kept, after a restart too: it's there as you come back, greyed with
+in both places while it runs. A big diff is read in parts, the code first, up to four; what wasn't read is said (*read 140 of
+215 files*, here, under the checked turn and in the PR's proof) and *Read the rest* goes on with it. The last one is kept, after a restart too: it's there as you come back, greyed with
 *Ask again* once the diff changed since, and the findings you sent are marked *sent*.
 
 ### Collision radar
@@ -3384,6 +3406,12 @@ once the helper is done and only if you never wrote in it; a tab of yours it nev
 With work handed to several agents it can wait on them together: a line over its box shows each one (✓ done, ◌ not yet, ✕
 stopped) and till when, and it wakes once with what came of them all; an error or a question wakes it at once. *Wake now*
 wakes it with what is done.
+Bots see each other's role (About's first sentence), whether one is free, off or waits, and its line before they hand work over. A
+message is 4,000 characters at most: a longer one is refused, never cut. An answer to a bot you turned off meanwhile waits for it, and
+it reads it once it's on.
+Its Settings › Permissions › *On its own work* says what it does without your word: *Merge*, *Ship* and *Archive* each *By itself*
+(as it starts), *Asks me* (a card; with *Never ask me* on, one in the Inbox) or *Never*. A PR with no checks at all is asked
+about unless you pick *By itself, checks or not*. What you say in its chat always goes.
 
 **Permissions.** Settings › Permissions: *Laki only* (Laki's tools, no shell), *Ask me* (its CLI's own tools too, each
 new kind of action asked once: *Allow once*, *Always: …*, *Deny*) or *Full* (type FULL to turn it on). *Always* says what
@@ -3859,6 +3887,9 @@ title large at the top and small in the glass head once you scroll.
   bar counts down a minute with *Cancel*, then the Mac does it, and the setting goes back to Do nothing: leave it on for
   the night, not for good), and
   *Terminals outlive the daemon*. *Storage* has *Keep Claude Code chats*.
+- **A turn cut off by a restart** (the Mac's, Laki's with its terminals): *Needs you* names each agent, what it was asked and
+  how many files it had changed, a tick each: *Continue* tells the ticked ones to look at what's there and finish,
+  *Dismiss* leaves them. Nothing is sent by itself. Its changes are on the turn's card, with *Undo turn*.
 - *Usage*: *Count every agent chat on this Mac* (on: Claude Code, Codex, Grok, OpenCode and Antigravity chats you ran
   outside Laki too, read from their own files, the last 90 days; off: Laki's own tabs only), *Tokens and cost* (what each chat used, on its tab's tooltip, and today's in the plan limits' popup, on),
   *Plan limits* (*Ask Claude Code for its plan limits*, *Ask Codex…*, on; Grok's off; *Read Claude's status line*: its own context and plan limits numbers, on), *Model prices* (your own
@@ -4267,6 +4298,10 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   asks once per file until it quits: its scripts then run as a local file, and an agent may have written it; *Laki's
   viewer* there opens it in Laki instead). Over remote access (no app) it's Laki's sandboxed page of it, which can
   `fetch()` the files beside it (a report's JSON), nothing from the internet.
+- **Important artifacts:** right click an artifact › *Mark as important* (a star on a bot's Artifacts tab, or say it in its
+  chat): it comes first in Artifacts, in the bot's tab, in ＋ › *Artifacts…* and in Search, 12 a workspace. A link's mark is its
+  pin. A bot's important files and links, and its workspaces', are chips over its chat: one click opens a file there, a link in
+  the browser.
 - *Phone pushes*: a webhook that gets a push when an agent waits for you (on) or finishes (off), with what it asks.
   Settings › Notifications splits the wait into three rows, *Asks permission* (a tool to allow, a yes … no menu), *Asks
   a question* (a choice, a plan, a secret, a form) and *Waits* (a turn that stopped for you), each with its own macOS
@@ -4761,7 +4796,9 @@ a PR's checkout or a fork can't bring setup, env or scripts of its own. A repo's
 the status bar says *.laki.json waits for you*, and a click (or making a workspace there) shows the file with *Trust this
 repo's .laki.json*. Trusted as it is: an edit to it waits for you again, and workspaces made meanwhile get their setup as
 you trust it. Env that changes how programs start (`PATH`, `ZDOTDIR`, `BASH_ENV`, `ENV`, `NODE_OPTIONS`, `DYLD_*`,
-`LD_*`, `*_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`) never comes from the file. The page shows that file's values as placeholders:
+`LD_*`, `*_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`) or where traffic goes (`HTTPS_PROXY` and the like,
+`NODE_TLS_REJECT_UNAUTHORIZED`, `SSL_CERT_FILE`, `GIT_SSL_*`…) never comes from the file: the sheet names what it leaves out, and the
+project's own settings may set it. The page shows that file's values as placeholders:
 
 ```json
 { "setup": "npm install", "teardown": "docker compose down", "run": "npm run dev -- --port $PORT", "expose": "*@team.com", "env": { "NODE_ENV": "development" }, "copy": [".env*", "config/master.key"], "ports": { "3000": "web", "5432": "db" } }
@@ -4825,7 +4862,7 @@ laki new app --link 57 --prompt "review it"            # about PR #57 without it
 laki new app --fan claude,codex --prompt "…"            # a race: a worktree each, Compare in the app
 laki new app --no-setup --prompt "…"                    # without the setup script (laki run <ws> setup: later)
 laki new --no-project "try three CSV parsers"           # No project: a folder of its own, no git (⋯ › Make it a project… later)
-laki consult app --schema answer.json --quiet "…"       # its answer as JSON that matches that JSON Schema (laki ask too)
+laki consult app --schema answer.json --quiet "…"       # its answer as JSON that matches that JSON Schema (laki ask too: one that waits for you or gave no text: exit 2, why on stderr, --json has its state)
 laki new app --prompt "…" --tab codex --tab "npm run dev"  # more tabs there: an agent (agent:model) or a command
 laki new app --preset opencode --model openrouter/moonshotai/kimi-k3  # opencode's model as `opencode models` lists it
 laki new app --perm acceptEdits --fast --prompt "…"     # its permission mode (auto, acceptEdits, plan, bypassPermissions) and fast mode
@@ -4854,7 +4891,7 @@ laki suggest "Fix the flaky test" --why "…" --prompt "…"  # (in an agent's t
 laki name backend                                       # in an agent's tab: other agents reach it as @backend, in any workspace
 laki agents                                             # the named agents: where, which agent, what they're doing
 laki ask @backend "which endpoint lists teams?"         # typed in when its turn ends, its reply printed (laki send @backend: no wait)
-laki wait fix-the-login dark --timeout 20m              # until neither's agent works: a line each; exit 0 idle, 2 one asks or is stuck, 3 timed out
+laki wait fix-the-login dark --timeout 20m              # until neither's agent works: a line each; exit 0 idle, 2 one asks (at once, whatever is queued behind it) or is stuck, 3 timed out
 laki answer fix-the-login                                # yours: what its agent asks, with its choices; then laki answer fix-the-login 1, or 3 "use the trash, not rm" (a no, and why); refused once it asks something else
 laki check fix-the-login --wait                          # yours: its Done check now, a line a step; exit 0 passed, 1 failed, 3 timed out, 2 it couldn't start; --tell: a failure goes to its agent
 laki wait-on "CI on main"                                # (in an agent's tab) its workspace waits on that: out of Needs you till it asks or starts again; --done: over
@@ -4978,7 +5015,7 @@ laki mcp                                                # an MCP server on stdio
 laki completion zsh                                     # tab completion: eval "$(laki completion zsh)" in ~/.zshrc
 laki stop [--keep] [--yes]                              # stop the daemon (agents resume when it starts again); --keep: terminals in the pty host go on; on a terminal it says what that ends and asks (--yes: it doesn't)
 laki backup <file.tgz> [--artifacts] [--work] [--dry-run]        # your data in one file: projects, settings, notes, specs, workflows and their history, extensions and their data, bots, browser recordings, No project workspaces' files (200 MB at most without --artifacts), Laki AI chats, review comments, each workspace's shared facts; --artifacts: the workspaces' artifacts too, their size said first (no keys, secrets, sign-ins or logs; kept turns stay on this Mac)
-laki restore <file.tgz> [--dry-run] [--force]           # put a backup back (what's here goes aside first; Laki restarts); --dry-run: what would change
+laki restore <file.tgz> [--dry-run] [--force]           # put a backup back (what's here goes aside first; Laki restarts); --dry-run: what would change; ⌃C before it's read: nothing changed
 laki restore --work [<n>]                              # after a backup made with --work: the commits and uncommitted files no server had, fetched
                                                        # into each project's repository (no branch moves) and listed; with a number, a workspace of one
 laki sync [status] | now|pull|push [--send]             # settings, workflows and extensions with your other Mac, through a private git repo; pull: only bring in, push: only send; --send: past the secret check
@@ -5320,6 +5357,8 @@ turn isn't waited for, and the daemon waits for it. Not while *Check for updates
 those are yours.
 The first start of a new version keeps your data as it was in Laki's data folder (`before-<the version before>`, the last two updates'; bots' vaults
 stay out). *Go back* then asks: today's data, or that, with what was made since. The one you don't take is set aside, not deleted.
+The data goes in only with the app: one that couldn't be swapped, or a window closed halfway, leaves today's. A copy made only
+after the update (more data than 5 seconds copy) says so, and isn't offered when the older Laki can't read it.
 `laki restore before-0.112.0` brings one back without changing the version (`--dry-run` says what would change).
 
 By hand: quit it (⌘Q: the daemon and your agents keep running), then either `brew upgrade --cask laki` or download

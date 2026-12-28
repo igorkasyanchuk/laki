@@ -109,6 +109,8 @@ export const GATES: Record<string, Gate> = {
   artifactAllow: { who: 'from', agent: { no: "let a report's page load from another host (the user does, in the viewer)" }, remote: 'answer' }, // S18, answer: Allow for this report, from the phone's viewer (Always is settingsSet's, gated as it is)
   artifactHosts: { who: 'from', agent: { no: "read what a report's page loads (the user's viewer asks)" }, remote: 'answer' }, // S18, answer: the viewer's bar on the phone too
   artifactList: { who: 'from', agent: 'own', remote: 'answer', read: true },
+  artMark: { who: 'from', agent: 'own', remote: 'answer' }, // F171: a file or link of its workspace important, or not
+  botArtMark: { who: 'from', agent: { no: "mark a bot's artifacts (its own tool)" }, remote: 'answer' },
   artifactsFor: { who: 'from', agent: 'own', remote: 'answer', read: true }, // A24
   artifactRead: { who: 'from', agent: 'own', remote: 'answer', read: true }, // A24
   botKeep: { who: 'from', agent: { no: "keep a copy among a bot's artifacts (a bot's own)" }, remote: 'no' }, // A24
@@ -435,6 +437,7 @@ export const GATES: Record<string, Gate> = {
   prArtifacts: { who: 'from', agent: 'own', remote: 'answer', read: true }, // its PR's reports on GitHub, read
   prRefresh: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   reviewHide: { who: 'from', agent: { no: 'hide a review asked of the user' }, remote: 'full' }, // F103
+  landAct: { who: 'from', agent: { no: "revert or answer for a base gone red (the user's)" }, remote: 'full' }, // F174
   reviewStart: { who: 'from', agent: { no: "start the user's review of a PR" }, remote: 'full' },
   prReview: { who: 'from', agent: { no: 'post a PR review as you' }, remote: 'full' },
   prSay: { who: 'from', agent: { no: 'comment on a PR as you' }, remote: 'full' },
@@ -553,6 +556,7 @@ export const GATES: Record<string, Gate> = {
   sideState: { who: 'from', agent: { no: "read the user's side chat" }, remote: 'answer', read: true },
   signIn: { who: 'from', agent: { no: 'signing an agent in is yours' }, remote: 'full' },
   sim: { who: 'from', agent: 'own', remote: 'full' }, // an agent's: simulators and emulators only, never a phone on USB (main.ts agentNo)
+  cutOffGo: { who: 'from', agent: { no: "the user's offer to continue a turn a restart cut off" }, remote: 'answer' }, // R303
   wakeDismiss: { who: 'from', agent: { no: "the user's offer to continue a turn after sleep" }, remote: 'answer' }, // its Continue or Dismiss
   contextParts: { who: 'from', agent: { no: "read a tab's chat (the context meter's breakdown is the user's)" }, remote: 'answer', read: true }, // what fills a claude tab's context
   skillOpen: { who: 'from', agent: { no: "open a file in the user's editor (the user does, from the context meter)" }, remote: 'no' },
@@ -767,7 +771,7 @@ export const AGENT_SETTINGS_NO = new Set('subagents codexCompact thinking webPic
 agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browserGate agentLive browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupWork backupWorkOffered backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
 accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
 remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar reviewsCount fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake keepScreenOn turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
-archivedDays prTries prBots browserBudget sleepAfter helperSleepAfter webhook inHooks continueOnError todoNudge selReplies riskHold bgHold steer coldHint warmCompact outProxy allowHeadless longTurn costWarn cap dayCap burnCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
+archivedDays prTries prBots browserBudget sleepAfter helperSleepAfter checksAtOnce webhook inHooks continueOnError todoNudge selReplies riskHold bgHold steer coldHint warmCompact outProxy allowHeadless longTurn costWarn cap dayCap burnCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
 keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording broadcast autoRecording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))
 // E27: an agent's projectSet and wsSet, as its settingsSet: a field in neither is refused, and test/settings-gates.test.ts
 // fails on it. How a project or a workspace is named, looks and is sorted; cap: a lower one only (rpcGates.ts); asked:

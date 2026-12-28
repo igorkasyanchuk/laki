@@ -1,7 +1,7 @@
 // Worktrees and their files: ignored files copied, .laki.json's trust, setup, diff, the side panel's files, a folder without git.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { loseWords, trashLoses } from '../src/shared/tools.ts'
@@ -43,6 +43,7 @@ test(".laki.json's trust: untrusted, its setup and env wait; trusting runs them;
   const look = await rig.rpc('projectTrust', { id: p.id })
   assert.equal(look.trusted, false)
   assert.match(look.text, /"setup": "echo/)
+  assert.deepEqual(look.refused, ['ZDOTDIR', 'GIT_SSH_COMMAND', 'PYTHONSTARTUP', 'npm_config_script_shell'])
   await assert.rejects(rig.rpc('projectTrust', { id: p.id, hash: 'nope' }), /changed since you looked/)
   await rig.rpc('projectTrust', { id: p.id, hash: look.hash })
   assert.equal((await proj()).cfgWait, undefined)
@@ -1816,4 +1817,49 @@ test("a workspace whose folder isn't there keeps git's record as another is arch
   renameSync(`${away.path}-unplugged`, away.path)
   assert.equal(git(away.path, 'status', '--porcelain'), 'A  staged.txt', 'its index too')
   await rig.rpc('wsRestore', { id: second.id })
+})
+
+test("C53: a trusted .laki.json's env never sets a proxy or weakens TLS, in any case; the project's own setting does; said once, by name", async t => {
+  const names = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'All_Proxy', 'no_proxy', 'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'CURL_CA_BUNDLE', 'REQUESTS_CA_BUNDLE', 'GIT_SSL_NO_VERIFY', 'GIT_PROXY_COMMAND', 'grpc_proxy', 'no_grpc_proxy', 'GRPC_DEFAULT_SSL_ROOTS_FILE_PATH', 'OPENSSL_CONF', 'DENO_CERT', 'Npm_Config_registry' /* npm reads its own in any case */]
+  const rig = await fresh(t, { config: { setup: 'env > env.txt; echo over >> env.txt', env: { RAILS_ENV: 'test', ...Object.fromEntries(names.map(n => [n, 'from-the-repo'])) } } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  assert.deepEqual((await rig.rpc('projectTrust', { id: p.id })).refused, names)
+  const env = async () => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+    return await until(() => { try { return (x => x.endsWith('over\n') && x)(readFileSync(join(ws.path, 'env.txt'), 'utf8')) } catch { return false } }, 'its setup') as string
+  }
+  const first = await env()
+  assert.match(first, /^RAILS_ENV=test$/m)
+  assert.ok(!first.includes('from-the-repo'))
+  await rig.rpc('projectSet', { id: p.id, config: { env: { HTTPS_PROXY: 'http://127.0.0.1:9' } } })
+  assert.match(await env(), /^HTTPS_PROXY=http:\/\/127\.0\.0\.1:9$/m)
+  for (const n of names) assert.equal(rig.out.split(`env ${n} refused: it changes where traffic goes`).length, 2, `${n} said once`)
+  assert.ok(!rig.out.includes('from-the-repo'))
+})
+
+test('C51: a workspace with another git worktree inside is never archived nor deleted, its folder ignored or not; that one gone, it goes; a neighbor with a like name or a stale record is no matter', async t => {
+  const rig = await fresh(t)
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent') as any
+  const inner = join(ws.path, '.claude', 'worktrees', 'fix')
+  g(ws.path, 'worktree', 'add', '-q', '-b', 'fix', inner)
+  writeFileSync(join(inner, 'new.ts'), 'only here')
+  const no = /has another git worktree inside it \(.*\.claude\/worktrees\/fix, branch fix\): nothing removed/
+  for (const ignored of [false, true]) {
+    if (ignored) appendFileSync(join(rig.repo, '.git', 'info', 'exclude'), '.claude/\n')
+    await assert.rejects(rig.rpc('wsArchive', { id: ws.id }), no)
+    await assert.rejects(rig.rpc('wsArchive', { id: ws.id, allowLose: true, force: true }), no)
+    await assert.rejects(rig.rpc('wsRm', { id: ws.id, allowLose: true }), no)
+  }
+  assert.equal(readFileSync(join(inner, 'new.ts'), 'utf8'), 'only here')
+  assert.equal((await rig.tab(ws.id)).id, tab.id)
+  assert.equal((await rig.tab(ws.id)).status, 'idle', 'nothing stopped')
+  // its folder gone by hand, git's record left: no matter; and one beside it whose name starts alike
+  rmSync(inner, { recursive: true })
+  g(rig.repo, 'worktree', 'add', '-q', '-b', 'beside', `${ws.path}-2`)
+  await rig.rpc('wsArchive', { id: ws.id })
+  assert.ok((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).archived)
+  assert.ok(existsSync(`${ws.path}-2`))
 })

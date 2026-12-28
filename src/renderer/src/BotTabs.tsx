@@ -3,6 +3,7 @@
 // in Finder, Delete its own), Routines (its scheduled tasks: On, Run now, Skip next, New routine with starters); and two
 // parts of its Settings: Folders (each Read or Read & write) and Permissions (what it may do itself: Laki only, Ask me,
 // Full behind a typed FULL; its sites; Always for this bot)
+import { BOT_ACTS } from '../../shared/actMay'
 import type { Call } from '../../shared/api'
 import { monthLeft } from './botFields'
 import { ReadChat } from './EarlierChat'
@@ -10,12 +11,12 @@ import { TIDY_ACTION } from '../../shared/memoryTidy'
 import type { PdfDoc } from '../../daemon/pdf'
 import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { giveHeld, type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
-import type { AiMsg, BotBatchView, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
+import type { AiMsg, BotBatchView, BotShelf as BotShelfItem, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
 import { fenced } from '../../shared/fence'
 import { still } from './motion'
 import { Modal } from './panels'
 import { PermPick } from './ModelPicker'
-import { api, bridge, openExternal } from './api'
+import { api, bridge, openExternal, openKeptLink } from './api'
 import { linkOptions, nodeState } from './nodeState'
 import { wsLink } from './links'
 import { recentGroups } from './fold'
@@ -170,7 +171,7 @@ export function BotTasks({ b, bots, onSpec, onLimit }: { b: BotView; bots: BotVi
   )
 }
 
-type Art = { path: string; name: string; size: number; at: number; from: string; ws?: string; inbox?: string; inboxName?: string }
+type Art = { path: string; name: string; size: number; at: number; from: string; ws?: string; inbox?: string; inboxName?: string; url?: string /* a kept link's */; important?: true /* F171 */ }
 const TEXT = /\.(md|txt|json|jsonl|csv|log|ya?ml|ts|js|py|sh|html?)$/i
 const MEDIA = /\.(png|jpe?g|webp|gif|svg|mp4|webm|mov)$/i // the daemon's MEDIA_TYPES: botArtifactRead's data URL (F51)
 const JsonView = lazy(() => import('./JsonView')) // F51: with the first .json opened, not before
@@ -199,7 +200,57 @@ function ArtBody({ o, raw }: { o: Opened; raw: boolean }) {
     )
   return <pre>{o.text}</pre>
 }
-// Artifacts: its own files and its workspaces', grouped by the day they came; a text one read in place
+// F171: important or not: the workspace's file or link, else the bot's own
+const markArt = (bot: string, a: { ws?: string; url?: string; name?: string }, important: boolean) =>
+  api.call(a.ws ? 'artMark' : 'botArtMark', { ...(a.ws ? { ws: a.ws } : { id: bot }), ...(a.url ? { url: a.url } : { path: a.name }), important })
+// U312: its important files and links over its chat (BotView.shelf, the daemon's: artMark.ts), SHELF of them as chips, the
+// rest under +n; a narrow window has one with their number. A file opens over the chat, a link in the browser. None: nothing
+const SHELF = 4
+export function BotShelf({ b, onArts }: { b: BotView; onArts: (file?: string) => void }) {
+  const [menu, openMenu] = useMenu()
+  const [open, setOpen] = useState<Opened>()
+  const [page, setPage] = useState<PageInfo>()
+  const [err, setErr] = useState('')
+  const all = b.shelf ?? []
+  const show = (a: BotShelfItem) => {
+    setErr('')
+    if (a.url) return void openKeptLink(a.url).catch(fail(setErr))
+    const folder = a.path!.replace(/\/[^/]*$/, '')
+    if (/\.html?$/i.test(a.name)) return a.ws ? void bridge?.openFile?.(a.path!, folder) : void pageInfo(b.id, a.path!).then(setPage, fail(setErr))
+    if (!TEXT.test(a.name) && !MEDIA.test(a.name) && !/\.pdf$/i.test(a.name)) return void bridge?.openPath?.(folder)
+    void api.call<Read>('botArtifactRead', { id: b.id, path: a.path }).then(r => setOpen({ path: a.path!, ...r }), fail(setErr))
+  }
+  if (!all.length) return null
+  const more = (e: React.MouseEvent, a: BotShelfItem) => (
+    e.preventDefault(),
+    openMenu(e, [
+      { label: 'Not important', icon: 'pin', run: () => void markArt(b.id, { ws: a.ws, url: a.url, name: a.rel }, false).catch(fail(setErr)) },
+      ...(a.url ? [{ label: 'Copy link', icon: 'copy', run: () => void navigator.clipboard.writeText(a.url!).catch(fail(setErr)) } as const] : []),
+      { label: 'Show in Artifacts', icon: 'folder', run: () => onArts(a.ws ? undefined : a.rel) },
+    ])
+  )
+  const rest = (from: number) => all.slice(from).map(a => ({ label: a.name, icon: a.url ? 'link' : 'file', run: () => show(a) }) as const)
+  return (
+    <div className={`bot-shelf${bridge ? '' : ' phone'}`} role="group" aria-label="Important">
+      {all.slice(0, bridge ? SHELF : all.length).map(a => (
+        <button key={a.url ?? a.path} type="button" className="bot-chip" data-tip={a.url ?? a.rel} onClick={() => show(a)} onContextMenu={e => more(e, a)}>
+          <span className="bot-art-star on" aria-hidden="true">★</span> <span className="bot-shelf-name">{a.name.replace(/\.(md|html?|pdf)$/i, '')}</span>
+        </button>
+      ))}
+      {bridge && all.length > SHELF && <button type="button" className="bot-chip" aria-label={`${all.length - SHELF} more important`} onClick={e => openMenu(e, rest(SHELF))}>+{all.length - SHELF}</button>}
+      {bridge && <button type="button" className="bot-chip bot-shelf-one" aria-label={`${all.length} important`} onClick={e => openMenu(e, rest(0))}>★ {all.length}</button>}
+      {err && <span className="err small">{err}</span>}
+      {menu}
+      {page && <BotPageModal bot={b.id} info={page} onClose={() => setPage(undefined)} />}
+      {open && (
+        <Modal title={open.path.split('/').pop()!} wide onClose={() => setOpen(undefined)}>
+          <div className="bot-art-view wide"><ArtBody o={open} raw={false} /></div>
+        </Modal>
+      )}
+    </div>
+  )
+}
+// Artifacts: its own files and its workspaces', the important ones first, then by the day they came; a text one read in place
 // pdf: the daemon draws a PDF's pages (F58); an older one's: in Finder
 export function BotArtifacts({ b, pdf, at: atFile, onAt }: { b: BotView; pdf?: boolean; at?: string /* U163: the file to open as it comes (a Board card's chip), once */; onAt?: () => void /* it's opened (or gone): not again as you come back */ }) {
   const opens = (name: string) => TEXT.test(name) || MEDIA.test(name) || (!!pdf && /\.pdf$/i.test(name))
@@ -245,7 +296,7 @@ export function BotArtifacts({ b, pdf, at: atFile, onAt }: { b: BotView; pdf?: b
   const load = () => void api.call<Art[]>('botArtifacts', { id: b.id }).then(setList, fail(setErr))
   const read = (a: Pick<Art, 'path'>) => void api.call<Read>('botArtifactRead', { id: b.id, path: a.path }).then(r => (setErr(''), setOpen({ path: a.path, ...r })), fail(setErr))
   const page = (a: Art) => a.ws || !bridge /* a phone has no bot's page (botPage is the window's) */ ? void bridge?.openFile?.(a.path, a.path.replace(/\/[^/]*$/, '')) /* a workspace's page: its own viewer's way */ : void pageInfo(b.id, a.path).then(setBig, fail(setErr))
-  const show = (a: Art) => (/\.html?$/i.test(a.name) ? page(a) : opens(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))
+  const show = (a: Art) => (a.url ? void openKeptLink(a.url).catch(fail(setErr)) : /\.html?$/i.test(a.name) ? page(a) : opens(a.name) ? read(a) : bridge?.openPath?.(a.path.replace(/\/[^/]*$/, '')))
   useEffect(load, [b.id])
   useEffect(() => void (atFile && list && ((f => f && show(f))(list.find(a => !a.ws && a.name === atFile)), onAt?.())), [atFile, !list]) // U163
   if (!list) return <p className="muted">{err || 'Looking…'}</p>
@@ -330,18 +381,19 @@ export function BotArtifacts({ b, pdf, at: atFile, onAt }: { b: BotView; pdf?: b
           ))}
         </section>
       )}
-      {recentGroups(list.filter(a => !a.inbox && !a.name.startsWith('docs/')), a => a.at, () => false).map(g => (
+      {[{ id: 'important', label: '★ Important', ws: list.filter(a => a.important) }, ...recentGroups(list.filter(a => !a.important && !a.inbox && !a.name.startsWith('docs/')), a => a.at, () => false)].filter(g => g.ws.length).map(g => (
         <section key={g.id} aria-label={g.label}>
           <h4 className="muted small">{g.label}</h4>
           {g.ws.map(a => (
             <div key={a.path} className="bot-art">
               <button type="button" className="bot-art-open" onClick={() => show(a)}>
-                <Icon name={/\.html?$/i.test(a.name) ? 'globe' : MEDIA.test(a.name) ? 'image' : 'file'} size={13} />
+                <Icon name={a.url ? 'link' : /\.html?$/i.test(a.name) ? 'globe' : MEDIA.test(a.name) ? 'image' : 'file'} size={13} />
                 <b>{a.name}</b>
                 <span className="muted small" data-tip="Added">{a.from} · {dayClock(a.at)}</span>
               </button>
-              {bridge?.openPath && <IconButton icon="folder" title="Show in Finder" onClick={() => bridge!.openPath!(a.path.replace(/\/[^/]*$/, ''))} />}
-              {!a.ws && <IconButton icon="trash" title="Delete" onClick={() => void api.call('botArtifactRm', { id: b.id, path: a.path }).then(load, fail(setErr))} />}
+              <button type="button" className={`bot-art-star${a.important ? ' on' : ''}`} aria-pressed={!!a.important} aria-label="Important" data-tip={a.important ? 'Not important' : 'Mark as important'} onClick={() => void markArt(b.id, a, !a.important).then(load, fail(setErr))}>{a.important ? '★' : '☆'}</button>
+              {bridge?.openPath && !a.url && <IconButton icon="folder" title="Show in Finder" onClick={() => bridge!.openPath!(a.path.replace(/\/[^/]*$/, ''))} />}
+              {!a.ws && !a.url && <IconButton icon="trash" title="Delete" onClick={() => void api.call('botArtifactRm', { id: b.id, path: a.path }).then(load, fail(setErr))} />}
             </div>
           ))}
         </section>
@@ -780,6 +832,19 @@ export function BotPermissions({ b, permMax }: { b: BotView; permMax?: string })
       ))}
       {sandbox && <p className="muted small">{sandbox}</p>}
       {b.backend === 'codex' && level !== 'laki' && <p className="muted small">Codex can't ask per action: Ask me works as Full, inside the same sandbox.</p>}
+      <h4 className="muted small">On its own work</h4>{/* A189 */}
+      {BOT_ACTS.map(k => (
+        <label key={k} className="row small">
+          <span className="grow">{{ merge: 'Merge', ship: 'Ship', archive: 'Archive' }[k]}</span>
+          <select value={b.acts?.[k] ?? ''} disabled={!bridge} aria-label={`${k} by itself`} onChange={e => void set(b, { acts: { ...b.acts, [k]: e.target.value || undefined } }, setErr)}>
+            <option value="">{k === 'merge' ? 'By itself, asks when there are no checks' : 'By itself'}</option>
+            {k === 'merge' && <option value="self">By itself, checks or not</option>}
+            <option value="ask">Asks me</option>
+            <option value="never">Never</option>
+          </select>
+        </label>
+      ))}
+      <p className="muted small">Your own words in its chat always go.</p>
       <h4 className="muted small">Agents it starts</h4>{/* A85: their mode, under your ceiling (the window's alone) */}
       <PermPick value={b.perm} max={permMax} onChange={perm => void set(b, { perm: perm ?? null }, setErr)} />
       <BotSignIn b={b} />
@@ -1057,15 +1122,17 @@ export function RouteChip({ b, m, view, onThread }: { b: BotView; m: AiMsg; view
   )
 }
 
-// Terminal: its own, one a bot: a shell in its folder (quickNew with project bot:<id>; a workspace of Terminals, listed there too), started
-// as you open this tab and kept till you end it (exit, or Terminals' Close)
+// Terminal: its own, one a bot: a shell in its folder (quickNew with project bot:<id>; a workspace of Terminals that
+// no list shows: U311, View.botTerms), started as you open this tab and kept till you end it (exit, or End terminal)
 export function BotTerm({ b, view }: { b: BotView; view: View }) {
   const [err, setErr] = useState('')
-  const w = view.workspaces.find(x => x.botTerm === b.id)
-  const t = w && view.tabs.find(x => x.workspace === w.id && x.status !== 'exited')
+  const w = view.botTerms?.find(x => x.bot === b.id)
+  const t = w?.tab
+  const [ended, setEnded] = useState(false) // End terminal: no new one till you open it
+  const end = async () => (view.settings.closeNoAsk || (await ask(`End ${b.name}'s terminal?`, { text: 'Its process will be stopped. Its folder stays.', ok: 'End terminal', danger: true }))) && (setEnded(true), void api.call('wsRm', { id: w!.ws }).catch(fail(setErr)))
   const s = view.settings as AppSettings
   const open = () => (setErr(''), void api.call('quickNew', { kind: 'shells', project: `bot:${b.id}` }).catch(fail(setErr)))
-  useEffect(() => void (t || open()), [b.id])
+  useEffect(() => void (t || ended || open()), [b.id])
   if (!t)
     return (
       <div className="bot-tab">
@@ -1078,7 +1145,14 @@ export function BotTerm({ b, view }: { b: BotView; view: View }) {
     )
   return (
     <div className="bot-term">
-      <Term key={`${t.id}${transparent() ? ':clear' : ''}`} tab={t.id} cwd={w.path} fontSize={s.fontSize ?? FONT_SIZE} fontFamily={s.fontFamily} copyOnSelect={s.copyOnSelect !== false} editKeys={s.editKeys !== false} theme={paintKey(paintOf(s))} look={termLook(s)} reader={s.screenReader} glide={s.termCursorGlide === true} onFile={p => void bridge?.openPath?.(p)} />
+      <div className="bot-term-head small">
+        <span className="muted grow mono">{w.path}</span>
+        {err && <span className="err">{err}</span>}
+        <button type="button" className="link" onClick={() => void end()}>End terminal</button>
+      </div>
+      <div className="bot-term-body">
+        <Term key={`${t.id}${transparent() ? ':clear' : ''}`} tab={t.id} cwd={w.path} fontSize={s.fontSize ?? FONT_SIZE} fontFamily={s.fontFamily} copyOnSelect={s.copyOnSelect !== false} editKeys={s.editKeys !== false} theme={paintKey(paintOf(s))} look={termLook(s)} reader={s.screenReader} glide={s.termCursorGlide === true} onFile={p => void bridge?.openPath?.(p)} />
+      </div>
     </div>
   )
 }

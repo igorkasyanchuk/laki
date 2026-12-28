@@ -27,6 +27,8 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    (electron-builder's own copies, build tools only) stay until electron-builder takes them itself (27): minimatch
    7–11.0.0 to 11 (GHSA-g3hv-75wg-m249; the older 3.x and 5.x copies stay, their API went in 11), glob to 14
    (GHSA-c6wh-w8c3-cv3g) and, with it, `@electron/asar` to 4: 3.x calls glob with a callback, which 14 never calls.
+   html-to-image (a diagram's PNG, one call) stays at 1.11.13: 2.x is 20 times its size (287 KB more in the app) and had
+   over 50 releases in its first week (21 to 27 Dec 2026). Look again once it has settled.
    Then Laki AI's evals (`npm run eval:ai -- --release --model <id>`, `scripts/ai-evals.ts`): the asks marked
    `"release"` in `scripts/ai-evals.json` (a dozen, each tool group the evals cover once) against a real model; at most 2
    may fail (`--max-fail`). release.sh runs it on its `EVAL_MODEL` when `OPENROUTER_API_KEY` is set (from your
@@ -71,11 +73,11 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    `lakiMem`, 10% allowed (`npm run release` runs it; it uses a `--user-data-dir` of its own, so an open Laki can stay;
    `npm run mem -- --write` raises the budget on purpose). Go back (Settings › General › Updates) is checked by hand once on a
    signed build: update it, then *Go back to <version>*.
-   `npm run release` also compares the contact sheet with the last published release's (`npm run test:sheet` with
-   `LAKI_SHEET_BASE=~/.laki-release/sheet/base`: the default look and Frosted, dark and light) after `test:ui`, and asks
-   *Looked at the sheet?* when pages changed or failed (`LAKI_SHEET_YES=1`, `LAKI_SKIP_SHEET=1`); `npm run dmg` doesn't.
+   `npm run release -- --sheet` (or `LAKI_WITH_SHEET=1`) also compares the contact sheet with the last one a published
+   release kept (`npm run test:sheet` with `LAKI_SHEET_BASE=~/.laki-release/sheet/base`: the default look and Frosted, dark
+   and light) after `test:ui`: it says what changed and goes on, never asks. A release with no `--sheet` makes none.
    It holds the first load and the main window to `lakiSize` right after its build (`npm run size`, as dmg does), and starts both Linux
-   builds in Docker in the background as the macOS signing and notarization begin (after `test:ui` and the sheet, whose
+   builds in Docker in the background as the macOS signing and notarization begin (after `test:ui`, and a sheet asked for, whose
    timing Docker's load would throw off), waiting for them before `npm run mem`; a failure on the way stops them and
    their containers (`linuxStop`, from its EXIT trap). With no Mac build (`--skip=mac-arm64,mac-x64`), Linux runs alone. Intel and Linux are made every tenth minor version, or with `--intel`, `--linux` ([release-from-laki.md](dev/release-from-laki.md#which-platforms)).
    Linux copies update themselves only from a release whose `SHA256SUMS.txt.sig` verifies with `src/shared/update.ts`

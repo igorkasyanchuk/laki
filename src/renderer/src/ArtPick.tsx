@@ -6,7 +6,8 @@ import type { ArtPick } from '../../shared/types'
 import { bytes } from '../../shared/widget'
 import { Modal } from './panels'
 
-const HEAD = { here: 'This workspace', other: 'Other workspaces', deleted: 'Deleted workspaces' }
+const HEAD = { important: '★ Important', here: 'This workspace', other: 'Other workspaces', deleted: 'Deleted workspaces' }
+const group = (a: ArtPick) => (a.important ? 'important' : a.where) // F171
 export function ArtPicker({ load, onPick, onClose }: { load: () => Promise<ArtPick[]>; onPick: (l: ArtPick[]) => void; onClose: () => void }) {
   const [list, setList] = useState<ArtPick[] | string>()
   const [q, setQ] = useState('')
@@ -30,7 +31,7 @@ export function ArtPicker({ load, onPick, onClose }: { load: () => Promise<ArtPi
           <div className="art-pick-list" role="group" aria-label="Artifacts">
             {shown.map((a, i) => (
               <Fragment key={a.path}>
-                {a.where !== shown[i - 1]?.where && <div className="art-pick-head">{HEAD[a.where]}</div>}
+                {group(a) !== (shown[i - 1] && group(shown[i - 1])) && <div className="art-pick-head">{HEAD[group(a)]}</div>}
                 <label className="art-pick-row" data-tip={a.path}>
                   <input type="checkbox" checked={on.has(a.path)} onChange={() => flip(a.path)} />
                   <span className="art-pick-name">{a.name}</span>

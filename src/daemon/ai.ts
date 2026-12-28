@@ -20,22 +20,24 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile, codexFlag, codexWebOff, NO_WEB_OFF, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
-import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type UpdateDone, updatedLine, wsLose, wsLoseParts } from '../shared/tools.ts'
+import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type LosePeek, loseWords, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { AGENT_NAMES, agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
 import { chatCut, chatIn, type Earlier, keepLines, pastDir, pastList, pastName, pastRm, pastThere, readPast, shelve } from './chatKeep.ts'
 import { limitHit, limitTill } from './limits.ts'
-import type { BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
+import type { BotActs, BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
 import { consultBox } from './wrapBox.ts'
 import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
-import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, exec, findWs, save, memoryOf, modelCheck, onPath, presets, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
 import { fileGone, keepFile } from './unsavedFiles.ts'
 import { backAdd, backAgain, backStart } from './aiBack.ts'
 import { leftSaid } from '../shared/botLive.ts'
 import { guardFor } from './tempGuards.ts'
+import { actGate } from '../shared/actMay.ts'
+import { archiveAct, FixtureStop, relayTo, lakiDo } from './aiDo.ts'
 import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
@@ -1948,6 +1950,11 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
     if (items.length > 1) (act.items = items), delete act.text
     else if (items.length && items[0].text !== undefined) act.text = items[0].text
   }
+  if (act?.kind === 'archive' && !act.items) { // A198: one alone: what its card names
+    const one: AiItem = { id: act.id, label: '' }
+    await withLose(act, [one])
+    if (one.goes) act.goes = one.goes
+  }
   if (act) act.label = whatOf(act) ?? '' // the thing itself, never the model's words: a Yes removes what it says
   if (act && !act.label) throw none(act)
   // a bot's archive, on the user's own message or its own turn (no hand-off): done at once, Restore under it
@@ -1965,7 +1972,10 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
     const wsOf = (id: string) => state.workspaces.find(w => w.id === id)
     const all = act.items ?? [{ id: act.id, label: act.label }]
     others = all.filter(i => notMine(t, wsOf(i.id))).map(i => i.id)
-    if ((act.items ?? [act]).every(i => mayNow(t, wsOf(i.id)))) return archiveNow(t, act, left())
+    const named = t.own && !neverAsks(t) && (act.items ?? [act]).some(i => i.goes) // A198: files it would lose: the card names them first
+    const ways = all.map(i => actWay(t, wsOf(i.id), 'archive', bare(i.label)))
+    if (!named && ways.every(w => w === 'go')) return archiveNow(t, act, left())
+    if (ways.includes('inbox')) return inboxCard(t, act, askText(act) + (others.length ? NOT_MINE : ''), askOptions(act), left())
   }
   if (act?.kind === 'tab' && b) others = (act.items ?? [act]).filter(i => notMine(t, state.workspaces.find(w => w.id === state.tabs.find(x => x.id === i.id)?.workspace))).map(i => i.id)
   if (act && toInbox(t.id, act.kind, others.length > 0)) return inboxCard(t, act, askText(act) + (others.length && act.kind === 'archive' ? NOT_MINE : ''), askOptions(act), left())
@@ -1977,13 +1987,13 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   const open = act && MANY.includes(act.kind) ? t.chat.find((m, i) => i > at && m.ask?.picked === undefined && !m.ask?.inbox /* A130: the Inbox's stays as it was shown */ && m.ask?.act?.kind === act.kind && m.ask.act.project === act.project) : undefined
   if (open?.ask?.act) {
     const was = open.ask.act
-    const have = was.items ?? [{ id: was.id, label: itemOf(was, was.id)?.label ?? was.label, ...(was.text !== undefined && { text: was.text }) }]
+    const have = was.items ?? [{ id: was.id, label: itemOf(was, was.id)?.label ?? was.label, ...(was.text !== undefined && { text: was.text }), ...(was.goes && { goes: was.goes }) }]
     const more = (act!.items ?? [itemOf(act!, act!.id, act!.text)!]).filter(x => !have.some(h => h.id === x.id))
     const items = [...have, ...more].slice(0, AI_ITEMS)
     await withLose(was, items.filter(i => !i.ws))
     const over = have.length + more.length - items.length
     if (over) out.push(`${over} more than the ${AI_ITEMS} one question holds: ask about them once the user has answered`)
-    if (items.length > 1) (was.items = items), delete was.text
+    if (items.length > 1) (was.items = items), delete was.text, delete was.goes
     open.text = askText(was) + (was.kind === 'archive' && items.some(i => notMine(t, state.workspaces.find(w => w.id === i.id))) ? NOT_MINE : '')
     open.ask.options = askOptions(was)
     t.chat.splice(t.chat.indexOf(open), 1) // last again, under the tool calls that came since
@@ -2024,7 +2034,7 @@ const NEVER_Q = 'never ask is on: no questions. Decide yourself by your instruct
 const NEVER_YES = 'Never ask is on: no card for the user; Laki does it as soon as your turn ends. Go on, then say in one line what you did.'
 // a card Laki puts up itself (a merge, a ship, the user's words to an agent): its question and buttons, one open a chat
 function card(t: Thread, text: string, options: string[], act: AiAct, refuse?: string /* never ask's No: another's workspace (notMine) */) {
-  const auto = neverAsks(t) && act.kind !== 'vault' && act.kind !== 'bot' // a secret is the user's to type, a new bot the user's to make, never ask or not
+  const auto = neverAsks(t) && act.kind !== 'vault' && act.kind !== 'bot' && !(act.kind === 'ship' && act.hash) // a secret is the user's to type, a new bot the user's to make, a key in a test theirs to pass (S92), never ask or not
   if (auto && refuse) throw new Error(refuse)
   const shut = auto ? undefined : oneQuestion(t, text, options)
   if (shut) return shut
@@ -2041,7 +2051,7 @@ async function archiveNow(t: Thread, act: AiAct, left: string) {
   const no: string[] = []
   for (const i of act.items ?? [{ id: act.id, label: act.label }]) {
     const name = /“(.*)”$/s.exec(i.label)?.[1] ?? i.label
-    await archiveAct({ ...act, id: i.id }, t.rpc ?? aiHooks.local!).then(
+    await archiveAct({ ...act, id: i.id, goes: undefined }, t.rpc ?? aiHooks.local!).then(
       () => (done.push(name), botDid(t, { kind: 'archive', ws: i.id, label: name }), t.chat.push({ role: 'ai', text: `Archived ${name}.`, at: (t.at = Date.now()), ask: { id: randomBytes(6).toString('hex'), options: ['Restore'], act: { kind: 'restore', id: i.id, label: name } } })),
       e => no.push(`${name}: ${(e as Error).message}`),
     )
@@ -2056,7 +2066,10 @@ const MANY: AiAct['kind'][] = ['memory', 'schedule', 'tab', 'todo', 'archive', '
 // the model's words; the question's text (the model's history, the CLI) stays as it was
 async function withLose(a: AiAct, items: AiItem[]) {
   if (a.kind !== 'archive' && a.kind !== 'delete') return
-  await Promise.all(items.map(async i => Object.assign(i, { ws: i.id, lose: wsLoseParts(await wsPeek(i.id).catch(() => ({ unseen: true }))) })))
+  await Promise.all(items.map(async i => {
+    const p: LosePeek = await wsPeek(i.id).catch(() => ({ unseen: true }))
+    Object.assign(i, { ws: i.id, lose: wsLoseParts(p), ...(a.kind === 'archive' && p.merged && p.ignored && p.ignored.length <= 50 && { goes: p.ignored }) }) // A198: a merged one's alone; more than 50: the sidebar's own ask
+  }))
 }
 // what a delete would lose, as the question says it: Laki's words only (digits, letters, commas)
 const loseText = (s: unknown) => String(s ?? '').replace(/[^\w ,]/g, '').slice(0, 120)
@@ -2074,24 +2087,25 @@ export const doneWords = (a: AiAct) => (a.kind === 'archive' ? 'archived' : a.ki
 function askText(a: AiAct) {
   if (a.kind === 'run') return runIn(a)
   if (a.kind === 'profile') return profilesAsk(a)
-  if (!a.items) return a.kind === 'archive' ? `Archive ${a.label}? Its agents and shells stop and its worktree goes; its branch and uncommitted changes are kept, and Archived in the sidebar brings it back.` : a.kind === 'delete' ? `Delete ${a.label} for good? Its agents and shells stop, and its worktree and branch are deleted${a.text ? `, with ${a.text}` : ''}: nothing brings it back. Archive keeps it instead.` : `Remove ${a.label}?`
+  const goes = (g?: string[]) => loseWords({ ignored: g }, true).join('')
+  if (!a.items) return a.kind === 'archive' ? `Archive ${a.label}?${prs.get(a.id)?.state === 'MERGED' ? ' Its PR is merged.' : ''}${a.goes ? ` Goes for good: ${goes(a.goes)}.` : ''} Its agents and shells stop and its worktree goes; its branch and uncommitted changes are kept, and Archived in the sidebar brings it back.` : a.kind === 'delete' ? `Delete ${a.label} for good? Its agents and shells stop, and its worktree and branch are deleted${a.text ? `, with ${a.text}` : ''}: nothing brings it back. Archive keeps it instead.` : `Remove ${a.label}?`
   const n = `these ${a.items.length} ${NOUN[a.kind]}`
   const head = a.kind === 'archive' ? `Archive ${n}? Their agents and shells stop and their worktrees go; their branches and uncommitted changes are kept, and Archived in the sidebar brings them back.` : a.kind === 'delete' ? `Delete ${n} for good? Their agents and shells stop, and their worktrees and branches are deleted: nothing brings them back. Archive keeps them instead.` : `Remove ${n}?`
-  return `${head}\n\n${a.items.map(i => `- ${i.label.replace(/\s+/g, ' ')}${i.note ? ` (${i.note})` : ''}${i.text ? `: loses ${i.text}` : ''}`).join('\n')}`
+  return `${head}\n\n${a.items.map(i => `- ${i.label.replace(/\s+/g, ' ')}${i.note ? ` (${i.note})` : ''}${i.text || i.goes ? `: loses ${i.text || goes(i.goes)}` : ''}`).join('\n')}`
 }
 const askOptions = (a: AiAct) => (a.kind === 'run' ? ['Yes, run it', "No, don't"] : a.kind === 'profile' ? ['Yes, save them', "No, don't"] : a.items ? [`Yes, ${VERB(a)} ${a.items.length}`, 'No, keep them'] : a.kind === 'archive' ? ['Yes, archive it', 'No, keep it'] : a.kind === 'delete' ? ['Yes, delete it', 'No, keep it'] : [`Yes, remove ${a.label}`, 'No, keep it'])
 // what a delete would lose, by its kind: "2 uncommitted files, 1 commit not pushed" as uncommitted file 2, commit not pushed 1
 const loseParts = (s: string) => new Map(s.split(', ').filter(Boolean).map(x => [x.replace(/^\d+ /, '').replace(/s\b/, ''), Number(/^\d+/.exec(x)?.[0] ?? 1)] as const))
 // one of them done at the user's Yes. A delete: what it would lose looked at again, and one with more to lose now than
 // the question said stays (an agent wrote since); less (it pushed, it committed) goes
-async function doOne(a: AiAct, id: string, shown: string | undefined, rpc: Rpc) {
+async function doOne(a: AiAct, id: string, shown: string | undefined, rpc: Rpc, auto?: boolean) {
   if (a.kind === 'delete') {
     const now = loseText(await wsLose(rpc, id))
     const was = loseParts(shown ?? '')
     if ([...loseParts(now)].some(([k, n]) => n > (was.get(k) ?? 0))) throw new Error(`it has ${now} now, more than you were shown: ask again`)
     return rpc('wsRm', { id })
   }
-  if (a.kind === 'archive') return archiveAct({ ...a, id }, rpc)
+  if (a.kind === 'archive') return archiveAct({ ...a, id, goes: auto ? undefined : a.items?.find(i => i.id === id)?.goes }, rpc)
   return remove({ ...a, id }, rpc)
 }
 // the Yes to several: the ticked ones (only: their ids; none given: all), one after another, each one's outcome on its
@@ -2123,7 +2137,7 @@ export async function doItems(t: Thread, m: AiMsg, ticked: AiItem[], rpc: Rpc, a
       i.said = '…'
       changed(t)
       const not = m.ask!.inbox ? inboxStill(m.ask!, act.kind, i.id) : '' // A130: looked at again
-      i.said = not ? `not ${done}: ${not}` : await doOne(act, i.id, i.text, rpc).then(() => done, e => `not ${done}: ${(e as Error).message}`)
+      i.said = not ? `not ${done}: ${not}` : await doOne(act, i.id, i.text, rpc, auto).then(() => done, e => `not ${done}: ${(e as Error).message}`)
       if (auto && act.kind === 'archive' && i.said === done) botDid(t, { kind: 'archive', ws: i.id, label: bare(i.label), auto: true })
     }
     const ok = items.filter(i => i.said === done) // all of them: inboxBack's ticked are only the ones a restart left
@@ -2171,6 +2185,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   if (act.items) return answerMany(t, m, Number(p.n), p.only, rpc, p.auto)
   if (act.kind === 'vault' && Number(p.n) === 0 && !vaultSaved(act.id, act.label, m.at)) throw new Error("type it on the card in Laki's window (or the bot's Settings › Vault): only there does it go to the vault")
   if (act.kind === 'bot' && Number(p.n) === 0 && p.window !== true) throw new Error("a new bot is made only from Laki's window: answer its card there") // its folders and projects: the user's own Yes
+  if (act.kind === 'ship' && act.hash && Number(p.n) === 0 && p.window !== true) throw new Error("what looks like a key ships only on your Yes in Laki's window: answer its card there")
   // never ask's Yes as the turn ends: only a workspace the bot started (card() refuses another's; this holds it at the act)
   const target = act.kind === 'relay' ? undefined : state.workspaces.find(w => w.id === act.id)
   if (p.auto && ['merge', 'automerge', 'ship', 'update', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
@@ -2225,8 +2240,9 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
       return { done: true }
     }
     if (act.kind === 'merge' || act.kind === 'automerge' || act.kind === 'ship' || act.kind === 'relay' || act.kind === 'update') {
-      say(t, 'ai', await lakiDoes(act, rpc, p.auto ? { t, auto: true } : undefined))
-      return { done: true }
+      const said = await lakiDoes(act, rpc, p.auto ? { t, auto: true } : undefined).catch(e => void fixtureCard(t, e))
+      if (said) say(t, 'ai', said)
+      return { done: !!said }
     }
     if (act.kind === 'run') {
       const fails = await runAct(act, rpc)
@@ -2239,7 +2255,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
       return { deleted: true }
     }
     if (act.kind === 'archive') {
-      await archiveAct(act, rpc)
+      await archiveAct(p.auto ? { ...act, goes: undefined } : act, rpc)
       if (p.auto) botDid(t, { kind: 'archive', ws: act.id, label: bare(act.label), auto: true })
       say(t, 'ai', `Archived ${act.label}: Archived in the sidebar brings it back.`)
       return { archived: true }
@@ -2386,20 +2402,6 @@ function whatOf(a: AiAct) {
   return x && `the memory ${cut(x.text)}`
 }
 
-// Q12: the user's Yes to laki_archive: as the sidebar's Archive, but what archiving would lose (ignored files, a
-// submodule's work: unsaved's) is never lost on a model's ask: those go back to the sidebar's own ask, which names them
-async function archiveAct(a: AiAct, rpc: Rpc) {
-  const held = (r?: { held?: GateHeld[] }) => r?.held?.length && new Error(`held: ${r.held.map(h => `${h.name}: ${h.why}`).join('; ')}`)
-  const first = await rpc<{ dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[] } | undefined>('wsArchive', { id: a.id, ifClean: true })
-  const no = held(first)
-  if (no) throw no
-  if (first?.subs?.length || first?.ignored?.length) throw new Error(`it has ${[first.subs?.length && 'submodule changes', first.ignored?.length && `${first.ignored.length} ignored file${first.ignored.length > 1 ? 's' : ''}`].filter(Boolean).join(' and ')} that archiving would lose: archive it from its menu in the sidebar, which asks about them`)
-  if (first?.dirty) {
-    const again = held(await rpc<{ held?: GateHeld[] } | undefined>('wsArchive', { id: a.id })) // its uncommitted changes kept for Restore (R2)
-    if (again) throw again
-  }
-}
-
 // ---------- Laki merges, ships and passes the user's words on, never the workspace's agent (laki_pr_merge, laki_ship,
 // laki_send's user): at the user's own message (t.own) or a bot's own turn (no hand-off), at once; else one card (never ask: Yes as the turn ends). prAct and ship
 // keep every check of theirs (the project's Pull requests, the user's gates, the head the scan saw, a secret), on the
@@ -2408,7 +2410,12 @@ const prWords = (pr: { number: number; title?: string }) => `PR #${pr.number}${p
 // a bot's own turn (a routine, a check-in, a wake-up: no hand-off) acts at once only on a workspace it started (ws.fromBot,
 // unfollowed or stopped too): another's waits for the user's Yes, its card saying so; never ask refuses it (notMine)
 const mine = (t: Thread, ws?: { fromBot?: { id: string } }) => (b => !!b && ws?.fromBot?.id === b.id)(botOf(t.id))
-const mayNow = (t: Thread, ws?: { fromBot?: { id: string } }) => !!t.own || (!t.hops && mine(t, ws))
+// A189: its Permissions' word on merge, ship and archive; ask: a card, kept in the Inbox with never ask on
+const actWay = (t: Thread, ws: { fromBot?: { id: string } } | undefined, kind: keyof BotActs, what: string, bare = false) => {
+  const g = actGate(kind, botOf(t.id), { own: !!t.own, other: notMine(t, ws), handed: !!t.hops, bare, what })
+  if (typeof g === 'object') throw new Error(g.no)
+  return g
+}
 const notMine = (t: Thread, ws?: { fromBot?: { id: string } }) => !t.own && !!botOf(t.id) && !mine(t, ws)
 export const NOT_MINE = " It isn't a workspace I started."
 // Bots' Activity (botActs.ts): what a bot did on a turn not the user's own message, where that turn came from
@@ -2460,9 +2467,12 @@ export async function aiMerge(p: { ws?: string; method?: string; chat?: string }
   if (red && neverAsks(t)) throw new Error(`${a.label}'s checks are failing and never ask is on: not merged. Say so in a line`)
   const other = notMine(t, ws) ? NOT_MINE : ''
   const no = other ? refuseMine(`PR #${pr.number}`, 'not merged') : undefined
+  const way = actWay(t, ws, 'merge', `PR #${pr.number}`, !pr.checks)
   if (red) return card(t, `${a.label}'s checks are failing: merge anyway?${other}`, ['Yes, merge anyway', "No, don't"], a)
-  if (pr.checks === 'pending') return card(t, `${a.label}'s checks are running: merge when they pass?${other}`, ['Yes, when they pass', "No, don't"], { ...a, kind: 'automerge' }, no)
-  if (!mayNow(t, ws)) return card(t, `Merge ${a.label}${method ? ` (${method})` : ''}? ${pr.checks === 'pass' ? 'Its checks passed.' : 'It has no checks.'}${other}`, ['Yes, merge it', "No, don't"], a, no)
+  const pend = pr.checks === 'pending'
+  if (way === 'inbox') return inboxCard(t, { ...a, ...(pend && { kind: 'automerge' as const }) }, `${pend ? 'Merge when its checks pass:' : 'Merge'} ${a.label}? ${pr.checks === 'pass' ? 'Its checks passed.' : pend ? '' : 'It has no checks.'}`, ['Yes, merge it', "No, don't"])
+  if (pend) return card(t, `${a.label}'s checks are running: merge when they pass?${other}`, ['Yes, when they pass', "No, don't"], { ...a, kind: 'automerge' }, no)
+  if (way === 'card') return card(t, `Merge ${a.label}${method ? ` (${method})` : ''}? ${pr.checks === 'pass' ? 'Its checks passed.' : 'It has no checks.'}${other}`, ['Yes, merge it', "No, don't"], a, no)
   return { done: await lakiDoes(a, turnRpc(t), { t }), note: 'Say it in one line.' }
 }
 export async function aiShip(p: { ws?: string; message?: string; chat?: string }) {
@@ -2470,21 +2480,24 @@ export async function aiShip(p: { ws?: string; message?: string; chat?: string }
   const ws = findWs(String(p.ws ?? ''))
   const a: AiAct = { kind: 'ship', id: ws.id, label: ws.name || ws.id, text: String(p.message ?? '').trim().slice(0, 2000) || ws.name || ws.id }
   const other = notMine(t, ws)
-  if (!mayNow(t, ws)) return card(t, `Ship ${a.label} (commit, push, open its PR) as “${a.text!.split('\n')[0].slice(0, 100)}”?${other ? NOT_MINE : ''}`, ['Yes, ship it', "No, don't"], a, other ? refuseMine(a.label, 'not shipped') : undefined)
-  return { done: await lakiDoes(a, turnRpc(t), { t }), note: 'Say it in one line.' }
+  const way = actWay(t, ws, 'ship', a.label), ask = `Ship ${a.label} (commit, push, open its PR) as “${a.text!.split('\n')[0].slice(0, 100)}”?`
+  if (way === 'inbox') return inboxCard(t, a, ask, ['Yes, ship it', "No, don't"])
+  if (way === 'card') return card(t, `${ask}${other ? NOT_MINE : ''}`, ['Yes, ship it', "No, don't"], a, other ? refuseMine(a.label, 'not shipped') : undefined)
+  try {
+    return { done: await lakiDoes(a, turnRpc(t), { t }), note: 'Say it in one line.' }
+  } catch (e) {
+    return fixtureCard(t, e)
+  }
 }
 // the user's own words from this turn, verbatim, into an agent's prompt (user: true; the model's text never goes), once a
 // message, to a workspace the bot started or one their message names; card: the text shown, sent as theirs on Send (laki_relay)
 export async function aiRelay(p: { target?: string; text?: string; card?: boolean; chat?: string }) {
   const t = asking(p.chat)
-  const ref = String(p.target ?? '')
-  const tab = state.tabs.find(x => x.id === ref || x.id === ref.split('/')[1]) ?? state.tabs.find(x => x.workspace === ref.split('/')[0] && x.kind === 'agent')
-  const ws = state.workspaces.find(w => w.id === (tab?.workspace ?? ref))
-  if (!tab || !ws || tab.kind !== 'agent') throw new Error(`no agent tab ${ref}`)
+  const { tab, ws } = relayTo(String(p.target ?? '')) // A282: the very one, or none
   const b = botOf(t.id)
   const name = (ws.name || ws.id).toLowerCase()
   if (ws.fromBot?.id !== b?.id || !b) if (!(t.said ?? '').toLowerCase().includes(name)) throw new Error(`${ws.name || ws.id} isn't a workspace you started or the user's message names: laki_send (it asks the user first)`)
-  const a: AiAct = { kind: 'relay', id: tab.id, label: `${ws.name || ws.id}'s agent` }
+  const a: AiAct = { kind: 'relay', id: tab.id, label: `${ws.name || ws.id} · ${tab.name}` }
   if (p.card) {
     const text = String(p.text ?? '').trim().slice(0, 4000)
     if (!text) throw new Error('the words to show the user (text)')
@@ -2494,7 +2507,7 @@ export async function aiRelay(p: { target?: string; text?: string; card?: boolea
   if (!t.own || !t.said) throw new Error("not the user's own message: their words go only from a turn they started. Offer it with card: true and the text")
   if (t.relayed) throw new Error('their words went to an agent already this turn')
   t.relayed = true
-  return { done: await lakiDoes({ ...a, text: t.said }, turnRpc(t)), note: 'Their words went as theirs. Say it in one line.' }
+  return { done: await lakiDoes({ ...a, text: t.said }, turnRpc(t)).catch(e => ((t.relayed = undefined), Promise.reject(e))), note: 'Their words went as theirs. Say it in one line.' }
 }
 // laki_bot_allow: Never ask, turned on only from the user's own message (off: from any turn)
 export function aiAllow(p: { bot?: string; never?: boolean }) {
@@ -2512,24 +2525,9 @@ async function lakiDoes(a: AiAct, rpc: Rpc, by?: { t: Thread; auto?: boolean }):
   if (by) botDid(by.t, { kind: a.kind === 'automerge' ? 'merge' : (a.kind as BotAct['kind']), ws: a.kind === 'relay' ? state.tabs.find(x => x.id === a.id)?.workspace : a.id, label: a.kind === 'automerge' ? `${a.label} (when green)` : a.label, auto: by.auto })
   return r
 }
-async function lakiDo(a: AiAct, rpc: Rpc): Promise<string> {
-  const held = (r: unknown) => (r as { held?: GateHeld[] })?.held?.length ? new Error(`held: ${(r as { held: GateHeld[] }).held.map(h => `${h.name}: ${h.why}`).join('; ')}`) : undefined
-  if (a.kind === 'merge') {
-    const r = await rpc<{ queued?: true }>('prAct', { ws: a.id, act: 'merge', ...(a.text && { method: a.text }) }), no = held(r)
-    if (no) throw no
-    return r?.queued ? `${a.label} is in GitHub's merge queue: not merged yet.` : `Merged ${a.label}.`
-  }
-  if (a.kind === 'update') return `${a.label}: ${updatedLine(await rpc<UpdateDone>('wsUpdate', { ws: a.id, fetch: true, ...(a.text === 'rebase' && { how: a.text }) }))}.`; if (a.kind === 'automerge') return await rpc('wsSet', { id: a.id, autoLand: true }), `${a.label} merges when its checks pass (Merge when green).`
-  if (a.kind === 'ship') {
-    const r = await rpc<{ held?: GateHeld[]; secrets?: { file?: string }[]; hooks?: string[] }>('ship', { ws: a.id, message: a.text })
-    const no = held(r)
-    if (no) throw no
-    if (r?.secrets?.length) throw new Error(`not shipped: what looks like a secret in ${r.secrets.map(s => s.file).join(', ')}: look at it in Laki first`)
-    if (r?.hooks?.length) throw new Error(`not shipped: the branch changed git hooks Ship would run (${r.hooks.join(', ')}): look at them in Laki first`)
-    return `Shipped ${a.label}.`
-  }
-  await rpc('send', { target: a.id, text: a.text })
-  return `Sent to ${a.label}, as your words.`
+const fixtureCard = (t: Thread, e: unknown) => {
+  if (!(e instanceof FixtureStop)) throw e
+  return card(t, `${e.message}. Test fixtures?`, ['It’s a test fixture, ship', 'Leave it'], e.a) // S92
 }
 
 async function remove(a: AiAct, rpc: Rpc) {

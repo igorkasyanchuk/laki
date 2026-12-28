@@ -54,7 +54,7 @@ import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
 import { botsView } from './bots.ts'
 import { leftoversView } from './leftovers.ts'
-import { reviewsView } from './reviewsFor.ts'
+import { reviewsView } from './reviewsFor.ts'; import { landView } from './landWatch.ts'
 import { latersView } from './later.ts'
 import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
@@ -157,6 +157,7 @@ import { treeCommit } from './stepTree.ts'
 import { branchesOut, branchFree } from './branchTidy.ts'
 import { lsofName } from './shells.ts'
 import { noKeys } from '../shared/queueText.ts'
+import { repoEnvNo } from '../shared/repoEnv.ts'
 export { adoptLoginPath, aliasOf, aliasPermOf, ownArgs, pathFrom } from './loginShell.ts'
 export { show, showDone } from './showCards.ts'
 export { fileSave, filesSent, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
@@ -925,7 +926,7 @@ export function view(): View {
       })),
     }),
     ...(l => l && { leftovers: l })(leftoversView()), // U168
-    ...(l => l && { reviews: l })(reviewsView()), // F103
+    ...(l => l && { reviews: l })(reviewsView()), ...(l => l && { landRed: l })(landView()), // F103, F174
     workspaces: state.workspaces.filter(w => !hidden.has(w.id)).map(w => wsView(w, cfgOf(w.project), projById.get(w.project), tabsByWs.get(w.id) ?? [])),
     tabs: hidden.size ? tabs.filter(t => !hidden.has(t.workspace)) : tabs,
     presets: presets(),
@@ -1372,14 +1373,13 @@ export const cfgWait = (p: Project) => (({ c, h }) => (Object.keys(c).some(k => 
 // env a .laki.json never sets, trusted or not: they change how programs start (a shell's rc, node, the linker, an
 // agent's endpoint or its folder); each refused once in daemon.log
 // S12: and what makes git, Python, Ruby, Perl or npm run code of a repo's choosing in every tab and script
-const ENV_BAD = /^(ZDOTDIR|BASH_ENV|ENV|NODE_OPTIONS|PATH|DYLD_.*|LD_.*|.*_BASE_URL|CLAUDE_CONFIG_DIR|CODEX_HOME|GIT_SSH_COMMAND|GIT_SSH|GIT_EXEC_PATH|GIT_CONFIG_.*|GIT_CONFIG|PYTHONSTARTUP|PYTHONPATH|RUBYOPT|PERL5OPT|PERL5LIB|npm_config_.*|NPM_CONFIG_.*|BASH_FUNC_.*)$/
 const envSaid = new Set<string>()
 const envOk = (p: Project, env: unknown) =>
   env && typeof env === 'object'
     ? Object.fromEntries(
         Object.entries(env).filter(([k]) => {
-          if (!ENV_BAD.test(k)) return true
-          if (!envSaid.has(`${p.id}:${k}`)) (envSaid.add(`${p.id}:${k}`), log(`${p.name}: .laki.json's env ${k} refused: it changes how programs start`))
+          const why = repoEnvNo(k); if (!why) return true
+          if (!envSaid.has(`${p.id}:${k}`)) (envSaid.add(`${p.id}:${k}`), log(`${p.name}: .laki.json's env ${k} refused: ${why}`))
           return false
         }),
       )
@@ -1551,7 +1551,7 @@ export function projectSet(ref: string, o: ProjectPatch) {
 // a project's PR switches: only the ones turned from their default (prAllows)
 function prAllowOk(a: unknown): PRAllow | undefined {
   if (!a || typeof a !== 'object') return undefined
-  const r = Object.fromEntries((['approve', 'close', 'merge', 'land', 'revert', 'optional', 'askAgain'] as const).filter(k => typeof (a as PRAllow)[k] === 'boolean' && (a as PRAllow)[k] !== !PR_OFF.includes(k)).map(k => [k, (a as PRAllow)[k]]))
+  const r = Object.fromEntries((['approve', 'close', 'merge', 'land', 'revert', 'optional', 'askAgain', 'update'] as const).filter(k => typeof (a as PRAllow)[k] === 'boolean' && (a as PRAllow)[k] !== !PR_OFF.includes(k)).map(k => [k, (a as PRAllow)[k]]))
   return Object.keys(r).length ? r : undefined
 }
 
@@ -2574,7 +2574,7 @@ export function wsSet(o: { setupFail?: null; waitingOn?: string | null; id: stri
   if (o.autoFix !== undefined) w.autoFix = o.autoFix || undefined
   if (o.autoReview !== undefined) w.autoReview = o.autoReview || undefined
   if (o.autoMerge !== undefined) w.autoMerge = o.autoMerge || undefined
-  if (o.autoLand && !w.autoLand && w.fix?.land) retry.add(`${w.id}:land`) // the head it tried may go again
+  if (o.autoLand && !w.autoLand && (w.fix?.land || w.fix?.updated)) retry.add(`${w.id}:land`) // the head it tried may go again
   if (o.autoLand !== undefined) w.autoLand = o.autoLand || undefined
   if (o.muted !== undefined) w.muted = o.muted ? true : w.fromBot || w.keptBy ? false : undefined // false: you unmuted one a bot started (phone.ts botQuiet)
   if (o.important !== undefined) w.important = o.important || undefined
@@ -3348,7 +3348,7 @@ export async function projectTrust(o: { id: string; hash?: string }) {
   if (p.host) await readHostCfg(p)
   const c = fileCfg(p)
   const hash = cfgHash(c)
-  if (o.hash === undefined) return { hash, text: JSON.stringify(c, null, 2), trusted: !cfgWait(p) } // nothing to trust: as good as trusted
+  if (o.hash === undefined) return { hash, text: JSON.stringify(c, null, 2), trusted: !cfgWait(p), refused: Object.keys(c.env && typeof c.env === 'object' ? c.env : {}).filter(repoEnvNo) } // nothing to trust: as good as trusted
   if (o.hash !== hash) throw new Error(`${p.name}'s .laki.json changed since you looked: look at it again`)
   p.trusted = hash
   save()
@@ -3453,7 +3453,7 @@ export function restoreLost(ts: Tab[]) {
   nextRestore()
 }
 function nextRestore() {
-  const t = state.tabs.find(x => queued.has(x.id) && !dormant.has(x.id)) // the oldest first
+  const due = state.tabs.filter(x => queued.has(x.id) && !dormant.has(x.id)), t = due.find(x => x.cutOff || x.queue?.length) ?? due[0] // R303: a turn cut off or a message waiting, then the oldest
   if (!t) return void (unresumed && !unresumedAt && (unresumedAt = setTimeout(unresumedTell, RESUME_WATCH()).unref()))
   restoreNow(t.id)
   setTimeout(nextRestore, tracked(t) ? RESTORE_GAP : RESTORE_GAP / 10).unref()

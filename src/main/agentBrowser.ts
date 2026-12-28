@@ -128,15 +128,28 @@ ipcMain.handle('browse', async (e, r: Browse) => {
 // numbers blurred first (a style of its own, gone after); nothing kept here. Take over (agent-hold): the window shown
 // for you, ops refused until Give back or you close it
 const MASK = 'input[type=password], input[autocomplete^="cc-"], input[name*="card" i], input[name*="cvc" i], input[name*="cvv" i] { filter: blur(8px) !important; }'
+async function masked(wc: Electron.WebContents) {
+  const key = await wc.insertCSS(MASK)
+  await wc.executeJavaScript('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))', true).catch(() => {})
+  const img = await wc.capturePage()
+  void wc.removeInsertedCSS(key).catch(() => {})
+  return img
+}
+// U310: the page as it is now, at its full width, for the card's picture shown big: the app's window alone, masked too
+ipcMain.handle('agent-shot', async (e, ws: unknown) => {
+  if (e.sender !== win?.webContents || typeof ws !== 'string') return
+  const a = agentWins.get(ws)
+  const w = a?.tabs[a.at]
+  if (!w || w.isDestroyed()) return
+  const img = await masked(w.webContents)
+  return img.isEmpty() ? undefined : { url: w.webContents.getURL(), jpeg: img.toJPEG(85).toString('base64') }
+})
 async function frame(a: AgentWin, r: Browse, failed = false) {
   const w = a.tabs[a.at]
   if (!w || w.isDestroyed() || !win) return
   try {
     const wc = w.webContents
-    const key = await wc.insertCSS(MASK)
-    await wc.executeJavaScript('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))', true).catch(() => {})
-    const img = await wc.capturePage()
-    void wc.removeInsertedCSS(key).catch(() => {})
+    const img = await masked(wc)
     if (!img.isEmpty()) win.webContents.send('agent-frame', { ws: r.ws, op: opLine(r), failed, url: wc.getURL(), at: Date.now(), jpeg: img.resize({ width: 640 }).toJPEG(70).toString('base64') })
   } catch {} // a page on its way out: no picture of this one
 }

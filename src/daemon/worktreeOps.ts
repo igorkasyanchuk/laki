@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import { chmod, copyFile, lstat, readFile, readdir, readlink, rm, symlink } from 'node:fs/promises'
 import { constants as fsConstants, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs'
 import type { DetachedKept, GitOp, Project, Workspace } from '../shared/types.ts'
-import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, hasRef, log, placeWs, projectConfig, SAFE_GIT, slug, state, uniqueWsId, worktreeDo, worktreesOf, wsLog } from './core.ts'
+import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, hasRef, log, placeWs, projectConfig, prs, SAFE_GIT, slug, state, uniqueWsId, worktreeDo, worktreesOf, wsLog } from './core.ts'
 import { archivedRef, gitWhy, hiddenEdits } from './files.ts'
 import { away } from './hosts.ts'
 import { copiedKeep } from './copied.ts'
@@ -135,6 +135,7 @@ export async function spareMake(proj: Project) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     await sparseAdd(proj, proj.paths, path, '--detach', head)
     await copyIncludes(proj, { id: `${proj.id}.spare`, path, project: proj.id, kind: 'worktree', paths: proj.paths } as Workspace)
+    if (!state.settings?.spareWorktree || !state.projects.includes(proj)) return void (await spareDrop(proj)) // turned off, or its project removed, while it was made: the drop then found none
     log(`spare worktree for ${proj.id}: ready`)
   } catch (e) {
     log(`spare worktree for ${proj.id}: ${firstLine(e)}`)
@@ -223,7 +224,7 @@ export async function copyIncludes(proj: Project, ws: Workspace) {
 // folder gone, a codespace asleep, a count git couldn't make), so what it leaves out isn't known to be nothing. kept (R145):
 // an archived one with files Archive kept for Restore (its ref, or a codespace stopped with them in it). noTrash: why
 // none of it would go to the trash (wsTrash.ts)
-export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[]; hidden?: number /* of dirty, the ones git status and Ship say nothing of (R113) */; op?: GitOp['kind'] /* R128: paused in it: its steps left go, whatever is kept */; unseen?: true; kept?: true; noTrash?: ReturnType<typeof noTrash> }> {
+export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; merged?: true /* A198: its ignored files are all that's left of a merged branch */; files?: string[]; hidden?: number /* of dirty, the ones git status and Ship say nothing of (R113) */; op?: GitOp['kind'] /* R128: paused in it: its steps left go, whatever is kept */; unseen?: true; kept?: true; noTrash?: ReturnType<typeof noTrash> }> {
   const ws = findWs(ref)
   if (ws.kind !== 'worktree' || ws.codespace === '' /* none made: nothing in it */ || state.projects.find(p => p.id === ws.project)?.git === false) return {}
   const no = noTrash(ws)
@@ -242,7 +243,7 @@ export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: num
   ])
   const files = left?.files.filter(f => !left.subs.includes(f)).slice(0, 10) // E3: the dialog names them (a submodule's line is subs')
   const op = ws.host ? undefined : opOf(ws.path)?.kind
-  return { dirty: left?.dirty, ahead, unpushed, ...(op && { op }), ...(left?.subs.length && { subs: left.subs }), ...(left?.ignored.length && { ignored: left.ignored }), ...(files?.length && { files }), ...(left?.hidden && { hidden: left.hidden }), ...((!left || unpushed === undefined) && { unseen: true }), ...(no && { noTrash: no }) }
+  return { dirty: left?.dirty, ahead, unpushed, ...(op && { op }), ...(left?.subs.length && { subs: left.subs }), ...(left?.ignored.length && { ignored: left.ignored, ...(!left.dirty && !left.subs.length && !unpushed && (await mergedWhole(ws)) && { merged: true as const }) }), ...(files?.length && { files }), ...(left?.hidden && { hidden: left.hidden }), ...((!left || unpushed === undefined) && { unseen: true }), ...(no && { noTrash: no }) }
 }
 
 // what goes with a removed worktree: `dirty`, git status' lines (untracked ones whatever your status.showUntrackedFiles
@@ -258,7 +259,7 @@ export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: num
 //   no branch); no log: counted. A tag alone doesn't count as pushed. Those inside a submodule too (subsInit checks them out), less what the
 //   base's one records. ponytail: git keeps its last fetch only: after another, such a pin counts (you're asked)
 // - ignored: ignored files and folders, but the ones a setup script makes again (REBUILT, at any depth) and the ones your
-//   checkout has the same (copyIncludes' .env: nothing of the worktree's own). ponytail: on a host every one counts
+//   checkout has the same (A198: a merged branch's build output and logs too, BUILT) (copyIncludes' .env: nothing of the worktree's own). ponytail: on a host every one counts
 //   (nothing is copied there; a setup script's .env keeps Archive on merge off: archive it yourself). A submodule's
 //   count the same way (R28), under its path: by its .gitignore files and yours, not its own info/exclude (those are subs)
 const REBUILT = new Set(['node_modules', 'dist', 'build', '.next', 'target', '.venv', 'coverage', '__pycache__', '.cache', 'tmp', 'log', '.DS_Store'])
@@ -299,6 +300,15 @@ async function same(a: string, b: string, room = { left: 64 << 20 }): Promise<bo
     return false
   }
 }
+// A198: what a build or a test run makes again too, passed over only once the branch is merged whole (mergedWhole) with nothing uncommitted: out/, a
+// tool's caches and logs. Never a .env, a key or an agent's own folder: those are named
+const BUILT = /^(?:out|\.turbo|\.nuxt|\.parcel-cache|\.nyc_output|\.pytest_cache|test-results|playwright-report|\.eslintcache|.+\.log|.+\.tsbuildinfo)$/
+// its PR merged since the workspace was made, and no commit here past what merged; not known: no
+async function mergedWhole(ws: Workspace) {
+  const pr = prs.get(ws.id)
+  if (pr?.state !== 'MERGED' || !pr.head || !(Date.parse(pr.mergedAt ?? '') >= ws.created)) return false
+  return git(ws, 'rev-list', '--count', `${pr.head}..HEAD`).then(n => n.trim() === '0', () => false)
+}
 const isIgnored = (l: string) => l.startsWith('!! ')
 const unquote = (p: string) => { try { return p.startsWith('"') ? (JSON.parse(p) as string) : p } catch { return p } } // quoted: one with a space
 const ignoredPath = (l: string) => unquote(l.slice(3)).replace(/\/$/, '')
@@ -308,8 +318,9 @@ export async function unsaved(ws: Workspace) {
   const root = ws.host ? '' : findProject(ws.project).path
   const ignored: string[] = []
   const room = { left: 64 << 20 }
+  let whole: Promise<boolean> | undefined // asked once, and only with something of BUILT's there
   const look = async (rels: string[], sub = '') => {
-    for (const rel of rels) if (!rel.split('/').some(s => REBUILT.has(s)) && !(root && (await same(join(ws.path, sub, rel), join(root, sub, rel), room)))) ignored.push(sub ? `${sub}/${rel}` : rel)
+    for (const rel of rels) if (!rel.split('/').some(s => REBUILT.has(s)) && !(rel.split('/').some(s => BUILT.test(s)) && lines.length === mine.length && (await (whole ??= mergedWhole(ws)))) && !(root && (await same(join(ws.path, sub, rel), join(root, sub, rel), room)))) ignored.push(sub ? `${sub}/${rel}` : rel)
   }
   await look(mine)
   const subs: string[] = []

@@ -37,7 +37,7 @@ import { unanswered, unansweredHeard, unansweredTick } from './unanswered.ts'
 import * as agentCliMod from './agentCli.ts'
 import * as uninstallMod from './uninstall.ts'
 import * as screensMod from './screens.ts'
-import * as backupMod from './dataBackup.ts'; import { beforeCopies, beforeLate, beforeUpdate } from './beforeUpdate.ts'; import * as workMod from './workBackup.ts'
+import * as backupMod from './dataBackup.ts'; import { backUndo, beforeCopies, beforeLate, beforeUpdate } from './beforeUpdate.ts'; import * as workMod from './workBackup.ts'
 import * as syncMod from './settingsSync.ts'
 import * as gitTidyMod from './gitTidy.ts'
 import * as buildMod from './buildOut.ts'
@@ -72,6 +72,7 @@ import { agentCalls, toolCount, toolDaysSave } from './toolDays.ts'
 import { CONFIRM, confirmKnown, confirmOf, type ConfirmWhat, TICKET_MS } from '../shared/confirm.ts'
 import * as resourcesMod from './resources.ts'
 import * as artifactsMod from './artifacts.ts'
+import * as artMarkMod from './artMark.ts'
 import * as canvasMod from './canvas.ts'
 import * as metersMod from './meters.ts'
 import { screenReply } from './reply.ts'
@@ -119,11 +120,11 @@ import { popupFile, showAgain, showsRecent } from './showWhat.ts'
 import { phoneSend } from './phoneFile.ts'
 import { guardAdd, guardRm } from './tempGuards.ts'
 import { handoff, limitGoOn, limitPair } from './handoff.ts'
-import * as reviewsMod from './reviewsFor.ts'; import { SILENT_TICK, silentTick, silentWire } from './botSilent.ts'
+import * as reviewsMod from './reviewsFor.ts'; import { landApi, landWire } from './landWatch.ts'; import { SILENT_TICK, silentTick, silentWire } from './botSilent.ts'
 import { stuckHooks } from './stuck.ts'
 import { prArtifacts } from './prArtifacts.ts'
 import { contextParts } from './contextParts.ts'
-import { wakeDismiss, wakeMark } from './wakeOffer.ts'
+import { cutOffGo } from './cutOff.ts'; import { wakeDismiss, wakeMark } from './wakeOffer.ts'
 import { browserLend, lendTick, lendTurnEnd } from './browse.ts'
 import { sendWith, turnBack, turnBackStart, turnBackTick } from './turnModel.ts'
 import { capTick, wsCapRaise, monthHooks } from './cap.ts'
@@ -298,7 +299,7 @@ if (!(await takeLock())) {
   console.log('laki daemon already running')
   process.exit(0)
 }
-beforeUpdate() // R188: another version: the data as it was, before anything reads or writes it
+backUndo(); beforeUpdate() // R257; R188: another version: the data as it was, before anything reads or writes it
 safeStart() // safe mode after three young deaths in a row (safe.ts)
 outFetch() // Settings' Outbound proxy: the daemon's fetch through it while one is set (outProxy.ts)
 
@@ -414,7 +415,7 @@ const api = {
   botSearch: (p: In<typeof botKit.botSearch>) => botKit.botSearch(p),
   botFileAdd: (p: In<typeof botKit.botFileAdd>) => botKit.botFileAdd(p), // L9, L10: botKit.ts
   botDisk: (p: In<typeof botKit.botDisk>) => botKit.botDisk(p),
-  ...vaultMod.vaultApi, ...leftoverApi, ...reviewsMod.reviewsApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
+  ...vaultMod.vaultApi, ...leftoverApi, ...reviewsMod.reviewsApi, ...landApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
   keySweep: () => (left => (core.changed(), { left }))(keySweep()), // keySweep: Settings › Security's Try again
   botCost: (p: { id: string }) => botWork.botCostNow(p.id), // Settings › Limits: today's and this month's
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
@@ -772,7 +773,7 @@ const api = {
   tabPath: (p: { tab: string; path: string }) => filesMod.tabPath(String(p.tab ?? ''), String(p.path ?? '')).then(path => ({ path })), // a terminal's relative path ⌘-clicked: where it is (the shell's folder now, up)
   imageRead: (p: In<typeof filesMod.imageRead>) => filesMod.imageRead(p), // a terminal link's picture anywhere on this Mac (its hover card)
   artifactList: (p: { ws: string }) => artifactsMod.artifactList(p.ws),
-  artifactsFor: (p: In<typeof artifactsMod.artifactsFor>) => artifactsMod.artifactsFor(p), // A24: laki_artifacts' list (an agent's, a bot's: no chats/, scratch/ or hidden one)
+  artMark: (p: In<typeof artMarkMod.artMark>) => artMarkMod.artMark(p), botArtMark: (p: In<typeof artMarkMod.botArtMark>) => artMarkMod.botArtMark(p), artifactsFor: (p: In<typeof artifactsMod.artifactsFor>) => artifactsMod.artifactsFor(p), // F171: important or not; A24: laki_artifacts' list (an agent's, a bot's: no chats/, scratch/ or hidden one)
   artifactRead: (p: In<typeof artifactsMod.artifactRead>) => artifactsMod.artifactRead(p), // A24: its text
   botKeep: (p: In<typeof botWork.botKeep>) => botWork.botKeep(p), // A24: a bot's copy of a workspace's artifact
   linkPin: (p: In<typeof artifactsMod.linkPin>) => artifactsMod.linkPin(p), // a link pinned to a workspace's Links (the Reader's pin, its ⋯'s Pin a link…), or unpinned
@@ -870,7 +871,7 @@ const api = {
   syncResolve: (p: In<typeof syncMod.syncResolve>) => syncMod.syncResolve(p),
   syncStop: () => syncMod.syncStop(), syncBack: (p: In<typeof syncMod.syncBack>) => syncMod.syncBack(p), // F97
   uninstall: (p: In<typeof uninstallMod.uninstall>) => uninstallMod.uninstall(p, () => shutdown()), // B3: Uninstall Laki's rows; run: removed (stop: the daemon too, now)
-  wakeDismiss: (p: In<typeof wakeDismiss>) => wakeDismiss(p), // { tab }: the Continue-after-sleep offer gone (its Continue or Dismiss)
+  cutOffGo: (p: In<typeof cutOffGo>) => cutOffGo(p), wakeDismiss: (p: In<typeof wakeDismiss>) => wakeDismiss(p), // R303: the turns a restart cut off, Continue or Dismiss; { tab }: the Continue-after-sleep offer gone (its Continue or Dismiss)
   contextParts: (p: In<typeof contextParts>) => contextParts(p), // { tab }: what fills a claude tab's context (the context meter's What fills it)
   skillOpen: (p: In<typeof metersMod.skillOpen>) => metersMod.skillOpen(p), // B7: a skill a tab's chat loaded, its SKILL.md in the editor // A9: each agent CLI's version, the newest, how it updates
   tabAccount: (p: In<typeof core.tabAccount>) => core.tabAccount(p, true), accountMove: (p: In<typeof core.accountMove>) => core.accountMove(p),
@@ -1164,7 +1165,7 @@ const api = {
   kcWrapper: (p: { on?: boolean }, c) => (typeof p?.on === 'boolean' && wrapperSet(c, p.on), { on: wrapping(), keychain: keychainOn() }), // keychain.ts: this window wraps the Keychain's values (main's safeStorage), or no longer (the app's token only); none said: only whether this daemon keeps them there (the window asks main only then)
   kcWrapped: (p: { req?: string; value?: unknown; error?: unknown }) => void (w => w && (typeof p?.value === 'string' ? w.ok(p.value) : w.no(new Error(String(p?.error ?? 'refused')))))(wraps.get(String(p?.req))), // its answer to a kcWrap
   clientWho: (p: { byClient?: string }) => (p.byClient ? clientsMod.clientWho(p.byClient) : null), // laki mcp's: the calling client's scopes (call() sets byClient)
-  shutdown: (p: { keep?: unknown; from?: unknown } = {}) => void setTimeout(() => shutdown(p?.keep === true), 50), // keep: R6, the pty host's terminals go on (laki stop --keep)
+  shutdown: (p: { keep?: unknown; back?: unknown /* R257: Go back's */; from?: unknown } = {}) => void setTimeout(() => shutdown(p?.keep === true, p?.back === true), 50), // keep: R6, the pty host's terminals go on (laki stop --keep)
 } satisfies Record<string, Handler>
 export type Api = typeof api
 const table: Record<string, Handler> = api // a name looked up at run time
@@ -1956,7 +1957,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (method === 'clientAnswer' && !app) throw new Error("only Laki's window allows a trusted client") // T1: as termAnswer's
   if (method === 'remoteQuickAnswer' && !app) throw new Error("only Laki's window allows a remote access page") // quickAsk
   if ((method === 'kcWrapper' || method === 'kcWrapped') && !app) throw new Error("only Laki's window wraps the Keychain's values") // its token only
-  if (method === 'botSet' && !app && params && typeof params === 'object' && ['level', 'folders', 'allow', 'never', 'allowTools', 'net', 'inbox', 'alerts', 'tools'].some(k => k in params)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox, alerts, tools and Never ask: its Settings")
+  if (method === 'botSet' && !app && params && typeof params === 'object' && ['level', 'folders', 'allow', 'never', 'acts', 'allowTools', 'net', 'inbox', 'alerts', 'tools'].some(k => k in params)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox, alerts, tools, Never ask and what it merges, ships and archives: its Settings")
   if (method === 'aiAnswer' && params && typeof params === 'object') params = { ...params, window: app } // laki_bot_new's card: made at the window's Yes only (ai.ts)
   if ((method === 'botProcOut' || method === 'botToolTest') && !app) throw new Error(`only Laki's window ${method === 'botProcOut' ? "reads a bot's command's output: its Activity" : "tests a bot's tools: its Settings › Tools"}`)
   if (method === 'preShip' && !app) throw new Error("only Laki's window runs Ship's Quick check")
@@ -2006,7 +2007,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     // alerts.ts: a card that waits goes with its caller (its socket closed: a tool's timeout, a killed CLI); gone is
     // the daemon's alone, never a caller's
     let left: (() => void) | undefined
-    if (method === 'alertShow' || method === 'noticeShow' || method === 'popupShow' || method === 'tabConsult') params = { ...(params && typeof params === 'object' ? params : {}), gone: sock && !sock.destroyed ? new Promise<void>(r => (sock.once('close', r), (left = () => sock.off('close', r)))) : undefined }
+    if (method === 'alertShow' || method === 'noticeShow' || method === 'popupShow' || method === 'tabConsult' || method === 'dataRestore') params = { ...(params && typeof params === 'object' ? params : {}), gone: sock && !sock.destroyed ? new Promise<void>(r => (sock.once('close', r), (left = () => sock.off('close', r)))) : undefined }
     running.push(method)
     begun.add(method)
     try {
@@ -2499,7 +2500,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('scanStats', Number(process.env.LAKI_STAT_SCAN_MS || 10000), () => filesMod.scanStats(), { idle: 'slow' })
   ticks.register('scanOverlaps', Number(process.env.LAKI_OVERLAP_MS || 15000), filesMod.scanOverlaps, { idle: 'slow' }) // Collision radar
   ticks.register('meterTick', Number(process.env.LAKI_METER_MS || 10000), () => (metersMod.meterTick(), capTick()), { idle: 'slow' }) // claude's and codex's transcripts: the tabs' context and usage
-  reviewsMod.reviewsWire(), silentWire(core.changed), ticks.register('silentTick', SILENT_TICK, () => silentTick({ ...aiWake, push: phoneMod.botPhone })) // A134
+  reviewsMod.reviewsWire(), landWire(), silentWire(core.changed), ticks.register('silentTick', SILENT_TICK, () => silentTick({ ...aiWake, push: phoneMod.botPhone })) // A134
   ticks.register('watchLimits', 30000, () => core.watchLimits())
   ticks.register('copied', Number(process.env.LAKI_COPIED_MS || 60_000), copiedTick, { unref: true }) // copied files the checkout changed (copied.ts; the env: tests')
   ticks.register('usageScan', Number(process.env.LAKI_SCAN_MS || 15 * 60_000), () => (usageScan(), void hostScan()), { unref: true }) // every agent chat on this Mac (settings.usageAll), and on its SSH hosts (hourly)
@@ -2538,7 +2539,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
 })
 
 // keep (R6): the pty host's terminals aren't ended: the next daemon takes them back (core.ptyAdopt)
-function shutdown(keep: unknown = false) {
+function shutdown(keep: unknown = false, back: unknown = false) {
   const kept = keep === true && ptyOn() // SIGINT's name otherwise
   log(kept ? 'shutting down, the terminals kept' : 'shutting down')
   ticks.stopAll()
@@ -2585,7 +2586,7 @@ function shutdown(keep: unknown = false) {
   if (!restoring && lockNow()?.pid === process.pid) rmSync(lockPath, { force: true }) // ours only: another daemon's (one that took it) stays
   server.close()
   for (const o of [process.stdout, process.stderr]) ends.push(new Promise(r => o.write('', r)))
-  void Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, grace))]).then(() => (uninstallMod.wipe(), backupMod.apply(), restoring && rmSync(lockPath, { force: true }), process.exit(0))) // B3: the data folder too, when Uninstall Laki said so; a restore's data moved in
+  void Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, grace))]).then(() => (uninstallMod.wipe(), backupMod.apply(back === true), restoring && rmSync(lockPath, { force: true }), process.exit(0))) // B3: the data folder too, when Uninstall Laki said so; a restore's data moved in
 }
 process.on('SIGTERM', () => shutdown(!allAsked())) // R176: a stray one leaves the pty host's terminals running; conn.ts stopAllMark (Quit Laki Completely, laki serve's) ends them too
 process.on('SIGINT', shutdown)

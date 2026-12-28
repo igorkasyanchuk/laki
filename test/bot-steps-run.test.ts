@@ -40,8 +40,9 @@ test('U169: a turn\'s calls, in order: done, failed, one not in the list; two wo
   assert.deepEqual(s.slice(0, 2).map(x => x.to![0].out!.how), ['done', 'done'])
   // a second message to the first one's agent: a step and an end of its own, the first one's kept
   const was = s[0].to![0].out!.at
+  // both ends read by then: a look between its two wake-ups finds it free, and the next one is under way as the ask comes
+  await until(async () => (c => !c.busy && ['one', 'two'].every(n => c.chat.some((m: AiMsg) => m.role === 'user' && m.text.startsWith('[Laki]') && m.text.includes(`- "${n}" (`))))(await rig.rpc('aiState', { chat: `bot:${b.id}` })), 'its wake-ups over', 20_000)
   next.push(tool(['laki_send', { target: tabOf('one'), text: `more ${words}` }]))
-  await until(async () => !(await rig.rpc('state')).bots[0].turns && (await rig.rpc('state')).bots[0].state !== 'working', 'its wake-ups over', 20_000)
   await rig.rpc('botAsk', { id: b.id, text: 'more' })
   const last = (await until(async () => (x => (x?.to?.[0].out ? x : undefined))((await steps()).findLast(x => x.key === 'message')), 'its own end', 20_000))!
   assert.deepEqual([last.to!.length, last.to![0].tab, last.to![0].out!.how], [1, tabOf('one'), 'done'])

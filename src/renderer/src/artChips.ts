@@ -1,31 +1,35 @@
 // U26: the Artifacts strip's chips and filter. Pure: test/art-chips.test.ts
 import { kindOf } from '../../shared/storage.ts'
 
-export type ArtChip = 'all' | 'screenshots' | 'recordings' | 'reports' | 'links' | 'data' | 'laki'
-export const CHIPS: [ArtChip, string][] = [['all', 'All'], ['screenshots', 'Screenshots'], ['recordings', 'Recordings'], ['reports', 'Reports'], ['links', 'Links'], ['data', 'Data'], ['laki', 'From Laki']]
-type File = { path: string; size: number; at: number }
-type Link = { path: string; title: string; at: number }
+export type ArtChip = 'all' | 'important' /* F171 */ | 'screenshots' | 'recordings' | 'reports' | 'links' | 'data' | 'laki'
+export const CHIPS: [ArtChip, string][] = [['all', 'All'], ['important', '★ Important'], ['screenshots', 'Screenshots'], ['recordings', 'Recordings'], ['reports', 'Reports'], ['links', 'Links'], ['data', 'Data'], ['laki', 'From Laki']]
+type File = { path: string; size: number; at: number; important?: true }
+type Link = { path: string; title: string; at: number; pin?: boolean }
+// F171: a file marked important, or a link pinned
+export const artMarkCard = (files: File[], links: Link[], path: string) => links.some(l => l.path === path && l.pin) || files.some(f => f.path === path && f.important)
 
 // never shown: scratch/ and the kept chats (the AI page has those)
 export const unseen = (path: string) => kindOf(path) === 'scratch' || /^chats\//i.test(path)
 // the agent's (All's, today's folders and files): not Laki's own
 export const agentsOwn = (path: string) => !unseen(path) && kindOf(path) !== 'laki'
-// files: the storage folder's; links: the kept ones. cards: the picked chip's (links first under All, then newest
-// first), each word in its path or its link's title; counts: each chip's, the words aside (a chip stays put as you
+// files: the storage folder's; links: the kept ones. cards: the picked chip's (the important ones first, then links
+// under All, then newest first), each word in its path or its link's title; counts: each chip's, the words aside (a chip stays put as you
 // type); a chip with none isn't drawn
 export function artPick(files: File[], links: Link[], chip: ArtChip, filter = '') {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
   const title = new Map(links.map(l => [l.path, l.title.toLowerCase()]))
-  const all = [...links.map(l => ({ path: l.path, size: 0, at: l.at })), ...files.filter(f => !unseen(f.path))]
+  const every: File[] = [...links.map(l => ({ path: l.path, size: 0, at: l.at, ...(l.pin && { important: true as const }) })), ...files.filter(f => !unseen(f.path))]
+  const all = [...every.filter(f => f.important), ...every.filter(f => !f.important)]
   const chipOf = (f: File): ArtChip | 'other' => (title.has(f.path) ? 'links' : (k => (k === 'scratch' ? 'other' : k))(kindOf(f.path)))
   const counts: Partial<Record<ArtChip, number>> = {}
   for (const f of all) {
     const c = chipOf(f)
     if (c !== 'other') counts[c] = (counts[c] ?? 0) + 1
+    if (f.important && c !== 'laki') counts.important = (counts.important ?? 0) + 1
     if (c !== 'laki') counts.all = (counts.all ?? 0) + 1
   }
   const hit = (f: File) => words.every(w => f.path.toLowerCase().includes(w) || !!title.get(f.path)?.includes(w))
-  const cards = all.filter(f => (chip === 'all' ? chipOf(f) !== 'laki' : chipOf(f) === chip) && hit(f))
+  const cards = all.filter(f => (chip === 'all' || chip === 'important' ? chipOf(f) !== 'laki' && (chip === 'all' || !!f.important) : chipOf(f) === chip) && hit(f))
   return { cards, counts, words }
 }
 

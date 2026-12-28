@@ -121,6 +121,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/NewWindow.tsx` | the new-workspace, AI, floated tab, floated simulator, quick bar and side panel windows (`?window=new`, `ai`, `tab`, `sim`, `quick`, `panel`, main.tsx renders them instead of App): the page alone, its own socket, the theme without glass |
 | `src/renderer/src/panelWin.ts` | L5: the side panel in its own window (main's `panelOpen`, panel.json: its bounds, open at quit): the app window's `usePanelHost` (its workspace and facts, said as they change; the panel's asks for what only App does) and the window's `usePanelGuest`, over a BroadcastChannel |
 | `src/renderer/src/AgentLive.tsx` | #1 Live view: the agent browser's page after each op (main's `agent-frame`), a card in the terminals' corner, Take over / Give back (`agent-hold`), ◀ ▶ through the last 40, a pill once quiet |
+| `src/renderer/src/AgentLiveCard.tsx`, `agentlive.css` | that card, and its picture big (U310), loaded as it's first drawn |
+| `src/renderer/src/liveCard.ts` | `liveNext`: what opens, folds and hides it; the workspaces it's hidden in |
 | `src/renderer/src/Browser.tsx` | a Browsers workspace's page: a `<webview>` in `persist:browser` with an address bar |
 | `src/renderer/src/broadcast.ts` | Broadcast mode: secrets and private details covered wherever the window draws them (shared/secrets.ts privateSpans): a CSS highlight over text, a copy over a text box with one in it, `[data-private]` blurred; the text itself unchanged (`setBroadcast`) |
 | `src/renderer/src/broadcast.css` | Broadcast mode's rules (broadcast.ts imports it): the highlight, the text box's copy, `[data-private]` |
@@ -168,6 +170,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/noteShot.ts` | `markedShot`: a picture or a video's frame with its numbered marks drawn on, a PNG (MediaNotes', PdfView's: F59) |
 | `src/renderer/src/noteKeep.ts` | U101: notes not sent yet on a PDF, a picture or a video, kept by workspace, place and path while the window is open (PdfView, MediaNotes) |
 | `src/renderer/src/Needs.tsx` | The sidebar's Needs you list (settings.needsList, on unless false): every tab App's needsYou matches (the Dock count's and ⌘J's rule) in text.ts' needsSorted order: waiting ones first, the oldest first; then done ones, the newest first |
+| `src/renderer/src/CutOff.tsx` | R303: Needs you's card of the turns a restart cut off, lazy |
 | `src/renderer/src/OutboxStrip.tsx` | the remote page's outbox (outbox.ts): what waits to go again, Not sent yet with Cancel; what was dropped, and why |
 | `src/renderer/src/Panes.tsx` | A tab's terminal area split into panes (layout.ts), panes and tabs dragged around, and the sidebar's resize handle. Panes are absolutely placed siblings keyed by session, so splitting never remounts a terminal. |
 | `src/renderer/src/Phone.tsx` | A phone's (App's .narrow, ≤640px) bottom tab bar and its More sheet, and the drawer's swipes. The bar: the first four of the rail's items (Projects first, with the Needs you count) and More, five equal columns, each an icon over its label |

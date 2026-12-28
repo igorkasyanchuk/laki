@@ -482,3 +482,8 @@ needs no bump: `settingsSet` keeps any field.
 473: `run`'s `anyway`, and its `{ busy }` when something else holds the workspace's port; `runPort({ ws, how: 'move' | 'stop' })` (F87)
 474: `testProve({ ws })`: do the branch's new tests fail on the code before it (F112)
 475: `historyFind({ q })`, an agent's: its project's past chats; `projectSet`'s `chatHistory` allows it (F110)
+476: `artMark({ ws, path | url, important })`, `botArtMark({ id, path | url, important })`; `artifactList`, `artifactPick`, `botArtifacts` (with links now) and Search's artifacts say `important`; `BotView.shelf` (F171, U312)
+477: `CheckRun.review.read` and `secondOpinion`'s `read` (what of the diff wasn't read), `checkAgain({ ws, rest })`, `secondOpinion({ ws, rest })`; an asked item's `unknown` (R301)
+478: `Tab.cutOff` and `cutOffGo({ tabs, go })`: the turns a restart cut off, to go on or not (R303)
+479: `CheckRun.line` (its place in line), `checkAgain({ ws, now })`, `settings.checksAtOnce`, a project's `check.minutes` (R304)
+480: the view's `landRed` and `landAct({ id, do: 'revert' | 'fix' | 'drop' })`: a base gone red since a PR Laki merged (F174)

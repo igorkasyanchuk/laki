@@ -34,7 +34,7 @@ import { ModelPicker } from './ModelPicker'
 import { MemoryList } from './Project'
 import { BOT_CARDS, type BotFieldId } from './botFields'
 import { Group, Says } from './SettingsKit'
-import { BotTurnView, BotField, BotArtifacts, BotBatches, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, Unsent, WAIT_ON, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTerm, BotTools, BotVault, vaultFill } from './BotTabs'
+import { BotTurnView, BotField, BotArtifacts, BotBatches, BotShelf, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, Unsent, WAIT_ON, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTerm, BotTools, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
 import { REFUSED } from './drafts'
 import { wsName } from './appCtx'
@@ -109,7 +109,7 @@ const saveBot = (name: string, f: unknown, md?: true) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
-export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab, view, onClose, onPick, onBoard, onSpec }: { at: string; board: boolean; thread?: string; tab?: Tab; place: unknown /* App's dialog: a new one each time you're sent here */; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
+export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab, view, onClose, onPick, onBoard, onSpec }: { at: string; board: boolean; thread?: string; tab?: Tab; place: unknown /* App's dialog: a new one each time you're sent here */; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab, thread?: string) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
   const widthTo = (w: number, save = false) => (setListWidth(listW(w)), save && keep('laki.botsListW', listW(w)))
@@ -145,7 +145,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
   }, [])
   const dismiss = () => (setDigest(null), keep('laki.digestSince', undefined))
   const [artAt, setArtAt] = useState<string>() // U163: the file its Artifacts tab opens at (a Board card's chip)
-  const openBot = (id: string, t: Tab = 'chat', art?: string) => (id === at && setTab(t), setArtAt(art), onPick(id, t))
+  const openBot = (id: string, t: Tab = 'chat', art?: string, th?: string) => (id === at && setTab(t), setArtAt(art), onPick(id, t, th))
   const work = b ? worksIn(view, b).length : 0
   const openTasks = b?.tasks?.filter(x => x.state !== 'done').length ?? 0
   const set = (id: string, o: object) => (setErr(''), api.call('botSet', { id, ...o }).catch(fail(setErr)))
@@ -421,6 +421,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
               {/* its own key: the tab below is keyed b.id, and two siblings with one key left each closed search
                   mounted (React's "unsupported" case: they piled up, their effects never cleaned up) */}
               {find && <BotFind key={`find-${b.id}`} b={b} onThread={t => (setTab('chat'), setThread(t))} onClose={() => setFind(false)} />}
+              {tab === 'chat' && <BotShelf key={`shelf-${b.id}`} b={b} onArts={f => (setArtAt(f), setTab('arts'))} />}
               {tab === 'chat' ? (
                 <BotChats key={b.id} b={b} view={view} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} onPage={p => (setPageAt(p), setTab('arts'))} onTasks={() => setTab('tasks')} />
               ) : tab === 'tasks' ? (
@@ -517,7 +518,7 @@ function BotChips({ b, view, onOpen }: { b: BotView; view: View; onOpen: (id: st
 }
 // S85: a batch's card on a phone: what it may not pick isn't there
 const may = (batch: string | undefined, n: number) => batch === undefined || batchMay(batch, n, !!bridge, api.answerOnly)
-function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen: (id: string, tab?: Tab, art?: string) => void }) {
+function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen: (id: string, tab?: Tab, art?: string, thread?: string) => void }) {
   const [err, setErr] = useState('')
   const [showOff, setShowOff] = useState(false)
   // U163: a card closed here only (botCards.ts): out of its column till its bot says or asks something new
@@ -527,7 +528,7 @@ function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen
   const hidden = bots.filter(b => isClosed(b, closed))
   const open = bots.filter(b => !isClosed(b, closed))
   const off = open.filter(b => boardColumn(b) === 'off')
-  const answer = (b: BotView, n: number) => (setErr(''), api.call('aiAnswer', { id: b.ask!.id, n, chat: `bot:${b.id}` }).catch(fail(setErr)))
+  const answer = (b: BotView, n: number) => (setErr(''), api.call('aiAnswer', { id: b.ask!.id, n, chat: `bot:${b.id}${b.ask!.thread ? `:${b.ask!.thread.id}` : ''}` }).catch(fail(setErr)))
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const at = (e.target as HTMLElement).closest<HTMLElement>('.bot-card')
     if (!at || !/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return
@@ -556,10 +557,10 @@ function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen
       <div className="muted small bot-card-last">{b.over ? `over its spend a ${b.capMonthNow?.over ? 'month' : 'day'}` : b.failed ? `failed: ${plainLine(b.last)}` : plainLine(b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
       {b.ask && (
         <div className="bot-card-ask">
-          <span>{b.ask.text}</span>
+          <span>{b.ask.thread && <span className="muted">in {b.ask.thread.title}: </span>}{b.ask.text}</span>
           <div className="bot-card-opts">
             {(b.ask.vault || b.ask.open) && (
-              <button className="primary" onClick={() => onOpen(b.id)}>
+              <button className="primary" onClick={() => onOpen(b.id, undefined, undefined, b.ask!.thread?.id)}>
                 {b.ask.vault ? 'Type it in its chat' : 'Read it in its chat'}
               </button>
             )}
@@ -569,7 +570,7 @@ function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen
               </button>
             ))}
             {!!b.ask.more && (
-              <button className="link" data-tip="Its other answers, in its chat" onClick={() => onOpen(b.id)}>
+              <button className="link" data-tip="Its other answers, in its chat" onClick={() => onOpen(b.id, undefined, undefined, b.ask!.thread?.id)}>
                 +{b.ask.more} more
               </button>
             )}

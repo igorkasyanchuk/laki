@@ -3,7 +3,7 @@
 // new session, no terminal, a clean environment), so the deploy tab, Laki's window and its daemon can go meanwhile, in a
 // clone of its own at origin/main, and shows it in the tab: the stages, the log, its questions, the report at the end.
 // One release at a time (lock.json: pid and start time). Run again, it shows the one under way, or goes on with the last
-// one: a stopped one from the stage it stopped at, a draft to Publish (its version typed), else a new one
+// one: a stopped one from the stage it stopped at, a draft to Publish (a capital Y), else a new one
 //   npm run release:laki [-- <release.sh's options>]     as above
 //   npm run release:laki -- state [--json]    where the release stands, from the merged PRs to Homebrew, each with its proof (release-state.ts)
 //   npm run release:laki -- status [--json] | follow | resume | fresh | publish | answer y|n | stop
@@ -100,8 +100,8 @@ export function stagesOf(was: Stage[], text: string, ended?: number): { stages: 
   if (cur && ended !== undefined) (cur.state = ended ? 'fail' : 'done'), (cur.end = Date.now())
   return { stages, values }
 }
-// the LAKI_SKIP_* a run was started with, and those of each try since (release-state.ts missing: asked not to do)
-export const withSkips = (had: string[] | undefined, env: NodeJS.ProcessEnv = process.env) => (k => (k.length ? k : undefined))([...new Set([...(had ?? []), ...Object.keys(env).filter(x => /^LAKI_SKIP_(UI|SHEET|MEM|AUDIT|EVAL)$/.test(x) && env[x] === '1')])])
+// the LAKI_SKIP_* (and E113's LAKI_WITH_SHEET) a run was started with, and those of each try since (release-state.ts missing: asked not to do)
+export const withSkips = (had: string[] | undefined, env: NodeJS.ProcessEnv = process.env) => (k => (k.length ? k : undefined))([...new Set([...(had ?? []), ...Object.keys(env).filter(x => /^LAKI_(SKIP_(UI|MEM|AUDIT|EVAL)|WITH_SHEET)$/.test(x) && env[x] === '1')])])
 // where a run that stopped goes on: the first stage it didn't get through (none: from the start). Not the preflight or
 // the version, which each try runs: one that ended there (Docker not started) builds and notarizes nothing again
 export const fromOf = (stages: Stage[]) => (s => (s ? (STAGES.find(x => x.id === s.id) as { from?: string }).from : 'upload'))(stages.find(s => s.id !== 'preflight' && s.id !== 'version' && s.state !== 'done' && s.state !== 'skip'))
@@ -390,7 +390,7 @@ export function reportText(dir: string, r: Run) {
     ...(r.error ? [`**${r.error}**`, ''] : []),
     `- Commit: \`${r.sha}\``,
     ...(p => [`- Platforms: ${p.made.join(', ')}`, ...(p.left.length ? [`- Not in this release: ${p.left.join(', ')} (${r.args.find(a => a.startsWith('--skip='))}); the newest one with them stays`] : [])])(platformsOf(r.args)),
-    ...(r.skips?.length ? [`- Checks left out: ${r.skips.join(', ')}`] : []),
+    ...(k => (k.length ? [`- Checks left out: ${k.join(', ')}`] : []))((r.skips ?? []).filter(k => k.startsWith('LAKI_SKIP_'))),
     ...(r.checked !== undefined ? [`- Read back signed out: ${r.checked || 'the page, each download’s size, the dmg’s checksum'}`] : []),
     `- Started: ${new Date(r.startedAt).toISOString()}, took ${took((r.endedAt ?? Date.now()) - r.startedAt)}${r.tries > 1 ? `, ${r.tries} tries` : ''}`,
     ...(r.draft ? [`- Draft: ${r.draft}`] : []), ...(r.live ? [`- Live: ${r.live}`] : []),
@@ -547,9 +547,19 @@ async function prompt(q: string) {
     rl.close()
   }
 }
+// E83: a release starts and goes live on a strict capital Y (Latin), nothing else: ⏎ is a no here, as the question says.
+// Anything else is asked again; words: answers of the question's own. No terminal: no
+async function yes(q: string, ...words: string[]): Promise<string> {
+  for (;;) {
+    const a = tty ? await prompt(`${q} [Y/n]`) : 'n'
+    if (a === 'Y' || words.includes(a)) return a
+    if (a === '' || a === 'n' || a === 'N') return 'n'
+    say(`A capital Y (Latin) says yes, n or ⏎ no${words.length ? `, ${words.join(' or ')} a new release` : ''}: nothing done yet.`)
+  }
+}
 // what release.sh gets of this environment: these, and nothing of the tab's (as env -i). A dry run: a HOME of its own,
 // the fake gh first on PATH, no key, token or ssh agent
-const KEEP = /^(USER|LOGNAME|SHELL|LANG|LC_ALL|DOCKER_HOST|DOCKER_CONTEXT|https?_proxy|no_proxy|HTTPS?_PROXY|NO_PROXY|LAKI_SKIP_(UI|SHEET|MEM|AUDIT|EVAL)|LAKI_SHEET_YES|LAKI_TEST_(CONCURRENCY|SLOW))$/
+const KEEP = /^(USER|LOGNAME|SHELL|LANG|LC_ALL|DOCKER_HOST|DOCKER_CONTEXT|https?_proxy|no_proxy|HTTPS?_PROXY|NO_PROXY|LAKI_SKIP_(UI|MEM|AUDIT|EVAL)|LAKI_WITH_SHEET|LAKI_TEST_(CONCURRENCY|SLOW))$/
 const KEEP_REAL = /^(GH_CONFIG_DIR|XDG_CONFIG_HOME|DOCKER_CONFIG|SSH_AUTH_SOCK|GH_TOKEN|GITHUB_TOKEN|OPENROUTER_API_KEY|LAKI_SIGN_ID|APPLE_KEYCHAIN_PROFILE)$/ // the last two: who signs and notarizes, when it isn't .env that says
 export function releaseEnv(env: NodeJS.ProcessEnv, dir: string, mode: Run['mode'], tmp: string): Record<string, string> {
   const off = [...yours(), ...(env.LAKI_HOME ? [real(env.LAKI_HOME)] : [])]
@@ -563,7 +573,7 @@ export function releaseEnv(env: NodeJS.ProcessEnv, dir: string, mode: Run['mode'
     LAKI_HOME: join(tmp, 'laki-home'),
     LAKI_RELEASE_RUN: dir,
     ...(env.LAKI_HOME && { LAKI_RELEASE_LIVE: env.LAKI_HOME }), // your Laki's data folder, wherever it is: isolated.ts keeps it out
-    ...(mode === 'dry' && { LAKI_DRY_RUN: '1', LAKI_SHEET_YES: '1' }),
+    ...(mode === 'dry' && { LAKI_DRY_RUN: '1' }),
   }
 }
 async function launch(dir: string, run: Run) {
@@ -623,8 +633,8 @@ async function start(base: string, o: string[]): Promise<number> {
   const { sha, v = bumpOf(o) } = mayStart(o)
   const platforms = withPlatforms(o, v)
   say(platformsSay(platforms))
-  // typed by you: an agent's `laki run <ws> deploy` opens this same tab, a terminal with no CLAUDECODE
-  if (!dry && (await prompt(`Type ${v} to release it, from origin/main at ${sha.slice(0, 8)} to a draft:`)) !== v) return say('Not started.'), 1
+  // your Y: an agent's `laki run <ws> deploy` opens this same tab, a terminal with no CLAUDECODE
+  if (!dry && (await yes(`Release ${v} from origin/main at ${sha.slice(0, 8)} to a draft? (n or ⏎: no)`)) !== 'Y') return say('Not started.'), 1
   const d = new Date()
   const two = (n: number) => String(n).padStart(2, '0')
   const id = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}-${randomBytes(2).toString('hex')}`
@@ -693,7 +703,7 @@ async function follow(base: string, dir: string): Promise<number> {
       if (run!.status === 'drafted' || run!.status === 'failed') needsYou(dir, readRun(dir)!, run!.status === 'drafted' ? 'The draft is up: read it and publish it' : `It failed: ${run!.error}. Go on from there, or start again`, run!.status === 'drafted' ? 'publish' : (run!.stages.find(s => s.state === 'fail')?.id ?? 'failed'))
       return ['built', 'drafted', 'published'].includes(run!.status) ? 0 : 1
     }
-    if (run!.ask && existsSync(join(dir, 'ask'))) {
+    if (run!.ask && existsSync(join(dir, 'ask'))) { // a run of 0.114 or older: its release.sh asked about the contact sheet (E113)
       needsYou(dir, run!, run!.ask, run!.stages.find(s => s.state === 'run')?.id ?? 'ask')
       if (tty) write(join(dir, 'answer'), (await prompt(`${run!.ask} [y/N]`)).toLowerCase())
       else say(`It waits for you: ${run!.ask} (${again(run!)} answer y)`)
@@ -712,16 +722,17 @@ async function resume(base: string, dir: string, run: Run): Promise<number> {
   const held = await launch(dir, run)
   return held ? busy(base, held) : watch(base, dir)
 }
-// live: its version typed, by you. It can run again after it stopped halfway (release.sh publish goes on)
+// live: your capital Y (yes()). It can run again after it stopped halfway (release.sh publish goes on)
 async function publish(base: string, dir: string, run: Run): Promise<number> {
   yoursOnly('Publishing')
   if (run.status === 'published') return say(`${nameOf(run)} is published already: ${run.live}`), 0
   if (!run.version || !(run.status === 'drafted' || run.job === 'publish')) fail(`${nameOf(run)} is ${SAYS[run.status]}: there's no draft to publish`)
   say(`Publishing ${run.version}${dry ? ' (a dry run: folders on this Mac)' : ''} pushes the tag v${run.version}, makes the draft live for everyone, updates the Homebrew tap, and pushes the release commit to main.\nDraft: ${run.draft}`)
   const given = dry && args.find(a => a.startsWith('--confirm='))?.slice(10)
-  const typed = given || (tty ? await prompt(`Type ${run.version} to publish it, n for a new release instead (a draft you deleted), or ⏎ to leave it a draft:`) : '')
-  if (typed === 'n') return start(base, own(run))
-  if (typed !== run.version) return say('Left as a draft.'), tty && !given ? 0 : 1 // ⏎: as you wanted
+  if (given && given !== 'Y') fail(`--confirm=${given}: it takes a capital Y now, not the version`)
+  const said = given || (await yes(`Publish ${run.version}? (n or ⏎ leaves it a draft; fresh: a new release, for a draft you deleted)`, 'fresh', 'new'))
+  if (said === 'fresh' || said === 'new') return start(base, own(run))
+  if (said !== 'Y') return say('Left as a draft.'), tty && !given ? 0 : 1 // ⏎: as you wanted
   return resume(base, dir, { ...run, job: 'publish' })
 }
 const own = (r: Run) => (r.given ?? r.args).filter(x => x !== '--adhoc' || !dry) // its options as they were given

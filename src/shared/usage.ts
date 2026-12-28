@@ -102,7 +102,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki agents [--json]                        the named agents, wherever they run
   laki ask <@name|ws[/tab]> <question> [--wait min] [--schema f.json] [--quiet]   ask another agent; prints its reply (15 minutes at most)
                                     --schema: its answer as JSON that matches that JSON Schema, one follow-up naming what
-                                    was wrong, exit 1 if it still doesn't (laki consult too); --quiet: the JSON alone
+                                    was wrong, exit 1 if it still doesn't (laki consult too); --quiet: the JSON alone;
+                                    no answer yet (it asks its user, say): exit 2, why on stderr, --json its state
   laki inbox [--all] | reply <id> <text|->    in an agent's tab: other agents' messages to it (unread; --all: the 20 newest) |
                                               answer one, sent as its sender's turn ends
   laki history "<words>"                      in an agent's tab: its project's past chats, when the project allows it

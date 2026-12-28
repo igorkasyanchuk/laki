@@ -85,8 +85,10 @@
   `checkOf`). A tracked agent's turn end (not a limit or failure, not a workflow's tab, nothing queued) whose worktree
   changed (turns.ts' `treeOf`, the turns' index, below: the same as the last check's, or the
   merge base's the first time, unless that check failed: skipped, `check` event `skipped`) runs each step as a workflow's
-  run block would (`$SHELL -lc`, the workspace's env, `CI=1`, its group, `LAKI_CHECK_MIN` minutes), then `aiOnce` with
-  that agent's first preset over `diff` (`DIFF_MAX`; LGTM or notes). A failure `send`s the agent its output (`fence`d,
+  run block would (`$SHELL -lc`, the workspace's env, `CI=1`, its group, the project's `check.minutes`, else 10), in line with the
+  other workspaces' (R304: `checkLine.ts`, `settings.checksAtOnce` at a time, `CheckRun.line`; the worktree read again as its turn
+  comes; `checkAgain({ now })` goes in at once; stopped in line: `unchecked`, no try spent, its agent told nothing; one out of time beside others runs once more alone; a host's isn't in it), then `aiOnce` with
+  that agent's first preset over `diff` in parts (R301: `shared/reviewParts.ts`, 60,000 characters a call, 4 calls at most, code first; what's left is on `review.read`, a long file with how far it was read, and said in the strip, the proof and to the bot; `checkAgain({ rest })` goes on from there, turns that end meanwhile wait as beside a check; LGTM or notes). A failure `send`s the agent its output (`fence`d,
   untrusted) `whenIdle`, `CHECK_TRIES` in a row, then `over` (a phone push). A failing step's output read by
   shared/testFails.ts (patterns only: node:test's TAP and spec, jest, vitest, pytest, rspec, go test; 20 at most) is its
   step's `fails` (paths inside the worktree made relative: `failsIn`), and the output sent starts with `failsLine`

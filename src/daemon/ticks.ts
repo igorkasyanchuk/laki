@@ -37,6 +37,7 @@
 //   simSweep       1 min  keep   devices nobody used through Laki for a while, to sleep; nothing to do: no call (device.ts)
 //   widgetTick     30 s   slow   extensions' fetches, each when due
 //   issueTick      60 s   slow   issue.labeled: GitHub's issue events, while something listens (inbound.ts)
+//   landTick       60 s   slow   the base's checks after a PR Laki merged, while one is watched (landWatch.ts)
 //   reviewsTick    60 s   slow   PRs that ask for your review, every 5 minutes (reviewsFor.ts)
 //   prTick         60 s   slow   PR scans (gh), each workspace every settings.prScan minutes
 //   sleepTick      60 s   slow   idle tabs put to sleep

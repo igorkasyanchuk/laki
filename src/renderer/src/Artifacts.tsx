@@ -10,7 +10,7 @@ import type { Doc } from '../../daemon/doc'
 import type { Deck } from '../../daemon/slides'
 import type { PdfDoc } from '../../daemon/pdf'
 import { fileOf, openKeptLink } from './api'
-import { agentsOwn, type ArtChip, artNewer, artPick, artStale, CHIPS, csvHead, inSight, lakiRows } from './artChips'
+import { agentsOwn, type ArtChip, artMarkCard, artNewer, artPick, artStale, CHIPS, csvHead, inSight, lakiRows } from './artChips'
 import { recentGroups } from './fold'
 import { Markdown, outlineItems } from './MarkdownView'
 import { Modal, VIEWED } from './panels'
@@ -26,10 +26,10 @@ const PdfView = lazy(() => import('./PdfView')) // #5: a PDF's pages, to comment
 // the status bar's Artifacts, in the app: a strip of the storage folder's files over the status bar (newest first, a
 // preview each), a click shows it big, ← → (or the keys) go through the others. Its folders come first: a click goes in,
 // the head's path (or ←) back out. n: their count, a change reloads them
-export type Artifact = { path: string; size: number; at: number }
+export type Artifact = { path: string; size: number; at: number; important?: true }
 // reveal: its folder in Finder ('' the whole storage folder); files: the side panel's Files, on the Artifacts
 // menu: a file's right click (Open, Finder, Copy…); copy: text to the clipboard (a link's URL)
-export type ArtifactsApi = { comment?: (text: string) => Promise<unknown> /* #3: notes on an HTML one's parts, into the agent's prompt */; shot?: (png: string) => Promise<string> /* #7: a frame with its marks, saved: its path */; list: () => Promise<Artifact[]>; stat?: (path: string) => Promise<{ size: number; at?: number }>; read: (path: string, media?: boolean) => Promise<{ size: number; text?: string; image?: string; media?: string; src?: string; cut?: boolean; pdf?: PdfDoc }>; open?: (path: string) => void; editor?: (path: string) => void; reveal?: (path: string) => void; files?: () => void; menu?: (path: string) => MenuItem[]; copy?: (text: string) => void; page?: (path: string) => string | undefined; external?: (path: string) => void; unlink?: (url: string) => Promise<unknown>; drag?: (path: string) => void
+export type ArtifactsApi = { mark?: (o: { path?: string; url?: string; important: boolean }) => Promise<unknown> /* F171 */; comment?: (text: string) => Promise<unknown> /* #3: notes on an HTML one's parts, into the agent's prompt */; shot?: (png: string) => Promise<string> /* #7: a frame with its marks, saved: its path */; list: () => Promise<Artifact[]>; stat?: (path: string) => Promise<{ size: number; at?: number }>; read: (path: string, media?: boolean) => Promise<{ size: number; text?: string; image?: string; media?: string; src?: string; cut?: boolean; pdf?: PdfDoc }>; open?: (path: string) => void; editor?: (path: string) => void; reveal?: (path: string) => void; files?: () => void; menu?: (path: string) => MenuItem[]; copy?: (text: string) => void; page?: (path: string) => string | undefined; external?: (path: string) => void; unlink?: (url: string) => Promise<unknown>; drag?: (path: string) => void
   canvas?: (path: string) => void /* U152: To Canvas, an HTML page's */; quick?: (path: string) => void /* Space on a card: macOS's Quick Look (U14) */; proof?: () => void /* U26: the Proof card (its tab) */; brief?: (id: string) => void /* its Brief page */ } // unlink: a kept link taken off; page: an HTML one's address for the app's viewer (Settings: in Laki); external: in the default browser
 const host = (url: string) => (fileOf(url) ? fileOf(url).split('/').pop()! : url.replace(/^https?:\/\/(www\.)?/, '').split(/[/?#]/)[0]) // a file:/// link: its file's name
 const sizeOf = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
@@ -288,8 +288,9 @@ const DataHead = ({ path, text, whole }: { path: string; text: string; whole: bo
 // links: what its agents published (the daemon's links file): first in the folder itself, a click opens them in the
 // browser, a right click takes one off
 // start: one shown big at once (M17: a file sent to this phone)
-export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { start?: string; ws: string; n: number; links?: { path: string; url: string; title: string; at: number }[]; api: ArtifactsApi; onClose: () => void }) {
+export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { start?: string; ws: string; n: number; links?: { path: string; url: string; title: string; at: number; pin?: boolean }[]; api: ArtifactsApi; onClose: () => void }) {
   const linkOf = (path: string) => links.find(l => l.path === path)
+  const isMarked = (path: string) => artMarkCard(files ?? [], links, path) // F171
   const [menu, openMenu] = useMenu()
   const [files, setFiles] = useState<Artifact[] | null>(null)
   const [err, setErr] = useState('')
@@ -327,7 +328,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   // dir's own files (links first, newest first, as listed) and its folders (each with its files' count, the newest first)
   const under = (f: Artifact) => !dir || f.path.startsWith(`${dir}/`)
   const rest = (f: Artifact) => (dir ? f.path.slice(dir.length + 1) : f.path)
-  const here = useMemo(() => (!own || !pick ? null : flat ? pick.cards : [...(dir ? [] : links.map(l => ({ path: l.path, size: 0, at: l.at }))), ...own.filter(f => under(f) && !rest(f).includes('/'))]), [own, pick, flat, dir, links])
+  const here = useMemo(() => (!own || !pick ? null : flat ? pick.cards : [...(dir ? [] : pick.cards.filter(f => isMarked(f.path) || linkOf(f.path))), ...own.filter(f => under(f) && !rest(f).includes('/') && (!!dir || !f.important))]), [own, pick, flat, dir, links])
   const folders = useMemo(() => {
     const m = new Map<string, { n: number; at: number }>()
     for (const f of flat ? [] : (own ?? [])) {
@@ -403,6 +404,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   const rightClick = (e: MouseEvent, f: Artifact) => {
     const l = linkOf(f.path)
     const items: MenuItem[] = l ? [{ label: 'Open in the browser', icon: 'globe', run: () => go(l.url) }, ...(a.copy ? [{ label: 'Copy link', icon: 'copy', key: 'c', run: () => a.copy!(l.url) } as MenuItem] : []), ...(a.unlink ? [null, { label: 'Remove the link', icon: 'trash', danger: true, run: () => void a.unlink!(l.url).catch(e => setErr(String(e?.message ?? e))) } as MenuItem] : [])] : (a.menu?.(f.path) ?? [])
+    if (a.mark) items.unshift({ label: isMarked(f.path) ? 'Not important' : 'Mark as important', icon: 'pin', run: () => void a.mark!({ ...(l ? { url: l.url } : { path: f.path }), important: !isMarked(f.path) }).then(() => api.current.list()).then(setFiles).catch(e => setErr(String(e?.message ?? e))) }, null)
     if (!items.length) return
     e.preventDefault()
     openMenu(e, items)
@@ -499,6 +501,27 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     return [flat && folderOf(f.path), f.path.includes('.') ? f.path.split('.').pop()!.toUpperCase() : 'File', sizeOf(f.size), lines, ago(f.at)].filter(Boolean).join(' · ')
   }
   const folderOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
+  const stripCard = (f: Artifact) => {
+    const open = (el: HTMLElement) => (linkOf(f.path) ? go(linkOf(f.path)!.url) : openFrom(el, () => setBig(f.path)))
+    return (
+      // a div: a page's live preview is an iframe, which a button can't hold (Enter opens it, Space too or Quick Look)
+      <div
+        key={f.path}
+        role="button"
+        tabIndex={0}
+        className={`art-card ${linkOf(f.path) ? 'link' : ''}`}
+        data-tip={linkOf(f.path) ? `${linkOf(f.path)!.url} · open in the browser` : `${f.path} · ${sizeOf(f.size)} · ${new Date(f.at).toLocaleString()}${a.quick ? ' · Space: Quick Look' : ''}`}
+        onClick={e => open(e.currentTarget)}
+        onContextMenu={e => rightClick(e, f)}
+        onKeyDown={e => (e.key === ' ' && a.quick && !linkOf(f.path) ? (e.preventDefault(), a.quick(f.path)) : (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(e.currentTarget)))}
+        {...(a.drag && !linkOf(f.path) && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), a.drag!(f.path)) })}
+      >
+        <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={peekOf(f)}>{on => live(f, on) || look(f)}</AutoThumb>
+        <span className="art-name">{isMarked(f.path) && '★ '}{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
+        {(flat || isMarked(f.path)) && folderOf(f.path) && <span className="art-dir">{folderOf(f.path)}</span>}
+      </div>
+    )
+  }
   // U26: the chips (a tablist: ← → move and pick) and the filter (from 12 artifacts up; Esc empties it first)
   const tools = pick && (pick.chips.length > 0 || (pick.counts.all ?? 0) >= 12 || filter) && (
     <>
@@ -614,6 +637,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
         {files && !files.length && !links.length && <span className="muted small">Nothing kept yet</span>}
         {files && (files.length > 0 || links.length > 0) && here && !here.length && !folders.length && chip !== 'laki' && <span className="muted small">{flat ? 'None matches' : 'Nothing kept yet'}</span>}
         {chip === 'laki' && here && lakiList(lakiRows(here))}
+        {chip !== 'laki' && here?.filter(f => isMarked(f.path)).map(stripCard)}
         {chip !== 'laki' && folders.map(([name, x]) => (
           <button
             key={`dir:${name}`}
@@ -633,27 +657,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
             <span className="art-name">{name}</span>
           </button>
         ))}
-        {chip !== 'laki' && here?.map(f => {
-          const open = (el: HTMLElement) => (linkOf(f.path) ? go(linkOf(f.path)!.url) : openFrom(el, () => setBig(f.path)))
-          return (
-            // a div: a page's live preview is an iframe, which a button can't hold (Enter opens it, Space too or Quick Look)
-            <div
-              key={f.path}
-              role="button"
-              tabIndex={0}
-              className={`art-card ${linkOf(f.path) ? 'link' : ''}`}
-              data-tip={linkOf(f.path) ? `${linkOf(f.path)!.url} · open in the browser` : `${f.path} · ${sizeOf(f.size)} · ${new Date(f.at).toLocaleString()}${a.quick ? ' · Space: Quick Look' : ''}`}
-              onClick={e => open(e.currentTarget)}
-              onContextMenu={e => rightClick(e, f)}
-              onKeyDown={e => (e.key === ' ' && a.quick && !linkOf(f.path) ? (e.preventDefault(), a.quick(f.path)) : (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(e.currentTarget)))}
-              {...(a.drag && !linkOf(f.path) && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), a.drag!(f.path)) })}
-            >
-              <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={peekOf(f)}>{on => live(f, on) || look(f)}</AutoThumb>
-              <span className="art-name">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
-              {flat && folderOf(f.path) && <span className="art-dir">{folderOf(f.path)}</span>}
-            </div>
-          )
-        })}
+        {chip !== 'laki' && here?.filter(f => !isMarked(f.path)).map(stripCard)}
       </div>
       </AutoPages>
       {gallery && !at && here && (
@@ -676,7 +680,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
               </button>
             ))}
             {/* by day (the sidebar's Recent groups) */}
-            {recentGroups(here, f => f.at, () => false).map(g => (
+            {[{ id: 'important', label: '★ Important', ws: here.filter(f => isMarked(f.path)) }, ...recentGroups(here.filter(f => !isMarked(f.path)), f => f.at, () => false)].filter(g => g.ws.length).map(g => (
               <Fragment key={g.id}>
                 <h4 className="art-day">{g.label}</h4>
                 {g.ws.map(f => (

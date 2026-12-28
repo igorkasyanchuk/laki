@@ -60,7 +60,7 @@ export type ReviewApi = PanelApi & {
   mark: () => Promise<unknown> // R11: Since I reviewed starts here (reviewMark)
   walk?: (uncommitted: boolean, o?: { again?: boolean; kept?: boolean }) => Promise<Walk | null> // R13: reviewSteps (none: an older daemon)
   walkOff?: string // why Walk through can't ask (Laki AI is off)
-  opinion?: (uncommitted: boolean) => Promise<OpinionResult> // Second opinion (none: an older daemon)
+  opinion?: (uncommitted: boolean, rest?: boolean) => Promise<OpinionResult> // Second opinion (none: an older daemon)
   opinionLast?: (sent?: number[]) => Promise<OpinionKept | null> // its last one, kept (none: before API 280)
 }
 
@@ -953,7 +953,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
             </button>
           )}
           {wsApi.opinion && files.length > 0 && !all && (
-            <OpinionButton ws={ws} ask={() => wsApi.opinion!(unc)} last={wsApi.opinionLast} send={agents[0] && (text => wsApi.send(agents[0].id, text))} to={agents[0]?.name} open={(path, n) => goLine(path, n)} />
+            <OpinionButton ws={ws} ask={rest => wsApi.opinion!(unc, rest)} last={wsApi.opinionLast} send={agents[0] && (text => wsApi.send(agents[0].id, text))} to={agents[0]?.name} open={(path, n) => goLine(path, n)} />
           )}
           {phone && <IconButton icon="phone" title="Continue on phone: a QR code that opens these changes there" onClick={phone} />}
           {/* U2: the keys in a popover, each with what it does: no bare legend */}

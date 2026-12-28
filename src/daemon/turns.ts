@@ -29,6 +29,7 @@ import { accountEnv, accountFor, accountNamed, homeDir } from './accounts.ts'
 import { redact, transcriptOf, turnCostOf } from './share.ts'
 import { execGroup, own } from './resources.ts'
 import { wsDir } from './sparse.ts'
+import { cutOffDone, cutOffHook, cutOffSet } from './cutOff.ts'
 
 const SUGGEST_SYSTEM = `You guess the next message a developer sends their coding agent (Claude Code or Codex), from their last message and the agent's answer. Answer with that message alone: one short line, at most 15 words, in their voice, an instruction or a question ("run the tests", "now add a test for it"). No quotes, no preamble. When the answer asks them to pick or confirm, the likely pick. When there is no clear next step, answer NONE.`
 const ANSWER_MAX = 6000 // the end of a long answer: what it asks is there
@@ -270,7 +271,7 @@ const cutOf = (id: string) => cuts.get(id) ?? (cuts.set(id, {}), cuts.get(id)!)
 const said = (ws: Workspace, e: unknown) => (wsLog(ws, `turn's changes: ${(e as Error).message}`), undefined)
 // R3: each tab's turn in flight, its start's tree, in <data>/turns/inflight.json (0600): a daemon started again mid-turn
 // (an update, a restart; its terminal kept: ptyAdopt) takes it back (turnsAdopt), so the turn's card, kept turn and Undo
-// still come. The tree stays in the repo's objects as git's gc grace keeps any (2 weeks)
+// still come; one whose terminal went is offered to go on (R303). The tree stays in the repo's objects as git's gc grace keeps any (2 weeks)
 type Flight = { ws: string; before: string; at: number; asked?: string; skipped?: Skipped[] /* R194: what before leaves out */ }
 const flightFile = join(turnDir, 'inflight.json')
 const fly = (f: (m: Record<string, Flight>) => void) => {
@@ -402,6 +403,7 @@ export function restoreHeldTurns() {
 }
 turnStarts.add(tab => {
   holds.get(tab.id)?.end('next')
+  cutOffDone(tab) // R303
   const was = cuts.get(tab.id)
   if (was) was.risk = was.held = undefined
   const ws = wsFor(tab)
@@ -426,12 +428,18 @@ turnEnds.add((tab, o) => {
 })
 // main.ts, right after core.ptyAdopt: a kept terminal's turn still running or asking takes its start back; the rest let go
 export function turnsAdopt() {
+  const gone: [Tab, Flight][] = []
   fly(m => {
     for (const [id, f] of Object.entries(m)) {
       const tab = state.tabs.find(t => t.id === id)
       const r = rtOf(id)
-      if (!tab || tab.workspace !== f.ws || !sessions.has(id) || !(r.status === 'running' || r.status === 'waiting') || typeof f.before !== 'string') {
+      if (!tab || tab.workspace !== f.ws || typeof f.before !== 'string') {
         delete m[id]
+        continue
+      }
+      if (!sessions.has(id) || !(r.status === 'running' || r.status === 'waiting')) {
+        delete m[id]
+        if (!sessions.has(id)) gone.push([tab, f]) // R303: its terminal went with the last daemon
         continue
       }
       Object.assign(cutOf(id), { start: Promise.resolve(f.before), at: f.at })
@@ -439,6 +447,27 @@ export function turnsAdopt() {
       r.asked ??= f.asked
     }
   })
+  for (const [tab, f] of gone) cutTurn(tab, f)
+}
+// R303: a turn its terminal's end cut off: offered to go on (cutOff.ts), what it had changed on its card, with Undo turn
+function cutTurn(tab: Tab, f: Flight) {
+  const ws = wsFor(tab)
+  if (!ws || !cutOffSet(tab, f)) return
+  if (Array.isArray(f.skipped)) skippedBack(f.ws, f.before, f.skipped)
+  Object.assign(cutOf(tab.id), { start: Promise.resolve(f.before), at: f.at })
+  rtOf(tab.id).asked ??= f.asked
+  void turnEnded(tab, ws)
+}
+// a turn you stopped has no end of its own (turnEnded): over all the same, so no later restart cut it off. at cleared too:
+// its start may still be on its way to the file (turnStarts)
+cutOffHook.stopped = t => {
+  cutOf(t.id).at = undefined
+  fly(m => void delete m[t.id])
+}
+// ptyDied.ts': the pty host ended with the daemon up: the same for each tab that was mid-turn
+cutOffHook.died = ts => {
+  const m = readJson<Record<string, Flight>>(flightFile) ?? {}
+  for (const t of ts) if (m[t.id]?.ws === t.workspace && typeof m[t.id].before === 'string') cutTurn(t, m[t.id])
 }
 // R194: untracked files too big for a snapshot (files.ts treeOf): one that grew past it, or shrank under it, between two
 // trees looks gone or new there: no turn's file, so nothing removes it or puts an old one in its place

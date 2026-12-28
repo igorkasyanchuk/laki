@@ -877,6 +877,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.bot-steps .step-list > li[data-step="ok"]'), 'its steps')
       await (await typesQuiet('.bots-page .ai-col .ai-msg, .bots-page .bot-steps li', '.bots-page .ai-composer textarea'))('')
     }, async () => (await hasText('.bot-steps > summary', '1 step')) && (await hasText('.bot-steps li', 'Started a workspace')) && (await hasText('.step-to li', 'bot-work')) && !(await hasText('.bot-steps', '"prompt"'))],
+    // U312: an important file of its own: a chip over its chat, a click opens it there
+    ['bots-shelf', async () => {
+      const at = join(dataDir(), 'bots', helper!.bot, 'artifacts')
+      mkdirSync(at, { recursive: true })
+      writeFileSync(join(at, 'week-report.md'), '# The week\n\nWhat shipped.\n')
+      if (await has('.bot-shelf')) throw new Error('a shelf with nothing important')
+      await rpc('botArtMark', { id: helper!.bot, path: 'week-report.md' })
+      await waitFor(() => hasText('.bot-shelf .bot-chip', 'week-report'), 'its chip')
+      await click('.bot-shelf .bot-chip')()
+    }, () => hasText('.modal .bot-art-md', 'What shipped')],
+    // U311: its own terminal opens in its tab, and no list of yours has it
+    ['bots-terminal', async () => {
+      await key('Escape')()
+      const rows = () => js<number>("document.querySelectorAll('.sidebar [data-row^=\"ws:\"]').length")
+      const was = await rows()
+      await clickText('.bots-page .seg button', 'Terminal')
+      await waitFor(() => has('.bot-term-body .xterm'), 'its shell')
+      if ((await rows()) !== was) throw new Error('its terminal is in the sidebar too')
+    }, () => hasText('.bot-term-head button', 'End terminal')],
     // U157: Back from another page opens the bot's tab you were on, not its chat
     ['bots-tab-back', async () => {
       await clickText('.bots-page .seg button', 'Activity')
@@ -1345,6 +1364,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const ref = /\[(e\d+)\] button "Snap it"/.exec(t)?.[1]
       return /textbox "Pass" type=password filled/.test(t) && !t.includes('hunter2') && !!ref && (await prev().executeJavaScript(`document.querySelector(${JSON.stringify(refSel(ref))})?.textContent`, true)) === 'Snap it'
     }],
+    // U310: the live card of a minute-old step: folded, and opened by you it stays; its picture big, Esc shuts that alone
+    ['agent-live', async () => {
+      const id = (await rpc<{ workspaces: { id: string; archived?: boolean; kind?: string }[] }>('state')).workspaces.find(x => x.kind === 'worktree' && !x.archived)!.id
+      await link(`laki://ws/${id}`)()
+      const jpeg = (await w.webContents.capturePage()).resize({ width: 640 }).toJPEG(60).toString('base64')
+      w.webContents.send('agent-frame', { ws: id, op: 'open shop.test/cart', url: 'http://shop.test/cart', at: Date.now() - 60_000, jpeg })
+      await new Promise(ok => setTimeout(ok, 500)) // the card a step opens, and folds at once (it's a minute old)
+      await waitFor(() => has('.agent-live-pill'), 'its pill')
+      await click('.agent-live-pill button')()
+      await waitFor(() => has('.agent-live .al-pic img'), 'the card')
+      await new Promise(ok => setTimeout(ok, 1200))
+      await click('.agent-live .al-pic')()
+      await waitFor(() => has('.modal .zoom-pic'), 'its picture big')
+      await key('Escape')()
+      await waitFor(async () => !(await has('.modal')), 'the picture shut')
+    }, '.agent-live .al-url'],
     // F54: the agent browser itself (main's hidden window): a page taller than it whole in one picture, one element of it,
     // its dark colors, and a mock answering in a tab opened after it
     ['agent-shots', async () => {

@@ -90,3 +90,11 @@ next start). 5 s at most, else `beforeLate` runs laki backup into it once Laki i
 newest two stay. `dataRestore { file: 'before-…' }` stages one through the usual `pending` and `moveIn`; Go back's dialog
 (`beforeCopies`, a dry run's rows) asks with `hold: true`: it moves in as `stopForBack` stops the daemon, or `restoreDrop` if the
 swap was refused. No agent reads one (`DATA_SECRETS`: with `.backup-*`, `.restore-*`, `backup-before-restore-*`).
+
+R257: a held restore goes in only on `shutdown { back: true }` (main's `stopForBack`, Linux too, after its swap); any other stop, 10
+minutes or `restoreDrop` drops it. `apply` then notes its moves in `went-back.json` with the state's hash (`backMark`): the same
+version starting on that same state means the swap failed, and `backUndo` puts today's data back before anything reads it. An older
+Laki ignores the note; its first save makes it stale. `beforeLate`'s copy says `late`, `by` and `stateV`.
+
+R256: `dataRestore` hears its caller go (`gone`, main.ts) and, once the archive is read, puts nothing in if it did or if an agent began
+meanwhile (without `--force`). The CLI waits an hour for it, as for `laki backup`, with the size and the seconds on a terminal.

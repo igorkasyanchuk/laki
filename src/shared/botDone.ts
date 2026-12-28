@@ -57,7 +57,7 @@ export function changedLine(s?: Pick<Stat, 'add' | 'del' | 'files' | 'dirty'> | 
 const clip = (s: string) => (s.length > 200 ? `${s.slice(0, 199)}…` : s)
 export function checkSays(run?: Pick<CheckRun, 'review' | 'asked'>, facts?: Pick<ProofFacts, 'weakened'>) {
   const notes = run?.review?.state === 'note' ? (run.review.note ?? '').split('\n').map(l => l.trim()).filter(Boolean) : []
-  const left = (run?.asked?.items ?? []).filter(x => !x.done).map(x => x.text)
+  const left = (run?.asked?.items ?? []).filter(x => !x.done && !x.unknown /* R301: not all of the diff was read */).map(x => x.text)
   const weakened = facts?.weakened ?? 0
   const many = (n: number, one: string) => n > 0 && `${n} ${one}${n === 1 ? '' : 's'}`
   const head = [many(notes.length, 'review note'), left.length > 0 && `${left.length} not done`, many(weakened, 'weakened test')].filter(Boolean).join(', ')

@@ -342,7 +342,7 @@ test('PR scans: fields and the dev log, autoFix waiting, merge when green step b
     [{ mergeable: 'CONFLICTING' }, 'conflicts'],
     [{ mergeable: 'UNKNOWN' }, 'GitHub is still working out whether it merges'],
     [{ reviewDecision: 'CHANGES_REQUESTED' }, 'review CHANGES_REQUESTED'],
-    [{ reviewDecision: 'APPROVED', mergeStateStatus: 'BLOCKED' }, 'GitHub blocks it still (a required check or review to come, or behind its base)'],
+    [{ reviewDecision: 'APPROVED', mergeStateStatus: 'BLOCKED' }, 'GitHub blocks it still: a required check or review to come'],
   ]
   for (const [o, why] of waits) {
     pr({ ...green, ...o })

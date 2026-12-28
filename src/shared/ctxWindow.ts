@@ -6,6 +6,8 @@
 // 2M, grok's 256k, gpt-5's and codex's 400k, else 200k (claude's)
 import MODELS from './models.json' with { type: 'json' }
 
+export const MODEL_IDS = Object.keys(MODELS.models)
+
 const TABLE = MODELS.models as Record<string, { ctx: number }>
 const known = (id: string) => (Object.hasOwn(TABLE, id) ? TABLE[id].ctx : undefined)
 export const modelsDate = (): string => MODELS.date

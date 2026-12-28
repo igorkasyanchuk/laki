@@ -27,3 +27,10 @@ read again as it comes in view.
 strip's and Larger's ask for `?still=1`: `artifactPage` puts `ART_STILL` (shared/artHosts.ts) before the page's own scripts, and
 3 s after its load and its first moment in sight (a card loads 200 px ahead, where Chromium draws no frame) its animations and media are paused and no frame or timer starts. Measured in a blank window, a page of
 40 moving boxes and a canvas: 8 live take 20% CPU (renderer and GPU), 8 stilled 0; memory is the same (about 260 MB).
+
+F171: *important*, first in every list. The daemon's `artMark.ts`: a workspace's files in `<storage>/.laki-important.json` (12 at
+most, its pinned links among them: a link's mark is its pin, taken off the link stays), a bot's own files and links in `Bot.important`. `artMark({ ws, path |
+url, important })` (you, Laki AI, a bot, an agent in its own workspace) and `botArtMark({ id, … })` (the window's). `artifactList`,
+`botArtifacts` (with links), `artifactPick` and Search (`omniArt.ts`) give `important` and put them first; the strip has its chip
+and cards first (`artChips.ts`), a right click marks. U312: `BotView.shelf`, read as artifacts are scanned (`shelvesNow`), is
+`BotTabs.tsx` `BotShelf`, over the bot's chat.

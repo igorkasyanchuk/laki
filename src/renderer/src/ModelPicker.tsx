@@ -2,12 +2,12 @@
 // fallbacks', a group's, a workflow's agent step, the Done check's second opinion; the new-workspace page's chip its
 // menu): Laki's menu with a filter, Favorites (settings.favModels, favFolded: a row's star), the agent's default, the
 // models it says it has (agentModels: each id, its name and line, a pill: MODEL_SAYS's for claude's own, else default),
-// Loading… or why none, Another model by name… (any id: a gateway's) and Refresh models. An agent with no list
+// Loading… or why none (or why a refresh failed), Another model by name… (any id: a gateway's) and Refresh models. An agent with no list
 // (OpenRouter, an endpoint): a box to type its id, as before.
 // useAgentModels: one list per agent and profile for the window's life, every picker's; a failure or an empty one is
 // asked again the next time one opens (U16: never kept as none), Refresh asks the agent now
 import { type MouseEvent, useEffect, useRef, useState } from 'react'
-import { ctxSize } from '../../shared/modelLabel'
+import { ctxSize, modelNote } from '../../shared/modelLabel'
 import type { AgentModel } from '../../shared/types'
 import { modelOf, modelRows, PERM_WORDS, withinCeiling } from '../../shared/types'
 import { api } from './api'
@@ -67,7 +67,7 @@ export function modelItems(o: ModelMenu & { agent?: string; got: Models; refresh
   const setFav = (m: string, on: boolean) => ((now = on ? [...now.filter(k => k !== key(m)), key(m)] : now.filter(k => k !== key(m))), void said(api.call('settingsSet', { favModels: now }), 'Favorites'))
   const row = (m: string): MenuItem => (x => ({ label: m, mono: true, sub: x ? [x.name, x.sub, x.ctx && ctxSize(x.ctx), x.price && `$${x.price.in} / $${x.price.out} per M`].filter(Boolean).join(' · ') : MODEL_SAYS[m]?.[0], pill: MODEL_SAYS[m]?.[1] ?? (x?.def ? 'default' : undefined), tone: MODEL_SAYS[m]?.[2], hint: typed === m ? ON : undefined, ...(o.agent && { star: { on: favs.includes(key(m)), set: (on: boolean) => setFav(m, on) } }), run: () => o.pick(m) }))(o.got.items.find(y => y.id === m))
   const head: MenuItem[] = starred.length ? [{ label: `Favorites · ${starred.length}`, icon: folded ? 'chevronRight' : 'chevron', tip: folded ? 'Show your starred models' : 'Fold them away', run: () => void said(api.call('settingsSet', { favFolded: !folded }), 'Favorites') }, ...(folded ? [] : starred.map(row)), null] : []
-  const none = o.got.status === 'loading' ? (o.got.items.length ? undefined : 'Loading models…') : (o.got.status === 'ok' || o.got.status === 'err') && !o.got.items.length ? (o.got.error ? `Couldn't list them: ${o.got.error}` : 'No models came back: check its sign-in, or Refresh') : undefined
+  const none = modelNote(o.got)
   return [
     { filter: 'Type to filter…' },
     ...head,

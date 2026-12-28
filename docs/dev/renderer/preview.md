@@ -151,3 +151,6 @@ or a token field's value never leaves the page (REC sends its kind). `laki brows
 as lines: its `{{secret:<kind>}}` slots from `$LAKI_SECRET_<KIND>` or refused, naming the step. Its first step opens where it started:
 a local page by its path (`open /x`: the workspace's `$PORT` on replay), any other site whole (`redactUrl`). Record's
 `Runtime` and `Page` domains go off as it stops.
+U310: `liveCard.ts` `liveNext` is the card's state: a step opens it `auto` (10 s quiet: folded), you open it `you` (it stays).
+`AgentLiveCard.tsx` (lazy) draws it and its picture big: `agent-shot`, main's, the page now at full width through the same
+`MASK`. A workspace it's hidden in (localStorage) keeps no frames, unless you hold its page.

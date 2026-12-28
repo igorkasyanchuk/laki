@@ -141,7 +141,7 @@ test("release.sh: the audit and Laki AI's evals beside the tests, judged after t
   // Linux in the background as macOS signing begins (after test:ui and the sheet), waited for before npm run mem; a
   // failure on the way stops it (the EXIT trap), its containers by name
   const sign = release.indexOf('npx electron-builder --mac dmg zip')
-  assert.ok(release.indexOf('npm run test:sheet') < release.indexOf('  linuxStart #') && release.indexOf('  linuxStart #') < sign, 'started after the sheet, before signing')
+  assert.ok(release.indexOf('npm run test:sheet;') < release.indexOf('  linuxStart #') && release.indexOf('  linuxStart #') < sign, 'started after the sheet, before signing')
   assert.ok(sign < release.indexOf('  linuxWait #') && release.indexOf('  linuxWait #') < release.indexOf('npm run mem ||'), 'waited for before mem')
   assert.match(release, /trap 'linuxStop; undo' EXIT/)
   assert.match(release, /docker kill "laki-release-\$a-\$\$"/)
@@ -171,18 +171,27 @@ test('memory is a gate: release.sh runs npm run mem on its own build after elect
   for (const k of ['daemon', 'renderer', 'ptyhost']) assert.ok(pkg.lakiMem?.[k] > 0, `lakiMem.${k}`)
 })
 
-test("the contact sheet is a release's step: after test:ui and before signing, the default look and Frosted against the last release's, LAKI_SKIP_SHEET=1 loud, LAKI_SHEET_YES=1 asks nothing; not in check or dmg", () => {
+test('E113: the contact sheet only with --sheet or LAKI_WITH_SHEET=1, after test:ui and before signing; it asks nothing and stops nothing; test:ui stays', t => {
   const release = readFileSync(join(root, 'scripts/release.sh'), 'utf8')
-  const sheet = release.indexOf('npm run test:sheet')
+  const sheet = release.indexOf('npm run test:sheet;')
   assert.ok(release.indexOf('npm run test:ui ||') < sheet && sheet < release.indexOf('npx electron-builder --mac dmg zip'), 'after test:ui, before electron-builder')
-  assert.match(release, /LAKI_SHEET_LOOKS=classic,frosted LAKI_SHEET_THEMES= LAKI_SHEET_SET= LAKI_SHEET_BASE=\$SHEETS\/base npm run test:sheet/, 'the default look and Frosted, dark and light, against the baseline')
-  assert.match(release, /^SHEETS=\$HOME\/\.laki-release\/sheet$/m, 'kept outside dist and the checkout')
-  assert.match(release, /\[ -d "\$SHEETS\/base" \] \|\| \{ mkdir -p "\$SHEETS\/base"; echo "No baseline yet: made/, 'the first run makes it and says so')
-  assert.match(release, /"\$\{LAKI_SKIP_SHEET:-\}" = 1 \]; then\n\s+printf '\\n\\033\[1;31m!!! LAKI_SKIP_SHEET=1: the contact sheet is NOT compared/, 'LAKI_SKIP_SHEET=1 skips it, loudly')
-  assert.match(release, /grep -Eq '\^changed: \[1-9\]\|, \[0-9\]\+ failed: ' "\$SHEET_LOG" && \[ "\$\{LAKI_SHEET_YES:-\}" != 1 \]; then[\s\S]{0,200}read -r -p "Looked at the sheet\? \[y\/N\] "/, 'changed or failed pages: asked, unless LAKI_SHEET_YES=1')
-  assert.ok(release.indexOf('sheetKeep "$v"') > release.indexOf('echo "Live: '), 'publish makes the baseline after the release is live')
-  assert.doesNotMatch(readFileSync(join(root, 'scripts/dmg.sh'), 'utf8'), /test:sheet/, 'not in dmg')
-  assert.doesNotMatch(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts.check, /sheet/, 'not in check')
+  assert.match(release, /npm run test:ui \|\| die /, 'the window walk still stops a release')
+  // the block itself, with a fake npm: off, on, changed pages, a sheet that fails
+  const block = release.slice(release.indexOf('  if [ $SHEET = 1 ]; then'), release.indexOf("  else skipped \"the build, its size"))
+  assert.doesNotMatch(release, /askRun|Looked at the sheet/)
+  assert.doesNotMatch(block, /\bread\b|\bdie\b/)
+  const args = release.slice(release.indexOf('BUMP=minor UPLOAD=1'), release.indexOf('case $BUMP in'))
+  const go = (home: string, a: string[], env: Record<string, string> = {}, npm = 'echo changed: 6 of 323') =>
+    spawnSync('bash', ['-c', `set -eo pipefail; ROOT=${home}; cd ${home}; SHEETS=${home}/sheet; V=1.2.3; say() { echo "== $*"; }; mark() { echo "mark $1"; }; apart() { :; }; die() { echo "died: $*"; exit 1; }; npm() { ${npm}; }\n${args}\n${block}\necho on it goes`, 'x', ...a], { encoding: 'utf8', input: '', env: { PATH: process.env.PATH, ...env } })
+  const home = tmp(t, 'sheet-block')
+  assert.equal(go(home, []).stdout, 'on it goes\n', 'off by default')
+  for (const r of [go(home, ['--sheet']), go(home, [], { LAKI_WITH_SHEET: '1' })]) {
+    assert.match(r.stdout, /mark sheet[\s\S]*changed: 6 of 323[\s\S]*The sheet: .*index\.html\non it goes/, r.stdout + r.stderr)
+  }
+  writeFileSync(join(home, 'sheet/base/version'), 'v1.2.0')
+  assert.match(go(home, ['--sheet']).stdout, /Against v1\.2\.0's pictures/)
+  const bad = go(home, ['--sheet'], {}, 'return 1')
+  assert.deepEqual([bad.status, /did not run: the release goes on/.test(bad.stdout), bad.stdout.endsWith('on it goes\n')], [0, true, true])
 })
 
 test("publish's sheetKeep: the release's pictures replace the baseline; none kept, the baseline stays", t => {
@@ -197,12 +206,13 @@ test("publish's sheetKeep: the release's pictures replace the baseline; none kep
   const r = keep('1.2.3')
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /Contact sheet baseline: v1\.2\.3's/)
-  assert.deepEqual(readdirSync(join(sheet, 'base')).sort(), ['a.png', 'b.png'], 'the release pictures, the old ones gone')
+  assert.deepEqual(readdirSync(join(sheet, 'base')).sort(), ['a.png', 'b.png', 'version'], 'the release pictures, the old ones gone')
+  assert.equal(readFileSync(join(sheet, 'base/version'), 'utf8'), 'v1.2.3\n')
   assert.ok(!existsSync(join(sheet, '1.2.3')))
   const none = keep('1.2.4')
   assert.equal(none.status, 0)
-  assert.match(none.stdout, /No contact sheet kept for v1\.2\.4: the baseline stays/)
-  assert.deepEqual(readdirSync(join(sheet, 'base')).sort(), ['a.png', 'b.png'])
+  assert.equal(none.stdout, '', 'nothing to say')
+  assert.deepEqual(readdirSync(join(sheet, 'base')).sort(), ['a.png', 'b.png', 'version'])
 })
 
 test("publish's tidy: other published releases' builds go from every worktree's dist/release; this one's and a draft's stay; gh failing removes nothing", t => {

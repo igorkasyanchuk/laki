@@ -3,13 +3,14 @@
 // the button), so either place shows the one under way; its findings open in a sheet, each ticked, and Send gives the
 // ticked ones to the workspace's agent (never on their own). The daemon keeps the last one (API 280, opinionLast):
 // read back as either place opens, greyed once the diff changed since, the ones you sent marked
+import type { PartsRead } from '../../shared/reviewParts'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { findingsText } from '../../shared/opinion'
 import type { Finding } from '../../shared/opinion'
 import { Modal } from './panels'
 import { Icon } from './ui'
 
-export type OpinionResult = { agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; empty?: true }
+export type OpinionResult = { agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; empty?: true; read?: PartsRead }
 export type OpinionKept = OpinionResult & { at: number; stale: boolean; sent?: number[]; uncommitted?: true }
 type Run = { busy?: true; res?: OpinionResult; err?: string; stale?: boolean; sent?: number[]; unc?: true } // unc: a kept one of the uncommitted changes
 const runs = new Map<string, Run>()
@@ -20,7 +21,7 @@ const WHO = { claude: 'Claude Code', codex: 'Codex' }
 
 // ask: the daemon's secondOpinion for this workspace; send: to its agent (none: Copy); open: a finding's file and line;
 // last: the daemon's kept one (sent: mark those sent; none: an older daemon)
-export function OpinionButton({ ws, ask, send, to, open, small, last }: { ws: string; ask: () => Promise<OpinionResult>; send?: (text: string) => Promise<unknown>; to?: string; open?: (path: string, line?: number) => void; small?: boolean; last?: (sent?: number[]) => Promise<OpinionKept | null> }) {
+export function OpinionButton({ ws, ask, send, to, open, small, last }: { ws: string; ask: (rest?: boolean /* R301: the files the last one left */) => Promise<OpinionResult>; send?: (text: string) => Promise<unknown>; to?: string; open?: (path: string, line?: number) => void; small?: boolean; last?: (sent?: number[]) => Promise<OpinionKept | null> }) {
   const run = useSyncExternalStore(on, () => runs.get(ws))
   // the kept one, as it was left (stale: read again each time the sheet opens); never over one under way or just asked
   const reread = (sent?: number[]) =>
@@ -32,11 +33,11 @@ export function OpinionButton({ ws, ask, send, to, open, small, last }: { ws: st
   const [shown, setShown] = useState(false)
   const [off, setOff] = useState<Set<number>>(new Set()) // the unticked ones
   const [giveErr, setGiveErr] = useState('') // a failed Send or Copy's, in the sheet
-  const go = () => {
+  const go = (rest?: boolean) => {
     setOff(new Set())
     setShown(true)
     put(ws, { busy: true })
-    ask().then(
+    ask(rest).then(
       res => put(ws, { res }),
       e => put(ws, { err: (e as Error).message }),
     )
@@ -64,7 +65,7 @@ export function OpinionButton({ ws, ask, send, to, open, small, last }: { ws: st
           ) : res?.empty ? (
             <p className="muted">No changes to read.</p>
           ) : res?.lgtm ? (
-            <p className={run.stale ? 'muted' : undefined}>{WHO[res.agent]} found no problem.</p>
+            <p className={run.stale ? 'muted' : undefined}>{WHO[res.agent]} found no problem{res.read ? ' in what it read' : ''}.</p>
           ) : (
             <div className={`opinion-list${run.stale ? ' stale' : ''}`}>
               {res!.findings.map((f, i) => (
@@ -90,9 +91,15 @@ export function OpinionButton({ ws, ask, send, to, open, small, last }: { ws: st
           {giveErr && <p className="field-err">{giveErr}</p>}
           <div className="row opinion-acts">
             {!run.busy && (
-              <button type="button" onClick={go}>
+              <button type="button" onClick={() => go()}>
                 Ask again
               </button>
+            )}
+            {res?.read && ( // R301
+              <span className="muted small" data-tip={res.read.left?.slice(0, 200).join('\n')}>
+                It read {res.read.files} of {res.read.of} files.{' '}
+                <button type="button" className="link" onClick={() => go(true)}>Read the rest</button>
+              </span>
             )}
             <span className="grow" />
             {res && !res.lgtm && (

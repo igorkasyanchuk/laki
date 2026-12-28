@@ -156,11 +156,10 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 4. **macOS**: node-pty's Intel binary beside this Mac's (as `pack:x64`), `electron-vite build`, `npm run test:ui` (the
    real window walked page by page and through the risky flows: it shows on your screen for about half a minute; a
    failure stops the release before anything is signed, its screenshots in `dist/ui-smoke`; `LAKI_SKIP_UI=1` skips it,
-   loudly), then the contact sheet (`npm run test:sheet` with `LAKI_SHEET_BASE`: the default look and Frosted, dark and
-   light, compared with the last published release's pictures in `~/.laki-release/sheet/base`, made empty on the first
-   run and said so; this run's kept in `~/.laki-release/sheet/<v>`). With changed pages it prints them (20 at most) and
-   the sheet's `index.html`, and asks *Looked at the sheet? [y/N]*: no stops the release (`LAKI_SHEET_YES=1` doesn't
-   ask; `LAKI_SKIP_SHEET=1` skips the step, loudly). Then one `electron-builder --mac dmg zip --arm64 --x64` into `dist/release/<v>`. With the Developer ID: hardened runtime,
+   loudly). With `--sheet` the contact sheet too (`npm run test:sheet` with `LAKI_SHEET_BASE`: the default look and
+   Frosted, dark and light, compared with the last pictures a published release kept, `~/.laki-release/sheet/base`, whose
+   version it says; this run's kept in `~/.laki-release/sheet/<v>`): it prints the changed pages (20 at most) and the
+   sheet's `index.html`, and goes on, also when it didn't run. Then one `electron-builder --mac dmg zip --arm64 --x64` into `dist/release/<v>`. With the Developer ID: hardened runtime,
    [build/entitlements.mac.plist](../build/entitlements.mac.plist), notarized, the ticket stapled to each app.
 5. **Verify**: `codesign --verify --deep --strict`; signed, also `spctl -a` (Gatekeeper's "Notarized Developer ID")
    and `stapler validate`.
@@ -174,7 +173,7 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 9. **Upload**: `SHA256SUMS.txt`, then a draft `v<v>` on the releases repo with the files above and this version's notes.
 10. **Publish** (`scripts/release.sh publish`, yours to run): the tag, the release live, then the tap: `Casks/laki.rb`
     written through GitHub's API from the release's `SHA256SUMS.txt`, both Macs; with no
-    Intel build in it, Intel stays at the newest release that has one (`on_arm`, `on_intel`). A pre-release leaves the tap be. The release's contact sheet
+    Intel build in it, Intel stays at the newest release that has one (`on_arm`, `on_intel`). A pre-release leaves the tap be. A contact sheet it made
     (`~/.laki-release/sheet/<v>`) becomes the next one's baseline. `zap` leaves `~/.laki`: worktrees with
     work not committed live there. Last, `tidy`: every other published release's `dist/release/<v>` goes from each
     worktree of this repo (`git worktree list`); this one's and a draft's stay. If `gh` can't list the releases,
@@ -191,11 +190,11 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 | `--any-branch` | release from a branch other than `main` |
 | `--fresh-install` | `npm ci` even when package-lock.json and node are as at the last release (it skips it then) |
 | `--retest` | the tests even when they passed on this very clean tree and node (`node_modules/.laki-tests-ok`, `scripts/test-stamp.ts`: a rerun skips them then, said loudly; a tree with anything uncommitted always runs them) |
-| `--from=build\|sign\|smoke\|upload` | a rerun after a later stage failed starts there, each stage before it skipped loudly (the checks too): `build` (the build, its size, the window's smoke test, the sheet), `sign` (electron-builder: signing, notarizing), `smoke` (pack-smoke, the memory budget), `upload` (commit, tag, upload); each needs what the one before left in `dist/release/<v>` |
+| `--from=build\|sign\|smoke\|upload` | a rerun after a later stage failed starts there, each stage before it skipped loudly (the checks too): `build` (the build, its size, the window's smoke test, a sheet asked for), `sign` (electron-builder: signing, notarizing), `smoke` (pack-smoke, the memory budget), `upload` (commit, tag, upload); each needs what the one before left in `dist/release/<v>` |
 | `scripts/release.sh upload <v>` | upload `dist/release/<v>` to its draft again (`--clobber`), e.g. after a failed upload |
-| `scripts/release.sh publish <v>` | push the tag `v<v>`; the draft goes live and, unless it's a pre-release, *latest* and the tap's cask; its contact sheet becomes the baseline. Again after it stopped halfway: only what's left |
+| `scripts/release.sh publish <v>` | push the tag `v<v>`; the draft goes live and, unless it's a pre-release, *latest* and the tap's cask; a contact sheet it made becomes the baseline. Again after it stopped halfway: only what's left |
 | `LAKI_SKIP_EVAL=1` | no Laki AI evals against a model (said loudly); without `OPENROUTER_API_KEY` they're skipped with a warning too |
-| `LAKI_SKIP_SHEET=1` | no contact sheet against the last release's (said loudly); `LAKI_SHEET_YES=1`: the sheet runs, but changed pages don't ask |
+| `--sheet`, `LAKI_WITH_SHEET=1` | the contact sheet against the last one kept, after `test:ui`: a report, no question. The old `LAKI_SKIP_SHEET` and `LAKI_SHEET_YES` are ignored, said once |
 | `scripts/release.sh tap <v>` | the tap's cask to a published `v<v>` again, e.g. after a failed bump |
 | `scripts/release.sh tidy <v>` | publish's cleanup again: the other published releases' builds out of every worktree's `dist/release`, `v<v>`'s kept |
 | `scripts/release.sh cask <v> <SHA256SUMS.txt>` | print the cask it would write (`test/release.test.ts`) |

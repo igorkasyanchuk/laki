@@ -121,7 +121,10 @@
 .bot-tab h4 { margin: var(--sp-3) 0 0; }
 .bot-part { display: flex; flex-direction: column; gap: var(--sp-3); }
 * + .bot-part { margin-top: var(--sp-4); }
-.bot-term { position: relative; flex: 1; min-height: 0; padding: var(--sp-3) var(--sp-4) 0; background: var(--term-bg, var(--bg)); }
+.bot-term-head { flex: none; display: flex; align-items: center; gap: var(--sp-3); padding-bottom: var(--sp-2); }
+.bot-term-head > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-term-body { position: relative; flex: 1; min-height: 0; }
+.bot-term { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; padding: var(--sp-3) var(--sp-4) 0; background: var(--term-bg, var(--bg)); }
 .bot-tasks { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
 .bot-task { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-m); }
 .bot-task:hover { background: var(--hover); }
@@ -145,6 +148,20 @@
 .bot-art { display: flex; align-items: center; gap: var(--sp-2); }
 .bot-art-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: none; border-radius: var(--r-m); background: none; color: var(--fg); text-align: left; }
 .bot-art-open:hover { background: var(--hover); }
+.bot-shelf { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); min-width: 0; overflow: hidden; }
+.bot-shelf .bot-chip { max-width: 220px; min-width: 0; }
+.bot-shelf .bot-art-star { width: auto; height: auto; }
+.bot-shelf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-shelf-one { display: none; }
+@media (max-width: 900px) {
+  .bot-shelf:not(.phone) .bot-chip:not(.bot-shelf-one) { display: none; }
+  .bot-shelf-one { display: inline-flex; }
+}
+.bot-shelf.phone { overflow-x: auto; scrollbar-width: none; }
+.bot-shelf.phone .bot-chip { flex: none; }
+.bot-art-star { flex: none; width: var(--h-s); height: var(--h-s); padding: 0; border: none; border-radius: var(--r-m); background: none; color: var(--muted); }
+.bot-art-star:hover { background: var(--hover); }
+.bot-art-star.on { color: var(--accent); }
 .bot-art-open > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-art-open > .muted { margin-left: auto; flex: none; }
 .bot-art-view { border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }

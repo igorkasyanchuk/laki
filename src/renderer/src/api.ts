@@ -104,6 +104,7 @@ type Bridge = {
   quickHeight?(h: number): void // its window as tall as the page
   update?(op: 'state' | 'check' | 'download' | 'install' | 'skip' | 'pass' | 'unpass'): Promise<UpdateState | null> // main's update.ts
   agentHold?(ws: string, on: boolean): Promise<boolean> // #1: Take over (the agent browser's window yours, its ops refused), Give back
+  agentShot?(ws: string): Promise<{ url: string; jpeg: string } | undefined> // U310: the agent browser's page now, full width, masked
   browserLend?(ws: string, id: number | null, browser: string, until?: 'turn' | 'time' | 'none'): Promise<boolean> // Lend to agent: a Browsers page's webview to that workspace's laki browser (null: Take back)
   agentRecord?(ws: string, on: boolean): Promise<{ n?: number; steps?: FlowStep[] } | undefined> // A7: Record in Take over: on, its count; off, its flow
   onAgentFrame?(cb: (f: AgentFrame) => void): () => void // #1: the page after each agent browser op (Live view)

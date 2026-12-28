@@ -524,7 +524,7 @@ test("W48: a run at its plan limit goes on by itself: 'done' and 'any' after it 
   await rig.rpc('scheduleTick', { now: at + 23 * 3600e3 })
   assert.equal((await runsOf(rig, esc.a.id))[0].state, 'running')
   await rig.rpc('scheduleTick', { now: at + 25 * 3600e3 })
-  ;[r] = await runsOf(rig, esc.a.id)
+  r = (await runsOf(rig, esc.a.id)).find((x: { id: string }) => x.id === r.id) // that one: by the time of day it's run at, the tick may start the task's next
   assert.deepEqual([r.state, r.goesOn, await counts(esc)], ['stopped', undefined, [0, 0]])
 
   // an API error, then continue: one clean run

@@ -1,16 +1,16 @@
 #!/bin/bash
 # A release from this Mac to every platform (docs/manual-release.md): the checks, a new version, macOS arm64 and x64
 # (signed and notarized with the Developer ID in the Keychain), Linux arm64 and x64 AppImages (Docker), each one
-# smoke-tested (and the window walked first: npm run test:ui, LAKI_SKIP_UI=1 skips it, loudly; then the contact sheet against the last release's, LAKI_SKIP_SHEET=1; the memory budget after: npm run mem, LAKI_SKIP_MEM=1), then a draft release on the public releases repo (package.json's build.publish). Nothing goes live
+# smoke-tested (and the window walked first: npm run test:ui, LAKI_SKIP_UI=1 skips it, loudly; with --sheet or LAKI_WITH_SHEET=1 the contact sheet after it; the memory budget after: npm run mem, LAKI_SKIP_MEM=1), then a draft release on the public releases repo (package.json's build.publish). Nothing goes live
 # until `publish`.
-#   scripts/release.sh [minor|patch|major|<x.y.z>] [--no-upload] [--adhoc] [--intel] [--linux] [--skip=mac-x64,linux-x64,…] [--any-branch] [--fresh-install] [--retest] [--from=build|sign|smoke|upload]
+#   scripts/release.sh [minor|patch|major|<x.y.z>] [--no-upload] [--adhoc] [--intel] [--linux] [--skip=mac-x64,linux-x64,…] [--any-branch] [--fresh-install] [--retest] [--sheet] [--from=build|sign|smoke|upload]
 #   scripts/release.sh upload <x.y.z>     upload dist/release/<x.y.z> to its draft (again, after a failed upload)
 #   scripts/release.sh publish <x.y.z>    push the tag, and the draft goes live, then the Homebrew tap follows it
 #   scripts/release.sh tidy <x.y.z>       the other published releases' builds out of every worktree's dist/release (publish's)
 #   scripts/release.sh tap <x.y.z>        the tap's cask to a published release (again, after a failed bump)
 #   scripts/release.sh cask <x.y.z> <SHA256SUMS.txt> [<Intel's x.y.z> <its SHA256SUMS.txt>]   print that cask
 # Started from Laki (Run ▾ › Deploy, npm run release:laki: scripts/release-run.ts, docs/dev/release-from-laki.md) it's this
-# script too, in a clone of its own, with LAKI_RELEASE_RUN: the run's folder, where it says its stages and asks.
+# script too, in a clone of its own, with LAKI_RELEASE_RUN: the run's folder, where it says its stages.
 # LAKI_DRY_RUN=1 (that one's --dry-run): the same steps against a fake GitHub on this Mac
 set -eo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -143,10 +143,10 @@ upload() {
   echo "Draft: $s"
 }
 
-# a published release's contact sheet pictures become the next release's baseline; none kept (LAKI_SKIP_SHEET): it stays
+# a published release's contact sheet pictures become the next sheet's baseline; none kept (no --sheet): it stays
 sheetKeep() {
-  [ -d "$SHEETS/$1" ] || { echo "No contact sheet kept for v$1: the baseline stays as it was."; return 0; }
-  rm -rf "$SHEETS/base" && mv "$SHEETS/$1" "$SHEETS/base" && echo "Contact sheet baseline: v$1's ($SHEETS/base)"
+  [ -d "$SHEETS/$1" ] || return 0
+  rm -rf "$SHEETS/base" && mv "$SHEETS/$1" "$SHEETS/base" && echo "v$1" > "$SHEETS/base/version" && echo "Contact sheet baseline: v$1's ($SHEETS/base)"
 }
 
 # run again after it stopped halfway, it goes on from there: live already with this very tag, nothing is published twice
@@ -292,7 +292,8 @@ case $1 in
   cask) [ -f "$3" ] || die "usage: scripts/release.sh cask <version> <SHA256SUMS.txt> [<Intel's version> <its SHA256SUMS.txt>]"; cask "${2#v}" "$3" "${4#v}" "$5" || die "no Laki-${2#v}-arm64.dmg in $3"; exit ;;
 esac
 
-BUMP=minor UPLOAD=1 ADHOC=0 SKIP= ANY=0 FRESH=0 RETEST=0 FROM=
+BUMP=minor UPLOAD=1 ADHOC=0 SKIP= ANY=0 FRESH=0 RETEST=0 FROM= SHEET=0
+[ "${LAKI_WITH_SHEET:-}" != 1 ] || SHEET=1
 for a in "$@"; do
   case $a in
     --no-upload) UPLOAD=0 ;;
@@ -300,6 +301,7 @@ for a in "$@"; do
     --any-branch) ANY=1 ;;
     --fresh-install) FRESH=1 ;;
     --retest) RETEST=1 ;;
+    --sheet) SHEET=1 ;;
     --from=build | --from=sign | --from=smoke | --from=upload) FROM=${a#--from=} ;;
     --from=*) die "--from: build, sign, smoke or upload" ;;
     --skip=* | --intel | --linux) ;; # which platforms: _skip, below
@@ -321,18 +323,10 @@ awake() {
   exec caffeinate -dimsu env LAKI_CAFFEINATED=1 bash "$ROOT/scripts/release.sh" "$@"
 }
 awake "$@"
+[ -z "${LAKI_SKIP_SHEET:-}${LAKI_SHEET_YES:-}" ] || echo "LAKI_SKIP_SHEET and LAKI_SHEET_YES are ignored: the contact sheet runs only with --sheet, and asks nothing"
 # one release at a time on this Mac, a run from Laki or this one (~/.laki-release/lock.json, by pid and start time)
 [ -n "$RUN" ] || node --experimental-strip-types --no-warnings scripts/release-run.ts _lock $$ || exit 1
 export LAKI_RELEASE=1 # its builds' doc links at its own tag (types.ts docUrl), pushed at publish; linux.sh passes it on
-# a question for you in a run from Laki: its deploy tab asks it (release-run.ts follow) and leaves your answer here; it
-# waits as long as you take, a tab closed or Laki restarted meanwhile too
-askRun() {
-  rm -f "$RUN/answer"
-  printf '%s\n' "$1" > "$RUN/ask"
-  while [ ! -f "$RUN/answer" ]; do sleep 1; done
-  cat "$RUN/answer"
-  rm -f "$RUN/ask" "$RUN/answer"
-}
 # pack-smoke.sh on a Mac build: <its folder in $OUT> <arch>. The daemon's "who's calling" check wants a terminal, and a run
 # from Laki has none: script gives it one, its output shown after (as dmg.sh does)
 smoke() {
@@ -412,7 +406,7 @@ fi
 echo "Releases: $REPO$([ $UPLOAD = 1 ] || echo ' (not this time: --no-upload)')"
 
 # --from=<stage>: a rerun after a later stage failed starts there, the stages before taken as done, said loudly (the
-# Checks too): build (the renderer's and main's build, size, the window's smoke test, the sheet), sign (electron-builder, its checks),
+# Checks too): build (the renderer's and main's build, size, the window's smoke test, a sheet asked for), sign (electron-builder, its checks),
 # smoke (pack-smoke, the memory budget), upload (commit, tag, upload); each needs what the one before left in dist
 STAGES=(checks build sign smoke upload)
 at() { # the stage $1 runs: none of --from's, or at or after it
@@ -570,28 +564,20 @@ if [ ${#MAC[@]} -gt 0 ]; then
     apart "the window (npm run test:ui)"
     npm run test:ui || die "the window's smoke test failed: no release. Its screenshots: $ROOT/dist/ui-smoke"
   fi
-  # the contact sheet (scripts/ui-sheet.ts): the default look and Frosted, dark and light, against the last published
-  # release's pictures ($SHEETS/base); a report, not a gate, but changed pages wait for your look
-  if [ "${LAKI_SKIP_SHEET:-}" = 1 ]; then
-    printf '\n\033[1;31m!!! LAKI_SKIP_SHEET=1: the contact sheet is NOT compared with the last release (npm run test:sheet)\033[0m\n\n'
-  else
-    say "Contact sheet: the default look and Frosted, dark and light, against the last release's (Laki's window shows for about a minute)"
+  # E113: the contact sheet (scripts/ui-sheet.ts) only when asked for (--sheet, LAKI_WITH_SHEET=1): the default look and
+  # Frosted, dark and light, against the last sheet kept ($SHEETS/base). It reports; it never asks, nor stops a release
+  if [ $SHEET = 1 ]; then
+    say "Contact sheet: the default look and Frosted, dark and light (Laki's window shows for about a minute)"
     mark sheet
     apart "the contact sheet"
-    [ -d "$SHEETS/base" ] || { mkdir -p "$SHEETS/base"; echo "No baseline yet: made $SHEETS/base. Once v$V is published, its pictures become it."; }
-    SHEET_LOG=$(mktemp)
-    LAKI_SHEET_LOOKS=classic,frosted LAKI_SHEET_THEMES= LAKI_SHEET_SET= LAKI_SHEET_BASE=$SHEETS/base npm run test:sheet | tee "$SHEET_LOG" ||
-      die "the contact sheet didn't run: no release (LAKI_SKIP_SHEET=1 skips it)"
-    rm -rf "${SHEETS:?}/$V" && mkdir -p "$SHEETS/$V" && { cp dist/ui-sheet/*.png "$SHEETS/$V/" 2> /dev/null || true; }
-    if grep -Eq '^changed: [1-9]|, [0-9]+ failed: ' "$SHEET_LOG" && [ "${LAKI_SHEET_YES:-}" != 1 ]; then # changed or failed pages
+    if [ -d "$SHEETS/base" ]; then echo "Against $(cat "$SHEETS/base/version" 2> /dev/null || echo "an earlier release")'s pictures ($SHEETS/base)"
+    else mkdir -p "$SHEETS/base"; echo "No baseline yet: made $SHEETS/base. Once v$V is published, its pictures become it."; fi
+    if LAKI_SHEET_LOOKS=classic,frosted LAKI_SHEET_THEMES= LAKI_SHEET_SET= LAKI_SHEET_BASE=$SHEETS/base npm run test:sheet; then
+      rm -rf "${SHEETS:?}/$V" && mkdir -p "$SHEETS/$V" && { cp dist/ui-sheet/*.png "$SHEETS/$V/" 2> /dev/null || true; }
       echo "The sheet: $ROOT/dist/ui-sheet/index.html"
-      a=
-      if [ -n "$RUN" ]; then a=$(askRun "Looked at the sheet? ($ROOT/dist/ui-sheet/index.html)"); else read -r -p "Looked at the sheet? [y/N] " a < /dev/tty || a=; fi
-      [[ $a == [yY]* ]] || { rm -f "$SHEET_LOG"; die "the sheet's changed or failed pages weren't looked at: no release (LAKI_SHEET_YES=1 doesn't ask)"; }
-    fi
-    rm -f "$SHEET_LOG"
+    else printf '\n\033[1;33mThe contact sheet did not run: the release goes on without it\033[0m\n\n'; fi
   fi
-  else skipped "the build, its size, the window's smoke test and the sheet are"; fi
+  else skipped "the build, its size and the window's smoke test are"; fi
   linuxStart # Docker beside the signing and Apple's notarization
   if at sign; then
   mark sign

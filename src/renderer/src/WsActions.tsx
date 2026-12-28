@@ -116,7 +116,7 @@ export function wsActionsOf(r: WsActionsIn) {
       from: from && { id: from.id, name: wsName(from), tab: creatorOf(w, view?.tabs ?? []) },
       tabBy: view && tab?.workspace === w.id ? (by => (by?.of === 'tab' ? by : undefined))(madeBy(w, tab, view)) : undefined,
       started: view?.workspaces.filter(x => x.from === w.id && !x.archived).map(x => ({ id: x.id, name: wsName(x) })),
-      allow: { approve: prAllows(cfg, 'approve'), close: prAllows(cfg, 'close'), merge: prAllows(cfg, 'merge'), land: prAllows(cfg, 'land'), revert: prAllows(cfg, 'revert') && hasCap(view, 'pr.revert'), optional: prAllows(cfg, 'optional'), askAgain: prAllows(cfg, 'askAgain') },
+      allow: { approve: prAllows(cfg, 'approve'), close: prAllows(cfg, 'close'), merge: prAllows(cfg, 'merge'), land: prAllows(cfg, 'land'), revert: prAllows(cfg, 'revert') && hasCap(view, 'pr.revert'), optional: prAllows(cfg, 'optional'), askAgain: prAllows(cfg, 'askAgain'), update: prAllows(cfg, 'update') },
       method: cfg?.mergeMethod,
       ...(w.fix?.pr === w.pr?.number && { fixTries: w.fix?.tries, mergeTries: w.fix?.merges, fixSaved: w.fix?.saved }), // this PR's counts only
       prScan: settings.prScan || PR_SCAN,

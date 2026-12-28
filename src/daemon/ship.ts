@@ -13,6 +13,7 @@ import { LOCKFILE } from '../shared/overlap.ts'
 import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX, issueOfRemote, TRAILER, TRAILERS_MAX, withCloses, withTrailers } from '../shared/prTemplate.ts'
 import { tabAgent } from '../shared/install.ts'
 import { PROOF_HEAD, proofMd } from '../shared/proof.ts'
+import { placeholder, reservedHost, testFile } from '../shared/fixture.ts'
 import { AGENT_NAMES, fillTemplate, type GateHeld, type PR, type SecretFound, type Tab, taskTitle, type Workspace } from '../shared/types.ts'
 import { HIDDEN_RISK, risksOf, WALK_HEAD, walkFresh, walkMd, walkWithout } from '../shared/walk.ts'
 import { findWeakenedTests, type Weakened } from '../shared/shipTests.ts'
@@ -21,7 +22,7 @@ import * as cs from './codespace.ts'
 import { hookChanges, RUNNER_SPECS, SHIP_HOOKS } from './gitFence.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, ghSays, git, gitGuard, hasRef, noNested, presets, projectConfig, proofs, prs, q, replaceTab, save, sessions, state, wsLog, wsPeek, wsVars } from './core.ts'
-import { gAt, inside, treeOf, treeSkipped, turnIndex } from './files.ts'
+import { gAt, gStdin, inside, treeOf, treeSkipped, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
 import { chatRead } from './meters.ts'
 import { ghLogin, opConflicts, opOf, pushedMaybe, repoOf, scanOps, scanPRs } from './pr.ts'
@@ -237,7 +238,8 @@ function trailersOf(ws: Workspace) {
 // nor origin's copy of it has (that one's out already), oldest first (one added, then taken out, is still in its
 // history; a merge's own lines aren't read: ponytail, a remerge diff if that's needed), then what it would commit (head
 // to its tree); file by file; not a deleted file, a lockfile (verify.ts' PROOF_FACTS) or a binary one. A text file over 1 MB
-// isn't read: named in unscanned instead. ok: the hashes not to
+// isn't read: named in unscanned instead. S92: a value that is none (shared/fixture.ts placeholder) isn't one, nor in a
+// test file a reserved host's password or what origin's base has in its tests; test: the rest there. ok: the hashes not to
 // count (ws.secretOk's and the ones allowed this time). Its words in the log and the result are masked; a commit's
 // finding names it (commit: its short hash). Nothing to scan costs a git call or two per range
 const SECRET_FILE_MAX = 1 << 20
@@ -274,13 +276,18 @@ async function secretsIn(ws: Workspace, from: string, to: string, ok: Set<string
   if (!small.length) return { found: [], unscanned }
   const text = await inChunks(small, part => git(ws, '--literal-pathspecs', '-c', 'core.quotePath=false', 'diff-tree', '-r', '-p', '-U0', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', from, to, '--', ...part)) // each file's diff whole in one part
   const found: SecretFound[] = []
+  const raw = new Map<string, string>() // a test file's findings' values by hash: here only, never in what's returned
   let file = '', lines: string[] = [], at: number[] = [], next = 0, hunk = false
   const flush = () => {
     // S10: a Not a secret holds for its file only; the same value said so elsewhere (or before S10, a hash of the value
     // alone: its first half) still stops it, said where
     if (file && lines.length)
-      for (const f of findSecrets(lines.join('\n'), ws.id, file))
-        if (!ok.has(f.hash)) found.push({ file, ...f, line: at[f.line - 1], ...((v => [...ok].some(h => h.startsWith(v)) && { note: `previously marked not a secret in ${(w => (w && w !== file ? w : 'this workspace'))(ws.secretAt?.[v])}` })(f.hash.slice(0, 16))) })
+      for (const f of findSecrets(lines.join('\n'), ws.id, file, m => {
+        if (placeholder(m.rest, m.code) || (testFile(file) && m.kind === 'password in a URL' && reservedHost(m.rest))) return true
+        if (testFile(file)) raw.set(m.hash, m.value)
+        return false
+      }))
+        if (!ok.has(f.hash)) found.push({ file, ...f, ...(testFile(file) && { test: true as const }), line: at[f.line - 1], ...((v => [...ok].some(h => h.startsWith(v)) && { note: `previously marked not a secret in ${(w => (w && w !== file ? w : 'this workspace'))(ws.secretAt?.[v])}` })(f.hash.slice(0, 16))) })
     lines = []
     at = []
   }
@@ -292,7 +299,18 @@ async function secretsIn(ws: Workspace, from: string, to: string, ok: Set<string
     else if (hunk && file && l[0] === '+') (lines.push(l.slice(1)), at.push(next++))
   }
   flush()
-  return { found, unscanned }
+  const there = await inTestsOut(ws, found.flatMap(f => (f.test && raw.get(f.hash)) || []))
+  return { found: found.filter(f => !(f.test && there.has(raw.get(f.hash)!))), unscanned }
+}
+// S92: which of these values the test files of origin's base have already: out since long, so nothing new in a test file
+// here (elsewhere it still stops the ship). On git's stdin, never in its arguments; a git that fails: none of them
+async function inTestsOut(ws: Workspace, values: string[]): Promise<Set<string>> {
+  const base = ws.base.startsWith('origin/') ? ws.base : `origin/${ws.base}`
+  const lines = [...new Set(values.flatMap(v => v.split('\n')))].filter(Boolean)
+  if (!lines.length || !(await hasRef(ws, `refs/remotes/${base}`))) return new Set()
+  const out = await gStdin(ws, ['grep', '-I', '-z', '-o', '--no-line-number', '--no-column', '--no-color', '-F', '-f', '-', `refs/remotes/${base}`], `${lines.join('\n')}\n`).catch(() => '')
+  const has = new Set(out.split('\n').flatMap(l => (([path, hit]) => (hit !== undefined && testFile(path.slice(path.indexOf(':') + 1)) ? [hit] : []))(l.split('\0'))))
+  return new Set(values.filter(v => v.split('\n').every(l => !l || has.has(l))))
 }
 
 // the last Done check as a PR's section (shared/proof.ts proofMd), masked, with its second opinion's verdict when that

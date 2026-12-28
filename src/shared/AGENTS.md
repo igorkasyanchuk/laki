@@ -6,7 +6,9 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 
 | file | what |
 |---|---|
+| `src/shared/actMay.ts` | A189: `actGate`: what a bot merges, ships and archives by itself, asks or never does; `actsSay`: its prompt's words |
 | `src/shared/flowWords.ts` | a workflow's block kinds, exits, whole-line keys and run statuses: what the window needs before the Workflows page (highlight.ts, the status bar); workflow.ts gives them too |
+| `src/shared/ciLog.ts` | R305: `ciExcerpt`, `ciTexts`: what an agent reads of failed CI jobs' logs: the failed tests, the first error, the end; alike ones as one |
 | `src/shared/cursorHook.ts` | cursor-agent as an agent: `cursorHook` (its hooks' JSON as Laki's states: its chat's id, a turn's start, its end and last answer from its transcript, Esc's two stops as one interrupted), `cursorAnswer`, `cursorModels` (`cursor-agent models`) (`test/cursor.test.ts`) |
 | `src/shared/canvasEdge.ts` | F53: where an arrow between two canvas frames starts and ends (`edgeLine`): the Canvas tab's and the exported page's |
 | `src/shared/hookMap.ts` | X50: `hookMap`, a workspace's hook settings file into rows (event, command, can hold Stop, installs or fetches), never run; `hookFiles`, the files hookWhy and scheduleHooks read (`test/schedule.test.ts`) |
@@ -21,10 +23,12 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/botDone.ts` | R10: a bot's Done: line that says what changed and where (`doneOk`, a rule: 6 words past filler, not refs alone, not the task again); `DONE_ASK`, Laki's one follow-up (bots.ts botsWake) |
 | `src/shared/botSlash.ts` | F75: a bot's chat's slash commands, pure: `SLASH`, `parseSlash`, `slashNo`, `snoozeOf` (the Bots page and botWork.ts `botSlash`) |
 | `src/shared/botDoing.ts` | U167: what a bot does now, in words: `doingKey` (a tool call's key, from a closed list), `botLine` (the one place that picks what its row says), `waitingLine`, `doingTip` |
+| `src/shared/botRows.ts` | A182: `botRows`: a bot's open questions, a row and a notification each |
 | `src/shared/botSteps.ts` | U169: a bot's step, pure: what may be in one (`stepOf`, `stepEnd`, `whyOf`, `fit`: 2 KB), its words and lines (`stepWords`, `stepRows`), a finished run (`groupWork`), who it gave work to (`delegateLine`) |
 | `src/shared/botHold.ts` | A131: why and till when a bot's task waits (`holdOf`), local midnight (`midnight`), a link or an id as a word of its own (`names`) |
 | `src/shared/askWay.ts` | A130: whether a tool's question is a card in the chat or one kept for the Inbox (`askWay`), what makes two the same request (`askKey`), a typed answer as a pick (`typedPick`) |
 | `src/shared/runStart.ts` | R173: a scheduled run's start, pure: `startOf` (delivered, queued, working, finished, skipped, lost, from facts), `skipOn` and `skipTime` (what a skip waits on), `leftNothing` (the steps after which it may start again), `startSays` (its row's words) |
+| `src/shared/repoEnv.ts` | `repoEnvNo`: the env names a repo's .laki.json never sets, and why |
 | `src/shared/leftover.ts` | U168: `tabLife` (live, ended, archived, leftover) and `leftoversOf`, pure |
 | `src/shared/botLive.ts` | what works while you look elsewhere, from the view alone, pure: `botLiveWork` (U37: a bot's agents, commands and waiting tasks, BotLiveStrip over its box), `workspacePulse` (U38: a workspace's other tabs) |
 | `src/shared/browserOps.ts` | A71: the agent browser's wait, mock and measure, their pure parts: `waitFor` (`WAIT_CAP`), `mockOk` (the workspace's own address only), `MEASURE` (run in the page: overflow, off screen, tap targets under 24 px) |
@@ -40,6 +44,9 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/whatsOpen.ts` | Settings › Security › What's open (`whatsOpen`): remote access, paired devices, Telegram, trusted clients, shared tabs, tunnels and profiles that never ask, as rows (risk, since, last used, unused, not bound) with the existing method that closes each; nothing secret (`test/whats-open.test.ts`) |
 | `src/shared/tgmd.ts` | an agent's Markdown as Telegram's HTML (`mdToTg`): telegram.ts' pushes and a workspace card's last reply; a terminal's screen narrowed for a phone (`tgScreen`: /screen, a card's 📺) |
 | `src/shared/envFile.ts` | F119: an .env-like file's keys (`envPairs`), those its example asks for and nobody set (`envMissing`), a value as its line (`envLine`) |
+| `src/shared/fixture.ts` | S92: what Ship's secret check passes over: `placeholder` (a template, a mask, a call, a type), `testFile`, `reservedHost` (test/fixture.test.ts) |
+| `src/shared/landWhy.ts` | R302: `landWhy`: why merge when green doesn't merge yet, a key and words |
+| `src/shared/reviewParts.ts` | R301: `reviewParts`: a diff in parts for a reviewer, and what it leaves out; `askedMerge` |
 | `src/shared/env.ts` | `envSplit`: the secret-looking names hideSecrets keeps from agent tabs, `AGENT_KEY_ENV` (each agent's own sign-in key), `envAllowOf`; `STARTER_ENV`, `leaveTab` (a Laki tab's variables taken out of a process that starts a Laki of its own) |
 | `src/shared/plans.ts` | specs' and brainstorms' words for agents: the prompts, what a brainstorm writes, the diagram format |
 | `src/shared/workflow.ts` | workflows' model and Markdown file, `check`, the format in words (MCP's and Laki AI's) |

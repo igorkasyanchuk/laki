@@ -45,21 +45,21 @@ function GoBack({ back, now }: { back: NonNullable<UpdateState['back']>; now: st
   const go = async () => {
     const text = `Laki restarts as ${back.version}, and ${now} is skipped until you offer it again. Then its bar restarts Laki's daemon to match: your agents stop and resume.${data}`
     // R188: the data as that version left it, if its copy is there (daemon/beforeUpdate.ts): today's, or that
-    const copy = await api.call<{ name: string; from: string; made: number }[]>('beforeCopies', {}).then(l => l.find(c => c.from === back.version) ?? l.find(c => c.from === 'earlier'), () => undefined)
+    const copy = await api.call<{ name: string; from: string; made: number; late?: true }[]>('beforeCopies', {}).then(a => a.filter(c => !(c.late && back.newerData))).then(l => l.find(c => c.from === back.version) ?? l.find(c => c.from === 'earlier'), () => undefined)
     const was = copy && (await api.call<{ rows: { what: string; now: number; backup: number }[] }>('dataRestore', { file: copy.name, dryRun: true }).catch(() => undefined))
     if (!copy || !was) {
       if (!(await ask(`Go back to Laki ${back.version}?`, { text, ok: 'Go back' }))) return
     } else {
       const since = was.rows.filter(r => r.now !== r.backup).map(r => `${r.what.replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`)}: ${r.now} now, ${r.backup} then`).join('; ')
-      const n = await choose(`Go back to Laki ${back.version}?`, `${text}\n\nYour data as it was before ${now}, of ${new Date(copy.made).toLocaleString()}, is kept too. ${since ? `Since then: ${since}.` : 'As many of everything as now.'} With it, today's data is set aside in Laki's data folder, not deleted.`, [{ label: 'Cancel' }, { label: 'Go back with the data of then' }, { label: "Go back, keep today's data", primary: true }])
+      const n = await choose(`Go back to Laki ${back.version}?`, `${text}\n\nYour data ${copy.late ? `as ${now} had it soon after the update (it was too much to copy before)` : `as it was before ${now}`}, of ${new Date(copy.made).toLocaleString()}, is kept too. ${since ? `Since then: ${since}.` : 'As many of everything as now.'} With it, today's data is set aside in Laki's data folder, not deleted.`, [{ label: 'Cancel' }, { label: 'Go back with the data of then' }, { label: "Go back, keep today's data", primary: true }])
       if (n !== 1 && n !== 2) return
       const no = n === 1 ? await api.call('dataRestore', { file: copy.name, force: true, hold: true }).then(() => '', (e: Error) => e.message) : ''
       if (no) return setErr(no)
     }
     setErr('')
     const why = await bridge!.updateBack!().catch((e: Error) => e.message)
-    if (why && copy) void api.call('restoreDrop', {}).catch(() => setErr(`${why} The data of then would still come back as Laki's daemon restarts.`))
-    setErr(why)
+    if (why && copy) void api.call('restoreDrop', {}).catch(() => {/* its daemon stopped: today's data is back as the next one starts */})
+    setErr(why && copy ? `${why}. Your data is today's.` : why)
   }
   return (
     <div className="row cli-row">

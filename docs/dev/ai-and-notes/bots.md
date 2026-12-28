@@ -145,7 +145,8 @@ group, projects and state words, `stepIn` for ↓↑, ⏎ opens, Esc clears; the
 chips; their CSS in bots.css and workflows.css; folds in `laki.botGroups`, drags, ⌘-picks, on and off for a group; its `rowMenu`:
 a row's right click is the bot's ⋯), then the picked one's tab bar (**Chat**: Ai.tsx's `turns`, `Tools`, `Message`
 and its composer, `botAsk` with `queue`; **Tasks**: `BotTasks`, then `BotRoutines`; **Workspaces**; **Memory**: `Project.tsx` `MemoryList` with `bot`, its words,
-no Compact; **Terminal**: `BotTerm`, a `Term` on the shell of its own workspace in Terminals, made by `quickNew` with
+no Compact; **Terminal**: `BotTerm`, a `Term` on the shell of its own workspace of Terminals, which no list of the window shows (U311: `veiled`'s
+`botTermsOut` keeps it in `View.botTerms`; `laki ls` and Resources name it), with *End terminal*, made by `quickNew` with
 project `bot:<id>` (refused to agents, clients and remote access, as any `bot:` project): `Workspace.botTerm`, its path
 `botDir(id)`; one a bot, made anew once its shell has ended, gone with the bot (`botRm`)) and ⋯ (`botMenu`: Settings, Move to group, Pin to the top, Pin to the rail, Turn off, Delete… after a
 confirm). **Settings**: [bot-settings.md](bot-settings.md). The rail (`Chrome.tsx` `botPins`, after the specs' pins,
@@ -322,3 +323,8 @@ notice with *Add $n today* (`botRaise`, Continue to the held agents); Needs you'
 raises the bot's; a new day or a raise past it lifts it (`botLift`).
 
 The vault, its own tools, where `botHttp` goes, the CLI and follows: [bots-vault-and-tools.md](bots-vault-and-tools.md).
+
+A182: `facts` (bots.ts) is kept by the whole chat id, a thread's and a router's lane's too. `asksYou` and `botMsgs` are the main
+chat's, `asksIn(chat)` that chat's; the view's `ask` is the oldest open question of all its chats (`asksAny`: one a chat, with its
+`thread`), `asks` all of them when there are two or more, and its state is `asks` while a chat that waits on you is idle, another at
+work or not. The window's rows and notifications are `shared/botRows.ts`'s, one a question; the answer goes to the chat it's in.

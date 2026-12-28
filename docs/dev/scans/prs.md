@@ -194,3 +194,7 @@ all (`threadDraftsSend`: in order, `fixed` through `prThreadResolve`, a failure 
 **A review that only comments** (A142): `PR.commented` ({ by, at }) is the newest `COMMENTED` one in the view's own `reviews` (no request
 more), by someone `trusted` lets an agent act on (`authorAssociation`, or a bot in `prBots` by its login), not the PR's author nor
 `ghLogin`. `wakeOn.ts` revOf has its time; a wait an older Laki kept has none and isn't woken by one. `pr.review` stays as it was.
+
+R302: `autoPR`'s merge when green asks `shared/landWhy.ts` why not yet; `behind` alone (green, no review missing, its agent idle,
+nothing unpushed here) has `prUpdate.ts` `updateBehind` run `gh pr update-branch`, once a head (`fix.updated`), three a PR
+(`fix.updates`; the switch turned on again starts over), then `overToYou`. The project's `pr.update: false` stops it.

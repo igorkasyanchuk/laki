@@ -66,7 +66,7 @@ type BgTask = { id: string; kind: 'agent' | 'shell'; name: string; out?: string 
 type BgOut = { text: string; size: number; cut?: boolean }
 // an MCP App (the daemon's mcpApps.ts): a tool call's app, under the said line it's in (at); src: its page on the daemon
 type App = { id: string; at: number; server: string; tool: string; src: string; input: unknown; result?: unknown; error?: boolean }
-export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; pinLink?: (t: TabView, url: string, title: string) => void /* a link of an answer pinned to its workspace's Links (linkPin) */; opinion?: (t: TabView) => Promise<OpinionResult> /* a turn card's Second opinion (Opinion.tsx; none: an older daemon) */; opinionLast?: (t: TabView, sent?: number[]) => Promise<OpinionKept | null> /* its last one, kept (API 280) */; turnTime?: (t: TabView) => Promise<TimeSpent | undefined> /* a turn card's Time line (API 281) */; coldTrim?: (t: TabView) => TrimApi | undefined /* C4: Trim and fork, this Claude tab's (contextExcise) */; freshSession?: (t: TabView) => Promise<unknown> /* C4: New session, from a handover (tabHandover fresh, API 282) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
+export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; pinLink?: (t: TabView, url: string, title: string) => void /* a link of an answer pinned to its workspace's Links (linkPin) */; opinion?: (t: TabView, rest?: boolean) => Promise<OpinionResult> /* a turn card's Second opinion (Opinion.tsx; none: an older daemon) */; opinionLast?: (t: TabView, sent?: number[]) => Promise<OpinionKept | null> /* its last one, kept (API 280) */; turnTime?: (t: TabView) => Promise<TimeSpent | undefined> /* a turn card's Time line (API 281) */; coldTrim?: (t: TabView) => TrimApi | undefined /* C4: Trim and fork, this Claude tab's (contextExcise) */; freshSession?: (t: TabView) => Promise<unknown> /* C4: New session, from a handover (tabHandover fresh, API 282) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
   showAgain?: (tab: string, id: string) => Promise<unknown> /* F39: what a laki_show call showed, to look at only */;
   dismiss: (tab: string) => Promise<unknown>; setMode: (tab: string, mode: string) => Promise<unknown>; draft: (tab: string,
   text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean; tail?: number;
@@ -737,6 +737,12 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               <button type="button" onClick={() => void api.dismiss(tab.id).catch(() => {})}>Dismiss</button>
             </div>
           )}
+          {tab.cutOff && tab.status !== 'running' && ( // R303
+            <div className="rd-failed small" role="status">
+              <span className="rd-failed-why">Laki restarted in the middle of this turn{tab.changes?.n ? `: ${tab.changes.n} file${tab.changes.n === 1 ? '' : 's'} changed so far` : ''}.</span>
+              {[true, false].map(go => <button key={`${go}`} type="button" onClick={() => void daemon.call('cutOffGo', { tabs: [tab.id], go }).catch((e: Error) => console.warn(`cut off: ${e.message}`))}>{go ? 'Continue' : 'Dismiss'}</button>)}
+            </div>
+          )}
           {tab.woke && tab.status === 'running' && (
             // the Mac slept mid-turn and its chat has been quiet since it woke (daemon/wakeOffer.ts): Continue is Esc, then
             // "Continue" (send's interrupt mode); nothing goes unless you click
@@ -1402,7 +1408,7 @@ function TurnCard({ tab, api }: { tab: TabView; api: ReaderApi }) {
         <button type="button" onClick={() => api.review(tab)}>
           Review
         </button>
-        {api.opinion && <OpinionButton ws={tab.workspace} small ask={() => api.opinion!(tab)} last={api.opinionLast && (s => api.opinionLast!(tab, s))} send={text => api.send(tab.id, text)} to={tab.name} open={api.openAt && ((path, line) => api.openAt!(tab, path, line))} />}
+        {api.opinion && <OpinionButton ws={tab.workspace} small ask={rest => api.opinion!(tab, rest)} last={api.opinionLast && (s => api.opinionLast!(tab, s))} send={text => api.send(tab.id, text)} to={tab.name} open={api.openAt && ((path, line) => api.openAt!(tab, path, line))} />}
         <button type="button" onClick={() => api.undo(tab)} data-tip="Puts these files back as they were before the turn (only while they're as it left them)">
           Undo
         </button>

@@ -7,7 +7,8 @@ import { execFile } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { readJson, writeAtomic } from '../shared/conn.ts'
-import { modelLines, piModels } from '../shared/modelParse.ts'
+import { claudeNames, modelLines, piModels } from '../shared/modelParse.ts'
+import { MODEL_IDS } from '../shared/ctxWindow.ts'
 import { cursorModels } from '../shared/cursorHook.ts'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
@@ -225,7 +226,8 @@ export function loginCmd(id: string, agent: AccountAgent) {
 // menu isn't empty): one older than that answers at once and is asked again behind it. None said, or a failure (not
 // installed, an older version, signed out): asked again after MODELS_RETRY, not at every menu (each ask starts the agent,
 // 20 s at most; an error it says fails at once); the last good list meanwhile, else the models its profiles, Laki AI and
-// its chats used (sub: recently used). refresh: asked now, whatever was kept. The renderer's fixed list when none. A
+// its chats used (sub: recently used). refresh: asked now, whatever was kept: one that fails or names none says why, never
+// the list it had (that one stays for a menu that isn't a refresh). The renderer's fixed list when none. A
 // model's efforts [] : it takes none
 const MODELS_KEPT = 24 * 3600_000
 const MODELS_RETRY = Number(process.env.LAKI_MODELS_RETRY_MS) || 5 * 60_000 // the env: tests'
@@ -258,11 +260,13 @@ function kept(key: string, agent: string, refresh: boolean | undefined, ask: () 
   const good = had?.good
   const seen: Seen = { at: Date.now(), list: Promise.resolve([]), ...(good && { good }) }
   const none = (e?: unknown) => (good ? good : (u => (u.length || !e ? u : Promise.reject(e)))(usedModels(agent)))
-  seen.list = ask().then(
+  const got = ask()
+  seen.list = got.then(
     l => ((seen.at = Date.now()), (seen.short = !l.length), l.length ? ((seen.good = l), diskKeep(key, l), l) : none()),
     e => ((seen.short = true), (seen.at = Date.now()), none(e)),
   )
   modelsSeen.set(key, seen)
+  if (refresh) return seen.list.then(() => got, () => got).then(l => (l.length ? l : Promise.reject(new Error(`${agent} named no models: check its sign-in`))))
   return good && !refresh ? Promise.resolve(good) : seen.list // a stale list now, the new one next time
 }
 // A19: what agentModels last heard, by agent and account, without asking (botBatch.ts' recommendations): none yet, []
@@ -286,12 +290,12 @@ function modelsOf(o: { agent?: string; preset?: string; refresh?: boolean }): Pr
     agent === 'claude'
       ? asked('claude', ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--settings', '{"disableAllHooks":true}'], env, [{ type: 'control_request', request_id: 'laki', request: { subtype: 'initialize' } }], m =>
           m?.type === 'control_response' && Array.isArray(m.response?.response?.models)
-            ? (m.response.response.models as { value: string; displayName?: string; description?: string; supportedEffortLevels?: string[] }[]).filter(x => x.value && x.value !== 'default').map(x => ({ id: x.value, name: x.displayName ?? x.value, ...(x.description && { sub: x.description }), ...(Array.isArray(x.supportedEffortLevels) && { efforts: x.supportedEffortLevels }) }))
+            ? (m.response.response.models as { value: string; resolvedModel?: string; displayName?: string; description?: string; supportedEffortLevels?: string[] }[]).filter(x => x.value && x.value !== 'default').map(x => ({ id: x.value, name: x.displayName ?? x.value, ...((s => s && { sub: s })([x.resolvedModel && x.resolvedModel !== x.value && `now ${x.resolvedModel}`, x.description].filter(Boolean).join(' · '))), ...(Array.isArray(x.supportedEffortLevels) && { efforts: x.supportedEffortLevels }) }))
             : undefined,
         )
       : asked('codex', ['app-server'], env, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'laki', title: 'Laki', version: '1' } } }, { jsonrpc: '2.0', method: 'initialized' }, { jsonrpc: '2.0', id: 2, method: 'model/list', params: {} }], codexPages()),
   ).then(l => (known.set(key, l), saidEfforts(agent)(l)))
-  return agent === 'claude' ? list.then(l => claudeHas().then(() => l.filter(m => !needsNewer(m.id)))) : list // one the installed claude is too old for: out (modelNeeds)
+  return agent === 'claude' ? list.then(l => claudeHas(o.refresh).then(() => (l.length ? claudeNames(l, MODEL_IDS, usedModels('claude')) : l).filter(m => !needsNewer(m.id)))) : list // one the installed claude is too old for: out (modelNeeds)
 }
 // codex's model/list, page by page (nextCursor), MODEL_PAGES at most; an error it says (initialize's, a page's) fails at once
 function codexPages() {
@@ -357,13 +361,13 @@ function acpRaw(cmd: string, args: string[], more?: Record<string, string>): Pro
 // ---------- models the installed claude is too old for: the API refuses one (claude_code_version_too_old) and names the
 // version it needs (a failed turn's error: core's turn). Kept by model in state.modelNeeds while the installed claude is
 // older: the model menus leave it out, the new-workspace page warns on one typed or a profile's; an update drops it
-// the installed claude's version (claude --version), looked at every 10 minutes at most (tests: MODELS_RETRY's env);
+// the installed claude's version (claude --version), looked at every 10 minutes at most (now: at once, Refresh models'; tests: MODELS_RETRY's env);
 // undefined: not known yet
 const HAS_KEPT = Number(process.env.LAKI_MODELS_RETRY_MS) || 10 * 60_000
 let has: { v?: string; at: number; asking?: Promise<string | undefined> } = { at: 0 }
-export function claudeHas(): Promise<string | undefined> {
+export function claudeHas(now?: boolean): Promise<string | undefined> {
   if (has.asking) return has.asking
-  if (Date.now() - has.at < HAS_KEPT) return Promise.resolve(has.v)
+  if (!now && Date.now() - has.at < HAS_KEPT) return Promise.resolve(has.v)
   has.asking = new Promise<string | undefined>(ok => execFile('claude', ['--version'], { timeout: 10_000, env: { ...process.env, ...state.settings?.env } }, (e, out) => ok(e ? undefined : /\d+\.\d+\.\d+/.exec(String(out))?.[0]))).then(v => {
     const was = has.v
     has = { v, at: Date.now() }

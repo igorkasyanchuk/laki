@@ -371,3 +371,15 @@ U82: an Activity row opens the agent tab it names (`BotAct.tab`, `wsLink(ws, tab
 workspace; chips over the list (text.ts `ACT_CHIPS`, `actIn`: All, Answers, PRs, Requests, Tasks) narrow what's loaded by kind.
 
 Several ends in one wake (A42, A116), a worker's result as JSON (A118): [bots-waits.md](bots-waits.md).
+
+What passes between bots: a message over `BOT_SAYS` (4,000 characters, `String.length`) is refused whole, before its files are copied,
+the day's count or a turn (R343; a routine's prompt and a new bot's first task the same, `wholeOf`). What comes of one (the answer,
+*didn't answer*, *asks the user first*) goes to its asker's events though it's off by then (R341, `botReport`'s `keep`): nothing starts a
+turn there, and it reads it once it's on, in the thread that asked; a scheduled run's report to an off bot still comes to you. With
+Settings › Bots off nothing is kept, as ever. laki_bot_message `op: 'list'` (A190, `botPeers`) is the bots it may message: `does` (`roleOf`,
+About's first sentence), the projects both see, `peerNow`'s state, its line and workspaces at work; `botSystem` has the helpers' roles
+alone, nothing that changes from turn to turn.
+
+A282: laki_relay's target is resolved by `aiDo.ts` `relayTo`: `<ws>/<tab>` in that workspace alone, a bare workspace's one live agent;
+several, an ended one or none is refused with the tabs there are, the turn's one relay left; its card says the workspace and the tab.
+A283: laki_bot_message with `wait` has `lakiSays`, `againstSaid`'s words, beside a *Done:* its workspaces contradict, as the later report does.

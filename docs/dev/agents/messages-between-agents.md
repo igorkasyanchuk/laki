@@ -70,3 +70,9 @@ the Mac: `AGENT_PROJECT_NO`, `remoteNo`). The project is the caller tab's (`agen
 RPC's) keeps it to that project, leaves the caller's chat out, redacts before it matches and cuts, and neither stops your search nor
 is stopped by one. `pastSaid` (shared/tools.ts) fences each hit for MCP and the CLI. `HISTORY_NOTE` is told at an agent's start only
 while it's on.
+
+A285: each open ask is an edge of its own (`waits`: asker → id → target and its end), so a second one hides none; `askWait { on: true }`
+gives the id, `{ on: false, id }` ends that one (none, an older laki: all of the tab's), and the look for a cycle walks every live edge.
+A284: `askFor` is `askAgent` with a `state` when what came isn't the agent's word (`queued`, `started`, `silent`, `limit`): `laki ask
+--schema` never checks one nor follows it up (exit 2). A287: `waitState` is laki wait's rule: asking the user, then stuck, then running (at
+work, or idle with a queue); `Waited.queued` is what stands behind a question, `waitSaid` laki_wait's line.
