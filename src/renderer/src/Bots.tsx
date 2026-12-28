@@ -21,6 +21,7 @@ import { focusDone, focusOf } from '../../shared/botFocus'
 import { hm, limitWords } from '../../shared/botHold'
 import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
+import { askPress } from '../../shared/botRows'
 import { batchMay } from '../../shared/batchCard'
 import { api, bridge, openExternal } from './api'
 import { followChat } from './aiChat'
@@ -555,28 +556,28 @@ function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen
       </div>
       <BotLine b={b} view={view} card />
       <div className="muted small bot-card-last">{b.over ? `over its spend a ${b.capMonthNow?.over ? 'month' : 'day'}` : b.failed ? `failed: ${plainLine(b.last)}` : plainLine(b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
-      {b.ask && (
+      {b.ask && (a => (
         <div className="bot-card-ask">
-          <span>{b.ask.thread && <span className="muted">in {b.ask.thread.title}: </span>}{b.ask.text}</span>
+          <span>{b.ask!.thread && <span className="muted">in {b.ask!.thread.title}: </span>}{b.ask!.text}</span>
           <div className="bot-card-opts">
-            {(b.ask.vault || b.ask.open) && (
+            {(b.ask!.vault || b.ask!.open) && (
               <button className="primary" onClick={() => onOpen(b.id, undefined, undefined, b.ask!.thread?.id)}>
-                {b.ask.vault ? 'Type it in its chat' : 'Read it in its chat'}
+                {a.chat}
               </button>
             )}
-            {b.ask.options.map((o, n) => may(b.ask!.batch, n) && (
-              <button key={`${n}-${o}`} className={n ? '' : 'primary'} onClick={() => answer(b, n)}>
-                {o}
+            {a.options.map(({ n, label }) => (
+              <button key={`${n}-${label}`} className={n ? '' : 'primary'} onClick={() => answer(b, n)}>
+                {label}
               </button>
             ))}
-            {!!b.ask.more && (
+            {!!a.more && (
               <button className="link" data-tip="Its other answers, in its chat" onClick={() => onOpen(b.id, undefined, undefined, b.ask!.thread?.id)}>
-                +{b.ask.more} more
+                +{a.more} more
               </button>
             )}
           </div>
         </div>
-      )}
+      ))(askPress(b.ask, !!bridge, api.answerOnly))}
       <BotChips b={b} view={view} onOpen={onOpen} />
       <div className="bot-card-foot muted small">
         {b.next && <span>{nextText(b.next)}</span>}

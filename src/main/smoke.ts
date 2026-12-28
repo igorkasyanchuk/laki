@@ -2750,7 +2750,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bots', async () => (await rpc('settingsSet', { bots: true }), await waitFor(() => has('[data-rail="bots"]'), "the rail's Bots"), await click('[data-rail="bots"]')()), () => hasText('.bots-page h2', 'New bot')],
     ['bot-new', async () => (await clickText('.bot-starter', 'Reviewer'), await waitFor(() => js<boolean>("document.querySelector('.bot-form input')?.value === 'Reviewer'"), 'the starter filled in'), await clickText('.bot-form button', 'Make the bot')), async () => (await hasText('.bot-row', 'Reviewer')) && hasText('.ai-hello h2', 'Give Reviewer a task')],
     ['bot-chat', async () => {
-      botAi = createServer((q, r) => void q.resume().on('end', () => r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'fake', choices: [{ message: { content: 'On it: one workspace in shop.' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }))))
+      botAi = createServer(async (q, r) => {
+        let body = ''
+        for await (const c of q) body += c
+        const last = (JSON.parse(body) as { messages: { role: string; content?: unknown }[] }).messages.at(-1)!
+        const asks = last.role === 'user' && JSON.stringify(last.content).includes('Which database') // bot-ask's
+        r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'fake', choices: [{ message: asks ? { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_ask', arguments: JSON.stringify({ question: 'Which database?', options: ['Redis', 'Postgres'] }) } }] } : { content: 'On it: one workspace in shop.' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }))
+      })
       await new Promise<void>(ok => botAi!.listen(0, '127.0.0.1', ok))
       await rpc('settingsSet', { aiEndpoint: { url: `http://127.0.0.1:${(botAi.address() as AddressInfo).port}/v1`, model: 'fake' } })
       await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, backend: 'endpoint' })
@@ -2810,6 +2816,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await add(' see /Users/someone/projects/shop ')
       await waitFor(() => js<boolean>(`document.querySelector('.bc-mirror')?.clientWidth === ${el}.clientWidth && document.querySelector('.bc-mirror').scrollHeight === ${el}.scrollHeight`), "Broadcast mode's copy, as wide as the text")
     }, async () => (await rpc('settingsSet', { broadcast: false }), await js(`(e => (e.select(), document.execCommand('delete')))(document.querySelector('.bots-page .ai-composer textarea'))`), await js<boolean>("document.querySelector('.bots-page .ai-composer textarea').value === '' && !document.querySelector('.bc-mirror')"))],
+    // U350: its question answered from its row in Needs you, the page left as it is
+    ['bot-ask', async () => {
+      const id = (await rpc<View>('state')).bots![0].id
+      await rpc('botAsk', { id, text: 'Which database do we take?' })
+      await waitFor(() => js<boolean>("[...document.querySelectorAll('.need-bot .need-acts button')].map(b => b.textContent.trim()).join() === 'Redis,Postgres,Open chat'"), 'its options in Needs you')
+      await clickText('.need-bot .need-acts button', 'Postgres')
+    }, async () => !(await has('.need-bot')) && (await has('.bots-page')) && (await rpc<{ chat: { ask?: { picked?: string } }[] }>('aiState', { chat: `bot:${(await rpc<View>('state')).bots![0].id}` })).chat.some(m => m.ask?.picked === 'Postgres')],
     ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],
     ['bot-memory', () => clickText('.bot-bar [role=tab]', 'Memory'), () => has('.bot-mem-tab .mem-new textarea')],
     // U172: Settings from a bot's tab, two sections, Escape: that bot, that tab

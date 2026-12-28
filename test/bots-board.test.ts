@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { botRefs, cardOpts } from '../src/shared/botLive.ts'
+import { askPress } from '../src/shared/botRows.ts'
 import { closeCard, isClosed } from '../src/renderer/src/botCards.ts'
 import { boardColumn, cmdLine, cmdWords, faceOf, newFromOf } from '../src/renderer/src/text.ts'
 
@@ -83,4 +84,16 @@ test("U163: botRefs: a Markdown link, a bare URL, #12, an artifact by its name; 
   assert.deepEqual(botRefs('https://x.dev/cb?token=a8Fk29dLqPz71mNc4 https://me:a8Fk29dLqPz7@x.dev/ ok'), [], 'secrets')
   assert.equal(botRefs('https://a.dev https://b.dev https://c.dev https://d.dev https://e.dev').length, 4)
   assert.equal(botRefs(`[${'x'.repeat(80)}](https://a.dev)`)[0].label.length, 40)
+})
+
+test("U350: a bot's question outside its chat: its options by their place in the list; a secret, a long one or a kept card only its chat; a phone's batch only what it may pick", () => {
+  assert.deepEqual(askPress({ options: ['Redis', 'Postgres'] }, true, false), { options: [{ n: 0, label: 'Redis' }, { n: 1, label: 'Postgres' }], chat: 'Open chat' })
+  assert.deepEqual(askPress({ options: ['a', 'b', 'c', 'd'], more: 2 }, true, false).more, 2)
+  assert.deepEqual(askPress({ options: ['typed?'], vault: true }, true, false), { options: [], chat: 'Type it in its chat' })
+  assert.deepEqual(askPress({ options: ['a', 'b'], open: true }, true, false), { options: [], chat: 'Read it in its chat' })
+  assert.deepEqual(askPress(undefined, true, false), { options: [], chat: 'Open its chat' })
+  const batch = { options: ['Run plan', 'Again', 'Cancel'], batch: 'b1' }
+  assert.equal(askPress(batch, true, false).options.length, 3, 'the Mac')
+  assert.deepEqual(askPress(batch, false, true).options, [{ n: 2, label: 'Cancel' }], 'a phone at Answer: its place kept')
+  assert.equal(askPress(batch, false, false).options.length, 3, 'a phone at Full')
 })

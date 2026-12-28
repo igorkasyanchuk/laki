@@ -3356,7 +3356,7 @@ Workspaces), keeps going past a space while the words match a name (`@Dashcraft 
 Projects before you pick it, and puts in a readable handle (`@dashcraft-maintainer`, `@шеф-кухні`; two of one name:
 `@twin-e5f6`); a chip over the box, amber when it's outside the bot's Projects. The message ends with a *Mentioned:*
 list of them by their exact ids, so it acts on that one and never one of a like name, and a bot named there isn't
-messaged. A bot's question shows in Needs you and as a notification. Agents can't make or change a bot, nor make a task that
+messaged. A bot's question shows in Needs you, with its answers to press right there (1 to 9 with its row in focus; a secret or a long one: its chat), and as a notification. Agents can't make or change a bot, nor make a task that
 asks one or reports to one; an agent may hand one a task (`laki bot ask`), and the bot hears it as that workspace's
 request, never yours. A bot that sends a task to a workspace it didn't start hears when that agent's turn ends (once,
 no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its MCP tool, `laki_tell_bot`). Off, the rail's Bots goes and every ask is refused; the bots are kept.

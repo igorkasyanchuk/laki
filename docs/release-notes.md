@@ -12,6 +12,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - What you haven't saved or sent yet survives a reload of Laki's window: a workflow's edits (*Restored what you hadn't saved*, with *Discard*), your notes on a PDF, a picture or a file, and the message in Review's agent pane.
 - A comment you're writing on a line of a diff isn't lost when you click another line or press Esc: a mark in the gutter opens it again, *Cancel* has *Undo*, and a line that's gone from the diff keeps it over the file, with *Copy*.
 - What an extension inserts goes to the box you see: the Reader's while it's open (a blank line after what's there, its pictures over the box), not the terminal behind it, so your next message goes at once. The Reader and a bot's chat have the *Insert* button too, and nothing is typed into the menu of a question.
+- A bot's question in *Needs you* has its answers as buttons (1 to 9 too): one click and it goes on, without leaving the workspace you're in. A secret or a long question still opens its chat.
 
 ## 0.115.0 · Dec 28, 2026
 

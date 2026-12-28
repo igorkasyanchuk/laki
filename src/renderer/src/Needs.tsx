@@ -7,7 +7,7 @@
 // detail (open but for a stale one); anywhere else on a card opens the tab, whatever its state. With a card focused,
 // 1–9 answer and Enter opens.
 import { haptic } from './haptic'
-import type { BotRow } from '../../shared/botRows'
+import { askPress, type BotRow } from '../../shared/botRows'
 import { lazy, Suspense, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { Ask, AskExplained, BotView, Later, PopupView, LandRed, ReviewAsk, Schedule, Suggestion, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
 import { cacheLeft, capSpent, capText } from '../../shared/types'
@@ -16,7 +16,7 @@ import { FLOW_WHY } from '../../shared/island'
 import type { PopupPick } from '../../shared/popupTaps'
 import { popupTaps } from '../../shared/popupTaps'
 import { bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, limitSaid, optLabel, secretHolds } from '../../shared/ask'
-import { api } from './api'
+import { api, api as daemon, bridge } from './api'
 import { ElicitStrip } from './Elicit'
 import { wsName } from './appCtx'
 import { AskArgs, AskCmd, AskDiff, AskSecretStrip, AskSteps, Choice, choiceProps, hiddenChips, useExplain, useSayWhy } from './Diff'
@@ -88,6 +88,7 @@ export type NeedsApi = {
   popupOpen?: (id: string) => void // F36: a window that waits for your answer: up now
   popupAnswer?: (p: PopupPick) => void // M22: one of its buttons, from the list (the phone's too)
   botOpen?: (id: string, thread?: string) => void // Bots (Labs): a bot that asks you, its chat
+  botAnswer?: (id: string, ask: string, n: number, thread?: string) => Promise<unknown> // U350: one of its question's options, from its row
   cold?: boolean // F66: a waiting card says when its cache goes cold (settings.coldHint)
   suggest?: (w: WorkspaceView, s: Suggestion, act: 'start' | 'dismiss') => Promise<unknown> // F73: Suggested's (none at Answer only)
   laterDo?: (l: Later, act: 'send' | 'again' | 'rm') => void // F106: a message whose event didn't come
@@ -229,7 +230,7 @@ export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, 
             </div>
           )}
           {api.popupOpen && popups.map(p => <PopupRow key={p.id} p={p} open={api.popupOpen!} answer={api.popupAnswer} />)}
-          {api.botOpen && bots.map(x => <BotAskRow key={`${x.b.id}:${x.r.id}`} {...x} open={api.botOpen!} />)}
+          {api.botOpen && bots.map(x => <BotAskRow key={`${x.b.id}:${x.r.id}`} {...x} api={api} />)}
           {!front && runs.map(r => <FlowAskRow key={`${r.id}:${r.at}`} r={r} api={api} />)}
           {api.flowOn && paused.map(f => <PausedRow key={`${f.source}:${f.project ?? ''}:${f.id}`} f={f} api={api} />)}
           {api.laterDo && notSent.map(l => <LaterRow key={l.id} l={l} api={api} />)}
@@ -365,13 +366,28 @@ function PopupRow({ p, open, answer }: { p: PopupView; open: (id: string) => voi
   )
 }
 
-// Bots (Labs): a bot whose question waits for you (its chat's laki_ask): its words, Open goes to its chat
+// Bots (Labs): a bot whose question waits for you (its chat's laki_ask): its words, its options to press (U350: as on the
+// Bots board; 1 to 9 too, with the row in focus), Open goes to its chat
 // a card as an agent's ask is: its name and a mark, the question in full color, a step of a series (1/10 — …) as a chip
-function BotAskRow({ b, r, open }: { b: BotView; r: BotRow; open: (id: string, thread?: string) => void }) {
+function BotAskRow({ b, r, api }: { b: BotView; r: BotRow; api: NeedsApi }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const a = askPress(api.botAnswer && (b.asks ?? (b.ask ? [b.ask] : [])).find(q => q.id === r.id), !!bridge, daemon.answerOnly)
+  const open = () => api.botOpen!(b.id, r.thread)
+  const pick = (n: number) => {
+    if (busy) return
+    setBusy(true)
+    setErr('')
+    api.botAnswer!(b.id, r.id, n, r.thread).catch((e: Error) => (setErr(e.message), setBusy(false))) // answered: the row goes with the next view, busy till then
+  }
   const m = /^\s*(\d+)\s*\/\s*(\d+)\s*[—–-]\s*/.exec(r.text ?? '')
   const q = m ? r.text!.slice(m[0].length) : r.text
   return (
-    <div className="need need-wait need-bot" data-bot={b.id} role="group" aria-label={`${b.name} asks you${q ? `: ${q}` : ''}`} onClick={() => open(b.id, r.thread)}>
+    <div className="need need-wait need-bot" data-bot={b.id} role="group" aria-label={`${b.name} asks you${q ? `: ${q}` : ''}`} aria-busy={busy || undefined} tabIndex={a.options.length ? 0 : undefined} onClick={open}
+      onKeyDown={e => {
+        const o = e.metaKey || e.ctrlKey || e.altKey ? undefined : a.options.find(x => String(x.n + 1) === e.key)
+        if (o) e.preventDefault(), e.stopPropagation(), pick(o.n)
+      }}>
       <div className="need-head">
         <span className="need-bot-mark" aria-hidden="true">
           <Icon name="robot" size={12} />
@@ -382,15 +398,20 @@ function BotAskRow({ b, r, open }: { b: BotView; r: BotRow; open: (id: string, t
       </div>
       {q && <div className="need-q">{q}</div>}
       <div className="need-acts" onClick={e => e.stopPropagation()}>
-        <button type="button" className="on" onClick={() => open(b.id, r.thread)}>
-          Open its chat <Icon name="arrowRight" size={12} />
+        {a.options.map(({ n, label }, i) => (
+          <button key={n} type="button" className={i ? undefined : 'on'} disabled={busy} onClick={() => pick(n)}>
+            {label}
+          </button>
+        ))}
+        <button type="button" className={a.options.length ? 'link' : 'on'} onClick={open}>
+          {a.more ? `+${a.more} more` : a.chat} {!a.options.length && <Icon name="arrowRight" size={12} />}
         </button>
       </div>
+      {err && <div className="warn small">{err}</div>}
     </div>
   )
 }
 
-// M9: a workflow run that asks you something (nextStep.ts flowWaits): its question and the buttons its page has
 function FlowAskRow({ r, api }: { r: FlowView; api: NeedsApi }) {
   const [busy, setBusy] = useState(false)
   const w = r.wait
