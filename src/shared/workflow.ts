@@ -195,6 +195,7 @@ export type Block = {
   timeout?: number // agent, run, wait, llm, decide, webhook: minutes
   retry?: number // agent, run, llm, decide, extension: tries again after a bad exit (fail, error), 1 to RETRY_MAX times
   retryOn?: number[] // run: only these exit codes are tried again (unset: any but 0)
+  restart?: 'again' // run (W115): a restart of Laki cut its command: run it again unasked (unset: the run asks, unless it has retry)
   question?: string // ask
   deadline?: number // ask (wait:): minutes it waits for you, then it takes fallback (W8)
   fallback?: string // ask (else:): the option's label it takes when no one answers by then: the safe way
@@ -597,6 +598,7 @@ function set(b: Block, k: string, v: string, at: string, problems: string[]) {
       const codes = v.split(/[\s,]+/).filter(Boolean).map(Number)
       return void (codes.length && codes.every(c => Number.isInteger(c) && c >= 1 && c <= 255) ? (b.retryOn = codes) : problems.push(`${at}: retry on: exit codes, 1 to 255 (retry on: 1, 75)`))
     }
+    case 'after a restart': return void (v === 'again' ? (b.restart = 'again') : v === 'ask' ? delete b.restart : problems.push(`${at}: after a restart: ask or again`))
     case 'ask': return void (b.question = v)
     case 'show': return void (b.show = v || undefined)
     case 'else': return void (b.fallback = v || undefined)
@@ -705,6 +707,7 @@ function blockFile(b: Block): string[] {
     case 'end': L.push([`end: ${b.result || 'success'}`, b.notify && 'notify: yes', b.phone && 'phone: yes', b.popover && 'popover: yes', b.modal && 'modal: yes'].filter(Boolean).join(' · ')); break
   }
   if (b.retry !== undefined || b.retryOn?.length) L.push([b.retry !== undefined && `retry: ${b.retry}`, b.retryOn?.length && `retry on: ${b.retryOn.join(', ')}`].filter(Boolean).join(' · '))
+  if (b.restart) L.push(`after a restart: ${b.restart}`)
   if (b.out?.length && OUT_KINDS.includes(b.kind)) L.push(`out: ${b.out.join(', ')}${b.outFrom ? ` · out-from: ${b.outFrom}` : ''}`)
   else if (b.outFrom) L.push(`out-from: ${b.outFrom}`)
   if (b.schema && SCHEMA_KINDS.includes(b.kind)) L.push(`schema: ${JSON.stringify(b.schema)}`) // one line: a text's own line break is \n in it
@@ -871,6 +874,7 @@ export function check(wf: Workflow, calls?: Calls): string[] {
     if (b.inputs && b.kind !== 'start') out.push(`${blockName(b)}: inputs: go on the start block`)
     if (b.retryOn?.length && b.kind !== 'run') out.push(`${blockName(b)}: retry on: is for run blocks (their exit codes)`)
     else if (b.retryOn?.length && !b.retry) out.push(`${blockName(b)}: retry on: needs retry: (how many times)`)
+    if (b.restart && b.kind !== 'run') out.push(`${blockName(b)}: after a restart: is for run blocks (their command)`)
     if (b.kind === 'ask' && !b.question?.trim()) out.push(`${blockName(b)} asks nothing`)
     if (b.kind === 'ask') out.push(...deadlineProblems(b, by))
     if (b.kind !== 'popup' && (b.files !== undefined || b.compare)) out.push(`${blockName(b)}: files: and compare: are for Show you blocks`)
@@ -1489,7 +1493,7 @@ export type Decision = { at: number; block: string; exit: string; why: string; m
 // what a run waits on: an ask (yours, a confirm before an outward action, a stuck block), an agent's turn, a command,
 // a wait block, a usage limit, your Resume; sim: a simulated block's way, yours to pick (W7)
 export type FlowWait =
-  | { kind: 'ask' | 'confirm' | 'stuck' | 'sim'; question: string; show?: string; options: string[]; form?: true /* W36: a stuck's: a Show you block's form, waited for: Show it again puts its window up anew */; tab?: string; used?: number; capped?: boolean; until?: number; fallback?: string; remindAt?: number; reminded?: boolean } // until, fallback: an ask's deadline (W8: absolute, a restart keeps it) and the option it takes then; remindAt: when it reminds you (reminded: it did); tab, used: a stalled agent's or one past its $ budget mid turn (stuck), what its block's turn has had of its timeout; capped: that one's turn stopped at twice its budget (W2)
+  | { kind: 'ask' | 'confirm' | 'stuck' | 'sim'; question: string; show?: string; options: string[]; cut?: string[] /* W115: a stuck's: the run blocks whose commands a restart cut */; form?: true /* W36: a stuck's: a Show you block's form, waited for: Show it again puts its window up anew */; tab?: string; used?: number; capped?: boolean; until?: number; fallback?: string; remindAt?: number; reminded?: boolean } // until, fallback: an ask's deadline (W8: absolute, a restart keeps it) and the option it takes then; remindAt: when it reminds you (reminded: it did); tab, used: a stalled agent's or one past its $ budget mid turn (stuck), what its block's turn has had of its timeout; capped: that one's turn stopped at twice its budget (W2)
   | { kind: 'decide'; question: string; show?: string; options: string[]; key: string; rest: string[] } // an AI decision it isn't sure of: key's answer is yours, then rest's
   | { kind: 'agent'; tab: string; queued?: string; since?: number; used?: number; nudged?: number } // queued: the prompt, while it waits in the tab's queue; since: when its timeout's clock last started, used: what it had before (time it waited for you or a limit doesn't count); nudged: when Laki checked in on it, silent
   | { kind: 'run' | 'wait' | 'day' } // day: A333: today's spend cap is reached: its block goes on as that lifts
@@ -1540,6 +1544,7 @@ export type FlowRun = {
   past?: string // the block a Resume let it into: no breakpoint there again until it's entered
   nth?: Record<string, number> // W50: each block's entries, never reset: a webhook's idempotency-key
   visits: Record<string, number>
+  cmds?: Record<string, { at: number; cmd: string; pid?: number; lstart?: string; host?: string; ms?: number /* how long it ran, as Laki stopped */; last?: string }> // W115: its commands under way, by block (daemon/flowCmd.ts): what a restart cut
   tries?: Record<string, number> // each block's tries again since it was entered (retry:)
   vars: Record<string, string>
   tabs: Record<string, string> // run:<agent> and each agent block's id → its tab
@@ -1736,6 +1741,7 @@ Then a "## <id>" per block (id: letters, digits, - _ ?). A block's first kind ke
 - workflow: <another workflow's id or name, in the same place: yours run yours, a project's its project's>, then "with task: <its task>" and "with <NAME>: <value>" lines for its variables and inputs ({{vars}} filled): runs that workflow's blocks inside this run (its workspace, budget and log). Its end success is ok, failed or stopped is fail; what its blocks name with out: comes back as {{steps.<id>.<name>}}, the last schema's answer in it as {{steps.<id>.json}} and {{steps.<id>.json.<field>}}, its end's words as {{steps.<id>.output}}. ${CALL_DEPTH} deep at most, never round in a loop; one whose start says input: task needs with task:.
 - extension: <an extension's id: laki_extensions lists them>: fetches it now (one that's turned on; a per-workspace one for the run's workspace), waits, then its data: {{steps.<id>.data}} as JSON, and each field of it as {{steps.<id>.<field>}} (a list or an object as JSON). Exits ok, error (off, no fetch, the fetch failed).
 - retry: <1 to 5> on an agent, run, llm, decide or extension block: a bad exit (fail, error) tries the block again that many times, 10 s after the first and 60 s after each later one, before it takes that way ("retry: 2 · retry on: 1, 75" on a run block: only those exit codes are tried again; unset: any but 0). An agent's next try goes to the same tab.
+- after a restart: again on a run block: a command cut off as Laki restarted runs again by itself (tests, a build); unset (ask), and with no retry:, the run asks first: a deploy or a migration never runs twice unasked.
 - out: <name>, <name>… on an agent, llm, run or webhook block: what it gives the blocks after it, {{steps.<id>.<name>}}. An agent or an llm is told to end its answer with a JSON object of them; a command's output or a webhook's response is one. A run block's out-from: stdout reads them from its stdout alone (both, unless said).
 - schema: <a JSON Schema, on one line> on an agent, llm or bot block: its answer must be JSON that matches it: {{steps.<id>.json}} is all of it, {{steps.<id>.json.<field>}} each field (nested: json.user.name; a list as JSON: each: takes it), so a choice or a case routes on it with no guessing (choice: steps.triage.json.risk equals "high"; a boolean's is "true" or "false", never yes or no). One that doesn't match is asked for once more, told what was wrong; still wrong: its error way, every mismatch in the log. It reads type, properties, required, additionalProperties, items, enum, const, minimum, maximum, minLength, maxLength, minItems, maxItems, anyOf, oneOf, pattern, format (date-time, uri, email); no $ref, allOf or not. E.g. schema: {"type":"object","required":["risk","reason"],"properties":{"risk":{"enum":["low","medium","high"]},"reason":{"type":"string"}}}
 - popup: <title> (the whole line), then "notify: yes", "popover: yes", "modal: no" and "phone: yes" on lines of their own if wanted, its body as "> " lines: HTML when it starts with <, else Markdown ({{vars}} filled): a window in Laki the user reads and closes (scrollable; no buttons; modal: no, none), a card in the window's corner with popover: yes, and a macOS notification with notify: yes. It doesn't wait; exit next. files: <paths in the workspace or its storage folder, comma-separated> shows them in it (compare: yes: two pictures, before and after); form: <a flat JSON Schema on one line, its fields strings, numbers, booleans or enums> makes it wait for the user, their answer {{steps.<id>.json}} and {{steps.<id>.json.<field>}}. For a run's result: "Job done", then {{steps.report.answer}}.

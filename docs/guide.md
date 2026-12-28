@@ -2599,6 +2599,11 @@ answer that doesn't match is asked for once more, told exactly what was wrong; a
 *error* way, every mismatch in the run's log. Every loop needs a limit (*at most 3 times,
 then…*) or an *Ask you* in it.
 
+A Run command cut off by a restart of Laki (an update is one) isn't run again unasked: the run asks, with what was cut, after
+how long and its last line: *Run it again*, *It’s done, go on* (its *ok* way) or *Stop the run*. One with tries again, or set to
+*runs again by itself* (`after a restart: again`: a new Run command has it, for tests and builds), just runs again. One still
+alive after a crash never gets a second beside it: *End it and run again*, or wait for its end.
+
 *Tries again* (`retry: 2` in the file) on an Agent, Run command, AI call, AI decision or Extension block runs it again
 when it fails, before it takes its *fail* or *error* way: 10 seconds after the first failure, a minute after each
 later one. A flaky `npm test` or a 502 from OpenRouter then costs a wait, not the run. A Run command can try again

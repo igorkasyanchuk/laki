@@ -1296,7 +1296,7 @@ const sig = (x: Proc, s: NodeJS.Signals) => {
   } catch {}
 }
 // ps' start time of a pid ('' when gone): the same pid with another start is another process
-const lstartOf = (pid: number) => new Promise<string>(ok => execFile('ps', ['-o', 'lstart=', '-p', String(pid)], { env: { ...process.env, LC_ALL: 'C' } }, (e, out) => ok(e ? '' : out.trim())))
+export const lstartOf = (pid: number) => new Promise<string>(ok => execFile('ps', ['-o', 'lstart=', '-p', String(pid)], { env: { ...process.env, LC_ALL: 'C' } }, (e, out) => ok(e ? '' : out.trim())))
 const procsFile = (bot: string) => join(botDir(bot), 'procs.json')
 function procsSave(bot: string) {
   const on = (procs.get(bot) ?? []).filter(x => x.exit === undefined && x.lstart)

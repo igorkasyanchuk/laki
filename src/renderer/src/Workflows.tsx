@@ -1439,7 +1439,7 @@ export function dropBlock(w: Workflow, id: string) {
 export const NEW_BLOCK: Record<BlockKind, Partial<Block>> = {
   start: { input: 'task' },
   agent: { name: 'Agent', agent: 'claude', text: '{{task}}' },
-  run: { name: 'Tests', cmd: 'npm test' },
+  run: { name: 'Tests', cmd: 'npm test', restart: 'again' },
   bot: { name: 'Ask a bot', bot: '', text: 'Look at this:\n\n{{prev}}' },
   llm: { name: 'Sum it up', text: 'Sum up this work in three lines, and give it a title:\n\n{{prev}}', out: ['title', 'summary'] },
   decide: {
@@ -1457,7 +1457,7 @@ export const NEW_BLOCK: Record<BlockKind, Partial<Block>> = {
   wait: { name: 'CI checks', for: 'checks' },
   save: { name: 'Save', file: 'notes.md', text: '{{prev}}' },
   extension: { name: 'Extension', extension: '' },
-  parallel: { name: 'Checks', children: [{ id: 'lint', kind: 'run', cmd: 'npm run lint' }, { id: 'test', kind: 'run', cmd: 'npm test' }] },
+  parallel: { name: 'Checks', children: [{ id: 'lint', kind: 'run', cmd: 'npm run lint', restart: 'again' }, { id: 'test', kind: 'run', cmd: 'npm test', restart: 'again' }] },
   each: { name: 'Each file', items: '{{prev}}', children: [{ id: 'one', kind: 'agent', agent: 'claude', text: 'Look at {{item}}' }] },
   call: { name: 'Run workflow', workflow: '', with: { task: '{{task}}' } },
   end: { name: 'Done', result: 'success' },
@@ -1664,7 +1664,7 @@ a/file\`; none: the run's variables as JSON), \`decide: typesafe/jev-1.13 · sur
 too, Settings › Phone pushes). A case's branch may also be \`- steps.triage.urgent.p >= 0.8 → id\` or \`- js: num('steps.triage.urgency') >= 2 → id\` (vars, num(name), json(name)). \`out: title, summary\` on an agent, llm, run or webhook block: what it gives the blocks after it, \`{{steps.<id>.title}}\` (an agent or an llm ends its answer with a JSON object of them; a command's output or a \
 response is one). \`schema: {"type": "object", …}\` (a JSON Schema on one line) on an agent, llm or bot block: its answer must be JSON that matches it (asked for once more when it doesn't, then its error way); \`{{steps.<id>.json}}\` is all of it, \`{{steps.<id>.json.<field>}}\` a field of it. An agent block's \`use: <slug>\` sends one of Run ▾'s agent actions (its slug: Settings › Actions), the \`>\` lines after it.
 
-\`> lines\` are its prompt (or text). Exits: \`next: id\`, \`ok:\`, \`fail:\`, \`error:\`, \`pass:\`; a choice's and an ask's options: \`- Label → id\`. \`max: 3 → id\` limits a block (every loop needs one, or an ask). \`retry: 2\` on an agent, run, llm, decide or extension block tries it again after a fail or an error (10 s, then 60 s), before it goes that way; a run block's \`retry on: 1, 75\`: only those exit codes. \`at: x,y\`: where it's drawn.
+\`> lines\` are its prompt (or text). Exits: \`next: id\`, \`ok:\`, \`fail:\`, \`error:\`, \`pass:\`; a choice's and an ask's options: \`- Label → id\`. \`max: 3 → id\` limits a block (every loop needs one, or an ask). \`retry: 2\` on an agent, run, llm, decide or extension block tries it again after a fail or an error (10 s, then 60 s), before it goes that way; a run block's \`retry on: 1, 75\`: only those exit codes. A run block's \`after a restart: again\`: a command a restart of Laki cut off runs again by itself (without it, and without retry, the run asks). \`at: x,y\`: where it's drawn.
 
 \`parallel: all|any\` with 2 to 6 blocks indented under it (\`  ## lint\`, then \`  run: npm run lint\`): agents (each in a tab of its own; \`perm: plan\` for all but one: they share the worktree), commands, AI calls or webhooks at once, each its own \`{{steps.<id>.*}}\`; all goes on once every one is ok, any with the first. \`each: {{steps.<id>.answer}}\` (\`as: file · max: 20 · continue: yes\`) runs the blocks indented under it once per item of a list (a JSON list, or a line each), in order, the item as \`{{item}}\` (fenced for agents: outside text); after it \`{{steps.<id>.count}}\` and each item's \`{{steps.<id>.items[0].output}}\`. \`workflow: <id or name>\` runs another of the same place inside this run, \`with task: …\` and \`with NAME: …\` lines its task and values; its blocks' \`out:\` names come back as \`{{steps.<id>.<name>}}\`, 3 deep at most.
 

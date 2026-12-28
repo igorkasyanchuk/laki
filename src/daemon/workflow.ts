@@ -5,7 +5,7 @@
 // restart resumes each at its block. Turn ends come from core's hooks (turnEnds), PR checks from its scans (prOf).
 // ponytail: runs only while the daemon is up (the Mac awake); a run block's command runs where its workspace is (an SSH
 // host's on that host: onHost)
-import { type ChildProcess, spawn } from 'node:child_process'
+import { type ChildProcess } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { held, js } from './flowJs.ts'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -31,12 +31,13 @@ import { CALL_TIMEOUT, decideSend, type Got, hookSend, llmSend, type Send, why }
 import { SCHEMA_KINDS, answerAsk, carryFromRun, filesOf, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver, dayOver } from './cap.ts'; import { BUSY, busyPhase } from '../shared/screens.ts'
 import { awake, napAdd, napsGet, napsSet, napTick, wokeAt } from './flowSleep.ts'; import { DAY_WAITS, dayClock, dayHolds, dayKid, dayStill } from './flowDay.ts'
-import { addTab, clients, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
+import { addTab, clients, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
 import { dir, flowTrustDrop, flowTrustFile } from './dir.ts'
 import { flowFiles, flowHooks, scheduleFlowEnded } from './schedule.ts'
 import { ciLogs, prAct, scanPRs } from './pr.ts'
-import { isLive, killGroup } from './resources.ts'
+import { isLive } from './resources.ts'
+import { cmdAlive, cmdBegan, cmdEnd, cmdOver, cmdsKeep, CUT_DONE, cutLook, kill, PGID_LINE, spawnIn } from './flowCmd.ts'
 import { linkAdd } from './artifacts.ts'
 import { flowAsk, flowBreakPush, flowPhone, hidden as wsHidden, mutedWs, riskGate, unheld } from './phone.ts'
 import { workEnds } from './botSteps.ts'
@@ -45,10 +46,8 @@ import { botChat, botMade, botMay, botPicked, botReport, botRun, botsPaused, bot
 import { eventHooks, eventWs, HOPS_MAX, widgetEvent, widgetUse } from './widgets.ts'
 import { abortAfter, copyTree, move, readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { budgetNow, chatSpent, costNow, parTabs, turnCost, turnFrom } from './flowCost.ts'
-import { isolationEnv } from '../shared/isolation.ts'
 import { safeOn, safeSeen } from './safe.ts'
-import { hostScript, hostUp, live as hostLive, sshOpts } from './hosts.ts'
-import { wsDir } from './sparse.ts'
+import { hostUp, live as hostLive } from './hosts.ts'
 
 const MAX_FILE = 256 << 10
 const FLOWS_KEPT = 100 // ended runs kept (live ones always)
@@ -1439,6 +1438,7 @@ function command(r: FlowRun, b: Block) {
   const child = spawnIn(r, ws, cmd, vals)
   procs.set(r.id, child)
   let out = ''
+  cmdBegan(r, b, child, cmd, ws.host, () => linesOf(r, out).at(-1) ?? '')
   let std = '' // W42: what it printed on stdout alone
   const take = (d: string) => (out = (out + d).slice(-64000))
   child.stdout!.setEncoding('utf8').on('data', d => (take(d), (std = (std + d).slice(-64000))))
@@ -1450,7 +1450,7 @@ function command(r: FlowRun, b: Block) {
   child.on('close', (code, signal) => {
     clearTimeout(timer)
     if (procs.get(r.id) !== child) return // stopped, or run again
-    procs.delete(r.id)
+    procs.delete(r.id), cmdOver(r, b.id)
     const lines = linesOf(r, out)
     r.vars[`steps.${b.id}.output`] = lines.slice(-OUTPUT_LINES).join('\n')
     r.vars[`steps.${b.id}.code`] = String(code ?? -1)
@@ -1461,20 +1461,6 @@ function command(r: FlowRun, b: Block) {
   r.wait = { kind: 'run' }
   say(r, `${blockName(b)}: ${clip(cmd, 120)}`)
   touch()
-}
-// its group: npm and what it started; an SSH host's command (onHost): its group there first, over the host's connection
-// (TERM, then KILL 3 s later), then the ssh here (once that's said, or 5 s on)
-const remote = new WeakMap<ChildProcess, { host: string; pgid: number }>()
-function kill(c: ChildProcess) {
-  const h = remote.get(c)
-  if (!h || !(h.pgid > 1)) return killGroup(c)
-  remote.delete(c)
-  const k = spawn('ssh', [...sshOpts(h.host), h.host, 'sh -s'], { stdio: ['pipe', 'ignore', 'ignore'] })
-  const then = () => (clearTimeout(t), killGroup(c))
-  const t = setTimeout(then, 5000)
-  k.on('error', then).on('close', then)
-  k.stdin!.on('error', () => {})
-  k.stdin!.end(`kill -s TERM -- -${h.pgid} 2>/dev/null\n(sleep 3; kill -s KILL -- -${h.pgid} 2>/dev/null) </dev/null >/dev/null 2>&1 &\n`)
 }
 // an SSH host's workspace whose connection is down: made first (hostUp, once), then f; one that can't be made: the run
 // waits on Try again or Stop the run (stuck), its reason said
@@ -1493,34 +1479,6 @@ function hostFirst(r: FlowRun, b: Block, ws: Workspace, f: () => void) {
     stuck(r, b, `${blockName(b)}: ${ws.host} isn't reachable${why ? ` (${why})` : ''}: Try again once it is`)
   })
   return true
-}
-// a command's process in the run's folder, a group of its own: Laki's env and the project's, its values as env (shellFill)
-function spawnIn(r: FlowRun, ws: Workspace, cmd: string, vals: Record<string, string>) {
-  if (ws.host) return onHost(r, ws, cmd, vals)
-  const storage = storageOf(ws)
-  return spawn(shell, ['-lc', cmd], { cwd: wsDir(ws), detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, LAKI_FLOW: r.id, ...(storage && { LAKI_STORAGE_FOLDER: storage }), ...vals, CI: '1' } })
-}
-// an SSH host's workspace: the command there, on the host's connection (hosts.ts sshOpts), as a script on its stdin
-// (hostScript: its folder, then the project's env and the run's values exported, each quoted as data, never on a command
-// line, then the command with its env references); not this Mac's env. Its first line says its process group there
-// (PGID_LINE, out of its output): Stop ends that group (kill). ponytail: a command there that leaves its group (setsid,
-// a daemon) runs on; a host without ps: Stop ends the ssh only
-const PGID_LINE = /(^|\n)__LAKI_PGID__(\d*)\n/
-function onHost(r: FlowRun, ws: Workspace, cmd: string, vals: Record<string, string>) {
-  if (!hostLive.has(ws.host!)) throw new Error(`${ws.host} isn't connected: open ${ws.name ?? ws.id} in Laki, then try again`)
-  const child = spawn('ssh', [...sshOpts(ws.host!), ws.host!, 'sh -s'], { detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
-  child.stdin!.on('error', () => {}) // ssh gone early: its exit says why
-  child.stdin!.end(hostScript(ws, { ...projectConfig(ws).env, LAKI_WORKSPACE: ws.id, LAKI_FLOW: r.id, ...vals, CI: '1' }, cmd, ["printf '__LAKI_PGID__%s\\n' \"$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ')\""]))
-  const h = { host: ws.host!, pgid: 0 }
-  remote.set(child, h)
-  let head = ''
-  const first = (d: Buffer) => {
-    head += d.toString()
-    const m = PGID_LINE.exec(head)
-    if (m || head.length > 4096) child.stdout!.off('data', first), m && (h.pgid = Number(m[2]))
-  }
-  child.stdout!.on('data', first)
-  return child
 }
 // its output's lines: colors and \r out (a host's PGID_LINE too), what Laki's env gave it masked (W3)
 const linesOf = (r: FlowRun, out: string) => scrub(r, out.replace(PGID_LINE, '$1').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\r/g, '').trimEnd()).split('\n')
@@ -1729,6 +1687,7 @@ function cmdSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, strin
       if (signal.aborted) return ok({ exit: 'fail', why: 'stopped', vars: {} })
       const child = spawnIn(r, ws, cmd, env)
       let out = ''
+      cmdBegan(r, b, child, cmd, ws.host, () => linesOf(r, out).at(-1) ?? '')
       let std = '' // W42
       const take = (d: string) => (out = (out + d).slice(-64000))
       child.stdout!.setEncoding('utf8').on('data', d => (take(d), (std = (std + d).slice(-64000))))
@@ -1737,7 +1696,7 @@ function cmdSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, strin
       signal.addEventListener('abort', stop, { once: true })
       child.on('error', e => (out += `\n${e.message}`))
       child.on('close', (code, sig) => {
-        signal.removeEventListener('abort', stop)
+        signal.removeEventListener('abort', stop), cmdOver(r, b.id)
         const lines = linesOf(r, out)
         const tail = lines.slice(-OUTPUT_LINES).join('\n')
         if (tail.trim()) say(`${blockName(b)}: its output`, tail)
@@ -2090,7 +2049,7 @@ function waitTick(r: FlowRun, b: Block, now: number) {
   }
 }
 
-function ask(r: FlowRun, kind: 'ask' | 'confirm' | 'stuck' | 'sim', question: string, show: string | undefined, options: string[], more?: { tab: string; used: number } | { until: number; fallback?: string; remindAt?: number }) {
+function ask(r: FlowRun, kind: 'ask' | 'confirm' | 'stuck' | 'sim', question: string, show: string | undefined, options: string[], more?: { tab: string; used: number } | { until: number; fallback?: string; remindAt?: number } | { cut: string[] }) {
   Object.assign(r, { status: 'waiting' as FlowStatus, wait: { kind, question, ...(show && { show }), options, ...more } })
   say(r, `asks you: ${question}${more && 'until' in more ? ` (no answer in ${leftWords(more.until - Date.now())}: ${more.fallback})` : ''}`, show)
   touch()
@@ -2165,6 +2124,7 @@ export async function flowAnswer(o: { id: string; n: number; text?: string; q?: 
     touch()
     return r
   }
+  if (w.kind === 'stuck' && w.cut) return cutAnswer(r, b, w, w.cut, label)
   const typed = String(o.text ?? '').trim()
   if (w.kind === 'ask') r.vars.answer = typed || label // yours: a confirm's or a retry's button isn't words for a prompt
   r.wait = undefined
@@ -2214,6 +2174,22 @@ export async function flowAnswer(o: { id: string; n: number; text?: string; q?: 
   if (w.kind === 'confirm') return say(r, `${blockName(b)}: you said do it`), void act(r, b).catch(e => stuck(r, b, `${blockName(b)}: ${(e as Error).message}`)), r
   tryAgain(r, b)
   return r
+}
+// W115: a command a restart cut, as you said: run again (the old one ended first), taken as done, or the run stopped
+async function cutAnswer(r: FlowRun, b: Block, w: FlowWait, ids: string[], label: string) {
+  const marks = ids.flatMap(id => r.cmds?.[id] ?? [])
+  const alive = (await Promise.all(marks.map(cmdAlive))).some(Boolean)
+  if (label === CUT_DONE && alive) throw new Error('it still runs: wait for its end, or End it and run again')
+  if (label !== CUT_DONE) await Promise.all(marks.map(async m => (await cmdAlive(m)) && cmdEnd(m)))
+  if (r.wait !== w) throw new Error('it asks something else now')
+  cmdOver(r)
+  Object.assign(r, { wait: undefined, status: 'running' as FlowStatus })
+  if (label === 'Stop the run') return decide(r, b, 'stop', 'you stopped it', true), finish(r, 'stopped', 'you stopped it'), r
+  if (label !== CUT_DONE) return decide(r, b, 'again', `you: ${label}`, true), enter(r, b, true), r
+  for (const id of ids) keepVars(r, b.children?.find(c => c.id === id) ?? b, { [`steps.${id}.output`]: '', [`steps.${id}.code`]: '0' })
+  if (b.kind !== 'parallel') return leave(r, b, 'ok', 'you said it’s done', true), r
+  for (const id of ids) ((r.par ??= {})[b.id] ??= {})[id] = 'ok'
+  return say(r, `${blockName(b)}: ${ids.join(', ')}: you said it’s done`), enter(r, b, true), r
 }
 // W37: a step the run is stuck on, passed over by you: it leaves by one of its own ways, what it should have given (its
 // answer, else its output; a block with a schema: JSON that matches it) yours to say. The user's alone (gates.ts)
@@ -2284,7 +2260,7 @@ function kill0(r: FlowRun) {
   quiet.delete(r.id)
   looked.delete(r.id)
   const c = procs.get(r.id)
-  procs.delete(r.id)
+  procs.delete(r.id), cmdOver(r)
   if (c) kill(c)
   calls.get(r.id)?.abort()
   calls.delete(r.id)
@@ -2601,12 +2577,13 @@ export function flowTick(at?: number, slept?: number /* tests: the Mac slept thi
 }
 
 // at the daemon's start: each run back at its block. An agent's turn was cut short: its tab resumes its chat first, and
-// agent() tells that chat to finish (RESUMED), else asks a new one again; a command runs again; asks wait on
+// agent() tells that chat to finish (RESUMED), else asks a new one again; a command asks you first, unless its block says it may run again (W115: flowCmd.ts cutLook); asks wait on
 // ponytail: a resume that fails after RESUMED went (core drops the chat within RESUME_FAIL) is a closed tab: the
 // block's error way, not the prompt again
 let resumeLater = false
 const boot = Date.now() // runs started since were never cut short
 export function flowResume() {
+  const off = state.flowTickAt // W115
   // W30: the naps it knew, and the time it was off (its last tick to now) as one more: nobody's time either
   napsSet(state.flowNaps)
   if (state.flowTickAt && runs().some(going)) flowSlept(state.flowTickAt, Date.now(), 'Laki was off')
@@ -2630,15 +2607,20 @@ export function flowResume() {
       const b = blockOf(r, r.cur)
       if (!live(r) || !b || asks(r) || r.cur !== was.get(r)) continue // moved on meanwhile: that block is under way
       if (r.wait?.kind === 'wait' || r.wait?.kind === 'retry') continue // flowTick
-      if (b.kind === 'agent') r.resumed = { block: b.id, chat: chats.get(r) }
-      else if (b.kind === 'parallel') r.resumed = { block: b.id, chats: kids.get(r) }
-      for (const h of b.kind === 'parallel' ? (b.children ?? []).filter(c => !r.par?.[b.id]?.[c.id]) : [b]) if (h.kind === 'webhook' && h.method !== 'GET' && !r.dry) say(r, `${blockName(h)}: the restart cut its request short: sent again with the same idempotency-key`) // W50
-      enter(r, b, true, true)
+      void cutLook(r, b, off).then(({ said, ask: q }) => {
+        if (!live(r) || asks(r) || r.cur !== was.get(r)) return // stopped, or moved on, meanwhile
+        for (const l of said) say(r, l)
+        if (q) return ask(r, 'stuck', q.question, q.show, q.options, { cut: q.cut }) // W115
+        if (b.kind === 'agent') r.resumed = { block: b.id, chat: chats.get(r) }
+        else if (b.kind === 'parallel') r.resumed = { block: b.id, chats: kids.get(r) }
+        for (const h of b.kind === 'parallel' ? (b.children ?? []).filter(c => !r.par?.[b.id]?.[c.id]) : [b]) if (h.kind === 'webhook' && h.method !== 'GET' && !r.dry) say(r, `${blockName(h)}: the restart cut its request short: sent again with the same idempotency-key`) // W50
+        enter(r, b, true, true)
+      }).catch(e => log(`workflow run ${r.id}: ${(e as Error).message}`))
     }
   }, RESUME_AFTER).unref()
 }
 
-export const flowStopAll = () => ((closing = true), [...new Set([...procs.keys(), ...calls.keys()])].forEach(id => kill0({ id } as FlowRun))) // shutdown: commands and requests end, a parallel's agents stay (closing)
+export const flowStopAll = () => ((closing = true), cmdsKeep(runs()), [...new Set([...procs.keys(), ...calls.keys()])].forEach(id => kill0({ id } as FlowRun))) // shutdown: commands and requests end, a parallel's agents stay (closing)
 
 // a scheduled task's workflow (schedule.ts' runSchedule): its run, through this file
 flowHooks.start = o => flowStart(o)

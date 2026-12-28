@@ -548,6 +548,15 @@ export function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, 
         </div>
       )}
       {OUT_KINDS.includes(b.kind) && field('Outputs', <Typed value={(b.out ?? []).join(', ')} placeholder="title, summary, files" onText={v => set(x => void (x.out = (n => (n.length ? n : undefined))(v.split(/[\s,]+/).filter(Boolean))))} />, outHint(b))}
+      {b.kind === 'run' && !b.retry &&
+        field(
+          'Cut off by a restart of Laki',
+          <select value={b.restart ?? 'ask'} onChange={e => set(x => void (x.restart = e.target.value === 'again' ? 'again' : undefined))}>
+            <option value="ask">the run asks you</option>
+            <option value="again">runs again by itself</option>
+          </select>,
+          b.restart ? 'For tests or a build: nothing breaks if it runs twice' : 'A deploy or a migration never runs twice unasked',
+        )}
       {b.kind === 'run' && !!b.out?.length &&
         field(
           'Outputs from',

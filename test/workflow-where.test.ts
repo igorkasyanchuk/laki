@@ -20,6 +20,7 @@ next: gate
 
 ## gate
 run: while [ ! -f {{task}} ]; do sleep 0.1; done
+after a restart: again
 ok: end
 
 ## end

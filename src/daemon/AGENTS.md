@@ -235,6 +235,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/notes.ts` | notes and To-dos: one JSON file each, their pasted files, the list with search |
 | `src/daemon/plans.ts` | specs and brainstorms: their folders, the editor's save, files, agents' output, a prototype's page |
 | `src/daemon/workflow.ts` | workflows: the sources, the engine (runs, decisions, asks, agents' turns, commands, PR waits), resume |
+| `src/daemon/flowCmd.ts` | A workflow's commands: the process here or on its SSH host (`spawnIn`), its end (`kill`), and W115's marks of those under way (`cmdBegan`, `cmdOver`, `cmdsKeep`): what a restart cut, and what to ask (`cutLook`) |
 | `src/daemon/flowCost.ts` | a workflow run's money: its agents' turns' cost (`turnCost`, a parallel's `parTabs`), `costNow` shown, `budgetNow` what its $ budget compares (A88) |
 | `src/daemon/flowDay.ts` | A333: a workflow's blocks that ask a model while today's spend cap is reached: they wait, their clock stopped (`dayHolds`, `dayKid`, `dayClock`) |
 | `src/daemon/flowSleep.ts` | W24: the Mac asleep is nobody's time: naps from presence's slept and late ticks with no CPU (`napAdd`, `napTick`), taken off workflow stall clocks and run time (`awake`) |

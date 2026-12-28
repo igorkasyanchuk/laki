@@ -1,14 +1,14 @@
 // Workflow blocks: parallel (children at once, join all or any, a restart mid-block) and a workflow run as a block of
 // another (its task and values in, outputs back, a restart inside it, Simulate, the run's one budget).
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { check, FLOW_ENDED, flowVars, hints, outsOf, parse, toFile, waitEnd } from '../src/shared/workflow.ts'
 import { callSteps, simTrace, stepsIn } from '../src/shared/workflow.ts'
-import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { fresh, openrouter, reply, running, sleep, until } from './helpers.ts'
 
 // parallel: commands (and AI calls, webhooks) at once, join all or any
 const PAR = (join: string, kids: string) => `# Par
@@ -131,7 +131,7 @@ test('workflow parallel: a restart mid-block runs only the children not done yet
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ran = join(rig.data, 'ran.txt')
   const go = join(rig.data, 'go')
-  await rig.rpc('flowSave', { id: 'par', text: PAR('all', kid('fast', `echo x >> "${ran}"`) + kid('wait', `while [ ! -f "${go}" ]; do sleep 0.2; done; echo went`)) })
+  await rig.rpc('flowSave', { id: 'par', text: PAR('all', kid('fast', `echo x >> "${ran}"`) + kid('wait', `while [ ! -f "${go}" ]; do sleep 0.2; done; echo went`) + '  after a restart: again\n') })
   const run = await rig.rpc('flowStart', { workflow: 'par', project: p.id })
   const get = () => rig.rpc('flowGet', { id: run.id })
   await until(async () => (await get()).par?.both?.fast === 'ok', 'the fast one done')
@@ -743,4 +743,90 @@ test("A333: an AI call past today's spend cap waits, its time stopped, then fini
   await rig.rpc('dayMore', { usd: 10 })
   const end = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await get()), 'the end')
   assert.deepEqual([end.status, n, end.decisions.map((d: any) => `${d.block}:${d.exit}`)], ['done', 3, ['start:next', 'one:ok', 'two:ok', 'both:ok']])
+})
+
+// W115: a command a restart cut runs again only when its block says so, or you do
+const RUN = (more = '') => `# Deploy
+One command.
+
+runs in: main
+
+## start
+input: task?
+next: work
+
+## work
+run: {{CMD}}
+${more}ok: done
+fail: bad
+
+## done
+end: success
+
+## bad
+end: failed
+`
+test('W115: a command a restart cut asks before it runs again: It’s done goes on, Run it again runs it; retry: or after a restart: again: no question; a parallel’s too', async t => {
+  const { workflow, problems } = parse(RUN('after a restart: again\n'), 'x')
+  assert.deepEqual([problems, check(workflow), workflow.blocks[1].restart], [[], [], 'again'])
+  assert.match(toFile(workflow), /^after a restart: again$/m)
+  assert.deepEqual(parse(RUN('after a restart: maybe\n'), 'x').problems, ['line 12: after a restart: ask or again'])
+  assert.equal(toFile(parse(RUN('after a restart: ask\n'), 'x').workflow).includes('after a restart'), false, 'ask: as unset')
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const lines = (f: string) => (existsSync(join(rig.data, f)) ? readFileSync(join(rig.data, f), 'utf8').trim().split('\n').length : 0)
+  // writes a line, says one, then waits for its file (never, till it's there)
+  const cmd = (f: string) => `echo x >> "${join(rig.data, f)}"; echo "step 1 of ${f}"; while [ ! -f "${join(rig.data, `${f}.go`)}" ]; do sleep 0.1; done`
+  const start = async (id: string, text: string) => (await rig.rpc('flowSave', { id, text }), (await rig.rpc('flowStart', { workflow: id, project: p.id })).id as string)
+  const ids = {
+    done: await start('done', RUN().replace('{{CMD}}', cmd('done'))),
+    again: await start('again', RUN().replace('{{CMD}}', cmd('again'))),
+    says: await start('says', RUN('after a restart: again\n').replace('{{CMD}}', cmd('says'))),
+    retry: await start('retry', RUN('retry: 1\n').replace('{{CMD}}', cmd('retry'))),
+    par: await start('par', PAR('all', kid('a', cmd('para')) + `  ## b\n  run: ${cmd('parb')}\n  after a restart: again\n`)),
+  }
+  const get = (id: string) => rig.rpc('flowGet', { id })
+  const files = ['done', 'again', 'says', 'retry', 'para', 'parb']
+  await until(() => files.every(f => lines(f) === 1), 'all at work')
+  await rig.stop()
+  for (const f of ['says', 'retry', 'para', 'parb', 'again']) writeFileSync(join(rig.data, `${f}.go`), '')
+  await rig.start()
+  const asked = async (id: string) => until(async () => (r => r.status === 'waiting' && r.wait.cut && r)(await get(id)), `${id} asks`, 20000)
+  const [done, par] = [await asked(ids.done), await asked(ids.par)]
+  await asked(ids.again)
+  assert.match(done.wait.question, /^work was cut off by a restart after \d+ s: echo x[^]*\nDid it finish\?$/)
+  assert.deepEqual([done.wait.show, done.wait.options, par.wait.cut], ['step 1 of done', ['Run it again', 'It’s done, go on', 'Stop the run'], ['a']])
+  const ends = (id: string) => until(async () => (r => FLOW_ENDED.includes(r.status) && r)(await get(id)), `${id} ends`, 20000)
+  const [says, retry] = [await ends(ids.says), await ends(ids.retry)]
+  assert.deepEqual([says.status, retry.status, lines('says'), lines('retry')], ['done', 'done', 2, 2])
+  assert.ok(says.log.some((l: string) => /work: cut off by the restart after \d+ s, runs again \(after a restart: again\)$/.test(l)), says.log.join('\n'))
+  assert.deepEqual([lines('done'), lines('again'), lines('para')], [1, 1, 1], 'not run again unasked')
+  await rig.rpc('flowAnswer', { id: ids.done, n: 1 })
+  await rig.rpc('flowAnswer', { id: ids.again, n: 0 })
+  await rig.rpc('flowAnswer', { id: ids.par, n: 1 })
+  assert.deepEqual([(await ends(ids.done)).status, (await ends(ids.again)).status, (await ends(ids.par)).status], ['done', 'done', 'done'])
+  assert.deepEqual([lines('done'), lines('again'), lines('para'), lines('parb')], [1, 2, 1, 2])
+})
+
+test('W115: the daemon killed, its command still alive: no second one, even with after a restart: again; End it and run again ends the old one first', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const [ran, go] = [join(rig.data, 'ran.txt'), join(rig.data, 'go')]
+  const pids = () => (existsSync(ran) ? readFileSync(ran, 'utf8').trim().split('\n').map(Number) : [])
+  await rig.rpc('flowSave', { id: 'dep', text: RUN('after a restart: again\n').replace('{{CMD}}', () => `echo $$ >> "${ran}"; while [ ! -f "${go}" ]; do sleep 0.1; done`) })
+  const { id } = await rig.rpc('flowStart', { workflow: 'dep', project: p.id })
+  await until(() => pids().length === 1, 'at work')
+  await until(() => JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).flows?.[0]?.cmds?.work?.lstart, 'its mark on disk')
+  process.kill(rig.info().pid, 'SIGKILL')
+  await rig.stop()
+  await rig.start()
+  const r = await until(async () => (x => x.status === 'waiting' && x)(await rig.rpc('flowGet', { id })), 'it asks', 20000)
+  assert.match(r.wait.question, /^work still runs from before Laki restarted: /)
+  assert.deepEqual([r.wait.options[0], pids().length, running(pids()[0])], ['End it and run again', 1, true])
+  await assert.rejects(rig.rpc('flowAnswer', { id, n: 1 }), /it still runs/)
+  await rig.rpc('flowAnswer', { id, n: 0 })
+  await until(() => pids().length === 2, 'the second one')
+  assert.equal(running(pids()[0]), false, 'the first one ended')
+  writeFileSync(go, '')
+  await until(async () => (await rig.rpc('flowGet', { id })).status === 'done', 'done')
 })
