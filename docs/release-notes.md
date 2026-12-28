@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.115.0 · Dec 28, 2026
 
 - When the base goes red after a PR Laki merged, *Needs you* says so once (*main is red since #812*) if the commit before it was green: *Revert* (a new PR), *Fix forward* (a workspace whose agent has the failing log) or *Not this one*. Nothing is done without your click, and the card goes once the base is green again.
 - Agents whose turn a restart cut off (the Mac's, or Laki's with its terminals) are one card in *Needs you*: what each was asked and how many files it had changed, *Continue* for the ones you tick. Nothing is sent by itself, and *Undo turn* works on what they left.
