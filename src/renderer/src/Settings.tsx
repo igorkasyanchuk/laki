@@ -161,7 +161,7 @@ export type AppSettings = Paint & {
   prIcon?: boolean // the sidebar's GitHub mark on a workspace with a PR (unset: on)
   needsList?: boolean // the sidebar's Needs you list (unset: on)
   staleAfter?: number // minutes after which a finish is stale: Needs you's Earlier, ⌘J and the bubbles last (unset: STALE_AFTER; 0: never)
-  keyOverlay?: boolean // Settings › Keys: hold ⌘ for the keys (unset: on)
+  guestKeys?: boolean; keyOverlay?: boolean // U301; Settings › Keys: hold ⌘ for the keys (unset: on)
   ownAvatar?: boolean // your GitHub picture on your own PR's mark (unset: on)
   avatars?: boolean // GitHub's pictures of PR authors and reviewers (unset: on; off: none loaded)
   prMarks?: PRMarks // the sidebar's ✓, ✓✓ and 👀 on an open PR
@@ -2789,7 +2789,7 @@ export function SettingsPage(p: {
                 ...(s.denyOn === true ? ([[s.denyKey ?? ANSWER_KEYS.deny.key, ANSWER_KEYS.deny.label]] as [string, string][]) : []),
               ]}
               onChange={keys => set({ keys })}
-              overlay={s.keyOverlay !== false}
+              guest={s.guestKeys !== false} onGuest={guestKeys => set({ guestKeys })} overlay={s.keyOverlay !== false}
               onOverlay={keyOverlay => set({ keyOverlay })}
             />
           )}

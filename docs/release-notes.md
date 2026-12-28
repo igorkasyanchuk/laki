@@ -30,6 +30,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - With *Hide secret-looking variables from agents* on, extensions don't get them either: one names the variables it uses in its `needs.env`, *Turn on* lists them, and a run that fails for want of one says which.
 - An extension's own page (a `widget.html` with a script) can take new data without being loaded again: `laki.onData(fn)` is called after each fetch, and its scroll, fields and open groups stay.
 - A Done check can try its failed tests on the commit the branch started from (Settings › the project › Done check › *Try failed tests on the base too*): one that was broken before isn't sent to the agent and spends no try.
+- ⌘J, ⌘1…⌘9, ⌃Tab, ⌘B and ⌥⌘B work while a page in the Preview or on a Browsers page has the focus (in the Preview ⌘K, ⌘[ and ⌘] too); Settings › Keys › *Laki's keys work inside a page* turns it off.
 
 ## 0.115.0 · Dec 28, 2026
 

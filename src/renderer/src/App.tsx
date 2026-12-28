@@ -2089,7 +2089,7 @@ export function App() {
   const cur = useRef<AppCtx>(null!) // the latest app: what a kept (memo'd) part's handlers call
   useEffect(() => {
     const f = (e: KeyboardEvent) => keys.current(e)
-    bridge?.onBrowserKey?.(key => key.startsWith('ws:') ? cur.current && menuGo(cur.current, key.slice(3)) : keys.current(new KeyboardEvent('keydown', { key, metaKey: true }), isKeyId(key) ? key : undefined, !isKeyId(key))) // a menu bar item's (an id, or a fixed key) or a Browsers page's, as if here
+    bridge?.onBrowserKey?.(key => key === 'ctrl-up' ? void dispatchEvent(new KeyboardEvent('keyup', { key: 'Control' })) /* U301: ⌃Tab's walk from inside a page ends */ : key.startsWith('ws:') ? cur.current && menuGo(cur.current, key.slice(3)) : keys.current(new KeyboardEvent('keydown', { key, metaKey: true }), isKeyId(key) ? key : undefined, !isKeyId(key))) // a menu bar item's (an id, or a fixed key) or a Browsers page's, as if here
     // a trackpad's swipe: back or forward, as ⌘[ and ⌘], unless what's under the pointer takes it (a terminal, a page, a
     // box that scrolls sideways)
     bridge?.onSwipe?.(dir => {
@@ -2101,7 +2101,7 @@ export function App() {
     window.addEventListener('keydown', f, true)
     return () => window.removeEventListener('keydown', f, true)
   }, [])
-  useEffect(() => void bridge?.keys?.(settings.keys ?? {}), [JSON.stringify(settings.keys ?? {})]) // the menu bar's items show them
+  useEffect(() => void bridge?.keys?.(settings.keys ?? {}, settings.guestKeys !== false), [JSON.stringify(settings.keys ?? {}), settings.guestKeys]) // the menu bar's items show them
   useEffect(() => void bridge?.systemBar?.(settings.systemBar === true), [settings.systemBar]) // Linux: the title bar main makes at the next start
 
   // the actions, once: the ⋯ menus and the palette show the same ones

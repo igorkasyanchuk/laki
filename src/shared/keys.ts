@@ -117,6 +117,18 @@ export const keyFor = (e: Press, m: KeyMap): KeyId | undefined => {
   }
 }
 
+// U301: a press while a Preview's or a Browsers page has the focus that is Laki's all the same (main sends it to the
+// window): getting around, an action's id or ⌘1…⌘9's digit; undefined: the page's. A site has ⌘K, ⌘[ and ⌘] of its own.
+// Never a key without ⌘, ⌃ or ⌥, so typing is always the page's
+const GUEST: KeyId[] = ['next', 'flipWs', 'back', 'forward', 'palette', 'sidebar', 'panel', 'full']
+const SITES: KeyId[] = ['palette', 'back', 'forward']
+export const guestKey = (e: Press, m: KeyMap, kind: 'preview' | 'browser', on = true): string | undefined => {
+  if (!on || !(e.metaKey || e.ctrlKey || e.altKey)) return
+  const id = keyFor(e, m)
+  if (id) return GUEST.includes(id) && !(kind === 'browser' && SITES.includes(id)) ? id : undefined
+  return e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && /^[1-9]$/.test(e.key) ? e.key : undefined
+}
+
 // what else has these keys: another of KEYS (the first takes them), others ([keys, name]: the global hotkey's, the
 // picker's), a fixed one, or the terminal (⌃ without ⌘ or ⌥: ⌃C, ⌃R). '': nothing
 const clashOr = (k: string, named: string | undefined, others: [string, string][]) => named ?? [...others, ...FIXED].find(([c]) => c === k)?.[1] ?? (k.includes('⌃') && !/[⌥⌘]/.test(k) && !/Tab$/.test(k) ? 'the terminal (⌃ keys without ⌘ or ⌥ are its own)' : '') /* ⌃⇥ reaches a terminal as a plain ⇥ */

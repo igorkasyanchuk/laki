@@ -1197,7 +1197,7 @@ const keptSize = (ws: string): Size => {
 // own session with few permissions: main's will-attach-webview), with back, forward and a screenshot for the agent; in
 // a browser on this Mac an iframe, localhost only (the CSP's frame-src): another site opens in a tab of its own.
 // A size (the devices bar) lays the page out at a phone's or a screen's width and height, scaled down to fit.
-// ponytail: ⌘ keys don't reach the app while the page has the focus (the guest gets them); a size is only the
+// While the page has the focus it gets the ⌘ keys but Laki's for getting around (shared/keys.ts guestKey). ponytail: a size is only the
 // viewport's: no touch, no phone's user agent
 function PreviewTab({ w, api, at, onOpen }: { w: WsInfo; api: PanelApi; at?: string /* F68: the route it opens at */; onOpen: (url: string) => void }) {
   const first = at ? previewUrl(at, w.port) : `${w.url ?? `http://localhost:${w.port}`}/` // $PORT's: by its own address (F5, wsProxy.ts) when it has one

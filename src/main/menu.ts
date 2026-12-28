@@ -278,7 +278,8 @@ const bound = (label: string, id: KeyId): MenuItemConstructorOptions => ({
   registerAccelerator: false,
   click: () => toFront(id),
 })
-ipcMain.on('keys', (e, over: unknown) => from(e) && ((keysNow = keyMap(over)), appMenu()))
+export let guestKeysOn = true // U301: Settings › Keys' Laki's keys work inside a page (index.ts reads it)
+ipcMain.on('keys', (e, over: unknown, guest?: unknown) => from(e) && ((keysNow = keyMap(over)), (guestKeysOn = guest !== false), appMenu()))
 // Labs' New Window (settings.newWindow, from App): File › New Window shown or not
 let newWinOn = false
 ipcMain.on('new-window-on', (e, on: unknown) => from(e) && !isMore(e.sender) && typeof on === 'boolean' && on !== newWinOn && ((newWinOn = on), appMenu()))

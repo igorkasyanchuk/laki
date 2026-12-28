@@ -37,7 +37,7 @@ export function KeyField({ value, def, onSet }: { value: string; def: string; on
 
 // Settings › Keys: App's own actions (shared/keys.ts KEYS), each recorded over its default (settings.keys: only the
 // ones changed); others: [keys, name] the clash check counts too (the global hotkeys, the picker)
-export function KeysSection({ cmds, onCmds, over, others, onChange, overlay, onOverlay }: { cmds?: Record<string, string>; onCmds: (c: Record<string, string>) => void;  over?: Record<string, string>; others: [string, string][]; onChange: (keys: Record<string, string>) => void; overlay: boolean; onOverlay: (on: boolean) => void }) {
+export function KeysSection({ cmds, onCmds, over, others, onChange, guest, onGuest, overlay, onOverlay }: { cmds?: Record<string, string>; onCmds: (c: Record<string, string>) => void;  over?: Record<string, string>; others: [string, string][]; onChange: (keys: Record<string, string>) => void; guest: boolean; onGuest: (on: boolean) => void; overlay: boolean; onOverlay: (on: boolean) => void }) {
   const m = keyMap(over)
   const c = cmdMap(cmds)
   const [q, setQ] = useState('')
@@ -99,6 +99,13 @@ export function KeysSection({ cmds, onCmds, over, others, onChange, overlay, onO
         </div>
       </Group>}
       {!mine.length && !theirs.length && <p className="muted small">No key matches.</p>}
+      <Group title="In a page">
+        <div className="setting-box">
+          <Switch className="switch-row" on={guest} onChange={onGuest}>
+            <Says title="Laki's keys work inside a page" hint="While a page in the Preview or on a Browsers page has the focus: the next that needs you, ⌘1…⌘9, the workspace before, the sidebar and the side panel; in the Preview ⌘K, Back and Forward too. What you type is always the page's" />
+          </Switch>
+        </div>
+      </Group>
       <Group title="Show the keys">
         <div className="setting-box">
           <Switch className="switch-row" on={overlay} onChange={onOverlay}>

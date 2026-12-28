@@ -1374,6 +1374,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('[role=tab][aria-label="Preview"]'), 'the Preview tab')
       await click('[role=tab][aria-label="Preview"]')()
     }, '.web-tools .web-pick-btn'],
+    // U301: ⌘B with the Preview's page focused is Laki's; a letter there is the page's
+    ['page-keys', async () => {
+      const side = () => js<boolean>("!!document.querySelector('.sidebar') && document.querySelector('.sidebar').getBoundingClientRect().width > 0")
+      const press = (keyCode: string, modifiers: 'meta'[] = []) => { for (const type of ['keyDown', 'keyUp'] as const) prev().sendInputEvent({ type, keyCode, modifiers }) }
+      const was = await side()
+      await prev().executeJavaScript("window.__keys = []; addEventListener('keydown', e => __keys.push(e.key), true)", true)
+      prev().focus()
+      press('B', ['meta'])
+      await waitFor(async () => (await side()) !== was, 'the sidebar, by ⌘B in the page')
+      prev().focus()
+      press('B', ['meta'])
+      await waitFor(async () => (await side()) === was, 'and back')
+      press('x')
+      await waitFor(async () => (await prev().executeJavaScript('__keys.join()')) === 'x', "x, and nothing else, the page's")
+    }, '.web-tools .web-pick-btn'],
     // Leave or Stay: the Preview's page asks to stay (a beforeunload, after a click there: Chromium's rule): Reload asks;
     // Stay keeps the page, Leave reloads it
     ['page-leave', async () => {

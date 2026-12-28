@@ -1728,8 +1728,8 @@ line, after the tab restarts.
   the file it likely comes from (a quick search of the worktree for its id, a class or its text, when one or two files
   have it); say what to change and *Send to* the workspace's agent (as its turn ends). The page's text goes in a fence
   the agent is told is data, not instructions. Esc stops (in the app only). It starts on this Mac (`localhost`); the address bar and links go anywhere, without
-  popups, the camera, the microphone or clipboard reads. Its cookies are its own and kept. While the page has the focus, ⌘ keys go to it:
-  click outside it first. In a browser (remote access), it works only on the Mac itself.
+  popups, the camera, the microphone or clipboard reads. Its cookies are its own and kept. While the page has the focus, what you type and most ⌘ keys go to it;
+  Laki's keys for getting around still work: ⌘J, ⌘1…⌘9, ⌃Tab, ⌘B, ⌥⌘B, ⇧⌘⏎, ⌘K, ⌘[ and ⌘] (on a Browsers page the last three stay the site's; Settings › Keys › *Laki's keys work inside a page* turns it off). In a browser (remote access), it works only on the Mac itself.
 - *Simulator*: a booted iOS Simulator, an Android emulator or a phone on `adb` (USB debugging), its screen live in the
   panel (a few frames a second). A click taps, a drag swipes, the box types into it (Enter sends; empty, Return), and
   the buttons press Home, Back and Apps (Android) and Lock; the camera puts a screenshot's path into the agent's prompt.
