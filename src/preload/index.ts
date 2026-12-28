@@ -60,7 +60,7 @@ contextBridge.exposeInMainWorld('laki', {
   fullScreen: (on: boolean) => ipcRenderer.send('full-screen', on), // ⌘⇧⏎: the window full screen with the tab alone, or back
   dockIcon: (png: string) => ipcRenderer.send('dock-icon', png), // Settings' Dock icon
   hotkey: (label: string): Promise<boolean> => ipcRenderer.invoke('hotkey', label), // the global hotkey ('' none): false when another app has it
-  keys: (over: Record<string, string>) => ipcRenderer.send('keys', over), // Settings › Keys' over shared/keys.ts' defaults: the menu shows them
+  keys: (over: Record<string, string>, guest?: boolean) => ipcRenderer.send('keys', over, guest), // Settings › Keys' over shared/keys.ts' defaults: the menu shows them
   // Screenshot to Laki AI's ('' none; false: it's off); macOS only: main's screenshot is screencapture
   ...(process.platform === 'darwin' && { shotKey: (label: string | false): Promise<boolean> => ipcRenderer.invoke('shot-hotkey', label) }),
   quickKey: (label: string): Promise<boolean> => ipcRenderer.invoke('quick-hotkey', label), // Q1: the quick bar's global keys ('' none)

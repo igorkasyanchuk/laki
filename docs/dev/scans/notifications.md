@@ -131,6 +131,19 @@ turn called (`slackHooks.tool`, main.ts: the chat's last tool line since then, `
 (30 s; `LAKI_SLACK_LIVE_MS`, tests') apart at most and only when it changed; its answer stops it, the line left as it
 last was. Tokens: keychain.ts `slack-app`, `slack-bot`, scrubbed from every error (`slackScrub`).
 
+M43 (`test/slack.test.ts`): a bot at work takes a Slack message into its chat's line (`aiAsk`'s `{ queued: n }`): the thread hears its place, and `Queued.done` (in memory only, `aiAsk`'s `done`) is called once as the turn that took
+it ends (`drain`: its answer or its error), or as it's taken out (`aiUnqueue`) or its chat goes (`aiForget`): `answerIn` says it in that message's own thread. A restart drops both, as it drops the message.
+
+M44 (`test/slack.test.ts`): a turn asked from Slack that ends in a question (`aiAsk`'s `asks`) posts it in that thread (`askSay`): plain (`slackHooks.asked`: no act, no perm, not the Inbox's), a button per option, six at most
+(`laki_ask_<id>_<picks>`), several one after another (`done`, as Telegram's `askOut`) and sent as one (`picks`); any other says *Answer in Laki on your Mac*. `askTap` takes a paired person's first tap, or a reply in the thread
+that names an option (`typedPick`; any other words go to the bot), through `slackHooks.aiPick`: `aiAnswer` with Slack's `origin`, which refuses an act's or a permission's. `asksOut` (memory, 200) is looked at every 2 s: one
+answered anywhere else loses its buttons (`asksGone`). Words that name no option close a plain question (`aiAsk`: *Answered in words*), as the user's own do: its bot may ask another. ponytail: after a restart its buttons do nothing.
+
+M45 (`botPhone.ts`, `test/telegram.test.ts`): a bot's question as its turn ends (`botTurnEnd`), a permission its turn waits on (ai.ts) and an Inbox card (`ownerAsk.ts`) go through `send` once, as each is born, so a restart sends none again: by
+the bot's `notify` (off: none), Quiet, Recording mode for the workspaces it's about (one that names none may name a private one), a muted workspace, `holding` (after `pushAfter`, if `askOpen` still). Plain with 4 options at most (`cardOpts`): buttons, an
+`Awaits` with `bot`; a tap is `aiAnswer` with an `origin`, so its turn isn't the user's own and an act's is refused; not taken while its bot works: the buttons stay. Any other: its words and *Open Laki on your Mac to answer.* A Done: nothing speaks
+against (`doneUp` with its `chat`) goes where an agent's done does (`to('done')`), only with `notify` unset, never a helper's, nor when every workspace it's about is muted (`ownMute`). `Shown`: the messenger that asked, or that `botOut` told, has it already.
+
 Telegram (Settings › Telegram, `telegram.ts`; `state.telegram`, the view's `telegram` by `tgView`: no token, no code, no
 ids; `keyed`: a token is kept, so a view or a push never reads the key store) is your own bot, paired with one user in its private chat. The token: `telegramSet { token }` checks it with
 `getMe` (BotFullInfo: `username`, `has_topics_enabled`), keeps it by `keychain.ts` `keyWrite('telegram', <data>/telegram-token)`

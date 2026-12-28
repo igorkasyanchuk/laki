@@ -5,7 +5,7 @@ import { migrationWords } from '../../shared/overlap'
 import type { Call } from '../../shared/api'
 import { type HTMLAttributes, type PointerEvent, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ShipBody } from './ShipBody'
-import type { SecretFound, TabView, WorkspaceView } from '../../shared/types'
+import { redBefore, type SecretFound, type TabView, type WorkspaceView } from '../../shared/types'
 import { HeldTurn } from './HeldTurn'
 import type { SplitLayer } from '../../shared/split'
 import { clipHash } from '../../shared/osc52'
@@ -54,7 +54,7 @@ const walkSaved = (): Record<string, true> => {
   }
 }
 
-export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onPull, onOverlaps, onShow }: { onShow?: (tab: string) => void /* V106: it stays and shows the ship's steps; this shows its terminal. None (a phone): it closes, the terminal in front */; onPull?: () => Promise<unknown> /* F100 */; ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
+export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onPull, onOverlaps, onShow, onAgent }: { onAgent?: (text: string) => Promise<unknown> /* U351: ShipSteps' */; onShow?: (tab: string) => void /* V106: it stays and shows the ship's steps; this shows its terminal. None (a phone): it closes, the terminal in front */; onPull?: () => Promise<unknown> /* F100 */; ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
   const [runs, setRuns] = useState(() => (ws.ship && !ws.ship.end ? ws.ship.tab : undefined)) // V106: the ship on screen: one at work as it opens too
   const seen = useRef<ShipRun>(undefined) // that ship as last seen: the view drops it 10 minutes after its end
   if (ws.ship && ws.ship.tab === runs) seen.current = ws.ship
@@ -264,7 +264,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   // F121: migrations that clash, the radar on or off: looked for once as the sheet opens
   const [clash, setClash] = useState<string>()
   useEffect(() => void (ws.kind === 'worktree' && !ws.host && call('overlapCheck', { ws: ws.id }).then(l => (c => c && setClash(migrationWords(c, c.ws ? ' in another workspace' : ` on ${c.base}`)))(l.find(c => c.migration)), () => {})), [ws.id]) // it couldn't: the radar's own words stay
-  const checks = shipChecks({ migration: clash, remote: ws.remoteAhead?.n, check: ws.check?.status, overlaps: ws.overlaps?.length ?? 0, behind: ws.stat?.behind ?? 0, base: ws.base, grown: d?.grown, files: (ws.stat?.files ?? 0) > SPLIT_FROM ? ws.stat!.files : undefined })
+  const checks = shipChecks({ migration: clash, remote: ws.remoteAhead?.n, check: redBefore(ws.check) ? 'known' : ws.check?.status, overlaps: ws.overlaps?.length ?? 0, behind: ws.stat?.behind ?? 0, base: ws.base, grown: d?.grown, files: (ws.stat?.files ?? 0) > SPLIT_FROM ? ws.stat!.files : undefined })
   // a chip's button: what it does, off meanwhile, its tip, at work
   const acts: Record<ShipCheck['key'], { do?: () => void; off?: boolean; tip?: string; busy?: boolean } | undefined> = {
     check: undefined,
@@ -282,7 +282,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   if (runs && onShow && !lost)
     return (
       <Modal title={title} onClose={onClose} wide sheet modeless className="ship-sheet ship-peek">
-        <ShipSteps run={run} lab={ws.pr?.forge === 'gitlab'} onShow={() => (onClose(), onShow(runs))} onBack={() => (setRuns(undefined), load(true))} onClose={onClose} />
+        <ShipSteps run={run} lab={ws.pr?.forge === 'gitlab'} onAgent={onAgent} onShow={() => (onClose(), onShow(runs))} onBack={() => (setRuns(undefined), load(true))} onClose={onClose} />
       </Modal>
     )
   return (

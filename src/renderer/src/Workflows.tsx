@@ -35,6 +35,7 @@ import './workflows.css'
 import './pagetitle.css'
 import { hc, dayClock, clock, said } from './text'
 import { haptic } from './haptic'
+import { drafts, Restored } from './flowDrafts'
 import { Inspector, shows, VarList, VarsBody } from './WorkflowsInspector'
 
 export type WorkflowsApi = {
@@ -68,8 +69,6 @@ export const asksYou = (r: { status: string; wait?: FlowRun['wait'] }) => r.stat
 const atEnd = (r: { wait?: FlowRun['wait'] }) => r.wait?.kind === 'hold' && r.wait.end !== undefined // parked before the run's end: cur is the block it finished
 export const same = (a: Sel | null | undefined, w: { id: string; source: WorkflowSource; project?: string }) => !!a && a.id === w.id && a.source === w.source && (a.project ?? '') === (w.project ?? '')
 export const ended = (r: { status: FlowRun['status'] }) => FLOW_ENDED.includes(r.status)
-// unsaved edits, by workflow: kept while Laki runs, whatever closes the editor (the rail, another page, a notification)
-const drafts = new Map<string, string>()
 const breaks = new Map<string, string[]>() // each workflow's breakpoints (keyOf): the canvas's dots, its next Start's
 export type Brk = { on: string[]; toggle: (id: string) => void } // the canvas's breakpoint dots
 const keyOf = (w: { id: string; source: WorkflowSource; project?: string }) => `${w.source}/${w.project ?? ''}/${w.id}`
@@ -1133,7 +1132,7 @@ function Editor({ item, block, all = [], onOpenFlow, projects, presets, actions,
       `the workflow "${wf.name}" open in its editor (id ${item.id}, source ${item.source}${item.project ? `, project ${item.project}` : ''}${dirty ? ', with changes not saved yet' : ''}). To change it, write the whole file back with laki_workflow_write, the same id and project. Its file as the editor shows it now:\n<workflow>\n${text.slice(0, 6000)}${text.length > 6000 ? '\n… (cut: laki_workflows with its id has all of it)' : ''}\n</workflow>`
     return () => void (pageNow.workflow = undefined)
   })
-  useEffect(() => void (dirty ? drafts.set(keyOf(item), text) : drafts.delete(keyOf(item))), [text, item.text])
+  useEffect(() => void (dirty ? drafts.set(keyOf(item), text, seen.current) : drafts.delete(keyOf(item))), [text, item.text])
   const edit = (f: (w: Workflow) => void) => {
     const w: Workflow = JSON.parse(JSON.stringify(wf))
     f(w)
@@ -1288,6 +1287,7 @@ function Editor({ item, block, all = [], onOpenFlow, projects, presets, actions,
           <span className="wf-src">{item.source === 'yours' ? 'yours' : ro ? 'a template that comes with Laki' : `${projects.find(p => p.id === item.project)?.name ?? item.project} · .laki/workflows/${item.id}.md`}</span>
           {wf.desc && <span className="wf-desc">{wf.desc}</span>}
           {ro && <span className="wf-agent">A template: Use this… copies it into yours or a project's, where you change it and run it{wf.on ? <>; the copy starts on <code>{wf.on}</code></> : ''}</span>}
+          <Restored id={keyOf(item)} file={item.text} text={text} onDiscard={() => replace(item.text)} />
           {item.byAgent && <span className="wf-agent">An agent wrote it: read it, then Save it. Until then only Start here runs it (no schedule, event or agent)</span>}
           {item.untrusted && !item.byAgent && (
             <span className="wf-agent">
@@ -1439,7 +1439,7 @@ export function dropBlock(w: Workflow, id: string) {
 export const NEW_BLOCK: Record<BlockKind, Partial<Block>> = {
   start: { input: 'task' },
   agent: { name: 'Agent', agent: 'claude', text: '{{task}}' },
-  run: { name: 'Tests', cmd: 'npm test' },
+  run: { name: 'Tests', cmd: 'npm test', restart: 'again' },
   bot: { name: 'Ask a bot', bot: '', text: 'Look at this:\n\n{{prev}}' },
   llm: { name: 'Sum it up', text: 'Sum up this work in three lines, and give it a title:\n\n{{prev}}', out: ['title', 'summary'] },
   decide: {
@@ -1457,7 +1457,7 @@ export const NEW_BLOCK: Record<BlockKind, Partial<Block>> = {
   wait: { name: 'CI checks', for: 'checks' },
   save: { name: 'Save', file: 'notes.md', text: '{{prev}}' },
   extension: { name: 'Extension', extension: '' },
-  parallel: { name: 'Checks', children: [{ id: 'lint', kind: 'run', cmd: 'npm run lint' }, { id: 'test', kind: 'run', cmd: 'npm test' }] },
+  parallel: { name: 'Checks', children: [{ id: 'lint', kind: 'run', cmd: 'npm run lint', restart: 'again' }, { id: 'test', kind: 'run', cmd: 'npm test', restart: 'again' }] },
   each: { name: 'Each file', items: '{{prev}}', children: [{ id: 'one', kind: 'agent', agent: 'claude', text: 'Look at {{item}}' }] },
   call: { name: 'Run workflow', workflow: '', with: { task: '{{task}}' } },
   end: { name: 'Done', result: 'success' },
@@ -1664,7 +1664,7 @@ a/file\`; none: the run's variables as JSON), \`decide: typesafe/jev-1.13 · sur
 too, Settings › Phone pushes). A case's branch may also be \`- steps.triage.urgent.p >= 0.8 → id\` or \`- js: num('steps.triage.urgency') >= 2 → id\` (vars, num(name), json(name)). \`out: title, summary\` on an agent, llm, run or webhook block: what it gives the blocks after it, \`{{steps.<id>.title}}\` (an agent or an llm ends its answer with a JSON object of them; a command's output or a \
 response is one). \`schema: {"type": "object", …}\` (a JSON Schema on one line) on an agent, llm or bot block: its answer must be JSON that matches it (asked for once more when it doesn't, then its error way); \`{{steps.<id>.json}}\` is all of it, \`{{steps.<id>.json.<field>}}\` a field of it. An agent block's \`use: <slug>\` sends one of Run ▾'s agent actions (its slug: Settings › Actions), the \`>\` lines after it.
 
-\`> lines\` are its prompt (or text). Exits: \`next: id\`, \`ok:\`, \`fail:\`, \`error:\`, \`pass:\`; a choice's and an ask's options: \`- Label → id\`. \`max: 3 → id\` limits a block (every loop needs one, or an ask). \`retry: 2\` on an agent, run, llm, decide or extension block tries it again after a fail or an error (10 s, then 60 s), before it goes that way; a run block's \`retry on: 1, 75\`: only those exit codes. \`at: x,y\`: where it's drawn.
+\`> lines\` are its prompt (or text). Exits: \`next: id\`, \`ok:\`, \`fail:\`, \`error:\`, \`pass:\`; a choice's and an ask's options: \`- Label → id\`. \`max: 3 → id\` limits a block (every loop needs one, or an ask). \`retry: 2\` on an agent, run, llm, decide or extension block tries it again after a fail or an error (10 s, then 60 s), before it goes that way; a run block's \`retry on: 1, 75\`: only those exit codes. A run block's \`after a restart: again\`: a command a restart of Laki cut off runs again by itself (without it, and without retry, the run asks). \`at: x,y\`: where it's drawn.
 
 \`parallel: all|any\` with 2 to 6 blocks indented under it (\`  ## lint\`, then \`  run: npm run lint\`): agents (each in a tab of its own; \`perm: plan\` for all but one: they share the worktree), commands, AI calls or webhooks at once, each its own \`{{steps.<id>.*}}\`; all goes on once every one is ok, any with the first. \`each: {{steps.<id>.answer}}\` (\`as: file · max: 20 · continue: yes\`) runs the blocks indented under it once per item of a list (a JSON list, or a line each), in order, the item as \`{{item}}\` (fenced for agents: outside text); after it \`{{steps.<id>.count}}\` and each item's \`{{steps.<id>.items[0].output}}\`. \`workflow: <id or name>\` runs another of the same place inside this run, \`with task: …\` and \`with NAME: …\` lines its task and values; its blocks' \`out:\` names come back as \`{{steps.<id>.<name>}}\`, 3 deep at most.
 
@@ -2209,7 +2209,7 @@ function RunView({ id, entry, item, onOpenFlow, ahead, api, pname, ws, tabs, onG
       {r.status === 'queued' && <div className="wf-note">Queued: {ahead ? `${ahead} ${ahead === 1 ? 'run' : 'runs'} of ${r.flow.name} ahead of it` : 'next in line'}. It starts {r.pick ? 'in the workspace you picked' : r.where === 'main' ? 'in the project’s folder' : 'in a worktree of its own'} once a run of it ends (at once: {r.flow.runs ?? RUNS_AT_ONCE}).</div>}
       {r.hold && !parked && <div className="wf-note">Pausing: {r.cur ? `${blockName(blockIn(r, r.cur) ?? { id: r.cur, kind: 'agent' })} is finishing. ` : ''}No next block will start.</div>}
       {parked && <div className="wf-note">{parked.brk === 'breakpoint' ? 'At a breakpoint: paused' : 'Paused'} before {parked.end !== undefined ? 'the end' : blockName(blockIn(r, r.cur) ?? { id: r.cur ?? '', kind: 'agent' })}{parked.again ? ' (its try again)' : ''}: {parked.brk ? 'Step runs it, Continue goes on' : 'Resume goes on from there'}. Its variables can change now (State).</div>}
-      {r.status === 'paused' && r.wait?.kind === 'limit' && <div className="wf-note">Paused at a usage limit: it goes on when the limit resets{r.wait.until ? `, at ${clock(r.wait.until)}` : ''}.</div>}
+      {r.wait?.kind === 'day' && <div className="wf-note">Waits: today’s spend cap is reached. It goes on tomorrow, or as you raise it (Settings › Notifications).</div>}{r.status === 'paused' && r.wait?.kind === 'limit' && <div className="wf-note">Paused at a usage limit: it goes on when the limit resets{r.wait.until ? `, at ${clock(r.wait.until)}` : ''}.</div>}
       {mode === 'log' ? (
         <RunLog log={r.log} />
       ) : mode === 'time' ? (

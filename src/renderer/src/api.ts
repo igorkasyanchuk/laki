@@ -79,7 +79,7 @@ type Bridge = {
   setLoginItem?(on: boolean): Promise<boolean | null>
   dockIcon?(png: string): void // Settings' Dock icon, a PNG data URL (main's app.dock.setIcon)
   hotkey?(label: string): Promise<boolean> // the global hotkey, keyLabel's text ('' none): false when another app has it (main's globalShortcut)
-  keys?(over: Record<string, string>): void // Settings › Keys' (settings.keys): the menu bar's items show them, a Browsers page's ⌘T/⌘W follow them
+  keys?(over: Record<string, string>, guest?: boolean /* U301: settings.guestKeys */): void // Settings › Keys' (settings.keys): the menu bar's items show them, a Browsers page's ⌘T/⌘W follow them
   shotKey?(label: string | false): Promise<boolean> // Screenshot to Laki AI's ('' none; false: off, no menu bar item either)
   quickKey?(label: string): Promise<boolean> // Q1: the quick bar's global keys ('' none)
   answerKey?(which: 'allow' | 'deny', label: string): Promise<boolean> // Allow / Deny the newest ask's global keys ('' none)

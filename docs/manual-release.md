@@ -142,7 +142,7 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 
 ## What it does
 
-1. **Preflight**: the Mac plugged in; a clean tree on `main`, not behind `origin`; `## Next` in the notes; `gh` signed in and the
+1. **Preflight**: a clean tree on `main`, not behind `origin`; `## Next` in the notes; `gh` signed in and the
    releases repo public; Docker running; Laki.app quit; Rosetta; the Developer ID in the Keychain and the notary
    profile answering. It stops here, before anything changes, if one is missing.
 2. **Checks**: `npm ci`, `npm run typecheck`, `npm run test:release`, and beside it (each into a log, read out and judged once the

@@ -10,6 +10,7 @@ import { type AiAct, type AiAsk, type AiMsg, askOpen, type BotView } from '../sh
 import { aiAnswer, aiHooks, changed, doItems, doneWords, tgRpcs, thread } from './ai.ts'
 import type { Rpc } from '../shared/tools.ts'
 import { botChat, botIdOf, botReport, botThreadOf } from './bots.ts'
+import { phoneBotAsk } from './botPhone.ts'
 import { log, prs, state, tabStatus } from './core.ts'
 
 type Chat = ReturnType<typeof thread>
@@ -32,9 +33,11 @@ export function inboxCard(t: Chat, act: AiAct, text: string, options: string[], 
   if (!ONE.includes(act.kind)) act.items ??= [{ id: act.id, label: act.label, ...(act.text !== undefined && { text: act.text }), ...(act.goes && { goes: act.goes }) }] // a result an item, one or many: a restart knows what was done
   const busy = (act.items ?? [act]).flatMap(i => (busyNow(act.kind, i.id) ? [i.id] : []))
   const ask: AiAsk = { id: randomBytes(6).toString('hex'), options, act, inbox: true, until: now() + INBOX_TTL, ...(busy.length && { busy }) }
-  t.chat.push({ role: 'ai', text: `${text}\n\nValid until ${hhmm(ask.until!)}.`, at: Date.now(), ask })
+  const m: AiMsg = { role: 'ai', text: `${text}\n\nValid until ${hhmm(ask.until!)}.`, at: Date.now(), ask }
+  t.chat.push(m)
   waiting.set(ask.id, t.id)
   changed(t)
+  phoneBotAsk(t.id, m) // M45
   return said(ask)
 }
 // why an item isn't touched after all, by the state as it is now ('': it may be)

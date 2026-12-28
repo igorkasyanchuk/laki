@@ -29,8 +29,9 @@ import type { AppSettings } from './Settings'
 import { Term } from './Term'
 import { paintKey, paintOf, transparent } from './themes'
 import { Says } from './SettingsKit'
-import { ask, askText, Icon, IconButton, ScrollEdge, Switch, useMenu } from './ui'
+import { ask, askText, BotFace, Icon, IconButton, ScrollEdge, Switch, useMenu } from './ui'
 import { triggerWords } from './triggerWords' // W7: a routine on an event
+import { whenSays } from '../../shared/botWhen'
 
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
 const set = (b: BotView, o: Record<string, unknown>, err: (e: string) => void) => (err(''), api.call('botSet', { id: b.id, ...o }).catch(fail(err)))
@@ -69,10 +70,19 @@ function WaitLine({ x }: { x: BotTask }) {
     </span>
   )
 }
+// A186: a task it gave another bot: that one's face, how it stands there; a click opens its Tasks
+function GaveLine({ x, them, onBot }: { x: BotTask; them?: BotView; onBot?: (id: string) => void }) {
+  const row = them?.tasks?.find(t => t.id === x.gave!.task)
+  return (
+    <button type="button" className="link bot-wait muted small" disabled={!them || !onBot} data-tip={`${x.gave!.name} has it: what comes after it waits till it's done there`} onClick={() => them && onBot?.(them.id)}>
+      {them && (them.face ? <BotFace b={them} size={12} /> : <Icon name="robot" size={12} />)} with {x.gave!.name} · {row?.gave ? `with ${row.gave.name}` : (row?.state ?? 'open')}
+    </button>
+  )
+}
 // F11: its flag (normal, high, low: a click goes round), high first; ⋯ › Give to… another bot its talk settings allow, or
 // your To-dos (botTaskGive)
 const PRI_NEXT = { normal: 'high', high: 'low', low: 'normal' } as const
-export function BotTasks({ b, bots, onSpec, onLimit }: { b: BotView; bots: BotView[]; onLimit?: () => void; onSpec?: (project: string, slug: string) => void }) {
+export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue }: { queue?: boolean /* the daemon has A187's */; b: BotView; bots: BotView[]; onLimit?: () => void; onBot?: (id: string) => void /* its Tasks */; onSpec?: (project: string, slug: string) => void }) {
   const [err, setErr] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [menu, openMenu] = useMenu()
@@ -80,8 +90,23 @@ export function BotTasks({ b, bots, onSpec, onLimit }: { b: BotView; bots: BotVi
   const save = (next: BotTask[]) => void set(b, { tasks: next }, setErr)
   const give = (x: BotTask, to: string) => void (setErr(''), api.call<{ stayed?: { name?: string; why: string }[] }>('botTaskGive', { id: b.id, task: x.id, to }).then(r => r.stayed?.length && setErr(`Given. ${r.stayed.map(w => `${w.name ?? 'A workspace'} stays with ${b.name}: ${w.why}`).join('. ')}`), fail(setErr)))
   const takers = bots.filter(y => y.id !== b.id && !y.talk?.closed && (!b.talk?.to || b.talk.to.includes(y.id)))
+  // A187: its place in line, by a drag of its grip or the arrows on it: past one of another priority, that one's is its own
+  const [drag, setDrag] = useState('')
+  const line = tasks.filter(t => t.state !== 'done').toSorted((x, y) => taskOrder(x) - taskOrder(y))
+  const move = (id: string, to: number) => {
+    const x = line.find(t => t.id === id)
+    if (!x || !line[to] || line[to].id === id) return
+    const rest = line.filter(t => t.id !== id)
+    rest.splice(to, 0, { ...x, pri: line[to].pri })
+    save([...rest, ...tasks.filter(t => t.state === 'done')])
+  }
   const row = (x: BotTask) => (
-    <li key={x.id} className={`bot-task t-${x.state}`}>
+    <li key={x.id} className={`bot-task t-${x.state}${drag === x.id ? ' dragging' : ''}`} onDragOver={e => drag && x.state !== 'done' && e.preventDefault()} onDrop={e => drag && (e.preventDefault(), move(drag, line.indexOf(x)), setDrag(''))}>
+      {x.state !== 'done' && line.length > 1 && (
+        <button type="button" className="bot-task-grip" draggable data-tip="Drag to move it (↑ ↓)" aria-label={`Move “${x.text}”: up and down arrows`} onDragStart={e => (e.dataTransfer.setData('text/plain', x.text), (e.dataTransfer.effectAllowed = 'move'), setDrag(x.id))} onDragEnd={() => setDrag('')} onKeyDown={e => (e.key === 'ArrowUp' || e.key === 'ArrowDown') && (e.preventDefault(), move(x.id, line.indexOf(x) + (e.key === 'ArrowUp' ? -1 : 1)))}>
+          ⋮⋮
+        </button>
+      )}
       <input type="checkbox" aria-label="Done" checked={x.state === 'done'} onChange={e => save(tasks.map(t => (t.id === x.id ? { ...t, state: e.target.checked ? 'done' : 'open' } : t)))} />
       {x.state !== 'done' && (
         <button type="button" className={`bot-task-pri p-${x.pri ?? 'normal'}`} data-tip={`${x.pri === 'high' ? 'High' : x.pri === 'low' ? 'Low' : 'Normal'} priority: a click changes it`} aria-label={`Priority: ${x.pri ?? 'normal'}`} onClick={() => save(tasks.map(t => (t.id === x.id ? { ...t, pri: (p => (p === 'normal' ? undefined : p))(PRI_NEXT[x.pri ?? 'normal']) } : t)))}>
@@ -97,14 +122,15 @@ export function BotTasks({ b, bots, onSpec, onLimit }: { b: BotView; bots: BotVi
           {blockersOf(tasks, x).length > 0 && <span className="bot-task-blocked">blocked</span>}
         </span>
       )}
-      {x.state === 'waiting' && <WaitLine x={x} />}
+      {x.gave && x.state !== 'done' ? <GaveLine x={x} them={bots.find(y => y.id === x.gave!.bot)} onBot={onBot} /> : x.state === 'waiting' && <WaitLine x={x} />}
       {x.specShown && (
         <button type="button" className="link muted small" disabled={!onSpec} onClick={() => x.spec && onSpec?.(x.spec.project, x.spec.slug)}>
           Spec: {x.specShown.title}
           {x.specShown.steps && ` · ${x.specShown.steps[0]}/${x.specShown.steps[1]}`}
         </button>
       )}
-      {x.state !== 'done' && <IconButton icon="more" title={(h => (h ? `Give to…: ${h}` : 'Give to…'))(giveHeld(tasks, x))} disabled={!!giveHeld(tasks, x)} onClick={e => openMenu(e, [{ label: 'Give to me', icon: 'checkSquare', hint: 'your To-dos', run: () => give(x, 'me') }, ...takers.map(y => ({ label: `Give to ${y.name}`, icon: 'gift' as const, run: () => give(x, y.id) }))], 'right')} />}
+      {x.gave && x.state !== 'done' && <IconButton icon="undo" title={`Take back from ${x.gave.name}, while it hasn't begun`} onClick={() => void (setErr(''), api.call('botTask', { id: b.id, op: 'back', task: x.id }).catch(fail(setErr)))} />}
+      {x.state !== 'done' && !x.gave && <IconButton icon="more" title={(h => (h ? `Give to…: ${h}` : 'Give to…'))(giveHeld(tasks, x))} disabled={!!giveHeld(tasks, x)} onClick={e => openMenu(e, [{ label: 'Give to me', icon: 'checkSquare', hint: 'your To-dos', run: () => give(x, 'me') }, ...takers.map(y => ({ label: `Give to ${y.name}`, icon: 'gift' as const, run: () => give(x, y.id) }))], 'right')} />}
       <IconButton icon="x" title="Delete" onClick={() => save(tasks.filter(t => t.id !== x.id))} />
     </li>
   )
@@ -137,8 +163,13 @@ export function BotTasks({ b, bots, onSpec, onLimit }: { b: BotView; bots: BotVi
         </>
       )}
       <h4 className="muted small">Tasks</h4>
+      {bridge && queue && ( // A187: Laki's window alone turns it on
+        <Switch className="switch-row" on={!!b.queue} onChange={v => void set(b, { queue: v || null }, setErr)}>
+          <Says title="Works through its tasks" hint={b.queueSays ?? 'Free, it starts its next open task by itself, one at a time, within its limits'} />
+        </Switch>
+      )}
       {!tasks.length && <p className="muted">Its task list: it keeps one as it works (ask it to). None yet.</p>}
-      <ul className="bot-tasks">{tasks.filter(t => t.state !== 'done').toSorted((x, y) => taskOrder(x) - taskOrder(y)).map(row)}</ul>
+      <ul className="bot-tasks">{line.map(row)}</ul>
       {!!done.length && (
         <>
           <button type="button" className="link small" onClick={() => setShowDone(!showDone)}>
@@ -149,14 +180,19 @@ export function BotTasks({ b, bots, onSpec, onLimit }: { b: BotView; bots: BotVi
       )}
       <h4 className="muted small">Check-ins</h4>
       {!b.wakes?.length ? (
-        <p className="muted small">None: it sets one when it means to look again later.</p>
+        <p className="muted small">None: it sets one when it means to look again later, or waits for a PR, an issue, a release or a workspace (Laki looks, no model asked).</p>
       ) : (
         <ul className="bot-tasks">
           {b.wakes.map(w => (
             <li key={w.id} className="bot-task">
-              <span className="muted small">{dayClock(w.at)}</span>
+              <span className="muted small">{w.when && 'by '}{dayClock(w.at)}</span>
               <span className="grow">
-                {w.note}
+                {w.when ? whenSays(w.when) : w.note}
+                {w.when && (
+                  <span className="muted small">
+                    {w.note && ` · ${w.note}`} · {w.seen ? `looked ${since(w.seen.at) === 'just now' ? 'just now' : `${since(w.seen.at)} ago`}: ${w.seen.now}` : 'not looked at yet'}
+                  </span>
+                )}
                 {w.off && <span className="muted small"> · due, waits: the bot was off</span>}
               </span>
               <button type="button" className="small" onClick={() => void set(b, { wakes: b.wakes!.filter(x => x.id !== w.id).map(x => x.id) }, setErr)}>
@@ -907,10 +943,10 @@ export function BotFresh({ b, name }: { b: BotView; name: string }) {
   )
 }
 function BotPrevious({ b }: { b: BotView }) {
-  const [list, setList] = useState<{ name: string; at: number; turns: number }[]>([])
+  const [list, setList] = useState<{ name: string; at: number; turns: number; title?: string }[]>([])
   const [open, setOpen] = useState<{ name: string; chat: AiMsg[] }>()
   const [err, setErr] = useState('')
-  const load = () => api.call<{ chats: { name: string; at: number; turns: number }[] }>('botChats', { id: b.id }).then(r => setList(r.chats), fail(setErr))
+  const load = () => api.call<{ chats: { name: string; at: number; turns: number; title?: string }[] }>('botChats', { id: b.id }).then(r => setList(r.chats), fail(setErr))
   useEffect(() => void load(), [b.id, b.rotatedAt])
   if (!list.length) return err ? <span className="err small">{err}</span> : null
   return (
@@ -921,8 +957,9 @@ function BotPrevious({ b }: { b: BotView }) {
           <div className="bot-runs">
             <button type="button" className="bot-work-open" aria-expanded={open?.name === c.name} onClick={() => (open?.name === c.name ? setOpen(undefined) : void api.call<{ chat: AiMsg[] }>('botChats', { id: b.id, name: c.name }).then(r => setOpen({ name: c.name, chat: r.chat }), fail(setErr)))}>
               <Icon name="clock" size={12} />
-              <b>{dayClock(c.at)}</b>
+              <b>{c.title ?? dayClock(c.at)}</b>
               <span className="muted small">
+                {c.title && `${dayClock(c.at)} · `}
                 {c.turns} turn{c.turns === 1 ? '' : 's'}
               </span>
             </button>
@@ -1293,7 +1330,7 @@ export function BotFind({ b, onThread, onClose }: { b: BotView; onThread: (id?: 
           {!hits.length && <span className="muted small">Nothing with “{q.trim()}”.</span>}
           {hits.map((h, i) => (
             <button key={i} type="button" className="bot-work-open" onClick={() => go(h)}>
-              <span className="muted small bot-find-where">{h.where === 'thread' ? h.title : h.where === 'previous' ? 'Previous chat' : 'Chat'} · {h.at ? dayClock(h.at) : ''}</span>
+              <span className="muted small bot-find-where">{h.where === 'thread' ? h.title : h.where === 'previous' ? (h.title ?? 'Previous chat') : 'Chat'} · {h.at ? dayClock(h.at) : ''}</span>
               <span className="small">
                 <b>{h.role === 'ai' ? b.name : 'You'}:</b> {h.text}
               </span>
@@ -1391,7 +1428,7 @@ export function BotStorage({ b, name }: { b: BotView; name: string }) {
   const load = () => void api.call<Disk>('botDisk', { id: b.id }).then(setD, fail(setErr))
   useEffect(load, [b.id, b.rotatedAt])
   const clear = () =>
-    void ask(`Delete ${b.name}'s previous chats?`, { text: 'Its chat, threads, memory and files stay. This cannot be undone.', ok: 'Delete', danger: true }).then(
+    void ask(`Delete ${b.name}'s previous chats?`, { text: 'Its chat, threads, memory and files stay. Older tasks go to the Trash, the rest cannot be undone.', ok: 'Delete', danger: true }).then(
       ok => void (ok && api.call<{ chats: { name: string }[] }>('botChats', { id: b.id }).then(r => Promise.all(r.chats.map(c => api.call('botChatRm', { id: b.id, name: c.name })))).then(load, fail(setErr))),
     )
   if (!d) return err ? <span className="err small">{err}</span> : null

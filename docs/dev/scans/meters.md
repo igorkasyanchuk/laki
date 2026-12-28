@@ -147,7 +147,7 @@ ledger's `skip` (above). Where each chat shows: a Laki tab's under its workspace
 meters.ts `whereOf`, the Laki project or worktree with the longest folder that holds it (both resolved; a folder gone
 since: its nearest one still there, the rest as said) names it (`<project> · <workspace>`, Recording mode: a private one
 unnamed), else *Outside Laki · <its last two folders>*, none said *Unknown folder*: `usageDays`' rows' `where`. The
-Usage page (Usage.tsx) filters In Laki (Laki's tabs and Laki AI), Outside Laki and All (the default), and by agent; it
+Usage page (UsagePage.tsx) filters In Laki (Laki's tabs and Laki AI), Outside Laki and All (the default), and by agent; it
 reads again as a scan ends (`View.usageScan`: `at`, `running`). Today counts every chat; `todayView`'s `out` is the
 outside ones' (the popup's *Outside Laki* row, *Today*'s tip: In Laki and Outside apart); its workspaces Laki's. A
 workspace's cap, a goal's and a workflow's budget still count only Laki's tabs (`meterView`). Tested in
@@ -169,7 +169,7 @@ agent, `days` (day, model: a `Row`), `keys`, `pre`), written 2 s after a read (`
 as the daemon stops), 90 days kept. A `Row` (share.ts): `{ p }` parts, priced now; `{ tokens, cost, own }` an agent's own
 count (Grok's and OpenCode's price; agy's no cost: no price); `{ tokens, cost }` one kept before parts (old: its cost then).
 `usageDays` (`daysRows`): a row per day, agent, model and workspace with `priced` (false: no price), `old`, `read` and
-`input` (the cache's share: Usage.tsx *From cache*). `test/meter.test.ts`: the prices, a 1-hour write, fast mode, long
+`input` (the cache's share: UsagePage.tsx *From cache*). `test/meter.test.ts`: the prices, a 1-hour write, fast mode, long
 prompts, the fixtures' models all priced (`test/fixtures/transcripts`), a re-price of a kept day (`PRICE_OWN` changed), a
 subagent and a spawned codex thread (`test/fixtures/transcripts`), a fork's copy once over a restart.
 **No price is never free (A88)**: `types.ts` `guardPrice(model)` is `priceOf`, else the dearest row of its family by name
@@ -191,15 +191,20 @@ from its PreToolUse, `capToolEnd`; another agent's, or a call past 60 s, at the 
 given (`over: true`) and `deliver` holds the queue; `capSet` under the cap lets them go (`queueResume`). An agent may set a
 lower cap only (`capRaises`, main.ts' `agentNo`), never a project's or profile's, nor `cap` or `dayCap` in settings
 (`AGENT_SETTINGS_NO`). The daily cap (`Settings.dayCap`, dollars; `capSettings` checks both as `settingsSet` saves):
-`dayTick` in `capTick` sums today's spend of every agent (meters.ts `todayView`); past it (plus `State.capDay.add`) it
+`dayTick` in `capTick` (and as each call of Laki's own is logged) sums today's spend of every agent (meters.ts `todayView`) and of Laki's
+own calls (A333: aiDay.ts, from ai.ts `logCall`, by bots, Laki AI, workflows and checks; at a start today's lines of the call log are read once, and
+until then nothing is lifted: `aiDay()` undefined); `View.day` has the parts; past it (plus `State.capDay.add`) it
 marks `State.capDay.over`, a notice with *Add $<cap> today* and a push, and each workspace with a turn running gets
 `capOver` with `capDay` and its turns stopped; `capOver()` is true for every workspace while it lasts, so sends queue.
 A new chat's first prompt waits the same way (R8, cap.ts `promptWaits` from core.ts `spawnTab`: over a workspace's cap or today's, it goes first in
 the tab's queue and the agent starts without it; a scheduled task's run says *waits: over today's spend cap*, a workflow
 block's line says its prompt waits, and its timeout still counts); `capSet`, `dayEnd` and a raise type it in (`queueResume`).
+What Laki starts by itself waits as well (A333): a bot's asks are held (`holdNow`), its wake-ups' events kept (`botsWake`), a workflow's block that
+asks a model waits as `wait.kind` `day`, paused (flowDay.ts; one of a parallel's in place, `dayKid`), and goes on in `flowTick`; `aiAsk` refuses
+your own (`dayMay`), its words end with what `dayMore { usd }` (API 489, the user's alone) adds. An agent block's tab counts as an agent, a consult as a call.
 A new day, the cap gone or raised past today's spend lifts it (`dayLift`, `dayRaise`). X48, the burn cap
 (`Settings.burnCap`, dollars; unset $15, 0 off): `burnTick` in `capTick` keeps a record each time a workspace's spend
-today moves (`todayView().ws`), and `burnOf` sums the last 10 minutes (`BURN_MS`). W69: kept over a restart in
+today moves (`todayView().ws`), and each call of Laki's own (`aiTaken`: a bot's in its bot's scope, as `bot:<id>`), and `burnOf` sums the last 10 minutes (`BURN_MS`). W69: kept over a restart in
 `state.burn` (`burnKeep`; `burnLoad` before the first `burnOver`), paused scopes too, its notice said once. `burnPause`: past the cap with the
 records of workspaces whose turn has ended, or past twice it with a running turn's too (that turn shows in `View.burn.flying`
 and the menu bar's first line, App.tsx `trayItems`, but alone pauses nothing below twice); then `burnOver()` makes

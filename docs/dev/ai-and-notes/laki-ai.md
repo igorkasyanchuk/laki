@@ -142,7 +142,9 @@ Q14: several in one question, and more of the Mac.
   (a Read outside its folder: `laki mcp`'s `laki_permission`, `LAKI_AI_PERM` only (claude's), waits on `aiPermission`: a chat message
   with `ask.perm`, `AI_PERM`'s buttons, live while it works (`Message`); `aiAnswer` resolves it, *Always in this chat* keeps
   the tool in the thread's `allowed` until `fresh`; none in `PERM_WAIT` or the ask's end: deny), `--resume` its `session_id` the next time; cost:
-  the result's `total_cost_usd`; `ai.efforts` (`effortArgs`, `EFFORTS`; `aiOnce` too): claude's `--effort`, codex's
+  the result's `total_cost_usd`; a turn stopped, silent, failed or at its limit has none: A331 (`claudeSpent.ts`) sums its answers' usage as it
+  streams, a message once, at the meters' prices (none: the caps' guess), `est`; what a backend spent before a fallback is a call log line of its own
+  and in the turn's end (`Run.before`), and a consult stopped halfway counts too (aiOnce's stream-json; its plain json says nothing till it ends); `ai.efforts` (`effortArgs`, `EFFORTS`; `aiOnce` too): claude's `--effort`, codex's
   `-c model_reasoning_effort`; `ai.fastModels` (Settings › AI › Fast model, per backend): `aiOnce`'s `fast` (askExplain,
   promptImprove, speakSum, promptBlame) takes it over `models` (OpenRouter through `aiComplete`'s `model`; Your endpoint
   keeps its own); `ai.fastOn: 'apple'` (F18, Settings › AI › Quick asks on this Mac): `aiOnce`'s `fast` with no tools goes

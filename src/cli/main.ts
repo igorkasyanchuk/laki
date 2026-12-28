@@ -147,7 +147,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'logs' && ['-n', '-f', '--app', '--grep'].includes(a)) flags[k] = a === '-n' || a === '--grep' ? (argv[++i] ?? '') : true // laki logs' only
   else if (!textOnly && args[0] === 'path' && a === '--storage') flags.storage = true // laki path's only
   else if (!textOnly && ['flow', 'flows', 'workflow'].includes(args[0]) && args[1] === 'check' && a === '--fixtures') flags.fixtures = true // W4: laki flow check's
-  else if (!textOnly && args[0] === 'schedule' && (a === '--tz' || a === '--check')) flags[k] = argv[++i] ?? '' // laki schedule add's: elsewhere they're words
+  else if (!textOnly && args[0] === 'schedule' && (a === '--tz' || a === '--check' || a === '--soon')) flags[k] = argv[++i] ?? '' // laki schedule add's: elsewhere they're words
   else if (!textOnly && args[0] === 'search' && a === '--in') flags.in = argv[++i] ?? '' // laki search's kinds
   else if (!textOnly && args[0] === 'artifacts' && a === '--kind') flags.kind = argv[++i] ?? '' // A24: laki artifacts'
   else if (!textOnly && args[0] !== 'hook' && a.startsWith('-') && (VALUED.has(k) || BOOL.has(k))) flags[k] = VALUED.has(k) ? (argv[++i] ?? '') : true
@@ -1047,8 +1047,8 @@ async function main() {
           return out(w, `${w.id} on ${w.branch}: ${w.path}`)
         }
         const r = await rpc<{ entries: { id: string; project: string; name: string; kind: string; branch?: string }[]; failed: string[] }>('workRestore', { from: caller() }, 3600_000)
-        const what: Record<string, string> = { files: 'uncommitted files', branch: 'commits', archived: "an archived workspace's files", trash: "a deleted workspace's files" }
-        return out(r, [...r.entries.map(e => `${e.id.padEnd(5)} ${e.project}  ${e.name}: ${what[e.kind]}${e.branch ? ` (${e.branch})` : ''}`), ...r.failed.map(x => `Not brought back: ${x}`), r.entries.length ? 'No branch here moved. laki restore --work <number> makes a workspace of one.' : 'No work in it.'].join('\n'))
+        const what: Record<string, string> = { files: 'uncommitted files', branch: 'commits', archived: "an archived workspace's files", trash: "a deleted workspace's files", head: 'last commit, on no branch', unrestored: "files a Restore couldn't put back" }
+        return out(r, [...r.entries.map(e => `${e.id.padEnd(5)} ${e.project}  ${e.name}: ${what[e.kind] ?? 'commits'}${e.branch ? ` (${e.branch})` : ''}`), ...r.failed.map(x => `Not brought back: ${x}`), r.entries.length ? 'No branch here moved. laki restore --work <number> makes a workspace of one.' : 'No work in it.'].join('\n'))
       }
       const before = cmd === 'restore' && /^before-/.test(rest[0] ?? '') && (await rpc<{ name: string }[]>('beforeCopies', { from: caller() })).some(c => c.name === rest[0]) // R188: a copy made before an update
       if (cmd === 'restore' && rest[0] && (before || /\.(tgz|tar\.gz)$/.test(rest[0]) || gzipped(rest[0]))) {
@@ -1462,8 +1462,8 @@ async function main() {
         return out(r, sentLine(r))
       }
       if (sub) unknown('inbox', sub)
-      const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string }[]; total: number }>('inbox', { all: !!flags.all, from: caller() }))
-      return out(r, r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`)
+      const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string; cancelled?: string }[]; total: number }>('inbox', { all: !!flags.all, from: caller() }))
+      return out(r, r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}${m.cancelled ? '  cancelled before it was sent' : ''}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`)
     }
     case 'history': { // F110
       const q = rest.join(' ').trim()
@@ -1837,7 +1837,7 @@ async function main() {
         // --away 15m, --wait 2m (away and back's): minutes, or hours with h
         const mins = (f: string) => (v => (v === undefined ? undefined : (m => (m ? Number(m[1]) * (m[2]?.toLowerCase() === 'h' ? 60 : 1) : badMins(f, v)))(/^(\d+)\s*(m|min|h)?$/i.exec(v.trim()))))(str(f))
         const badMins = (f: string, v: string): never => { throw new Error(`--${f} ${v}? minutes: 15m (or 1h)`) }
-        const trigger = (str('on') && { event: str('on'), ...(mins('away') !== undefined && { away: mins('away') }), ...(mins('wait') !== undefined && { wait: mins('wait') }), ...(str('branch') && { branch: str('branch') }), ...(str('label') && { label: str('label') }), ...(str('by') && { by: str('by') }), ...(str('hook') && { hook: str('hook') }), ...(str('hook-event') && { hookEvent: str('hook-event') }), ...(str('login') && { logins: str('login')!.split(',') }), ...(str('word') && { word: str('word') }), ...(flags.reply && { reply: true }) }) as Schedule['trigger'] // T4: the daemon checks its event and filters
+        const trigger = (str('on') && { event: str('on'), ...(mins('away') !== undefined && { away: mins('away') }), ...(mins('wait') !== undefined && { wait: mins('wait') }), ...(str('branch') && { branch: str('branch') }), ...(str('label') && { label: str('label') }), ...(str('by') && { by: str('by') }), ...(str('hook') && { hook: str('hook') }), ...(str('hook-event') && { hookEvent: str('hook-event') }), ...(str('login') && { logins: str('login')!.split(',') }), ...(str('word') && { word: str('word') }), ...(flags.reply && { reply: true }), ...(str('soon') && { soon: str('soon') }) }) as Schedule['trigger'] // T4: the daemon checks its event and filters
         const keepRuns = str('keep-runs')
         if (keepRuns !== undefined && !/^\d+$/.test(keepRuns)) throw new Error('--keep-runs? a number (0: all)')
         const where = ({ folder: 'local', 'folder-new': 'local-new' } as Record<string, string>)[String(flags.where)] ?? (flags.where || undefined)
@@ -2200,6 +2200,15 @@ async function main() {
         const bots = (await view()).bots ?? []
         return out(bots, bots.map((b: BotView) => `${{ working: '●', asks: '?', idle: ' ' }[b.state]} ${b.name}${b.off ? ' (off)' : ''}${b.over ? ` (over its spend a ${b.capMonthNow?.over ? 'month' : 'day'})` : ''}  ${AI_BACKENDS[b.backend ?? 'openrouter']}${b.goal ? `  goal: ${b.goal}` : ''}${b.last ? `  ${b.last}` : ''}`).join('\n') || 'no bots yet: laki bot new <name> (Bots: Settings › General › Pages)')
       }
+      if (sub === 'restore') { // A191
+        const { bots } = await rpc<{ bots: { key: string; name: string; at: number }[] }>('botTrashList')
+        const want = [name, ...words].join(' ').trim()
+        if (!want) return out(bots, bots.map(b => `${b.name}  deleted ${new Date(b.at).toLocaleString()}`).join('\n') || 'no deleted bots')
+        const hit = bots.find(b => b.key === want) ?? bots.find(b => b.name.toLowerCase() === want.toLowerCase()) // newest first
+        if (!hit) throw new Error(`no deleted bot ${want}${bots.length ? `: ${bots.map(b => b.name).join(', ')}` : ''}`)
+        const r = await rpc<{ name: string; routines: number; lost?: number; secrets?: string[] }>('botRestore', { key: hit.key })
+        return out(r, `${r.name} is back, off (laki bot on "${r.name}" turns it on)${r.routines ? `; ${r.routines} routine${r.routines === 1 ? '' : 's'} on again` : ''}${r.lost ? `; ${r.lost} of its projects ${r.lost === 1 ? 'is' : 'are'} gone` : ''}${r.secrets ? `; its secrets need their values again: ${r.secrets.join(', ')}` : ''}`)
+      }
       if (sub === 'new') {
         const b = await rpc<BotView>('botAdd', { name: [name, ...words].join(' '), ...opts })
         return out(b, `made ${b.name}`)
@@ -2281,7 +2290,7 @@ async function main() {
         const row = (k: 'today' | 'month') => `${k}: $${(r[k].own.usd + r[k].ws.usd).toFixed(2)} (its asks $${r[k].own.usd.toFixed(2)}, its workspaces $${r[k].ws.usd.toFixed(2)})`
         return out(r, [row('today'), row('month'), r.at !== undefined ? `spend a day: $${r.spent.toFixed(2)} of $${r.at}` : 'spend a day: no limit (laki bot set <name> --cap 5)', ...(r.atMonth !== undefined ? [`spend a month: $${(r.spentMonth ?? 0).toFixed(2)} of $${r.atMonth}`] : []), ...(r.plan ? ['some asks ran on a plan: no dollars for them'] : [])].join('\n'))
       }
-      if (sub === 'rm') return out(await rpc('botRm', { id: b.id }), `deleted ${b.name} (its folder in Laki's Trash)`)
+      if (sub === 'rm') return out(await rpc('botRm', { id: b.id }), `deleted ${b.name}: laki bot restore "${b.name}" brings it back within 30 days, but for its secrets`)
       if (sub === 'ask') {
         const text = words.length === 1 && words[0] === '-' ? await dashText(`laki bot ask ${b.name}`, 'nothing to ask') : words.join(' ')
         if (!text) throw new Error(`what for? laki bot ask ${b.name} "<task>"`)

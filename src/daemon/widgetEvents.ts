@@ -15,6 +15,7 @@ import { dataOf, type Entry, envOf, eventWs, exec, faceOf, placesOf, type Failed
 import { agentIn, broadcast, callerAgent, changed, devLog, rtOf, state } from './core.ts'
 import { hidden } from './phone.ts'
 import { killGroup, own } from './resources.ts'
+import { heldNamed, heldSays, scriptText } from './widgetEnv.ts'
 import { filesHash } from './widgetTrust.ts'
 import { dir } from './dir.ts'
 import { approve, grant, grantKey } from './widgetTools.ts'
@@ -460,7 +461,8 @@ function startStream(w: Entry) {
     st.p = undefined
     streamView(w.id, true)
     const up = Date.now() - (st.since ?? Date.now())
-    ran(w.id, { at: st.since ?? Date.now(), ms: up, reason: 'stream', ok: !code || st.ending === true, bytes: 0, error: code && !st.ending ? lastLine(st.err) || `exit ${code}` : undefined, stderr: tail(st.err), exit: code ?? 0 })
+    const held = code && !st.ending ? heldNamed(w, w.m.fetch, scriptText(w), st.err) : [] // F125
+    ran(w.id, { at: st.since ?? Date.now(), ms: up, reason: 'stream', ok: !code || st.ending === true, bytes: 0, error: code && !st.ending ? lastLine(st.err) || `exit ${code}` : undefined, stderr: tail(st.err), exit: code ?? 0, ...(held.length && { kind: 'auth' as const, hint: heldSays(held) }) })
     st.err = ''
     changed()
     if (st.ending || streams.get(w.id) !== st) return // stopped

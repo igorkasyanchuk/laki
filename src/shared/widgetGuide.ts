@@ -189,7 +189,8 @@ ${Object.entries(FACTS).map(([k, v]) => `  - \`${k}\`: ${v}`).join('\n')}
   printing JSON, its widget.json in comment lines: \`<laki.name>PRs</laki.name>\`, \`<laki.place>status</laki.place>\`,
   \`<laki.size>2x1</laki.size>\`, \`<laki.ui>{"type": "text", "value": "{{n}} open"}</laki.ui>\`, \`<laki.sample>{"n": 3}</laki.sample>\`, settings as
   \`<laki.var>text(REPO="acme/web"): Repo</laki.var>\` (text, number, bool, choice(a,b)), \`$WIDGET_REPO\` in it;
-  \`<laki.needs>jq gh laki 0.54</laki.needs>\` its needs.
+  \`<laki.needs>jq gh laki 0.54 $GITHUB_TOKEN</laki.needs>\` its needs (a secret-looking variable of the Mac it uses, as $NAME;
+  widget.json: \`"needs": { "env": ["GITHUB_TOKEN"] }\`: without it Hide secrets keeps it back).
 
 ## The UI kit: "ui" (prefer it)
 
@@ -241,7 +242,8 @@ ${examples()}
 - Links open in the browser; \`data-laki="refresh"\` fetches; \`data-run="review" data-arg="{{url}}"\` runs an action.
   Without a script it's drawn in the app: scripts, frames, forms and \`on…\` attributes are removed.
 - With a \`<script>\`: a page in a sandboxed frame with no network (unless the user turns on its Network access) and
-  \`window.laki\`: \`data\`, \`config\`, \`at\`, \`error\`, \`full\`, \`workspace\`, \`facts\`, \`refresh()\`, \`open(url)\`, \`expand()\`, \`run(action, arg)\`, \`do(cmd)\`,
+  \`window.laki\`: \`data\`, \`config\`, \`at\`, \`error\`, \`full\`, \`workspace\`, \`facts\`, \`onData(fn)\` (each fetch: \`fn(data, laki)\`,
+  and the page isn't loaded again: \`draw(); laki.onData(draw)\`; without it every fetch loads it anew), \`refresh()\`, \`open(url)\`, \`expand()\`, \`run(action, arg)\`, \`do(cmd)\`,
   \`send(text)\` (to the workspace's agent) and \`ai(text)\` (to Laki AI), both asked first,
   \`toast(text)\`, \`modal({…})\`, \`close(id?)\` (these right after a click), \`ui(spec, data)\` and \`mount(el, spec, data)\` (the kit's
   HTML), \`store.get/set/delete/keys\` (its own store, promises). Inline everything; draw a canvas at a fixed size.

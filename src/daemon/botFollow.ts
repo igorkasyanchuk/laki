@@ -5,6 +5,7 @@
 // (bots.ts), gone once the bot has read it. A message you take out of the queue: the bot is told, its wait over.
 // bots.ts sets the hooks as it's wired; nothing here reads another module's binding as it loads (load-order.test).
 import { createHash, randomUUID } from 'node:crypto'
+import { saidIds } from '../shared/fence.ts'
 import { nthOf, orderOf, queueMap } from '../shared/queueMap.ts'
 import type { BotFollow, SetupFail, Tab, Workspace } from '../shared/types.ts'
 import { cutOffHook } from './cutOff.ts'
@@ -15,7 +16,7 @@ export type Follower = { bot: string; name: string; thread?: string } // thread:
 export type FollowEnd = 'done' | 'working' // done: nothing more comes of it; working: told, still waited on
 const FOLLOWS_MAX = 20 // a tab's: the oldest go
 // bots.ts': tell: an event for who waits on this tab; on: a bot waits on it, or it's in a workspace one started
-export const followHooks: { tell?: (tab: Tab, what: string, quoted: string | undefined, end: FollowEnd, only?: string[]) => void; left?: (ws: Workspace, tab: Tab, how: 'archived' | 'deleted', to: { bot: string; thread?: string; lost: string[] }) => void /* R183 */; on?: (tab: Tab) => boolean; setup?: (ws: Workspace, f: SetupFail) => void /* A128: its setup script failed */; over?: (tab: Tab, how: 'gone' | 'stopped') => void /* U169: its work's end in a bot's steps (botSteps.ts) */ } = {}
+export const followHooks: { tell?: (tab: Tab, what: string, quoted: string | undefined, end: FollowEnd, only?: string[]) => void; left?: (ws: Workspace, tab: Tab, how: 'archived' | 'deleted', to: { bot: string; thread?: string; lost: string[] }) => void /* R183 */; on?: (tab: Tab) => boolean; setup?: (ws: Workspace, f: SetupFail) => void /* A128: its setup script failed */; taken?: (out: string[], back: string[]) => void /* R342: agents' messages out of a queue (their ids: mailbox.ts), and put back */; over?: (tab: Tab, how: 'gone' | 'stopped') => void /* U169: its work's end in a bot's steps (botSteps.ts) */ } = {}
 const keyOf = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12)
 
 // a bot's message on its way: queued as text in the tab's queue (woke: the tab was asleep), or typed now (no text). Two
@@ -30,6 +31,12 @@ export function followOn(tab: Tab, by: Follower | undefined, text?: string, woke
   else tab.follows = [...(tab.follows ?? []), { id, ...by, state: text === undefined ? ('armed' as const) : ('queued' as const), ...(text !== undefined && { msg: keyOf(text), ...(nth && { nth }) }), ...(woke && { woke: true as const }), at: Date.now() }].slice(-FOLLOWS_MAX)
   save()
   return old ? undefined : id
+}
+// A185: a wait your Stop dropped, on again: queued while its message still is, else its turn is on or over the next end
+export function followAgain(tab: Tab, f: BotFollow) {
+  const { msg, nth, woke, ...on } = f
+  const queued = f.state === 'queued' && tab.queue?.some(t => keyOf(t) === msg)
+  tab.follows = [...(tab.follows ?? []), queued ? f : { ...on, state: 'armed' as const, at: Date.now() }].slice(-FOLLOWS_MAX)
 }
 // a new tab's prompt: in its queue (its start waits: a setup script, a cap), or its first turn already
 export const followNew = (tab: Tab, by: Follower | undefined, prompt?: string) => void (prompt && followOn(tab, by, tab.queue?.[0] !== undefined && tab.queue[0].endsWith(prompt) ? tab.queue[0] : undefined, false, 0))
@@ -61,6 +68,9 @@ export function followBack(tab: Tab, text: string, id?: string, by?: Follower) {
 export function followQueue(tab: Tab, was: readonly string[], now: readonly string[], from?: readonly (number | number[])[]) {
   const gone: BotFollow[] = []
   const to = queueMap(was, now, from)
+  const [had, has] = [was.flatMap(saidIds), now.flatMap(saidIds)] // R342: an edited one, its head gone too, is still the same (to)
+  const [out, back] = [was.flatMap((t, i) => (to[i] < 0 ? saidIds(t) : [])).filter(id => !has.includes(id)), has.filter(id => !had.includes(id))]
+  if (out.length + back.length) followHooks.taken?.(out, back)
   for (const f of tab.follows ?? []) {
     if (f.state !== 'queued') continue
     const j = to[nthOf(was, t => keyOf(t) === f.msg, f.nth)] ?? -1

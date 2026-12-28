@@ -70,6 +70,14 @@ export async function draftAppend(id: string, text: string, save: (tab: string, 
   globalThis.dispatchEvent?.(new CustomEvent('laki-draft-carried', { detail: { from: '', to: id, text: whole, put: true } }))
   return whole
 }
+// U347: words put in a tab's box, not sent (an extension's insert, a quoted reply), where the user sees it: its Reader's
+// draft while that's shown, never its terminal behind it; else typed at its prompt, but not into the menu of its question
+export async function insertInto(t: { id: string; name: string; status?: string }, text: string, to: { reader: boolean; save: (tab: string, text?: string) => Promise<unknown>; send: (p: { target: string; text: string; enter: false }) => Promise<unknown> }): Promise<'draft' | 'typed'> {
+  if (to.reader) return await draftAppend(t.id, text, to.save), 'draft'
+  if (t.status === 'waiting') throw new Error(`${t.name} asks you something: answer it first, or the words would go into its menu`)
+  await to.send({ target: t.id, text, enter: false })
+  return 'typed'
+}
 // a tab's, in this window's box too, if drawn (as carryDraft's to)
 export function setDraft(id: string, text: string) {
   drafts.set(id, text)
@@ -93,4 +101,4 @@ export const chatDraftRows = (all: Record<string, ChatDraft>, bots: { id: string
   })
 
 // refused before it asked (bots.ts botMay, ai.ts aiAsk): the text back in the box; any other failure its chat says
-export const REFUSED = /^(a secret in it|Bots are off|Laki AI is off|Laki AI is busy|Laki AI works in|ask something|the AI is still|no OpenRouter API key|not connected|no bot |no such thread|\d+ messages wait already)|( is at work in its| is off: turn it on| a (day|month)( \(.*\))?: more (tomorrow|next month))/
+export const REFUSED = /^(a secret in it|Bots are off|Laki AI is off|Laki AI is busy|Today's spend cap|Laki AI works in|ask something|the AI is still|no OpenRouter API key|not connected|no bot |no such thread|\d+ messages wait already)|( is at work in its| is off: turn it on| a (day|month)( \(.*\))?: more (tomorrow|next month))/

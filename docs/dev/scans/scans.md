@@ -116,6 +116,10 @@
   seen): *Fix task* (`flakyFix`, `flakeSuggestNow`: the card now, on the project's newest workspace; an open one for that
   title is the same card, `again`) and *Clear* / *Clear all* (`flakyClear`, `flakeClear`: by name and file, or all), so
   a test fixed and seen flaky again counts from one. Both the user's alone (gates.ts).
+- Failures the base has (F172, `daemon/baseRun.ts`; `check.baseFails`): a failed `test` step whose tests are all named (10 at most; no test file that didn't run, `unnamed`; no Python venv with the project in it as `editable`: it runs the checkout's code) has each run alone (`testCmd`) in a detached worktree
+  of the merge base, `<data>/base/<project>` (prove.ts `makeOld`; one a project, kept an hour, `baseTidy`), with a port block of its own; the same test failing there
+  is known (`CheckStep.known`), kept in memory by commit and test. All known: `unchecked` with `why` (`redBefore`), no try, nothing sent, the next steps still run; some: the new
+  ones alone go back, without the raw output. A turn that changes nothing after it isn't checked again.
 - `laki check <ws>` (F91, `src/cli/check.ts`): `checkAgain { quiet: true }`: the same steps and strip, `CheckRun.quiet`; a failure isn't sent to
   the agent, no try is counted, `checkEnds` aren't told of it, and the first turn that ended meanwhile is checked itself then (`redo`; a second on, so `--wait` sees its own run's end first), the
   rest as R151's. A pass while the tab's agent works or asks tells no turn's end. `--tell`: Check again's.

@@ -158,7 +158,6 @@ function world() {
   for (const [f, s] of [['.laki-electron/state.json', '{}'], ['.laki-electron/worktrees/laki/live/dist/mac-arm64/Laki.app/Contents/MacOS/Laki', 'live'], ['.laki/state.json', '{}'], ['Library/Application Support/Laki/Preferences', '{}'], ['.laki-release/sheet/base/a.png', 'png'], ['.gitconfig', '[user]\n\tname = t\n\temail = t@t.invalid\n']]) mkdirSync(dirname(join(home, f)), { recursive: true }), writeFileSync(join(home, f), s)
   mkdirSync(join(dir, 'bin'))
   writeFileSync(join(dir, 'bin/caffeinate'), '#!/bin/sh\nshift\nexec "$@"\n', { mode: 0o755 }) // not this Mac's: it would light the screen
-  writeFileSync(join(dir, 'bin/pmset'), '#!/bin/sh\necho "Now drawing from \'AC Power\'"\n', { mode: 0o755 }) // whatever this Mac runs on
   const env: Record<string, string> = { HOME: home, USER: 't', SHELL: '/bin/zsh', PATH: `${join(dir, 'bin')}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`, TMPDIR: tmpdir(), LAKI_RELEASE_DIR: base, LAKI_TAB: 'x', LAKI_HOME: join(home, '.laki-electron'), PORT: '4999', npm_config_cache: join(dir, 'npm') }
   const git = (...a: string[]) => (r => (assert.equal(r.status, 0, `${a.join(' ')}: ${r.stderr}`), r.stdout.trim()))(spawnSync('git', a, { cwd: repo, encoding: 'utf8', env }))
   assert.equal(spawnSync('npm', ['install', '--package-lock-only', '--no-audit', '--no-fund', '--offline'], { cwd: repo, env, encoding: 'utf8' }).status, 0)

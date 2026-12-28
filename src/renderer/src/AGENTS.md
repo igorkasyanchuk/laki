@@ -50,6 +50,9 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/earcon.ts` | Fn's and the talk key's sounds: Web Audio sines, a chime as it listens, a tick as it sends, a low one on a failure (Settings › Voice › Sounds: shared/types.ts earconsOn) |
 | `src/renderer/src/voice.ts` | Settings › Voice's cloud: recording (or Live transcription's, main's Laki Speech), hold Fn, the text typed where the cursor was |
 | `src/renderer/src/UiKit.tsx` | Settings › Extensions › UI kit: every element with its sample, at each size, its JSON |
+| `src/renderer/src/kit.ts` | F268: loads the UI kit once something is drawn with it (`useKit`, `kitLoad`) |
+| `src/renderer/src/kitAll.ts` | F268: the kit's chunk: `uiHtml`, `WIDGET_CSS`, `specOf` |
+| `src/renderer/src/widgetFrame.ts` | F126: a JS extension's frame's address, kept while only its data moves for a page with `laki.onData` |
 | `src/renderer/src/Widgets.tsx` | the sidebar's widget grid, a widget's dialog, the sanitizer |
 | `src/renderer/src/settingsBase.ts` | what the rest of the app reads of Settings (E8: the Settings page loads as it opens): `FONT_SIZE`, `fontStack`, `termLook`, `PAGE_ZOOMS`, `DESIGNS`, the rail's `RAIL_ITEMS`, the rows' `ROW_MARKS`, `isSection`; Settings.tsx re-exports it. `extMenu.ts`: an extension's menu (`extMenuItems`) |
 | `src/renderer/src/settingDefaults.ts` | U120: each setting's value from the start, by its title; `changedRows`: what differs now (Settings' dots, Reset, *Changed (n)*) |
@@ -139,6 +142,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/SettingsServers.tsx` | X10: `ServersSection` (Settings › Remote access › Servers), out of the window's load |
 | `src/renderer/src/chatLeft.ts` | U172: a bot's chat as you left it: its scroll when not at the end, its box's caret (`chatLeft`, `chatBack`, `useCaretBack`) |
 | `src/renderer/src/EarlierChat.tsx` | A138, U80: a chat read only in a dialog (`ReadChat`: a bot's previous one from Search, what a chat dropped past 600 lines) and the line over a chat that opens it (`EarlierLine`: `aiEarlier`); `earlierChat.css` |
+| `src/renderer/src/BotOlder.tsx` | A192: a bot's older tasks (closed threads past 30), listed and read only; lazy |
 | `src/renderer/src/ChatMedia.tsx` | V22: pictures, GIFs and videos an answer points at, from what its chat may show (aiMedia): `MediaRow`, `MediaBig` (Thumbs' big view too) |
 | `src/renderer/src/UiBlock.tsx` | F15: a laki-ui block drawn with the UI kit in a shadow root: the Reader's, and Laki AI's and a bot's chat (`ChatUi`: send or fill) |
 | `src/renderer/src/UserMsg.tsx` | U19: a message you sent, its bar on hover (`UserMsgActions`: Copy, Edit, Edit from here, Send again, Delete) and `chatActs` (a Laki AI chat's: Laki AI, a bot's, a spec's, the studio's; Edit from here and Delete through `aiRewind`, asked first when answers follow); the Reader's and Side chat's take Copy, Edit and Send again |
@@ -168,7 +172,11 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/webPics.ts` | pictures from other sites in an answer: none loads before a click (`WebPic` in MarkdownView.tsx; `gatePics`: a laki-ui block's), kept for the window's life, or Always (settings.webPics); `imageVia`: their way in, the daemon's /img |
 | `src/renderer/src/MediaNotes.tsx` | #7: Comment on a picture or a video artifact (the Artifacts gallery's big view): a click marks a spot, a drag a box, each numbered with your note; a video pauses as you mark it |
 | `src/renderer/src/noteShot.ts` | `markedShot`: a picture or a video's frame with its numbered marks drawn on, a PNG (MediaNotes', PdfView's: F59) |
-| `src/renderer/src/noteKeep.ts` | U101: notes not sent yet on a PDF, a picture or a video, kept by workspace, place and path while the window is open (PdfView, MediaNotes) |
+| `src/renderer/src/noteKeep.ts` | U101: notes not sent yet on a PDF, a picture or a video, kept by workspace, place and path, past a reload too (`keptMap.ts`; PdfView, MediaNotes) |
+| `src/renderer/src/lineDraft.ts` | U345: a diff's line comments not sent yet, by workspace, path, side, line and range, in memory, the newest 50 (Diff.tsx `useLineBox`) |
+| `src/renderer/src/LineDrafts.tsx`, `lineDrafts.css` | U345: one's mark in the gutter, or over the file once its line is gone, with Copy and Drop (lazy) |
+| `src/renderer/src/keptMap.ts` | U302: what's typed and not sent or saved yet, a Map written through to localStorage: the newest 20, 200 KB each; `back`: it came from an earlier window |
+| `src/renderer/src/flowDrafts.tsx` | U302: a workflow's unsaved edits (`drafts`) and the editor's line over the ones a reload brought back (`Restored`) |
 | `src/renderer/src/Needs.tsx` | The sidebar's Needs you list (settings.needsList, on unless false): every tab App's needsYou matches (the Dock count's and ⌘J's rule) in text.ts' needsSorted order: waiting ones first, the oldest first; then done ones, the newest first |
 | `src/renderer/src/CutOff.tsx` | R303: Needs you's card of the turns a restart cut off, lazy |
 | `src/renderer/src/OutboxStrip.tsx` | the remote page's outbox (outbox.ts): what waits to go again, Not sent yet with Cancel; what was dropped, and why |
@@ -232,6 +240,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/ToolbarSheet.tsx` | Customize toolbar (the tab bar's right click, View › Customize Toolbar…, laki://toolbar, Settings › Appearance): the buttons with a box each and a handle (drag; ⌥↑ ⌥↓ on its box move it, Space ticks it), the bar as it will be |
 | `src/renderer/src/Tunnel.tsx` | "Expose to the world": a listening port published by cloudflared at a trycloudflare.com URL (Cloudflare Quick Tunnels): public, or only for some email addresses and whole domains (--allowed-mail; visitors sign in with a one-time code); or |
 | `src/renderer/src/Usage.tsx` | The status bar's first item: a ring filled to the shortest limit (the 5-hour session) of the agents' plans, and its popup with every limit (the 5-hour session, the week, per model) and when each resets. The daemon reads them with the agents' own sign-in |
+| `src/renderer/src/UsagePage.tsx` | The Usage page, its cost per PR and model scores, and the forms Settings › Usage has too (`PriceForm`, `QuotaSources`): loaded as it opens (Dialogs.tsx `PRELOAD`) |
 | `src/renderer/src/Watch.tsx` | Watch (⌘K's Watch, View › Watch, laki://watch): a calm board for the whole window, to read from across the room while agents work: a large tile per workspace whose agent asks, failed, works or just finished (watchTiles.ts) |
 | `src/renderer/src/annotate.ts` | The menu bar's screenshot, drawn on before it goes to an agent (annotate.html, a small window main keeps over the others): crop, arrow, text, rectangle, pen, in one of six colors; ⌘Z undoes |
 | `src/renderer/src/api.ts` | The daemon connection: one authenticated WebSocket, requests by id, events to listeners. In Electron the preload bridge hands out the address and token; in a plain browser they come in the URL hash: http://127.0.0.1:5199/#port=…&token=… (dev) |
@@ -245,6 +254,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/highlight.ts` | Syntax colors for the file preview: one regex per language family finds comments, strings, numbers, keywords, calls, types, keys and tags. It never builds HTML: tokens become React text (components.css colors the classes). Text over HL_MAX |
 | `src/renderer/src/links.ts` | laki:// links (macOS opens the app with them): a workspace or tab, the new-workspace page filled in, Scheduled tasks, the board, achievements, the AI page, Usage, My Desk, the UI kit and its icons, the extension starters, Settings, Help |
 | `src/renderer/src/motion.ts` | V7: the motion layer's parts CSS can't do alone (styles.css' V7 rules do the rest). Off under Settings › Appearance › Motion: Off (html[data-motion='none']) and the system's Reduce motion. |
+| `src/renderer/src/FinishReview.tsx` | F264: the full review's *Finish review…*: a summary (kept a workspace's till it's sent) and Comment, Approve or Request changes, one review with the comments (`prReview`) |
 | `src/renderer/src/Opinion.tsx` | Second opinion's button and sheet (the Review tab's head, a Reader turn's card): another agent's read-only review of the workspace's diff (secondOpinion), a run kept per workspace so either place shows it; its findings ticked, Send gives the ticked ones to the workspace's agent, Copy the same text; reader.css styles it |
 | `src/renderer/src/outbox.ts` | The remote page's outbox (remote access; never the Mac's window: api.ts calls it only without the app's bridge). A send or an answer whose call failed as the socket went down, or got no reply in OUT_WAIT, waits here |
 | `src/renderer/src/palettePreview.ts` | ⌘K's preview (Palette's right column at 720px and wider): the highlighted item as a plain object, from the view alone (no daemon call as the arrows move): a workspace's or a tab's agents, plan, PR, diff, next step and its focused agent's last line |

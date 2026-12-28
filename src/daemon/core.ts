@@ -16,7 +16,7 @@ import { homedir, release, userInfo } from 'node:os'
 import type { ElicitView } from '../shared/elicit.ts'
 import { askLate } from './lateAsks.ts'
 import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
-import { scriptLog } from './scriptLogs.ts'
+import { scriptKept, scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
 import { teamHold, teamHook, teamSweep } from './team.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, askMark, type Perm, permOf, rulePattern, notable, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
@@ -54,7 +54,7 @@ import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
 import { botsView } from './bots.ts'
 import { leftoversView } from './leftovers.ts'
-import { reviewsView } from './reviewsFor.ts'; import { landView } from './landWatch.ts'
+import { ghAccountOk, GH_AS_OUT, ghRun, ghTab } from './ghAccount.ts'; import { reviewsView } from './reviewsFor.ts'; import { landView } from './landWatch.ts'
 import { latersView } from './later.ts'
 import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
@@ -101,7 +101,7 @@ import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
 import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
-import { burnParse, burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
+import { burnParse, burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, dayView, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
 import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
@@ -917,7 +917,7 @@ export function view(): View {
     ...(n => n && { modelNeeds: n, claudeHas: claudeVersion() })(modelNeedsView()),
     popups: popupsView(),
     ...(agentCliMod.outdated.length && { agentUpdates: agentCliMod.outdated }), // A9: a dot on Settings
-    ...(state.backupLast && { backupLast: state.backupLast }), // #B2: Settings › General › Backup's last one
+    ...(scriptKept() && { scriptRuns: true as const }), ...(state.backupLast && { backupLast: state.backupLast }), // #B2: Settings › General › Backup's last one
     projects: state.projects.filter(p => !p.archived).map(p => projectView(p, p.kind ? undefined : cfgOf(p.id))), ...(state.desktops?.length && { desktops: state.desktops }), ...(b => b && { bots: b })(botsView()), // Desktops, Bots (Labs)
     ...(shelved.size && {
       archivedProjects: state.projects.filter(p => p.archived).map(p => ({
@@ -951,7 +951,7 @@ export function view(): View {
     ...(state.secretsKept?.length && { secretsKept: state.secretsKept }),
     ...(dndOn() && { dnd: { until: state.dnd!.until, ...(state.dnd!.open && { open: true }) } }), // U8; open: until it's turned off
     ...((g => g.length > 0 && { tempGuards: g })(guardsLive(state.tempGuards))), // X32
-    ...((b => b && { burn: b })(burnView())), // X48: the 10 minutes' spend past the burn cap
+    ...((b => b && { burn: b })(burnView())), ...(dayView() && { day: dayView() }) /* A333 */, // X48: the 10 minutes' spend past the burn cap
     ...((l => l.length > 0 && { lends: l })(lendsView())), // Lend to agent: which Browsers tab each workspace's agent drives
     ...(state.digest && { digest: state.digest }),
     caps: CAPS,
@@ -1072,7 +1072,7 @@ function goingNow(agents: boolean) {
   const soon = Date.now() + WHEN_DONE_AHEAD
   return (
     agents ||
-    (state.flows ?? []).some(r => !r.sim && (r.status === 'running' || (r.status === 'waiting' && r.wait?.kind !== 'timer') || r.status === 'queued' || r.status === 'paused')) || // W9: a wait for a time holds nothing // a simulation (W7) does nothing
+    (state.flows ?? []).some(r => !r.sim && (r.status === 'running' || (r.status === 'waiting' && r.wait?.kind !== 'timer') || r.status === 'queued' || (r.status === 'paused' && r.wait?.kind !== 'day'))) || // W9: a wait for a time holds nothing // a simulation (W7) does nothing
     (state.schedules ?? []).some(s => s.on && s.next !== undefined && s.next <= soon) ||
     state.workspaces.some(w => !w.archived && w.pending && !w.pending.failed && (w.pending.at === undefined || w.pending.at <= soon))
   )
@@ -1243,7 +1243,7 @@ export function noNested(at: At, args: string[]) {
 export async function exec(at: At, cmd: string, args: string[], { why, ...o }: { timeout?: number; maxBuffer?: number; env?: NodeJS.ProcessEnv /* this Mac's only */; why?: string /* a gh's reason (ghCount) */ } = {}) {
   if (cmd === 'gh') ghCount(args, why)
   if (cmd === 'git') args = noNested(at, args)
-  if (!at.host) return run(cmd, args, { cwd: at.path, maxBuffer: 64 << 20, ...o })
+  if (!at.host) return ghRun(at, cmd, args, { cwd: at.path, maxBuffer: 64 << 20, ...o }) // C52: as its project's account
   const h = await hostUp(at.host)
   return slot(at.host, () => run('ssh', [...sshOpts(at.host!), at.host!, `export PATH=${q(h.path)}; cd ${q(at.path)} && exec ${[cmd, ...args].map(q).join(' ')}`], { maxBuffer: 64 << 20, ...o }))
 }
@@ -1424,7 +1424,7 @@ function slugActions(first?: RunAction[]) {
 
 // a group's own model, effort, permission mode and base (Edit group): short words, a branch's characters
 const sepWords = (x: Sep) => Object.fromEntries((['perm', 'model', 'effort', 'base'] as const).flatMap(k => (typeof x[k] === 'string' && (k === 'perm' || x[k]!.trim()) && /^[\w./:@[\]-]{0,120}$/.test(x[k]!.trim()) ? [[k, x[k]!.trim()]] : [])))
-type ProjectPatch = { chatHistory?: unknown; burnCap?: unknown; teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
+type ProjectPatch = { ghAccount?: unknown; chatHistory?: unknown; burnCap?: unknown; teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
 // S26: the project as the patch leaves it, on a copy: refused whole, or nothing of it changed yet (main.ts asks it before
 // a secret is stored). then: what else it does, once it's taken
 function projectDraft(ref: string, o: ProjectPatch) {
@@ -1432,7 +1432,7 @@ function projectDraft(ref: string, o: ProjectPatch) {
   const then: (() => void)[] = []
   // Commit trailers: up to five Token: value lines (shared/prTemplate.ts TRAILER), else the whole set refused
   const trailers = o.config ? trailersOk(o.config.trailers) : undefined
-  if (o.burnCap !== undefined) p.burnCap = burnParse(o.burnCap) // U241
+  if (o.burnCap !== undefined) p.burnCap = burnParse(o.burnCap); if (o.ghAccount !== undefined) p.ghAccount = ghAccountOk(o.ghAccount) // U241; C52
   if (o.costWarn !== undefined) p.costWarn = costWarnParse(o.costWarn) // #3: its own amounts over Settings' (cap.ts costWarnOf); null: Settings'
   if (o.keepRunning !== undefined && p.host) p.keepRunning = o.keepRunning === true || undefined // #2 (hosts.ts keepOn)
   if (o.teamMessages !== undefined) p.teamMessages = o.teamMessages === 'ask' ? 'ask' : undefined // A64: a family's messages ask first too (unset: they don't)
@@ -1872,7 +1872,7 @@ export function lakiEnv(ws: Workspace, tab: Tab, extra: Record<string, string> =
     // an agent's links as links (OSC 8: claude's [#12](url) shows #12, xterm opens it); an env below may say 0. Not
     // in shells: tools that honor it put the escapes in piped output too
     ...(tab.kind === 'agent' && { FORCE_HYPERLINK: '1' }),
-    ...state.settings?.env, // Settings → General: every session's
+    ...(!ws.host && ghTab(ws)), ...state.settings?.env, // C52: its project's GitHub account; Settings → General: every session's
     ...projectConfig(ws).env,
     ...presetOf(tab)?.env,
     ...(!ws.host && accountEnv(tab.account)), // its account's config folder (accounts.ts): none for the agent's own
@@ -2081,7 +2081,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     if (sessions.get(tab.id) === s && tab.kind === 'agent' && rtOf(tab.id).status === 'running' && !asleep.has(tab.id) && died !== 'back') stuck(tab, 'exited', { code }) // #3: died mid-turn (one we ended isn't in sessions)
     if (sessions.get(tab.id) === s && tab.kind === 'agent' && ['running', 'waiting'].includes(rtOf(tab.id).status) && !asleep.has(tab.id)) setTimeout(() => (died === 'back' || sessions.get(tab.id) === s) && runHooks.gone?.([tab.id], died ? "the terminals' process stopped during its turn" : `its agent ended (code ${code})`, 'failed'), died ? 0 : RUN_GONE_MS).unref() // R178: its turn's own end may still be on its way
     if (tab.kind === 'setup' && sessions.get(tab.id) === s && code !== 0) s.term.write('', () => setupFailed(ws, tab, code, s.screenText(6)))
-    if (tab.kind === 'setup') rmSync(setupMarker(ws), { force: true }), s.term.write('', () => scriptLog(ws, 'setup', tab.cmd ?? '', born, code, s.allText().replace(/\s*\[process exited[^\]]*\]\s*$/, ''))) // less the session's own exit line
+    if (tab.kind === 'setup') rmSync(setupMarker(ws), { force: true }), (yours => s.term.write('', () => scriptLog(ws, 'setup', tab.cmd ?? '', born, code, s.allText().replace(/\s*\[process exited[^\]]*\]\s*$/, ''), yours)))(sessions.get(tab.id) !== s) // less the session's own exit line
     // one we ended (close, restart, wake, archive, shutdown) is no longer in sessions: not this tab's end any more
     if (sessions.get(tab.id) !== s) return
     if (asleep.has(tab.id)) return changed() // put to sleep (sleepTick): it stays, and says so
@@ -2988,7 +2988,7 @@ export function onGitHub(path: string): string { // its owner/name, '' when not 
 
 // another: a local workspace beside the one the folder has (a scheduled task's new session each run: a row of its own)
 // place: where the sidebar shows it, 'top' (first in its project) or a sep's id (first under it); none: last
-export type NewWs = { snap?: string /* R232: a commit of files on the one it starts from: they come uncommitted (wsFork, turnFork), before setup and the agent; never an RPC's */; caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; branch?: string /* an existing local branch, checked out as it is */; preset?: string; cmd?: string; prompt?: string; name?: string;
+export type NewWs = { schedule?: string /* W111: the task whose run makes it, marked from the first save; never an RPC's */; snap?: string /* R232: a commit of files on the one it starts from: they come uncommitted (wsFork, turnFork), before setup and the agent; never an RPC's */; caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; branch?: string /* an existing local branch, checked out as it is */; preset?: string; cmd?: string; prompt?: string; name?: string;
   local?: boolean; another?: boolean; browser?: string; forkOf?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean;
   race?: string; issue?: string; issueParts?: { comments?: boolean; pictures?: boolean } /* F105: false: that part left out (issueStart.ts) */; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
   from?: string; fromTab?: string; named?: boolean; vars?: boolean; flow?: string; hops?: number; agent?: string; noSetup?: boolean; codespace?: string; mcp?: Record<string, boolean>; skillsOff?: string[];
@@ -3009,7 +3009,7 @@ export function ghSays(x: unknown, what: string, e = (x ?? {}) as { stderr?: unk
   if (e.code === 'ENOENT') return `gh isn't installed: ${process.platform === 'darwin' ? 'brew' : 'sudo apt'} install gh, then gh auth login`
   if (/exec: gh: not found|gh: command not found|command not found: gh/.test(err)) return "gh isn't installed on the SSH host: install it there, then gh auth login" // exec's
   if (GH_NOT_HOST.test(err)) return "This repository's remote isn't a GitHub host gh knows. For GitHub Enterprise: gh auth login --hostname <host>"
-  if (GH_OUT.test(err)) return "gh isn't signed in: run gh auth login"
+  if (GH_OUT.test(err)) return GH_AS_OUT.exec(err)?.[0] ?? "gh isn't signed in: run gh auth login"
   if (/could not resolve to (a pull ?request|an issue)|no pull requests found|not found/i.test(err)) return `${what} not found`
   return `gh: ${err.trim().split('\n')[0]}`
 }
@@ -3106,7 +3106,7 @@ async function synced(proj: Project, base: string, step: (text: string) => void)
 // N14: the caller main.ts found by its process wins over what the RPC says; a from it says (MCP's $LAKI_WORKSPACE) is
 // kept only as a non-blank string ('' would skip every agent check: agentNoCmd, cloudCheck, the agent's mark)
 export const saidFrom = (v: unknown) => (typeof v === 'string' && v.trim()) || undefined
-export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, snap: ____, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
+export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, snap: ____, schedule: _____, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
 export async function wsNew(o: NewWs): Promise<Workspace> {
   await agentCliMod.probesReady()
   if (o.cap !== undefined) capParse(o.cap) // its error before anything is made
@@ -3211,7 +3211,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     const want = slug(words)
     const id = await uniqueWsId(want, proj, reuse)
     const path = proj.host ? `${(await hostUp(proj.host)).dir}/worktrees/${proj.id}/${id}` : join(worktreesOf(proj), id)
-    const at: At = { path, host: proj.host }
+    const at: At & { project: string } = { path, host: proj.host, project: proj.id } // C52: gh pr checkout as its project's account
     let base = o.base || (reuse ? (await branches(proj.id)).main : current)
     if (base === reuse && (await hasRef(proj, `refs/remotes/origin/${base}`))) base = `origin/${base}` // the main branch itself: its commits against origin's, and synced leaves it as it is
     let branch = reuse ?? `${branchPrefix(proj)}${id}`
@@ -3274,7 +3274,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   if (o.flow && ws.kind === 'worktree') ws.flow = o.flow // the run's, before workspace.new and its setup tab's tab.new
   if (o.noSetup && ws.kind === 'worktree') ws.noSetup = true // its setup skipped: Run ▾ runs it later (run's setup)
   if (o.cap !== undefined) ws.cap = capParse(o.cap)
-  toolsNew(ws, o) // #6: its MCP servers and skills, or its lead agent's
+  if (o.schedule) ws.schedule = o.schedule; toolsNew(ws, o) // #6: its MCP servers and skills, or its lead agent's
   // a local one's id names nothing on disk: one taken meanwhile (another wsNew between uniqueWsId and here) gets a tail
   for (const base = ws.id; ws.kind === 'local' && state.workspaces.some(w => w.id === ws.id); ) ws.id = `${base}-${tail()}`
   state.workspaces.push(ws)

@@ -1,0 +1,4 @@
+#!/bin/sh
+# fake pmset: the Mac's power as $HOME/power says it, else AC (this Mac's own charge changes no test); it never sleeps the Mac
+[ "$1" = -g ] || exit 0
+cat "$HOME/power" 2>/dev/null || echo "Now drawing from 'AC Power'"

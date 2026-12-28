@@ -2,7 +2,7 @@
 // with its answer's first line; skipped past its spend a day; the user's alone (an agent's or a bot's refused); a
 // report to a bot (reportTo 'bot:<id>') is one line in its chat; a deleted bot's task is off with its note
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { providerDown } from '../src/daemon/aiRetry.ts'
@@ -154,6 +154,47 @@ test('W66: a routine past its time ends its own turn: your thread beside it goes
   assert.equal((await next).text, 'Newer.')
 })
 
+// W113: neither the Mac's sleep nor its wait for you is the bot's working time
+test('W113: a routine that waits for your answer or whose Mac slept is not past its time; one at work that long is', async t => {
+  const or = await openrouter(t, [], () => or.answers.shift() ?? reply({ content: 'Seen.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '200' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Desk' })
+  const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'read it', when: 'every day at 9am', name: 'Rounds', maxMinutes: 60 })
+  const run = async () => (await rig.rpc('state')).runs.find((r: any) => r.schedule === s.id)
+  const [MIN, H] = [60_000, 3_600_000]
+  const at = async (ms: number, slept?: number) => {
+    const now = (await run()).askAt + ms
+    if (slept) await rig.rpc('flowTick', { now, slept })
+    await rig.rpc('scheduleTick', { now })
+    return (await run()).state
+  }
+  // its claude asks to read a file: two hours at that card are yours
+  writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), '#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n', { mode: 0o755 })
+  writeFileSync(join(rig.home, 'bin', 'bwrap'), '#!/bin/sh\n[ "$1" = --args ] && shift 2\nexec "$@"\n', { mode: 0o755 })
+  await rig.rpc('botSet', { id: bot.id, backend: 'claude', level: 'ask' })
+  await rig.rpc('botToken', { id: bot.id, token: ['sk', 'ant', 'fake', 'token', 'for', 'tests', 'only'].join('-') })
+  await rig.rpc('scheduleRun', { id: s.id })
+  const card = await until(async () => (await chat()).chat.findLast((m: any) => m.ask?.perm && m.ask.picked === undefined), 'its ask')
+  assert.equal(await at(10_000), 'running')
+  assert.equal(await at(2 * H), 'running', 'it waited for you')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  await until(async () => (await run()).state === 'done', 'over')
+  await rig.rpc('botSet', { id: bot.id, backend: null, level: null })
+  // at work: eleven hours of the Mac asleep aren't its; 61 minutes awake are
+  or.answers.push({ slow: true })
+  await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await chat()).busy && (await run()).state === 'running' && (await run()).askAt, 'the next one at work')
+  assert.equal(await at(20 * MIN), 'running')
+  assert.equal(await at(11 * H + 20 * MIN, 11 * H), 'running', 'the Mac slept')
+  assert.equal(await at(11 * H + 59 * MIN), 'running')
+  assert.equal(await at(11 * H + 61 * MIN), 'stopped')
+  assert.equal((await run()).said, 'time limit 60 min')
+})
+
 test("A139: a routine's ask and another bot's message are asked again when the provider fails before a tool ran, over a restart too; after the last try one failed run that never turns the task off; after a tool call not again", async t => {
   const down = { status: 529, error: { message: 'Overloaded' } }
   const next: object[] = [] // what the model says, in turn; none left: Fine.
@@ -269,4 +310,50 @@ test("A181: a routine at its bot's plan limit waits for the reset, no failed run
   await until(async () => (await run()).state === 'done', 'run after the reset')
   assert.equal(or.hits.length, 2)
   assert.equal((await rig.rpc('state')).schedules[0].fails, undefined)
+})
+
+// W114: a routine that asks you has no answer yet: its run waits for your pick
+test('W114: a bot’s run that asks waits, over a restart, past its time limit; your pick ends it with the answer after, the task after it once; a fresh chat: never answered', async t => {
+  const or = await openrouter(t, [], (b: any) => {
+    const q = b.messages.findLast((m: any) => m.role === 'user')
+    const words = typeof q.content === 'string' ? q.content : q.content.map((c: any) => c.text ?? '').join('')
+    if (/Release notes/.test(words)) return b.messages.at(-1).role === 'tool' ? reply({ content: '' }) : reply({ tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_ask', arguments: JSON.stringify({ question: 'Version 1.4 or 2.0?', options: ['1.4', '2.0'] }) } }] })
+    return reply({ content: /2\.0/.test(words) ? 'Notes for 2.0 are ready.' : 'Noted.' })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '100' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const chat = `bot:${bot.id}`
+  const s = await rig.rpc('scheduleSet', { askBot: 'Helper', prompt: 'Release notes', when: 'every day at 9am', name: 'Notes' })
+  const after = (when: string) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', prompt: 'publish', name: `Publish ${when}`, when: '', after: { task: s.id, when } })
+  const [done, any] = [await after('done'), await after('any')]
+  const runs = async (id: string) => ((await rig.rpc('state')).runs ?? []).filter((r: any) => r.schedule === id)
+  const started = async () => [(await runs(done.id)).length, (await runs(any.id)).length]
+  const newest = async () => (await runs(s.id))[0]
+  const app = await rig.connect()
+  const kept = () => (f => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : []).map((k: any) => [k.state, k.run]))(join(rig.data, 'bots', bot.id, 'asks.json'))
+  const run = await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await newest()).state === 'waiting', 'it waits for you')
+  assert.deepEqual([(await newest()).said, await started()], ['Version 1.4 or 2.0?', [0, 0]])
+  assert.equal(app.events.filter(e => e.ev === 'scheduled').length, 0, 'the question tells you, not the run')
+  await until(() => JSON.stringify(kept()) === JSON.stringify([['picking', run.id]]), 'kept')
+  await rig.stop()
+  await rig.start()
+  await rig.rpc('scheduleTick', { now: Date.now() + 3 * 3600e3 })
+  assert.equal((await newest()).state, 'waiting', 'three hours on')
+  const card = (await rig.rpc('aiState', { chat })).chat.findLast((m: any) => m.ask)
+  await rig.rpc('aiAnswer', { chat, id: card.ask.id, n: 1 })
+  await until(async () => (await newest()).state === 'done', 'answered')
+  assert.equal((await newest()).said, 'Notes for 2.0 are ready.')
+  await until(async () => (await started()).join() === '1,1', 'the tasks after it, once')
+  await until(() => !kept().length, 'nothing kept')
+  // a fresh chat: its question is gone
+  await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await newest()).state === 'waiting', 'it waits again')
+  await rig.rpc('aiNew', { chat })
+  await until(async () => (await newest()).state === 'stopped', 'its question gone')
+  assert.equal((await newest()).said, 'never answered')
+  await until(async () => (await started()).join() === '1,2', "on 'any' alone")
 })

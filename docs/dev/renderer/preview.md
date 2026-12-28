@@ -154,3 +154,6 @@ a local page by its path (`open /x`: the workspace's `$PORT` on replay), any oth
 U310: `liveCard.ts` `liveNext` is the card's state: a step opens it `auto` (10 s quiet: folded), you open it `you` (it stays).
 `AgentLiveCard.tsx` (lazy) draws it and its picture big: `agent-shot`, main's, the page now at full width through the same
 `MASK`. A workspace it's hidden in (localStorage) keeps no frames, unless you hold its page.
+U301 (`test/keys.test.ts`): one `before-input-event` handler a guest (main/index.ts) takes `previewPick` (the Preview's), ⌘T and ⌘W (a Browsers page's) and what `guestKey`
+(shared/keys.ts) names: getting around, as Settings › Keys has it, sent as `browser-key` to an app window; off with `guestKeys: false` (the `keys` IPC's second word). ⌃ let go after ⌃Tab
+is sent as `ctrl-up`, so its walk back ends as in the window.

@@ -1644,3 +1644,103 @@ test("S88: an extension's risky tool ask on Telegram offers Deny alone; a forged
   await c
   assert.match(over, /Deploys go: denied/)
 })
+
+// M45: a bot's question and its Done reach the phone, as an agent's do (botPhone.ts)
+test("M45: a bot's question is pushed once, a tap answers it, over a restart no second one; an act's has no buttons; asked from Telegram: only its own; answered at the Mac first, Quiet, its notifications off: none; its Done once", async t => {
+  const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+  const or = await openrouter(t, [], (x: any) => {
+    const m = x.messages.findLast((y: any) => y.role === 'user')
+    const w = typeof m.content === 'string' ? m.content : m.content.map((c: any) => c.text ?? '').join('')
+    if (x.messages.at(-1).role === 'tool') return reply({ content: '' })
+    if (/finish it/.test(w)) return reply({ content: 'Done: wrote the login page and its three tests in src/login.ts.' })
+    if (/build in (\S+)/.test(w)) return call('laki_new_workspace', { project: /build in (\S+)/.exec(w)![1], prompt: 'build', preset: 'none', name: 'built' })
+    if (/tidy (\S+)/.test(w)) return call('laki_delete', { id: /tidy (\S+)/.exec(w)![1] })
+    if (/which/.test(w)) return call('laki_ask', { question: 'Which project?', options: ['web', 'api'] })
+    return reply({ content: 'Noted.' })
+  })
+  const { b, rig } = await paired(t, { LAKI_AI_API: or.url, LAKI_PUSH_HOLD_MS: '400', LAKI_ALERTS_A_TAB: '50', LAKI_ALERTS_A_MINUTE: '50' })
+  await rig.rpc('telegramSet', { level: 'answer' })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const chat = `bot:${bot.id}`
+  const at = () => rig.rpc('aiState', { chat })
+  const says = async (text: string) => (await rig.rpc('aiAsk', { chat, text }), await until(async () => !(await at()).busy, 'its turn over'), (await at()).chat.findLast((m: any) => m.ask))
+  const sent = (rx: RegExp) => b.of('sendMessage').filter(c => rx.test(c.body.text))
+  const asks = () => sent(/Helper asks you/)
+  const keys = (c: Call) => (c.body.reply_markup?.inline_keyboard ?? []).flat() as { text: string; callback_data: string }[]
+
+  const card = await says('which one?')
+  await until(() => asks().length === 1, 'pushed')
+  assert.match(asks()[0].body.text, /Which project\?/)
+  assert.deepEqual(keys(asks()[0]).filter(k => /web|api/.test(k.text)).length, 2)
+  await rig.stop()
+  await rig.start()
+  await rig.rpc('scheduleTick')
+  await sleep(500)
+  assert.equal(asks().length, 1, 'a restart: not again')
+  assert.equal(card.ask.picked, undefined)
+
+  await says('which one now?')
+  await until(() => asks().length === 2, 'another question: another push')
+  b.tap(keys(asks()[1]).find(k => /api/.test(k.text))!.callback_data)
+  await until(async () => (await at()).chat.findLast((m: any) => m.ask).ask.picked === 'api', 'picked by the tap')
+  await until(() => b.of('editMessageText').some(c => /Picked: api/.test(c.body.text)), 'its message says so')
+  await until(async () => !(await at()).busy, 'its answer')
+  assert.match(JSON.stringify(or.hits.at(-1)!.body.messages), /a tap on the user's phone/, "not the user's own words")
+
+  // Laki acts on it: its words, no buttons
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'old' })
+  await says(`tidy ${ws.id}`)
+  await until(() => asks().length === 3, 'pushed too')
+  assert.equal(keys(asks()[2]).filter(k => /tap/.test(k.callback_data ?? '')).length, 0)
+  assert.match(asks()[2].body.text, /Open Laki on your Mac to answer\./)
+
+  // its Done: once
+  await says('finish it')
+  await until(() => sent(/Helper: done/).length === 1, 'its Done')
+  assert.match(sent(/Helper: done/)[0].body.text, /wrote the login page/)
+
+  // from Telegram: its thread shows it, no push beside it
+  b.message('Helper: which one here?')
+  await until(() => b.of('sendMessage').some(c => keys(c).some(k => /^nav:q:/.test(k.callback_data ?? ''))), 'asked there')
+  await sleep(300)
+  assert.equal(asks().length, 3)
+  await until(async () => !(await at()).busy, 'over')
+
+  // you at the Mac: answered before pushAfter: none; left open: then
+  await rig.rpc('presence', { idle: 0, locked: false })
+  const mac = await says('which one at the Mac?')
+  await rig.rpc('aiAnswer', { chat, id: mac.ask.id, n: 0 })
+  await sleep(700)
+  assert.equal(asks().length, 3)
+  await until(async () => !(await at()).busy, 'over')
+  await rig.rpc('presence', { idle: 0, locked: false })
+  await says('which one, left open?')
+  await until(() => asks().length === 4, 'once pushAfter is over')
+  await rig.rpc('presence', { idle: 0, locked: true })
+
+  // Quiet, its Notifications off: none; asks: no Done
+  await rig.rpc('dndSet', { minutes: 30 })
+  await says('which one, quiet?')
+  await rig.rpc('dndSet', { off: true })
+  // its Done about a muted workspace alone: none
+  mkdirSync(join(rig.home, 'gh'), { recursive: true })
+  writeFileSync(join(rig.home, 'gh', 'pr.json'), JSON.stringify({ number: 5, state: 'OPEN', url: 'https://example.invalid/pr/5', title: 'Built', statusCheckRollup: [] })) // no check under way: nothing holds its Done
+  await says(`build in ${p.id}`)
+  const its = await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.fromBot?.id === bot.id), 'one it started')
+  await rig.rpc('wsSet', { id: its.id, muted: true })
+  await says('finish it')
+  await sleep(300)
+  assert.equal(sent(/Helper: done/).length, 1, 'muted')
+  await rig.rpc('wsSet', { id: its.id, muted: false })
+  await says('finish it')
+  await until(() => sent(/Helper: done/).length === 2, 'unmuted: told')
+  await rig.rpc('botSet', { id: bot.id, notify: 'asks' })
+  await says('finish it')
+  await rig.rpc('botSet', { id: bot.id, notify: 'off' })
+  await says('which one, off?')
+  await sleep(300)
+  assert.deepEqual([asks().length, sent(/Helper: done/).length], [4, 2])
+})

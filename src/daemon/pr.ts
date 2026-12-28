@@ -1,6 +1,7 @@
 // pull requests: branches followed, PR scans (gh), the PR switches' feedback to the agent (failing CI, review comments,
 // conflicts), merge when green, and the side panel's PR calls. core.ts imports it, and its users import it directly.
 
+import { ghAs, GH_AS_OUT } from './ghAccount.ts'
 import { hasQueue, queuedNow, queueLook } from './ghQueue.ts'
 import { prAhead, pullIn } from './prAhead.ts'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -11,7 +12,7 @@ import { diffPath } from '../shared/diffPath.ts'
 import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
 import { landWhy } from '../shared/landWhy.ts'
 import { updateBehind } from './prUpdate.ts'
-import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, runOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
+import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, runOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type ReviewEvent, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
 import { baseFails, redThere } from './baseCi.ts'
 import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, GH_NOT_HOST, GH_OUT, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prNone, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
 import { agentSaid } from './worked.ts'
@@ -562,6 +563,8 @@ function yoursOn(j: { author?: { login?: string }; reviews?: { author?: { login?
 // a failure not at all
 const logins = new Map<string, { at: number; p: Promise<string> }>()
 export function ghLogin(at: At) {
+  const as = ghAs(at) // C52: its project's own account
+  if (as) return Promise.resolve(as)
   const k = at.host ?? ''
   const had = logins.get(k)
   if (had && Date.now() - had.at < 3_600_000) return had.p
@@ -781,10 +784,11 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
     // gh failed (a rate limit, the network, a timeout, an answer that isn't JSON): the last PR stays, and from the
     // third failure in a row it's marked as of the last good scan (asOf): its chip dimmed. No switch acts (autoPR runs
     // after a good scan only); the merge queue and Telegram's Merge wait on it
-    if (!lab && GH_NOT_HOST.test(said)) { // R141: not on GitHub, no sign-out: said in its PR panel alone, asked again as a branch with no PR is
+    const as = GH_AS_OUT.test(said) // C52: its project's account is out, gh itself isn't
+    if (!lab && (as || GH_NOT_HOST.test(said))) { // R141: not on GitHub, no sign-out: said in its PR panel alone, asked again as a branch with no PR is
       noneAt.set(ws.id, { at: Date.now(), head: ws.kind === 'worktree' ? await remoteHead(ws) : '' })
       const had = prs.get(ws.id)
-      if (had && !had.asOf) prs.set(ws.id, { ...had, asOf: scanFails.get(ws.id)?.okAt ?? Date.now() }), changed()
+      if (had && !had.asOf) prs.set(ws.id, { ...had, asOf: scanFails.get(ws.id)?.okAt ?? Date.now(), ...(as && { signedOut: true as const }) }), changed()
       const why = ghSays(e, 'the PR')
       if (prNone.get(ws.id) !== why) prNone.set(ws.id, why), changed()
       return ghAuth(ws, false)
@@ -1458,14 +1462,22 @@ export type ReviewComment = { path: string; line: number; startLine?: number; si
 // prReview: the full review's pending comments on the PR as one review (event COMMENT, at its head commit), as you.
 // Every line must be in the PR's diff on its side (gh pr diff): one that isn't refuses them all, by name, before
 // anything is posted. Fields as gh's comments[][…], so no body file (a host's gh too); ponytail: gh 2.50+ reads them
-export async function prReview(o: { ws: string; body?: string; comments: ReviewComment[] }) {
+// F264: with a verdict (event; unset: COMMENT) and a summary (body), an Approve or a summary with no comments too. head: the
+// PR's head as the diff you read has it (HEAD: the worktree's diff, so its own commit): an Approve of another isn't sent,
+// moved says how many commits since
+export async function prReview(o: { ws: string; body?: string; comments: ReviewComment[]; event?: ReviewEvent; head?: string }): Promise<{ url?: string; n: number; moved?: { head: string; n?: number } }> {
   const ws = findWs(o.ws)
   const pr = prs.get(ws.id)
+  const event = o.event ?? 'COMMENT'
+  if (!['COMMENT', 'APPROVE', 'REQUEST_CHANGES'].includes(event)) throw new Error('which verdict? COMMENT, APPROVE or REQUEST_CHANGES')
+  if (o.body !== undefined && typeof o.body !== 'string') throw new Error('its summary? words')
   if (!pr) throw new Error(`${ws.id} has no PR`)
   githubOnly(pr, 'posting a review')
   if (!pr.head) throw new Error(`PR #${pr.number}'s head commit isn't known yet: try again in a minute`)
   const cs = Array.isArray(o.comments) ? o.comments : []
-  if (!cs.length) throw new Error('no comments to post')
+  if (event !== 'COMMENT' && pr.mine) throw new Error(`PR #${pr.number} is yours: GitHub takes a comment on it, no verdict`)
+  if (event === 'APPROVE' && !prAllows(state.projects.find(p => p.id === ws.project)?.config, 'approve')) throw new Error("approving PRs is off for this project: its settings' Pull requests")
+  if (!cs.length && !o.body?.trim() && event !== 'APPROVE') throw new Error(event === 'COMMENT' ? 'no comments to post' : 'say what to change: a summary, or a comment')
   if (cs.length > 100) throw new Error('100 comments at most in one review')
   for (const c of cs) {
     inside(ws, String(c?.path ?? ''))
@@ -1473,7 +1485,10 @@ export async function prReview(o: { ws: string; body?: string; comments: ReviewC
     if (c.startLine !== undefined && (!Number.isInteger(c.startLine) || c.startLine < 1 || c.startLine >= c.line)) throw new Error(`${c.path}:${c.line}: its range starts after it ends`)
     if (typeof c.body !== 'string' || !c.body.trim()) throw new Error(`${c.path}:${c.line}: the comment is empty`)
   }
-  const shown = diffLines((await prDiff(ws.id)).diff)
+  const read = event !== 'APPROVE' || typeof o.head !== 'string' ? undefined : o.head === 'HEAD' ? await git(ws, 'rev-parse', 'HEAD') : o.head
+  const now = read && (await headNow(ws, pr))
+  if (now && now.head !== read) return { n: 0, moved: { head: now.head, ...(now.since(read) && { n: now.since(read) }) } }
+  const shown = cs.length ? diffLines((await prDiff(ws.id)).diff) : new Map<string, { LEFT: Set<number>; RIGHT: Set<number> }>()
   const side = (c: ReviewComment) => (c.side === 'LEFT' ? 'LEFT' : 'RIGHT')
   const out = cs.filter(c => {
     const s = shown.get(c.path)?.[side(c)]
@@ -1481,7 +1496,7 @@ export async function prReview(o: { ws: string; body?: string; comments: ReviewC
     return false
   })
   if (out.length) throw new Error(`not in PR #${pr.number}'s diff (commit and push first): ${out.map(c => `${c.path}:${c.startLine ? `${c.startLine}-` : ''}${c.line}`).join(', ')}`)
-  const args = ['api', `repos/{owner}/{repo}/pulls/${pr.number}/reviews`, '-f', 'event=COMMENT', '-f', `commit_id=${pr.head}`, ...(o.body?.trim() ? ['-f', `body=${o.body}`] : [])]
+  const args = ['api', `repos/{owner}/{repo}/pulls/${pr.number}/reviews`, '-f', `event=${event}`, '-f', `commit_id=${now ? now.head : pr.head}`, ...(o.body?.trim() ? ['-f', `body=${o.body}`] : [])]
   for (const c of cs) {
     args.push('-f', `comments[][path]=${c.path}`, '-f', `comments[][body]=${c.body}`, '-F', `comments[][line]=${c.line}`, '-f', `comments[][side]=${side(c)}`)
     if (c.startLine) args.push('-F', `comments[][start_line]=${c.startLine}`, '-f', `comments[][start_side]=${side(c)}`)
@@ -1491,7 +1506,17 @@ export async function prReview(o: { ws: string; body?: string; comments: ReviewC
     throw new Error(/422|Unprocessable/i.test(why) ? `GitHub turned the review down: ${why.split('\n')[0]}` : `gh couldn't post the review: ${why.split('\n')[0] || 'it failed'}`)
   })
   const r = JSON.parse(stdout || '{}')
+  if (event !== 'COMMENT') void scanPRs(false, withPr(ws, pr.url)) // its approved row, as prAct's
   return { url: r.html_url as string | undefined, n: cs.length }
+}
+// the PR's head on GitHub this moment, and how many of its commits came after one (0: not among them, a rewritten branch)
+async function headNow(ws: Workspace, pr: PR) {
+  const { stdout } = await exec(ws, 'gh', ['pr', 'view', '--json', 'headRefOid,commits', '--', pr.url], { timeout: 30000 }).catch(e => {
+    throw new Error(ghSays(e, `PR #${pr.number}`))
+  })
+  const j = JSON.parse(stdout) as { headRefOid?: string; commits?: { oid?: string }[] }
+  const l = (j.commits ?? []).map(c => c.oid)
+  return { head: String(j.headRefOid ?? pr.head), since: (at: string) => (l.includes(at) ? l.length - 1 - l.indexOf(at) : 0) }
 }
 
 // the lines a unified diff shows, each file's on either side: what GitHub lets a comment go on
@@ -1676,13 +1701,13 @@ const labelOf = (l: { name?: unknown; color?: unknown; description?: unknown }):
 // ghCard: a GitHub PR's or issue's card, for its link hovered in a terminal (Term's LinkPeek): gh pr|issue view by the
 // URL (any repo, no checkout needed), kept a minute per link
 const ghCards = new Map<string, { at: number; card: Promise<GhCard> }>()
-export function ghCard(o: { url: string }): Promise<GhCard> {
+export function ghCard(o: { url: string }, fresh = false /* A188: read now */): Promise<GhCard> {
   const m = GH_LINK.exec(String(o.url ?? ''))
   if (!m) throw new Error('not a link to a GitHub pull request or issue')
   const [, owner, repo, kind, n] = m
   const url = `https://github.com/${owner}/${repo}/${kind}/${n}`
   const kept = ghCards.get(url)
-  if (kept && Date.now() - kept.at < 60e3) return kept.card
+  if (!fresh && kept && Date.now() - kept.at < 60e3) return kept.card
   if (ghCards.size > 200) ghCards.clear() // ponytail: a terminal's links, a minute each: none kept long
   const pr = kind === 'pull'
   const fields = pr ? 'number,title,state,isDraft,author,additions,deletions,changedFiles,updatedAt,labels,reviewDecision,statusCheckRollup' : 'number,title,state,author,labels,updatedAt,comments,url'

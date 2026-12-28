@@ -23,8 +23,8 @@ import { Glyph } from './Glyph'
 import { agentNotesBy, forGitHub, type ReviewNote } from '../../shared/reviewNotes'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
-import { globTest } from '../../shared/widgetSchema'
-import { GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
+import { globTest } from '../../shared/widgetWords'
+import { useLineBox, GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
@@ -39,6 +39,7 @@ import { holdAt, reviewAt, reviewPlaces } from './places'
 import { reviewFile } from './reviewFile'
 import { ReviewMap } from './ReviewMap'
 import { CovTotal, useCoverage, useDiffCov } from './Covered'
+import { type Finish, FinishReview } from './FinishReview'
 import { OpinionButton } from './Opinion'
 import type { OpinionKept, OpinionResult } from './Opinion'
 
@@ -50,6 +51,7 @@ export type Talk = { author: string; body: string; at: string; url?: string; sta
 export type ReviewApi = PanelApi & {
   send: (tab: string, text: string) => Promise<unknown>
   post: (comments: Omit<ReviewNote, 'id' | 'quote'>[]) => Promise<unknown> // prReview
+  finish?: Pick<Finish, 'approve'> & { send: (o: Parameters<Finish['send']>[0], comments: Omit<ReviewNote, 'id' | 'quote'>[]) => ReturnType<Finish['send']> } // F264: with a verdict (none: an older daemon: Post on #n)
   threadsAll: () => Promise<Thread[]> // the PR's review threads with everyone's comments (prThreads all)
   talk: () => Promise<Talk[]> // prTalk
   say: (body: string) => Promise<unknown> // prSay: a comment on the conversation, as you
@@ -131,7 +133,6 @@ const foldersOf = (p: string) => {
 const when = (s: number) => (Date.now() / 1000 - s < 30 * 86400 ? ago(s * 1000) : new Date(s * 1000).toLocaleDateString(undefined, { month: 'short', year: '2-digit' }))
 const STATES: Record<string, [string, string]> = { APPROVED: ['approved', 'good'], CHANGES_REQUESTED: ['changes requested', 'bad'], COMMENTED: ['reviewed', ''], DISMISSED: ['dismissed', ''] }
 
-type At = { path: string; line: DiffLine; from?: number; text: string } // the box: the line it's on, a range's first number
 type Blamed = { key: string; old?: Blame | string; new?: Blame | string } // key: the diff it was read for; a string: why there's none
 
 // U2: the review's keys, as its Keys popover lists them (the handler: onKey)
@@ -141,7 +142,7 @@ const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous fil
 type Next = { name: string; files?: number; pr: string; more: number; key?: string; go: () => void } // files: its diff's, once scanned
 type Unpushed = { commits: number; dirty: number } // U2: what Ship would push that the PR hasn't
 export function FullReview({ ws, unpushed, project, base, branch, pr, linked, empty, worktree, api: wsApi, stat, notesAt, caps, onOpen, onTight, next, primary, phone, conflicts, agents = [], onAnswer }: { phone?: () => void /* Continue on phone */;
-  conflicts?: number /* files merging the base in conflicts in (Stat's) */; ws: string; unpushed?: Unpushed; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge' | 'conflict'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined; agents?: TabView[] /* the workspace's agent tabs: the Agent tab */; onAnswer?: (tab: string, n: number) => Promise<unknown> }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), in the head always, the bar too once all are viewed
+  conflicts?: number /* files merging the base in conflicts in (Stat's) */; ws: string; unpushed?: Unpushed; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge' | 'conflict' | 'mine'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined; agents?: TabView[] /* the workspace's agent tabs: the Agent tab */; onAnswer?: (tab: string, n: number) => Promise<unknown> }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), in the head always, the bar too once all are viewed
   const [scope, setScope] = useScope('laki.reviewScope', !!pr && pr.forge !== 'gitlab', !!linked, worktree, false, empty, !!(unpushed?.commits || unpushed?.dirty)) // Diff.tsx: Branch, Uncommitted, PR #n (U2: Branch while it has work the PR hasn't)
   const all = scope === 'pr'
   const unc = scope === 'uncommitted'
@@ -504,7 +505,8 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
       return next
     })
   const outdated = (n: ReviewNote) => !!d && !(byFile.get(n.path)?.lines ?? []).some(l => numOf(l, n.side) === n.line && l.text === n.quote)
-  const [at, setAt] = useState<At | null>(null)
+  const lb = useLineBox(wsApi)
+  const at = lb.at
   const [editing, setEditing] = useState<string | null>(null)
   // U5: a line of the worktree's file edited in place (a line's right click: Edit this line), yours only: saved by
   // PanelApi's apply (fileRead, the line must still be as shown, fileWrite with was), Undo in its toast; then the diff
@@ -518,7 +520,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     if (!at?.text.trim()) return
     const side = at.line.new === undefined ? 'LEFT' : 'RIGHT'
     setNotes(n => [...n, { id: Math.random().toString(36).slice(2), path: at.path, line: numOf(at.line, side)!, startLine: at.from, side, body: at.text.trim(), quote: at.line.text }])
-    setAt(null)
+    lb.box!.onDone()
     setSide('mine') // shown, not saved as the choice
   }
   // P6: extensions' notes on lines, each added as a comment of yours (its words, its fix) to send with the rest
@@ -536,7 +538,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   // a click on a line: its box; a drag from one line to another of the file: the range, on the side of the last
   const down = useRef<{ path: string; l: DiffLine } | null>(null)
   const hover = useRef<{ path: string; l: DiffLine } | null>(null)
-  const comment = (path: string, l: DiffLine, from?: number) => (l.old ?? l.new) !== undefined && setAt(a => (a?.path === path && sameLine(a.line, l) && a.from === from ? null : { path, line: l, from, text: a?.path === path && sameLine(a.line, l) ? a.text : '' }))
+  const comment = (path: string, l: DiffLine, from?: number) => (l.old ?? l.new) !== undefined && lb.toggle(path, l, from)
   const click = (path: string, l: DiffLine, e: MouseEvent) => !rv.onPick(path, l, e) && !window.getSelection()?.toString() && comment(path, l)
   const up = (path: string, l: DiffLine) => {
     const s = down.current
@@ -705,14 +707,18 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     const to = api.agents.find(a => unchanged.some(n => n.tab === a.id)) ?? api.agents[0] // its tab closed since: the first agent's
     if (to) send(to.id, unchanged.some(n => n.tab === to.id) ? unchanged.filter(n => n.tab === to.id) : unchanged, true)
   }
+  // F264: Finish review…: the comments of now go with it
+  const [finishing, setFinishing] = useState(false)
+  const forPr = (l: ReviewNote[]) => l.map(({ path, line, startLine, side, body }) => ({ path, line, startLine, side, body: forGitHub(body) }))
+  const posted = (out: ReviewNote[]) => (setNotes(l => l.filter(x => !out.includes(x))), void api.mark().catch(() => {}))
   const post = () => {
     if (busy || !notDone.length) return
     setBusy(true)
     setSent('')
     const out = notDone
     api
-      .post(out.map(({ path, line, startLine, side, body }) => ({ path, line, startLine, side, body: forGitHub(body) })))
-      .then(() => (setNotes(n => n.filter(x => !out.includes(x))), void api.mark().catch(() => {})), e => setSent(String(e?.message ?? e))) // GitHub's no: all of them stay
+      .post(forPr(out))
+      .then(() => posted(out), e => setSent(String(e?.message ?? e))) // GitHub's no: all of them stay
       .finally(() => setBusy(false))
   }
 
@@ -1250,6 +1256,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                   <Near root={body} lines={fdx.lines.length} map={f.del ? (f.add ? 'both' : 'del') : 'add'} on={goneTo === f.path || found.has(f.path)} first={i < 3}>
                     {() => (
                   <div className={`sp-diff ${split ? 'split' : ''} ${blaming ? 'blamed' : ''}`}>
+                    {lb.lost(f.path, fdx.lines)}
                     <DiffOrMd
                       moved={{ at: moved, go: m => goLine(m.file, m.line, m.to ? 'RIGHT' : 'LEFT') }}
                       md={rendered.on(f.path) && !all ? { path: f.path, read: readOf, gone: f.status[0] === 'D' } : undefined}
@@ -1265,7 +1272,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                         </>
                       )}
                       gutter={gutterOf(f.path, fdx)}
-                      keep={l => l === box || (l.new !== undefined && noted.at.has(`${f.path}:${l.new}`)) || threadsAt(f.path, l).length > 0 || notes.some(n => n.path === f.path && n.line === numOf(l, n.side) && n.quote === l.text)}
+                      keep={l => l === box || !!lb.has(f.path)?.(l) || (l.new !== undefined && noted.at.has(`${f.path}:${l.new}`)) || threadsAt(f.path, l).length > 0 || notes.some(n => n.path === f.path && n.line === numOf(l, n.side) && n.quote === l.text)}
                       after={l => (
                         <>
                           {lineEdit?.path === f.path && l.new === lineEdit.line && !l.text.startsWith('@@') && (
@@ -1284,7 +1291,8 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                               <Icon name="message" size={11} /> {n.body}
                             </div>
                           ))}
-                          {at && l === box && <CommentPop notes={notesEl}><CommentBox path={f.path} line={at.line} from={at.from} text={at.text} setText={text => setAt(a => a && { ...a, text })} api={api} onAdd={add} onClose={() => setAt(null)} /></CommentPop>}
+                          {lb.marks(f.path, l)}
+                          {lb.box && l === box && <CommentPop notes={notesEl}><CommentBox {...lb.box} api={api} onAdd={add} /></CommentPop>}
                         </>
                       )}
                     />
@@ -1405,6 +1413,18 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                   )}
                   {sent && <div className="warn small">{sent}</div>}
                   <div className="fr-send">
+                    {finishing && pr && api.finish && (
+                      <FinishReview
+                        ws={ws}
+                        n={notDone.length}
+                        mine={!!pr.mine}
+                        no={prNo(pr)}
+                        head={all ? d?.head : 'HEAD'}
+                        finish={{ approve: api.finish.approve, send: o => api.finish!.send(o, forPr(notDone)).then(r => (r.moved || posted(notDone), r)) }}
+                        onSent={() => setFinishing(false)}
+                        onClose={() => setFinishing(false)}
+                      />
+                    )}
                     {agent ? (
                       <span className="split">
                         <button className="primary" disabled={busy || !fresh.length} onClick={() => send(agent.id)} data-tip="The comments not sent yet, one message, when its turn ends · ⌘⏎">
@@ -1415,7 +1435,11 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                     ) : (
                       <span className="muted small">No agent running here</span>
                     )}
-                    {pr && (
+                    {pr && api.finish && pr.forge !== 'gitlab' ? (
+                      <button aria-expanded={finishing} onClick={() => setFinishing(x => !x)} data-tip={`One review on ${prNo(pr)}, as you, with these comments: Comment, Approve or Request changes`}>
+                        Finish review…
+                      </button>
+                    ) : pr && (
                       <button disabled={busy || !notDone.length || pr.forge === 'gitlab'} onClick={post} data-tip={pr.forge === 'gitlab' ? 'GitHub only for now: send them to the agent' : `One review on GitHub, as you: each line must be in PR #${pr.number}'s diff`}>
                         Post on {prNo(pr)}
                       </button>

@@ -31,7 +31,7 @@ the run saying what differed; `fresh` (Start fresh: only where a
 workspace is shared) always a new tab (`Tab.schedule`: its task), and `freshTidy` first closes this task's older ones past
 `keepTabs` (unset: `KEEP_TABS`, 3, the new one counted; 0: all), the oldest first, but never one you typed in, messaged
 or answered (core's `touched`: `Tab.userTouched`), one at work or asking, or one with a queue. Every run, or a missed one (more
-than `MISSED_AFTER`, 30 minutes, late), goes to `state.runs` (200, `trimRuns`: past it the oldest skips go first, each task's newest 5, held and running ones stay, 250 at most;
+than `MISSED_AFTER`, 30 minutes, late), goes to `state.runs` (200, `trimRuns`: past it the oldest skips go first, each task's newest 5, held ones and those running or waiting for you stay, 250 at most;
 the view has 50; no condition or count reads it: W52, `Schedule.agentAt` and `today`, written as the run is logged). A tick moves
 every due task on before it runs any, so a slow worktree isn't started twice. Removing a project removes its tasks; a
 gone or archived workspace is a failed run.
@@ -173,7 +173,7 @@ last answer there (`replyOn`: `gh api …/issues/<n>/comments -f body=`, `redact
 `agentNo` refuses an agent's `scheduleSet` that lists a login the task didn't have. A task's first read only sets `marks` and `seen`; a task on a project that isn't on GitHub (a host's: read at the tick) is
 refused. `onEvent`: once per id (`seen`, the last 50), the runs today first (held ones count: `perDay`), then a fork's
 is a `held` run (no workspace, a `scheduled` event once a gap at most; kept past the log's cap and the view's 50;
-`scheduleRelease`, the page's *Run it*, starts it in its place: yours only), then the gap since `ranAt` (W51: a run that started something, not a skip or one put off; one starting now, `starts`, is within it; logged skips, their event kept as a day limit's: `heldOn`; W65: so is one its bot may not take, `botHooks.may`, released or not, a fork's still marked so; the row's tag: runs.ts `heldSays`), then `runSchedule`'s `event`: its words before
+`scheduleRelease`, the page's *Run it*, starts it in its place: yours only), then the gap since `ranAt` (W51: a run that started something, not a skip or one put off; one starting now, `starts`, is within it; W112 below: it waits; on hold: logged skips, their event kept as a day limit's: `heldOn`; W65: so is one its bot may not take, `botHooks.may`, released or not, a fork's still marked so; the row's tag: runs.ts `heldSays`), then `runSchedule`'s `event`: its words before
 what it did (`r.event`), `fillEvent` (shared/fence.ts: `{{event.url}}`, `.number`, `.branch` inline when plain, the
 title fenced under `untrusted`'s line, never inline; none named: *What started it: …* appended) and a PR's event's
 workspace linked to it (wsNew `linked`, guessed); no other PR is guessed from the prompt (wsNew `outside`: the title may name any). ponytail: an incoming webhook doesn't feed them yet; an SSH host's
@@ -220,6 +220,23 @@ a restart; an event that comes meanwhile goes behind them). An event leaves the 
 day count the events waiting and the runs they started, never the rows that put them off (`retry`). Edited, off or
 archived: *skipped: 3 waiting events dropped (edited)* in the log (`dropWaiting`). The view has no event of the line.
 
+An event inside its task's gap (W112, `test/schedule-events.test.ts`): `gapEnd` (from `ranAt`; one starting now: a gap from
+now), then the same line, `why: 'gap'`, its row *waits: …, starts at 10:30* (`retry`: its place times the gap). `gapGo` at
+that time starts the oldest and puts the rest a gap on (a run since, yours: a gap from it; one that only skipped: the next at
+the next tick). With a plan limit, a retry or locked secrets to wait for, their `why` and time stay and it joins their line.
+`trigger.soon: 'hold'`, and `away` and `back` always (their moment is over by then): held on its row, as W51 had it. The view has the rows
+that wait (`again.runs`): *Run now* and *Drop* there (`scheduleRelease`, `drop`).
+
+A start under way (W111, `daemon/scheduleCut.ts`, `test/schedule-cut.test.ts`): `starting` on the task, a mark per start
+(when it was due, since when, its words, its event redacted and cut), set in the save that takes what started it (its time,
+its place in line, its catch-up, `afterRun`, a retry, each event of a read before the first of them starts) and gone in the one its run is
+logged in, or put in line, missed or skipped (`startDone`; `runSchedule`'s end). A mark another daemon left (`startsLeft`,
+the first `scheduleTick`): a workspace of the task made since then that no run of its log has (`NewWs.schedule`: marked from
+its first save), or its extension's action begun (`ran`, on disk before it runs): one failed row, *cut
+off by a restart while it was starting*, its event `held` for *Run it*, the tasks waiting on it told (`afterEnded`); its workflow's run goes on (`flowResume`), so its row is that run's, `running` till `scheduleFlowEnded`; else it starts again as a due one does (over 30
+minutes since its start: `missed`), its event through `onEvent`'s guards, once: `again`, and a second cut is its row. One of a line (`waited`) goes on from there, a gap's put back as its first. Off or archived:
+the marks go; an edit keeps them. The view has none.
+
 A run's time limit and the runs going at once (T8, `timeTick` and `lineTick`, each `scheduleTick` before the due
 ones): an agent run's `spent` is its agent's working time, sampled (`sample`, at `clock`) only while its tab is
 `running` (a wait for you isn't counted; a step over `STEP`, 2 min, is the Mac asleep, not counted either). Past its
@@ -228,7 +245,8 @@ settings are `AGENT_SETTINGS_NO`; not a workflow's, which has its budget, nor an
 for you isn't Esc'd (Esc would answer it): its run is stopped with `escLater` (R127), its card says so (the tab's
 `limitUp`), and `escTick` Escs it at the next tick after you answer; the mark goes with that turn (its end, or the next
 one's start: your own prompt is never cut), the run is `stopped`, *time limit 45 min* its `said`, told as a failure is (`ranTold`'s `limit`: Tell me's
-needs too), and `runEnded` leaves a stopped run as it is. `settings.scheduleAtOnce` (unset 2; 0 no cap; a bad value: the
+needs too), and `runEnded` leaves a stopped run as it is. A bot's run has no tab to sample: since `askAt`, less the Mac's sleep
+(`awake`) and what it waited for your answer (`askWait`, `botHooks.waits` at each tick; W113). `settings.scheduleAtOnce` (unset 2; 0 no cap; a bad value: the
 default, `count`) caps the runs going (`holds`: running, in its first day, its tab still there and not idle after it
 was seen working, an Esc by hand; a workflow's until it ends; `begun`: starts under way); a due one over it waits
 (`queued`, its due time, the page's *waits its turn*), oldest first, started by `lineTick` (each tick, and `lineNext`

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -388,9 +388,6 @@ test('D8: a self-check of its address at start, every 5 minutes (test clock) and
   await new Promise(r => srv.once('listening', r))
   t.after(() => srv.close())
   const rig = await fresh(t, { env: { LAKI_CHECK_URL: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, LAKI_CHECK_MS: '1500' } })
-  const pm = join(rig.home, 'bin/pmset') // the Mac's power: AC unless $HOME/power says otherwise
-  writeFileSync(pm, `#!/bin/sh\ncat "$HOME/power" 2>/dev/null || echo "Now drawing from 'AC Power'"\n`)
-  chmodSync(pm, 0o755)
   symlinkSync(join(import.meta.dirname, 'cloudflared'), join(rig.home, 'bin/cloudflared'))
   const caf = () => (existsSync(rig.env.FAKE_LOG) ? readFileSync(rig.env.FAKE_LOG, 'utf8') : '').split('\n').filter(l => l.startsWith('caffeinate'))
   const remote = async () => (await rig.rpc('stateOwn')).remote
@@ -400,7 +397,7 @@ test('D8: a self-check of its address at start, every 5 minutes (test clock) and
   assert.deepEqual([first.ok, first.what, typeof first.ms], [true, 'its public address', 'number'])
   await until(() => caf().length === 1, 'caffeinate held for remote access: no agent works')
   assert.match(caf()[0], /^caffeinate -i -w \d+$/)
-  // on battery: let go, unless Always (pmset is read on a Mac only: remote.ts power())
+  // on battery: let go, unless Always (fakes/pmset: $HOME/power; read on a Mac only: remote.ts power())
   if (process.platform === 'darwin') {
     writeFileSync(join(rig.home, 'power'), "Now drawing from 'Battery Power'\n")
     await rig.rpc('remoteTick', { now: Date.now() })

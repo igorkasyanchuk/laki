@@ -91,8 +91,8 @@ StatusBar.tsx machineFree: not a button: refused, the line is not there
 StatusBar.tsx skillOpen: the item is off without the bridge
 StatusBar.tsx usageReset: the button only with the bridge
 Term.tsx mcpRelay: asked only with the bridge
-Usage.tsx quotaSourceRm: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
-Usage.tsx quotaSourceSet: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+UsagePage.tsx quotaSourceRm: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
+UsagePage.tsx quotaSourceSet: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
 Workflows.tsx flowImportSave: Import… only with the bridge
 WsTools.tsx agentContext: asked only with the bridge
 panels.tsx agentUpdate: the button only with the bridge

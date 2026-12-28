@@ -7,9 +7,10 @@ import { ICONS as ICON_WORDS, iconSvg, type IconName, isIconName } from './icons
 import { neverAsks } from './types.ts'
 import { markdownHtml } from './markdown.ts'
 import { qr, qrPath } from './qr.ts'
-import { ago, date, esc, fill, num, spark, truthy, UI_CSS, valueAt } from './widget.ts'
+import { ago, date, esc, fill, num, spark, truthy, valueAt } from './widget.ts'
+import { DO, DO_PERMS, type UiDo } from './widgetDo.ts'
 
-export { UI_CSS }
+export { DO, DO_PERMS, type UiDo }
 
 // a prop's kind: text (a template: {{field}}, helpers, #if), path (looked up raw: each, items, values), number, bool,
 // children (elements), button (a button's props), icon (a name of Laki's or an emoji), tone, or one of some words
@@ -39,11 +40,6 @@ export const TONES = ['good', 'bad', 'warn', 'accent', 'muted'] as const
 export type Tone = (typeof TONES)[number]
 // a color: a tone, one of Laki's palette by name (the app's tab colors, each theme's own), or a hex (d73a4a, #d73a4a)
 export const COLORS = ['blue', 'green', 'red', 'orange', 'yellow', 'purple', 'pink', 'teal', 'lime', 'brown', 'gray'] as const
-// what a button may ask Laki to do (the app asks you first, showing what): a new workspace whose agent starts on a
-// prompt, a prompt to the workspace's agent or to Laki AI, a command in a new terminal, a page in a Laki browser tab
-export const DO = ['new', 'send', 'ai', 'terminal', 'browse'] as const
-// #30: the modes a do new may ask for: never bypassPermissions (nor a profile or agent that never asks: neverAsks)
-export const DO_PERMS = ['auto', 'acceptEdits', 'plan'] as const
 export const CHARTS = ['line', 'area', 'bars', 'stacked', 'hbars', 'pie', 'donut', 'scatter'] as const
 const GAP = ['sm', 'md', 'lg'] as const
 
@@ -306,6 +302,10 @@ const holds = (v: unknown, s: S) => (typeof v === 'string' && v.includes('{{') ?
 const listAt = (v: unknown, s: S): unknown[] => (x => (Array.isArray(x) ? x : obj(x) ? Object.values(x) : []))(valueAt(v, s.scopes))
 const inner = (s: S, item: unknown, i: number): S => ({ ...s, scopes: [{ ...(obj(item) ? item : {}), this: item, '@index': i }, ...s.scopes] })
 
+// U346: which item of an each a form or box is in, by its id, else all of it: what's typed there stays with that one
+// (widgetState.ts, uiBehave), never the one now in its place
+const ofRow = (s: S) => (s.scopes.length > 1 ? ` data-of="${esc(JSON.stringify(s.scopes.slice(0, -1).map(x => (obj(x.this) ? (x.this.id ?? x.this) : x.this))))}"` : '')
+
 // tone: a word, or a map from the element's main text to one
 function toneWord(e: El, main: string, s: S) {
   const t = e.tone
@@ -397,8 +397,6 @@ const more = (left: number) => (left > 0 ? `<button type="button" class="k-more"
 const filterBox = (e: El, s: S) => (s.full && e.filter === true ? '<input class="k-filter" type="search" data-filter placeholder="Filter…" aria-label="Filter">' : '')
 const empty = (e: El, s: S, rows: number) => (rows ? '' : `<div class="k-empty small">${h(e.empty ?? 'Nothing here', s)}</div>`)
 
-// a Laki command a button asks for (the app shows it and asks first): its words filled in
-export type UiDo = { do: (typeof DO)[number]; prompt?: string; command?: string; url?: string; agent?: string; project?: string; model?: string; effort?: string; perm?: string; fast?: boolean }
 const doOf = (b: El, s: S): UiDo | undefined => {
   const w = txt(b.do, s).trim()
   if (!(DO as readonly string[]).includes(w)) return undefined
@@ -1376,7 +1374,7 @@ const R: Record<UiType, (e: El, s: S) => string> = {
       return `<label class="k-field"><span>${label}</span>${input}</label>`
     }
     const sub = obj(e.submit) ? e.submit : {}
-    return `<div${at(e, s, 'k-form')} data-form>${fields.map(field).join('')}<div class="k-form-foot"><button type="button" class="k-btn primary" data-run="${h(sub.run, s)}" data-submit${sub.confirm !== undefined ? ` data-confirm="${h(sub.confirm, s)}"` : ''}>${h(sub.label ?? 'Submit', s)}</button></div></div>`
+    return `<div${at(e, s, 'k-form')} data-form${ofRow(s)}>${fields.map(field).join('')}<div class="k-form-foot"><button type="button" class="k-btn primary" data-run="${h(sub.run, s)}" data-submit${sub.confirm !== undefined ? ` data-confirm="${h(sub.confirm, s)}"` : ''}>${h(sub.label ?? 'Submit', s)}</button></div></div>`
   },
   // after DaisyUI's: a banner, frames, chips that filter, words in turn, pictures to compare, placeholders, a ring, a
   // corner's count, one avatar, a slider, a pick, a box to type in, a flip, pages, a menu and a dropdown
@@ -1483,7 +1481,7 @@ const R: Record<UiType, (e: El, s: S) => string> = {
     const run = e.run !== undefined ? txt(e.run, s) : ''
     const label = e.label !== undefined ? txt(e.label, s) : e.icon !== undefined ? '' : 'Add'
     const ph = txt(e.placeholder, s)
-    return `<div${at(e, s, 'k-input')} data-inbox><input type="text" value="${h(e.value, s)}" placeholder="${esc(ph)}" aria-label="${esc(ph || label || 'Text')}"${run ? '' : ' disabled'}>${sendBtn(e, s, run ? ` data-run="${esc(run)}"` : '', label, e.clear === false ? ' data-keep' : '')}</div>`
+    return `<div${at(e, s, 'k-input')} data-inbox${ofRow(s)}><input type="text" value="${h(e.value, s)}" placeholder="${esc(ph)}" aria-label="${esc(ph || label || 'Text')}"${run ? '' : ' disabled'}>${sendBtn(e, s, run ? ` data-run="${esc(run)}"` : '', label, e.clear === false ? ' data-keep' : '')}</div>`
   },
   swap: (e, s) => {
     const on = e.on !== undefined && holds(e.on, s)
@@ -1565,7 +1563,7 @@ const R: Record<UiType, (e: El, s: S) => string> = {
     const id = `kc-${s.ids.uid}-${++s.ids.n}`
     // written ones are templates; a field's are the data's own words
     const opts = Array.isArray(e.options) ? optsOf(e.options, s, 500) : listAt(e.options, s).slice(0, 500).map(o => (obj(o) ? { v: String(o.value ?? o.label ?? '').trim(), l: String(o.label ?? o.value ?? '') } : { v: String(o ?? '').trim(), l: String(o ?? '') })).filter(o => o.v)
-    return `<div${at(e, s, 'k-combo k-input')} data-inbox><input type="text" list="${id}" value="${h(e.value, s)}" placeholder="${esc(ph)}" aria-label="${esc(ph || label || 'Text')}" autocomplete="off"${run ? '' : ' disabled'}><datalist id="${id}">${opts.map(o => `<option value="${esc(o.v)}"${o.l !== o.v ? ` label="${esc(o.l)}"` : ''}></option>`).join('')}</datalist>${sendBtn(e, s, run ? ` data-run="${esc(run)}"` : '', label, ' data-keep')}</div>`
+    return `<div${at(e, s, 'k-combo k-input')} data-inbox${ofRow(s)}><input type="text" list="${id}" value="${h(e.value, s)}" placeholder="${esc(ph)}" aria-label="${esc(ph || label || 'Text')}" autocomplete="off"${run ? '' : ' disabled'}><datalist id="${id}">${opts.map(o => `<option value="${esc(o.v)}"${o.l !== o.v ? ` label="${esc(o.l)}"` : ''}></option>`).join('')}</datalist>${sendBtn(e, s, run ? ` data-run="${esc(run)}"` : '', label, ' data-keep')}</div>`
   },
   datepicker: (e, s) => {
     const kind = ['datetime', 'time', 'month'].includes(String(e.kind)) ? String(e.kind) : 'date'
@@ -1603,7 +1601,7 @@ const R: Record<UiType, (e: El, s: S) => string> = {
     if (s.line) return `<button type="button"${at({ tip: e.tip }, s, 'k-btn sm')} data-laki="full">${e.icon !== undefined ? icon(e.icon, s, 12) : ''}<span>${esc(ph || label)}</span></button>`
     const act = run ? ` data-run="${esc(run)}"` : d ? ` data-do="${esc(JSON.stringify(d))}"` : ''
     const rows = Math.min(12, Math.max(2, Math.round(n(e.rows, s) ?? 3)))
-    return `<div${at(e, s, 'k-area')} data-inbox><textarea rows="${s.full ? rows : Math.min(rows, 2)}" placeholder="${esc(ph)}" aria-label="${esc(ph || label || 'Text')}"${act ? '' : ' disabled'}>${h(e.value, s)}</textarea><div class="k-area-f"><span class="k-sub">⌘ ⏎</span>${sendBtn(e, s, act, label, e.clear === false ? ' data-keep' : '')}</div></div>`
+    return `<div${at(e, s, 'k-area')} data-inbox${ofRow(s)}><textarea rows="${s.full ? rows : Math.min(rows, 2)}" placeholder="${esc(ph)}" aria-label="${esc(ph || label || 'Text')}"${act ? '' : ' disabled'}>${h(e.value, s)}</textarea><div class="k-area-f"><span class="k-sub">⌘ ⏎</span>${sendBtn(e, s, act, label, e.clear === false ? ' data-keep' : '')}</div></div>`
   },
   snippet: (e, s) => {
     const many = Array.isArray(e.items) || e.each !== undefined

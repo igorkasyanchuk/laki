@@ -95,7 +95,8 @@ test('development mode keeps what setup and teardown printed, after the workspac
   const quiet = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'quiet' })
   await until(async () => !(await rig.rpc('state')).workspaces.find((w: any) => w.id === quiet.id).setup, 'its setup done')
   await rig.rpc('wsRm', { id: quiet.id })
-  assert.deepEqual(await rig.rpc('scriptLogs'), [], 'off: nothing kept')
+  assert.deepEqual((await rig.rpc('scriptLogs')).map((r: any) => [r.ws, r.kind, r.code]), [[quiet.id, 'teardown', 3]], 'off: only what failed (R366)')
+  rmSync(join(rig.data, 'script-logs'), { recursive: true })
   await rig.rpc('settingsSet', { devMode: true })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'logged' })
   await until(async () => (await rig.rpc('scriptLogs')).length === 1, 'its setup kept')
@@ -1247,6 +1248,25 @@ test('F7: dependency folders are cloned whole into a new worktree; a spare workt
   await rig.rpc('settingsSet', { spareWorktree: false })
   await rig.rpc('spareTick')
   await until(() => !existsSync(spare), 'the spare removed with the setting')
+})
+
+test('E151: no spare worktree is made on a battery under 20%; plugged in, it is', { skip: process.platform !== 'darwin' && 'the charge is read on a Mac only' }, async t => {
+  const rig = await fresh(t)
+  const power = join(rig.home, 'power') // fakes/pmset's
+  writeFileSync(power, "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t12%; discharging; 1:02 remaining present: true\n")
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { spareWorktree: true })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' })
+  const spare = join(a.path, '..', '.spare')
+  const idle = () => until(async () => (await rig.rpc('spareTick', { peek: true })).making === 0, 'no spare being made')
+  await idle()
+  await rig.rpc('spareTick')
+  await idle()
+  assert.ok(!existsSync(spare), 'none at 12%')
+  rmSync(power) // AC again
+  await rig.rpc('spareTick')
+  await until(() => existsSync(join(spare, '.git')), 'the spare')
+  await idle()
 })
 
 // R134: a cp that fails half way (a folder it can't read here; a full disk, the timeout) leaves no part behind, which a

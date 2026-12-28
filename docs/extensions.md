@@ -101,7 +101,7 @@ there shows it always.
 ### What it needs (`needs`)
 
 ```json
-{ "needs": { "bins": ["jq", "gh"], "laki": "0.54" } }
+{ "needs": { "bins": ["jq", "gh"], "laki": "0.54", "env": ["GITHUB_TOKEN"] } }
 ```
 
 `bins`: the programs its commands run that a Mac may not have. Laki looks for each on the PATH its commands get (your
@@ -109,6 +109,11 @@ login shell's), as it reads the extension and again as you turn it on: one that 
 jq*, and *Try it live*'s and *Turn on*'s sheets list each with ✓ or ✗. `laki`: the oldest Laki it runs on; an older one
 lists it with that error and never runs it. *Check* warns at a program its commands run that `bins` leaves out (the
 first word of each part of a pipeline or list, not a shell builtin, a path or what every Mac has: `cat`, `curl`, `git`…).
+
+`env`: the secret-looking variables of this Mac's environment its commands use, by name (32 at most). With *Hide
+secret-looking variables from agents* on (Settings › Agents), its fetches, actions, gates, tools and streams get none of them but these, and *Turn
+on* and `laki widget what` list the names; a repo's extension that adds one asks again. A run that fails and names one kept from it says
+which, and *Check* warns before that. Its own secrets (`$WIDGET_<NAME>`) always come. In one file: `<laki.needs>jq $GITHUB_TOKEN</laki.needs>`.
 
 ### Settings (`config`)
 
@@ -653,6 +658,7 @@ A `widget.html` with a `<script>` is a JS extension: a page of its own in a sand
 |---|---|
 | `data`, `config`, `at`, `error`, `full` | what a template sees |
 | `workspace` | a per-workspace one's workspace (`branch`, `port`…) |
+| `onData(fn)` | new data while the page is shown: `fn(data, laki)` after each fetch (a failed one too: `laki.error`), `data`, `at`, `error`, `facts` and `workspace` as they are then, and the page isn't loaded again: its scroll, its fields and what's open stay. Draw once yourself, then `laki.onData(draw)`. Without it each fetch loads the page anew |
 | `refresh()` | fetch again |
 | `open(url)` | a link, in the browser |
 | `expand()` | the full view |
@@ -761,7 +767,7 @@ a file's right click, a shortcut, or the new-workspace prompt. A command's or an
 | `key` | a shortcut, with Alt (⌘ and ⌘⇧ alone are Laki's, ⌃ alone a terminal's: ⌃C, ⌃E): it runs with the workspace and tab you're in |
 | `ask` | a question first: the answer is its `$WIDGET_ARG` (Cancel: it doesn't run) |
 | `confirm` | a yes or no first |
-| `insert` | what it prints (its JSON's `"insert"`, else all of it) goes into the prompt: the box it was picked in, else the workspace's agent's prompt (typed, not sent), else the clipboard |
+| `insert` | what it prints (its JSON's `"insert"`, else all of it) goes into the prompt: the box it was picked in (the new-workspace page's, Laki AI's, Send later's, the Reader's, a bot's chat's: its *Insert* button), else the workspace's agent's (the Reader's box while that's shown, after a blank line when it holds something; its terminal's prompt otherwise: typed, not sent; refused while the agent asks something), else the clipboard |
 | `view` | its full view opens after it runs: a **file opener** prints `{"data": …}` about `$LAKI_FILE`, and its full view opens as a tab beside the file's preview (closed like one); anywhere else, a dialog |
 
 Where it was picked comes with it: `$LAKI_CTX` (JSON: `ws`, the workspace as `$LAKI_WIDGET_WS` has it; `tab`, `{ id,

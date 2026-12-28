@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { bytes, dur, num, pageOf, pct, render, uiBehave } from '../src/shared/widget.ts'
+import { pageOf } from '../src/shared/widgetPage.ts'
+import { bytes, dur, num, pct, render, uiBehave } from '../src/shared/widget.ts'
 import { CHARTS, chartPoints, colorCss, COLORS, near, TONES, uiCheck, UI_EXAMPLES, UI_GROUPS, uiHtml, UI_SAMPLES, UI_TYPES } from '../src/shared/widgetUi.ts'
 import { tools } from '../src/shared/tools.ts'
 import { fresh, until, sleep } from './helpers.ts'
@@ -318,6 +319,61 @@ test('UI kit: a JS page gets uiBehave and laki.ui/mount, still with nothing from
   assert.doesNotMatch(page.replace(/https:\/\/avatars\.githubusercontent\.com/g, ''), /https?:\/\/|src=/, 'nothing it loads')
 })
 
+// F126: a page that takes new data itself isn't loaded again at each fetch
+test('F126: laki.onData says live once and gets new data from the app alone; its frame keeps its address while only its fetch moves', async t => {
+  const { runInNewContext } = await import('node:vm')
+  const { frameNext, frameSrc } = await import('../src/renderer/src/widgetFrame.ts')
+  const page = pageOf('', { data: { n: 1 }, at: 1, full: true })
+  const js = page.slice(page.indexOf('<script>') + 8, page.indexOf('</script>'))
+  const said: any[] = []
+  const on: ((e: any) => void)[] = []
+  const parent = { postMessage: (m: any) => said.push(m) }
+  const el = { addEventListener: () => {}, removeEventListener: () => {} }
+  const box: any = { parent, setInterval, clearInterval, console, document: { ...el, documentElement: el, querySelectorAll: () => [] }, addEventListener: (k: string, f: any) => k === 'message' && on.push(f), removeEventListener: () => {} }
+  box.window = box
+  t.after(() => box.off?.())
+  // uiBehave's own clock isn't this test's
+  runInNewContext(js.replace(/;\(function uiBehave[^]*?\)\(window, say\)\n/, ''), box)
+  const get = (e: any) => on.forEach(f => f(e))
+  get({ source: parent, data: { laki: 'data', ctx: { data: { n: 9 } } } })
+  assert.equal(box.laki.data.n, 1, 'no onData: nothing of it is touched')
+  const seen: any[] = []
+  box.laki.onData((d: any, laki: any) => seen.push([d.n, laki.at, laki.error]))
+  box.laki.onData((d: any, laki: any) => seen.push([d.n, laki.at, laki.error]))
+  assert.deepEqual(said.filter(m => m.laki === 'live').length, 1, 'live, once')
+  get({ source: {}, data: { laki: 'data', ctx: { data: { n: 7 } } } })
+  assert.deepEqual(seen, [], 'from anyone else: nothing')
+  get({ source: parent, data: { laki: 'data', ctx: { data: { n: 2 }, at: 5, error: 'it broke' } } })
+  assert.deepEqual(JSON.parse(JSON.stringify(seen)), [[2, 5, 'it broke']], "its data and a failed fetch's error")
+  // its frame's address
+  const o = { id: 'a b', key: 'k', at: 1, rev: 3, theme: '{}' }
+  const first = frameNext(undefined, 'http://x', o)
+  assert.equal(first.src, frameSrc('http://x', o))
+  assert.match(first.src, /^http:\/\/x\/widget\/a%20b\?key=k&at=1&rev=3&h=&net=0&c=0&theme=%7B%7D$/)
+  assert.notEqual(frameNext(first, 'http://x', { ...o, at: 2 }).src, first.src, 'not live: each fetch loads it')
+  first.live = true
+  assert.equal(frameNext(first, 'http://x', { ...o, at: 2 }), first, 'live: the same')
+  for (const more of [{ rev: 4 }, { net: true }, { theme: '{"a":1}' }, { size: '2x1' }, { sample: true }, { ws: 'w2' }, { cfg: 9 }]) assert.notEqual(frameNext(first, 'http://x', { ...o, ...more }), first, JSON.stringify(more))
+})
+
+test('F126: widgetContext is what its page has as window.laki, its own workspace alone; none for one drawn in the app', async t => {
+  const rig = await fresh(t)
+  const d = join(rig.data, 'widgets', 'live')
+  mkdirSync(d, { recursive: true })
+  writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Live', fetch: 'echo \'{"n": 4}\'' }))
+  writeFileSync(join(d, 'widget.html'), '<b id="n"></b><script>laki.onData(d => (n.textContent = d.n))</script>')
+  mkdirSync(join(rig.data, 'widgets', 'flat'), { recursive: true })
+  writeFileSync(join(rig.data, 'widgets', 'flat', 'widget.json'), JSON.stringify({ name: 'Flat', ui: { type: 'text', value: 'x' } }))
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'live', on: true })
+  await until(async () => (await rig.rpc('state')).widgets.find((x: any) => x.id === 'live' && x.at), 'fetched')
+  const ctx = await rig.rpc('widgetContext', { id: 'live' })
+  assert.deepEqual([ctx.data, ctx.full, typeof ctx.at], [{ n: 4 }, false, 'number'])
+  const baked = JSON.parse(/window\.laki = \{ \.\.\.(\{.*?\}), onData:/.exec(await rig.rpc('widgetRender', { id: 'live' }))![1])
+  assert.deepEqual(baked, ctx)
+  assert.equal(await rig.rpc('widgetContext', { id: 'flat' }), null)
+})
+
 test('a widget with ui and no widget.html: rendered by the daemon and the CLI; widget.html wins the view it has', async t => {
   const rig = await fresh(t)
   const d = join(rig.data, 'widgets', 'deploys')
@@ -607,7 +663,7 @@ test('UI kit: a filter chip, an input, a slider and a pick, as clicks and keys',
   assert.deepEqual(rows.map(r => r.hidden), [false, false], 'the same chip again: every row')
   assert.deepEqual(chips.map(c => c.attrs['aria-pressed']), ['true', 'false'])
   // an input's button: the typed words as its arg, the box emptied once it ran; nothing typed: nothing runs
-  const box = { value: '  Buy milk ', focus() { this.focused = true }, focused: false }
+  const box = { value: '  Buy milk ', closest: () => null, focus() { this.focused = true }, focused: false }
   const attrs: Record<string, string> = { 'data-run': 'add', 'data-input': '' }
   const btn: any = { textContent: 'Add', getAttribute: (k: string) => attrs[k] ?? null, hasAttribute: (k: string) => k in attrs, setAttribute: (k: string, v: string) => (attrs[k] = v), removeAttribute: (k: string) => delete attrs[k], matches: (q: string) => q === '[data-run]', closest: (q: string) => (q === '[data-inbox]' ? { querySelector: () => box } : q.includes('[data-run]') ? btn : null), click: () => on.click({ target: btn, preventDefault() {} }) }
   on.keydown({ key: 'Enter', target: { localName: 'input', closest: (q: string) => (q === '[data-inbox]' ? { querySelector: () => btn } : null) }, preventDefault() {} })
@@ -752,7 +808,7 @@ test('UI kit: a palette’s keys, a textarea’s ⌘ Enter, a prompt box’s do,
   on.keydown({ key: 'Enter', metaKey: true, target: area, preventDefault() {} })
   assert.equal(clicks, 1)
   // a do with a box: what's typed is its prompt, the box emptied once it went, kept when it didn't
-  const box = { value: ' fix the login ', focus() {} }
+  const box = { value: ' fix the login ', closest: () => null, focus() {} }
   const attrs: Record<string, string> = { 'data-do': '{"do":"send"}', 'data-input': '' }
   const btn: any = { textContent: 'Send', getAttribute: (k: string) => attrs[k] ?? null, hasAttribute: (k: string) => k in attrs, setAttribute: (k: string, v: string) => (attrs[k] = v), removeAttribute: (k: string) => delete attrs[k], matches: (s: string) => s === '[data-do]', closest: (s: string) => (s === '[data-inbox]' ? { querySelector: () => box } : s.includes('[data-do]') ? btn : null) }
   const press = () => on.click({ target: btn, preventDefault() {} })

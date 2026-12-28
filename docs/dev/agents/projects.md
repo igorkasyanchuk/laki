@@ -134,6 +134,11 @@ an archive): a bot that follows the workspace gets an event (`followHooks.setup`
 fenced), the window `ev: 'setupFailed'` (a notification unless that workspace is in front), the phone `phoneOver` while
 `setupFail` still stands, neither when a mute or its bot keeps it from you. `laki_state` has `setupFailed: { code }`.
 
+**A failed teardown, suspend or resume is told** (R366, scriptLogs.ts `scriptRan`): its output is kept (`<data>/script-logs`, redacted, with development
+mode off too; one that went well only with it on, nor a setup you closed), a daemon.log line and the window's `scriptFailed` (a toast with *Show log*:
+`Dialog`'s `{ scriptLogs: at }`), a suspend's or resume's once till one goes well there. An archive goes on. The view's `scriptRuns`: something is kept
+(Settings' and ⌘K's *Setup & teardown*).
+
 C51: a worktree with another one of its repository inside its folder (`wsArchive.ts` `nestedNo`: `git worktree list`, real paths) is never
 archived nor deleted, by you or by itself (the trash's `mayStop` too), whatever is allowed; the window's toast shows it in Finder. A record
 whose folder is gone doesn't count; a clone inside, and an SSH host's, aren't looked for.

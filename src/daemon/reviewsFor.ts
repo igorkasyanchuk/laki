@@ -2,7 +2,7 @@
 // window or a phone is connected and gh answers (pr.ts ghRests: its back-off). The view's `reviews`; Review makes a
 // workspace on the PR's branch with no agent (reviewStart), Hide this one keeps its head: a new commit brings it back.
 // gh missing, signed out or failing: no rows and no error, said once in the log
-import type { ReviewAsk } from '../shared/types.ts'
+import type { Project, ReviewAsk } from '../shared/types.ts'
 import { changed, clients, exec, findWs, firstLine, log, prs, save, state, wsNew } from './core.ts'
 import { ghRepos, ghRests } from './pr.ts'
 import { register } from './ticks.ts'
@@ -24,17 +24,28 @@ export async function reviewsTick(now = Date.now()) {
   let got: ReviewAsk[] = []
   if (of.size)
     try {
-      const { stdout } = await exec(projects.find(p => p.id === of.values().next().value)! /* one whose folder is there */, 'gh', ['api', 'graphql', '--hostname', 'github.com', '-f', `query=${QUERY}`, '-f', 'q=is:open is:pr review-requested:@me archived:false draft:false sort:updated-desc'], { timeout: 20_000, why: 'reviews' })
-      const nodes = (JSON.parse(stdout) as { data?: { search?: { nodes?: (Node | null)[] } } }).data?.search?.nodes ?? []
+      // C52: asked once an account, from its first project (one whose folder is there): it says of its own projects' alone
+      const byAs = new Map<string | undefined, Project>()
+      for (const id of of.values()) (p => p && !byAs.has(p.ghAccount) && byAs.set(p.ghAccount, p))(projects.find(p => p.id === id))
+      const asked = await Promise.allSettled(
+        [...byAs].map(async ([as, one]) => {
+          const { stdout } = await exec(one, 'gh', ['api', 'graphql', '--hostname', 'github.com', '-f', `query=${QUERY}`, '-f', 'q=is:open is:pr review-requested:@me archived:false draft:false sort:updated-desc'], { timeout: 20_000, why: 'reviews' })
+          const nodes = (JSON.parse(stdout) as { data?: { search?: { nodes?: (Node | null)[] } } }).data?.search?.nodes ?? []
+          return nodes.filter(n => projects.find(p => p.id === of.get(n?.repository?.nameWithOwner?.toLowerCase() ?? ''))?.ghAccount === as)
+        }),
+      )
+      const nodes = asked.flatMap(r => (r.status === 'fulfilled' ? r.value : []))
       got = nodes.flatMap(n => {
         const project = of.get(n?.repository?.nameWithOwner?.toLowerCase() ?? '')
         return n?.url && n.number && project && !n.isDraft ? [{ project, number: n.number, title: String(n.title ?? ''), author: String(n.author?.login ?? ''), url: n.url, add: n.additions ?? 0, del: n.deletions ?? 0, at: Date.parse(n.createdAt ?? '') || now, head: String(n.headRefOid ?? '') }] : []
       })
+      const bad = asked.find(r => r.status === 'rejected')
+      if (bad) throw bad.reason // the others' rows stay
       failed = false
       const hid = Object.entries(state.reviewsHidden ?? {}).filter(([u, h]) => nodes.some(n => key(n?.url) === u && n?.headRefOid === h))
       if (hid.length !== Object.keys(state.reviewsHidden ?? {}).length) (state.reviewsHidden = hid.length ? Object.fromEntries(hid) : undefined), save()
     } catch (e) {
-      if (!failed) log(`reviews asked of you: ${firstLine(e)}: none shown`)
+      if (!failed) log(`reviews asked of you: ${firstLine(e)}: ${got.length ? "that account's not shown" : 'none shown'}`)
       failed = true
     }
   if (JSON.stringify(got) !== JSON.stringify(list)) (list = got), changed()

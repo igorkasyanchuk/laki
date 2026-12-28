@@ -8,7 +8,7 @@ import { EarlierLine } from './EarlierChat'
 import { plainLine } from '../../shared/island'
 import { boardsOf, botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
 import { chatBack, chatLast, chatLeft, useCaretBack } from './chatLeft'
-import { Fragment, type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type KeyboardEvent, lazy, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { still } from './motion'
 import { usePageSlot } from './StatusBar'
@@ -21,13 +21,14 @@ import { focusDone, focusOf } from '../../shared/botFocus'
 import { hm, limitWords } from '../../shared/botHold'
 import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
+import { askPress } from '../../shared/botRows'
 import { batchMay } from '../../shared/batchCard'
 import { api, bridge, openExternal } from './api'
 import { followChat } from './aiChat'
 import { chatHeard } from './announce'
 import { SayRegion } from './AppParts'
 import { useAskPop } from './AskPop'
-import { AiView, BACKENDS, ChatAct, focusComposer, Message, openAsks, type Picks, turns, yourMsgs } from './Ai'
+import { AiView, BACKENDS, ChatAct, DayMore, focusComposer, Message, openAsks, type Picks, turns, yourMsgs } from './Ai'
 import type { ChatUi } from './UiBlock'
 import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
@@ -45,7 +46,7 @@ import { type BotTab as Tab, linkWorkspaces, specLink, wsLink } from './links'
 import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
-import { Composer, PromptInput, useDraft } from './PromptInput'
+import { Composer, type Inserts, PromptInput, useDraft } from './PromptInput'
 import { Folded, LoneRefs, Markdown } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
 import { keyTip, ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
@@ -109,7 +110,8 @@ const saveBot = (name: string, f: unknown, md?: true) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
-export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab, view, onClose, onPick, onBoard, onSpec }: { at: string; board: boolean; thread?: string; tab?: Tab; place: unknown /* App's dialog: a new one each time you're sent here */; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab, thread?: string) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
+type Gone = { days: number; bots: { key: string; name: string; at: number }[] }
+export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab, view, onClose, onPick, onBoard, onSpec, inserts, undo }: { at: string; board: boolean; thread?: string; tab?: Tab; place: unknown /* App's dialog: a new one each time you're sent here */; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab, thread?: string) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */; inserts?: (project?: string) => Inserts /* U347 */; undo?: (text: string, back: () => void) => void /* the window's toast with Undo */ }) {
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
   const widthTo = (w: number, save = false) => (setListWidth(listW(w)), save && keep('laki.botsListW', listW(w)))
@@ -166,7 +168,13 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
     { label: 'New group…', icon: 'plus', run: () => void askText('New group', { placeholder: 'Release, Reviews…', ok: 'Move' }).then(g => g?.trim() && moveTo([x.id], g.trim())) },
   ]
   const rm = (x: BotView) =>
-    void confirm(`Delete ${x.name}?`, { text: 'Its chat goes to the Trash. The workspaces it started stay.', ok: 'Delete', danger: true }).then(y => void (y && api.call('botRm', { id: x.id }).then(() => x.id === b?.id && onPick(''), fail(setErr))))
+    void confirm(`Delete ${x.name}?`, { text: `Laki keeps it for ${gone?.days ?? 30} days: its instructions, memory, tasks and chat (Deleted, under the list, brings it back).${x.vault?.length ? ` Gone for good: the values of ${x.vault.length === 1 ? 'its secret' : `its ${x.vault.length} secrets`} (Vault).` : ''} The workspaces it started stay.`, ok: 'Delete', danger: true }).then(
+      y => void (y && api.call('botRm', { id: x.id }).then(() => (x.id === b?.id && onPick(''), loadGone().then(l => (k => k && undo?.(`Deleted ${x.name}`, () => back(k)))(l?.bots.find(g => g.key.startsWith(`${x.id}-`))?.key))), fail(setErr))))
+  // A191: the deleted ones, brought back whole but for their secrets, turned off
+  const [gone, setGone] = useState<Gone>()
+  const loadGone = () => (hasCap(view, 'bot.trash') ? api.call<Gone>('botTrashList', {}).then(l => (setGone(l), l), () => undefined) : Promise.resolve(undefined))
+  useEffect(() => void loadGone(), [bots.length])
+  const back = (key: string) => void (setErr(''), api.call<{ id: string; name: string; secrets?: string[]; lost?: number }>('botRestore', { key }).then(r => (void loadGone(), onPick(r.id), (r.secrets || r.lost) && setErr([r.secrets && `Its Vault needs the values again: ${r.secrets.join(', ')}`, r.lost && `${r.lost} of its projects ${r.lost === 1 ? 'is' : 'are'} gone`].filter(Boolean).join('. '))), fail(setErr)))
   // F12: helpers under their lead (Bot.under): folded under its row (▸ N helper bots), Move under › and Move out
   const [unfolded, setUnfolded] = useState<string[]>(() => kept<string[]>('laki.botHelpers', []))
   const helpersOf = (x: BotView) => bots.filter(y => y.under === x.id)
@@ -345,6 +353,11 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
             </div>
           )}
           <Grouped items={listed} keyOf={x => x.id} groupOf={x => (leadOf(x) ?? x).group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" groupMenu={g => [{ label: 'Open room', icon: 'users', run: () => setRoom(g) }]} onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
+          {!!gone?.bots.length && (
+            <button type="button" className="link muted small bots-gone" aria-haspopup="menu" onClick={e => openMenu(e, gone.bots.map(g => ({ label: `Restore ${g.name}`, icon: 'undo', hint: `deleted ${ago(g.at)}`, run: () => back(g.key) }) as MenuItem))}>
+              Deleted ({gone.bots.length})
+            </button>
+          )}
           </div>
           {!slot && (
             <div className="bots-foot">
@@ -391,7 +404,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                 </div>
                 <span className="grow" />
                 {!!b.threads?.length && (
-                  <button type="button" className="link small bot-threads" data-tip="Its side threads: open ones, then closed ones" onClick={e => openMenu(e, (b.threads ?? []).toSorted((x, y) => Number(!!x.archived) - Number(!!y.archived) || y.at - x.at).map(t => ({ label: t.title, icon: t.archived ? 'archive' : 'messages', hint: t.archived ? 'closed' : `${t.n ?? 0}`, run: () => (setTab('chat'), setThread(t.id)) })))}>
+                  <button type="button" className="link small bot-threads" data-tip="Its side threads: open ones, then closed ones" onClick={e => openMenu(e, [...(b.threads ?? []).toSorted((x, y) => Number(!!x.archived) - Number(!!y.archived) || y.at - x.at).map(t => ({ label: t.title, icon: t.archived ? ('archive' as const) : ('messages' as const), hint: t.archived ? 'closed' : `${t.n ?? 0}`, run: () => (setTab('chat'), setThread(t.id)) })), ...(b.older ? [{ label: `Older tasks (${b.older})`, icon: 'clock' as const, run: () => (setTab('chat'), setThread('older')) }] : [])])}>
                     Threads {b.threads.filter(t => !t.archived).length || ''}
                   </button>
                 )}
@@ -423,11 +436,11 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
               {find && <BotFind key={`find-${b.id}`} b={b} onThread={t => (setTab('chat'), setThread(t))} onClose={() => setFind(false)} />}
               {tab === 'chat' && <BotShelf key={`shelf-${b.id}`} b={b} onArts={f => (setArtAt(f), setTab('arts'))} />}
               {tab === 'chat' ? (
-                <BotChats key={b.id} b={b} view={view} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} onPage={p => (setPageAt(p), setTab('arts'))} onTasks={() => setTab('tasks')} />
+                <BotChats key={b.id} b={b} view={view} inserts={inserts?.(b.projects?.length === 1 ? b.projects[0] : undefined)} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} onPage={p => (setPageAt(p), setTab('arts'))} onTasks={() => setTab('tasks')} />
               ) : tab === 'tasks' ? (
                 <div className="bot-tab" key={b.id}>
                   <ScrollEdge glass />
-                  <BotTasks b={b} bots={bots} onSpec={onSpec} onLimit={() => setTab('settings')} />
+                  <BotTasks b={b} bots={bots} queue={hasCap(view, 'bot.queue')} onSpec={onSpec} onLimit={() => setTab('settings')} onBot={id => openBot(id, 'tasks')} />
                   <BotRoutines b={b} view={view} />
                 </div>
               ) : tab === 'arts' ? (
@@ -555,28 +568,28 @@ function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen
       </div>
       <BotLine b={b} view={view} card />
       <div className="muted small bot-card-last">{b.over ? `over its spend a ${b.capMonthNow?.over ? 'month' : 'day'}` : b.failed ? `failed: ${plainLine(b.last)}` : plainLine(b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
-      {b.ask && (
+      {b.ask && (a => (
         <div className="bot-card-ask">
-          <span>{b.ask.thread && <span className="muted">in {b.ask.thread.title}: </span>}{b.ask.text}</span>
+          <span>{b.ask!.thread && <span className="muted">in {b.ask!.thread.title}: </span>}{b.ask!.text}</span>
           <div className="bot-card-opts">
-            {(b.ask.vault || b.ask.open) && (
+            {(b.ask!.vault || b.ask!.open) && (
               <button className="primary" onClick={() => onOpen(b.id, undefined, undefined, b.ask!.thread?.id)}>
-                {b.ask.vault ? 'Type it in its chat' : 'Read it in its chat'}
+                {a.chat}
               </button>
             )}
-            {b.ask.options.map((o, n) => may(b.ask!.batch, n) && (
-              <button key={`${n}-${o}`} className={n ? '' : 'primary'} onClick={() => answer(b, n)}>
-                {o}
+            {a.options.map(({ n, label }) => (
+              <button key={`${n}-${label}`} className={n ? '' : 'primary'} onClick={() => answer(b, n)}>
+                {label}
               </button>
             ))}
-            {!!b.ask.more && (
+            {!!a.more && (
               <button className="link" data-tip="Its other answers, in its chat" onClick={() => onOpen(b.id, undefined, undefined, b.ask!.thread?.id)}>
-                +{b.ask.more} more
+                +{a.more} more
               </button>
             )}
           </div>
         </div>
-      )}
+      ))(askPress(b.ask, !!bridge, api.answerOnly))}
       <BotChips b={b} view={view} onOpen={onOpen} />
       <div className="bot-card-foot muted small">
         {b.next && <span>{nextText(b.next)}</span>}
@@ -956,16 +969,17 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
   )
 }
 
+const BotOlder = lazy(() => import('./BotOlder')) // A192
 // F9: its chat and, beside it, the thread you opened (a message's Start a thread, its chip, the bar's Threads): a chat of
 // its own under a head (its title: a click renames it; Close thread or Open again; ×); a narrow window: over the chat,
 // ‹ back to it. Its memory, tasks, vault and limits are the bot's; one of its chats at work at a time (the daemon's)
-function BotChats({ b, view, open, setOpen, onVault, onPage, onTasks }: { b: BotView; view: View; open?: string; setOpen: (id?: string) => void; onVault: (value: string) => void; onPage?: (p: string) => void; onTasks?: () => void }) {
+function BotChats({ b, view, inserts, open, setOpen, onVault, onPage, onTasks }: { inserts?: Inserts; b: BotView; view: View; open?: string; setOpen: (id?: string) => void; onVault: (value: string) => void; onPage?: (p: string) => void; onTasks?: () => void }) {
   const th = b.threads?.find(t => t.id === open)
   const [err, setErr] = useState('')
   const op = (o: object) => (setErr(''), api.call<BotThread>('botThread', { id: b.id, thread: th?.id, ...o }).catch(fail(setErr)))
   const start = (m: AiMsg) => api.call<BotThread>('botThread', { id: b.id, op: 'new', from: m.at, title: m.text.split('\n').find(l => l.trim())?.replace(/^[#>*\s-]+/, '').replace(/^(.{40,56}?)[\s,.;:].*$/, '$1…'), quote: m.text }).then(t => setOpen(t.id))
-  const main = <BotChat b={b} view={view} onVault={onVault} onThread={setOpen} onStart={start} onPage={onPage} onTasks={onTasks} />
-  if (!th) return main
+  const main = <BotChat b={b} view={view} inserts={inserts} onVault={onVault} onThread={setOpen} onStart={start} onPage={onPage} onTasks={onTasks} />
+  if (!th) return !open ? main : <>{main}<Suspense fallback={null}><BotOlder b={b} of={open} open={setOpen} /></Suspense></> // A192: read only
   const rename = () => void askText('Rename the thread', { value: th.title, ok: 'Rename' }).then(title => void (title?.trim() && op({ op: 'rename', title })))
   return (
     <div className="bot-split">
@@ -990,7 +1004,7 @@ function BotChats({ b, view, open, setOpen, onVault, onPage, onTasks }: { b: Bot
           <IconButton icon="x" title="Hide it (it stays open)" onClick={() => setOpen(undefined)} />
         </div>
         {err && <div className="ai-err">{err}</div>}
-        <BotChat key={th.id} b={b} view={view} onVault={onVault} thread={th} onPage={onPage} onTasks={onTasks} />
+        <BotChat key={th.id} b={b} view={view} inserts={inserts} onVault={onVault} thread={th} onPage={onPage} onTasks={onTasks} />
       </aside>
     </div>
   )
@@ -1239,7 +1253,7 @@ function BotFocusLine({ b, f, thread, onErr }: { b: BotView; f: BotFocus; thread
   )
 }
 const onFront = (f: () => void) => (window.addEventListener('focus', f), window.addEventListener('blur', f), () => (window.removeEventListener('focus', f), window.removeEventListener('blur', f)))
-function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks }: { b: BotView; view: View; onVault: (value: string) => void; thread?: BotThread; onThread?: (id: string) => void; onStart?: (m: AiMsg) => Promise<unknown>; onPage?: (p: string) => void; onTasks?: () => void }) {
+function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage, onTasks }: { inserts?: Inserts; b: BotView; view: View; onVault: (value: string) => void; thread?: BotThread; onThread?: (id: string) => void; onStart?: (m: AiMsg) => Promise<unknown>; onPage?: (p: string) => void; onTasks?: () => void }) {
   const chat = `bot:${b.id}${thread ? `:${thread.id}` : ''}`
   const lift = useToastLift()
   const [d, setD] = useState<ChatData>()
@@ -1372,7 +1386,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
     ) : undefined
   const mine = (m: AiMsg) => (x => (r => ({ ...x, act: chatActs({ m, chat, all: d?.chat ?? [], busy: !!d?.busy, edit, send: (t, imgs) => api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text: t, images: imgs, queue: true }), fail: fail(setErr), extra: x.act || r ? <span className="bot-msg-acts">{x.act}{r}{savePrompt(m)}</span> : undefined }) }))(remember(m)))(threadsOf(m))
   const threadsOf = (m: AiMsg): { act?: ReactNode; foot?: ReactNode } => {
-    const lane = m.laki && m.lane ? b.threads?.find(t => t.id === m.lane) : undefined // F16: a lane's line: its thread a click away
+    const lane = m.laki && m.lane ? (b.threads?.find(t => t.id === m.lane) ?? { id: m.lane, title: 'Its chat', archived: 1 }) : undefined // F16: a lane's line: its thread a click away; A192: gone: read only
     if (lane && onThread)
       return {
         foot: (
@@ -1557,6 +1571,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
             onChange={setText}
             images={images}
             onImages={setImages}
+            inserts={inserts}
             save={(data, ext) => api.call<string>('imageSave', { data, ext })}
             saveFile={(data, name) => api.call<string>('fileSave', { data, name })}
             dictate={bridge?.dictate}
@@ -1575,7 +1590,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
             }
           />
         </Composer>
-        {err && <div className="ai-err">{err}</div>}
+        {err && <div className="ai-err">{err}<DayMore err={err} said={setErr} /></div>}
       </div>
     </>
   )
@@ -1785,7 +1800,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
       </BotField>
     ),
     cap: name => (
-      <BotField name={name} says="Over it, it answers no more that day and its workspaces wait. Empty: no limit.">
+      <BotField name={name} says="Over it, it answers no more that day and its workspaces wait. Claude Code and OpenRouter stop inside a turn too; the others are checked between turns. Empty: no limit.">
         {by => (
           <span className="bot-cap">
             $<input {...by} type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="5" onBlur={num('cap', b.cap)} />

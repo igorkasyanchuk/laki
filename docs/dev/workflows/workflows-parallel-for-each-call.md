@@ -81,3 +81,9 @@ workflow is read as the run starts, so editing it moves no run.
 call or *Give it more*; a parallel child's: its block's) and the for-each's item, 32 hex, on all but GET; `hookSend` sets it once for its
 tries, a block's own header wins. `flowResume` says when a restart sends one again. The inspector's Test sends none.
 `test/workflow-blocks.test.ts`.
+
+A command a restart cut (W115, `daemon/flowCmd.ts`, `test/workflow-blocks.test.ts`): each command under way has its mark on the run, `cmds[<block>]` (when, the line, pid and `ps` start time, its host), set as it's spawned (`command`,
+`cmdSend`: a parallel's), gone as it closes or is stopped (`cmdOver`, in `kill0`); `flowStopAll` leaves them, with how long each ran and its last output line (`cmdsKeep`). `flowResume` asks `cutLook` before it enters
+the block again: a marked command whose block has neither `retry:` nor `after a restart: again`, or whose process is alive still (a crash; `cmdAlive`: the pid with the same start time), makes the run `stuck` with `cut`, its
+ids: *Run it again* (alive: *End it and run again*), *It’s done, go on*, *Stop the run* (`cutAnswer`; in a parallel, done goes to `par` and the others go on, its agents in the chats they had: `resumed`, kept while it asks). The rest run again, said in the log. An SSH host's group is there: the
+question says it may still run. ponytail: a crash within `SAVE_MS` of a command's start leaves no mark.

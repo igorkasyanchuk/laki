@@ -238,13 +238,13 @@ function compactState(v: View, fence?: boolean) {
 // and now waiting on them, ended with no text, at its usage limit
 export type AskSaid = { said: string; state?: 'queued' | 'started' | 'silent' | 'limit' }
 export const askAgent = async (...a: Parameters<typeof askFor>) => (await askFor(...a)).said
-export async function askFor(rpc: Rpc, target: string, question: string, me = process.env.LAKI_TAB, minutes = 15, asker = 'the user'): Promise<AskSaid> {
+export async function askFor(rpc: Rpc, target: string, question: string, me = process.env.LAKI_TAB, minutes = 15, asker?: string): Promise<AskSaid> {
   const waitMs = Math.min(Math.max(Number(minutes) || 15, 1), 24 * 60) * 60000 // 1 minute to a day
   const v0: View = await rpc('state')
   const mine = v0.tabs.find(t => t.id === me)
   const agent = mine && (mine.kind === 'agent' || !!mine.runs) // a shell tab's: you typed it (claude run in one: an agent)
   const ws = agent ? v0.workspaces.find(w => w.id === mine.workspace) : undefined
-  const who = agent ? (mine.alias ? `@${mine.alias}` : `${mine.name} (tab ${mine.id})`) : asker
+  const who = agent ? (mine.alias ? `@${mine.alias}` : `${mine.name} (tab ${mine.id})`) : (asker ?? (await rpc<{ label?: string } | null>('clientWho').catch(() => null))?.label ?? 'the user') // A281: a trusted client by its name
   // yourself (your tab, your @name, your workspace's agent that's you): its turn can't start while yours waits
   const [wref, tref] = target.split('/')
   const self = mine && (target === mine.id || (!!mine.alias && target.toLowerCase() === `@${mine.alias}`) || (wref === mine.workspace && (tref ? tref === mine.id || tref === mine.name : v0.tabs.find(t => t.workspace === wref && t.kind === 'agent')?.id === mine.id)))
@@ -974,9 +974,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_wake',
     title: 'A check-in (a bot)',
     does: 'write',
-    description: `Bots only: a check-in later, into your chat as Laki's line with your note ("in 2h: look at PR #17's checks"). in: 30m, 2h, 3d; or at: tomorrow at 9am, fri at 5pm. ${BOT_WAKES} at most; cancel: one's id; none given: the list. Or tabs: one wake-up once all of these end (an error or a question at once).`,
-    inputSchema: obj({ in: str('30m, 2h, 3d'), at: str('or when: tomorrow at 9am'), note: str('what to look at then'), cancel: str('an id'), tabs: { type: 'array', items: { type: 'string' }, maxItems: 8, description: 'workspace ids, <ws>/<tab>, bot:<name> you asked, your batch:<id>, run:<id>' }, by: str('tabs: wake by then anyway: 2h (24h at most)') }),
-    run: a => rpc('botWake', { in: a.in, at: a.at, note: a.note, cancel: a.cancel, tabs: a.tabs, by: a.by }),
+    description: `Bots only: a check-in later, into your chat as Laki's line with your note. ${BOT_WAKES} at most; none given: the list. Or when: as it's so (Laki looks). Or tabs: one wake-up once all of these end (an error or a question at once).`,
+    inputSchema: obj({ in: str('30m, 2h, 3d'), at: str('or: tomorrow at 9am'), note: str('what to look at then'), cancel: str('an id'), tabs: { type: 'array', items: { type: 'string' }, maxItems: 8, description: 'workspace ids, <ws>/<tab>, bot:<name> you asked, your batch:<id>, run:<id>' }, when: str('pr <url> merged, issue <url> closed, release 1.2.0 out, workspace <id> done'), by: str('wake by then anyway: 2h') }),
+    run: a => rpc('botWake', { in: a.in, at: a.at, note: a.note, cancel: a.cancel, tabs: a.tabs, by: a.by, when: a.when }),
   },
   {
     name: 'laki_answer',
@@ -1644,9 +1644,9 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_ask',
     title: 'Ask the user',
     does: 'write',
-    description: 'Ask the user a question with 2-6 options, shown as buttons; then end your turn without more words: their pick comes as the next message. Use it when unsure what they mean or which of several things they want; several unclear: questions. Making an extension: give looks.',
-    inputSchema: obj({ question: str('the question, short'), options: { type: 'array', items: { type: 'string' }, description: '2 to 6 short answers' }, questions: { type: 'array', items: { type: 'object' }, description: 'Instead: 2-4 of { "question", "options" } on one card, to clarify, never an OK to act' }, looks: { type: 'array', items: { type: 'object' }, description: 'One per option, how it would look ({}: none): { "ui": a UI kit element, "data": made-up, "size": [across, down] cells, e.g. [2, 1]; a bar\'s line [2, 0.5] }' } }),
-    run: a => rpc('aiQuestion', a.questions === undefined ? { text: a.question, options: a.options, looks: a.looks } : { questions: a.questions }),
+    description: 'Ask the user a question with 2-6 options, shown as buttons; then end your turn without more words: their pick is the next message. Use it when unsure what they mean or want; several unclear: questions. Making an extension: give looks.',
+    inputSchema: obj({ question: str('short'), options: { type: 'array', items: { type: 'string' }, description: '2-6 short answers' }, questions: { type: 'array', items: { type: 'object' }, description: 'Instead: 2-4 of { "question", "options" } on one card, to clarify, never an OK to act' }, ws: { type: 'array', items: { type: 'string' }, description: 'Bot: workspaces it is about' }, looks: { type: 'array', items: { type: 'object' }, description: 'One per option, how it would look ({}: none): { "ui": a UI kit element, "data": made-up, "size": [across, down] cells, e.g. [2, 1]; a bar\'s line [2, 0.5] }' } }),
+    run: a => rpc('aiQuestion', a.questions === undefined ? { text: a.question, options: a.options, looks: a.looks, about: a.ws } : { questions: a.questions, about: a.ws }),
   },
   {
     name: 'laki_profiles',

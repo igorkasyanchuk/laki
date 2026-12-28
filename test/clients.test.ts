@@ -177,6 +177,73 @@ test("T1: a client from no tab and no terminal: added after Allow in the window,
   await until(() => rig.rpc('clientAdd', { label: 'Late' }).then(() => false, e => /Laki's window isn't open to allow Late/.test(e.message)), 'refused with no window', 20000) // its close handled
 })
 
+// A281: a trusted client that asks an agent reads the answer to its own question, and nothing of another's
+test('A281: a client with send asks an agent once, by its name, through laki ask and laki mcp, and reads the reply; without send, another project, Recording mode or a terminal: refused before anything is sent; another question: unread', async t => {
+  const rig = await fresh(t, { env: { LAKI_TERM_WAIT: '5000' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const other = join(rig.home, 'other')
+  execFileSync('git', ['clone', '-q', rig.repo, other], { env: rig.env })
+  const p2 = await rig.rpc('projectAdd', { path: other })
+  const app = await connect(rig)
+  const env: Record<string, string> = { ...rig.env }
+  for (const k of ['LAKI_TAB', 'LAKI_WORKSPACE', 'LAKI_TAB_TOKEN', 'LAKI_TAB_TOKEN_FILE', 'LAKI_APP_TOKEN']) delete env[k]
+  const add = async (label: string, o: object) => {
+    const made = rig.rpc('clientAdd', { label, ...o })
+    await app.call('clientAnswer', { req: (await seen(app, (e: any) => e.ev === 'clientAsk' && e.what === 'add' && e.label === label, `${label} asked`)).req, allow: true })
+    const { file } = await made
+    const token = readFileSync(file, 'utf8').trim()
+    return {
+      post: async (method: string, params: object) => (await fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method, params }) })).json() as Promise<{ error?: string; result?: any }>,
+      cli: (args: string[], stdin?: string) =>
+        new Promise<{ code: number; out: string; err: string }>(ok => {
+          const c = spawn(node[0], [...node.slice(1), cli, ...args], { env: { ...env, LAKI_CLIENT_TOKEN_FILE: file }, detached: true, stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] })
+          if (stdin !== undefined) c.stdin!.end(stdin)
+          let [out, err] = ['', '']
+          c.stdout!.on('data', d => (out += d))
+          c.stderr!.on('data', d => (err += d))
+          c.on('exit', code => ok({ code: code ?? 1, out, err }))
+        }),
+    }
+  }
+  const grok = await add('Grok Bot', { projects: [p.id] })
+  const reader = await add('Reader', { scopes: 'create' })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const far = await rig.rpc('wsNew', { project: p2.id, preset: 'claude', name: 'far' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent') as any
+  await until(() => rig.tab(far.id), 'the other agent')
+  await until(async () => (await rig.screen(tab.id)).includes('> '), 'its prompt')
+  const asked = async () => (await rig.rpc('screen', { target: tab.id, lines: 200 })).split('\n> A question from').length - 1
+
+  // laki ask: one message in the agent, by the client's name, and its reply
+  let r = await grok.cli(['ask', ws.id, 'verbatim port 5173'])
+  assert.equal(r.code, 0, r.err)
+  assert.match(r.out, /^answer: A question from Grok Bot, sent with laki ask\.[^]*port 5173\n$/, 'its reply')
+  await until(async () => (await asked()) === 1, 'once')
+  // laki mcp's laki_ask_agent the same
+  const msgs = [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'laki_ask_agent', arguments: { target: ws.id, question: 'verbatim yes' } } }]
+  r = await grok.cli(['mcp'], `${msgs.map(m => JSON.stringify(m)).join('\n')}\n`)
+  const res = r.out.trim().split('\n').map(l => JSON.parse(l)).find(m => m.id === 2)
+  assert.equal(res.result.isError, undefined, res.result.content[0].text)
+  await until(async () => (await asked()) === 2, 'once more')
+
+  // another's question, or one never sent: not read
+  const text = 'hush: mine alone'
+  await rig.rpc('send', { target: tab.id, text, whenIdle: true })
+  for (const q of [{ tab: tab.id, text }, { tab: tab.id }, { tab: tab.id, text: 'never sent' }]) assert.match((await grok.post('askNow', q)).error!, /no question of yours like this .*don't send it again/)
+  // refused before anything is sent
+  const shell = (await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })).id
+  assert.match((await reader.cli(['ask', ws.id, 'x?'])).err, /that takes the send scope/)
+  assert.match((await reader.post('askNow', { tab: tab.id, text })).error!, /that takes the send scope/)
+  assert.match((await grok.cli(['ask', far.id, 'x?'])).err, /works in .* only/)
+  assert.match((await grok.cli(['ask', `${ws.id}/${shell}`, 'x?'])).err, /a terminal: that takes the cmd scope/)
+  await rig.rpc('wsSet', { id: ws.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.match((await grok.cli(['ask', ws.id, 'x?'])).err, /no workspace/)
+  assert.match((await grok.post('askNow', { tab: tab.id, text })).error!, /no workspace/)
+  await rig.rpc('settingsSet', { recording: false })
+  assert.equal(await asked(), 2, 'nothing more was sent')
+})
+
 // review of #12: no scope answers an ask, a control key can't make a ! line, no force, no cloud workspace; Recording
 // mode hides a private workspace by any id; a rotate revoked while it waits stays revoked
 test('T1: a client never answers an ask, sends no control keys, forces nothing; Recording mode hides by id; a revoked rotate stays revoked', async t => {

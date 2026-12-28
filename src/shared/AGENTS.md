@@ -24,6 +24,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/botSlash.ts` | F75: a bot's chat's slash commands, pure: `SLASH`, `parseSlash`, `slashNo`, `snoozeOf` (the Bots page and botWork.ts `botSlash`) |
 | `src/shared/botDoing.ts` | U167: what a bot does now, in words: `doingKey` (a tool call's key, from a closed list), `botLine` (the one place that picks what its row says), `waitingLine`, `doingTip` |
 | `src/shared/botRows.ts` | A182: `botRows`: a bot's open questions, a row and a notification each |
+| `src/shared/botWhen.ts` | A188: what a bot's check-in waits for (`parseWhen`: *pr <url> merged*, *release 1.2.0 out*…), in words (`whenSays`) |
 | `src/shared/botSteps.ts` | U169: a bot's step, pure: what may be in one (`stepOf`, `stepEnd`, `whyOf`, `fit`: 2 KB), its words and lines (`stepWords`, `stepRows`), a finished run (`groupWork`), who it gave work to (`delegateLine`) |
 | `src/shared/botHold.ts` | A131: why and till when a bot's task waits (`holdOf`), local midnight (`midnight`), a link or an id as a word of its own (`names`) |
 | `src/shared/askWay.ts` | A130: whether a tool's question is a card in the chat or one kept for the Inbox (`askWay`), what makes two the same request (`askKey`), a typed answer as a pick (`typedPick`) |
@@ -54,6 +55,12 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/island.ts` | the bubbles' island (floaterAt notch): where the pill and its card go, which card shows next, when one folds; a reply's words |
 | `src/shared/widget.ts` | widgets' template language, views, base CSS (the UI kit's too), `uiBehave`, a JS widget's page |
 | `src/shared/widgetUi.ts` | the UI kit: its elements, `uiHtml`, `uiCheck`, `UI_SAMPLES` |
+| `src/shared/widgetCss.ts` | F268: the UI kit's styles (`UI_CSS`) and every extension's (`WIDGET_CSS`) |
+| `src/shared/widgetDo.ts` | F268: a button's `do` commands (`DO`, `UiDo`), all the window needs of the kit before it draws one |
+| `src/shared/widgetPage.ts` | `pageOf`: a JS extension's whole page (`window.laki`), the daemon's to serve |
+| `src/shared/widgetState.ts` | U346: what you did in an extension's view (`viewState`: filters, ticks, tabs, folds, forms, scroll, caret), put back once it's drawn again (`viewRestore`) |
+| `src/shared/widgetWords.ts` | F268: a key press, a glob and `when`, asked at each render: out of widgetSchema.ts |
+| `src/shared/uiSpec.ts` | F268: `specOf`: a laki-ui block's JSON checked against the kit |
 | `src/shared/widgetSchema.ts` | widget.json's keys: the JSON Schema (`docs/widget.schema.json`, by `scripts/widget-schema.ts`), `laki.d.ts`, `manifestCheck`, an action's tool (`toolOf`, `toolSchema`, `toolArgs`) |
 | `src/shared/widgetStarters.ts` | `laki widget new`'s starters: each kind's files |
 | `src/shared/icons.ts` | the line icons' paths: the app's `Icon` and the UI kit's `iconSvg`; the icons' look (Settings › Appearance › Icons: `iconPack`, Tabler unset, `iconWidth` as at a 24 grid, `iconSize`; `lookOf`, `setIconLook`: themes.ts' `applyTheme` in each window, core's `settingsSet`/`uiReset`/`load` for the daemon's kit HTML, `iconTurns` as a widget's `icons`; `iconPx`, and `--icon-k` for the CSS-sized marks), a name a pack lacks drawn by Laki's own |

@@ -35,7 +35,7 @@ import { imagesVia, picsAlways } from './webPics'
 import { Glyph as ExtGlyph, insertMenus, inWs, WidgetPanel } from './Widgets'
 import type { WidgetApi } from './Widgets'
 import { placesOf } from '../../shared/types'
-import { whenOk } from '../../shared/widgetSchema'
+import { whenOk } from '../../shared/widgetWords'
 import { docOf, hiddenNames, useWinTitle, veiledWs } from './winTitle'
 const PANEL_NAME: Record<string, string> = { info: 'Info', files: 'Files', changes: 'Changes', commits: 'Commits', review: 'Review', preview: 'Preview', device: 'Simulator', side: 'Side panel' }
 
@@ -510,6 +510,7 @@ export function PanelWindow() {
   // what only App does asked of it
   const extApi: WidgetApi = {
     store: (id, op, key, value, at) => api.call('widgetStore', { id, op, key, value, ws: at }),
+    context: (id, full, sample, at, turn) => api.call<Record<string, unknown> | null>('widgetContext', { id, full, ...(sample && { sample }), ws: at, ...(turn && { turn }) }),
     render: (id, full, sample, cells, at, turn) => api.call<string | null>('widgetRender', { id, full, ...(sample && { sample }), ...(cells && { cells }), ws: at, ...(turn && { turn }) }),
     run: (id, at) => api.call('widgetRun', { id, ws: at }),
     open: url => (/^laki:\/\//i.test(url) ? appDo({ op: 'link', url }) : openExternal(url)),

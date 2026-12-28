@@ -641,14 +641,14 @@ test('A126: your own tab in a batch worker’s workspace asks: one push, nothing
   await waits(mine.id)
   await until(() => got.some(y => y.tab === mine.id), 'your tab’s push')
   await sleep(500)
-  assert.deepEqual(got.map(y => [y.tab === mine.id ? 'mine' : y.tab === x.tabId ? 'its' : y.tab, y.event]), [['mine', 'waiting']])
+  assert.deepEqual(got.filter(y => y.tab /* M45: its plan's card, no tab's */).map(y => [y.tab === mine.id ? 'mine' : y.tab === x.tabId ? 'its' : y.tab, y.event]), [['mine', 'waiting']])
   assert.equal((await asked()).length, 1, 'its bot hears of its own alone')
   // muted by you: neither
   await rig.rpc('wsSet', { id: x.workspaceId, muted: true })
   const more = await rig.rpc('tabNew', { ws: x.workspaceId, preset: 'claude', prompt: 'quiz' })
   await waits(more.id)
   await sleep(600)
-  assert.equal(got.length, 1)
+  assert.equal(got.filter(y => y.tab).length, 1)
 })
 
 // A76: a batch's steps opened: how each stands, a result read from its batch's folder alone, one failed step tried again

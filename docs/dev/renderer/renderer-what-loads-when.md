@@ -45,3 +45,6 @@
   change then redraws its row, its tab and its pane (when it shows), and the status displays; measured with React's
   `Profiler` over one fake turn (dev React, `npm run demo` with `LAKI_DEMO_MANY=30`): 30 workspaces 94 ms of commits to
   26 ms, 3 workspaces about 57 ms either way (the open workspace's own parts, Needs you and the status bar).
+- F268: the UI kit (widgetUi.ts, its styles, a laki-ui block's check: 200 KB) is a chunk of its own (kitAll.ts): `useKit` (kit.ts) loads it as the first
+  extension the app draws, laki-ui block or `laki.ui` asks for it; till then that place is empty, at its own size, and a failed load says so with *Try again*.
+  `test/kit-lazy.test.ts` walks App.tsx' static imports: none reaches widgetUi.ts. What the window needs before is in widgetDo.ts and widgetWords.ts.

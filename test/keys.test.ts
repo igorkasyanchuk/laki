@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { ANSWER_KEYS, cmdClash, cmdFor, cmdLive, cmdMap, cmdOthers, COMMANDS, hotkeyClash, keyClash, keyFor, keyLabel, keyMap, keyOk, KEYS, keyShow, overlayKeys } from '../src/shared/keys.ts'
+import { ANSWER_KEYS, cmdClash, cmdFor, cmdLive, cmdMap, cmdOthers, COMMANDS, guestKey, hotkeyClash, keyClash, keyFor, keyLabel, keyMap, keyOk, KEYS, keyShow, overlayKeys } from '../src/shared/keys.ts'
 
 const press = (key: string, code: string, mods: { meta?: boolean; alt?: boolean; ctrl?: boolean; shift?: boolean } = { meta: true }) => ({ key, code, metaKey: !!mods.meta, altKey: !!mods.alt, ctrlKey: !!mods.ctrl, shiftKey: !!mods.shift })
 
@@ -109,4 +109,21 @@ test('Allow / Deny the newest ask: suggested keys clash with nothing; one of Lak
 test('U177: the panes’ keys: ⌃⌘ and an arrow, none taken by another default or a fixed key', () => {
   const m = keyMap({})
   for (const id of ['paneLeft', 'paneRight', 'paneUp', 'paneDown'] as const) assert.deepEqual([keyShow(m[id]).replace(/^⌃⌘./, ''), keyClash(id, m)], ['', ''], id)
+})
+
+test("U301: in a page, Laki's keys for getting around are Laki's, a site's own and what's typed the page's; as Settings › Keys has them; off: none", () => {
+  const d = keyMap()
+  const both = (p: ReturnType<typeof press>, m = d) => [guestKey(p, m, 'preview'), guestKey(p, m, 'browser')]
+  assert.deepEqual(both(press('j', 'KeyJ')), ['next', 'next'])
+  assert.deepEqual(both(press('3', 'Digit3')), ['3', '3'])
+  assert.deepEqual(both(press('b', 'KeyB')), ['sidebar', 'sidebar'])
+  assert.deepEqual(both(press('∫', 'KeyB', { meta: true, alt: true })), ['panel', 'panel'])
+  assert.deepEqual(both(press('Tab', 'Tab', { ctrl: true })), ['flipWs', 'flipWs'])
+  for (const [k, c, id] of [['k', 'KeyK', 'palette'], ['[', 'BracketLeft', 'back'], [']', 'BracketRight', 'forward']]) assert.deepEqual(both(press(k, c)), [id, undefined], `${id}: a site's own`)
+  // typed, or a key of the page's
+  for (const p of [press('j', 'KeyJ', {}), press('3', 'Digit3', {}), press('J', 'KeyJ', { shift: true }), press('Dead', 'KeyE', { alt: true }), press('c', 'KeyC'), press('l', 'KeyL'), press('0', 'Digit0'), press('!', 'Digit1', { meta: true, shift: true })]) assert.deepEqual(both(p), [undefined, undefined], p.key)
+  const mine = keyMap({ next: '⌥⌘J' })
+  assert.deepEqual(both(press('∆', 'KeyJ', { meta: true, alt: true }), mine), ['next', 'next'])
+  assert.deepEqual(both(press('j', 'KeyJ'), mine), [undefined, undefined], "its old keys are the page's")
+  assert.equal(guestKey(press('j', 'KeyJ'), d, 'preview', false), undefined, 'the switch off')
 })

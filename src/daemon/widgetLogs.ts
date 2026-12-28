@@ -7,6 +7,7 @@ import { LOG_LEVELS, type LogLevel, type WidgetLogLine } from '../shared/types.t
 import { SECRET } from '../shared/widgetSchema.ts'
 import { dir } from './dir.ts'
 import { clamp, configOf, type Entry, find, optionsOf, secretsOf } from './widgets.ts'
+import { letThrough } from './widgetEnv.ts'
 import { changed, state } from './core.ts'
 
 // ---------- logs (off by default): Settings › Extensions' Keep logs for every extension (settings.widgetLogs), an
@@ -29,7 +30,7 @@ export function masker(w: Entry) {
   const m = masks.get(w.id)
   if (m) return m
   const c = configOf(w, true)
-  const vals = [...new Set([...Object.values(secretsOf(w.id)), ...optionsOf(w).filter(o => o.type === 'secret' || SECRET.test(o.key)).map(o => c[o.key])])].filter(v => typeof v === 'string' && v.length >= 4).sort((a, b) => b.length - a.length)
+  const vals = [...new Set([...Object.values(secretsOf(w.id)), ...optionsOf(w).filter(o => o.type === 'secret' || SECRET.test(o.key)).map(o => c[o.key]), ...letThrough(w)])].filter(v => typeof v === 'string' && v.length >= 4).sort((a, b) => b.length - a.length)
   const f = (t: string) => vals.reduce((x, v) => x.split(v).join('••••'), t)
   masks.set(w.id, f)
   return f

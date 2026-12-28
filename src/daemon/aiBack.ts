@@ -2,6 +2,7 @@
 // with no window: each chat with some is loaded as the daemon starts (backStart), and sent once its bot may work: not paused,
 // off, snoozed, in its quiet hours nor past its spend a day, none of its chats at work, a free one of AI_AT_ONCE. backGo is
 // botsWake's first step, so each turn's end, Resume, a raised limit and the bots' tick look again
+import { dayOver } from './cap.ts'
 import { readJson } from '../shared/conn.ts'
 import { restTill } from '../shared/types.ts'
 import { botChat, botChatFile, botIdOf, botMay, botsWake, wakeHooks } from './bots.ts'
@@ -26,9 +27,9 @@ export function backStart(c: Chats) {
 const may = (id: string) => {
   const b = state.bots?.find(x => x.id === id)
   try {
-    return !!b && !restTill(b, Date.now()) && (botMay(b), true)
+    return !!b && !restTill(b, Date.now()) && !dayOver() && (botMay(b), true)
   } catch {
-    return false // off, Bots or Laki AI off, past its spend a day
+    return false // off, Bots or Laki AI off, past its spend a day (or A333: yours)
   }
 }
 // true: one was sent, its turn about to take its place: botsWake's own asks a moment later

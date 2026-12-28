@@ -1,6 +1,6 @@
 // F16: Lanes: an Entry point bot's task gets a thread of its own (bots.ts laneFor, botLaneEnd, wokenChat)
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { tools } from '../src/shared/tools.ts'
@@ -92,6 +92,57 @@ test('F16: a helper under a lead takes no Entry point; open lanes held to Worksp
   assert.equal(await task('c'), undefined, '2 lanes open (Workspaces at once): the main chat, as before lanes')
   const ls = (await rig.rpc('state')).bots.find((b: any) => b.id === lead.id).threads
   assert.equal(ls.filter((x: any) => x.lane && !x.archived).length, 2)
+})
+
+// A192: past 30 the oldest closed one is moved whole, never deleted; one that can't be written stays a thread
+test("A192: 32 closed threads: 30 in the list, two among the previous chats with their words, facts and title; found, read by a gone chip's id, to the Trash; one that can't be kept stays", async t => {
+  const { or } = await scripted(t)
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Desk' })
+  const threads = async () => (await rig.rpc('state')).bots[0].threads.map((x: any) => x.id)
+  const dirOf = join(rig.data, 'bots', bot.id)
+  for (let i = 1; i <= 32; i++) {
+    const th = await rig.rpc('botThread', { id: bot.id, op: 'new', title: `Task ${i}` })
+    assert.equal(th.id, `t${i}`)
+    if (i < 3) {
+      writeFileSync(join(dirOf, 'threads', `${th.id}.json`), JSON.stringify({ chat: [{ role: 'user', text: `why the cart, ${i}?`, at: 1 }, { role: 'ai', text: `Because of the walrus ${i}.`, at: 2 }], at: 2 }))
+      mkdirSync(join(rig.data, 'shared'), { recursive: true })
+      writeFileSync(join(rig.data, 'shared', `~${bot.id}~${th.id}.json`), JSON.stringify({ version: 1, keys: { port: { value: '4100', by: 'x', at: 1 } } }))
+    }
+    await rig.rpc('botThread', { id: bot.id, op: 'close', thread: th.id })
+    await sleep(2) // each closed at a time of its own
+  }
+  const list = await threads()
+  assert.deepEqual([list.length, list.includes('t1'), list.includes('t2')], [30, false, false])
+  assert.equal((await rig.rpc('state')).bots[0].older, 2)
+  const { chats } = await rig.rpc('botChats', { id: bot.id })
+  assert.deepEqual(chats.map((c: any) => [c.thread, c.title, c.turns]), [['t2', 'Task 2', 1], ['t1', 'Task 1', 1]])
+  assert.equal(statSync(join(dirOf, 'chats', chats[1].name)).mode & 0o777, 0o600)
+  assert.equal(JSON.parse(readFileSync(join(dirOf, 'chats', chats[1].name), 'utf8')).facts.port.value, '4100')
+  assert.ok(!existsSync(join(rig.data, 'shared', `~${bot.id}~t1.json`)) && !existsSync(join(dirOf, 'threads/t1.json')), 'moved, not copied')
+  const one = await rig.rpc('botChats', { id: bot.id, thread: 't1' })
+  assert.deepEqual([one.title, one.chat[1].text], ['Task 1', 'Because of the walrus 1.'])
+  assert.deepEqual((await rig.rpc('botSearch', { id: bot.id, q: 'walrus 2' })).map((h: any) => [h.where, h.title, h.name]), [['previous', 'Task 2', chats[0].name]])
+  assert.ok((await rig.rpc('botDisk', { id: bot.id })).previous > 0)
+  for (const name of ['threads/../../chat.json', 'threads/x.json', '../threads/t3.json']) {
+    await assert.rejects(rig.rpc('botChats', { id: bot.id, name }), /no such chat/)
+    await assert.rejects(rig.rpc('botChatRm', { id: bot.id, name }), /no such chat/)
+  }
+  await assert.rejects(rig.rpc('botChats', { id: bot.id, thread: 't3' }), /no such chat/, 'a thread still in the list')
+  await rig.rpc('botChatRm', { id: bot.id, name: chats[1].name })
+  const trash = process.platform === 'darwin' ? join(rig.home, '.Trash') : join(rig.data, 'trash')
+  assert.ok(readdirSync(trash).some(n => n.startsWith('bot-chat-') && readdirSync(join(trash, n))[0].endsWith('-t1.json')), 'in the Trash')
+  assert.equal((await rig.rpc('state')).bots[0].older, 1)
+  // its folder not writable: the thread stays, and its words
+  if (process.getuid?.() !== 0) {
+    writeFileSync(join(dirOf, 'threads/t3.json'), JSON.stringify({ chat: [{ role: 'user', text: 'keep me', at: 1 }], at: 2 }))
+    chmodSync(join(dirOf, 'chats/threads'), 0o500)
+    await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'One more' })
+    chmodSync(join(dirOf, 'chats/threads'), 0o700)
+    assert.ok((await threads()).includes('t3') && existsSync(join(dirOf, 'threads/t3.json')), 'still a thread')
+  }
+  assert.equal((await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'Next' })).id, 't34', 'no old id again')
 })
 
 test("F16: a router's two lanes take a turn at once; lane A's key with lane B's chat is refused; Stop in the main chat stops both", async t => {

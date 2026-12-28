@@ -18,6 +18,7 @@ import { keepFile } from './PromptInput'
 import { api as daemon, bridge } from './api'
 import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
 import { still } from './motion'
+import { type LineAt, lineAt, lineDraft, lineDrafts, lineDraftSet } from './lineDraft'
 import type { FileContent, PanelApi, PRFiles, Thread } from './SidePanel'
 import type { Annotation, Annotations, Ask, AskExplained } from '../../shared/types'
 import { diffPath } from '../../shared/diffPath'
@@ -1015,10 +1016,41 @@ export function useExpand(read: (p: string) => Promise<FileContent>, ok: (p: str
   return { expanded, expander }
 }
 
+// U345: the open comment box of a diff: its line and its text, kept in lineDraft.ts as it's typed. toggle: a click on a
+// line (the open one again: closed); box: CommentBox's own props: onClose keeps the text, onDone (sent) and onCancel (its
+// toast's Undo brings it back) drop it; drafts: the marks of the closed ones on a line, and the ones whose line is gone
+const LineDrafts = lazy(() => import('./LineDrafts'))
+type LineBox = { path: string; line: DiffLine; from?: number; text: string }
+export function useLineBox(api: PanelApi) {
+  const ws = api.ws ?? ''
+  const [at, setAt] = useState<LineBox | null>(null)
+  const [, redraw] = useState(0)
+  const is = (a: LineBox | null, path: string, line: DiffLine, from?: number) => a?.path === path && sameLine(a.line, line) && a.from === from
+  const show = (path: string, line: DiffLine, from?: number): LineBox => ({ path, line, from, text: lineDraft(lineAt(ws, path, line, from)) })
+  const drop = (a: LineAt) => (lineDraftSet(a, ''), redraw(n => n + 1))
+  const on = (l: DiffLine, d: LineAt) => !l.text.startsWith('@@') && (d.side === 'LEFT' ? l.old : l.new) === d.line && (d.side === 'RIGHT' || l.new === undefined)
+  const shut = (a: LineBox) => setAt(x => (is(x, a.path, a.line, a.from) ? null : x))
+  const spot = at && lineAt(ws, at.path, at.line, at.from)
+  return {
+    at,
+    close: () => setAt(null),
+    toggle: (path: string, line: DiffLine, from?: number) => setAt(a => (is(a, path, line, from) ? null : show(path, line, from))),
+    has: (path: string) => (ds => (ds.length ? (l: DiffLine) => ds.some(d => on(l, d)) : undefined))(lineDrafts(ws, path)),
+    marks: (path: string, l: DiffLine) => lineDrafts(ws, path).filter(d => on(l, d) && !is(at, path, l, d.from)).map(d => <Suspense key={`${d.side}${d.from ?? ''}`} fallback={null}><LineDrafts d={d} onOpen={() => setAt(show(path, l, d.from))} onDrop={() => drop(d)} /></Suspense>),
+    lost: (path: string, lines: DiffLine[]) => lineDrafts(ws, path).filter(d => !lines.some(l => on(l, d)) && !(at && spot!.line === d.line && at.path === path)).map(d => <Suspense key={`${d.side}${d.line}-${d.from ?? ''}`} fallback={null}><LineDrafts d={d} onDrop={() => drop(d)} /></Suspense>),
+    box: at && {
+      ...at,
+      setText: (text: string) => (lineDraftSet(spot!, text), setAt(a => (a && is(a, at.path, at.line, at.from) ? { ...a, text } : a))),
+      onClose: () => shut(at),
+      onDone: () => (lineDraft(spot!) === at.text && drop(spot!), shut(at)),
+      onCancel: () => (drop(spot!), shut(at), at.text.trim() && api.undoToast?.('Comment dropped', () => (lineDraftSet(spot!, at.text), setAt(at)))),
+    },
+  }
+}
 // a comment on one diff line (or lines: from), as it was when the box opened: to the PR on GitHub, or to the
-// workspace's agent; onAdd (the full review's): onto its list of comments instead. The text lives in the caller: a
-// refresh can move the line, and the box with it.
-export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, onClose }: { path: string; line: DiffLine; from?: number; text: string; setText: (t: string) => void; pr?: number; api: PanelApi; onAdd?: () => void; onClose: () => void }) {
+// workspace's agent; onAdd (the full review's): onto its list of comments instead. The text lives in the caller
+// (useLineBox): a refresh can move the line, and the box with it.
+export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, onClose, onDone, onCancel }: NonNullable<ReturnType<typeof useLineBox>['box']> & { pr?: number; api: PanelApi; onAdd?: () => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const n = line.new ?? line.old!
@@ -1027,7 +1059,7 @@ export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, on
     if (busy || !text.trim()) return
     setBusy(true)
     setErr('')
-    f().then(onClose, e => (setErr(String(e?.message ?? e)), setBusy(false)))
+    f().then(onDone, e => (setErr(String(e?.message ?? e)), setBusy(false)))
   }
   const toPR = () => pr && go(() => api.comment({ path, line: n, side: line.new === undefined ? 'LEFT' : 'RIGHT', body: forGitHub(text) }))
   // a pasted or dropped picture or file: kept by the daemon (imageSave, fileSave), its path a 📎 line of the comment
@@ -1132,7 +1164,7 @@ export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, on
         )}
         <span className="grow" />
         {mic}
-        <button className="link small" onClick={onClose}>
+        <button className="link small" onClick={onCancel}>
           Cancel
         </button>
       </div>

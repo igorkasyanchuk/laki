@@ -2951,6 +2951,20 @@ test('F44: artifactDraft fences, cuts, and reads an HTML page as text; draftAppe
   assert.equal(await draftAppend('t1', 'And this', save), 'my words\n\nFix it\n\nAnd this', "this window's copy first")
 })
 
+test("U347: an extension's words go to the Reader's draft while it's shown, else to the prompt, never into a question's menu", async () => {
+  const { insertInto, drafts } = await import('../src/renderer/src/drafts.ts')
+  drafts.set('t9', 'my words')
+  const sent: object[] = []
+  const to = (reader: boolean) => ({ reader, save: async () => ({}), send: async (p: object) => sent.push(p) })
+  const tab = { id: 't9', name: 'claude', status: 'waiting' }
+  assert.equal(await insertInto(tab, 'the failed test', to(true)), 'draft', 'its box is there while it asks')
+  assert.deepEqual([drafts.get('t9'), sent], ['my words\n\nthe failed test', []])
+  await assert.rejects(insertInto(tab, 'x', to(false)), /claude asks you something: answer it first/)
+  assert.equal(await insertInto({ ...tab, status: 'idle' }, 'the failed test', to(false)), 'typed')
+  assert.deepEqual(sent, [{ target: 't9', text: 'the failed test', enter: false }])
+  drafts.delete('t9')
+})
+
 // V70: Conflicts' file tabs, Artifacts' kind chips and the Board's project filter are slide.ts groups, each with Frosted's
 // sliding capsule (its .slid::before) in its own sheet
 test('V70: the new sliding groups are in slide.ts and draw their capsule in Frosted', async () => {
@@ -3106,4 +3120,51 @@ test("U180: toasts' time stands still while held, and each has 2 s at least once
   assert.deepEqual(toastsDue(go, 61_999), { due: [], next: 1 })
   assert.deepEqual(toastsDue(go, 62_000), { due: [1, 2], next: undefined })
   assert.equal(toastsGo(toastsHold([{ id: 1, ms: 8000, from: 0 }], 1000), 5000)[0].ms, 7000, 'what it had left')
+})
+
+test('U302: keptMap keeps the newest 20 over a reload, tells what came from before, and reads a broken store as empty', async () => {
+  const { keptMap } = await import('../src/renderer/src/keptMap.ts')
+  const m = new Map<string, string>()
+  const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }
+  const open = (o = {}) => keptMap<string>('k', { ok: v => typeof v === 'string', store, ...o })
+  const a = open()
+  for (let i = 1; i <= 21; i++) a.set(`d${i}`, `text ${i}`)
+  a.set('d2', 'again') // the newest now
+  assert.deepEqual([a.has('d1'), a.get('d2'), a.back('d2')], [false, 'again', false])
+  a.set('d22', 'one more')
+  assert.deepEqual([a.has('d3'), a.has('d2')], [false, true], 'the oldest goes, not the one set again')
+  const b = open() // the window reloaded
+  assert.deepEqual([b.get('d22'), b.back('d22'), b.has('d1')], ['one more', true, false])
+  b.set('d22', 'edited')
+  assert.equal(b.back('d22'), false, 'this window’s now')
+  b.delete('d21')
+  assert.equal(open().has('d21'), false, 'sent or saved: not back')
+  // too big for the store: this window's alone, and the small one before it is not left behind
+  const c = open({ maxBytes: 50 })
+  c.set('d22', 'x'.repeat(60))
+  assert.deepEqual([c.get('d22')?.length, open().has('d22')], [60, false])
+  for (const bad of ['{"cut', '{}', '[1,["a"],["b",3],["c","fine"]]']) {
+    m.set('k', bad)
+    assert.deepEqual([open().has('a'), open().has('b'), open().get('c')], [false, false, bad.includes('fine') ? 'fine' : undefined])
+  }
+  // a full store: the oldest left out of it, none lost here
+  const full = keptMap<string>('f', { store: { ...store, setItem: (k, v) => { if (v.length > 60) throw new Error('QuotaExceededError'); m.set(k, v) } } })
+  for (const k of ['a', 'b', 'c']) full.set(k, 'y'.repeat(20))
+  assert.deepEqual([full.has('a'), JSON.parse(m.get('f')!).map((x: string[]) => x[0])], [true, ['b', 'c']])
+})
+
+test('U345: a line comment not sent stays by its line, side and range; blank goes; the newest 50', async () => {
+  const { lineAt, lineDraft, lineDrafts, lineDraftSet } = await import('../src/renderer/src/lineDraft.ts')
+  const [l40, l62, gone] = [lineAt('w', 'a.ts', { old: 38, new: 40 }), lineAt('w', 'a.ts', { new: 62 }), lineAt('w', 'a.ts', { old: 40 })]
+  lineDraftSet(l40, 'three sentences')
+  lineDraftSet(l62, 'to check')
+  lineDraftSet(gone, 'why removed?')
+  lineDraftSet(lineAt('w', 'a.ts', { new: 40 }, 30), 'the whole block')
+  assert.deepEqual([l40, l62, gone, lineAt('w', 'a.ts', { new: 40 }, 30)].map(lineDraft), ['three sentences', 'to check', 'why removed?', 'the whole block'])
+  assert.deepEqual([lineDraft(lineAt('w2', 'a.ts', { new: 40 })), lineDraft(lineAt('w', 'b.ts', { new: 40 }))], ['', ''])
+  assert.deepEqual(lineDrafts('w', 'a.ts').map(d => [d.side, d.line, d.from]), [['RIGHT', 40, undefined], ['RIGHT', 62, undefined], ['LEFT', 40, undefined], ['RIGHT', 40, 30]])
+  lineDraftSet(gone, '  \n')
+  assert.equal(lineDrafts('w', 'a.ts').length, 3, 'blank: none')
+  for (let i = 1; i <= 48; i++) lineDraftSet(lineAt('w', 'c.ts', { new: i }), 'x')
+  assert.deepEqual([lineDraft(l40), lineDraft(l62)], ['', 'to check'], 'the 51st drops the oldest')
 })

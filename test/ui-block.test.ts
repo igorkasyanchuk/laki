@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { openUrlCheck, RUN_OFF, runsOff, sendOrFill, specOf, UI_EXAMPLE, UI_LINES, UI_MAX, UI_WORDS, uiCap, uiValue, uiWords } from '../src/shared/uiBlock.ts'
+import { specOf } from '../src/shared/uiSpec.ts'
+import { openUrlCheck, RUN_OFF, runsOff, sendOrFill, UI_EXAMPLE, UI_LINES, UI_MAX, UI_WORDS, uiCap, uiValue, uiWords } from '../src/shared/uiBlock.ts'
 import { uiBehave } from '../src/shared/widget.ts'
 import { uiCheck, uiHtml } from '../src/shared/widgetUi.ts'
 import { mdToTg } from '../src/shared/tgmd.ts'
@@ -82,7 +83,7 @@ test("A45: a kit form's submit reaches its listener with the fields typed; with 
   assert.match(html, /data-run="plan" data-submit/)
   // what uiBehave sends on a click: the action and the fields as JSON (a tiny DOM: the button, its form around it)
   const attrs: Record<string, string> = { 'data-run': 'plan', 'data-submit': '' }
-  const form = { querySelectorAll: () => [{ name: 'days', type: 'number', value: '3' }, { name: 'ok', type: 'checkbox', checked: true }] }
+  const form = { closest: () => null, querySelectorAll: () => [{ name: 'days', type: 'number', value: '3' }, { name: 'ok', type: 'checkbox', checked: true }] }
   const matches = (q: string) => q.split(',').some(one => one.trim().slice(1, -1) in attrs)
   const button = { matches, closest: (q: string) => (matches(q) ? button : q === '[data-form]' ? form : null), hasAttribute: (k: string) => k in attrs, getAttribute: (k: string) => attrs[k] ?? null, setAttribute: (k: string, v: string) => void (attrs[k] = v), removeAttribute: (k: string) => void delete attrs[k], textContent: 'Plan it' }
   const on: Record<string, (e: unknown) => void> = {}

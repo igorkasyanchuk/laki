@@ -94,7 +94,7 @@ export const CLIENT_TOOLS: Record<string, [scope: string, ...methods: string[]]>
   laki_state: ['read', 'state'], laki_screen: ['read', 'screen'], laki_wait: ['read', 'state'], laki_diff: ['read', 'diff', 'overlapCheck', 'state', 'coverage'],
   laki_memory: ['read', 'state'], laki_schedules: ['read', 'state'],
   laki_new_workspace: ['create', 'wsNew', 'wsFan', 'state'], laki_new_tab: ['create', 'state', 'tabNew'],
-  laki_send: ['send', 'state', 'send'], laki_ask_agent: ['send', 'state', 'send'],
+  laki_send: ['send', 'state', 'send'], laki_ask_agent: ['send', 'state', 'clientWho', 'send', 'viewTick', 'askNow'],
 }
 // its scopes (clientWho; none: create and send), kept ttl ms, asked again sooner after a refusal by scope (drop);
 // changed: told when an answer differs from the one before (tools/list_changed). Asked outside any one request

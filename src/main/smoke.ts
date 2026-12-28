@@ -230,7 +230,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }
     await waitFor(() => hasText('.artifacts .art-chip', 'Reports'), 'the chips')
     await clickText('.artifacts .art-chip', 'Reports')
-    await waitFor(() => hasText('.artifacts .art-card', file), `${file}'s card`, 20_000) // one just written: at the next look at the folder
+    await waitFor(() => hasText('.artifacts .art-card', file), `${file}'s card`, 30_000) // one just written: at the next look at the folder, 25 s apart with nobody at the Mac (ticks.ts SLOW)
     await clickText('.artifacts .art-card', file)
   }
   // E26: the demo's reports/totals.pdf big, Box, a box dragged and a note typed (a draft of before stays as it was)
@@ -296,6 +296,29 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // same line's click closes it
     ['review-comment', async () => (await waitFor(() => has('.full-review .fr-diff .dl-add'), 'the diff'), await nap(300), await js("(d => (window.__h0 = d.scrollHeight, d.querySelector('.dl-add')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))))(document.querySelector('.full-review .fr-diff'))")), () => js<boolean>("!!document.querySelector('.fr-cpop .dl-comment textarea') && document.querySelector('.full-review .fr-diff').scrollHeight <= window.__h0")],
     ['review-comment-off', () => js("document.querySelector('.full-review .fr-diff .dl-add')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))"), () => js<boolean>("!document.querySelector('.fr-cpop')")],
+    // U345: words typed on a line outlive a click on another: a mark in the gutter opens them again, Cancel drops them
+    ['review-draft', async () => {
+      const line = (n: number) => js(`document.querySelectorAll('.full-review .fr-diff .dl-add')[${n}].dispatchEvent(new MouseEvent('click', { bubbles: true }))`)
+      await line(0)
+      await waitFor(() => has('.fr-cpop textarea'), 'the box')
+      await js("(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, 'Look at this later'); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.fr-cpop textarea'))")
+      await nap(100)
+      await line(1)
+      await waitFor(() => js<boolean>("document.querySelector('.fr-cpop textarea')?.value === '' && !!document.querySelector('.fr-diff .ld-mark')"), 'an empty box on the other line, the mark on the first')
+      await click('.fr-diff .ld-mark')()
+    }, () => js<boolean>("document.querySelector('.fr-cpop textarea')?.value === 'Look at this later'")],
+    ['review-draft-off', () => clickText('.fr-cpop button', 'Cancel'), () => js<boolean>("!document.querySelector('.fr-cpop') && !document.querySelector('.fr-diff .ld-mark')")],
+    // F264: Finish review…: its summary kept over Esc, the verdicts, Submit off with nothing to say
+    ['review-finish', async () => {
+      await clickText('.fr-notes-head button', 'Yours')
+      const open = async () => (await clickText('.fr-send button', 'Finish review'), await waitFor(() => has('.fr-finish textarea'), 'its box'))
+      await open()
+      await js("(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, 'Two things first'); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.fr-finish textarea'))")
+      await js("document.querySelector('.fr-finish textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+      await waitFor(async () => !(await has('.fr-finish')), 'Esc closes it')
+      await open()
+    }, () => js<boolean>("document.querySelector('.fr-finish textarea')?.value === 'Two things first' && document.querySelectorAll('.fr-ways input').length === 3 && !document.querySelector('.fr-finish .primary').disabled")],
+    ['review-finish-off', async () => (await js("(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, ''); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.fr-finish textarea'))"), await waitFor(() => js<boolean>("document.querySelector('.fr-finish .primary').disabled"), 'nothing to send'), await clickText('.fr-finish button', 'Close')), async () => !(await has('.fr-finish'))],
     // the change map (Diff.tsx ChangeMap) beside a diff taller than its scroller: a press near its bottom scrolls there
     ['review-map', async () => {
       // the demo's diff is short: its rows drawn 4 times as tall, then a shorter window (the map measures as it resizes)
@@ -401,6 +424,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => !(await has('.settings-page'))],
     ['settings', link('laki://settings'), '.settings-page .settings-nav > button.on'], // its content, not the page's frame: Settings loads as it opens (E8)
     // U10: Basic shows four heads, each only its cards (Look: Theme first); All again; Layout by its link
+    // C52: a project's GitHub account: gh signed in to two, one picked
+    ['settings-gh', async () => {
+      const f = join(process.env.HOME ?? '', 'gh', 'auth')
+      const was = existsSync(f) ? readFileSync(f, 'utf8') : undefined
+      writeFileSync(f, 'github.com\n  Logged in to github.com account ann-work (keyring)\n  Logged in to github.com account ann (keyring)\n')
+      try {
+        await clickText('.settings-nav button', 'shop')
+        await waitFor(() => has('select[aria-label="GitHub account"]'), 'the account')
+        await js("(e => (e.scrollIntoView({ block: 'center' }), (Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, 'ann'), e.dispatchEvent(new Event('change', { bubbles: true })))))(document.querySelector('select[aria-label=\"GitHub account\"]'))")
+        await waitFor(async () => (await rpc('state')).projects.some((p: { ghAccount?: string }) => p.ghAccount === 'ann'), 'kept')
+      } finally {
+        if (was === undefined) rmSync(f)
+        else writeFileSync(f, was)
+      }
+    }, () => js<boolean>("document.querySelector('select[aria-label=\"GitHub account\"]')?.value === 'ann'")],
+    ['settings-gh-off', async () => { const p = (await rpc('state')).projects.find((x: { ghAccount?: string }) => x.ghAccount)!; await rpc('projectSet', { id: p.id, ghAccount: '' }); await link('laki://settings')() }, () => js<boolean>("!document.querySelector('select[aria-label=\"GitHub account\"]')?.value")],
     ['settings-basic', async () => { await waitFor(() => has('.settings-view button'), 'Basic | All'); await clickText('.settings-view button', 'Basic'); await waitFor(() => hasText('.settings-nav button', 'Git & PRs'), 'the Basic heads'); await clickText('.settings-nav button', 'Look') }, async () => (await has('.settings-main[data-basic]')) && (await js<string>("document.querySelector('.settings-main .set-group h3')?.textContent ?? ''")) === 'Theme' && !(await hasText('.settings-main h3', 'Rail'))],
     ['settings-layout', async () => (await clickText('.settings-view button', 'All'), await link('laki://settings/layout?spot=Rail')()), async () => !(await has('.settings-main[data-basic]')) && (await hasText('.settings-main h2', 'Layout')) && (await hasText('.settings-main h3', 'Rail'))],
     // All's list is taller than the window: it scrolls, no row squeezed under its text
@@ -800,6 +839,39 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.desk-tile [aria-label^="Expand"]')()
     }, () => js<boolean>("(t => !!t && t.matches(':popover-open') && t.getBoundingClientRect().width > innerWidth * 0.8 && !t.querySelector('.desk-size'))(document.querySelector('.desk-tile.big'))")],
     ['desk-back', key('Escape'), async () => (await has('.desk-tile')) && !(await has('.desk-tile.big'))],
+    // F126: a page of its own with laki.onData: two fetches later its number is new, what's typed and scrolled in it as it was
+    ['widget-live', async () => {
+      const d = join(dataDir(), 'smoke-ext', 'smoke-tile')
+      writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Smoke tile', size: [4, 3], fetch: 'echo "{\\"n\\": $(date +%s)}"' }))
+      writeFileSync(join(d, 'widget.html'), '<b id="n"></b><input id="q"><div style="height:3000px"></div><script>const draw = () => (n.textContent = laki.data ? laki.data.n : 0); draw(); laki.onData(draw)</script>')
+      await rpc('widgetReload')
+      const { hash } = await rpc<{ hash: string }>('widgetWhat', { id: 'smoke-tile' })
+      await rpc('widgetSet', { id: 'smoke-tile', on: true, seen: hash })
+      const page = <T>(code: string) => (w.webContents.mainFrame.framesInSubtree.find(f => f.url.includes('/widget/smoke-tile'))?.executeJavaScript(code) as Promise<T> | undefined)?.catch(() => undefined)
+      await waitFor(async () => ((await page<number>("typeof q === 'object' ? Number(n.textContent) : 0")) ?? 0) > 0, 'its page, fetched')
+      const was = await page<number>("(q.value = 'login', scrollTo(0, 400), window.__stay = 1, Number(n.textContent))")
+      for (let i = 0; i < 2; i++) await nap(1100), await rpc('widgetRun', { id: 'smoke-tile' })
+      await waitFor(async () => ((await page<number>('Number(n.textContent)')) ?? 0) >= was! + 2, 'the new number')
+      const now = await page<unknown[]>('[q.value, scrollY, window.__stay]')
+      if (JSON.stringify(now) !== '["login",400,1]') throw new Error(`its page was loaded again: ${JSON.stringify(now)}`)
+    }, '.desk-tile .widget-frame'],
+    // U346: one the app draws: a filter and a ticked row outlive a fetch, the keyboard and the caret in the filter too
+    ['widget-kept', async () => {
+      const d = join(dataDir(), 'smoke-ext', 'smoke-tile')
+      rmSync(join(d, 'widget.html'))
+      writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Smoke tile', size: [4, 3], fetch: 'n=$(date +%s); echo "{\\"n\\": $n, \\"prs\\": [{\\"id\\": \\"$n\\", \\"t\\": \\"new login $n\\"}, {\\"id\\": \\"a\\", \\"t\\": \\"login page\\"}, {\\"id\\": \\"b\\", \\"t\\": \\"cart\\"}]}"', actions: { close: { run: 'true' } }, ui: { type: 'stack', children: [{ type: 'number', value: '{{n}}' }, { type: 'table', each: 'prs', filter: true, select: true, bulk: [{ label: 'Close', run: 'close' }], columns: [{ title: 'Title', value: '{{t}}' }] }] } }))
+      await rpc('widgetReload')
+      const { hash } = await rpc<{ hash: string }>('widgetWhat', { id: 'smoke-tile' })
+      await rpc('widgetSet', { id: 'smoke-tile', on: true, seen: hash })
+      const root = "document.querySelector('.desk-tile .widget-body')?.shadowRoot"
+      await waitFor(() => js<boolean>(`!!${root}?.querySelector('[data-sel][value="a"]')`), 'its table')
+      const was = await js<string>(`(r => (r.querySelector('[data-sel][value="a"]').click(), (f => (f.focus(), f.value = 'login', f.dispatchEvent(new Event('input', { bubbles: true })), f.setSelectionRange(2, 3)))(r.querySelector('[data-filter]')), r.textContent))(${root})`)
+      await nap(1100)
+      await rpc('widgetRun', { id: 'smoke-tile' })
+      await waitFor(() => js<boolean>(`${root}.textContent !== ${JSON.stringify(was)}`), 'drawn again')
+      const now = await js<unknown[]>(`(r => (f => [f.value, r.activeElement === f, f.selectionStart, f.selectionEnd, [...r.querySelectorAll('[data-sel]:checked')].map(x => x.value).join(), [...r.querySelectorAll('tr[data-row]')].filter(x => !x.hidden).length, r.querySelector('[data-bulk-n]').textContent])(r.querySelector('[data-filter]')))(${root})`)
+      if (JSON.stringify(now) !== '["login",true,2,3,"a",2,"1 selected"]') throw new Error(`what was done in it: ${JSON.stringify(now)}`)
+    }, '.desk-tile .widget-body'],
     // U162: its full view, from ⌘K: the keyboard stays in it, its body's own controls included
     ['widget-keys', async () => {
       writeFileSync(join(dataDir(), 'smoke-ext', 'smoke-tile', 'widget.html'), '<p>Hello from a tile</p><template full><button>Inside</button></template>')
@@ -1346,6 +1418,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('[role=tab][aria-label="Preview"]'), 'the Preview tab')
       await click('[role=tab][aria-label="Preview"]')()
     }, '.web-tools .web-pick-btn'],
+    // U301: ⌘B with the Preview's page focused is Laki's; a letter there is the page's
+    ['page-keys', async () => {
+      const side = () => js<boolean>("!!document.querySelector('.sidebar') && document.querySelector('.sidebar').getBoundingClientRect().width > 0")
+      const press = (keyCode: string, modifiers: 'meta'[] = []) => { for (const type of ['keyDown', 'keyUp'] as const) prev().sendInputEvent({ type, keyCode, modifiers }) }
+      const was = await side()
+      await prev().executeJavaScript("window.__keys = []; addEventListener('keydown', e => __keys.push(e.key), true)", true)
+      prev().focus()
+      press('B', ['meta'])
+      await waitFor(async () => (await side()) !== was, 'the sidebar, by ⌘B in the page')
+      prev().focus()
+      press('B', ['meta'])
+      await waitFor(async () => (await side()) === was, 'and back')
+      press('x')
+      await waitFor(async () => (await prev().executeJavaScript('__keys.join()')) === 'x', "x, and nothing else, the page's")
+    }, '.web-tools .web-pick-btn'],
     // Leave or Stay: the Preview's page asks to stay (a beforeunload, after a click there: Chromium's rule): Reload asks;
     // Stay keeps the page, Leave reloads it
     ['page-leave', async () => {
@@ -1751,6 +1838,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bubble-front', async () => setFront(true), async () => !floater?.isVisible()],
     // U5: the Ship sheet on dark-mode (notes.txt uncommitted, its PR #42 open): its file with a box, the PR's title
     // drafted, Push to PR (the main button follows the PR)
+    // R366: a failed teardown says so; Show log opens its output, unfolded
+    ['script-log', async () => {
+      const project = (await named('fix-cart-total')).project
+      const was = (await rpc<View>('state')).projects.find(p => p.id === project)!.config ?? {}
+      await rpc('projectSet', { id: project, config: { ...was, teardown: 'echo the database is still up; exit 3' } })
+      const made = await rpc('wsNew', { project, preset: 'none', name: 'teardown-fails' })
+      await rpc('wsRm', { id: made.id })
+      await rpc('projectSet', { id: project, config: was })
+      await waitFor(() => hasText('.toast', 'teardown-fails: teardown failed (exit 3)'), 'its toast')
+      await clickText('.toast button', 'Show log')
+      await waitFor(() => hasText('.log-run[open] .log-line', 'the database is still up'), 'its output')
+    }, async () => (await key('Escape')(), await waitFor(async () => !(await has('.log-run')), 'closed'), true)],
     ['ship-sheet', async () => {
       await key('Escape')()
       ws.dark ??= await named('dark-mode')
@@ -1809,7 +1908,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         rmSync(hook, { force: true })
         git('config', '--unset', 'remote.origin.pushurl')
       }
-    }, async () => (await hasText('.ship-run-foot button', 'Show output')) && (await js<number>("document.querySelectorAll('.ship-steps > li').length")) >= 3],
+    }, async () => (await hasText('.ship-run-foot button', 'Show output')) && (await hasText('.ship-run-foot button', 'Copy')) && (await js<number>("document.querySelectorAll('.ship-steps > li').length")) >= 3],
     ['ship-steps-back', async () => {
       await clickText('.ship-run-foot button', 'Back to the form')
       await waitFor(() => js<boolean>(`!!document.querySelector('.ship-form input')?.value`), 'the form, its words kept')
@@ -2738,7 +2837,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bots', async () => (await rpc('settingsSet', { bots: true }), await waitFor(() => has('[data-rail="bots"]'), "the rail's Bots"), await click('[data-rail="bots"]')()), () => hasText('.bots-page h2', 'New bot')],
     ['bot-new', async () => (await clickText('.bot-starter', 'Reviewer'), await waitFor(() => js<boolean>("document.querySelector('.bot-form input')?.value === 'Reviewer'"), 'the starter filled in'), await clickText('.bot-form button', 'Make the bot')), async () => (await hasText('.bot-row', 'Reviewer')) && hasText('.ai-hello h2', 'Give Reviewer a task')],
     ['bot-chat', async () => {
-      botAi = createServer((q, r) => void q.resume().on('end', () => r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'fake', choices: [{ message: { content: 'On it: one workspace in shop.' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }))))
+      botAi = createServer(async (q, r) => {
+        let body = ''
+        for await (const c of q) body += c
+        const last = (JSON.parse(body) as { messages: { role: string; content?: unknown }[] }).messages.at(-1)!
+        const asks = last.role === 'user' && JSON.stringify(last.content).includes('Which database') // bot-ask's
+        r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'fake', choices: [{ message: asks ? { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_ask', arguments: JSON.stringify({ question: 'Which database?', options: ['Redis', 'Postgres'] }) } }] } : { content: 'On it: one workspace in shop.' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }))
+      })
       await new Promise<void>(ok => botAi!.listen(0, '127.0.0.1', ok))
       await rpc('settingsSet', { aiEndpoint: { url: `http://127.0.0.1:${(botAi.address() as AddressInfo).port}/v1`, model: 'fake' } })
       await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, backend: 'endpoint' })
@@ -2798,7 +2903,30 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await add(' see /Users/someone/projects/shop ')
       await waitFor(() => js<boolean>(`document.querySelector('.bc-mirror')?.clientWidth === ${el}.clientWidth && document.querySelector('.bc-mirror').scrollHeight === ${el}.scrollHeight`), "Broadcast mode's copy, as wide as the text")
     }, async () => (await rpc('settingsSet', { broadcast: false }), await js(`(e => (e.select(), document.execCommand('delete')))(document.querySelector('.bots-page .ai-composer textarea'))`), await js<boolean>("document.querySelector('.bots-page .ai-composer textarea').value === '' && !document.querySelector('.bc-mirror')"))],
+    // U350: its question answered from its row in Needs you, the page left as it is
+    ['bot-ask', async () => {
+      const id = (await rpc<View>('state')).bots![0].id
+      await rpc('botAsk', { id, text: 'Which database do we take?' })
+      await waitFor(() => js<boolean>("[...document.querySelectorAll('.need-bot .need-acts button')].map(b => b.textContent.trim()).join() === 'Redis,Postgres,Open chat'"), 'its options in Needs you')
+      await clickText('.need-bot .need-acts button', 'Postgres')
+    }, async () => !(await has('.need-bot')) && (await has('.bots-page')) && (await rpc<{ chat: { ask?: { picked?: string } }[] }>('aiState', { chat: `bot:${(await rpc<View>('state')).bots![0].id}` })).chat.some(m => m.ask?.picked === 'Postgres')],
     ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],
+    // A187, A186: its Tasks: the queue's switch and its line, a task moved up by its grip's arrow
+    ['bot-tasks', async () => {
+      const id = (await rpc<View>('state')).bots![0].id
+      await rpc('botSet', { id, quiet: { from: '00:00', to: '23:59' } }) // nothing handed out here
+      for (const text of ['Tidy the docs', 'Fix the login']) await rpc('botTask', { id, op: 'add', text })
+      await clickText('.bot-bar [role=tab]', 'Tasks')
+      await waitFor(() => js<boolean>("document.querySelectorAll('.bot-task-grip').length === 2"), 'two tasks')
+      await js("(e => (e.focus(), e.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))))(document.querySelectorAll('.bot-task-grip')[1])")
+      await waitFor(async () => (await rpc<View>('state')).bots![0].tasks?.[0].text === 'Fix the login', 'moved up')
+      await click('.bot-part .switch-row')()
+      await waitFor(() => hasText('.bot-part .switch-row', 'Next: “Fix the login” · waits: quiet till'), 'its line')
+    }, async () => {
+      const id = (await rpc<View>('state')).bots![0].id
+      await rpc('botSet', { id, queue: null, quiet: null, tasks: [] })
+      return !(await rpc<View>('state')).bots![0].queue
+    }],
     ['bot-memory', () => clickText('.bot-bar [role=tab]', 'Memory'), () => has('.bot-mem-tab .mem-new textarea')],
     // U172: Settings from a bot's tab, two sections, Escape: that bot, that tab
     ['settings-back', async () => {
@@ -2835,6 +2963,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       }
     }, () => hasText('.bot-set .set-head h3', 'Asking and alerts')],
     ['bot-rm', async () => (await click('.bot-bar [aria-label^="Group, pins"]')(), await clickText('[role=menu] [role^=menuitem]', 'Delete'), await answer('Delete')), async () => !(await rpc<View>('state')).bots?.length],
+    // A191: back from Deleted (n), the same bot, off; then gone again
+    ['bot-back', async () => {
+      await waitFor(() => has('.bots-gone'), 'Deleted (n)')
+      await click('.bots-gone')()
+      await waitFor(() => item('Restore Reviewer'), 'its menu')
+      await clickText('.menu-item', 'Restore Reviewer')
+      await waitFor(async () => !!(await rpc<View>('state')).bots?.some(b => b.name === 'Reviewer' && b.off), 'back, off')
+      await rpc('botRm', { id: (await rpc<View>('state')).bots!.find(b => b.name === 'Reviewer')!.id })
+    }, async () => !(await rpc<View>('state')).bots?.length],
     // U23: Bots' rail button again keeps Bots (its aria-current page); Projects' leaves it
     ['bots-again', click('[data-rail="bots"]'), async () => (await has('.bots-page')) && (await has('[data-rail="bots"][aria-current="page"]'))],
     // V103: a workspace given to it says so in the status bar; its menu takes it back, and who made it is said again
@@ -2965,6 +3102,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // #1: its form on away (Or when I step away…: 10 min unset), then back (its wait)
     ['sched-away', () => clickText('.sched-form .sched-missed', 'Or when I step away'), () => hasText('.sched-form .sched-event', 'when I step away for 10 min')],
     ['sched-back', async () => (await click('.sched-form .sched-event .nw-chip[aria-haspopup="menu"]')(), await waitFor(() => item('When I’m back', true), 'When I’m back')), () => has('.sched-form [aria-label="Wait after I’m back (minutes)"]')],
+    // W112: another event: what comes too soon after a run waits, or is held
+    ['sched-soon', async () => (await click('.sched-form .sched-event .nw-chip[aria-haspopup="menu"]')(), await waitFor(() => item('When CI fails', true), 'When CI fails'), await waitFor(() => hasText('.sched-soon', 'run it then'), 'it waits'), await click('.sched-soon')()), () => hasText('.sched-soon', 'hold it')],
     // #5: Report to: an agent tab picked from its chip's menu
     ['sched-report', async () => {
       const cf = await named('checkout-flow')
@@ -3103,7 +3242,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('[role=menu] [role^=menuitem]', 'Save to Downloads')
     }, async () => (await hasText('.toast button', 'Attach to ')) && (await hasText('.toast button', 'Attach to…')) && (await hasText('.toast button', 'Open')) && (await hasText('.toast button', 'Reveal in Finder'))],
     ['shot-attach', () => clickText('.toast button', 'Attach to '), () => js<boolean>("!!document.querySelector('.rd-box')?.closest('.reader')?.querySelector('.rd-images img')")],
-    // U96: ⌘⏎ from the note's field, twice at once: the notes in the agent's prompt, once
+    // U96: ⌘⏎ from the note's field, twice at once: the notes in the agent's prompt, once: its terminal's, or the Reader's box
+    // while that's shown (U347: after shot-attach it is)
     ['pdf-send', async () => {
       await pdfMark()
       await js("(e => { for (let i = 0; i < 2; i++) e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })) })(document.querySelector('.pdf .art-draft input'))")
@@ -3111,7 +3251,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => {
       const c = await named('fix-cart-total')
       const all = await Promise.all((await rpc<View>('state')).tabs.filter(t => t.kind === 'agent' && t.workspace === c.id).map(t => rpc<string>('screen', { target: t.id, lines: 60 })))
-      return all.join('\n').split('Notes on the PDF').length === 2
+      const box = await js<string>("[...document.querySelectorAll('.rd-box textarea')].map(e => e.value).join('\\n')")
+      return [...all, box].join('\n').split('Notes on the PDF').length === 2
     }],
     // U4, last (it empties the world): no project, Welcome; the demo's gh is signed out: its row has Sign in, what passes one line
     ['welcome', async () => {

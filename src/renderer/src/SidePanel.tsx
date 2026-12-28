@@ -16,7 +16,7 @@ import { PanelHandle } from './Panes'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Markdown, outlineItems } from './MarkdownView'
 import type { DraftsAt } from './ThreadDrafts'
-import { GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
+import { useLineBox, GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
 import type { Annotations, ChatHit, MergeMethod, TurnKept, AgentNote } from '../../shared/types'
 import type { NoteItem } from '../../daemon/notes'
 import type { Doc } from '../../daemon/doc'
@@ -66,6 +66,7 @@ export type Edit = { text: string; was: string }
 export const edited = (e?: Edit | null) => !!e && e.text !== e.was.replace(/\r\n/g, '\n')
 export type PanelApi = {
   artDraft?: { to?: string; put: (text: string) => Promise<unknown> } // F44: a PR artifact into its agent's box (to: that tab's name; none: no agent here)
+  undoToast?: (text: string, undo: () => void) => void // U345: a comment dropped, its Undo
   ws?: string // its workspace: a pasted picture or file kept in its folder (core's keepIn)
   files: (o?: { ignored?: boolean; under?: string }) => Promise<FileList> // under: an ignored folder's entries, one level
   annots?: () => Promise<Annotations> // P6: its extensions' notes on diff lines (widgetAnnotations), read again as annotAt changes
@@ -381,8 +382,9 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   const api = scope === 'pr' ? { ...wsApi, page: undefined } : atHead(spaceless(wsApi, noSpace), scope === 'uncommitted') // its reads and reverts against HEAD; a PR's files may not be this worktree's: no View as page
   const [d, err, reload] = useLoad<Changes>(inTurn ? () => api.turnChanges(turnN) : after ? () => api.commitChanges!(after.sha) : scope === 'since' && api.sinceChanges ? () => api.sinceChanges!() : scope === 'pr' ? api.prChanges : was => api.changes(undefined, undefined, undefined, was?.sig ?? ''), `${ws}#${scope}#${inTurn ? (turnN ?? '') : (after?.sha ?? '')}#${noSpace ? 'w' : ''}`, scope === 'pr' ? 60000 : 8000) // gh's: once a minute
   const [open, setOpen] = useState<Set<string>>(new Set())
-  const [at, setAt] = useState<{ path: string; line: DiffLine; text: string } | null>(null) // the line being commented on, as it was
-  useEffect(() => (setOpen(new Set()), setAt(null)), [ws, scope])
+  const lb = useLineBox(wsApi) // the line being commented on, as it was
+  const at = lb.at
+  useEffect(() => (setOpen(new Set()), lb.close()), [ws, scope])
   const byFile = useMemo(() => diffByFile(d?.diff ?? ''), [d])
   const moved = useMemo(() => movedIn(byFile, d?.files), [byFile])
   const goMoved = (m: Moved) => {
@@ -428,7 +430,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   // a click (not a drag that selects text) on a line opens its comment box
   const pick = (path: string, l: DiffLine, e: MouseEvent) => {
     if (rv.onPick(path, l, e)) return
-    if ((l.old ?? l.new) !== undefined && !window.getSelection()?.toString()) setAt(a => (a?.path === path && sameLine(a.line, l) ? null : { path, line: l, text: '' }))
+    if ((l.old ?? l.new) !== undefined && !window.getSelection()?.toString()) lb.toggle(path, l)
   }
   // where the box goes after a refresh: under its line, else (the line changed) at the end of the file's diff
   const boxAt = (path: string, lines: DiffLine[]) => {
@@ -523,6 +525,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                   const tail = xp.expander(f.path, fd, 'down')
                   return (
                     <>
+                      {lb.lost(f.path, fdx.lines)}
                       <DiffOrMd
                         moved={{ at: moved, go: goMoved }}
                         md={rendered.on(f.path) && !all && !inTurn ? { path: f.path, read: api.read, gone: f.status[0] === 'D' } : undefined}
@@ -540,7 +543,8 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                           <>
                             {rv.blameBox(f.path, l)}
                             <AnnotRows as={annotsOn(annots, f.path, l)} />
-                            {at && l === box && <CommentBox path={f.path} line={at.line} text={at.text} setText={text => setAt(a => a && { ...a, text })} pr={pr?.number} api={api} onClose={() => setAt(null)} />}
+                            {lb.marks(f.path, l)}
+                            {lb.box && l === box && <CommentBox {...lb.box} pr={pr?.number} api={api} />}
                           </>
                         )}
                       />
@@ -1193,7 +1197,7 @@ const keptSize = (ws: string): Size => {
 // own session with few permissions: main's will-attach-webview), with back, forward and a screenshot for the agent; in
 // a browser on this Mac an iframe, localhost only (the CSP's frame-src): another site opens in a tab of its own.
 // A size (the devices bar) lays the page out at a phone's or a screen's width and height, scaled down to fit.
-// ponytail: ⌘ keys don't reach the app while the page has the focus (the guest gets them); a size is only the
+// While the page has the focus it gets the ⌘ keys but Laki's for getting around (shared/keys.ts guestKey). ponytail: a size is only the
 // viewport's: no touch, no phone's user agent
 function PreviewTab({ w, api, at, onOpen }: { w: WsInfo; api: PanelApi; at?: string /* F68: the route it opens at */; onOpen: (url: string) => void }) {
   const first = at ? previewUrl(at, w.port) : `${w.url ?? `http://localhost:${w.port}`}/` // $PORT's: by its own address (F5, wsProxy.ts) when it has one

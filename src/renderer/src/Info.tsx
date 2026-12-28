@@ -812,7 +812,7 @@ function SharedFacts({ ws, load }: { ws: string; load: () => Promise<SharedBoard
 
 // A78: Team mail (n), folded: what its agents sent each other (laki send between tabs, laki_inbox's), newest first, who
 // to whom and when; open: the words. A new one loads it again. Hidden while none
-export type TeamMsg = { id: string; to: string; toName: string; from?: string; fromName?: string; re?: string; text: string; at: number }
+export type TeamMsg = { id: string; to: string; toName: string; from?: string; fromName?: string; re?: string; text: string; at: number; gone?: true }
 function TeamMail({ ws, load }: { ws: string; load: () => Promise<{ messages: TeamMsg[] }> }) {
   const [list, setList] = useState<TeamMsg[]>([])
   const loadRef = useRef(load)
@@ -827,11 +827,11 @@ function TeamMail({ ws, load }: { ws: string; load: () => Promise<{ messages: Te
     <details className="info-agentlog" aria-label="Team mail">
       <summary className="small muted" title="What its agents sent each other: who to whom, and when">Team mail ({list.length})</summary>
       {list.map(m => (
-        <details key={m.id} className="info-mail">
+        <details key={m.id} className="info-mail" title={m.gone ? 'Taken out of the queue before it was sent' : undefined}>
           <summary className="agentlog-row small">
             <span>{m.fromName ?? 'an agent'} → {m.toName}</span>
             <span className="agentlog-what">{m.text.length > 120 ? `${m.text.slice(0, 120)}…` : m.text}</span>
-            <span className="muted">{ago(m.at)}</span>
+            <span className="muted">{m.gone ? 'Cancelled' : ago(m.at)}</span>
           </summary>
           <pre className="info-mail-text">{m.text}</pre>
         </details>

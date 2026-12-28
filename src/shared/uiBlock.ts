@@ -2,21 +2,9 @@
 // drawn with the kit's own controls (renderer UiBlock.tsx). What may be drawn, the model's few lines about it, and the
 // words it becomes where a chat's text leaves the app (Telegram, a push, the Bots list)
 import { HIDDEN } from './types.ts'
-import { isElement, UI, uiCheck, type UiElement } from './widgetUi.ts'
 
 export const UI_MAX = 16 << 10 // its JSON, as ai.ts LOOK_MAX
 export const UI_BLOCKS = 4 // a message's first ones drawn, the rest code
-// an element, or { ui, data }; past UI_MAX, not JSON, an element the kit hasn't or a uiCheck error: undefined (the code)
-export function specOf(json: string): { ui: UiElement; data: Record<string, unknown> } | undefined {
-  if (json.length > UI_MAX) return undefined
-  try {
-    const j = JSON.parse(json)
-    const ui = isElement(j) ? j : j && typeof j === 'object' && isElement(j.ui) ? j.ui : undefined
-    return ui && Object.hasOwn(UI, ui.type) && !uiCheck(ui).some(x => x.level === 'error') ? { ui, data: isElement(j) ? {} : j.data && typeof j.data === 'object' ? j.data : {} } : undefined
-  } catch {
-    return undefined
-  }
-}
 
 const OPEN = /^\s*(`{3,}|~{3,})\s*laki-ui\s*$/i
 // each laki-ui fence: its line, its opening fence, where its body starts and ends (a fence not closed: to the end)

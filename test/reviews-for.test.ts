@@ -41,6 +41,7 @@ test("F103: Reviews for you: a project's repo only, no draft, none a workspace i
   // Review: a workspace on its branch, a shell and no agent; its row goes
   writeFileSync(join(gh, 'prhead.json'), JSON.stringify({ number: 8, title: 'Faster', url: 'https://github.com/Acme/Shop/pull/8', headRefName: 'faster', baseRefName: 'main', isCrossRepository: false }))
   writeFileSync(join(gh, 'checkout'), 'faster')
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 8, state: 'OPEN', url: 'https://github.com/Acme/Shop/pull/8', statusCheckRollup: [] })) // its scan's answer, whenever it comes
   const { id } = await rig.rpc('reviewStart', { url: 'https://github.com/Acme/Shop/pull/8' })
   const v = await rig.rpc('state')
   const w = v.workspaces.find((x: any) => x.id === id)
@@ -51,6 +52,24 @@ test("F103: Reviews for you: a project's repo only, no draft, none a workspace i
   await until(async () => (await ns()).length === 0, 'none')
   rmSync(join(gh, 'refuse'))
   await assert.rejects(rig.rpc('reviewStart', { url: 'https://github.com/other/repo/pull/7' }), /isn't asked any more/)
+})
+
+test("C52: Reviews for you by account: each project's own rows, once; an account signed out leaves the others'", async t => {
+  const rig = await fresh(t, { env: { LAKI_REVIEWS_MS: '150' } })
+  const gh = join(rig.home, 'gh')
+  mkdirSync(gh, { recursive: true })
+  writeFileSync(join(gh, 'reviews.json'), JSON.stringify({ data: { search: { nodes: [pr('acme/shop', 5), pr('me/blog', 7)] } } })) // both accounts are asked for both
+  for (const [name, repo, ghAccount] of [['shop', 'acme/shop', 'ann-work'], ['blog', 'me/blog', '']]) {
+    const path = join(rig.home, name)
+    execFileSync('git', ['clone', '-q', rig.repo, path], { env: rig.env })
+    execFileSync('git', ['remote', 'set-url', 'origin', `https://github.com/${repo}.git`], { cwd: path, env: rig.env })
+    await rig.rpc('projectSet', { id: (await rig.rpc('projectAdd', { path })).id, ghAccount })
+  }
+  const ns = async () => ((await rig.rpc('state')).reviews ?? []).map((r: any) => r.number).sort().join()
+  await connect(rig as any, undefined)
+  await until(async () => (await ns()) === '7', "gh isn't signed in as ann-work: the blog's alone")
+  writeFileSync(join(gh, 'as-ann-work'), 'fake-of-ann-work')
+  await until(async () => (await ns()) === '5,7', 'signed in: both, once each')
 })
 
 test('F103: once your review is sent, Archive is next; before it, the PR waits as any other', () => {

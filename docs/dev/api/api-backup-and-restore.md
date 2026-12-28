@@ -33,7 +33,10 @@
   (AGENT_SETTINGS_NO, REMOTE_KEYS' `backup.*`; a client has no settingsSet). `backupTick` (main.ts' ticks, hourly;
   `LAKI_BACKUP_MS` is both the tick and the week, tests'): once the newest of Laki's own there (R146: `OWN`: weekly and Back up…'s names, and `backupLast.file`; never another `.tgz`; a skip is logged once a day) is that old,
   `dataBackup` into `laki-weekly-<YYYY-MM-DD-HHMMSS>.tgz`, `state.backupLast { at, file, bytes }` (this Mac's: MACHINE,
-  out of archives; the view's `backupLast`), then all but the newest 4 matching `WEEKLY` removed, nothing else. A
+  out of archives; the view's `backupLast`), then all but the newest 4 matching `WEEKLY` removed, nothing else (`weeklyOver`). R258: one that left
+  something out (`missing`, the manifest's too: a project git failed on, files it can't read) is renamed `…-partial.tgz`, tried again a day later
+  (a seventh of the tick's week), told once for the same names (`backupLast.missing`, Needs attention's row too), and the newest whole one stays
+  till a newer one. A
   failure: a daemon.log line and a notice, a day apart at most. `dataBackup`'s RPC then `weeklyOffer`: once
   (`backupOffered`), when `backupEvery` was never set, a notice with Every week (the Mac's) or No; Every week sets it
   on, into that backup's folder. A backup of yours is `backupLast` too. `backupMissing`: health.ts' row (none in two weeks of a Laki with
@@ -252,7 +255,9 @@ is a year on. `tokensEnding`: health.ts' row from 30 days before (its id has the
 - **Work no remote has** (R189, `daemon/workBackup.ts`; `dataBackup { work: true }`, `laki backup --work`, `settings.backupWork` for the
   weekly one, offered once): per project on this Mac `work/<n>.bundle`, `git bundle create … --not --remotes` of the refs with a
   commit of their own: `refs/laki/work/<ws>` (made for it by `archiveKeep`, dropped after, an earlier run's too), the workspaces'
-  branches, `refs/laki/archived`, `refs/laki/trash`; `work/manifest.json` has whose each is, the origin (no credentials), the root commits.
+  branches, `refs/laki/archived`, `refs/laki/trash`, and (R259) `refs/laki/unrestored`, `refs/laki/archived-head` and a live folder's detached commit
+  no branch has (kind `head`: neither twice, nor once a branch or the archived files have it; an older Laki says no kind for the two); `work/manifest.json` has whose each is, the origin (no credentials), the root commits.
   A dry run: bytes by `rev-list --disk-usage`, and the uncommitted files `secretsIn` finds something in. A restore puts the folder in
   `<data>/restored-work`; `workRestore` verifies each bundle and fetches it to `refs/laki/restored/*` of the project with the same root
-  commit, `workStart { id }` makes a workspace of an entry (`snap`: its files uncommitted again). A project that fails is named.
+  commit, `workStart { id }` makes a workspace of an entry (`snap`: its files uncommitted again). A project that fails is named. R258: one backup or count at a time per
+  repository (`inRepo`, by its common git dir), as each clears `refs/laki/work` first and last.

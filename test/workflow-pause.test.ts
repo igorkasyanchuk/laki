@@ -35,6 +35,7 @@ next: one
 
 ## one
 run: sleep 2 && echo one >> ran.txt
+after a restart: again
 ok: two
 fail: bad
 

@@ -6,7 +6,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 
   - `test/helpers.ts` `fresh()` gives each test a temp `LAKI_HOME` and `HOME`, its own daemon (the build's, `out/main`:
     npm test, test:one and test:changed build first; a build older than src, or `LAKI_TEST_SRC=1`, runs it from source), and the
-    fakes in `test/fakes` first on PATH: `claude`, `codex`, `gh`, `open` (records what it would open), `caffeinate` (records its starts and stops), a shell `tsh`,
+    fakes in `test/fakes` first on PATH: `claude`, `codex`, `gh`, `open` (records what it would open), `caffeinate` (records its starts and stops), `pmset` (AC power, or what `$HOME/power` says), a shell `tsh`,
     `ssh` (every host is this machine) and `da-probe` (counts terminal query replies). No network.
     A temp folder of a test's own: `tmp(t, name)` (`test/tmp.ts`), gone after the test, kept and printed when it failed or with
     `LAKI_KEEP_TMP=1`; a direct `mkdtempSync` is held to `test/tmp-baseline.txt`. npm test ends by removing what older runs left (over a day old).

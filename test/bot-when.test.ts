@@ -1,0 +1,156 @@
+// A188: a bot's check-in on a fact Laki reads itself (laki_bot_wake when): its words (shared/botWhen.ts), and no model's
+// turn until it's so (daemon/botWhen.ts)
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { parseWhen, whenSays } from '../src/shared/botWhen.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
+
+test('A188: what it waits for, in its words and in ours', () => {
+  const pr = 'https://github.com/acme/shop/pull/812'
+  assert.deepEqual(parseWhen(`pr ${pr} merged`), { kind: 'pr', ref: pr, is: 'merged' })
+  assert.deepEqual(parseWhen(`PR ${pr}/files`), { kind: 'pr', ref: pr, is: 'merged' })
+  assert.deepEqual(parseWhen(`pr ${pr} closed`).is, 'closed')
+  assert.deepEqual(parseWhen('issue https://github.com/acme/shop/issues/7 closed'), { kind: 'issue', ref: 'https://github.com/acme/shop/issues/7', is: 'closed' })
+  assert.deepEqual(parseWhen(`issue ${pr}`), { kind: 'pr', ref: pr, is: 'merged' }, "a PR's link is a PR")
+  assert.deepEqual(parseWhen('release v1.2.0 out'), { kind: 'release', ref: '1.2.0', is: 'out' })
+  assert.deepEqual(parseWhen('release acme/shop 1.2.0'), { kind: 'release', ref: '1.2.0', is: 'out', repo: 'acme/shop' })
+  assert.deepEqual(parseWhen('workspace fix-cart done'), { kind: 'workspace', ref: 'fix-cart', is: 'done' })
+  assert.deepEqual(parseWhen('check fix-cart over'), { kind: 'check', ref: 'fix-cart', is: 'over' })
+  for (const x of ['', 'pr 812 merged', 'pr https://example.com/x merged', 'the build is green', 'time 23:30', 'release']) assert.throws(() => parseWhen(x), /^Error: when: /, x)
+  assert.equal(whenSays(parseWhen(`pr ${pr}`)), 'PR #812 (acme/shop) merged')
+  assert.equal(whenSays(parseWhen('release acme/shop 1.2.0')), 'release 1.2.0 of acme/shop out')
+})
+
+test('A188: a PR waited for: no turn while it is open, over a restart too; merged: one wake-up; closed without merging said so; its time first: not yet; so already: at once; gh signed out; a repo not its own', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Ok.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/shop.git'], { cwd: rig.repo, env: rig.env })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Waiter', projects: [p.id] })
+  const url = (n: number) => `https://github.com/acme/shop/pull/${n}`
+  const pr = (n: number, state: string, title = 'Cart totals') => writeFileSync(join(rig.env.FAKE_GH, `pr-${url(n).replace(/\//g, '_')}.json`), typeof state === 'string' && state.startsWith('!') ? state.slice(1) : JSON.stringify({ number: n, title, state, url: url(n) }))
+  const wake = (o: object) => rig.rpc('botWake', { bot: bot.id, botKey: BOT_KEY, ...o })
+  const wakes = async () => ((await rig.rpc('state')).bots[0].wakes ?? []) as any[]
+  const lakis = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.filter((m: any) => m.laki).map((m: any) => m.text) as string[]
+  const looks = () => rig.fakeLog().filter((l: any) => l.bin === 'gh' && JSON.stringify(l).includes('/pull/')).length
+  const MIN = 60_000
+  let now = Date.now()
+  const tick = (min: number) => rig.rpc('scheduleTick', { now: (now += min * MIN) })
+
+  pr(812, 'OPEN')
+  const set = await wake({ when: `pr ${url(812)} merged`, note: 'update the branch' })
+  assert.deepEqual([set.now, set.wake.when.kind, Math.round((set.wake.at - Date.now()) / 3_600_000)], ['PR #812 is open', 'pr', 24])
+  for (const m of [1, 5, 5]) await tick(m), await sleep(200)
+  await rig.stop()
+  await rig.start()
+  await tick(5), await sleep(300)
+  assert.equal(or.hits.length, 0, 'no turn')
+  assert.equal((await wakes())[0].seen.now, 'PR #812 is open')
+  pr(812, 'MERGED')
+  await tick(5)
+  await until(async () => (await lakis()).length === 1, 'woken')
+  assert.match((await lakis())[0], /PR #812 is merged: you waited for PR #812 \(acme\/shop\) merged\. Your note: update the branch\. Its title:\n```text\nCart totals\n```/)
+  await tick(5), await tick(5), await sleep(300)
+  assert.deepEqual([(await lakis()).length, await wakes()], [1, []], 'once')
+
+  // closed without merging
+  pr(813, 'OPEN')
+  await wake({ when: `pr ${url(813)} merged` })
+  pr(813, 'CLOSED')
+  await tick(5)
+  await until(async () => /PR #813 was closed without merging/.test((await lakis()).at(-1)!), 'told so')
+  // its time first
+  pr(814, 'OPEN')
+  await wake({ when: `pr ${url(814)} merged`, by: '30m', note: 'look yourself' })
+  await tick(5), await sleep(200)
+  await tick(40)
+  await until(async () => /Not yet: you waited for PR #814 \(acme\/shop\) merged, and PR #814 is open\. Your note: look yourself/.test((await lakis()).at(-1)!), 'not yet')
+  assert.deepEqual(await wakes(), [])
+  // so already: nothing set, no turn
+  const n = or.hits.length
+  assert.equal((await wake({ when: `pr ${url(812)} merged` })).already, 'PR #812 is merged')
+  assert.deepEqual([await wakes(), or.hits.length], [[], n])
+  // gh signed out: said, and its time still stands
+  pr(815, '!gh: To get started with GitHub CLI, please run: gh auth login')
+  const out = await wake({ when: `pr ${url(815)} merged`, by: '2h' })
+  assert.match(out.now, /^can’t look: /)
+  await tick(125)
+  await until(async () => /Not yet: you waited for PR #815 .*can’t look: /.test((await lakis()).at(-1)!), 'its time')
+  // not its repo; too far; a bad one
+  const before = looks()
+  await assert.rejects(wake({ when: 'pr https://github.com/other/repo/pull/1 merged' }), /other\/repo is in none of your projects/)
+  await assert.rejects(wake({ when: `pr ${url(1)} merged`, by: '9d' }), /within 7 days/)
+  await assert.rejects(wake({ when: 'when it is green' }), /when: "pr <url> merged"/)
+  assert.equal(looks(), before, 'not asked of GitHub')
+})
+
+test('A188: a workspace done and a release out; a hidden project never', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Ok.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/shop.git'], { cwd: rig.repo, env: rig.env })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Waiter' })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine' })
+  const tab = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent') as any
+  const wake = (o: object) => rig.rpc('botWake', { bot: bot.id, botKey: BOT_KEY, ...o })
+  const last = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.filter((m: any) => m.laki).at(-1)?.text ?? ''
+  let now = Date.now()
+  const tick = () => rig.rpc('scheduleTick', { now: (now += 6 * 60_000) })
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  assert.equal((await wake({ when: `workspace ${ws.id} done` })).now, 'an agent works in mine')
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'x' } })
+  await tick()
+  await until(async () => /Nothing works in mine/.test(await last()), 'told')
+  assert.equal((await wake({ when: 'release 1.2.0 out' })).now, 'release 1.2.0 isn’t published')
+  writeFileSync(join(rig.env.FAKE_GH, 'release-tag.json'), '{"draft":false}')
+  await tick()
+  await until(async () => /Release 1\.2\.0 is published/.test(await last()), 'told')
+  await rig.rpc('projectSet', { id: p.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  await assert.rejects(wake({ when: 'pr https://github.com/acme/shop/pull/1 merged' }), /acme\/shop is hidden/)
+  await assert.rejects(wake({ when: `workspace ${ws.id} done` }), /no workspace mine/)
+})
+
+test("A188: the PR of a workspace archived since is looked at on GitHub: the PR scan leaves it as it was", async t => {
+  const rig = await fresh(t)
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/shop.git'], { cwd: rig.repo, env: rig.env })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Waiter', projects: [p.id] })
+  const url = 'https://github.com/acme/shop/pull/812'
+  const pr = (state: string) => JSON.stringify({ number: 812, title: 'Cart totals', state, url, headRefOid: 'h1' })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), pr('OPEN'))
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'cart' })
+  await rig.rpc('prRefresh', { ws: ws.id })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)?.pr?.state === 'OPEN', 'its PR')
+  await rig.rpc('wsArchive', { id: ws.id })
+  writeFileSync(join(rig.env.FAKE_GH, `pr-${url.replace(/\//g, '_')}.json`), pr('MERGED'))
+  assert.equal((await rig.rpc('botWake', { bot: bot.id, botKey: BOT_KEY, when: `pr ${url} merged` })).already, 'PR #812 is merged')
+})
+
+test('A188: with PR checks on their own off, a PR of its own workspace is looked at on GitHub', async t => {
+  const rig = await fresh(t)
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/shop.git'], { cwd: rig.repo, env: rig.env })
+  await rig.rpc('settingsSet', { bots: true, bgRefresh: false })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Waiter', projects: [p.id] })
+  const url = 'https://github.com/acme/shop/pull/812'
+  const pr = (state: string) => JSON.stringify({ number: 812, title: 'Cart totals', state, url, headRefOid: 'h1' })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), pr('OPEN'))
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'cart' })
+  await rig.rpc('prRefresh', { ws: ws.id })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)?.pr?.state === 'OPEN', 'its PR')
+  writeFileSync(join(rig.env.FAKE_GH, `pr-${url.replace(/\//g, '_')}.json`), pr('MERGED'))
+  assert.equal((await rig.rpc('botWake', { bot: bot.id, botKey: BOT_KEY, when: `pr ${url} merged` })).already, 'PR #812 is merged')
+})

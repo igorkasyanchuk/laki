@@ -453,7 +453,7 @@ test('W71: while running: an event while its run is live: skipped unless said; w
   const runsOf = async (id: string) => ((await rig.rpc('state')).flows ?? []).filter((r: any) => r.workflow === id).sort((a: any, b: any) => a.started - b.started)
   const emit = (name: string, n: string) => rig.rpc('widgetEmit', { name, data: { n }, ws: ws.id })
   const events = async (id: string) => (await rig.rpc('flowList', {})).find((w: any) => w.id === id).events.map((e: any) => (e.run ? 'started' : e.why))
-  const flow = (id: string, busy: string, cmd: string, more = '', where = 'main') => rig.rpc('flowSave', { id, text: `# ${id}\nruns in: ${where} · on: custom.${id}${busy && ` · while running: ${busy}`}${more}\n\n## start\nnext: say\n\n## say\nrun: ${cmd}\nok: e\nfail: e\n\n## e\nend: success\n` })
+  const flow = (id: string, busy: string, cmd: string, more = '', where = 'main') => rig.rpc('flowSave', { id, text: `# ${id}\nruns in: ${where} · on: custom.${id}${busy && ` · while running: ${busy}`}${more}\n\n## start\nnext: say\n\n## say\nrun: ${cmd}\nafter a restart: again\nok: e\nfail: e\n\n## e\nend: success\n` })
   const over = (id: string, n: number) => until(async () => (l => l.length === n && l.every((x: any) => ['done', 'stopped'].includes(x.status)) && l)(await runsOf(id)), `${id}: ${n} over`, 20000)
   const said = async (r: any) => (await rig.rpc('flowGet', { id: r.id })).vars['steps.say.output']
   const running = (id: string) => until(async () => (await runsOf(id)).some((x: any) => x.status === 'running' && x.cur === 'say'), `${id} at work`)

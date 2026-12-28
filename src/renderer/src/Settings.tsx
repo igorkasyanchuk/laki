@@ -26,9 +26,9 @@ import { ICON_PACKS, ICON_SIZES, ICON_WIDTHS, lookOf, lucideLoad } from '../../s
 import { Backdrop, BACKDROP, BACKDROPS, type BackdropKind } from './Backdrop'
 import { ask, askText, cardOpen, ScrollEdge, HOTKEY, QUICK_KEY, SHOT_KEY, TALK_KEY, TELL_KEY, Icon, IconButton, type IconName, keep, load, ProjectMark, Switch, useMenu, usePageMark, usePageTitle, useToTop } from './ui'
 import { findClamp, findCut, findMove } from './listFilter'
-import { PICKER_KEY } from './Picker'
+import { PICKER_KEY } from './text'
 import { ANSWER_KEYS, hotkeyClash, keyMap, keyShow } from '../../shared/keys'
-import { PriceForm, QuotaSources, USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'
+import { USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'; import { PriceForm, QuotaSources } from './UsagePage'
 import { Markdown } from './MarkdownView'
 import { MemoryList } from './Project'
 import { releaseNotes } from './releaseNotes'
@@ -42,7 +42,7 @@ import type { McpServer } from '../../shared/mcp'
 import { ChecksAtOnce, ActionsField, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type McpShare, type McpShareStat, type ProjectConfig, type ProjectInfo, ProjectSection, QuickRepliesField, type Scripts, TemplatesField } from './SettingsProject'
 import { SEL_REPLIES_MAX, type SelReply } from '../../shared/nextStep'
 import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, LocalModels, localProfile, type SkillApi, SkillAudit, SkillSection, TalkEngine, VoiceSection, WhatItSees } from './SettingsAgents'
-import type { LocalModel } from '../../shared/types'
+import type { DaySpend, LocalModel } from '../../shared/types'
 import { HeadlessSecrets, hookOf, KeysLeft, type RemoteApi, RemoteSection, ServersSection, type SimApi, SimSection, SlackSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
 import { type ResourcesApi, ResourcesSection } from './SettingsResources'
@@ -161,7 +161,7 @@ export type AppSettings = Paint & {
   prIcon?: boolean // the sidebar's GitHub mark on a workspace with a PR (unset: on)
   needsList?: boolean // the sidebar's Needs you list (unset: on)
   staleAfter?: number // minutes after which a finish is stale: Needs you's Earlier, ⌘J and the bubbles last (unset: STALE_AFTER; 0: never)
-  keyOverlay?: boolean // Settings › Keys: hold ⌘ for the keys (unset: on)
+  guestKeys?: boolean; keyOverlay?: boolean // U301; Settings › Keys: hold ⌘ for the keys (unset: on)
   ownAvatar?: boolean // your GitHub picture on your own PR's mark (unset: on)
   avatars?: boolean // GitHub's pictures of PR authors and reviewers (unset: on; off: none loaded)
   prMarks?: PRMarks // the sidebar's ✓, ✓✓ and 👀 on an open PR
@@ -637,7 +637,7 @@ const aiWho = (ai?: AppSettings['ai'], endpoint?: AppSettings['aiEndpoint']) => 
 export function SettingsPage(p: {
   own?: number // its own ⌘± size (App's), over Pages size
   settings: AppSettings
-  quiet?: { until?: number; set: (o: { off?: true; minutes?: number }) => void } // U8: Notifications › Quiet (the view's dnd, the daemon's dndSet)
+  day?: DaySpend; quiet?: { until?: number; set: (o: { off?: true; minutes?: number }) => void } // A333; U8: Notifications › Quiet (the view's dnd, the daemon's dndSet)
   apps: AppInfo[]
   onSave: (s: AppSettings) => void
   onClose: () => void
@@ -682,7 +682,7 @@ export function SettingsPage(p: {
   storage?: () => Promise<{ dir: string; bytes: number; folders: number }> // General › Storage: its folder, size and folders (the daemon's storageInfo)
   uiReset?: () => Promise<unknown> // Reset the interface: the daemon's settings to their defaults (SETTINGS_KEPT kept), every extension off
   logs?: (key: string, title: string) => void // development mode's: new: what making a workspace ran
-  scriptLogs?: () => void // development mode's setup and teardown runs
+  scriptLogs?: () => void // the kept setup and teardown runs, when there are or development mode is on
   presets: Preset[] // the daemon's: the settings', or its defaults
   accounts?: AccountsApi // claude's and codex's sign-ins (an older daemon: none)
   health?: () => Promise<HealthRow[]> // F63: what needs attention, as this opens
@@ -1520,9 +1520,9 @@ export function SettingsPage(p: {
                     </button>
                   </div>
                 )}
-                {s.devMode && p.scriptLogs && (
+                {p.scriptLogs && (
                   <div className="row">
-                    <span className="muted small grow">Setup & teardown: what each one printed and how it ended, for the last 30 workspaces, deleted ones too</span>
+                    <span className="muted small grow">Setup & teardown: what each one printed and how it ended, for the last 30 workspaces, deleted ones too; failed ones are always kept, the rest in development mode</span>
                     <button onClick={p.scriptLogs}>
                       <Icon name="file" /> Open
                     </button>
@@ -1637,7 +1637,7 @@ export function SettingsPage(p: {
               </Group>
             </>
           )}
-          {on('notifications') && <NotifySection s={s} set={set} quiet={p.quiet} cli={p.cli} openSec={openSec} />}
+          {on('notifications') && <NotifySection s={s} set={set} day={p.day} quiet={p.quiet} cli={p.cli} openSec={openSec} />}
           {on('appearance') && (
             <>
               <h2>Theme & type</h2>
@@ -2789,7 +2789,7 @@ export function SettingsPage(p: {
                 ...(s.denyOn === true ? ([[s.denyKey ?? ANSWER_KEYS.deny.key, ANSWER_KEYS.deny.label]] as [string, string][]) : []),
               ]}
               onChange={keys => set({ keys })}
-              overlay={s.keyOverlay !== false}
+              guest={s.guestKeys !== false} onGuest={guestKeys => set({ guestKeys })} overlay={s.keyOverlay !== false}
               onOverlay={keyOverlay => set({ keyOverlay })}
             />
           )}
@@ -3034,7 +3034,7 @@ export function SettingsPage(p: {
                 <Says title="Nudge an agent that stops with open to-dos" hint="When a turn ends with items of the agent's own list still open, Laki sends it one line: finish them, or say what each one waits on. Once per message of yours; never when it asks you something, says what it waits on, or is over a spend cap" />
               </Switch>
               <Switch className="switch-row" on={!!s.hideSecrets} onChange={on => set({ hideSecrets: on, hideSecretsAsked: true })}>
-                <Says title="Hide secret-looking variables from agents" hint="Names like …_TOKEN, …_SECRET, …_KEY from where Laki was started stay out of agents' environment; their own sign-in key and what you set here, in a project or a profile still go through" />
+                <Says title="Hide secret-looking variables from agents" hint="Names like …_TOKEN, …_SECRET, …_KEY from where Laki was started stay out of agents' environment (and extensions', but the names one asks for); their own sign-in key and what you set here, in a project or a profile still go through" />
               </Switch>
               <Switch className="switch-row" on={s.promptTyped === true} onChange={on => set({ promptTyped: on })}>
                 <Says title="Keep a new task's prompt off the command line" hint="Claude Code and Codex get a new chat's first prompt typed in once they're ready, not as an argument any program on this Mac can list (ps). Off: an argument, as before" />

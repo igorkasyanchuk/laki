@@ -152,9 +152,13 @@ export const STARTERS: Record<StarterKind, Starter> = {
   // window.laki is typed in laki.d.ts (// @ts-check in your editor). The page has no network: its data comes from
   // fetch.sh. laki.mount draws a UI kit element, its buttons and links working. (Don't write double braces in here:
   // widget.html is a template, the daemon would fill them; build the values in JS, as below.)
-  const stats = { type: 'stats', items: (laki.data?.stats ?? []).map(s => ({ value: String(s.n), label: s.name, tone: s.bad ? 'bad' : undefined })) }
-  const spec = laki.full ? { type: 'stack', children: [{ type: 'heading', value: ${JSON.stringify(name)}, level: 3 }, stats, { type: 'text', value: laki.at ? 'fetched ' + new Date(laki.at).toLocaleTimeString() : 'not fetched yet', muted: true }] } : stats
-  laki.mount(document.getElementById('app'), spec)
+  function draw() {
+    const stats = { type: 'stats', items: (laki.data?.stats ?? []).map(s => ({ value: String(s.n), label: s.name, tone: s.bad ? 'bad' : undefined })) }
+    const spec = laki.full ? { type: 'stack', children: [{ type: 'heading', value: ${JSON.stringify(name)}, level: 3 }, stats, { type: 'text', value: laki.at ? 'fetched ' + new Date(laki.at).toLocaleTimeString() : 'not fetched yet', muted: true }] } : stats
+    laki.mount(document.getElementById('app'), spec)
+  }
+  draw()
+  laki.onData(draw) // each fetch: drawn with laki.data as it is now, the page not loaded again
 </script>
 `,
       'laki.d.ts': LAKI_DTS,

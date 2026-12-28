@@ -15,7 +15,7 @@ import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE
 import { leaveTab } from '../shared/env.ts'
 import { appOf, helperBin } from '../shared/helper.ts'
 import { DROP_IMG, DROP_NO, DROP_TEXT_MAX, type DropFile, dropPayload, plainText } from '../shared/talk.ts'
-import { keyFor } from '../shared/keys.ts'
+import { guestKey, keyFor } from '../shared/keys.ts'
 import { veiled, type View } from '../shared/types.ts'
 import { quitAsk, stopsWhat } from '../shared/stopsWhat.ts'
 import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
@@ -31,7 +31,7 @@ import { fnCut, guardFloat, holdKey, pin, talk, voice } from './floater.ts'
 import { annotate, screenshot } from './shots.ts'
 import { speechSweep } from './speech.ts'
 import { addCard, type Card, cards, cardWin, dropCards, sendCards } from './cards.ts'
-import { appMenu, badgeClear, keysNow, quietOn, symbols, tray, trayIcon, trayMenu, trayNow } from './menu.ts'
+import { appMenu, badgeClear, guestKeysOn, keysNow, quietOn, symbols, tray, trayIcon, trayMenu, trayNow } from './menu.ts'
 import { uiSmoke } from './smoke.ts'
 
 // the app's binary doesn't run as node (its runAsNode fuse is off: docs/dev/helper.md), so a start that asks for it
@@ -232,10 +232,23 @@ app.on('web-contents-created', (_e, wc) => {
         if ((wc !== win?.webContents && !isMore(wc)) || [...asks.values()].some(a => a.guest === guest)) return
         pageAsk(wc, guest, { kind: 'leave' }, v => void (v === 'leave' && leaving.set(guest.id, Date.now())))
       })
-    // F5: the Preview's Pick (⌥⌘P, Settings › Keys' previewPick) while its page has the focus: the app's, not the page's
-    if (guest.session === session.fromPartition(PREVIEW))
+    // while a page has the focus it gets the keys first: Laki takes its own back here, and the window runs them as if typed
+    // there (browser-key). F5: the Preview's Pick; ⌘T and ⌘W on a Browsers page; U301: getting around (guestKey), in an
+    // app window, unless Settings › Keys says not. ⌃ let go after ⌃Tab ends its walk back there too
+    const kind = guest.session === session.fromPartition(PREVIEW) ? 'preview' : guest.session === session.fromPartition(BROWSER) ? 'browser' : undefined
+    let flipping = false
+    if (kind)
       guest.on('before-input-event', (e, i) => {
-        if (i.type === 'keyDown' && keyFor({ key: i.key, code: i.code, metaKey: i.meta, ctrlKey: i.control, altKey: i.alt, shiftKey: i.shift }, keysNow) === 'previewPick') e.preventDefault(), wc.send('browser-key', 'previewPick')
+        if (i.type === 'keyUp' && i.key === 'Control' && flipping) return (flipping = false), wc.send('browser-key', 'ctrl-up')
+        if (i.type !== 'keyDown' || i.isComposing) return
+        const press = { key: i.key, code: i.code, metaKey: i.meta, ctrlKey: i.control, altKey: i.alt, shiftKey: i.shift }
+        const id = keyFor(press, keysNow)
+        const own = id === 'previewPick' ? kind === 'preview' : (id === 'newTab' || id === 'closeTab') && kind === 'browser'
+        const k = own ? id : wc === win?.webContents || isMore(wc) ? guestKey(press, keysNow, kind, guestKeysOn) : undefined
+        if (!k) return
+        e.preventDefault()
+        if (k === 'flipWs') flipping = true
+        if (!i.isAutoRepeat || own) wc.send('browser-key', k)
       })
     if (guest.session !== session.fromPartition(BROWSER)) return
     // a page's script can call window.open in a loop (no click needed here): at most 5 new tabs or popups in 10 s
@@ -263,12 +276,6 @@ app.on('web-contents-created', (_e, wc) => {
     guest.on('audio-state-changed', e => !wc.isDestroyed() && wc.send('browser-audio', guest.id, e.audible)) // its sidebar row's speaker (browser-mute)
     guest.on('before-input-event', (_e, i) => {
       if (i.type === 'keyDown' && !NOT_TYPING.test(i.key) && (!(i.meta || i.control) || /^[vxz]$/i.test(i.key))) g.typed = true // IME and dead keys too: uncertain counts
-    })
-    // new and close tab (⌘T, ⌘W: Settings › Keys') are the app's (open another page, close this one), not the page's:
-    // it gets the keys while it has the focus
-    guest.on('before-input-event', (e, i) => {
-      const id = i.type === 'keyDown' ? keyFor({ key: i.key, code: i.code, metaKey: i.meta, ctrlKey: i.control, altKey: i.alt, shiftKey: i.shift }, keysNow) : undefined
-      if (id === 'newTab' || id === 'closeTab') e.preventDefault(), wc.send('browser-key', id)
     })
   })
 })

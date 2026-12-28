@@ -25,6 +25,18 @@ as it was given, a PR not scanned yet since a start still open; its sender gone)
 said with the same words (`botHooks.held`); while it does, its next due ones are skipped. A workflow's and a room's
 asks aren't kept: refused as before; so is the user's own message (`botMay`).
 
+**An open question and the rest of the news** (A183): shared/types.ts `openAsks`: a plain question (`plainAsk`: `laki_ask`'s) is open
+till the user's own next words, not past a wake-up or another bot's message (a permission, a secret's card and a Continue go with any).
+It holds the events of the workspaces it's about alone (`AiAsk.about`: `laki_ask`'s `ws`, else those of the wake-up its turn
+answers, `asksAbout`; none: no event), any other ask all of them (`askHoldsWs`, `heldBack`); routines' and bots' asks wait behind each. The
+wake-up says the question is still open; its pick, after such a wake-up, goes with the question's words (`pickSaid`).
+
+**A turn that reaches the cap** (A332, botCapEnd.ts): cap.ts `botLeft` (the smaller of what's left of the day and the month) goes to claude as
+`--max-budget-usd` when its `--help` has it (agentCli.ts `claudeBudget`); its result's `error_max_budget_usd` is an end at the cap (`Run.capped`), no
+error. OpenRouter's loop compares after each round, then R74's summary round names the cap. Codex and the others say no price inside a turn: checked
+between turns. `cappedEnd` says so with *Add $n today and go on* (`capPick`: `botSet` `capAdd`, the user's; the same session goes on) and
+*Leave it*; a turn Laki started that is kept (a wake-up's events, a routine's or a bot's ask) is thrown back with `capped`, and waits as anything past the cap.
+
 **Followed by** (V103): a workspace you gave to a bot says it in the status bar in the place of *Created by*
 (`StatusBar.tsx`, `followedBy` in shared/types.ts: the bot there and on; its follow stopped: muted); its menu has the bot's
 chat, menus.ts' own *Take back* (`botItems`) and the maker. `test/creator.test.ts`.

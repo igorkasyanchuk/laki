@@ -32,8 +32,10 @@ level, `botAsk` and `botStop` at answer, the rest at Full):
   over its message box, Edit in place; `laki bot set --goal`, `laki bot ls` shows it), `group` (40, `''`
   clears), `pinned` and `railPin` (`true` stamps now, kept if set; `null` clears; a rail pin past `RAIL_PINS` refused:
   "The rail holds 5 pins: unpin one first"); `seen` (the page's, as it shows the chat) clears the unread mark.
-- `botRm { id }`: its ask stopped and its chat forgotten (`ai.ts` `aiForget`), then its folder to the Trash
-  (`archive.ts` `trashRoot`: `~/.Trash/bot-<name>-<time>/<id>` on a Mac, `<data>/trash` elsewhere). The workspaces it
+- `botRm { id }`: its ask stopped and its chat forgotten (`ai.ts` `aiForget`), then its folder to
+  `<data>/bots-deleted/<id>-<time>` with `bot.json` (A191, botTrash.ts `botKeep`: the whole Bot but today's counters, its helpers, routines, given workspaces
+  and task boards; not written: no delete; never a secret's value), from where `botRestore { key }` brings it back, off, `BOT_TRASH_DAYS` (30) long; then
+  `botTrashTick` moves it to the Trash (`archive.ts` `trashRoot`: `~/.Trash/bot-<name>-<time>/<id>` on a Mac, `<data>/trash` elsewhere). The workspaces it
   started stay, their Created by still naming it. A late write of its chat (an ask that was ending) is dropped
   (`changed`: no bot, no file).
 - `botAsk { id, text, images?, queue? }`: `aiAsk` on its chat with the caller's rpc (`aiRpcOf`). Every ask of a bot's
@@ -105,8 +107,10 @@ chat or thread, so a catch-up's report checks them too) may say otherwise: the f
 buttons; Quiet, at the Mac, or about a workspace Recording mode hides: none), and it keeps following; R10: one that says too little (shared/botDone.ts `doneOk`, a rule: 6 words past
 filler, not refs alone, not its workspaces' names again) gets one follow-up, `DONE_ASK` (what changed and where), its
 answer taken as it is; meanwhile (`doneAsked`) the view's `last` drops the `Done:` (no notice), and `botsDigest` shows
-the answer, not the line asked about; Stop (`botStop`: `botQuiet`) drops its events and stops following all of
-them. Your next message to it (`botAsk`: `botHeard`) follows them again, the counts from 0; A98: only yours (`BotFrom.yours`: a suggestion's
+the answer, not the line asked about; Stop (`botStop`: `botQuiet`) takes its events away and stops following all of
+them. Your next message to it (`botAsk`: `botHeard`) follows them again, the counts from 0; A185 (`botHalt.ts`): what the Stop took, how each
+workspace it stopped stood and the waits on tabs it dropped are in `Bot.halted` (state.json, never the view), and that message's turn has one folded
+Laki line in front of it (*While you were stopped*: what waited, each workspace that moved since, 6 KB at most), so a CLI's session hears it too (`aiSeen.ts`); A98: only yours (`BotFrom.yours`: a suggestion's
 Start, your room message): a routine's, an event's, another bot's or a workflow's ask leaves `stopped`, `wakes`, `idle` as they are. botSystem tells it a
 wake-up may message that workspace's agent and read state, and start no new workspace unless the task asked for more.
 After a restart: `botsCatchUp`, a tick after `aiResume` and from `botHeard` when the bot had a
@@ -176,11 +180,18 @@ as it leaves waiting; botsView's `waitGuess` fills in agent or ci for one that s
 agent at work or asking; its PR's checks running), never kept (a guess sent back isn't taken). The Tasks tab's
 `WaitLine`: on what, the note, how long; on you in `--waiting`. W6: `BotTask.after`, its tasks it waits on (`BOT_AFTER`,
 `afterOf`: its own, not itself, no cycle, from `botTasks` add and set or a changed one from the Tasks tab;
-`afterTidy`: a blocker gone, deleted or given away, gone from each after); `blockersOf` (types.ts) is what isn't done
-(the tab's *blocked*). Unblocked: the bot's own change says it in its answer (`unblocked`), the user's (botSet, Give to)
+`afterTidy`: a blocker gone, deleted or given to you, gone from each after); `blockersOf` (types.ts) is what isn't done
+(the tab's *blocked*). A186: one given to another bot stays, `gave` (botGiven.ts): waiting, *with Reviewer*, till that bot's row is done; then
+`givenSync` (each change of a list, `botRm`) ticks it and wakes the giver once with what that unblocked, or opens it again when the row is gone; given
+on, the end comes back along the chain; `takeBack` (`botTask` `back`, laki_bot_tasks `set` open) while it's open there; given back to its giver: that one's own row
+again, a loop refused; R12 passes it by while the other bot is on. Unblocked: the bot's own change says it in its answer (`unblocked`), the user's (botSet, Give to)
 wakes it once (`botReport`). A blocker's workspace failing (its agent stopped on an error, its Done check over, its PR
 closed unmerged: `blockerFailed`) tells each bot with a task on it that another waits on, once a task and workspace
-(`failSaid`, in memory); the dependents stay blocked. botSystem: never start a blocked one. **Its workspaces**
+(`failSaid`, in memory); the dependents stay blocked. botSystem: never start a blocked one. A188: a check-in on a fact (`laki_bot_wake` `when`, botWhen.ts): `BotWakeAt.when` (shared/botWhen.ts `parseWhen`) and `seen`; `whenTick` looks at each
+every 5 minutes (20 GitHub reads a tick for all bots, none while `ghRests`; factLook.ts `holds`, `ghCard`, the PR scan's own first), no model asked; so, or never any more:
+one `botReport` and it's gone; `at` (`by`: 24 h, 7 days at most) first: *Not yet*. Only its projects' repos, never a hidden one's. A187: `Bot.queue` (botQueue.ts; the window's alone, `botSet`): `queueTick`, at the end of each `botsWake`, hands a bot that's free
+(`botStarts`, its quiet hours, its plan; no turn, question or event of its waiting) its `nextTask` by `botReport`, `queueAt` saved first; two that didn't move it:
+`queuePaused` and a card of the `follow` kind (`ids: ['task:<id>']`, `queuePick`); `queueSays` is the Tasks tab's line. **Its workspaces**
 (`laki_bot_workspaces`: where it works, A44: `why` it's there (started, a task, a tab it opened, an agent it messaged: shared/botLive.ts `botWorkspacesOf`), each one's tabs, PR, checks, Done check and last line; only the started ones are its to merge, ship or archive). **Another bot**
 (`laki_bot_message { to, text, wait, files }`): `botRun` with `sender` and `origin` "<name> (another bot)", never the
 user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask the user"), `BOT_SENDS` a day

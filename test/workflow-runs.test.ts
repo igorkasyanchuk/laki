@@ -622,7 +622,7 @@ test('workflow each: a restart mid item goes on at that item; Simulate shows the
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const seen = join(rig.data, 'seen.txt')
   const go = join(rig.data, 'go')
-  await rig.rpc('flowSave', { id: 'each', text: EACH("printf 'a\\nb\\nc\\n'", kid('one', `run: echo "{{name}}" >> "${seen}"; [ "{{name}}" != b ] || while [ ! -f "${go}" ]; do sleep 0.2; done`)) })
+  await rig.rpc('flowSave', { id: 'each', text: EACH("printf 'a\\nb\\nc\\n'", kid('one', `run: echo "{{name}}" >> "${seen}"; [ "{{name}}" != b ] || while [ ! -f "${go}" ]; do sleep 0.2; done\n  after a restart: again`)) })
   const run = await rig.rpc('flowStart', { workflow: 'each', project: p.id })
   const get = () => rig.rpc('flowGet', { id: run.id })
   await until(async () => readFileSync(seen, 'utf8') === 'a\nb\n' && (await get()).each?.files?.at === 1, 'on item b')

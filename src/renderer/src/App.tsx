@@ -19,7 +19,7 @@ import { Loading, type NewWsParams, type Shot, SnapSkeleton, videoCommand, wsTas
 import type { AppInfo, SkillInfo } from './Settings'
 import { type PeekText, peekText } from './peek'
 import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
-import { PICKER_KEY } from './Picker'
+import { PICKER_KEY } from './text'
 import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey } from '../../shared/keys'
 import { aiCompleteOf, completeOf, keepFile, VoiceBar } from './PromptInput'
 import { ACHIEVEMENTS, earnedBy, pageEarns, upsOf, wentUp } from '../../shared/achievements'
@@ -1842,6 +1842,7 @@ export function App() {
   const readerApi: ReaderApi = {
     next: sent => nextNeed(sent), // Send and next (nextNeed is made further down)
     nextKey: kh('sendNext'),
+    inserts: t => extInserts({ ws: t.workspace, tab: t.id }), // U347
     repo: ws => projOf(view?.workspaces.find(w => w.id === ws))?.ghRepo, // #10: an answer's #812 links to it
     ...(hasCap(view, 'link.pin') && { pinLink: (t: TabView, url: string, title: string) => void call('linkPin', { ws: t.workspace, url, title }).then(() => toast('Pinned to its Links (Info)'), (e: Error) => toast(e.message)) }),
     dismiss: tab => call('failDismiss', { tab }),
@@ -2088,7 +2089,7 @@ export function App() {
   const cur = useRef<AppCtx>(null!) // the latest app: what a kept (memo'd) part's handlers call
   useEffect(() => {
     const f = (e: KeyboardEvent) => keys.current(e)
-    bridge?.onBrowserKey?.(key => key.startsWith('ws:') ? cur.current && menuGo(cur.current, key.slice(3)) : keys.current(new KeyboardEvent('keydown', { key, metaKey: true }), isKeyId(key) ? key : undefined, !isKeyId(key))) // a menu bar item's (an id, or a fixed key) or a Browsers page's, as if here
+    bridge?.onBrowserKey?.(key => key === 'ctrl-up' ? void dispatchEvent(new KeyboardEvent('keyup', { key: 'Control' })) /* U301: ⌃Tab's walk from inside a page ends */ : key.startsWith('ws:') ? cur.current && menuGo(cur.current, key.slice(3)) : keys.current(new KeyboardEvent('keydown', { key, metaKey: true }), isKeyId(key) ? key : undefined, !isKeyId(key))) // a menu bar item's (an id, or a fixed key) or a Browsers page's, as if here
     // a trackpad's swipe: back or forward, as ⌘[ and ⌘], unless what's under the pointer takes it (a terminal, a page, a
     // box that scrolls sideways)
     bridge?.onSwipe?.(dir => {
@@ -2100,7 +2101,7 @@ export function App() {
     window.addEventListener('keydown', f, true)
     return () => window.removeEventListener('keydown', f, true)
   }, [])
-  useEffect(() => void bridge?.keys?.(settings.keys ?? {}), [JSON.stringify(settings.keys ?? {})]) // the menu bar's items show them
+  useEffect(() => void bridge?.keys?.(settings.keys ?? {}, settings.guestKeys !== false), [JSON.stringify(settings.keys ?? {}), settings.guestKeys]) // the menu bar's items show them
   useEffect(() => void bridge?.systemBar?.(settings.systemBar === true), [settings.systemBar]) // Linux: the title bar main makes at the next start
 
   // the actions, once: the ⋯ menus and the palette show the same ones
@@ -2179,11 +2180,11 @@ export function App() {
   })
   // App's side of extensions (AppWidgets.tsx), after fold as wsActionsOf: railColor and railColors are the rail's (below), read only in handlers
   const {
-    cfgSheet, extInserts, extItems, extMenus, extOn, extRun, extWs, hereCtx, intoAgent, keyText, openPort,
+    cfgSheet, extInserts, extItems, extMenus, extOn, extRun, extWs, hereCtx, intoAgent, intoTab, keyText, openPort,
     repoSheet, widgetApi,
   } = widgetsOf({
     call, copy, dialog, done, extCfg, extN, fail, openFile, openMenu, quickNew, railColor: (...a: Parameters<typeof
-    railColor>) => railColor(...a), railColors: settings.railColors ?? {}, goTab, setAiFloat, setDialog,
+    railColor>) => railColor(...a), railColors: settings.railColors ?? {}, goTab, inReader, setAiFloat, setDialog,
     setExtModal, setLink, setNote, settings, setWsId, showNew, tab, termType, toast, toolAsk, view, widgetSay, ws,
   })
 
@@ -2231,7 +2232,7 @@ export function App() {
     extInserts, extItems, extMenus, extModal, extOn, extRun, extWs, fail, find, findIn, fitFoot, floated, floatTab,
     flowItems, flowMenu, flowsHere, flowsOn, fold, folded, fontSize, footButtons, forkWs, full, artAt, gallery, gated, git,
     going, group, groupMoves, groups, held, hereCtx, hist, histNav, historyOn, hotkey, quickKey, tellKey, talkKey, inBrowser, info, inReader,
-    inViewer, isTerm, kb, keyText, kh, kindOf, kt, labels, laterCancel, laterChange, laterNow, layoutsOn, layoutWait,
+    intoTab, inViewer, isTerm, kb, keyText, kh, kindOf, kt, labels, laterCancel, laterChange, laterNow, layoutsOn, layoutWait,
     listOff, live, made, making, mark, markUnread, moveWs, narrow, needAfter, needing, needsYou, newFor, newImages,
     newIn, newInit, newTab, newTabActions, newWord, newWs, nextNeed, flipWs, notesOn, onboard, onboardDone, openFile, openIn,
     openInItems, openMenu, wsTabMenu, openPort, openProject, openReview, reviewGo, order, overlapsAt, own, ownWidgets, pageZoom, panelApi,

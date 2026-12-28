@@ -11,12 +11,13 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { InHook, Project } from '../shared/types.ts'
 import * as cs from './codespace.ts'
-import { branches, changed, findProject, firstLine, ghCount, git, log, onGitHub, prs, run, save, state } from './core.ts'
+import { branches, changed, findProject, firstLine, ghCount, git, log, onGitHub, prs, save, state } from './core.ts'
 import { alertShow, popupShow } from './alerts.ts'
 import { safeOn } from './safe.ts'
 import { redact } from './share.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { dir } from './dir.ts'
+import { ghRun } from './ghAccount.ts'
 import { ghLogin, quotaLow } from './pr.ts'
 import { scheduleHook } from './schedule.ts'
 import { AGAIN, hookPublish } from './remote.ts'
@@ -71,7 +72,7 @@ async function baseOf(p: Project, now: number) {
   const repo = await repoOf(p, now)
   if (!repo) return
   const branch = (await branches(p.id)).main || 'main'
-  const gh = (args: string[]) => (ghCount(args), run('gh', args, { cwd: p.host ? homedir() : p.path, timeout: 30000, maxBuffer: 16 << 20 }).then(r => String(r.stdout)))
+  const gh = (args: string[]) => (ghCount(args), ghRun(p, 'gh', args, { cwd: p.host ? homedir() : p.path, timeout: 30000, maxBuffer: 16 << 20 }).then(r => String(r.stdout)))
   type R = { databaseId?: number; status?: string; conclusion?: string; headSha?: string; workflowName?: string; displayTitle?: string; url?: string; event?: string }
   const runs = (JSON.parse((await gh(['run', 'list', '--repo', repo, '--branch', branch, '--limit', '20', '--json', 'databaseId,status,conclusion,headSha,workflowName,displayTitle,url,event'])) || '[]') ?? []) as R[]
   const ended = runs.filter(r => r?.status === 'completed' && !/^pull_request/.test(r.event ?? ''))
@@ -109,7 +110,7 @@ export async function repoOf(p: Project, now: number) {
 async function feedPage<T>(p: Project, path: string, etag?: string): Promise<{ list: T[]; etag?: string } | undefined> {
   const args = ['api', '-i', path, ...(etag ? ['-H', `If-None-Match: ${etag}`] : [])]
   ghCount(args)
-  const out = await run('gh', args, { cwd: p.host ? homedir() : p.path, timeout: 20000, maxBuffer: 16 << 20 }).then( // a host's folder isn't on this Mac
+  const out = await ghRun(p, 'gh', args, { cwd: p.host ? homedir() : p.path, timeout: 20000, maxBuffer: 16 << 20 }).then( // a host's folder isn't on this Mac
     r => String(r.stdout),
     e => (/\b304\b/.test(`${e.stdout ?? ''}${e.stderr ?? ''}`) ? '' : Promise.reject(e)), // gh may call a 304 a failure
   )
@@ -146,7 +147,7 @@ async function issuesOf(p: Project, now: number) {
   }
   const events = [...byId.values()].sort((a, b) => Number(b?.id) - Number(a?.id)) // newest first, as a page is
   const top = Math.max(mark?.id ?? 0, ...events.map(e => Number(e?.id)).filter(Number.isFinite))
-  const me = mark && events.some(e => e?.event === 'review_requested' && Number(e.id) > mark.id) ? (await ghLogin({ path: homedir() })).toLowerCase() : '' // this Mac's gh: it read the events
+  const me = mark && events.some(e => e?.event === 'review_requested' && Number(e.id) > mark.id) ? (await ghLogin(p.host ? { path: homedir() } : p)).toLowerCase() : '' // this Mac's gh: it read the events
   if (mark)
     for (const e of [...events].reverse()) {
       const i = e?.issue
@@ -363,7 +364,7 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
     const event = String(req.headers['x-github-event'] ?? (body && typeof body === 'object' ? ((body as { type?: unknown; action?: unknown }).type ?? (body as { action?: unknown }).action ?? '') : ''))
     const p = hook.project ? state.projects.find(x => x.id === hook.project) : undefined
     widgetEvent('webhook', { name, event, body, ...(p && { project: { id: p.id, name: p.name } }) }, undefined, undefined, { from: { agent: 'webhook' } })
-    scheduleHook(name, event, body, p?.id, now) // scheduled tasks on this webhook: its body fenced in their prompt
+    scheduleHook(name, event, body, p?.id) // scheduled tasks on this webhook: its body fenced in their prompt
     reply(202, { ok: true })
   })
 }

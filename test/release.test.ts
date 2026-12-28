@@ -276,6 +276,10 @@ test("release.sh's awake: a build's run starts again under caffeinate once, on m
   assert.ok(release.lastIndexOf('the notary credentials are not readable now (a locked screen hides them)', notarize) > release.indexOf('say "Checks"'), 'asked again right before the notarization')
 })
 
+test('E151: a release and its dry run start on battery too: release.sh never asks how the Mac is powered', () => {
+  assert.doesNotMatch(readFileSync(join(root, 'scripts/release.sh'), 'utf8'), /pmset|Battery|on battery: plug/)
+})
+
 // E4: a release's rerun on the very clean tree whose tests passed skips them (scripts/test-stamp.ts), loudly; anything
 // else runs them: another tree, another node, a dirty tree, --retest, no stamp or a broken one
 test("release.sh's test stamp: the same clean tree and node skip the tests; another tree, node, a dirty tree or --retest run them", async () => {

@@ -16,7 +16,7 @@ import { allowTap, api, bridge, openExternal } from './api'
 import { useBotAsks } from './botAsks'
 import type { OwnWork } from '../../shared/types'
 import { laterWords, NO_PROJECT, profileOn, type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, botsOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
-import { type AgentUsage, UsagePage, type UsageAi, type UsageDay } from './Usage'
+import type { AgentUsage, UsageAi, UsageDay } from './Usage'
 import type { ScoreDay } from '../../shared/scores'
 import { ask, type MenuItem, Icon } from './ui'
 import { type PanelTab, type Changes, type FileContent, FileFinder, type FileList, type TextFound, type TextFoundAll } from './SidePanel'
@@ -28,9 +28,7 @@ import { QR, SharePop } from './Tunnel'
 import { ToolsDialog } from './WsTools'
 import { phoneOn } from './PanelApis'
 import { GitOpStrip, ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, AddProject, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
-import { xterms } from './Term'
 import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
-import { Picker } from './Picker'
 import { DeskPage } from './Desk'
 import { aiCompleteOf, completeOf, redrawn, withImages } from './PromptInput'
 import { specPrompt, planTemplates } from '../../shared/plans'
@@ -58,6 +56,7 @@ const WorkflowsPage = lazy(() => import('./Workflows').then(m => ({ default: m.W
 const NotesPage = lazy(() => import('./Notes')) // BlockNote with it: loaded as it opens
 const BriefPage = lazy(() => import('./Brief')) // Labs; BlockNote with it: loaded as it opens
 const Conflicts = lazy(() => import('./Conflicts').then(m => ({ default: m.Conflicts }))) // F17: loaded as it opens
+const Picker = lazy(() => import('./Picker').then(m => ({ default: m.Picker }))) // F268: the UI kit with it: loaded as it opens
 const DraftsSheet = lazy(() => import('./DraftsSheet').then(m => ({ default: m.DraftsSheet }))) // loaded as it opens
 const RecentShown = lazy(() => import('./RecentShown').then(m => ({ default: m.RecentShown }))) // U60: loaded as it opens
 const RecentActions = lazy(() => import('./RecentActions').then(m => ({ default: m.RecentActions }))) // loaded as it opens
@@ -89,6 +88,7 @@ export const PRELOAD = {
   schedules: () => import('./Schedules'),
   calendar: () => import('./Calendar'),
   watch: () => import('./Watch'),
+  usage: () => import('./UsagePage'),
 }
 // ponytail: its props as any inside (lazy's own types don't carry a generic page's); the page's are checked where it's used
 function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>, title: string) {
@@ -122,6 +122,7 @@ const BoardPage = lazyPage(() => PRELOAD.board().then(m => m.BoardPage), 'Board'
 const SchedulesPage = lazyPage(() => PRELOAD.schedules().then(m => m.SchedulesPage), 'Scheduled')
 const CalendarPage = lazyPage(() => PRELOAD.calendar().then(m => m.CalendarPage), 'Calendar')
 const WatchPage = lazyPage(() => PRELOAD.watch().then(m => m.WatchPage), 'Watch')
+const UsagePage = lazyPage(() => PRELOAD.usage().then(m => m.UsagePage), 'Usage')
 const StarterLazy = lazy(() => PRELOAD.uikit().then(m => ({ default: m.StarterPicker })))
 const StarterPicker = (p: Parameters<typeof StarterLazy>[0]) => (
   <Suspense fallback={null}>
@@ -132,7 +133,7 @@ const StarterPicker = (p: Parameters<typeof StarterLazy>[0]) => (
 // the pages in the main area, over the panes
 export function Pages({ app }: { app: AppCtx }) {
   const { editLayout, nextNeed, achAll, achHidden, achKept, achN, achRef, achSet, aiNames, allows, apps, archive, artMenu, artPage, artView, bgUrl, panelApi,
-    artAt, busyWith, byId, call, calOn, cfgSheet, copy, inReader, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
+    artAt, busyWith, byId, call, calOn, cfgSheet, copy, inReader, intoTab, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
     held, hereCtx, hist, hotkey, quickKey, tellKey, inBrowser, inViewer, kb, layoutsOn, live, made, needsYou, newFor, newImages, newInit, newWs, notesOn,
     onboardDone, openFile, openIn, openMenu, openProject, order, own, pageZoom, picking, pinPlan, placeName, notices, answerNotice, quickNew, rail, reply, sendPhone,
     replyTo, revealArt, rmWs, samePlan, schedulesFor, selectTab, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal, setGallery, setMaking, setNewFor,
@@ -272,7 +273,7 @@ export function Pages({ app }: { app: AppCtx }) {
           settings={view.settings}
           presets={view.presets}
           done={done}
-          quiet={{ until: view.dnd?.until, set: o => void call('dndSet', o).catch(() => {}) }}
+          day={view.settings.recording ? undefined : view.day} quiet={{ until: view.dnd?.until, set: o => void call('dndSet', o).catch(() => {}) }}
           apps={apps}
           onClose={app.leaveSettings}
           onSection={id => {
@@ -371,7 +372,7 @@ export function Pages({ app }: { app: AppCtx }) {
           remote={{ state: view.remote, devices: view.remoteDevices, check: () => api.call('remoteCheck'), log: remoteLog, pair: () => api.call('remotePair'), revoke: id => api.call('remoteDeviceRm', id ? { id } : { all: true }), level: (id, level) => api.call('remoteDeviceSet', { id, level }), start: (hours, mail, open, pin, via, funnel, host) => api.call('remoteStart', { hours, mail, open, pin, via, funnel, host }), stop: () => api.call('remoteStop'), keep: () => api.call('remoteKeep'), copy, open: openExternal }}
           widgets={extCfg}
           logs={(key, title) => setDialog({ logs: key, title })}
-          scriptLogs={() => setDialog('scriptLogs')}
+          scriptLogs={view.settings.devMode || view.scriptRuns ? () => setDialog('scriptLogs') : undefined}
           section={settingsFor ? `project:${settingsFor.id}` : section}
           script={typeof dialog === 'object' && dialog && 'script' in dialog ? dialog.script : undefined}
           spot={typeof dialog === 'object' && dialog && 'spot' in dialog ? dialog.spot : undefined}
@@ -416,7 +417,7 @@ export function Pages({ app }: { app: AppCtx }) {
             quote={reply.quote}
             at={reply}
             to={replyTo(t.id)}
-            onAdd={(to, text) => call('send', { target: to.id, text, enter: false }).then(() => (selectTab(to.id), xterms.get(to.id)?.focus(), toast(`In ${to.name}'s prompt: finish it there`)))}
+            onAdd={(to, text) => intoTab(to, text, undefined, 'finish it there').catch(fail)}
             onSend={(to, text) => call<{ queued?: number }>('send', { target: to.id, text, ...(to.kind === 'agent' && { whenIdle: true, steer: true }) }).then(r => done(sentWords(r, to.name)))}
             onClose={() => setReply(null)}
           />
@@ -455,7 +456,11 @@ export function Pages({ app }: { app: AppCtx }) {
           </Suspense>
         </Modal>
       )}
-      {picking && <Picker copy={copy} widgets={view?.widgets} onClose={() => setPicking(false)} />}
+      {picking && (
+        <Suspense fallback={null}>
+          <Picker copy={copy} widgets={view?.widgets} onClose={() => setPicking(false)} />
+        </Suspense>
+      )}
       {dialog === 'desk' && deskOn && (
         <DeskPage
           widgets={deskWidgets}
@@ -523,7 +528,7 @@ export function Pages({ app }: { app: AppCtx }) {
           onAuto={themeAuto => call('settingsSet', { themeAuto }).catch(() => {})}
         />
       )}
-      {dialog === 'scriptLogs' && <ScriptLogs load={() => api.call<ScriptRun[]>('scriptLogs')} copy={copy} onClose={() => setDialog({ section: 'general' })} />}
+      {(dialog === 'scriptLogs' || (typeof dialog === 'object' && dialog && 'scriptLogs' in dialog)) && <ScriptLogs load={() => api.call<ScriptRun[]>('scriptLogs')} at={dialog === 'scriptLogs' ? undefined : dialog.scriptLogs} copy={copy} onClose={() => setDialog(dialog === 'scriptLogs' ? { section: 'general' } : null)} />}
       {dialog && typeof dialog === 'object' && 'logs' in dialog && <Logs title={dialog.title} load={() => api.call<LogLine[]>('logs', { key: dialog.logs })} copy={copy} onClose={() => setDialog(dialog.back ?? (dialog.logs === 'new' ? { section: 'general' } : null))} />}
       {dialog === 'fun' && <Fun load={() => api.call<Meme>('meme')} onClose={() => setDialog(null)} />}
       {dialog === 'starters' && extCfg.make && <StarterPicker onClose={() => setDialog(null)} onPick={k => (setDialog(null), void extCfg.make!(k))} />}
@@ -551,7 +556,7 @@ export function Pages({ app }: { app: AppCtx }) {
           }}
         />
       ))(view.projects.find(x => x.id === dialog.project && !x.kind))}
-      {(b => b && botsOn(settings) && <BotsPage at={b.bots} board={!!b.board} thread={b.thread} tab={b.tab} place={dialog} onTab={tab => keepHere(d => botsOf(d)?.bots === b.bots, { bots: b.bots, ...(b.thread && { thread: b.thread }), ...(tab !== 'chat' && { tab }) })} view={view} onClose={() => setDialog(null)} onPick={(id, tab, thread) => setDialog({ bots: id, ...(tab && tab !== 'chat' && { tab }), ...(thread && { thread }) })} onBoard={on => setDialog({ bots: '', board: on })} onSpec={specsOn ? (project, slug, kind) => setDialog({ specs: project, kind: kind ?? 'spec', slug }) : undefined} />)(botsAt(dialog, view))}
+      {(b => b && botsOn(settings) && <BotsPage undo={(text, back) => toast(text, back)} inserts={project => extInserts({}, project)} at={b.bots} board={!!b.board} thread={b.thread} tab={b.tab} place={dialog} onTab={tab => keepHere(d => botsOf(d)?.bots === b.bots, { bots: b.bots, ...(b.thread && { thread: b.thread }), ...(tab !== 'chat' && { tab }) })} view={view} onClose={() => setDialog(null)} onPick={(id, tab, thread) => setDialog({ bots: id, ...(tab && tab !== 'chat' && { tab }), ...(thread && { thread }) })} onBoard={on => setDialog({ bots: '', board: on })} onSpec={specsOn ? (project, slug, kind) => setDialog({ specs: project, kind: kind ?? 'spec', slug }) : undefined} />)(botsAt(dialog, view))}
       {dialog === 'ai' && <AiPage view={view} settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setDialog(null)} onSettings={spot => setDialog({ section: 'ai', ...(spot && { spot }) })} onLater={text => setDialog({ sendLater: ws?.id ?? '', to: 'ai', text, back: 'ai' })} inserts={extInserts(hereCtx())} complete={aiCompleteOf(view, extWs(ws)?.project)} />}
       {(o =>
         o &&
@@ -710,7 +715,7 @@ export function Pages({ app }: { app: AppCtx }) {
             run: id => api.call('scheduleRun', { id }),
             ...(flowsOn && { openRun: (id: string) => setDialog({ workflows: '', run: id }) }),
             ...(botsOn(settings) && { openBot: (id: string) => setDialog({ bots: id }) }),
-            release: run => api.call('scheduleRelease', { run }),
+            release: (run, drop) => api.call('scheduleRelease', { run, drop }),
             testOnlyIf: bridge && (s => api.call('scheduleTestOnlyIf', s)),
             ...(bridge && hasCap(view, 'schedule.testCheck') && { testCheck: s => api.call('scheduleTestCheck', s) }),
             ...(bridge && hasCap(view, 'schedule.hooks') && { hooks: s => api.call('scheduleHooks', s) }),
@@ -954,6 +959,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           key={ws.id /* V106: a running ship's sheet leaves the sidebar usable: another workspace's is its own */}
           ws={ws}
           onShow={shipStays ? id => (t => t && selectTab(t))(view.tabs.find(x => x.id === id)) : undefined}
+          onAgent={view.tabs.some(t => t.workspace === ws.id && t.kind === 'agent' && t.status !== 'exited') ? text => call('send', { target: ws.id, whenIdle: true, soon: true, text }).then(() => (setDialog(null), toast('Sent to its agent: ship again once it is done'))) : undefined}
           title={`Ship ${wsName(ws)}`}
           busy={checking === `ship:${ws.id}` ? 'Checking…' : undefined}
           land={prAllows(projOf(ws)?.config, 'land')}

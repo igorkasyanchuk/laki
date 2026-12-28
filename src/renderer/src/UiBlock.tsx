@@ -8,11 +8,11 @@ import { useEffect, useMemo, useRef } from 'react'
 import { openExternal } from './api'
 import { said } from './text'
 import { ask } from './ui'
-import { clean } from './Widgets'
+import { useKit } from './kit'
+import { clean, KitFailed } from './Widgets'
 import { gatePics } from './webPics'
-import { uiBehave, WIDGET_CSS } from '../../shared/widget'
-import { uiHtml } from '../../shared/widgetUi'
-import { openUrlCheck, runsOff, sendOrFill, specOf, uiValue } from '../../shared/uiBlock'
+import { uiBehave } from '../../shared/widget'
+import { openUrlCheck, runsOff, sendOrFill, uiValue } from '../../shared/uiBlock'
 import { HIDDEN } from '../../shared/types'
 
 // in an answer, a table's columns as wide as their words (the kit's first one takes the rest: a sidebar's name), a long
@@ -28,15 +28,16 @@ export type ChatUi = { send: (text: string) => void; fill: (text: string) => voi
 // promise ends the button's wait; with none, what runs an action is off and says why
 export function UiBlock({ json, onSend, onRun, chat, inert, trusted }: { json: string; onSend?: (text: string) => void; onRun?: (action: string, value: unknown) => Promise<unknown>; chat?: ChatUi; inert?: boolean; trusted?: readonly string[] }) {
   const host = useRef<HTMLDivElement>(null)
-  const spec = useMemo(() => specOf(json), [json])
+  const { kit, failed } = useKit()
+  const spec = useMemo(() => kit?.specOf(json), [json, kit])
   const to = useRef({ onSend, onRun, chat, trusted })
   to.current = { onSend, onRun, chat, trusted }
   useEffect(() => {
-    if (!spec || !host.current) return
+    if (!kit || !spec || !host.current) return
     const root = host.current.shadowRoot ?? host.current.attachShadow({ mode: 'open' })
-    const drawn = clean(uiHtml(spec.ui, { data: spec.data, config: {} }, { full: true, hide: { refresh: true, at: true } }))
+    const drawn = clean(kit.uiHtml(spec.ui, { data: spec.data, config: {} }, { full: true, hide: { refresh: true, at: true } }))
     gatePics(drawn) // no picture from elsewhere by itself
-    root.replaceChildren(Object.assign(document.createElement('style'), { textContent: WIDGET_CSS + ANSWER_CSS }), drawn)
+    root.replaceChildren(Object.assign(document.createElement('style'), { textContent: kit.WIDGET_CSS + ANSWER_CSS }), drawn)
     if (inert) {
       const no = (e: Event) => e.preventDefault()
       root.addEventListener('click', no, true)
@@ -85,11 +86,15 @@ export function UiBlock({ json, onSend, onRun, chat, inert, trusted }: { json: s
     })
     return () => (root.removeEventListener('auxclick', middle), off?.())
   }, [spec, inert])
+  if (!kit && !failed) return <div className="widget-body rd-ui" aria-busy />
   if (!spec)
     return (
+      <>
+      {failed && <KitFailed why={failed} />}
       <pre>
         <code>{json}</code>
       </pre>
+      </>
     )
   return <div ref={host} className="widget-body rd-ui" />
 }

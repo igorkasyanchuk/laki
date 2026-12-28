@@ -11,6 +11,7 @@ import { reservedIn, uiCheck, type UiProblem } from '../shared/widgetUi.ts'
 import { agentRoots, binOn, configOf, dataOf, devRoots, type Entry, envOf, fetchable, find, foldersIn, guarded, home, htmlOf, idOf, isObj, keep, keyOf, type Manifest, manifestOf, metaOf, oneFile, onOf, optionsOf, pathOf, readStore, refetch, repoRoots, runs, RUNS, scanWidgets, scoped, type Source, sourceOf, sourceOk, stopAgents, storePath, templatesError, typedOf, under, whence, widgetHome, widgetRun, widgets, wLog, writeStore, wsEnv, wsOf } from './widgets.ts'
 import { stopStream, streaming, streamOf, streamSync } from './widgetEvents.ts'
 import { agentCaller, changed, sessions, settingsSet, shellCwd, state } from './core.ts'
+import { heldNamed, scriptText } from './widgetEnv.ts'
 import { filesIn, statOf } from './widgetFiles.ts'
 import { ungrant } from './widgetTools.ts'
 import { dir } from './dir.ts'
@@ -253,6 +254,8 @@ async function checkOne(x: Source, run: boolean, ws?: string, agent = false): Pr
   for (const b of used.filter(b => !needs.bins.includes(b))) say('warn', `${head} needs`, `${b}: its commands run it, not in needs.bins: add it ("needs": { "bins": [${[...needs.bins, b].map(n => JSON.stringify(n)).join(', ')}] }) and Laki says when a Mac doesn't have it`)
   for (const b of needs.bins.filter(b => !binOn(b))) say('warn', `${head} needs`, `${b} isn't on this Mac's PATH (what its commands get)`)
   if (needs.bins.length && needs.bins.every(binOn) && used.every(b => needs.bins.includes(b))) say('ok', `${head} needs`, `${needs.bins.join(', ')}: on this Mac`)
+  const its = { dir: x.d, m: m as Manifest }
+  for (const k of heldNamed(its, ...cmds, scriptText(its))) say('warn', `${head} needs`, `${k}: Hide secrets keeps it from its commands: add it ("needs": { "env": [${[...needs.env, k].map(n => JSON.stringify(n)).join(', ')}] }) if it uses this Mac's`)
   if (typeof m.script === 'string') {
     const p = resolve(x.d, m.script)
     if (!p.startsWith(x.d + '/')) say('error', 'widget.json script', `${m.script} isn't in the extension's folder`)

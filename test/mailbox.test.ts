@@ -129,6 +129,42 @@ test('A78: mail over a restart: a reply by re still works; mailList; a removed w
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), [])
 })
 
+// R342: a message you took out of the queue before it was typed in is no new mail
+test('R342: a queued message cleared or taken out is cancelled in its inbox; moved, edited or merged it stays; put back it is mail again; over a restart', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mail' })
+  const a = await until(() => rig.tab(ws.id), 'A')
+  const b = await rig.rpc('tabNew', { ws: ws.id, kind: 'agent', preset: 'claude', name: 'B' })
+  const [fa, fb] = [{ ws: ws.id, tab: a.id }, { ws: ws.id, tab: b.id }]
+  const queue = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === b.id).queue ?? []
+  const gone = async () => (await rig.rpc('mailList', { ws: ws.id })).messages.filter((m: any) => m.gone).map((m: any) => m.text).sort()
+  await rig.rpc('send', { target: b.id, text: 'slow work' })
+  await until(async () => (await rig.screen(b.id)).includes('esc to interrupt'), 'B at work')
+  const send = (text: string) => rig.rpc('send', { target: b.id, text, whenIdle: true, from: fa })
+  for (const x of ['one', 'two', 'three']) await send(x)
+  let was = await queue()
+  assert.equal(was.length, 3)
+  // moved, one edited with its head gone, two merged: all still to come
+  await rig.rpc('queueSet', { tab: b.id, was, queue: [was[2], was[0].replace('one', 'one, edited'), was[1]] })
+  was = await queue()
+  await rig.rpc('queueSet', { tab: b.id, was, queue: [was[0], `${was[1]}\n\n${was[2]}`], places: [0, [1, 2]] })
+  assert.deepEqual(await gone(), [])
+  // one out, then back (Undo)
+  was = await queue()
+  await rig.rpc('queueSet', { tab: b.id, was, queue: [was[1]] })
+  assert.deepEqual(await gone(), ['three'])
+  await rig.rpc('queueSet', { tab: b.id, was: await queue(), queue: was })
+  assert.deepEqual(await gone(), [])
+  await rig.rpc('queueClear', { target: b.id })
+  assert.deepEqual(await gone(), ['one', 'three', 'two'])
+  await rig.stop()
+  await rig.start()
+  assert.deepEqual((await rig.rpc('inbox', { from: fb })).messages, [], 'nothing new')
+  const all = (await rig.rpc('inbox', { from: fb, all: true })).messages
+  assert.deepEqual(all.map((m: any) => !!m.cancelled), [true, true, true])
+})
+
 // R148: a board that can't be read now is no empty one
 test("R148: a board that can't be read refuses a set and a rm, and has every fact once it's read again", { skip: process.getuid?.() === 0 && 'root reads all' }, async t => {
   const rig = await fresh(t)

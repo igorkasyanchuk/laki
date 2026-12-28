@@ -713,6 +713,46 @@ test('a diff line comment on the PR: gh api with the head commit, a line not in 
   rmSync(join(gh, 'comment.json'))
   await assert.rejects(r([{ path: 'a.ts', line: 2, body: 'x' }]), /GitHub turned the review down: HTTP 422/)
 
+  // F264: a verdict and a summary with it: what each sends, what is refused before gh runs, a head newer than the one read
+  writeFileSync(join(gh, 'comment.json'), JSON.stringify({ html_url: 'https://example.invalid/pr/9#r2' }))
+  const done = (o: object) => rig.rpc('prReview', { ws: ws.id, comments: [], ...o })
+  const sent = () => log().split('\n').filter(l => l.includes('/pulls/9/reviews'))
+  const n0 = sent().length
+  await done({ event: 'APPROVE' })
+  assert.match(sent().at(-1)!, /\/reviews -f event=APPROVE -f commit_id=beef$/, 'an Approve needs no words')
+  assert.equal((await done({ event: 'REQUEST_CHANGES', body: 'Not yet', comments: [{ path: 'a.ts', line: 3, body: 'this' }, { path: 'a.ts', line: 4, body: 'and this' }] })).n, 2)
+  assert.match(sent().at(-1)!, /-f event=REQUEST_CHANGES -f commit_id=beef -f body=Not yet -f comments\[\]\[path\]=a\.ts/)
+  await done({ body: 'Looks fine to me' })
+  assert.match(sent().at(-1)!, /-f event=COMMENT -f commit_id=beef -f body=Looks fine to me$/, 'a summary alone')
+  await assert.rejects(done({ event: 'REQUEST_CHANGES', body: ' ' }), /say what to change/)
+  await assert.rejects(done({ event: 'DISMISS' }), /which verdict\?/)
+  await rig.rpc('projectSet', { id: p.id, config: { pr: { approve: false } } })
+  await assert.rejects(done({ event: 'APPROVE' }), /approving PRs is off for this project/)
+  await rig.rpc('projectSet', { id: p.id, config: { pr: { approve: true } } })
+  const head = (o: object) => writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 9, state: 'OPEN', url: 'https://example.invalid/pr/9', headRefOid: 'beef', statusCheckRollup: [], ...o }))
+  head({ headRefOid: 'cafe', commits: [{ oid: 'aaaa' }, { oid: 'beef' }, { oid: 'bbbb' }, { oid: 'cafe' }] })
+  assert.deepEqual(await done({ event: 'APPROVE', head: 'beef' }), { n: 0, moved: { head: 'cafe', n: 2 } })
+  assert.equal(sent().length, n0 + 3, 'not sent')
+  await done({ event: 'APPROVE', head: 'cafe' })
+  assert.match(sent().at(-1)!, /event=APPROVE -f commit_id=cafe$/)
+  // read as the worktree's own diff: its commit, not the last scan's head
+  assert.deepEqual(await done({ event: 'APPROVE', head: 'HEAD' }), { n: 0, moved: { head: 'cafe' } })
+  const here = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ws.path, env: rig.env, encoding: 'utf8' }).trim()
+  head({ headRefOid: here, commits: [{ oid: here }] })
+  await done({ event: 'APPROVE', head: 'HEAD' })
+  assert.ok(sent().at(-1)!.endsWith(`event=APPROVE -f commit_id=${here}`))
+  // your own: a comment only
+  head({ author: { login: 'me' } })
+  await rig.rpc('prRefresh', { ws: ws.id })
+  await until(async () => (await rig.rpc('state')).workspaces[0].pr.mine, 'known as yours')
+  const n1 = sent().length
+  for (const event of ['APPROVE', 'REQUEST_CHANGES']) await assert.rejects(done({ event, body: 'x' }), /is yours: GitHub takes a comment on it, no verdict/)
+  assert.equal(sent().length, n1)
+  const tab = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  await assert.rejects(done({ event: 'APPROVE', from: { ws: ws.id, tab: tab.id } }), /an agent can't post a PR review as you/)
+  head({})
+  rmSync(join(gh, 'comment.json'))
+
   // the prompt boxes' # completion: the repo's open issues with who has each, the PRs that close it and the open issues
   // it waits on (one GraphQL call; a server without issue dependencies: asked again without them), gh's failure in
   // words and tried again, then kept a minute; @ on the new-workspace page: the project's own folder's files

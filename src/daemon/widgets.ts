@@ -12,7 +12,8 @@ import { homedir, tmpdir } from 'node:os'
 import { getFollow, localUrl, refuseOwnPort } from './netAddr.ts'
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
 import { AI_SOURCE_EVERY, type Annotation, type Annotations, BUTTON_PLACES, RETRY_KINDS, type LogLevel, type Preset, WIDGET_SOURCES, type WidgetSource, type Workspace, type WidgetOption, type WidgetTool, type WidgetRun, type WidgetPlace, type WidgetSize, type WidgetView, type WidgetHide, type WidgetCtx, type ActionFile, type WidgetFail, type WidgetWhen, WIDGET_PLACES } from '../shared/types.ts'
-import { fill, hasFull, hasScript, openOk, pageOf, render, sayOf, templateError, viewOf, type WidgetSay } from '../shared/widget.ts'
+import { pageOf } from '../shared/widgetPage.ts'
+import { fill, hasFull, hasScript, openOk, render, sayOf, templateError, viewOf, type WidgetSay } from '../shared/widget.ts'
 import { termKey, termsOf, type Tone, TONES, uiHtml, uiTree } from '../shared/widgetUi.ts'
 import { actionCmd, actionMenu, aiActOf, type Fact, FACT_NAMES, gateOf, needsOf, SAMPLE_FACTS, SIZES_ACROSS, toolOf, whenOf } from '../shared/widgetSchema.ts'
 import { newer } from '../shared/update.ts'
@@ -32,6 +33,7 @@ import { headOf } from './pr.ts'
 import { diff, inside, stats } from './files.ts'
 import { execGroup, killGroup, own, ownPid } from './resources.ts'
 import { Session } from './session.ts'
+import { heldNamed, heldSays, scriptText, widgetEnv } from './widgetEnv.ts'
 import { errAt, flushLogs, LOG_RUN, logOn, masker, masks, xlog } from './widgetLogs.ts'
 import { gatesOf, stopStream, streaming, streams, streamSync, toolGateFlag } from './widgetEvents.ts'
 export { toolGateOn } from './widgetEvents.ts'
@@ -466,10 +468,12 @@ export function oneFile(d: string, file: string): (Manifest & { seconds?: number
   const tag = (k: string) => new RegExp(`<laki\\.${k}>([\\s\\S]*?)</laki\\.${k}>`).exec(text)?.[1].trim()
   const m: Manifest & { seconds?: number } = { name: tag('name') || file.split('.')[0] }
   for (const k of ['description', 'icon', 'label', 'badge', 'tip'] as const) if (tag(k)) m[k] = tag(k)
-  // R2: <laki.needs>jq gh</laki.needs>, a laki 0.54 among them; or widget.json's JSON ({ "bins", "laki" })
+  // R2: <laki.needs>jq gh</laki.needs>, a laki 0.54 and a $NAME among them; or widget.json's JSON ({ "bins", "laki", "env" })
   const needs = tag('needs')
   const LAKI_AT = /\blaki\s*(?:>=|@)?\s*(\d+(?:\.\d+){0,2})\b/
-  if (needs) m.needs = needs.startsWith('{') ? (() => { try { return JSON.parse(needs) } catch { return undefined } })() : { bins: needs.replace(LAKI_AT, ' ').split(/[\s,]+/).filter(Boolean), ...(v => v && { laki: v[1] })(LAKI_AT.exec(needs)) }
+  const words = needs?.replace(LAKI_AT, ' ').split(/[\s,]+/).filter(Boolean) ?? []
+  const vars = words.filter(x => x[0] === '$').map(x => x.slice(1)) // F125: $GITHUB_TOKEN
+  if (needs) m.needs = needs.startsWith('{') ? (() => { try { return JSON.parse(needs) } catch { return undefined } })() : { bins: words.filter(x => x[0] !== '$'), ...(vars.length && { env: vars }), ...(v => v && { laki: v[1] })(LAKI_AT.exec(needs)) }
   if (tag('scope')) m.scope = tag('scope')
   const place = tag('place')
   if (place) m.place = place.includes(',') ? place.split(',').map(x => x.trim()) : place
@@ -832,7 +836,7 @@ export const widgetsView = (): WidgetView[] =>
     at: w.s.at,
     error: w.s.error,
     fail: w.s.error ? w.s.fail : undefined,
-    ...((n => n.length && { needs: n })(needsOf(w.m).bins)),
+    ...((n => ({ ...(n.bins.length && { needs: n.bins }), ...(n.env.length && { needsEnv: n.env }) }))(needsOf(w.m))),
     when: w.s.when === null ? undefined : (w.s.when ?? whenOf(w.m.when)), // P2: the store's wins (null: always)
     order: w.s.order,
     missingBins: w.missingBins,
@@ -893,7 +897,9 @@ export function find(id: string) {
 // whole page (pageOf), for a frame. widget.html's view, else its ui's (the UI kit's HTML for the cells it shows in:
 // across, down, ½ a bar's line)
 // sample: with widget.json's made-up data (and sampleConfig over its settings), as it would look; sample in the context
-export function widgetRender(o: { id: string; full?: boolean; vars?: Record<string, string>; sample?: boolean | string; cells?: [number, number]; ws?: string; turn?: { tab: string; at: number } }) {
+type RenderOf = { id: string; full?: boolean; vars?: Record<string, string>; sample?: boolean | string; cells?: [number, number]; ws?: string; turn?: { tab: string; at: number } }
+// what its view is drawn from: its context (a page's window.laki), its file or its ui
+function viewCtx(o: RenderOf) {
   const w = find(o.id)
   // P5: a turn's chip: the data its turn.done handler left for that turn, in that tab's workspace
   const mark = o.turn ? rt.get(String(o.turn.tab))?.marks?.find(m => m.widget === w.id && m.at === Number(o.turn!.at)) : undefined
@@ -928,6 +934,17 @@ export function widgetRender(o: { id: string; full?: boolean; vars?: Record<stri
     : mark
       ? { data: mark.data, config: typedOf(w), at: mark.at, error: undefined, full: !!o.full, workspace, ...fx }
       : { data: s.data ?? typedData(w), config: typedOf(w), at: s.at, error: s.error, full: !!o.full, workspace, ...fx }
+  return { w, o, mark, s, file, own, fromUi, ctx }
+}
+// F126: a JS page's context alone, for one that takes new data without being loaded again (laki.onData); null: no such page
+export function widgetContext(p: Omit<RenderOf, 'vars' | 'cells'>) {
+  const v = viewCtx(p)
+  return v && hasScript(v.file) ? v.ctx : null
+}
+export function widgetRender(p: RenderOf) {
+  const v = viewCtx(p)
+  if (!v) return null
+  const { w, o, mark, s, file, own, fromUi, ctx } = v
   const cells = Array.isArray(o.cells) ? (o.cells.map(Number) as [number, number]) : undefined
   const hide = w.s.hide // the user's switches: a template's at gone too ({{ago at}} empty, {{#if at}} not)
   const fail = o.sample || mark ? undefined : s.error ? s.fail : undefined // R1: the error block's words and its fix
@@ -1235,7 +1252,7 @@ function launcher() {
 // $LAKI_WIDGET_FILE (its storage, for the last data), $LAKI_CLI (the laki command), $LAKI_REFRESH_REASON (why it runs)
 export function envOf(w: Entry, extra: Record<string, string>) {
   const env: Record<string, string> = {
-    ...plainEnv(),
+    ...widgetEnv(w), // F125
     LAKI_HOME: dir,
     LAKI_CLI: launcher(),
     LAKI_WIDGET: w.id,
@@ -1248,7 +1265,7 @@ export function envOf(w: Entry, extra: Record<string, string>) {
   return env
 }
 type Ran = { out: string; err: string; gh?: number } // gh: how many times it ran gh (ghShim)
-export type Failed = Error & { stderr?: string; stdout?: string; exit?: number; changed?: boolean; gh?: number; timedOut?: boolean; json?: boolean } // changed: a guarded one's files moved (trusted); timedOut: exec's timeout ended it; json: it printed no JSON
+export type Failed = Error & { stderr?: string; stdout?: string; exit?: number; changed?: boolean; gh?: number; timedOut?: boolean; json?: boolean; held?: string[] /* F125: what Hide secrets kept that it names */ } // changed: a guarded one's files moved (trusted); timedOut: exec's timeout ended it; json: it printed no JSON
 // R1: a failure's kind (FAIL_KINDS) from its error, stderr and exit code, a line that says what to do and, when a
 // command fixes it, that command (typed in a terminal, never run: the app's termType). Read off what the programs say
 // (sh, curl, gh, glab, node's fetch), in English: ponytail, another locale's words read as exit
@@ -1264,6 +1281,7 @@ export function failOf(f: Failed): WidgetFail {
   if (f.exit === 127 || /command not found/i.test(said)) return { kind: 'missing-bin', hint: bin ? `${bin} isn’t installed, or not on the PATH its commands get` : 'A program it runs isn’t installed', ...(bin && /^[\w.+-]+$/.test(bin) && { cmd: `brew install ${bin}` }) } // ponytail: Homebrew's name for it, edited before Enter
   if (RATE.test(said)) return { kind: 'rate-limit', hint: /\bgh\b|github/i.test(said) || f.gh ? 'GitHub’s rate limit: it tries again later' : 'Rate limited: it tries again later' }
   if (OFFLINE.test(said)) return { kind: 'offline', hint: 'Offline: it shows its last data and tries again' }
+  if (f.held?.length) return { kind: 'auth', hint: heldSays(f.held) }
   const who = /\bglab\b/.test(said) ? 'glab' : /\bgh\b/.test(said) ? 'gh' : undefined
   if (AUTH.test(said)) return { kind: 'auth', hint: who ? `${who} isn’t signed in` : 'Not signed in, or not allowed', ...(who && { cmd: `${who} auth login` }) }
   return { kind: 'exit', hint: f.exit ? `Its command failed (exit ${f.exit})` : 'It failed: its runs say why' }
@@ -1330,7 +1348,8 @@ export function exec(w: Entry, cmd: string, args: string[], extra: Record<string
       const mask = masker(w)
       if (!e) return ok({ out: stdout, err: mask(stderr), ...gh })
       const late = e.message === 'maxBuffer exceeded' ? `printed more than ${MAX_OUT >> 20} MB` : e.killed ? `timed out after ${t >= 60_000 ? `${t / 60_000} minutes` : `${t / 1000} s`}` : undefined
-      no(Object.assign(new Error(mask(late ?? (lastLine(stderr) || lastLine(stdout) || e.message))), { stderr: mask(stderr), stdout: mask(stdout), exit: typeof e.code === 'number' ? e.code : undefined, timedOut: !!e.killed && e.message !== 'maxBuffer exceeded', ...gh }))
+      const held = heldNamed(w, ...args, w.m.script && args.at(-1)?.endsWith(w.m.script) ? scriptText(w) : '', stderr)
+      no(Object.assign(new Error(mask(late ?? (lastLine(stderr) || lastLine(stdout) || e.message))), { stderr: held.length ? `${mask(stderr).trimEnd()}\n[Laki] ${heldSays(held)}` : mask(stderr), ...(held.length && { held }), stdout: mask(stdout), exit: typeof e.code === 'number' ? e.code : undefined, timedOut: !!e.killed && e.message !== 'maxBuffer exceeded', ...gh }))
     })
     execs.add(p)
     own(p, `Extension · ${w.m.name || w.id}`)

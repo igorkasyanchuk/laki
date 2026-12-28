@@ -20,7 +20,7 @@ const how = (r: ScheduleRun) =>
 // a held run's tag and why (its Run it's tip), by its row's words (schedule.ts): inside its gap, past its runs a day, its bot
 // couldn't take it (W65: paused, off, past its spend), a fork's, past the line
 export const heldSays = (r: ScheduleRun): [tag: string, why: string] =>
-  !r.skipped ? (r.held?.fork ? ['fork', ''] : ['line full', 'Held: 20 events waited for a run already. ']) : / apart\)$/.test(r.what) ? ['too soon', 'Held: it came too soon after a run. '] : / today already \(its most\)$/.test(r.what) ? ['day limit', 'Held: the task had its runs for that day already. '] : ['held', "Held: its bot couldn't take it then. "]
+  !r.skipped ? (r.what.startsWith('cut off') ? ['cut off', 'Held: Laki restarted while it was starting. '] : r.held?.fork ? ['fork', ''] : ['line full', 'Held: 20 events waited for a run already. ']) : / apart\)$/.test(r.what) ? ['too soon', 'Held: it came too soon after a run. '] : / today already \(its most\)$/.test(r.what) ? ['day limit', 'Held: the task had its runs for that day already. '] : ['held', "Held: its bot couldn't take it then. "]
 
 // C26: what needs a retry: each task's newest run (a skip and a held one passed over), when that failed or was missed
 // (the Mac asleep: schedule.ts missedRun's words). runs: newest first, as the view has them; a gone or archived task's: none;

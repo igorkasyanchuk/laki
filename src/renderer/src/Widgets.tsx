@@ -11,15 +11,19 @@ import { createPortal } from 'react-dom'
 import { Term } from './Term'
 import { type CSSProperties, type DragEvent as RDrag, type KeyboardEvent as RKey, type MouseEvent, type PointerEvent as RPointer, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { placesOf, RETRY_KINDS, type TurnMark, type WidgetFail, type WidgetPlace, type WidgetView } from '../../shared/types'
-import { ago, type SayModal, sayOf, uiBehave, WIDGET_CSS, type WidgetButton, type WidgetSay } from '../../shared/widget'
-import { DO, type UiDo, uiHtml, type UiSpec } from '../../shared/widgetUi'
+import { ago, type SayModal, sayOf, uiBehave, type WidgetButton, type WidgetSay } from '../../shared/widget'
+import { DO, type UiDo } from '../../shared/widgetDo'
+import type { UiSpec } from '../../shared/widgetUi'
+import { type Kit, kitLoad, useKit } from './kit'
 import { daemonBase } from './api'
 import { ask, escapes, Icon, IconButton, isIconName, type MenuItem, act as press } from './ui'
+import { type Frame, frameNext } from './widgetFrame'
 import { diagramsIn } from './MarkdownView'
 import { clock } from './text'
 
 export type WidgetApi = {
   render: (id: string, full: boolean, sample?: boolean | string, cells?: [number, number], ws?: string, turn?: TurnAt) => Promise<string | null> // turn (P5): a turn chip's data; sample: widget.json's made-up data (a name: fixtures/<name>.json's); cells: where it shows (the UI kit's size); ws: a per-workspace one's instance
+  context?: (id: string, full: boolean, sample?: boolean | string, ws?: string, turn?: TurnAt) => Promise<Record<string, unknown> | null> // F126: a JS page's new data, for one that takes it (laki.onData)
   run: (id: string, ws?: string) => Promise<unknown>
   open: (url: string) => void // http(s), mailto, laki://
   copy: (text: string) => void
@@ -110,18 +114,28 @@ const themeVars = () => {
 // one sample drawn: its buttons and links do nothing here, its filters and tabs work
 export function KitBody({ spec, data, cells, ws }: { spec: UiSpec; data: unknown; cells: [number, number] | null; ws?: Record<string, unknown> }) {
   const host = useRef<HTMLDivElement>(null)
+  const { kit, failed } = useKit()
   useEffect(() => {
+    if (!kit) return
     const root = host.current!.shadowRoot ?? host.current!.attachShadow({ mode: 'open' })
     const style = document.createElement('style')
-    style.textContent = WIDGET_CSS
-    root.replaceChildren(style, clean(uiHtml(spec, { data, config: {}, at: Date.now() - 120_000, sample: true, ...(ws && { workspace: ws }) }, cells ? { cells } : { full: true })))
+    style.textContent = kit.WIDGET_CSS
+    root.replaceChildren(style, clean(kit.uiHtml(spec, { data, config: {}, at: Date.now() - 120_000, sample: true, ...(ws && { workspace: ws }) }, cells ? { cells } : { full: true })))
     let live = true
     diagramsIn(root, () => live)
     const off = uiBehave(root, () => undefined)
     return () => ((live = false), off())
-  }, [JSON.stringify(spec), JSON.stringify(data), cells?.join(), JSON.stringify(ws)]) // by value: a chat's looks come in new objects at each update
-  return <div ref={host} className="widget-body" />
+  }, [kit, JSON.stringify(spec), JSON.stringify(data), cells?.join(), JSON.stringify(ws)]) // by value: a chat's looks come in new objects at each update
+  return failed ? <KitFailed why={failed} /> : <div ref={host} className="widget-body" />
 }
+export const KitFailed = ({ why }: { why: string }) => (
+  <div className="widget-msg warn small">
+    The UI kit didn't load: {why}{' '}
+    <button type="button" className="sm" onClick={() => void kitLoad()}>
+      Try again
+    </button>
+  </div>
+)
 
 // a per-workspace one (scope workspace) as it shows in a workspace: that instance's fetch and button words over the
 // widget's; ws null or undefined: none on screen (Board, Schedule, the AI page), `here` null: "Select a workspace"
@@ -131,7 +145,7 @@ export const inWs = (w: WidgetView, ws: string | null | undefined): WidgetView =
   return { ...w, here: ws ?? null, at: i?.at, error: i?.error, fail: i?.fail, running: i?.running, mock: i?.mock, hidden: i?.hidden, fx: i?.fx, ...(i && { label: i.label, badge: i.badge, tip: i.tip }) }
 }
 const wsOf = (w: WidgetView) => w.here ?? undefined
-const NO_WS = uiHtml({ type: 'empty', icon: 'folder', text: 'Select a workspace' }, {}, {})
+const noWs = (kit: Kit) => kit.uiHtml({ type: 'empty', icon: 'folder', text: 'Select a workspace' }, {}, {})
 
 // what a click in a widget asks for (uiBehave's messages, a JS page's laki.…): a link, an action (asked first when it
 // says confirm), a copy, a toast or dialog, a fetch, the full view. Done when the action is
@@ -156,6 +170,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
   const frame = useRef<HTMLIFrameElement>(null)
   const [err, setErr] = useState('')
   const [src, setSrc] = useState('')
+  const shown = useRef<Frame>(undefined) // its frame's address, and whether its page takes new data itself (F126)
   const [terms, setTerms] = useState<string[]>([]) // K1: its term elements' keys, a terminal each in its slot
   const config = JSON.stringify(w.config)
   const cfg = [...config].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) // a frame's address changes with it
@@ -165,26 +180,44 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
   now.current = { w, full, api, sample, cells }
   const rootOf = (el: HTMLDivElement) => el.shadowRoot ?? el.attachShadow({ mode: 'open' })
   const none = w.here === null && !sample // per workspace, none on screen (a sample has a made-up one)
+  const { kit, failed: noKit } = useKit(!w.js || none) // a page of its own has its styles in it
   const hide = `${w.hide?.refresh ? 'r' : ''}${w.hide?.at ? 'a' : ''}`
+  // U346: what you did in it since it was drawn (did: anything at all), for the same extension, workspace and view alone
+  const view = JSON.stringify([w.id, w.here, full, sample, turn?.tab, turn?.at])
+  const seen = useRef<{ view: string; drawn: boolean[]; did: boolean; scrolled: Set<Element> }>(undefined)
   useEffect(() => {
     let live = true
     setErr('')
     if (none) {
       // per workspace, none on screen
-      if (host.current) rootOf(host.current).replaceChildren(Object.assign(document.createElement('style'), { textContent: WIDGET_CSS }), clean(NO_WS))
+      if (host.current && kit) rootOf(host.current).replaceChildren(Object.assign(document.createElement('style'), { textContent: kit.WIDGET_CSS }), clean(noWs(kit)))
       return
     }
     if (w.js) {
-      if (w.key) daemonBase().then(b => live && setSrc(`${b}/widget/${encodeURIComponent(w.id)}?key=${w.key}${full ? '&full=1' : ''}${sample ? `&sample=${sample === true ? 1 : encodeURIComponent(sample)}` : ''}${size ? `&cells=${size}` : ''}${w.here ? `&ws=${encodeURIComponent(w.here)}` : ''}${turn ? `&turn=${turn.tab}:${turn.at}` : ''}&at=${w.at ?? 0}&rev=${w.rev}&h=${hide}&net=${w.net ? 1 : 0}&c=${cfg}&theme=${encodeURIComponent(theme)}`))
+      if (w.key)
+        daemonBase().then(b => {
+          if (!live) return
+          const o = { id: w.id, key: w.key!, at: w.at, rev: w.rev, net: w.net, ws: w.here ?? undefined, full, sample, size, turn, hide, cfg, theme }
+          const load = (f: Frame) => ((shown.current = f), setSrc(f.src))
+          const next = frameNext(shown.current, b, o)
+          if (next !== shown.current || !api.context) return load(api.context ? next : frameNext(undefined, b, o))
+          const again = () => live && load(frameNext(undefined, b, o)) // not to be had this way: loaded again, as one with no onData
+          api.context(w.id, full, sample, wsOf(w), turn).then(ctx => (ctx ? live && frame.current?.contentWindow?.postMessage({ laki: 'data', ctx }, '*') : again()), again)
+        })
       return () => void (live = false)
     }
+    if (!kit) return
     const root = rootOf(host.current!)
     api.render(w.id, full, sample, cells, wsOf(w), turn).then(
       html => {
         if (!live) return
         const style = document.createElement('style')
-        style.textContent = WIDGET_CSS
+        style.textContent = kit.WIDGET_CSS
+        const was = seen.current
+        const kept = was?.did && was.view === view ? kit.viewState(root, was.drawn, was.scrolled) : undefined
         root.replaceChildren(style, clean(html ?? ''))
+        seen.current = { view, drawn: kit.viewDrawn(root), did: !!kept, scrolled: new Set() }
+        if (kept) kit.viewRestore(root, kept)
         diagramsIn(root, () => live)
         // its terminals: not a sample's, a turn's, nor a peek's (still: the command's words, nothing started)
         const keys = sample || turn || still || !now.current.api.term ? [] : [...new Set([...root.querySelectorAll<HTMLElement>('.k-term[data-term]')].map(e => e.dataset.term!))]
@@ -193,13 +226,18 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
       e => live && setErr(String(e?.message ?? e)),
     )
     return () => void (live = false)
-  }, [w.id, w.js, w.at, w.fx, w.rev, w.icons, w.net, w.here, none, full, config, w.key, theme, sample, size, hide, turn?.tab, turn?.at]) // fx: its facts changed; icons: the pack, width or size Settings picked (the daemon draws a template's); net: Network access's CSP needs the page loaded again; hide: drawn without what it hides
+  }, [kit, w.id, w.js, w.at, w.js ? w.error : '', w.fx, w.rev, w.icons, w.net, w.here, none, full, config, w.key, theme, sample, size, hide, turn?.tab, turn?.at]) // fx: its facts changed; icons: the pack, width or size Settings picked (the daemon draws a template's); net: Network access's CSP needs the page loaded again; hide: drawn without what it hides
   // a template widget's clicks: uiBehave in its shadow root; made-up data: nothing it shows does anything (a button
   // clicked is done at once: uiBehave waits on what this returns)
   useEffect(() => {
     if (w.js || !host.current) return
-    return uiBehave(rootOf(host.current), m => (n => (n.sample ? undefined : act(m, n.w, n.full, n.api)) ?? Promise.resolve())(now.current))
-  }, [w.js])
+    const root = rootOf(host.current)
+    const did = (e: Event) => seen.current && ((seen.current.did = true), e.type === 'scroll' && e.target instanceof Element && seen.current.scrolled.add(e.target))
+    const on = ['input', 'change', 'click', 'toggle', 'scroll', 'focusin']
+    for (const k of on) root.addEventListener(k, did, true)
+    const off = uiBehave(root, m => (n => (n.sample ? undefined : act(m, n.w, n.full, n.api)) ?? Promise.resolve())(now.current))
+    return () => (off(), on.forEach(k => root.removeEventListener(k, did, true)))
+  }, [w.js, view]) // another workspace's: a table's sort starts anew too
   // a JS widget's messages: only from its own frame, and only right after a click in it (the frame has the focus,
   // the page a user activation), never on its script's own say (a refresh on load would loop: each fetch reloads it);
   // Esc in it closes the full view. The UI kit's HTML (laki.ui, laki.mount) it gets any time: nothing runs
@@ -209,6 +247,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
       const win = frame.current?.contentWindow
       if (e.source !== win || !e.data || typeof e.data !== 'object') return
       const m = e.data as Record<string, unknown>
+      if (m.laki === 'live') return void (shown.current && (shown.current.live = true)) // F126
       // M1: its own store, any time (its own id only); a sample's page reads it, never writes
       if (m.laki === 'store') {
         const reply = (r: Record<string, unknown>) => win?.postMessage({ laki: 'store', req: m.req, ...r }, '*')
@@ -217,7 +256,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
         if (now.current.sample && op !== 'get' && op !== 'keys') return reply({ error: 'a preview on sample data: its store is read only' })
         return void now.current.api.store(now.current.w.id, op, m.key, m.value, wsOf(now.current.w)).then(r => reply(r as Record<string, unknown>), e => reply({ error: String(e?.message ?? e) }))
       }
-      if (m.laki === 'ui') return win?.postMessage({ laki: 'ui', req: m.req, html: uiHtml(m.spec, m.ctx && typeof m.ctx === 'object' ? (m.ctx as Record<string, unknown>) : {}, { full, cells: now.current.cells }) }, '*')
+      if (m.laki === 'ui') return void kitLoad().then(k => k && win?.postMessage({ laki: 'ui', req: m.req, html: k.uiHtml(m.spec, m.ctx && typeof m.ctx === 'object' ? (m.ctx as Record<string, unknown>) : {}, { full, cells: now.current.cells }) }, '*'))
       if (m.laki === 'close' && full) return api.close()
       if (m.laki === 'log') return sample || api.log?.(w.id, String(m.text ?? '').slice(0, 2048), wsOf(w)) // any time, as a page's console: 50 a second at most (the daemon's)
       if (m.laki === 'size') return void (!full && typeof m.w === 'number' && m.w > 0 && onSize?.(Math.min(Math.ceil(m.w), 2000))) // its content's width: a bar's Auto
@@ -233,6 +272,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
     <>
       {w.js && !none ? src && <iframe ref={frame} className="widget-frame" title={w.name} src={src} sandbox="allow-scripts" referrerPolicy="no-referrer" data-widget={w.id} data-view={full ? 'full' : 'preview'} data-sample={sample ? '' : undefined} /> : <div ref={host} className="widget-body" data-widget={w.id} data-view={full ? 'full' : 'preview'} data-sample={sample ? '' : undefined} />}
       {err && <div className="widget-msg warn small">{err}</div>}
+      {noKit && <KitFailed why={noKit} />}
       {!w.js && !none && host.current && terms.map(k => createPortal(<TermSlot key={k} w={w} k={k} live={full && !still} api={api} />, host.current!, k))}
     </>
   )
@@ -680,12 +720,13 @@ export function WidgetModal({ w, ws, m, api, onClose }: { w: WidgetView; ws?: st
   const now = useRef({ here, api })
   now.current = { here, api }
   const ui = JSON.stringify([m.ui, m.data])
+  const { kit, failed } = useKit(!!m.ui)
   useEffect(() => {
-    if (!m.ui || !host.current) return
+    if (!m.ui || !host.current || !kit) return
     const root = host.current.shadowRoot ?? host.current.attachShadow({ mode: 'open' })
-    root.replaceChildren(Object.assign(document.createElement('style'), { textContent: WIDGET_CSS }), clean(uiHtml(m.ui, { data: m.data, config: w.config ?? {}, at: Date.now() }, { full: true })))
+    root.replaceChildren(Object.assign(document.createElement('style'), { textContent: kit.WIDGET_CSS }), clean(kit.uiHtml(m.ui, { data: m.data, config: w.config ?? {}, at: Date.now() }, { full: true })))
     return uiBehave(root, x => act(x, now.current.here, true, now.current.api) ?? Promise.resolve())
-  }, [ui])
+  }, [ui, kit])
   useEffect(() => {
     const back = document.activeElement
     ;(box.current?.querySelector<HTMLElement>('.ext-modal-buttons button.primary') ?? box.current)?.focus() // Enter: the primary one; none: no button takes it by chance
@@ -714,6 +755,7 @@ export function WidgetModal({ w, ws, m, api, onClose }: { w: WidgetView; ws?: st
         <div className="ext-modal-body">
           {m.text && <p className="ext-modal-text">{m.text}</p>}
           {m.ui && <div ref={host} className="widget-body" data-view="full" />}
+          {failed && <KitFailed why={failed} />}
         </div>
         {m.buttons.length > 0 && (
           <div className="ext-modal-buttons">

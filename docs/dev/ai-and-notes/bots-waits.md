@@ -34,3 +34,8 @@ tab, the event held; then told with what didn't. A failed turn, a stop, a close 
 reduce or its last map step out. `botBatchStart` refuses a step that goes on from one left out (`lacks`), unless it's `alone`: that one
 leaves its `after`. A step out is `skipped`, in no limit's count; the reduce's prompt names what has no result. The open card follows
 (`planText`, `aiCardEdit`: Run 5 of 6 steps); a newer plan says the edits are gone (`BotBatch.edited`).
+
+A scheduled run whose bot asks you (W114, `test/schedule-bot.test.ts`): `botEnded` gets the turn's `asks`, so the run is `waiting` (its question's first line in `said`, nothing told: the question's own
+notification is; the time limit looks at `running` ones alone; `afterEnded` skips a wait). `runPicks` keeps a `picking` ask with `run` and `picks` in the bot's asks.json (`pickKept`, as `pickWait`'s; `asksBack` takes it
+up after a restart) and waits on `botPicked`: its answer ends the run as any (`askHooks.ended`), its question gone (`gone`: a fresh chat, the bot deleted) stops it, *never answered*, no failure of the task's.
+The row's *Answer* opens the bot's chat. ponytail: `cost` is the asking turn's alone.

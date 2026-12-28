@@ -119,6 +119,23 @@ if (args[0] === '-p') {
   const session = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : 'sess-p1'
   out({ type: 'system', subtype: 'init', session_id: session, model: 'fake-sonnet' })
   if (prompt.startsWith('fail')) return out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'it broke', session_id: session }), (process.exitCode = 1) // as the real one: its error, then 1
+  // A332: "budget…": its --max-budget-usd under $1: it works, says something and stops at it, as the real one does; else done
+  if (/(^|\n)budget|Go on from where you stopped/.test(prompt)) {
+    const max = args.includes('--max-budget-usd') ? Number(args[args.indexOf('--max-budget-usd') + 1]) : Infinity
+    if (max >= 1) return out({ type: 'result', subtype: 'success', is_error: false, result: 'All done.', session_id: session, total_cost_usd: 0.02, usage: {} })
+    out({ type: 'assistant', message: { id: 'msg_b', content: [{ type: 'text', text: 'Half of it is done.' }, { type: 'tool_use', id: 'tu_b', name: 'mcp__laki__laki_state', input: {} }] } })
+    return out({ type: 'result', subtype: 'error_max_budget_usd', is_error: true, result: null, session_id: session, total_cost_usd: max, usage: {} }), (process.exitCode = 1)
+  }
+  // A331: "spend…": two answers with their usage, the first in two lines of one id, then it hangs ("spend limit": its plan's
+  // limit; "spend done": a result with its price), "spend new": a model with no price
+  if (prompt.replace(/^\[This[^\n]*\]\n/, '').startsWith('spend')) {
+    const model = /spend new/.test(prompt) ? 'fake-new-model' : 'claude-opus-4-6'
+    const said = (id, output_tokens, text) => out({ type: 'assistant', message: { id, model, content: [{ type: 'text', text }], usage: { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens } } })
+    said('msg_1', 20000, 'Reading'), said('msg_1', 20000, ' the cart.'), said('msg_2', 20000, 'Now the tests.')
+    if (/spend limit/.test(prompt)) return out({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets in 3 seconds", session_id: session }), (process.exitCode = 1)
+    if (/spend done/.test(prompt)) return out({ type: 'result', subtype: 'success', is_error: false, result: 'Done.', session_id: session, total_cost_usd: 0.7, usage: { input_tokens: 0, output_tokens: 40000 } })
+    return setTimeout(() => {}, 60000)
+  }
   // "limit…" (a bot's: after its origin line): its plan's limit, as the real one says it, then 1 (ai.ts runWith's fallbacks)
   if (prompt.replace(/^\[This[^\n]*\]\n/, '').startsWith('revoked')) return out({ type: 'result', subtype: 'success', is_error: true, result: 'Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator.', session_id: session }), (process.exitCode = 1) // its sign-in refused
   if (prompt.replace(/^\[This[^\n]*\]\n/, '').startsWith('limit')) return out({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets in 3 seconds", session_id: session }), (process.exitCode = 1)
@@ -136,7 +153,7 @@ if (args[0] === '-p') {
   const ml = /^mcp (\S+) (\S+) (.*)$/s.exec(prompt.replace(/^\[This[^\n]*\]\n/, ''))
   if (ml) return out({ type: 'assistant', message: { content: [{ type: 'tool_use', name: `mcp__${ml[1]}__${ml[2]}`, input: JSON.parse(ml[3]) }] } }), require('./mcp.cjs')(mcpCfg().mcpServers[ml[1]], ml[2], JSON.parse(ml[3])).then(text => out({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: session, usage: {} }))
   // "read…": a Read it may not do unasked, through --permission-prompt-tool, as the real one: what the user said, back
-  if (prompt.replace(/^\[This[^\n]*\]\n/, '').startsWith('read')) { // a bot's chat: after its origin line
+  if (prompt.replace(/^\[This[^\n]*\]\n(?:\[Routine:[^\n]*\]\n)?/, '').startsWith('read')) { // a bot's chat: after its origin line
     const via = args[args.indexOf('--permission-prompt-tool') + 1]
     return require('./mcp.cjs')(mcpCfg().mcpServers.laki, via.replace(/^mcp__laki__/, ''), { tool_name: 'Read', input: { file_path: '/etc/hosts' } }).then(text =>
       out({ type: 'result', subtype: 'success', is_error: false, result: `${JSON.parse(text).behavior}: ${JSON.parse(text).message ?? JSON.parse(text).updatedInput.file_path}`, session_id: session, usage: {} }))

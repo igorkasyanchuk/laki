@@ -46,20 +46,20 @@ export function presenceSet(p: { idle?: unknown; locked?: unknown }) {
 export const presenceNow = () => presence
 export const atMac = (now = Date.now()) => !!presence && now - presence.at < 60_000 && !presence.locked && presence.idle + (now - presence.at) / 1000 < (state.settings?.pushIdle ?? 120)
 // Settings › Phone pushes › When I'm at the Mac: Hold pushes (unset) or Push anyway
-const holding = () => state.settings?.pushAtMac !== 'push' && atMac()
+export const holding = () => state.settings?.pushAtMac !== 'push' && atMac()
 // each tab's latest wait, numbered from one count for all (none comes twice): a held push for an earlier one is dropped,
 // not sent for this one; the latest's timer takes its entry out
 const waits = new Map<string, number>()
 let waitN = 0
 // U8: Do not disturb holds every push but an important workspace's ask (ask: a wait for you)
-const quiet = (ws?: Workspace, ask = false) => (state.dnd?.until ?? 0) > Date.now() && !(ask && ws?.important)
+export const quiet = (ws?: Workspace, ask = false) => (state.dnd?.until ?? 0) > Date.now() && !(ask && ws?.important)
 // where a push goes: the webhook (Settings › Phone pushes) and Telegram (Settings › Telegram), each by its own When
 // (any: a workflow's, remote access's: not a turn's); bell: T16's one-time bell, whatever they say. Telegram's Only when
 // I ask (pushOff): none, but a bell and the workspace you talk to there: its asks and its turns' ends (ws: the push's)
 type To = { hook?: Webhook; tg: boolean; sl?: boolean /* X9: Slack: an agent's asks, its turns' ends with Progress on */ }
 // a wait's row for the webhook (Settings › Notifications: permission, question, plain wait), unset: its old waiting
-const rowOf = (t: To, wk: WaitKind): To => (t.hook && !(t.hook.waits?.[wk] ?? t.hook.waiting !== false) ? { ...t, hook: undefined } : t)
-function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
+export const rowOf = (t: To, wk: WaitKind): To => (t.hook && !(t.hook.waits?.[wk] ?? t.hook.waiting !== false) ? { ...t, hook: undefined } : t)
+export function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
   const w = state.settings?.webhook
   const t = state.telegram
   const on = (waiting?: boolean, done?: boolean) => bell || kind === 'any' || (kind === 'waiting' ? waiting !== false : !!done)
@@ -95,10 +95,10 @@ export function pushFails(): PushFail[] {
 }
 // a push to each: buttons (a nonce, kept in awaiting with what it asks) where taps come back (ask), Telegram's message
 // id kept with it for tgDone. tgTaps false: none on Telegram (remote access's Keep: never from Telegram)
-function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key' | 'held' | 'popup' | 'group' | 'goOn' | 'tool' | 'batch'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean; sl?: Partial<Push> } = {}) {
+export function send(t: To, p: Push, ask?: Pick<Awaits, 'bot' | 'tab' | 'flow' | 'brk' | 'keep' | 'key' | 'held' | 'popup' | 'group' | 'goOn' | 'tool' | 'batch'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push>; slTaps?: boolean; sl?: Partial<Push> } = {}) {
   const hook = !!t.hook && hookAnswers(t.hook)
   const tg = t.tg && tgAnswers() && o.tgTaps !== false
-  const sl = !!t.sl && !!(ask?.tab || ask?.flow || ask?.popup || ask?.tool || ask?.batch) && o.slTaps !== false // X9: an agent's ask, never a risky command's or one with a secret in it; M11: a run's harmless one (quickWait), never a confirm
+  const sl = !!t.sl && !!(ask?.tab || ask?.flow || ask?.popup || ask?.tool || ask?.batch || ask?.bot) && o.slTaps !== false // X9: an agent's ask, never a risky command's or one with a secret in it; M11: a run's harmless one (quickWait), never a confirm
   const nonce = ask && p.options?.length && (hook || tg || sl) ? randomBytes(8).toString('hex') : undefined
   if (nonce) awaiting.set(nonce, { ...ask!, until: Date.now() + (o.ms ?? 864e5), hook, tg, sl, push: p }), hook && listen(t.hook!)
   const what = o.what ?? p.tab
@@ -338,8 +338,9 @@ function tapKey() {
 // asks something else, or a day goes by. While a webhook's is here, phoneTick asks ntfy for taps every 5 s; none: it
 // stops (Telegram's come with its long poll). hook: the webhook's taps answer it; tg: Telegram's (its push had buttons);
 // msg: its Telegram message (push: what it said), edited as it goes (gone)
-type Awaits = { batch?: string /* M42: a bot's batch that's held: its id */; tool?: string /* F72: an extension's ask before a tool runs: its req */; goOn?: boolean /* X49: a plan limit's Continue on the paired agent */; group?: string[] /* M19: the tabs of one grouped push: a tap answers each whose ask is still that one */; armed?: { n: number; at: number } /* S60: an Allow anyway tapped once */; popup?: string /* F37: a window's that waits: its id */; held?: number /* M12: a held turn's Keep: its riskHeld.at */; tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
+type Awaits = { bot?: { chat: string; id: string } /* M45: a bot's plain question: its card */; batch?: string /* M42: a bot's batch that's held: its id */; tool?: string /* F72: an extension's ask before a tool runs: its req */; goOn?: boolean /* X49: a plan limit's Continue on the paired agent */; group?: string[] /* M19: the tabs of one grouped push: a tap answers each whose ask is still that one */; armed?: { n: number; at: number } /* S60: an Allow anyway tapped once */; popup?: string /* F37: a window's that waits: its id */; held?: number /* M12: a held turn's Keep: its riskHeld.at */; tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
 const awaiting = new Map<string, Awaits>()
+export const botAskHooks: { open?: (chat: string, id: string) => boolean; pick?: (chat: string, id: string, n: number /* from 0 */) => Promise<unknown> } = {} // botPhone.ts
 // an ask's nonce done with (said: the pick's words, else it moved on): its Telegram message edited, buttons gone
 const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
   const a = awaiting.get(k)
@@ -370,8 +371,8 @@ export const pickedFor = (tab: string, said: string) => awaiting.forEach((a, k) 
 const hookAnswers = (w: Webhook) => !!w.answer && answerOk(w) && !w.detail && (w.format === 'webpush' || ((w.format ?? 'ntfy') === 'ntfy' && !!w.replyTopic))
 // still asking what it pushed: a tab's menu on screen, a run's wait (workflow.ts' waitKey); remote access's Keep until
 // its until (15 minutes)
-const stillAsks = (a: { batch?: string; tool?: string; goOn?: boolean; group?: string[]; popup?: string; held?: number; tab?: string; flow?: string; brk?: boolean; keep?: boolean; key: string }) =>
-  !!a.keep || (a.batch ? batchHooks.held?.(a.batch) === a.key : a.tool ? toolAsks.has(a.tool) : a.goOn ? !!a.tab && !!rtOf(a.tab).limit && state.tabs.some(t => t.id === a.tab) : a.group ? a.group.some(id => state.tabs.some(t => t.id === id) && rtOf(id).status === 'waiting') : a.popup ? !!popupUp(a.popup) : a.held !== undefined ? state.tabs.some(t => t.id === a.tab && t.riskHeld?.at === a.held) : a.flow ? (a.brk ? flowHooks.holdKey : flowHooks.waitKey)?.(a.flow) === a.key : !!a.tab && state.tabs.some(t => t.id === a.tab) && rtOf(a.tab).status === 'waiting')
+const stillAsks = (a: { bot?: Awaits['bot']; batch?: string; tool?: string; goOn?: boolean; group?: string[]; popup?: string; held?: number; tab?: string; flow?: string; brk?: boolean; keep?: boolean; key: string }) =>
+  !!a.keep || (a.bot ? !!botAskHooks.open?.(a.bot.chat, a.bot.id) : a.batch ? batchHooks.held?.(a.batch) === a.key : a.tool ? toolAsks.has(a.tool) : a.goOn ? !!a.tab && !!rtOf(a.tab).limit && state.tabs.some(t => t.id === a.tab) : a.group ? a.group.some(id => state.tabs.some(t => t.id === id) && rtOf(id).status === 'waiting') : a.popup ? !!popupUp(a.popup) : a.held !== undefined ? state.tabs.some(t => t.id === a.tab && t.riskHeld?.at === a.held) : a.flow ? (a.brk ? flowHooks.holdKey : flowHooks.waitKey)?.(a.flow) === a.key : !!a.tab && state.tabs.some(t => t.id === a.tab) && rtOf(a.tab).status === 'waiting')
 let tapCursor = '' // replies()'s: ntfy's last message (a unix time at first)
 let tapStop: (() => void) | undefined // ticks.ts' phoneTick, while any ask waits for a tap
 let tapping = false
@@ -416,7 +417,7 @@ export async function phoneTick() {
 // access's Keep (gates.ts TELEGRAM_OK has neither: send says which, tg)
 export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string | undefined> {
   const a = awaiting.get(tap.nonce)
-  const ours = !!(a?.tab || a?.flow || a?.popup || a?.tool || a?.batch)
+  const ours = !!(a?.tab || a?.flow || a?.popup || a?.tool || a?.batch || a?.bot)
   if (!a || (tg && (!ours || !a.tg)) || (sl && (!ours || !a.sl))) return // X9, M11: Slack's, an ask it had buttons for
   awaiting.delete(tap.nonce) // taken: a second tap of it finds nothing
   // S60: a rule for the night holds it, so each yes takes a second tap within a minute (a no, one)
@@ -435,6 +436,16 @@ export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string 
     if (!pick || !label) return done(undefined)
     pick(tap.n === 1 ? 'once' : 'deny')
     log(`extension ask ${a.tool} answered from the phone: ${label}`)
+    return done(`Picked: ${label}`)
+  }
+  if (a.bot) {
+    // M45: a bot's plain question, still open: its turn goes on from the pick, not waited for here
+    const { chat, id } = a.bot
+    const label = (JSON.parse(a.key) as string[])[tap.n - 1]
+    if (label === undefined || !botAskHooks.open?.(chat, id) || !botAskHooks.pick) return done(undefined)
+    void botAskHooks.pick(chat, id, tap.n - 1).catch(e => log(`answer from the phone, ${chat}: ${(e as Error).message}`))
+    if (botAskHooks.open(chat, id)) return void awaiting.set(tap.nonce, a) // not taken (its bot at work): it asks still
+    log(`answered ${chat} from the phone: ${label}`)
     return done(`Picked: ${label}`)
   }
   if (a.batch) {
@@ -573,7 +584,7 @@ export function flowAsk(run: { id: string; name: string; ws?: string; quick?: bo
 export { POPUP_TAPS } // M22: shared/popupTaps.ts', Needs you's buttons keep to the same count
 export const popupHooks: { view?: () => PopupView[]; pick?: (id: string, n: number, label: string) => boolean /* n: from 0; label: as pushed */ } = {}
 const popupUp = (id: string) => popupHooks.view?.().find(p => p.id === id)
-const ON_MAC = 'Open Laki on your Mac to answer.'
+export const ON_MAC = 'Open Laki on your Mac to answer.'
 export function phonePopup(p: { id: string; from: string; title: string; text: string; tab?: string; ws?: string /* a workflow's window (W36): no tab */; taps: string[] }) {
   const tab = state.tabs.find(t => t.id === p.tab)
   const ws = state.workspaces.find(x => x.id === (tab?.workspace ?? p.ws))

@@ -9,6 +9,8 @@ import { tmp } from './tmp.ts'
 // S92: put together here: nothing of a key's shape is in this file
 const GH = `gh${'p_'}${'a1B2'.repeat(9)}`
 const OLD = 'hunter2-old-fixture'
+const made = (n: number) => ['put', 'together', 'here', n].join('-') // E152: a value nobody has yet, told apart by its number
+const [IN_SRC, MORE, THIRD] = [made(1), made(2), made(3)]
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 
 test("S92: Ship passes over templates, reserved hosts and what origin's tests have, in test files; a real key stops it; one card for the rest, the user's alone", async t => {
@@ -19,7 +21,7 @@ test("S92: Ship passes over templates, reserved hosts and what origin's tests ha
   const origin = join(tmp(t, 'fixture-origin'), 'o.git')
   g(rig.repo, 'init', '-q', '--bare', origin)
   put(rig.repo, 'test/old.test.ts', `const x = { DB_PASSWORD: '${OLD}' }\n`)
-  put(rig.repo, 'src/old.ts', "const y = { DB_PASSWORD: 'only-in-src-9' }\n")
+  put(rig.repo, 'src/old.ts', `const y = { DB_PASSWORD: '${IN_SRC}' }\n`)
   g(rig.repo, 'add', '-A')
   g(rig.repo, 'commit', '-qm', 'old')
   g(rig.repo, 'remote', 'add', 'origin', origin)
@@ -46,7 +48,7 @@ test("S92: Ship passes over templates, reserved hosts and what origin's tests ha
   assert.deepEqual(await found(), [['src/new.ts', 5, false], ['src/new.ts', 6, false]])
   put(path, 'src/new.ts', 'export {}\n')
   // in the tests: a real-looking key always stops it, and a value origin has in src alone
-  put(path, 'test/new.test.ts', `const k = '${GH}'\nconst y = { DB_PASSWORD: 'only-in-src-9' }\n`)
+  put(path, 'test/new.test.ts', `const k = '${GH}'\nconst y = { DB_PASSWORD: '${IN_SRC}' }\n`)
   assert.deepEqual(await found(), [['test/new.test.ts', 1, true], ['test/new.test.ts', 2, true]])
 
   // a bot's ship at the user's own word: one card with both, the values masked
@@ -60,7 +62,7 @@ test("S92: Ship passes over templates, reserved hosts and what origin's tests ha
   // an agent can't say so
   await assert.rejects(rig.rpc('ship', { ws: ws.id, message: 'x', allowSecrets: card.ask.act.hash.split(','), from: { tab: tab.id } }), /an agent can't ship past the secret check/)
   // a new one since the card: the Yes asks again, with it
-  put(path, 'test/more.test.ts', `const k = { API_TOKEN: 'brand-new-value-1' }\n`)
+  put(path, 'test/more.test.ts', `const k = { API_TOKEN: '${MORE}' }\n`)
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
   const [again] = await open()
   assert.match(again.text, /1 line in a test file looks like a key: test\/more\.test\.ts:1/)
@@ -71,7 +73,7 @@ test("S92: Ship passes over templates, reserved hosts and what origin's tests ha
   await until(() => pushes() === 1, 'shipped')
 
   // never ask: a card all the same
-  put(path, 'test/third.test.ts', `const k = { API_TOKEN: 'another-new-value-2' }\n`)
+  put(path, 'test/third.test.ts', `const k = { API_TOKEN: '${THIRD}' }\n`)
   or.answers.push(call('laki_bot_allow', { never: true }), reply({ content: 'On.' }))
   await rig.rpc('botAsk', { id: bot.id, text: 'never ask me' })
   or.answers.push(call('laki_ship', { ws: ws.id, message: 'More' }))

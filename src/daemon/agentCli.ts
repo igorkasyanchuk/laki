@@ -44,7 +44,7 @@ const realOk = (p: string) => {
 // as the binary; one that failed or ran out of time is asked again a minute later (a slow first start of the Mac)
 const PROBE_AGAIN = Number(process.env.LAKI_PROBE_AGAIN_MS) || 60_000
 const PROBES: Record<'claude' | 'codex' | 'codex-help' | 'codex-exec-help' | 'cursor-agent' | 'grok', { bin?: string; args: string[]; read: (out: string) => Set<string> }> = {
-  claude: { args: ['--help'], read: (out: string) => new Set(/--append-system-prompt(-file|\[-file\])/.test(out) ? ['note-file'] : []) },
+  claude: { args: ['--help'], read: (out: string) => new Set([...(/--append-system-prompt(-file|\[-file\])/.test(out) ? ['note-file'] : []), ...(/--max-budget-usd\b/.test(out) ? ['budget'] : [])]) },
   codex: { args: ['features', 'list'], read: (out: string) => new Set([...out.matchAll(/^([a-z0-9_]+)\s{2,}/gm)].map(m => m[1])) },
   // A86: codex 0.179 calls -c deprecated: the dedicated flags its --help has (--enable, --disable, --add-dir) go instead
   'codex-help': { bin: 'codex', args: ['--help'], read: (out: string) => new Set(['enable', 'disable', 'add-dir'].filter(f => new RegExp(`--${f} <`).test(out))) },
@@ -91,6 +91,7 @@ export const NO_WEB_OFF = "this Mac's codex can't turn web search off for one ca
 export const cursorTooOld = (): boolean => (p => !!p?.ok && !p.value.has('plugin-dir'))(probe('cursor-agent'))
 // A166: a grok whose --help answered without --permission-mode: started without a mode of Laki's (said in the tab's log)
 export const grokModes = (): boolean => (p => !p?.ok || p.value.has('permission-mode'))(probe('grok'))
+export const claudeBudget = (): boolean => !!probe('claude')?.value.has('budget') // A332: claude -p's --max-budget-usd
 export const claudeNoteFile = (): boolean => !!probe('claude')?.value.has('note-file')
 // whether this Mac's codex lists a feature (`codex features list`: its name, stage and whether it's on), asked as
 // claudeNoteFile's: a `-c features.<name>` it doesn't know stops it with an error, so one it doesn't list is never

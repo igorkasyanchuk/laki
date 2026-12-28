@@ -39,7 +39,7 @@ export type Gate = {
   remote: 'answer' | 'full' | 'no'
   read?: true
   telegram?: 'answer' | 'control'
-  client?: { scope: 'read' | (typeof CLIENT_SCOPES)[number]; ws: 'id' | 'ws' | 'target' | 'project' | null }
+  client?: { scope: 'read' | (typeof CLIENT_SCOPES)[number]; ws: 'id' | 'ws' | 'target' | 'project' | 'tab' | null }
 }
 const TICK_GATE: Gate = { who: 'from', agent: { no: TICK }, remote: 'no' }
 export const GATES: Record<string, Gate> = {
@@ -194,6 +194,8 @@ export const GATES: Record<string, Gate> = {
   botShowNow: { who: 'from', agent: { no: "wake one of the user's bots" }, remote: 'full' },
   botRemember: { who: 'from', agent: { no: "a bot's memory (its own tool, laki_bot_remember)" }, remote: 'answer' }, // a bot's ask's own tool: its chat's rpc, yours or the phone's
   botRm: { who: 'from', agent: { no: "delete one of the user's bots" }, remote: 'full' },
+  botRestore: { who: 'from', agent: { no: "bring back one of the user's bots" }, remote: 'full' }, // A191
+  botTrashList: { who: 'from', agent: { no: "list the user's deleted bots" }, remote: 'full' },
   botSet: { who: 'from', agent: { no: "change one of the user's bots" }, remote: 'full' },
   botsPause: { who: 'from', agent: { no: 'pause or resume every bot' }, remote: 'answer' }, // R15: a phone may stop them too
   botStop: { who: 'from', agent: { no: "stop one of the user's bots" }, remote: 'answer' },
@@ -267,6 +269,7 @@ export const GATES: Record<string, Gate> = {
   dbRead: { who: 'from', agent: 'own', remote: 'answer', read: true },
   detach: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   device: { who: 'from', agent: 'own', remote: 'no' }, // remote no: an app's window. An agent's look at other apps' windows: asked, none sandboxed or in Recording mode (main.ts windowAsk, boxNo)
+  ghAccounts: { who: 'from', agent: { no: 'read which GitHub accounts gh has' }, remote: 'no' }, // C52
   health: { who: 'from', agent: { no: 'read what needs attention in Settings' }, remote: 'no' },
   diagnostics: { who: 'from', agent: { no: 'read the diagnostics (they hold the logs)' }, remote: 'no' },
   diff: { who: 'from', agent: 'own', remote: 'answer', read: true, telegram: 'answer', client: { scope: 'read', ws: 'ws' } },
@@ -454,7 +457,7 @@ export const GATES: Record<string, Gate> = {
   shared: { who: 'from', agent: 'own', remote: 'full' }, // A66: its own workspace's board, or a worker's
   mailList: { who: 'from', agent: { no: "read the agents' mail (the user's Info › Team mail)" }, remote: 'answer', read: true }, // A78: a workspace's mail, for the window
   askWait: { who: 'from', agent: 'ok', remote: 'no' }, // A65: laki ask's open asks (askWaits.ts): the caller's own tab's
-  askNow: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // its hiddenNo for an agent
+  askNow: { who: 'from', agent: 'ok', remote: 'answer', read: true, client: { scope: 'send', ws: 'tab' } }, // its hiddenNo for an agent; a client's: of a question it sent (askWaits.ts clientAskNo)
   threadDraft: { who: 'from', agent: 'ok', remote: 'no' }, // F102: an agent's, on its own workspace's PR (agentCaller)
   threadDrafts: { who: 'from', agent: { no: "read the drafts of replies (the user's to send)" }, remote: 'answer' },
   threadDraftSet: { who: 'from', agent: { no: "change a draft the user is to send" }, remote: 'full' },
@@ -678,6 +681,7 @@ export const GATES: Record<string, Gate> = {
   widgetPush: { who: 'open', agent: 'ok', remote: 'full' },
   widgetReload: { who: 'open', agent: 'ok', remote: 'full' },
   widgetRemix: { who: 'open', agent: 'ok', remote: 'no' },
+  widgetContext: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   widgetRender: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   widgetRestore: { who: 'from', agent: 'ok', remote: 'no' },
   widgetRm: { who: 'from', agent: 'ok', remote: 'no' },
@@ -697,6 +701,7 @@ export const GATES: Record<string, Gate> = {
   worktreeImport: { who: 'from', agent: { no: "import worktrees as workspaces (a delete removes their folder; the user does, from the project's menu)" }, remote: 'full' },
   worktreeList: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   wsArchive: { who: 'from', agent: 'ok', remote: 'full', client: { scope: 'remove', ws: 'id' } },
+  dayMore: { who: 'from', agent: { no: "raise today's spend cap (the user does)" }, remote: 'full' },
   wsCapRaise: { who: 'from', agent: { no: 'raise a spend cap (the user does: Needs you › Raise and Continue)' }, remote: 'full' },
   wsBase: { who: 'from', agent: { no: "change a workspace's base branch (what its diff and reviews compare with; the user does, from Changes)" }, remote: 'full' },
   wsFan: { who: 'caller', agent: 'own', remote: 'full', client: { scope: 'create', ws: 'project' } },
@@ -763,7 +768,7 @@ export function clientMethod(method: string, scopes: readonly string[]): undefin
 // user's, refused as a change (sent back unchanged is fine: Settings saves them all), and so is a key nobody listed:
 // AGENT_SETTINGS_NO names the rest of the Settings type on purpose (test/settings-gates.test.ts fails on one in neither)
 export const AGENT_SETTINGS_OK = new Set('theme themeAuto clock updateDot projectBadges rowSwipe haptics termPictures termCursorGlide \
-screenReader sayTools themeLight themeDark fontSize scrollback fontFamily uiFont uiSize accent radius density pageZoom pointerHand highContrast motion backdrop vertText diffLook diffPalette iconPack iconWidth iconSize glass glassWindow glassSide glassTerm glassGlow glassGrain hoverLight glassLevel hdrGlow refraction sideClear translucent design sideStyle sideLook projectLook dimPanes wsTint projTint termPad paneInset menus layouts tabsAt panelAt predictTyping splitNew statusBar loadPill toolbar toolbarSeen keyOverlay prIcon prMarks groupCount hideEmpty hideWorkers sideView simpleRow rowMarks finishedRows timers contextMeter costs progressAt progressLook reader readerScroll readerTimes railLabels sideRight railAutoHide railShells railBrowsers railOrder railHide railColors railPlans deskTiles deskTabs aiGlow floaterStyle dockIcon fun videoButton timerButton'.split(' '))
+screenReader sayTools themeLight themeDark fontSize scrollback fontFamily uiFont uiSize accent radius density pageZoom pointerHand highContrast motion backdrop vertText diffLook diffPalette iconPack iconWidth iconSize glass glassWindow glassSide glassTerm glassGlow glassGrain hoverLight glassLevel hdrGlow refraction sideClear translucent design sideStyle sideLook projectLook dimPanes wsTint projTint termPad paneInset menus layouts tabsAt panelAt predictTyping splitNew statusBar loadPill toolbar toolbarSeen keyOverlay guestKeys prIcon prMarks groupCount hideEmpty hideWorkers sideView simpleRow rowMarks finishedRows timers contextMeter costs progressAt progressLook reader readerScroll readerTimes railLabels sideRight railAutoHide railShells railBrowsers railOrder railHide railColors railPlans deskTiles deskTabs aiGlow floaterStyle dockIcon fun videoButton timerButton'.split(' '))
 // the user's (each a reason: what runs, as whom and where; what's kept or deleted; what reaches a model, the network or
 // the user's attention; keys and answers; secrets): Global memory, workflows' variables, the storage and worktree
 // folders, notifications among them
@@ -779,7 +784,7 @@ keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn 
 // mcpRules, teamMessages, the PR switches, paths), spend, what reaches the user (muted, important) or a camera (private),
 // what every agent is told (memory), a Browsers page
 export const AGENT_PROJECT_OK = new Set(['name', 'rows', 'notes', 'sort', 'color', 'icon', 'letters', 'picture'])
-export const AGENT_PROJECT_NO = new Set(['config', 'memory', 'inRepo', 'private', 'muted', 'cap', 'burnCap', 'costWarn', 'allow', 'alwaysAsk', 'mcpRules', 'teamMessages', 'chatHistory', 'seps', 'paths', 'keepRunning'])
+export const AGENT_PROJECT_NO = new Set(['config', 'memory', 'inRepo', 'private', 'muted', 'cap', 'burnCap', 'costWarn', 'allow', 'alwaysAsk', 'mcpRules', 'teamMessages', 'chatHistory', 'seps', 'paths', 'keepRunning', 'ghAccount'])
 export const AGENT_WS_OK = new Set(['name', 'asked', 'auto', 'color', 'icon', 'pinned', 'railPin', 'waitingOn', 'unrelate', 'cap'])
 export const AGENT_WS_NO = new Set(['autoFix', 'autoReview', 'autoMerge', 'autoLand', 'muted', 'important', 'private', 'pending', 'start', 'browser', 'setupFail'])
 

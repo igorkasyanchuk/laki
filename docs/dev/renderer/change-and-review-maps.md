@@ -29,7 +29,7 @@ words to the agent's tab (`send`, with the file and line), *Got it* is `reviewNo
 U81: grouped once (shared/reviewNotes.ts `agentNotesBy`: by `path:line` for the rows; per file its not stale ones), each
 file's row in the list has their count (`.fr-anotes`: amber with a risk, accent with a question), and *N agent notes ›*
 over the list scrolls to the next one in the diff and focuses it.
-U105: the agent pane's message (`AgentPane`) is in paneDraft.ts by workspace: kept as the side column shows another tab, sent
+U105: the agent pane's message (`AgentPane`) is in paneDraft.ts by workspace: kept as the side column shows another tab and past a reload (U302), sent
 once while a send is on its way (*Sending…*, also after the pane was closed and opened), dropped once sent unless you went
 on typing.
 
@@ -38,7 +38,8 @@ on typing.
 leaves a mark of no height on the line (`.fr-cmark`) and puts the box in the comments column level with it (a portal
 into `.fr-notes`, following the diff's scroll), or, the column folded, in a popover under the line (`.fr-cpop`, fixed,
 on `document.body`); Frosted gives it the menus' glass (review.css). `review-comment` in `npm run test:ui` checks the
-diff's `scrollHeight` doesn't grow. U64: `mark` of one file on a wide window goes on to the next not viewed (the phone's
+diff's `scrollHeight` doesn't grow. U345: its words are in lineDraft.ts from the first key (Diff.tsx `useLineBox`, the side panel's Changes too), so only
+Cancel, or a send that went, drops them; `LineDrafts` marks the closed ones. U64: `mark` of one file on a wide window goes on to the next not viewed (the phone's
 thumb bar does it there): with Unviewed on, its row folds out of the list (`.fr-fold`, `grid-template-rows` to 0,
 `FOLD_MS`), else it keeps a moment's tint (`fr-just`, 400 ms); Motion: None or Reduce motion, at once. GitHub's viewed
 mark is as ever. U65: `[` and `]` landing on a hunk: one `haptic('alignment')` (wheel and mouse scrolls none) and, in

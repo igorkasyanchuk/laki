@@ -127,3 +127,7 @@ such an app with a capability of its own: a token that names it and says what it
   `test/clients-bot-webhook.test.ts`.
 - **Not built.** A Settings page; a per-client rate limit; a client's own asks (a client is you within its scopes,
   so an agent's cross-workspace asks don't apply to it).
+
+**Its question's answer** (A281): `askNow` is a client method of the `send` scope (`ws: 'tab'`), for a question it sent alone: askWaits.ts keeps each
+client's last 50 (`clientAsked`, as the send went; in memory, so after a restart it's told not to send it again), `clientAskNo` refuses any other text or tab, and the queue it
+reads is that message's. askFor signs it with the client's label (`clientWho`), never *the user*.
