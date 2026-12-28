@@ -185,7 +185,9 @@ on, the end comes back along the chain; `takeBack` (`botTask` `back`, laki_bot_t
 again, a loop refused; R12 passes it by while the other bot is on. Unblocked: the bot's own change says it in its answer (`unblocked`), the user's (botSet, Give to)
 wakes it once (`botReport`). A blocker's workspace failing (its agent stopped on an error, its Done check over, its PR
 closed unmerged: `blockerFailed`) tells each bot with a task on it that another waits on, once a task and workspace
-(`failSaid`, in memory); the dependents stay blocked. botSystem: never start a blocked one. A187: `Bot.queue` (botQueue.ts; the window's alone, `botSet`): `queueTick`, at the end of each `botsWake`, hands a bot that's free
+(`failSaid`, in memory); the dependents stay blocked. botSystem: never start a blocked one. A188: a check-in on a fact (`laki_bot_wake` `when`, botWhen.ts): `BotWakeAt.when` (shared/botWhen.ts `parseWhen`) and `seen`; `whenTick` looks at each
+every 5 minutes (20 GitHub reads a tick for all bots, none while `ghRests`; factLook.ts `holds`, `ghCard`, the PR scan's own first), no model asked; so, or never any more:
+one `botReport` and it's gone; `at` (`by`: 24 h, 7 days at most) first: *Not yet*. Only its projects' repos, never a hidden one's. A187: `Bot.queue` (botQueue.ts; the window's alone, `botSet`): `queueTick`, at the end of each `botsWake`, hands a bot that's free
 (`botStarts`, its quiet hours, its plan; no turn, question or event of its waiting) its `nextTask` by `botReport`, `queueAt` saved first; two that didn't move it:
 `queuePaused` and a card of the `follow` kind (`ids: ['task:<id>']`, `queuePick`); `queueSays` is the Tasks tab's line. **Its workspaces**
 (`laki_bot_workspaces`: where it works, A44: `why` it's there (started, a task, a tab it opened, an agent it messaged: shared/botLive.ts `botWorkspacesOf`), each one's tabs, PR, checks, Done check and last line; only the started ones are its to merge, ship or archive). **Another bot**

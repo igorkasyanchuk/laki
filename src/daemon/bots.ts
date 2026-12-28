@@ -34,6 +34,7 @@ import type { DoneWs } from '../shared/botDone.ts'
 import { againstErr, againstSaid, changedLine, checkSays, DONE_ASK, DONE_FACT, doneFacts, doneOk } from '../shared/botDone.ts'
 import { focusOf, focusSays } from '../shared/botFocus.ts'
 import { stats, wsStat } from './files.ts'
+import { whenSays } from '../shared/botWhen.ts'
 import { plainLine } from '../shared/island.ts'
 import { trashRoot } from './archive.ts'
 import { mailTaken, taskDrop } from './mailbox.ts'
@@ -1199,7 +1200,7 @@ function nextOf(b: Bot): BotNext | undefined {
   if (t) return { kind: 'task', text: plainLine(t.text, 80) } // U22: previews in plain words (the chat keeps its Markdown)
   const w = (b.wakes ?? []).reduce<BotWakeAt | undefined>((m, x) => (!m || x.at < m.at ? x : m), undefined)
   const r = (state.schedules ?? []).filter(s => s.askBot === b.id && s.on && s.next).reduce<Schedule | undefined>((m, s) => (!m || s.next! < m.next! ? s : m), undefined)
-  if (w && (!r || w.at <= r.next!)) return { kind: 'checkin', at: w.at, text: plainLine(w.note, 80) }
+  if (w && (!r || w.at <= r.next!)) return { kind: 'checkin', at: w.at, text: plainLine(w.when ? `${whenSays(w.when)}, by then at the latest` : w.note, 80) }
   if (r) return { kind: 'routine', at: r.next, text: r.name || plainLine(r.prompt, 80) || 'a routine' }
 }
 

@@ -31,6 +31,7 @@ import { paintKey, paintOf, transparent } from './themes'
 import { Says } from './SettingsKit'
 import { ask, askText, BotFace, Icon, IconButton, ScrollEdge, Switch, useMenu } from './ui'
 import { triggerWords } from './triggerWords' // W7: a routine on an event
+import { whenSays } from '../../shared/botWhen'
 
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
 const set = (b: BotView, o: Record<string, unknown>, err: (e: string) => void) => (err(''), api.call('botSet', { id: b.id, ...o }).catch(fail(err)))
@@ -179,14 +180,19 @@ export function BotTasks({ b, bots, onSpec, onLimit, onBot }: { b: BotView; bots
       )}
       <h4 className="muted small">Check-ins</h4>
       {!b.wakes?.length ? (
-        <p className="muted small">None: it sets one when it means to look again later.</p>
+        <p className="muted small">None: it sets one when it means to look again later, or waits for a PR, an issue, a release or a workspace (Laki looks, no model asked).</p>
       ) : (
         <ul className="bot-tasks">
           {b.wakes.map(w => (
             <li key={w.id} className="bot-task">
-              <span className="muted small">{dayClock(w.at)}</span>
+              <span className="muted small">{w.when && 'by '}{dayClock(w.at)}</span>
               <span className="grow">
-                {w.note}
+                {w.when ? whenSays(w.when) : w.note}
+                {w.when && (
+                  <span className="muted small">
+                    {w.note && ` · ${w.note}`} · {w.seen ? `looked ${since(w.seen.at) === 'just now' ? 'just now' : `${since(w.seen.at)} ago`}: ${w.seen.now}` : 'not looked at yet'}
+                  </span>
+                )}
                 {w.off && <span className="muted small"> · due, waits: the bot was off</span>}
               </span>
               <button type="button" className="small" onClick={() => void set(b, { wakes: b.wakes!.filter(x => x.id !== w.id).map(x => x.id) }, setErr)}>

@@ -3,20 +3,17 @@
 // over by now, is made again once: written first, then done, so a restart in between never makes a third. Only when the
 // first try left nothing outside, and through the doors every start has. Not begun then either: one notice.
 // A bot's ask is kept by bots.ts till it begins (R103), so it's queued, never lost
-import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { now as clock } from '../shared/clock.ts'
-import { leftNothing, type RunSkip, skipOn, skipTime, SKIP_KINDS, START_CHECK, startOf, type StartFacts } from '../shared/runStart.ts'
+import { leftNothing, type RunSkip, skipOn, SKIP_KINDS, START_CHECK, startOf, type StartFacts } from '../shared/runStart.ts'
 import { BUSY } from '../shared/screens.ts'
 import type { ScheduleRun, Tab } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { capOver } from './cap.ts'
-import { addTab, broadcast, changed, checks, ghCount, log, prOf, rtOf, run, send, sessions, settingUp, state, tabStatus, tracked, turnStarts } from './core.ts'
+import { addTab, broadcast, changed, log, rtOf, send, sessions, settingUp, state, tabStatus, tracked, turnStarts } from './core.ts'
 import { botActsSince } from './botActs.ts'
 import { stepsSince } from './botSteps.ts'
 import { botChat } from './bots.ts'
-import { repoOf } from './inbound.ts'
+import { holds, releaseRepo } from './factLook.ts'
 import { safeOn } from './safe.ts'
 import { askBotRun, botHooks, runPrompt, runSchedule, startPerm, unsent } from './schedule.ts'
 import { save } from './stateSave.ts'
@@ -153,7 +150,7 @@ export function skipEnded(r: ScheduleRun) {
 }
 async function skipLook(r: ScheduleRun, now: number) {
   const skip = r.start!.skip!
-  const saw = await holds(r, skip.on!, skip.at, now)
+  const saw = await holds(skip.on!, state.workspaces.filter(w => w.project === r.project), () => releaseRepo(state.projects.find(p => p.id === r.project), now), skip.at, now)
   const s = r.start
   if (s?.is !== 'skipped' || s.again || !state.runs?.includes(r)) return
   const next = now - skip.at < CHECK ? skip.at + CHECK : undefined
@@ -183,48 +180,6 @@ async function skipLook(r: ScheduleRun, now: number) {
   save()
   changed()
   askBotRun(r, b, `[Laki] You skipped this run: “${skip.why}”. What Laki sees now: ${saw.now}. So here it is once more:\n\n${text}`)
-}
-// whether what it waits on still holds, from what Laki knows itself; undefined: can't tell
-async function holds(r: ScheduleRun, on: NonNullable<RunSkip['on']>, from: number, now: number): Promise<{ holds: boolean; now: string } | undefined> {
-  const its = state.workspaces.filter(w => w.project === r.project)
-  const ws = () => its.find(w => w.id === on.ref || w.name === on.ref)
-  if (on.kind === 'time') return (t => (t === undefined ? undefined : t > now ? { holds: true, now: `it’s not ${on.ref} yet` } : { holds: false, now: `it’s past ${on.ref}` }))(skipTime(on.ref, from))
-  if (on.kind === 'pr') {
-    const pr = its.map(w => prOf(w.id)).find(p => p?.number === Number(on.ref))
-    return pr && (pr.state === 'OPEN' ? { holds: true, now: `PR #${on.ref} is open` } : { holds: false, now: `PR #${on.ref} is ${pr.state.toLowerCase()}` })
-  }
-  if (on.kind === 'workspace') {
-    const w = ws()
-    if (!w || w.archived) return { holds: false, now: `${on.ref} is ${w ? 'archived' : 'gone'}` }
-    return state.tabs.some(t => t.workspace === w.id && t.kind === 'agent' && ['running', 'waiting'].includes(tabStatus(t.id))) ? { holds: true, now: `an agent works in ${on.ref}` } : { holds: false, now: `nothing works in ${on.ref}` }
-  }
-  if (on.kind === 'check') {
-    const w = ws()
-    if (!w) return
-    return checks.get(w.id)?.status === 'checking' || prOf(w.id)?.checks === 'pending' ? { holds: true, now: `${on.ref}’s checks run` } : { holds: false, now: `${on.ref}’s checks are over` }
-  }
-  const p = state.projects.find(x => x.id === r.project)
-  const repo = p && (releasesOf(p.host ? undefined : p.path) ?? (await repoOf(p, now).catch(() => undefined)))
-  if (!repo) return
-  for (const tag of [`v${on.ref}`, on.ref]) {
-    const args = ['api', `repos/${repo}/releases/tags/${tag}`]
-    ghCount(args)
-    const e = await run('gh', args, { cwd: homedir(), timeout: 20_000 }).then(x => JSON.parse(String(x.stdout)) as { draft?: boolean }, (e: Error & { stderr?: unknown }) => e)
-    if (!(e instanceof Error)) return e.draft === false ? { holds: false, now: `release ${on.ref} is published` } : { holds: true, now: `release ${on.ref} is a draft` }
-    if (!/\b404\b|not found/i.test(`${e.message} ${String(e.stderr ?? '')}`)) return // offline, signed out
-  }
-  return { holds: true, now: `release ${on.ref} isn’t published` }
-}
-// where a project's releases go when it says so (electron-builder's build.publish: a repo of their own)
-function releasesOf(path?: string) {
-  try {
-    const f = path && join(path, 'package.json')
-    if (!f || !existsSync(f)) return
-    const pub = [(JSON.parse(readFileSync(f, 'utf8')) as { build?: { publish?: unknown } }).build?.publish].flat().find(x => !!x && typeof x === 'object' && (x as { provider?: string }).provider === 'github') as { owner?: string; repo?: string } | undefined
-    return pub && /^[\w.-]+\/[\w.-]+$/.test(`${pub.owner}/${pub.repo}`) ? `${pub.owner}/${pub.repo}` : undefined
-  } catch {
-    return undefined // not JSON: the project's own repo
-  }
 }
 // main.ts, through schedule.ts runOutcomes
 export const startWire = () => void turnStarts.add((tab: Tab) => { for (const r of state.runs ?? []) if (r.tab === tab.id && r.start && !over(r) && !unsent(r)) startBegan(r) })

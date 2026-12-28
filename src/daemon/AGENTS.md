@@ -207,6 +207,8 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/botSilent.ts` | A134: a bot's turn with nothing from its agent (`silentStart`, `silentSign`, `silentTool`, `silentOver`, told by ai.ts and botDoing.ts; `silentTick`): said once at 10 minutes, one Laki started ended at 20 with `silentWhy`, its events tried again; `LAKI_BOT_SILENT_MS` (said, ended, a tool's most) |
 | `src/daemon/botOlder.ts` | A192: a bot's closed threads past 30, kept among its previous chats (`threadOlder`, `olderNames`), 200 MB a bot, the oldest to the Trash |
 | `src/daemon/botHalt.ts` | A185: what a bot missed while your Stop held it (`Bot.halted`): `halt` keeps it, `haltHeard` (your message), `haltBack` (its turn's folded Laki line) |
+| `src/daemon/botWhen.ts` | A188: a bot's check-in on a PR, an issue, a release, a workspace or its checks: `whenSet` (looks once first), `whenTick` (each every 5 minutes, no model), `whenOver` |
+| `src/daemon/factLook.ts` | whether something waited for still holds, read by Laki itself (`holds`, `releaseRepo`, `releasesOf`): a skipped run's reason (R173) and botWhen.ts' |
 | `src/daemon/botGiven.ts` | A186: a task a bot gave another (`BotTask.gave`): `givenSync` (done there: done here; gone there: open again), `takeBack`, `giversOf` |
 | `src/daemon/botQueue.ts` | A187: Bot.queue: a free bot gets its next open task (`queueTick`), stops and asks when it isn't moved twice (`queuePick`), the Tasks tab's line (`queueSays`) |
 | `src/daemon/botGiveUp.ts` | A140: a bot that gives up on a workspace asks you: one card a chat (`gaveUp`), its pick (`giveUpPick`: Go on, Let it go) |

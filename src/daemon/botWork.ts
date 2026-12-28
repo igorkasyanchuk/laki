@@ -44,6 +44,7 @@ import { OLDER_RE, olderNames, olderOf, olderRm } from './botOlder.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { giversOf, givenSync, takeBack } from './botGiven.ts'
+import { whenOver, whenSet, whenTick } from './botWhen.ts'
 import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
 import { botDays, meterView } from './meters.ts'
@@ -96,8 +97,9 @@ function mine(bot: unknown): Bot {
 
 // ---------- check-ins: a one-off wake-up at its time, into its chat as Laki's line (bots.ts botReport, as a workspace's
 // event is); BOT_WAKES at most. Listed in the Tasks tab with Cancel (botSet wakes)
-export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: string; note?: string; cancel?: string; tabs?: unknown; by?: unknown }) {
+export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: string; note?: string; cancel?: string; tabs?: unknown; by?: unknown; when?: unknown }) {
   const b = mine(o.bot)
+  if (o.when !== undefined && o.when !== '') return whenSet(b, { when: o.when, by: o.by, note: line(o.note, 300), chat: o.botChat }) // A188
   if (o.tabs !== undefined) return joinSet(b, { tabs: o.tabs, by: o.by, note: line(o.note, 200), chat: o.botChat }) // A42
   if (o.cancel) {
     if (joinCancel(b, o.cancel)) return { wakes: b.wakes ?? [], joins: b.joins ?? [] }
@@ -125,13 +127,14 @@ export function botsTick(t = now()) {
   joinTick(t) // A42
   inboxTick(t) // A130
   heldTick() // A131
+  whenTick(t) // A188
   for (const [id, l] of procs) if (l.some(x => x.adopted && x.exit === undefined)) procsSeen(id) // A136
   for (const b of state.bots ?? []) {
     const due = b.wakes?.filter(w => w.at <= t) ?? []
     // A135: one due while its bot is off (or Bots are, in Settings) stays, and is told once it's on again
     for (const w of due) {
       const late = t - w.at > 5 * 60_000 ? `, ${ageOf(t - w.at)} late${w.off ? ' (you were off)' : ''}` : ''
-      if (botReport(b.id, `Your check-in${late}: ${w.note}`, undefined, w.thread)) b.wakes = b.wakes!.filter(x => x !== w), (moved = true)
+      if (botReport(b.id, w.when ? whenOver(w) : `Your check-in${late}: ${w.note}`, undefined, w.thread)) b.wakes = b.wakes!.filter(x => x !== w), (moved = true)
       else if (!w.off) (w.off = true), (moved = true)
     }
     if (b.wakes && !b.wakes.length) delete b.wakes

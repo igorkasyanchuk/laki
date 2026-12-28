@@ -1676,13 +1676,13 @@ const labelOf = (l: { name?: unknown; color?: unknown; description?: unknown }):
 // ghCard: a GitHub PR's or issue's card, for its link hovered in a terminal (Term's LinkPeek): gh pr|issue view by the
 // URL (any repo, no checkout needed), kept a minute per link
 const ghCards = new Map<string, { at: number; card: Promise<GhCard> }>()
-export function ghCard(o: { url: string }): Promise<GhCard> {
+export function ghCard(o: { url: string }, fresh = false /* A188: read now */): Promise<GhCard> {
   const m = GH_LINK.exec(String(o.url ?? ''))
   if (!m) throw new Error('not a link to a GitHub pull request or issue')
   const [, owner, repo, kind, n] = m
   const url = `https://github.com/${owner}/${repo}/${kind}/${n}`
   const kept = ghCards.get(url)
-  if (kept && Date.now() - kept.at < 60e3) return kept.card
+  if (!fresh && kept && Date.now() - kept.at < 60e3) return kept.card
   if (ghCards.size > 200) ghCards.clear() // ponytail: a terminal's links, a minute each: none kept long
   const pr = kind === 'pull'
   const fields = pr ? 'number,title,state,isDraft,author,additions,deletions,changedFiles,updatedAt,labels,reviewDecision,statusCheckRollup' : 'number,title,state,author,labels,updatedAt,comments,url'
