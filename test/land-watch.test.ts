@@ -99,8 +99,29 @@ test("F174: not known to have passed before it (cancelled there): nothing said; 
   await rig.rpc('prRefresh')
   await merge()
   await until(red, 'red after green')
+  checks(M, M, { test: 'success' })
   checks('main', M, { test: 'success' })
   await until(async () => !(await red()), 'a flaky one, run again: gone')
+})
+
+test("F174: the merge's own check run again and green while another still runs: watched on, the other's failure is a card; a profile gone since: Fix forward on the default agent", async t => {
+  const { rig, ws, checks, red, merge } = await world(t)
+  const both = (runs: Record<string, string | null>) => (checks(M, M, runs), checks('main', M, runs))
+  await rig.rpc('presetSave', { name: 'Careful', add: true, set: { agent: 'claude' } })
+  const own = await rig.rpc('tabNew', { ws: ws.id, preset: 'Careful' })
+  await until(async () => (await rig.rpc('state')).tabs.find((t: any) => t.id === own.id)?.status === 'idle', 'its agent')
+  both({ lint: 'failure', test: null })
+  checks(P, P, { lint: 'success', test: 'success' })
+  await merge()
+  assert.deepEqual((await until(red, 'lint') as any[])[0].red, ['lint'])
+  both({ lint: 'success', test: null })
+  await until(async () => !(await red()), 'lint passes: gone')
+  both({ lint: 'success', test: 'failure' })
+  const [x] = await until(red, 'the other one') as any[]
+  assert.deepEqual(x.red, ['test'])
+  await rig.rpc('presetSave', { name: 'Careful', set: { name: 'Slow' } })
+  const r = await rig.rpc('landAct', { id: x.id, do: 'fix' })
+  assert.equal((await until(() => rig.tab(r.ws), 'its agent') as any).preset, 'claude')
 })
 
 test('F174: over 100 checks: the one on the second page counts', async t => {

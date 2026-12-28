@@ -31,9 +31,18 @@ test("R305: every failed step's last line says nothing of why: the last 80 lines
   const all = (l: string[]) => (x => `${x.first?.text}\n${x.tail}`)(ciExcerpt(l.join('\n')))
   assert.match(all([...fill(50, 'x'), 'CartTest > totals FAILED', ...fill(20, '  at y'), 'BUILD FAILED', EXIT]), /CartTest > totals FAILED/)
   assert.match(ciExcerpt([...fill(50, 'x'), 'TypeError: a is not a function', ...fill(100, '  at y'), EXIT].join('\n')).first!.text, /TypeError: a is not/)
-  const script = ciExcerpt(['##[group]Run make || { echo "error: failed"; exit 1; }', 'make || { echo "error: failed"; exit 1; }', '##[endgroup]', ...fill(200, 'x'), 'the reason', ...fill(30, 'y'), EXIT].join('\n'))
-  assert.equal(script.first!.line, 235)
+  const script = ciExcerpt(['##[group]Run make || { echo "error: failed"; exit 1; }', 'make || { echo "error: failed"; exit 1; }', 'shell: /usr/bin/bash -e {0}', '##[endgroup]', ...fill(200, 'x'), 'the reason', ...fill(30, 'y'), EXIT].join('\n'))
+  assert.equal(script.first!.line, 236)
   assert.match(script.first!.text, /the reason/)
+  // always() steps and the cleanup after it: the lines before it all the same
+  assert.match(all([...fill(200, 'x'), 'the reason', ...fill(30, 'y'), EXIT, ...fill(130, 'upload')]), /the reason/)
+  // a group the script opens itself, left open as it fails, is no script
+  const group = ciExcerpt(['##[group]Run ./ci.sh', './ci.sh', 'shell: /usr/bin/bash -e {0}', '##[endgroup]', '##[group]Run tests', ...fill(20, 'ok'), 'src/a.ts(3,1): error TS2322: no', ...fill(120, 'later'), EXIT].join('\n'))
+  assert.equal(group.first!.why, 'src/a.ts(3,1): error TS2322: no')
+  // an error among the last 80 lines: every one of them told
+  const last = [...fill(100, 'x'), 'error: a harmless one', ...fill(40, 'mid'), 'the reason', ...fill(33, 'end')]
+  const told = all(last).split('\n')
+  assert.deepEqual(last.slice(-80).filter(l => !told.includes(l)), [])
 })
 
 test("R305: two jobs known only to have failed aren't the same; a test's name is data, in a fence, never longer than a line's cut", async () => {

@@ -11,7 +11,7 @@ type Run = { name?: unknown; conclusion?: unknown; at?: unknown; url?: unknown }
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure'])
 
 // undefined: not known (no base, gh failed, not GitHub): as if none did, and asked again after TTL
-// ponytail: the first 100 check runs, no commit statuses (an old CI's): one past those isn't found, so its fix goes as before
+// ponytail: no commit statuses (an old CI's): one of those isn't found, so its fix goes as before
 export async function baseFails(at: At, pr: Pick<PR, 'url' | 'base'>): Promise<BaseRed | undefined> {
   const u = new URL(pr.url)
   const repo = u.pathname.split('/').slice(1, 3).join('/')
@@ -25,7 +25,7 @@ export async function baseFails(at: At, pr: Pick<PR, 'url' | 'base'>): Promise<B
 }
 // a commit's check runs (a branch: its newest one's), each by its newest run: F174's too (landWatch.ts)
 export async function checkRuns(at: At, host: string, repo: string, ref: string) {
-  const r = await exec(at, 'gh', ['api', `repos/${repo}/commits/${encodeURIComponent(ref)}/check-runs?per_page=100`, '--paginate', '--hostname', host, '--jq', '{sha: (.check_runs[0].head_sha // ""), runs: [.check_runs[] | {name, conclusion, at: (.started_at // ""), url: .details_url}]}'], { timeout: 15_000, why: 'base' })
+  const r = await exec(at, 'gh', ['api', `repos/${repo}/commits/${encodeURIComponent(ref)}/check-runs?per_page=100`, '--paginate', '--hostname', host, '--jq', '{sha: (.check_runs[0].head_sha // ""), runs: [.check_runs[] | {name, conclusion, at: (.started_at // ""), url: .details_url}]}'], { timeout: 60_000, why: 'base' }) // every page: a busy default branch has 1,500 (its issue bots' too), 23 s
   const pages = r.stdout.split('\n').filter(l => l.trim()).map(l => JSON.parse(l) as { sha?: unknown; runs?: Run[] }) // --jq's answer a page, a line each: a big matrix has over 100
   // a check run again on that commit: its newest counts
   const last = new Map<string, Run>()

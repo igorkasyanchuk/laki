@@ -1,5 +1,5 @@
 // R305: what an agent asked to fix CI reads of a failed job's log: the failed tests by name (testFails.ts), the lines around
-// the first error (one among the last 80 lines: from the first of these, so no less than they say), then a short end; nothing of
+// the first error (one among the last 80 lines: all of these; one that says only that a step failed: the 80 up to it), then a short end; nothing of
 // these recognized: its last 80 lines, as ever. Jobs that fail the same way (a matrix) are one, with the others' names. Pure but for the reader it's given (test/ci-log.test.ts)
 import { fenced, untrusted } from './fence.ts'
 import { failsLine, testFails, type TestFails } from './testFails.ts'
@@ -23,15 +23,24 @@ export function ciExcerpt(log: string): CiExcerpt {
   const lines = log.trimEnd().split('\n').map(l => (l.length > LINE ? `${l.slice(0, LINE)}…` : l))
   const tests = testFails(lines.join('\n')) // cut lines: a test's name may be any length
   const stop = lines.findIndex(l => OVER.test(l))
-  let script = false // a GitHub step's own script and env, printed before it runs: an echo "error: …" there is none
-  const at = lines.slice(0, stop < 0 ? undefined : stop).findIndex(l => ((script = l.startsWith('##[group]Run ') || (script && l !== '##[endgroup]')), !script && BAD.test(l) && !NONE.test(l)))
+  // a GitHub step's own script and env, printed before it runs: an echo "error: …" there is none. Known by its shell: or
+  // with: line, which a group the script opens itself (::group::Run tests) hasn't
+  let script = -1 // its last line
+  const head = (i: number) => {
+    if (!lines[i].startsWith('##[group]Run ')) return
+    let end = i + 1
+    while (end < lines.length && !/^##\[(?:end)?group\]/.test(lines[end])) end++
+    if (lines.slice(i, end).some(l => /^(?:shell: |with:$)/.test(l))) script = end
+  }
+  const at = lines.slice(0, stop < 0 ? undefined : stop).findIndex((l, i) => (head(i), i > script && BAD.test(l) && !NONE.test(l)))
   if (!tests && at < 0) return { tail: lines.slice(-TAIL).join('\n').trim() }
   const to = at < 0 ? 0 : Math.min(lines.length, at + AFTER + 1)
   const from = (n: number) => lines.slice(Math.max(0, n), to).join('\n').trim()
   const near = from(at - BEFORE)
-  const text = near.length >= CHARS ? near.slice(0, CHARS) : from(Math.min(at - BEFORE, lines.length - TAIL)).slice(-CHARS)
-  const tail = lines.slice(Math.max(to, lines.length - (at < 0 ? TAIL : END))).join('\n').trim() // never the same lines twice
-  return { ...(tests && { tests }), ...(at >= 0 && { first: { line: at + 1, of: lines.length, text, why: lines[at] } }), tail: tail.slice(-(at < 0 ? CHARS : END_CHARS)) }
+  const last = at >= 0 && EXIT.test(lines[at]) ? at + 1 : lines.length // its step's end: always() steps and the cleanup may be 100 lines more
+  const text = near.length >= CHARS ? near.slice(0, CHARS) : from(Math.min(at - BEFORE, last - TAIL)).slice(-CHARS)
+  const tail = lines.slice(Math.max(to, lines.length - (at < 0 || at >= lines.length - TAIL ? TAIL : END))).join('\n').trim() // never the same lines twice
+  return { ...(tests && { tests }), ...(at >= 0 && { first: { line: at + 1, of: lines.length, text, why: lines[at] } }), tail: tail.slice(-(at < 0 ? CHARS : CHARS + END_CHARS - text.length)) }
 }
 // two jobs that fail alike: the same tests, else the same first error with its numbers out; one that says only that it
 // failed (every failed job's last line): the same lines

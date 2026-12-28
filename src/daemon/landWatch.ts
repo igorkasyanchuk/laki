@@ -5,10 +5,10 @@
 // state.landed (LANDED_MAX, a day), a restart loses none. GitHub only; quiet while gh is at its limit (ghRests)
 import { randomUUID } from 'node:crypto'
 import type { Landed, LandRed, PR, Project, Workspace } from '../shared/types.ts'
-import { prAllows } from '../shared/types.ts'
+import { isAgent, prAllows } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { checkRuns } from './baseCi.ts'
-import { agentOf, changed, exec, log, save, state, wsNew } from './core.ts'
+import { agentOf, changed, exec, log, presetNamed, save, state, wsNew } from './core.ts'
 import { phoneNote } from './phone.ts'
 import { ciLogs, ghRests, landHook, prRevert } from './pr.ts'
 import { register } from './ticks.ts'
@@ -65,7 +65,12 @@ async function look(x: Landed, now: number) {
   if (x.red) {
     // the newest of the base (the merge's own, run again, too): those checks pass there, or the base has other ones now
     const head = await runs(x.base)
-    if (!head.pending.some(n => x.red!.includes(n)) && !x.red.some(n => head.failed.includes(n)) && x.red.some(n => head.passed.includes(n))) drop(x)
+    if (!head.pending.some(n => x.red!.includes(n)) && !x.red.some(n => head.failed.includes(n)) && x.red.some(n => head.passed.includes(n))) {
+      if (head.sha !== x.sha) return drop(x)
+      delete x.red // its own, run again: watched on, as one not through when the card came may fail yet
+      delete x.links
+      save(), changed()
+    }
     return
   }
   const own = await runs(x.sha!)
@@ -127,7 +132,8 @@ async function landDo(x: Landed, at: Project, what: unknown) {
   if (what !== 'fix') throw new Error('do: revert, fix or drop')
   const failing = x.red!.map(name => ({ name, link: x.links?.[name] }))
   const { text } = await ciLogs(at, failing)
-  const ws = await wsNew({ project: x.project, base: x.base, name: `fix-${x.base}-after-${x.pr}`, preset: x.preset, prompt: `${x.base} fails its checks since PR #${x.pr} (${x.url}) was merged as ${x.sha!.slice(0, 10)}; the commit before it, ${x.prev!.slice(0, 10)}, passed them. Find why and fix it here, on a branch off ${x.base}: a fix forward, not a revert. Look at the merge (git show ${x.sha!.slice(0, 10)}) and what landed just before it.\n${text}` })
+  const preset = isAgent(x.preset) || presetNamed(x.preset) ? x.preset : undefined // its profile renamed or removed since: the default agent
+  const ws = await wsNew({ project: x.project, base: x.base, name: `fix-${x.base}-after-${x.pr}`, preset, prompt: `${x.base} fails its checks since PR #${x.pr} (${x.url}) was merged as ${x.sha!.slice(0, 10)}; the commit before it, ${x.prev!.slice(0, 10)}, passed them. Find why and fix it here, on a branch off ${x.base}: a fix forward, not a revert. Look at the merge (git show ${x.sha!.slice(0, 10)}) and what landed just before it.\n${text}` })
   drop(x)
   return { ws: ws.id }
 }
