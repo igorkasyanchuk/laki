@@ -168,6 +168,13 @@ function repoFor(config: object | undefined, env: Record<string, string>) {
   return r
 }
 
+// the rig's zone: here it's about noon, whatever time the tests run at, so a tick some hours ahead crosses no midnight,
+// no "every day at 2am" or 9am and no DST change. Time itself is real (Date.now() agrees in the test and its daemon),
+// only the zone moves; an import of this file sets it for the test file and every process it starts.
+// LAKI_TEST_HOUR=0…23: another hour, to try one (a test that fails there counts on the time of day)
+const offset = ((Number(process.env.LAKI_TEST_HOUR || 12) - new Date().getUTCHours() + 36) % 24) - 12
+process.env.TZ = `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}` // Etc's sign is the other way round
+
 // noon of a day, local (today's): a day-bound test's clock (fresh({ now })), whatever time it runs at, a DST night too
 export const localNoon = (d: Date | number = Date.now()) => new Date(d).setHours(12, 0, 0, 0)
 
