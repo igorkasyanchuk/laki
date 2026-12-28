@@ -16,7 +16,7 @@ import { progName } from './peer.ts'
 import { wsPort } from '../shared/isolation.ts'
 import { bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, machine, modeNow, modeStart, ports, recHidden, prs, procs, projectConfig, queued, restoreNow, childEnv, shell, rt, rtOf, run, save, used, sandboxed, sessions, spawnTab, state, storageHas, tabStatus } from './core.ts'
 import { syncBranches } from './pr.ts'
-import { ranOf, scriptLog } from './scriptLogs.ts'
+import { ranOf, scriptRan } from './scriptLogs.ts'
 import { gitFacts } from './gitTidy.ts'
 import { buildSweep } from './buildOut.ts'
 import { Session } from './session.ts'
@@ -434,14 +434,14 @@ function toSleep(t: Tab, s: Session) {
 }
 
 // #7: a worktree workspace's Suspend or Resume script (suspendSync), as teardown's: in its folder with its env,
-// two minutes at most, its output in development mode's log
+// two minutes at most, a failure told and its output kept (scriptRan)
 // its exit code (null: past its two minutes, or killed), none when nothing ran
 export async function wsScript(ws: Workspace, kind: 'suspend' | 'resume'): Promise<number | null | undefined> {
   const cmd = projectConfig(ws)[kind]
   if (!cmd || ws.kind !== 'worktree' || !existsSync(ws.path)) return
   const none: Tab = { id: '', workspace: ws.id, name: '', kind: 'shell' }
   const at = Date.now()
-  const ran = (code: number | null, text: string) => (scriptLog(ws, kind, cmd, at, code, text), code)
+  const ran = (code: number | null, text: string) => (scriptRan(ws, kind, cmd, at, code, text), code)
   return run(shell, ['-lc', cmd], { cwd: wsDir(ws), env: childEnv(ws, none), timeout: 120000 }).then(r => ran(0, ranOf(r)), e => ran(typeof e.code === 'number' ? e.code : null, ranOf(e)))
 }
 // #7: a project's Suspend script (docker compose stop) runs once every agent of a worktree workspace is asleep, its
@@ -526,7 +526,7 @@ export function wake(id: string) {
       // running until its screen goes quiet, as below: spawnTab's idle would leave what was sent meanwhile in the queue
       if (asleep.has(id) && sessions.has(id) && state.tabs.includes(tab)) bgTell(tab, spawnTab(tab, { resume: true }), 'sleep'), Object.assign(rtOf(id), { status: 'running', done })
       // on the new session's screen (spawnTab's: the old one's went with it)
-      if (fail) sessions.get(id)?.output(`\x1b[33m[its Resume script failed (${fail}): the agent starts anyway; the project's Logs have its output]\x1b[0m\r\n`)
+      if (fail) sessions.get(id)?.output(`\x1b[33m[its Resume script failed (${fail}): the agent starts anyway; Settings › General › Setup & teardown has its output]\x1b[0m\r\n`)
       suspendSync()
       changed()
     })

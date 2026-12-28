@@ -372,7 +372,7 @@ export function Pages({ app }: { app: AppCtx }) {
           remote={{ state: view.remote, devices: view.remoteDevices, check: () => api.call('remoteCheck'), log: remoteLog, pair: () => api.call('remotePair'), revoke: id => api.call('remoteDeviceRm', id ? { id } : { all: true }), level: (id, level) => api.call('remoteDeviceSet', { id, level }), start: (hours, mail, open, pin, via, funnel, host) => api.call('remoteStart', { hours, mail, open, pin, via, funnel, host }), stop: () => api.call('remoteStop'), keep: () => api.call('remoteKeep'), copy, open: openExternal }}
           widgets={extCfg}
           logs={(key, title) => setDialog({ logs: key, title })}
-          scriptLogs={() => setDialog('scriptLogs')}
+          scriptLogs={view.settings.devMode || view.scriptRuns ? () => setDialog('scriptLogs') : undefined}
           section={settingsFor ? `project:${settingsFor.id}` : section}
           script={typeof dialog === 'object' && dialog && 'script' in dialog ? dialog.script : undefined}
           spot={typeof dialog === 'object' && dialog && 'spot' in dialog ? dialog.spot : undefined}
@@ -524,7 +524,7 @@ export function Pages({ app }: { app: AppCtx }) {
           onAuto={themeAuto => call('settingsSet', { themeAuto }).catch(() => {})}
         />
       )}
-      {dialog === 'scriptLogs' && <ScriptLogs load={() => api.call<ScriptRun[]>('scriptLogs')} copy={copy} onClose={() => setDialog({ section: 'general' })} />}
+      {(dialog === 'scriptLogs' || (typeof dialog === 'object' && dialog && 'scriptLogs' in dialog)) && <ScriptLogs load={() => api.call<ScriptRun[]>('scriptLogs')} at={dialog === 'scriptLogs' ? undefined : dialog.scriptLogs} copy={copy} onClose={() => setDialog(dialog === 'scriptLogs' ? { section: 'general' } : null)} />}
       {dialog && typeof dialog === 'object' && 'logs' in dialog && <Logs title={dialog.title} load={() => api.call<LogLine[]>('logs', { key: dialog.logs })} copy={copy} onClose={() => setDialog(dialog.back ?? (dialog.logs === 'new' ? { section: 'general' } : null))} />}
       {dialog === 'fun' && <Fun load={() => api.call<Meme>('meme')} onClose={() => setDialog(null)} />}
       {dialog === 'starters' && extCfg.make && <StarterPicker onClose={() => setDialog(null)} onPick={k => (setDialog(null), void extCfg.make!(k))} />}

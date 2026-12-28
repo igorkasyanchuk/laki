@@ -16,7 +16,7 @@ import { homedir, release, userInfo } from 'node:os'
 import type { ElicitView } from '../shared/elicit.ts'
 import { askLate } from './lateAsks.ts'
 import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
-import { scriptLog } from './scriptLogs.ts'
+import { scriptKept, scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
 import { teamHold, teamHook, teamSweep } from './team.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, askMark, type Perm, permOf, rulePattern, notable, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
@@ -917,7 +917,7 @@ export function view(): View {
     ...(n => n && { modelNeeds: n, claudeHas: claudeVersion() })(modelNeedsView()),
     popups: popupsView(),
     ...(agentCliMod.outdated.length && { agentUpdates: agentCliMod.outdated }), // A9: a dot on Settings
-    ...(state.backupLast && { backupLast: state.backupLast }), // #B2: Settings › General › Backup's last one
+    ...(scriptKept() && { scriptRuns: true as const }), ...(state.backupLast && { backupLast: state.backupLast }), // #B2: Settings › General › Backup's last one
     projects: state.projects.filter(p => !p.archived).map(p => projectView(p, p.kind ? undefined : cfgOf(p.id))), ...(state.desktops?.length && { desktops: state.desktops }), ...(b => b && { bots: b })(botsView()), // Desktops, Bots (Labs)
     ...(shelved.size && {
       archivedProjects: state.projects.filter(p => p.archived).map(p => ({
@@ -2081,7 +2081,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     if (sessions.get(tab.id) === s && tab.kind === 'agent' && rtOf(tab.id).status === 'running' && !asleep.has(tab.id) && died !== 'back') stuck(tab, 'exited', { code }) // #3: died mid-turn (one we ended isn't in sessions)
     if (sessions.get(tab.id) === s && tab.kind === 'agent' && ['running', 'waiting'].includes(rtOf(tab.id).status) && !asleep.has(tab.id)) setTimeout(() => (died === 'back' || sessions.get(tab.id) === s) && runHooks.gone?.([tab.id], died ? "the terminals' process stopped during its turn" : `its agent ended (code ${code})`, 'failed'), died ? 0 : RUN_GONE_MS).unref() // R178: its turn's own end may still be on its way
     if (tab.kind === 'setup' && sessions.get(tab.id) === s && code !== 0) s.term.write('', () => setupFailed(ws, tab, code, s.screenText(6)))
-    if (tab.kind === 'setup') rmSync(setupMarker(ws), { force: true }), s.term.write('', () => scriptLog(ws, 'setup', tab.cmd ?? '', born, code, s.allText().replace(/\s*\[process exited[^\]]*\]\s*$/, ''))) // less the session's own exit line
+    if (tab.kind === 'setup') rmSync(setupMarker(ws), { force: true }), (yours => s.term.write('', () => scriptLog(ws, 'setup', tab.cmd ?? '', born, code, s.allText().replace(/\s*\[process exited[^\]]*\]\s*$/, ''), yours)))(sessions.get(tab.id) !== s) // less the session's own exit line
     // one we ended (close, restart, wake, archive, shutdown) is no longer in sessions: not this tab's end any more
     if (sessions.get(tab.id) !== s) return
     if (asleep.has(tab.id)) return changed() // put to sleep (sleepTick): it stays, and says so

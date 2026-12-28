@@ -682,7 +682,7 @@ export function SettingsPage(p: {
   storage?: () => Promise<{ dir: string; bytes: number; folders: number }> // General › Storage: its folder, size and folders (the daemon's storageInfo)
   uiReset?: () => Promise<unknown> // Reset the interface: the daemon's settings to their defaults (SETTINGS_KEPT kept), every extension off
   logs?: (key: string, title: string) => void // development mode's: new: what making a workspace ran
-  scriptLogs?: () => void // development mode's setup and teardown runs
+  scriptLogs?: () => void // the kept setup and teardown runs, when there are or development mode is on
   presets: Preset[] // the daemon's: the settings', or its defaults
   accounts?: AccountsApi // claude's and codex's sign-ins (an older daemon: none)
   health?: () => Promise<HealthRow[]> // F63: what needs attention, as this opens
@@ -1520,9 +1520,9 @@ export function SettingsPage(p: {
                     </button>
                   </div>
                 )}
-                {s.devMode && p.scriptLogs && (
+                {p.scriptLogs && (
                   <div className="row">
-                    <span className="muted small grow">Setup & teardown: what each one printed and how it ended, for the last 30 workspaces, deleted ones too</span>
+                    <span className="muted small grow">Setup & teardown: what each one printed and how it ended, for the last 30 workspaces, deleted ones too; failed ones are always kept, the rest in development mode</span>
                     <button onClick={p.scriptLogs}>
                       <Icon name="file" /> Open
                     </button>

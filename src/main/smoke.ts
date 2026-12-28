@@ -1763,6 +1763,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bubble-front', async () => setFront(true), async () => !floater?.isVisible()],
     // U5: the Ship sheet on dark-mode (notes.txt uncommitted, its PR #42 open): its file with a box, the PR's title
     // drafted, Push to PR (the main button follows the PR)
+    // R366: a failed teardown says so; Show log opens its output, unfolded
+    ['script-log', async () => {
+      const project = (await named('fix-cart-total')).project
+      const was = (await rpc<View>('state')).projects.find(p => p.id === project)!.config ?? {}
+      await rpc('projectSet', { id: project, config: { ...was, teardown: 'echo the database is still up; exit 3' } })
+      const made = await rpc('wsNew', { project, preset: 'none', name: 'teardown-fails' })
+      await rpc('wsRm', { id: made.id })
+      await rpc('projectSet', { id: project, config: was })
+      await waitFor(() => hasText('.toast', 'teardown-fails: teardown failed (exit 3)'), 'its toast')
+      await clickText('.toast button', 'Show log')
+      await waitFor(() => hasText('.log-run[open] .log-line', 'the database is still up'), 'its output')
+    }, async () => (await key('Escape')(), await waitFor(async () => !(await has('.log-run')), 'closed'), true)],
     ['ship-sheet', async () => {
       await key('Escape')()
       ws.dark ??= await named('dark-mode')

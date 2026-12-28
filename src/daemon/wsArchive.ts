@@ -17,7 +17,7 @@ import { broken, forward, hosts, hostScript, hostUp, live, mac, making, readHost
 import { headOf, opOf } from './pr.ts'
 import { stopShares, stopTunnels } from './remote.ts'
 import { asleep } from './resources.ts'
-import { ranOf, scriptLog } from './scriptLogs.ts'
+import { ranOf, scriptRan } from './scriptLogs.ts'
 import { sparseAdd, sparseAs, wsDir } from './sparse.ts'
 import { chatFile, keepChats, rmStorage } from './storage.ts'
 import { run } from './toolStop.ts'
@@ -114,7 +114,7 @@ async function teardown(ws: Workspace): Promise<{ detached?: DetachedKept; left?
   const none: Tab = { id: '', workspace: ws.id, name: '', kind: 'shell' }
   // a worktree's, as setup is: a local workspace is the project's own folder, which other sessions (and you) still use
   const at = Date.now()
-  const ran = (code: number | null, text: string) => scriptLog(ws, 'teardown', cfg.teardown!, at, code, text)
+  const ran = (code: number | null, text: string) => scriptRan(ws, 'teardown', cfg.teardown!, at, code, text)
   if (cfg.teardown && ws.kind === 'worktree' && ws.host && ws.codespace === undefined) // a codespace's: its stop or delete
     await hostUp(ws.host)
       .then(h => sshIn(ws.host!, 'sh -s', hostScript(ws, lakiEnv(ws, none, {}, h.dir), `exec "$SHELL" -lc ${q(cfg.teardown!)}`)))

@@ -301,6 +301,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   a({ label: 'Search chats', icon: 'search', hint: kh('chatSearch'), run: () => setDialog('chats') })
   a({ id: 'shown', label: 'Recently shown: what agents opened in Laki', icon: 'eye', run: () => setDialog('shown') })
   a({ label: 'Recent actions', icon: 'history', tip: 'Undo what you did in the last 30 minutes, and read an error again', run: () => setDialog('recent') })
+  if (bridge && (settings.devMode || seen?.scriptRuns)) a({ label: 'Setup & teardown logs', icon: 'file', tip: 'What each script printed and how it ended', run: () => setDialog('scriptLogs') })
   if (hasCap(view, 'drafts')) a({ label: 'Drafts: every unsent message', icon: 'pencil', tip: 'What is typed in each tab\'s box and not sent: edit, send or delete them', run: () => setDialog('drafts') })
   for (const { w, m } of extMenus('palette', ws)) a({ label: `${w.name}: ${m.title}`, icon: 'panel', hint: m.key ? keyText(m.key) : 'extension', run: () => void extRun(w, m, hereCtx()) })
   if (group && tab && !('tab' in group)) for (const [dir, id, word] of [['left', 'paneLeft', 'to the left'], ['right', 'paneRight', 'to the right'], ['up', 'paneUp', 'above'], ['down', 'paneDown', 'below']] as const) (to => to && a({ label: `The pane ${word}`, icon: 'splitRight', hint: kh(id), run: () => (setDialog(null), paneTo(app, to)) }))(paneBeside(group, tab.id, dir)) // U177

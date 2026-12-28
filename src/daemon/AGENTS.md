@@ -176,7 +176,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/clientLog.ts` | T12: each trusted client's log (`clientDid`: a read folded per method and target per 5 minutes; ids and names only), calls with an unknown client token today; `src/renderer/src/SettingsClients.tsx` is Settings › Security › Trusted clients |
 | `src/daemon/secrets.ts` | `laki secret`: an agent asks you for a token on a masked card, gets a 0600 file's path |
 | `src/daemon/elicit.ts` | #1: claude's Elicitation hook held while its card waits (`elicitWait`, `ELICIT_WAIT`), the card's answer (`elicitAnswer`) as claude's JSON |
-| `src/daemon/scriptLogs.ts` | development mode's setup, teardown, suspend and resume runs: `scriptLog`, `scriptLogs`, `ranOf` |
+| `src/daemon/scriptLogs.ts` | setup, teardown, suspend and resume runs: the failed ones kept always, all in development mode (R366): `scriptLog`, `scriptRan` (a failure told, `scriptFailed`), `scriptLogs`, `scriptKept`, `ranOf` |
 | `src/daemon/shareSkills.ts` | #5: Share my skills between agents: `sharedFor` (the other agents' skills this one lacks), `claudeShared` (a plugin of links, `--plugin-dir`); Pi gets `--skill` each |
 | `src/daemon/wsTools.ts` | #6: a workspace's MCP servers and skills (`ws.mcp`, `ws.skillsOff`): `toolsNew` (laki new's, else the lead agent's workspace's), `wsTools` (Tools…) |
 | `src/daemon/browse.ts` | the agent browser's ops (`browse`: checks each, then asks the newest app window, `browseDone` its answer; upload's files through files.ts `uploadFiles`) and the sidebar's timers (`timer`); core.ts re-exports them |

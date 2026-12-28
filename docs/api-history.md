@@ -488,3 +488,4 @@ needs no bump: `settingsSet` keeps any field.
 479: `CheckRun.line` (its place in line), `checkAgain({ ws, now })`, `settings.checksAtOnce`, a project's `check.minutes` (R304)
 480: the view's `landRed` and `landAct({ id, do: 'revert' | 'fix' | 'drop' })`: a base gone red since a PR Laki merged (F174)
 481: `botChats` lists a bot's older tasks too (`threads/…`: `title`, `thread`) and reads one by `thread`; `BotView.older` (A192)
+482: the view's `scriptRuns` and the `scriptFailed` event (`name`, `kind`, `code`, `at`): a teardown, suspend or resume script that failed, its log kept without development mode too (R366)

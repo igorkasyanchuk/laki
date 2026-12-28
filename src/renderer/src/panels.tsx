@@ -204,7 +204,7 @@ export function Logs({ title, load, copy, onClose }: { title: string; load: () =
 
 // development mode's setup and teardown runs (Settings › General › Development): a row per workspace (the last 30,
 // deleted ones too), its newest run first; each opens to its runs, what they printed
-export function ScriptLogs({ load, copy, onClose }: { load: () => Promise<ScriptRun[]>; copy: (text: string) => void; onClose: () => void }) {
+export function ScriptLogs({ load, at, copy, onClose }: { load: () => Promise<ScriptRun[]>; at?: number /* R366: the run a toast is about: its workspace unfolded */; copy: (text: string) => void; onClose: () => void }) {
   const [runs, setRuns] = useState<ScriptRun[] | null>(null)
   const [err, setErr] = useState('')
   const get = () => load().then(r => (setRuns(r), setErr('')), e => setErr(String(e?.message ?? e)))
@@ -222,7 +222,7 @@ export function ScriptLogs({ load, copy, onClose }: { load: () => Promise<Script
       <div className="logs">
         {err && <div className="warn small">{err}</div>}
         {byWs.map(rs => (
-          <details key={rs[0].ws} className="log-run">
+          <details key={rs[0].ws} className="log-run" open={rs.some(r => r.at === at) || undefined}>
             <summary className={rs.some(r => r.code !== 0) ? 'warn' : ''}>
               {rs[0].name} · {rs[0].project} · {rs.map(r => `${r.kind} ${ended(r)}`).join(', ')} · {when(rs[0].at)}
             </summary>
@@ -239,7 +239,7 @@ export function ScriptLogs({ load, copy, onClose }: { load: () => Promise<Script
             ))}
           </details>
         ))}
-        {runs && !runs.length && <div className="muted small">Nothing yet: setup and teardown are kept from when development mode went on, for the last 30 workspaces.</div>}
+        {runs && !runs.length && <div className="muted small">Nothing yet: failed setup, teardown, suspend and resume runs are always kept, the others while development mode is on, for the last 30 workspaces.</div>}
       </div>
       <div className="row">
         <span className="muted small grow">Kept after a workspace is deleted, in Laki's data folder (script-logs).</span>

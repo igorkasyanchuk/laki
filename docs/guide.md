@@ -3858,8 +3858,9 @@ title large at the top and small in the glass head once you scroll.
   its checks, conflicts and review, what *fix CI*, *review* and *fix conflicts* sent to the agent or why not, what
   waited in its queue and went in, its tabs' turns and the command each tab started with; *Creation log* under it: what
   making each workspace ran, step by step (what was asked, git, the setup, the agent) or why it failed; *Setup &
-  teardown*: what the setup and teardown scripts printed and how they ended, a row per workspace for the last 30, kept
-  after a workspace is deleted (Laki's data folder, `script-logs`); *Pick an
+  teardown*: what the setup, teardown, suspend and resume scripts printed and how they ended, a row per workspace for the last 30, kept
+  after a workspace is deleted (Laki's data folder, `script-logs`); the failed ones are kept without development mode too, and a failed teardown,
+  suspend or resume says so with *Show log*; *Pick an
   element*: the rail's *Pick* (without the rail, the crosshair beside Help) or its hotkey, ⇧⌘C unless you record
   another, works on every page and over dialogs: point at anything in Laki's window, click, and it tells what it is
   (selector, React components, classes, styles, a screenshot) to copy into a prompt; Esc or a right click stops; *Reset the interface*: Laki as it starts: every setting at its default (the theme, Custom CSS, the rail and sidebar, the terminal, notifications, the experimental features), every extension off, Get started again, the window's layout (widths, open panels, folded projects, the selected workspace and tabs, text sizes); projects, workspaces, sessions, profiles and accounts, Laki AI, phone pushes, remote access, env, actions, templates, global memory, how long pasted images are kept, your editor, folders, timers and drafts stay; and per extension, *Logs* in Settings › Extensions: each fetch, how

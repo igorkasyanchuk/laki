@@ -219,6 +219,9 @@ export function useDaemon(a: DaemonCtx) {
         const w = viewRef.current?.workspaces.find(w => w.id === m.ws)
         const seen = document.hasFocus() && viewRef.current?.tabs.some(t => t.workspace === m.ws && shownTabs.current.includes(t.id))
         if (w && !seen && !w.muted && s?.notify !== false && s?.notifyOn?.done !== false) notify(`${wsName(w)} · setup`, noteCut(String(m.text)), String(m.tab), () => (setDialog(null), selectTab(String(m.tab))), s?.notifySound)
+      } else if (m.ev === 'scriptFailed') {
+        // R366: a teardown, suspend or resume that failed: its services may still run, or not be up
+        toast(`${m.name}: ${m.kind} failed (${m.code === null ? 'stopped' : `exit ${m.code}`})`, bridge ? () => setDialog({ scriptLogs: Number(m.at) }) : undefined, 'Show log', false, true)
       } else if (m.ev === 'prStuck') {
         // #3: a PR that just sits (the daemon's PR scan, once per kind): a notification to its workspace
         const s = viewRef.current?.settings
