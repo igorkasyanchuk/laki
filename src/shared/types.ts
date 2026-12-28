@@ -453,6 +453,7 @@ export const DISK_LOW = 5 // GB: settings.diskLow's default (resources.ts diskLo
 // ., a part ending .lock), else ''; feature/, me/, laki/
 export const prefixOk = (s: unknown) => (t => (t && t.length <= 60 && !/[\s~^:?*[\\\x00-\x1f\x7f]|\.\.|\/\/|^[-/.]|\/\.|@\{|\.lock\//.test(t) ? t : ''))(typeof s === 'string' ? s.trim() : '')
 export const PR_OFF: PRPerm[] = ['land', 'optional', 'askAgain'] // off unless turned on
+export type ReviewEvent = 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES' // F264: prReview's: GitHub's words
 export const prAllows = (c: ProjectConfig | undefined, act: PRPerm) => (PR_OFF.includes(act) ? c?.pr?.[act] === true : c?.pr?.[act] !== false)
 export type MergeMethod = 'squash' | 'merge' | 'rebase'
 export const MERGE_METHODS: MergeMethod[] = ['squash', 'merge', 'rebase']
@@ -2558,7 +2559,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 492
+export const API = 493
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

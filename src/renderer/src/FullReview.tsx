@@ -39,6 +39,7 @@ import { holdAt, reviewAt, reviewPlaces } from './places'
 import { reviewFile } from './reviewFile'
 import { ReviewMap } from './ReviewMap'
 import { CovTotal, useCoverage, useDiffCov } from './Covered'
+import { type Finish, FinishReview } from './FinishReview'
 import { OpinionButton } from './Opinion'
 import type { OpinionKept, OpinionResult } from './Opinion'
 
@@ -50,6 +51,7 @@ export type Talk = { author: string; body: string; at: string; url?: string; sta
 export type ReviewApi = PanelApi & {
   send: (tab: string, text: string) => Promise<unknown>
   post: (comments: Omit<ReviewNote, 'id' | 'quote'>[]) => Promise<unknown> // prReview
+  finish?: Pick<Finish, 'approve'> & { send: (o: Parameters<Finish['send']>[0], comments: Omit<ReviewNote, 'id' | 'quote'>[]) => ReturnType<Finish['send']> } // F264: with a verdict (none: an older daemon: Post on #n)
   threadsAll: () => Promise<Thread[]> // the PR's review threads with everyone's comments (prThreads all)
   talk: () => Promise<Talk[]> // prTalk
   say: (body: string) => Promise<unknown> // prSay: a comment on the conversation, as you
@@ -140,7 +142,7 @@ const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous fil
 type Next = { name: string; files?: number; pr: string; more: number; key?: string; go: () => void } // files: its diff's, once scanned
 type Unpushed = { commits: number; dirty: number } // U2: what Ship would push that the PR hasn't
 export function FullReview({ ws, unpushed, project, base, branch, pr, linked, empty, worktree, api: wsApi, stat, notesAt, caps, onOpen, onTight, next, primary, phone, conflicts, agents = [], onAnswer }: { phone?: () => void /* Continue on phone */;
-  conflicts?: number /* files merging the base in conflicts in (Stat's) */; ws: string; unpushed?: Unpushed; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge' | 'conflict'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined; agents?: TabView[] /* the workspace's agent tabs: the Agent tab */; onAnswer?: (tab: string, n: number) => Promise<unknown> }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), in the head always, the bar too once all are viewed
+  conflicts?: number /* files merging the base in conflicts in (Stat's) */; ws: string; unpushed?: Unpushed; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge' | 'conflict' | 'mine'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined; agents?: TabView[] /* the workspace's agent tabs: the Agent tab */; onAnswer?: (tab: string, n: number) => Promise<unknown> }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), in the head always, the bar too once all are viewed
   const [scope, setScope] = useScope('laki.reviewScope', !!pr && pr.forge !== 'gitlab', !!linked, worktree, false, empty, !!(unpushed?.commits || unpushed?.dirty)) // Diff.tsx: Branch, Uncommitted, PR #n (U2: Branch while it has work the PR hasn't)
   const all = scope === 'pr'
   const unc = scope === 'uncommitted'
@@ -705,14 +707,20 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     const to = api.agents.find(a => unchanged.some(n => n.tab === a.id)) ?? api.agents[0] // its tab closed since: the first agent's
     if (to) send(to.id, unchanged.some(n => n.tab === to.id) ? unchanged.filter(n => n.tab === to.id) : unchanged, true)
   }
+  // F264: Finish review…: the comments of now go with it; the head its Approve is of: the PR diff's, else the PR's as this diff was read
+  const [finishing, setFinishing] = useState(false)
+  const readAt = useRef<string>(undefined)
+  useEffect(() => void (readAt.current = all ? d?.head : pr?.head), [d]) // eslint-disable-line react-hooks/exhaustive-deps
+  const forPr = (l: ReviewNote[]) => l.map(({ path, line, startLine, side, body }) => ({ path, line, startLine, side, body: forGitHub(body) }))
+  const posted = (out: ReviewNote[]) => (setNotes(l => l.filter(x => !out.includes(x))), void api.mark().catch(() => {}))
   const post = () => {
     if (busy || !notDone.length) return
     setBusy(true)
     setSent('')
     const out = notDone
     api
-      .post(out.map(({ path, line, startLine, side, body }) => ({ path, line, startLine, side, body: forGitHub(body) })))
-      .then(() => (setNotes(n => n.filter(x => !out.includes(x))), void api.mark().catch(() => {})), e => setSent(String(e?.message ?? e))) // GitHub's no: all of them stay
+      .post(forPr(out))
+      .then(() => posted(out), e => setSent(String(e?.message ?? e))) // GitHub's no: all of them stay
       .finally(() => setBusy(false))
   }
 
@@ -1407,6 +1415,17 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                   )}
                   {sent && <div className="warn small">{sent}</div>}
                   <div className="fr-send">
+                    {finishing && pr && api.finish && (
+                      <FinishReview
+                        ws={ws}
+                        n={notDone.length}
+                        mine={!!pr.mine}
+                        head={readAt.current}
+                        finish={{ approve: api.finish.approve, send: o => api.finish!.send(o, forPr(notDone)).then(r => (r.moved || posted(notDone), r)) }}
+                        onSent={() => setFinishing(false)}
+                        onClose={() => setFinishing(false)}
+                      />
+                    )}
                     {agent ? (
                       <span className="split">
                         <button className="primary" disabled={busy || !fresh.length} onClick={() => send(agent.id)} data-tip="The comments not sent yet, one message, when its turn ends · ⌘⏎">
@@ -1417,7 +1436,11 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                     ) : (
                       <span className="muted small">No agent running here</span>
                     )}
-                    {pr && (
+                    {pr && api.finish && pr.forge !== 'gitlab' ? (
+                      <button aria-expanded={finishing} onClick={() => setFinishing(x => !x)} data-tip={`One review on ${prNo(pr)}, as you, with these comments: Comment, Approve or Request changes`}>
+                        Finish review…
+                      </button>
+                    ) : pr && (
                       <button disabled={busy || !notDone.length || pr.forge === 'gitlab'} onClick={post} data-tip={pr.forge === 'gitlab' ? 'GitHub only for now: send them to the agent' : `One review on GitHub, as you: each line must be in PR #${pr.number}'s diff`}>
                         Post on {prNo(pr)}
                       </button>

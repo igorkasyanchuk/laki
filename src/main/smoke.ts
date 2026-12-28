@@ -308,6 +308,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.fr-diff .ld-mark')()
     }, () => js<boolean>("document.querySelector('.fr-cpop textarea')?.value === 'Look at this later'")],
     ['review-draft-off', () => clickText('.fr-cpop button', 'Cancel'), () => js<boolean>("!document.querySelector('.fr-cpop') && !document.querySelector('.fr-diff .ld-mark')")],
+    // F264: Finish review…: its summary kept over Esc, the verdicts, Submit off with nothing to say
+    ['review-finish', async () => {
+      await clickText('.fr-notes-head button', 'Yours')
+      const open = async () => (await clickText('.fr-send button', 'Finish review'), await waitFor(() => has('.fr-finish textarea'), 'its box'))
+      await open()
+      await js("(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, 'Two things first'); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.fr-finish textarea'))")
+      await js("document.querySelector('.fr-finish textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+      await waitFor(async () => !(await has('.fr-finish')), 'Esc closes it')
+      await open()
+    }, () => js<boolean>("document.querySelector('.fr-finish textarea')?.value === 'Two things first' && document.querySelectorAll('.fr-ways input').length === 3 && !document.querySelector('.fr-finish .primary').disabled")],
+    ['review-finish-off', async () => (await js("(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, ''); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.fr-finish textarea'))"), await waitFor(() => js<boolean>("document.querySelector('.fr-finish .primary').disabled"), 'nothing to send'), await clickText('.fr-finish button', 'Close')), async () => !(await has('.fr-finish'))],
     // the change map (Diff.tsx ChangeMap) beside a diff taller than its scroller: a press near its bottom scrolls there
     ['review-map', async () => {
       // the demo's diff is short: its rows drawn 4 times as tall, then a shorter window (the map measures as it resizes)

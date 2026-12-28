@@ -198,3 +198,7 @@ more), by someone `trusted` lets an agent act on (`authorAssociation`, or a bot 
 R302: `autoPR`'s merge when green asks `shared/landWhy.ts` why not yet; `behind` alone (green, no review missing, its agent idle,
 nothing unpushed here) has `prUpdate.ts` `updateBehind` run `gh pr update-branch`, once a head (`fix.updated`), three a PR
 (`fix.updates`; the switch turned on again starts over), then `overToYou`. The project's `pr.update: false` stops it.
+
+Finish review (F264, FinishReview.tsx, `test/pr.test.ts`): `prReview` takes `event` (`COMMENT` unset, `APPROVE`, `REQUEST_CHANGES`), `body` and `head`, one `gh api …/reviews` with the comments. Refused before gh runs: another word, a verdict on
+your own PR (`pr.mine`), an Approve with the project's switch off (`prAllows`), a Comment or Request changes with neither words nor comments. An Approve asks gh for the head now (`headNow`): not the one the diff was read at (`head`: the PR diff's own, else the
+PR's as the worktree's diff loaded), nothing is sent and `moved` says the new head and how many commits since; the next Submit sends that head. A verdict has the PR scanned at once, as `prAct`'s Approve. `hasCap` `review.finish`: an older daemon has *Post on #n*.

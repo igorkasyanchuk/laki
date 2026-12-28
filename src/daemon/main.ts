@@ -788,7 +788,7 @@ const api = {
   agentCommands: (p: In<typeof agentCommands>) => agentCommands(p), // the prompt boxes' / menu
   skillSet: (p: In<typeof skillSet>) => skillSet(p),
   prComment: (p: In<typeof prMod.prComment>) => prMod.prComment(p),
-  prReview: (p: In<typeof prMod.prReview>) => prMod.prReview(p).then(r => (reviewsMod.reviewSent(p.ws), r)),
+  prReview: (p: In<typeof prMod.prReview>) => prMod.prReview(p).then(r => (r.moved || reviewsMod.reviewSent(p.ws), r)),
   issueList: (p: In<typeof prMod.issueList>) => prMod.issueList(p),
   prAct: (p: In<typeof prMod.prAct>) => prMod.prAct({ ws: p.ws, act: p.act, who: p.who, method: p.method, deleteBranch: p.deleteBranch, head: p.head, force: p.force === true, from: p.from }).then(r => (p.act === 'approve' && reviewsMod.reviewSent(p.ws), r)),
   mergeQueueStart: (p: In<typeof prMod.mergeQueueStart>) => prMod.mergeQueueStart({ wss: p.wss }), // the user's only (gates.ts AGENT_NO): each PR's project allows merging, its merge gates apply

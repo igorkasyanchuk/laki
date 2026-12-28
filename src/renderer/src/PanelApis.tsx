@@ -4,7 +4,7 @@
 
 import type { CanvasPin } from './Canvas'
 import type { ParamsOf } from '../../shared/api'
-import { aiOn, type Annotations, type Blame, type TurnKept, type View, type WorkspaceView } from '../../shared/types'
+import { aiOn, prAllows, type Annotations, type Blame, type TurnKept, type View, type WorkspaceView } from '../../shared/types'
 import type { Coverage } from '../../shared/lcov'
 import type { LockDiff } from '../../shared/lockDiff'
 import type { ReviewNote } from '../../shared/reviewNotes'
@@ -169,6 +169,7 @@ export function panelApisOf(r: PanelApisIn) {
     ...(hasCap(view, 'second.opinion') && { opinion: (uncommitted: boolean, rest?: boolean) => api.call('secondOpinion', { ws: w.id, uncommitted, rest, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], w.id) }) }), // another agent's read-only review (Opinion.tsx)
     ...(hasCap(view, 'opinion.kept') && { opinionLast: (sent?: number[]) => api.call('opinionLast', { ws: w.id, ...(sent && { sent }) }) }), // its last one, kept (API 280)
     ...(hasCap(view, 'review.steps') && { walk: (uncommitted: boolean, o?: { again?: boolean; kept?: boolean }) => api.call<Walk | null>('reviewSteps', { ws: w.id, uncommitted, ...o }), walkOff: aiOn(settings) ? undefined : 'Laki AI is off: Settings › AI' }), // R13: Walk through
+    ...(hasCap(view, 'review.finish') && { finish: { approve: prAllows(view?.projects.find(p => p.id === w.project)?.config, 'approve'), send: (o, comments) => api.call<{ url?: string; n: number; moved?: { head: string; n?: number } }>('prReview', { ws: w.id, comments, ...o }).then(r => (r.moved || toast(`Review sent on PR #${w.pr?.number}`, r.url ? () => openExternal(r.url!) : undefined, 'Open', true), r)) } }), // F264
     post: comments => api.call<{ url?: string; n: number }>('prReview', { ws: w.id, comments }).then(r => (r.url ? toast(`Posted ${r.n} comment${r.n === 1 ? '' : 's'} on PR #${w.pr?.number}`, () => openExternal(r.url!), 'Open', true) : done(`Posted ${r.n} comment${r.n === 1 ? '' : 's'} on PR #${w.pr?.number}`))),
   })
   // an artifact opened: HTML and Markdown in the app's viewer (Settings › General › Storage, unless In the browser), the

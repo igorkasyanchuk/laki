@@ -499,3 +499,4 @@ needs no bump: `settingsSet` keeps any field.
 490: `widgetContext({ id, full, sample, ws, turn })`: a JS extension's page's `window.laki` data, for one that takes it with `laki.onData` (F126)
 491: `scheduleRelease` starts an event that waits in line too, `drop` drops it; a task's `again.runs`, the log rows of those that wait; `trigger.soon` (W112)
 492: a workflow run's `wait.cut` (a command a restart cut: three choices), a run block's `restart` (W115)
+493: `prReview`'s `event` (COMMENT, APPROVE, REQUEST_CHANGES), `body` alone and `head` (`moved`: commits since) (F264)

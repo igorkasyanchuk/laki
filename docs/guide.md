@@ -851,13 +851,15 @@ selected workspace's PR is in the status bar.
   number, or select part of a line (or several) and press *Comment*; *Add to the review* puts it in *Yours* with the
   file, its lines and the words you picked, *Send to <agent>* sends it now.
   Paste or drop a screenshot or a file into a comment (here and in Changes): it shows as a chip under the words (× takes
-  it out), and the agent gets each file's path with the comment. GitHub gets the words only (*Post on #n*, *Comment on
+  it out), and the agent gets each file's path with the comment. GitHub gets the words only (*Finish review…*, *Comment on
   PR*), with a note that the files went to the agent.
   *Send to <agent>* gives the ones not sent yet to the workspace's agent as one message when its turn ends (▾: another
   agent). Sent ones stay, with a chip: *sent*, then, as that agent's next turn ends, *changed here* (the turn changed
   their lines, 3 around them, or deleted the file: *What changed* lights its lines in the diff) or *not changed*;
   *Accept* puts one under *Done*, and *Remind the agent* sends only the ones not changed again;
-  *Post on #n* posts them on GitHub as one review, as you; a line not in the PR's diff stops it, by name, and nothing
+  *Finish review…* ends it on GitHub as one review, as you, with them: a summary, and *Comment*, *Approve* (needs no words) or *Request changes*
+  (words or a comment). Your own PR takes a comment only, *Approve* follows the project's switch, and commits pushed since you read the diff hold an *Approve* until you
+  Submit again. What you typed stays till it's sent; a line not in the PR's diff stops it, by name, and nothing
   goes. A file's pin (p, or its right click's *Pin to the top*) keeps it first in the list and in the diff, in the order
   you pinned them, until you unpin it; kept on this Mac per workspace. Keys: j / k the next or last file, ] / [ the next or
   last change (into the next or last file at a file's end), v Viewed, b blame, p pin, c a comment on the line under the
