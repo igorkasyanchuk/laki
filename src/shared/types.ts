@@ -1729,6 +1729,7 @@ export type Bot = { important?: { path?: string; url?: string; title?: string; a
   rotatedAt?: number // its last fresh chat
   wip?: number // R14: Workspaces at once (1 to 10; unset: BOT_WIP): its own with an agent at work or asking (bots.ts botWip)
   fallbacks?: BotFallback[] // R16: Runs with's next ones, in order (BOT_FALLBACKS at most), for when its backend is at its plan's limit (ai.ts runWith)
+  halted?: BotHalt[] // A185: what it missed while your Stop held it, the main Stop's and each stopped thread's; never in the view
   limited?: { backend: AiBackend; until: number; on?: number; n?: number; said?: true } // R16: its backend at its limit until then; on: the fallback it runs on meanwhile; A181: none: nothing runs till then (what comes waits); n: no reset said, how many tries in a row; said: you were told
 }
 // an address (https; http for this Mac) or a command and its arguments; token: a secret of its vault by name, never a value
@@ -1768,6 +1769,9 @@ export const BOT_LEVELS = ['laki', 'ask', 'full'] as const
 export type BotLevel = (typeof BOT_LEVELS)[number]
 // A42: one wake-up for several tabs' turns: done: the ones that ended as they should (their ends held in its events till the
 // last), lost: an error, a close, a stop (told at once); by: told then anyway; thread: the side thread it asked in
+// A185: what your Stop kept (botHalt.ts): evs, its events not read yet; ws, how each workspace it stopped following stood
+// (tabs: what each agent did); tabs, the waits it dropped; back: you wrote since, its next turn has them
+export type BotHalt = { at: number; thread?: string; back?: true; evs: { ws: string; text: string; said?: true }[]; ws: { id: string; tabs: Record<string, string>; check?: string; pr?: string }[]; tabs: { id: string; f: BotFollow }[] }
 export type BotJoin = { id: string; at: number; by: number; tabs: { id: string; name: string; agent: string; ws: string }[]; also?: { id: string /* bot:<id>, batch:<id>, run:<id> */; name: string }[] /* A116 */; done: string[]; lost?: string[]; thread?: string; note?: string }
 export const BOT_JOINS = 5
 export const JOIN_TABS = 8

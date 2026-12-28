@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - For developers: a release and its dry run start on battery too; nothing asks to plug the Mac in.
+- A bot you stopped forgets nothing: your next message brings it what it missed (an agent that finished, a check that failed, another bot's answer), once and in the same turn. Nothing runs before you write.
 
 ## 0.115.0 · Dec 28, 2026
 

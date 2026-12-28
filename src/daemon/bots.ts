@@ -59,6 +59,7 @@ import { actsToday, helperClose } from './botActs.ts'
 import { inboxTake, procsDrop, procsView, taskDoneSay } from './botWork.ts'
 import { doingOf } from './botDoing.ts'
 import { gaveUp, giveUpsDone } from './botGiveUp.ts'
+import { halt, haltHeard } from './botHalt.ts'
 import { silentKeep, silentOf, silentWhy } from './botSilent.ts'
 import { stepsWire, workEnds } from './botSteps.ts'
 import type { StepOut } from '../shared/botSteps.ts'
@@ -1146,7 +1147,7 @@ export function botsView(): BotView[] | undefined {
     const qt = restTill(b, now()) // K5, L7
     const { usd: spentDay, guess } = botSpendToday(b) // L4: the bar's meter
     const capDay = botCapToday(b)
-    return { ...b, tasks, ...((l => l && { shelf: l })(shelfOf(b.id))), ...(cards.length && { cards }), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
+    return { ...b, halted: undefined, tasks, ...((l => l && { shelf: l })(shelfOf(b.id))), ...(cards.length && { cards }), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
       ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0),
       state: qs.some(q => !q.busy) /* A182: another chat of its at work hides no question */ ? 'asks' : f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(((b.capToday?.over && b.capToday.day === dayOf(now())) || b.capMonthNow?.over) && { over: true as const }),
       ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((q => q && { ask: q })(qs[0]?.card ?? ((m => m && askCardOf(m))(cards.length ? openAsk(f.msgs) : undefined)))), ...(qs.length > 1 && { asks: qs.map(q => q.card) }), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),
@@ -1202,7 +1203,7 @@ const EVENTS_MAX = 20 // queued per bot: the oldest go
 const QUOTE_HEAD = 200, QUOTE_TAIL = 600 // A43: what it set out to say, and how it ended (what's done, what's left)
 // an ask's command, an answer, a check's output, as data under a line: a model reads it and the chat's file keeps it, so
 // secrets' shapes masked
-const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_HEAD + QUOTE_TAIL ? `${t.slice(0, QUOTE_HEAD)}\n[… ${t.length - QUOTE_HEAD - QUOTE_TAIL} characters …]\n${t.slice(-QUOTE_TAIL)}` : t)}`)(redact(text ?? '').trim())
+export const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOTE_HEAD + QUOTE_TAIL ? `${t.slice(0, QUOTE_HEAD)}\n[… ${t.length - QUOTE_HEAD - QUOTE_TAIL} characters …]\n${t.slice(-QUOTE_TAIL)}` : t)}`)(redact(text ?? '').trim())
 // asks (W61): its turn ended with a question to the user, open in that chat: no answer yet (botPicked waits for it)
 export type BotSaid = { text?: string; cost?: number; asks?: { chat: string; id: string; text: string }; against?: string /* R179: what speaks against its Done: */ }
 export type BotFrom = { room?: string /* A113: a Room's group: what it starts in this turn is told there once done */; origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; images?: string[] /* R163: the pictures among them, for its model */; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true | ((e: unknown) => boolean) /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
@@ -1242,6 +1243,7 @@ function evSave(id: string) {
   } catch {} // its write below says it
   keepFile(evFile(id), `${botName(id)}'s events`, () => JSON.stringify(list)) // R192
 }
+export const wsEvents = (id: string, ws: string) => !!pending.get(id)?.some(e => e.ws === ws && !e.said) // botHalt.ts
 const evSet = (id: string, list: Ev[]) => void (list.length ? pending.set(id, list) : pending.delete(id), evSave(id))
 // past EVENTS_MAX the oldest go, and one line first says how many (R75: never silently)
 const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
@@ -1625,7 +1627,7 @@ function followed(id?: string) {
 // a tab by its agent (claude, codex, a preset's name): its own name its title can change (an agent's words, never in Laki's)
 const agentOf = (tab: Tab) => (tab.kind === 'agent' && tab.preset) || 'its agent'
 // its name in quotes, a line: an agent may rename its workspace, a PR's title may stand for it (quoted text, not Laki's)
-const where = (ws: Workspace) => `${JSON.stringify(line(wsShown(ws), 80))} (${state.projects.find(p => p.id === ws.project)?.name ?? ws.project})`
+export const where = (ws: Workspace) => `${JSON.stringify(line(wsShown(ws), 80))} (${state.projects.find(p => p.id === ws.project)?.name ?? ws.project})`
 // queued for the bot that started it (ownerOf), and for each that waits on that tab's turn (its follows), in the chat its
 // message came from. end: done (nothing more comes of that turn) ends those waits once the bot read it; ask, working
 // (its Done check failed, a limit it goes on after): told, still waited on. A wait whose message is still in the queue
@@ -1951,7 +1953,7 @@ export function botsCatchUp(id?: string) {
 }
 // its line: undefined while there's nothing to say (every agent at work)
 // late: as Laki comes back: a turn that ended meanwhile has its JSON looked at here (A118: no turn's end was heard)
-function standing(ws: Workspace, tabs: Tab[], whole: boolean, late = false) {
+export function standing(ws: Workspace, tabs: Tab[], whole: boolean, late = false) {
   const idle = tabs.filter(t => rtOf(t.id).status !== 'running' && !t.riskHeld) // a held turn (Risk Hold) hasn't ended yet: its Keep or Undo tells
   if (tabs.length && !idle.length) return
   const says: string[] = []
@@ -2287,7 +2289,7 @@ export function botHeard(id: string, chat?: string) {
     if (f?.id === id && !(f.stopped && f.thread && still.has(f.thread)) && (f.stopped || f.wakes || f.mark !== undefined)) w.keptBy === f ? (w.keptBy = followAnew(f)) : (w.fromBot = followAnew(f)) // W31: idle from 0 too
   }
   save()
-  if (still.size === 0) (b => b && giveUpsDone(b, chat))(state.bots?.find(b => b.id === id)) // A140
+  ;(b => b && (haltHeard(b, still), still.size === 0 && giveUpsDone(b, chat)))(state.bots?.find(b => b.id === id)) // A185, A140
   if (open) botsCatchUp(id)
 }
 // the Work tab's Stop following / Follow again: one workspace it started, its events dropped or back (its wakes from 0)
@@ -2378,12 +2380,14 @@ export function botKeepOff(o: { ws: string }) {
   changed()
   return { ok: true }
 }
-// Stop: its events dropped and its workspaces followed no more (your next message: again). thread (A99): that one's alone:
+// Stop: its events taken out and its workspaces followed no more (your next message: again, with what it missed: botHalt.ts). thread (A99): that one's alone:
 // the events that would wake it, its joins and waits, the workspaces started from it
 export function botQuiet(id: string, thread?: string) {
   const b = state.bots?.find(x => x.id === id)
   if (!b) return
-  evSet(id, thread ? (pending.get(id) ?? []).filter(e => wokenChat(b, e) !== botChat(id, thread)) : [])
+  const goes = (e: Ev) => !thread || wokenChat(b, e) === botChat(id, thread)
+  halt(b, (pending.get(id) ?? []).filter(e => goes(e) && !e.out && !e.cut), thread) // A185: for your next message; out: the turn it stops had them
+  evSet(id, (pending.get(id) ?? []).filter(e => !goes(e)))
   b.joins = thread ? b.joins?.filter(j => j.thread !== thread) : undefined // A42
   if (!b.joins?.length) delete b.joins
   for (const t of b.threads ?? []) if (!thread) delete t.stopped

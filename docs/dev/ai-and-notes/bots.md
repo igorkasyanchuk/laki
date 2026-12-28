@@ -105,8 +105,10 @@ chat or thread, so a catch-up's report checks them too) may say otherwise: the f
 buttons; Quiet, at the Mac, or about a workspace Recording mode hides: none), and it keeps following; R10: one that says too little (shared/botDone.ts `doneOk`, a rule: 6 words past
 filler, not refs alone, not its workspaces' names again) gets one follow-up, `DONE_ASK` (what changed and where), its
 answer taken as it is; meanwhile (`doneAsked`) the view's `last` drops the `Done:` (no notice), and `botsDigest` shows
-the answer, not the line asked about; Stop (`botStop`: `botQuiet`) drops its events and stops following all of
-them. Your next message to it (`botAsk`: `botHeard`) follows them again, the counts from 0; A98: only yours (`BotFrom.yours`: a suggestion's
+the answer, not the line asked about; Stop (`botStop`: `botQuiet`) takes its events away and stops following all of
+them. Your next message to it (`botAsk`: `botHeard`) follows them again, the counts from 0; A185 (`botHalt.ts`): what the Stop took, how each
+workspace it stopped stood and the waits on tabs it dropped are in `Bot.halted` (state.json, never the view), and that message's turn has one folded
+Laki line in front of it (*While you were stopped*: what waited, each workspace that moved since, 6 KB at most), so a CLI's session hears it too (`aiSeen.ts`); A98: only yours (`BotFrom.yours`: a suggestion's
 Start, your room message): a routine's, an event's, another bot's or a workflow's ask leaves `stopped`, `wakes`, `idle` as they are. botSystem tells it a
 wake-up may message that workspace's agent and read state, and start no new workspace unless the task asked for more.
 After a restart: `botsCatchUp`, a tick after `aiResume` and from `botHeard` when the bot had a

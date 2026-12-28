@@ -31,6 +31,12 @@ export function followOn(tab: Tab, by: Follower | undefined, text?: string, woke
   save()
   return old ? undefined : id
 }
+// A185: a wait your Stop dropped, on again: queued while its message still is, else its turn is on or over the next end
+export function followAgain(tab: Tab, f: BotFollow) {
+  const { msg, nth, woke, ...on } = f
+  const queued = f.state === 'queued' && tab.queue?.some(t => keyOf(t) === msg)
+  tab.follows = [...(tab.follows ?? []), queued ? f : { ...on, state: 'armed' as const, at: Date.now() }].slice(-FOLLOWS_MAX)
+}
 // a new tab's prompt: in its queue (its start waits: a setup script, a cap), or its first turn already
 export const followNew = (tab: Tab, by: Follower | undefined, prompt?: string) => void (prompt && followOn(tab, by, tab.queue?.[0] !== undefined && tab.queue[0].endsWith(prompt) ? tab.queue[0] : undefined, false, 0))
 // deliver types it: its turn starts now, and the id of the wait it armed (queue.ts' flight keeps it); back: it never got
