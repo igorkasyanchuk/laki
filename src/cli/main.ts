@@ -1047,8 +1047,8 @@ async function main() {
           return out(w, `${w.id} on ${w.branch}: ${w.path}`)
         }
         const r = await rpc<{ entries: { id: string; project: string; name: string; kind: string; branch?: string }[]; failed: string[] }>('workRestore', { from: caller() }, 3600_000)
-        const what: Record<string, string> = { files: 'uncommitted files', branch: 'commits', archived: "an archived workspace's files", trash: "a deleted workspace's files" }
-        return out(r, [...r.entries.map(e => `${e.id.padEnd(5)} ${e.project}  ${e.name}: ${what[e.kind]}${e.branch ? ` (${e.branch})` : ''}`), ...r.failed.map(x => `Not brought back: ${x}`), r.entries.length ? 'No branch here moved. laki restore --work <number> makes a workspace of one.' : 'No work in it.'].join('\n'))
+        const what: Record<string, string> = { files: 'uncommitted files', branch: 'commits', archived: "an archived workspace's files", trash: "a deleted workspace's files", head: 'last commit, on no branch', unrestored: "files a Restore couldn't put back" }
+        return out(r, [...r.entries.map(e => `${e.id.padEnd(5)} ${e.project}  ${e.name}: ${what[e.kind] ?? 'commits'}${e.branch ? ` (${e.branch})` : ''}`), ...r.failed.map(x => `Not brought back: ${x}`), r.entries.length ? 'No branch here moved. laki restore --work <number> makes a workspace of one.' : 'No work in it.'].join('\n'))
       }
       const before = cmd === 'restore' && /^before-/.test(rest[0] ?? '') && (await rpc<{ name: string }[]>('beforeCopies', { from: caller() })).some(c => c.name === rest[0]) // R188: a copy made before an update
       if (cmd === 'restore' && rest[0] && (before || /\.(tgz|tar\.gz)$/.test(rest[0]) || gzipped(rest[0]))) {

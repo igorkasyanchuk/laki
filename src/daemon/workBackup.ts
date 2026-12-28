@@ -1,6 +1,7 @@
 // R189: the work only this Mac has, in a backup (laki backup --work; settings.backupWork: the weekly one's): a git bundle
 // per project, work/<n>.bundle, of what no remote has: each live workspace's branch and its uncommitted files (as a commit
-// on top, archiveKeep's: ignored files, a .env among them, never), what Archive and the trash keep (refs/laki). Nothing a
+// on top, archiveKeep's: ignored files, a .env among them, never), what Archive, the trash and a failed Restore keep
+// (refs/laki), and a commit on no branch (R259: a detached HEAD, an archived one whose branch is gone). Nothing a
 // remote lacks: no bundle. work/manifest.json: whose each ref is, the origin (no credentials), the root commits. The refs
 // it makes (TEMP) go again, an earlier run's too. One project that fails is named, the backup goes on.
 // Back: dataBackup.ts puts the folder in <data>/restored-work; workRestore fetches each bundle into refs/laki/restored/ of
@@ -17,7 +18,7 @@ import { archiveKeep } from './files.ts'
 const TEMP = 'refs/laki/work/'
 const BACK = 'refs/laki/restored/'
 const TEXT_MAX = 1 << 20 // a file read for secrets: this big at most
-type Entry = { ref: string; kind: 'files' | 'branch' | 'archived' | 'trash'; ws?: string; name: string; branch?: string }
+type Entry = { ref: string; kind: 'files' | 'branch' | 'archived' | 'trash' | 'head' | 'unrestored' /* R259: a commit on no branch; files a Restore couldn't put back */; ws?: string; name: string; branch?: string }
 type Packed = { name: string; file: string; origin?: string; roots: string[]; entries: Entry[] }
 export type WorkDone = { projects: number; entries: number; bytes: number; secrets: string[]; failed: string[] }
 
@@ -48,20 +49,33 @@ async function packed(p: Project, failed: string[], into?: string): Promise<{ en
     for (const w of wss.filter(x => !x.archived && existsSync(x.path))) {
       const ref = `${TEMP}${w.id}`
       const has = await archiveKeep(w, ref, false, true).catch(e => (failed.push(`${p.name}, ${wsShown(w)}: ${firstLine(e)}`), false)) // its commits still go
-      if (!has) continue
+      if (!has) {
+        const at = await loose(p, w) // R259: under a ref of its own meanwhile, nothing switched; with files, their commit is on it
+        if (at) await git(p, ['update-ref', `${ref}-head`, at]), all.push({ ref: `${ref}-head`, kind: 'head', ws: w.id, name: wsShown(w) })
+        continue
+      }
       all.push({ ref, kind: 'files', ws: w.id, name: wsShown(w), branch: w.branch })
       secrets.push(...(await secretFiles(p, w, ref)))
     }
-    const refs = new Set((await git(p, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/laki/archived', 'refs/laki/trash'])).split('\n'))
+    const refs = new Map((await git(p, ['for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads', 'refs/laki/archived', 'refs/laki/archived-head', 'refs/laki/trash', 'refs/laki/unrestored'])).split('\n').map(l => l.split(' ') as [string, string]))
     for (const w of wss) if (w.branch && refs.has(`refs/heads/${w.branch}`)) all.push({ ref: `refs/heads/${w.branch}`, kind: 'branch', ws: w.id, name: wsShown(w), branch: w.branch })
-    for (const ref of refs) {
-      const m = /^refs\/laki\/(archived|trash)\/(.+)$/.exec(ref)
+    for (const [ref, sha] of refs) {
+      const m = /^refs\/laki\/(archived|trash|archived-head|unrestored)\/(.+)$/.exec(ref)
       if (!m) continue
-      const w = state.workspaces.find(x => x.id === m[2]) ?? state.wsTrash?.find(x => x.id === m[2])
-      all.push({ ref, kind: m[1] as 'archived' | 'trash', ws: m[2], name: w?.name || m[2] })
+      const id = m[1] === 'unrestored' ? m[2].replace(/-\d+$/, '') : m[2] // <ws>-<time>
+      const w = state.workspaces.find(x => x.id === id) ?? state.wsTrash?.find(x => x.id === id)
+      // R259: its branch's last commit, there with the branch or under its files already
+      if (m[1] === 'archived-head' && (refs.get(`refs/heads/${w?.branch}`) === sha || (await git(p, ['rev-parse', '-q', '--verify', `refs/laki/archived/${id}^`]).catch(() => '')) === sha)) continue
+      all.push({ ref, kind: m[1] === 'archived-head' ? 'head' : (m[1] as 'archived' | 'trash' | 'unrestored'), ws: id, name: w?.name || id })
     }
     const entries: Entry[] = []
-    for (const e of all) if (!entries.some(x => x.ref === e.ref) && Number(await git(p, ['rev-list', '--count', '-1', e.ref, '--not', '--remotes']))) entries.push(e)
+    const commits = new Set<string>()
+    for (const e of all) {
+      if (entries.some(x => x.ref === e.ref) || !Number(await git(p, ['rev-list', '--count', '-1', e.ref, '--not', '--remotes']))) continue
+      const at = e.kind === 'branch' || e.kind === 'head' ? await git(p, ['rev-parse', e.ref]) : e.ref
+      if (e.kind === 'head' && commits.has(at)) continue // on a branch, or in here, already
+      commits.add(at), entries.push(e)
+    }
     if (!entries.length) return
     const what = [...entries.map(e => e.ref), '--not', '--remotes']
     if (into) await git(p, ['bundle', 'create', '--quiet', into, ...what], 10 * 60_000)
@@ -69,6 +83,13 @@ async function packed(p: Project, failed: string[], into?: string): Promise<{ en
   } finally {
     await drop(p).catch(e => log(`backup: ${p.name}: ${TEMP} left: ${firstLine(e)}`))
   }
+}
+// R259: a folder's commit on a detached HEAD that no branch has
+async function loose(p: Project, w: Workspace) {
+  const here = (...a: string[]) => git(p, ['-C', w.path, ...a])
+  const at = await here('rev-parse', '-q', '--verify', 'HEAD').catch(() => '')
+  if (!at || (await here('symbolic-ref', '-q', 'HEAD').then(() => true, () => false))) return
+  return (await here('for-each-ref', '--contains', at, '--count=1', '--format=%(refname)', 'refs/heads')) ? undefined : at
 }
 // its uncommitted files with something that looks like a secret, by path
 async function secretFiles(p: Project, w: Workspace, ref: string) {
@@ -148,7 +169,7 @@ export async function workStart(p: { id?: unknown }) {
   const ref = await git(proj, ['rev-parse', '--verify', `${refOf(e)}^{commit}`]).catch(() => { throw new Error('laki restore --work first: it isn\'t in the repository yet') })
   // a branch: an empty commit on it, which snap takes off again: started there, but against the project's base (its own
   // tip as its base would show no change, and leave Ship nothing to ship)
-  const snap = e.kind === 'branch' ? await git(proj, ['-c', 'user.name=Laki', '-c', 'user.email=laki@localhost', 'commit-tree', '--no-gpg-sign', '-p', ref, '-m', 'Laki: a restored branch', `${ref}^{tree}`]) : ref
+  const snap = e.kind === 'branch' || e.kind === 'head' ? await git(proj, ['-c', 'user.name=Laki', '-c', 'user.email=laki@localhost', 'commit-tree', '--no-gpg-sign', '-p', ref, '-m', 'Laki: a restored branch', `${ref}^{tree}`]) : ref
   const ws = await wsNew({ project: proj.id, name: `${e.name}-restored`.replace(/[^\w.-]+/g, '-').slice(0, 40), preset: 'shell', snap })
   return { id: ws.id, branch: ws.branch, path: ws.path }
 }
