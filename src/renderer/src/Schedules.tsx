@@ -1266,6 +1266,11 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                         </button>
                       </>
                     )}
+                    {r.state === 'waiting' && to?.kind === 'bot' && (
+                      <button type="button" className="small" data-tip={to.tip} onClick={e => (e.stopPropagation(), api.openBot!(to.id))} onKeyDown={e => e.stopPropagation()}>
+                        Answer
+                      </button>
+                    )}
                     {r.active && api.openRun && (
                       <button type="button" className="link small" data-tip="The run still going, that this one waited for" onClick={e => (e.stopPropagation(), api.openRun!(r.active!))} onKeyDown={e => e.stopPropagation()}>
                         Open run

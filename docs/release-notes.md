@@ -34,6 +34,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An extension drawn again with new data keeps what you did in it: its filter, ticked rows (by their id), open tab, unfolded parts, half-filled form, scroll and caret. A form that was just sent starts empty.
 - A scheduled run whose time came just as Laki restarted isn't lost: it starts once Laki is back, once, or its log says it was cut off while starting. So do the others due then, one waiting in line, a catch-up, a task after another and the events it had just heard.
 - A task on an event no longer loses one that comes too soon after its last run: it waits and starts by itself once the minutes between runs have passed, one at a time, oldest first, with *Run now* and *Drop* on its line in Runs. This holds for the tasks you have, too; *hold it* on the task's form (`--soon hold`) keeps the old way: it waits for your click.
+- A scheduled run of a bot that ends in a question to you waits for your answer (*needs you*, *Answer* on its line in Runs), over a restart too; the tasks after it start once the bot has answered with your pick, not before.
 
 ## 0.115.0 · Dec 28, 2026
 

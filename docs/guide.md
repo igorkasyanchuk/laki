@@ -3377,7 +3377,8 @@ talk settings allow, with its priority, spec, what it waits on and its workspace
 now*, *Skip next*, *New routine* from a starter), at times or on an event in one of its projects (a PR opened or
 labeled, CI failed, a webhook: `laki schedule add --bot Triage --on pr.opened --label bug "Triage it"`; 20 a day at
 most, then it says so once and skips the rest that day; what the event brings is fenced as data, never orders; a
-bot's own PRs and pushes never wake it); a routine it proposes itself is a card you approve. The *Tidy memory* starter
+bot's own PRs and pushes never wake it); a routine it proposes itself is a card you approve. One that ends in a question to you isn't done yet: its run
+  *needs you* (*Answer* on its line in Scheduled tasks' Runs) until you pick, and the tasks after it wait for what the bot says then. The *Tidy memory* starter
 (saved off, weekly when you turn it on) asks a model once, with no tools, which learned lines repeat or are stale; the
 plan is a card over its message box (dropped lines struck through, merged ones and the line they become): *Yes* applies
 all of it, *No* nothing. It never touches your lines, and doesn't run while *Never ask me* is on. **Artifacts**

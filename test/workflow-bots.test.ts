@@ -337,7 +337,7 @@ test("W61: a Bot block's card that Laki acts on: its answer is what the act did,
   await rig.rpc('flowSave', { id: 'asks', text: ASKS('helper').replace('out: verdict\n', '') })
   or.answers.push(call('laki_archive', { id: ws.id }), reply({ content: '' }))
   const run = await rig.rpc('flowStart', { workflow: 'asks', project: p.id, task: 'the old one' })
-  const card = await until(async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.findLast((m: any) => m.ask?.act?.kind === 'archive'), 'its card')
+  const card = await until(async () => (s => !s.busy && s.chat.findLast((m: any) => m.ask?.act?.kind === 'archive'))(await rig.rpc('aiState', { chat: `bot:${bot.id}` })), 'its card, its turn over')
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
   const done = await until(async () => (r => r.status !== 'running' && r)(await rig.rpc('flowGet', { id: run.id })), 'it ended')
   assert.equal(done.status, 'done', done.log.join('\n'))

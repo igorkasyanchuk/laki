@@ -1348,10 +1348,10 @@ const asked = new Map<string, Asked>() // the one its main chat answers now: an 
 // and a helper's Done: too; the ones with no sender say a cut in the bot's own chat. Ended: schedule.ts' run (main.ts wires them)
 // A131: held: past its spend a day or its plan's limit as its turn came: it stays first in line, with why and till when; key: the
 // same words from the same sender are one; about: what its text names, open then: over since, it isn't delivered
-type KeptAsk = { id: string; text: string; o: Omit<BotFrom, 'signal'>; state: 'queued' | 'held' | 'started' | 'picking' /* R181 */; pick?: PickWait; run?: string; at: number; hold?: Hold; key?: string; about?: About[]; tries?: number; next?: number /* A139: its provider failed so often: asked again then */ }
+type KeptAsk = { id: string; text: string; o: Omit<BotFrom, 'signal'>; state: 'queued' | 'held' | 'started' | 'picking' /* R181 */; pick?: PickWait; picks?: NonNullable<BotSaid['asks']> /* W114: the question its scheduled run waits on */; run?: string; at: number; hold?: Hold; key?: string; about?: About[]; tries?: number; next?: number /* A139: its provider failed so often: asked again then */ }
 const keptAsks = new Map<string, KeptAsk[]>()
 const asksFile = (id: string) => join(botDir(id), 'asks.json')
-export const askHooks: { began?: (run: string) => void; waits?: (run: string, why: string, at: number) => void; ended?: (run: string, text?: string, e?: Error, cost?: number) => void } = {}
+export const askHooks: { began?: (run: string) => void; waits?: (run: string, why: string, at: number) => void; ended?: (run: string, text?: string, e?: Error, cost?: number, asks?: BotSaid['asks']) => void } = {}
 function asksSave(id: string) {
   const l = keptAsks.get(id) ?? []
   if (l.length) return void keepFile(asksFile(id), `${botName(id)}'s messages`, () => JSON.stringify(l)) // R192
@@ -1389,7 +1389,8 @@ function asksBack() {
     rmSync(asksFile(b.id), { force: true }) // each one asked again is kept anew
     for (const [i, k] of l.entries()) {
       if (k.state === 'picking') {
-        if (k.pick && state.bots?.some(x => x.id === k.pick!.asker)) pickWait(b.id, k.pick, k)
+        if (k.run && k.picks) runPicks(k.run, k.picks, k)
+        else if (k.pick && state.bots?.some(x => x.id === k.pick!.asker)) pickWait(b.id, k.pick, k)
         continue
       }
       const from = k.o?.sender && state.bots?.find(x => x.id === k.o.sender!.bot)
@@ -1414,7 +1415,7 @@ function asksBack() {
       }
       log(`bot ${b.name}: ${from ? `${from.name}'s message` : k.run ? 'a routine' : 'an ask'} kept over a restart, asked again`)
       botRun(b.id, k.text, () => void (k.run && askHooks.began?.(k.run)), k.o, { run: k.run, was: k }).then(
-        r => (from ? botAnswers(from.id, b.name, r, k.o.sender?.thread, b.id) : k.run && askHooks.ended?.(k.run, r.text, againstErr(r), r.cost)),
+        r => (from ? botAnswers(from.id, b.name, r, k.o.sender?.thread, b.id) : k.run && askHooks.ended?.(k.run, r.text, againstErr(r), r.cost, r.asks)),
         e => (from ? botReport(from.id, `${b.name} didn't answer: ${(e as Error).message}`, undefined, k.o.sender?.thread, undefined, { id: `bot:${b.id}`, end: 'bad' }, true) : fail((e as Error).message, e as Error)), // as it is: dropped, a Cancel's
       )
     }
@@ -1537,7 +1538,7 @@ export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal)
     const t = setInterval(() => {
       const msgs = (() => { try { return wake?.msgs(q.chat) ?? [] } catch { return [] } })() // its bot or thread deleted: ai.ts' thread throws, and nobody catches a timer's
       const i = msgs.findIndex(m => m.ask?.id === id)
-      if (i < 0) return end(() => no(new Error('its question to the user is gone (a fresh chat, or the bot was deleted)')))
+      if (i < 0) return end(() => no(Object.assign(new Error('its question to the user is gone (a fresh chat, or the bot was deleted)'), { gone: true })))
       const after = msgs.slice(i + 1)
       // it stays open past a wake-up or another bot's message (a permission doesn't): only your own words pass it by
       const passes = (m: AiMsg) => m.role === 'user' && !(!msgs[i].ask!.perm && (m.laki || m.from))
@@ -1566,10 +1567,15 @@ type PickWait = { asker: string; name: string; thread?: string; bot?: string; as
 const answerSaid = ({ asker, name, thread, bot }: Omit<PickWait, 'ask'>, text?: string, bad?: boolean) => botReport(asker, `From ${name}${bot && owesTo(bot, asker, thread) ? ' (its work goes on, and what comes of it is told to you later)' : ''}:`, text?.trim() || '(no answer)', thread, undefined, bot ? { id: `bot:${bot}`, end: (b => b && b.owes?.some(x => x.bot === asker))(state.bots?.find(x => x.id === bot)) ? 'on' : bad ? 'bad' : 'done' } : undefined, true)
 // R181: kept in the asked bot's asks.json till its asker is told, so a restart meanwhile still hears the pick (asksBack)
 function pickWait(id: string | undefined, p: PickWait, k: KeptAsk = { id: randomUUID().slice(0, 8), text: p.ask.text, o: { origin: p.name }, state: 'picking', at: now(), pick: p }) {
+  pickKept(id, k, botPicked(p.ask).then(text => answerSaid(p, text), (e: Error) => botReport(p.asker, `${p.name} didn't answer: ${e.message}`, undefined, p.thread, undefined, p.bot ? { id: `bot:${p.bot}`, end: 'bad' } : undefined, true)))
+}
+function pickKept(id: string | undefined, k: KeptAsk, told: Promise<unknown>) {
   if (id) keptAsks.set(id, [...(keptAsks.get(id) ?? []), k]), asksSave(id)
-  void botPicked(p.ask)
-    .then(text => answerSaid(p, text), (e: Error) => botReport(p.asker, `${p.name} didn't answer: ${e.message}`, undefined, p.thread, undefined, p.bot ? { id: `bot:${p.bot}`, end: 'bad' } : undefined, true))
-    .finally(() => id && (keptAsks.set(id, (keptAsks.get(id) ?? []).filter(x => x !== k)), asksSave(id)))
+  void told.finally(() => id && (keptAsks.set(id, (keptAsks.get(id) ?? []).filter(x => x !== k)), asksSave(id)))
+}
+// W114: a scheduled run whose turn ended with a question to you: kept the same way; it ends with the answer after your pick
+export function runPicks(run: string, q: NonNullable<BotSaid['asks']>, k: KeptAsk = { id: randomUUID().slice(0, 8), text: q.text, o: {}, state: 'picking', at: now(), run, picks: q }) {
+  pickKept(botIdOf(q.chat), k, botPicked(q).then(text => askHooks.ended?.(run, text), (e: Error) => askHooks.ended?.(run, undefined, e)))
 }
 // R94: the last "not done yet" fact pushed for a bot: an equal one isn't pushed again (a Done that passes clears it)
 const phoneSaid = new Map<string, string>()

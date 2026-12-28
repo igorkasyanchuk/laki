@@ -1680,7 +1680,7 @@ planHooks.reset = scheduleMod.planReset; monthHooks.before = botWork.monthBefore
 Object.assign(scheduleMod.botHooks, {
   may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { const b = botsMod.findBot(id); const q = restTill(b, clockNow()); if (q) return `${b.snooze && b.snooze > clockNow() ? 'snoozed' : 'its quiet hours'}, till ${q}`; b.cap === 0 ? botsMod.botMay(b) : botsMod.botOn(b) } catch (e) { return (e as Error).message } }, held: botsMod.runHeld, // K5; A131: past its spend its ask waits, not refused
   ask: async (id, ...rest) => (await planLook(botsMod.findBot(id)), botsMod.botRun(id, ...rest)), // A131: its plan's limit as it is now
-  stop: botsMod.runStop, waits: id => aiWake.waits(botsMod.botChat(id)), // W66: that run's ask alone; W113
+  stop: botsMod.runStop, picks: botsMod.runPicks, waits: id => aiWake.waits(botsMod.botChat(id)), // W66: that run's ask alone; W113
   report: botsMod.botReport, say: botsMod.botSay, // W7: say: a line of its own (its routine's events past their most)
   tick: botWork.botsTick,
   tidy: botWork.botTidy, // W5

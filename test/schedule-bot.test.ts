@@ -2,7 +2,7 @@
 // with its answer's first line; skipped past its spend a day; the user's alone (an agent's or a bot's refused); a
 // report to a bot (reportTo 'bot:<id>') is one line in its chat; a deleted bot's task is off with its note
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { providerDown } from '../src/daemon/aiRetry.ts'
@@ -310,4 +310,50 @@ test("A181: a routine at its bot's plan limit waits for the reset, no failed run
   await until(async () => (await run()).state === 'done', 'run after the reset')
   assert.equal(or.hits.length, 2)
   assert.equal((await rig.rpc('state')).schedules[0].fails, undefined)
+})
+
+// W114: a routine that asks you has no answer yet: its run waits for your pick
+test('W114: a bot’s run that asks waits, over a restart, past its time limit; your pick ends it with the answer after, the task after it once; a fresh chat: never answered', async t => {
+  const or = await openrouter(t, [], (b: any) => {
+    const q = b.messages.findLast((m: any) => m.role === 'user')
+    const words = typeof q.content === 'string' ? q.content : q.content.map((c: any) => c.text ?? '').join('')
+    if (/Release notes/.test(words)) return b.messages.at(-1).role === 'tool' ? reply({ content: '' }) : reply({ tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_ask', arguments: JSON.stringify({ question: 'Version 1.4 or 2.0?', options: ['1.4', '2.0'] }) } }] })
+    return reply({ content: /2\.0/.test(words) ? 'Notes for 2.0 are ready.' : 'Noted.' })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '100' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const chat = `bot:${bot.id}`
+  const s = await rig.rpc('scheduleSet', { askBot: 'Helper', prompt: 'Release notes', when: 'every day at 9am', name: 'Notes' })
+  const after = (when: string) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', prompt: 'publish', name: `Publish ${when}`, when: '', after: { task: s.id, when } })
+  const [done, any] = [await after('done'), await after('any')]
+  const runs = async (id: string) => ((await rig.rpc('state')).runs ?? []).filter((r: any) => r.schedule === id)
+  const started = async () => [(await runs(done.id)).length, (await runs(any.id)).length]
+  const newest = async () => (await runs(s.id))[0]
+  const app = await rig.connect()
+  const kept = () => (f => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : []).map((k: any) => [k.state, k.run]))(join(rig.data, 'bots', bot.id, 'asks.json'))
+  const run = await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await newest()).state === 'waiting', 'it waits for you')
+  assert.deepEqual([(await newest()).said, await started()], ['Version 1.4 or 2.0?', [0, 0]])
+  assert.equal(app.events.filter(e => e.ev === 'scheduled').length, 0, 'the question tells you, not the run')
+  await until(() => JSON.stringify(kept()) === JSON.stringify([['picking', run.id]]), 'kept')
+  await rig.stop()
+  await rig.start()
+  await rig.rpc('scheduleTick', { now: Date.now() + 3 * 3600e3 })
+  assert.equal((await newest()).state, 'waiting', 'three hours on')
+  const card = (await rig.rpc('aiState', { chat })).chat.findLast((m: any) => m.ask)
+  await rig.rpc('aiAnswer', { chat, id: card.ask.id, n: 1 })
+  await until(async () => (await newest()).state === 'done', 'answered')
+  assert.equal((await newest()).said, 'Notes for 2.0 are ready.')
+  await until(async () => (await started()).join() === '1,1', 'the tasks after it, once')
+  await until(() => !kept().length, 'nothing kept')
+  // a fresh chat: its question is gone
+  await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await newest()).state === 'waiting', 'it waits again')
+  await rig.rpc('aiNew', { chat })
+  await until(async () => (await newest()).state === 'stopped', 'its question gone')
+  assert.equal((await newest()).said, 'never answered')
+  await until(async () => (await started()).join() === '1,2', "on 'any' alone")
 })
