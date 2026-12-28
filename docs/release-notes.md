@@ -32,6 +32,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A Done check can try its failed tests on the commit the branch started from (Settings › the project › Done check › *Try failed tests on the base too*): one that was broken before isn't sent to the agent and spends no try.
 - ⌘J, ⌘1…⌘9, ⌃Tab, ⌘B and ⌥⌘B work while a page in the Preview or on a Browsers page has the focus (in the Preview ⌘K, ⌘[ and ⌘] too); Settings › Keys › *Laki's keys work inside a page* turns it off.
 - An extension drawn again with new data keeps what you did in it: its filter, ticked rows (by their id), open tab, unfolded parts, half-filled form, scroll and caret. A form that was just sent starts empty.
+- A scheduled run whose time came just as Laki restarted isn't lost: it starts once Laki is back, once, or its log says it was cut off while starting. So do the others due then, one waiting in line, a catch-up, a task after another and the events it had just heard.
 
 ## 0.115.0 · Dec 28, 2026
 

@@ -220,6 +220,16 @@ a restart; an event that comes meanwhile goes behind them). An event leaves the 
 day count the events waiting and the runs they started, never the rows that put them off (`retry`). Edited, off or
 archived: *skipped: 3 waiting events dropped (edited)* in the log (`dropWaiting`). The view has no event of the line.
 
+A start under way (W111, `daemon/scheduleCut.ts`, `test/schedule-cut.test.ts`): `starting` on the task, a mark per start
+(when it was due, since when, its words, its event redacted and cut), set in the save that takes what started it (its time,
+its place in line, its catch-up, `afterRun`, a retry, each event of a read before the first of them starts) and gone in the one its run is
+logged in, or put in line, missed or skipped (`startDone`; `runSchedule`'s end). A mark another daemon left (`startsLeft`,
+the first `scheduleTick`): a workspace of the task made since then that no run of its log has (`NewWs.schedule`: marked from
+its first save), its workflow's run, or its extension's action begun (`ran`, on disk before it runs): one failed row, *cut
+off by a restart while it was starting*, its event `held` for *Run it*; else it starts again as a due one does (over 30
+minutes late: `missed`), its event through `onEvent`'s guards, once: `again`, and a second cut is its row. Off or archived:
+the marks go; an edit keeps them. The view has none.
+
 A run's time limit and the runs going at once (T8, `timeTick` and `lineTick`, each `scheduleTick` before the due
 ones): an agent run's `spent` is its agent's working time, sampled (`sample`, at `clock`) only while its tab is
 `running` (a wait for you isn't counted; a step over `STEP`, 2 min, is the Mac asleep, not counted either). Past its

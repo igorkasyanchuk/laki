@@ -3,6 +3,7 @@
 import { againstErr } from '../shared/botDone.ts'
 import { providerDown } from './aiRetry.ts'
 import { skipEnded, startBegan, startSent, startTick, startWire } from './runCheck.ts'
+import { startDone, startMark, type StartMark, startsLeft } from './scheduleCut.ts'
 import { permClamp, runPerm } from './agentWaits.ts'
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
@@ -19,7 +20,7 @@ import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
-import { adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, saveFlush, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
@@ -203,7 +204,7 @@ const groupSet = (s: Schedule, g: unknown) => {
 // Archive: out of the list and never run, kept to restore (the page's Archived; Delete permanently is there). Restored,
 // it's as it was: on ones run at their next time
 function archiveSet(s: Schedule, on: boolean) {
-  if (on) (s.archived ??= clock()), (s.next = undefined)
+  if (on) (s.archived ??= clock()), (s.next = undefined), delete s.starting
   else if (s.archived) delete s.archived, (s.next = s.on ? nextRun(s.rule, clock()) : undefined)
 }
 // Bots (bots.ts, wired by main.ts): a task's bot (askBot, a name or an id; '' or none: no bot), only while Bots are on;
@@ -234,7 +235,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   const given = Object.fromEntries(SCHEDULE_IN.filter(k => o[k] !== undefined).map(k => [k, o[k]]))
   if (old && Object.keys(given).every(k => k === 'group' || (k === 'on' && given.on === false))) {
     // off, a group and archive take no checks: a task whose workspace or preset is gone can still be stopped or moved
-    if (given.on === false) Object.assign(old, { on: false, next: undefined }), dropWaiting(old, 'turned off'), delete old.queued, delete old.notBefore // off: no retry, later start or place in line either
+    if (given.on === false) Object.assign(old, { on: false, next: undefined }), dropWaiting(old, 'turned off'), delete old.queued, delete old.notBefore, delete old.starting // off: no retry, later start or place in line either
     if (given.group !== undefined) groupSet(old, given.group)
     if (o.archived !== undefined) archiveSet(old, o.archived)
     save()
@@ -381,7 +382,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   if (s.openPr == null || s.widget || s.askBot) delete s.openPr // R70
   if (s.keepTabs != null && (!Number.isInteger(s.keepTabs) || s.keepTabs < 0 || s.keepTabs > 100)) throw new Error('keep how many of its tabs? 0 (all) to 100')
   if (s.keepTabs == null || !s.fresh) delete s.keepTabs // Start fresh's only
-  if (!s.on || o.archived) delete s.queued, delete s.notBefore
+  if (!s.on || o.archived) delete s.queued, delete s.notBefore, delete s.starting
   // T6: edited (on again, a field fixed): its failures start over
   if (s.on) delete s.fails, delete s.pausedWhy, delete s.pausedField
   delete s.again
@@ -507,7 +508,7 @@ function orphans(s: Schedule, how: 'deleted' | 'archived', ok?: unknown) {
   if (live.length && ok !== 'off') throw new Error(`${live.map(titleOf).join(', ')} ${live.length > 1 ? 'wait' : 'waits'} on it: ${how === 'deleted' ? 'deleting' : 'archiving'} it turns ${live.length > 1 ? 'them' : 'it'} off (dependents: 'off', the CLI's --force)`)
   for (const x of all) {
     Object.assign(x, { on: false, next: undefined, pausedWhy: `it runs after ${titleOf(s)}, which was ${how}`, pausedField: 'after' })
-    delete x.queued, delete x.notBefore, delete x.again
+    delete x.queued, delete x.notBefore, delete x.again, delete x.starting
     log(`scheduled task ${x.id}: off, ${x.pausedWhy}`)
   }
 }
@@ -529,7 +530,8 @@ async function afterGo(d: Schedule, r: ScheduleRun, st: RunState, now = clock())
   if (today >= (d.after!.perDay ?? EVENT_DAY)) return void logRun({ id: randomUUID().slice(0, 8), schedule: d.id, project: d.project, name: runName(d, now), at: now, ok: true, skipped: true, after: r.id, what: `skipped: ${words}, ${today} today already (its most)` })
   if (d.queued !== undefined) lineSkip(d) // the one before still waits its turn: this one waits instead
   if (full(now)) return inLine(d, now)
-  await starting(() => runSchedule(d, now, { late: words }))
+  const mark = startMark(d, { at: now, late: words })
+  await starting(() => runSchedule(d, now, { late: words, mark }))
 }
 // ws 'parent': the workspace of the run it ran after
 function parentWs(s: Schedule) {
@@ -954,8 +956,17 @@ export function commentSays(body: string, word?: string) {
   return rest.trim().slice(0, HOOK_BODY)
 }
 
-// one event: once per id (seen), a fork's held for your click, then its guards (the gap since its last run, runs a day)
-async function onEvent(s: Schedule, ev: TaskEventIn, now: number) {
+// one event: once per id (seen), a fork's held for your click, then its guards (the gap since its last run, runs a day).
+// W111: marked as it's heard, until its row is in the log
+async function onEvent(s: Schedule, ev: TaskEventIn, now: number, m = heard(s, ev, now)) {
+  try {
+    await eventRuns(s, ev, now, m)
+  } finally {
+    startDone(s.id, m)
+  }
+}
+const heard = (s: Schedule, ev: TaskEventIn, now: number) => startMark(s, { at: now, ev: keptEvent(ev) })
+async function eventRuns(s: Schedule, ev: TaskEventIn, now: number, mark: StartMark) {
   const t = s.trigger!
   const base: ScheduleRun = { id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, now), at: now, ok: true, what: '', event: ev.words }
   const gap = (t.gap ?? EVENT_GAP) * 60e3
@@ -989,10 +1000,10 @@ async function onEvent(s: Schedule, ev: TaskEventIn, now: number) {
   // W49: the ones before it still start one by one: behind them
   const cur = s.again?.why === 'line' ? live(s) : undefined
   if (cur?.again) return void (defer(cur, base, cur.again, { event: ev }) && Object.assign(base, { retry: now, what: `waits its turn: ${ev.words}, behind ${waitingOn(cur.again).length - 1} more` }), logRun(base))
-  await runSchedule(s, now, { event: ev })
+  await runSchedule(s, now, { event: ev, mark })
 }
 // a skipped event's, for its row: the task's CAPPED_KEPT newest alone
-function heldOn(s: Schedule, ev: TaskEventIn) {
+export function heldOn(s: Schedule, ev: TaskEventIn) {
   for (const r of (state.runs ?? []).filter(r => r.schedule === s.id && r.skipped && r.held).slice(CAPPED_KEPT - 1)) delete r.held
   return keptEvent(ev)
 }
@@ -1107,13 +1118,14 @@ export async function eventTick(now = clock()) {
       }
       noRepo.delete(p.id)
       const ask: Ask = (k, f) => (memo.get(`${p.id} ${k}`) ?? memo.set(`${p.id} ${k}`, f()).get(`${p.id} ${k}`)) as ReturnType<typeof f>
-      const heard = await eventsOf(s, p, ask, repo).catch(e => void log(`scheduled task ${s.id}: its events not read: ${firstLine(e)}`))
-      if (!heard) continue
+      const evs = await eventsOf(s, p, ask, repo).catch(e => void log(`scheduled task ${s.id}: its events not read: ${firstLine(e)}`))
+      if (!evs) continue
+      const marks = evs.map(ev => heard(live(s) ?? s, ev, now)) // all of them before the first starts
       save()
-      for (const ev of heard) {
-        const cur = state.schedules?.find(x => x.id === s.id)
-        if (!cur?.on || cur.archived) break // turned off by a run before it (T6)
-        await onEvent(cur, ev, now)
+      for (const [i, ev] of evs.entries()) {
+        const cur = live(s)
+        if (!cur?.on || cur.archived) break // turned off by a run before it (T6): their marks went with it
+        await onEvent(cur, ev, now, marks[i])
       }
     }
   } finally {
@@ -1138,7 +1150,7 @@ export async function scheduleRelease(o: { run: string }) {
   return runSchedule(s, clock(), { event: ev, asked: true, late: ev.fork ? 'you started it, from a fork' : DAY_MOST.test(r.what) ? 'you started it, past its runs a day' : 'you started it' })
 }
 
-const runName = (s: Schedule, at: number) => stamp(s.name || (s.widget && !s.prompt ? `${widgetName(s.widget)}: ${s.action ?? 'fetch'}` : s.prompt.split(/\s+/).slice(0, 6).join(' ')), at)
+export const runName = (s: Schedule, at: number) => stamp(s.name || (s.widget && !s.prompt ? `${widgetName(s.widget)}: ${s.action ?? 'fetch'}` : s.prompt.split(/\s+/).slice(0, 6).join(' ')), at)
 
 // W52: what a task's conditions and its runs a day read, kept on the task: the log is every task's, cut to RUNS_KEPT
 const agentRun = (r: ScheduleRun) => r.ok && !r.skipped && !!r.tab
@@ -1164,7 +1176,7 @@ export function trimRuns(all: ScheduleRun[], most = RUNS_KEPT) {
     for (let i = all.length - 1; i > 0 && gone.size < over; i--) if (!gone.has(all[i]) && !all[i].held && all[i].state !== 'running' && may(all[i])) gone.add(all[i])
   return all.filter(r => !gone.has(r)).slice(0, most + 50)
 }
-const logRun = (r: ScheduleRun) => {
+export const logRun = (r: ScheduleRun) => {
   const s = state.schedules?.find(x => x.id === r.schedule)
   if (s) {
     if (eventRun(r)) todayOf(s, r.at).events++
@@ -1203,7 +1215,7 @@ function failedRun(s: Schedule, why: string) {
 // a task Laki turns off: why and the field to fix on the page, told once
 function turnedOff(cur: Schedule, short: string, why: string, field?: string) {
   Object.assign(cur, { on: false, next: undefined, pausedWhy: why.slice(0, 300), ...(field && { pausedField: field }) })
-  dropWaiting(cur, 'turned off'), delete cur.catchup
+  dropWaiting(cur, 'turned off'), delete cur.catchup, delete cur.starting
   save()
   changed()
   const name = cur.name ?? runName(cur, clock())
@@ -1251,16 +1263,16 @@ async function againGo(s: Schedule, now: number, late: string) {
     const [w] = waitingOn(cur.again)
     if (!w) {
       delete cur.again
-      save()
-      return void (await runSchedule(cur, now, { again: true, late }))
+      const mark = startMark(cur, { at: now, late })
+      return void (await runSchedule(cur, now, { again: true, late, mark }))
     }
     const key = `${s.id} ${w.run}`
     if (beginning.has(key)) return // its start is under way: that one goes on with the rest
     beginning.add(key)
     cur.again = { at: now, why: 'line', late, events: waitingOn(cur.again) }
-    save()
+    const mark = startMark(cur, { at: now, ev: w.ev, waited: w.run })
     try {
-      await starting(() => runSchedule(cur, now, { again: true, late, event: w.ev, waited: w.run }))
+      await starting(() => runSchedule(cur, now, { again: true, late, event: w.ev, waited: w.run, mark }))
     } finally {
       beginning.delete(key)
     }
@@ -1385,7 +1397,7 @@ export function askBotRun(r: ScheduleRun, b: { id: string }, prompt: string) {
 
 // one run: a new workspace with the agent and the prompt, or the prompt to the workspace's agent. asked: Run now (its
 // condition isn't checked: you asked); late: a catch-up's words (T2), before what it did
-type RunOpts = { asked?: boolean; late?: string; event?: TaskEventIn; again?: boolean; waited?: string /* W49: its event's place in line */ }
+type RunOpts = { asked?: boolean; late?: string; event?: TaskEventIn; again?: boolean; waited?: string /* W49: its event's place in line */; mark?: StartMark /* W111 */ }
 const starts = new Map<string, number>() // W51: the tasks a run of which is being started now, and how many
 export async function runSchedule(s: Schedule, now = clock(), o: RunOpts = {}): Promise<ScheduleRun> {
   starts.set(s.id, (starts.get(s.id) ?? 0) + 1)
@@ -1394,6 +1406,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: RunOpts = {}): 
   } finally {
     const n = starts.get(s.id)! - 1
     n ? starts.set(s.id, n) : starts.delete(s.id)
+    startDone(s.id, o.mark) // no await since its row was logged: one save
   }
 }
 async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleRun> {
@@ -1519,6 +1532,7 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
       askBotRun(r, b, prompt)
     } else if (s.widget) {
       // an extension: fetched, or one of its actions run (on ones only)
+      if (s.action && o.mark) (o.mark.ran = true), save(), await saveFlush() // W111: said first, on disk: an action cut off isn't done again
       const u = await widgetUse({ id: s.widget, action: s.action, arg: prompt || undefined, ws: ['new', 'local', 'local-new', 'same'].includes(s.ws) ? undefined : s.ws }, 'schedule', `scheduled task ${s.name ?? s.id}`)
       if (!u.ok) throw new Error(u.error ?? `${u.name} failed`)
       Object.assign(r, { state: 'done', endedAt: clock() }) // T1: its end is now
@@ -1546,7 +1560,7 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
       if (s.ws === 'same') sameMaking.add(s.id)
       const pr = o.event?.kind.startsWith('pr.') && plain(o.event.url) // T4: a PR's event: the PR is its workspace's link
       const onPr = s.ws !== 'local-new' && prUrl // a /laki comment on a PR: a worktree on its branch
-      const ws = await wsNew({ project: s.project, preset: s.preset, prompt, name: title, vars: true, model: s.model, effort: s.effort, perm, ...(s.ws !== 'local-new' && s.base && { base: s.base }), ...(s.ws !== 'local-new' && s.noSetup && { noSetup: true }), ...(s.ws === 'local-new' && { local: true, another: true }), ...(onPr ? { pr: onPr } : pr && { linked: pr, guessed: true }), ...(o.event && { outside: true }) }).finally(() => sameMaking.delete(s.id))
+      const ws = await wsNew({ project: s.project, schedule: s.id, preset: s.preset, prompt, name: title, vars: true, model: s.model, effort: s.effort, perm, ...(s.ws !== 'local-new' && s.base && { base: s.base }), ...(s.ws !== 'local-new' && s.noSetup && { noSetup: true }), ...(s.ws === 'local-new' && { local: true, another: true }), ...(onPr ? { pr: onPr } : pr && { linked: pr, guessed: true }), ...(o.event && { outside: true }) }).finally(() => sameMaking.delete(s.id))
       // on the task as it is now: one edited while its workspace was made is another object (scheduleSet replaces it), and
       // one moved elsewhere meanwhile takes none
       const cur = state.schedules?.find(x => x.id === s.id)
@@ -1556,7 +1570,7 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
       const own = ws.id.startsWith(`${slug(title)}-`) ? ws.id.slice(slug(title).length) : ''
       let name = taken(title) ? title + (own || `-${tail()}`) : title
       while (taken(name)) name = `${title}-${tail()}`
-      Object.assign(ws, { name, schedule: s.id })
+      ws.name = name
       save()
       changed()
       r.ws = ws.id
@@ -1689,7 +1703,8 @@ export async function scheduleTick(now = clock()) {
   botHooks.tick?.(now) // Bots' check-ins due (botWork.ts)
   // every due one moves on first: a tick while a run is still starting (a worktree takes a while) doesn't start it again
   const spread = spreadOf(state.schedules ?? []) // by their due times, before they move on
-  const due = (state.schedules ?? []).filter(s => s.on && !s.archived && s.next !== undefined && s.next <= now).map(s => ({ s, at: s.next! }))
+  const due = (state.schedules ?? []).filter(s => s.on && !s.archived && s.next !== undefined && s.next <= now).map(s => ({ s, at: s.next!, m: startMark(s, { at: s.next! }) }))
+  const left = startsLeft() // W111: what the daemon before was starting
   for (const { s } of due) {
     s.next = s.rule.once ? undefined : nextRun(s.rule, now)
     if (s.rule.once) s.on = false
@@ -1700,8 +1715,9 @@ export async function scheduleTick(now = clock()) {
   await lineTick(now)
   const gap = Math.max(0, state.settings?.scheduleStagger ?? 0) * 60e3 // T8: a project's tasks due together, this far apart
   const per = new Map<string, number>() // a project's due ones this tick so far
-  for (const d of due) {
+  for (const d of [...left.filter(x => !x.m.ev).map(x => ({ ...x, at: x.m.at })), ...due]) {
     const s = d.s
+    const logged = () => startDone(s.id, d.m)
     let at = d.at
     if (!state.schedules?.some(x => x.id === s.id)) continue // deleted while an earlier one started
     if (s.skip !== undefined && at >= s.skip - SKIP_SLACK) {
@@ -1711,26 +1727,31 @@ export async function scheduleTick(now = clock()) {
       if (asked) {
         logRun({ id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, at), at, ok: true, skipped: true, what: 'skipped (you asked)' })
         const after = s.rule.once ? undefined : nextRun(s.rule, at) // the Mac asleep past the one after too: that one as usual (caught up)
-        if (after === undefined || after > now) continue
-        at = after
+        if (after === undefined || after > now) {
+          logged()
+          continue
+        }
+        at = d.m.at = after
       }
     }
-    if (now - at > MISSED_AFTER) missed(s, at, now)
-    else if (s.widget) void runSchedule(s, now) // a fetch may take minutes (an AI source's): the rest don't wait for it
+    const late = d.m.late ?? (d.m.again ? `after a restart (due ${hhmm(at)})` : undefined)
+    if (now - at > MISSED_AFTER) missed(s, at, now), logged()
+    else if (s.widget) void runSchedule(s, now, { late, mark: d.m }) // a fetch may take minutes (an AI source's): the rest don't wait for it
     else {
       if (s.queued !== undefined) lineSkip(s) // its last one still waits at this one's time: skipped, this one waits instead
-      const from = spread.get(s.id)
+      const from = d.m.again ? undefined : spread.get(s.id)
       if (from && from > now) {
-        inLine(s, at, from)
+        inLine(s, at, from), logged()
         continue
       }
       const k = per.get(s.project) ?? 0
       per.set(s.project, k + 1)
-      if (gap && k) inLine(s, at, now + k * gap)
-      else if (full(now)) inLine(s, at)
-      else await starting(() => runSchedule(s, now))
+      if (gap && k) inLine(s, at, now + k * gap), logged()
+      else if (full(now)) inLine(s, at), logged()
+      else await starting(() => runSchedule(s, now, { late, mark: d.m }))
     }
   }
+  for (const { s, m } of left) if (m.ev) await onEvent(live(s) ?? s, m.ev, now, m)
   // T6: a retry (5 minutes after a transient failure) or a start at a plan limit's reset, when due
   for (const s of (state.schedules ?? []).filter(x => x.again && !['secret', 'line'].includes(x.again.why) && x.again.at <= now && going(x))) await againGo(s, now, s.again?.why === 'limit' ? 'its plan limit reset' : 'tried again')
   await catchTick(now)
@@ -1858,8 +1879,8 @@ export function spreadOf(tasks: Schedule[], mins = count(state.settings?.schedul
     })
   return out
 }
-// (W49: the events in line stay here)
-export const schedulesView = (list = state.schedules) => (m => list?.map(s => (m.has(s.id) || waitingOn(s.again).length ? { ...s, ...(m.has(s.id) && { starts: m.get(s.id) }), ...(s.again && { again: { ...s.again, event: undefined, events: undefined } }) } : s)))(spreadOf(list ?? []))
+// (W49, W111: the events in line and the starts under way stay here)
+export const schedulesView = (list = state.schedules) => (m => list?.map(s => (m.has(s.id) || waitingOn(s.again).length || s.starting ? { ...s, starting: undefined, ...(m.has(s.id) && { starts: m.get(s.id) }), ...(s.again && { again: { ...s.again, event: undefined, events: undefined } }) } : s)))(spreadOf(list ?? []))
 // settings.scheduleStagger (minutes; unset: 0): a project's tasks due in one tick go that far apart, in line until
 // then (notBefore), the first at once. At most settings.scheduleAtOnce (unset: 2; 0: no cap) runs going at once: an agent's while its run is running (one
 // waiting for you, or whose agent was seen working and is idle now, a hand's Esc: not), a workflow's until it ends. A due
@@ -1911,8 +1932,9 @@ async function lineTick(now = clock()) {
       const at = s.queued!
       const why = s.notBefore ? 'spread or staggered' : 'waited its turn' // notBefore: settings.scheduleSpread's or scheduleStagger's
       delete s.queued, delete s.notBefore
-      save()
-      await starting(() => runSchedule(s, now, { late: `${why} (due ${hhmm(at)})` }))
+      const late = `${why} (due ${hhmm(at)})`
+      const mark = startMark(s, { at, late })
+      await starting(() => runSchedule(s, now, { late, mark }))
     }
     for (const s of (state.schedules ?? []).filter(x => x.again?.why === 'line' && going(x))) if (!full(now)) await againGo(s, now, s.again?.late ?? 'waited its turn') // W49
   } finally {
@@ -1959,8 +1981,9 @@ async function catchTick(now: number) {
   if (!s) return
   const at = s.catchup!.due
   delete s.catchup
-  save()
-  await runSchedule(s, now, { late: `after wake (due ${hhmm(at)})` })
+  const late = `after wake (due ${hhmm(at)})`
+  const mark = startMark(s, { at, late })
+  await runSchedule(s, now, { late, mark })
 }
 
 // a /laki comment's run, its task's reply on: its agent's last answer posted to the issue or PR, once, by your gh
