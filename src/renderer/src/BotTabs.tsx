@@ -29,7 +29,7 @@ import type { AppSettings } from './Settings'
 import { Term } from './Term'
 import { paintKey, paintOf, transparent } from './themes'
 import { Says } from './SettingsKit'
-import { ask, askText, Icon, IconButton, ScrollEdge, Switch, useMenu } from './ui'
+import { ask, askText, BotFace, Icon, IconButton, ScrollEdge, Switch, useMenu } from './ui'
 import { triggerWords } from './triggerWords' // W7: a routine on an event
 
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
@@ -69,10 +69,19 @@ function WaitLine({ x }: { x: BotTask }) {
     </span>
   )
 }
+// A186: a task it gave another bot: that one's face, how it stands there; a click opens its Tasks
+function GaveLine({ x, them, onBot }: { x: BotTask; them?: BotView; onBot?: (id: string) => void }) {
+  const row = them?.tasks?.find(t => t.id === x.gave!.task)
+  return (
+    <button type="button" className="link bot-wait muted small" disabled={!them || !onBot} data-tip={`${x.gave!.name} has it: what comes after it waits till it's done there`} onClick={() => them && onBot?.(them.id)}>
+      {them && (them.face ? <BotFace b={them} size={12} /> : <Icon name="robot" size={12} />)} with {x.gave!.name} · {row?.gave ? `with ${row.gave.name}` : (row?.state ?? 'open')}
+    </button>
+  )
+}
 // F11: its flag (normal, high, low: a click goes round), high first; ⋯ › Give to… another bot its talk settings allow, or
 // your To-dos (botTaskGive)
 const PRI_NEXT = { normal: 'high', high: 'low', low: 'normal' } as const
-export function BotTasks({ b, bots, onSpec, onLimit }: { b: BotView; bots: BotView[]; onLimit?: () => void; onSpec?: (project: string, slug: string) => void }) {
+export function BotTasks({ b, bots, onSpec, onLimit, onBot }: { b: BotView; bots: BotView[]; onLimit?: () => void; onBot?: (id: string) => void /* its Tasks */; onSpec?: (project: string, slug: string) => void }) {
   const [err, setErr] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [menu, openMenu] = useMenu()
@@ -97,14 +106,15 @@ export function BotTasks({ b, bots, onSpec, onLimit }: { b: BotView; bots: BotVi
           {blockersOf(tasks, x).length > 0 && <span className="bot-task-blocked">blocked</span>}
         </span>
       )}
-      {x.state === 'waiting' && <WaitLine x={x} />}
+      {x.gave && x.state !== 'done' ? <GaveLine x={x} them={bots.find(y => y.id === x.gave!.bot)} onBot={onBot} /> : x.state === 'waiting' && <WaitLine x={x} />}
       {x.specShown && (
         <button type="button" className="link muted small" disabled={!onSpec} onClick={() => x.spec && onSpec?.(x.spec.project, x.spec.slug)}>
           Spec: {x.specShown.title}
           {x.specShown.steps && ` · ${x.specShown.steps[0]}/${x.specShown.steps[1]}`}
         </button>
       )}
-      {x.state !== 'done' && <IconButton icon="more" title={(h => (h ? `Give to…: ${h}` : 'Give to…'))(giveHeld(tasks, x))} disabled={!!giveHeld(tasks, x)} onClick={e => openMenu(e, [{ label: 'Give to me', icon: 'checkSquare', hint: 'your To-dos', run: () => give(x, 'me') }, ...takers.map(y => ({ label: `Give to ${y.name}`, icon: 'gift' as const, run: () => give(x, y.id) }))], 'right')} />}
+      {x.gave && x.state !== 'done' && <IconButton icon="undo" title={`Take back from ${x.gave.name}, while it hasn't begun`} onClick={() => void (setErr(''), api.call('botTask', { id: b.id, op: 'back', task: x.id }).catch(fail(setErr)))} />}
+      {x.state !== 'done' && !x.gave && <IconButton icon="more" title={(h => (h ? `Give to…: ${h}` : 'Give to…'))(giveHeld(tasks, x))} disabled={!!giveHeld(tasks, x)} onClick={e => openMenu(e, [{ label: 'Give to me', icon: 'checkSquare', hint: 'your To-dos', run: () => give(x, 'me') }, ...takers.map(y => ({ label: `Give to ${y.name}`, icon: 'gift' as const, run: () => give(x, y.id) }))], 'right')} />}
       <IconButton icon="x" title="Delete" onClick={() => save(tasks.filter(t => t.id !== x.id))} />
     </li>
   )

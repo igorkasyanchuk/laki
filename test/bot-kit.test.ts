@@ -230,7 +230,7 @@ test('laki bot from the terminal: tasks add, done and give, ask - --thread --no-
   await ok('tasks', 'Keeper', 'done', a.id.slice(0, 4))
   assert.equal((await view()).tasks.find((x: any) => x.id === a.id).state, 'done')
   await ok('tasks', 'Keeper', 'give', b.id.slice(0, 4), 'second')
-  assert.deepEqual([(await view()).tasks.length, (await view(other.id)).tasks[0].text], [1, 'Then the docs'])
+  assert.deepEqual([(await view()).tasks.at(-1).gave.bot, (await view(other.id)).tasks[0].text], [other.id, 'Then the docs']) // A186: it stays, with that bot
 
   // two ids that start the same: told apart, and a short one refused
   await rig.stop()

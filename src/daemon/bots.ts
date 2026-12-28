@@ -59,6 +59,7 @@ import { actsToday, helperClose } from './botActs.ts'
 import { inboxTake, procsDrop, procsView, taskDoneSay } from './botWork.ts'
 import { doingOf } from './botDoing.ts'
 import { gaveUp, giveUpsDone } from './botGiveUp.ts'
+import { givenSync } from './botGiven.ts'
 import { halt, haltHeard } from './botHalt.ts'
 import { OLDER_RE, olderCount, olderNames, threadOlder } from './botOlder.ts'
 import { silentKeep, silentOf, silentWhy } from './botSilent.ts'
@@ -526,13 +527,14 @@ export function tasksOf(v: unknown, was: BotTask[] = []): BotTask[] | undefined 
   const out = v.flatMap(x => {
     const old = was.find(t => t.id === (x as BotTask)?.id)
     if (!old) return []
-    const st = (['open', 'waiting', 'done'] as const).find(s => s === (x as BotTask).state) ?? old.state
+    const to = (['open', 'waiting', 'done'] as const).find(s => s === (x as BotTask).state) ?? old.state
+    const st = old.gave && to === 'open' ? old.state : to // A186: given: only Take back (botTask) opens it
     const on = (x as BotTask).waitGuess ? undefined : (x as BotTask).waitOn // the view's guess sent back: not its word
     if (on !== undefined && on !== null && !(BOT_WAIT_ON as readonly unknown[]).includes(on)) throw new Error(`waitOn: ${BOT_WAIT_ON.join(', ')}`)
     const wait = st === 'waiting' ? { waitOn: on === null ? undefined : (on ?? old.waitOn), waitNote: (x as BotTask).waitNote === undefined ? old.waitNote : line((x as BotTask).waitNote, 80) || undefined } : { waitOn: undefined, waitNote: undefined } // U13: gone as it leaves waiting
     const pri = (x as BotTask).pri === 'high' || (x as BotTask).pri === 'low' ? (x as BotTask).pri : undefined // F11: the flag's click
     const spec = (x as BotTask).spec === null ? undefined : old.spec // A23: a bot's link; the window may only take it off
-    return [{ ...old, spec, specShown: undefined, pri, text: line((x as BotTask).text, 300) || old.text, state: st, ...(st === 'done' ? { doneAt: old.doneAt ?? now() } : { doneAt: undefined }), ...(st !== old.state && { waitAt: st === 'waiting' ? now() : undefined, checkedAt: undefined }), ...wait }] // R12: its wait starts over
+    return [{ ...old, gave: st === 'done' ? undefined : old.gave, spec, specShown: undefined, pri, text: line((x as BotTask).text, 300) || old.text, state: st, ...(st === 'done' ? { doneAt: old.doneAt ?? now() } : { doneAt: undefined }), ...(st !== old.state && { waitAt: st === 'waiting' ? now() : undefined, checkedAt: undefined }), ...wait }] // R12: its wait starts over
   })
   // W6: an after as sent, if changed, checked against the list as it is now (a cycle, an unknown or itself: refused);
   // a blocker gone from it (a task deleted here), gone from each after
@@ -642,6 +644,7 @@ export function botSet(o: { id: string; acts?: unknown; name?: string; about?: s
   if ((rested && !restTill(b, now())) || (lim && !limitOf(b))) queueMicrotask(botsWake) // L7: woken (or quiet hours off): what waited goes now, not at the next tick
   if (o.tasks !== undefined) for (const t of b.tasks ?? []) if (t.state === 'done' && was.some(y => y.id === t.id && y.state !== 'done')) taskDoneSay(b, t, 'you') // W72: ticked in the window
   if (o.tasks !== undefined) for (const t of unblocked(was, b.tasks ?? [])) botReport(b.id, `Unblocked: “${t.text}” (${t.id}): what it waited on is done or gone`) // W6
+  if (o.tasks !== undefined) givenSync()
   for (const k of Object.keys(b) as (keyof Bot)[]) if (b[k] === undefined) delete b[k]
   batchHooks.free?.() // W58
   return done(b)
@@ -691,6 +694,7 @@ export function botRm(o: { id: string }) {
   joinBotGone(b.id) // A116
   owedSay(b, () => true, `What you asked ${b.name} for isn't done: it was deleted. Nothing more comes of it by itself`) // A109
   state.bots = state.bots!.filter(x => x.id !== b.id)
+  givenSync() // A186: what it was given is its givers' again
   tgWsGone(botChat(b.id)) // A49: its Telegram topic
   pending.delete(b.id), followsOff(b.id), fileGone(evFile(b.id)), fileGone(asksFile(b.id)) // no event of its written again, no tab waited on
   for (const w of state.workspaces) if (w.keptBy?.id === b.id) delete w.keptBy // W54

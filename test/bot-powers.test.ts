@@ -1326,11 +1326,11 @@ test("F11: tasks high first, a flag through botSet; Give to another bot moves it
   await rig.rpc('botSet', { id: b.id, talk: null })
   assert.equal((await bot(a.id)).tasks.length, 3, 'refused: kept')
 
-  // given: gone from Alpha's, in Beta's with its priority and from, one Laki line wakes Beta
+  // given: Alpha's waits with Beta (A186), in Beta's with its priority and from, one Laki line wakes Beta
   next.Beta.push(reply({ content: 'On it.' }))
   assert.deepEqual(await rig.rpc('botTaskGive', { id: a.id, task: high.id, to: b.id }), { gave: high.id, to: 'Beta' })
-  assert.ok(!(await bot(a.id)).tasks.some((x: any) => x.id === high.id))
   const got = (await bot(b.id)).tasks[0]
+  assert.deepEqual((x => [x.state, x.waitNote, x.gave])((await bot(a.id)).tasks.find((x: any) => x.id === high.id)), ['waiting', 'with Beta', { bot: b.id, task: got.id, name: 'Beta' }])
   assert.deepEqual([got.text, got.pri, got.from, got.state], ['ship the fix', 'high', 'Alpha', 'open'])
   await until(async () => (await chatOf(b.id)).at(-1)?.text === 'On it.', "Beta's wake-up")
   assert.match((await chatOf(b.id)).find((m: any) => m.laki).text, /Alpha gave you a task \(\w+, in your Tasks\): ship the fix/)
@@ -1349,7 +1349,7 @@ test("F11: tasks high first, a flag through botSet; Give to another bot moves it
   // Give to me: a To-do with a link back, gone from its list
   const tidy = (await bot(a.id)).tasks.find((x: any) => x.text === 'tidy')
   await rig.rpc('botTaskGive', { id: a.id, task: tidy.id, to: 'me' })
-  assert.equal((await bot(a.id)).tasks?.length ?? 0, 0)
+  assert.deepEqual((await bot(a.id)).tasks.map((x: any) => x.waitNote).sort(), ['with Beta', 'with Gamma'])
   const l = await rig.rpc('todoListGet')
   assert.equal(l.md, `- [ ] tidy [from Alpha](laki://bots/${a.id})\n`)
   assert.equal(l.blocks.at(-1).type, 'checkListItem')
@@ -2039,7 +2039,7 @@ test('F56: laki_bot_remember of a line it has, learned or yours, adds nothing an
 
 // A84: a task given on and on is one chain of hand-offs, as messages are; the window's give starts one
 test('A84: bots giving one task on: the fourth give of a chain refused; the user\'s own give starts at 0; another event has a turn of its own', async t => {
-  const order: Record<string, string> = { Alpha: 'Beta', Beta: 'Gamma', Gamma: 'Delta', Delta: 'Alpha' }
+  const order: Record<string, string> = { Alpha: 'Beta', Beta: 'Gamma', Gamma: 'Delta', Delta: 'Omega', Omega: 'Sigma', Sigma: 'Alpha' }
   const last = (body: any) => body.messages.at(-1)
   const whose = (body: any) => Object.keys(order).find(n => text(body.messages[0]).includes(`You are ${n}`)) ?? ''
   const woken: { who: string; said: string }[] = []
@@ -2058,10 +2058,10 @@ test('A84: bots giving one task on: the fourth give of a chain refused; the user
   await rig.rpc('botTaskGive', { id: ids.Alpha, task: task.id, to: ids.Beta }) // the window's
   await until(() => or.hits.some(h => last(h.body).role === 'tool' && text(last(h.body)).includes('too many hand-offs: ask the user')), 'refused')
   await sleep(300)
-  assert.deepEqual(woken.map(x => x.who), ['Beta', 'Gamma', 'Delta', 'Alpha'], 'the window\'s, then three of the bots\' own')
+  assert.deepEqual(woken.map(x => x.who), ['Beta', 'Gamma', 'Delta', 'Omega'], 'the window\'s, then three of the bots\' own')
   const bots = (await rig.rpc('state')).bots
-  assert.equal(bots.find((b: any) => b.id === ids.Alpha).tasks[0].text, 'hot potato', 'kept by the one refused')
-  assert.equal(bots.find((b: any) => b.id === ids.Alpha).sent, undefined, 'not counted')
+  assert.equal(bots.find((b: any) => b.id === ids.Omega).tasks[0].state, 'open', 'kept by the one refused')
+  assert.equal(bots.find((b: any) => b.id === ids.Omega).sent, undefined, 'not counted')
 })
 
 test('A101: 100 done tasks hold up no add, give or suggestion; 100 open ones do; the 101st done drops the oldest, no after left on it', async t => {
@@ -2084,6 +2084,7 @@ test('A101: 100 done tasks hold up no add, give or suggestion; 100 open ones do;
   const one = (await A({ op: 'add', text: 'one more' })).task
   await rig.rpc('botTaskGive', { id: a.id, task: one.id, to: 'Bo' })
   assert.ok((await tasks(b.id)).some((x: any) => x.text === 'one more' && x.from === 'Ada'))
+  await rig.rpc('botSet', { id: a.id, tasks: (await tasks(a.id)).filter((x: any) => x.id !== one.id) }) // its row there, not followed any more
   await rig.rpc('botSuggest', { bot: a.id, botKey: BOT_KEY, title: 'Tidy the docs', why: 'They drifted' })
   const s = (await rig.rpc('state')).bots.find((x: any) => x.id === a.id).suggestions[0]
   await rig.rpc('botSuggestion', { id: a.id, suggestion: s.id, act: 'start' })
@@ -2261,4 +2262,66 @@ test("A117: laki_new_workspace with task: linked and waiting on its agent, done 
   // the user's call: dropped
   await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'mine', task: b.id })
   assert.equal((await one(b.id)).ws, undefined)
+})
+
+// A186: a task given to another bot stays its giver's to follow till it's done there
+test('A186: a given task keeps what comes after it blocked till it is done there, one wake; deleted there it is open again; given on; taken back; a loop refused; over a restart, an old list', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Ok.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const [a, b, c] = [await rig.rpc('botAdd', { name: 'Lead' }), await rig.rpc('botAdd', { name: 'Reviewer' }), await rig.rpc('botAdd', { name: 'Third' })]
+  const as = (x: { id: string }) => (o: object) => rig.rpc('botTasks', { ...o, bot: x.id, botKey: BOT_KEY })
+  const [A, B, C] = [as(a), as(b), as(c)]
+  const tasks = async (x: { id: string }) => ((await rig.rpc('state')).bots.find((y: any) => y.id === x.id).tasks ?? []) as any[]
+  const row = async (x: { id: string }, text: string) => (await tasks(x)).find(y => y.text === text)
+  const heard = async (x: { id: string }, re: RegExp) => (await rig.rpc('aiState', { chat: `bot:${x.id}` })).chat.filter((m: any) => m.laki && re.test(m.text)).length
+  const calm = () => until(async () => (await rig.rpc('state')).bots.every((x: any) => x.state !== 'working'), 'idle')
+  const pair = async (n: string) => {
+    const api = (await A({ op: 'add', text: `API ${n}` })).task
+    return { api, client: (await A({ op: 'add', text: `Client ${n}`, after: [api.id] })).task }
+  }
+  // done there: done here, the next one free, one wake that says both
+  const one = await pair('one')
+  await rig.rpc('botTaskGive', { id: a.id, task: one.api.id, to: b.id })
+  const theirs = await row(b, 'API one')
+  assert.deepEqual((await row(a, 'API one')).gave, { bot: b.id, task: theirs.id, name: 'Reviewer' })
+  assert.deepEqual((await row(a, 'Client one')).after, [one.api.id], 'blocked still')
+  await assert.rejects(A({ op: 'done', id: one.api.id }), /not done yet: Reviewer has it/)
+  await assert.rejects(rig.rpc('botTaskGive', { id: a.id, task: one.api.id, to: c.id }), /Reviewer has it: take it back first/)
+  await until(async () => (await heard(b, /Lead gave you a task/)) === 1, 'told')
+  await rig.stop() // kept over a restart
+  await rig.start()
+  await B({ op: 'done', id: theirs.id })
+  assert.deepEqual([(await row(a, 'API one')).state, (await row(a, 'API one')).gave], ['done', undefined])
+  await until(async () => (await heard(a, new RegExp(`Reviewer finished the task you gave it: “API one” \\(${one.api.id}\\)\\. Unblocked: “Client one”`))) === 1, 'woken')
+  await calm()
+  assert.equal(await heard(a, /Unblocked/), 1, 'once')
+  // deleted there: open here
+  const two = await pair('two')
+  await rig.rpc('botTaskGive', { id: a.id, task: two.api.id, to: b.id })
+  await rig.rpc('botSet', { id: b.id, tasks: (await tasks(b)).filter(x => x.text !== 'API two') })
+  assert.deepEqual([(await row(a, 'API two')).state, (await row(a, 'API two')).waitNote], ['open', undefined])
+  await until(async () => (await heard(a, /“API two” \(\w+\) is yours again, open: Reviewer has it no more/)) === 1, 'told')
+  // given on, a loop refused, done by the third: back along the chain; its bot deleted: open
+  await rig.rpc('botTaskGive', { id: a.id, task: two.api.id, to: b.id })
+  await rig.rpc('botTaskGive', { id: b.id, task: (await row(b, 'API two')).id, to: c.id })
+  await assert.rejects(rig.rpc('botTaskGive', { id: c.id, task: (await row(c, 'API two')).id, to: a.id }), /Lead gave it on itself, and waits for it: give it back to Reviewer/)
+  await assert.rejects(A({ op: 'set', id: two.api.id, state: 'open' }), /Reviewer is on it already \(it waits with Third\)/)
+  await C({ op: 'done', id: (await row(c, 'API two')).id })
+  assert.deepEqual([(await row(b, 'API two')).state, (await row(a, 'API two')).state], ['done', 'done'])
+  const three = await pair('three')
+  await rig.rpc('botTaskGive', { id: a.id, task: three.api.id, to: c.id })
+  await rig.rpc('botRm', { id: c.id })
+  assert.equal((await row(a, 'API three')).state, 'open')
+  // taken back before it began; handed back by the taker: its giver's own row again
+  await rig.rpc('botTaskGive', { id: a.id, task: three.api.id, to: b.id })
+  await rig.rpc('botTask', { id: a.id, op: 'back', task: three.api.id })
+  assert.deepEqual([(await row(a, 'API three')).state, await row(b, 'API three')], ['open', undefined])
+  await rig.rpc('botTaskGive', { id: a.id, task: three.api.id, to: b.id })
+  await B({ op: 'set', id: (await row(b, 'API three')).id, state: 'waiting' })
+  await assert.rejects(rig.rpc('botTask', { id: a.id, op: 'back', task: three.api.id }), /Reviewer is on it already \(waiting\)/)
+  await rig.rpc('botTaskGive', { id: b.id, task: (await row(b, 'API three')).id, to: a.id })
+  assert.deepEqual([(await tasks(a)).filter(x => x.text === 'API three').length, (await row(a, 'API three')).id, (await row(a, 'API three')).gave, await row(b, 'API three')], [1, three.api.id, undefined, undefined])
+  assert.deepEqual((await row(a, 'Client three')).after, [three.api.id])
 })

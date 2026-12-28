@@ -1755,7 +1755,7 @@ export const BOT_FALLBACKS = 3
 export type BotRotate = { at?: string; turns?: number; context?: number; summarize?: true }
 export type BotWakeAt = { id: string; at: number; note: string; thread?: string /* A97: the thread it was set in: it wakes that one */; off?: true /* A135: due while its bot was off: told once it's on */ }
 // F11: pri: high first, low last (unset: normal); from: the bot it was given by (botWork.ts taskGive)
-export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; pri?: 'high' | 'low'; from?: string; ws?: string[]; at: number; doneAt?: number; waitAt?: number /* R12: when it began waiting */; checkedAt?: number /* R12: its one check-back after WAIT_CHECK */; waitOn?: BotWaitOn /* U13: what it waits on (botsView guesses agent or ci for a waiting one without) */; waitNote?: string /* U13: 80 characters */; waitGuess?: true /* U13: the view's: waitOn guessed from its workspaces */; after?: string[] /* W6: its tasks it waits on (BOT_AFTER at most, no cycle): blocked till each is done */; spec?: { project: string; slug: string } /* A23: the spec its work is (a page copied in) */; specShown?: { title: string; steps?: [number, number] } /* A23: the view's: its title and ticked items */ }
+export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; pri?: 'high' | 'low'; from?: string; ws?: string[]; at: number; doneAt?: number; waitAt?: number /* R12: when it began waiting */; checkedAt?: number /* R12: its one check-back after WAIT_CHECK */; waitOn?: BotWaitOn /* U13: what it waits on (botsView guesses agent or ci for a waiting one without) */; waitNote?: string /* U13: 80 characters */; waitGuess?: true /* U13: the view's: waitOn guessed from its workspaces */; after?: string[] /* W6: its tasks it waits on (BOT_AFTER at most, no cycle): blocked till each is done */; spec?: { project: string; slug: string } /* A23: the spec its work is (a page copied in) */; specShown?: { title: string; steps?: [number, number] } /* A23: the view's: its title and ticked items */; gave?: { bot: string; task: string; name: string } /* A186: given to that bot, its row there: waits till that one is done (botGiven.ts) */ }
 export const BOT_AFTER = 5 // W6: a task's blockers at most
 // W6: its blockers not done yet (one gone from the list: not one)
 export const blockersOf = (list: BotTask[], x: BotTask) => (x.after ?? []).flatMap(id => list.filter(t => t.id === id && t.state !== 'done'))
@@ -2545,7 +2545,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 482
+export const API = 483
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

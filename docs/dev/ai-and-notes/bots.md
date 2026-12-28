@@ -178,8 +178,11 @@ as it leaves waiting; botsView's `waitGuess` fills in agent or ci for one that s
 agent at work or asking; its PR's checks running), never kept (a guess sent back isn't taken). The Tasks tab's
 `WaitLine`: on what, the note, how long; on you in `--waiting`. W6: `BotTask.after`, its tasks it waits on (`BOT_AFTER`,
 `afterOf`: its own, not itself, no cycle, from `botTasks` add and set or a changed one from the Tasks tab;
-`afterTidy`: a blocker gone, deleted or given away, gone from each after); `blockersOf` (types.ts) is what isn't done
-(the tab's *blocked*). Unblocked: the bot's own change says it in its answer (`unblocked`), the user's (botSet, Give to)
+`afterTidy`: a blocker gone, deleted or given to you, gone from each after); `blockersOf` (types.ts) is what isn't done
+(the tab's *blocked*). A186: one given to another bot stays, `gave` (botGiven.ts): waiting, *with Reviewer*, till that bot's row is done; then
+`givenSync` (each change of a list, `botRm`) ticks it and wakes the giver once with what that unblocked, or opens it again when the row is gone; given
+on, the end comes back along the chain; `takeBack` (`botTask` `back`, laki_bot_tasks `set` open) while it's open there; given back to its giver: that one's own row
+again, a loop refused; R12 passes it by while the other bot is on. Unblocked: the bot's own change says it in its answer (`unblocked`), the user's (botSet, Give to)
 wakes it once (`botReport`). A blocker's workspace failing (its agent stopped on an error, its Done check over, its PR
 closed unmerged: `blockerFailed`) tells each bot with a task on it that another waits on, once a task and workspace
 (`failSaid`, in memory); the dependents stay blocked. botSystem: never start a blocked one. **Its workspaces**
