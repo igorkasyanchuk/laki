@@ -1,14 +1,14 @@
 // Workflow blocks: parallel (children at once, join all or any, a restart mid-block) and a workflow run as a block of
 // another (its task and values in, outputs back, a restart inside it, Simulate, the run's one budget).
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { check, FLOW_ENDED, flowVars, hints, outsOf, parse, toFile, waitEnd } from '../src/shared/workflow.ts'
 import { callSteps, simTrace, stepsIn } from '../src/shared/workflow.ts'
-import { fresh, openrouter, reply, until } from './helpers.ts'
+import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 // parallel: commands (and AI calls, webhooks) at once, join all or any
 const PAR = (join: string, kids: string) => `# Par
@@ -678,4 +678,35 @@ end: failed
   assert.deepEqual([hits[1].url, hits[1].key], ['/loop', hits[0].key])
   assert.notEqual(hits[0].key, a, 'another run: another key')
   assert.ok(r.log.some((l: string) => /loop: the restart cut its request short: sent again with the same idempotency-key/.test(l)), r.log.join('\n'))
+})
+
+// W113: a wait on checks counts the hours the Mac was awake, and looks once more after a sleep before it gives up
+test('W113: a wait on checks: the Mac asleep is not its hour, a green CI after it passes, a running one keeps the rest; awake it ends at the hour', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } }) // its PR read only as the block asks
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  const pr = (conclusion: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 7, state: 'OPEN', url: 'https://example.invalid/pr/7', headRefOid: 'h1', statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', conclusion }] }))
+  pr('')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('flowSave', { id: 'ci', text: '# CI\nruns in: worktree · session: new\n\n## start\ninput: task\nnext: w\n\n## w\nwait: checks\npass: ok\nfail: bad\n\n## ok\nend: success\n\n## bad\nend: failed\n' })
+  const get = (id: string) => rig.rpc('flowGet', { id })
+  const [MIN, H] = [60_000, 3_600_000]
+  const start = async () => {
+    const { id, ws } = await rig.rpc('flowStart', { workflow: 'ci', project: p.id, task: 'ci' })
+    await until(async () => (await get(id)).cur === 'w' && (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws)?.pr?.checks === 'pending', 'its checks seen running')
+    const t0 = (await get(id)).at
+    return { id, tick: async (ms: number, slept?: number) => (await rig.rpc('flowTick', { now: t0 + ms, ...(slept && { slept }) }), await sleep(300), get(id)) }
+  }
+  const a = await start()
+  assert.equal((await a.tick(59 * MIN)).cur, 'w')
+  const late = await a.tick(61 * MIN)
+  assert.deepEqual([late.status, late.decisions.at(-1).exit, late.decisions.at(-1).why], ['failed', 'fail', 'nothing after 60 min'], 'no sleep: as ever')
+
+  const b = await start()
+  assert.equal((await b.tick(20 * MIN)).cur, 'w')
+  assert.equal((await b.tick(11 * H + 20 * MIN, 11 * H)).cur, 'w', 'asleep eleven hours, CI still runs: 40 minutes left')
+  assert.equal((await b.tick(11 * H + 59 * MIN)).cur, 'w')
+  pr('SUCCESS') // green since, and not read yet
+  await rig.rpc('flowTick', { now: (await get(b.id)).at + 11 * H + 61 * MIN })
+  const r = await until(async () => (x => x.status !== 'running' && x)(await get(b.id)), 'over')
+  assert.deepEqual([r.status, r.decisions.at(-1).exit], ['done', 'pass'], 'looked once more before it gave up')
 })

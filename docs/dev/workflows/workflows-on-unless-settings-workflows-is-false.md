@@ -135,6 +135,8 @@ then Stop the run; no `flow` broadcast (core's notification is the one). `flowAn
 with `n` and `label` (a changed menu throws, the wait stays), then the wait goes back to `agent`; `flowTick` does the same
 when `tabStatus` isn't waiting (answered in the tab); `turnEnds` takes its turn's end (No); `flowResume` re-enters it
 like a running one (`asks`). RunView's banner: the choices numbered, *Open its tab*, Stop the run.
+A wait on checks (`waitTick`): its hour (`timeout`) is time the Mac was awake (`awake`; W113), and up after a sleep it asks for one more scan
+(`wokeAt`, `looked`) before it fails.
 Agent blocks' clock (`agentTick`, from `flowTick`):
 `timeout` (`AGENT_TIMEOUT`, 60 min) counts the wait's `used` plus since `since` (an ask or a stalled stuck carries `used`,
 so time it waits for you doesn't count; a limit pauses it), then `esc` (core's `input` Esc, the next step once

@@ -1,5 +1,6 @@
 // W24: the Mac asleep (its lid closed) is nobody's time: not a workflow agent's silence, nor a block's or a run's working
-// time (workflow.ts' stall clock, usedOf, sample). Main's powerMonitor says when it slept as it wakes (presence's slept:
+// time (workflow.ts' stall clock, usedOf, sample), a wait block's hour (W113: waitTick), nor a bot's
+// routine's minutes (schedule.ts timeTick). Main's powerMonitor says when it slept as it wakes (presence's slept:
 // flowSlept); and a tick of flowTick's that comes a minute or more late with next to no CPU used meanwhile (all there is
 // off a Mac: Linux) says so itself (napTick). Kept merged, the newest NAPS. ponytail: a run's spent is sampled each tick: a
 // nap told after that tick isn't taken off it; a sync child's wait of a minute (a Keychain prompt) burns no CPU of ours
@@ -10,6 +11,7 @@ let naps: { from: number; to: number }[] = []
 export const napsGet = () => naps.map(x => ({ ...x }))
 export const napsSet = (l: unknown) => void (naps = (Array.isArray(l) ? l : []).filter((x): x is { from: number; to: number } => !!x && typeof x.from === 'number' && typeof x.to === 'number' && x.from < x.to).slice(-NAPS))
 export const sleptIn = (from: number, to: number) => naps.reduce((n, x) => n + Math.max(0, Math.min(to, x.to) - Math.max(from, x.from)), 0)
+export const wokeAt = (from: number) => naps.findLast(x => x.to > from)?.to ?? 0 // W113: when the last sleep since then ended (0: none)
 export const awake = (from: number, to: number) => Math.max(0, to - from - sleptIn(from, to))
 // a nap from..to, merged with the others: the minutes it added (0: known already, or no nap)
 export function napAdd(from: unknown, to = Date.now()) {

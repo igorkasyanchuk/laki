@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - What an extension inserts goes to the box you see: the Reader's while it's open (a blank line after what's there, its pictures over the box), not the terminal behind it, so your next message goes at once. The Reader and a bot's chat have the *Insert* button too, and nothing is typed into the menu of a question.
 - A bot's question in *Needs you* has its answers as buttons (1 to 9 too): one click and it goes on, without leaving the workspace you're in. A secret or a long question still opens its chat.
 - A ship that fails on a hook or a push has *Send to agent*: the step and its last lines go to the workspace's agent, asked to fix the cause and not go round the hooks. *Copy* takes the lines; a PR just opened has *Copy link*.
+- While the Mac sleeps no time runs out: a workflow's wait for CI keeps the rest of its hour and looks at the PR once more before it gives up, and a bot's scheduled task isn't stopped for a night's sleep or for the time its card waited for you.
 
 ## 0.115.0 · Dec 28, 2026
 

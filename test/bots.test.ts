@@ -239,7 +239,7 @@ test('A185: after a Stop, your next message brings what the bot missed, once: an
   await rig.rpc('settingsSet', { botsPaused: false })
   await end(a, 'The cart is fixed.')
   await sleep(500)
-  assert.equal(or.hits.length, 0, 'no turn till you write')
+  assert.equal(or.hits.length, 0, `no turn till you write: ${JSON.stringify(or.hits[0]?.body.messages.at(-1))}`)
   assert.equal((await rig.rpc('state')).bots[0].halted, undefined, 'not in the view')
   await rig.stop()
   await rig.start()

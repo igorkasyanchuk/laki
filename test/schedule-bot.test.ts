@@ -154,6 +154,47 @@ test('W66: a routine past its time ends its own turn: your thread beside it goes
   assert.equal((await next).text, 'Newer.')
 })
 
+// W113: neither the Mac's sleep nor its wait for you is the bot's working time
+test('W113: a routine that waits for your answer or whose Mac slept is not past its time; one at work that long is', async t => {
+  const or = await openrouter(t, [], () => or.answers.shift() ?? reply({ content: 'Seen.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '200' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Desk' })
+  const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'read it', when: 'every day at 9am', name: 'Rounds', maxMinutes: 60 })
+  const run = async () => (await rig.rpc('state')).runs.find((r: any) => r.schedule === s.id)
+  const [MIN, H] = [60_000, 3_600_000]
+  const at = async (ms: number, slept?: number) => {
+    const now = (await run()).askAt + ms
+    if (slept) await rig.rpc('flowTick', { now, slept })
+    await rig.rpc('scheduleTick', { now })
+    return (await run()).state
+  }
+  // its claude asks to read a file: two hours at that card are yours
+  writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), '#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n', { mode: 0o755 })
+  writeFileSync(join(rig.home, 'bin', 'bwrap'), '#!/bin/sh\n[ "$1" = --args ] && shift 2\nexec "$@"\n', { mode: 0o755 })
+  await rig.rpc('botSet', { id: bot.id, backend: 'claude', level: 'ask' })
+  await rig.rpc('botToken', { id: bot.id, token: ['sk', 'ant', 'fake', 'token', 'for', 'tests', 'only'].join('-') })
+  await rig.rpc('scheduleRun', { id: s.id })
+  const card = await until(async () => (await chat()).chat.findLast((m: any) => m.ask?.perm && m.ask.picked === undefined), 'its ask')
+  assert.equal(await at(10_000), 'running')
+  assert.equal(await at(2 * H), 'running', 'it waited for you')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  await until(async () => (await run()).state === 'done', 'over')
+  await rig.rpc('botSet', { id: bot.id, backend: null, level: null })
+  // at work: eleven hours of the Mac asleep aren't its; 61 minutes awake are
+  or.answers.push({ slow: true })
+  await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await chat()).busy && (await run()).state === 'running' && (await run()).askAt, 'the next one at work')
+  assert.equal(await at(20 * MIN), 'running')
+  assert.equal(await at(11 * H + 20 * MIN, 11 * H), 'running', 'the Mac slept')
+  assert.equal(await at(11 * H + 59 * MIN), 'running')
+  assert.equal(await at(11 * H + 61 * MIN), 'stopped')
+  assert.equal((await run()).said, 'time limit 60 min')
+})
+
 test("A139: a routine's ask and another bot's message are asked again when the provider fails before a tool ran, over a restart too; after the last try one failed run that never turns the task off; after a tool call not again", async t => {
   const down = { status: 529, error: { message: 'Overloaded' } }
   const next: object[] = [] // what the model says, in turn; none left: Fine.

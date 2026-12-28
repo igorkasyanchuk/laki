@@ -228,7 +228,8 @@ settings are `AGENT_SETTINGS_NO`; not a workflow's, which has its budget, nor an
 for you isn't Esc'd (Esc would answer it): its run is stopped with `escLater` (R127), its card says so (the tab's
 `limitUp`), and `escTick` Escs it at the next tick after you answer; the mark goes with that turn (its end, or the next
 one's start: your own prompt is never cut), the run is `stopped`, *time limit 45 min* its `said`, told as a failure is (`ranTold`'s `limit`: Tell me's
-needs too), and `runEnded` leaves a stopped run as it is. `settings.scheduleAtOnce` (unset 2; 0 no cap; a bad value: the
+needs too), and `runEnded` leaves a stopped run as it is. A bot's run has no tab to sample: since `askAt`, less the Mac's sleep
+(`awake`) and what it waited for your answer (`askWait`, `botHooks.waits` at each tick; W113). `settings.scheduleAtOnce` (unset 2; 0 no cap; a bad value: the
 default, `count`) caps the runs going (`holds`: running, in its first day, its tab still there and not idle after it
 was seen working, an Esc by hand; a workflow's until it ends; `begun`: starts under way); a due one over it waits
 (`queued`, its due time, the page's *waits its turn*), oldest first, started by `lineTick` (each tick, and `lineNext`

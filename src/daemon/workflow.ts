@@ -31,7 +31,7 @@ import { CALL_TIMEOUT, decideSend, type Got, hookSend, llmSend, type Send, why }
 import { SCHEMA_KINDS, answerAsk, carryFromRun, filesOf, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
 import { BUSY, busyPhase } from '../shared/screens.ts'
-import { awake, napAdd, napsGet, napsSet, napTick } from './flowSleep.ts'
+import { awake, napAdd, napsGet, napsSet, napTick, wokeAt } from './flowSleep.ts'
 import { addTab, clients, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
 import { dir, flowTrustDrop, flowTrustFile } from './dir.ts'
@@ -2054,18 +2054,19 @@ function waitTick(r: FlowRun, b: Block, now: number) {
   const ws = wsOf(r)
   if (r.dry) return leave(r, b, 'pass', 'dry run: taken as passed')
   if (logging.has(r.id)) return
-  if (now - (r.at ?? now) > (b.timeout ?? WAIT_TIMEOUT) * 60000) return leave(r, b, 'fail', `nothing after ${b.timeout ?? WAIT_TIMEOUT} min`)
-  if ((looked.get(r.id) ?? 0) < (r.at ?? 0)) {
+  const up = awake(r.at ?? now, now) > (b.timeout ?? WAIT_TIMEOUT) * 60000 // W113: not the Mac's sleep; up, one more look first at a PR last seen before it
+  if ((looked.get(r.id) ?? 0) < Math.max(r.at ?? 0, up ? wokeAt(r.at ?? now) : 0)) {
     if (looking.has(r.id)) return
     looking.add(r.id)
-    const asked = Date.now()
-    const done = () => (looking.delete(r.id), looked.set(r.id, asked), live(r) && r.cur === b.id && r.wait?.kind === 'wait' && r.status === 'running' && waitTick(r, b, Date.now()))
+    const asked = Math.max(now, Date.now()) // now: a test's clock may be ahead
+    const done = () => (looking.delete(r.id), looked.set(r.id, asked), live(r) && r.cur === b.id && r.wait?.kind === 'wait' && r.status === 'running' && waitTick(r, b, Math.max(now, Date.now())))
     return void scanPRs().then(done, done)
   }
   const pr = ws && prOf(ws.id)
-  if (!pr) return
   const seen = r.vars[`steps.${b.id}.head`]
-  if (pr.checks === 'fail' && pr.head && pr.head === seen) return // the commit it failed on before: the fix's push isn't scanned yet
+  const known = pr && (pr.checks === 'pass' || (pr.checks === 'fail' && !(pr.head && pr.head === seen)))
+  if (up && !known) return leave(r, b, 'fail', `nothing after ${b.timeout ?? WAIT_TIMEOUT} min`)
+  if (!pr || (pr.checks === 'fail' && pr.head && pr.head === seen)) return // the commit it failed on before: the fix's push isn't scanned yet
   if (pr.checks === 'pass' || (pr.checks === '' && now - (r.at ?? now) > 120000)) return leave(r, b, 'pass', pr.checks ? `PR #${pr.number}'s checks pass` : `PR #${pr.number} has no checks`)
   // cancelled: neither way out, on purpose. It waits for a re-run or a push, then times out: leaving by fail would send an agent to fix nothing
   if (pr.checks === 'fail') {

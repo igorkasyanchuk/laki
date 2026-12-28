@@ -31,6 +31,7 @@ import { dir } from './dir.ts'
 import { usage } from './usage.ts'
 import { goalCost, meterRead, meterView, statusLimits } from './meters.ts'
 import { wsStat } from './files.ts'
+import { awake } from './flowSleep.ts'
 import { flowPhone, unheld } from './phone.ts'
 import { isLive } from './resources.ts'
 import { widgetEvent, widgetName, widgetUse, widgetUseCheck } from './widgets.ts'
@@ -209,7 +210,7 @@ function archiveSet(s: Schedule, on: boolean) {
 // why one can't run now (botMay: Bots off, it's off, its spend a day), its ask (waits for its chat), its Stop, a
 // report's line for it (false: it's gone or off)
 // W7: say, a line of the bot's own in its chat (its routine's events past their most a day)
-export const botHooks: { held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string; against?: string; cost?: number }>; stop?: (id: string, run: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
+export const botHooks: { held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string; against?: string; cost?: number }>; stop?: (id: string, run: string) => void; waits?: (id: string) => boolean /* W113: its turn waits for your answer */; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -1800,6 +1801,7 @@ function escTick() {
     save()
   }
 }
+const askSince = new Map<string, number>() // a bot's run that waits for you now: since when (a restart ends that wait)
 function timeTick(now: number) {
   escTick()
   let stopped = goesOnTick(now)
@@ -1823,9 +1825,14 @@ function timeTick(now: number) {
     stopped = true
   }
   // a bot's: from its ask's start (waiting for its chat not counted), its ask stopped
-  for (const r of (state.runs ?? []).filter(x => x.bot && x.askAt && x.state === 'running' && now - x.askAt < OUTCOME_MS)) {
+  const asked = (state.runs ?? []).filter(x => x.bot && x.askAt && x.state === 'running' && now - x.askAt < OUTCOME_MS)
+  for (const id of askSince.keys()) if (!asked.some(r => r.id === id)) askSince.delete(id)
+  for (const r of asked) {
     const max = maxOf(r)
-    if (!max || now - r.askAt! < max * 60e3) continue
+    // W113: nor the Mac's sleep, nor its wait for your answer (a card in its chat), seen at each tick
+    const since = botHooks.waits?.(r.bot!) ? (askSince.get(r.id) ?? (askSince.set(r.id, now), now)) : undefined
+    if (since === undefined && askSince.has(r.id)) (r.askWait = (r.askWait ?? 0) + awake(askSince.get(r.id)!, now)), askSince.delete(r.id), save()
+    if (!max || awake(r.askAt!, now) - (r.askWait ?? 0) - (since === undefined ? 0 : awake(since, now)) < max * 60e3) continue
     Object.assign(r, { state: 'stopped', endedAt: clock(), said: `time limit ${max} min` })
     botHooks.stop?.(r.bot!, r.id)
     ranTold(r, 'running', true)
@@ -2181,7 +2188,7 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
 }
 // a bot's run ended: its answer (its first line the result), or the ask's failure; stopped at its time limit, it stays so
 // R103: a kept ask's (bots.ts asksBack, after a restart): its run's ask began, or ended
-export const botRunBegan = (id: string) => (run => run && ((run.askAt = clock()), (run.what = run.what.replace(ASK_WAITS, '')), startBegan(run), save()))(state.runs?.find(x => x.id === id))
+export const botRunBegan = (id: string) => (run => run && ((run.askAt = clock()), delete run.askWait, (run.what = run.what.replace(ASK_WAITS, '')), startBegan(run), save()))(state.runs?.find(x => x.id === id))
 // A139: its provider failed: asked again at `at`; its time limit counts from the try that runs
 const ASK_WAITS = / · waits: [\s\S]*$/
 export function botRunWaits(id: string, why: string, at: number) {
