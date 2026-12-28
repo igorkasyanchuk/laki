@@ -135,6 +135,7 @@ export async function spareMake(proj: Project) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     await sparseAdd(proj, proj.paths, path, '--detach', head)
     await copyIncludes(proj, { id: `${proj.id}.spare`, path, project: proj.id, kind: 'worktree', paths: proj.paths } as Workspace)
+    if (!state.settings?.spareWorktree || !state.projects.includes(proj)) return void (await spareDrop(proj)) // turned off, or its project removed, while it was made: the drop then found none
     log(`spare worktree for ${proj.id}: ready`)
   } catch (e) {
     log(`spare worktree for ${proj.id}: ${firstLine(e)}`)
