@@ -158,6 +158,7 @@ function taskOf(p: { from?: unknown; ws?: unknown; task?: unknown; byBot?: unkno
   botThere(at)
   return { key: taskKey(at.id, at.thread), ws: undefined }
 }
+export const taskFacts = (bot: string, thread: string) => parsed(capped(boardFile(taskKey(bot, thread)))).keys // A192: kept with its thread's chat
 // a task board gone: with its bot (no thread given: all of it), its thread, or the last workspace of the task
 export function taskDrop(bot: string, thread?: string) {
   const at = join(dir, 'shared')

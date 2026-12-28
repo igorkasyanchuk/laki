@@ -60,6 +60,7 @@ import { inboxTake, procsDrop, procsView, taskDoneSay } from './botWork.ts'
 import { doingOf } from './botDoing.ts'
 import { gaveUp, giveUpsDone } from './botGiveUp.ts'
 import { halt, haltHeard } from './botHalt.ts'
+import { OLDER_RE, olderCount, olderNames, threadOlder } from './botOlder.ts'
 import { silentKeep, silentOf, silentWhy } from './botSilent.ts'
 import { stepsWire, workEnds } from './botSteps.ts'
 import type { StepOut } from '../shared/botSteps.ts'
@@ -1147,7 +1148,7 @@ export function botsView(): BotView[] | undefined {
     const qt = restTill(b, now()) // K5, L7
     const { usd: spentDay, guess } = botSpendToday(b) // L4: the bar's meter
     const capDay = botCapToday(b)
-    return { ...b, halted: undefined, tasks, ...((l => l && { shelf: l })(shelfOf(b.id))), ...(cards.length && { cards }), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
+    return { ...b, halted: undefined, ...((n => n && { older: n })(olderCount(b.id))), tasks, ...((l => l && { shelf: l })(shelfOf(b.id))), ...(cards.length && { cards }), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
       ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0),
       state: qs.some(q => !q.busy) /* A182: another chat of its at work hides no question */ ? 'asks' : f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(((b.capToday?.over && b.capToday.day === dayOf(now())) || b.capMonthNow?.over) && { over: true as const }),
       ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((q => q && { ask: q })(qs[0]?.card ?? ((m => m && askCardOf(m))(cards.length ? openAsk(f.msgs) : undefined)))), ...(qs.length > 1 && { asks: qs.map(q => q.card) }), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),
@@ -2010,7 +2011,7 @@ function wokenChat(b: Bot, e: { ws: string; thread?: string; to?: string }) {
   return th && b.threads?.some(t => t.id === th && !t.archived) ? botChat(b.id, th) : botChat(b.id)
 }
 // F9: side threads (Bots.tsx' Start a thread): THREADS_OPEN open at most, a closed one kept (read, opened again), the
-// oldest closed past THREADS_KEPT gone with its file; one with nothing said for THREAD_QUIET closed as its bot's view is
+// oldest closed past THREADS_KEPT to its previous chats (Older tasks: botOlder.ts); one with nothing said for THREAD_QUIET closed as its bot's view is
 // made (threadsTidy). Its memory, tasks, vault, limits and spend are the bot's; its context its own
 export const THREADS_OPEN = 5
 const THREADS_KEPT = 30
@@ -2037,11 +2038,11 @@ export function botThread(o: { id?: unknown; op?: unknown; thread?: unknown; tit
 }
 function newThread(b: Bot, o: { title?: unknown; from?: unknown; quote?: unknown; lane?: true }) {
   const list = (b.threads ??= [])
-  const n = list.reduce((m, t) => Math.max(m, Number(t.id.slice(1)) || 0), 0) + 1
+  const n = [...list.map(t => t.id), ...olderNames(b.id).map(x => OLDER_RE.exec(x)![1])].reduce((m, id) => Math.max(m, Number(id.slice(1)) || 0), 0) + 1
   mkdirSync(join(botDir(b.id), 'threads'), { recursive: true, mode: 0o700 })
   const t: BotThread = { id: `t${n}`, title: line(String(o.title ?? ''), 60) || `Thread ${n}`, at: now(), ...(typeof o.from === 'number' && { from: o.from }), ...(typeof o.quote === 'string' && o.quote.trim() && { quote: o.quote.trim().slice(0, 2000) }), ...(o.lane && { lane: true as const }) }
   list.push(t)
-  for (const old of list.filter(x => x.archived).sort((x, y) => x.archived! - y.archived!).slice(0, Math.max(0, list.length - THREADS_KEPT))) rmSync(botChatFile(b.id, old.id), { force: true }), taskDrop(b.id, old.id), list.splice(list.indexOf(old), 1)
+  for (const old of list.filter(x => x.archived).sort((x, y) => x.archived! - y.archived!).slice(0, Math.max(0, list.length - THREADS_KEPT))) threadOlder(b, old) && list.splice(list.indexOf(old), 1) // A192: kept among its previous chats
   save()
   changed()
   return t

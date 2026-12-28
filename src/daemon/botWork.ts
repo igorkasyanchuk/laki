@@ -40,6 +40,7 @@ import { artFile, artifactList, artifacts, artNo, links, page } from './artifact
 import { botMark, first, shelvesNow } from './artMark.ts'
 import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
+import { OLDER_RE, olderNames, olderOf, olderRm } from './botOlder.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { planLook } from './botHold.ts'
@@ -200,32 +201,40 @@ export async function botRotate(id: string, t = now()) {
 // Previous chats: the list (name, when, turns), one read whole (name), or one deleted (botChatRm). Never the live chat
 const CHATS_RE = /^[\dTZ-]{10,40}\.json$/
 const chatsDir = (id: string) => join(botDir(findBot(id).id), 'chats')
-export function botChats(o: { id: string; name?: string }) {
+// A192: after them its closed threads (Older tasks: threads/…, a title and its thread's id); thread: that one's, for a chip
+export async function botChats(o: { id: string; name?: string; thread?: string }) {
   const d = chatsDir(o.id)
-  if (o.name !== undefined) {
-    if (!CHATS_RE.test(String(o.name))) throw new Error('no such chat')
-    const j = (() => { try { return JSON.parse(readFileSync(join(d, String(o.name)), 'utf8')) } catch { throw new Error('no such chat: deleted?') } })()
-    return { chat: Array.isArray(j.chat) ? j.chat : [] }
+  const one = o.thread !== undefined ? (olderOf(o.id, String(o.thread)) ?? '') : o.name
+  if (one !== undefined) {
+    if (!CHATS_RE.test(String(one)) && !OLDER_RE.test(String(one))) throw new Error('no such chat')
+    const j = (() => { try { return JSON.parse(readFileSync(join(d, String(one)), 'utf8')) } catch { throw new Error('no such chat: deleted?') } })()
+    return { chat: Array.isArray(j.chat) ? j.chat : [], ...(typeof j.title === 'string' && { title: j.title }) }
   }
   const names = existsSync(d) ? readdirSync(d).filter(n => CHATS_RE.test(n)).sort().reverse() : []
-  return { chats: names.map(name => ({ name, ...turnsIn(join(d, name)) })) }
+  const chats: { name: string; at: number; turns: number; title?: string; thread?: string }[] = []
+  for (const name of [...names, ...olderNames(o.id)]) chats.push({ name, ...(await turnsIn(join(d, name))), ...((t => t && { thread: t })(OLDER_RE.exec(name)?.[1])) })
+  return { chats }
 }
 // R17: a kept chat's turns, read once per file and change (its path and mtime), not each listing
-const turnsSeen = new Map<string, { at: number; turns: number }>()
-function turnsIn(f: string) {
-  const at = statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? 0
+type Turns = { at: number; turns: number; title?: string }
+const turnsSeen = new Map<string, { mt: number; is: Turns }>()
+async function turnsIn(f: string): Promise<Turns> {
+  const mt = statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? 0
   const had = turnsSeen.get(f)
-  if (had?.at === at) return had
-  let turns = 0
+  if (had?.mt === mt) return had.is
+  const is: Turns = { at: mt, turns: 0 }
   try {
-    const j = JSON.parse(readFileSync(f, 'utf8'))
-    turns = Array.isArray(j?.chat) ? j.chat.filter((m: { role?: string }) => m.role === 'user').length : 0
-  } catch {}
-  if (turnsSeen.size > 500) turnsSeen.clear()
-  turnsSeen.set(f, { at, turns })
-  return { at, turns }
+    const j = JSON.parse(await readFile(f, 'utf8'))
+    if (Array.isArray(j?.chat)) is.turns = j.chat.filter((m: { role?: string }) => m.role === 'user').length
+    if (typeof j?.title === 'string') is.title = j.title
+    if (typeof j?.archived === 'number') is.at = j.archived
+  } catch {} // unreadable: listed with no turns
+  if (turnsSeen.size > 2000) turnsSeen.clear()
+  turnsSeen.set(f, { mt, is })
+  return is
 }
 export function botChatRm(o: { id: string; name: string }) {
+  if (OLDER_RE.test(String(o.name))) return olderRm(findBot(o.id).id, String(o.name)), changed(), { ok: true } // A192: to the Trash
   if (!CHATS_RE.test(String(o.name))) throw new Error('no such chat')
   rmSync(join(chatsDir(o.id), String(o.name)), { force: true })
   return { ok: true }

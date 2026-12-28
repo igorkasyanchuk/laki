@@ -907,10 +907,10 @@ export function BotFresh({ b, name }: { b: BotView; name: string }) {
   )
 }
 function BotPrevious({ b }: { b: BotView }) {
-  const [list, setList] = useState<{ name: string; at: number; turns: number }[]>([])
+  const [list, setList] = useState<{ name: string; at: number; turns: number; title?: string }[]>([])
   const [open, setOpen] = useState<{ name: string; chat: AiMsg[] }>()
   const [err, setErr] = useState('')
-  const load = () => api.call<{ chats: { name: string; at: number; turns: number }[] }>('botChats', { id: b.id }).then(r => setList(r.chats), fail(setErr))
+  const load = () => api.call<{ chats: { name: string; at: number; turns: number; title?: string }[] }>('botChats', { id: b.id }).then(r => setList(r.chats), fail(setErr))
   useEffect(() => void load(), [b.id, b.rotatedAt])
   if (!list.length) return err ? <span className="err small">{err}</span> : null
   return (
@@ -921,8 +921,9 @@ function BotPrevious({ b }: { b: BotView }) {
           <div className="bot-runs">
             <button type="button" className="bot-work-open" aria-expanded={open?.name === c.name} onClick={() => (open?.name === c.name ? setOpen(undefined) : void api.call<{ chat: AiMsg[] }>('botChats', { id: b.id, name: c.name }).then(r => setOpen({ name: c.name, chat: r.chat }), fail(setErr)))}>
               <Icon name="clock" size={12} />
-              <b>{dayClock(c.at)}</b>
+              <b>{c.title ?? dayClock(c.at)}</b>
               <span className="muted small">
+                {c.title && `${dayClock(c.at)} · `}
                 {c.turns} turn{c.turns === 1 ? '' : 's'}
               </span>
             </button>
@@ -1293,7 +1294,7 @@ export function BotFind({ b, onThread, onClose }: { b: BotView; onThread: (id?: 
           {!hits.length && <span className="muted small">Nothing with “{q.trim()}”.</span>}
           {hits.map((h, i) => (
             <button key={i} type="button" className="bot-work-open" onClick={() => go(h)}>
-              <span className="muted small bot-find-where">{h.where === 'thread' ? h.title : h.where === 'previous' ? 'Previous chat' : 'Chat'} · {h.at ? dayClock(h.at) : ''}</span>
+              <span className="muted small bot-find-where">{h.where === 'thread' ? h.title : h.where === 'previous' ? (h.title ?? 'Previous chat') : 'Chat'} · {h.at ? dayClock(h.at) : ''}</span>
               <span className="small">
                 <b>{h.role === 'ai' ? b.name : 'You'}:</b> {h.text}
               </span>
@@ -1391,7 +1392,7 @@ export function BotStorage({ b, name }: { b: BotView; name: string }) {
   const load = () => void api.call<Disk>('botDisk', { id: b.id }).then(setD, fail(setErr))
   useEffect(load, [b.id, b.rotatedAt])
   const clear = () =>
-    void ask(`Delete ${b.name}'s previous chats?`, { text: 'Its chat, threads, memory and files stay. This cannot be undone.', ok: 'Delete', danger: true }).then(
+    void ask(`Delete ${b.name}'s previous chats?`, { text: 'Its chat, threads, memory and files stay. Older tasks go to the Trash, the rest cannot be undone.', ok: 'Delete', danger: true }).then(
       ok => void (ok && api.call<{ chats: { name: string }[] }>('botChats', { id: b.id }).then(r => Promise.all(r.chats.map(c => api.call('botChatRm', { id: b.id, name: c.name })))).then(load, fail(setErr))),
     )
   if (!d) return err ? <span className="err small">{err}</span> : null

@@ -95,8 +95,9 @@ a thread is a chat of its own, `bot:<id>:t<n>` (`BOT_CHAT`, `botThreadOf`), its 
 (`botChatFile(id, thread)`), loaded and saved by ai.ts like the main one (`botOf` knows it only while it's in
 `b.threads`); `botAsk`'s `thread` picks it (`botAskChat`: an open one, else refused). Its first message carries the main
 chat's message it was started from (`quote`, fenced, the model's only: ai.ts `said`). `n` and `at` follow each save
-(`botThreadSaid`, the chip's count without tool lines). 5 open (`THREADS_OPEN`); 30 kept with the closed ones, the oldest
-closed one's file gone past that; one quiet for 7 days closes as `botsView` is made (`threadsTidy`). One chat of a bot at
+(`botThreadSaid`, the chip's count without tool lines). 5 open (`THREADS_OPEN`); 30 kept with the closed ones; past
+that the oldest closed one goes whole to `<bot>/chats/threads/<closed at>-t<n>.json` (A192, `botOlder.ts`: its title, workspaces, PRs, its task's facts; one
+that can't be written stays), among Previous chats: `botChats` (`thread`: by its id), Search, Storage, 200 MB a bot, the oldest to the Trash; one quiet for 7 days closes as `botsView` is made (`threadsTidy`). One chat of a bot at
 work at once: `aiWake.active(id)` is the busy one, `botNow(id)` is it (else the main chat) for its tools' cards, asks,
 Activity lines and `botOfCall`'s turn check; a message to another of its chats meanwhile waits in that chat's
 queue (A15: the box sends `queue`; `Queued.at`), and as a turn of the bot's ends with none of its own waiting, aiAsk's

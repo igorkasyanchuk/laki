@@ -3313,7 +3313,8 @@ what it may do (*Laki only* or *Ask me*; *Full* in its Settings). A bot's tabs: 
 its tool calls, its answers and questions (up to four at once on one card: pick or *Skip* each, then *Submit*), Stop. A message's *Start a thread* (over it on hover) opens a side thread
 beside the chat (over it on a phone, ‹ back): a chat of its own that knows the message it came from, its talk kept out
 of the main chat; a chip under the message (*Thread: <title> · n*) opens it again, its title renames it, *Close thread*
-keeps it (the bar's *Threads* lists them, closed ones last, *Open again*). 5 open at most; one quiet for 7 days closes
+keeps it (the bar's *Threads* lists them, closed ones last, *Open again*; past 30 the oldest closed ones are under its *Older tasks*, read only and found by
+its Search, never deleted by themselves: past 200 MB a bot, the oldest go to the Trash). 5 open at most; one quiet for 7 days closes
 itself. Memory, tasks, vault and limits are the bot's; one of its chats works at a time (a message to another waits for
 you to send it again), and a workspace started from a thread wakes that thread. **Memory** is what it keeps in mind: yours, and what it learned (ask
 it to remember something and it keeps it there), with *Keep it as yours* and Delete: find in it, *All*, *Yours* or

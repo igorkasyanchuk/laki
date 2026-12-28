@@ -7,6 +7,7 @@ import { basename, join } from 'node:path'
 import type { AiMsg, Bot, BotFile } from '../shared/types.ts'
 import { FILE_MAX } from '../shared/types.ts'
 import { now } from '../shared/clock.ts'
+import { olderNames } from './botOlder.ts'
 import { botChatFile, botDir, botFrom, findBot } from './bots.ts'
 import { changed, presets, state } from './core.ts'
 import { scheduleSet } from './schedule.ts'
@@ -89,6 +90,10 @@ export async function botSearch(o: { id: string; q: string }) {
   for (const t of b.threads ?? []) scan(await read(botChatFile(b.id, t.id)), 'thread', { thread: t.id, title: t.title })
   const d = join(botDir(b.id), 'chats')
   for (const name of existsSync(d) ? readdirSync(d).filter(n => n.endsWith('.json')) : []) scan(await read(join(d, name)), 'previous', { name })
+  for (const name of olderNames(b.id)) { // A192: its older tasks
+    const j = await readFile(join(d, name), 'utf8').then(s => JSON.parse(s) as { title?: string; chat?: AiMsg[] }).catch(() => undefined)
+    if (Array.isArray(j?.chat)) scan(j.chat, 'previous', { name, ...(j.title && { title: String(j.title) }) })
+  }
   return hits.sort((x, y) => y.at - x.at).slice(0, 50)
 }
 

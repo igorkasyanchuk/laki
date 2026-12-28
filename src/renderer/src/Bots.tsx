@@ -8,7 +8,7 @@ import { EarlierLine } from './EarlierChat'
 import { plainLine } from '../../shared/island'
 import { boardsOf, botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
 import { chatBack, chatLast, chatLeft, useCaretBack } from './chatLeft'
-import { Fragment, type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type KeyboardEvent, lazy, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { still } from './motion'
 import { usePageSlot } from './StatusBar'
@@ -391,7 +391,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                 </div>
                 <span className="grow" />
                 {!!b.threads?.length && (
-                  <button type="button" className="link small bot-threads" data-tip="Its side threads: open ones, then closed ones" onClick={e => openMenu(e, (b.threads ?? []).toSorted((x, y) => Number(!!x.archived) - Number(!!y.archived) || y.at - x.at).map(t => ({ label: t.title, icon: t.archived ? 'archive' : 'messages', hint: t.archived ? 'closed' : `${t.n ?? 0}`, run: () => (setTab('chat'), setThread(t.id)) })))}>
+                  <button type="button" className="link small bot-threads" data-tip="Its side threads: open ones, then closed ones" onClick={e => openMenu(e, [...(b.threads ?? []).toSorted((x, y) => Number(!!x.archived) - Number(!!y.archived) || y.at - x.at).map(t => ({ label: t.title, icon: t.archived ? ('archive' as const) : ('messages' as const), hint: t.archived ? 'closed' : `${t.n ?? 0}`, run: () => (setTab('chat'), setThread(t.id)) })), ...(b.older ? [{ label: `Older tasks (${b.older})`, icon: 'clock' as const, run: () => (setTab('chat'), setThread('older')) }] : [])])}>
                     Threads {b.threads.filter(t => !t.archived).length || ''}
                   </button>
                 )}
@@ -956,6 +956,7 @@ function BotActivity({ b, view }: { b: BotView; view: View }) {
   )
 }
 
+const BotOlder = lazy(() => import('./BotOlder')) // A192
 // F9: its chat and, beside it, the thread you opened (a message's Start a thread, its chip, the bar's Threads): a chat of
 // its own under a head (its title: a click renames it; Close thread or Open again; ×); a narrow window: over the chat,
 // ‹ back to it. Its memory, tasks, vault and limits are the bot's; one of its chats at work at a time (the daemon's)
@@ -965,7 +966,7 @@ function BotChats({ b, view, open, setOpen, onVault, onPage, onTasks }: { b: Bot
   const op = (o: object) => (setErr(''), api.call<BotThread>('botThread', { id: b.id, thread: th?.id, ...o }).catch(fail(setErr)))
   const start = (m: AiMsg) => api.call<BotThread>('botThread', { id: b.id, op: 'new', from: m.at, title: m.text.split('\n').find(l => l.trim())?.replace(/^[#>*\s-]+/, '').replace(/^(.{40,56}?)[\s,.;:].*$/, '$1…'), quote: m.text }).then(t => setOpen(t.id))
   const main = <BotChat b={b} view={view} onVault={onVault} onThread={setOpen} onStart={start} onPage={onPage} onTasks={onTasks} />
-  if (!th) return main
+  if (!th) return !open ? main : <>{main}<Suspense fallback={null}><BotOlder b={b} of={open} open={setOpen} /></Suspense></> // A192: read only
   const rename = () => void askText('Rename the thread', { value: th.title, ok: 'Rename' }).then(title => void (title?.trim() && op({ op: 'rename', title })))
   return (
     <div className="bot-split">
@@ -1372,7 +1373,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
     ) : undefined
   const mine = (m: AiMsg) => (x => (r => ({ ...x, act: chatActs({ m, chat, all: d?.chat ?? [], busy: !!d?.busy, edit, send: (t, imgs) => api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text: t, images: imgs, queue: true }), fail: fail(setErr), extra: x.act || r ? <span className="bot-msg-acts">{x.act}{r}{savePrompt(m)}</span> : undefined }) }))(remember(m)))(threadsOf(m))
   const threadsOf = (m: AiMsg): { act?: ReactNode; foot?: ReactNode } => {
-    const lane = m.laki && m.lane ? b.threads?.find(t => t.id === m.lane) : undefined // F16: a lane's line: its thread a click away
+    const lane = m.laki && m.lane ? (b.threads?.find(t => t.id === m.lane) ?? { id: m.lane, title: 'Its chat', archived: 1 }) : undefined // F16: a lane's line: its thread a click away; A192: gone: read only
     if (lane && onThread)
       return {
         foot: (
