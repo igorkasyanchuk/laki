@@ -101,7 +101,7 @@ there shows it always.
 ### What it needs (`needs`)
 
 ```json
-{ "needs": { "bins": ["jq", "gh"], "laki": "0.54" } }
+{ "needs": { "bins": ["jq", "gh"], "laki": "0.54", "env": ["GITHUB_TOKEN"] } }
 ```
 
 `bins`: the programs its commands run that a Mac may not have. Laki looks for each on the PATH its commands get (your
@@ -109,6 +109,11 @@ login shell's), as it reads the extension and again as you turn it on: one that 
 jq*, and *Try it live*'s and *Turn on*'s sheets list each with ✓ or ✗. `laki`: the oldest Laki it runs on; an older one
 lists it with that error and never runs it. *Check* warns at a program its commands run that `bins` leaves out (the
 first word of each part of a pipeline or list, not a shell builtin, a path or what every Mac has: `cat`, `curl`, `git`…).
+
+`env`: the secret-looking variables of this Mac's environment its commands use, by name (32 at most). With *Hide
+secret-looking variables from agents* on (Settings › Agents), its fetches, actions, gates, tools and streams get none of them but these, and *Turn
+on* and `laki widget what` list the names; a repo's extension that adds one asks again. A run that fails and names one kept from it says
+which, and *Check* warns before that. Its own secrets (`$WIDGET_<NAME>`) always come. In one file: `<laki.needs>jq $GITHUB_TOKEN</laki.needs>`.
 
 ### Settings (`config`)
 

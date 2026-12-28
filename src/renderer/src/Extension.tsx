@@ -505,6 +505,12 @@ function TrySheet({ w, on, cfg, onClose, onRan, onOn }: { w: WidgetView; on: boo
           )}
           {!r.fetch && !r.script && !ai && !r.actions.length && <p className="muted small">It runs nothing: what it shows is its own page.</p>}
           {!!w.needs?.length && <Needs w={w} />}
+          {!!w.needsEnv?.length && (
+            <>
+              <b className="small">It gets these variables of this Mac, even with Hide secrets on</b>
+              <p className="mono small">{w.needsEnv.join(' ')}</p>
+            </>
+          )}
           {w.js && (
             <Switch className="switch-row" on={!!w.net} onChange={net => void cfg.set(w.id, { net })}>
               <span>Network access: its page may fetch() from https sites</span>

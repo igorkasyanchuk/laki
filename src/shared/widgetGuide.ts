@@ -189,7 +189,8 @@ ${Object.entries(FACTS).map(([k, v]) => `  - \`${k}\`: ${v}`).join('\n')}
   printing JSON, its widget.json in comment lines: \`<laki.name>PRs</laki.name>\`, \`<laki.place>status</laki.place>\`,
   \`<laki.size>2x1</laki.size>\`, \`<laki.ui>{"type": "text", "value": "{{n}} open"}</laki.ui>\`, \`<laki.sample>{"n": 3}</laki.sample>\`, settings as
   \`<laki.var>text(REPO="acme/web"): Repo</laki.var>\` (text, number, bool, choice(a,b)), \`$WIDGET_REPO\` in it;
-  \`<laki.needs>jq gh laki 0.54</laki.needs>\` its needs.
+  \`<laki.needs>jq gh laki 0.54 $GITHUB_TOKEN</laki.needs>\` its needs (a secret-looking variable of the Mac it uses, as $NAME;
+  widget.json: \`"needs": { "env": ["GITHUB_TOKEN"] }\`: without it Hide secrets keeps it back).
 
 ## The UI kit: "ui" (prefer it)
 

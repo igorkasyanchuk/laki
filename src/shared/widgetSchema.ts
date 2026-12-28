@@ -199,7 +199,7 @@ export const MANIFEST: Record<string, J> = {
     description: 'Where its data comes from at first: the user picks another on its card (Own script, Static, File, URL, AI)',
   },
   when: { type: 'object', additionalProperties: false, properties: { project: str('Only in this project’s workspaces (its id or name)'), branch: str('Only on a branch that matches this glob (feat/*, release-*)'), pr: { type: 'boolean', description: 'true: only with a PR; false: only without one' }, agent: { enum: [...WHEN_AGENT], description: 'Only while an agent there is running, waiting for you, or idle' } }, description: 'Show it only when the selected workspace matches (the user’s choice in Settings wins); all that are set must hold' },
-  needs: { type: 'object', additionalProperties: false, properties: { bins: { type: 'array', items: { type: 'string', pattern: '^[\\w.+-]+$' }, description: 'Programs its commands run that a Mac may not have (jq, gh, python3): looked for on the PATH its commands get; one that isn’t there is said on its cell (Needs jq) and before it’s turned on' }, laki: { type: 'string', pattern: '^\\d+(\\.\\d+){0,2}$', description: 'The oldest Laki it runs on (0.54): an older one shows it with that error and never runs it' } }, description: 'What it needs to run: programs and a Laki version' },
+  needs: { type: 'object', additionalProperties: false, properties: { bins: { type: 'array', items: { type: 'string', pattern: '^[\\w.+-]+$' }, description: 'Programs its commands run that a Mac may not have (jq, gh, python3): looked for on the PATH its commands get; one that isn’t there is said on its cell (Needs jq) and before it’s turned on' }, laki: { type: 'string', pattern: '^\\d+(\\.\\d+){0,2}$', description: 'The oldest Laki it runs on (0.54): an older one shows it with that error and never runs it' }, env: { type: 'array', maxItems: 32, items: { type: 'string', pattern: '^[A-Za-z_][A-Za-z0-9_]*$' }, description: 'Secret-looking variables of this Mac’s environment its commands use (GITHUB_TOKEN), by name: with Hide secrets on it gets these alone, and the sheet you turn it on from lists them' } }, description: 'What it needs to run: programs, a Laki version, variables Hide secrets would keep from it' },
   sample: { description: 'Made-up data in the shape its data takes, for its preview before it runs (needed with a fetch, a script, a file or a URL)' },
   sampleConfig: { type: 'object', description: 'Settings to show the sample with' },
   ui: { description: 'What it draws with the UI kit (Settings › Extensions › UI kit, laki widget kit): one element, or { "preview", "full" }', allOf: [{ $ref: '#/definitions/ui' }] },
@@ -349,10 +349,11 @@ export function whenOk(when: WidgetWhen | undefined, ws: { project: string; bran
 // R2: widget.json's needs, read leniently (manifestCheck says what's wrong): its programs' names, its oldest Laki
 export const NEED_BIN = /^[\w.+-]+$/
 export const NEED_LAKI = /^\d+(\.\d+){0,2}$/
-export function needsOf(m: { needs?: unknown }): { bins: string[]; laki?: string } {
+export const NEED_ENV = /^[A-Za-z_][A-Za-z0-9_]*$/ // F125
+export function needsOf(m: { needs?: unknown }): { bins: string[]; laki?: string; env: string[] } {
   const n = isObj(m.needs) ? m.needs : {}
-  const bins = Array.isArray(n.bins) ? [...new Set(n.bins.filter((b): b is string => typeof b === 'string').map(b => b.trim()).filter(b => NEED_BIN.test(b)))].slice(0, 32) : []
-  return { bins, ...(typeof n.laki === 'string' && NEED_LAKI.test(n.laki.trim()) && { laki: n.laki.trim() }) }
+  const names = (l: unknown, re: RegExp) => (Array.isArray(l) ? [...new Set(l.filter((b): b is string => typeof b === 'string').map(b => b.trim()).filter(b => re.test(b)))].slice(0, 32) : [])
+  return { bins: names(n.bins, NEED_BIN), env: names(n.env, NEED_ENV), ...(typeof n.laki === 'string' && NEED_LAKI.test(n.laki.trim()) && { laki: n.laki.trim() }) }
 }
 // the programs a shell command runs: each segment's first word (|, &&, ||, ;, a line, $( ), past VAR=x and sudo, exec,
 // command, env; a redirection's & isn't one: 2>&1, &>), not a builtin, a path, a variable, a number or what every Mac has (BASE). ponytail: the command line only, not the
@@ -387,8 +388,9 @@ export function manifestCheck(m: Record<string, unknown>): UiProblem[] {
     const n = m.needs
     if (!isObj(n)) say('error', 'widget.json needs', '{ "bins": ["jq", "gh"], "laki": "0.54" }')
     else {
-      for (const k of Object.keys(n)) if (k !== 'bins' && k !== 'laki') say('warn', 'widget.json needs', `no key ${k}${(x => (x ? ` (did you mean ${x}?)` : ''))(near(k, ['bins', 'laki']))}`)
+      for (const k of Object.keys(n)) if (k !== 'bins' && k !== 'laki' && k !== 'env') say('warn', 'widget.json needs', `no key ${k}${(x => (x ? ` (did you mean ${x}?)` : ''))(near(k, ['bins', 'laki', 'env']))}`)
       if (n.bins !== undefined && !(Array.isArray(n.bins) && n.bins.every(b => typeof b === 'string' && NEED_BIN.test(b.trim())))) say('error', 'widget.json needs.bins', 'programs by name, like ["jq", "gh"]')
+      if (n.env !== undefined && !(Array.isArray(n.env) && n.env.length <= 32 && n.env.every(b => typeof b === 'string' && NEED_ENV.test(b.trim())))) say('error', 'widget.json needs.env', 'variables by name, 32 at most, like ["GITHUB_TOKEN"] (no $, no value)')
       if (n.laki !== undefined && !(typeof n.laki === 'string' && NEED_LAKI.test(n.laki.trim()))) say('error', 'widget.json needs.laki', `a version, like "0.54", not ${JSON.stringify(n.laki)}`)
     }
   }

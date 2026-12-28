@@ -594,9 +594,18 @@
           "type": "string",
           "pattern": "^\\d+(\\.\\d+){0,2}$",
           "description": "The oldest Laki it runs on (0.54): an older one shows it with that error and never runs it"
+        },
+        "env": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "description": "Secret-looking variables of this Mac’s environment its commands use (GITHUB_TOKEN), by name: with Hide secrets on it gets these alone, and the sheet you turn it on from lists them"
         }
       },
-      "description": "What it needs to run: programs and a Laki version"
+      "description": "What it needs to run: programs, a Laki version, variables Hide secrets would keep from it"
     },
     "sample": {
       "description": "Made-up data in the shape its data takes, for its preview before it runs (needed with a fetch, a script, a file or a URL)"

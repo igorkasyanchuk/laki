@@ -153,6 +153,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/widgetLogs.ts` | an extension's log file: its runs' stderr, Laki's lines, `laki widget log` |
 | `src/daemon/widgetEvents.ts` | events and their handlers, gates before a ship, merge or archive, streams |
 | `src/daemon/widgetTools.ts` | tools for agents, the asks before they run, grants, an AI source's permission asks |
+| `src/daemon/widgetEnv.ts` | F125: with Hide secrets on, what an extension's commands get of this Mac's environment (`widgetEnv`: `needs.env` let through), the held names one mentions (`heldNamed`) |
 | `src/daemon/widgetTrust.ts` | what a Yes holds for: `filesHash`, a repo extension's whole folder (`repoFiles`, `dirHash`), `widgetWhat` |
 | `src/daemon/widgetFiles.ts` | an extension's files read and written, its history and undo, Remix, the trash |
 | `src/daemon/widgetDev.ts` | runs, mock data and fixtures, `laki widget dev`'s links, `widgetNew`, the checker |

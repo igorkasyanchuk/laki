@@ -10,6 +10,7 @@ import { hasScript } from '../shared/widget.ts'
 import { termsOf } from '../shared/widgetUi.ts'
 import { type Entry, find, guarded, type Manifest, manifestOf, oneFile, onOf, scanWidgets, sourceOf, under, widgets } from './widgets.ts'
 import { gatesOf } from './widgetEvents.ts'
+import { envWords } from './widgetEnv.ts'
 import { localUrl } from './netAddr.ts'
 
 // what turning one on starts, in words, its command or prompt as a code block (a code span breaks on its backticks or
@@ -37,7 +38,7 @@ export function widgetWhat(id: string) {
   const holds = [...new Set(gatesOf(w).flatMap(([, a]) => gateOf(a)))] // its gates: it can hold these
   const terms = [...new Set(termsOf(w.m.ui).map(e => e.run))] // K1: what its terminals run as a window shows them
   const text = `It ${runs}${code ? `:\n\n${fence}\n${code}\n${fence}` : '.'}${events.length ? `\n\nThese events run its actions too: ${events.join(', ')}.` : ''}${terms.length ? `\n\nIts terminals run these while a window shows them:\n\n${(f => `${f}\n${terms.join('\n')}\n${f}`)('`'.repeat(Math.max(3, ...[...terms.join('\n').matchAll(/`+/g)].map(m => m[0].length + 1))))}` : ''}${holds.some(g => g !== 'tool') ? `\n\nIt can hold a workspace's ${holds.filter(g => g !== 'tool').join(', ')}: its gate runs before each.` : ''}${holds.includes('tool') ? "\n\nIt sees each tool call Claude makes in a workspace, before it runs (the command, the file and what it writes): it can refuse it, or change it, which Claude then asks you about." : ''}${shown?.text ?? ''}`
-  return { name: w.m.name || w.id, on: onOf(w), text, hash, ...(shown?.cut.length && { cut: shown.cut }) }
+  return { name: w.m.name || w.id, on: onOf(w), text: text + envWords(w), hash, ...(shown?.cut.length && { cut: shown.cut }) }
 }
 
 // a repo's (not yours, not Laki's): its actions' commands, every file trusting it covers by name, and the text of the

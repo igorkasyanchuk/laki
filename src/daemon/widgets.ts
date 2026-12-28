@@ -32,6 +32,7 @@ import { headOf } from './pr.ts'
 import { diff, inside, stats } from './files.ts'
 import { execGroup, killGroup, own, ownPid } from './resources.ts'
 import { Session } from './session.ts'
+import { heldNamed, heldSays, scriptText, widgetEnv } from './widgetEnv.ts'
 import { errAt, flushLogs, LOG_RUN, logOn, masker, masks, xlog } from './widgetLogs.ts'
 import { gatesOf, stopStream, streaming, streams, streamSync, toolGateFlag } from './widgetEvents.ts'
 export { toolGateOn } from './widgetEvents.ts'
@@ -466,10 +467,12 @@ export function oneFile(d: string, file: string): (Manifest & { seconds?: number
   const tag = (k: string) => new RegExp(`<laki\\.${k}>([\\s\\S]*?)</laki\\.${k}>`).exec(text)?.[1].trim()
   const m: Manifest & { seconds?: number } = { name: tag('name') || file.split('.')[0] }
   for (const k of ['description', 'icon', 'label', 'badge', 'tip'] as const) if (tag(k)) m[k] = tag(k)
-  // R2: <laki.needs>jq gh</laki.needs>, a laki 0.54 among them; or widget.json's JSON ({ "bins", "laki" })
+  // R2: <laki.needs>jq gh</laki.needs>, a laki 0.54 and a $NAME among them; or widget.json's JSON ({ "bins", "laki", "env" })
   const needs = tag('needs')
   const LAKI_AT = /\blaki\s*(?:>=|@)?\s*(\d+(?:\.\d+){0,2})\b/
-  if (needs) m.needs = needs.startsWith('{') ? (() => { try { return JSON.parse(needs) } catch { return undefined } })() : { bins: needs.replace(LAKI_AT, ' ').split(/[\s,]+/).filter(Boolean), ...(v => v && { laki: v[1] })(LAKI_AT.exec(needs)) }
+  const words = needs?.replace(LAKI_AT, ' ').split(/[\s,]+/).filter(Boolean) ?? []
+  const vars = words.filter(x => x[0] === '$').map(x => x.slice(1)) // F125: $GITHUB_TOKEN
+  if (needs) m.needs = needs.startsWith('{') ? (() => { try { return JSON.parse(needs) } catch { return undefined } })() : { bins: words.filter(x => x[0] !== '$'), ...(vars.length && { env: vars }), ...(v => v && { laki: v[1] })(LAKI_AT.exec(needs)) }
   if (tag('scope')) m.scope = tag('scope')
   const place = tag('place')
   if (place) m.place = place.includes(',') ? place.split(',').map(x => x.trim()) : place
@@ -832,7 +835,7 @@ export const widgetsView = (): WidgetView[] =>
     at: w.s.at,
     error: w.s.error,
     fail: w.s.error ? w.s.fail : undefined,
-    ...((n => n.length && { needs: n })(needsOf(w.m).bins)),
+    ...((n => ({ ...(n.bins.length && { needs: n.bins }), ...(n.env.length && { needsEnv: n.env }) }))(needsOf(w.m))),
     when: w.s.when === null ? undefined : (w.s.when ?? whenOf(w.m.when)), // P2: the store's wins (null: always)
     order: w.s.order,
     missingBins: w.missingBins,
@@ -1235,7 +1238,7 @@ function launcher() {
 // $LAKI_WIDGET_FILE (its storage, for the last data), $LAKI_CLI (the laki command), $LAKI_REFRESH_REASON (why it runs)
 export function envOf(w: Entry, extra: Record<string, string>) {
   const env: Record<string, string> = {
-    ...plainEnv(),
+    ...widgetEnv(w), // F125
     LAKI_HOME: dir,
     LAKI_CLI: launcher(),
     LAKI_WIDGET: w.id,
@@ -1248,7 +1251,7 @@ export function envOf(w: Entry, extra: Record<string, string>) {
   return env
 }
 type Ran = { out: string; err: string; gh?: number } // gh: how many times it ran gh (ghShim)
-export type Failed = Error & { stderr?: string; stdout?: string; exit?: number; changed?: boolean; gh?: number; timedOut?: boolean; json?: boolean } // changed: a guarded one's files moved (trusted); timedOut: exec's timeout ended it; json: it printed no JSON
+export type Failed = Error & { stderr?: string; stdout?: string; exit?: number; changed?: boolean; gh?: number; timedOut?: boolean; json?: boolean; held?: string[] /* F125: what Hide secrets kept that it names */ } // changed: a guarded one's files moved (trusted); timedOut: exec's timeout ended it; json: it printed no JSON
 // R1: a failure's kind (FAIL_KINDS) from its error, stderr and exit code, a line that says what to do and, when a
 // command fixes it, that command (typed in a terminal, never run: the app's termType). Read off what the programs say
 // (sh, curl, gh, glab, node's fetch), in English: ponytail, another locale's words read as exit
@@ -1264,6 +1267,7 @@ export function failOf(f: Failed): WidgetFail {
   if (f.exit === 127 || /command not found/i.test(said)) return { kind: 'missing-bin', hint: bin ? `${bin} isn’t installed, or not on the PATH its commands get` : 'A program it runs isn’t installed', ...(bin && /^[\w.+-]+$/.test(bin) && { cmd: `brew install ${bin}` }) } // ponytail: Homebrew's name for it, edited before Enter
   if (RATE.test(said)) return { kind: 'rate-limit', hint: /\bgh\b|github/i.test(said) || f.gh ? 'GitHub’s rate limit: it tries again later' : 'Rate limited: it tries again later' }
   if (OFFLINE.test(said)) return { kind: 'offline', hint: 'Offline: it shows its last data and tries again' }
+  if (f.held?.length) return { kind: 'auth', hint: heldSays(f.held) }
   const who = /\bglab\b/.test(said) ? 'glab' : /\bgh\b/.test(said) ? 'gh' : undefined
   if (AUTH.test(said)) return { kind: 'auth', hint: who ? `${who} isn’t signed in` : 'Not signed in, or not allowed', ...(who && { cmd: `${who} auth login` }) }
   return { kind: 'exit', hint: f.exit ? `Its command failed (exit ${f.exit})` : 'It failed: its runs say why' }
@@ -1330,7 +1334,8 @@ export function exec(w: Entry, cmd: string, args: string[], extra: Record<string
       const mask = masker(w)
       if (!e) return ok({ out: stdout, err: mask(stderr), ...gh })
       const late = e.message === 'maxBuffer exceeded' ? `printed more than ${MAX_OUT >> 20} MB` : e.killed ? `timed out after ${t >= 60_000 ? `${t / 60_000} minutes` : `${t / 1000} s`}` : undefined
-      no(Object.assign(new Error(mask(late ?? (lastLine(stderr) || lastLine(stdout) || e.message))), { stderr: mask(stderr), stdout: mask(stdout), exit: typeof e.code === 'number' ? e.code : undefined, timedOut: !!e.killed && e.message !== 'maxBuffer exceeded', ...gh }))
+      const held = heldNamed(w, ...args, w.m.script && args.at(-1)?.endsWith(w.m.script) ? scriptText(w) : '', stderr)
+      no(Object.assign(new Error(mask(late ?? (lastLine(stderr) || lastLine(stdout) || e.message))), { stderr: held.length ? `${mask(stderr).trimEnd()}\n[Laki] ${heldSays(held)}` : mask(stderr), ...(held.length && { held }), stdout: mask(stdout), exit: typeof e.code === 'number' ? e.code : undefined, timedOut: !!e.killed && e.message !== 'maxBuffer exceeded', ...gh }))
     })
     execs.add(p)
     own(p, `Extension · ${w.m.name || w.id}`)
