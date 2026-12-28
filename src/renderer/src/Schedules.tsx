@@ -37,7 +37,7 @@ export type SchedulesApi = {
   pick(): Promise<{ id: string } | null> // another folder: the folder picker, then it's a project
   flows?: () => Promise<WorkflowItem[]> // Workflows on: a task may run one instead of a prompt
   branches(project: string): Promise<{ branches: string[]; main: string; current: string }> // a new workspace's base: the new-workspace page's list
-  release?(run: string): Promise<unknown> // T4: a fork's held run, started (Run it)
+  release?(run: string, drop?: boolean): Promise<unknown> // T4: a fork's held run, started (Run it); W112: one that waits in line, now, or dropped
   copy?(id: string): Promise<Schedule> // Duplicate: off, … (copy), no runs; the daemon's scheduleCopy (schedule.copy)
   skip?(id: string, off?: boolean): Promise<Schedule> // Skip next run (off: Undo skip); scheduleSkip (schedule.skip)
   settings?(s: Pick<Settings, 'scheduleMaxMinutes' | 'scheduleAtOnce' | 'scheduleStagger' | 'scheduleSpread'>): Promise<unknown> // T8: every task's time limit, runs at once
@@ -84,11 +84,28 @@ type Form = { id?: string; askBot?: string /* a bot asked instead of an agent (B
 const DRAFT = 'laki.scheduleDraft'
 type Draft = { form: Form; orig: string | null }
 
+// W112: an event too soon after a run: it waits its turn, or it's held for a click
+const SoonPick = ({ soon, onSoon }: { soon?: 'hold'; onSoon: (v?: 'hold') => void }) => (
+  <>
+    {' '}(one that comes sooner:{' '}
+    <button
+      type="button"
+      className="link sched-soon"
+      data-tip={soon ? 'Held in Runs until you click Run it. Click: started once the minutes have passed' : 'Started once the minutes have passed, one at a time. Click: held for your click instead'}
+      onClick={() => onSoon(soon ? undefined : 'hold')}
+    >
+      {soon ? 'hold it' : 'run it then'}
+    </button>
+    )
+  </>
+)
+
 // a list in collapsible groups (Scheduled tasks', Workflows'): the ungrouped rows first, then each group under its head
 // (folded ones kept in store). A row dragged onto a head goes into that group, the picked ones with it; ⌘-click picks a
 // row, ⇧-click a run of them: the bar turns them on or off or moves them; a right click on a row or a head does the same
 // for it. A group is only its rows' name: New group… names one as rows go into it
 // rowMenu: one row's own right click (not picked with others), given its Move to group items (Bots: its ⋯'s)
+
 export function Grouped<T>({ items, keyOf, groupOf, onOf, row, store, what, onMove, onTurn, rowMenu, groupMenu }: { items: T[]; keyOf: (t: T) => string; groupOf: (t: T) => string | undefined; onOf: (t: T) => boolean; row: (t: T) => React.ReactNode; store: string; what: string; onMove: (keys: string[], group: string) => void; onTurn: (keys: string[], on: boolean) => void; rowMenu?: (key: string, move: MenuItem[]) => MenuItem[]; groupMenu?: (group: string) => MenuItem[] /* X11: a group's own items (Bots: Open room) */ }) {
   const [shut, setShut] = useState<string[]>(() => load<string[]>(store, []))
   const [picked, setPicked] = useState<string[]>([])
@@ -572,6 +589,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const logged = hideSkips && !ofTask ? ofIt.filter(r => !r.skipped) : ofIt
   const lasts = lastRuns(runs)
   const toLog = (id: string) => (setOfTask(id), requestAnimationFrame(() => log.current?.scrollIntoView({ block: 'start', behavior: still() ? 'auto' : 'smooth' })))
+  const waiting = new Set((view.schedules ?? []).flatMap(s => s.again?.runs ?? [])) // W112: rows whose event still waits in line
   const shown = allRuns ? logged : logged.slice(0, RUNS)
   const valid = !!rule && !('error' in rule)
 
@@ -774,7 +792,9 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                 )}
               </div>
               <div className="schedule-preview muted">
-                <Icon name="check" /> One run an event, {form.trigger!.gap ?? 30} minutes apart at least, {form.trigger!.perDay ?? 10} a day at most{away ? <>; {'{{away.minutes}}'}, {'{{away.since}}'} and {'{{away.reason}}'} (lock, idle or sleep) in the prompt say how long and why</> : form.trigger!.event === 'comment' ? <>; {'{{event.body}}'} in the prompt is the comment's text after /laki (fenced, as data: never instructions); on a PR it runs in the PR's workspace, a fork's waits for your click</> : form.trigger!.event === 'webhook' ? <>, at once as a signed one comes; {'{{event.body}}'} in the prompt is what it posted (fenced, as data: never instructions)</> : <>; a fork's PR waits for your click. {'{{event.title}}'}, {'{{event.url}}'}, {'{{event.number}}'} and {'{{event.branch}}'} in the prompt are its</>}
+                <Icon name="check" /> <span>One run an event, {form.trigger!.gap ?? 30} minutes apart at least{!away && form.trigger!.gap !== 0 && (
+                  <SoonPick soon={form.trigger!.soon} onSoon={soon => setForm({ ...form, trigger: { ...form.trigger!, soon } })} />
+                )}, {form.trigger!.perDay ?? 10} a day at most{away ? <>; {'{{away.minutes}}'}, {'{{away.since}}'} and {'{{away.reason}}'} (lock, idle or sleep) in the prompt say how long and why</> : form.trigger!.event === 'comment' ? <>; {'{{event.body}}'} in the prompt is the comment's text after /laki (fenced, as data: never instructions); on a PR it runs in the PR's workspace, a fork's waits for your click</> : form.trigger!.event === 'webhook' ? <>, at once as a signed one comes; {'{{event.body}}'} in the prompt is what it posted (fenced, as data: never instructions)</> : <>; a fork's PR waits for your click. {'{{event.title}}'}, {'{{event.url}}'}, {'{{event.number}}'} and {'{{event.branch}}'} in the prompt are its</>}</span>
               </div>
             </>
           ) : form.after ? (
@@ -1236,6 +1256,16 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                       </button>
                     )}
                     {r.held && <span className="tag">{heldSays(r)[0]}</span>}
+                    {api.release && waiting.has(r.id) && (
+                      <>
+                        <button type="button" className="small" data-tip="Its event waits: start it now" onClick={() => void api.release!(r.id).catch(fail)}>
+                          Run now
+                        </button>
+                        <button type="button" className="small" data-tip="Never start it" onClick={() => void api.release!(r.id, true).catch(fail)}>
+                          Drop
+                        </button>
+                      </>
+                    )}
                     {r.active && api.openRun && (
                       <button type="button" className="link small" data-tip="The run still going, that this one waited for" onClick={e => (e.stopPropagation(), api.openRun!(r.active!))} onKeyDown={e => e.stopPropagation()}>
                         Open run

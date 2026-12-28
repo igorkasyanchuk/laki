@@ -173,7 +173,7 @@ last answer there (`replyOn`: `gh api …/issues/<n>/comments -f body=`, `redact
 `agentNo` refuses an agent's `scheduleSet` that lists a login the task didn't have. A task's first read only sets `marks` and `seen`; a task on a project that isn't on GitHub (a host's: read at the tick) is
 refused. `onEvent`: once per id (`seen`, the last 50), the runs today first (held ones count: `perDay`), then a fork's
 is a `held` run (no workspace, a `scheduled` event once a gap at most; kept past the log's cap and the view's 50;
-`scheduleRelease`, the page's *Run it*, starts it in its place: yours only), then the gap since `ranAt` (W51: a run that started something, not a skip or one put off; one starting now, `starts`, is within it; logged skips, their event kept as a day limit's: `heldOn`; W65: so is one its bot may not take, `botHooks.may`, released or not, a fork's still marked so; the row's tag: runs.ts `heldSays`), then `runSchedule`'s `event`: its words before
+`scheduleRelease`, the page's *Run it*, starts it in its place: yours only), then the gap since `ranAt` (W51: a run that started something, not a skip or one put off; one starting now, `starts`, is within it; W112 below: it waits; on hold: logged skips, their event kept as a day limit's: `heldOn`; W65: so is one its bot may not take, `botHooks.may`, released or not, a fork's still marked so; the row's tag: runs.ts `heldSays`), then `runSchedule`'s `event`: its words before
 what it did (`r.event`), `fillEvent` (shared/fence.ts: `{{event.url}}`, `.number`, `.branch` inline when plain, the
 title fenced under `untrusted`'s line, never inline; none named: *What started it: …* appended) and a PR's event's
 workspace linked to it (wsNew `linked`, guessed); no other PR is guessed from the prompt (wsNew `outside`: the title may name any). ponytail: an incoming webhook doesn't feed them yet; an SSH host's
@@ -219,6 +219,13 @@ oldest, then the rest one by one while a place is free (`why: 'line'`; `lineTick
 a restart; an event that comes meanwhile goes behind them). An event leaves the line only as its run is logged. The runs a
 day count the events waiting and the runs they started, never the rows that put them off (`retry`). Edited, off or
 archived: *skipped: 3 waiting events dropped (edited)* in the log (`dropWaiting`). The view has no event of the line.
+
+An event inside its task's gap (W112, `test/schedule-events.test.ts`): `gapEnd` (from `ranAt`; one starting now: a gap from
+now), then the same line, `why: 'gap'`, its row *waits: …, starts at 10:30* (`retry`: its place times the gap). `gapGo` at
+that time starts the oldest and puts the rest a gap on (a run since, yours: a gap from it; one that only skipped: the next at
+the next tick). With a plan limit, a retry or locked secrets to wait for, their `why` and time stay and it joins their line.
+`trigger.soon: 'hold'`, and `away` and `back` always (their moment is over by then): held on its row, as W51 had it. The view has the rows
+that wait (`again.runs`): *Run now* and *Drop* there (`scheduleRelease`, `drop`).
 
 A start under way (W111, `daemon/scheduleCut.ts`, `test/schedule-cut.test.ts`): `starting` on the task, a mark per start
 (when it was due, since when, its words, its event redacted and cut), set in the save that takes what started it (its time,

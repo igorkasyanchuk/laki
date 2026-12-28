@@ -363,7 +363,7 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
     const event = String(req.headers['x-github-event'] ?? (body && typeof body === 'object' ? ((body as { type?: unknown; action?: unknown }).type ?? (body as { action?: unknown }).action ?? '') : ''))
     const p = hook.project ? state.projects.find(x => x.id === hook.project) : undefined
     widgetEvent('webhook', { name, event, body, ...(p && { project: { id: p.id, name: p.name } }) }, undefined, undefined, { from: { agent: 'webhook' } })
-    scheduleHook(name, event, body, p?.id, now) // scheduled tasks on this webhook: its body fenced in their prompt
+    scheduleHook(name, event, body, p?.id) // scheduled tasks on this webhook: its body fenced in their prompt
     reply(202, { ok: true })
   })
 }

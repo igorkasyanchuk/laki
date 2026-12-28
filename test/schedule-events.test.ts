@@ -55,8 +55,8 @@ test("T4: on an event: CI red on main runs once; again within the gap, none; a f
   await rig.rpc('eventTick', { now: t0 + 180e3 })
   r = await runsOf(rig, ci.id)
   assert.equal(r.length, 2)
-  assert.deepEqual([r[0].skipped, r[0].ws], [true, undefined])
-  assert.match(r[0].what, /^skipped: CI failed on main, 2 min after its last run \(at least 30 apart\)/)
+  assert.deepEqual([r[0].skipped, r[0].ws], [undefined, undefined])
+  assert.match(r[0].what, /^waits: CI failed on main, starts at \d\d:\d\d \(its runs are at least 30 min apart\)$/) // W112
   await rig.rpc('scheduleSet', { id: ci.id, on: false })
 
   // a fork's PR: held, no workspace, until you start it (Run it); its PR the workspace's link
@@ -73,7 +73,7 @@ test("T4: on an event: CI red on main runs once; again within the gap, none; a f
   assert.deepEqual([r[0].ws, r[0].held?.number], [undefined, 2])
   assert.match(r[0].what, /^held: PR #2 opened, from a fork: it runs only when you start it/)
   await until(() => app.events.some(e => e.ev === 'scheduled' && /from a fork, held/.test(e.text)), 'told')
-  const own = await rig.tab((await runsOf(rig, ci.id))[1].ws)
+  const own = await rig.tab((await runsOf(rig, ci.id)).find(x => x.ws)!.ws)
   await assert.rejects(rig.rpc('scheduleRelease', { run: r[0].id, from: { ws: own.workspace, tab: own.id } }), /an agent can't start a fork's held run/)
   const held = r[0].id
   const ran = await rig.rpc('scheduleRelease', { run: held })
@@ -556,7 +556,7 @@ const hooked = async (rig: Rig, o: object = {}) => {
 test('W51: an event whose run was skipped leaves the gap alone; one inside it is held with Run it; two at once start one run', async t => {
   const rig = await fresh(t)
   const flag = join(rig.home, 'go')
-  const { s, post, bodies } = await hooked(rig, { trigger: { event: 'webhook', hook: 'in' }, onlyIf: { kind: 'cmd', cmd: `test -f ${flag}` } })
+  const { s, post, bodies } = await hooked(rig, { trigger: { event: 'webhook', hook: 'in', soon: 'hold' }, onlyIf: { kind: 'cmd', cmd: `test -f ${flag}` } })
   await post(1) // its only if says no
   assert.deepEqual((await runsOf(rig, s.id)).map(r => [r.skipped, r.held, r.tab]), [[true, undefined, undefined]])
   writeFileSync(flag, '')
@@ -573,7 +573,7 @@ test('W51: an event whose run was skipped leaves the gap alone; one inside it is
   const p2 = await rig.rpc('scheduleSet', { project: s.project, preset: 'claude', ws: 'new', name: 'Twice', prompt: 'twice', trigger: { event: 'webhook', hook: 'in' }, onlyIf: { kind: 'cmd', cmd: 'sleep 0.3' } })
   await rig.rpc('scheduleSet', { id: s.id, on: false })
   const k = (await rig.rpc('hookAdd', { name: 'in2', kind: 'key', signed: false })).secret
-  await rig.rpc('scheduleSet', { id: p2.id, trigger: { event: 'webhook', hook: 'in2' } })
+  await rig.rpc('scheduleSet', { id: p2.id, trigger: { event: 'webhook', hook: 'in2', soon: 'hold' } })
   const port = (await rig.rpc('hookList')).port
   await Promise.all([1, 2].map(n => fetch(`http://127.0.0.1:${port}/hook/in2`, { method: 'POST', body: `body-${n}-`, headers: { 'x-laki-key': k } })))
   await until(async () => (await runsOf(rig, p2.id)).length === 2, 'both logged')
@@ -682,7 +682,7 @@ test('W65: a bot routine’s held event, released while bots are paused, is held
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   await rig.rpc('settingsSet', { bots: true })
   const bot = await rig.rpc('botAdd', { name: 'Watcher' })
-  const { s, post } = await hooked(rig, { project: undefined, preset: undefined, ws: undefined, askBot: bot.id, trigger: { event: 'webhook', hook: 'in' } })
+  const { s, post } = await hooked(rig, { project: undefined, preset: undefined, ws: undefined, askBot: bot.id, trigger: { event: 'webhook', hook: 'in', soon: 'hold' } })
   const asked = (n: number) => or.hits.filter(h => JSON.stringify(h.body.messages.at(-1)).includes(`body-${n}-`)).length
   await post(1)
   await until(() => asked(1) === 1, 'the first asked')
@@ -713,4 +713,82 @@ test('W65: a bot routine’s held event, released while bots are paused, is held
   await sleep(500)
   assert.equal(asked(2), 1, 'once')
   assert.deepEqual([(await runsOf(rig, s.id)).filter(r => r.held).length, (await taskOf(rig, s.id)).today.events], [0, 2])
+})
+
+// W112: an event inside the gap waits it out in line
+test('W112: events at 0, 5 and 10 min, 30 apart: runs at 0, 30 and 60, each its own event, over a restart; Run now and Drop; hold it: held as before', async t => {
+  const t0 = localNoon()
+  const rig = await fresh(t, { now: t0 })
+  const { s, post, bodies } = await hooked(rig, { trigger: { event: 'webhook', hook: 'in', perDay: 5 } })
+  // the daemon's clock moved on (what comes in reads it)
+  const at = async (min: number) => (await rig.stop(), (rig.env.LAKI_NOW = new Date(t0 + min * 60e3).toISOString()), delete rig.env.LAKI_NOW_AT, await rig.start())
+  const tick = async (min: number) => (await rig.rpc('scheduleTick', { now: t0 + min * 60e3 }), (await runsOf(rig, s.id)).filter(r => r.tab).length)
+  await post(1)
+  await until(async () => (await bodies())[0], 'the first at work')
+  await at(5)
+  await post(2)
+  await at(10)
+  await post(3)
+  const rows = await runsOf(rig, s.id)
+  assert.deepEqual(rows.slice(0, 2).map(r => [r.skipped, r.held, r.what.replace(/\d\d:\d\d/, 'HH:MM')]), Array(2).fill([undefined, undefined, 'waits: webhook in, starts at HH:MM (its runs are at least 30 min apart)']))
+  assert.equal(Math.round((rows[0].retry - rows[1].retry) / 60e3), 30, 'the second one, a gap after the first')
+  const seen = (await taskOf(rig, s.id)).again
+  assert.deepEqual([seen.why, seen.events, seen.runs], ['gap', undefined, [rows[1].id, rows[0].id]])
+  assert.equal(await tick(28), 1, 'not before')
+  assert.equal(await tick(31), 2)
+  assert.match((await runsOf(rig, s.id))[0].what, /^waited its turn, webhook in: started/)
+  assert.equal(await tick(32), 2, 'one a gap')
+  assert.equal(await tick(62), 3)
+  await until(async () => (await bodies()).filter(Boolean).length === 3, 'three at work')
+  assert.deepEqual(await bodies(), ['body-1-', 'body-2-', 'body-3-'])
+  assert.equal((await taskOf(rig, s.id)).again, undefined)
+  // two more wait: one dropped, one now
+  await at(63)
+  await post(4)
+  await post(5)
+  const [five, four] = await runsOf(rig, s.id)
+  await rig.rpc('scheduleRelease', { run: four.id, drop: true })
+  assert.match((await rig.rpc('scheduleRelease', { run: five.id })).what, /^you started it, webhook in: started/)
+  assert.equal((await taskOf(rig, s.id)).again, undefined)
+  assert.deepEqual((await runsOf(rig, s.id)).slice(0, 2).map(r => r.what.replace(/started in.*/, '')), ['you started it, webhook in: ', 'skipped: webhook in, dropped (you asked)'])
+  await until(async () => (await bodies()).at(-1) === 'body-5-', 'the one started now')
+  // hold it: a click, as before
+  await assert.rejects(rig.rpc('scheduleSet', { id: s.id, trigger: { event: 'webhook', hook: 'in', soon: 'later' } }), /wait or hold/)
+  await rig.rpc('scheduleSet', { id: s.id, trigger: { event: 'webhook', hook: 'in', perDay: 50, soon: 'hold' } })
+  await post(6)
+  const [held] = await runsOf(rig, s.id)
+  assert.match(held.what, /^skipped: webhook in, \d+ min after its last run \(at least 30 apart\)$/)
+  assert.match(held.held.body, /body-6-/)
+})
+
+test('W112: a runs-a-day limit counts one that waits; turned off, it goes, said in the log; a plan limit meanwhile keeps it', async t => {
+  const rig = await fresh(t, { now: localNoon() })
+  const { s, post } = await hooked(rig, { trigger: { event: 'webhook', hook: 'in', perDay: 2 } })
+  for (const n of [1, 2, 3]) await post(n)
+  const rows = await runsOf(rig, s.id)
+  assert.match(rows[0].what, /^skipped: webhook in, 2 today already \(its most\)$/)
+  assert.match(rows[0].held.body, /body-3-/)
+  assert.match(rows[1].what, /^waits: webhook in, starts at/)
+  await rig.rpc('scheduleSet', { id: s.id, on: false })
+  assert.equal((await runsOf(rig, s.id))[0].what, 'skipped: 1 waiting event dropped (turned off)')
+  assert.equal((await taskOf(rig, s.id)).again, undefined)
+  // a start put off as the gap ends (git's lock): tried again, its event first in the line, the other one behind it
+  await rig.rpc('scheduleSet', { id: s.id, on: true, trigger: { event: 'webhook', hook: 'in', perDay: 50 } })
+  await post(4)
+  await post(5)
+  for (const r of (await runsOf(rig, s.id)).filter(r => r.ws)) await rig.rpc('wsRm', { id: r.ws, force: true }) // its name free again
+  const dir = join(rig.repo, '.git', 'refs', 'heads', 'laki')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'hook.lock'), '')
+  const now = rig.now()
+  await rig.rpc('scheduleTick', { now: now + 31 * 60e3 })
+  const again = (await taskOf(rig, s.id)).again
+  assert.match((await runsOf(rig, s.id))[0].what, /^waited its turn, webhook in: .*it tries again at/s)
+  assert.deepEqual([again.why, again.runs.length], ['retry', 2])
+  rmSync(join(dir, 'hook.lock'))
+  await rig.rpc('scheduleTick', { now: now + 37 * 60e3 })
+  await until(async () => (await runsOf(rig, s.id)).filter(r => r.tab && /^tried again/.test(r.what)).length === 2, 'both ran')
+  const asked = async () => (await runsOf(rig, s.id)).filter(r => /^tried again/.test(r.what)).map(r => /body-\d+-/.exec(promptOf(rig, r.tab))?.[0])
+  await until(async () => (await asked()).every(Boolean), 'at work')
+  assert.deepEqual(await asked(), ['body-5-', 'body-4-'], 'in order, none lost')
 })

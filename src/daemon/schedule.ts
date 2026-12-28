@@ -810,6 +810,8 @@ function triggerOf(v: unknown, s: Schedule): TaskTrigger | undefined {
   }
   const gap = num('gap', 1440, 'minutes between its runs? 0 to 1440')
   const perDay = num('perDay', 100, 'runs a day at most? 1 to 100')
+  if (o.soon != null && o.soon !== 'hold' && o.soon !== 'wait') throw new Error('an event too soon after a run? wait or hold')
+  const most = { ...(gap !== undefined && { gap }), ...(o.soon === 'hold' && { soon: 'hold' as const }), ...(perDay !== undefined && { perDay }) }
   if (event === 'away' || event === 'back') {
     const away = num('away', 1440, 'away for at least how many minutes? 1 to 1440')
     const wait = event === 'back' ? num('wait', 5, 'wait how many minutes after you’re back? 0 to 5') : undefined
@@ -821,7 +823,7 @@ function triggerOf(v: unknown, s: Schedule): TaskTrigger | undefined {
     if (!names.includes(hook)) throw new Error(names.length ? `which webhook? ${names.join(', ')}` : 'add a webhook first: Settings › Tunnels › Webhooks (laki hook add)')
     const hookEvent = text('hookEvent')
     if (hookEvent && !/^[\w.:-]{1,60}$/.test(hookEvent)) throw new Error(`its event ${hookEvent}? a word as the webhook sends it (issues, push, Issue)`)
-    return { event, hook, ...(hookEvent && { hookEvent }), ...(gap !== undefined && { gap }), ...(perDay !== undefined && { perDay }) }
+    return { event, hook, ...(hookEvent && { hookEvent }), ...most }
   }
   if (event === 'comment') {
     // who may start it: your gh login, and these; word: the one after /laki that picks this task (/laki fix)
@@ -832,9 +834,9 @@ function triggerOf(v: unknown, s: Schedule): TaskTrigger | undefined {
     if (logins.length > 20) throw new Error('20 logins at most')
     const word = text('word').replace(/^\/laki\s*/i, '').toLowerCase()
     if (word && !/^[\w-]{1,30}$/.test(word)) throw new Error(`the word ${word}? one word after /laki (fix, review)`)
-    return { event, ...(logins.length && { logins }), ...(word && { word }), ...(o.reply === true && { reply: true }), ...(gap !== undefined && { gap }), ...(perDay !== undefined && { perDay }) }
+    return { event, ...(logins.length && { logins }), ...(word && { word }), ...(o.reply === true && { reply: true }), ...most }
   }
-  return { event, ...(branch && { branch }), ...(label && event === 'issue.opened' && { label }), ...(o.by && o.by !== 'any' && { by: o.by as 'others' | 'me' }), ...(gap !== undefined && { gap }), ...(perDay !== undefined && { perDay }) }
+  return { event, ...(branch && { branch }), ...(label && event === 'issue.opened' && { label }), ...(o.by && o.by !== 'any' && { by: o.by as 'others' | 'me' }), ...most }
 }
 
 type Ask = <T>(key: string, f: () => Promise<T>) => Promise<T>
@@ -992,15 +994,43 @@ async function eventRuns(s: Schedule, ev: TaskEventIn, now: number, mark: StartM
     if (!quiet) broadcast({ ev: 'scheduled', run: r.id, project: s.project, state: 'waiting', name: r.name, text: `${r.name}: ${ev.words} is from a fork, held until you start it (Scheduled tasks)` })
     return
   }
-  // W51: since a run that started (ranAt; before it was kept: last), never a skip or one put off; one starting now is within
-  // it. Its event kept as a day limit's is: Run it starts it
-  const ran = s.ranAt ?? s.last
-  const soon = gap > 0 && (starts.has(s.id) ? 'as its run starts' : ran !== undefined && now - ran < gap ? `${Math.round((now - ran) / 60e3)} min after its last run` : '')
-  if (soon) return void logRun({ ...base, skipped: true, held: heldOn(s, ev), what: `skipped: ${ev.words}, ${soon} (at least ${t.gap ?? EVENT_GAP} apart)` })
+  // W51: since a run that started, never a skip or one put off; one starting now is within it. W112: it waits its gap out in
+  // the task's line (W49), a run each gap, oldest first; set to hold, or its moment gone by then (stepped away, back): kept
+  // as a day limit's is, Run it starts it
+  const until = gapEnd(s, now)
+  const again = live(s)?.again
+  if (until && (t.soon === 'hold' || t.event === 'away' || t.event === 'back'))
+    return void logRun({ ...base, skipped: true, held: heldOn(s, ev), what: `skipped: ${ev.words}, ${starts.has(s.id) ? 'as its run starts' : `${Math.round((now - (s.ranAt ?? s.last)!) / 60e3)} min after its last run`} (at least ${t.gap ?? EVENT_GAP} apart)` })
+  if (again?.why === 'gap' || (until && !again)) {
+    const at = again?.at ?? until
+    const starting = at + waitingOn(again).length * gap
+    if (defer(live(s)!, base, { at, why: 'gap' }, { event: ev })) Object.assign(base, { retry: starting, what: `waits: ${ev.words}, starts at ${hhmm(starting)} (its runs are at least ${t.gap ?? EVENT_GAP} min apart)` })
+    return void logRun(base)
+  }
   // W49: the ones before it still start one by one: behind them
-  const cur = s.again?.why === 'line' ? live(s) : undefined
+  // (W112: too soon as well, with a plan limit, a retry or locked secrets to wait for: their time, in their line)
+  const cur = again?.why === 'line' || until ? live(s) : undefined
   if (cur?.again) return void (defer(cur, base, cur.again, { event: ev }) && Object.assign(base, { retry: now, what: `waits its turn: ${ev.words}, behind ${waitingOn(cur.again).length - 1} more` }), logRun(base))
   await runSchedule(s, now, { event: ev, mark })
+}
+// when a task's gap ends: 0: it has. ranAt: before it was kept, last
+function gapEnd(s: Schedule, now: number) {
+  const gap = (s.trigger?.gap ?? EVENT_GAP) * 60e3
+  const ran = s.ranAt ?? s.last
+  return !gap ? 0 : starts.has(s.id) ? now + gap : ran !== undefined && now - ran < gap ? ran + gap : 0
+}
+// W112: a gap's end: its oldest event's run, the rest a gap on. A run since (your Run now): from that one
+async function gapGo(s: Schedule, now: number) {
+  const until = gapEnd(s, now)
+  if (until) return void ((s.again!.at = until), save())
+  const [w, ...events] = waitingOn(s.again)
+  if (events.length) s.again = { at: now + (s.trigger?.gap ?? EVENT_GAP) * 60e3, why: 'gap', events }
+  else delete s.again
+  if (!w) return void save()
+  const mark = startMark(s, { at: now, ev: w.ev })
+  const r = await starting(() => runSchedule(s, now, { late: 'waited its turn', event: w.ev, waited: w.run, mark }))
+  const cur = live(s)
+  if (r.skipped && cur?.again?.why === 'gap') (cur.again.at = now), save() // nothing started: the next one, at the next tick
 }
 // a skipped event's, for its row: the task's CAPPED_KEPT newest alone
 export function heldOn(s: Schedule, ev: TaskEventIn) {
@@ -1136,7 +1166,23 @@ export async function eventTick(now = clock()) {
 const DAY_MOST = / today already \(its most\)$/ // W15: a row its runs a day skipped (runs.ts heldSays reads it too)
 // a held run (a fork's, one past its runs a day: W15, inside its gap: W51, or its bot couldn't take: W65): started now, as
 // you asked (Run it, on its log entry); a fork's stays one, should its bot not take it now: its row says so again
-export async function scheduleRelease(o: { run: string }) {
+// W112: one that waits in line too, now; drop: it never starts
+export async function scheduleRelease(o: { run: string; drop?: boolean }) {
+  const its = state.schedules?.find(s => waitingOn(s.again).some(x => x.run && x.run === o.run))
+  if (its) {
+    if (beginning.has(`${its.id} ${o.run}`)) throw new Error('its run is starting now')
+    const w = waitingOn(its.again).find(x => x.run === o.run)!
+    const events = waitingOn(its.again).filter(x => x !== w)
+    if (events.length) its.again!.events = events
+    else delete its.again
+    state.runs = state.runs?.filter(x => x.id !== o.run) // its run's entry, or its drop's, says it instead
+    const now = clock()
+    if (o.drop) return logRun({ id: o.run, schedule: its.id, project: its.project, name: runName(its, now), at: now, ok: true, skipped: true, event: w.ev.words, what: `skipped: ${w.ev.words}, dropped (you asked)` })
+    save()
+    changed()
+    return runSchedule(its, clock(), { event: w.ev, asked: true, late: 'you started it' })
+  }
+  if (o.drop) throw new Error(`no waiting run ${o.run}`)
   const r = state.runs?.find(x => x.id === o.run && x.held)
   if (!r) throw new Error(`no held run ${o.run}`)
   const s = findSchedule(r.schedule)
@@ -1235,7 +1281,8 @@ function defer(cur: Schedule, r: ScheduleRun, again: Omit<Again, 'event' | 'even
   const events = [...waitingOn(cur.again)]
   const full = events.length >= EVENTS_WAIT
   if (o.event && !events.some(x => x.run === o.waited)) {
-    if (full) r.held = keptEvent(o.event), (r.what = `${r.ok ? o.event.words : r.what}: held, ${EVENTS_WAIT} events wait already`)
+    if (o.waited) events.unshift({ run: o.waited, ev: keptEvent(o.event) }) // its place: the first
+    else if (full) r.held = keptEvent(o.event), (r.what = `${r.ok ? o.event.words : r.what}: held, ${EVENTS_WAIT} events wait already`)
     else events.push({ run: r.id, ev: keptEvent(o.event) })
   }
   const { event: _, events: _e, ...a } = again as Again
@@ -1753,7 +1800,7 @@ export async function scheduleTick(now = clock()) {
   }
   for (const { s, m } of left) if (m.ev) await onEvent(live(s) ?? s, m.ev, now, m)
   // T6: a retry (5 minutes after a transient failure) or a start at a plan limit's reset, when due
-  for (const s of (state.schedules ?? []).filter(x => x.again && !['secret', 'line'].includes(x.again.why) && x.again.at <= now && going(x))) await againGo(s, now, s.again?.why === 'limit' ? 'its plan limit reset' : 'tried again')
+  for (const s of (state.schedules ?? []).filter(x => x.again && !['secret', 'line'].includes(x.again.why) && x.again.at <= now && going(x))) if (s.again?.why === 'gap') await gapGo(s, now); else await againGo(s, now, s.again?.why === 'limit' ? 'its plan limit reset' : 'tried again')
   await catchTick(now)
 }
 
@@ -1880,7 +1927,7 @@ export function spreadOf(tasks: Schedule[], mins = count(state.settings?.schedul
   return out
 }
 // (W49, W111: the events in line and the starts under way stay here)
-export const schedulesView = (list = state.schedules) => (m => list?.map(s => (m.has(s.id) || waitingOn(s.again).length || s.starting ? { ...s, starting: undefined, ...(m.has(s.id) && { starts: m.get(s.id) }), ...(s.again && { again: { ...s.again, event: undefined, events: undefined } }) } : s)))(spreadOf(list ?? []))
+export const schedulesView = (list = state.schedules) => (m => list?.map(s => (m.has(s.id) || waitingOn(s.again).length || s.starting ? { ...s, starting: undefined, ...(m.has(s.id) && { starts: m.get(s.id) }), ...(s.again && { again: { ...s.again, event: undefined, events: undefined, runs: waitingOn(s.again).map(x => x.run) } }) } : s)))(spreadOf(list ?? []))
 // settings.scheduleStagger (minutes; unset: 0): a project's tasks due in one tick go that far apart, in line until
 // then (notBefore), the first at once. At most settings.scheduleAtOnce (unset: 2; 0: no cap) runs going at once: an agent's while its run is running (one
 // waiting for you, or whose agent was seen working and is idle now, a hand's Esc: not), a workflow's until it ends. A due

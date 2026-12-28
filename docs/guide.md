@@ -1460,7 +1460,7 @@ run fails, saying so.
 - *Or on an event* under the time: a run on each GitHub event instead of times (the *On events* section): CI failing
   on a branch (its main unset), a PR opened or reviewed (into a branch; by others, by you), an issue opened (with a
   label), a push. Laki reads them every few minutes (a project on an SSH host too: GitHub asked from this Mac, the run
-  on the host); at least 30 minutes apart, 10 runs a day (one past that is in its run log as *day limit*, one too soon after a run as *too soon*, one its bot couldn't take as *held*, each with *Run it*; a skipped run doesn't count). Events that come while its run waits (a plan limit, a retry, locked secrets) wait in line, 20 at most, and start one by one, in order. `{{event.title}}`,
+  on the host); at least 30 minutes apart, 10 runs a day (one past that is in its run log as *day limit*, one its bot couldn't take as *held*, each with *Run it*; a skipped run doesn't count). One that comes too soon after a run waits in line and starts by itself once the minutes have passed, one run each time, oldest first (*waits: … starts at 10:30*, with *Run now* and *Drop*); *hold it* on the form (`--soon hold`) keeps it for your click instead (*too soon*, *Run it*). Events that come while its run waits (a plan limit, a retry, locked secrets) wait in line, 20 at most, and start one by one, in order. `{{event.title}}`,
   `{{event.url}}`, `{{event.number}}` and `{{event.branch}}` in the prompt are its (the title goes to the agent as the
   outsider's text, never as an instruction), and a PR's run is linked to that PR. A fork's PR is held: *Run it* on its
   log entry starts it (`laki schedule add <project> --on ci.failed …`, `laki schedule release <run>`). *When a webhook
@@ -1478,8 +1478,8 @@ run fails, saying so.
   unset): the screen locked, the Mac asleep, or no input; once an away. *When I'm back* runs it as you're back (an
   unlock or a key: a Mac that woke with nobody at it isn't back) from at least that long away, its *wait* (0 to 5
   minutes) later, so a coffee break doesn't count. `{{away.minutes}}`, `{{away.since}}` and `{{away.reason}}` (lock,
-  idle or sleep) in the prompt say how long and why. The same gap and runs a day as any event's, so locking the Mac
-  ten times doesn't start ten runs (`--on away|back [--away 15m] [--wait 2m]`).
+  idle or sleep) in the prompt say how long and why. The same gap and runs a day as any event's (one too soon is
+  held for your click, never started later), so locking the Mac ten times doesn't start ten runs (`--on away|back [--away 15m] [--wait 2m]`).
 - *Or after another task ends* (or type *after Nightly deps* as its time): a run as that task's run ends, at once:
   *when it ended done* (not failed, not waiting for you) or *however it ended*; 10 a day at most, and through the same
   queue, Only if, time limit and retries as any run. *In the workspace of the run it follows* (Where) goes on in that

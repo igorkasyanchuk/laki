@@ -3075,6 +3075,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // #1: its form on away (Or when I step away…: 10 min unset), then back (its wait)
     ['sched-away', () => clickText('.sched-form .sched-missed', 'Or when I step away'), () => hasText('.sched-form .sched-event', 'when I step away for 10 min')],
     ['sched-back', async () => (await click('.sched-form .sched-event .nw-chip[aria-haspopup="menu"]')(), await waitFor(() => item('When I’m back', true), 'When I’m back')), () => has('.sched-form [aria-label="Wait after I’m back (minutes)"]')],
+    // W112: another event: what comes too soon after a run waits, or is held
+    ['sched-soon', async () => (await click('.sched-form .sched-event .nw-chip[aria-haspopup="menu"]')(), await waitFor(() => item('When CI fails', true), 'When CI fails'), await waitFor(() => hasText('.sched-soon', 'run it then'), 'it waits'), await click('.sched-soon')()), () => hasText('.sched-soon', 'hold it')],
     // #5: Report to: an agent tab picked from its chip's menu
     ['sched-report', async () => {
       const cf = await named('checkout-flow')

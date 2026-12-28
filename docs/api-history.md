@@ -497,3 +497,4 @@ needs no bump: `settingsSet` keeps any field.
 488: `botSet`'s `capAdd`: a bot's Spend a day raised for today (A332)
 489: `dayMore({ usd })` (the user's), `View.day` (today's spend against the daily cap, by who made it), a run's `wait.kind` `day` (A333)
 490: `widgetContext({ id, full, sample, ws, turn })`: a JS extension's page's `window.laki` data, for one that takes it with `laki.onData` (F126)
+491: `scheduleRelease` starts an event that waits in line too, `drop` drops it; a task's `again.runs`, the log rows of those that wait; `trigger.soon` (W112)
