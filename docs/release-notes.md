@@ -19,6 +19,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A backup with unpushed work also takes commits on no branch (a detached HEAD, an archived workspace whose branch is gone) and files a Restore couldn't put back; `laki restore --work` names them, and an older Laki reading such a backup doesn't.
 - A message from another agent that you take out of an agent's queue before it's sent is cancelled in its inbox too, so it isn't done later; Info › Team mail shows it as *Cancelled*.
 - A teardown, suspend or resume script that fails says so, with *Show log*: failed scripts' output is kept without Development mode too, secrets masked (Settings › General and ⌘K › *Setup & teardown logs*).
+- A bot's open question holds only the news of the workspaces it's about: its other workspaces go on waking it, the question's buttons stay alive, and your answer reaches it with the question even hours later.
 
 ## 0.115.0 · Dec 28, 2026
 

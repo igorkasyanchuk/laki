@@ -223,7 +223,7 @@ test('A185: after a Stop, your next message brings what the bot missed, once: an
   await rig.rpc('settingsSet', { bots: true })
   const bot = await rig.rpc('botAdd', { name: 'Helper' })
   const by = { bot: bot.id, botKey: BOT_KEY }
-  await rig.rpc('settingsSet', { botsPaused: true }) // so what comes before the Stop waits in its queue
+  await rig.rpc('botsPause', { on: true }) // so what comes before the Stop waits in its queue
   const make = async (name: string, more: object = by) => (ws => ({ ws, tab: undefined as any }))(await rig.rpc('wsNew', { project: p.id, preset: 'claude', name, ...more }))
   const [a, b, yours] = [await make('cart'), await make('docs'), await make('yours', {})]
   for (const x of [a, b, yours]) x.tab = await until(() => rig.tab(x.ws.id), 'its agent')
@@ -236,7 +236,7 @@ test('A185: after a Stop, your next message brings what the bot missed, once: an
   await end(b, 'Docs were ready before the Stop.')
   await rig.rpc('botKeepWs', { id: bot.id, ws: yours.ws.id, note: 'keep it green' })
   await rig.rpc('botStop', { id: bot.id })
-  await rig.rpc('settingsSet', { botsPaused: false })
+  await rig.rpc('botsPause', { on: false })
   await end(a, 'The cart is fixed.')
   await sleep(500)
   assert.equal(or.hits.length, 0, `no turn till you write: ${JSON.stringify(or.hits[0]?.body.messages.at(-1))}`)
@@ -428,7 +428,7 @@ test("bots: botSet's group, pinned, railPin and instructions within their limits
 // turn wakes it at once (no check runs), a check's output quoted, the tab by its agent; refused before it asked (no
 // key): said once, no wake spent
 test('bots: an open question holds its events till you answer; a failed turn with a Done check wakes it; a refusal is said once, no wake spent', async t => {
-  const or = await openrouter(t, [call('laki_ask', { question: 'Merge it?', options: ['Yes', 'No'] }), reply({ content: 'Noted.' }), reply({ content: 'Seen.' }), reply({ content: 'Seen again.' })])
+  const or = await openrouter(t, [call('laki_ask', { question: 'Merge it?', options: ['Yes', 'No'], ws: ['mine'] }), reply({ content: 'Noted.' }), reply({ content: 'Seen.' }), reply({ content: 'Seen again.' })])
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -466,7 +466,7 @@ test('bots: an open question holds its events till you answer; a failed turn wit
 // [Laki] message once its chat is free (here: after your answer to its open question); none for one still working
 // (kept mid-turn by the pty host), one it no longer follows (botFollow), a bot that's off; Bots off: none at all
 test("bots: after a restart, where its workspaces stand: an ended turn, after your answer; not one still working, one not followed, an off bot's; Bots off: none", async t => {
-  const or = await openrouter(t, [call('laki_ask', { question: 'Merge it?', options: ['Yes', 'No'] }), reply({ content: 'Noted.' }), reply({ content: 'Seen.' }), reply({ content: 'More.' })])
+  const or = await openrouter(t, [call('laki_ask', { question: 'Merge it?', options: ['Yes', 'No'], ws: ['done', 'left'] }), reply({ content: 'Noted.' }), reply({ content: 'Seen.' }), reply({ content: 'More.' })])
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -831,7 +831,7 @@ test('A182: a question in the main chat stays, and wakes nothing over it, while 
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one', bot: bot.id, botKey: BOT_KEY })
   const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent') as any
-  or.answers.push(call('laki_ask', { question: 'Merge PR 12?', options: ['Merge', 'No'] }))
+  or.answers.push(call('laki_ask', { question: 'Merge PR 12?', options: ['Merge', 'No'], ws: ws.id }))
   await rig.rpc('botAsk', { id: bot.id, text: 'look' })
   const main = (await until(async () => (x => x.state === 'asks' && x)(await view()), 'it asks') as any).ask
   assert.equal(main.thread, undefined)
@@ -841,7 +841,7 @@ test('A182: a question in the main chat stays, and wakes nothing over it, while 
   await rig.rpc('aiAsk', { text: 'and here?', chat })
   await until(async () => (await rig.rpc('aiState', { chat })).chat.some((m: any) => /All fine/.test(m.text)), 'the thread answered')
   assert.deepEqual([(await view()).state, (await view()).ask.id], ['asks', main.id], 'still asks')
-  // an event for its main chat waits behind the question
+  // an event of the workspace it's about waits behind the question
   const calls = or.hits.length
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
   await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'The fix is in' } })

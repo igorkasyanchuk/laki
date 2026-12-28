@@ -3557,6 +3557,8 @@ has its last line, how long ago, what it waits on (a task, its next check-in or 
 asks shows the question with its answers, a click answers it as its chat would. Click a card, or Enter, to open its
 chat; the arrow keys move between cards.
 
+A bot's question waits for you without stopping its other work: only the news of the workspaces it's about waits for your
+answer (the line over its chat counts them; *Show now* lets them through).
 A bot's open question stays docked over its chat's box, with its answers and Open (to its card in the chat), so new
 lines never push it out of sight; with more than one, 1 of n and arrows. It goes once answered.
 

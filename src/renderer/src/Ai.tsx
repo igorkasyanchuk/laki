@@ -4,7 +4,7 @@
 // and pays, what it spent, what it can do. Off, or OpenRouter without a key: a note.
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiAsk, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals, VOICE_ASK } from '../../shared/types'
+import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiAsk, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals, asksLive, VOICE_ASK } from '../../shared/types'
 import type { AiItem, View } from '../../shared/types'
 import { wsRiskRow } from './wsRow'
 import { batchMay } from '../../shared/batchCard'
@@ -659,9 +659,9 @@ export function Thumbs({ paths }: { paths: string[] }) {
   )
 }
 
-// the questions still open: none of yours after them (an older one's moment has passed), but one Laki acts on itself (a
+// the questions still open: none of yours after them (an older one's moment has passed; A183: a wake-up isn't yours), but one Laki acts on itself (a
 // removal, a run: ask.act) stays open until it's answered, so several are answered in any order
-export const openAsks = (chat?: AiMsg[]) => (last => new Set(chat?.flatMap((m, i) => (m.ask && (i > last || (m.ask.act && !m.ask.perm)) ? [m.ask.id] : []))))(chat ? chat.map(m => m.role).lastIndexOf('user') : -1)
+export const openAsks = (chat: AiMsg[] = []) => (live => new Set(chat.flatMap((m, i) => (m.ask && (live(m, i) || (m.ask.act && !m.ask.perm)) ? [m.ask.id] : []))))(asksLive(chat))
 
 // a wake-up's events (its '- ' lines), not the quoted answers' own (inside a fence: shared/fence.ts, as long as it needs)
 const lakiLines = (text: string) => {

@@ -29,7 +29,7 @@ import { limitHit, limitTill } from './limits.ts'
 import type { BotActs, BotFallback, MemoryFrom, Workspace, AiTrace } from '../shared/types.ts'
 import { consultBox } from './wrapBox.ts'
 import { APPLE_WHY, appleBin, appleOnce, appleState } from './appleModel.ts'
-import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, asksLive, openAsks, pickSaid, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, aiOn, tgBackend, VOICE_ASK, VOICE_PIECE, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, exec, findWs, save, memoryOf, modelCheck, onPath, presets, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
 import { fileGone, keepFile } from './unsavedFiles.ts'
@@ -63,7 +63,7 @@ import { inBatches } from '../shared/batch.ts'
 import { retried } from './aiRetry.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { acting, botLimited, botUnlimited, botKeyDrop, botTurnEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botsWake, type BotFrom } from './bots.ts'
+import { acting, botLimited, botUnlimited, botKeyDrop, asksAbout, botTurnEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botsWake, type BotFrom } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { clientBotTurn } from './clientBots.ts'
 import { batchPick } from './botBatch.ts'
@@ -391,7 +391,7 @@ const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.seen = undefine
 export function aiChatNow(chat: string) {
   const t = thread(chat)
   const c = t.chat
-  return { busy: busy.has(t.id), queued: !!t.queue?.length, msgs: c.length, asks: c.some((m, i) => askOpen(m) && (m.ask!.inbox || i > c.findLastIndex(x => x.role === 'user'))), turns: c.filter(m => m.role === 'user').length, from: c[0]?.at ?? t.at, lastIn: t.lastIn, lastModel: t.lastModel, text: () => c.filter(m => m.role === 'user' || m.role === 'ai').map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${(m.text || '(an image)').slice(0, 2000)}`).join('\n\n').slice(-40_000) }
+  return { busy: busy.has(t.id), queued: !!t.queue?.length, msgs: c.length, asks: openAsks(c).length > 0 || c.some(m => askOpen(m) && m.ask!.inbox), turns: c.filter(m => m.role === 'user').length, from: c[0]?.at ?? t.at, lastIn: t.lastIn, lastModel: t.lastModel, text: () => c.filter(m => m.role === 'user' || m.role === 'ai').map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${(m.text || '(an image)').slice(0, 2000)}`).join('\n\n').slice(-40_000) }
 }
 const CHATS_KEEP = 30
 export function aiRotate(chat: string, seed: string) {
@@ -632,6 +632,7 @@ export async function aiAsk(p: { room?: string /* A113 */; web?: 'off' /* C45: t
     const m = t.chat.findLast(x => askOpen(x) && !x.ask!.perm && !x.ask!.inbox) // A130: a card in the Inbox waits for its buttons
     const n = m && !was && !(tg && m.ask!.act) ? typedPick(m.ask!, ask) : -1 // from Telegram, words close a card it shows no buttons for
     if (m && n >= 0 && m.ask!.act) return aiAnswer({ id: m.ask!.id, n, chat: p.chat }, rpc) as Promise<{ text?: string }>
+    if (m && n >= 0) ask = pickSaid(t.chat, m, ask)
     for (const x of t.chat) if (askOpen(x) && !x.ask!.perm && !x.ask!.inbox) x === m && n >= 0 ? (x.ask!.picked = x.ask!.options[n]) : Object.assign(x.ask!, { picked: 'Answered in words', words: true })
   }
   // A26: Dispatch: a router's main chat, the user's own message (no other bot's, routine's, Laki's or client's): where it
@@ -1924,7 +1925,7 @@ function lookOf(v: unknown): AiLook | null {
   const look: AiLook = { ui, ...(l.data !== undefined && { data: l.data }), ...(size && { size }) }
   return JSON.stringify(look).length <= LOOK_MAX ? look : null
 }
-export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?: unknown[]; act?: AiAct; chat?: string; questions?: unknown[] /* U11 */ }) {
+export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?: unknown[]; act?: AiAct; chat?: string; questions?: unknown[] /* U11 */; about?: unknown /* A183 */ }) {
   const t = asking(p.chat) // the chat whose ask is at work
   const questions = p.questions === undefined ? undefined : batchOf(p.questions, p.act)
   const ids = p.act?.kind === 'run' && Array.isArray(p.act.ids) ? [...new Set(p.act.ids.filter((x): x is string => typeof x === 'string' && !!x))].slice(0, 12) : [] // Q13: one command in several shells
@@ -2017,7 +2018,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   const shut = neverAsks(t) ? undefined : oneQuestion(t, text, options)
   if (shut) return shut
   const id = randomBytes(6).toString('hex')
-  t.chat.push({ role: 'ai', text, at: (t.at = Date.now()), ask: { id, options, act, ...(looks && { looks }), ...(questions && { questions }) } })
+  t.chat.push({ role: 'ai', text, at: (t.at = Date.now()), ask: { id, options, act, ...(looks && { looks }), ...(questions && { questions }), ...(!act && (about => about?.length && { about })(asksAbout(t.id, p.about))) } })
   if (neverAsks(t)) return (t.autoYes = [...(t.autoYes ?? []), id]), changed(t), { done: id, note: NEVER_YES }
   t.asked = true
   changed(t)
@@ -2175,15 +2176,15 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   // a question whose pick goes back to the model: its context is gone once you asked something else. One Laki acts on
   // itself (a removal, a run, an extension turned on) stays open: several of them are answered in any order, each
   // checked against what's there now
-  if (!m.ask.act && chat.slice(chat.indexOf(m) + 1).some(x => x.role === 'user')) throw new Error('a newer ask came since: ask again')
+  if (!m.ask.act && !asksLive(chat)(m, chat.indexOf(m))) throw new Error('a newer ask came since: ask again')
   refuseBusy(t)
   const picks = m.ask.questions && batchPicks(m.ask.questions, p.picks)
   const pick = picks ? batchReply(picks) : m.ask.options[Number(p.n)]
   if (pick === undefined) throw new Error('no such option')
   const act = m.ask.act
   if (!act) {
-    const r = aiAsk({ text: pick, chat: p.chat, ...(typeof p.context === 'string' && { context: p.context }), ...(p.origin && { origin: p.origin, client: p.client }), ...(picks && { batch: true }) }, rpc) // its checks (on, a key) are before its first await: busy once they pass; context: Telegram's
-    if (busy.has(t.id)) (m.ask.picked = pick), picks && ((m.ask.picks = picks), delete m.ask.words), changed(t) // refused: the buttons stay, for another try
+    const r = aiAsk({ text: pickSaid(chat, m, pick), chat: p.chat, ...(typeof p.context === 'string' && { context: p.context }), ...(p.origin && { origin: p.origin, client: p.client }), ...(picks && { batch: true }) }, rpc) // its checks (on, a key) are before its first await: busy once they pass; context: Telegram's
+    if (busy.has(t.id)) (m.ask.picked = pick), delete m.ask.words, picks && (m.ask.picks = picks), changed(t) // refused: the buttons stay, for another try
     return r
   }
   if (act.items) return answerMany(t, m, Number(p.n), p.only, rpc, p.auto)

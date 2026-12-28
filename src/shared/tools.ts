@@ -1644,9 +1644,9 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_ask',
     title: 'Ask the user',
     does: 'write',
-    description: 'Ask the user a question with 2-6 options, shown as buttons; then end your turn without more words: their pick comes as the next message. Use it when unsure what they mean or which of several things they want; several unclear: questions. Making an extension: give looks.',
-    inputSchema: obj({ question: str('the question, short'), options: { type: 'array', items: { type: 'string' }, description: '2 to 6 short answers' }, questions: { type: 'array', items: { type: 'object' }, description: 'Instead: 2-4 of { "question", "options" } on one card, to clarify, never an OK to act' }, looks: { type: 'array', items: { type: 'object' }, description: 'One per option, how it would look ({}: none): { "ui": a UI kit element, "data": made-up, "size": [across, down] cells, e.g. [2, 1]; a bar\'s line [2, 0.5] }' } }),
-    run: a => rpc('aiQuestion', a.questions === undefined ? { text: a.question, options: a.options, looks: a.looks } : { questions: a.questions }),
+    description: 'Ask the user a question with 2-6 options, shown as buttons; then end your turn without more words: their pick is the next message. Use it when unsure what they mean or want; several unclear: questions. Making an extension: give looks.',
+    inputSchema: obj({ question: str('short'), options: { type: 'array', items: { type: 'string' }, description: '2-6 short answers' }, questions: { type: 'array', items: { type: 'object' }, description: 'Instead: 2-4 of { "question", "options" } on one card, to clarify, never an OK to act' }, ws: { type: 'array', items: { type: 'string' }, description: 'Bot: workspaces it is about' }, looks: { type: 'array', items: { type: 'object' }, description: 'One per option, how it would look ({}: none): { "ui": a UI kit element, "data": made-up, "size": [across, down] cells, e.g. [2, 1]; a bar\'s line [2, 0.5] }' } }),
+    run: a => rpc('aiQuestion', a.questions === undefined ? { text: a.question, options: a.options, looks: a.looks, about: a.ws } : { questions: a.questions, about: a.ws }),
   },
   {
     name: 'laki_profiles',

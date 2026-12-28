@@ -27,7 +27,7 @@ import { BOT_JOINS, JOIN_TABS, onlyProjects, PERM_ASKS, recorded, withinCeiling 
 import type { View } from '../shared/types.ts'
 import { parseAt } from '../shared/when.ts'
 import { lastKept } from './reply.ts'
-import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askOpen, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TASKS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, IDLE_MAX, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_CHATS, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askHoldsWs, askOpen, openAsks, plainAsk, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TASKS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, IDLE_MAX, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_CHATS, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { toolsNow, toolsOf } from './botTools.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import type { DoneWs } from '../shared/botDone.ts'
@@ -1101,7 +1101,7 @@ const factOf = (chat: string) => facts.get(chat) ?? (f => (facts.set(chat, f), f
 // A182: its open questions, one a chat (the newest there), the oldest first: its main chat's and each open thread's
 const asksAny = (b: Bot) =>
   [undefined, ...(b.threads ?? []).filter(t => !t.archived)]
-    .flatMap(t => (f => (m => (m ? [{ m, busy: f.busy, card: { ...askCardOf(m), ...(t && { thread: { id: t.id, title: t.title } }) } }] : []))(f.msgs.slice(f.msgs.findLastIndex(x => x.role === 'user') + 1).findLast(askOpen)))(factOf(botChat(b.id, t?.id))))
+    .flatMap(t => (f => (m => (m ? [{ m, busy: f.busy, card: { ...askCardOf(m), ...(t && { thread: { id: t.id, title: t.title } }) } }] : []))(openAsks(f.msgs).at(-1)))(factOf(botChat(b.id, t?.id))))
     .sort((x, y) => (x.m.at ?? 0) - (y.m.at ?? 0))
 // the view's: each bot with its state (at work, asks you: a question since your last message, not answered), its last words and
 // an unread mark (a message since you last read its chat)
@@ -1520,8 +1520,8 @@ export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal)
       const i = msgs.findIndex(m => m.ask?.id === id)
       if (i < 0) return end(() => no(new Error('its question to the user is gone (a fresh chat, or the bot was deleted)')))
       const after = msgs.slice(i + 1)
-      // a card Laki acts on stays open past a wake-up or another bot's message: only your own words pass it by
-      const passes = (m: AiMsg) => m.role === 'user' && !(msgs[i].ask!.act && (m.laki || m.from))
+      // it stays open past a wake-up or another bot's message (a permission doesn't): only your own words pass it by
+      const passes = (m: AiMsg) => m.role === 'user' && !(!msgs[i].ask!.perm && (m.laki || m.from))
       const pick = after.findIndex(passes)
       if (wake!.busy(q.chat) || acting.has(id) || (askOpen(msgs[i]) && pick < 0)) return
       const over = after.findIndex((m, j) => j > pick && m.role === 'user') // the turn after your pick's (a wake-up's): not its answer
@@ -2001,8 +2001,22 @@ export function botsResume() {
 }
 // a question of its in its chat not answered: a message from Laki now would pass it by (its buttons grey). askHolds: one
 // Laki acts on itself whenever it's answered (remove a tab, a to-do…) holds nothing (R58)
-const asksYou = (id: string) => (m => m.slice(m.findLastIndex(x => x.role === 'user') + 1).some(askOpen))(botMsgs(id))
-const asksIn = (chat: string) => (m => m.slice(m.findLastIndex(x => x.role === 'user') + 1).some(askHolds))(chat === botChat(botIdOf(chat) ?? '') ? factOf(chat).msgs : (wake?.msgs(chat) ?? []))
+const asksYou = (id: string) => openAsks(botMsgs(id)).length > 0
+const openIn = (chat: string) => openAsks(chat === botChat(botIdOf(chat) ?? '') ? factOf(chat).msgs : (wake?.msgs(chat) ?? []))
+const asksIn = (chat: string) => openIn(chat).some(askHolds)
+// A183: the workspaces a plain question of its is about: the one it names, else those of the wake-up its turn answers (by chat)
+const turnAbout = new Map<string, string[]>()
+export function asksAbout(chat: string, ws?: unknown): string[] | undefined {
+  const b = state.bots?.find(x => x.id === botIdOf(chat))
+  if (!b) return
+  if (ws === undefined || ws === '' || (Array.isArray(ws) && !ws.length)) return wake?.msgs(chat).findLast(x => x.role === 'user')?.laki ? turnAbout.get(chat)?.filter(id => state.workspaces.some(w => w.id === id && !w.archived)) : undefined
+  return [ws].flat().map(x => {
+    const w = findWs(String(x))
+    if (b.projects?.length && !b.projects.includes(w.project)) throw new Error(`${wsShown(w)} is in none of your projects`)
+    return w.id
+  })
+}
+const heldBack = (b: Bot, e: Ev) => openIn(wokenChat(b, e)).some(m => askHoldsWs(m, e.ws)) // A183
 // F9, F16: the chat an event wakes: the open thread (a lane, a side thread) its workspace was started from; else the main
 // chat (a report, a workspace it messaged, one of no thread or of a closed one)
 function wokenChat(b: Bot, e: { ws: string; thread?: string; to?: string }) {
@@ -2099,7 +2113,7 @@ export function botsWake() {
     if (a.o.yours) botHeard(id) // A98: a routine, an event, another bot or a workflow is no word of yours: its limits stand
     else if (asksYou(id)) botsCatchUp(id) // what waited behind its open question goes after it
     a.began()
-    asked.set(id, a)
+    asked.set(id, a), turnAbout.delete(chat)
     const quiet = a.k && (a.k.tries ?? 0) < RETRY.length // A139: its failure leaves no trace but on the last try; A181: a limit never does
     wake.ask(chat, a.text, { ...a.o, ...(a.k && { again: (e: unknown) => limitHit((e as Error).message) || (!!quiet && providerDown(e)) }) }).then(r => doneHeld(rb, chat, r, a.o)).finally(() => asked.get(id) === a && asked.delete(id)).then(r => (a.o.origin === 'a routine' || a.o.origin === 'an event' ? botOut(id, r.text) : undefined, a.ok(r)), (e: Error) => askLater(id, a, e) || a.no(e)) // M28: a routine's answer to its messenger chat too
   }
@@ -2117,9 +2131,10 @@ export function botsWake() {
     let all = list.filter(may)
     if (!all.length || (restTill(b, now()) && !shown.has(id)) || limitOf(b)) continue // A181: its backend at its limit: they wait for the reset
     if (all.some(e => e.lost)) botsCatchUp(id), (all = (pending.get(id) ?? []).filter(may)) // R75: where they stand now // K5, L7: its quiet hours: its wake-ups wait till they end (botsTick); you, other bots and workflows still reach it
-    // F16: the chat of its oldest event that may take a turn now, with that chat's others; the rest after it. One with a
-    // question of its open waits for your answer, or your Show now (botShowNow)
-    const chat = [...new Set(all.map(e => wokenChat(b, e)))].find(c => turnMay(b, c) && (shown.has(id) || !asksIn(c)))
+    if (!shown.has(id)) all = all.filter(e => !heldBack(b, e))
+    // F16: the chat of its oldest event that may take a turn now, with that chat's others; the rest after it. One its open
+    // question holds (A183: a plain one, its own workspaces' alone) waits for your answer, or your Show now (botShowNow)
+    const chat = [...new Set(all.map(e => wokenChat(b, e)))].find(c => turnMay(b, c))
     if (!chat) continue // its own end, or another chat's (your answer's too), calls this again
     const here = all.filter(e => wokenChat(b, e) === chat)
     const hops = here[0].hops ?? 0 // A84: one turn, one chain: a routine's or a workspace's never goes on from another bot's give; the rest after it
@@ -2163,7 +2178,8 @@ export function botsWake() {
     if (!go.length) continue
     for (const e of go) e.out = true
     const limits = roomLine(b)
-    const text = `[Laki] ${go.every(e => e.stand) ? 'Where your workspaces stand' : go.every(e => e.ws) ? `What happened in the workspaces you ${go.some(e => e.with || state.workspaces.find(w => w.id === e.ws)?.keptBy) ? 'work with' : 'started'}` : 'What happened'}. ${untrusted('Quoted text')}\n${go.map(e => e.text).join('\n')}${limits}`
+    const text = `[Laki] ${go.every(e => e.stand) ? 'Where your workspaces stand' : go.every(e => e.ws) ? `What happened in the workspaces you ${go.some(e => e.with || state.workspaces.find(w => w.id === e.ws)?.keptBy) ? 'work with' : 'started'}` : 'What happened'}. ${untrusted('Quoted text')}\n${go.map(e => e.text).join('\n')}${limits}${(q => (q ? `\n\nYour question to the user is still open: “${plainLine(q.text, 300)}”. Don't ask it again: their answer comes as a message of its own.` : ''))(openIn(chat).findLast(plainAsk))}`
+    turnAbout.set(chat, [...new Set(go.flatMap(e => (e.ws ? [e.ws] : [])))])
     const ws = state.workspaces.find(w => w.id === go.find(e => e.ws)?.ws) // F10: a line it learns now: from there
     const tries = Math.max(...go.map(e => e.tries ?? 0))
     const last = go.every(e => (e.tries ?? 0) >= RETRY.length) // R58: not again after this one: its failure is said in its chat, as every turn's is (R102: none of its events tried again)
@@ -2269,7 +2285,7 @@ export function botShowNow(o: { id?: string; join?: string /* A42: Wake now */ }
 }
 // what waits behind its open question, for its chat's banner: how many, and the newest few in a few words each
 function waitingOf(b: Bot) {
-  const list = (pending.get(b.id) ?? []).filter(e => !e.out && !e.hold && asksIn(wokenChat(b, e)))
+  const list = (pending.get(b.id) ?? []).filter(e => !e.out && !e.hold && heldBack(b, e))
   return list.length ? { n: list.length, titles: list.slice(-3).map(e => plainLine(e.text.split('\n')[0].replace(/^- /, '').replace(/[.:]?\s*(Its last answer|Quoted):?$/, ''), 90)) } : undefined
 }
 // the next day (botsTick): a bot held at its spend a day hears what waited
@@ -2283,7 +2299,7 @@ const followAnew = <T extends NonNullable<Workspace['fromBot']>>({ stopped: _s, 
 // A99: a thread you stopped stays so till a message there (chat; none: the main one)
 export function botHeard(id: string, chat?: string) {
   const msgs = factOf(botIdOf(chat) === id ? chat! : botChat(id)).msgs // A182: the chat you answered in, a thread's too
-  const open = msgs.slice(msgs.findLastIndex(x => x.role === 'user') + 1).some(m => askOpen(m) && m.ask!.act?.kind !== 'follow') // your answer to its question (A140: a card that it gave up is none), maybe hours later: where its workspaces stand goes after it
+  const open = openAsks(msgs).some(m => m.ask!.act?.kind !== 'follow') // your answer to its question (A140: a card that it gave up is none), maybe hours later: where its workspaces stand goes after it
   const still = new Set<string | undefined>()
   for (const t of state.bots?.find(b => b.id === id)?.threads ?? []) if (t.stopped) t.archived || t.id === botThreadOf(chat) ? delete t.stopped : still.add(t.id)
   for (const w of state.workspaces) {

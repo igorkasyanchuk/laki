@@ -207,7 +207,7 @@ test('R58: what it hears waits behind its question, shown and let through; not b
   assert.equal((await chatOf()).chat.find((m: any) => m.ask?.id === card.ask.id).ask.picked, undefined)
   await rig.rpc('aiAnswer', { id: card.ask.id, n: 1, chat: `bot:${bot.id}` })
   // a question: they wait, shown; Show now lets them through
-  or.answers.push(call('laki_ask', { question: 'Which one?', options: ['A', 'B'] }), reply({ content: '' }))
+  or.answers.push(call('laki_ask', { question: 'Which one?', options: ['A', 'B'], ws }), reply({ content: '' }))
   await rig.rpc('botAsk', { id: bot.id, text: 'ask me' })
   await task('two')
   await until(async () => (await view()).waits?.n === 1, 'it waits, said')
@@ -245,6 +245,44 @@ test('R58: what it hears waits behind its question, shown and let through; not b
   await rig.rpc('scheduleTick', { now: Date.now() + 61_000 })
   await task('six')
   await until(async () => /five[^]*six/.test((await lakis()).slice(n).join('\n')), 'both heard')
+})
+
+test("A183: a plain question holds its own workspace's news alone: the rest wakes the bot, reminded of it, the question still open; its pick comes with the question", async t => {
+  const { or, rig, bot, agent, send, turn, end, heard, lakis, chatOf } = await world(t)
+  const one = await agent('claude', 'first')
+  const two = await agent('claude', 'second')
+  const chat = `bot:${bot.id}`
+  const view = async () => (await rig.rpc('state')).bots[0]
+  const task = async (tab: string, last: string) => (await send(tab, `hush: ${last}`), await turn(tab), await end(tab, last))
+  const ask = async (n: number) => (await chatOf()).chat.filter((m: any) => m.ask).at(-1 - n)?.ask
+  // asked in the wake-up of the first's end: about it, unsaid
+  or.answers.push(call('laki_ask', { question: 'What do we call the button?', options: ['Save', 'Keep'] }), reply({ content: '' }))
+  await task(one.tab, 'first is up')
+  await heard(1)
+  await until(async () => (await ask(0))?.about?.join() === one.ws && !(await chatOf()).busy, 'its question')
+  await task(two.tab, 'second is up')
+  const said = await heard(2)
+  assert.match(said, /second is up/)
+  assert.match(said, /Your question to the user is still open: “What do we call the button\?”/)
+  await until(async () => !(await chatOf()).busy, 'read')
+  assert.equal((await view()).state, 'asks', 'still open')
+  assert.equal((await view()).ask.text, 'What do we call the button?')
+  await task(one.tab, 'first went on')
+  await until(async () => (await view()).waits?.n === 1, "the first's news waits")
+  assert.equal((await lakis()).length, 2)
+  // its pick, after a wake-up came between: the question's words with it; then what waited
+  await rig.rpc('aiAnswer', { chat, id: (await ask(0)).id, n: 1 })
+  assert.ok((await chatOf()).chat.some((m: any) => m.role === 'user' && m.text === 'To your question “What do we call the button?”: Keep'))
+  assert.equal((await ask(0)).picked, 'Keep')
+  assert.match(await heard(3), /first went on/)
+  await until(async () => !(await chatOf()).busy, 'read')
+  assert.equal((await view()).waits, undefined)
+  // one about nothing of its workspaces holds none; a card Laki acts on holds all
+  or.answers.push(call('laki_ask', { question: 'Tea?', options: ['Yes', 'No'] }), reply({ content: '' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'ask me' })
+  assert.equal((await ask(0)).about, undefined)
+  await task(one.tab, 'first again')
+  assert.match(await heard(4), /first again/)
 })
 
 test("A41: a bot reuses only tabs it opened; closes its own done helper with no card, in its Activity with Reopen; one you touched, or at work, still asks; close: gone once read", async t => {

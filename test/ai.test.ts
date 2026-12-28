@@ -2535,3 +2535,20 @@ test('S69: a bot kept to shop gets no billing memory; a private project none und
   await rig.rpc('aiAsk', { text: 'what about billing?' })
   assert.match(sys(or.hits.at(-1)!.body), /append only/, 'Recording mode off: there')
 })
+
+test('A183: which questions are open: a plain one till your own words, a permission till anything; whose news each holds', async () => {
+  const { askHoldsWs, openAsks, pickSaid } = await import('../src/shared/types.ts')
+  const q = (id: string, more: object = {}) => ({ role: 'ai' as const, text: `${id}?`, at: 1, ask: { id, options: ['A', 'B'], ...more } })
+  const laki = { role: 'user' as const, text: '[Laki] x', at: 2, laki: true as const }
+  const bot = { role: 'user' as const, text: 'x', at: 2, from: { bot: 'b', name: 'B' } }
+  const you = { role: 'user' as const, text: 'x', at: 3 }
+  const act = (kind: string) => ({ act: { kind, id: 'x', label: '' } as never })
+  const chat = [q('plain', { about: ['w1'] }), q('perm', { perm: true }), q('vault', act('vault')), q('merge', act('merge')), q('done', { picked: 'A' })]
+  const open = (l: Parameters<typeof openAsks>[0]) => openAsks(l).map(m => m.ask!.id)
+  assert.deepEqual(open(chat), ['plain', 'perm', 'vault', 'merge'])
+  assert.deepEqual(open([...chat, laki, bot]), ['plain', 'merge'])
+  assert.deepEqual(open([...chat, laki, you]), [])
+  assert.deepEqual(chat.slice(0, 4).map(m => [undefined, 'w1', 'w2'].map(w => askHoldsWs(m, w))), [[false, true, false], ...Array(3).fill([true, true, true])])
+  assert.equal(pickSaid(chat, chat[0], 'A'), 'A')
+  assert.equal(pickSaid([...chat, laki], chat[0], 'A'), 'To your question “plain?”: A')
+})
