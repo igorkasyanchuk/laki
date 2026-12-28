@@ -837,6 +837,7 @@ const OPEN_OK: Record<string, string> = {
   voiceModels: "OpenRouter's speech models: a public list",
   voiceSpend: "Settings' voice minutes and dollars",
   widgetAnnotations: "extensions' notes on diff lines",
+  widgetContext: "an extension's page's data",
   widgetEvents: "an extension's event log",
   widgetFiles: "an extension's files, as read",
   widgetFull: "an extension's full view",

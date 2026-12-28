@@ -658,6 +658,7 @@ A `widget.html` with a `<script>` is a JS extension: a page of its own in a sand
 |---|---|
 | `data`, `config`, `at`, `error`, `full` | what a template sees |
 | `workspace` | a per-workspace one's workspace (`branch`, `port`…) |
+| `onData(fn)` | new data while the page is shown: `fn(data, laki)` after each fetch (a failed one too: `laki.error`), `data`, `at`, `error`, `facts` and `workspace` as they are then, and the page isn't loaded again: its scroll, its fields and what's open stay. Draw once yourself, then `laki.onData(draw)`. Without it each fetch loads the page anew |
 | `refresh()` | fetch again |
 | `open(url)` | a link, in the browser |
 | `expand()` | the full view |

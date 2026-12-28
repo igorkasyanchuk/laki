@@ -896,7 +896,9 @@ export function find(id: string) {
 // whole page (pageOf), for a frame. widget.html's view, else its ui's (the UI kit's HTML for the cells it shows in:
 // across, down, ½ a bar's line)
 // sample: with widget.json's made-up data (and sampleConfig over its settings), as it would look; sample in the context
-export function widgetRender(o: { id: string; full?: boolean; vars?: Record<string, string>; sample?: boolean | string; cells?: [number, number]; ws?: string; turn?: { tab: string; at: number } }) {
+type RenderOf = { id: string; full?: boolean; vars?: Record<string, string>; sample?: boolean | string; cells?: [number, number]; ws?: string; turn?: { tab: string; at: number } }
+// what its view is drawn from: its context (a page's window.laki), its file or its ui
+function viewCtx(o: RenderOf) {
   const w = find(o.id)
   // P5: a turn's chip: the data its turn.done handler left for that turn, in that tab's workspace
   const mark = o.turn ? rt.get(String(o.turn.tab))?.marks?.find(m => m.widget === w.id && m.at === Number(o.turn!.at)) : undefined
@@ -931,6 +933,17 @@ export function widgetRender(o: { id: string; full?: boolean; vars?: Record<stri
     : mark
       ? { data: mark.data, config: typedOf(w), at: mark.at, error: undefined, full: !!o.full, workspace, ...fx }
       : { data: s.data ?? typedData(w), config: typedOf(w), at: s.at, error: s.error, full: !!o.full, workspace, ...fx }
+  return { w, o, mark, s, file, own, fromUi, ctx }
+}
+// F126: a JS page's context alone, for one that takes new data without being loaded again (laki.onData); null: no such page
+export function widgetContext(p: Omit<RenderOf, 'vars' | 'cells'>) {
+  const v = viewCtx(p)
+  return v && hasScript(v.file) ? v.ctx : null
+}
+export function widgetRender(p: RenderOf) {
+  const v = viewCtx(p)
+  if (!v) return null
+  const { w, o, mark, s, file, own, fromUi, ctx } = v
   const cells = Array.isArray(o.cells) ? (o.cells.map(Number) as [number, number]) : undefined
   const hide = w.s.hide // the user's switches: a template's at gone too ({{ago at}} empty, {{#if at}} not)
   const fail = o.sample || mark ? undefined : s.error ? s.fail : undefined // R1: the error block's words and its fix

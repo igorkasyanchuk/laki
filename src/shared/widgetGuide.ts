@@ -242,7 +242,8 @@ ${examples()}
 - Links open in the browser; \`data-laki="refresh"\` fetches; \`data-run="review" data-arg="{{url}}"\` runs an action.
   Without a script it's drawn in the app: scripts, frames, forms and \`on…\` attributes are removed.
 - With a \`<script>\`: a page in a sandboxed frame with no network (unless the user turns on its Network access) and
-  \`window.laki\`: \`data\`, \`config\`, \`at\`, \`error\`, \`full\`, \`workspace\`, \`facts\`, \`refresh()\`, \`open(url)\`, \`expand()\`, \`run(action, arg)\`, \`do(cmd)\`,
+  \`window.laki\`: \`data\`, \`config\`, \`at\`, \`error\`, \`full\`, \`workspace\`, \`facts\`, \`onData(fn)\` (each fetch: \`fn(data, laki)\`,
+  and the page isn't loaded again: \`draw(); laki.onData(draw)\`; without it every fetch loads it anew), \`refresh()\`, \`open(url)\`, \`expand()\`, \`run(action, arg)\`, \`do(cmd)\`,
   \`send(text)\` (to the workspace's agent) and \`ai(text)\` (to Laki AI), both asked first,
   \`toast(text)\`, \`modal({…})\`, \`close(id?)\` (these right after a click), \`ui(spec, data)\` and \`mount(el, spec, data)\` (the kit's
   HTML), \`store.get/set/delete/keys\` (its own store, promises). Inline everything; draw a canvas at a fixed size.

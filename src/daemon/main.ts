@@ -140,7 +140,7 @@ import { wakeOn, wakeTick } from './wakeOn.ts'; import { napTick } from './flowS
 import { scriptLogs } from './scriptLogs.ts'
 import { keptNames, secretsBack, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { runPart, fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
-import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
+import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetContext, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep } from './device.ts'
 import { cmdAsk, exposeAsk, fromTab, type Params, presetAsk, renameAsk, rmAsk, windowAsk, wsRmAsk } from './agentAsks.ts'
@@ -988,7 +988,7 @@ const api = {
   csKeep: (p: In<typeof archiveMod.csKeep>) => archiveMod.csKeep(p), // Needs you: an archived codespace started and stopped, GitHub's retention over again
   shareTick: (p: { now?: number }) => remoteMod.shareTick(p.now),
   tunnelTick: (p: { now?: number }) => remoteMod.tunnelTick(p.now), // tests move the clock
-  widgetRender: (p: In<typeof widgetRender>) => widgetRender(p),
+  widgetRender: (p: In<typeof widgetRender>) => widgetRender(p), widgetContext: (p: In<typeof widgetContext>) => widgetContext(p), // F126
   widgetSet: (p: In<typeof widgetSet>) => widgetSet(p),
   widgetLogs: (p: In<typeof widgetLogs>) => widgetLogs(p), // the Logs tab (every 2 s, from its cursor), laki widget logs, MCP's laki_extension_logs
   widgetLog: (p: In<typeof widgetLog>) => widgetLog(p), // laki widget log, a JS page's laki.log: nothing while its log is off
@@ -1943,7 +1943,7 @@ async function once(c: core.Conn | undefined, cid: string, run: () => Promise<un
 }
 // the busy calls that only touch the view's own state (an agent's hooks, keys, what you looked at, a pane's size): their
 // save waits its SAVE_MS with the rest (stateSave.ts); any other call's answer comes once what it changed is written
-const SAVE_LATER = new Set(['hook', 'input', 'resize', 'seen', 'unread', 'tabFocus', 'layoutSet', 'layoutMove', 'progress', 'view', 'detach', 'ping', 'presence', 'chatRead', 'chatStep', 'widgetLogs', 'diff', 'termHeld', 'widgetRender', 'widgetRuns', 'usage', 'usageDays', 'resources', 'alerts', 'aiState'])
+const SAVE_LATER = new Set(['hook', 'input', 'resize', 'seen', 'unread', 'tabFocus', 'layoutSet', 'layoutMove', 'progress', 'view', 'detach', 'ping', 'presence', 'chatRead', 'chatStep', 'widgetLogs', 'diff', 'termHeld', 'widgetRender', 'widgetContext', 'widgetRuns', 'usage', 'usageDays', 'resources', 'alerts', 'aiState'])
 async function call(method: string, params: any, c?: core.Conn, remote = !!c?.remote, sock = c && local.get(c), known?: Tab, app = !!c && apps.has(c), client?: clientsMod.Client, ai = botWork.isAiMade(params)) {
   method = oldName(method) // note.list → noteList, before every check keyed by the name: an alias passes the same ones
   if (params && typeof params === 'object' && 'byClient' in params) params = { ...params, byClient: undefined } // T1: the daemon's to say (clientCalls)

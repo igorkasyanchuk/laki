@@ -496,3 +496,4 @@ needs no bump: `settingsSet` keeps any field.
 487: `askNow` for a trusted client with the `send` scope, of a question it sent (A281)
 488: `botSet`'s `capAdd`: a bot's Spend a day raised for today (A332)
 489: `dayMore({ usd })` (the user's), `View.day` (today's spend against the daily cap, by who made it), a run's `wait.kind` `day` (A333)
+490: `widgetContext({ id, full, sample, ws, turn })`: a JS extension's page's `window.laki` data, for one that takes it with `laki.onData` (F126)

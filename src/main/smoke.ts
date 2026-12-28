@@ -812,6 +812,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.desk-tile [aria-label^="Expand"]')()
     }, () => js<boolean>("(t => !!t && t.matches(':popover-open') && t.getBoundingClientRect().width > innerWidth * 0.8 && !t.querySelector('.desk-size'))(document.querySelector('.desk-tile.big'))")],
     ['desk-back', key('Escape'), async () => (await has('.desk-tile')) && !(await has('.desk-tile.big'))],
+    // F126: a page of its own with laki.onData: two fetches later its number is new, what's typed and scrolled in it as it was
+    ['widget-live', async () => {
+      const d = join(dataDir(), 'smoke-ext', 'smoke-tile')
+      writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Smoke tile', size: [4, 3], fetch: 'echo "{\\"n\\": $(date +%s)}"' }))
+      writeFileSync(join(d, 'widget.html'), '<b id="n"></b><input id="q"><div style="height:3000px"></div><script>const draw = () => (n.textContent = laki.data ? laki.data.n : 0); draw(); laki.onData(draw)</script>')
+      await rpc('widgetReload')
+      const { hash } = await rpc<{ hash: string }>('widgetWhat', { id: 'smoke-tile' })
+      await rpc('widgetSet', { id: 'smoke-tile', on: true, seen: hash })
+      const page = <T>(code: string) => (w.webContents.mainFrame.framesInSubtree.find(f => f.url.includes('/widget/smoke-tile'))?.executeJavaScript(code) as Promise<T> | undefined)?.catch(() => undefined)
+      await waitFor(async () => ((await page<number>("typeof q === 'object' ? Number(n.textContent) : 0")) ?? 0) > 0, 'its page, fetched')
+      const was = await page<number>("(q.value = 'login', scrollTo(0, 400), window.__stay = 1, Number(n.textContent))")
+      for (let i = 0; i < 2; i++) await nap(1100), await rpc('widgetRun', { id: 'smoke-tile' })
+      await waitFor(async () => ((await page<number>('Number(n.textContent)')) ?? 0) >= was! + 2, 'the new number')
+      const now = await page<unknown[]>('[q.value, scrollY, window.__stay]')
+      if (JSON.stringify(now) !== '["login",400,1]') throw new Error(`its page was loaded again: ${JSON.stringify(now)}`)
+    }, '.desk-tile .widget-frame'],
     // U162: its full view, from ⌘K: the keyboard stays in it, its body's own controls included
     ['widget-keys', async () => {
       writeFileSync(join(dataDir(), 'smoke-ext', 'smoke-tile', 'widget.html'), '<p>Hello from a tile</p><template full><button>Inside</button></template>')

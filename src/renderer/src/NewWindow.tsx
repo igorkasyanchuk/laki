@@ -510,6 +510,7 @@ export function PanelWindow() {
   // what only App does asked of it
   const extApi: WidgetApi = {
     store: (id, op, key, value, at) => api.call('widgetStore', { id, op, key, value, ws: at }),
+    context: (id, full, sample, at, turn) => api.call<Record<string, unknown> | null>('widgetContext', { id, full, ...(sample && { sample }), ws: at, ...(turn && { turn }) }),
     render: (id, full, sample, cells, at, turn) => api.call<string | null>('widgetRender', { id, full, ...(sample && { sample }), ...(cells && { cells }), ws: at, ...(turn && { turn }) }),
     run: (id, at) => api.call('widgetRun', { id, ws: at }),
     open: url => (/^laki:\/\//i.test(url) ? appDo({ op: 'link', url }) : openExternal(url)),

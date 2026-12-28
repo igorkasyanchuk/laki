@@ -949,7 +949,8 @@ const say = m => parent.postMessage(m, '*')
 const uiWait = new Map()
 const storeWait = new Map()
 const stored = (op, key, value) => new Promise((ok, no) => { const req = Math.random(); storeWait.set(req, [ok, no]); say({ laki: 'store', req, op, key, value }) })
-window.laki = { ...${json}, refresh: () => say({ laki: 'refresh' }), open: url => say({ laki: 'open', url: String(url) }), expand: () => say({ laki: 'full' }), run: (action, arg, label) => say({ laki: 'run', action: String(action), arg: arg === undefined ? '' : String(arg), label: label === undefined ? '' : String(label) }), toast: text => say({ laki: 'say', toast: String(text) }), modal: m => say({ laki: 'say', modal: m }), close: id => say({ laki: 'say', close: id === undefined ? true : String(id) }), do: (cmd, label) => say({ laki: 'do', cmd, label: label === undefined ? '' : String(label) }), send: (text, label) => laki.do({ do: 'send', prompt: String(text) }, label), ai: (text, label) => laki.do({ do: 'ai', prompt: String(text) }, label),
+let live // F126: laki.onData's
+window.laki = { ...${json}, onData: fn => { if (typeof fn !== 'function') return; const first = !live; live = fn; if (first) say({ laki: 'live' }) }, refresh: () => say({ laki: 'refresh' }), open: url => say({ laki: 'open', url: String(url) }), expand: () => say({ laki: 'full' }), run: (action, arg, label) => say({ laki: 'run', action: String(action), arg: arg === undefined ? '' : String(arg), label: label === undefined ? '' : String(label) }), toast: text => say({ laki: 'say', toast: String(text) }), modal: m => say({ laki: 'say', modal: m }), close: id => say({ laki: 'say', close: id === undefined ? true : String(id) }), do: (cmd, label) => say({ laki: 'do', cmd, label: label === undefined ? '' : String(label) }), send: (text, label) => laki.do({ do: 'send', prompt: String(text) }, label), ai: (text, label) => laki.do({ do: 'ai', prompt: String(text) }, label),
   log: (...a) => say({ laki: 'log', text: a.map(x => (typeof x === 'string' ? x : (() => { try { return JSON.stringify(x) } catch { return String(x) } })())).join(' ').slice(0, 2048) }),
   ui: (spec, data) => new Promise(ok => { const req = uiWait.size + Math.random(); uiWait.set(req, ok); say({ laki: 'ui', req, spec, ctx: { data: data === undefined ? laki.data : data, config: laki.config, at: laki.at, error: laki.error, full: laki.full, workspace: laki.workspace, facts: laki.facts } }) }),
   mount: (el, spec, data) => laki.ui(spec, data).then(html => { el.innerHTML = html }),
@@ -972,9 +973,10 @@ if (!laki.full) addEventListener('DOMContentLoaded', () => {
   fit(), watch(), new MutationObserver(() => (watch(), fit())).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
   document.fonts?.addEventListener('loadingdone', fit), addEventListener('load', fit)
 })
-// the app says an action is done (its buttons work again), or gives the UI kit's HTML
+// the app says an action is done (its buttons work again), or gives the UI kit's HTML, or (to a page with onData) its new data
 addEventListener('message', e => {
   if (e.source !== parent || !e.data) return
+  if (e.data.laki === 'data' && live && e.data.ctx) { for (const k of ['data', 'at', 'error', 'facts', 'workspace']) laki[k] = e.data.ctx[k]; live(laki.data, laki) }
   if (e.data.laki === 'ui' && uiWait.has(e.data.req)) uiWait.get(e.data.req)(String(e.data.html ?? '')), uiWait.delete(e.data.req)
   if (e.data.laki === 'store' && storeWait.has(e.data.req)) (([ok, no]) => (e.data.error ? no(new Error(e.data.error)) : ok(e.data.keys ?? e.data.value)))(storeWait.get(e.data.req)), storeWait.delete(e.data.req)
   if (e.data.laki === 'done') document.querySelectorAll('[data-run][data-busy]').forEach(r => r.getAttribute('data-run') === e.data.action && (r.hasAttribute('data-submit') || r.hasAttribute('data-input') || (r.getAttribute('data-arg') ?? '') === e.data.arg) && r.removeAttribute('data-busy'))

@@ -680,6 +680,7 @@ export const GATES: Record<string, Gate> = {
   widgetPush: { who: 'open', agent: 'ok', remote: 'full' },
   widgetReload: { who: 'open', agent: 'ok', remote: 'full' },
   widgetRemix: { who: 'open', agent: 'ok', remote: 'no' },
+  widgetContext: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   widgetRender: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   widgetRestore: { who: 'from', agent: 'ok', remote: 'no' },
   widgetRm: { who: 'from', agent: 'ok', remote: 'no' },

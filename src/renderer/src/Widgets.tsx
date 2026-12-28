@@ -15,11 +15,13 @@ import { ago, type SayModal, sayOf, uiBehave, WIDGET_CSS, type WidgetButton, typ
 import { DO, type UiDo, uiHtml, type UiSpec } from '../../shared/widgetUi'
 import { daemonBase } from './api'
 import { ask, escapes, Icon, IconButton, isIconName, type MenuItem, act as press } from './ui'
+import { type Frame, frameNext } from './widgetFrame'
 import { diagramsIn } from './MarkdownView'
 import { clock } from './text'
 
 export type WidgetApi = {
   render: (id: string, full: boolean, sample?: boolean | string, cells?: [number, number], ws?: string, turn?: TurnAt) => Promise<string | null> // turn (P5): a turn chip's data; sample: widget.json's made-up data (a name: fixtures/<name>.json's); cells: where it shows (the UI kit's size); ws: a per-workspace one's instance
+  context?: (id: string, full: boolean, sample?: boolean | string, ws?: string, turn?: TurnAt) => Promise<Record<string, unknown> | null> // F126: a JS page's new data, for one that takes it (laki.onData)
   run: (id: string, ws?: string) => Promise<unknown>
   open: (url: string) => void // http(s), mailto, laki://
   copy: (text: string) => void
@@ -156,6 +158,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
   const frame = useRef<HTMLIFrameElement>(null)
   const [err, setErr] = useState('')
   const [src, setSrc] = useState('')
+  const shown = useRef<Frame>(undefined) // its frame's address, and whether its page takes new data itself (F126)
   const [terms, setTerms] = useState<string[]>([]) // K1: its term elements' keys, a terminal each in its slot
   const config = JSON.stringify(w.config)
   const cfg = [...config].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) // a frame's address changes with it
@@ -175,7 +178,16 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
       return
     }
     if (w.js) {
-      if (w.key) daemonBase().then(b => live && setSrc(`${b}/widget/${encodeURIComponent(w.id)}?key=${w.key}${full ? '&full=1' : ''}${sample ? `&sample=${sample === true ? 1 : encodeURIComponent(sample)}` : ''}${size ? `&cells=${size}` : ''}${w.here ? `&ws=${encodeURIComponent(w.here)}` : ''}${turn ? `&turn=${turn.tab}:${turn.at}` : ''}&at=${w.at ?? 0}&rev=${w.rev}&h=${hide}&net=${w.net ? 1 : 0}&c=${cfg}&theme=${encodeURIComponent(theme)}`))
+      if (w.key)
+        daemonBase().then(b => {
+          if (!live) return
+          const o = { id: w.id, key: w.key!, at: w.at, rev: w.rev, net: w.net, ws: w.here ?? undefined, full, sample, size, turn, hide, cfg, theme }
+          const load = (f: Frame) => ((shown.current = f), setSrc(f.src))
+          const next = frameNext(shown.current, b, o)
+          if (next !== shown.current || !api.context) return load(api.context ? next : frameNext(undefined, b, o))
+          const again = () => live && load(frameNext(undefined, b, o)) // not to be had this way: loaded again, as one with no onData
+          api.context(w.id, full, sample, wsOf(w), turn).then(ctx => (ctx ? live && frame.current?.contentWindow?.postMessage({ laki: 'data', ctx }, '*') : again()), again)
+        })
       return () => void (live = false)
     }
     const root = rootOf(host.current!)
@@ -193,7 +205,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
       e => live && setErr(String(e?.message ?? e)),
     )
     return () => void (live = false)
-  }, [w.id, w.js, w.at, w.fx, w.rev, w.icons, w.net, w.here, none, full, config, w.key, theme, sample, size, hide, turn?.tab, turn?.at]) // fx: its facts changed; icons: the pack, width or size Settings picked (the daemon draws a template's); net: Network access's CSP needs the page loaded again; hide: drawn without what it hides
+  }, [w.id, w.js, w.at, w.js ? w.error : '', w.fx, w.rev, w.icons, w.net, w.here, none, full, config, w.key, theme, sample, size, hide, turn?.tab, turn?.at]) // fx: its facts changed; icons: the pack, width or size Settings picked (the daemon draws a template's); net: Network access's CSP needs the page loaded again; hide: drawn without what it hides
   // a template widget's clicks: uiBehave in its shadow root; made-up data: nothing it shows does anything (a button
   // clicked is done at once: uiBehave waits on what this returns)
   useEffect(() => {
@@ -209,6 +221,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
       const win = frame.current?.contentWindow
       if (e.source !== win || !e.data || typeof e.data !== 'object') return
       const m = e.data as Record<string, unknown>
+      if (m.laki === 'live') return void (shown.current && (shown.current.live = true)) // F126
       // M1: its own store, any time (its own id only); a sample's page reads it, never writes
       if (m.laki === 'store') {
         const reply = (r: Record<string, unknown>) => win?.postMessage({ laki: 'store', req: m.req, ...r }, '*')

@@ -275,6 +275,8 @@ interface Laki {
   /** the workspace facts its widget.json asks for (facts: pr, stat, changed_files, diff, commits, agents, ports) */
   facts?: Record<string, any>
   /** fetch again */
+  /** New data while the page is shown: fn is called with it, and the page isn't loaded again (its scroll and fields stay) */
+  onData(fn: (data: Laki['data'], laki: Laki) => void): void
   refresh(): void
   /** open a link in the browser: http(s), mailto, laki:// */
   open(url: string): void

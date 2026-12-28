@@ -28,6 +28,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's *Spend a day* and *Spend a month* hold inside a turn too, with Claude Code and OpenRouter: the turn ends with what it did and *Add $5 today and go on*, and a routine or a wake-up that reaches the limit goes on the next day.
 - The *Daily spend cap* counts everything Laki pays for: agents, bots, Laki AI and workflows, each part shown under it. Past it bots' own turns and workflows' AI blocks wait till tomorrow or your raise, and nothing is lost.
 - With *Hide secret-looking variables from agents* on, extensions don't get them either: one names the variables it uses in its `needs.env`, *Turn on* lists them, and a run that fails for want of one says which.
+- An extension's own page (a `widget.html` with a script) can take new data without being loaded again: `laki.onData(fn)` is called after each fetch, and its scroll, fields and open groups stay.
 
 ## 0.115.0 · Dec 28, 2026
 

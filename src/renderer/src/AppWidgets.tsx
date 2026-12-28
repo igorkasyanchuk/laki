@@ -116,6 +116,7 @@ export function widgetsOf(r: WidgetsIn) {
   const widgetApi: WidgetApi = {
     store: (id, op, key, value, ws) => api.call('widgetStore', { id, op, key, value, ws }),
     ...(bridge && hasCap(view, 'kit.term') && { term: (id: string, key: string, ws?: string) => api.call<{ tab: string }>('widgetTerm', { id, key, ws }) }),
+    context: (id, full, sample, ws, turn) => api.call<Record<string, unknown> | null>('widgetContext', { id, full, ...(sample && { sample }), ws, ...(turn && { turn }) }),
     render: (id, full, sample, cells, ws, turn) => api.call<string | null>('widgetRender', { id, full, ...(sample && { sample }), ...(cells && { cells }), ws, ...(turn && { turn }) }),
     run: (id, ws) => call('widgetRun', { id, ws }),
     open: url => (/^laki:\/\//i.test(url) ? setLink(url) : openExternal(url)),
