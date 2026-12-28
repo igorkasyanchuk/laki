@@ -16,7 +16,7 @@ import { allowTap, api, bridge, openExternal } from './api'
 import { useBotAsks } from './botAsks'
 import type { OwnWork } from '../../shared/types'
 import { laterWords, NO_PROJECT, profileOn, type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, botsOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
-import { type AgentUsage, UsagePage, type UsageAi, type UsageDay } from './Usage'
+import type { AgentUsage, UsageAi, UsageDay } from './Usage'
 import type { ScoreDay } from '../../shared/scores'
 import { ask, type MenuItem, Icon } from './ui'
 import { type PanelTab, type Changes, type FileContent, FileFinder, type FileList, type TextFound, type TextFoundAll } from './SidePanel'
@@ -89,6 +89,7 @@ export const PRELOAD = {
   schedules: () => import('./Schedules'),
   calendar: () => import('./Calendar'),
   watch: () => import('./Watch'),
+  usage: () => import('./UsagePage'),
 }
 // ponytail: its props as any inside (lazy's own types don't carry a generic page's); the page's are checked where it's used
 function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>, title: string) {
@@ -122,6 +123,7 @@ const BoardPage = lazyPage(() => PRELOAD.board().then(m => m.BoardPage), 'Board'
 const SchedulesPage = lazyPage(() => PRELOAD.schedules().then(m => m.SchedulesPage), 'Scheduled')
 const CalendarPage = lazyPage(() => PRELOAD.calendar().then(m => m.CalendarPage), 'Calendar')
 const WatchPage = lazyPage(() => PRELOAD.watch().then(m => m.WatchPage), 'Watch')
+const UsagePage = lazyPage(() => PRELOAD.usage().then(m => m.UsagePage), 'Usage')
 const StarterLazy = lazy(() => PRELOAD.uikit().then(m => ({ default: m.StarterPicker })))
 const StarterPicker = (p: Parameters<typeof StarterLazy>[0]) => (
   <Suspense fallback={null}>

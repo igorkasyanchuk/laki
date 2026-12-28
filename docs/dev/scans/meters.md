@@ -147,7 +147,7 @@ ledger's `skip` (above). Where each chat shows: a Laki tab's under its workspace
 meters.ts `whereOf`, the Laki project or worktree with the longest folder that holds it (both resolved; a folder gone
 since: its nearest one still there, the rest as said) names it (`<project> · <workspace>`, Recording mode: a private one
 unnamed), else *Outside Laki · <its last two folders>*, none said *Unknown folder*: `usageDays`' rows' `where`. The
-Usage page (Usage.tsx) filters In Laki (Laki's tabs and Laki AI), Outside Laki and All (the default), and by agent; it
+Usage page (UsagePage.tsx) filters In Laki (Laki's tabs and Laki AI), Outside Laki and All (the default), and by agent; it
 reads again as a scan ends (`View.usageScan`: `at`, `running`). Today counts every chat; `todayView`'s `out` is the
 outside ones' (the popup's *Outside Laki* row, *Today*'s tip: In Laki and Outside apart); its workspaces Laki's. A
 workspace's cap, a goal's and a workflow's budget still count only Laki's tabs (`meterView`). Tested in
@@ -169,7 +169,7 @@ agent, `days` (day, model: a `Row`), `keys`, `pre`), written 2 s after a read (`
 as the daemon stops), 90 days kept. A `Row` (share.ts): `{ p }` parts, priced now; `{ tokens, cost, own }` an agent's own
 count (Grok's and OpenCode's price; agy's no cost: no price); `{ tokens, cost }` one kept before parts (old: its cost then).
 `usageDays` (`daysRows`): a row per day, agent, model and workspace with `priced` (false: no price), `old`, `read` and
-`input` (the cache's share: Usage.tsx *From cache*). `test/meter.test.ts`: the prices, a 1-hour write, fast mode, long
+`input` (the cache's share: UsagePage.tsx *From cache*). `test/meter.test.ts`: the prices, a 1-hour write, fast mode, long
 prompts, the fixtures' models all priced (`test/fixtures/transcripts`), a re-price of a kept day (`PRICE_OWN` changed), a
 subagent and a spawned codex thread (`test/fixtures/transcripts`), a fork's copy once over a restart.
 **No price is never free (A88)**: `types.ts` `guardPrice(model)` is `priceOf`, else the dearest row of its family by name

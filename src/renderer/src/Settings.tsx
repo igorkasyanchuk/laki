@@ -28,7 +28,7 @@ import { ask, askText, cardOpen, ScrollEdge, HOTKEY, QUICK_KEY, SHOT_KEY, TALK_K
 import { findClamp, findCut, findMove } from './listFilter'
 import { PICKER_KEY } from './Picker'
 import { ANSWER_KEYS, hotkeyClash, keyMap, keyShow } from '../../shared/keys'
-import { PriceForm, QuotaSources, USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'
+import { USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'; import { PriceForm, QuotaSources } from './UsagePage'
 import { Markdown } from './MarkdownView'
 import { MemoryList } from './Project'
 import { releaseNotes } from './releaseNotes'
