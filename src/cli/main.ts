@@ -1462,8 +1462,8 @@ async function main() {
         return out(r, sentLine(r))
       }
       if (sub) unknown('inbox', sub)
-      const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string }[]; total: number }>('inbox', { all: !!flags.all, from: caller() }))
-      return out(r, r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`)
+      const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string; cancelled?: string }[]; total: number }>('inbox', { all: !!flags.all, from: caller() }))
+      return out(r, r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}${m.cancelled ? '  cancelled before it was sent' : ''}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`)
     }
     case 'history': { // F110
       const q = rest.join(' ').trim()

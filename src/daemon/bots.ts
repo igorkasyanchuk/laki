@@ -36,7 +36,7 @@ import { focusOf, focusSays } from '../shared/botFocus.ts'
 import { stats, wsStat } from './files.ts'
 import { plainLine } from '../shared/island.ts'
 import { trashRoot } from './archive.ts'
-import { taskDrop } from './mailbox.ts'
+import { mailTaken, taskDrop } from './mailbox.ts'
 import { widgetEvent } from './widgetEvents.ts'
 import { batchHooks, botPhone, hearHooks, hidden as phoneHidden, unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
@@ -1880,6 +1880,7 @@ export function botsWire(w: BotWake) {
     evAdd(to.bot, { ws: '', ...(to.thread && { thread: to.thread }), text: `- ${where(ws)}: it was ${how} before ${agentOf(tab)} finished: no answer to what you sent it comes.${to.lost.length ? ` Never sent: ${quoteOf(to.lost.join('\n'))}` : ''}` })
     setImmediate(botsWake)
   }
+  followHooks.taken = mailTaken // R342
   followHooks.setup = (ws, f) => followed(ws.id) && event(ws.id, `its setup script ended with code ${f.code}: its worktree may not be ready`, f.lines.join('\n')) // A128
   turnEnds.add((tab, o) => (turn => unheld(tab, !o.failed && !o.limit, () => {
     if (o.failed && !o.again && !o.signedOut && tab.workspace) blockerFailed(tab.workspace, `${agentOf(tab)} stopped on an error`) // W6

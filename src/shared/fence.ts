@@ -23,6 +23,8 @@ export function agentSaid(text: string): { tab: string; ws: string; text: string
   const m = /^\[Laki\] From agent (.+) in (.+), not from the user(?: \(message (m\w+)(?:, re (m\w+))?\))?:\n(`{3,})text\n([\s\S]*)\n\5\s*$/.exec(text)
   return m ? { tab: m[1], ws: m[2], text: m[6], ...(m[3] && { id: m[3] }), ...(m[4] && { re: m[4] }) } : undefined
 }
+// R342: the ids of the agents' messages in a queued text (several joined: each)
+export const saidIds = (text: string) => [...text.matchAll(/^\[Laki\] From agent .+ in .+, not from the user \(message (m\w+)(?:, re m\w+)?\):$/gm)].map(m => m[1])
 
 // T4: a scheduled task's event in its prompt ({{event.title}}, .url, .number, .branch, .body: schedule.ts' runs): a URL,
 // a number, a branch inline; outsiders' words (a title, a webhook's body) fenced below the prompt, as data (the PR

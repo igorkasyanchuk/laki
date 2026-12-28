@@ -42,8 +42,16 @@ export function mailPut(to: string, by: Tab, text: string, re?: unknown) {
   if (re !== undefined && !mail().some(m => m.id === re && m.to === by.id)) throw new Error(`re: ${String(re)} isn't a message you got (laki_inbox lists them)`)
   const ws = state.tabs.find(t => t.id === to)?.workspace
   const m: Msg = { id: `m${randomBytes(4).toString('hex')}`, to, from: by.id, fromName: by.alias ? `@${by.alias}` : by.name, ...(typeof re === 'string' && { re }), text: cut(redact(text)), at: Date.now(), ...(ws && { ws }), ...(by.workspace && { fromWs: by.workspace }) }
-  const told = () => new Set([m.ws, m.fromWs]).forEach(w => w && broadcast({ ev: 'mail', ws: w })) // Info's Team mail loads it again
-  return { id: m.id, keep: () => (mail().push(m), mail().splice(0, Math.max(0, mail().length - MAIL_MAX)), mailSave(), told()) }
+  return { id: m.id, keep: () => (mail().push(m), mail().splice(0, Math.max(0, mail().length - MAIL_MAX)), mailSave(), told([m])) }
+}
+const told = (l: readonly Msg[]) => new Set(l.flatMap(m => [m.ws, m.fromWs])).forEach(w => w && broadcast({ ev: 'mail', ws: w })) // Info's Team mail loads it again
+// R342: messages the user took out of a tab's queue before they were typed in (botFollow.ts followQueue): no new mail of
+// its agent's; back: put back there (Undo)
+export function mailTaken(out: readonly string[], back: readonly string[]) {
+  const l = mail().filter(m => (m.gone ? back : out).includes(m.id))
+  for (const m of l) if (m.gone) delete m.gone
+    else m.gone = true
+  if (l.length) mailSave(), told(l)
 }
 // A78: a removed workspace's mail, to it or from it, gone with it (core's dropWs)
 export function mailDrop(ws: string) {
@@ -59,16 +67,16 @@ export function mailList(p: { ws?: unknown }) {
   const name = (id?: string) => state.tabs.find(t => t.id === id)?.name
   return { messages: mail().filter(m => m.ws === w.id || m.fromWs === w.id).slice(-100).reverse().map(({ read: _, ...m }) => ({ ...m, toName: name(m.to) ?? 'a closed tab' })) }
 }
-// laki_inbox: the caller tab's mail, unread first (marked read), or all its 20 newest; id: one it got (a reply's sender)
+// laki_inbox: the caller tab's mail, unread first (marked read), or all its 20 newest (one cancelled in its queue only there, saying so: R342); id: one it got (a reply's sender)
 export function inbox(p: { from?: unknown; id?: unknown; all?: unknown }) {
   const me = agentTab(p.from)
   if (!me) throw new Error('an inbox is an agent tab’s: call it from one')
   const mine = mail().filter(m => m.to === me.id)
   if (p.id !== undefined) return (m => (m ? { msg: m } : (() => { throw new Error(`no message ${String(p.id)} of yours`) })()))(mine.find(m => m.id === p.id))
-  const list = p.all === true ? mine.slice(-20) : mine.filter(m => !m.read)
+  const list = p.all === true ? mine.slice(-20) : mine.filter(m => !m.read && !m.gone)
   for (const m of list) m.read = true
   if (list.length) mailSave()
-  return { messages: list.map(({ read: _, ...m }) => m), total: mine.length }
+  return { messages: list.map(({ read: _, gone, ...m }) => ({ ...m, ...(gone && { cancelled: 'taken out of your queue before it was sent: not to be done' }) })), total: mine.length }
 }
 
 const KEYS = 64

@@ -8,7 +8,9 @@ the window's Info › *Team mail* reads `mailList {ws}` (API 392, cap `mail.list
 private workspace's none), loaded again on the `mail` event), named in its signed head (fence.ts `fromAgent`: *(message <id>, re
 <id>)*, `agentSaid` reads both: the Reader's *answers <id>*) and in `send`'s result (`sentLine`: *sent (message <id>)*).
 `send`'s `re` answers one the sender got, else it's refused. `inbox` (laki_inbox): the caller tab's unread, marked read
-as listed (`all`: its 20 newest; `id`: one, for a reply's sender); laki_inbox's `re` and `text` send the reply. `shared`
+as listed (`all`: its 20 newest; `id`: one, for a reply's sender). R342: one the user takes out of the tab's queue before it's typed in
+(`clearQueue`, `queueSet`: `followQueue`'s `followHooks.taken`, by the ids in the signed heads, `saidIds`) is `gone` (`mailTaken`): not unread,
+in `all` with `cancelled`, *Cancelled* in Team mail; moved, edited or merged it stays, put back (Undo) it's mail again; laki_inbox's `re` and `text` send the reply. `shared`
 (laki_shared; agent `own`: its own workspace's or a worker's, rpcGates' `OWN_READS`): a board in Laki's data folder,
 `<data>/shared/<ws>.json` (0600; S67: not the storage folder, which its agent writes, where a forged author of *you*
 would pass as the user's; a bot's set is *bot <name>*; one there from before is moved once, its *you* now *unknown*; read `O_NOFOLLOW`, 64 KB at most
