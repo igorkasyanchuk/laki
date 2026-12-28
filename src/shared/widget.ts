@@ -289,7 +289,7 @@ export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unkno
     const ts = all('.k-table')
     sorted.forEach(([j, dir], i) => ts[i] && !ts[i].querySelector('th[aria-sort$="ending"]') && sortBy(ts[i], j, dir))
   }
-  // a form's fields as its action gets them; U346: drawn again while its action ran, its box or form is the one now in its place
+  // a form's fields as its action gets them; U346: drawn again while its action ran, its box or form is the same row's (data-of) now in its place
   const FIELDS = 'input[name], select[name], textarea[name]'
   const BOXES = '[data-inbox] input, [data-inbox] textarea'
   const valuesOf = (form: Element) => {
@@ -297,9 +297,15 @@ export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unkno
     form.querySelectorAll<HTMLInputElement>(FIELDS).forEach(f => (v[f.name] = f.type === 'checkbox' ? f.checked : f.type === 'number' ? (f.value === '' ? null : Number(f.value)) : f.value))
     return JSON.stringify(v)
   }
-  const emptied = (i: number, was: string, box: { value: string }) => (x => x.value.trim() === was && (x.value = ''))(all<HTMLInputElement>(BOXES)[i] ?? box)
-  const formSent = (i: number, form: Element, was: string) => {
-    const now = all<Element>('[data-form]')[i] ?? form
+  const nowOf = <E extends Element>(q: string, x: E) => {
+    const row = (y: Element) => y.closest('[data-of]')?.getAttribute('data-of') ?? ''
+    const of = row(x)
+    const its = () => all<E>(q).filter(y => row(y) === of)
+    const i = its().indexOf(x)
+    return () => its()[i] ?? x
+  }
+  const emptied = (x: { value: string }, was: string) => void (x.value.trim() === was && (x.value = ''))
+  const formSent = (now: Element, form: Element, was: string) => {
     if (valuesOf(now) !== was) return
     if (now === form) return now.setAttribute('data-sent', '') // drawn again: empty (widgetState.ts)
     now.querySelectorAll<HTMLInputElement>(FIELDS).forEach(f => (f.type === 'checkbox' ? (f.checked = f.defaultChecked) : isSelect(f) ? [...(f as unknown as HTMLSelectElement).options].forEach(o => (o.selected = o.defaultSelected)) : (f.value = f.defaultValue)))
@@ -365,11 +371,11 @@ export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unkno
       }
       const form = r.hasAttribute('data-submit') && r.closest('[data-form]')
       if (form) arg = valuesOf(form)
-      const place = form ? all<Element>('[data-form]').indexOf(form) : box ? all<Element>(BOXES).indexOf(box) : -1
+      const now = form ? nowOf('[data-form]', form) : box ? nowOf<Element>(BOXES, box) : undefined
       if (r.hasAttribute('data-bulk-run')) arg = JSON.stringify({ ids: picked(r.closest('.k-table')!) }) // K3: the picked rows'
       r.setAttribute('data-busy', '')
       const p = sent({ laki: 'run', action: r.getAttribute('data-run'), arg, label: (r.getAttribute('data-label') || r.textContent || '').trim(), confirm: r.getAttribute('data-confirm') || undefined })
-      const clear = () => (form ? formSent(place, form, arg) : box && !r.hasAttribute('data-keep') && emptied(place, arg, box))
+      const clear = () => (form ? formSent(now!(), form, arg) : box && !r.hasAttribute('data-keep') && emptied(now!() as HTMLInputElement, arg))
       if (p) p.then(ok => (r.removeAttribute('data-busy'), ok !== false && clear()), () => r.removeAttribute('data-busy'))
       else if (box) clear() // a JS page's: the app says when it's done
     } else if (d) {
@@ -390,8 +396,8 @@ export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unkno
       }
       const p = sent({ laki: 'do', cmd, label: (d.getAttribute('data-label') || d.textContent || d.getAttribute('aria-label') || '').trim(), confirm: d.getAttribute('data-confirm') || undefined })
       // emptied once it went. ponytail: a JS page's box keeps its words (the app doesn't say back when a do went)
-      const place = box ? all<Element>(BOXES).indexOf(box) : -1
-      const done = (ok: unknown) => box && (d.removeAttribute('data-busy'), ok === true && !d.hasAttribute('data-keep') && emptied(place, cmd.prompt, box))
+      const now = box ? nowOf<Element>(BOXES, box) : undefined
+      const done = (ok: unknown) => box && (d.removeAttribute('data-busy'), ok === true && !d.hasAttribute('data-keep') && emptied(now!() as HTMLInputElement, cmd.prompt))
       if (p) p.then(done, () => done(false))
       else done(false)
     } else if (c) e.preventDefault(), send({ laki: 'copy', text: c.getAttribute('data-copy') })

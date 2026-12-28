@@ -137,6 +137,11 @@ export function testFails(output: string): TestFails | undefined {
   return as('node', nodeTest(lines, text)) ?? as(lines.some(l => /^\s*(?:FAIL|×|✗)\s+\S+\s+>\s+/.test(l)) ? 'vitest' : 'jest', jestish(lines, text)) ?? as('pytest', pytest(lines, text)) ?? as('rspec', rspec(lines, text)) ?? as('go', goTest(lines))
 }
 
+// F172: more went wrong than the failed tests it names: a test file that never ran (it won't load or build), a fixture's
+// error, a coverage threshold
+const BROKE = /Test suite failed to run|Failed Suites \d|outside of examples|\[(?:build|setup) failed\]|^ERROR \S+\.py|^=+ .*\b\d+ errors?\b.* =+$|coverage .*threshold/im
+export const unnamed = (out: string, f: TestFails) => BROKE.test(out) || (num(/(?:Test Suites:|Test Files)\s+(\d+) failed/, out) ?? 0) > new Set(f.tests.map(t => t.file)).size
+
 // the first line before the output sent back to the agent
 export const failsLine = (f: TestFails) => `Failed tests${f.total ? ` (${f.failed} of ${f.total})` : ''}: ${f.tests.map(t => `${t.name}${t.file ? ` (${t.file}${t.line ? `:${t.line}` : ''})` : ''}`).join('; ')}${f.tests.length >= FAILS_MAX && f.failed > f.tests.length ? `; and ${f.failed - f.tests.length} more` : ''}`
 // F122: and how to run one of them alone, the first three

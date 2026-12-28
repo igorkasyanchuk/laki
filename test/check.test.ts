@@ -3,13 +3,14 @@
 // Laki saw of a checked turn (each script's end and output in the storage folder's proof/, git's facts), Laki's alone.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { proofMd } from '../src/shared/proof.ts'
 import { flakeDrop } from '../src/daemon/flaky.ts'
 import { connect, fresh, until, sleep } from './helpers.ts'
+import { tmp } from './tmp.ts'
 
 test('a turn that changed files is checked: a failing test goes back to the agent, then passes; the review notes; an unchanged turn skips', async t => {
   const rig = await fresh(t, { env: { FAKE_TURN_MS: '1500' } })
@@ -633,7 +634,8 @@ test('F122: a failed test runs alone: passes while the check stays failed; a mad
 test("F172: with Try failed tests on the base too, a failure the base has is nobody's here: nothing sent, no try, never a pass; beside a new one only that goes back; a time out or the switch off: as ever", async t => {
   const rig = await fresh(t, { env: { FAKE_TURN_MS: '300', LAKI_BASE_MIN: '0.1' } }) // 6 s for all
   // one.sh <test>: TestOld fails while old-bug is there (the base has it), TestNew while new-bug is; TestSlow's file is new, on the base it hangs
-  writeFileSync(join(rig.repo, 'one.sh'), `fail() { echo "--- FAIL: $1 (0.00s)"; echo "    cart_test.go:12: $1 broke"; exit 1; }
+  writeFileSync(join(rig.repo, 'one.sh'), `echo "$LAKI_WORKSPACE $PWD" >> "$HOME/ran"
+fail() { echo "--- FAIL: $1 (0.00s)"; echo "    cart_test.go:12: $1 broke"; exit 1; }
 [ "$1" = TestOld ] && [ -f old-bug ] && fail TestOld
 [ "$1" = TestNew ] && [ -f new-bug ] && fail TestNew
 [ "$1" = TestSlow ] && { [ -f slow-bug ] && fail TestSlow; sleep 20; }
@@ -673,6 +675,8 @@ echo ok
   assert.deepEqual([b.check.status, b.check.tries, b.check.steps[0].known.tests.map((x: any) => x.name)], ['failed', 1, ['TestOld']])
   const sent = await until(async () => (s => (s.includes('Laki checked your work') ? s : ''))(await b.screen()), 'sent back')
   assert.ok(/TestNew/.test(sent) && !/TestOld/.test(sent) && /1 more fail on the commit you started from too/.test(sent), sent.slice(-900))
+  assert.deepEqual(readFileSync(join(rig.home, 'ran'), 'utf8').split('\n').filter(l => l.includes('/base/')).map(l => l.split(' ')[0]), [a.ws.id, b.ws.id], 'each in its own env, in the one worktree')
+  assert.equal((await b.view()).suggests, undefined, 'one card a project')
   // one that hangs on the base: new
   const c = await go('run echo hi > slow-bug')
   assert.deepEqual([c.check.status, c.check.steps[0].known?.tests.map((x: any) => x.name)], ['failed', ['TestOld']], 'TestSlow is said to be new')
@@ -681,4 +685,19 @@ echo ok
   await set()
   const d = await go('run echo hi > d.txt')
   assert.deepEqual([d.check.status, d.check.tries, d.check.steps[0].known], ['failed', 1, undefined])
+})
+
+test("F172: a Python venv with the project in it as editable runs the checkout's code wherever it's cloned: nothing it says is the base's", async t => {
+  const { editable } = await import('../src/daemon/baseRun.ts')
+  const at = tmp(t, 'venv')
+  assert.equal(editable(at), false, 'none')
+  const site = join(at, '.venv/lib/python3.13/site-packages')
+  mkdirSync(site, { recursive: true })
+  writeFileSync(join(site, 'distutils-precedence.pth'), "import os; os.environ.get('X')\n")
+  assert.equal(editable(at), false, 'packages alone')
+  writeFileSync(join(site, '_shop.pth'), '/repo/src\n')
+  assert.equal(editable(at), true)
+  rmSync(join(site, '_shop.pth'))
+  writeFileSync(join(site, '__editable___shop_1_0_finder.py'), '')
+  assert.equal(editable(at), true)
 })

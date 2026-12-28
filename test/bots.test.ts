@@ -1409,6 +1409,7 @@ test("A67: a bot with answerAgents answers its agent's choice question; a permis
 test('A68: doneFacts: failing PR checks first, then a failed Done check, then an agent still running; none: undefined', async () => {
   const { doneFacts } = await import('../src/shared/botDone.ts')
   assert.equal(doneFacts([]), undefined)
+  assert.equal(doneFacts([{ name: 'a', check: 'known' }]), 'Done check red, not by its change (a)') // F172
   assert.equal(doneFacts([{ name: 'a', pr: { number: 3, checks: 'pass' }, check: 'passed', running: [] }]), undefined)
   assert.equal(doneFacts([{ name: 'a', running: ['claude'] }, { name: 'b', check: 'failed' }, { name: 'c', pr: { number: 17, checks: 'fail' } }]), 'PR #17 checks failing (c)')
   assert.equal(doneFacts([{ name: 'a', running: ['claude'] }, { name: 'b', check: 'failed', pr: { number: 2, checks: 'pending' } }]), 'Done check failed (b)')

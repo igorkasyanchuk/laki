@@ -232,9 +232,9 @@ A start under way (W111, `daemon/scheduleCut.ts`, `test/schedule-cut.test.ts`): 
 its place in line, its catch-up, `afterRun`, a retry, each event of a read before the first of them starts) and gone in the one its run is
 logged in, or put in line, missed or skipped (`startDone`; `runSchedule`'s end). A mark another daemon left (`startsLeft`,
 the first `scheduleTick`): a workspace of the task made since then that no run of its log has (`NewWs.schedule`: marked from
-its first save), its workflow's run, or its extension's action begun (`ran`, on disk before it runs): one failed row, *cut
-off by a restart while it was starting*, its event `held` for *Run it*; else it starts again as a due one does (over 30
-minutes late: `missed`), its event through `onEvent`'s guards, once: `again`, and a second cut is its row. Off or archived:
+its first save), or its extension's action begun (`ran`, on disk before it runs): one failed row, *cut
+off by a restart while it was starting*, its event `held` for *Run it*, the tasks waiting on it told (`afterEnded`); its workflow's run goes on (`flowResume`), so its row is that run's, `running` till `scheduleFlowEnded`; else it starts again as a due one does (over 30
+minutes since its start: `missed`), its event through `onEvent`'s guards, once: `again`, and a second cut is its row. One of a line (`waited`) goes on from there, a gap's put back as its first. Off or archived:
 the marks go; an edit keeps them. The view has none.
 
 A run's time limit and the runs going at once (T8, `timeTick` and `lineTick`, each `scheduleTick` before the due

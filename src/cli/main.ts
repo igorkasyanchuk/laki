@@ -147,7 +147,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'logs' && ['-n', '-f', '--app', '--grep'].includes(a)) flags[k] = a === '-n' || a === '--grep' ? (argv[++i] ?? '') : true // laki logs' only
   else if (!textOnly && args[0] === 'path' && a === '--storage') flags.storage = true // laki path's only
   else if (!textOnly && ['flow', 'flows', 'workflow'].includes(args[0]) && args[1] === 'check' && a === '--fixtures') flags.fixtures = true // W4: laki flow check's
-  else if (!textOnly && args[0] === 'schedule' && (a === '--tz' || a === '--check')) flags[k] = argv[++i] ?? '' // laki schedule add's: elsewhere they're words
+  else if (!textOnly && args[0] === 'schedule' && (a === '--tz' || a === '--check' || a === '--soon')) flags[k] = argv[++i] ?? '' // laki schedule add's: elsewhere they're words
   else if (!textOnly && args[0] === 'search' && a === '--in') flags.in = argv[++i] ?? '' // laki search's kinds
   else if (!textOnly && args[0] === 'artifacts' && a === '--kind') flags.kind = argv[++i] ?? '' // A24: laki artifacts'
   else if (!textOnly && args[0] !== 'hook' && a.startsWith('-') && (VALUED.has(k) || BOOL.has(k))) flags[k] = VALUED.has(k) ? (argv[++i] ?? '') : true

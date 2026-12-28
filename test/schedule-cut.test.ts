@@ -130,3 +130,60 @@ test('W111: two events in one read, killed between: both run once; one cut off k
   assert.deepEqual([cut.what, heldSays(cut)[0]], ['cut off by a restart while it was starting', 'cut off'])
   assert.match((await rig.rpc('scheduleRelease', { run: cut.id })).what, /^you started it, CI failed on main: started/)
 })
+
+test('W111: an event in line whose workspace was made: its row alone, no second run nor one with no event, and a task after it starts; one taken out of its gap’s line is first in it again; one that waited over 30 min in line still starts', async t => {
+  const { rig, p, task, edit } = await world(t)
+  execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })
+  const ev = (n: number) => ({ id: String(n), kind: 'ci.failed', words: `CI failed ${n}`, url: `https://github.com/o/repo/actions/runs/${n}` })
+  const line = await task('Line', { project: p.id, when: '', trigger: { event: 'ci.failed' }, prompt: 'fix {{event.url}}' })
+  const after = await task('After', { when: '', after: { task: line.id, when: 'any' } })
+  const gap = await task('Gap', { project: p.id, when: '', trigger: { event: 'ci.failed' }, prompt: 'fix {{event.url}}' })
+  const often = await task('Often', { when: 'every 2 hours' })
+  await rig.rpc('scheduleRun', { id: line.id })
+  const ws = (await look(rig, line.id)).made[0]
+  const now = Date.now()
+  await edit(s => {
+    s.runs = []
+    const of = (id: string) => s.schedules.find((x: any) => x.id === id)
+    Object.assign(of(line.id), { again: { at: now, why: 'line', late: 'tried again', events: [{ run: 'w1', ev: ev(1) }] }, starting: [{ id: 'm1', at: now, since: ws.created - 1, ev: ev(1), waited: 'w1' }] })
+    Object.assign(of(gap.id), { ranAt: now - 3600e3, again: { at: now + 30 * 60e3, why: 'gap', events: [{ run: 'w3', ev: ev(3) }] }, starting: [{ id: 'm2', at: now, since: now, ev: ev(2), waited: 'w2' }] })
+    of(often.id).starting = [{ id: 'm3', at: now - 40 * 60e3, since: now, late: 'waited its turn (due 02:00)' }]
+  })
+  await rig.rpc('scheduleTick', { now })
+  await rig.rpc('scheduleTick', { now: now + 30_000 })
+  const l = await look(rig, line.id)
+  assert.deepEqual([l.runs.map(r => r.what), l.made.length, l.task.again], [['cut off by a restart while it was starting'], 1, undefined])
+  await until(async () => (await look(rig, after.id)).runs.length === 1, 'the task after it')
+  const g = await look(rig, gap.id)
+  assert.deepEqual([g.runs.length, g.made.length, g.task.again.runs], [1, 1, ['w3']])
+  await until(() => rig.fakeLog().some(x => JSON.stringify(x).includes('runs/2')), 'the oldest first')
+  assert.match((await look(rig, often.id)).runs[0].what, /^waited its turn \(due 02:00\): started/)
+})
+
+test('W112: laki schedule add --soon hold', async t => {
+  const { rig, p } = await world(t)
+  execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })
+  const cli = await rig.cli('schedule', 'add', p.id, '--on', 'ci.failed', '--soon', 'hold', '--json', 'fix it')
+  assert.equal(cli.code, 0, cli.err)
+  assert.deepEqual((({ trigger, prompt }) => [trigger, prompt])(JSON.parse(cli.out)), [{ event: 'ci.failed', soon: 'hold' }, 'fix it'])
+})
+
+test("W111: a workflow's run under way as Laki restarted goes on: its row runs with it, nothing held to start twice, its end told and the task after it started", async t => {
+  const { rig, p, task, edit } = await world(t)
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'long', text: '# Long\nWaits.\n\nruns in: main\n\n## start\ninput: task?\nnext: a\n\n## a\nask: Done?\n- Yes → e\n- No → e\n\n## e\nend: success\n' })
+  const s = await rig.rpc('scheduleSet', { project: p.id, workflow: 'long', prompt: 'go', when: 'every day at 9am' })
+  const after = await task('After', { when: '', after: { task: s.id, when: 'done' } })
+  const { flow } = await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await rig.rpc('flowGet', { id: flow })).status === 'waiting', 'its run waits')
+  await edit(x => {
+    x.runs = []
+    x.schedules.find((y: any) => y.id === s.id).starting = [{ id: 'm1', at: Date.now(), since: x.flows.find((f: any) => f.id === flow).started - 1, ev: { id: '1', kind: 'ci.failed', words: 'CI failed 1' } }]
+  })
+  await rig.rpc('scheduleTick')
+  const row = (await look(rig, s.id)).runs[0]
+  assert.deepEqual([row.ok, row.state, row.flow, row.held], [true, 'running', flow, undefined])
+  await rig.rpc('flowAnswer', { id: flow, n: 0 })
+  await until(async () => (await look(rig, s.id)).runs[0].state === 'done', 'its end')
+  await until(async () => (await look(rig, after.id)).runs.length === 1, 'the task after it')
+})

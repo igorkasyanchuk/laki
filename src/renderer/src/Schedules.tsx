@@ -1251,17 +1251,17 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                       {runLine(r)}
                     </span>
                     {r.held && api.release && (
-                      <button type="button" className="small" data-tip={`${heldSays(r)[1]}${r.held.fork ? "A fork's: its text and code are a stranger's. " : ''}Start its agent anyway`} onClick={() => void api.release!(r.id).catch(fail)}>
+                      <button type="button" className="small" data-tip={`${heldSays(r)[1]}${r.held.fork ? "A fork's: its text and code are a stranger's. " : ''}Start its agent anyway`} onClick={e => (e.stopPropagation(), void api.release!(r.id).catch(fail)) /* the row's own click goes to what it made */}>
                         Run it
                       </button>
                     )}
                     {r.held && <span className="tag">{heldSays(r)[0]}</span>}
                     {api.release && waiting.has(r.id) && (
                       <>
-                        <button type="button" className="small" data-tip="Its event waits: start it now" onClick={() => void api.release!(r.id).catch(fail)}>
+                        <button type="button" className="small" data-tip="Its event waits: start it now" onClick={e => (e.stopPropagation(), void api.release!(r.id).catch(fail)) /* the row's own click goes to what it made */}>
                           Run now
                         </button>
-                        <button type="button" className="small" data-tip="Never start it" onClick={() => void api.release!(r.id, true).catch(fail)}>
+                        <button type="button" className="small" data-tip="Never start it" onClick={e => (e.stopPropagation(), void api.release!(r.id, true).catch(fail))}>
                           Drop
                         </button>
                       </>

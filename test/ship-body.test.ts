@@ -182,6 +182,7 @@ test('V94: what the Ship sheet says first: a chip each, what is in the way befor
   assert.deepEqual(of({ check: 'passed' }), ['ok Done check passed', 'ok No overlaps', 'ok Up to date with main'])
   assert.deepEqual(of({}), ['ok No overlaps', 'ok Up to date with main'], 'no Done check: nothing of it')
   assert.deepEqual(of({ check: 'failed', overlaps: 1, behind: 2 }), ['bad Done check failed', 'warn 1 overlap with other work [See them]', 'warn 2 commits behind main [Update from main]'])
+  assert.equal(of({ check: 'known' })[0], 'warn Done check red, not by this branch', 'F172')
   assert.deepEqual(of({ check: 'checking', behind: 1 }), ['warn 1 commit behind main [Update from main]', 'run Done check running', 'ok No overlaps'])
   assert.deepEqual(of({ check: 'over', grown: { was: { files: 2, lines: 30 }, now: { files: 9, lines: 400 } }, files: 20 }), ['bad Done check failed', 'warn PR description written at 2 files, 30 lines; now 9, 400 [Update description]', 'plain 20 files in one PR [Split into stack…]', 'ok No overlaps', 'ok Up to date with main'])
 })

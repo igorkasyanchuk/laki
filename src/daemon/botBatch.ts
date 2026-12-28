@@ -23,7 +23,7 @@
 // R31: Cancel stops its running workers as their Stop does (Esc in the tab: stopTab), each step stopped, its workspace
 // kept; a late turn end of one is never heard (ended1), so no reduce starts; a line says how many stopped, what stays
 import { agentPerm, permClamp } from './agentWaits.ts'
-import { PERM_ASKS, withinCeiling } from '../shared/types.ts'
+import { PERM_ASKS, redBefore, withinCeiling } from '../shared/types.ts'
 import { randomUUID } from 'node:crypto'
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -782,7 +782,7 @@ function onCheckEnd(tab: Tab, status: string, turn?: number, text = '') {
   const last = x.last
   Object.assign(x, { checkingAt: undefined, last: undefined })
   if (status === 'red') return ended1(b, x, false, text, last)
-  if (status === 'unchecked') return ended1(b, x, false, `its Done check didn't run: ${text}`, last)
+  if (status === 'unchecked') return ended1(b, x, false, `its Done check ${redBefore(checks.get(tab.workspace)) ? 'is red, not by its change' : "didn't run"}: ${text}`, last)
   if (status === 'over') return ended1(b, x, false, 'its Done check failed again', last)
   save(b.bot)
   if (status !== 'failed') doneNow(b, x, last)

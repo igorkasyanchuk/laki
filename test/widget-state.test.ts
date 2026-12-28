@@ -19,13 +19,13 @@ const spec = {
   ],
 }
 const data = (more: object = {}) => ({ prs: [{ id: 'a', n: 1, t: 'login page' }, { id: 'b', n: 2, t: 'cart' }, { id: 'c', n: 3, t: 'login form' }], k: 'fake-value', log: [{ t: 'first' }, { t: 'second' }], who: 'ann', why: 'none', ...more })
-function view(d: object, send: (m: Record<string, unknown>) => unknown = () => undefined) {
+function view(d: object, send: (m: Record<string, unknown>) => unknown = () => undefined, ui: object = spec) {
   const root = new El('root')
   uiBehave(root as never, send)
   let drawn: boolean[] = []
   const draw = (now: object, keep = true) => {
     const s = keep ? viewState(root as never, drawn) : undefined
-    root.replaceChildren(...parse(uiHtml(spec, { data: now, config: {}, at: 0 }, { full: true })))
+    root.replaceChildren(...parse(uiHtml(ui as never, { data: now, config: {}, at: 0 }, { full: true })))
     drawn = viewDrawn(root as never)
     if (s) viewRestore(root as never, s)
     return s
@@ -81,6 +81,11 @@ test('U346: scrolled tables by their place; a view whose shape changed is skippe
   t.scrollTop = 40
   const s = viewState(v.root as never, viewDrawn(v.root as never), [t] as never)!
   assert.deepEqual(s.scrolls, [{ i: 0, of: 1, q: '.k-table', top: 40, left: 0 }])
+  t.setAttribute('class', 'w-1/2') // a template's own class: no selector as it is, in a browser
+  t.scrollTop = 40
+  Object.assign(globalThis, { CSS: { escape: (c: string) => c.replace(/[^\w-]/g, '\\$&') } })
+  assert.doesNotThrow(() => viewState({ querySelectorAll: (q: string) => (assert.equal(/\.w-1\//.test(q), false, q), v.root.querySelectorAll(q)) } as never, [], [t] as never))
+  Reflect.deleteProperty(globalThis, 'CSS')
   v.draw(data(), false)
   viewRestore(v.root as never, s)
   assert.equal(v.q('.k-table').scrollTop, 40)
@@ -125,4 +130,37 @@ test('U346: a form just sent starts empty, drawn again before or after its actio
   assert.equal(v.q('[data-inbox] input').value, 'milk')
   await end(undefined)
   assert.equal(v.q('[data-inbox] input').value, '')
+})
+
+test('U346: a form and a box in a row stay with that row: a new one above it takes neither the words nor the keyboard, nor is it emptied by a send', async () => {
+  const rows = { type: 'stack', children: [{ type: 'accordion', multiple: true, each: 'prs', title: '{{t}}', children: [
+    { type: 'form', fields: [{ id: 'pr', label: 'PR', default: '{{n}}' }, { id: 'msg', label: 'Comment' }], submit: { label: 'Comment', run: 'comment' } },
+    { type: 'input', label: 'Note', run: 'note' },
+    { type: 'button', label: 'Merge', run: 'merge', arg: '{{n}}' },
+  ] }] }
+  const [a, b, c] = [{ id: 'a', n: 7, t: 'login' }, { n: 8, t: 'cart' }, { n: 9, t: 'new' }] // b, c: no id of their own
+  const later: ((ok: unknown) => void)[] = []
+  const v = view({ prs: [a, b] }, m => (m.laki === 'run' ? new Promise(ok => later.push(ok)) : undefined), rows)
+  const said = () => v.all('[data-form]').map(f => f.querySelectorAll('input').map(i => i.value))
+  const notes = () => v.all('[data-inbox] input').map(i => i.value)
+  v.type(v.all('[name="msg"]')[0], 'close it')
+  v.type(v.all('[data-inbox] input')[1], 'half')
+  v.all('[name="msg"]')[0].focus()
+  v.draw({ prs: [c, a, b] })
+  assert.deepEqual([said(), notes()], [[['9', ''], ['7', 'close it'], ['8', '']], ['', '', 'half']])
+  assert.equal(v.root.activeElement, v.all('[name="msg"]')[1])
+  // sent, and a row more before its action ends: the one that was sent is empty then
+  v.all('[data-submit]')[1].click()
+  v.all('[data-inbox] [data-run]')[2].click()
+  v.draw({ prs: [{ n: 10, t: 'newer' }, c, a, b] })
+  later.forEach(ok => ok(undefined))
+  await new Promise(r => setImmediate(r))
+  assert.deepEqual([said().map(x => x[1]), notes()], [['', '', '', ''], ['', '', '', '']])
+  // its row gone: what was typed goes with it, and the keyboard is on no other row's button
+  v.type(v.all('[name="msg"]')[2], 'again')
+  v.draw({ prs: [c, b] })
+  assert.deepEqual(said().map(x => x[1]), ['', ''])
+  v.all('[data-run="merge"]')[1].focus()
+  v.draw({ prs: [c, a] })
+  assert.equal(v.root.activeElement, null)
 })

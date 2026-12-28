@@ -116,7 +116,7 @@
   seen): *Fix task* (`flakyFix`, `flakeSuggestNow`: the card now, on the project's newest workspace; an open one for that
   title is the same card, `again`) and *Clear* / *Clear all* (`flakyClear`, `flakeClear`: by name and file, or all), so
   a test fixed and seen flaky again counts from one. Both the user's alone (gates.ts).
-- Failures the base has (F172, `daemon/baseRun.ts`; `check.baseFails`): a failed `test` step whose tests are all named (10 at most) has each run alone (`testCmd`) in a detached worktree
+- Failures the base has (F172, `daemon/baseRun.ts`; `check.baseFails`): a failed `test` step whose tests are all named (10 at most; no test file that didn't run, `unnamed`; no Python venv with the project in it as `editable`: it runs the checkout's code) has each run alone (`testCmd`) in a detached worktree
   of the merge base, `<data>/base/<project>` (prove.ts `makeOld`; one a project, kept an hour, `baseTidy`), with a port block of its own; the same test failing there
   is known (`CheckStep.known`), kept in memory by commit and test. All known: `unchecked` with `why` (`redBefore`), no try, nothing sent, the next steps still run; some: the new
   ones alone go back, without the raw output. A turn that changes nothing after it isn't checked again.

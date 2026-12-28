@@ -5,7 +5,7 @@ import { migrationWords } from '../../shared/overlap'
 import type { Call } from '../../shared/api'
 import { type HTMLAttributes, type PointerEvent, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ShipBody } from './ShipBody'
-import type { SecretFound, TabView, WorkspaceView } from '../../shared/types'
+import { redBefore, type SecretFound, type TabView, type WorkspaceView } from '../../shared/types'
 import { HeldTurn } from './HeldTurn'
 import type { SplitLayer } from '../../shared/split'
 import { clipHash } from '../../shared/osc52'
@@ -264,7 +264,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   // F121: migrations that clash, the radar on or off: looked for once as the sheet opens
   const [clash, setClash] = useState<string>()
   useEffect(() => void (ws.kind === 'worktree' && !ws.host && call('overlapCheck', { ws: ws.id }).then(l => (c => c && setClash(migrationWords(c, c.ws ? ' in another workspace' : ` on ${c.base}`)))(l.find(c => c.migration)), () => {})), [ws.id]) // it couldn't: the radar's own words stay
-  const checks = shipChecks({ migration: clash, remote: ws.remoteAhead?.n, check: ws.check?.status, overlaps: ws.overlaps?.length ?? 0, behind: ws.stat?.behind ?? 0, base: ws.base, grown: d?.grown, files: (ws.stat?.files ?? 0) > SPLIT_FROM ? ws.stat!.files : undefined })
+  const checks = shipChecks({ migration: clash, remote: ws.remoteAhead?.n, check: redBefore(ws.check) ? 'known' : ws.check?.status, overlaps: ws.overlaps?.length ?? 0, behind: ws.stat?.behind ?? 0, base: ws.base, grown: d?.grown, files: (ws.stat?.files ?? 0) > SPLIT_FROM ? ws.stat!.files : undefined })
   // a chip's button: what it does, off meanwhile, its tip, at work
   const acts: Record<ShipCheck['key'], { do?: () => void; off?: boolean; tip?: string; busy?: boolean } | undefined> = {
     check: undefined,

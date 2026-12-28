@@ -1,13 +1,14 @@
 // U346: an extension drawn again with new data (Widgets.tsx WidgetBody) keeps what you did in it: its filters, ticked rows,
 // open tabs, what's unfolded, half-filled forms, scroll, the keyboard's place. viewState reads it off the old DOM, as
 // little as differs from how it was drawn, viewRestore puts it in the new one: by an element's kind and its place among
-// that kind, a ticked row by its id, a form's field by its name. The filter and the ticks go through uiBehave's own
-// listeners (an input or change event), so hidden rows and the bulk bar follow. What isn't there any more is skipped; a
-// secret shown closes; a form just sent (data-sent, uiBehave's) starts empty. Standard DOM only
+// that kind (a form's or box's: in its own row of an each, data-of), a ticked row by its id, a form's field by its name.
+// The filter and the ticks go through uiBehave's own listeners (an input or change event), so hidden rows and the bulk
+// bar follow. What isn't there any more is skipped; a secret shown closes; a form just sent (data-sent, uiBehave's)
+// starts empty. Standard DOM only
 // ponytail: a text being composed (an IME's) as the data comes is cut short, as by any redraw
 type Root = { querySelectorAll: (q: string) => Iterable<Element>; activeElement?: Element | null }
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-type Place = { kind: 'filter' | 'box'; i: number } | { kind: 'field'; i: number; name: string } | { kind: 'tick'; i: number; id: string } | { kind: 'other'; i: number; of: number }
+type Place = { kind: 'filter'; i: number } | { kind: 'box'; i: number; row: string } | { kind: 'field'; i: number; row: string; name: string } | { kind: 'tick'; i: number; id: string } | { kind: 'other'; i: number; of: number; does: string }
 export type ViewState = {
   filters: [number, string][]
   chips: [number, string][]
@@ -16,8 +17,8 @@ export type ViewState = {
   unfolded: number[]
   rows: [number, number][] // a long table's: how many were shown by scrolling
   folds: { i: number; of: number; words: string; n: number; open: boolean }[]
-  fields: { form: number; name: string; value: string | boolean }[]
-  boxes: [number, string][]
+  fields: { form: number; row?: string; name: string; value: string | boolean }[]
+  boxes: [number, string, string?][] // its place, what's typed, its row
   scrolls: { i: number; of: number; q: string; top: number; left: number }[]
   focus?: Place & { from?: number; to?: number }
 }
@@ -31,6 +32,12 @@ const all = <E extends Element = HTMLElement>(r: { querySelectorAll: (q: string)
 const valueOf = (f: Field) => (f.type === 'checkbox' || f.type === 'radio' ? (f as HTMLInputElement).checked : f.value)
 const drawnAs = (f: Field) =>
   f.type === 'checkbox' || f.type === 'radio' ? (f as HTMLInputElement).defaultChecked : f.localName === 'select' ? ((o => (o.find(x => x.defaultSelected) ?? o[0])?.value ?? '')([...(f as HTMLSelectElement).options])) : (f as HTMLInputElement).defaultValue
+// one of these by its row and its place among that row's: a new row above moves the others on
+const rowOf = (x: Element) => x.closest('[data-of]')?.getAttribute('data-of') ?? ''
+const placeIn = (l: Element[], x: Element) => l.filter(y => rowOf(y) === rowOf(x)).indexOf(x)
+const inRow = <E extends Element>(l: E[], i: number, row = ''): E | undefined => l.filter(y => rowOf(y) === row)[i]
+// what a button or link does: the keyboard goes back to one that does the same only (a stepper's arg is its value: it moves on)
+const does = (x: Element) => ['data-run', 'data-change', 'data-do', 'data-open', 'href', ...(x.closest('.k-step') ? [] : ['data-arg'])].map(k => x.getAttribute(k) ?? '').join('|')
 const words = (d: Element) => (d.querySelector('summary')?.textContent ?? '').trim()
 const nth = (list: Element[], i: number) => list.slice(0, i).filter(x => words(x) === words(list[i])).length
 
@@ -39,23 +46,22 @@ export const viewDrawn = (root: Root) => all<HTMLDetailsElement>(root, FOLDS).ma
 
 function placeOf(root: Root, el: Element): Place | undefined {
   const at = (q: string) => all(root, q).indexOf(el as HTMLElement)
-  const box = at(BOXES)
-  if (box >= 0) return { kind: 'box', i: box }
+  if (at(BOXES) >= 0) return { kind: 'box', i: placeIn(all(root, BOXES), el), row: rowOf(el) }
   const filter = at('[data-filter]')
   if (filter >= 0) return { kind: 'filter', i: filter }
   const form = el.closest(FORMS)
-  if (form && (el as Field).name) return { kind: 'field', i: all(root, FORMS).indexOf(form as HTMLElement), name: (el as Field).name }
+  if (form && (el as Field).name) return { kind: 'field', i: placeIn(all(root, FORMS), form), row: rowOf(form), name: (el as Field).name }
   if (el.hasAttribute('data-sel')) return { kind: 'tick', i: all(root, '.k-table').indexOf(el.closest('.k-table') as HTMLElement), id: (el as HTMLInputElement).value }
   const other = at(OTHER)
-  return other < 0 ? undefined : { kind: 'other', i: other, of: all(root, OTHER).length }
+  return other < 0 ? undefined : { kind: 'other', i: other, of: all(root, OTHER).length, does: does(el) }
 }
 function elAt(root: Root, p: Place): HTMLElement | undefined {
-  if (p.kind === 'box') return all(root, BOXES)[p.i]
+  if (p.kind === 'box') return inRow(all(root, BOXES), p.i, p.row)
   if (p.kind === 'filter') return all(root, '[data-filter]')[p.i]
-  if (p.kind === 'field') return (f => f && all<Field>(f, FIELDS).find(x => x.name === p.name))(all(root, FORMS)[p.i])
+  if (p.kind === 'field') return (f => f && all<Field>(f, FIELDS).find(x => x.name === p.name))(inRow(all(root, FORMS), p.i, p.row))
   if (p.kind === 'tick') return (t => t && all<HTMLInputElement>(t, '[data-sel]').find(x => x.value === p.id))(all(root, '.k-table')[p.i])
   const l = all(root, OTHER)
-  return p.kind === 'other' && l.length === p.of ? l[p.i] : undefined
+  return p.kind === 'other' && l.length === p.of && l[p.i] && does(l[p.i]) === p.does ? l[p.i] : undefined
 }
 
 // drawn: viewDrawn's; scrolled: what scrolled since (its scroll events' targets). undefined: nothing to keep
@@ -71,11 +77,11 @@ export function viewState(root: Root, drawn: boolean[], scrolled: Iterable<Eleme
     unfolded: pairs(all(root, '[data-rows]'), x => x.hasAttribute('data-unfolded') || undefined).map(([i]) => i),
     rows: pairs(all(root, '.k-table'), x => (x.querySelector('[data-lazy-more]') ? all(x, 'tr[data-row]').filter(r => !r.hasAttribute('data-lazy')).length : undefined)).filter(([, n]) => n > 200),
     folds: folds.flatMap((d, i) => (d.open === (drawn[i] ?? d.open) ? [] : [{ i, of: folds.length, words: words(d), n: nth(folds, i), open: d.open }])),
-    fields: forms.flatMap((f, form) => (f.hasAttribute('data-sent') ? [] : all<Field>(f, FIELDS).flatMap(x => (valueOf(x) === drawnAs(x) ? [] : [{ form, name: x.name, value: valueOf(x) }])))),
-    boxes: pairs(all(root, BOXES), x => (valueOf(x as Field) === drawnAs(x as Field) ? undefined : (x as HTMLInputElement).value)),
+    fields: forms.flatMap(f => (f.hasAttribute('data-sent') ? [] : all<Field>(f, FIELDS).flatMap(x => (valueOf(x) === drawnAs(x) ? [] : [{ form: placeIn(forms, f), row: rowOf(f), name: x.name, value: valueOf(x) }])))),
+    boxes: all<HTMLInputElement>(root, BOXES).flatMap((x, _, l) => (valueOf(x) === drawnAs(x) ? [] : [[placeIn(l, x), x.value, rowOf(x)] as [number, string, string]])),
     scrolls: [...scrolled].flatMap(x => {
       if (!(x.scrollTop || x.scrollLeft) || !x.localName) return []
-      const q = x.classList.length ? `.${x.classList[0]}` : x.localName
+      const q = x.classList.length ? `.${typeof CSS === 'undefined' ? x.classList[0] : CSS.escape(x.classList[0])}` : x.localName // a template's own class may be no selector as it is (w-1/2)
       const list = all(root, q)
       return list.includes(x as HTMLElement) ? [{ i: list.indexOf(x as HTMLElement), of: list.length, q, top: x.scrollTop, left: x.scrollLeft }] : []
     }),
@@ -111,13 +117,14 @@ export function viewRestore(root: Root, s: ViewState) {
   }
   const forms = all(root, FORMS)
   for (const f of s.fields) {
-    const x = forms[f.form] && all<Field>(forms[f.form], FIELDS).find(y => y.name === f.name)
+    const form = inRow(forms, f.form, f.row)
+    const x = form && all<Field>(form, FIELDS).find(y => y.name === f.name)
     if (!x) continue
     if (typeof f.value === 'boolean') (x as HTMLInputElement).checked = f.value
     else if (x.localName !== 'select' || [...(x as HTMLSelectElement).options].some(o => o.value === f.value)) x.value = f.value
     if (x.type === 'range') tell(x, 'input') // its number beside it
   }
-  for (const [i, v] of s.boxes) (x => x && (x.value = v))(all<HTMLInputElement>(root, BOXES)[i])
+  for (const [i, v, row] of s.boxes) (x => x && (x.value = v))(inRow(all<HTMLInputElement>(root, BOXES), i, row))
   const scroll = () => {
     for (const x of s.scrolls) (l => l.length === x.of && Object.assign(l[x.i], { scrollTop: x.top, scrollLeft: x.left }))(all(root, x.q))
   }

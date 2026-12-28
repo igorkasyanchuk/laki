@@ -3,7 +3,7 @@
 import { againstErr } from '../shared/botDone.ts'
 import { providerDown } from './aiRetry.ts'
 import { skipEnded, startBegan, startSent, startTick, startWire } from './runCheck.ts'
-import { startDone, startMark, type StartMark, startsLeft } from './scheduleCut.ts'
+import { startDone, startLeft, startMark, type StartMark, startsLeft } from './scheduleCut.ts'
 import { permClamp, runPerm } from './agentWaits.ts'
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
@@ -513,7 +513,7 @@ function orphans(s: Schedule, how: 'deleted' | 'archived', ok?: unknown) {
   }
 }
 // a run ended (its state, or a failed start with no retry waiting): the tasks waiting on its task, once per run
-function afterEnded(r: ScheduleRun) {
+export function afterEnded(r: ScheduleRun) {
   if (safeOn()) return // safe mode: none starts on its own (safe.ts)
   const st: RunState | undefined = r.state ?? (!r.ok && r.retry === undefined && !r.skipped && !r.what.startsWith('skipped:') ? 'failed' : undefined)
   if (!st || st === 'running' || st === 'waiting') return
@@ -1020,14 +1020,16 @@ function gapEnd(s: Schedule, now: number) {
   return !gap ? 0 : starts.has(s.id) ? now + gap : ran !== undefined && now - ran < gap ? ran + gap : 0
 }
 // W112: a gap's end: its oldest event's run, the rest a gap on. A run since (your Run now): from that one
-async function gapGo(s: Schedule, now: number) {
+async function gapGo(was: Schedule, now: number) {
+  const s = live(was) // edited, turned off or deleted while another one started: what waited went with it
+  if (s?.again?.why !== 'gap') return
   const until = gapEnd(s, now)
-  if (until) return void ((s.again!.at = until), save())
+  if (until) return void ((s.again.at = until), save())
   const [w, ...events] = waitingOn(s.again)
   if (events.length) s.again = { at: now + (s.trigger?.gap ?? EVENT_GAP) * 60e3, why: 'gap', events }
   else delete s.again
   if (!w) return void save()
-  const mark = startMark(s, { at: now, ev: w.ev })
+  const mark = startMark(s, { at: now, ev: w.ev, waited: w.run })
   const r = await starting(() => runSchedule(s, now, { late: 'waited its turn', event: w.ev, waited: w.run, mark }))
   const cur = live(s)
   if (r.skipped && cur?.again?.why === 'gap') (cur.again.at = now), save() // nothing started: the next one, at the next tick
@@ -1782,7 +1784,7 @@ export async function scheduleTick(now = clock()) {
       }
     }
     const late = d.m.late ?? (d.m.again ? `after a restart (due ${hhmm(at)})` : undefined)
-    if (now - at > MISSED_AFTER) missed(s, at, now), logged()
+    if (now - (d.m.again ? Math.max(at, d.m.since) : at) > MISSED_AFTER) missed(s, at, now), logged() // one that waited in line: late since its start
     else if (s.widget) void runSchedule(s, now, { late, mark: d.m }) // a fetch may take minutes (an AI source's): the rest don't wait for it
     else {
       if (s.queued !== undefined) lineSkip(s) // its last one still waits at this one's time: skipped, this one waits instead
@@ -1798,7 +1800,11 @@ export async function scheduleTick(now = clock()) {
       else await starting(() => runSchedule(s, now, { late, mark: d.m }))
     }
   }
-  for (const { s, m } of left) if (m.ev) await onEvent(live(s) ?? s, m.ev, now, m)
+  for (const { s, m } of left.filter(x => x.m.ev)) {
+    const cur = live(s) // its mark gone: deleted, off or archived while an earlier one started
+    if (cur?.trigger && cur.starting?.some(x => x.id === m.id)) await onEvent(cur, m.ev!, now, m)
+    else startDone(s.id, m)
+  }
   // T6: a retry (5 minutes after a transient failure) or a start at a plan limit's reset, when due
   for (const s of (state.schedules ?? []).filter(x => x.again && !['secret', 'line'].includes(x.again.why) && x.again.at <= now && going(x))) if (s.again?.why === 'gap') await gapGo(s, now); else await againGo(s, now, s.again?.why === 'limit' ? 'its plan limit reset' : 'tried again')
   await catchTick(now)
@@ -1983,7 +1989,7 @@ async function lineTick(now = clock()) {
       const mark = startMark(s, { at, late })
       await starting(() => runSchedule(s, now, { late, mark }))
     }
-    for (const s of (state.schedules ?? []).filter(x => x.again?.why === 'line' && going(x))) if (!full(now)) await againGo(s, now, s.again?.late ?? 'waited its turn') // W49
+    for (const s of (state.schedules ?? []).filter(x => x.again?.why === 'line' && going(x) && !startLeft(x))) if (!full(now)) await againGo(s, now, s.again?.late ?? 'waited its turn') // W49
   } finally {
     lineBusy = false
   }

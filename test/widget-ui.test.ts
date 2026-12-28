@@ -663,7 +663,7 @@ test('UI kit: a filter chip, an input, a slider and a pick, as clicks and keys',
   assert.deepEqual(rows.map(r => r.hidden), [false, false], 'the same chip again: every row')
   assert.deepEqual(chips.map(c => c.attrs['aria-pressed']), ['true', 'false'])
   // an input's button: the typed words as its arg, the box emptied once it ran; nothing typed: nothing runs
-  const box = { value: '  Buy milk ', focus() { this.focused = true }, focused: false }
+  const box = { value: '  Buy milk ', closest: () => null, focus() { this.focused = true }, focused: false }
   const attrs: Record<string, string> = { 'data-run': 'add', 'data-input': '' }
   const btn: any = { textContent: 'Add', getAttribute: (k: string) => attrs[k] ?? null, hasAttribute: (k: string) => k in attrs, setAttribute: (k: string, v: string) => (attrs[k] = v), removeAttribute: (k: string) => delete attrs[k], matches: (q: string) => q === '[data-run]', closest: (q: string) => (q === '[data-inbox]' ? { querySelector: () => box } : q.includes('[data-run]') ? btn : null), click: () => on.click({ target: btn, preventDefault() {} }) }
   on.keydown({ key: 'Enter', target: { localName: 'input', closest: (q: string) => (q === '[data-inbox]' ? { querySelector: () => btn } : null) }, preventDefault() {} })
@@ -808,7 +808,7 @@ test('UI kit: a palette’s keys, a textarea’s ⌘ Enter, a prompt box’s do,
   on.keydown({ key: 'Enter', metaKey: true, target: area, preventDefault() {} })
   assert.equal(clicks, 1)
   // a do with a box: what's typed is its prompt, the box emptied once it went, kept when it didn't
-  const box = { value: ' fix the login ', focus() {} }
+  const box = { value: ' fix the login ', closest: () => null, focus() {} }
   const attrs: Record<string, string> = { 'data-do': '{"do":"send"}', 'data-input': '' }
   const btn: any = { textContent: 'Send', getAttribute: (k: string) => attrs[k] ?? null, hasAttribute: (k: string) => k in attrs, setAttribute: (k: string, v: string) => (attrs[k] = v), removeAttribute: (k: string) => delete attrs[k], matches: (s: string) => s === '[data-do]', closest: (s: string) => (s === '[data-inbox]' ? { querySelector: () => box } : s.includes('[data-do]') ? btn : null) }
   const press = () => on.click({ target: btn, preventDefault() {} })

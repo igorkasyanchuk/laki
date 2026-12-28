@@ -420,8 +420,8 @@ export const specCheckArgs = (text: string) =>
     }
   }).filter(Boolean)
 export type CheckStep = { name: CheckStepName; state: 'wait' | 'run' | 'pass' | 'fail' | 'skip'; ms?: number; out?: string; flaky?: string[] /* F29: the tests that failed first, while it runs again and once it passed */; fails?: TestFails /* a failing script's tests (shared/testFails.ts), their paths the worktree's */; known?: { sha: string; tests: { name: string; file?: string }[] } /* F172: the ones that fail on the branch's base too */ }
-// F172: red, and every failed test of it was before the branch: never a pass (its status is unchecked), nothing sent back
-export const redBefore = (c?: Pick<CheckRun, 'status' | 'steps'>) => c?.status === 'unchecked' && c.steps.some(s => s.known)
+// F172: red, and every failed test of it was before the branch: never a pass (its status is unchecked), nothing sent back. Not when its reviewer failed: that's why it's unchecked (R182: tried again)
+export const redBefore = (c?: Pick<CheckRun, 'status' | 'steps' | 'review'>) => c?.status === 'unchecked' && c.review?.state !== 'fail' && c.steps.some(s => s.known)
 // a workspace's last check: the agent tab whose turn it checked, how it went, how many failures in a row went back
 // the Proof card (verify.ts): what Laki saw of a checked turn itself, never the agent's words: each script's end (its
 // output in the storage folder's file: proof/<turn>/<name>.md), the Preview's pictures, git's facts on what changed

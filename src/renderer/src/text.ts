@@ -1982,7 +1982,7 @@ export function shipChecks(o: { migration?: string /* F121: two that clash, in w
   const { check: c, grown: g } = o
   const s = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
   const all: ShipCheck[] = [
-    ...(c ? [{ key: 'check', ...(c === 'passed' ? { tone: 'ok', text: 'Done check passed' } : c === 'checking' ? { tone: 'run', text: 'Done check running' } : c === 'unchecked' ? { tone: 'warn', text: "Done check didn't run" } : { tone: 'bad', text: 'Done check failed' }) } as ShipCheck] : []),
+    ...(c ? [{ key: 'check', ...(c === 'passed' ? { tone: 'ok', text: 'Done check passed' } : c === 'checking' ? { tone: 'run', text: 'Done check running' } : c === 'known' ? { tone: 'warn', text: 'Done check red, not by this branch' } : c === 'unchecked' ? { tone: 'warn', text: "Done check didn't run" } : { tone: 'bad', text: 'Done check failed' }) } as ShipCheck] : []),
     o.migration ? { key: 'overlaps', tone: 'warn', text: o.migration, act: 'See them' } : o.overlaps ? { key: 'overlaps', tone: 'warn', text: `${s(o.overlaps, 'overlap')} with other work`, act: 'See them' } : { key: 'overlaps', tone: 'ok', text: 'No overlaps' },
     ...(o.remote ? [{ key: 'pull', tone: 'warn', text: `${s(o.remote, 'commit')} on its PR's branch not here`, act: 'Pull first' } as ShipCheck] : []),
     o.behind ? { key: 'base', tone: 'warn', text: `${s(o.behind, 'commit')} behind ${o.base}`, act: `Update from ${o.base}` } : { key: 'base', tone: 'ok', text: `Up to date with ${o.base}` },

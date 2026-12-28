@@ -907,7 +907,7 @@ export function standsOf(w: Workspace): DoneWs {
   const named = (is: (r: Runtime, t: Tab) => unknown) => tabs.filter(t => is(rtOf(t.id), t)).map(t => t.name)
   const pr = prOf(w.id)
   return {
-    name: wsShown(w), check: checks.get(w.id)?.status, running: named(r => r.status === 'running'), waiting: named(r => r.status === 'waiting'),
+    name: wsShown(w), check: redBefore(checks.get(w.id)) ? 'known' : checks.get(w.id)?.status, running: named(r => r.status === 'running'), waiting: named(r => r.status === 'waiting'),
     pr: pr && { number: pr.number, checks: pr.checks, conflict: pr.state === 'OPEN' && pr.conflict }, closed: pr?.state === 'CLOSED' ? pr.number : undefined,
     failed: named(r => r.failed), limit: named(r => r.limit), queued: named((_, t) => t.queue?.length), capOver: !!w.capOver, pending: !!w.pending, setupFail: !!w.setupFail,
   }

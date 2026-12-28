@@ -1,7 +1,7 @@
 // shared/testFails.ts: a failing test script's tests, one real-looking sample per runner (test:fast: no daemon)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { FAILS_MAX, failsLine, oneLine, testFails } from '../src/shared/testFails.ts'
+import { FAILS_MAX, failsLine, oneLine, testFails, unnamed } from '../src/shared/testFails.ts'
 import { testCmd } from '../src/shared/testOne.ts'
 
 const NODE_TAP = `TAP version 13
@@ -224,6 +224,17 @@ test('testFails: one sample per runner', () => {
   assert.deepEqual(fails(PYTEST), { failed: 1, total: 12, tests: [{ name: 'TestDiscount::test_rounds', file: 'tests/test_cart.py', line: 14 }] })
   assert.deepEqual(fails(RSPEC), { failed: 1, total: 5, tests: [{ name: 'Cart discount rounds to the cent', file: 'spec/models/cart_spec.rb', line: 12 }] })
   assert.deepEqual(fails(GO), { failed: 1, total: 2, tests: [{ name: 'TestDiscount', file: 'cart_test.go', line: 21 }] })
+})
+
+test('F172: unnamed: a test file that never ran, a fixture’s error or a threshold beside the failed tests it names', () => {
+  const more = (out: string) => unnamed(out, testFails(out)!)
+  for (const out of [VITEST, PYTEST, RSPEC, GO]) assert.equal(more(out), false, out.slice(0, 200))
+  const jest = ' FAIL  src/a.test.ts\n  ● adds\n\n    at a (src/a.test.ts:3:1)\n\nTest Suites: 1 failed, 1 total\nTests:       1 failed, 1 total\n'
+  assert.equal(more(jest), false)
+  assert.equal(more(jest.replace('Suites: 1 failed', 'Suites: 2 failed')), true)
+  assert.equal(more(`${jest} FAIL  src/b.test.ts\n  ● Test suite failed to run\n`), true)
+  assert.equal(more('FAILED tests/test_a.py::test_x - assert 1\nERROR tests/test_a.py::test_y - fixture\n==== 1 failed, 1 error in 0.1s ====\n'), true)
+  assert.equal(more(`${GO}FAIL\texample.com/shop/tax [build failed]\n`), true)
 })
 
 test('F122: names as the runner has them: TAP escapes # and \\, a pytest parameter has spaces, brackets or a dash', () => {
