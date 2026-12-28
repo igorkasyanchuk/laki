@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { providerDown } from '../src/daemon/aiRetry.ts'
-import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { BOT_KEY, fresh, localNoon, openrouter, reply, sleep, until } from './helpers.ts'
 
 test("schedule: a task for a bot asks its chat at its time, ends with its answer; waits past its spend a day; the user's alone; a report to a bot; its bot gone: off", async t => {
   const usage = { prompt_tokens: 10, completion_tokens: 2, cost: 0.02 }
@@ -157,7 +157,8 @@ test('W66: a routine past its time ends its own turn: your thread beside it goes
 // W113: neither the Mac's sleep nor its wait for you is the bot's working time
 test('W113: a routine that waits for your answer or whose Mac slept is not past its time; one at work that long is', async t => {
   const or = await openrouter(t, [], () => or.answers.shift() ?? reply({ content: 'Seen.' }))
-  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '200' } })
+  // noon: the ticks below, up to 12 h on, never reach its next 9am (a new run, and run() reads the newest)
+  const rig = await fresh(t, { now: localNoon(), env: { LAKI_AI_API: or.url, LAKI_RUN_ENDED_MS: '200' } })
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { bots: true })
