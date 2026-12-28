@@ -3040,6 +3040,7 @@
    "wsNew"
   ],
   "send": [
+   "askNow",
    "send"
   ],
   "cmd": [
@@ -3063,6 +3064,7 @@
   ]
  },
  "CLIENT_WS": {
+  "askNow": "tab",
   "botAnswer": null,
   "botAsk": null,
   "clientWho": null,

@@ -238,13 +238,13 @@ function compactState(v: View, fence?: boolean) {
 // and now waiting on them, ended with no text, at its usage limit
 export type AskSaid = { said: string; state?: 'queued' | 'started' | 'silent' | 'limit' }
 export const askAgent = async (...a: Parameters<typeof askFor>) => (await askFor(...a)).said
-export async function askFor(rpc: Rpc, target: string, question: string, me = process.env.LAKI_TAB, minutes = 15, asker = 'the user'): Promise<AskSaid> {
+export async function askFor(rpc: Rpc, target: string, question: string, me = process.env.LAKI_TAB, minutes = 15, asker?: string): Promise<AskSaid> {
   const waitMs = Math.min(Math.max(Number(minutes) || 15, 1), 24 * 60) * 60000 // 1 minute to a day
   const v0: View = await rpc('state')
   const mine = v0.tabs.find(t => t.id === me)
   const agent = mine && (mine.kind === 'agent' || !!mine.runs) // a shell tab's: you typed it (claude run in one: an agent)
   const ws = agent ? v0.workspaces.find(w => w.id === mine.workspace) : undefined
-  const who = agent ? (mine.alias ? `@${mine.alias}` : `${mine.name} (tab ${mine.id})`) : asker
+  const who = agent ? (mine.alias ? `@${mine.alias}` : `${mine.name} (tab ${mine.id})`) : (asker ?? (await rpc<{ label?: string } | null>('clientWho').catch(() => null))?.label ?? 'the user') // A281: a trusted client by its name
   // yourself (your tab, your @name, your workspace's agent that's you): its turn can't start while yours waits
   const [wref, tref] = target.split('/')
   const self = mine && (target === mine.id || (!!mine.alias && target.toLowerCase() === `@${mine.alias}`) || (wref === mine.workspace && (tref ? tref === mine.id || tref === mine.name : v0.tabs.find(t => t.workspace === wref && t.kind === 'agent')?.id === mine.id)))

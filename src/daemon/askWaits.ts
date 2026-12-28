@@ -43,15 +43,23 @@ function askOver(asker: string, id?: string) {
   const still = new Set([...waits.keys()].flatMap(live))
   for (const t of state.tabs) if (t.asked && over.some(w => w.to === t.id) && !still.has(t.id)) delete t.asked, save()
 }
+// A281: a trusted client reads the fate of its own questions alone: the last 50 it sent, in memory (tab, askKey, when)
+const theirs = new Map<string, { tab: string; k: string; at: number }[]>()
+export const clientAsked = (client: string, tab: string, text: string) => void theirs.set(client, [...(theirs.get(client) ?? []), { tab, k: askKey(text), at: Date.now() }].slice(-50))
+// main.ts clientNo, after its scope, projects and Recording mode: why not
+export function clientAskNo(client: string, p: { tab?: unknown; text?: unknown }) {
+  if (typeof p.text === 'string' && theirs.get(client)?.some(x => x.tab === p.tab && x.k === askKey(p.text as string))) return
+  throw new Error(`no question of yours like this was sent to ${String(p.tab ?? '').slice(0, 80)} since Laki started. If you sent it, it's there: don't send it again, look at its screen (laki screen, laki_screen)`)
+}
 // one tab as an ask reads it: its status, last answer, queue, usage limit and what it asks the user. text (R155): that
 // ask's own message, sent after: went: typed in, with the answer it had by then; null: not (it's in the queue, or was
 // taken out of it or changed there)
-export function askNow(p: { tab?: unknown; from?: unknown; text?: unknown; after?: unknown }) {
+export function askNow(p: { tab?: unknown; from?: unknown; text?: unknown; after?: unknown; byClient?: string }) {
   const t = state.tabs.find(x => x.id === p.tab)
   if (!t) return { gone: true as const }
   const me = agentCaller(p.from)
   if (me) hiddenNo(me, state.workspaces.find(w => w.id === t.workspace), t.id) // Recording mode: a private workspace's words are none to another's agent
   const v = tabView(t, statusOf(t))
   const sent = typeof p.text === 'string' ? wentIn(t, q => q === p.text || agentSaid(q)?.text === p.text, Number(p.after) || 0) ?? (t.asked && t.asked.until > Date.now() ? t.asked.went?.findLast(x => x.at >= (Number(p.after) || 0) && x.k === askKey(p.text as string)) : undefined) : undefined // R183: typed in by the daemon before this one
-  return { status: v.status, last: v.last, queue: v.queue, limit: v.limit, ...(typeof p.text === 'string' && { went: sent ? { last: sent.last } : null }), ...(v.ask?.question && { ask: v.ask.question.slice(0, 300) }) }
+  return { status: v.status, last: v.last, queue: p.byClient ? v.queue?.filter(q => q === p.text || agentSaid(q)?.text === p.text) : v.queue, limit: v.limit, ...(typeof p.text === 'string' && { went: sent ? { last: sent.last } : null }), ...(v.ask?.question && { ask: v.ask.question.slice(0, 300) }) }
 }

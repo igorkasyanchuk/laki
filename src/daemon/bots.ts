@@ -753,7 +753,7 @@ export const BOT_WHERE: Record<string, Where> = {
   ),
   ...Object.fromEntries(['shared', 'canvasPut', 'canvasRm', 'canvasShot', 'canvasKeep', 'canvasExport'].map(m => [m, (p: Record<string, unknown>, at: At) => each(p.ws, at.ws)] as const)), // its frames' ids aren't workspaces
   // naming no project (this Mac's apps, a simulator, Laki's update, a secret, extensions): a kept bot's refused
-  ...Object.fromEntries(['device', 'aiOpenApp', 'updateIdle', 'secretAsk', 'widgetSet', 'widgetWrite', 'widgetToolCall', 'reviewNote', 'threadDraft' /* F47, F102: an agent's own workspace only */, 'askWait' /* A65: laki ask's, an agent's tab */, 'inbox' /* A66: an agent tab's mail */, 'progress' /* S64: its own tab's (a write now) */].map(m => [m, 'keys'] as const)),
+  ...Object.fromEntries(['device', 'aiOpenApp', 'updateIdle', 'secretAsk', 'widgetSet', 'widgetWrite', 'widgetToolCall', 'reviewNote', 'threadDraft' /* F47, F102: an agent's own workspace only */, 'askWait' /* A65: laki ask's, an agent's tab */, 'clientWho' /* A281: a client's own name */, 'inbox' /* A66: an agent tab's mail */, 'progress' /* S64: its own tab's (a write now) */].map(m => [m, 'keys'] as const)),
 }
 // what a kept bot may do naming no project: its own memory, a card or notice to you, a plain question, a reminder or
 // timer of no workspace; its backend's permission ask (the tool's own call is checked as it runs), and reads GATES

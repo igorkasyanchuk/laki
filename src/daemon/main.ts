@@ -91,7 +91,7 @@ import * as botsMod from './bots.ts'; import { planHooks, planLook } from './bot
 import * as botWork from './botWork.ts'; import { giveUpCard } from './botGiveUp.ts'
 import { botTurn, botTurns } from './botTurns.ts'
 import { reviewAgentNotes, reviewNote, reviewNoteHide } from './reviewNotes.ts'; import * as threadMod from './threadDrafts.ts'
-import { askNow, askWait } from './askWaits.ts'
+import { askNow, askWait, clientAsked, clientAskNo } from './askWaits.ts'
 import { inbox, mailList, mailPut, shared } from './mailbox.ts'
 import { botAgentAnswer } from './botAnswer.ts'
 import * as botKit from './botKit.ts'
@@ -735,7 +735,7 @@ const api = {
     if (!p.byBot || core.resolveTarget(p.target).byBot !== p.byBot) core.touched(p.target, p.from) // A41: not by its own bot
     if (p.attached !== undefined && !p.from) core.filesSent(core.resolveTarget(p.target).id, p.attached) // C12: the pictures Laki's box kept, its next turn's (not files: a bot's, call()'s)
     if (p.enter !== false && (p.runs === true || core.shellAgents.has(to.id)) && !(await core.shellAgentNow(to))) throw new Error(`${to.name}'s agent has ended: nothing was sent (its shell would run it)`); const go = () => (mode ? core.sendMode(p, mode) : core.send(p))
-    return (r => (mail?.keep(), mid && r && typeof r === 'object' ? { ...r, id: mid } : r))(await (p.model !== undefined || p.effort !== undefined ? sendWith(p, go) : go())) // U66: another model or effort for it; A66: its id
+    return (r => (mail?.keep(), p.byClient && clientAsked(p.byClient, to.id, p.text), mid && r && typeof r === 'object' ? { ...r, id: mid } : r))(await (p.model !== undefined || p.effort !== undefined ? sendWith(p, go) : go())) // U66: another model or effort for it; A66: its id
   },
   prompts: () => core.promptList(), // your prompts, newest first: the prompt boxes' history
   chatList: (p: In<typeof chatList>) => chatList(p), // Import chats: Claude Code's and Codex's sessions in the project's folders, outside Laki
@@ -1418,7 +1418,7 @@ function boundNotice(c: clientsMod.Client, prog: clientsMod.Prog) {
 // without yolo: no agent that never asks, by the mode it names or its profile's (as an agent's own laki new: agentNoCmd),
 // none outside its sandbox, no message into one running so (a prompt there is as strong as a command). No gate overridden
 // (force) and no secret check skipped. What asks you in the app still does: a handler's own asks, Touch ID
-type ClientCall = { kind?: unknown; preset?: unknown; presets?: unknown; cmd?: unknown; perm?: unknown; sandbox?: unknown; target?: unknown; enter?: unknown; text?: unknown; force?: unknown; allowSecrets?: unknown; allowHooks?: unknown; codespace?: unknown; forkOf?: unknown; resume?: unknown; id?: unknown; ws?: unknown; project?: unknown }
+type ClientCall = { tab?: unknown; kind?: unknown; preset?: unknown; presets?: unknown; cmd?: unknown; perm?: unknown; sandbox?: unknown; target?: unknown; enter?: unknown; text?: unknown; force?: unknown; allowSecrets?: unknown; allowHooks?: unknown; codespace?: unknown; forkOf?: unknown; resume?: unknown; id?: unknown; ws?: unknown; project?: unknown }
 // T1: a trusted client's call is held by the rules agents already pass, a scope lifting one named refusal: the method
 // (gates.ts clientMethod: the reads, its scopes' methods), Recording mode (hiddenNo), then without cmd a command of its
 // own (core.ownCmd), a terminal's screen or send, keys without Enter, editing keys or a ! line (bangNo, boxNo's);
@@ -1434,7 +1434,7 @@ function clientNo(method: string, p: ClientCall, c: clientsMod.Client) {
   const m = clientMethod(method, c.scopes)
   if (m) no(`call ${method}`, m.scope)
   clientHidden(method, p)
-  clientProject(method, p, c)
+  clientProject(method, p, c); if (method === 'askNow') return clientAskNo(c.id, p)
   if (p.force === true || (p.allowSecrets !== undefined && p.allowSecrets !== false) || p.allowHooks !== undefined) no('override a gate, the secret check or the hook check') // any method's, by the parameter: one that gains a force later too
   if (method === 'wsNew' || method === 'wsFan' || method === 'tabNew') {
     if (p.codespace !== undefined) no('start a cloud workspace (a codespace, billed to you)')
@@ -1514,8 +1514,8 @@ const quiet = <T,>(f: () => T) => { try { return f() } catch { return undefined 
 function clientNamed(method: string, p: ClientCall): { project?: Project; ws?: Workspace; gone?: string } {
   const key = CLIENT_WS[method]
   if (key === 'project') return { project: quiet(() => core.findProject(String(p.project ?? ''))), gone: `no project ${String(p.project ?? '')}` }
-  if (key === 'target') {
-    const ref = String(p.target ?? '')
+  if (key === 'target' || key === 'tab') {
+    const ref = String(p[key] ?? '')
     const ws = core.state.workspaces.find(w => w.id === quiet(() => core.resolveTarget(ref))?.workspace)
     return { ws, gone: ref.startsWith('@') ? `no agent is named ${ref} (laki agents lists the names)` : `no workspace ${ref.split('/')[0]}` }
   }
