@@ -38,7 +38,8 @@ on typing.
 leaves a mark of no height on the line (`.fr-cmark`) and puts the box in the comments column level with it (a portal
 into `.fr-notes`, following the diff's scroll), or, the column folded, in a popover under the line (`.fr-cpop`, fixed,
 on `document.body`); Frosted gives it the menus' glass (review.css). `review-comment` in `npm run test:ui` checks the
-diff's `scrollHeight` doesn't grow. U64: `mark` of one file on a wide window goes on to the next not viewed (the phone's
+diff's `scrollHeight` doesn't grow. U345: its words are in lineDraft.ts from the first key (Diff.tsx `useLineBox`, the side panel's Changes too), so only
+Cancel, or a send that went, drops them; `LineDrafts` marks the closed ones. U64: `mark` of one file on a wide window goes on to the next not viewed (the phone's
 thumb bar does it there): with Unviewed on, its row folds out of the list (`.fr-fold`, `grid-template-rows` to 0,
 `FOLD_MS`), else it keeps a moment's tint (`fr-just`, 400 ms); Motion: None or Reduce motion, at once. GitHub's viewed
 mark is as ever. U65: `[` and `]` landing on a hunk: one `haptic('alignment')` (wheel and mouse scrolls none) and, in

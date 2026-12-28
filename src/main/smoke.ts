@@ -296,6 +296,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // same line's click closes it
     ['review-comment', async () => (await waitFor(() => has('.full-review .fr-diff .dl-add'), 'the diff'), await nap(300), await js("(d => (window.__h0 = d.scrollHeight, d.querySelector('.dl-add')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))))(document.querySelector('.full-review .fr-diff'))")), () => js<boolean>("!!document.querySelector('.fr-cpop .dl-comment textarea') && document.querySelector('.full-review .fr-diff').scrollHeight <= window.__h0")],
     ['review-comment-off', () => js("document.querySelector('.full-review .fr-diff .dl-add')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))"), () => js<boolean>("!document.querySelector('.fr-cpop')")],
+    // U345: words typed on a line outlive a click on another: a mark in the gutter opens them again, Cancel drops them
+    ['review-draft', async () => {
+      const line = (n: number) => js(`document.querySelectorAll('.full-review .fr-diff .dl-add')[${n}].dispatchEvent(new MouseEvent('click', { bubbles: true }))`)
+      await line(0)
+      await waitFor(() => has('.fr-cpop textarea'), 'the box')
+      await js("(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, 'Look at this later'); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.fr-cpop textarea'))")
+      await nap(100)
+      await line(1)
+      await waitFor(() => js<boolean>("document.querySelector('.fr-cpop textarea')?.value === '' && !!document.querySelector('.fr-diff .ld-mark')"), 'an empty box on the other line, the mark on the first')
+      await click('.fr-diff .ld-mark')()
+    }, () => js<boolean>("document.querySelector('.fr-cpop textarea')?.value === 'Look at this later'")],
+    ['review-draft-off', () => clickText('.fr-cpop button', 'Cancel'), () => js<boolean>("!document.querySelector('.fr-cpop') && !document.querySelector('.fr-diff .ld-mark')")],
     // the change map (Diff.tsx ChangeMap) beside a diff taller than its scroller: a press near its bottom scrolls there
     ['review-map', async () => {
       // the demo's diff is short: its rows drawn 4 times as tall, then a shorter window (the map measures as it resizes)

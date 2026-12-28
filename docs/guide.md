@@ -842,6 +842,8 @@ selected workspace's PR is in the status bar.
   open ones first, resolved folded, a click goes to the line; then the PR's conversation and each review's summary
   (approved, changes requested), with a box under it whose *Comment* (⌘⏎) replies there, as you. Click a line to comment on it, or drag over lines for a range; *Add to the review*
   (⌘⏎) puts it in *Yours*, kept until it's sent, and a comment whose line is no longer in the diff says *outdated*.
+  Words you haven't added stay as you click another line or press Esc: a mark in the line's gutter opens them again (over the file, with
+  *Copy*, once the line is gone from the diff), and *Cancel* drops them, with *Undo* in its toast.
   In the side panel's Files, a file's preview takes comments too, on code the branch didn't change: click a line's
   number, or select part of a line (or several) and press *Comment*; *Add to the review* puts it in *Yours* with the
   file, its lines and the words you picked, *Send to <agent>* sends it now.
@@ -1649,7 +1651,7 @@ line, after the tab restarts.
   counts *3/10 viewed*. A file changed by a commit since you viewed it is unticked again, as GitHub has it. Click a line of a diff to write a
   comment on it: *Comment on PR #n* posts it on GitHub at that line (`gh`; the line must be in the PR's diff,
   so commit and push first), *Send to the agent* gives it to the workspace's agent with the file and line
-  (when its turn ends). ⌘⏎ does the first that applies, Esc closes it. A changed image (PNG, JPEG, GIF, WebP, SVG)
+  (when its turn ends). ⌘⏎ does the first that applies, Esc closes it, its words kept. A changed image (PNG, JPEG, GIF, WebP, SVG)
   shows before and after, each with its size in pixels and bytes (one side when it's new or deleted), side by side,
   under a *Slider*, as an *Overlay* or as *Changes* (black is the same); click one for full size. Lines moved from one place to another
   are muted, with *Moved to* or *Moved from* to jump to their other half. A lock file (npm, pnpm, yarn, Bun, Cargo, Bundler, uv, Poetry)

@@ -24,7 +24,7 @@ import { agentNotesBy, forGitHub, type ReviewNote } from '../../shared/reviewNot
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetSchema'
-import { GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
+import { useLineBox, GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
@@ -131,7 +131,6 @@ const foldersOf = (p: string) => {
 const when = (s: number) => (Date.now() / 1000 - s < 30 * 86400 ? ago(s * 1000) : new Date(s * 1000).toLocaleDateString(undefined, { month: 'short', year: '2-digit' }))
 const STATES: Record<string, [string, string]> = { APPROVED: ['approved', 'good'], CHANGES_REQUESTED: ['changes requested', 'bad'], COMMENTED: ['reviewed', ''], DISMISSED: ['dismissed', ''] }
 
-type At = { path: string; line: DiffLine; from?: number; text: string } // the box: the line it's on, a range's first number
 type Blamed = { key: string; old?: Blame | string; new?: Blame | string } // key: the diff it was read for; a string: why there's none
 
 // U2: the review's keys, as its Keys popover lists them (the handler: onKey)
@@ -504,7 +503,8 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
       return next
     })
   const outdated = (n: ReviewNote) => !!d && !(byFile.get(n.path)?.lines ?? []).some(l => numOf(l, n.side) === n.line && l.text === n.quote)
-  const [at, setAt] = useState<At | null>(null)
+  const lb = useLineBox(wsApi)
+  const at = lb.at
   const [editing, setEditing] = useState<string | null>(null)
   // U5: a line of the worktree's file edited in place (a line's right click: Edit this line), yours only: saved by
   // PanelApi's apply (fileRead, the line must still be as shown, fileWrite with was), Undo in its toast; then the diff
@@ -518,7 +518,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     if (!at?.text.trim()) return
     const side = at.line.new === undefined ? 'LEFT' : 'RIGHT'
     setNotes(n => [...n, { id: Math.random().toString(36).slice(2), path: at.path, line: numOf(at.line, side)!, startLine: at.from, side, body: at.text.trim(), quote: at.line.text }])
-    setAt(null)
+    lb.box!.onDone()
     setSide('mine') // shown, not saved as the choice
   }
   // P6: extensions' notes on lines, each added as a comment of yours (its words, its fix) to send with the rest
@@ -536,7 +536,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   // a click on a line: its box; a drag from one line to another of the file: the range, on the side of the last
   const down = useRef<{ path: string; l: DiffLine } | null>(null)
   const hover = useRef<{ path: string; l: DiffLine } | null>(null)
-  const comment = (path: string, l: DiffLine, from?: number) => (l.old ?? l.new) !== undefined && setAt(a => (a?.path === path && sameLine(a.line, l) && a.from === from ? null : { path, line: l, from, text: a?.path === path && sameLine(a.line, l) ? a.text : '' }))
+  const comment = (path: string, l: DiffLine, from?: number) => (l.old ?? l.new) !== undefined && lb.toggle(path, l, from)
   const click = (path: string, l: DiffLine, e: MouseEvent) => !rv.onPick(path, l, e) && !window.getSelection()?.toString() && comment(path, l)
   const up = (path: string, l: DiffLine) => {
     const s = down.current
@@ -1250,6 +1250,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                   <Near root={body} lines={fdx.lines.length} map={f.del ? (f.add ? 'both' : 'del') : 'add'} on={goneTo === f.path || found.has(f.path)} first={i < 3}>
                     {() => (
                   <div className={`sp-diff ${split ? 'split' : ''} ${blaming ? 'blamed' : ''}`}>
+                    {lb.lost(f.path, fdx.lines)}
                     <DiffOrMd
                       moved={{ at: moved, go: m => goLine(m.file, m.line, m.to ? 'RIGHT' : 'LEFT') }}
                       md={rendered.on(f.path) && !all ? { path: f.path, read: readOf, gone: f.status[0] === 'D' } : undefined}
@@ -1265,7 +1266,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                         </>
                       )}
                       gutter={gutterOf(f.path, fdx)}
-                      keep={l => l === box || (l.new !== undefined && noted.at.has(`${f.path}:${l.new}`)) || threadsAt(f.path, l).length > 0 || notes.some(n => n.path === f.path && n.line === numOf(l, n.side) && n.quote === l.text)}
+                      keep={l => l === box || !!lb.has(f.path)?.(l) || (l.new !== undefined && noted.at.has(`${f.path}:${l.new}`)) || threadsAt(f.path, l).length > 0 || notes.some(n => n.path === f.path && n.line === numOf(l, n.side) && n.quote === l.text)}
                       after={l => (
                         <>
                           {lineEdit?.path === f.path && l.new === lineEdit.line && !l.text.startsWith('@@') && (
@@ -1284,7 +1285,8 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                               <Icon name="message" size={11} /> {n.body}
                             </div>
                           ))}
-                          {at && l === box && <CommentPop notes={notesEl}><CommentBox path={f.path} line={at.line} from={at.from} text={at.text} setText={text => setAt(a => a && { ...a, text })} api={api} onAdd={add} onClose={() => setAt(null)} /></CommentPop>}
+                          {lb.marks(f.path, l)}
+                          {lb.box && l === box && <CommentPop notes={notesEl}><CommentBox {...lb.box} api={api} onAdd={add} /></CommentPop>}
                         </>
                       )}
                     />

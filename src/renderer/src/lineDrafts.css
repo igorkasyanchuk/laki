@@ -1,0 +1,4 @@
+.ld-at { position: relative; height: 0; }
+.ld-mark { position: absolute; left: 0; bottom: 0; z-index: 1; display: grid; place-items: center; height: 1.5em; padding: 0; border: 0; border-radius: var(--r-xs); background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+.ld-lost { padding: var(--sp-2) var(--sp-3); white-space: normal; border-bottom: 1px solid var(--line); }
+.ld-text { white-space: pre-wrap; overflow-wrap: anywhere; }

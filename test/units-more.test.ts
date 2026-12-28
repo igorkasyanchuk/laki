@@ -3138,3 +3138,19 @@ test('U302: keptMap keeps the newest 20 over a reload, tells what came from befo
   for (const k of ['a', 'b', 'c']) full.set(k, 'y'.repeat(20))
   assert.deepEqual([full.has('a'), JSON.parse(m.get('f')!).map((x: string[]) => x[0])], [true, ['b', 'c']])
 })
+
+test('U345: a line comment not sent stays by its line, side and range; blank goes; the newest 50', async () => {
+  const { lineAt, lineDraft, lineDrafts, lineDraftSet } = await import('../src/renderer/src/lineDraft.ts')
+  const [l40, l62, gone] = [lineAt('w', 'a.ts', { old: 38, new: 40 }), lineAt('w', 'a.ts', { new: 62 }), lineAt('w', 'a.ts', { old: 40 })]
+  lineDraftSet(l40, 'three sentences')
+  lineDraftSet(l62, 'to check')
+  lineDraftSet(gone, 'why removed?')
+  lineDraftSet(lineAt('w', 'a.ts', { new: 40 }, 30), 'the whole block')
+  assert.deepEqual([l40, l62, gone, lineAt('w', 'a.ts', { new: 40 }, 30)].map(lineDraft), ['three sentences', 'to check', 'why removed?', 'the whole block'])
+  assert.deepEqual([lineDraft(lineAt('w2', 'a.ts', { new: 40 })), lineDraft(lineAt('w', 'b.ts', { new: 40 }))], ['', ''])
+  assert.deepEqual(lineDrafts('w', 'a.ts').map(d => [d.side, d.line, d.from]), [['RIGHT', 40, undefined], ['RIGHT', 62, undefined], ['LEFT', 40, undefined], ['RIGHT', 40, 30]])
+  lineDraftSet(gone, '  \n')
+  assert.equal(lineDrafts('w', 'a.ts').length, 3, 'blank: none')
+  for (let i = 1; i <= 48; i++) lineDraftSet(lineAt('w', 'c.ts', { new: i }), 'x')
+  assert.deepEqual([lineDraft(l40), lineDraft(l62)], ['', 'to check'], 'the 51st drops the oldest')
+})
