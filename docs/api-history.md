@@ -494,3 +494,4 @@ needs no bump: `settingsSet` keeps any field.
 485: `botWake`'s `when` (a PR, an issue, a release, a workspace, its checks), `BotWakeAt.when` and `seen` (A188)
 486: `botTrashList` and `botRestore({ key })`: a deleted bot kept 30 days, brought back whole but for its secrets, off (A191)
 487: `askNow` for a trusted client with the `send` scope, of a question it sent (A281)
+488: `botSet`'s `capAdd`: a bot's Spend a day raised for today (A332)

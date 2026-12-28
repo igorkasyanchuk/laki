@@ -25,6 +25,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot can wait for the event itself (*when PR 812 is merged, update the branch*): a PR or issue by its link, a release, a workspace or its checks. Laki looks every few minutes without a model, wakes the bot once, and its Tasks tab shows what it waits for and when Laki looked.
 - A bot deleted by mistake comes back: *Undo*, *Deleted (n)* under the list or `laki bot restore <name>`, within 30 days, with its instructions, memory, tasks, chats and routines; it comes back turned off, and its secrets need their values again.
 - A trusted client with the *send* scope gets its answer from `laki ask` and `laki_ask_agent` (it was refused once the question had gone), and the agent reads the question as the client's, by its name, not yours.
+- A bot's *Spend a day* and *Spend a month* hold inside a turn too, with Claude Code and OpenRouter: the turn ends with what it did and *Add $5 today and go on*, and a routine or a wake-up that reaches the limit goes on the next day.
 
 ## 0.115.0 · Dec 28, 2026
 

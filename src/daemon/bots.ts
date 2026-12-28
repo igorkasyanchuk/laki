@@ -47,7 +47,8 @@ import { fileGone, keepFile } from './unsavedFiles.ts'
 import { broadcast, agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, onGitHub, prChanges, prOf, presets, proofs, railTaken, resolveTarget, rtOf, save, sessions, state, tracked, turnEnds, turnStarts, turnWaits, wsRm, roomHooks } from './core.ts'
 import { restoredAt } from './resources.ts'
 import { chatRead } from './meters.ts'
-import { botCapToday, botOver, botSpendMonth, burnParse, botSpendToday, botSpent, monthRoll } from './cap.ts'
+import { botCapToday, botOver, botRaise, botSpendMonth, burnParse, botSpendToday, botSpent, monthRoll } from './cap.ts'
+import { AGAIN, cappedOf } from './botCapEnd.ts'
 import { checkClean, checkOld, checkTurn } from './checkTurn.ts'
 import { typedEnd, typedOff, typedSays } from './botTyped.ts'
 import { SIGN_IN } from './stuck.ts'
@@ -628,7 +629,7 @@ export function botDraft(o: Record<string, unknown>): Bot {
   return b
 }
 export function botSet(o: { id: string; acts?: unknown; name?: string; about?: string; instructions?: string | null; goal?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null; under?: string | null; router?: boolean | null; routes?: string | null
-  capMonth?: number | null /* A143 */; burnCap?: number | null /* U241 */; answerAgents?: boolean | null /* A67 */; muteWs?: boolean | null; idleMax?: number | null /* W31 */; queue?: boolean | null; queuePaused?: null /* A187 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
+  capMonth?: number | null /* A143 */; burnCap?: number | null /* U241 */; answerAgents?: boolean | null /* A67 */; muteWs?: boolean | null; idleMax?: number | null /* W31 */; queue?: boolean | null; queuePaused?: null /* A187 */; capAdd?: number /* A332 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   const was = b.tasks?.map(t => ({ ...t })) ?? []
@@ -643,6 +644,12 @@ export function botSet(o: { id: string; acts?: unknown; name?: string; about?: s
   for (const w of out) {
     if (w.keptBy?.id === b.id) delete w.keptBy, w.muted === false && !w.fromBot && delete w.muted
     keepDrop(b.id, w)
+  }
+  if (o.capAdd !== undefined) { // A332: today's raise, the user's alone
+    const n = Number(o.capAdd)
+    if (!(n >= 0.01 && n <= 1000)) throw new Error('add how much? 0.01 to 1000 dollars')
+    if (b.cap === undefined) throw new Error(`${b.name} has no Spend a day`)
+    botRaise(b.id, n, true), setImmediate(botsWake)
   }
   if (kept.length) wake?.note(botChat(b.id), `[Laki] Its projects changed: it no longer looks after ${kept.map(w => wsShown(w)).join(', ')}`)
   if ((rested && !restTill(b, now())) || (lim && !limitOf(b))) queueMicrotask(botsWake) // L7: woken (or quiet hours off): what waited goes now, not at the next tick
@@ -1419,6 +1426,14 @@ function askLater(id: string, a: Asked, e: Error & { calls?: number }) {
   const k = a.k
   const t = k?.tries ?? 0
   const b = state.bots?.find(x => x.id === id)
+  if (k && b && cappedOf(e)) { // A332: it began: the rest once there's room again (holdLine)
+    k.state = 'queued'
+    if (!k.text.startsWith(AGAIN)) k.text = a.text = `${AGAIN}${k.text}`
+    asks.set(id, [a, ...(asks.get(id) ?? [])])
+    if (k.run) askHooks.waits?.(k.run, e.message, botOver(b)?.until ?? now())
+    asksSave(id), changed(), queueMicrotask(botsWake)
+    return true
+  }
   if (k && b && !e.calls && limitHit(e.message) && limitOf(b)) { // A181: no try of its own: held till the limit's reset (holdLine)
     k.state = 'queued'
     asks.set(id, [a, ...(asks.get(id) ?? [])])
@@ -2230,7 +2245,9 @@ export function botsWake() {
         log(`bot ${b.name}: wake-up${tries ? ` (again, ${tries})` : ''}: ${msg}`)
         if (limits) roomSaid.delete(id) // A119: refused, or its model failed: it's asked again with the line
         if (took && msg === 'stopped') return evDone(id, go) // your Stop isn't tried again
-        const held = limitHit(msg) && !!limitOf(b) // A181: no try of theirs: they wait, as they were, for its reset
+        const capped = cappedOf(e) // A332: it began: its events wait with the rest past the cap, said in its chat already
+        if (capped) capSaid.set(id, capped.why === 'month' ? monthKey(now()) : dayOf(now()))
+        const held = !!capped || (limitHit(msg) && !!limitOf(b)) // A181: no try of theirs: they wait, as they were, for its reset
         if (!(took && last) || held) for (const ws of was.keys()) (fb => fb?.id === id && (fb.wakes && fb.wakes--, Object.assign(fb, was.get(ws))))(sameOf(ws)) // no wake spent; R84: nor an idle one; R101: only the ones this wake counted (its own), never another bot's
         save()
         if (held) return go.forEach(e => void delete e.out), evSave(id), changed()

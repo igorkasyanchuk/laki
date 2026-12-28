@@ -6,6 +6,7 @@
 import { plainLine } from '../shared/island.ts'
 import { type AiMsg, askOpen, type Bot, type PR, type Workspace, wsShown } from '../shared/types.ts'
 import { aiCardNow, aiWake, routeInner } from './ai.ts'
+import { capPick } from './botCapEnd.ts'
 import { queuePick } from './botQueue.ts'
 import { botChat, botsCatchUp, botsWake } from './bots.ts'
 import { prOf, state } from './core.ts'
@@ -20,7 +21,7 @@ const prWords = (pr?: PR) => {
   const red = (pr.list ?? []).filter(c => c.state === 'fail').map(c => plainLine(c.name, 40))
   return `PR #${pr.number}: ${pr.state.toLowerCase()}${pr.checks === 'fail' ? `, checks failed${red.length ? ` (${red.slice(0, 3).join(', ')}${red.length > 3 ? ` and ${red.length - 3} more` : ''})` : ''}` : pr.checks === 'pending' ? ', checks running' : pr.checks === 'pass' ? ', checks passed' : ''}`
 }
-const about = (m: AiMsg) => m.ask!.act!.ids?.[0]?.startsWith('task:') // A187: its queue's card (botQueue.ts), of a task
+const about = (m: AiMsg) => m.ask!.act!.ids?.[0]?.includes(':') // A187, A332: its queue's (botQueue.ts) or its cap's (botCapEnd.ts): of no workspace
 const row = (w: Workspace, why: string) => `- ${plainLine(wsShown(w), 80)}: ${why}. ${prWords(prOf(w.id))}.`
 
 export function gaveUp(b: Bot, chat: string, w: Workspace, why: string) {
@@ -35,6 +36,7 @@ export function gaveUp(b: Bot, chat: string, w: Workspace, why: string) {
 }
 // its pick (ai.ts aiAnswer), through rpc, its caller's (a phone's at its level: S85): what's said in the chat
 export async function giveUpPick(bot: string, ids: string[], n: number, rpc: (method: string, params: unknown) => Promise<unknown>) {
+  if (ids[0]?.startsWith('cap:')) return capPick(bot, ids, n, rpc)
   if (ids[0]?.startsWith('task:')) return queuePick(bot, ids[0].slice(5), n, rpc)
   const there = ids.flatMap(id => state.workspaces.find(w => w.id === id && !w.archived) ?? [])
   if (!there.length) return 'Nothing to follow there any more: archived or deleted since.' // either pick closes it

@@ -122,6 +122,13 @@ export function botOver(b: Bot): { why: 'month' | 'day'; spent: number; cap: num
   const d = botSpendToday(b)
   return cap !== undefined && d.usd >= cap ? { why: 'day', spent: d.usd, cap, guess: d.guess, until: midnight(clock()) } : undefined
 }
+// A332: what is left of them, the smaller; none: no cap
+export type BotLeft = { usd: number; why: 'day' | 'month'; cap: number }
+export function botLeft(b: Bot): BotLeft | undefined {
+  const [day, month] = [botCapToday(b), b.capMonth]
+  const l: BotLeft[] = [...(day === undefined ? [] : [{ usd: day - botSpendToday(b).usd, why: 'day' as const, cap: day }]), ...(month === undefined ? [] : [{ usd: month - botSpendMonth(b).usd, why: 'month' as const, cap: month }])]
+  return l.sort((x, y) => x.usd - y.usd)[0]
+}
 export const botCapToday = (b: Bot) => (b.cap === undefined ? undefined : b.cap + (b.capToday?.day === today() ? (b.capToday.add ?? 0) : 0))
 export const dayOver = () => !!state.capDay?.over && state.capDay.day === today()
 // X48: a swarm's burn. Each meter tick, a workspace's spend today that moved is a record ({ at, usd, ws }); burnOf sums
@@ -570,7 +577,7 @@ const botTell = (b: Bot, text: string, choices?: string[], mac?: string[], then?
     .then(a => a && 'choice' in a && a.choice && then?.(a.choice))
     .catch(e => log(`bot ${b.id}: its spend a day's notice: ${(e as Error).message}`))
 // today's raise (the notice's, Needs you's on one of its workspaces): under it again, its workspaces go on
-function botRaise(id: string, usd: number, go?: boolean) {
+export function botRaise(id: string, usd: number, go?: boolean) {
   const b = state.bots?.find(x => x.id === id)
   if (b && !b.off && botOver(b)?.why === 'month') throw new Error(`${b.name} spent its $${b.capMonth} a month: raise Spend a month in its Settings`) // A143
   if (!b || b.cap === undefined) return botLift(id, go) // its bot gone, or its cap: nothing holds them

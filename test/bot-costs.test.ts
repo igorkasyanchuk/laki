@@ -359,3 +359,96 @@ test("an agent's ask queued behind a bot's work stays its workspace's request, n
   await until(() => or.hits.length === 2, 'the queued one')
   assert.match(said(or.hits[1].body.messages.findLast((m: any) => m.role === 'user')), /^\[This is not the user's message: it is from the agent of workspace mine\.\]\nqueued hi/)
 })
+
+// A332: a bot's Spend a day holds inside a turn too: claude gets what is left as its budget, OpenRouter's loop stops after
+// the round that passed it; an end at the cap is no failure
+test('A332: claude gets what is left of the day as its budget, none without a cap or with an older claude; at its end words and two buttons, no error; Add goes on in the same session', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Spender', backend: 'claude' })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat as any[]
+  const runs = () => rig.fakeLog().filter((l: any) => l.bin === 'claude' && l.args.includes('stream-json') && l.args.includes('--mcp-config')).map((l: any) => l.args as string[])
+  const budget = (a: string[]) => (a.includes('--max-budget-usd') ? a[a.indexOf('--max-budget-usd') + 1] : undefined)
+  // an older claude: its help has no such flag
+  await rig.rpc('botSet', { id: bot.id, cap: 5 })
+  await rig.rpc('botAsk', { id: bot.id, text: 'budget one' })
+  assert.equal(budget(runs().at(-1)!), undefined, 'an older claude')
+  writeFileSync(join(rig.home, 'claude-help'), 'Usage: claude [options]\n  --max-budget-usd <amount>  Maximum dollar amount to spend\n')
+  await rig.stop()
+  await rig.start()
+  await rig.rpc('botSet', { id: bot.id, cap: null })
+  await rig.rpc('botAsk', { id: bot.id, text: 'budget two' })
+  assert.equal(budget(runs().at(-1)!), undefined, 'no cap')
+  // $4.90 of $5 spent: 0.10
+  await rig.rpc('botSet', { id: bot.id, cap: 5, backend: 'openrouter' })
+  or.answers.push(reply({ content: 'Looked.' }, { prompt_tokens: 1, completion_tokens: 1, cost: 4.86 }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'look' })
+  await rig.rpc('botSet', { id: bot.id, backend: 'claude' })
+  const r = await rig.rpc('botAsk', { id: bot.id, text: 'budget three' })
+  assert.equal(r.text, 'Half of it is done.')
+  assert.equal(budget(runs().at(-1)!), '0.10')
+  const said = await chat()
+  assert.ok(!said.some(m => m.role === 'error'), 'no failure')
+  const card = said.at(-1)
+  assert.match(card.text, /^I stopped here: my \$5 a day is spent\.$/)
+  assert.deepEqual(card.ask.options, ['Add $5 today and go on', 'Leave it'])
+  assert.equal(runs().length, 3, 'no retry')
+  const calls = (await rig.rpc('aiCalls', {}).catch(() => [])) as any
+  assert.ok(!JSON.stringify(calls).includes('is spent'), 'no failed call')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  await until(async () => (await chat()).at(-1).text === 'All done.', 'it goes on')
+  const on = runs().at(-1)!
+  assert.deepEqual([on.includes('--resume'), budget(on)], [true, '5.00'], 'the same session, with what the raise left')
+})
+
+test("A332: OpenRouter's rounds are counted against the cap as they come: past it one round with no tool sums it up; a routine and a wake-up that reach it wait and go on once there's room", async t => {
+  const state = (n: number) => reply({ content: '', tool_calls: [{ id: `s${n}`, type: 'function', function: { name: 'laki_state', arguments: '{}' } }] }, { prompt_tokens: 1, completion_tokens: 1, cost: 1 })
+  let room = false // enough for a turn to end
+  let n = 0
+  const or = await openrouter(t, [], (body: any) => (body.tool_choice === 'none' ? reply({ content: 'Did two looks; the rest is left.' }) : room ? reply({ content: 'Finished it.' }) : state(n++)))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Spender' })
+  await rig.rpc('botSet', { id: bot.id, cap: 2 })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat as any[]
+  await rig.rpc('botAsk', { id: bot.id, text: 'look at everything' })
+  assert.equal(or.hits.length, 3, 'two rounds at $1, then the summary')
+  assert.match(or.hits.at(-1)!.body.messages.at(-1).content, /^Your \$2 a day \(your Spend limit\) is reached\. Don't call a tool/)
+  assert.deepEqual((await chat()).slice(-2).map(m => [m.role, m.text]), [['ai', 'Did two looks; the rest is left.'], ['ai', 'I stopped here: my $2 a day is spent.']])
+  // a routine: it reaches the cap, waits, and goes on after a raise
+  await rig.rpc('botSet', { id: bot.id, capAdd: 1 })
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'the daily look', when: 'every day at 9am', name: 'Daily' })
+  await rig.rpc('scheduleRun', { id: s.id })
+  const run = async () => (await rig.rpc('state')).runs.find((r: any) => r.schedule === s.id)
+  await until(async () => /waits: its \$3 a day is spent/.test((await run()).what), 'it waits')
+  assert.equal((await run()).state, 'running', 'not failed')
+  assert.match((await chat()).at(-1).text, /I go on with this tomorrow, or once you raise it\.$/)
+  const hits = or.hits.length
+  await rig.stop()
+  await rig.start()
+  await rig.rpc('scheduleTick', { now: Date.now() + 2 * 3600e3 })
+  await sleep(300)
+  assert.deepEqual([or.hits.length, (await run()).state], [hits, 'running'], 'over a restart and two hours: still waits')
+  room = true
+  await rig.stop()
+  Object.assign(rig.env, { LAKI_NOW: new Date(Date.now() + 86400e3).toISOString(), LAKI_NOW_AT: String(Date.now()) })
+  await rig.start()
+  await until(async () => (await run()).state === 'done', 'done the next day')
+  assert.match(said(or.hits.at(-1)!.body.messages.at(-1)), /You began this and stopped as your spend limit was reached[^]*the daily look/)
+  assert.ok(!(await chat()).some(m => m.role === 'error'))
+  // a wake-up: its event isn't lost
+  room = false
+  const p = (await rig.rpc('state')).projects[0].id
+  const ws = await rig.rpc('wsNew', { project: p, preset: 'claude', name: 'w', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'The cart is fixed.' } })
+  await until(async () => /I go on with this tomorrow/.test((await chat()).at(-1).text), 'reached on its wake-up')
+  room = true
+  await rig.rpc('botSet', { id: bot.id, capAdd: 5 })
+  await until(async () => (await chat()).filter(m => m.laki && /The cart is fixed/.test(m.text)).length === 2 && (await chat()).at(-1).text === 'Finished it.', 'heard again, and answered')
+})

@@ -210,6 +210,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/botWhen.ts` | A188: a bot's check-in on a PR, an issue, a release, a workspace or its checks: `whenSet` (looks once first), `whenTick` (each every 5 minutes, no model), `whenOver` |
 | `src/daemon/factLook.ts` | whether something waited for still holds, read by Laki itself (`holds`, `releaseRepo`, `releasesOf`): a skipped run's reason (R173) and botWhen.ts' |
 | `src/daemon/botTrash.ts` | A191: a deleted bot kept 30 days in `bots-deleted` (`botKeep`), its list and `botRestore`, then to the Trash (`botTrashTick`) |
+| `src/daemon/botCapEnd.ts` | A332: a bot's turn that reached its Spend a day or month while it ran: its words and card (`cappedEnd`), Add $n and go on (`capPick`) |
 | `src/daemon/botGiven.ts` | A186: a task a bot gave another (`BotTask.gave`): `givenSync` (done there: done here; gone there: open again), `takeBack`, `giversOf` |
 | `src/daemon/botQueue.ts` | A187: Bot.queue: a free bot gets its next open task (`queueTick`), stops and asks when it isn't moved twice (`queuePick`), the Tasks tab's line (`queueSays`) |
 | `src/daemon/botGiveUp.ts` | A140: a bot that gives up on a workspace asks you: one card a chat (`gaveUp`), its pick (`giveUpPick`: Go on, Let it go) |
