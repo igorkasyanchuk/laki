@@ -134,6 +134,11 @@ last was. Tokens: keychain.ts `slack-app`, `slack-bot`, scrubbed from every erro
 M43 (`test/slack.test.ts`): a bot at work takes a Slack message into its chat's line (`aiAsk`'s `{ queued: n }`): the thread hears its place, and `Queued.done` (in memory only, `aiAsk`'s `done`) is called once as the turn that took
 it ends (`drain`: its answer or its error), or as it's taken out (`aiUnqueue`) or its chat goes (`aiForget`): `answerIn` says it in that message's own thread. A restart drops both, as it drops the message.
 
+M44 (`test/slack.test.ts`): a turn asked from Slack that ends in a question (`aiAsk`'s `asks`) posts it in that thread (`askSay`): plain (`slackHooks.asked`: no act, no perm, not the Inbox's), a button per option, six at most
+(`laki_ask_<id>_<picks>`), several one after another (`done`, as Telegram's `askOut`) and sent as one (`picks`); any other says *Answer in Laki on your Mac*. `askTap` takes a paired person's first tap, or a reply in the thread
+that names an option (`typedPick`; any other words go to the bot), through `slackHooks.aiPick`: `aiAnswer` with Slack's `origin`, which refuses an act's or a permission's. `asksOut` (memory, 200) is looked at every 2 s: one
+answered anywhere else loses its buttons (`asksGone`). ponytail: after a restart its buttons do nothing.
+
 Telegram (Settings › Telegram, `telegram.ts`; `state.telegram`, the view's `telegram` by `tgView`: no token, no code, no
 ids; `keyed`: a token is kept, so a view or a push never reads the key store) is your own bot, paired with one user in its private chat. The token: `telegramSet { token }` checks it with
 `getMe` (BotFullInfo: `username`, `has_topics_enabled`), keeps it by `keychain.ts` `keyWrite('telegram', <data>/telegram-token)`

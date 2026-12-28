@@ -2165,7 +2165,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   if (!m?.ask) throw new Error('no such question: a new chat started since')
   if (m.ask.picked !== undefined) throw new Error('answered already')
   if (m.ask.inbox && !seen.has(m.ask)) return inboxAnswer(t, m, p, rpc) // A130
-  if (p.origin && (m.ask.act || m.ask.perm || m.ask.questions)) throw new Error("a card acts: it's the user's to answer, in Laki")
+  if (p.origin && (m.ask.act || m.ask.perm || (m.ask.questions && !p.picks /* M44: Slack's, asked one by one */))) throw new Error("a card acts: it's the user's to answer, in Laki")
   if (m.ask.perm) {
     const done = perms.get(m.ask.id)?.done
     if (!done || m.ask.options[Number(p.n)] === undefined) throw new Error(done ? 'no such option' : 'it waits no more: ask again')

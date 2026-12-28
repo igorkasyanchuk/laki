@@ -72,6 +72,7 @@ async function fakeSlack(t: { after: (f: () => void) => void }) {
     drop: () => sock?.terminate(),
     of: (m: string) => calls.filter(c => c.method === m),
     event: (ev: object) => env('events_api', { event: ev }),
+    tapAsk: (user: string, action_id: string, channel: string) => env('interactive', { type: 'block_actions', user: { id: user }, channel: { id: channel }, actions: [{ action_id, value: action_id }] }),
     tap: (user: string, value: string) => env('interactive', { type: 'block_actions', user: { id: user }, channel: { id: `D${user}` }, actions: [{ action_id: `laki_tap_${value.split(':')[1]}`, value }] }),
   }
 }
@@ -732,4 +733,75 @@ test('M43: a message from Slack to a bot at work: its place in line now, its ans
   assert.deepEqual([said('3.0').slice(1), said('4.0').slice(1)], [['*Reviewer:* Did PR 1.'], ['*Reviewer:* Did PR 2.']])
   assert.deepEqual(said('5.0').slice(1), ['*Reviewer:* taken out of the line on the Mac'])
   assert.match(said('6.0')[1], /^\*Reviewer:\* .*no such model/)
+})
+
+test("M44: a bot's question goes to the Slack thread that asked, with buttons: the first tap picks, once; a short reply picks too; one Laki acts on, an unpaired tap and one answered on the Mac", async t => {
+  const ask = (args: object) => reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_ask', arguments: JSON.stringify(args) } }] })
+  const ws = { id: '' }
+  const { s, rig, dm, said, chat, state } = await botInSlack(t, (w, b) => {
+    if (b.messages.at(-1).role === 'tool') return reply({ content: '' })
+    if (/where\?/.test(w)) return ask({ question: 'Which project?', options: ['web', 'api'] })
+    if (/two things/.test(w)) return ask({ questions: [{ question: 'Colour?', options: ['red', 'blue'] }, { question: 'Size?', options: ['small', 'large'] }] })
+    if (/tidy/.test(w)) return reply({ content: '', tool_calls: [{ id: 'c2', type: 'function', function: { name: 'laki_archive', arguments: JSON.stringify({ id: ws.id }) } }] })
+    return reply({ content: `Heard: ${/\b(web|api|blue)\b/i.exec(w)?.[0]}.` })
+  })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  ws.id = (await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'old' })).id
+  const cards = (ts: string) => s.of('chat.postMessage').filter(c => c.body.thread_ts === ts && JSON.stringify(c.body.blocks ?? '').includes('laki_ask_')).map(c => (typeof c.body.blocks === 'string' ? JSON.parse(c.body.blocks) : c.body.blocks).find((b: any) => b.type === 'actions').elements as { action_id: string; text: { text: string } }[])
+  const buttons = async (ts: string, n = 1) => (await until(() => cards(ts).length >= n, `question ${n}`), cards(ts)[n - 1])
+  const tap = (user: string, el: { action_id: string }, channel = 'DU1') => s.tapAsk(user, el.action_id, channel)
+  const edits = () => s.of('chat.update').map(c => c.body.text as string)
+  const idle = () => until(async () => !(await state()).busy, 'its turn over')
+  const open = async () => (await state()).chat.findLast((m: any) => m.ask)
+
+  // buttons in its thread; an unpaired tap refused; the first tap picks, the second does nothing
+  dm('Reviewer: where?', '2.0')
+  const first = await buttons('2.0')
+  assert.deepEqual([said('2.0'), first.map(x => x.text.text)], [['*Reviewer* asks: Which project?'], ['web', 'api']])
+  await idle()
+  tap('U9', first[0])
+  await sleep(200)
+  assert.equal((await open()).ask.picked, undefined, 'nobody paired')
+  tap('U1', first[0])
+  tap('U1', first[1])
+  await until(() => said('2.0').length === 2, 'its answer after the pick')
+  assert.equal((await open()).ask.picked, 'web')
+  assert.match(said('2.0')[1], /^\*Reviewer:\* Heard: web\.$/)
+  assert.deepEqual(edits(), ['*Reviewer* asks: Which project?\n_Picked: web_'])
+
+  // a reply in its thread that names an option picks it
+  dm('Reviewer: where?', '3.0')
+  await until(() => cards('3.0').length, 'asked again')
+  await idle()
+  dm('API', '3.1', { thread_ts: '3.0' })
+  await until(() => said('3.0').length === 2, 'answered by a reply')
+  assert.equal((await open()).ask.picked, 'api')
+
+  // several, one after another, sent as one answer
+  dm('Reviewer: two things', '4.0')
+  const colour = await buttons('4.0')
+  await idle()
+  tap('U1', colour[1])
+  const size = await buttons('4.0', 2)
+  assert.deepEqual(size.map(x => x.text.text), ['small', 'large', 'Skip'])
+  tap('U1', size[2])
+  await until(() => said('4.0').length === 3, 'both answered')
+  assert.deepEqual((await open()).ask.picks, [1, null])
+
+  // answered on the Mac: its buttons go
+  dm('Reviewer: where?', '5.0')
+  const mac = await buttons('5.0')
+  await idle()
+  await rig.rpc('aiAnswer', { chat, id: (await open()).ask.id, n: 1 })
+  await until(() => edits().at(-1) === '*Reviewer* asks: Which project?\n_Answered in Laki: api_', 'said so')
+  tap('U1', mac[0])
+
+  // one Laki acts on (a Slack turn can't even ask it): the Mac's, a tap made up for it does nothing
+  await idle()
+  await rig.rpc('aiAsk', { chat, text: 'tidy' })
+  assert.equal((await open()).ask.act.kind, 'restore', 'archived at your own word: Undo is its card')
+  tap('U1', { action_id: `laki_ask_${(await open()).ask.id}_0` })
+  await sleep(300)
+  assert.equal((await open()).ask.picked, undefined)
+  assert.ok((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).archived, 'still archived')
 })

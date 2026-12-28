@@ -37,6 +37,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A scheduled run of a bot that ends in a question to you waits for your answer (*needs you*, *Answer* on its line in Runs), over a restart too; the tasks after it start once the bot has answered with your pick, not before.
 - A workflow's command that a restart of Laki cut off (an update too) never runs a second time unasked: the run asks *Run it again*, *It's done, go on* or *Stop the run*. Tests and builds can say `after a restart: again` (or `retry:`) and go on by themselves; one still alive after a crash gets no second beside it.
 - A message sent from Slack to a bot at work hears its place in line, and gets the bot's answer in its own thread when its turn is over (it used to say *(no answer)*).
+- A bot asked from Slack asks you back there: its question comes to the same thread with a button per option, and a tap (or a reply that names one) answers it; answered in Laki first, the buttons go.
 
 ## 0.115.0 · Dec 28, 2026
 
