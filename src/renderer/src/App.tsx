@@ -1842,6 +1842,7 @@ export function App() {
   const readerApi: ReaderApi = {
     next: sent => nextNeed(sent), // Send and next (nextNeed is made further down)
     nextKey: kh('sendNext'),
+    inserts: t => extInserts({ ws: t.workspace, tab: t.id }), // U347
     repo: ws => projOf(view?.workspaces.find(w => w.id === ws))?.ghRepo, // #10: an answer's #812 links to it
     ...(hasCap(view, 'link.pin') && { pinLink: (t: TabView, url: string, title: string) => void call('linkPin', { ws: t.workspace, url, title }).then(() => toast('Pinned to its Links (Info)'), (e: Error) => toast(e.message)) }),
     dismiss: tab => call('failDismiss', { tab }),
@@ -2179,11 +2180,11 @@ export function App() {
   })
   // App's side of extensions (AppWidgets.tsx), after fold as wsActionsOf: railColor and railColors are the rail's (below), read only in handlers
   const {
-    cfgSheet, extInserts, extItems, extMenus, extOn, extRun, extWs, hereCtx, intoAgent, keyText, openPort,
+    cfgSheet, extInserts, extItems, extMenus, extOn, extRun, extWs, hereCtx, intoAgent, intoTab, keyText, openPort,
     repoSheet, widgetApi,
   } = widgetsOf({
     call, copy, dialog, done, extCfg, extN, fail, openFile, openMenu, quickNew, railColor: (...a: Parameters<typeof
-    railColor>) => railColor(...a), railColors: settings.railColors ?? {}, goTab, setAiFloat, setDialog,
+    railColor>) => railColor(...a), railColors: settings.railColors ?? {}, goTab, inReader, setAiFloat, setDialog,
     setExtModal, setLink, setNote, settings, setWsId, showNew, tab, termType, toast, toolAsk, view, widgetSay, ws,
   })
 
@@ -2231,7 +2232,7 @@ export function App() {
     extInserts, extItems, extMenus, extModal, extOn, extRun, extWs, fail, find, findIn, fitFoot, floated, floatTab,
     flowItems, flowMenu, flowsHere, flowsOn, fold, folded, fontSize, footButtons, forkWs, full, artAt, gallery, gated, git,
     going, group, groupMoves, groups, held, hereCtx, hist, histNav, historyOn, hotkey, quickKey, tellKey, talkKey, inBrowser, info, inReader,
-    inViewer, isTerm, kb, keyText, kh, kindOf, kt, labels, laterCancel, laterChange, laterNow, layoutsOn, layoutWait,
+    intoTab, inViewer, isTerm, kb, keyText, kh, kindOf, kt, labels, laterCancel, laterChange, laterNow, layoutsOn, layoutWait,
     listOff, live, made, making, mark, markUnread, moveWs, narrow, needAfter, needing, needsYou, newFor, newImages,
     newIn, newInit, newTab, newTabActions, newWord, newWs, nextNeed, flipWs, notesOn, onboard, onboardDone, openFile, openIn,
     openInItems, openMenu, wsTabMenu, openPort, openProject, openReview, reviewGo, order, overlapsAt, own, ownWidgets, pageZoom, panelApi,

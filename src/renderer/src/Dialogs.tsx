@@ -28,7 +28,6 @@ import { QR, SharePop } from './Tunnel'
 import { ToolsDialog } from './WsTools'
 import { phoneOn } from './PanelApis'
 import { GitOpStrip, ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, AddProject, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
-import { xterms } from './Term'
 import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
 import { Picker } from './Picker'
 import { DeskPage } from './Desk'
@@ -134,7 +133,7 @@ const StarterPicker = (p: Parameters<typeof StarterLazy>[0]) => (
 // the pages in the main area, over the panes
 export function Pages({ app }: { app: AppCtx }) {
   const { editLayout, nextNeed, achAll, achHidden, achKept, achN, achRef, achSet, aiNames, allows, apps, archive, artMenu, artPage, artView, bgUrl, panelApi,
-    artAt, busyWith, byId, call, calOn, cfgSheet, copy, inReader, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
+    artAt, busyWith, byId, call, calOn, cfgSheet, copy, inReader, intoTab, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
     held, hereCtx, hist, hotkey, quickKey, tellKey, inBrowser, inViewer, kb, layoutsOn, live, made, needsYou, newFor, newImages, newInit, newWs, notesOn,
     onboardDone, openFile, openIn, openMenu, openProject, order, own, pageZoom, picking, pinPlan, placeName, notices, answerNotice, quickNew, rail, reply, sendPhone,
     replyTo, revealArt, rmWs, samePlan, schedulesFor, selectTab, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal, setGallery, setMaking, setNewFor,
@@ -418,7 +417,7 @@ export function Pages({ app }: { app: AppCtx }) {
             quote={reply.quote}
             at={reply}
             to={replyTo(t.id)}
-            onAdd={(to, text) => call('send', { target: to.id, text, enter: false }).then(() => (selectTab(to.id), xterms.get(to.id)?.focus(), toast(`In ${to.name}'s prompt: finish it there`)))}
+            onAdd={(to, text) => intoTab(to, text, undefined, 'finish it there').catch(fail)}
             onSend={(to, text) => call<{ queued?: number }>('send', { target: to.id, text, ...(to.kind === 'agent' && { whenIdle: true, steer: true }) }).then(r => done(sentWords(r, to.name)))}
             onClose={() => setReply(null)}
           />
@@ -553,7 +552,7 @@ export function Pages({ app }: { app: AppCtx }) {
           }}
         />
       ))(view.projects.find(x => x.id === dialog.project && !x.kind))}
-      {(b => b && botsOn(settings) && <BotsPage at={b.bots} board={!!b.board} thread={b.thread} tab={b.tab} place={dialog} onTab={tab => keepHere(d => botsOf(d)?.bots === b.bots, { bots: b.bots, ...(b.thread && { thread: b.thread }), ...(tab !== 'chat' && { tab }) })} view={view} onClose={() => setDialog(null)} onPick={(id, tab, thread) => setDialog({ bots: id, ...(tab && tab !== 'chat' && { tab }), ...(thread && { thread }) })} onBoard={on => setDialog({ bots: '', board: on })} onSpec={specsOn ? (project, slug, kind) => setDialog({ specs: project, kind: kind ?? 'spec', slug }) : undefined} />)(botsAt(dialog, view))}
+      {(b => b && botsOn(settings) && <BotsPage inserts={project => extInserts({}, project)} at={b.bots} board={!!b.board} thread={b.thread} tab={b.tab} place={dialog} onTab={tab => keepHere(d => botsOf(d)?.bots === b.bots, { bots: b.bots, ...(b.thread && { thread: b.thread }), ...(tab !== 'chat' && { tab }) })} view={view} onClose={() => setDialog(null)} onPick={(id, tab, thread) => setDialog({ bots: id, ...(tab && tab !== 'chat' && { tab }), ...(thread && { thread }) })} onBoard={on => setDialog({ bots: '', board: on })} onSpec={specsOn ? (project, slug, kind) => setDialog({ specs: project, kind: kind ?? 'spec', slug }) : undefined} />)(botsAt(dialog, view))}
       {dialog === 'ai' && <AiPage view={view} settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setDialog(null)} onSettings={spot => setDialog({ section: 'ai', ...(spot && { spot }) })} onLater={text => setDialog({ sendLater: ws?.id ?? '', to: 'ai', text, back: 'ai' })} inserts={extInserts(hereCtx())} complete={aiCompleteOf(view, extWs(ws)?.project)} />}
       {(o =>
         o &&

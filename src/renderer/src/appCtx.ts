@@ -193,6 +193,7 @@ export type AppBase = {
   extCfg: WidgetsApi
   editLayout: (on: boolean) => void // P3: Edit layout mode on or off
   extInserts: (ctx?: WidgetCtx, project?: string) => Inserts
+  intoTab: (t: TabView, text: string, files?: undefined, say?: string) => Promise<void> // U347: words in its box, or at its prompt
   extItems: (show: string, x: WorkspaceView | undefined | null, ctx: WidgetCtx, file?: string) => MenuItem[]
   extMenus: (show: string, x?: WorkspaceView | null, file?: string) => { w: WidgetView; m: WidgetMenu }[]
   extModal: { wid: string; ws?: string | undefined; m: SayModal; n: number } | null

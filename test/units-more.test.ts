@@ -2951,6 +2951,20 @@ test('F44: artifactDraft fences, cuts, and reads an HTML page as text; draftAppe
   assert.equal(await draftAppend('t1', 'And this', save), 'my words\n\nFix it\n\nAnd this', "this window's copy first")
 })
 
+test("U347: an extension's words go to the Reader's draft while it's shown, else to the prompt, never into a question's menu", async () => {
+  const { insertInto, drafts } = await import('../src/renderer/src/drafts.ts')
+  drafts.set('t9', 'my words')
+  const sent: object[] = []
+  const to = (reader: boolean) => ({ reader, save: async () => ({}), send: async (p: object) => sent.push(p) })
+  const tab = { id: 't9', name: 'claude', status: 'waiting' }
+  assert.equal(await insertInto(tab, 'the failed test', to(true)), 'draft', 'its box is there while it asks')
+  assert.deepEqual([drafts.get('t9'), sent], ['my words\n\nthe failed test', []])
+  await assert.rejects(insertInto(tab, 'x', to(false)), /claude asks you something: answer it first/)
+  assert.equal(await insertInto({ ...tab, status: 'idle' }, 'the failed test', to(false)), 'typed')
+  assert.deepEqual(sent, [{ target: 't9', text: 'the failed test', enter: false }])
+  drafts.delete('t9')
+})
+
 // V70: Conflicts' file tabs, Artifacts' kind chips and the Board's project filter are slide.ts groups, each with Frosted's
 // sliding capsule (its .slid::before) in its own sheet
 test('V70: the new sliding groups are in slide.ts and draw their capsule in Frosted', async () => {

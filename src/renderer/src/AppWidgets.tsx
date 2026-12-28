@@ -13,6 +13,7 @@ import { extMenuItems } from './extMenu'
 import { globMatch } from '../../shared/widgetSchema'
 import { hasCap } from '../../shared/caps'
 import { nameOf, withPaths } from './text'
+import { giveDraftPic, insertInto } from './drafts'
 import { xterms } from './Term'
 import type { Call } from '../../shared/api'
 import type { Dialog, Opened } from './appCtx'
@@ -27,6 +28,7 @@ export type WidgetsIn = {
   extCfg: WidgetsApi
   extN: RefObject<number>
   fail: (e: unknown) => void
+  inReader: (tab: string) => boolean
   openFile: (f: Omit<Opened, 'n'>) => void
   openMenu: (e: React.MouseEvent | DOMRect, items: MenuItem[], align?: 'left' | 'right') => void
   quickNew: (kind: 'shells' | 'browsers', url?: string, front?: boolean, at?: { project: string; place?: string; }) => Promise<void>
@@ -51,12 +53,25 @@ export type WidgetsIn = {
 }
 
 export function widgetsOf(r: WidgetsIn) {
-  const { call, copy, dialog, done, extCfg, extN, fail, openFile, openMenu, quickNew, railColor, railColors, goTab, setAiFloat, setDialog, setExtModal, setLink, setNote, settings, setWsId, showNew, tab, termType, toast, toolAsk, view, widgetSay, ws } = r
-  const intoAgent = (wsId: string, text: string) => {
+  const { call, copy, dialog, done, extCfg, extN, fail, openFile, openMenu, quickNew, railColor, railColors, goTab, inReader, setAiFloat, setDialog, setExtModal, setLink, setNote, settings, setWsId, showNew, tab, termType, toast, toolAsk, view, widgetSay, ws } = r
+  // U347: into the box of a tab you see (drafts.ts insertInto), its pictures over the Reader's as its own; said when it
+  // wasn't on screen already
+  const intoTab = async (to: TabView, text: string, files: ActionFile[] = [], say = 'say what to do with it') => {
+    const reader = inReader(to.id)
+    const pics = reader ? files.filter(f => f.image) : []
+    const typed = withPaths(text, files.filter(f => !pics.includes(f)).map(f => f.path))
+    const seen = reader && tab?.id === to.id && !dialog
+    if (typed || !pics.length) await insertInto(to, typed, { reader, save: (id, x) => api.call('tabDraft', { tab: id, ...(x !== undefined && { text: x }) }), send: p => api.call('send', p) })
+    for (const f of pics) giveDraftPic(to.id, { path: f.path, ...((url => url && { url })(await api.call<string>('aiImage', { path: f.path }).catch(() => ''))) })
+    goTab(to.id)
+    if (!reader) xterms.get(to.id)?.focus()
+    else requestAnimationFrame(() => (e => e && (e.focus(), e.setSelectionRange(e.value.length, e.value.length)))(document.querySelector<HTMLTextAreaElement>(`[data-reader="${CSS.escape(to.id)}"] .rd-box textarea`)))
+    if (!seen) toast(`In ${to.name}'s ${reader ? 'box' : 'prompt'}: ${say}`)
+  }
+  const intoAgent = (wsId: string, text: string, files?: ActionFile[]) => {
     const live = view?.tabs.filter(t => t.workspace === wsId && t.kind === 'agent' && t.status !== 'exited') ?? []
     const to = live.find(t => t.id === tab?.id) ?? live[0]
-    if (!to) return Promise.reject(new Error('No agent runs here: start one (＋ in the tab bar)'))
-    return api.call('send', { target: to.id, text, enter: false }).then(() => (goTab(to.id), xterms.get(to.id)?.focus(), toast(`In ${to.name}'s prompt: say what to do with it`)))
+    return to ? intoTab(to, text, files) : Promise.reject(new Error('No agent runs here: start one (＋ in the tab bar)'))
   }
   // extensions' actions offered where you work (widget.json's show and key: WidgetMenu), of the ones on: a place's, a
   // workspace's (not a terminal's, a browser's or a host's: no extensions there), a file's by match
@@ -79,7 +94,7 @@ export function widgetsOf(r: WidgetsIn) {
     setNote(null)
     const put = r.insert !== undefined || !!r.files?.length
     const text = withPaths(r.insert ?? '', (r.files ?? []).map(f => f.path))
-    if (put) into ? into({ text: r.insert ?? '', files: r.files }) : ctx.ws ? await intoAgent(ctx.ws, text).catch(e => toast(String(e.message))) : copy(text)
+    if (put) into ? into({ text: r.insert ?? '', files: r.files }) : ctx.ws ? await intoAgent(ctx.ws, r.insert ?? '', r.files).catch(e => toast(String(e.message))) : copy(text)
     if (r.open) widgetApi.open(r.open)
     if (r.send) void widgetDo(inWs(w, ctx.ws), { do: 'send', prompt: r.send }, m.title) // to the workspace's agent, asked first
     if (r.toast || r.modal) widgetApi.say(w.id, r, ctx.ws)
@@ -236,5 +251,5 @@ export function widgetsOf(r: WidgetsIn) {
       await choose(`${f}, in full`, full.text, [{ label: 'Back', primary: true }])
     }
   }
-  return { cfgSheet, extInserts, extItems, extMenus, extOn, extRun, extWs, hereCtx, intoAgent, keyText, openPort, repoSheet, widgetApi } as const
+  return { cfgSheet, extInserts, extItems, extMenus, extOn, extRun, extWs, hereCtx, intoAgent, intoTab, keyText, openPort, repoSheet, widgetApi } as const
 }

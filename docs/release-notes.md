@@ -11,6 +11,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's turn on Claude that you stop, that hangs or that hits a limit counts what it had already spent (an estimate, marked ~) in its spend a day and in Usage, instead of nothing; a turn that went on with a fallback counts both.
 - What you haven't saved or sent yet survives a reload of Laki's window: a workflow's edits (*Restored what you hadn't saved*, with *Discard*), your notes on a PDF, a picture or a file, and the message in Review's agent pane.
 - A comment you're writing on a line of a diff isn't lost when you click another line or press Esc: a mark in the gutter opens it again, *Cancel* has *Undo*, and a line that's gone from the diff keeps it over the file, with *Copy*.
+- What an extension inserts goes to the box you see: the Reader's while it's open (a blank line after what's there, its pictures over the box), not the terminal behind it, so your next message goes at once. The Reader and a bot's chat have the *Insert* button too, and nothing is typed into the menu of a question.
 
 ## 0.115.0 · Dec 28, 2026
 

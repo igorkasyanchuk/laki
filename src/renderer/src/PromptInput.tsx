@@ -24,6 +24,15 @@ import { liveUsd } from '../../shared/talk'
 import { cloudVoice, fnOn, historyOpen, liveSet, voiceLive, voiceLiveBy, voiceLiveHere, useHistory, useLevel, useVoice, voiceAgain, voiceAgents, voiceCopy, voiceSendTo, voiceIn, voiceSends, voiceStart, voiceStop } from './voice'
 
 // what an extension's action gives a prompt box: its insert at the cursor, its files attached
+// U347: a box's Insert button: the actions' menu; the Reader's and a bot's box have it too, only with something in it
+export const InsertButton = ({ list, openMenu, onPick, onErr }: { list?: Inserts; openMenu: ReturnType<typeof useMenu>[1]; onPick: (t: Inserted) => void; onErr: (e: string) => void }) =>
+  list?.length ? (
+    <button type="button" className="ib" aria-label="Insert from an extension" aria-haspopup="menu" data-tip="Insert from an extension" onMouseDown={e => e.preventDefault()} onClick={e => openMenu(e, [{ head: 'Insert' }, ...list.map(x => ({ label: x.label, sub: x.sub, icon: 'panel' as const, run: () => void x.run().then(t => t && onPick(t), er => onErr(String(er?.message ?? er))) }))])}>
+      <Icon name="panel" />
+    </button>
+  ) : null
+// an action's files as a box shows them: a picture with its thumbnail (none: a chip), another a chip
+export const filePics = (fs: ActionFile[]): Promise<Img[]> => Promise.all(fs.map(f => (f.image ? api.call<string>('aiImage', { path: f.path }).then(url => ({ path: f.path, url }), () => ({ path: f.path, size: f.size })) : { path: f.path, size: f.size })))
 export type Inserted = { text: string; files?: ActionFile[] }
 export type Inserts = { label: string; sub?: string; run: () => Promise<Inserted | undefined> }[] // a box's Insert menu: extensions' actions (show prompt)
 export type Img = { path: string; url?: string; size?: number; text?: string; far?: true; secret?: string } // secret: #1's, attached on purpose (Attach › Secret…, /secret): its name, the value in its 0600 file at path; far: too big to attach, its own path (keepFile's local); saved file, and a data: URL for an image's thumbnail (none: another file, a chip; size: its bytes; text: a long paste's, #10)
@@ -481,7 +490,7 @@ export function PromptInput(p: {
     const kept = (t.files ?? []).filter(f => f.image || p.saveFile)
     const typed = withPaths(t.text, (t.files ?? []).filter(f => !kept.includes(f)).map(f => f.path))
     if (typed) insertText(typed)
-    if (kept.length) void Promise.all(kept.map(f => (f.image ? api.call<string>('aiImage', { path: f.path }).then(url => ({ path: f.path, url }), () => ({ path: f.path, size: f.size })) : { path: f.path, size: f.size }))).then(x => p.onImages(i => [...i, ...x]))
+    if (kept.length) void filePics(kept).then(x => p.onImages(i => [...i, ...x]))
   }
   const cmp = useComplete(box, p.complete, p.onChange, secrets ? () => void secretAdd() : undefined)
   const saving = useRef(0)
@@ -695,11 +704,7 @@ export function PromptInput(p: {
         {p.lead}
         {!p.lead && mic}
         {imp.button}
-        {!!p.inserts?.length && (
-          <button type="button" className="ib" aria-label="Insert from an extension" aria-haspopup="menu" data-tip="Insert from an extension" onMouseDown={e => e.preventDefault()} onClick={e => openMenu(e, [{ head: 'Insert' }, ...p.inserts!.map(x => ({ label: x.label, sub: x.sub, icon: 'panel' as const, run: () => void x.run().then(t => t && inserted(t), er => setErr(String(er?.message ?? er))) }))])}>
-            <Icon name="panel" />
-          </button>
-        )}
+        <InsertButton list={p.inserts} openMenu={openMenu} onPick={inserted} onErr={setErr} />
         {err && <span className="warn small">{err}</span>}
         {(p.tools || p.lead || p.send) && (
           <span className="prompt-tools-end">

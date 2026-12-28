@@ -45,7 +45,7 @@ import { type BotTab as Tab, linkWorkspaces, specLink, wsLink } from './links'
 import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
-import { Composer, PromptInput, useDraft } from './PromptInput'
+import { Composer, type Inserts, PromptInput, useDraft } from './PromptInput'
 import { Folded, LoneRefs, Markdown } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
 import { keyTip, ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
@@ -109,7 +109,7 @@ const saveBot = (name: string, f: unknown, md?: true) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
-export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab, view, onClose, onPick, onBoard, onSpec }: { at: string; board: boolean; thread?: string; tab?: Tab; place: unknown /* App's dialog: a new one each time you're sent here */; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab, thread?: string) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */ }) {
+export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab, view, onClose, onPick, onBoard, onSpec, inserts }: { at: string; board: boolean; thread?: string; tab?: Tab; place: unknown /* App's dialog: a new one each time you're sent here */; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab, thread?: string) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */; inserts?: (project?: string) => Inserts /* U347 */ }) {
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
   const widthTo = (w: number, save = false) => (setListWidth(listW(w)), save && keep('laki.botsListW', listW(w)))
@@ -423,7 +423,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
               {find && <BotFind key={`find-${b.id}`} b={b} onThread={t => (setTab('chat'), setThread(t))} onClose={() => setFind(false)} />}
               {tab === 'chat' && <BotShelf key={`shelf-${b.id}`} b={b} onArts={f => (setArtAt(f), setTab('arts'))} />}
               {tab === 'chat' ? (
-                <BotChats key={b.id} b={b} view={view} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} onPage={p => (setPageAt(p), setTab('arts'))} onTasks={() => setTab('tasks')} />
+                <BotChats key={b.id} b={b} view={view} inserts={inserts?.(b.projects?.length === 1 ? b.projects[0] : undefined)} open={thread} setOpen={setThread} onVault={v => ((vaultFill.v = v), setTab('settings'))} onPage={p => (setPageAt(p), setTab('arts'))} onTasks={() => setTab('tasks')} />
               ) : tab === 'tasks' ? (
                 <div className="bot-tab" key={b.id}>
                   <ScrollEdge glass />
@@ -960,12 +960,12 @@ const BotOlder = lazy(() => import('./BotOlder')) // A192
 // F9: its chat and, beside it, the thread you opened (a message's Start a thread, its chip, the bar's Threads): a chat of
 // its own under a head (its title: a click renames it; Close thread or Open again; ×); a narrow window: over the chat,
 // ‹ back to it. Its memory, tasks, vault and limits are the bot's; one of its chats at work at a time (the daemon's)
-function BotChats({ b, view, open, setOpen, onVault, onPage, onTasks }: { b: BotView; view: View; open?: string; setOpen: (id?: string) => void; onVault: (value: string) => void; onPage?: (p: string) => void; onTasks?: () => void }) {
+function BotChats({ b, view, inserts, open, setOpen, onVault, onPage, onTasks }: { inserts?: Inserts; b: BotView; view: View; open?: string; setOpen: (id?: string) => void; onVault: (value: string) => void; onPage?: (p: string) => void; onTasks?: () => void }) {
   const th = b.threads?.find(t => t.id === open)
   const [err, setErr] = useState('')
   const op = (o: object) => (setErr(''), api.call<BotThread>('botThread', { id: b.id, thread: th?.id, ...o }).catch(fail(setErr)))
   const start = (m: AiMsg) => api.call<BotThread>('botThread', { id: b.id, op: 'new', from: m.at, title: m.text.split('\n').find(l => l.trim())?.replace(/^[#>*\s-]+/, '').replace(/^(.{40,56}?)[\s,.;:].*$/, '$1…'), quote: m.text }).then(t => setOpen(t.id))
-  const main = <BotChat b={b} view={view} onVault={onVault} onThread={setOpen} onStart={start} onPage={onPage} onTasks={onTasks} />
+  const main = <BotChat b={b} view={view} inserts={inserts} onVault={onVault} onThread={setOpen} onStart={start} onPage={onPage} onTasks={onTasks} />
   if (!th) return !open ? main : <>{main}<Suspense fallback={null}><BotOlder b={b} of={open} open={setOpen} /></Suspense></> // A192: read only
   const rename = () => void askText('Rename the thread', { value: th.title, ok: 'Rename' }).then(title => void (title?.trim() && op({ op: 'rename', title })))
   return (
@@ -991,7 +991,7 @@ function BotChats({ b, view, open, setOpen, onVault, onPage, onTasks }: { b: Bot
           <IconButton icon="x" title="Hide it (it stays open)" onClick={() => setOpen(undefined)} />
         </div>
         {err && <div className="ai-err">{err}</div>}
-        <BotChat key={th.id} b={b} view={view} onVault={onVault} thread={th} onPage={onPage} onTasks={onTasks} />
+        <BotChat key={th.id} b={b} view={view} inserts={inserts} onVault={onVault} thread={th} onPage={onPage} onTasks={onTasks} />
       </aside>
     </div>
   )
@@ -1240,7 +1240,7 @@ function BotFocusLine({ b, f, thread, onErr }: { b: BotView; f: BotFocus; thread
   )
 }
 const onFront = (f: () => void) => (window.addEventListener('focus', f), window.addEventListener('blur', f), () => (window.removeEventListener('focus', f), window.removeEventListener('blur', f)))
-function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks }: { b: BotView; view: View; onVault: (value: string) => void; thread?: BotThread; onThread?: (id: string) => void; onStart?: (m: AiMsg) => Promise<unknown>; onPage?: (p: string) => void; onTasks?: () => void }) {
+function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage, onTasks }: { inserts?: Inserts; b: BotView; view: View; onVault: (value: string) => void; thread?: BotThread; onThread?: (id: string) => void; onStart?: (m: AiMsg) => Promise<unknown>; onPage?: (p: string) => void; onTasks?: () => void }) {
   const chat = `bot:${b.id}${thread ? `:${thread.id}` : ''}`
   const lift = useToastLift()
   const [d, setD] = useState<ChatData>()
@@ -1558,6 +1558,7 @@ function BotChat({ b, view, onVault, thread, onThread, onStart, onPage, onTasks 
             onChange={setText}
             images={images}
             onImages={setImages}
+            inserts={inserts}
             save={(data, ext) => api.call<string>('imageSave', { data, ext })}
             saveFile={(data, name) => api.call<string>('fileSave', { data, name })}
             dictate={bridge?.dictate}

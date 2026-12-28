@@ -761,7 +761,7 @@ a file's right click, a shortcut, or the new-workspace prompt. A command's or an
 | `key` | a shortcut, with Alt (⌘ and ⌘⇧ alone are Laki's, ⌃ alone a terminal's: ⌃C, ⌃E): it runs with the workspace and tab you're in |
 | `ask` | a question first: the answer is its `$WIDGET_ARG` (Cancel: it doesn't run) |
 | `confirm` | a yes or no first |
-| `insert` | what it prints (its JSON's `"insert"`, else all of it) goes into the prompt: the box it was picked in, else the workspace's agent's prompt (typed, not sent), else the clipboard |
+| `insert` | what it prints (its JSON's `"insert"`, else all of it) goes into the prompt: the box it was picked in (the new-workspace page's, Laki AI's, Send later's, the Reader's, a bot's chat's: its *Insert* button), else the workspace's agent's (the Reader's box while that's shown, after a blank line when it holds something; its terminal's prompt otherwise: typed, not sent; refused while the agent asks something), else the clipboard |
 | `view` | its full view opens after it runs: a **file opener** prints `{"data": …}` about `$LAKI_FILE`, and its full view opens as a tab beside the file's preview (closed like one); anywhere else, a dialog |
 
 Where it was picked comes with it: `$LAKI_CTX` (JSON: `ws`, the workspace as `$LAKI_WIDGET_WS` has it; `tab`, `{ id,
