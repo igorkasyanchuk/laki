@@ -1,7 +1,7 @@
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { keyFor, keyMap, keyShow } from '../../shared/keys'
-import { followupOf, NO_PROJECT, profileOn, aiOn as aiOnOf } from '../../shared/types'
+import { followupOf, redBefore, NO_PROJECT, profileOn, aiOn as aiOnOf } from '../../shared/types'
 import { opLeft, opWords } from '../../shared/nextStep'
 import { parseBatchTasks } from '../../shared/batchPrompt'
 import { hasCap } from '../../shared/caps'
@@ -2700,6 +2700,8 @@ export function ShowStrip({ tab, onClose, onCopy, view }: { tab: TabView; onClos
 // failing one's output; over to you: Check again; a review's notes: Send to the agent. A pass with nothing to say
 // shows nothing here (the row and the step button say checked)
 const CHECK_MARK = { wait: '·', run: '', pass: '✓', fail: '✗', skip: '–' }
+// F172: one that fails on the branch's base too
+const old = (s: CheckRun['steps'][number], f: { name: string; file?: string }) => !!s.known?.tests.some(t => t.name === f.name && t.file === f.file)
 export function CheckStrip({ tab, check, onNow, onRest, onAgain, onStop, onSend, onHide, onOpen, onOne }: { tab: TabView; check: CheckRun; onNow?: () => void /* R304 */; onRest?: () => void /* R301 */; onOne?: (tests: { name: string; file?: string }[]) => void /* F122 */; onAgain: () => void; onStop: () => void; onSend: (text: string) => void; onHide: () => void; onOpen?: (path: string, line?: number) => void }) {
   const failed = check.steps.find(s => s.state === 'fail')
   const alone = onOne && check.status !== 'checking' ? (failed?.fails?.tests.filter(t => t.cmd) ?? []) : [] // F122
@@ -2713,7 +2715,7 @@ export function CheckStrip({ tab, check, onNow, onRest, onAgain, onStop, onSend,
   const yours = check.status === 'over' || (check.status === 'failed' && !!check.quiet) // F91: laki check's
   const head =
     check.status === 'unchecked'
-      ? `Not checked: ${check.why ?? "its check didn't run"}`
+      ? redBefore(check) ? `Red before this branch too: ${check.steps.find(s => s.known)!.known!.tests.length === 1 ? 'one test fails' : `${check.steps.find(s => s.known)!.known!.tests.length} tests fail`} on ${check.steps.find(s => s.known)!.known!.sha.slice(0, 7)}, so nothing was sent back` : `Not checked: ${check.why ?? "its check didn't run"}`
     : check.line
       ? `Its check waits its turn: number ${check.line} in line`
     : check.status === 'checking'
@@ -2746,8 +2748,10 @@ export function CheckStrip({ tab, check, onNow, onRest, onAgain, onStop, onSend,
             {s.state === 'fail' && s.fails && (
               // its failed tests (shared/testFails.ts): a click opens one at its line in the side panel
               <ul className="check-fails" aria-label="Failed tests">
-                {s.fails.tests.map(f => (
+                {!!s.known && s.fails.tests.length > s.known.tests.length && <li className="muted">New here:</li>}
+                {[...s.fails.tests].sort((a, b) => Number(old(s, a)) - Number(old(s, b))).map((f, i, all) => (
                   <li key={`${f.file}|${f.name}`}>
+                    {old(s, f) && !(i && old(s, all[i - 1])) && <div className="muted">Failed before this branch too ({s.known!.sha.slice(0, 7)}):</div>}
                     {f.file && onOpen ? (
                       <button type="button" className="link" data-tip={`${f.file}${f.line ? `:${f.line}` : ''}`} onClick={() => onOpen(f.file!, f.line)}>
                         {f.name}

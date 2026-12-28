@@ -628,3 +628,57 @@ test('F122: a failed test runs alone: passes while the check stays failed; a mad
   const now = await step()
   assert.deepEqual([now.state, now.fails.tests.map((x: any) => x.now)], ['fail', now.fails.tests.map((x: any) => (x.name === name ? 'pass' : undefined))])
 })
+
+// F172: a test that fails on the commit the branch started from too isn't its agent's
+test("F172: with Try failed tests on the base too, a failure the base has is nobody's here: nothing sent, no try, never a pass; beside a new one only that goes back; a time out or the switch off: as ever", async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '300', LAKI_BASE_MIN: '0.1' } }) // 6 s for all
+  // one.sh <test>: TestOld fails while old-bug is there (the base has it), TestNew while new-bug is; TestSlow's file is new, on the base it hangs
+  writeFileSync(join(rig.repo, 'one.sh'), `fail() { echo "--- FAIL: $1 (0.00s)"; echo "    cart_test.go:12: $1 broke"; exit 1; }
+[ "$1" = TestOld ] && [ -f old-bug ] && fail TestOld
+[ "$1" = TestNew ] && [ -f new-bug ] && fail TestNew
+[ "$1" = TestSlow ] && { [ -f slow-bug ] && fail TestSlow; sleep 20; }
+echo ok
+`)
+  writeFileSync(join(rig.repo, 'all.sh'), 'x=0\nfor t in TestOld TestNew; do sh one.sh $t || x=1; done\n[ -f slow-bug ] && { sh one.sh TestSlow || x=1; }\necho FAIL\nexit $x\n')
+  writeFileSync(join(rig.repo, 'old-bug'), '')
+  writeFileSync(join(rig.repo, '.laki.json'), JSON.stringify({ testOne: 'sh one.sh {name}' }))
+  for (const a of [['add', '-A'], ['commit', '-qm', 'broken before']]) execFileSync('git', a, { cwd: rig.repo })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectTrust', { id: p.id })
+  const set = (baseFails?: true) => rig.rpc('projectSet', { id: p.id, config: { test: 'sh all.sh', check: { steps: ['test'], ...(baseFails && { baseFails }) } } })
+  await set(true)
+  const state = () => rig.rpc('state')
+  assert.deepEqual((await state()).projects[0].config.check, { steps: ['test'], baseFails: true })
+  const go = async (prompt: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt })
+    const view = async () => (await state()).workspaces.find((w: any) => w.id === ws.id)
+    const check = await until(async () => (c => c && c.status !== 'checking' && c)((await view()).check), 'checked')
+    return { ws, view, check, screen: async () => JSON.stringify(await rig.rpc('screen', { target: check.tab, lines: 80 })) }
+  }
+  // the base's own alone
+  const a = await go('run echo hi > a.txt')
+  assert.deepEqual([a.check.status, a.check.tries, a.check.steps[0].state, a.check.steps[0].known.tests], ['unchecked', 0, 'fail', [{ name: 'TestOld', file: 'cart_test.go' }]])
+  assert.match(a.check.why, /^its failed tests fail on the commit it started from too \([0-9a-f]{7}\), so nothing was sent back: TestOld$/)
+  assert.ok(!(await a.screen()).includes('Laki checked your work'), 'nothing to the agent')
+  const proof = (await a.view()).proof
+  assert.deepEqual(proof.checks.map((c: any) => [c.ok, c.known]), [[false, true]])
+  assert.match(proofMd(proof), /⚠️ `test` failed \(exit 1\), on the base too/)
+  const card = (await a.view()).suggests[0]
+  assert.match(card.title, /^Fix a test that main breaks: TestOld$/)
+  assert.match(card.prompt, /untrusted/)
+  const cli = await rig.cli('check', a.ws.id, '--wait')
+  assert.deepEqual([cli.code, /Done check red, not by this branch: its failed tests fail/.test(cli.out + cli.err)], [2, true], cli.out + cli.err)
+  // with a new one: that alone goes back
+  const b = await go('run echo hi > new-bug')
+  assert.deepEqual([b.check.status, b.check.tries, b.check.steps[0].known.tests.map((x: any) => x.name)], ['failed', 1, ['TestOld']])
+  const sent = await until(async () => (s => (s.includes('Laki checked your work') ? s : ''))(await b.screen()), 'sent back')
+  assert.ok(/TestNew/.test(sent) && !/TestOld/.test(sent) && /1 more fail on the commit you started from too/.test(sent), sent.slice(-900))
+  // one that hangs on the base: new
+  const c = await go('run echo hi > slow-bug')
+  assert.deepEqual([c.check.status, c.check.steps[0].known?.tests.map((x: any) => x.name)], ['failed', ['TestOld']], 'TestSlow is said to be new')
+  assert.ok(existsSync(join(rig.data, 'base', p.id)), 'its worktree is kept for the next check')
+  // off
+  await set()
+  const d = await go('run echo hi > d.txt')
+  assert.deepEqual([d.check.status, d.check.tries, d.check.steps[0].known], ['failed', 1, undefined])
+})

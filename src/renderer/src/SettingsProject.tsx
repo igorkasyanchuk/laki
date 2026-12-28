@@ -1003,6 +1003,9 @@ export function ProjectSection(p: {
             <Switch className="switch-row" disabled={!checkNow.steps?.includes('test') || state === 'off'} on={!!checkNow.retryFlaky} onChange={v => setC(y => ({ ...y, check: { ...checkNow, retryFlaky: v || undefined } }))}>
               <Says title="Run failed tests once more" hint="On the same files: passing then, they're flaky, and nothing goes back to the agent. Seen 3 times in 14 days, Laki suggests a task to fix one" />
             </Switch>
+            <Switch className="switch-row" disabled={!checkNow.steps?.includes('test') || state === 'off'} on={!!checkNow.baseFails} onChange={v => setC(y => ({ ...y, check: { ...checkNow, baseFails: v || undefined } }))}>
+              <Says title="Try failed tests on the base too" hint="Up to 10, each alone, on the commit the branch started from: one that fails there isn't sent to the agent and spends no try. Only those: the check stays red, never a pass" />
+            </Switch>
             <FlakyTests project={p.project.id} flakes={p.project.flakes} />
             <label className="switch-row">
               <input type="number" min={1} max={60} style={{ width: 80 }} value={checkNow.minutes ?? ''} placeholder="10" disabled={state === 'off' || !checkNow.steps?.length} aria-label="Minutes a script may take" onChange={e => setC(y => ({ ...y, check: { ...checkNow, minutes: e.target.value ? Math.min(60, Math.max(1, Math.round(Number(e.target.value)))) : undefined } }))} />

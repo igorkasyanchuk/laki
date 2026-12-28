@@ -23,7 +23,7 @@ import { readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import type { AiAsk, BotAskCard, BotJoin, BotPrompt, BotQuiet } from '../shared/types.ts'
 import { botIn, botRefs, botRoom, followOf, cardOpts } from '../shared/botLive.ts'
-import { BOT_JOINS, JOIN_TABS, onlyProjects, PERM_ASKS, recorded, withinCeiling } from '../shared/types.ts'
+import { redBefore, BOT_JOINS, JOIN_TABS, onlyProjects, PERM_ASKS, recorded, withinCeiling } from '../shared/types.ts'
 import type { View } from '../shared/types.ts'
 import { parseAt } from '../shared/when.ts'
 import { lastKept } from './reply.ts'
@@ -1926,7 +1926,7 @@ export function botsWire(w: BotWake) {
       if (status === 'over') typedOff(tab.id)
       const a = agentOf(tab)
       const out = status === 'failed' || status === 'over' ? text.trim() : ''
-      const said = status === 'skipped' ? `${a} ended its turn` : status === 'unchecked' ? `${a} ended its turn, not checked: its Done check didn't run (${redact(text).slice(0, 300)})` : status === 'red' ? `${a} ended its turn; ${text}, for another tab's turn` : status === 'passed' ? `${a} ended its turn and its Done check passed` : status === 'failed' ? `${a}'s Done check failed (the agent works on it)` : `${a}'s Done check failed again and is over to the user`
+      const said = status === 'skipped' ? `${a} ended its turn` : status === 'unchecked' ? `${a} ended its turn, not checked: its Done check ${redBefore(checks.get(ws.id)) ? 'is red, not by its change' : "didn't run"} (${redact(text).slice(0, 300)})` : status === 'red' ? `${a} ended its turn; ${text}, for another tab's turn` : status === 'passed' ? `${a} ended its turn and its Done check passed` : status === 'failed' ? `${a}'s Done check failed (the agent works on it)` : `${a}'s Done check failed again and is over to the user`
       const q = [out && `Check: ${out}`, last && `Answer: ${last}`].filter(Boolean).join('\n\n')
       const more = status === 'passed' ? checkSays(checks.get(ws.id), proofs.get(ws.id)?.facts) : undefined // A108
       const [what, quoted] = typedSays(typed, `${said}${more ? `, with ${more.head}` : ''}${artGrew(ws.id)}`, `${more?.body ? `:\n${fenced(redact(more.body))}\n` : q ? '. ' : ''}${q ? `Its ${out ? 'check output' : ''}${out && last ? ' and ' : ''}${last ? 'last answer' : ''}:` : ''}`, q, quoteOf)
@@ -1996,7 +1996,7 @@ export function standing(ws: Workspace, tabs: Tab[], whole: boolean, late = fals
     }
   }
   const c = whole ? checks.get(ws.id) : undefined
-  if (c && c.status !== 'checking') says.push(`its Done check ${c.status === 'passed' ? 'passed' : c.status === 'failed' ? 'failed' : c.status === 'unchecked' ? `didn't run (${redact(c.why ?? '').slice(0, 300)})` : 'failed again and is over to the user'}`)
+  if (c && c.status !== 'checking') says.push(`its Done check ${c.status === 'passed' ? 'passed' : c.status === 'failed' ? 'failed' : c.status === 'unchecked' ? `${redBefore(c) ? 'is red, not by its change' : "didn't run"} (${redact(c.why ?? '').slice(0, 300)})` : 'failed again and is over to the user'}`)
   const pr = whole ? prOf(ws.id) : undefined
   if (pr) says.push(`PR #${pr.number} ${/merged/i.test(pr.state) ? 'merged' : /closed/i.test(pr.state) ? 'closed' : pr.conflict ? `open, conflicts with ${pr.base ?? 'its base'}` : pr.checks === 'fail' ? 'open, its checks failed' : pr.checks === 'pass' ? 'open, its checks passed' : 'open'}`)
   return says.length ? { what: `${says.join('; ')}${quotes.length ? '. Quoted:' : ''}`, quoted: quotes.join('\n\n') } : undefined

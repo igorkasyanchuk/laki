@@ -29,6 +29,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The *Daily spend cap* counts everything Laki pays for: agents, bots, Laki AI and workflows, each part shown under it. Past it bots' own turns and workflows' AI blocks wait till tomorrow or your raise, and nothing is lost.
 - With *Hide secret-looking variables from agents* on, extensions don't get them either: one names the variables it uses in its `needs.env`, *Turn on* lists them, and a run that fails for want of one says which.
 - An extension's own page (a `widget.html` with a script) can take new data without being loaded again: `laki.onData(fn)` is called after each fetch, and its scroll, fields and open groups stay.
+- A Done check can try its failed tests on the commit the branch started from (Settings › the project › Done check › *Try failed tests on the base too*): one that was broken before isn't sent to the agent and spends no try.
 
 ## 0.115.0 · Dec 28, 2026
 
