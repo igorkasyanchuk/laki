@@ -88,5 +88,6 @@ goes without it, the strip staying for the next message.
 **A ship's steps** (V106): the ship's script writes each step's name to `$LAKI_STEP` as it starts it (`stp`, ship.ts); shipSteps.ts reads it
 while the tab runs (400 ms; an SSH host's 2 s), puts it on the view (`WorkspaceView.ship`) and, as it fails, the terminal's last 12 lines,
 redacted. The sheet stays (peek, modeless) and draws ShipSteps.tsx: closing it stops nothing, opening Ship again while one runs shows it,
-one that went well closes after 6 s, not under the mouse; *Show output* is the ship's tab, *Back to the form* keeps the words (`shipKept`).
+one that went well closes after 6 s, not under the mouse; *Show output* is the ship's tab, *Back to the form* keeps the words (`shipKept`);
+U351: a failed one has *Send to agent* (`shipFixPrompt`, only with an agent running there) and *Copy*, a PR's *Copy link*.
 A phone and an older daemon: the ship's tab in front, as before. The Dock's bar uses the steps (`shipPart`, tray.ts).

@@ -54,7 +54,7 @@ const walkSaved = (): Record<string, true> => {
   }
 }
 
-export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onPull, onOverlaps, onShow }: { onShow?: (tab: string) => void /* V106: it stays and shows the ship's steps; this shows its terminal. None (a phone): it closes, the terminal in front */; onPull?: () => Promise<unknown> /* F100 */; ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
+export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onPull, onOverlaps, onShow, onAgent }: { onAgent?: (text: string) => Promise<unknown> /* U351: ShipSteps' */; onShow?: (tab: string) => void /* V106: it stays and shows the ship's steps; this shows its terminal. None (a phone): it closes, the terminal in front */; onPull?: () => Promise<unknown> /* F100 */; ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
   const [runs, setRuns] = useState(() => (ws.ship && !ws.ship.end ? ws.ship.tab : undefined)) // V106: the ship on screen: one at work as it opens too
   const seen = useRef<ShipRun>(undefined) // that ship as last seen: the view drops it 10 minutes after its end
   if (ws.ship && ws.ship.tab === runs) seen.current = ws.ship
@@ -282,7 +282,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   if (runs && onShow && !lost)
     return (
       <Modal title={title} onClose={onClose} wide sheet modeless className="ship-sheet ship-peek">
-        <ShipSteps run={run} lab={ws.pr?.forge === 'gitlab'} onShow={() => (onClose(), onShow(runs))} onBack={() => (setRuns(undefined), load(true))} onClose={onClose} />
+        <ShipSteps run={run} lab={ws.pr?.forge === 'gitlab'} onAgent={onAgent} onShow={() => (onClose(), onShow(runs))} onBack={() => (setRuns(undefined), load(true))} onClose={onClose} />
       </Modal>
     )
   return (

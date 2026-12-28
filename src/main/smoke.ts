@@ -1821,7 +1821,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         rmSync(hook, { force: true })
         git('config', '--unset', 'remote.origin.pushurl')
       }
-    }, async () => (await hasText('.ship-run-foot button', 'Show output')) && (await js<number>("document.querySelectorAll('.ship-steps > li').length")) >= 3],
+    }, async () => (await hasText('.ship-run-foot button', 'Show output')) && (await hasText('.ship-run-foot button', 'Copy')) && (await js<number>("document.querySelectorAll('.ship-steps > li').length")) >= 3],
     ['ship-steps-back', async () => {
       await clickText('.ship-run-foot button', 'Back to the form')
       await waitFor(() => js<boolean>(`!!document.querySelector('.ship-form input')?.value`), 'the form, its words kept')

@@ -1,15 +1,19 @@
 // V106: the Ship sheet while its ship runs: four steps, the terminal a click away; how it ended: the PR, or what failed
-import { useEffect, useRef } from 'react'
-import { type ShipRun, shipRows } from '../../shared/shipSteps'
+import { useEffect, useRef, useState } from 'react'
+import { shipFixPrompt, type ShipRun, shipRows } from '../../shared/shipSteps'
 import { openExternal } from './api'
 import { Glyph } from './Glyph'
 import { Icon } from './ui'
 import { prNo } from './text'
 
 const CLOSES = 6000 // went well: it closes by itself, not under the mouse
-export function ShipSteps({ run, lab, onShow, onBack, onClose }: { run?: ShipRun /* none yet: asked for */; lab?: boolean; onShow: () => void; onBack: () => void; onClose: () => void }) {
+export function ShipSteps({ run, lab, onAgent, onShow, onBack, onClose }: { run?: ShipRun /* none yet: asked for */; lab?: boolean; onAgent?: (text: string) => Promise<unknown> /* U351: to the workspace's agent (none: no button); sent: the sheet closes */; onShow: () => void; onBack: () => void; onClose: () => void }) {
   const over = useRef(false)
   const ok = run?.end === 'ok'
+  const [sending, setSending] = useState(false)
+  const [err, setErr] = useState('')
+  const [copied, setCopied] = useState(false)
+  const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)), (e: Error) => setErr(`Not copied: ${e.message}`))
   useEffect(() => {
     if (!ok) return
     const t = setInterval(() => over.current || onClose(), CLOSES)
@@ -30,7 +34,15 @@ export function ShipSteps({ run, lab, onShow, onBack, onClose }: { run?: ShipRun
       <div className="ship-run-foot">
         {ok && <span>{run.pr ? prNo({ number: run.pr.number, ...(lab && { forge: 'gitlab' as const }) }) : run.steps.includes('push') ? 'Pushed' : 'Committed'}</span>}
         {ok && run.pr && <button type="button" className="primary" onClick={() => (openExternal(run.pr!.url), onClose())}>Open</button>}
-        {run?.end === 'failed' && <button type="button" className="primary" onClick={onBack}>Back to the form</button>}
+        {ok && run.pr && <button type="button" onClick={() => copy(run.pr!.url)}>{copied ? 'Copied' : 'Copy link'}</button>}
+        {err && <span className="warn small">{err}</span>}
+        {run?.end === 'failed' && onAgent && (
+          <button type="button" className="primary" disabled={sending} onClick={() => (setSending(true), setErr(''), void onAgent(shipFixPrompt(run, lab)).catch((e: Error) => (setErr(e.message), setSending(false))))}>
+            Send to agent
+          </button>
+        )}
+        {run?.end === 'failed' && <button type="button" className={onAgent ? undefined : 'primary'} onClick={onBack}>Back to the form</button>}
+        {run?.end === 'failed' && run.said && <button type="button" onClick={() => copy(run.said!)}>{copied ? 'Copied' : 'Copy'}</button>}
         <button type="button" onClick={onShow}>Show output</button>
       </div>
     </div>

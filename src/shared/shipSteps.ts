@@ -1,5 +1,7 @@
 // V106: a ship's four steps, as its script says them: its hooks, the commit, the push, the PR (fewer for Commit only and
 // Push). Pure: the Ship sheet's list, the Dock's bar
+import { fenced, untrusted } from './fence.ts'
+
 export const SHIP_STEPS = ['hooks', 'commit', 'push', 'pr'] as const
 export type ShipStep = (typeof SHIP_STEPS)[number]
 export type ShipRun = {
@@ -24,3 +26,6 @@ export function shipRows(run: Pick<ShipRun, 'steps' | 'step' | 'end'>, lab = fal
 }
 // how far, 0 to 1: never whole while it runs
 export const shipPart = (run: Pick<ShipRun, 'steps' | 'step' | 'end'>) => (run.end ? 1 : (run.steps.indexOf(run.step) + 0.5) / run.steps.length)
+// U351: a failed one for the workspace's agent (the sheet's Send to agent): the step, its terminal's last lines as data
+export const shipFixPrompt = (run: Pick<ShipRun, 'steps' | 'step' | 'said'>, lab = false) =>
+  `Shipping this branch from Laki stopped at “${shipRows(run, lab).find(r => r.step === run.step)?.name ?? run.step}”.${run.said?.trim() ? ` ${untrusted('Its last lines')}\n${fenced(run.said.trim())}\n` : ' '}Fix what stopped it. Don't skip, turn off or weaken a hook or a check to get past it, and don't push yourself: the user ships again from Laki.`

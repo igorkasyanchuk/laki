@@ -1016,7 +1016,8 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   file named with *View diff*: *Run them* or *Skip all hooks this time* (`--allow-hooks`, `--no-hooks`; never an
   agent's, nor over remote access). Tests the branch weakened (a test file deleted, a skip or only added, assertions
   taken out, not moved) get a warning line with *Send to agent*, never a stop; a Done check that passed on them says
-  so on its Proof card. When the PR Ship opened
+  so on its Proof card. A ship that fails (a hook, a refused push) shows its last lines with *Send to agent* (the step and those lines, to fix
+  the cause without going round the hooks) and *Copy*; one that opened a PR has *Copy link*. When the PR Ship opened
   has grown by a third since (files or lines), a line on top says so, with *Update description*: a new draft, made as
   the first, against the PR's own, put there on your yes. One someone edited since stays unless you pick the new one,
   both shown (`laki ship <ws> --update-body`, `--replace` for that pick; an agent can't);
