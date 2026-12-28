@@ -11,7 +11,7 @@
 // same in all of it, <data>/shared/~<bot>~<thread, '' its main chat>.json (no workspace's id starts with ~): shared by the
 // bot and the workspaces it started from that thread (taskOf: the daemon's fromBot or keptBy, never the caller's word)
 import { randomBytes } from 'node:crypto'
-import { closeSync, constants, existsSync, mkdirSync, openSync, readdirSync, readSync, rmSync } from 'node:fs'
+import { closeSync, constants, existsSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmSync } from 'node:fs'
 import { readJson } from '../shared/conn.ts'
 import { redact } from './share.ts'
 import { join } from 'node:path'
@@ -171,6 +171,14 @@ export const taskFacts = (bot: string, thread: string) => parsed(capped(boardFil
 export function taskDrop(bot: string, thread?: string) {
   const at = join(dir, 'shared')
   for (const f of existsSync(at) ? readdirSync(at) : []) if (thread === undefined ? f.startsWith(taskKey(bot)) : f === `${taskKey(bot, thread)}.json`) rmSync(join(at, f), { force: true })
+}
+// A191: a deleted bot's boards, into its kept folder (away) and back
+export function taskBoards(bot: string, kept: string, away: boolean) {
+  const at = join(dir, 'shared')
+  const [from, to] = away ? [at, kept] : [kept, at]
+  const files = existsSync(from) ? readdirSync(from).filter(f => f.startsWith(taskKey(bot)) && f.endsWith('.json')) : []
+  if (files.length) mkdirSync(to, { recursive: true, mode: 0o700 })
+  for (const f of files) renameSync(join(from, f), join(to, f))
 }
 export const taskLeft = (f: Workspace['fromBot']) => void (f && !boardsOf(f.id, state.workspaces).includes(f.thread ?? '') && taskDrop(f.id, f.thread ?? ''))
 // laki_shared: get, set, rm or list a workspace's facts (its own, or a worker's it started: rpcGates' own reads), or

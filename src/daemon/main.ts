@@ -87,7 +87,7 @@ import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
 import * as briefsMod from './briefs.ts'
 import * as desktopsMod from './desktops.ts'
-import * as botsMod from './bots.ts'; import { planHooks, planLook } from './botHold.ts'
+import * as botsMod from './bots.ts'; import { planHooks, planLook } from './botHold.ts'; import { botRestore, botTrashList } from './botTrash.ts'
 import * as botWork from './botWork.ts'; import { giveUpCard } from './botGiveUp.ts'
 import { botTurn, botTurns } from './botTurns.ts'
 import { reviewAgentNotes, reviewNote, reviewNoteHide } from './reviewNotes.ts'; import * as threadMod from './threadDrafts.ts'
@@ -388,7 +388,7 @@ const api = {
   devCapture: (p: { target?: unknown; state?: unknown; from?: unknown }) => devCapture(p), // laki dev capture: a screen fixture (from source only; devCapture.ts)
   botAdd: (p: In<typeof botsMod.botAdd>) => botsMod.botAdd({ name: p?.name, about: p?.about, instructions: p?.instructions, group: p?.group, icon: p?.icon, color: p?.color, face: p?.face, projects: p?.projects, backend: p?.backend, preset: p?.preset, model: p?.model, level: p?.level, prompts: p?.prompts }), // Bots (Labs; bots.ts)
   botSet: ({ from: _, ...p }: In<typeof botsMod.botSet>) => botsMod.botSet(p),
-  botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), b.threads?.forEach(x => aiForget(botsMod.botChat(b.id, x.id))), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), // its ask stopped, its chat forgotten, then its folder to the Trash
+  botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), b.threads?.forEach(x => aiForget(botsMod.botChat(b.id, x.id))), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), botTrashList: () => botTrashList(), botRestore: ({ from: _, ...p }: In<typeof botRestore>) => botRestore(p), // its ask stopped, its chat forgotten, then its folder kept 30 days (A191)
   // an agent's (laki bot ask in its tab): its workspace's request, never the user's word (aiAsk's origin)
   botRouteMove: (p: In<typeof botRoute.botRouteMove>) => botRoute.botRouteMove(p), // A26: a routed message's Send elsewhere (the user's)
   botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean; from?: unknown; thread?: string; target?: string; byClient?: string; wait?: boolean }, c) =>

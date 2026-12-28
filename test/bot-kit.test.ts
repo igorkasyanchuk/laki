@@ -2,7 +2,7 @@
 // (a routine's turn on it, yours on the main one), a search of its chats, Export, Import (a profile and a project not
 // here left out, routines off) and Duplicate (with your memory lines)
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { quietTill, restTill } from '../src/shared/types.ts'
@@ -270,4 +270,64 @@ test('laki bot from the terminal: tasks add, done and give, ask - --thread --no-
   await assert.rejects(rig.rpc('botStop', { id: bot.id, from }), /an agent can't stop/)
   await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: 'x', thread: th.id, from }), /an agent can't pick one of Keeper's threads/)
   assert.equal((await rig.rpc('botAsk', { id: bot.id, text: 'x', from })).text, 'Noted.')
+})
+
+// A191: a deleted bot is kept 30 days, whole but for its secrets, and comes back the same, off
+test('A191: a deleted bot comes back with its id, instructions, memory, tasks, threads and routines, off; no secret kept; a taken name; past 30 days to the Trash; a bad key, an agent or a bot refused', async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Keeper', instructions: 'Short reports, links first.', projects: [p.id] })
+  const helper = await rig.rpc('botAdd', { name: 'Hand' })
+  await rig.rpc('botSet', { id: helper.id, under: bot.id })
+  await rig.rpc('botSet', { id: bot.id, memoryAdd: 'I like tea' })
+  const as = { bot: bot.id, botKey: BOT_KEY }
+  const task = (await rig.rpc('botTasks', { ...as, op: 'add', text: 'Watch the PRs' })).task
+  const th = await rig.rpc('botThread', { id: bot.id, op: 'new', title: 'cart' })
+  const secret = ['not', 'a', 'real', 'value'].join('-')
+  await rig.rpc('botVaultSet', { id: bot.id, name: 'SHOP_KEY', value: secret, sites: ['shop.example'] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'yours' })
+  await rig.rpc('botKeepWs', { id: bot.id, ws: ws.id })
+  const daily = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'look', when: 'every day at 9am', name: 'Daily' })
+  const off = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'look', when: 'every day at 9am', name: 'Rested' })
+  await rig.rpc('scheduleSet', { id: off.id, on: false })
+  const its = async () => (await rig.rpc('state')).bots.find((x: any) => x.id === bot.id)
+  const was = await its()
+
+  await rig.rpc('botRm', { id: bot.id })
+  assert.equal(await its(), undefined)
+  const l = await rig.rpc('botTrashList')
+  assert.deepEqual([l.days, l.bots.map((x: any) => [x.name, x.secrets])], [30, [['Keeper', 1]]])
+  const kept = join(rig.data, 'bots-deleted', l.bots[0].key)
+  assert.deepEqual([statSync(kept).mode & 0o777, statSync(join(kept, 'bot.json')).mode & 0o777], [0o700, 0o600])
+  for (const f of readdirSync(kept, { recursive: true, encoding: 'utf8' }).filter(f => statSync(join(kept, f)).isFile())) assert.ok(!readFileSync(join(kept, f), 'utf8').includes(secret), f)
+  const rows = async () => Object.fromEntries((await rig.rpc('state')).schedules.map((s: any) => [s.name, [s.on, s.pausedWhy]]))
+  assert.deepEqual(await rows(), { Daily: [false, 'its bot is gone'], Rested: [false, 'its bot is gone'] })
+  for (const key of ['../bots', `${l.bots[0].key}/..`, 'x', '', `${bot.id}-1`]) await assert.rejects(rig.rpc('botRestore', { key }), /no such deleted bot/, key)
+  const from = { ws: ws.id, tab: (await until(() => rig.tab(ws.id), 'its agent')).id }
+  await assert.rejects(rig.rpc('botRestore', { key: l.bots[0].key, from }), /can't bring back one of the user's bots/)
+  await assert.rejects(rig.rpc('botTrashList', { from }), /can't list the user's deleted bots/)
+
+  // its name taken meanwhile: a number; the rest as it was
+  await rig.rpc('botAdd', { name: 'keeper' })
+  const r = await rig.rpc('botRestore', { key: l.bots[0].key })
+  assert.deepEqual([r.id, r.name, r.routines, r.secrets], [bot.id, 'Keeper 2', 1, ['SHOP_KEY']])
+  const now = await its()
+  assert.deepEqual([now.off, now.instructions, now.memory.map((m: any) => m.text), now.tasks.map((x: any) => x.id), now.threads.map((x: any) => x.id)], [true, was.instructions, ['I like tea'], [task.id], [th.id]])
+  assert.deepEqual(await rows(), { Daily: [true, undefined], Rested: [false, undefined] })
+  assert.ok((await rig.rpc('state')).schedules.find((s: any) => s.id === daily.id).next > Date.now())
+  assert.equal((await rig.rpc('state')).bots.find((x: any) => x.id === helper.id).under, bot.id)
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).keptBy.id, bot.id)
+  assert.deepEqual((await rig.rpc('botTrashList')).bots, [])
+
+  // deleted again from the terminal, back by name; then past its 30 days: the Trash
+  assert.match((await rig.cli('bot', 'rm', 'Keeper 2')).out, /laki bot restore "Keeper 2"/)
+  assert.match((await rig.cli('bot', 'restore', 'Keeper 2')).out, /Keeper 2 is back, off/)
+  await rig.rpc('botRm', { id: bot.id })
+  await rig.rpc('scheduleTick', { now: Date.now() + 29 * 86400e3 })
+  assert.equal((await rig.rpc('botTrashList')).bots.length, 1)
+  await rig.rpc('scheduleTick', { now: Date.now() + 31 * 86400e3 })
+  assert.deepEqual((await rig.rpc('botTrashList')).bots, [])
+  const trash = process.platform === 'darwin' ? join(rig.home, '.Trash') : join(rig.data, 'trash')
+  assert.ok(readdirSync(trash).some(n => /^bot-Keeper-2-\d+$/.test(n) && existsSync(join(trash, n, bot.id, 'bot.json'))))
 })

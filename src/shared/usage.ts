@@ -264,6 +264,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               check and PR, asks you before it merges, ships or archives (yours only)
   laki bot unfollow <ws>                      take it back
   laki bot on|off|rm <name>                   turn it on or off | delete it (yours only)
+  laki bot restore [<name>]                   a deleted one back within 30 days, off, but for its secrets (no name: the list)
   laki bot export <name> [file]               its setup as a file (printed without one): no permissions, folders or vault
   laki bot import <file>                      a bot from that file, at Laki only, its routines off
   laki bot copy <name>                        a copy of it, with your memory lines (Duplicate)

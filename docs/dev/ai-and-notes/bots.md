@@ -32,8 +32,10 @@ level, `botAsk` and `botStop` at answer, the rest at Full):
   over its message box, Edit in place; `laki bot set --goal`, `laki bot ls` shows it), `group` (40, `''`
   clears), `pinned` and `railPin` (`true` stamps now, kept if set; `null` clears; a rail pin past `RAIL_PINS` refused:
   "The rail holds 5 pins: unpin one first"); `seen` (the page's, as it shows the chat) clears the unread mark.
-- `botRm { id }`: its ask stopped and its chat forgotten (`ai.ts` `aiForget`), then its folder to the Trash
-  (`archive.ts` `trashRoot`: `~/.Trash/bot-<name>-<time>/<id>` on a Mac, `<data>/trash` elsewhere). The workspaces it
+- `botRm { id }`: its ask stopped and its chat forgotten (`ai.ts` `aiForget`), then its folder to
+  `<data>/bots-deleted/<id>-<time>` with `bot.json` (A191, botTrash.ts `botKeep`: the whole Bot but today's counters, its helpers, routines, given workspaces
+  and task boards; not written: no delete; never a secret's value), from where `botRestore { key }` brings it back, off, `BOT_TRASH_DAYS` (30) long; then
+  `botTrashTick` moves it to the Trash (`archive.ts` `trashRoot`: `~/.Trash/bot-<name>-<time>/<id>` on a Mac, `<data>/trash` elsewhere). The workspaces it
   started stay, their Created by still naming it. A late write of its chat (an ask that was ending) is dropped
   (`changed`: no bot, no file).
 - `botAsk { id, text, images?, queue? }`: `aiAsk` on its chat with the caller's rpc (`aiRpcOf`). Every ask of a bot's

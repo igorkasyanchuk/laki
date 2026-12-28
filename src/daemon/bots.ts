@@ -19,7 +19,7 @@ import { bwrapArgv, wrapProfile } from '../shared/wrap.ts'
 import { argsFile, bwrapRun, realOf, sandboxBin, sbFile, wrapBin } from './wrapBox.ts'
 import { proxyFor } from './netProxy.ts'
 import { ptySock } from '../ptyhost/proto.ts'
-import { move, readJson, writeAtomic } from '../shared/conn.ts'
+import { readJson, writeAtomic } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import type { AiAsk, BotAskCard, BotJoin, BotPrompt, BotQuiet } from '../shared/types.ts'
 import { botIn, botRefs, botRoom, followOf, cardOpts } from '../shared/botLive.ts'
@@ -36,8 +36,7 @@ import { focusOf, focusSays } from '../shared/botFocus.ts'
 import { stats, wsStat } from './files.ts'
 import { whenSays } from '../shared/botWhen.ts'
 import { plainLine } from '../shared/island.ts'
-import { trashRoot } from './archive.ts'
-import { mailTaken, taskDrop } from './mailbox.ts'
+import { mailTaken } from './mailbox.ts'
 import { widgetEvent } from './widgetEvents.ts'
 import { batchHooks, botPhone, hearHooks, hidden as phoneHidden, unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
@@ -61,6 +60,7 @@ import { inboxTake, procsDrop, procsView, taskDoneSay } from './botWork.ts'
 import { doingOf } from './botDoing.ts'
 import { gaveUp, giveUpsDone } from './botGiveUp.ts'
 import { givenSync } from './botGiven.ts'
+import { botKeep } from './botTrash.ts'
 import { halt, haltHeard } from './botHalt.ts'
 import { queueSays, queueTick } from './botQueue.ts'
 import { OLDER_RE, olderCount, olderNames, threadOlder } from './botOlder.ts'
@@ -695,6 +695,7 @@ export function botTeam(o: { team?: unknown; helpers?: unknown; names?: unknown;
 // stay (their Created by names it still). Its ask stopped and its chat forgotten first (main.ts: ai.ts')
 export function botRm(o: { id: string }) {
   const b = findBot(o.id)
+  const kept = botKeep(b) // A191: refused if it can't be kept
   joinBotGone(b.id) // A116
   owedSay(b, () => true, `What you asked ${b.name} for isn't done: it was deleted. Nothing more comes of it by itself`) // A109
   state.bots = state.bots!.filter(x => x.id !== b.id)
@@ -704,17 +705,12 @@ export function botRm(o: { id: string }) {
   for (const w of state.workspaces) if (w.keptBy?.id === b.id) delete w.keptBy // W54
   for (const x of state.bots) if (x.under === b.id) delete x.under // F12: its helpers on their own, none orphaned
   for (const c of facts.keys()) if (botIdOf(c) === b.id) facts.delete(c)
-  taskDrop(b.id) // W55
   // its scheduled tasks: off, saying why, never deleted (a report to it comes to you: reportRun)
-  for (const s of state.schedules ?? []) if (s.askBot === b.id) Object.assign(s, { on: false, next: undefined, pausedWhy: 'its bot is gone', pausedField: 'askBot' })
-  vaultDrop(b) // its secrets gone, never to the Trash
+  for (const s of state.schedules ?? []) if (s.askBot === b.id && (s.on || !s.pausedWhy)) Object.assign(s, { on: false, next: undefined, pausedWhy: 'its bot is gone', pausedField: 'askBot' })
+  vaultDrop(b) // its secrets gone, never kept
   procsDrop(b.id) // its background commands stopped: nothing could stop them after
   for (const w of state.workspaces.filter(w => w.botTerm === b.id)) void wsRm(w.id).catch(e => log(`${b.name}'s terminal: ${e.message}`)) // its folder goes to the Trash
-  if (existsSync(botDir(b.id))) {
-    const to = join(trashRoot(), `bot-${b.name.replace(/[^\w.-]+/g, '-').replace(/^[-.]+/, '').slice(0, 40) || b.id}-${Date.now()}`)
-    mkdirSync(to, { recursive: true, mode: 0o700 })
-    move(botDir(b.id), join(to, b.id))
-  }
+  kept() // its folder to bots-deleted, 30 days (botTrash.ts)
   return done({ removed: b.id })
 }
 

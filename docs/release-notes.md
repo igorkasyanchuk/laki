@@ -23,6 +23,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A task one bot gives another stays in its list, *with Reviewer*, till that bot has done it: what comes after it waits till then, the giver hears of the end once, and gets it back if it's deleted there; *Take back* while it hasn't begun.
 - A bot can work through its tasks by itself: *Works through its tasks* in its Tasks tab (off until you turn it on) hands a free bot its next open task, high ones first, one at a time and within its limits; one it can't move stops it and asks you. Drag tasks to reorder them.
 - A bot can wait for the event itself (*when PR 812 is merged, update the branch*): a PR or issue by its link, a release, a workspace or its checks. Laki looks every few minutes without a model, wakes the bot once, and its Tasks tab shows what it waits for and when Laki looked.
+- A bot deleted by mistake comes back: *Undo*, *Deleted (n)* under the list or `laki bot restore <name>`, within 30 days, with its instructions, memory, tasks, chats and routines; it comes back turned off, and its secrets need their values again.
 
 ## 0.115.0 · Dec 28, 2026
 

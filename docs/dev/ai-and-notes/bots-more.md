@@ -105,7 +105,7 @@ finally drains the bot's other chat whose oldest is oldest (drain puts it back w
 without `queue` (`laki bot ask`) is refused as before. `botMade` stores the thread a workspace was started from (`fromBot.thread`); `wokenChat` sends
 a wake-up there while it's open, when every event in it is that thread's (a mix: the main chat, whole). `botsWake` and
 scheduled asks wait while any of its chats works. `botRm` forgets each thread's chat; its folder (threads too) goes to
-the Trash. Fresh chat (R11) is the main chat's only.
+`bots-deleted` (A191). Fresh chat (R11) is the main chat's only.
 
 F10, its memory's trail (`Memory.from`, `MemoryFrom`, `Memory.was`, `Bot.memoryTrash`): `botRemember` takes the source
 of the turn it's in (`aiWake.memo`: ai.ts' `Thread.memo`, set as aiAsk starts: its `memo` param, else the chat: `label`

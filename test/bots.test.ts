@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { botRoom, leftSaid } from '../src/shared/botLive.ts'
@@ -103,13 +102,11 @@ test("bots: a bot is a Laki AI chat of its own: its About, its projects, Created
   assert.equal((await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).last, 'Готово Fixed parse_line_end in Neon.')
   assert.equal((await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.findLast((m: any) => m.role === 'ai').text, md)
 
-  // deleted: its folder to the Trash, its chat gone with it, the workspace it started still says so
+  // deleted: its folder kept 30 days (A191), its chat gone with it, the workspace it started still says so
   await rig.rpc('botRm', { id: bot.id })
   assert.ok(!existsSync(join(rig.data, 'bots', bot.id)))
-  const trash = process.platform === 'darwin' ? join(rig.home, '.Trash') : join(rig.data, 'trash')
-  assert.ok(trash.startsWith(rig.home) && !trash.startsWith(homedir() + '/.Trash'), "the rig's, never yours")
-  const kept = readdirSync(trash).find(n => n.startsWith('bot-Helper-'))
-  assert.ok(kept && existsSync(join(trash, kept, bot.id, 'chat.json')), 'its folder in the Trash')
+  const kept = readdirSync(join(rig.data, 'bots-deleted')).find(n => n.startsWith(`${bot.id}-`))
+  assert.ok(kept && existsSync(join(rig.data, 'bots-deleted', kept, 'chat.json')), 'its folder kept')
   assert.deepEqual((await rig.rpc('state')).bots.map((b: any) => b.id), [two.id])
   assert.deepEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === typo.id).fromBot, { id: bot.id, name: 'Helper' })
   await assert.rejects(rig.rpc('aiState', { chat: `bot:${bot.id}` }), /no bot/)

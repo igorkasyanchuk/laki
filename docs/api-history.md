@@ -492,3 +492,4 @@ needs no bump: `settingsSet` keeps any field.
 483: `BotTask.gave` and `botTask`'s `back`: a task a bot gave another stays in its list till it's done there; Take back (A186)
 484: `Bot.queue` (`botSet`, the window's alone), `queuePaused` and the view's `queueSays`: a bot works through its tasks (A187)
 485: `botWake`'s `when` (a PR, an issue, a release, a workspace, its checks), `BotWakeAt.when` and `seen` (A188)
+486: `botTrashList` and `botRestore({ key })`: a deleted bot kept 30 days, brought back whole but for its secrets, off (A191)

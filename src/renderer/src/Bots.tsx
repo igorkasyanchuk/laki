@@ -110,7 +110,8 @@ const saveBot = (name: string, f: unknown, md?: true) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
-export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab, view, onClose, onPick, onBoard, onSpec, inserts }: { at: string; board: boolean; thread?: string; tab?: Tab; place: unknown /* App's dialog: a new one each time you're sent here */; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab, thread?: string) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */; inserts?: (project?: string) => Inserts /* U347 */ }) {
+type Gone = { days: number; bots: { key: string; name: string; at: number }[] }
+export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab, view, onClose, onPick, onBoard, onSpec, inserts, undo }: { at: string; board: boolean; thread?: string; tab?: Tab; place: unknown /* App's dialog: a new one each time you're sent here */; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab, thread?: string) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */; inserts?: (project?: string) => Inserts /* U347 */; undo?: (text: string, back: () => void) => void /* the window's toast with Undo */ }) {
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
   const widthTo = (w: number, save = false) => (setListWidth(listW(w)), save && keep('laki.botsListW', listW(w)))
@@ -167,7 +168,13 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
     { label: 'New group…', icon: 'plus', run: () => void askText('New group', { placeholder: 'Release, Reviews…', ok: 'Move' }).then(g => g?.trim() && moveTo([x.id], g.trim())) },
   ]
   const rm = (x: BotView) =>
-    void confirm(`Delete ${x.name}?`, { text: 'Its chat goes to the Trash. The workspaces it started stay.', ok: 'Delete', danger: true }).then(y => void (y && api.call('botRm', { id: x.id }).then(() => x.id === b?.id && onPick(''), fail(setErr))))
+    void confirm(`Delete ${x.name}?`, { text: `Laki keeps it for ${gone?.days ?? 30} days: its instructions, memory, tasks and chat (Deleted, under the list, brings it back).${x.vault?.length ? ` Gone for good: the values of ${x.vault.length === 1 ? 'its secret' : `its ${x.vault.length} secrets`} (Vault).` : ''} The workspaces it started stay.`, ok: 'Delete', danger: true }).then(
+      y => void (y && api.call('botRm', { id: x.id }).then(() => (x.id === b?.id && onPick(''), loadGone().then(l => (k => k && undo?.(`Deleted ${x.name}`, () => back(k)))(l?.bots.find(g => g.key.startsWith(`${x.id}-`))?.key))), fail(setErr))))
+  // A191: the deleted ones, brought back whole but for their secrets, turned off
+  const [gone, setGone] = useState<Gone>()
+  const loadGone = () => (hasCap(view, 'bot.trash') ? api.call<Gone>('botTrashList', {}).then(l => (setGone(l), l), () => undefined) : Promise.resolve(undefined))
+  useEffect(() => void loadGone(), [bots.length])
+  const back = (key: string) => void (setErr(''), api.call<{ id: string; name: string; secrets?: string[]; lost?: number }>('botRestore', { key }).then(r => (void loadGone(), onPick(r.id), (r.secrets || r.lost) && setErr([r.secrets && `Its Vault needs the values again: ${r.secrets.join(', ')}`, r.lost && `${r.lost} of its projects ${r.lost === 1 ? 'is' : 'are'} gone`].filter(Boolean).join('. '))), fail(setErr)))
   // F12: helpers under their lead (Bot.under): folded under its row (▸ N helper bots), Move under › and Move out
   const [unfolded, setUnfolded] = useState<string[]>(() => kept<string[]>('laki.botHelpers', []))
   const helpersOf = (x: BotView) => bots.filter(y => y.under === x.id)
@@ -346,6 +353,11 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
             </div>
           )}
           <Grouped items={listed} keyOf={x => x.id} groupOf={x => (leadOf(x) ?? x).group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" groupMenu={g => [{ label: 'Open room', icon: 'users', run: () => setRoom(g) }]} onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
+          {!!gone?.bots.length && (
+            <button type="button" className="link muted small bots-gone" aria-haspopup="menu" onClick={e => openMenu(e, gone.bots.map(g => ({ label: `Restore ${g.name}`, icon: 'undo', hint: `deleted ${ago(g.at)}`, run: () => back(g.key) }) as MenuItem))}>
+              Deleted ({gone.bots.length})
+            </button>
+          )}
           </div>
           {!slot && (
             <div className="bots-foot">
@@ -428,7 +440,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
               ) : tab === 'tasks' ? (
                 <div className="bot-tab" key={b.id}>
                   <ScrollEdge glass />
-                  <BotTasks b={b} bots={bots} onSpec={onSpec} onLimit={() => setTab('settings')} onBot={id => openBot(id, 'tasks')} />
+                  <BotTasks b={b} bots={bots} queue={hasCap(view, 'bot.queue')} onSpec={onSpec} onLimit={() => setTab('settings')} onBot={id => openBot(id, 'tasks')} />
                   <BotRoutines b={b} view={view} />
                 </div>
               ) : tab === 'arts' ? (

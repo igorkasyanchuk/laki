@@ -82,7 +82,7 @@ function GaveLine({ x, them, onBot }: { x: BotTask; them?: BotView; onBot?: (id:
 // F11: its flag (normal, high, low: a click goes round), high first; ⋯ › Give to… another bot its talk settings allow, or
 // your To-dos (botTaskGive)
 const PRI_NEXT = { normal: 'high', high: 'low', low: 'normal' } as const
-export function BotTasks({ b, bots, onSpec, onLimit, onBot }: { b: BotView; bots: BotView[]; onLimit?: () => void; onBot?: (id: string) => void /* its Tasks */; onSpec?: (project: string, slug: string) => void }) {
+export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue }: { queue?: boolean /* the daemon has A187's */; b: BotView; bots: BotView[]; onLimit?: () => void; onBot?: (id: string) => void /* its Tasks */; onSpec?: (project: string, slug: string) => void }) {
   const [err, setErr] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [menu, openMenu] = useMenu()
@@ -163,7 +163,7 @@ export function BotTasks({ b, bots, onSpec, onLimit, onBot }: { b: BotView; bots
         </>
       )}
       <h4 className="muted small">Tasks</h4>
-      {bridge && ( // A187: Laki's window alone turns it on
+      {bridge && queue && ( // A187: Laki's window alone turns it on
         <Switch className="switch-row" on={!!b.queue} onChange={v => void set(b, { queue: v || null }, setErr)}>
           <Says title="Works through its tasks" hint={b.queueSays ?? 'Free, it starts its next open task by itself, one at a time, within its limits'} />
         </Switch>

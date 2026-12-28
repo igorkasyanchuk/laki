@@ -2888,6 +2888,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       }
     }, () => hasText('.bot-set .set-head h3', 'Asking and alerts')],
     ['bot-rm', async () => (await click('.bot-bar [aria-label^="Group, pins"]')(), await clickText('[role=menu] [role^=menuitem]', 'Delete'), await answer('Delete')), async () => !(await rpc<View>('state')).bots?.length],
+    // A191: back from Deleted (n), the same bot, off; then gone again
+    ['bot-back', async () => {
+      await waitFor(() => has('.bots-gone'), 'Deleted (n)')
+      await click('.bots-gone')()
+      await waitFor(() => item('Restore Reviewer'), 'its menu')
+      await clickText('.menu-item', 'Restore Reviewer')
+      await waitFor(async () => !!(await rpc<View>('state')).bots?.some(b => b.name === 'Reviewer' && b.off), 'back, off')
+      await rpc('botRm', { id: (await rpc<View>('state')).bots!.find(b => b.name === 'Reviewer')!.id })
+    }, async () => !(await rpc<View>('state')).bots?.length],
     // U23: Bots' rail button again keeps Bots (its aria-current page); Projects' leaves it
     ['bots-again', click('[data-rail="bots"]'), async () => (await has('.bots-page')) && (await has('[data-rail="bots"][aria-current="page"]'))],
     // V103: a workspace given to it says so in the status bar; its menu takes it back, and who made it is said again

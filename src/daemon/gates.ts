@@ -194,6 +194,8 @@ export const GATES: Record<string, Gate> = {
   botShowNow: { who: 'from', agent: { no: "wake one of the user's bots" }, remote: 'full' },
   botRemember: { who: 'from', agent: { no: "a bot's memory (its own tool, laki_bot_remember)" }, remote: 'answer' }, // a bot's ask's own tool: its chat's rpc, yours or the phone's
   botRm: { who: 'from', agent: { no: "delete one of the user's bots" }, remote: 'full' },
+  botRestore: { who: 'from', agent: { no: "bring back one of the user's bots" }, remote: 'full' }, // A191
+  botTrashList: { who: 'from', agent: { no: "list the user's deleted bots" }, remote: 'full' },
   botSet: { who: 'from', agent: { no: "change one of the user's bots" }, remote: 'full' },
   botsPause: { who: 'from', agent: { no: 'pause or resume every bot' }, remote: 'answer' }, // R15: a phone may stop them too
   botStop: { who: 'from', agent: { no: "stop one of the user's bots" }, remote: 'answer' },

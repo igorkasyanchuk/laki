@@ -2200,6 +2200,15 @@ async function main() {
         const bots = (await view()).bots ?? []
         return out(bots, bots.map((b: BotView) => `${{ working: '●', asks: '?', idle: ' ' }[b.state]} ${b.name}${b.off ? ' (off)' : ''}${b.over ? ` (over its spend a ${b.capMonthNow?.over ? 'month' : 'day'})` : ''}  ${AI_BACKENDS[b.backend ?? 'openrouter']}${b.goal ? `  goal: ${b.goal}` : ''}${b.last ? `  ${b.last}` : ''}`).join('\n') || 'no bots yet: laki bot new <name> (Bots: Settings › General › Pages)')
       }
+      if (sub === 'restore') { // A191
+        const { bots } = await rpc<{ bots: { key: string; name: string; at: number }[] }>('botTrashList')
+        const want = [name, ...words].join(' ').trim()
+        if (!want) return out(bots, bots.map(b => `${b.name}  deleted ${new Date(b.at).toLocaleString()}`).join('\n') || 'no deleted bots')
+        const hit = bots.find(b => b.key === want) ?? bots.find(b => b.name.toLowerCase() === want.toLowerCase()) // newest first
+        if (!hit) throw new Error(`no deleted bot ${want}${bots.length ? `: ${bots.map(b => b.name).join(', ')}` : ''}`)
+        const r = await rpc<{ name: string; routines: number; lost?: number; secrets?: string[] }>('botRestore', { key: hit.key })
+        return out(r, `${r.name} is back, off (laki bot on "${r.name}" turns it on)${r.routines ? `; ${r.routines} routine${r.routines === 1 ? '' : 's'} on again` : ''}${r.lost ? `; ${r.lost} of its projects ${r.lost === 1 ? 'is' : 'are'} gone` : ''}${r.secrets ? `; its secrets need their values again: ${r.secrets.join(', ')}` : ''}`)
+      }
       if (sub === 'new') {
         const b = await rpc<BotView>('botAdd', { name: [name, ...words].join(' '), ...opts })
         return out(b, `made ${b.name}`)
@@ -2281,7 +2290,7 @@ async function main() {
         const row = (k: 'today' | 'month') => `${k}: $${(r[k].own.usd + r[k].ws.usd).toFixed(2)} (its asks $${r[k].own.usd.toFixed(2)}, its workspaces $${r[k].ws.usd.toFixed(2)})`
         return out(r, [row('today'), row('month'), r.at !== undefined ? `spend a day: $${r.spent.toFixed(2)} of $${r.at}` : 'spend a day: no limit (laki bot set <name> --cap 5)', ...(r.atMonth !== undefined ? [`spend a month: $${(r.spentMonth ?? 0).toFixed(2)} of $${r.atMonth}`] : []), ...(r.plan ? ['some asks ran on a plan: no dollars for them'] : [])].join('\n'))
       }
-      if (sub === 'rm') return out(await rpc('botRm', { id: b.id }), `deleted ${b.name} (its folder in Laki's Trash)`)
+      if (sub === 'rm') return out(await rpc('botRm', { id: b.id }), `deleted ${b.name}: laki bot restore "${b.name}" brings it back within 30 days, but for its secrets`)
       if (sub === 'ask') {
         const text = words.length === 1 && words[0] === '-' ? await dashText(`laki bot ask ${b.name}`, 'nothing to ask') : words.join(' ')
         if (!text) throw new Error(`what for? laki bot ask ${b.name} "<task>"`)

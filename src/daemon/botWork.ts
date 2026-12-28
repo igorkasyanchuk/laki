@@ -44,6 +44,7 @@ import { OLDER_RE, olderNames, olderOf, olderRm } from './botOlder.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { giversOf, givenSync, takeBack } from './botGiven.ts'
+import { botTrashTick } from './botTrash.ts'
 import { whenOver, whenSet, whenTick } from './botWhen.ts'
 import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
@@ -128,6 +129,7 @@ export function botsTick(t = now()) {
   inboxTick(t) // A130
   heldTick() // A131
   whenTick(t) // A188
+  botTrashTick(t) // A191
   for (const [id, l] of procs) if (l.some(x => x.adopted && x.exit === undefined)) procsSeen(id) // A136
   for (const b of state.bots ?? []) {
     const due = b.wakes?.filter(w => w.at <= t) ?? []
