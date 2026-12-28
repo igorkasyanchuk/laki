@@ -124,6 +124,37 @@ test('R146: Needs attention: no backup after two weeks with workspaces; one made
   assert.deepEqual(await rows(), [])
 })
 
+test('R258: a weekly one that left something out never pushes out the newest whole one; a whole one again: as ever', async () => {
+  const { weeklyOver } = await import('../src/daemon/dataBackup.ts')
+  const n = (d: number, partial = false) => `laki-weekly-2026-12-${String(d).padStart(2, '0')}-090000${partial ? '-partial' : ''}.tgz`
+  const l = [n(1), n(8), ...[9, 10, 11, 12, 13].map(d => n(d, true))]
+  assert.deepEqual(weeklyOver([...l, 'laki-backup-2026-01-01-090000.tgz', 'mine.tgz']), [n(1), n(9, true)], 'four newest, and the whole one of the 8th')
+  assert.deepEqual(weeklyOver([...l.slice(1), n(14)]), [n(8), n(9, true), n(10, true)], 'a newer whole one: the old one goes')
+  assert.deepEqual(weeklyOver([n(1, true), n(2, true)]), [])
+})
+
+test('R258: a project git fails on: the weekly backup is named partial, said once and in Needs attention, tried again sooner; whole once it can be', async t => {
+  const rig = await fresh(t, { env: { LAKI_BACKUP_MS: '1500', LAKI_HEALTH_MS: '1' } })
+  const app = await connect(rig)
+  const folder = join(rig.home, 'backups')
+  mkdirSync(folder)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('wsNew', { project: p.id, preset: 'none', local: true })
+  const head = readFileSync(join(rig.repo, '.git/HEAD'))
+  writeFileSync(join(rig.repo, '.git/HEAD'), 'ref: nonsense')
+  await rig.rpc('settingsSet', { backupEvery: 'weekly', backupDir: folder, backupWork: true })
+  const names = () => readdirSync(folder).filter(n => n.startsWith('laki-weekly-'))
+  await until(() => names().filter(n => n.endsWith('-partial.tgz')).length >= 2, 'tried again', 30000)
+  assert.ok(names().every(n => n.endsWith('-partial.tgz')))
+  assert.match(JSON.parse(execFileSync('tar', ['-xzOf', join(folder, names()[0]), 'manifest.json'], { encoding: 'utf8' })).missing[0], /^repo/)
+  const told = () => app.events.filter((e: any) => e.ev === 'notice' && e.title === 'The weekly backup is not whole')
+  assert.equal(told().length, 1, 'once for the same names')
+  assert.ok((await rig.rpc('health')).some((r: any) => r.id === 'backup:partial:repo' && /left out repo/.test(r.what)))
+  writeFileSync(join(rig.repo, '.git/HEAD'), head)
+  await until(() => names().some(n => !n.endsWith('-partial.tgz')), 'whole again', 30000)
+  await until(async () => !(await rig.rpc('state')).backupLast.missing, 'its last one whole')
+})
+
 test("R47: a listing's bytes, bsdtar's and GNU tar's; noRoom keeps 50 MB over them", async () => {
   process.env.LAKI_HOME = join(tmpdir(), 'laki-none') // dataBackup.ts' import: never yours
   const { listedBytes, noRoom } = await import('../src/daemon/dataBackup.ts')

@@ -5,7 +5,7 @@
 // it makes (TEMP) go again, an earlier run's too. One project that fails is named, the backup goes on.
 // Back: dataBackup.ts puts the folder in <data>/restored-work; workRestore fetches each bundle into refs/laki/restored/ of
 // the project with the same root commit, moving no branch; workStart makes a workspace of one entry
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { secretsIn } from '../shared/secrets.ts'
@@ -28,6 +28,16 @@ const drop = async (p: Project) => {
   for (const r of (await git(p, ['for-each-ref', '--format=%(refname)', TEMP])).split('\n').filter(Boolean)) await git(p, ['update-ref', '-d', r])
 }
 
+// R258: one at a time in a repository: a dry run's (Settings' count) beside the weekly one's, or two worktrees of it added
+// as projects, would drop each other's TEMP refs half way
+const turns = new Map<string, Promise<unknown>>()
+async function inRepo<T>(p: Project, f: () => Promise<T>): Promise<T> {
+  const key = await git(p, ['rev-parse', '--path-format=absolute', '--git-common-dir']).then(d => realpathSync(d), () => p.path)
+  const mine = (turns.get(key) ?? Promise.resolve()).then(f, f)
+  const over: Promise<unknown> = mine.catch(() => {}).then(() => turns.get(key) === over && turns.delete(key))
+  turns.set(key, over)
+  return mine
+}
 // what one project has that no remote does; into: its bundle's path (none: only counted)
 async function packed(p: Project, failed: string[], into?: string): Promise<{ entries: Entry[]; bytes: number; secrets: string[] } | undefined> {
   await drop(p) // one cut short
@@ -82,7 +92,7 @@ export async function workBackup(into?: string): Promise<WorkDone> {
   for (const p of mine())
     try {
       const file = `${list.length + 1}.bundle`
-      const r = await packed(p, done.failed, into && join(into, file))
+      const r = await inRepo(p, () => packed(p, done.failed, into && join(into, file)))
       if (!r) continue
       const origin = (await git(p, ['remote', 'get-url', 'origin']).catch(() => '')).replace(/(\/\/)[^/@]*@/, '$1')
       list.push({ name: p.name, file, ...(origin && { origin }), roots: await roots(p), entries: r.entries })

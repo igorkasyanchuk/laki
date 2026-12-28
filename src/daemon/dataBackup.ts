@@ -35,7 +35,7 @@ const THEIRS = new Set(['bots', 'widget-data', 'workflow-history', 'shared']) //
 const STAYS = { bots: 'bots', storage: 'recordings' } as const // R47: such a folder's count in a dry run (the workspaces' storage too; widget-data and workflow-history have none)
 export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments' | 'bots' | 'recordings', number> & { work?: number /* R189 */; scratch?: number /* R190: No project workspaces' files */; artifacts?: number /* files, when they went in */ }
 // secrets: the names whose values stay in this Mac's Keychain (envKeys.ts; a bot's vault: bot:<id>:<NAME>), never in the archive
-export type Manifest = { laki: string; stateV: number; made: number; counts: Counts; secrets?: { names: string[]; note: string } }
+export type Manifest = { laki: string; stateV: number; made: number; counts: Counts; missing?: string[] /* R258: what a failure left out, a line each */; secrets?: { names: string[]; note: string } }
 
 const entries = (d: string) => {
   try {
@@ -115,7 +115,8 @@ function scratchFiles(all: boolean, seen?: Set<string>) {
   let room = all ? Infinity : SCRATCH_MAX
   const [into, left]: Found[][] = [[], []]
   for (const f of files.sort((a, b) => b.at - a.at)) f.bytes <= room && readable(f) ? ((room -= f.bytes), into.push(f)) : left.push(f)
-  return { files: into, left: left.length ? { files: left.length, bytes: sum(left) } : undefined }
+  const unread = left.filter(f => !readable(f)).length
+  return { files: into, left: left.length ? { files: left.length, bytes: sum(left) } : undefined, unread }
 }
 
 // the system's tar; COPYFILE_DISABLE: macOS's tar adds no ._ copies of extended attributes
@@ -154,7 +155,7 @@ const asideNew = () => {
 }
 
 // dryRun: only what the artifacts would add (Settings' tick, laki backup --artifacts --dry-run)
-export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRun?: unknown; work?: unknown /* R189 */ }): Promise<{ work?: WorkDone; file: string; bytes: number; manifest?: Manifest; artifacts?: { files: number; bytes: number }; left?: { files: number; bytes: number } /* R190: No project workspaces' files past the size it takes */ }> {
+export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRun?: unknown; work?: unknown /* R189 */ }): Promise<{ missing?: string[] /* R258 */; work?: WorkDone; file: string; bytes: number; manifest?: Manifest; artifacts?: { files: number; bytes: number }; left?: { files: number; bytes: number } /* R190: No project workspaces' files past the size it takes */ }> {
   const seen = new Set<string>()
   const art = p.artifacts === true || p.dryRun === true ? artifactsOf(folders(), false, seen) : undefined
   if (p.dryRun === true) return { ...(p.work === true && { work: await workBackup() }), file: '', bytes: 0, artifacts: { files: art!.files.length, bytes: art!.bytes } }
@@ -167,9 +168,10 @@ export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRu
     for (const k of MACHINE) delete s[k]
     const plain = scratchFiles(!!art, seen)
     const work = p.work === true ? await workBackup(join(stage, 'work')) : undefined
+    const missing = [...(work?.failed ?? []), ...(plain.unread ? [`No project's workspaces: ${plain.unread} file${plain.unread === 1 ? '' : 's'} not readable`] : [])]
     const counts: Counts = { ...countsOf(dir, state, folders()), ...(work && { work: work.entries }), ...(plain.files.length && { scratch: plain.files.length }), ...(art && { artifacts: art.files.length }) }
     const names = [...envKept(), ...(state.bots ?? []).flatMap(b => (b.vault ?? []).map(v => `bot:${b.id}:${v.name}`))]
-    const manifest: Manifest = { laki: VERSION, stateV: STATE_V, made: Date.now(), counts, ...(names.length && { secrets: { names, note: "Their values aren't in this archive: they stay in this Mac's Keychain (or its data folder's env-keys and each bot's vault folder). Restored on this Mac, they're read back from there; on another Mac, set each one again in Settings (its env, a profile's or a project's, the phone push, a bot's Vault)." } }) }
+    const manifest: Manifest = { laki: VERSION, stateV: STATE_V, made: Date.now(), counts, ...(missing.length && { missing }), ...(names.length && { secrets: { names, note: "Their values aren't in this archive: they stay in this Mac's Keychain (or its data folder's env-keys and each bot's vault folder). Restored on this Mac, they're read back from there; on another Mac, set each one again in Settings (its env, a profile's or a project's, the phone push, a bot's Vault)." } }) }
     writeFileSync(join(stage, 'manifest.json'), JSON.stringify(manifest, null, 2), { mode: 0o600 })
     writeFileSync(join(stage, 'state.json'), JSON.stringify(s, null, 2), { mode: 0o600 })
     const rest = KEEP.filter(n => n !== 'state.json' && existsSync(join(dir, n)))
@@ -190,7 +192,7 @@ export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRu
     })
     renameSync(part, file)
     log(`backup: ${file}${plain.left ? `; ${plain.left.files} files of No project workspaces left out (${gb(plain.left.bytes)}: over ${gb(SCRATCH_MAX)} in all, or not readable)` : ''}`)
-    return { ...(work && { work }), file, bytes: statSync(file).size, manifest, ...(plain.left && { left: plain.left }) }
+    return { ...(work && { work }), file, bytes: statSync(file).size, ...(missing.length && { missing }), manifest, ...(plain.left && { left: plain.left }) }
   } catch (e) {
     rmSync(part, { force: true })
     throw e
@@ -203,10 +205,20 @@ export async function dataBackup(p: { file?: unknown; artifacts?: unknown; dryRu
 // the newest .tgz in that folder (yours or Laki's) is a week old or more (LAKI_BACKUP_MS: tests'), a backup there named
 // laki-weekly-<date>.tgz, then all but the newest COPIES of that name removed: never another file. A failure (no
 // folder, a full disk): one notice and a line in daemon.log, at most once a day. Off unless you turn it on; after your
-// first backup Laki offers it once, into that backup's folder
-export const WEEKLY = /^laki-weekly-\d{4}-\d{2}-\d{2}-\d{6}\.tgz$/
-const OWN = /^laki-(weekly|backup)-\d{4}-\d{2}-\d{2}-\d{6}\.tgz$/ // Back up…'s too (SettingsSystem.tsx stampOf)
+// first backup Laki offers it once, into that backup's folder. R258: one that left something out (a project git failed on)
+// is named …-partial.tgz, tried again a day later, said once for the same names, and never pushes out the newest whole one
+export const WEEKLY = /^laki-weekly-\d{4}-\d{2}-\d{2}-\d{6}(-partial)?\.tgz$/
+const OWN = /^laki-(weekly|backup)-\d{4}-\d{2}-\d{2}-\d{6}(-partial)?\.tgz$/ // Back up…'s too (SettingsSystem.tsx stampOf)
 const COPIES = 4
+const isPart = (n: string) => n.endsWith('-partial.tgz')
+const whose = (l: readonly string[] = []) => [...new Set(l.map(x => x.split(/[:,]/)[0]))].sort().join(', ')
+// the weekly ones to go: all but the newest COPIES, and the newest whole one when none of those is
+export function weeklyOver(names: readonly string[]) {
+  const l = names.filter(n => WEEKLY.test(n)).sort() // dated names: oldest first
+  const keep = l.slice(-COPIES)
+  const whole = keep.some(n => !isPart(n)) ? undefined : l.findLast(n => !isPart(n))
+  return l.filter(n => !keep.includes(n) && n !== whole)
+}
 const DAY = 86400e3
 const every = () => Number(process.env.LAKI_BACKUP_MS) || 7 * DAY
 const folderOf = (d: string) => resolve(homedir(), d.replace(/^~(?=\/|$)/, '.'))
@@ -226,7 +238,9 @@ export function backupMissing(now = Date.now()): { id: string; what: string } | 
   const work = state.workspaces.length || state.bots?.length
   const since = Math.min(statSync(dir).birthtimeMs || Infinity, ...state.workspaces.map(w => w.created))
   if (last === -Infinity) return work && now - since > 14 * DAY ? { id: 'backup:none', what: 'No backup of your Laki yet: back it up now, or every week' } : undefined
-  if (state.settings?.backupEvery !== 'weekly' || now - last <= 14 * DAY) return
+  if (state.settings?.backupEvery !== 'weekly') return
+  const out = state.backupLast?.missing
+  if (now - last <= 14 * DAY) return out && { id: `backup:partial:${whose(out)}`, what: `The last weekly backup left out ${out.join('; ')}. It's tried again in a day` }
   return { id: `backup:${new Date(last).toISOString().slice(0, 10)}`, what: `The weekly backup hasn't run since ${new Date(last).toLocaleDateString()}: check its folder` }
 }
 let failedAt = -Infinity
@@ -242,15 +256,18 @@ export async function backupTick(now = Date.now()) {
     if (!existsSync(folder) && at === BACKUP_DIR && existsSync(dirname(folder))) mkdirSync(folder) // the default one, made the first time
     if (!existsSync(folder) || !statSync(folder).isDirectory()) throw new Error(`${folder} isn't there`)
     const newest = newestIn(folder)
-    if (now - newest.at < every()) {
+    if (now - newest.at < (isPart(newest.file) ? every() / 7 : every())) {
       if (now - skippedAt >= DAY) (skippedAt = now), log(`weekly backup: not due, ${newest.file} is fresh`)
       return
     }
     const file = join(folder, named(now))
     if (existsSync(file)) return // one this second already
     const r = await dataBackup({ file, work: st.backupWork === true })
+    if (r.missing) renameSync(file, (r.file = file.replace(/\.tgz$/, '-partial.tgz')))
+    const said = whose(state.backupLast?.missing)
     backupKept(r)
-    for (const n of readdirSync(folder).filter(n => WEEKLY.test(n)).sort().slice(0, -COPIES)) rmSync(join(folder, n), { force: true }) // dated names: oldest first
+    if (r.missing && whose(r.missing) !== said) void Promise.resolve(alertShow({ title: 'The weekly backup is not whole', text: `It left out ${r.missing.join('; ')}. The last whole one stays, and Laki tries again in a day.` }, 'notice', 'Laki')).catch(e => log(`weekly backup: its notice: ${(e as Error).message}`))
+    for (const n of weeklyOver(readdirSync(folder))) rmSync(join(folder, n), { force: true })
   } catch (e) {
     if (now - failedAt < DAY) return
     failedAt = now
@@ -261,7 +278,7 @@ export async function backupTick(now = Date.now()) {
     backing = false
   }
 }
-const backupKept = (r: { file: string; bytes: number }) => ((state.backupLast = { at: Date.now(), file: r.file, bytes: r.bytes }), save(), changed())
+const backupKept = (r: { file: string; bytes: number; missing?: string[] }) => ((state.backupLast = { at: Date.now(), file: r.file, bytes: r.bytes, ...(r.missing && isPart(r.file) && { missing: r.missing }) }), save(), changed())
 // after a backup of yours (laki backup, Back up…): kept as the last one; then, once, if the weekly one was never set, offered into that folder
 export function weeklyOffer(r: { file: string; bytes: number; work?: WorkDone }) {
   backupKept(r)

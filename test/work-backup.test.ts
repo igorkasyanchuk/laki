@@ -83,3 +83,25 @@ test('R189: a project that fails is named, the backup goes on, and no ref of its
   assert.equal(r.work.failed.length >= 1, true, JSON.stringify(r.work))
   assert.match(r.work.failed[0], /^bad/)
 })
+
+test('R258: a count beside a backup, on two worktrees of one repository added as projects, drops nothing of its', async t => {
+  const rig = await fresh(t)
+  const two = join(rig.home, 'two')
+  execFileSync('git', ['worktree', 'add', '-q', '-b', 'side', two], { cwd: rig.repo, env: rig.env })
+  for (const [path, name] of [[rig.repo, 'one'], [two, 'two']]) {
+    const p = await rig.rpc('projectAdd', { path })
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', local: true })
+    writeFileSync(join(ws.path, `${name}.txt`), name)
+  }
+  // a git that takes its time to write the bundle: the counts come meanwhile
+  const real = execFileSync('which', ['git'], { encoding: 'utf8', env: { ...rig.env, PATH: rig.env.PATH!.split(':').slice(2).join(':') } }).trim()
+  writeFileSync(join(rig.home, 'bin/git'), `#!/bin/sh\ncase " $* " in *" bundle create "*) sleep 0.7;; esac\nexec ${real} "$@"\n`, { mode: 0o755 })
+  const file = join(rig.home, 'both.tgz')
+  const [r] = await Promise.all([rig.rpc('dataBackup', { file, work: true }), ...[1, 2, 3].map(() => rig.rpc('dataBackup', { dryRun: true, work: true }))])
+  assert.deepEqual([r.work.failed, r.missing, r.work.projects], [[], undefined, 2])
+  const at = join(rig.home, 'out')
+  mkdirSync(at)
+  execFileSync('tar', ['-xzf', file, '-C', at, 'work'])
+  for (const n of ['1', '2']) assert.match(execFileSync('git', ['bundle', 'list-heads', join(at, 'work', `${n}.bundle`)], { encoding: 'utf8' }), /refs\/laki\/work\//, `bundle ${n} has its uncommitted files`)
+  assert.equal(execFileSync('git', ['for-each-ref', 'refs/laki/work'], { cwd: rig.repo, encoding: 'utf8' }), '', 'none left')
+})

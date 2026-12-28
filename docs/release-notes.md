@@ -15,6 +15,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's question in *Needs you* has its answers as buttons (1 to 9 too): one click and it goes on, without leaving the workspace you're in. A secret or a long question still opens its chat.
 - A ship that fails on a hook or a push has *Send to agent*: the step and its last lines go to the workspace's agent, asked to fix the cause and not go round the hooks. *Copy* takes the lines; a PR just opened has *Copy link*.
 - While the Mac sleeps no time runs out: a workflow's wait for CI keeps the rest of its hour and looks at the PR once more before it gives up, and a bot's scheduled task isn't stopped for a night's sleep or for the time its card waited for you.
+- A weekly backup that couldn't take a project whole says which one, is named *-partial* and tried again a day later, and the last whole backup stays until there's a newer one.
 
 ## 0.115.0 · Dec 28, 2026
 

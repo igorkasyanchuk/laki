@@ -2424,7 +2424,7 @@ export type UninstallRow = { id: 'cli' | 'skills' | 'daemon' | 'worktrees' | 'da
 // newestAt: when newest was published; offerAt: newest is too young for Settings' Update delay, offered then (-1: the
 // registry gave no date, held back); noDelay: its own updater's (or Homebrew's), the delay doesn't apply
 export type AgentCli = { off?: true /* turned off (agentsOff): not looked at */; untested?: true /* its version is newer than Laki was checked with (agentTested.ts) */; newestAt?: number; offerAt?: number; noDelay?: true; id: string; name: string; path?: string; version?: string; newest?: string; how?: string; cmd?: string; running?: number; update?: { tab: string; ws: string; state: 'running' | 'done' | 'failed'; code?: number } }
-export type BackupLast = { at: number; file: string; bytes: number }
+export type BackupLast = { at: number; file: string; bytes: number; missing?: string[] /* R258: what the weekly one left out */ }
 export type SafeSuspect = { kind: 'extension' | 'workflow' | 'task'; id: string; name: string; source?: string; project?: string }
 // #1: the Mac short on memory or overloaded (resources.ts loadTick): level 1 elevated, 2 severe; why: what's past its
 // mark (memory first); mem: macOS's memory pressure as 0 normal, 1 warn, 2 critical; perCore: the 1-minute load over the
