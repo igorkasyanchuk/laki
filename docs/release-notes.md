@@ -36,6 +36,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A task on an event no longer loses one that comes too soon after its last run: it waits and starts by itself once the minutes between runs have passed, one at a time, oldest first, with *Run now* and *Drop* on its line in Runs. This holds for the tasks you have, too; *hold it* on the task's form (`--soon hold`) keeps the old way: it waits for your click.
 - A scheduled run of a bot that ends in a question to you waits for your answer (*needs you*, *Answer* on its line in Runs), over a restart too; the tasks after it start once the bot has answered with your pick, not before.
 - A workflow's command that a restart of Laki cut off (an update too) never runs a second time unasked: the run asks *Run it again*, *It's done, go on* or *Stop the run*. Tests and builds can say `after a restart: again` (or `retry:`) and go on by themselves; one still alive after a crash gets no second beside it.
+- A message sent from Slack to a bot at work hears its place in line, and gets the bot's answer in its own thread when its turn is over (it used to say *(no answer)*).
 
 ## 0.115.0 · Dec 28, 2026
 

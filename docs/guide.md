@@ -4426,7 +4426,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   agent's ask comes to each paired person's DM as a card with its choices (*Allow*, *Deny*: an always-allow choice or a
   risky command is answered in Laki), and so does a workflow's question when none of its choices ships, sends or deletes (a
   confirm: no buttons); “Reviewer: look at the open PRs” in a DM, or mentioning the app in a channel or a
-  thread, goes to that bot and its answer comes back in the same thread (a file sent with it goes along); `/bots` lists
+  thread, goes to that bot and its answer comes back in the same thread (a file sent with it goes along); one
+  at work says which place in line yours has, and answers there when it's its turn; `/bots` lists
   them. In the DM, `status` says who needs you, works or is done, `diff <workspace>` and `screen <workspace>` show its
   changed files and its agent's screen (secrets masked), `quiet 2h` (`30m`, `off`) sets Do not disturb. *Progress messages* (off by default) adds an “on it” and turns' ends. The tokens are in the Keychain, never in
   Laki's state, logs or what agents see; *Remove app* deletes them from this Mac.

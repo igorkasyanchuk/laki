@@ -312,7 +312,7 @@ const threads = new Map<string, Thread>()
 // it waited behind. The Mac's (aiHooks.local's) are kept in the chat's file too (`queued`) and go as it loads again after a
 // restart (aiResume: the AI page's chat as the daemon starts; another chat as it's opened). ponytail: a phone's or
 // Telegram's aren't kept: their sender's gates don't outlive its socket, and a restart never runs them with the Mac's
-type Queued = { web?: 'off' /* C45 */; text: string; images: string[]; context?: string; rpc: Rpc; origin?: string; laki?: boolean; at?: number; target?: string /* A26: the box's thread, or here */ } // origin, laki: whose it is when not the user's, kept to its turn; at (A15): when it was queued, a bot's other chats drained oldest first
+type Queued = { done?: (r?: { text?: string; asks?: { chat: string; id: string; text: string } }, e?: Error) => void /* M43: its sender's (Slack's): the end of the turn that took it, or why none did; in memory only */; web?: 'off' /* C45 */; text: string; images: string[]; context?: string; rpc: Rpc; origin?: string; laki?: boolean; at?: number; target?: string /* A26: the box's thread, or here */ } // origin, laki: whose it is when not the user's, kept to its turn; at (A15): when it was queued, a bot's other chats drained oldest first
 export const aiHooks: { local?: Rpc; tgControl?: () => boolean } = {} // main.ts: the Mac's own rpc (a window's, the CLI's); Telegram at its Control level
 const QUEUE_MAX = 10
 // the chats whose ask is at work, each its stop: one ask per chat, AI_AT_ONCE chats at a time (a new extension starts
@@ -509,7 +509,7 @@ export function aiTick(now = Date.now()) {
 // a bot, extension, spec or brainstorm deleted: its chat with it, what it had queued too. R169: what was sent of it goes, its
 // numbers stay for an id that can come back (all but a bot's): a window that followed the old one takes the new one's events
 export function aiForget(id: string) {
-  busy.get(id)?.(), (t => t && (fileGone(t.file), (t.queue = undefined)))(threads.get(id)), threads.delete(id)
+  busy.get(id)?.(), (t => t && (fileGone(t.file), t.queue?.forEach(q => q.done?.(undefined, new Error('its chat was deleted on the Mac'))), (t.queue = undefined)))(threads.get(id)), threads.delete(id)
   botIdOf(id) ? (parts.delete(id), chatsSent.delete(id)) : (Object.assign(parts.get(id) ?? {}, { sent: undefined }), Object.assign(chatsSent.get(id) ?? {}, { msgs: [] }))
 }
 
@@ -593,7 +593,7 @@ export const tgRpcs = new WeakSet<Rpc>()
 // conversation keeps their words alone
 // origin: who sent it when not the user (Laki's wake-up, a routine, another bot: sender, its name): the turn isn't the user's
 // own (t.own: what only their word allows, merge, ship, an archive at once, a relay of their words, a standing permission)
-export async function aiAsk(p: { room?: string /* A113 */; web?: 'off' /* C45: this ask alone, on codex */; text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */; again?: true | ((e: unknown) => boolean) /* R58: bots.ts RETRY; A139: which failures */ }, rpc: Rpc, was?: AiMsg /* R43: the message as it is in this chat already (botRoute.ts) */, onAccepted?: () => void /* R48: it's in a turn or the queue now; a refusal before that leaves it as it was */): Promise<{ text?: string; queued?: number; cost?: number }> {
+export async function aiAsk(p: { room?: string /* A113 */; done?: Queued['done'] /* M43: called only for one that had to wait (queue) */; web?: 'off' /* C45: this ask alone, on codex */; text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; target?: string /* A26: the box's thread for a router's message */; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number; memo?: MemoryFrom; client?: string /* X12: a trusted client's request */; batch?: true /* U11: a several-questions card's answer: yours, but no act's OK */; again?: true | ((e: unknown) => boolean) /* R58: bots.ts RETRY; A139: which failures */ }, rpc: Rpc, was?: AiMsg /* R43: the message as it is in this chat already (botRoute.ts) */, onAccepted?: () => void /* R48: it's in a turn or the queue now; a refusal before that leaves it as it was */): Promise<{ text?: string; queued?: number; cost?: number }> {
   if (p.web === 'off') await probesReady() // a queued one goes as the daemon starts, before its codex was asked; here, so nothing below is cut in two
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
@@ -617,7 +617,7 @@ export async function aiAsk(p: { room?: string /* A113 */; web?: 'off' /* C45: t
   if (!ask && !images.length) throw new Error('ask something')
   if (p.queue && (busy.has(t.id) || elsewhere)) {
     if ((t.queue ??= []).length >= QUEUE_MAX) throw new Error(`${QUEUE_MAX} messages wait already: let it answer first`)
-    t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc, ...(p.origin && { origin: p.origin }), ...(p.laki && { laki: true }), ...(p.web === 'off' && { web: p.web }), ...(typeof p.target === 'string' && p.target && { target: p.target }), at: Date.now() })
+    t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc, ...(p.origin && { origin: p.origin }), ...(p.laki && { laki: true }), ...(p.done && { done: p.done }), ...(p.web === 'off' && { web: p.web }), ...(typeof p.target === 'string' && p.target && { target: p.target }), at: Date.now() })
     if (was) unsay(t, was)
     onAccepted?.()
     changed(t)
@@ -776,11 +776,11 @@ function drain(t: Thread) {
   const text = next.map(q => q.text).filter(Boolean).join('\n\n')
   const was = t.chat.findLast(m => m.role === 'user')
   setImmediate(() =>
-    aiAsk({ chat: t.id, text, images: next.flatMap(q => q.images), context: next.findLast(q => q.context)?.context, origin: next[0].origin, laki: next[0].laki, ...(next.some(q => q.web) && { web: 'off' as const }), ...(next.length === 1 && next[0].target && { target: next[0].target }) }, next[0].rpc).finally(() => t.going === next && ((t.going = undefined), changed(t))).catch(e => {
+    aiAsk({ chat: t.id, text, images: next.flatMap(q => q.images), context: next.findLast(q => q.context)?.context, origin: next[0].origin, laki: next[0].laki, ...(next.some(q => q.web) && { web: 'off' as const }), ...(next.length === 1 && next[0].target && { target: next[0].target }) }, next[0].rpc).finally(() => t.going === next && ((t.going = undefined), changed(t))).then(r => next.forEach(q => q.done?.(r)), e => {
       const last = t.chat.findLast(m => m.role === 'user')
-      if (last !== was && last?.text === text) return // it asked: its end went on to the rest
+      if (last !== was && last?.text === text) return next.forEach(q => q.done?.(undefined, e as Error)) // it asked: its end went on to the rest
       if (busy.has(t.id) || (b => !!b && !!aiWake.active(b) && aiWake.active(b) !== t.id)(botIdOf(t.id)) || (busy.size >= atOnce() && backAgain(t.id))) return void ((t.queue ??= []).unshift(...next), changed(t)) // its bot at work in another chat (A15): that turn's end sends it
-      say(t, 'error', `Not sent (${(e as Error).message}): ${text}`)
+      say(t, 'error', `Not sent (${(e as Error).message}): ${text}`), next.forEach(q => q.done?.(undefined, e as Error))
       drain(t)
     }),
   )
@@ -789,7 +789,7 @@ function drain(t: Thread) {
 export function aiUnqueue(p: { chat?: string; i: number; text?: string }) {
   const t = thread(p.chat)
   if (!t.queue?.[p.i] || (p.text !== undefined && queueOf(t)[p.i] !== p.text)) throw new Error('that one went already, or the list changed: look again') // text: the one you saw there
-  t.queue.splice(p.i, 1)
+  t.queue.splice(p.i, 1)[0].done?.(undefined, new Error('taken out of the line on the Mac'))
   changed(t)
 }
 

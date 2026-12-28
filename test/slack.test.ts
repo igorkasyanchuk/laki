@@ -689,3 +689,47 @@ test("M40: three pushes Slack refuses are a line of Needs attention; Send test s
   await rig.rpc('slackSet', { off: true })
   await assert.rejects(rig.rpc('slackTest'), /turned off/)
 })
+
+// a bot, its model a fake that holds an ask till let(): a paired DM, one message a thread (ts its root)
+async function botInSlack(t: Parameters<typeof fresh>[0], answer: (words: string, body: any) => object) {
+  const s = await fakeSlack(t)
+  const or = await openrouter(t, [], (b: any) => {
+    const m = b.messages.findLast((m: any) => m.role === 'user')
+    return answer(typeof m.content === 'string' ? m.content : m.content.map((c: any) => c.text ?? '').join(''), b)
+  })
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_AI_API: or.url, LAKI_SLACK_ASK_MS: '100' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-sl' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Reviewer' })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '1.0' })
+  await until(() => rig.rpc('state').then(v => v.slack.users?.length), 'paired')
+  const dm = (text: string, ts: string, more: object = {}) => s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text, ts, ...more })
+  const said = (ts: string) => s.of('chat.postMessage').filter(c => c.body.thread_ts === ts).map(c => c.body.text as string)
+  const chat = `bot:${bot.id}`
+  return { s, or, rig, bot, dm, said, chat, state: () => rig.rpc('aiState', { chat }) }
+}
+
+test('M43: a message from Slack to a bot at work: its place in line now, its answer in its own thread later, once; one taken out of the line, and a failed turn, say so', async t => {
+  const { rig, dm, said, chat, state } = await botInSlack(t, w => (/slow/.test(w) ? { ...reply({ content: 'Slow one done.' }), delay: 1500 } : /broken/.test(w) ? { error: { message: 'no such model' } } : reply({ content: `Did ${/PR \d/.exec(w)?.[0]}.` })))
+  dm('Reviewer: slow one', '2.0')
+  await until(async () => (await state()).busy, 'at work')
+  dm('Reviewer: PR 1', '3.0')
+  await until(() => said('3.0').length, 'the first in line')
+  dm('Reviewer: PR 2', '4.0')
+  await until(() => said('4.0').length, 'the second')
+  dm('Reviewer: PR 3', '5.0')
+  await until(() => said('5.0').length, 'the third')
+  dm('Reviewer: broken', '6.0')
+  await until(() => said('6.0').length, 'the fourth')
+  assert.deepEqual([said('3.0'), said('4.0')], [['_Reviewer is busy: yours is number 1 in line. Its answer comes here._'], ['_Reviewer is busy: yours is number 2 in line. Its answer comes here._']])
+  await rig.rpc('aiUnqueue', { chat, i: 2 })
+  await until(() => said('6.0').length === 2, 'all over', 20000)
+  await sleep(300)
+  assert.deepEqual(said('2.0'), ['*Reviewer:* Slow one done.'])
+  assert.deepEqual([said('3.0').slice(1), said('4.0').slice(1)], [['*Reviewer:* Did PR 1.'], ['*Reviewer:* Did PR 2.']])
+  assert.deepEqual(said('5.0').slice(1), ['*Reviewer:* taken out of the line on the Mac'])
+  assert.match(said('6.0')[1], /^\*Reviewer:\* .*no such model/)
+})

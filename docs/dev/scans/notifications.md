@@ -131,6 +131,9 @@ turn called (`slackHooks.tool`, main.ts: the chat's last tool line since then, `
 (30 s; `LAKI_SLACK_LIVE_MS`, tests') apart at most and only when it changed; its answer stops it, the line left as it
 last was. Tokens: keychain.ts `slack-app`, `slack-bot`, scrubbed from every error (`slackScrub`).
 
+M43 (`test/slack.test.ts`): a bot at work takes a Slack message into its chat's line (`aiAsk`'s `{ queued: n }`): the thread hears its place, and `Queued.done` (in memory only, `aiAsk`'s `done`) is called once as the turn that took
+it ends (`drain`: its answer or its error), or as it's taken out (`aiUnqueue`) or its chat goes (`aiForget`): `answerIn` says it in that message's own thread. A restart drops both, as it drops the message.
+
 Telegram (Settings › Telegram, `telegram.ts`; `state.telegram`, the view's `telegram` by `tgView`: no token, no code, no
 ids; `keyed`: a token is kept, so a view or a push never reads the key store) is your own bot, paired with one user in its private chat. The token: `telegramSet { token }` checks it with
 `getMe` (BotFullInfo: `username`, `has_topics_enabled`), keeps it by `keychain.ts` `keyWrite('telegram', <data>/telegram-token)`

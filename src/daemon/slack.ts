@@ -39,7 +39,8 @@ export const BOT_TOKEN = /^xoxb-[\w-]{20,200}$/
 export const slackScrub = (s: string) => s.replace(/xox[a-z]-[\w-]+|xapp-[\w-]+/g, '•••')
 // main.ts: call (Telegram's gate at Answer), ai (a bot's chat: aiAsk), botsView (/bots)
 type Rpc = (method: string, params?: Record<string, unknown>) => Promise<any>
-export const slackHooks: { via?: (bot: string, channel: string, ts?: string) => void /* M28 */; tool?: (bot: string, since: number) => string | undefined /* C15: the newest tool its turn called since (ai.ts aiLastTool) */; card?: (channel: string, ts: string) => ((text: string) => Promise<string>) | undefined /* phone.ts askOfSlack */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot: string }, rpc: Rpc) => Promise<{ text?: string }>; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => { id: string; name: string; state: string; off?: boolean }[] } = {}
+type Said = { text?: string; queued?: number /* its bot is at work: its place in line, done called later */; asks?: { chat: string; id: string; text: string } }
+export const slackHooks: { via?: (bot: string, channel: string, ts?: string) => void /* M28 */; tool?: (bot: string, since: number) => string | undefined /* C15: the newest tool its turn called since (ai.ts aiLastTool) */; card?: (channel: string, ts: string) => ((text: string) => Promise<string>) | undefined /* phone.ts askOfSlack */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot: string; done?: (r?: Said, e?: Error) => void /* M43 */ }, rpc: Rpc) => Promise<Said>; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => { id: string; name: string; state: string; off?: boolean }[] } = {}
 
 const LIVE_MS = Number(process.env.LAKI_SLACK_LIVE_MS) || 30_000 // C15: a bot's live line, edited this far apart at most (tests' shorter)
 export const slackOn = () => !!state.slack?.keyed && !!state.slack.users?.length && !state.slack.off
@@ -389,11 +390,17 @@ async function message(ev: Ev) {
   const task = [b.text, ...files.map(f => `(a file: ${f})`)].join('\n')
   log(`slack: ${u} asked ${b.name}`)
   slackHooks.via?.(b.id, channel, thread) // M28: its later lines come here too
-  await slackHooks.ai({ text: task, images, context: AI_WHERE, bot: b.id }, (m, x = {}) => slackHooks.call!(m, x)).then(
-    r => (clearInterval(live), quiet(say(channel, `*${b.name}:* ${redact((r.text ?? '').trim() || '(no answer)').slice(0, 3500)}`, thread))),
-    e => (clearInterval(live), quiet(say(channel, `*${b.name}:* ${slackScrub((e as Error).message)}`, thread))),
+  // M43: its bot at work: its place in line now, its answer (or why none comes) here once its turn is over. ponytail: a
+  // restart drops it with the line (its sender's rights don't outlive it): nothing comes then
+  const over = answerIn(b, channel, thread)
+  await slackHooks.ai({ text: task, images, context: AI_WHERE, bot: b.id, done: over }, (m, x = {}) => slackHooks.call!(m, x)).then(
+    r => (clearInterval(live), r.queued ? quiet(say(channel, `_${plain(b.name)} is busy: yours is number ${r.queued} in line. Its answer comes here._`, thread)) : over(r)),
+    e => (clearInterval(live), over(undefined, e as Error)),
   )
 }
+// the end of a bot's turn for a message from here: its answer, in the thread that message is in, or why it has none
+const answerIn = (b: { id: string; name: string }, channel: string, thread?: string) => (r?: Said, e?: Error) =>
+  quiet(say(channel, `*${b.name}:* ${e ? slackScrub(e.message) : redact((r?.text ?? '').trim() || '(no answer)').slice(0, 3500)}`, thread))
 // M13: a voice clip or a sound file, by its type, else its name (a video is a file)
 type SlackFile = NonNullable<Ev['files']>[number]
 const VOICE_EXT = /\.(ogg|oga|m4a|mp3|wav|webm)$/i
