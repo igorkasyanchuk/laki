@@ -230,7 +230,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }
     await waitFor(() => hasText('.artifacts .art-chip', 'Reports'), 'the chips')
     await clickText('.artifacts .art-chip', 'Reports')
-    await waitFor(() => hasText('.artifacts .art-card', file), `${file}'s card`, 20_000) // one just written: at the next look at the folder
+    await waitFor(() => hasText('.artifacts .art-card', file), `${file}'s card`, 30_000) // one just written: at the next look at the folder, 25 s apart with nobody at the Mac (ticks.ts SLOW)
     await clickText('.artifacts .art-card', file)
   }
   // E26: the demo's reports/totals.pdf big, Box, a box dragged and a note typed (a draft of before stays as it was)
@@ -3242,7 +3242,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('[role=menu] [role^=menuitem]', 'Save to Downloads')
     }, async () => (await hasText('.toast button', 'Attach to ')) && (await hasText('.toast button', 'Attach to…')) && (await hasText('.toast button', 'Open')) && (await hasText('.toast button', 'Reveal in Finder'))],
     ['shot-attach', () => clickText('.toast button', 'Attach to '), () => js<boolean>("!!document.querySelector('.rd-box')?.closest('.reader')?.querySelector('.rd-images img')")],
-    // U96: ⌘⏎ from the note's field, twice at once: the notes in the agent's prompt, once
+    // U96: ⌘⏎ from the note's field, twice at once: the notes in the agent's prompt, once: its terminal's, or the Reader's box
+    // while that's shown (U347: after shot-attach it is)
     ['pdf-send', async () => {
       await pdfMark()
       await js("(e => { for (let i = 0; i < 2; i++) e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })) })(document.querySelector('.pdf .art-draft input'))")
@@ -3250,7 +3251,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => {
       const c = await named('fix-cart-total')
       const all = await Promise.all((await rpc<View>('state')).tabs.filter(t => t.kind === 'agent' && t.workspace === c.id).map(t => rpc<string>('screen', { target: t.id, lines: 60 })))
-      return all.join('\n').split('Notes on the PDF').length === 2
+      const box = await js<string>("[...document.querySelectorAll('.rd-box textarea')].map(e => e.value).join('\\n')")
+      return [...all, box].join('\n').split('Notes on the PDF').length === 2
     }],
     // U4, last (it empties the world): no project, Welcome; the demo's gh is signed out: its row has Sign in, what passes one line
     ['welcome', async () => {
