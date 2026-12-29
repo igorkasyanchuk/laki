@@ -672,6 +672,7 @@ export type Workspace = {
   prLinked?: boolean // prUrl isn't its branch's (a prompt's, one attached): no auto switches (fix and push)
   turnBranch?: string // #8: the branch its first agent turn ended on (pr.ts branchTurnEnd): branch other than it, the Branch changed card till Keep (this one from then) or Switch back
   prOff?: string // its branch's own PR, detached (prDetach): the scan leaves it out until it's attached again (a new one on the branch is its PR)
+  prNever?: true // U359: no PR here, ever (pr.ts prNever): the scan leaves it out, GitHub isn't asked, nothing attaches one, its PR switches rest
   prSaid?: boolean // prUrl a guess, a PR its prompt or its agent (prFromSaid) named, not one attached or asked for (--link): a worktree's branch's own PR, once pushed, replaces it
   related?: string[] // GitHub PRs and issues it's about, not its primary: its prompt's (a session an agent started), a primary its own PR replaced, one you moved off
   from?: string // the workspace whose agent started it (laki new ., /laki:new, MCP): its prompt's PRs are only related
@@ -2584,7 +2585,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 503
+export const API = 504
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

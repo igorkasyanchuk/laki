@@ -512,3 +512,4 @@ needs no bump: `settingsSet` keeps any field.
 502: `todoSet({ id, text, images, project, was })`: a Backlog to-do changed where it is (U186)
 503: a workspace's `gating` (a list, one a step: { step, at, ms }) while an extension's gates run before a ship, a merge or an archive; `gateStop({ ws, step })`: they're cancelled, the step is held by you (F127)
 503, too: an extension's `spent`, `capUsd` and `paused` in the view, `widgetSet({ capUsd })` (the user's), `widgetRun({ over })` (F135)
+504: `prNever({ ws, on })` (the user's): a workspace no PR is ever attached to, `prNever` in the view; off: its branch's again (U359)

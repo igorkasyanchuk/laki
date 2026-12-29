@@ -2180,7 +2180,7 @@ export function App() {
   // a workspace's actions and its PR's (WsActions.tsx); after fold: only functions, so nothing runs sooner or later
   const {
     allows, attachable, foldStack, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel,
-    laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks, gitOpAct, pullWs, gitOpItems, stuckItems,
+    laterChange, laterNow, neverPr, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks, gitOpAct, pullWs, gitOpItems, stuckItems,
   } = wsActionsOf({
     call, checking, copy, done, flowItems, flowsOn, fold, folded, gated, rawKind, setDialog, settings, tab, toast, view, viewNow: () => viewRef.current,
   })
@@ -2238,7 +2238,7 @@ export function App() {
     extInserts, extItems, extMenus, extModal, extOn, extRun, extWs, fail, find, findIn, fitFoot, floated, floatTab,
     flowItems, flowMenu, flowsHere, flowsOn, fold, folded, fontSize, footButtons, forkWs, full, artAt, gallery, gated, git,
     going, group, groupMoves, groups, held, hereCtx, hist, histNav, historyOn, hotkey, quickKey, tellKey, talkKey, inBrowser, info, inReader,
-    intoTab, inViewer, isTerm, kb, keyText, kh, kindOf, kt, labels, laterCancel, laterChange, laterNow, layoutsOn, layoutWait,
+    intoTab, inViewer, isTerm, kb, neverPr, keyText, kh, kindOf, kt, labels, laterCancel, laterChange, laterNow, layoutsOn, layoutWait,
     listOff, live, made, making, mark, markUnread, moveWs, narrow, needAfter, needing, needsYou, newFor, newImages,
     newIn, newInit, newTab, newTabActions, newWord, newWs, nextNeed, flipWs, notesOn, onboard, onboardDone, openFile, openIn,
     openInItems, openMenu, wsTabMenu, openPort, openProject, openReview, reviewGo, order, overlapsAt, own, ownWidgets, pageZoom, panelApi,

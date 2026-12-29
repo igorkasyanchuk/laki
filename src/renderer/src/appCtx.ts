@@ -482,6 +482,7 @@ export type AppBase = {
   ciLog: (w: WorkspaceView, c: Check) => void | "" | Window | null
   closeFile: (f: Opened) => Promise<void>
   detachPr: (w: WorkspaceView) => undefined
+  neverPr: (w: WorkspaceView) => MenuItem[]
   finds: Record<string, number>
   guests: RefObject<Map<string, number>>
   sound: Record<string, 'on' | 'muted'> // a Browsers page's sound, by its workspace: heard, or muted (till unmuted); none: quiet

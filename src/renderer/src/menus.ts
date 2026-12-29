@@ -17,7 +17,7 @@ import { ROW_MARKS, rowMarkUsed, rowMarkSet } from './settingsBase'
 import { desktopsOn, moveItems } from './desktops'
 const CMD_SENT = 8000 // a command's output sent to an agent: its end, the errors are there
 export function menusOf(app: AppBase) {
-  const { accountsOf, apps, archive, artPage, attachable, byId, call, closeTabs, copy, copyTab, done, extItems, fail, floated, floatTab, flowMenu, fold, folded, forkWs, groupMoves, groups, inReader, isTerm, kh, laterCancel, laterChange, laterNow, mark, markUnread, newIn, newWord, openIn, openInItems, prMenu, projOf, rail, rawKind, readerOn, refreshPR, restore, rmItem, runMenu, selectTab, setArtView, setDialog, setGroups, setOverlapsAt, setRead, setSharing, settings, goWs, showInfo, showPanel, sortItems, split, stepItem, tabByWs, termIn, termsOk, termWhere, toast, view } = app
+  const { accountsOf, apps, archive, artPage, attachable, byId, call, closeTabs, copy, copyTab, done, extItems, fail, floated, floatTab, flowMenu, fold, folded, forkWs, groupMoves, groups, inReader, isTerm, kh, laterCancel, laterChange, laterNow, mark, markUnread, neverPr, newIn, newWord, openIn, openInItems, prMenu, projOf, rail, rawKind, readerOn, refreshPR, restore, rmItem, runMenu, selectTab, setArtView, setDialog, setGroups, setOverlapsAt, setRead, setSharing, settings, goWs, showInfo, showPanel, sortItems, split, stepItem, tabByWs, termIn, termsOk, termWhere, toast, view } = app
   // a workspace's first agent tab; ● again on a tab, as if its turn ended unseen (until it's looked at again)
   const agentTab = (id: string) => view?.tabs.find(t => t.workspace === id && t.kind === 'agent')
 
@@ -134,8 +134,9 @@ export function menusOf(app: AppBase) {
       w.pr
         ? prMenu(w)
         : [
-            ...(w.kind === 'worktree' ? [{ label: 'Look for a PR', icon: 'refresh', tip: 'Asks GitHub now for a PR on its branch', run: refreshPR } as MenuItem] : []),
+            ...(w.kind === 'worktree' && !w.prNever ? [{ label: 'Look for a PR', icon: 'refresh', tip: 'Asks GitHub now for a PR on its branch', run: refreshPR } as MenuItem] : []),
             ...(attachable(w) ? [{ label: 'Attach a PR…', icon: 'link', tip: 'Makes a PR by its link or number this workspace\'s', run: () => setDialog({ attachPr: w.id }) } as MenuItem] : []),
+            ...neverPr(w),
           ],
     )
 

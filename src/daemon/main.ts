@@ -662,7 +662,7 @@ const api = {
   secretsTidy: (p: { now?: number }) => secretsTidy(p.now), // tests move the clock
   stateCopyTick: (p: { now?: number }) => backupToday(p.now), // tests'
   prAttach: (p: In<typeof prMod.prAttach>) => prMod.prAttach(p), // the app's Attach PR, related's Make primary: { ws, pr: a URL or number }
-  prDetach: (p: In<typeof prMod.prDetach>) => prMod.prDetach(p), // { ws }: its linked PR to related (not its own)
+  prNever: (p: In<typeof prMod.prNever>) => prMod.prNever(p), prDetach: (p: In<typeof prMod.prDetach>) => prMod.prDetach(p), // { ws }: its linked PR to related (not its own)
   phoneTick: () => phoneMod.phoneTick(), // answers from the phone now (tests: not every 5 s)
   prList: (p: In<typeof prMod.prList>) => prMod.prList(p), // Laki AI's laki_prs: a project's open PRs
   prRefresh: (p?: { ws?: string }) => (p?.ws ? prMod.prScanWs(String(p.ws)) : prMod.scanPRs(false, undefined, 'refresh')), // every PR again now (the status bar's Refresh): one scan at a time, so autoPR never sends twice; { ws }: the one you picked, now

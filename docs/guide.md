@@ -763,6 +763,8 @@ selected workspace's PR is in the status bar.
   git workspace on a branch with no PR found: one opened another way, by its URL or number; also the status bar's
   *+ PR* and *Info*'s PR section; a PR whose branch is another one is only linked: its status, no PR switches;
   *Detach PR #n*: the PR only related, kept off the workspace, its branch's own too, until you attach it again;
+  *Never attach a PR*: for a session that needs none: its PR goes, no other comes (a new push, `laki pr`, its agent's
+  words), its PR switches rest and GitHub isn't asked about it, until *Attach PRs again*;
   one with no PR on its branch gets the PR its agent names in its last answer by itself, as a scheduled run's that
   pushed under another branch name: one link of the repo's own remotes),
   *Approve PR #n…* (someone else's open PR), *Compare the race* (a race's

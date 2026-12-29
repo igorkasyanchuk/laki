@@ -1822,3 +1822,42 @@ test('F89: an update names the lock file its base brought, merged or rebased; no
   commit(rig.repo, 'yarn.lock', 'theirs\n')
   await assert.rejects(rig.rpc('wsUpdate', { ws: a.id, how: 'rebase' }), (e: Error) => /put back as it was/.test(e.message) && !/yarn\.lock changed/.test(e.message))
 })
+
+test('U359: Never attach a PR: its PR off, none found, linked or asked for, over a restart and an archive; Attach PRs again finds its own, its switches as they were', async t => {
+  const rig = await fresh(t)
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh, { recursive: true })
+  writeFileSync(join(gh, 'who'), '') // every gh call and where
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const [a, b] = [await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'none-here' }), await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'as-ever' })]
+  const pr = (w: { branch: string }, number: number) => writeFileSync(join(gh, `pr-${w.branch.replace(/\//g, '_')}.json`), JSON.stringify({ number, state: 'OPEN', url: `https://github.com/o/r/pull/${number}`, statusCheckRollup: [] }))
+  const wsOf = async (id: string) => (await rig.rpc('state')).workspaces.find((x: { id: string }) => x.id === id)
+  const asked = (w: { path: string }) => readFileSync(join(gh, 'who'), 'utf8').split('\n').filter(l => l.includes(`${w.path} gh pr`)).length
+  pr(a, 7), pr(b, 8)
+  await rig.rpc('prRefresh')
+  await until(async () => (await wsOf(a.id)).pr?.number === 7, 'its PR')
+  await rig.rpc('wsSet', { id: a.id, autoFix: true })
+  await rig.rpc('prNever', { ws: a.id, on: true })
+  let w = await wsOf(a.id)
+  assert.deepEqual([w.pr, w.prNever, w.related, w.autoFix], [undefined, true, undefined, true])
+  const was = asked(a)
+  pr(a, 9) // a new one on its branch
+  const quiet = async () => {
+    await rig.rpc('prRefresh')
+    await until(async () => (await wsOf(b.id)).pr?.number === 8, "the other's PR")
+    w = await wsOf(a.id)
+    assert.deepEqual([w.pr, w.prUrl, w.prNever, asked(a)], [undefined, undefined, true, was])
+  }
+  await quiet()
+  await assert.rejects(rig.rpc('prAttach', { ws: a.id, pr: '9' }), /never has a PR/)
+  assert.match((await rig.cli('pr', a.id, '9')).err, /never has a PR/)
+  await rig.rpc('wsArchive', { id: a.id })
+  await rig.rpc('wsRestore', { id: a.id })
+  await quiet()
+  await rig.stop()
+  await rig.start()
+  await quiet()
+  await rig.rpc('prNever', { ws: a.id, on: false })
+  await until(async () => (await wsOf(a.id)).pr?.number === 9, 'attached again')
+  assert.deepEqual([(await wsOf(a.id)).prNever, (await wsOf(a.id)).autoFix], [undefined, true])
+})

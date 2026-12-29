@@ -428,6 +428,7 @@ export const GATES: Record<string, Gate> = {
   prComment: { who: 'from', agent: { no: 'comment on a PR as you' }, remote: 'full' },
   prCosts: { who: 'from', agent: { no: "read every workspace's cost and name (the Usage page's: yours)" }, remote: 'answer', read: true },
   prDetach: { who: 'from', agent: 'own', remote: 'full' },
+  prNever: { who: 'from', agent: { no: 'say whether a workspace may have a PR' }, remote: 'full' }, // U359
   prDiff: { who: 'from', agent: 'own', remote: 'answer', read: true },
   prDraft: { who: 'from', agent: 'own', remote: 'full' },
   copiedUpdate: { who: 'from', agent: { no: "copy the checkout's files over a worktree's (Update is the user's)" }, remote: 'full' },
