@@ -29,8 +29,8 @@ import { findClamp, findCut, findMove } from './listFilter'
 import { PICKER_KEY } from './text'
 import { ANSWER_KEYS, hotkeyClash, keyMap, keyShow, unshift } from '../../shared/keys'
 import { USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'; import { PriceForm, QuotaSources } from './UsagePage'
-import { Markdown } from './MarkdownView'
 import { MemoryList } from './Project'
+import { VersionNotes } from './VersionNotes'
 import { releaseNotes } from './releaseNotes'
 import { version } from '../../../package.json'
 import { ResetDot, Resets, Fresh, Group, Says, Scope, Shown } from './SettingsKit'
@@ -2846,7 +2846,7 @@ export function SettingsPage(p: {
             <>
               <h2>Release notes</h2>
               <p className="muted small">What's new in Laki, newest first. This build: {version}.</p>
-              <div className="release-notes">{notes === undefined ? <span className="muted small">Loading…</span> : <Markdown src={notes.replace(/<!--[\s\S]*?-->/g, '').replace(/^## Next$/m, `## New since ${version}`)} />}</div>
+              <div className="release-notes">{notes === undefined ? <span className="muted small">Loading…</span> : <VersionNotes md={notes} version={version} />}</div>
             </>
           )}
           {sec === 'ai' && p.ai && <AiSection tgAi={s.tgAi} onTgAi={tgAi => set({ tgAi })} api={p.ai} ai={s.ai ?? {}} glow={s.aiGlow !== false} onGlow={aiGlow => set({ aiGlow })} next={s.nextPrompt === true} onNext={nextPrompt => set({ nextPrompt })} presets={presets} onChange={ai => set({ ai })} endpoint={s.aiEndpoint} onEndpoint={aiEndpoint => set({ aiEndpoint })} imageDays={s.imageDays} onImageDays={imageDays => set({ imageDays })} />}

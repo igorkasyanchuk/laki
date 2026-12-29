@@ -538,6 +538,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       }
     }, () => js<boolean>("document.querySelector('select[aria-label=\"GitHub account\"]')?.value === 'ann'")],
     ['settings-gh-off', async () => { const p = (await rpc('state')).projects.find((x: { ghAccount?: string }) => x.ghAccount)!; await rpc('projectSet', { id: p.id, ghAccount: '' }); await link('laki://settings')() }, () => js<boolean>("!document.querySelector('select[aria-label=\"GitHub account\"]')?.value")],
+    // F275: the newest five versions, older ones a click
+    ['settings-notes', async () => {
+      await link('laki://settings/notes')()
+      await waitFor(() => js<boolean>("document.querySelectorAll('.release-notes h2').length === 5"), 'five versions')
+      await clickText('.release-notes button', 'Show older')
+    }, () => js<boolean>("document.querySelectorAll('.release-notes h2').length === 25")],
     ['settings-basic', async () => { await waitFor(() => has('.settings-view button'), 'Basic | All'); await clickText('.settings-view button', 'Basic'); await waitFor(() => hasText('.settings-nav button', 'Git & PRs'), 'the Basic heads'); await clickText('.settings-nav button', 'Look') }, async () => (await has('.settings-main[data-basic]')) && (await js<string>("document.querySelector('.settings-main .set-group h3')?.textContent ?? ''")) === 'Theme' && !(await hasText('.settings-main h3', 'Rail'))],
     ['settings-layout', async () => (await clickText('.settings-view button', 'All'), await link('laki://settings/layout?spot=Rail')()), async () => !(await has('.settings-main[data-basic]')) && (await hasText('.settings-main h2', 'Layout')) && (await hasText('.settings-main h3', 'Rail'))],
     // All's list is taller than the window: it scrolls, no row squeezed under its text

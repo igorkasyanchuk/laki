@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseLink } from '../src/renderer/src/links.ts'
 import { ALLOW, localFeed, zipOf } from '../src/main/updateFeed.ts'
-import { appImageName, BACK_FREE, backOf, backRefused, backSteps, goneFree, COPY_STEPS, copyApp, feedName, feedOf, heldUntil, keepWhy, keptSwap, newer, newsSince, notesOf, outLine, proxyOf, proxyWhy, RELEASES, releaseFor, releaseOf, STATE_V, sumOf, verdict } from '../src/shared/update.ts'
+import { appImageName, BACK_FREE, backOf, backRefused, backSteps, goneFree, COPY_STEPS, copyApp, feedName, feedOf, heldUntil, keepWhy, keptSwap, newer, newsSince, notesOf, outLine, proxyOf, proxyWhy, RELEASES, releaseFor, releaseOf, STATE_V, sumOf, verdict, notesParts } from '../src/shared/update.ts'
 
 test('newer: numbers by part, a pre-release before its release, a leading v', () => {
   assert.equal(newer('0.25.0', '0.24.0'), true)
@@ -319,4 +319,14 @@ test("Go back's order: the daemon stopped before the swap, the old bundle left f
   const gone = '/Applications/Laki.app.gone'
   assert.equal(goneFree(gone, '/sbin/launchd\n/Applications/Laki.app/Contents/MacOS/Laki\n'), true)
   assert.equal(goneFree(gone, '/Applications/Laki.app.gone/Contents/Frameworks/Laki Node.app/Contents/MacOS/Laki Node pty.js\n'), false)
+})
+
+test('F275: the release notes in parts: one a version, in order, nothing lost', () => {
+  const md = readFileSync(new URL('../docs/release-notes.md', import.meta.url), 'utf8')
+  const parts = notesParts(md)
+  assert.equal(parts.length, md.replace(/<!--[\s\S]*?-->/g, '').split('\n').filter(l => l.startsWith('## ')).length)
+  assert.ok(parts.length > 100 && parts.every(p => p.startsWith('## ') && !p.slice(3).includes('\n## ')))
+  assert.equal(parts.join(''), md.replace(/<!--[\s\S]*?-->/g, '').trimStart())
+  assert.deepEqual(notesParts('<!-- ## no -->\n\nintro\n## 2\n- a\n### b\n## 1\n- c\n'), ['## 2\n- a\n### b\n', '## 1\n- c\n'])
+  assert.deepEqual(notesParts(''), [])
 })
