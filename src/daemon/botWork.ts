@@ -20,17 +20,17 @@ import { ctxPct, followOf, botWorkspacesOf } from '../shared/botLive.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
-import { blockersOf, giveHeld, type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SAYS, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
+import { blockersOf, giveHeld, type Bot, BOT_HOPS, botsOn, BOT_SAYS, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxKnown, ctxWindow, sizeNamed } from '../shared/ctxWindow.ts'
-import { checkSays, DONE_ASK, doneFacts } from '../shared/botDone.ts'
+import { checkSays, doneFacts } from '../shared/botDone.ts'
 import { printed } from '../shared/modelParse.ts'
 import { themedPage } from '../shared/pageTheme.ts'
 import { scrub } from './botVault.ts'
 import { redact } from './share.ts'
 import { applyTidyPlan, validateTidyPlan } from '../shared/memoryTidy.ts'
-import { aiUsage, NOT_MINE, refuseMine, aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiStop, aiTurn, aiWake } from './ai.ts'
+import { aiUsage, NOT_MINE, refuseMine, aiBotDid, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiStop, aiTurn, aiWake } from './ai.ts'
 import { parseSlash, slashNo, snoozeOf } from '../shared/botSlash.ts'
 import { killGroup, own } from './resources.ts'
 import { MEDIA_MAX } from './files.ts'
@@ -43,6 +43,7 @@ import { trashRoot } from './archive.ts'
 import { OLDER_RE, olderNames, olderOf, olderRm } from './botOlder.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { autoTick, botAskWait } from './askAuto.ts'
+import { botsDigest } from './botDigest.ts'
 import { botTaskStuck, checkIn, stuckTick } from './stuckTask.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { giversOf, givenSync, takeBack } from './botGiven.ts'
@@ -52,9 +53,9 @@ import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
 import { botDays, meterView } from './meters.ts'
 import { signedOutView } from './signin.ts'
-import { lineOf, botHeld, peerNow, roleOf, boardLine, botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { lineOf, botHeld, peerNow, roleOf, boardLine, botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botTeam, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
-import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
+import { botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
 import { changed, checks, proofs, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
 import { todoListAdd } from './notes.ts'
@@ -1484,26 +1485,6 @@ export function botsPause(o: { on?: boolean }) {
   }
   return { paused: on }
 }
-// U12: While you were away: what every bot did since a time, from what's kept (its Activity, its chat's lines and
-// failures, the call log's dollars), no model asked. A bot with none of it has no row
-export function botsDigest(p: { since?: number } = {}): BotDigest {
-  const since = Number(p.since)
-  if (!Number.isFinite(since) || since <= 0) throw new Error('since: a time (ms)')
-  const spent = botsSpentSince(since)
-  const rows = (state.bots ?? []).flatMap(b => {
-    const acts = actsSince(b.id, since)
-    const msgs = botMsgs(b.id).filter(m => (m.at ?? 0) >= since)
-    // R10: not a Done: Laki asked about (said too little: its answer after it is the one)
-    const done = msgs.flatMap((m, i) => (m.role === 'ai' ? m.text.split('\n').filter(l => /^\s*Done:/.test(l) && !msgs[i + 1]?.text?.includes(DONE_ASK)).map(l => l.trim().slice(0, 1000)) : [])).slice(-3) // whole: a cut breaks its links; the card folds it
-    const failed = msgs.filter(m => m.role === 'error').length
-    const n = (k: string) => acts.filter(a => a.kind === k).length
-    if (!acts.length && !done.length && !failed) return []
-    return [{ id: b.id, name: b.name, merged: n('merge'), shipped: n('ship'), archived: n('archive'), other: acts.length - n('merge') - n('ship') - n('archive'), done, failed, spend: Math.round((spent.get(b.id) ?? 0) * 100) / 100 }]
-  })
-  const needs = (botsView() ?? []).filter(v => !v.off && (v.state === 'asks' || v.failed || v.over)).length
-  return { since, rows, spend: Math.round(rows.reduce((s, r) => s + r.spend, 0) * 100) / 100, needs, ...((f => f && { failed: f.id })(rows.find(r => r.failed))) }
-}
-
 // A9: laki_bot_suggest: a bot proposes a concrete task (title, why; one of its projects), a quiet card in its chat
 // (Suggestions, under its questions): never a notice, never in Needs you, never started by itself (Never ask me too).
 // SUGGEST_MAX open, the same title (its words, case and marks aside) once; one you dismissed refused SUGGEST_DAYS

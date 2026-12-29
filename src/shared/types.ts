@@ -1833,8 +1833,9 @@ export type BotActMay = 'self' | 'ask' | 'never'
 export type BotActs = { merge?: BotActMay; ship?: BotActMay; archive?: BotActMay }
 export type BotAskCard = { id: string; text: string; options: string[]; auto?: import('./askAuto.ts').AskAuto /* A184 */; thread?: { id: string; title: string } /* A182: the thread it's asked in (none: its main chat) */; more?: number /* U113: options past the card's, in its chat */; vault?: true /* a secret it asks for: typed on its chat's card only (no options here) */; open?: true /* more to read than this line: answered on its chat's card (no options here either) */; batch?: string /* S85: a batch's (its act's text): batchCard.ts batchMay hides what this window may not pick */ }
 // U12: While you were away (botWork.ts botsDigest): a row per bot that did something since; failed: the first such
-export type BotDigestRow = { id: string; name: string; merged: number; shipped: number; archived: number; other: number; done: string[]; failed: number; spend: number }
-export type BotDigest = { since: number; rows: BotDigestRow[]; spend: number; needs: number; failed?: string }
+export type BotDigestRow = { id: string; name: string; merged: number; shipped: number; archived: number; other: number; done: BotDigestDone[]; more?: number /* lines past those */; failed: number; spend: number }
+export type BotDigestDone = { text: string; thread?: string; title?: string /* A197: the thread's it's said in */; bad?: true /* what it failed at */ }
+export type BotDigest = { since: number; rows: BotDigestRow[]; spend: number; needs: number; failed?: string; failedThread?: string }
 // U9: a waiting bot's next thing: a task it waits on, its soonest check-in, else its routine's next run
 export type BotNext = { kind: 'task' | 'checkin' | 'routine'; at?: number; text: string }
 // a bot's Activity (daemon/botActs.ts): what it did on a turn that was not the user's own message; origin: 'wake-up',

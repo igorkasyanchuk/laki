@@ -1117,6 +1117,7 @@ export function botFact(chat: string, busy: boolean, msgs: AiMsg[]) {
   facts.set(chat, { busy, msgs })
   changed()
 }
+export const chatMsgs = (chat: string): readonly AiMsg[] => factOf(chat).msgs // A197: a chat's of a bot, whichever
 export const botMsgs = (id: string) => factOf(botChat(id)).msgs // its main chat's; U12: its chat as the daemon has it (botWork.ts botsDigest)
 const factOf = (chat: string) => facts.get(chat) ?? (f => (facts.set(chat, f), f))({ busy: false, msgs: (c => (Array.isArray(c) ? c : []))(readJson<{ chat?: AiMsg[] }>(botChatFile(botIdOf(chat)!, botThreadOf(chat)))?.chat) })
 // A182: its open questions, one a chat (the newest there), the oldest first: its main chat's and each open thread's

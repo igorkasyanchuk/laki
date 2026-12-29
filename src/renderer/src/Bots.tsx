@@ -44,7 +44,7 @@ import { level } from './Usage'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { type BotTab as Tab, linkWorkspaces, specLink, wsLink } from './links'
-import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, type DigestHid, digestRows, lineKey, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
+import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, type DigestHid, digestRows, doneKey, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
 import { Composer, type Inserts, PromptInput, useDraft } from './PromptInput'
@@ -307,11 +307,13 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                   <IconButton icon="x" className="bots-digest-x" title="Dismiss this bot" onClick={() => hide('bots', r.id)} />
                   {r.done.map((l, i) => (
                     <div key={i} className="bots-digest-done">
-                      <Icon name="check" size={12} />
-                      <Folded text={l.replace(/^\s*Done:\s*/, '')} lines={2} />
-                      <IconButton icon="x" className="bots-digest-x" title="Dismiss this line" onClick={() => hide('lines', lineKey(r.id, l))} />
+                      <Icon name={l.bad ? 'xCircle' : 'check'} size={12} />
+                      {l.thread && <button type="button" className="link small" data-tip="Its thread" onClick={() => openBot(r.id, 'chat', undefined, l.thread)}>{l.title || 'a thread'}</button>}
+                      <Folded text={l.text.replace(/^\s*Done:\s*/, '')} lines={2} />
+                      <IconButton icon="x" className="bots-digest-x" title="Dismiss this line" onClick={() => hide('lines', doneKey(r.id, l))} />
                     </div>
                   ))}
+                  {!!r.more && <div className="bots-digest-done muted small">and {r.more} more</div>}
                 </div>
               )
             })
@@ -326,7 +328,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                 </button>
               )}
               {digest.failed && (
-                <button type="button" className="link" onClick={() => openBot(digest.failed!)}>
+                <button type="button" className="link" onClick={() => openBot(digest.failed!, 'chat', undefined, digest.failedThread)}>
                   Open the failed one
                 </button>
               )}

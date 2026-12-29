@@ -5,7 +5,7 @@ import { plainLine, tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
 import { replySays, typedOf } from '../../shared/promptHistory.ts'
-import { type BotAct, type BotView, type CheckTally, type SetupFail, COST_WARN, type CostWarn, FILE_MAX, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type BotAct, type BotDigestDone, type BotView, type CheckTally, type SetupFail, COST_WARN, type CostWarn, FILE_MAX, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -1821,7 +1821,7 @@ export const boardColumn = (b: { state: string; failed?: true; over?: true; off?
 
 // U12: a bot's line in While you were away: what it did (merged, shipped, archived, the rest of its Activity), how many
 // turns failed, its dollars; nothing done: 'nothing on its own', unless its Done: lines (under it) say what it did
-export function digestLine(r: { merged: number; shipped: number; archived: number; other: number; failed: number; spend: number; done?: string[] }) {
+export function digestLine(r: { merged: number; shipped: number; archived: number; other: number; failed: number; spend: number; done?: unknown[] }) {
   const n = (k: number, w: string) => (k ? [`${w} ${k}`] : [])
   const parts = [...n(r.merged, 'merged'), ...n(r.shipped, 'shipped'), ...n(r.archived, 'archived'), ...(r.other ? [`${r.other} more`] : []), ...(r.failed ? [`${r.failed} failed`] : [])]
   return [parts.join(' · ') || (r.done?.length ? '' : 'nothing on its own'), ...(r.spend ? [`$${r.spend.toFixed(2)}`] : [])].filter(Boolean).join(' · ')
@@ -1831,10 +1831,13 @@ export function digestLine(r: { merged: number; shipped: number; archived: numbe
 // its line. A bot whose last line you closed stays while it did anything else
 export type DigestHid = { since: number; bots: string[]; lines: string[] /* lineKey */ }
 export const lineKey = (bot: string, line: string) => `${bot}\n${line}`
-export const digestRows = <R extends Parameters<typeof digestLine>[0] & { id: string; done: string[] }>(rows: R[], since: number, hid?: DigestHid): (R & { line: string })[] => {
+// A197: a line is its thread's too (thread, title); an older daemon's are words alone
+const doneOf = (l: BotDigestDone | string): BotDigestDone => (typeof l === 'string' ? { text: l } : l)
+export const doneKey = (bot: string, l: BotDigestDone) => lineKey(bot, l.thread ? `${l.thread}\n${l.text}` : l.text)
+export const digestRows = <R extends Omit<Parameters<typeof digestLine>[0], 'done'> & { id: string; done: (BotDigestDone | string)[] }>(rows: R[], since: number, hid?: DigestHid): (Omit<R, 'done'> & { done: BotDigestDone[]; line: string })[] => {
   const h = hid?.since === since ? hid : undefined
   return rows.flatMap(r => {
-    const [line, done] = [digestLine(r), r.done.filter(l => !h?.lines.includes(lineKey(r.id, l)))]
+    const [line, done] = [digestLine(r), r.done.map(doneOf).filter(l => !h?.lines.includes(doneKey(r.id, l)))]
     return h?.bots.includes(r.id) || (!line && !done.length) ? [] : [{ ...r, done, line }]
   })
 }

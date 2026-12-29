@@ -296,3 +296,4 @@ redirect followed, 2 MB read at most, `conn.ts` `readCapped`), kept 15 minutes, 
 | `src/daemon/stopWhy.ts` | R367: every turn Laki stops (`stopTurn`): who and why on its tab (`Tab.stopped`) before the Esc; `stopBy`, `escBy`, `stopScan` |
 | `src/daemon/issueTaken.ts` | A195: a bot's `wsNew` for an issue somebody is on: refused with where, who and the PR, unless with `why`; claimed till it's saved (`issueClaim`, main.ts' call) |
 | `src/daemon/stuckTask.ts` | R12, A196: a bot's task that waits with nothing to bring it back: its bot asked once, then the user's (`stuckTick`, `stuckOf`, `botTaskStuck`) |
+| `src/daemon/botDigest.ts` | U12, A197: While you were away: each bot's acts, `Done:` lines and failures since a time, its threads' too (`botsDigest`, `doneLines`) |
