@@ -1,5 +1,5 @@
 Events, streams, push (Part 5; `test/widget-events.test.ts`): `types.ts` `WIDGET_EVENTS`; core calls `widgetEvent(name,
-fields, ws?, tab?)`: `turn()` (`turn.done` with `last` and `seconds`, `turn.failed` on a failure or limit, `turn.long` from `longTurnTick`, `turn.waiting`
+fields, ws?, tab?)`: `turn()` (`turn.start` as a turn begins, F136: turns.ts; `turn.done` with `last` and `seconds`, `turn.failed` on a failure or limit, `turn.long` from `longTurnTick`, `turn.waiting`
 800 ms later with `askOf`'s options), `prEvents` after each `scanPR` (`prSeen` per workspace: the first scan only notes it,
 null for "no pull requests found"; `failHead`/`passHead`: checks once per head; new logins in approved/changes;
 MERGED/CLOSED as the state changes), `makeWs`'s end (`workspace.new`; an agent's, `from.agent`, when an agent made it:

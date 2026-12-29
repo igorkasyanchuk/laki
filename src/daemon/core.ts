@@ -291,7 +291,7 @@ export const proofIn = (root: string, path: string) => relative(root, path).spli
 export const gitTidyMod: { loose?: (p: Project) => Promise<number> } = {} // B8: gitTidy.ts' (core doesn't import it)
 export const checkHooks: { will?: (tab: Tab) => boolean; again?: (tab: Tab) => boolean /* W56: its check now, forced; false: there's none */; later?: (tab: Tab) => boolean /* R182: what's queued goes first, its check after that turn */; prompt?: (tab: Tab, prompt: unknown) => void } = {} // verify.ts': a check follows this turn's end (the app waits for it to notify); A1b: a prompt the agent took (yours pauses Laki's goal)
 // each turn's start (claude's UserPromptSubmit: its first hook, before any edit) and end
-export const turnStarts = new Set<(tab: Tab) => void>()
+export const turnStarts = new Set<(tab: Tab, o: { prompt?: string; goesOn: boolean /* F136: the turn before goes on: Laki's continue */ }) => void>()
 export const turnEnds = new Set<(tab: Tab, o: { last?: string; limit?: number; failed: boolean; again?: number /* an API error: Laki sends continue in so many ms */; signedOut?: true /* C50: only the user can sign in; failed too */ }) => void>()
 // and each turn that stops to ask (a moment after its hook: the menu it draws, askOf's options; none read: none)
 export const turnWaits = new Set<(tab: Tab, o: { question: string; options: { n: number; label: string }[] }) => void>()
@@ -3757,6 +3757,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       }
       if (pl.hook_event_name === 'UserPromptSubmit' && !nudgeTaken(r, pl.prompt)) { // Laki's nudge (nudge.ts): the same turn goes on
         if (!late) (r.turnFrom = now), (r.waited = r.waitFrom = undefined), (r.firstAsk = typeof pl.prompt === 'string' ? pl.prompt.slice(0, 4000) : undefined), (r.askedFiles = askedFiles(tab, pl)) // a turn of its own (an Esc ended the last with no hook)
+        const goesOn = !!r.contSent
         if (r.contSent) r.contSent = false // the continue it was sent: still that turn's one
         else r.autoContinued = false
         titleFrom(tab, pl.prompt) // claude's
@@ -3768,7 +3769,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
         if (pl.hook_event_name === 'UserPromptSubmit')
           for (const f of turnStarts)
             try {
-              f(tab)
+              f(tab, { prompt: typeof pl.prompt === 'string' ? pl.prompt : undefined, goesOn })
             } catch (e) {
               log(`turn ${tab.id}: ${(e as Error).message}`)
             }

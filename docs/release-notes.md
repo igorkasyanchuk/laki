@@ -34,6 +34,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - When an agent rewrites what an extension of yours runs, or makes a new one, Laki says so: *an agent in fix-login changed what it runs: off until you look*. The tile no longer just disappears.
 - Code in your own messages is drawn as code in the Reader: a block with its colors and *Copy*, and `code` in a line. Everything else stays as you typed it.
 - As Laki's window opens, or on *Reload*, extensions fetch four at a time instead of all at once: the window is quick to use, and GitHub's limit isn't spent in a burst. *Fetch now* doesn't wait.
+- Extensions, workflows and `laki events` hear when an agent's turn begins: `turn.start`, with the start of its prompt.
 
 ## 0.117.0 · Dec 29, 2026
 

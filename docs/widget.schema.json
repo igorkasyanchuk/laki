@@ -118,6 +118,7 @@
         "anyOf": [
           {
             "enum": [
+              "turn.start",
               "turn.done",
               "turn.failed",
               "turn.long",

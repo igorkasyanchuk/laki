@@ -16,7 +16,7 @@ import { atWork, branchTurnEnd } from './pr.ts'
 import { addTab, broadcast, changed, deliver, exec, findWs, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
 import { stopScan, stopTurn } from './stopWhy.ts'
 import { alertShow } from './alerts.ts'
-import { type HoldEnd, phoneHeld, phoneLong, riskGate, turnRisk } from './phone.ts'
+import { hidden, type HoldEnd, phoneHeld, phoneLong, riskGate, turnRisk } from './phone.ts'
 import { widgetEvent } from './widgets.ts'
 import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
@@ -57,6 +57,9 @@ const longs = new Map<string, { worked: number; at?: number; said?: boolean }>()
 turnEnds.add(tab => void longs.delete(tab.id))
 turnEnds.add(branchTurnEnd) // #8: the branch its first turn ended on
 turnStarts.add(tab => (longs.delete(tab.id), stopScan(tab, { status: 'running', since: Date.now() }))) // an Esc ends a turn with no hook: the next one starts over
+// F136: turn.start, as an agent's turn begins: its prompt's start, secrets out, none while Recording mode hides its workspace
+const PROMPT_SAYS = 500
+turnStarts.add((tab, { prompt, goesOn }) => void (!goesOn && widgetEvent('turn.start', { ...(prompt && !hidden(state.workspaces.find(w => w.id === tab.workspace)) && { prompt: redact(prompt).slice(0, PROMPT_SAYS) }) }, tab.workspace, tab)))
 const spell = (ms: number) => (m => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`))(Math.round(ms / 60000))
 export function longTurnTick(now = Date.now()) {
   const min = Number(state.settings?.longTurn)

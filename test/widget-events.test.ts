@@ -555,3 +555,49 @@ test('events: suggest.new: once per suggestion, with its workspace and whose it 
   const sent = (await rig.rpc('widgetEvents')).filter((x: any) => x.event === 'suggest.new').reverse()
   assert.deepEqual(sent.map((x: any) => [x.ws, x.from?.agent]), [[ws.id, undefined], [ws.id, tab.name]])
 })
+
+test('F136: turn.start as a turn begins, then its turn.done: its prompt cut, secrets out, none in Recording mode; no second one for Laki’s nudge or continue; a workflow on it runs once, its own agent’s turns start none', async t => {
+  const rig = await fresh(t, { env: { LAKI_NUDGE_MS: '300', LAKI_CONTINUE_MS: '200', FAKE_PROMPT_EVENT: '1' } })
+  await rig.rpc('settingsSet', { workflows: true, continueOnError: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const tab = (await rig.tab(ws.id)).id
+  await until(async () => /> $/m.test(await rig.screen(tab)), 'the agent up')
+  let after = 0
+  const turn = async (text: string) => {
+    after = (await rig.rpc('events', {})).next
+    await rig.rpc('send', { target: tab, text })
+    const got: any[] = []
+    await until(async () => {
+      const r = await rig.rpc('events', { after, wait: 1, type: ['turn.start', 'turn.done', 'turn.failed'] })
+      after = r.next
+      got.push(...r.events.filter((e: any) => e.ws.id === ws.id))
+      return got.some(e => e.event === 'turn.done')
+    }, `the turn of ${text.slice(0, 20)}`, 15_000)
+    return got
+  }
+  const secret = ['sk', 'ant', 'api03', 'x'.repeat(40)].join('-')
+  const [a, b] = await turn(`use ${secret} ${'word '.repeat(200)}`)
+  assert.deepEqual([a.event, b.event, a.tab.id, a.tab.agent], ['turn.start', 'turn.done', tab, 'claude'])
+  assert.ok(!a.prompt.includes(secret) && /^use \S+ word word/.test(a.prompt), a.prompt.slice(0, 80))
+  assert.equal(a.prompt.length, 500)
+  // Laki's nudge, and its continue after an API error: the same turn goes on
+  assert.deepEqual((await turn('todo Fix it;Test it')).map(e => e.event), ['turn.start', 'turn.done'])
+  assert.deepEqual((await turn('apierror please')).map(e => e.event), ['turn.start', 'turn.failed', 'turn.done'])
+  // Recording mode: that it began, never its words
+  await rig.rpc('wsSet', { id: ws.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  await rig.rpc('send', { target: tab, text: 'the launch date' })
+  await until(async () => (t => t.status !== 'running' && /launch date/.test(t.last ?? ''))(await rig.tab(ws.id)), 'its turn over')
+  await rig.rpc('settingsSet', { recording: false }) // as it was sent to extensions: heard again now it may be
+  const [quiet] = (await rig.rpc('events', { after, type: 'turn.start' })).events
+  assert.deepEqual([quiet.event, 'prompt' in quiet], ['turn.start', false])
+  // a workflow on it: once, though its own agent begins a turn too
+  await rig.rpc('flowSave', { id: 'began', text: '# began\nruns in: worktree · on: turn.start\n\n## start\nnext: a\n\n## a\nagent: claude\n> hello\nnext: e\nerror: e\n\n## e\nend: success\n' })
+  await turn('go')
+  const runs = async () => ((await rig.rpc('state')).flows ?? []).filter((r: any) => r.workflow === 'began')
+  await until(async () => (l => l.length > 0 && l.every((r: any) => r.status === 'done'))(await runs()), 'its run over', 30_000)
+  await sleep(500)
+  assert.equal((await runs()).length, 1)
+  assert.deepEqual((await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'turn.start' && e.ws !== ws.id).map((e: any) => e.refused), [['began: its own run sent it']])
+})
