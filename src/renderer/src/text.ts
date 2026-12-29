@@ -1941,7 +1941,7 @@ export const readyReopens = (closed: { at: number }[] = [], now = Date.now()) =>
 // through: asked each time. In memory, gone with a window reload. tab: shipped with, by that tab: dropped once it went well
 // (shipDone); proof: the Done check's section in the body as it was then
 export type ShipFields = { message: string; title: string; body: string; base: string; reviewers: string; draft: boolean; off: string[] }
-export type ShipKept = { fields: Partial<ShipFields>; tab?: string; proof?: string }
+export type ShipKept = { fields: Partial<ShipFields>; tab?: string; proof?: string; project?: string /* U188: shipped as a new PR of this project's: its reviewers kept to suggest */ }
 export const shipKept = new Map<string, ShipKept>()
 export const shipEdited = (now: ShipFields, fresh: ShipFields) =>
   Object.fromEntries(Object.entries(now).filter(([k, v]) => String(v) !== String(fresh[k as keyof ShipFields]))) as Partial<ShipFields>
@@ -1951,8 +1951,8 @@ export function shipOver(fresh: ShipFields, kept: Partial<ShipFields>, files: st
 }
 // the view's tabs, as they come (Dialogs): a ship's that ended well takes its words along; one that failed keeps them, also
 // once you close its tab
-export function shipDone(tabs: { id: string; code?: number }[], kept = shipKept) {
-  for (const [ws, k] of kept) if (k.tab && tabs.some(t => t.id === k.tab && t.code === 0)) kept.delete(ws)
+export function shipDone(tabs: { id: string; code?: number }[], kept = shipKept, good?: (project: string, reviewers: string) => void) {
+  for (const [ws, k] of kept) if (k.tab && tabs.some(t => t.id === k.tab && t.code === 0)) k.project && k.fields.reviewers && good?.(k.project, k.fields.reviewers), kept.delete(ws)
 }
 // a kept body's old Done check section swapped for the one that's current now, or taken out: a PR never says more than was checked
 export const proofRenewed = (body: string, was: string, now?: string) => (now ? body.replace(was, () => now) : body.replace(was, '').trimEnd())

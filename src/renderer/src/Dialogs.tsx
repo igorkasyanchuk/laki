@@ -34,6 +34,7 @@ import { aiCompleteOf, completeOf, redrawn, withImages } from './PromptInput'
 import { specPrompt, planTemplates } from '../../shared/plans'
 import { BirdPage } from './Bird'
 import { AchievementsPage } from './Achievements'
+import { reviewersKeep } from './shipPick'
 import { clock, nameOf, said, shipDone, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
 import { ComparePage } from './Compare'
 import { migrationAsk, migrationWords, spanText, type Collision } from '../../shared/overlap'
@@ -843,7 +844,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
     setRead(h.tab, 'reader')
     selectTab(h.tab)
   }
-  useEffect(() => shipDone(view.tabs), [view.tabs]) // U103: the Ship sheet's kept words go with the ship that went well
+  useEffect(() => shipDone(view.tabs, undefined, reviewersKeep), [view.tabs]) // U103: the Ship sheet's kept words go with the ship that went well
   const [cloning, setCloning] = useState(false)
   const [cloneLine, setCloneLine] = useState('') // git's own progress, as it clones (the daemon's cloneProgress)
   useEffect(() => (cloning ? api.on(m => m.ev === 'cloneProgress' && setCloneLine(String(m.line))) : setCloneLine('')), [cloning])

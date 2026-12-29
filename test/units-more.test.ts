@@ -1,6 +1,7 @@
 import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
+import { baseState, reviewersNext, suggestLeft } from '../src/renderer/src/shipPick.ts'
 import { spansAcross } from '../src/shared/secrets.ts'
 import { createServer } from 'node:http'
 import { createServer as createUnixServer } from 'node:net'
@@ -3167,4 +3168,14 @@ test('U345: a line comment not sent stays by its line, side and range; blank goe
   assert.equal(lineDrafts('w', 'a.ts').length, 3, 'blank: none')
   for (let i = 1; i <= 48; i++) lineDraftSet(lineAt('w', 'c.ts', { new: i }), 'x')
   assert.deepEqual([lineDraft(l40), lineDraft(l62)], ['', 'to check'], 'the 51st drops the oldest')
+})
+
+test('U188: the Ship sheet: whether its base is on the remote; who to suggest as a reviewer, those in left out; the last five asked', () => {
+  const lists = { local: ['main', 'mine'], remote: ['origin/main', 'origin/release/2.4'] }
+  assert.deepEqual(['main', ' origin/release/2.4 ', 'mine', 'mian', ''].map(b => baseState(b, lists)), ['remote', 'remote', 'local', 'unknown', 'unread'])
+  assert.deepEqual([baseState('mian'), baseState('mian', { local: ['main'], remote: [] })], ['unread', 'unread'], 'not read, or no origin: nothing blocked')
+  const l = [{ who: 'ann', why: 'owns these files' }, { who: 'Bob', why: 'owns these files' }, { who: 'bob', why: 'last time' }, { who: 'shop/web', why: 'last time' }]
+  assert.deepEqual(suggestLeft(l, 'Ann').map(x => `${x.who} ${x.why}`), ['Bob owns these files', 'shop/web last time'])
+  assert.deepEqual(suggestLeft(l, 'ann,bob,shop/web'), [])
+  assert.deepEqual(reviewersNext(['a', 'b', 'c', 'd', 'e'], 'c, f'), ['c', 'f', 'a', 'b', 'd'])
 })

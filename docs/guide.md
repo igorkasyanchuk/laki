@@ -1007,7 +1007,9 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   uncommitted too), and a mark after the name on one to read
   with care (a migration, auth, a lockfile, deletes: the same as the Review tab's, from the diff, no model); on the right the commit message, the PR's
   title and body (from the workspace's name, its first prompt and the agent's last answer, no model asked), its base
-  branch and reviewers (on GitHub, the repo's CODEOWNERS owners of what it changes to start, you left out: take out any),
+  branch (a menu, the remote's first; one you pick that isn't on the remote holds *Open PR* and says so, *It's there* if
+  Laki's last fetch missed it) and reviewers (on GitHub, the repo's CODEOWNERS owners of what it changes to start, you left out: take out any;
+  under them, to add with a click: owners you took out and who you asked last in this project),
   and *Draft*, *Merge when green*, *Send CI failures to the agent*. Its size, at the top (⌥↑ ⌥↓,
   or its grabber: a click for Half or Full, a drag down or up that the sheet follows, a flick going a size further, a
   tap of the trackpad at each size it passes; kept as you leave it): *Full*, *Half*, or

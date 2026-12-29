@@ -2004,6 +2004,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await put(was)
       await click('.ship-sheet [aria-label="Close (Esc)"]')()
     }, async () => !(await has('.ship-preview'))],
+    // U188: a base picked from the branches; one the remote hasn't is said and holds Open PR only (this one has its PR: Push stays)
+    ['ship-base', async () => {
+      await waitFor(async () => !(await has('.ship-form')), 'the sheet closed')
+      await click('.tabbar [aria-label^="Ship:"]')()
+      await waitFor(() => has('.ship-base > button:not(:disabled)'), 'its base')
+      const was = await js<string>("document.querySelector('.ship-base > button > span').textContent")
+      await click('.ship-base > button')()
+      await waitFor(async () => (await hasText('.menu', 'Another branch by name')) && (await hasText('.menu', 'main')), 'the branches')
+      await nap(250)
+      await pic('ship-base')
+      await key('Escape')()
+      await waitFor(async () => !(await has('.menu')), 'the menu closed')
+      if ((await js<string>("document.querySelector('.ship-base > button > span')?.textContent ?? ''")) !== was) throw new Error('Esc in the menu closed the sheet or changed its base')
+      await click('.ship-sheet [aria-label="Close (Esc)"]')()
+    }, async () => !(await has('.ship-form'))],
     // U103: a title typed, the sheet closed and opened again: it's there, said so; Use the draft: Laki's again
     ['ship-again', async () => {
       const title = '.ship-form input[placeholder^="From the commits"]'
