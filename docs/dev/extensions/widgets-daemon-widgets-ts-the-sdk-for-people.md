@@ -48,7 +48,7 @@ button busy and stays, `'done'` closes it after a result that isn't false, only 
 has a `<script>` (`js`) is a page the daemon serves at `GET /widget/<id>?key=<its view's key>` with a CSP of `sandbox
 allow-scripts; default-src 'none'` (no network, an opaque origin), the theme's variables from its `theme` query,
 `window.laki` and a click bridge that posts `open`, `refresh`, `full` and `run` to the app; the store's `net` (Settings'
-*Network access*, a JS widget's only, never widget.json's) adds `connect-src https:` and https images and fonts (`netOf`). The renderer's
+*Network access*, a JS widget's only, never widget.json's; shared/widgetNet.ts) adds `connect-src https:` and https images and fonts, or (S114) only the origins listed: `netOf` checks and canonicalizes them, `netCsp` writes the policy, an empty list is Off; the list is in `filesHash` and the frame's address (`netKey`). The renderer's
 `Widgets.tsx`: `WidgetStrip` (`place` top: the tab bar after its spacer; status: the status bar's end; each `Cell` as wide
 as its cells across, `--widget-cell`, a line high), `WidgetButtons` (rail: `rail-kind` buttons after the pins; foot: `ib`
 buttons after Timer, the rail's too without the rail; a `button` widget in a `Cell` is `CellButton`; a click: `click`'s

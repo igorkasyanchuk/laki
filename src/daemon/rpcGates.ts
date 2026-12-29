@@ -30,7 +30,7 @@ const norm = (k: string, v: unknown, cur: { env?: Record<string, unknown>; mcp?:
 const scriptsChange = (p: Params) => (c => !!c && typeof c === 'object' && (cur => SCRIPT_KEYS.some(k => JSON.stringify(norm(k, (Object.entries(c).find(([x]) => x === k) ?? [])[1], cur)) !== JSON.stringify(norm(k, cur?.[k], cur))))((core.state.projects.find(x => x.id === p.id) as any)?.config))(p?.config)
 export const remoteNo = (method: string, p: Params) =>
   REMOTE_NO.has(method) ||
-  (method === 'widgetSet' && (p?.on === true || p?.net === true || p?.source !== undefined)) ||
+  (method === 'widgetSet' && (p?.on === true || (p?.net !== undefined && p.net !== false) || p?.source !== undefined)) ||
   (method === 'settingsSet' && changes(p, k => REMOTE_KEYS.test(k))) ||
   (method === 'shareStart' && Number(p?.hours ?? 0) === 0) || (method === 'ship' && p?.allowHooks !== undefined) || // S8: the branch's hooks, the Mac's own yes
   (method === 'projectSet' && (scriptsChange(p) || p?.allow !== undefined || p?.alwaysAsk !== undefined || p?.mcpRules !== undefined || p?.teamMessages !== undefined || p?.chatHistory !== undefined)) || // C16: its MCP rules too; A64: whether a family's messages ask // F14: a project's auto-answer rules, F15: its Always ask for: the Mac's own

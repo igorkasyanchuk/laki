@@ -947,6 +947,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(async () => ((await page<number>('Number(n.textContent)')) ?? 0) >= was! + 2, 'the new number')
       const now = await page<unknown[]>('[q.value, scrollY, window.__stay]')
       if (JSON.stringify(now) !== '["login",400,1]') throw new Error(`its page was loaded again: ${JSON.stringify(now)}`)
+      // S114: the sites it may reach changed while it's open: loaded again, under the new rules
+      const mark = () => page<unknown>('window.__stay ?? 0')
+      for (const net of [['https://a.example'], ['https://a.example', 'https://b.example']]) {
+        await page('window.__stay = 1')
+        await rpc('widgetSet', { id: 'smoke-tile', net })
+        await waitFor(async () => (await mark()) === 0, `its page again with ${net.length} sites`)
+      }
     }, '.desk-tile .widget-frame'],
     // U346: one the app draws: a filter and a ticked row outlive a fetch, the keyboard and the caret in the filter too
     ['widget-kept', async () => {

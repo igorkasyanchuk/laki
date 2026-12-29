@@ -448,3 +448,38 @@ test('F135: a Codex agent names no dollars: its tokens at their API price count,
   const { spent } = await find(rig, 'cxcosts')
   assert.ok(spent.usd > 0 && spent.runs === 1 && !spent.noCost, JSON.stringify(spent))
 })
+
+test('S114: a page’s network: off, the exact https origins you list, or all; checked first, an empty list opens nothing; the user’s alone; a changed list is another hash', async t => {
+  const rig = await fresh(t)
+  const d = join(rig.home, 'exts', 'dash')
+  mkdirSync(d, { recursive: true })
+  writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Dash' }))
+  writeFileSync(join(d, 'widget.html'), '<p id="x"></p><script>fetch("https://api.example.com/x")</script>')
+  await rig.rpc('settingsSet', { widgetDirs: [join(rig.home, 'exts')] })
+  await rig.rpc('widgetReload')
+  const view = async () => (await rig.rpc('state')).widgets.find((w: { id: string }) => w.id === 'dash')
+  const csp = async () => (await fetch(`http://127.0.0.1:${rig.info().port}/widget/dash?key=${(await view()).key}`)).headers.get('content-security-policy')!
+  const hash = async () => (await rig.rpc('widgetWhat', { id: 'dash' })).hash
+  const off = /; img-src data:; font-src data:$/
+  assert.match(await csp(), off)
+  const none = await hash()
+  await rig.rpc('widgetSet', { id: 'dash', net: true })
+  assert.match(await csp(), /; connect-src https:; img-src data: https:; font-src data: https:$/)
+  const all = await hash()
+  await rig.rpc('widgetSet', { id: 'dash', net: ['https://cdn.example.com:8443', ' HTTPS://API.example.com/ ', 'https://api.example.com'] })
+  assert.deepEqual((await view()).net, ['https://api.example.com', 'https://cdn.example.com:8443'])
+  assert.match(await csp(), /; connect-src https:\/\/api\.example\.com https:\/\/cdn\.example\.com:8443; img-src data: https:\/\/api\.example\.com https:\/\/cdn\.example\.com:8443; font-src data: https:\/\/api/)
+  const two = await hash()
+  await rig.rpc('widgetSet', { id: 'dash', net: ['https://api.example.com'] })
+  assert.equal(new Set([none, all, two, await hash()]).size, 4, 'each another hash: asked again')
+  for (const bad of ['http://api.example.com', 'https://api.example.com/v1', 'https://me:pw@api.example.com', 'https://*.example.com', '*', 'https:', '', "https://a.example.com;script-src 'unsafe-eval'", 'https://a.example.com?x', 'data:', 7])
+    await assert.rejects(rig.rpc('widgetSet', { id: 'dash', net: ['https://ok.example.com', bad] }), /an https site by its origin alone/, String(bad))
+  assert.deepEqual((await view()).net, ['https://api.example.com'], 'nothing changed by a refused one')
+  await rig.rpc('widgetSet', { id: 'dash', net: [] })
+  assert.match(await csp(), off, 'an empty list: nothing')
+  assert.equal(await hash(), none)
+  for (const net of [true, ['https://api.example.com'], []]) await assert.rejects(rig.rpc('widgetSet', { id: 'dash', net, agent: true }), /only you can change its network access/)
+  await rig.rpc('widgetSet', { id: 'dash', net: true })
+  await rig.rpc('widgetSet', { id: 'dash', net: false, agent: true }) // off is anyone's
+  assert.match(await csp(), off)
+})

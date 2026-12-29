@@ -55,6 +55,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/jsonSchema.ts` | `--schema` (laki ask, laki consult, laki_consult) and a workflow block's schema (X22): `schemaErrors` (a small part of JSON Schema), `schemaProblems` (of a schema itself; `schemaGiven`: `--schema`'s, refused before anyone's asked), `jsonIn` (the JSON in an answer), `askJson` (ask, check, one follow-up naming what was wrong), `jsonFields` and `schemaFields` (its fields as variables), the inspector's starters |
 | `src/shared/island.ts` | the bubbles' island (floaterAt notch): where the pill and its card go, which card shows next, when one folds; a reply's words |
 | `src/shared/widget.ts` | widgets' template language, views, base CSS (the UI kit's too), `uiBehave`, a JS widget's page |
+| `src/shared/widgetNet.ts` | S114: what an extension's page may reach: off, exact https origins or all: checked (`netOf`), as a policy (`netCsp`) |
 | `src/shared/widgetUi.ts` | the UI kit: its elements, `uiHtml`, `uiCheck`, `UI_SAMPLES` |
 | `src/shared/widgetCss.ts` | F268: the UI kit's styles (`UI_CSS`) and every extension's (`WIDGET_CSS`) |
 | `src/shared/widgetDo.ts` | F268: a button's `do` commands (`DO`, `UiDo`), all the window needs of the kit before it draws one |

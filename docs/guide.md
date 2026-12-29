@@ -2335,7 +2335,7 @@ prompt* gives any AI chat the whole format with what you typed;
 save the files it gives you in `<data>/widgets/<id>/` and press *Reload extensions*. Or install the *Extension
 creator* skill (Settings › Agent skill) and ask your agent ("an extension with my open issues"). An extension without a script is drawn inside the app; one whose page has a `<script>` runs in a
 sandboxed frame that can't reach the app, nor the network unless you turn on its *Network access* (then its page may
-fetch from and show images of https sites; its data otherwise comes from its fetch, which always has the network).
+fetch from and show images of the https sites you list, or of all; its data otherwise comes from its fetch, which always has the network).
 Most draw with the **UI kit**: widget.json's `ui`, elements as JSON (stats, lists, tables, charts, forms, tabs…) that
 follow the theme and fit any size; Settings › Extensions › *UI kit* shows each with its sample and its JSON to copy
 (`laki widget kit` in a terminal), and its *What it can do*, *Typography*, *Colors* and *Icons*. `laki widget` lists, reloads, fetches and renders them.

@@ -43,6 +43,7 @@ import { aiKey, allowedOf, allowOf, approve, cmdsOf, grantsOf, steering, TOOL_NA
 import { dirHash, eachHash, filesHash, notOpened, repoBad, repoFiles } from './widgetTrust.ts'
 import { historyOf, snapshot, statOf } from './widgetFiles.ts'
 import { safeOn, safeSeen } from './safe.ts'
+import { netCsp, netOf, type WidgetNet } from '../shared/widgetNet.ts'
 export * from './widgetLogs.ts'
 export * from './widgetEvents.ts'
 export * from './widgetTools.ts'
@@ -65,7 +66,7 @@ export type Manifest = { name?: string; timeout?: number; description?: string; 
 // (at: when it ran; error: why it failed); net: its page may reach https sites (the user's switch, never widget.json's)
 type Store = { spent?: Spent; capUsd?: number; fails?: number; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
   files?: Record<string, string>; changed?: boolean; source?: WidgetSource; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: string;
-  place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; data?: unknown; at?: number; error?: string; by?: 'ai';
+  place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; data?: unknown; at?: number; error?: string; by?: 'ai';
   aiMay?: number; mock?: string; told?: string; allow?: string[]; allowFor?: string } // hours: its own working hours over Settings' (always: none) // allowFor:
   // aiKey as allow was given // fit: in a bar, as wide as it needs (Auto) // trusted: a repo's extension's folder as it was when you turned it on (dirHash), files:
   // each of its files' (eachHash); changed: off because it changed since; log: keep a log (its Settings card's Keep a log, the user's only); allow: claude tools its
@@ -971,8 +972,7 @@ export function widgetRender(p: RenderOf) {
 
 // GET /widget/<id>?key=…&full=1&theme=<JSON of CSS variables>: a JS widget's page, sandboxed by its CSP (an origin of
 // its own, no requests out, images only as data: URLs): its script sees its data, never the app, the daemon or the web.
-// With the user's Network access (net) it may fetch() and show images from https sites, still never the app or the daemon
-const netOf = (id: string) => !!widgets.get(id)?.s.net
+// With the user's Network access (net) it may fetch() and show images from https sites, or the ones on its list (S114), still never the app or the daemon
 export function widgetPage(id: string, query: URLSearchParams): { code: number; headers: Record<string, string>; body: string } {
   const bad = (code: number, body: string) => ({ code, headers: { 'content-type': 'text/plain' }, body })
   if (!urlKeyOk(query.get('key'), `widget:${id}`)) return bad(401, 'bad key')
@@ -993,7 +993,7 @@ export function widgetPage(id: string, query: URLSearchParams): { code: number; 
     code: 200,
     headers: {
       'content-type': 'text/html; charset=utf-8',
-      'content-security-policy': `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; ${netOf(id) ? 'connect-src https:; img-src data: https:; font-src data: https:' : 'img-src data:; font-src data:'}`,
+      'content-security-policy': `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; ${netCsp(widgets.get(id)?.s.net)}`,
       'cache-control': 'no-store',
       'referrer-policy': 'no-referrer',
       'x-content-type-options': 'nosniff',
@@ -1124,11 +1124,12 @@ export function widgetsOff() {
 export const AI_MAY = 3600000 // ms: how long an ask in its page's chat lets Laki AI rewrite one of the user's
 // agent: an agent's change (MCP's laki_extension_set, Laki AI's too; laki widget set in an agent's tab): where it shows,
 // its size, every, view, hide and plain settings; never on, network access, its source or a secret: those are the user's
-export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none */; id: string; seen?: string; log?: boolean; source?: WidgetSource | null; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; name?: string; allow?: string[]; hours?: string; when?: unknown; order?: number | null; from?: { ws?: string; tab?: string }; agent?: boolean }) {
+export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none */; id: string; seen?: string; log?: boolean; source?: WidgetSource | null; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; name?: string; allow?: string[]; hours?: string; when?: unknown; order?: number | null; from?: { ws?: string; tab?: string }; agent?: boolean }) {
   const w = find(o.id)
+  const net = o.net === undefined ? undefined : netOf(o.net) // S114: checked before anything is set
   if (o.agent === true || agentCaller(o.from)) {
     if (o.on === true) throw new Error('only you can turn an extension on (Settings › Extensions)') // its code would run unlooked at
-    if (o.net === true || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined || o.capUsd !== undefined) throw new Error(`only you can change ${o.capUsd !== undefined ? 'its spend a day' : o.net === true ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
+    if ((o.net !== undefined && o.net !== false) || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined || o.capUsd !== undefined) throw new Error(`only you can change ${o.capUsd !== undefined ? 'its spend a day' : o.net !== undefined && o.net !== false ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
     const secret = Object.keys(o.config ?? {}).find(k => optionsOf(w).some(x => x.key === k && x.type === 'secret'))
     if (secret) throw new Error(`${secret} is a secret: only you set it (Settings › Extensions)`)
     const steers = Object.keys(o.config ?? {}).find(k => steering(w).has(k))
@@ -1169,7 +1170,7 @@ export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none *
   if (o.when !== undefined) s.when = o.when === null ? undefined : (whenOf(o.when) ?? null) // P2: {} (nothing set): always, over widget.json's (null kept); null: widget.json's again
   if (o.view !== undefined) s.view = isSize(o.view) ? o.view : undefined
   if (o.place !== undefined) s.place = (l => (l.length > 1 ? l : l[0]))(placeList(o.place)) // none: widget.json's again
-  if (o.net !== undefined) s.net = !!o.net || undefined
+  if (net !== undefined) s.net = net || undefined
   if (o.log !== undefined) s.log = !!o.log || undefined // off: its file stays until Clear
   const yes = (v: unknown, was?: boolean) => (v === undefined ? was : v === true) || undefined // only true hides
   if (o.hide) s.hide = (h => (h.refresh || h.at || h.tip ? h : undefined))({ refresh: yes(o.hide.refresh, s.hide?.refresh), at: yes(o.hide.at, s.hide?.at), tip: yes(o.hide.tip, s.hide?.tip) })

@@ -35,6 +35,8 @@ import { bindable, Builder, DataTree } from './Builder'
 import './extension.css'
 import './pagetitle.css'
 import { clock, said } from './text'
+import { netKey } from '../../shared/widgetNet'
+import { WidgetNetPick } from './WidgetNet'
 
 const WHERE: Record<string, string> = { side: 'In the sidebar', top: 'In the top bar', status: 'In the status bar', rail: 'On the rail', foot: "In the sidebar's foot", desk: 'On My Desk', panel: 'In the right panel', row: 'On each workspace’s row', none: 'Nowhere: in the background' }
 const half = (d: number) => (d === 0.5 ? '½' : String(d))
@@ -470,7 +472,7 @@ function TrySheet({ w, on, cfg, onClose, onRan, onOn }: { w: WidgetView; on: boo
       x => (setR(runsOf(x.files)), setHash(x.hash)),
       e => setErr(String(e?.message ?? e)),
     )
-  }, [w.id, w.rev, w.net]) // net: its hash covers it (the switch below)
+  }, [w.id, w.rev, netKey(w.net)]) // net: its hash covers it (the switch below)
   const run = () => {
     setBusy(true)
     setErr('')
@@ -524,9 +526,9 @@ function TrySheet({ w, on, cfg, onClose, onRan, onOn }: { w: WidgetView; on: boo
             </>
           )}
           {w.js && (
-            <Switch className="switch-row" on={!!w.net} onChange={net => void cfg.set(w.id, { net })}>
-              <span>Network access: its page may fetch() from https sites</span>
-            </Switch>
+            <WidgetNetPick w={w} set={net => cfg.set(w.id, { net })}>
+              <span>Network access: the https sites its page may reach</span>
+            </WidgetNetPick>
           )}
         </div>
       )}

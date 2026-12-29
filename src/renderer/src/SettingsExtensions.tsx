@@ -13,13 +13,15 @@ export { extMenuItems }
 import { ago } from '../../shared/widget'
 import { StarterPicker } from './UiKit'
 import { describeHours, parseHours } from '../../shared/when'
+import { netSays, type WidgetNet } from '../../shared/widgetNet'
+import { WidgetNetPick } from './WidgetNet'
 
 // Widgets (daemon/widgets.ts): a prompt to make one with any AI, the folders they're found in, Reload, and each one's
 // switch, size, schedule, full view's size and settings
 export type WidgetsApi = {
   list: WidgetView[]
   home?: string // Laki's own widgets folder
-  set: (id: string, p: { capUsd?: number | null; on?: boolean; seen?: string; log?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; source?: WidgetSource | null; name?: string; allow?: string[]; hours?: string; when?: WidgetWhen | null; order?: number | null }) => Promise<unknown> // when (P2): {} always, null widget.json's again; hours: its own working hours ('': Settings'); seen: the files hash of what the user was shown (on only while it's that); ai: Laki AI may rewrite it (an hour); source: where its data comes from; name: widget.json's; allow: the tools its agent may use unasked
+  set: (id: string, p: { capUsd?: number | null; on?: boolean; seen?: string; log?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; source?: WidgetSource | null; name?: string; allow?: string[]; hours?: string; when?: WidgetWhen | null; order?: number | null }) => Promise<unknown> // when (P2): {} always, null widget.json's again; hours: its own working hours ('': Settings'); seen: the files hash of what the user was shown (on only while it's that); ai: Laki AI may rewrite it (an hour); source: where its data comes from; name: widget.json's; allow: the tools its agent may use unasked
   desk?: boolean // Desk is on: a place too
   nowhere?: boolean // the daemon takes the none place (widget.none)
   ungated?: number // S8: claude tabs started before a tool gate was on
@@ -462,16 +464,16 @@ export function WidgetCard({ w, api }: { w: WidgetView; api: WidgetsApi }) {
           )}
           {/* always here, so it's never a mystery: only a page of its own (widget.html with a script) is cut off from the
               network until this is on; it's yours to give, never widget.json's (an extension can't ask for it itself) */}
-          <Switch className="switch-row" on={!!w.js && !!w.net} disabled={!w.js} onChange={net => void api.set(w.id, { net })}>
+          <WidgetNetPick w={w} set={net => api.set(w.id, { net })}>
             <Says
               title="Network access"
               hint={
                 w.js
-                  ? "Its page may fetch() from and show images of https sites. Off: it sees only what its data gave it. Its fetch (a command or script) always has the network. Only you turn it on, here: widget.json can't"
+                  ? "The https sites its page may fetch() from and show images and fonts of. Off: it sees only what its data gave it. Its fetch (a command or script) always has the network. Only you change it, here: widget.json can't"
                   : "Nothing to turn on: its fetch (a command or script) runs on your Mac and always has the network, and its view is Laki's own drawing. Only a page with a <script> in widget.html is cut off, until you turn this on here (widget.json can't)"
               }
             />
-          </Switch>
+          </WidgetNetPick>
           {fetches && (
             <div className={`wc-row wc-status ${w.error && !w.running ? 'bad' : ''}`}>
               <span className="small">{status}</span>
@@ -634,7 +636,7 @@ function WidgetList({ api }: { api: WidgetsApi }) {
                 {w.dev && <span className={`tag ${w.devError ? 'bad' : ''}`} data-tip={w.devError ? `Last good version kept: ${w.devError}` : 'Linked by laki widget dev: your folder, watched'}>dev</span>}
                 {w.mock && <span className="tag" data-tip="Its inspector put sample data there: Live fetches again">sample data</span>}
                 {(ps => (ps.length > 1 || ps[0] !== 'side') && <span className="tag">{ps.map(p => PLACES.find(x => x[0] === p)?.[1] ?? p).join(' · ')}</span>)(placesOf(w))}
-                {w.net && <span className="tag" data-tip="Its page may reach https sites">network</span>}
+                {netSays(w.net) && <span className="tag" data-tip={netSays(w.net)}>network</span>}
                 {w.on && w.hidden && <span className="tag" data-tip="Its data says hidden: true: it shows nowhere until its data changes">hidden</span>}
                 {w.annotates && <span className="tag" data-tip="It puts notes on diff lines: the Review tab and Changes show them">diff notes</span>}
                 {w.log && (bad => <span className={`tag ${bad ? 'tag-closed' : ''}`} data-tip={bad ? 'An error in its log in the last hour: its page’s Logs' : 'It keeps a log: its page’s Logs'}>log</span>)(!!w.logErr && Date.now() - w.logErr < 3600e3)}

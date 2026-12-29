@@ -20,6 +20,7 @@ import { ask, escapes, Icon, IconButton, isIconName, type MenuItem, act as press
 import { type Frame, frameNext } from './widgetFrame'
 import { diagramsIn } from './MarkdownView'
 import { clock } from './text'
+import { netKey } from '../../shared/widgetNet'
 
 export type WidgetApi = {
   face?: (id: string, sample: boolean | string, ws?: string) => Promise<{ label?: string; badge?: string; tip?: string }> // U361: a button's words over a sample
@@ -198,7 +199,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
       if (w.key)
         daemonBase().then(b => {
           if (!live) return
-          const o = { id: w.id, key: w.key!, at: w.at, rev: w.rev, net: w.net, ws: w.here ?? undefined, full, sample, size, turn, hide, cfg, theme }
+          const o = { id: w.id, key: w.key!, at: w.at, rev: w.rev, net: netKey(w.net), ws: w.here ?? undefined, full, sample, size, turn, hide, cfg, theme }
           const load = (f: Frame) => ((shown.current = f), setSrc(f.src))
           const next = frameNext(shown.current, b, o)
           if (next !== shown.current || !api.context) return load(api.context ? next : frameNext(undefined, b, o))
@@ -227,7 +228,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
       e => live && setErr(String(e?.message ?? e)),
     )
     return () => void (live = false)
-  }, [kit, w.id, w.js, w.at, w.js ? w.error : '', w.fx, w.rev, w.icons, w.net, w.here, none, full, config, w.key, theme, sample, size, hide, turn?.tab, turn?.at]) // fx: its facts changed; icons: the pack, width or size Settings picked (the daemon draws a template's); net: Network access's CSP needs the page loaded again; hide: drawn without what it hides
+  }, [kit, w.id, w.js, w.at, w.js ? w.error : '', w.fx, w.rev, w.icons, netKey(w.net), w.here, none, full, config, w.key, theme, sample, size, hide, turn?.tab, turn?.at]) // fx: its facts changed; icons: the pack, width or size Settings picked (the daemon draws a template's); net: Network access's CSP needs the page loaded again; hide: drawn without what it hides
   // a template widget's clicks: uiBehave in its shadow root; made-up data: nothing it shows does anything (a button
   // clicked is done at once: uiBehave waits on what this returns)
   useEffect(() => {

@@ -673,8 +673,9 @@ A `widget.html` with a `<script>` is a JS extension: a page of its own in a sand
 | `store.get(key)`, `store.set(key, value)`, `store.delete(key)`, `store.keys()` | its own [store](#its-own-store) (promises), any time; a sample's preview only reads |
 
 These work right after a click in the page. By default the page has no network: everything inline, its data from its
-fetch. **Network access** (a switch per extension in Settings › Extensions, off until you turn it on) lets its page
-`fetch()` from and show images of https sites (CORS applies: the page's origin is `null`). It never reaches the app or
+fetch. **Network access** (per extension in Settings › Extensions: *Off* until you change it, *These sites*, exact
+origins like `https://api.example.com`, one a line, or *All https sites*) lets its page `fetch()` from and show images and
+fonts of them (CORS applies: the page's origin is `null`). An empty list opens nothing; a change loads its open pages again. It never reaches the app or
 the daemon either way.
 
 ## Where it shows (`place`)

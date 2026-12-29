@@ -98,7 +98,7 @@ export const notOpened = (w: Entry) => (h => (guarded(w) ? repoShown(w).cut.filt
 export const hashes = new Map<string, { sig: string; hash: string }>()
 export function filesHash(w: Entry, fresh = false) {
   const cur = widgets.get(w.id) ?? w // its store as it is now: a source set meanwhile counts
-  const out = JSON.stringify([sourceOf(cur), cur.m, !!cur.s.net]) // its manifest as read (widgetWhat's text is made from it)
+  const out = JSON.stringify([sourceOf(cur), cur.m, Array.isArray(cur.s.net) && cur.s.net.length ? cur.s.net : cur.s.net === true]) // its manifest as read (widgetWhat's text is made from it)
   return createHash('sha256').update(`${dirHash(w, fresh)}\0${out}`).digest('hex')
 }
 // what an extension in its folder runs, for a rewrite (widgetWrite, widgetUndo): its manifest's commands, prompts,
