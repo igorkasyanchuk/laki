@@ -31,6 +31,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *New bot* asks for its *Projects* and *Spend a day* too, so a bot is made with its limits instead of being given them later.
 - Ship's commit message has room for a description (⏎, or *Add a description*), and it and the PR's title count their characters: yellow past 72, where GitHub cuts them.
 - Artifacts can be deleted in Laki: *Delete* in an artifact's menu, ⌘⌫ on a card or the one shown big, several at once in *Larger* (⌘-click, ⇧-click), always with *Undo*.
+- When an agent rewrites what an extension of yours runs, or makes a new one, Laki says so: *an agent in fix-login changed what it runs: off until you look*. The tile no longer just disappears.
 
 ## 0.117.0 · Dec 29, 2026
 

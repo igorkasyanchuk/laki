@@ -104,7 +104,7 @@ export function useDaemon(a: DaemonCtx) {
       else if (m.ev === 'widget-say' && typeof m.notify === 'string') {
         // an extension's notify: its new words, a notification (its click: its full view, else its page) and a toast
         const w = viewRef.current?.widgets?.find(x => x.id === m.widget)
-        const open = () => setDialog(w?.full ? { widget: m.widget } : { extension: m.widget })
+        const open = () => setDialog(w?.full && w.on ? { widget: m.widget } : { extension: m.widget }) // off: its page, with Turn on
         if (viewRef.current?.settings.notify !== false && !document.hasFocus()) notify(w?.name ?? m.widget, m.notify, '', open, viewRef.current?.settings.notifySound) // looking at Laki: the toast is enough
         toast(`${w?.name ?? m.widget}: ${m.notify}`, open, 'Open')
       } else if (m.ev === 'widget-say') widgetSay.current?.(m.widget, { toast: m.toast, modal: m.modal, close: m.close }, m.ws)

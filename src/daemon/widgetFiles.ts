@@ -12,7 +12,9 @@ import { fixturesOf } from './widgetDev.ts'
 import { dir } from './dir.ts'
 import { errAt, flushLogs, lastN, logPath, pending } from './widgetLogs.ts'
 import { ungrant } from './widgetTools.ts'
-import { agentCaller } from './core.ts'
+import { agentCaller, agentTab, broadcast, state } from './core.ts'
+import { hidden } from './phone.ts'
+import { wsShown } from '../shared/types.ts'
 
 // an extension's files, as text (Laki AI's and MCP's laki_extension_read: an example to copy, or the one to change):
 // its folder's own files only, none hidden, and fixtures/*.json, 20 at most; a one-file extension's file
@@ -94,7 +96,23 @@ export const statOf = (p: string) => {
     return null
   }
 }
-export function widgetWrite(o: { id: string; files: Record<string, unknown>; agent?: boolean; page?: boolean }) {
+// U342: who writes, for the user: an agent by its workspace (none named while Recording mode hides it), a bot, Laki AI
+export function writerOf(by: unknown, chat: unknown, from: unknown): string {
+  const ws = state.workspaces.find(w => w.id === agentTab(from)?.workspace)
+  if (ws) return hidden(ws) ? 'an agent' : `an agent in ${wsShown(ws)}`
+  const bot = by === 'ai' && typeof chat === 'string' && chat.startsWith('bot:') ? state.bots?.find(b => b.id === chat.split(':')[1]) : undefined
+  return bot ? `the bot ${bot.name}` : by === 'ai' ? 'Laki AI' : 'an agent'
+}
+// what an agent's write did to what you see: one of yours that was on is off, or a new one is there, off: a toast and a
+// notification (App's widget-say; its page has Turn on), one a minute an extension, unless it went off since
+const saidAt = new Map<string, { at: number; off: boolean }>()
+function sayWritten(id: string, off: boolean, who: string) {
+  const last = saidAt.get(id)
+  if (last && Date.now() - last.at < 60_000 && (last.off || !off)) return
+  saidAt.set(id, { at: Date.now(), off })
+  broadcast({ ev: 'widget-say', widget: id, notify: `${off ? `${who} changed what it runs` : `made by ${who}`}: off until you look` })
+}
+export function widgetWrite(o: { id: string; files: Record<string, unknown>; agent?: boolean; page?: boolean; who?: string }) {
   const repo = widgets.get(String(o.id))
   if (repo?.project) throw new Error(repoSays(repo, 'change it'))
   if (typeof o.id !== 'string' || !ID.test(o.id)) throw new Error('an id: lowercase letters, digits and dashes')
@@ -145,6 +163,8 @@ export function widgetWrite(o: { id: string; files: Record<string, unknown>; age
   const stays = !!was.on && (same || (!o.agent && !!o.page)) // a new command stays on only from its page's chat (the user's): Laki AI elsewhere reads text it doesn't control
   writeStore(o.id, { ...readStore(o.id), on: stays, net: stays ? was.net : undefined, by: theirs ? was.by : 'ai', aiMay: theirs ? was.aiMay : undefined }) // net too, as it was; the user's own: its hour's leave stays (a write, a check, a fix)
   scanWidgets()
+  if (was.on && !stays) sayWritten(o.id, true, o.who ?? 'an agent') // never from its page's chat: that one stays on
+  else if (!at && o.agent) sayWritten(o.id, false, o.who ?? 'an agent')
   wLog({ id: o.id }, `written: ${files.map(([n]) => n).join(', ')}; ${stays ? (same ? 'on still: what it runs is the same' : 'on still: it runs the new version') : "off until it's turned on"}`)
   return { ...widgetsView().find(w => w.id === o.id), note: stays ? (same ? 'Saved, still on: what it runs (its commands, scripts, prompts, handlers, settings) is the same as before' : 'Saved, still on: it runs the new version from its next fetch') : 'Saved turned off: the user looks at it on its page (Settings › Extensions, with its sample) and turns it on' }
 }

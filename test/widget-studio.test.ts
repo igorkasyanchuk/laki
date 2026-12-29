@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fixtureWidgets, fresh } from './helpers.ts'
+import { fixtureWidgets, fresh, sleep, until } from './helpers.ts'
 
 const manifest = (name: string) =>
   JSON.stringify({ name, every: 5, size: [3, 2], fetch: 'echo \'{"prs": [{"title": "Live one", "ci": "passing"}]}\'', ui: { type: 'list', each: 'prs', title: '{{title}}', accessories: [{ tag: '{{ci}}' }] }, sample: { prs: [{ title: 'Fix the date picker', ci: 'failing' }] } })
@@ -121,6 +121,45 @@ test('studio: its chat writes one off with fixtures, Undo, Try it live once, Rem
   assert.ok(!existsSync(join(rig.data, 'widget-data', `widget:${copy}.chat.json`)))
   assert.ok(!existsSync(join(rig.data, 'widget-data', `${copy}.history`)))
   assert.deepEqual((await rig.rpc('aiState', { chat: `widget:${copy}` })).chat, [], 'forgotten')
+})
+
+test('U342: an agent’s write that turns an extension of yours off, or makes a new one, is said once, by whom; its looks alone, or your ask in its page’s chat: nothing; a private workspace isn’t named', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fix-login' })
+  const from = { ws: ws.id, tab: (await rig.tab(ws.id)).id }
+  const app = await rig.connect()
+  t.after(() => app.close())
+  const said = () => app.events.filter((e: any) => e.ev === 'widget-say').map((e: any) => `${e.widget} ${e.notify}`)
+  const make = (n: number, title = '{{title}}') => ({ 'widget.json': JSON.stringify({ name: 'Mine', fetch: `echo '{"n": ${n}}'`, sample: { n: 1 }, ui: { type: 'text', value: title } }) })
+  const write = (id: string, files: object, more: object = { from }) => rig.rpc('widgetWrite', { id, files, ...more })
+  const on = async (id: string) => (await rig.rpc('state')).widgets.find((w: any) => w.id === id).on
+
+  await write('mine', make(1))
+  await until(() => said().length === 1, 'a new one')
+  assert.deepEqual(said(), ['mine made by an agent in fix-login: off until you look'])
+  await rig.rpc('widgetSet', { id: 'mine', on: true })
+  // its looks: on still, nothing said; what it runs: off, said, though the first was a moment ago; more writes: not again
+  await write('mine', make(1, 'n is {{n}}'))
+  assert.equal(await on('mine'), true)
+  for (let n = 2; n < 7; n++) await write('mine', make(n)), await rig.rpc('widgetSet', { id: 'mine', on: true })
+  await until(() => said().length === 2, 'off now')
+  await sleep(200)
+  assert.deepEqual(said().slice(1), ['mine an agent in fix-login changed what it runs: off until you look'])
+  // asked for in its own page's chat: on still; Laki AI elsewhere, a bot: said, by name
+  await write('two', make(1), { by: 'ai', chat: 'widget:two' })
+  await rig.rpc('widgetSet', { id: 'two', on: true })
+  await write('two', make(2), { by: 'ai', chat: 'widget:two' })
+  assert.deepEqual([await on('two'), said().length], [true, 2])
+  await write('two', make(3), { by: 'ai', chat: 'main' })
+  await until(() => said().length === 3, 'Laki AI, elsewhere')
+  assert.equal(said()[2], 'two Laki AI changed what it runs: off until you look')
+  // Recording mode hides that workspace: not by its name
+  await rig.rpc('wsSet', { id: ws.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  await write('three', make(1))
+  await until(() => said().length === 4, 'a new one again')
+  assert.equal(said()[3], 'three made by an agent: off until you look')
 })
 
 test("#34.7: Remix of a repo's folder named with capitals, _ or .: the copy's id slugged", async t => {

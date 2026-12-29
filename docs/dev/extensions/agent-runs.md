@@ -8,3 +8,7 @@ codex names none: `codexCost` of its tokens; `noCost`: no price known) and held 
 F281: an AI source's `schema` (`dataSchemaBad`: jsonSchema.ts' `schemaProblems`, its top an object or a list; `SCHEMA_MAX`) goes in
 `aiSystem`; `sourceText` holds the answer to it (`schemaCheck`) before it's data: a mismatch throws (`shape`: kind bad-json, its paths
 alone), so `keep` leaves the last data; one run, counted. It's in `aiKey` when set (Always is asked again), and in what a repo's runs.
+
+U342: `widgetWrite` (widgetFiles.ts) that turns one off that was on (an agent's, a bot's, Laki AI's outside its page's chat), or a new one by an agent,
+is a `widget-say` with `notify`: whose (`writerOf`: the agent's workspace, none named while Recording mode hides it), once a minute an
+extension, a turn-off over a *made by* (`sayWritten`). Its looks alone, or your ask in its page's chat: nothing. The click opens its page while it's off.
