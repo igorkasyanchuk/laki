@@ -22,6 +22,7 @@ import { diagramsIn } from './MarkdownView'
 import { clock } from './text'
 
 export type WidgetApi = {
+  face?: (id: string, sample: boolean | string, ws?: string) => Promise<{ label?: string; badge?: string; tip?: string }> // U361: a button's words over a sample
   render: (id: string, full: boolean, sample?: boolean | string, cells?: [number, number], ws?: string, turn?: TurnAt) => Promise<string | null> // turn (P5): a turn chip's data; sample: widget.json's made-up data (a name: fixtures/<name>.json's); cells: where it shows (the UI kit's size); ws: a per-workspace one's instance
   context?: (id: string, full: boolean, sample?: boolean | string, ws?: string, turn?: TurnAt) => Promise<Record<string, unknown> | null> // F126: a JS page's new data, for one that takes it (laki.onData)
   run: (id: string, ws?: string) => Promise<unknown>
@@ -493,8 +494,31 @@ export function Glyph({ w, size = 14 }: { w: WidgetView; size?: number }) {
   if (isIconName(w.icon)) return <Icon name={w.icon} size={size} />
   return <span className="widget-glyph" style={{ fontSize: size - 1 }}>{w.icon && !/^[a-z]/i.test(w.icon) ? w.icon : ([...w.name.trim()][0] ?? '?').toUpperCase()}</span>
 }
+// a button's words over a sample, as the daemon fills them (faceOf's); none yet, or an older daemon: undefined
+export function useSampleFace(w: WidgetView, api: WidgetApi, sample?: boolean | string) {
+  const [face, setFace] = useState<{ of: string; label?: string; badge?: string; tip?: string }>()
+  const of = `${w.id} ${sample}`
+  useEffect(() => {
+    if (!sample || !api.face) return
+    let live = true
+    api.face(w.id, sample, wsOf(w)).then(f => live && setFace({ of, ...f }), () => live && setFace(undefined))
+    return () => void (live = false)
+  }, [of, w.rev, w.here, JSON.stringify(w.config)])
+  return sample && face?.of === of ? face : undefined
+}
 // a button widget in a cell (the sidebar's grid, a bar): its icon, label and badge across the cell
-export function CellButton({ w, api }: { w: WidgetView; api: WidgetApi }) {
+// sample (U361): made-up data (a fixture's by its name): its words from that, never the live ones, and nothing it does: no
+// click, menu or key
+export function CellButton({ w, api, sample }: { w: WidgetView; api: WidgetApi; sample?: boolean | string }) {
+  const face = useSampleFace(w, api, sample)
+  if (sample)
+    return (
+      <button type="button" className="widget-button" data-view="button" disabled>
+        <Glyph w={w} />
+        <span className="widget-button-label">{face?.label ?? w.name}</span>
+        {face?.badge && <span className="widget-badge">{face.badge}</span>}
+      </button>
+    )
   return (
     <button className="widget-button" data-widget={w.id} data-view="button" onClick={() => click(w, api)} onContextMenu={api.menu && (e => (e.stopPropagation(), api.menu!(w, e)))}>
       <Glyph w={w} />

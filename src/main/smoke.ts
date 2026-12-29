@@ -565,7 +565,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
           await size(wd, 900)
           await link('laki://settings')()
           await waitFor(() => has('.settings-nav > button.on'), 'Settings')
-          const names = await js<string[]>("[...document.querySelectorAll('.settings-nav > button:not(.settings-changed, .settings-back)')].map(b => b.textContent.trim())")
+          const names = await js<string[]>("[...document.querySelectorAll('.settings-nav > button:not(.settings-changed, .settings-back)')].map(b => [...b.children].slice(1).map(x => x.textContent).join(''))")
           for (const [i, name] of names.entries()) {
             await js(`document.querySelectorAll('.settings-nav > button:not(.settings-changed, .settings-back)')[${i}]?.click()`)
             await nap(250)
@@ -980,6 +980,37 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.palette-item', 'Extension: Smoke tile')
       await holdsKeys('.xterm-helper-textarea', '.widget-modal') // ⌘K took the Desk page away: the terminal under it
     }, async () => !(await has('.widget-modal'))],
+    // U361: a button's Sample on its page: the fixture's 0, not the live 7, and it does nothing; Live's click runs its action once
+    ['widget-sample', async () => {
+      const d = join(dataDir(), 'smoke-ext', 'smoke-tile')
+      const ran = join(d, 'ran.txt')
+      rmSync(join(d, 'widget.html'), { force: true })
+      mkdirSync(join(d, 'fixtures'), { recursive: true })
+      writeFileSync(join(d, 'fixtures', 'empty.json'), '{"n":0}')
+      writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Smoke tile', place: ['rail', 'side', 'desk'], fetch: 'echo "{\\"n\\": 7}"', label: 'Send', badge: '{{n}}', tip: '{{n}} to send', click: 'go', actions: { go: { run: `echo x >> '${ran}'` } } }))
+      await rpc('widgetReload')
+      const { hash } = await rpc<{ hash: string }>('widgetWhat', { id: 'smoke-tile' })
+      await rpc('widgetSet', { id: 'smoke-tile', place: ['rail'], on: true, seen: hash })
+      await rpc('widgetRun', { id: 'smoke-tile' })
+      await waitFor(async () => (await rpc<View>('state')).widgets?.find(x => x.id === 'smoke-tile')?.badge === '7', 'its live 7')
+      await key('Escape')()
+      await link('laki://settings/widgets/smoke-tile')()
+      await waitFor(() => hasText('.ext-card-head [role=tab]', 'Sample'), 'its page')
+      await clickText('.ext-card-head [role=tab]', 'Sample')
+      const faces = () => js<string[]>("[...document.querySelectorAll('.ext-stage .widget-button')].map(b => [...b.children].slice(1).map(x => x.textContent).join(''))")
+      await waitFor(async () => (l => l.length >= 5 && l.every(t => t === 'Send0'))(await faces()), 'the fixture in each place').catch(async e => { throw new Error(`${(e as Error).message}: ${JSON.stringify(await faces())}`) })
+      if (!(await js<boolean>("document.querySelector('.ext-places').textContent.includes('tooltip: 0 to send')"))) throw new Error('its tip is the live one')
+      await js("[...document.querySelectorAll('.ext-stage .widget-button')].forEach(b => { b.focus(); b.click(); for (const k of ['Enter', ' ']) b.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })) })")
+      await press('.ext-stage .widget-button')
+      await nap(500)
+      if (existsSync(ran)) throw new Error('its Sample ran its action')
+      await clickText('.ext-card-head [role=tab]', 'Live')
+      await waitFor(async () => (l => l.length >= 5 && l.every(t => t === 'Send7'))(await faces()), 'live again')
+      await js("document.querySelector('.ext-stage .widget-button').click()")
+      await waitFor(async () => existsSync(ran), "Live's click")
+      await nap(300)
+      if (readFileSync(ran, 'utf8') !== 'x\n') throw new Error('ran more than once')
+    }, '.ext-stage .widget-button'],
     ['desk-off', () => rpc('settingsSet', { widgetDirs: [] }), async () => !(await has('.desk-tile'))],
     // Usage: the demo's chat outside Laki (scripts/demo.ts) by model, its scan asked first
     ['usage', async () => (await key('Escape')(), calWas === false && (await rpc('settingsSet', { calendar: false })), await rpc('usageDays'), await link('laki://usage')()), '.usage-table'],

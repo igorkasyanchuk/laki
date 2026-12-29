@@ -30,7 +30,7 @@ import { Composer, PromptInput, useDraft } from './PromptInput'
 import { extAgent, KitHero, SourceField, StudioSessions, WidgetCard, type WidgetsApi } from './Settings'
 import { Ghosts, ask, askText, escapes, Icon, IconButton, ON, Page, Switch, useMenu } from './ui'
 import { extMenuItems } from './extMenu'
-import { CELL_W, CellButton, Glyph, inWs, status, type WidgetApi, WidgetBody } from './Widgets'
+import { CELL_W, CellButton, Glyph, inWs, status, useSampleFace, type WidgetApi, WidgetBody } from './Widgets'
 import { bindable, Builder, DataTree } from './Builder'
 import './extension.css'
 import './pagetitle.css'
@@ -582,7 +582,7 @@ function DeskTile({ w, api, sample, note }: { w: WidgetView; api: WidgetApi; sam
         <b>{w.name}</b>
         <span className="muted small">{note ?? (sample ? 'made-up data' : status(w, true) || (w.on ? 'live' : 'off'))}</span>
       </div>
-      <div className="desk-body">{w.button && !w.full ? <CellButton w={w} api={api} /> : <WidgetBody key={`${sample}desk`} w={w} full={!!w.full} api={api} sample={sample} />}</div>
+      <div className="desk-body">{w.button && !w.full ? <CellButton w={w} api={api} sample={sample} /> : <WidgetBody key={`${sample}desk`} w={w} full={!!w.full} api={api} sample={sample} />}</div>
     </div>
   )
 }
@@ -616,6 +616,7 @@ function Preview({ w, api, cfg, pick, setPick, spot = 0, field }: { w: WidgetVie
   const v = variant && variants.includes(variant) ? variant : w.sample ? '' : (variants[0] ?? '')
   const sample = (pick ?? (has && (!w.on || (w.every !== undefined && !w.at)) ? 'sample' : 'live')) === 'sample' && has
   const made: boolean | string = sample && (v || true)
+  const face = useSampleFace(w, api, made)
   const place = placesOf(w)[0] ?? 'side'
   const bar = place === 'top' || place === 'status'
   const desk = place === 'desk' || place === 'panel' // a tile there (a right panel's tab: as wide): its full view when it has one
@@ -676,13 +677,13 @@ function Preview({ w, api, cfg, pick, setPick, spot = 0, field }: { w: WidgetVie
             <div className="ext-row">
               <span className="ws-ext">
                 <Glyph w={w} size={10} />
-                {(i => i?.badge ?? i?.label ?? w.badge ?? w.label ?? '—')(w.here ? w.inst?.[w.here] : undefined)}
+                {sample ? (face?.badge ?? face?.label ?? '—') : (i => i?.badge ?? i?.label ?? w.badge ?? w.label ?? '—')(w.here ? w.inst?.[w.here] : undefined)}
               </span>
               <span className="muted small">{w.badge || w.label ? 'its badge, filled from each workspace’s data' : 'no badge or label in widget.json: nothing shows'}</span>
             </div>
           ) : button ? (
             <div className="ext-button">
-              <CellButton w={w} api={api} />
+              <CellButton w={w} api={api} sample={made} />
             </div>
           ) : (
             <div className={`widget ext-tile ${bar ? 'in-bar' : ''} ${bar && w.fit && !w.js ? 'fit' : ''}`} style={bar ? barW(w.size[0], !!w.fit && !w.js) : place === 'panel' ? { width: 320, height: 300 } : desk ? { width: 400, height: 260 } : { width: w.size[0] * CELL_W, height: w.size[1] * 64 }}>
@@ -729,7 +730,7 @@ function Preview({ w, api, cfg, pick, setPick, spot = 0, field }: { w: WidgetVie
           <div>
             <span className="muted small">Sidebar · {cell[0]}×{half(cell[1])}</span>
             <div className="widget ext-tile" style={{ width: cell[0] * CELL_W, height: cell[1] * 64 }}>
-              {w.button ? <CellButton w={w} api={api} /> : <WidgetBody key={`${made}`} w={w} full={false} api={api} sample={made} cells={cell} />}
+              {w.button ? <CellButton w={w} api={api} sample={made} /> : <WidgetBody key={`${made}`} w={w} full={false} api={api} sample={made} cells={cell} />}
             </div>
           </div>
           {(['Top bar', 'Status bar'] as const).map(where => (
@@ -738,16 +739,16 @@ function Preview({ w, api, cfg, pick, setPick, spot = 0, field }: { w: WidgetVie
                 {where} · {auto ? 'auto' : `${cell[0]} across`}
               </span>
               <div className={`widget ext-tile in-bar ${auto ? 'fit' : ''}`} style={barW(cell[0], auto)}>
-                {w.button ? <CellButton w={w} api={api} /> : <WidgetBody key={`${made}`} w={w} full={false} api={api} sample={made} cells={[cell[0], 0.5]} />}
+                {w.button ? <CellButton w={w} api={api} sample={made} /> : <WidgetBody key={`${made}`} w={w} full={false} api={api} sample={made} cells={[cell[0], 0.5]} />}
               </div>
             </div>
           ))}
           <div>
             <span className="muted small">Rail or foot button</span>
             <div className="ext-button">
-              <CellButton w={w} api={api} />
+              <CellButton w={w} api={api} sample={made} />
             </div>
-            <span className="muted small">{w.hide?.tip ? 'no tooltip' : `tooltip: ${w.tip ?? w.name}`}</span>
+            <span className="muted small">{w.hide?.tip ? 'no tooltip' : `tooltip: ${(sample ? face?.tip : w.tip) ?? w.name}`}</span>
           </div>
           <div className="ext-desk-spot">
             <span className="muted small">My Desk tile · {w.full ? 'its full view' : 'its preview'}, room for a long table or list</span>

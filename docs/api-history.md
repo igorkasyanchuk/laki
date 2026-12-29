@@ -514,3 +514,4 @@ needs no bump: `settingsSet` keeps any field.
 503, too: an extension's `spent`, `capUsd` and `paused` in the view, `widgetSet({ capUsd })` (the user's), `widgetRun({ over })` (F135)
 504: `prNever({ ws, on })` (the user's): a workspace no PR is ever attached to, `prNever` in the view; off: its branch's again (U359)
 505: `remoteStart({ via: 'lan' })`: remote access on the local network, a PIN always; the view's `remote.lan`: its certificate's SHA-256 (`print`) and file (`cert`) (M54)
+506: `widgetFace({ id, sample, ws })`: a button extension's label, badge and tip over a sample or a fixture (U361)

@@ -9,6 +9,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A button in a chat whose words aren't its label shows the whole message right under it, hidden characters too, with *Send* and *Edit*: before, a click only put it in the box below. The Reader's buttons do the same instead of sending at once.
 - Laki on your phone or another computer over your own Wi-Fi, with no tunnel and no internet: Settings › Remote access › *Local network* shows an address, a QR and a PIN, new each start, over HTTPS only. Off until you start it; *Stop*, a restart or leaving the network closes it.
 - *Keep the Mac awake while agents work* holds for a bot's turn, Laki AI's, a bot's background command and a workflow that computes too, not only an agent's tab; *When everything is done* waits for them as well.
+- An extension's button in the studio's *Sample*, and on My Desk while it's off, shows the sample's words, not the live count, and a click does nothing.
 
 ## 0.117.0 · Dec 29, 2026
 

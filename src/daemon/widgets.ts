@@ -704,7 +704,12 @@ export function faceOf(w: Entry, data: unknown, ws: string | undefined, meta: Om
 export function faceOf(w: Entry, data: unknown, ws?: string, meta: Omit<Inst, 'data'> = ws ? (w.inst.get(ws) ?? {}) : w.s, one?: string): Face | string | undefined {
   const x = ws ? state.workspaces.find(v => v.id === ws) : undefined
   data ??= typedData(w)
-  const ctx = { ...(data && typeof data === 'object' && !Array.isArray(data) ? data : {}), data, config: typedOf(w), at: meta.at, error: meta.error, workspace: x && wsInfo(x), ...(x && factNames(w).length && { facts: factsIn(w, x.id) ?? {} }) } // {{open}} as {{data.open}}
+  const f = faceIn(w, { data, config: typedOf(w), at: meta.at, error: meta.error, workspace: x && wsInfo(x), ...(x && factNames(w).length && { facts: factsIn(w, x.id) ?? {} }) }) // {{open}} as {{data.open}}
+  return one !== undefined ? f.fill(one, 300) : f.face() // one: a notify's text
+}
+// widget.json's words filled from a context: its data's own keys at hand beside data, config…
+function faceIn(w: Entry, c: { data: unknown; [k: string]: unknown }) {
+  const ctx: Record<string, unknown> = { ...(c.data && typeof c.data === 'object' && !Array.isArray(c.data) ? c.data : {}), ...c }
   const fill = (t: unknown, n: number) => {
     if (typeof t !== 'string' || !t.trim()) return undefined
     try {
@@ -713,9 +718,9 @@ export function faceOf(w: Entry, data: unknown, ws?: string, meta: Omit<Inst, 'd
       return undefined
     }
   }
-  if (one !== undefined) return fill(one, 300) // a notify's text
-  const { tone, hidden } = ctx as { tone?: unknown; hidden?: unknown }
-  return { label: fill(w.m.label, 40), badge: fill(w.m.badge, 6), tip: fill(w.m.tip, 300), ...((TONES as readonly unknown[]).includes(tone) && { tone: tone as Tone }), ...(hidden === true && { hidden }) }
+  const { tone, hidden } = ctx
+  const face = (): Face => ({ label: fill(w.m.label, 40), badge: fill(w.m.badge, 6), tip: fill(w.m.tip, 300), ...((TONES as readonly unknown[]).includes(tone) && { tone: tone as Tone }), ...(hidden === true && { hidden }) })
+  return { fill, face }
 }
 // an icon: a name of the app's (the renderer knows which), or a character or two (an emoji, 👨‍👩‍👧 one too)
 const graphemes = new Intl.Segmenter()
@@ -901,6 +906,26 @@ export function find(id: string) {
 // across, down, ½ a bar's line)
 // sample: with widget.json's made-up data (and sampleConfig over its settings), as it would look; sample in the context
 type RenderOf = { id: string; full?: boolean; vars?: Record<string, string>; sample?: boolean | string; cells?: [number, number]; ws?: string; turn?: { tab: string; at: number } }
+// a sample's context: widget.json's data, or a fixture's by its name (fixtures/<name>.json: busy, empty…), sampleConfig over
+// its settings, made-up facts; x: the workspace it's named for (none: a made-up one)
+function sampleCtx(w: Entry, sample: boolean | string, x?: Workspace) {
+  let made: unknown = w.m.sample
+  if (typeof sample === 'string') {
+    if (!fixturesOf(w).includes(sample)) throw new Error(`${w.m.name || w.id} has no fixtures/${sample}.json`)
+    try {
+      made = JSON.parse(readFileSync(join(w.dir, 'fixtures', `${sample}.json`), 'utf8'))
+    } catch (e) {
+      throw new Error(`fixtures/${sample}.json: ${(e as Error).message}`)
+    }
+  }
+  const sc = w.m.sampleConfig && typeof w.m.sampleConfig === 'object' && !Array.isArray(w.m.sampleConfig) ? w.m.sampleConfig : {}
+  return { data: made ?? typedData(w), config: { ...typedOf(w), ...sc }, at: Date.now() - 120_000, error: undefined, sample: true, workspace: x ? wsInfo(x) : scoped(w) ? SAMPLE_WS : undefined, ...(factNames(w).length && { facts: sampleFacts(w) }) }
+}
+// U361: a button's words over a sample, as its view is drawn from it (the studio's and the Desk's: nothing live in them)
+export function widgetFace(p: { id: string; sample?: boolean | string; ws?: string }): Face {
+  const w = find(p.id)
+  return faceIn(w, sampleCtx(w, p.sample || true, scoped(w) && !p.ws ? undefined : wsOf(w, p.ws))).face()
+}
 // what its view is drawn from: its context (a page's window.laki), its file or its ui
 function viewCtx(o: RenderOf) {
   const w = find(o.id)
@@ -909,16 +934,6 @@ function viewCtx(o: RenderOf) {
   if (o.turn && !mark) throw new Error(`that turn's data is gone: the last 20 turns are kept, until a restart`)
   if ((mark?.data as { _trimmed?: true } | undefined)?._trimmed) throw new Error(`that turn's data ran past 64 KB: only its chip was kept (R20, widgetEvents' markData)`)
   if (mark) o = { ...o, sample: undefined, ws: state.tabs.find(t => t.id === o.turn!.tab)?.workspace }
-  // sample: widget.json's, or a fixture's by its name (fixtures/<name>.json: busy, empty…)
-  let made: unknown = w.m.sample
-  if (typeof o.sample === 'string') {
-    if (!fixturesOf(w).includes(o.sample)) throw new Error(`${w.m.name || w.id} has no fixtures/${o.sample}.json`)
-    try {
-      made = JSON.parse(readFileSync(join(w.dir, 'fixtures', `${o.sample}.json`), 'utf8'))
-    } catch (e) {
-      throw new Error(`fixtures/${o.sample}.json: ${(e as Error).message}`)
-    }
-  }
   const x = o.sample && scoped(w) && !o.ws ? undefined : wsOf(w, o.ws) // a sample: a made-up workspace, unless one's named
   const file = w.file ? '' : htmlOf(w.dir)
   const own = file ? viewOf(file, !!o.full) : undefined // no widget.html: ui's, or no view
@@ -926,14 +941,13 @@ function viewCtx(o: RenderOf) {
   const fromUi = !!tree && !own?.trim()
   if (own === undefined && !fromUi) return null
   const s = dataOf(w, x?.id)
-  const sc = w.m.sampleConfig && typeof w.m.sampleConfig === 'object' && !Array.isArray(w.m.sampleConfig) ? w.m.sampleConfig : {}
   const workspace = x ? wsInfo(x) : scoped(w) ? SAMPLE_WS : undefined
   // its facts: a sample's made-up ones; an instance's as last read (none yet: read now, then drawn again by its fx)
   const known = x && factNames(w).length ? factsIn(w, x.id) : undefined
   if (x && factNames(w).length && !known && !o.sample) void readFacts(w, x).then(({ now }) => ((now.fx = now.at), changed()), () => {})
-  const fx = factNames(w).length ? { facts: o.sample || !x ? sampleFacts(w) : (known ?? {}) } : {}
+  const fx = factNames(w).length ? { facts: !x ? sampleFacts(w) : (known ?? {}) } : {}
   const ctx = o.sample
-    ? { data: made ?? typedData(w), config: { ...typedOf(w), ...sc }, at: Date.now() - 120_000, error: undefined, full: !!o.full, sample: true, workspace, ...fx }
+    ? { ...sampleCtx(w, o.sample, x), full: !!o.full }
     : mark
       ? { data: mark.data, config: typedOf(w), at: mark.at, error: undefined, full: !!o.full, workspace, ...fx }
       : { data: s.data ?? typedData(w), config: typedOf(w), at: s.at, error: s.error, full: !!o.full, workspace, ...fx }
