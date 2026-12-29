@@ -37,6 +37,14 @@ html.contrast .ship-check { box-shadow: inset 0 0 0 1px currentColor; }
 .ship-form { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; overflow-y: auto; padding: var(--sp-2); margin: calc(-1 * var(--sp-2)); } /* its Base, Reviewers and switches were cut off under the buttons; the padding: a field's focus ring, not clipped */
 .ship-form > * { flex-shrink: 0; }
 .ship-form textarea { resize: vertical; font: inherit; }
+/* U189: a title and its count, the commit's body growing with its text */
+.ship-title { position: relative; display: flex; }
+.ship-title > input { flex: 1; min-width: 0; }
+.ship-title:has(> .ship-count) > input { padding-right: 40px; }
+.ship-count { position: absolute; top: 50%; right: var(--sp-3); translate: 0 -50%; color: var(--muted); font-size: var(--fs-1); font-variant-numeric: tabular-nums; }
+.ship-count[data-long] { color: var(--waiting); }
+.ship-form .ship-msg-body { field-sizing: content; min-height: 2lh; max-height: 10lh; }
+.ship-msg-more { justify-self: start; align-self: flex-start; }
 .ship-form .ship-field { field-sizing: content; min-height: 6lh; max-height: 40vh; }
 .ship-body-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .ship-preview { min-height: 6lh; max-height: 40vh; box-sizing: border-box; overflow: auto; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-in); overflow-wrap: anywhere; }

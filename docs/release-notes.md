@@ -29,6 +29,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Agents that share a board of facts no longer write over each other's unread: who set what and when comes back instead (`--replace` does it anyway), and `laki shared set <key> <value> --if-free` claims a piece of work for one of them.
 - A bot's *About*, *Instructions* and *Goal* can be put back: *Undo* as they save, and *History* under each with the last 10.
 - *New bot* asks for its *Projects* and *Spend a day* too, so a bot is made with its limits instead of being given them later.
+- Ship's commit message has room for a description (⏎, or *Add a description*), and it and the PR's title count their characters: yellow past 72, where GitHub cuts them.
 
 ## 0.117.0 · Dec 29, 2026
 

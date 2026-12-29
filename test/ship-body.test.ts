@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
+import { msgOf, msgParts } from '../src/shared/prTemplate.ts'
 import { shipChecks, proofRenewed, shipDone, shipEdited, type ShipKept, shipOver } from '../src/renderer/src/text.ts'
 
 test("Update description: an unchanged diff offers nothing, a grown one does; a hand-edited body stays until the user picks", async t => {
@@ -155,6 +156,9 @@ test("commit trailers: a project's lines end Ship's commit once, {{agent}} fille
   assert.deepEqual(trailers(), all)
   await ship(`Add b\n\n${so}`, 'b.txt')
   assert.deepEqual(trailers(), all, 'the one it had, once')
+  // U189: with a body: a blank line before it, the trailers after it
+  await ship(msgOf('Add c', 'It was missing.\nNobody noticed.'), 'c.txt')
+  assert.equal(execFileSync('git', ['log', '-1', '--format=%B'], { cwd: ws.path, env: rig.env }).toString().trim(), `Add c\n\nIt was missing.\nNobody noticed.\n\n${all.join('\n')}`)
 })
 
 test('U103: the Ship sheet opened again: your title and body over the new draft, the rest as the draft says; a file gone is dropped, a new one ticked', () => {
@@ -188,4 +192,12 @@ test('V94: what the Ship sheet says first: a chip each, what is in the way befor
   assert.equal(of({ check: 'known' })[0], 'warn Done check red, not by this branch', 'F172')
   assert.deepEqual(of({ check: 'checking', behind: 1 }), ['warn 1 commit behind main [Update from main]', 'run Done check running', 'ok No overlaps'])
   assert.deepEqual(of({ check: 'over', grown: { was: { files: 2, lines: 30 }, now: { files: 9, lines: 400 } }, files: 20 }), ['bad Done check failed', 'warn PR description written at 2 files, 30 lines; now 9, 400 [Update description]', 'plain 20 files in one PR [Split into stack…]', 'ok No overlaps', 'ok Up to date with main'])
+})
+
+test('U189: a commit message in two parts and back: no body as it was, CRLF, trailers in the body, a paste of several lines', () => {
+  assert.deepEqual(msgParts('Fix it'), { subject: 'Fix it', body: '' })
+  assert.deepEqual(msgParts('Fix it\r\n\r\nWhy.\r\nMore.'), { subject: 'Fix it', body: 'Why.\nMore.' })
+  assert.deepEqual(msgParts('Fix it\nWhy, with no blank line'), { subject: 'Fix it', body: 'Why, with no blank line' })
+  assert.equal(msgOf('Fix it', '  \n'), 'Fix it')
+  for (const m of ['Fix it', 'Fix it\n\nWhy.\n\nRefs: ENG-1', '', '\n\nonly a body']) assert.equal((p => msgOf(p.subject, p.body))(msgParts(m)), m)
 })

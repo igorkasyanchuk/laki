@@ -40,7 +40,7 @@ import { actGate } from '../shared/actMay.ts'
 import { archiveAct, FixtureStop, relayTo, lakiDo } from './aiDo.ts'
 import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
-import { fenced, untrusted } from '../shared/fence.ts'
+import { fenced, untrusted } from '../shared/fence.ts'; import { msgOf, msgParts } from '../shared/prTemplate.ts'
 import { batchOf, batchPicks, batchReply, batchText } from './askBatch.ts'
 import { LAKI_OP, LAKI_WHY, PERM_WHY, hasHidden, permShows, toolKey, toolKeyLabel, toolOk, unhide } from './permCard.ts'
 import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkPrompt, WALK_SYSTEM } from '../shared/walk.ts'
@@ -1561,14 +1561,14 @@ export async function reviewSteps(p: { ws: string; uncommitted?: boolean; again?
 // repo's PR template to Laki AI; its title, commit message and body back, for the sheet to show (Restore puts back yours)
 export const SHIP_DIFF_MAX = 60_000
 const SHIP_SYSTEM = `You draft a pull request from its diff. Answer with one JSON object only: {"title": "…", "message": "…", "body": "…"}.
-title: at most 72 characters, imperative mood, what the change does. message: the commit's subject line, at most 72 characters.
+title: at most 72 characters, imperative mood, what the change does. message: the commit's message: a subject of at most 72 characters and, when the diff shows why it matters, a blank line and a short plain body.
 body: Markdown. With a PR template, fill in its sections and keep its headings; without one, a short summary, then the changes as a list.
 Say only what the diff shows: no invented tests, issues, numbers or screenshots.`
 export function shipAiOf(text: string): { title: string; message: string; body: string } | undefined {
   try {
     const j = JSON.parse(text.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')) as Record<string, unknown>
     const [title, message, body] = [j.title, j.message ?? j.title, j.body].map(v => (typeof v === 'string' ? v.trim() : ''))
-    return title && body ? { title: title.split('\n')[0].slice(0, 200), message: (message || title).split('\n')[0].slice(0, 200), body: body.slice(0, 20_000) } : undefined
+    return title && body ? { title: title.split('\n')[0].slice(0, 200), message: (m => msgOf(m.subject.slice(0, 200), m.body.slice(0, 2000)))(msgParts(message || title)), body: body.slice(0, 20_000) } : undefined
   } catch {
     return undefined
   }

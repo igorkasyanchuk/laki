@@ -64,3 +64,9 @@ export function withTrailers(message: string, lines: string[]) {
   const last = m.split(/\n\s*\n/)
   return `${m}${last.length > 1 && last.at(-1)!.split('\n').every(l => /^[A-Za-z][\w-]*: /.test(l)) ? '\n' : '\n\n'}${add.join('\n')}`
 }
+// U189: a commit's message in two: its subject (the first line) and its body, a blank line between them as git has it
+export function msgParts(text: string): { subject: string; body: string } {
+  const [subject, ...rest] = text.replace(/\r\n?/g, '\n').split('\n')
+  return { subject, body: rest.join('\n').replace(/^\n+/, '') }
+}
+export const msgOf = (subject: string, body: string) => (body.trim() ? `${subject}\n\n${body}` : subject)

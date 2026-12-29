@@ -13,8 +13,9 @@ import { DiffRows, openRows, diffByFile, type FileDiff, lineClass, NO_DIFF, Risk
 import { risksOf } from '../../shared/walk'
 import { lineDiff } from '../../shared/ask'
 import { type Weakened, weakenedLine } from '../../shared/shipTests'
-import { trailersToAdd, withCloses, withoutCloses } from '../../shared/prTemplate'
+import { trailersToAdd, withCloses, withoutCloses, msgParts } from '../../shared/prTemplate'
 import { Modal } from './panels'
+import { ShipMessage, TitleCount } from './ShipMessage'
 import { ShipSteps } from './ShipSteps'
 import type { ShipRun } from '../../shared/shipSteps'
 import { aheadWords, dragHeight, flickTo, nearestOf, proofRenewed, type ShipCheck, shipChecks, shipEdited, type ShipFields, shipKept, shipOver, shipPrimary } from './text'
@@ -234,9 +235,9 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   const primary = () => (first.act === 'merge' ? (onClose(), onMerge()) : first.act === 'land' ? (onClose(), onLand()) : void go(first.act))
   const ships = first.act === 'pr' || first.act === 'push'
   const noBase = first.act === 'pr' && base !== d?.base && sure !== base && ['local', 'unknown'].includes(baseState(base, bases)) // U188: gh would refuse it after the push
-  const primaryOff = !!going || updating || noBase || (ships ? !!paused || nothing || !msg.trim() : false)
+  const primaryOff = !!going || updating || noBase || (ships ? !!paused || nothing || !msgParts(msg).subject.trim() : false)
   const go = async (mode: ShipMode, allow = ok) => {
-    if (!msg.trim() || going || updating || nothing || paused) return
+    if (!msgParts(msg).subject.trim() || going || updating || nothing || paused) return
     setGoing(mode)
     setTried(mode)
     try {
@@ -368,7 +369,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
         {det === 'peek' && (
           <div className="ship-peek-row">
             <span className="ship-peek-words small">
-              <b>{prTitle.trim() || msg.trim() || d?.title || 'No title yet'}</b>
+              <b>{prTitle.trim() || msgParts(msg).subject.trim() || d?.title || 'No title yet'}</b>
               <span className={shown.length ? 'warn' : 'muted'}>
                 {' · '}
                 {!d ? 'checking for secrets…' : d.secretsFailed ? (
@@ -559,11 +560,13 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
                 </button>
               </div>
             )}
-            <label className="small muted">Commit message</label>
-            <input autoFocus value={msg} onChange={e => setMsg(e.target.value)} placeholder="Commit message" />
+            <ShipMessage msg={msg} onMsg={setMsg} />
             {(l => l.length > 0 && <div className="small muted mono" data-tip="The project's Commit trailers, at the commit message's end">+ {l.join(' · ')}</div>)(trailersToAdd(msg, d?.trailers ?? []))}
-            <label className="small muted">PR title</label>
-            <input value={prTitle} onChange={e => setPrTitle(e.target.value)} placeholder="From the commits (gh --fill)" />
+            <label className="small muted" htmlFor="ship-pr-title">PR title</label>
+            <span className="ship-title">
+              <input id="ship-pr-title" value={prTitle} onChange={e => setPrTitle(e.target.value)} placeholder="From the commits (gh --fill)" />
+              <TitleCount text={prTitle} />
+            </span>
             <ShipBody body={body} onBody={setBody} added={added} />
             <div className="ship-pair">
               <div className="small muted">

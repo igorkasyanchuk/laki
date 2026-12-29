@@ -121,6 +121,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/Ship.tsx` | the Ship sheet (U5): the uncommitted files with boxes and their diffs, the commit's and the PR's words (`shipDraft`'s), base, reviewers, Draft, Merge when green, Send CI failures; Commit only, Push, Open PR (⌘↵) |
 | `src/renderer/src/ShipBase.tsx` | U188: the Ship sheet's Base: a menu of branches, and that one isn't on the remote |
 | `src/renderer/src/shipPick.ts` | U188: `baseState`, the reviewers to suggest (`suggestLeft`, the last asked in a project) |
+| `src/renderer/src/ShipMessage.tsx` | U189: the Ship sheet's commit message: a subject with its count, a body; the PR title's count |
 | `src/renderer/src/ShipSteps.tsx` | V106: the Ship sheet while its ship runs: its steps, its PR or what failed |
 | `src/renderer/src/ShipBody.tsx` | U150: the Ship sheet's PR description: Write or Preview, what a check box added shown |
 | `src/renderer/src/ExtCfg.tsx` | `extCfgOf(r)`: what Settings › Extensions and the Extension page call (`WidgetsApi`): each extension's settings, page, folder, logs, its repo's sheet; computed inline in App's render (`ExtCfgIn`) |

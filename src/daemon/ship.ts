@@ -10,7 +10,7 @@ import { chmodSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirS
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { CODEOWNERS_AT, codeowners, ownersOf } from '../shared/codeowners.ts'
 import { LOCKFILE } from '../shared/overlap.ts'
-import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX, issueOfRemote, TRAILER, TRAILERS_MAX, withCloses, withTrailers } from '../shared/prTemplate.ts'
+import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX, issueOfRemote, msgParts, TRAILER, TRAILERS_MAX, withCloses, withTrailers } from '../shared/prTemplate.ts'
 import { tabAgent } from '../shared/install.ts'
 import { PROOF_HEAD, proofMd } from '../shared/proof.ts'
 import { placeholder, reservedHost, testFile } from '../shared/fixture.ts'
@@ -556,7 +556,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   const closes = mode === 'pr' && o.body === undefined && o.close !== false ? await closesOf(ws).catch(() => undefined) : undefined
   const joined = checked || walked || closes ? [(given ?? (await shipWords(ws)).body).trim(), checked, walked].filter(Boolean).join('\n\n') : given
   const body = closes && joined !== undefined ? withCloses(joined, closes.number) : joined
-  const prTitle = o.title?.trim() || (body?.trim() ? message.trim() : '') // a body without a title: the commit's message as it (--fill has no room for a body)
+  const prTitle = o.title?.trim() || (body?.trim() ? msgParts(message.trim()).subject : '') // a body without a title: the commit's subject as it (--fill has no room for a body)
   const index = await turnIndex(ws, 'ship')
   await exec(ws, 'cp', [await turnIndex(ws), index]) // now: a turn's treeOf rewrites that one
   const links = await gitlinks(ws, 'ls-tree', '-r', '-z', tree)

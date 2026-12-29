@@ -1011,7 +1011,8 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   base branch when origin has it, else the repo's default). The sheet: on the left the uncommitted files, each with a
   box (unticked ones stay uncommitted) and its +/−, a click shows its diff (a box on each hunk: unticked ones stay
   uncommitted too), and a mark after the name on one to read
-  with care (a migration, auth, a lockfile, deletes: the same as the Review tab's, from the diff, no model); on the right the commit message, the PR's
+  with care (a migration, auth, a lockfile, deletes: the same as the Review tab's, from the diff, no model); on the right the commit message (its subject; ⏎ or *Add a description* for a body, a paste of several
+  lines split in two; a count from 50 characters on, yellow past 72, where GitHub cuts it: it stops nothing), the PR's
   title and body (from the workspace's name, its first prompt and the agent's last answer, no model asked), its base
   branch (a menu, the remote's first; one you pick that isn't on the remote holds *Open PR* and says so, *It's there* if
   Laki's last fetch missed it) and reviewers (on GitHub, the repo's CODEOWNERS owners of what it changes to start, you left out: take out any;
