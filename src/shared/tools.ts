@@ -1345,7 +1345,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_extension_call',
     title: "Call an extension's tool",
     does: 'write', world: true,
-    description: "Call an extension's tool (laki_extension_tools): it runs a command of the user's extension on this Mac, in your workspace for a per-workspace one; Laki may ask the user first and they may deny it. Its output comes back.",
+    description: "Call an extension's tool (laki_extension_tools): it runs a command of the user's extension on this Mac, in your workspace for a per-workspace one; Laki may ask the user first and they may deny it. Its output comes back; past 16 KB its last line names a file with all of it.",
     inputSchema: obj({ tool: str('id.action, from laki_extension_tools'), input: { type: 'object', description: 'its input, as its schema says' } }, ['tool']),
     run: a => extCall(rpc, String(a.tool ?? ''), a.input, from, who),
   },

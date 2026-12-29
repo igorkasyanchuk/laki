@@ -2,9 +2,10 @@
 import { strict as assert } from 'node:assert'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { headOf } from '../src/daemon/toolOut.ts'
 import { fresh, sleep, until } from './helpers.ts'
 import { extNames } from '../src/cli/mcp.ts'
 
@@ -343,4 +344,49 @@ test('Always is tied to the command and the files: one edited while Laki was clo
   await assert.rejects(c, /its files changed while you were asked: not run/)
   assert.equal((await rig.rpc('state')).widgets.find((w: any) => w.id === 'sh').tools[0].grants.length, 0)
   app.ws.close()
+})
+
+test('F128: a long output comes back cut at a line, its last line naming a file with all of it, masked; a short one as it is; 20 files at most', async t => {
+  assert.equal(headOf('аб'.repeat(20), 7), 'аба', 'never inside a letter')
+  assert.equal(headOf(`${'x'.repeat(30)}\n${'y'.repeat(30)}`, 40), 'x'.repeat(30))
+  const rig = await fresh(t)
+  const line = 'x'.repeat(99)
+  const tool = (description: string) => ({ description, ask: 'never' })
+  make(rig, 'big', {
+    name: 'Big',
+    config: { api_key: { type: 'secret' } },
+    actions: {
+      long: { run: `printf '{"key": "%s"}\\n' "$WIDGET_API_KEY"; for i in $(seq 400); do echo ${line}; done`, tool: tool('Long') },
+      short: { run: 'printf %0100d 0', tool: tool('Short') },
+    },
+  })
+  await on(rig, 'big')
+  const value = ['made', 'up', 'value'].join('-')
+  await rig.rpc('widgetSet', { id: 'big', log: true, config: { api_key: value } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'w' })
+  const call = (action: string, from: object = { ws: ws.id }) => rig.rpc('widgetToolCall', { id: 'big', action, from })
+  const { output } = await call('long')
+  const last = output.trimEnd().split('\n').at(-1)!
+  const m = /^… cut: ([\d,]+) of ([\d,]+) bytes left out; the whole output: (\/.+\/scratch\/tool-out\/big-1\.json)$/.exec(last)
+  assert.ok(m, last)
+  const all = readFileSync(m[3], 'utf8')
+  assert.equal(all.split('\n').filter(x => x === line).length, 400, 'all of it')
+  assert.equal(Buffer.byteLength(all), Number(m[2].replace(/,/g, '')))
+  assert.equal(statSync(m[3]).mode & 0o777, 0o600)
+  assert.ok(all.startsWith('{"key": "••••"}\n') && !output.includes(value), 'its secret masked in both')
+  assert.ok(output.split('\n').slice(1, -1).every((x: string) => x === line), 'cut at a line')
+  const short = await call('short')
+  assert.equal(short.output, '0'.repeat(100))
+  assert.deepEqual(readdirSync(dirname(m[3])), ['big-1.json'])
+  for (let i = 0; i < 21; i++) await call('long')
+  const names = readdirSync(dirname(m[3]))
+  assert.deepEqual([names.length, names.includes('big-22.json'), names.includes('big-2.json')], [20, true, false])
+  // a link put in its place is never written through; no workspace: the temp folder
+  rmSync(dirname(m[3]), { recursive: true })
+  symlinkSync(rig.home, dirname(m[3]))
+  assert.match((await call('long')).output, /bytes left out, and they couldn't be kept \(.* isn't a folder of yours\)$/)
+  const far = /the whole output: (.+)$/.exec((await call('long', {})).output)![1]
+  t.after(() => rmSync(far, { force: true }))
+  assert.match(far, /laki-tool-out-\d+\/big-\d+\.json$/)
 })

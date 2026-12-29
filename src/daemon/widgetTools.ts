@@ -9,14 +9,15 @@ import { type WidgetSource } from '../shared/types.ts'
 import { agents, type Entry, find, inProj, type Manifest, OFF, onOf, projName, readStore, scoped, sourceOf, widgetAction, widgets, wLog, writeStore, wsOf } from './widgets.ts'
 import { phoneToolAsk, phoneToolCan, phoneToolDone } from './phone.ts'
 import { filesHash } from './widgetTrust.ts'
+import { masker } from './widgetLogs.ts'
+import { toolOutput } from './toolOut.ts'
 import { broadcast, changed, clients, devLog, save, state } from './core.ts'
 
 // ---------- tools (an action's tool, shared/widgetSchema.ts toolOf): agents call them (laki widget tool, MCP's
 // laki_extension_call and ext_<id>_<action>, Laki AI). Only an extension that's on has them; a scope workspace one's
 // runs in the caller's workspace. Before it runs, the input is checked (toolArgs), then the user asked in the app as its
 // tool says: always, first (once per workspace, Always kept in state.widgetGrants) or never; no window: refused, no
-// answer in LAKI_TOOL_WAIT (2 minutes): refused. Its stdout goes back (16 KB), with stderr's last line on a failure
-const TOOL_OUT = 16 << 10
+// answer in LAKI_TOOL_WAIT (2 minutes): refused. Its stdout goes back (toolOut.ts: 16 KB, a longer one whole in a file), with stderr's last line on a failure
 const toolWait = () => Number(process.env.LAKI_TOOL_WAIT) || 120_000
 const asking = new Map<string, (allow: string) => void>()
 export const toolsOf = (w: Entry) => Object.entries(w.m.actions ?? {}).flatMap(([a, x]) => (t => (t ? [[a, t] as const] : []))(toolOf(x)))
@@ -79,7 +80,8 @@ export async function widgetToolCall(o: { id: string; action: string; input?: un
   if (ws) devLog(`ws:${ws}`, `${w.m.name || w.id}: tool ${o.action} (${why})`)
   const r = await widgetAction({ id: w.id, action: o.action, arg: JSON.stringify(input), ws: x?.id }, `tool:${o.action}`, { env, stdin: JSON.stringify(input), why, full: true })
   if (r.ok && (r.toast || r.modal || r.close)) broadcast({ ev: 'widget-say', widget: w.id, ws: x?.id, toast: r.toast, modal: r.modal, close: r.close })
-  const output = (r.stdout ?? '').slice(0, TOOL_OUT)
+  const { output, cut } = toolOutput(w.id, r.stdout ?? '', masker(w), state.workspaces.find(v => v.id === ws)) // F128
+  if (cut) wLog(w, `tool ${o.action}: its output is long: ${cut}. Print less, or a way to ask for a part`, 'warn')
   return r.ok ? { ok: true, output } : { ok: false, output, error: r.error }
 }
 // the workspaces with an Always for it (none given: no hash made)

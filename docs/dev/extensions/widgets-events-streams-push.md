@@ -246,7 +246,7 @@ files changed while you were asked*: not run, no Always).
 `shellAgents`; `laki new`'s `byCaller` too) makes a tool's action a `widgetToolCall` (its arg as JSON input) and any other
 ask each time (`ask: 'always'`: no Always); `widgetSet` `on: true` from one is refused, `widgetDev` from one links but leaves
 them off (and guarded: `agentDev`), `widgetNew` and `widgetRestore` from one make them off, `widgetCheck` from one runs no off one. ponytail: the same user can read daemon.json's token. It runs as `widgetAction` would (`$WIDGET_INPUT_<NAME>`, the input as JSON on stdin, a run
-`tool:<action>` with who and how), its stdout back (`TOOL_OUT`, 16 KB). Grants go with the extension off, its commands
+`tool:<action>` with who and how), its stdout back (toolOut.ts `TOOL_OUT`, 16 KB; F128: a longer one whole and masked in the caller's `scratch/tool-out`, the last line says where, 20 an extension). Grants go with the extension off, its commands
 changed (`cmdsOf` at scan) or a workspace gone; `widgetGrantRm` is Settings' Revoke. App's `toolAsk`: `choose` (Allow
 once, *Always in <ws>* for first, Deny; Esc, outside or its time running out: deny; a newer ask covers it and it comes back, a page or dialog opened over it (`AWAY`, App's effect on `dialog`) puts it back in line until that closes) and a notification with the same actions
 (main's `tool` action calls `widgetToolAnswer`); `toolDone` closes the dialog (`unchoose`). The CLI's `laki widget
