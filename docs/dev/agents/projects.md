@@ -148,3 +148,7 @@ PR's repository none of the project's remotes names; `branchForeign`: an existin
 gh's fork config) and saves it as `ws.forkHeld`. The checks are in `copyIncludes`, `subsInit` and `runSetup` themselves, so the
 trust loop, a restore, the trash (`WsTrashed.forkHeld`) and prove.ts' worktree (a copy of the workspace's record) meet them; the
 spare worktree isn't taken (it has the files already). `forkSetup` wants the head its look said.
+
+A345: a shared MCP server's `Stat.fail` (mcpShare.ts `failed`: a spawn that throws, a start refused or silent, an end Laki didn't
+cause: idle, Restart, a changed env and a stop take it out of `kids` first) is one masked line; a call it answers, or a Restart whose
+initialize succeeds, clears it. `mcpShareFails` gives health.ts a row each, `mcpShareStats` the server's own row in Settings.

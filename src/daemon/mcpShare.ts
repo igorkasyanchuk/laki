@@ -80,7 +80,11 @@ const allShared = () => [...(state.settings?.mcp ?? []), ...state.projects.flatM
 type Child = { name: string; p: ChildProcess; buf: string; next: number; waits: Map<number, (m: Rpc) => void>; owners: Map<string, number>; streams: Map<string, (m: Rpc) => void>; init: Promise<Rpc>; boxed: boolean; at: number; id: string }
 type Rpc = { jsonrpc?: string; id?: number | string | null; method?: string; params?: unknown; result?: unknown; error?: { code: number; message: string } }
 const kids = new Map<string, Child>() // by idOf
-type Stat = { calls: number; errors: number; ms: number; last?: number; changed?: number }
+type Stat = { calls: number; errors: number; ms: number; last?: number; changed?: number; fail?: McpFail; again?: true /* your Restart: its start clears that */ }
+// A345: it couldn't start, or ended with nobody asking (not Laki's stops: idle, Restart, a changed setting; not a tool's own
+// error): why, in a masked line, until a call gets an answer or a Restart comes up
+type McpFail = { why: string; at: number }
+const failed = (id: string, s: McpServer, why: string) => void (statOf(id).fail = { why: masked(s, why.replace(/\s+/g, ' ').trim()).slice(0, 200), at: Date.now() })
 const stats = new Map<string, Stat>() // by idOf: the agents' calls since the daemon started, past a process's end
 const statOf = (id: string) => stats.get(id) ?? stats.set(id, { calls: 0, errors: 0, ms: 0 }).get(id)!
 
@@ -121,11 +125,14 @@ function spawnOf(raw: McpServer, env: NodeJS.ProcessEnv): ChildProcess {
 // each server's stderr, by idOf: its last LOG_LINES lines, masked, kept past its end (that's when they matter)
 const LOG_LINES = 200
 const logs = new Map<string, string[]>()
-function logLine(id: string, s: McpServer, line: string) {
+function masked(s: McpServer, line: string) {
   let t = redact(line.slice(0, 2000))
   for (const v of Object.values(s.env ?? {})) if (typeof v === 'string' && v.length >= 6) t = t.split(v).join('••••') // its own env's values: a key of any shape
+  return t
+}
+function logLine(id: string, s: McpServer, line: string) {
   const l = logs.get(id) ?? logs.set(id, []).get(id)!
-  l.push(t)
+  l.push(masked(s, line))
   if (l.length > LOG_LINES) l.splice(0, l.length - LOG_LINES)
 }
 // Settings' own shared servers, or a project's
@@ -137,13 +144,13 @@ export function mcpShareLogs(p: { name: string; project?: string }) {
   const s = sharedNamed(p)
   return { lines: logs.get(idOf(s)) ?? [], running: !!live(idOf(s)) }
 }
-export type McpShareStat = { running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number; inFlight?: number; toolsChangedAt?: number } // at: started; last: its last call; ms: a call's mean; inFlight (A14): its calls waiting now, while it runs; toolsChangedAt: its last tools/list_changed
+export type McpShareStat = { running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number; inFlight?: number; toolsChangedAt?: number; fail?: McpFail /* A345 */ } // at: started; last: its last call; ms: a call's mean; inFlight (A14): its calls waiting now, while it runs; toolsChangedAt: its last tools/list_changed
 // Settings' status, each shared server of Settings' (or a project's) by name
 export function mcpShareStats(p: { project?: string } = {}): Record<string, McpShareStat> {
   return Object.fromEntries(sharedIn(p?.project).map(s => {
     const c = live(idOf(s))
     const st = statOf(idOf(s))
-    return [s.name, { running: !!c, ...(c && { pid: c.p.pid, at: c.at, inFlight: c.waits.size }), ...(st.last && { last: st.last }), ...(st.changed && { toolsChangedAt: st.changed }), calls: st.calls, errors: st.errors, ...(st.calls && { ms: Math.round(st.ms / st.calls) }) }]
+    return [s.name, { running: !!c, ...(c && { pid: c.p.pid, at: c.at, inFlight: c.waits.size }), ...(st.last && { last: st.last }), ...(st.changed && { toolsChangedAt: st.changed }), calls: st.calls, errors: st.errors, ...(st.fail && { fail: st.fail }), ...(st.calls && { ms: Math.round(st.ms / st.calls) }) }]
   }))
 }
 // Settings' Restart: stopped (a call running gets an error, as at any end) and started again now
@@ -166,8 +173,19 @@ export function mcpShareRestart(p: { name: string; project?: string }) {
   const s = sharedNamed(p)
   const c = kids.get(idOf(s))
   if (c) killGroup(c.p), kids.delete(idOf(s)), logLine(idOf(s), s, '(Laki restarted it)'), log(`mcp share ${s.name}: restarted`)
+  statOf(idOf(s)).again = true
   const n = child(s)
   return { running: n.p.exitCode === null, pid: n.p.pid }
+}
+// A345: Settings › Needs attention's (health.ts): those shared now that don't work, each once, Settings' before a project's
+export function mcpShareFails(): { name: string; why: string; project?: string }[] {
+  const seen = new Set<string>()
+  return [undefined, ...state.projects.map(p => p.id)].flatMap(project =>
+    sharedIn(project).flatMap(s => {
+      const [id, fail] = [idOf(s), stats.get(idOf(s))?.fail]
+      return !fail || seen.has(id) ? [] : (seen.add(id), [{ name: s.name, why: fail.why, ...(project && { project }) }])
+    }),
+  )
 }
 // a minute's tick: one with no call in IDLE_MS and none running stopped; the next call starts it again
 export function mcpShareIdle(now = Date.now()) {
@@ -189,7 +207,13 @@ function child(s: McpServer): Child {
   if (was && was.p.exitCode === null && was.boxed === !!s.sandbox) return was
   if (was) killGroup(was.p), kids.delete(id) // its Sandbox switched: started again
   const base = state.settings?.hideSecrets ? envSplit(process.env).pass : process.env // as an agent's environment has it
-  const p = spawnOf(s, { ...base, ...(s.env ?? {}) })
+  let p: ChildProcess
+  try {
+    p = spawnOf(s, { ...base, ...(s.env ?? {}) })
+  } catch (e) {
+    failed(id, s, `couldn't start: ${(e as Error).message}`)
+    throw e
+  }
   const c: Child = { name: s.name, p, buf: '', next: 1, waits: new Map(), owners: new Map(), streams: new Map(), init: Promise.resolve({}), boxed: !!s.sandbox, at: Date.now(), id }
   p.stdout!.setEncoding('utf8')
   let broken = '' // why Laki ended it
@@ -235,6 +259,7 @@ function child(s: McpServer): Child {
     const last = c.waits.size ? (logs.get(id) ?? []).slice(-5) : []
     for (const f of c.waits.values()) f({ error: { code: -32000, message: `the shared MCP server ${s.name} ${why}${last.length ? `; its last words:\n${last.join('\n')}` : ''}` } })
     c.waits.clear()
+    if (broken || kids.get(id) === c) failed(id, s, why) // else Laki ended it, and took it out first
     if (kids.get(id) === c) kids.delete(id)
   }
   p.on('exit', code => { // its stderr's last lines first (they come after exit), 500 ms at most (a child of its own may hold it open)
@@ -245,9 +270,10 @@ function child(s: McpServer): Child {
   })
   p.on('error', e => (log(`mcp share ${s.name}: ${e.message}`), gone(`couldn't start: ${e.message}`)))
   c.init = ask(c, 'initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'laki', version: '1' } }, undefined, INIT_MS).then(r => {
-    if (!r.error) return send(c, { jsonrpc: '2.0', method: 'notifications/initialized' }), r
+    const st = statOf(id)
+    if (!r.error) return st.again && (delete st.fail, delete st.again), send(c, { jsonrpc: '2.0', method: 'notifications/initialized' }), r
     killGroup(p) // refused, or silent: stopped, the next call starts it again
-    if (kids.get(id) === c) kids.delete(id)
+    if (kids.get(id) === c) failed(id, s, `${r.error.code === -32001 ? r.error.message : `refused to start: ${r.error.message}`}`), kids.delete(id)
     if (r.error.code !== -32001) return r
     if (err.trim()) logLine(id, s, err), (err = '') // a prompt it waits at, with no line end
     const last = (logs.get(id) ?? []).filter(l => !/\(Laki started it/.test(l)).slice(-5)
@@ -306,7 +332,7 @@ function ask(c: Child, method: string, params: unknown, own?: { key: string; ids
   const t0 = Date.now()
   if (st) (st.calls++, (st.last = t0))
   if (own) c.owners.set(own.key, id), own.ids.add(id)
-  const done = (m: Rpc) => (own && (c.owners.get(own.key) === id && c.owners.delete(own.key), own.ids.delete(id)), st && ((st.ms += Date.now() - t0), m.error && m.error.code !== -32800 && st.errors++), m) // a cancel (R23): not the server's error
+  const done = (m: Rpc) => (own && (c.owners.get(own.key) === id && c.owners.delete(own.key), own.ids.delete(id)), st && ((st.ms += Date.now() - t0), m.error ? m.error.code !== -32800 && st.errors++ : delete st.fail), m) // a cancel (R23): not the server's error
   return new Promise(ok => {
     const t = setTimeout(() => c.waits.delete(id) && ok(done({ error: { code: -32001, message: `no answer in ${most < 60_000 ? `${Math.ceil(most / 1000)} s` : `${most / 60_000} minutes`}` } })), most)
     c.waits.set(id, m => (clearTimeout(t), ok(done(m))))

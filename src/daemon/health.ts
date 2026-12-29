@@ -11,6 +11,7 @@ import { backupMissing } from './dataBackup.ts'
 import { dir } from './dir.ts'
 import { hooksDown } from './inbound.ts'
 import { keysLeft } from './keychain.ts'
+import { mcpShareFails } from './mcpShare.ts'
 import { pushFails } from './phone.ts'
 import { setAsideRows } from './setAside.ts'
 
@@ -39,6 +40,7 @@ async function check(): Promise<HealthRow[]> {
   const backup = backupMissing()
   if (backup) rows.push({ ...backup, section: 'general', spot: 'Backup' })
   rows.push(...setAsideRows(dir)) // R170
+  for (const x of mcpShareFails()) rows.push({ id: `mcp:${x.project ?? ''}:${x.name}:${x.why}`, what: `Shared MCP server ${x.name} doesn't work: ${x.why}`, section: x.project ? `project:${x.project}` : 'presets', spot: 'MCP servers' }) // A345
   const down = hooksDown()
   if (down) rows.push({ id: 'hooksDown', what: `Webhooks can't be reached from the internet: ${down}. Laki keeps trying`, section: 'tunnels' }) // R185
   last = { at: Date.now(), rows }
