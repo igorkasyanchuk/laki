@@ -63,10 +63,12 @@ export const WAIT_ON: Record<BotWaitOn, string> = { agent: 'its agent', ci: 'CI'
 const since = (at: number) => (m => (m < 1 ? 'just now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`))(Math.floor((Date.now() - at) / 60e3))
 function WaitLine({ x }: { x: BotTask }) {
   const at = x.waitAt ?? x.at
+  const long = Date.now() - at > 7 * 86400e3 // A196: said in words too, not by its color alone
   return (
-    <span className={`bot-wait muted small${x.waitOn === 'you' ? ' on-you' : ''}`} data-tip={x.waitGuess ? 'Guessed from its workspaces' : undefined}>
+    <span className={`bot-wait muted small${x.waitOn === 'you' ? ' on-you' : ''}${long ? ' long' : ''}`} data-tip={x.waitGuess ? 'Guessed from its workspaces' : undefined}>
       {x.waitOn ? `on ${WAIT_ON[x.waitOn]}` : 'waiting'}
       {x.waitNote && `: ${x.waitNote}`} · {x.waitOn === 'you' && since(at) !== 'just now' ? `asked ${since(at)} ago` : since(at)}
+      {long && ' · stuck'}
     </span>
   )
 }

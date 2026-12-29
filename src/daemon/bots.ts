@@ -66,6 +66,7 @@ import { givenSync } from './botGiven.ts'
 import { botKeep } from './botTrash.ts'
 import { halt, haltHeard } from './botHalt.ts'
 import { queueSays, queueTick } from './botQueue.ts'
+import { stuckOf } from './stuckTask.ts'
 import { OLDER_RE, olderCount, olderNames, threadOlder } from './botOlder.ts'
 import { silentKeep, silentOf, silentWhy } from './botSilent.ts'
 import { stepsWire, workEnds } from './botSteps.ts'
@@ -1168,7 +1169,7 @@ export function botsView(): BotView[] | undefined {
     const qt = restTill(b, now()) // K5, L7
     const { usd: spentDay, guess } = botSpendToday(b) // L4: the bar's meter
     const capDay = botCapToday(b)
-    return { ...b, halted: undefined, queueAt: undefined, ...((s => s && { queueSays: s })(queueSays(b))), ...((n => n && { older: n })(olderCount(b.id))), tasks, ...((l => l && { shelf: l })(shelfOf(b.id))), ...(cards.length && { cards }), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
+    return { ...b, halted: undefined, queueAt: undefined, ...((s => s && { queueSays: s })(queueSays(b))), ...((n => n && { older: n })(olderCount(b.id))), tasks, ...((l => l && { shelf: l })(shelfOf(b.id))), ...(cards.length && { cards }), ...((l => l && { stuck: l })(stuckOf(b))), ...(held.length && { tasksHeld: held }), ...(b.tools && { tools: toolsNow(b) }), ...(qt && { quietTill: qt }), ...(spentDay > 0 && { spentDay, ...(guess && { spentEst: true as const }) }), ...(capDay !== undefined && { capDay }), ...(batches && { batches }), ...(procs && { procs }), ...(claudeToken && { claudeToken }),
       ...(n => n > 1 && { turns: n })(wake?.turns(b.id) ?? 0),
       state: qs.some(q => !q.busy) /* A182: another chat of its at work hides no question */ ? 'asks' : f.busy || wake?.active(b.id) ? 'working' /* F9: a side chat that ended says nothing of another at work */ : asks ? 'asks' : 'idle', ...(lastSaid && { last: lastSaid }), ...((r => r.length && { refs: r })(said ? refsOf(b, said) : [])), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(((b.capToday?.over && b.capToday.day === dayOf(now())) || b.capMonthNow?.over) && { over: true as const }),
       ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))), ...((n => n && { held: n })(botsPaused() ? botHeld(b.id) : 0)), ...((w => w && { waits: w })(botsPaused() ? undefined : waitingOf(b))), ...((q => q && { ask: q })(qs[0]?.card ?? ((m => m && askCardOf(m))(cards.length ? openAsk(f.msgs) : undefined)))), ...(qs.length > 1 && { asks: qs.map(q => q.card) }), ...((x => x && { next: x })(b.off ? undefined : nextOf(b))), ...((n => n > 0 && { spend: n })(botSpent(b))), ...((n => n !== undefined && { capAt: n })(botCapToday(b))),

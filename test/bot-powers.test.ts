@@ -1152,6 +1152,53 @@ test('bot tasks: one waiting 3 days with nothing to bring it back wakes its bot 
   assert.equal((await A('botTasks', {})).tasks.find((x: any) => x.id === named.id).waitAt, undefined, 'out of waiting: its wait gone')
 })
 
+// A196: still stuck as long again after that: the user's, not the bot's; I'll wait hides it a week; a check-in, another
+// state take it away; one that waits on the user is theirs on the third day, with no turn of a model
+test('A196: a task still stuck six days on is a row for you: one wake-up of its bot; I’ll wait, Ask it again, Close it; one on you at day three', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'fake'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const A = (name: string, args: object) => rig.rpc(name, { ...args, bot: a.id, botKey: BOT_KEY })
+  const wait = async (text: string, o: object = {}) => (await A('botTasks', { op: 'add', text, state: 'waiting', ...o })).task.id as string
+  const [vendor, yours] = [await wait('Wait for the vendor reply'), await wait('Wait for the logo', { waitOn: 'you' })]
+  const t0 = Date.now()
+  const at = (d: number) => rig.rpc('scheduleTick', { now: t0 + d * 86400e3 + 60e3 })
+  const rows = async () => ((await rig.rpc('state')).bots[0].stuck ?? []).map((x: { id: string }) => x.id)
+  or.answers.push(reply({ content: 'Noted.' }))
+  await at(3)
+  await until(() => or.hits.length === 1, 'its check-back')
+  assert.match(JSON.stringify(or.hits[0].body.messages.at(-1)), /vendor reply/)
+  assert.doesNotMatch(JSON.stringify(or.hits[0].body.messages.at(-1)), /the logo/, 'on you: no turn for it')
+  assert.deepEqual(await rows(), [yours])
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${a.id}` })).busy, 'answered')
+  await at(5)
+  assert.deepEqual(await rows(), [yours])
+  await at(6.1)
+  assert.deepEqual((await rows()).sort(), [vendor, yours].sort())
+  await sleep(300)
+  assert.equal(or.hits.length, 1, 'no second wake-up')
+  const next = await rig.cli('next', '--json')
+  assert.match(next.out, /2 tasks are stuck/)
+  // the user's alone; I'll wait: a week
+  const tab = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'agent', noSetup: true })
+  await assert.rejects(rig.rpc('botTaskStuck', { id: a.id, task: vendor, act: 'close', from: { ws: tab.id, tab: (await until(() => rig.tab(tab.id), 'an agent')).id } }), /an agent can't answer for a bot's task/)
+  await rig.rpc('botTaskStuck', { id: a.id, task: yours, act: 'wait' })
+  await rig.rpc('botTaskStuck', { id: a.id, task: vendor, act: 'close' })
+  assert.deepEqual(await rows(), [])
+  assert.equal((await A('botTasks', {})).tasks.find((x: { id: string }) => x.id === vendor).state, 'done')
+  await assert.rejects(rig.rpc('botTaskStuck', { id: a.id, task: vendor, act: 'ask' }), /doesn't wait any more/)
+  // Ask it again: one more turn, the row gone; a check-in about it takes one away
+  const third = await wait('Wait for the budget')
+  await rig.rpc('botsPause', { on: true }) // it can't be asked: yours all the same, at the second three days
+  await at(6.5)
+  assert.deepEqual(await rows(), [third])
+  await A('botWake', { in: '20d', note: 'look at Wait for the budget' })
+  assert.deepEqual(await rows(), [])
+})
+
 // S19: a sandboxed claude's year-long token is never in its env, Full's included (its commands unscrubbed): a sentinel of
 // the turn's and Laki's sign-in proxy (claudeProxy.ts) as ANTHROPIC_BASE_URL, which swaps it for the token on the way
 // to the model; the turn over, the sentinel is no good, and any other token is refused (401), the real one never said
