@@ -1300,7 +1300,8 @@ export type Settings = {
   nextStep?: boolean // One next step: first in a workspace's ⋯ menus, ⌘G (on unless false); a row's chip with rowMarks.step
   livePlan?: boolean // the agent's plan, live: its to-do list on its tab and row, a plan it asks you to approve as a card (on unless false)
   radar?: boolean // Collision radar: worktrees whose changes meet another's, or what landed on their base (off unless true; overlapCheck asks for one)
-  reviewsCount?: boolean // F103: the reviews asked of you count on the Dock's icon (off unless true)
+  reviewsFor?: boolean // U358: Needs you's Reviews for you, and GitHub asked for them (reviewsFor.ts; off unless true)
+  reviewsCount?: boolean // F103: with reviewsFor on, they count on the Dock's icon too (off unless true)
   fullReview?: boolean // the tab bar's Review tab, a workspace's whole diff in three columns (on unless false)
   dimPanes?: boolean // a split's other panes dimmed (unset: on)
   systemBar?: boolean // Linux: Appearance › Window › Use the system's title bar, from the next start (unset: Laki's own head, no system frame)

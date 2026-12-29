@@ -57,7 +57,7 @@ import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
 import { botsView } from './bots.ts'
 import { leftoversView } from './leftovers.ts'
-import { ghAccountOk, GH_AS_OUT, ghRun, ghTab } from './ghAccount.ts'; import { reviewsView } from './reviewsFor.ts'; import { landView } from './landWatch.ts'
+import { ghAccountOk, GH_AS_OUT, ghRun, ghTab } from './ghAccount.ts'; import { reviewsTurned, reviewsView } from './reviewsFor.ts'; import { landView } from './landWatch.ts'
 import { latersView } from './later.ts'
 import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
@@ -2674,6 +2674,7 @@ export function settingsSet(o: Settings, own = false) {
   changed()
   if ('diffStat' in o || 'fullReview' in o) void scanStats('') // its numbers now, not at the next scan
   if ('radar' in o) void scanOverlaps()
+  if (!!state.settings.reviewsFor !== !!was?.reviewsFor) reviewsTurned() // U358
   if ('statusBridge' in o || 'storageDir' in o || 'chatKeepDays' in o || 'thinking' in o) writeHooks() // claude's settings files with or without the status line; S6: the sandbox's storage folder
   if (dirs(state.settings) !== dirsWere) scanWidgets() // the folders added or taken out, dev mode's (an agent's) too
   if ((fb => fb(was) !== fb(state.settings))((x?: Settings) => JSON.stringify([x?.limitFallback, x?.limitFallbackPaused]))) for (const t of state.tabs) (r => r?.limit && r.limit > Date.now() && fallback(t, r.limit))(rt.get(t.id)) // Auto fallback's order or pauses changed (a Resume): a tab stuck at its limit tries again now, not at the reset

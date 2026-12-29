@@ -20,6 +20,8 @@ export const FIND: [string, string, string?][] = [
   ['notifications', 'Spend cap for 10 minutes', 'global cap burn limit spend money 10 ten minutes all agents stopped paused stop pause new turns interrupted why'],
   ['notifications', 'Daily spend cap', 'global cap limit a day today spend money all agents stopped paused'],
   ['notifications', 'Spend cap for a workspace with none', 'default cap limit spend money workspace agents stopped paused'],
+  ['notifications', 'Reviews for you', 'reviews pull requests PRs review requested asked of me needs you sidebar github hide turn off'],
+  ['notifications', 'Count reviews asked of you', 'reviews pull requests PRs dock icon menu bar number badge'],
   ['notifications', 'Bounce the Dock icon', 'dock bounce jump attention waiting notification'],
   ['notifications', 'Quiet', 'do not disturb dnd focus silence mute notifications pause snooze summary until 9'],
   ['notifications', 'An agent waits for you', 'waiting permission question notify macos phone push table'],
@@ -439,6 +441,11 @@ export const isBasic = (f: [string, string, string?]) => BASIC_SET.has(`${f[0]}|
 // does, when to turn it on, what it costs. Laki AI's laki_settings_find quotes it
 export type SettingHelp = { what: string; when: string; cost: string }
 export const HELP: Record<string, SettingHelp> = {
+  "Reviews for you": {
+    what: "A section in Needs you: the open pull requests on GitHub, in your projects' repositories, that ask for your review. Review opens one in a workspace on its branch, Hide this one keeps it away until a new commit. The heading of Needs you counts them.",
+    when: "You review a few teammates' pull requests from Laki. With many, leave it off.",
+    cost: "One search on GitHub every 5 minutes while a window is open. Off: none, and no section.",
+  },
   "Cloud workspaces (GitHub Codespaces)": {
     what: "The new-workspace page's In a codespace: a GitHub Codespace with a machine type, made through your gh (it needs the codespace scope: gh auth refresh -s codespace). Archive stops it, Restore starts it again, Delete deletes it.",
     when: "A task that needs a bigger machine, another OS, or to keep running while your Mac is off.",

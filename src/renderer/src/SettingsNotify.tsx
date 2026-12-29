@@ -278,8 +278,11 @@ export function NotifySection({ s, set, day, quiet, cli, openSec }: { s: AppSett
         <Switch className="switch-row" on={s.edgeGlow === true} onChange={v => set({ edgeGlow: v })}>
           <Says title="Glow the window's edge when an agent waits" hint="While an agent in another tab waits for you and Laki is in use. A thin line instead with reduced motion; none in a flat look or on a phone." />
         </Switch>
-        <Switch className="switch-row" on={s.reviewsCount === true} onChange={v => set({ reviewsCount: v })}>
-          <Says title="Count reviews asked of you" hint="The PRs under Needs you › Reviews for you count on the Dock's icon and in the menu bar too." />
+        <Switch className="switch-row" on={s.reviewsFor === true} onChange={v => set({ reviewsFor: v })}>
+          <Says title="Reviews for you" hint="Needs you lists the open PRs in your projects' repositories that ask for your review, each with Review. Off, Laki doesn't ask GitHub for them." />
+        </Switch>
+        <Switch className="switch-row" disabled={s.reviewsFor !== true} on={s.reviewsFor === true && s.reviewsCount === true} onChange={v => set({ reviewsCount: v })}>
+          <Says title="Count reviews asked of you" hint={s.reviewsFor === true ? "The PRs under Needs you › Reviews for you count on the Dock's icon and in the menu bar too." : 'With Reviews for you on: they count on the Dock\'s icon and in the menu bar too.'} />
         </Switch>
         {bridge?.bounce && (
           <Switch className="switch-row" on={s.dockBounce !== false} onChange={v => set({ dockBounce: v })}>

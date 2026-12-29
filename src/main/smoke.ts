@@ -287,6 +287,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const gh = join(process.env.HOME ?? '', 'gh')
       const n = () => js<number>("Number(document.querySelector('.needs-list .project-head').getAttribute('aria-label').split(' ').at(-1))")
       const before = await n()
+      await rpc('settingsSet', { reviewsFor: true }) // U358: off till asked for
       writeFileSync(join(gh, 'reviews.json'), JSON.stringify({ data: { search: { nodes: [{ number: 71, title: 'Check operator descriptions', url: 'https://github.com/acme/shop/pull/71', isDraft: false, additions: 95, deletions: 41, createdAt: new Date(Date.now() - 864e5).toISOString(), headRefOid: 'h71', author: { login: 'someuser' }, repository: { nameWithOwner: 'acme/shop' } }] } } }))
       await waitFor(() => has('.need[data-review]'), 'its card')
       if ((await n()) !== before + 1) throw new Error(`the heading says ${await n()}, it said ${before} without the review`)
@@ -340,6 +341,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(async () => !!(await made()), 'its workspace')
       const { id } = (await made())!
       rmSync(join(gh, 'reviews.json'))
+      await rpc('settingsSet', { reviewsFor: null })
       await waitFor(async () => (await has('.term-wrap[data-review]')) && (await js<string>("document.querySelector('.ws.sel')?.closest('[data-row]')?.dataset.row.slice(3)")) === id, 'its Review tab')
       await clickText('.tabbar .tab', 'shell')
       await waitFor(() => hasText('.fork-strip', 'PR #71 is from a fork (someuser)'), 'the strip')

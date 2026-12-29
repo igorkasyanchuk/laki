@@ -178,7 +178,7 @@ that there), `--match-head-commit` stays, and `merge()` says `{ queued: true }`:
 GitHub's `RemovedFromMergeQueueEvent`), with a minute's grace just after it's put there. Laki's own queue keeps its item `queued` until a scan says
 MERGED, and stops with that reason; Merge when green doesn't ask twice. The fake gh reads `mq-<number>.json`; not tried on a real queue.
 
-**Reviews for you** (F103, `daemon/reviewsFor.ts`): every 5 minutes (`LAKI_REVIEWS_MS`), with a window or phone connected and
+**Reviews for you** (F103, `daemon/reviewsFor.ts`), only with `settings.reviewsFor` on (U358: off by default, its rows gone and GitHub not asked; `reviewsTurned` as it's switched): every 5 minutes (`LAKI_REVIEWS_MS`), with a window or phone connected and
 gh not resting (`ghRests`: a rate limit said, a low quota), one GraphQL search (`review-requested:@me`, open, no draft, 30 at
 most); kept: a repository some project has (`ghRepos`: any remote of it). The view's `reviews` leaves out one a workspace is on,
 a muted project's, a private one's in Recording mode, and one hidden at that head (`state.reviewsHidden`). `reviewStart` makes a

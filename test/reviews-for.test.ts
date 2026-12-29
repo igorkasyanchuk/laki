@@ -30,7 +30,20 @@ test("F103: Reviews for you: a project's repo only, no draft, none a workspace i
   assert.deepEqual(await ns(), [], 'nobody looks: not asked')
   assert.doesNotMatch(existsSync(rig.env.FAKE_LOG) ? readFileSync(rig.env.FAKE_LOG, 'utf8') : '', /review-requested/)
   await connect(rig as any, undefined)
+  // U358: off until you turn it on: a window open, and still GitHub isn't asked
+  const asked = () => (existsSync(rig.env.FAKE_LOG) ? readFileSync(rig.env.FAKE_LOG, 'utf8').split('review-requested').length - 1 : 0)
+  await new Promise(r => setTimeout(r, 600))
+  assert.deepEqual([(await rig.rpc('state')).reviews, asked()], [undefined, 0], 'off: no section, not asked')
+  await rig.rpc('settingsSet', { reviewsFor: true })
   await until(async () => (await ns()).join() === '5,8', 'the two of its repo')
+  await rig.rpc('settingsSet', { reviewsFor: false })
+  assert.equal((await rig.rpc('state')).reviews, undefined, 'off: gone at once')
+  await new Promise(r => setTimeout(r, 300)) // one asked as it was turned off
+  const n = asked()
+  await new Promise(r => setTimeout(r, 600))
+  assert.deepEqual([(await rig.rpc('state')).reviews, asked()], [undefined, n], 'and not asked any more')
+  await rig.rpc('settingsSet', { reviewsFor: true })
+  await until(async () => (await ns()).join() === '5,8', 'on again: back')
   const [r] = (await rig.rpc('state')).reviews
   assert.deepEqual([r.title, r.author, r.add, r.del, r.head], ['PR 5', 'ann', 12, 3, 'h1'])
   // hidden: its head kept, back on a new one
@@ -67,6 +80,7 @@ test("C52: Reviews for you by account: each project's own rows, once; an account
   }
   const ns = async () => ((await rig.rpc('state')).reviews ?? []).map((r: any) => r.number).sort().join()
   await connect(rig as any, undefined)
+  await rig.rpc('settingsSet', { reviewsFor: true })
   await until(async () => (await ns()) === '7', "gh isn't signed in as ann-work: the blog's alone")
   writeFileSync(join(gh, 'as-ann-work'), 'fake-of-ann-work')
   await until(async () => (await ns()) === '5,7', 'signed in: both, once each')

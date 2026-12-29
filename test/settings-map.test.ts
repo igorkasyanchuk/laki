@@ -214,3 +214,9 @@ test('U241: the spend caps are found by the words people use, each at a label of
     if (title === 'Daily spend cap') assert.match(JSON.stringify(r), /"dayCap":40/)
   }
 })
+
+test('U358: Reviews for you is found by the words people use, by you and by laki_settings_find, with its help', async () => {
+  const tool = skillTools((async (m: string) => (m === 'state' ? { settings: {}, projects: [], workspaces: [] } : {})) as never).find(t => t.name === 'laki_settings_find')!
+  for (const q of ['reviews', 'reviews for you', 'hide review requests'])
+    assert.match(JSON.stringify(await tool.run({ q })), /Settings › Notifications › Reviews for you/, q)
+})

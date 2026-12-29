@@ -53,6 +53,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's command that takes over 5 minutes is no longer stopped: it goes on in the background, the bot gets what it printed so far, and Laki tells it when the command ends (*Went on in the background* in its Activity, Stop in its strip). A very long output keeps its last part and the command's real exit code.
 - Spend limits are off until you turn them on: the 10-minute one no longer starts at $15 (one you set stays as it is). A turn a limit stopped says so in its tab: which limit and how much was spent, with *Continue*, *Remove limit* and *Change*; a bot's *Spend a day* too.
 - A turn Laki stopped for any other reason says who and why in its tab: a scheduled task's time limit, a workflow, a bot, Laki AI, another agent's message, *Stop all agents*.
+- *Reviews for you* in Needs you is off until you turn it on: Settings › Notifications › *Reviews for you*. Off, there's no section, nothing of it is counted and Laki doesn't ask GitHub for it.
 
 ## 0.115.0 · Dec 28, 2026
 
