@@ -1620,7 +1620,7 @@ const fileOfRange = (r: Range) => {
     if (h) return h.dataset.file
   }
 }
-export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', far, note }: { far?: (from: string, to: string, dir: 1 | -1) => string | undefined; note?: string; at: RefObject<HTMLElement | null>; within?: RefObject<HTMLElement | null>; unfold?: (word: string) => void; onWord?: (word: string) => void; what?: string /* the field's words: Find in … */ }) {
+export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', far, note }: { far?: (from: string, to: string, dir: 1 | -1, has?: (file: string) => boolean /* a mark in it */) => string | undefined; note?: string; at: RefObject<HTMLElement | null>; within?: RefObject<HTMLElement | null>; unfold?: (word: string) => void; onWord?: (word: string) => void; what?: string /* the field's words: Find in … */ }) {
   const [seq, setSeq] = useState(0) // 0: closed; each ⌘F: focused again
   const [q, setQ] = useState('')
   const [hit, setHit] = useState({ i: 0, n: 0 })
@@ -1659,8 +1659,9 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', f
   const step = (dir: 1 | -1) => {
     const all = ranges.current
     const [from, to] = [all[cur.current], all[stepTo(cur.current + dir, all.length)]].map(r => r && fileOfRange(r))
+    const has = (file: string) => (s => !!s && all.some(r => s.contains(r.startContainer)))(within.current?.querySelector(`[data-file="${CSS.escape(file)}"]`)?.parentElement)
     const inside = from === to && cur.current + dir >= 0 && cur.current + dir < all.length
-    const file = far && from && to && !inside ? far(from, to, dir) : undefined
+    const file = far && from && to && !inside && all.length < FIND_MAX /* cut off there: round what it has, as without far */ ? far(from, to, dir, has) : undefined
     file ? wait(file, dir, 20) : (drop(), show(cur.current + dir))
   }
   const show = (i: number, scroll = true) => {
@@ -1704,6 +1705,7 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', f
       const there = (r: Range) => fileOfRange(r) === w.file
       const i = w.dir > 0 ? all.findIndex(there) : all.findLastIndex(there)
       if (i >= 0) return drop(), show(i)
+      if (all.length >= FIND_MAX) return drop(), show(w.dir > 0 ? 0 : all.length - 1) // cut off before that file: waiting brings nothing
       scroll = false
     }
     show(Math.min(cur.current, Math.max(0, all.length - 1)), scroll)

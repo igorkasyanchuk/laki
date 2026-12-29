@@ -27,7 +27,7 @@ import { Backdrop, BACKDROP, BACKDROPS, type BackdropKind } from './Backdrop'
 import { ask, askText, cardOpen, ScrollEdge, HOTKEY, QUICK_KEY, SHOT_KEY, TALK_KEY, TELL_KEY, Icon, IconButton, type IconName, keep, load, ProjectMark, Switch, useMenu, usePageMark, usePageTitle, useToTop } from './ui'
 import { findClamp, findCut, findMove } from './listFilter'
 import { PICKER_KEY } from './text'
-import { ANSWER_KEYS, hotkeyClash, keyMap, keyShow } from '../../shared/keys'
+import { ANSWER_KEYS, hotkeyClash, keyMap, keyShow, unshift } from '../../shared/keys'
 import { USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'; import { PriceForm, QuotaSources } from './UsagePage'
 import { Markdown } from './MarkdownView'
 import { MemoryList } from './Project'
@@ -2784,7 +2784,7 @@ export function SettingsPage(p: {
                 ...(s.hotkeyOn !== false && s.hotkey !== '' ? ([[s.hotkey ?? HOTKEY, 'the global hotkey']] as [string, string][]) : []),
                 ...(s.shotAsk !== false && aiOn(s) && s.shotKey !== '' ? ([[s.shotKey ?? SHOT_KEY, 'Screenshot to Laki AI']] as [string, string][]) : []),
                 ...(s.quickOn === true && s.quickKey !== '' ? ([[s.quickKey ?? QUICK_KEY, 'the quick bar']] as [string, string][]) : []),
-                ...(s.pickerKey !== '' ? ([[s.pickerKey ?? PICKER_KEY, 'Pick an element (development mode)']] as [string, string][]) : []),
+                ...(s.pickerKey !== '' ? ([[unshift(s.pickerKey ?? PICKER_KEY), 'Pick an element (development mode)']] as [string, string][]) : []),
                 ...(s.allowOn === true ? ([[s.allowKey ?? ANSWER_KEYS.allow.key, ANSWER_KEYS.allow.label]] as [string, string][]) : []),
                 ...(s.denyOn === true ? ([[s.denyKey ?? ANSWER_KEYS.deny.key, ANSWER_KEYS.deny.label]] as [string, string][]) : []),
               ]}

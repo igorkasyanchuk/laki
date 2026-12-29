@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { ANSWER_KEYS, cmdClash, cmdFor, cmdLive, cmdMap, cmdOthers, COMMANDS, guestKey, hotkeyClash, keyClash, keyFor, keyLabel, keyMap, keyOk, KEYS, keyShow, overlayKeys } from '../src/shared/keys.ts'
+import { ANSWER_KEYS, cmdClash, cmdFor, cmdLive, cmdMap, cmdOthers, COMMANDS, guestKey, hotkeyClash, keyClash, keyFor, keyLabel, keyMap, keyOk, KEYS, keyShow, overlayKeys, unshift } from '../src/shared/keys.ts'
 
 import { extKeyTaken, sameKey } from '../src/shared/extKeys.ts'
 const press = (key: string, code: string, mods: { meta?: boolean; alt?: boolean; ctrl?: boolean; shift?: boolean } = { meta: true }) => ({ key, code, metaKey: !!mods.meta, altKey: !!mods.alt, ctrlKey: !!mods.ctrl, shiftKey: !!mods.shift })
@@ -42,6 +42,7 @@ test('keys: a press is its action, by the character first, then by the key; a re
   assert.equal(keyLabel(press('*', 'BracketRight', up)), '⇧⌘*', 'a German one stays')
   assert.equal(keyFor(press('}', 'BracketRight', up), keyMap({ tabNext: '⌃⌥N' })), undefined, 'rebound')
   assert.equal(keyMap({ help: '⇧⌘}' }).help, '⇧⌘]', 'recorded before: the same keys')
+  assert.equal(unshift('⇧⌘}'), keyLabel(press('}', 'BracketRight', up)), "the element picker's too (settings.pickerKey, compared as it's pressed)")
   assert.equal(keyFor(press('k', 'KeyK', {}), d), undefined) // typed
   assert.equal(keyFor(press('e', 'KeyE'), d), undefined) // a fixed one: App's own
   const m = keyMap({ palette: '⌥⌘P', newWs: '' })

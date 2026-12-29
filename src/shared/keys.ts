@@ -93,7 +93,7 @@ export const COMMANDS: { id: string; label: string }[] = [
   ['ai', 'Laki AI'], ['aiLater', 'Ask Laki AI later'], ['extensions', 'Extensions'], ['newExtension', 'New extension'], ['starters', 'New extension from a starter'], ['editLayout', "Edit extensions' layout"], ['uikit', 'UI kit'], ['icons', 'Icons'], ['extCan', 'What an extension can do'], ['resources', 'Resources'], ['about', 'About Laki'], ['diagnostics', 'Copy diagnostics'], ['collapseAll', 'Collapse all projects'], ['expandAll', 'Expand all projects'], ['timer', 'Start a timer'], ['remote', 'Remote access'], ['remoteStop', 'Stop remote access'],
 ].map(([id, label]) => ({ id, label }))
 // one recorded before U305 as the shifted character: ⇧⌘} is ⇧⌘]
-const unshift = (k: string) => k.replace(/(⇧⌘?)([{}])$/, (_, m: string, c: string) => m + (c === '{' ? '[' : ']'))
+export const unshift = (k: string) => k.replace(/(⇧⌘?)([{}])$/, (_, m: string, c: string) => m + (c === '{' ? '[' : ']'))
 export type CmdMap = Record<string, string>
 // settings.cmdKeys as usable: known commands, keys Laki may take
 export const cmdMap = (over?: unknown): CmdMap => Object.fromEntries(Object.entries(over && typeof over === 'object' ? (over as Record<string, unknown>) : {}).filter((x): x is [string, string] => typeof x[1] === 'string' && keyOk(x[1]) && COMMANDS.some(c => c.id === x[0])).map(([id, k]) => [id, unshift(k)]))

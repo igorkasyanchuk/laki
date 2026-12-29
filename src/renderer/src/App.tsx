@@ -20,7 +20,7 @@ import type { AppInfo, SkillInfo } from './Settings'
 import { type PeekText, peekText } from './peek'
 import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
 import { PICKER_KEY } from './text'
-import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey } from '../../shared/keys'
+import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey, unshift } from '../../shared/keys'
 import { aiCompleteOf, completeOf, keepFile, VoiceBar } from './PromptInput'
 import { ACHIEVEMENTS, earnedBy, pageEarns, upsOf, wentUp } from '../../shared/achievements'
 import { hasCap } from '../../shared/caps'
@@ -1525,7 +1525,7 @@ export function App() {
     })
     return () => (off(), clearTimeout(t))
   }, [studioOn, connected])
-  const pickKey = settings.pickerKey ?? PICKER_KEY // the element picker's hotkey ('' none)
+  const pickKey = unshift(settings.pickerKey ?? PICKER_KEY) // the element picker's hotkey ('' none)
   const kb = keyMap(settings.keys) // Settings › Keys': the keys of App's own actions in use ('' none)
   const kh = (id: KeyId) => keyShow(kb[id]) || undefined // as a menu's hint
   tipKeys.map = kb // keyTip's, for tooltips outside App

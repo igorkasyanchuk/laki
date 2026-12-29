@@ -804,6 +804,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.board-card.editing textarea'), 'its box')
       const put = (text: string) => js(`(b => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(b, ${JSON.stringify(text)}), b.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.board-card.editing textarea'))`)
       await put('Fix the total')
+      // a press on ＋ leaves the box its focus: else it closes before the file picker opens
+      if (await js<boolean>("document.querySelector('.board-card.editing .prompt-tools label').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))")) throw new Error('a press on ＋ takes the focus out of the box')
       await rpc('todoSet', { id: t.id, text: 'Fix teh total, and tax' })
       await waitFor(() => hasText('.board-newer', 'and tax'), 'the newer one')
       await pic('board-todo-edit')
@@ -3221,7 +3223,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const w = await named('dark-mode')
       const many = join(w.path, 'many')
       mkdirSync(many, { recursive: true })
-      for (let i = 1; i <= 50; i++) writeFileSync(join(many, `f${String(i).padStart(2, '0')}.txt`), `one\nneedleword ${i}\n`)
+      for (let i = 1; i <= 50; i++) writeFileSync(join(many, `f${String(i).padStart(2, '0')}.txt`), `one\nneedleword ${i}\nmany/x\n`)
       try {
         await click(row(w.id))()
         await waitFor(() => has('.review-tab'), 'the Review tab')
@@ -3243,6 +3245,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         const drawn = await js<number>("document.querySelectorAll('.full-review section.fr-file .sp-diff').length")
         if (drawn > 48) throw new Error(`${drawn} files drawn`)
         await pic('review-find-far')
+        // a word in every path too: past the 40th, the 41st's own line, not its head and on to the 42nd's
+        await js("(e => (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 'many/'), e.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.diff-find input'))")
+        await waitFor(async () => (await js<string>("document.querySelector('.find-count').textContent")) === '1/90' && (await at()).endsWith('f01.txt'), "50 heads and 40 files' lines")
+        const on = (n: number) => js(`(e => { for (let i = 0; i < ${n}; i++) e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })(document.querySelector('.diff-find input'))`)
+        await on(79), await waitFor(async () => (await at()).endsWith('f40.txt'), "the 40th's line")
+        await on(1), await waitFor(async () => (await at()).endsWith('f41.txt'), 'the 41st')
+        await on(1), await nap(100)
+        if (!(await at()).endsWith('f41.txt')) throw new Error(`past its line, to ${await at()}`)
         await click('.diff-find [title^="Close"]')()
       } finally {
         rmSync(many, { recursive: true, force: true })

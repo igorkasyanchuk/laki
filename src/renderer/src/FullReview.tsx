@@ -558,11 +558,13 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   const [cur, setCur] = useState('')
   const [goneTo, setGoneTo] = useState('') // a line gone to: its file drawn (Near)
   // find's files: drawn, so it sees their words, the diff read again too; of a long review FIND_FILES at once, about the one
-  // it's stepping into (U309: R14, drawing them all is too slow)
-  const findIn = useMemo(() => matched.flatMap(f => (hits.has(f.path) ? [f.path] : [])), [matched, hits])
+  // it's stepping into (U309: R14, drawing them all is too slow); never one the page leaves out (viewed, with Unviewed on;
+  // out of the step): it has no marks to go to
+  const drawnFiles = picked ? stepFiles : listed
+  const findIn = drawnFiles.flatMap(f => (hits.has(f.path) ? [f.path] : []))
   const [findAt, setFindAt] = useState('')
   useEffect(() => setFindAt(''), [findWord])
-  const found = useMemo(() => new Set(findWindow(findIn, findAt)), [findIn, findAt])
+  const found = new Set(findWindow(findIn, findAt))
   // R14: once the scroll rests (120 ms): a new file in view draws the whole page again, so not at every file passed
   const spyAt = useRef<ReturnType<typeof setTimeout>>(undefined)
   const spy = () => {
@@ -845,7 +847,6 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   const covAll = useDiffCov(cov.report, listed, byFile)
   const covAt = useRef<{ file: string; line: number }>(undefined)
   // V30: the map beside the diff: each file drawn, with what it has
-  const drawnFiles = picked ? stepFiles : listed
   const segs = useMemo(() => {
     const talk = new Map<string, number>()
     for (const c of [...notDone, ...open]) talk.set(c.path, (talk.get(c.path) ?? 0) + 1)
@@ -1162,7 +1163,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
             within={body}
             unfold={w => setShown(files.filter(f => !shown(f.path) && byFile.get(f.path)?.hunks.some(h => h.toLowerCase().includes(w))).map(f => f.path), true)}
             onWord={setFindWord}
-            far={(from, to, dir) => (x => (x && setFindAt(x), x))(findFar(findIn, from, to, dir))}
+            far={(from, to, dir, has) => (x => (x && setFindAt(x), x))(findFar(findIn, found, from, to, dir, has))}
             note={findIn.length > found.size ? `in ${found.size} of ${findIn.length} files` : undefined}
           />
           {err && <div className="warn small pad">{err}</div>}

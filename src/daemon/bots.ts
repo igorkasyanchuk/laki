@@ -748,6 +748,7 @@ export const BOT_WHERE: Record<string, Where> = {
   scheduleSkip: (p, at) => each(p.id, at.schedule),
   reminderSet: (p, at) => each(p.id, at.reminder),
   reminderRm: (p, at) => each(p.id, at.reminder),
+  todoSet: (p, at) => (each(p.id, at.todo), at.project(p.project)), // U186: the to-do's own project, and the one it moves to
   aiQuestion: (p, at) => actOf(p.act, at),
   flowSave: (p, at) => at.project(p.project), // its id is the workflow's (yours: no project, refused)
   ...Object.fromEntries(['flowStop', 'flowHold'].map(m => [m, (p: Record<string, unknown>, at: At) => at.project(state.flows?.find(r => r.id === p.id)?.project)] as const)), // W9: a run's, by its project

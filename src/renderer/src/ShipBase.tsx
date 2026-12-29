@@ -6,9 +6,9 @@ import { baseState } from './shipPick'
 import { askText, Icon, type MenuItem, useMenu } from './ui'
 
 export type Bases = { local: string[]; remote: string[] }
-export function ShipBase({ base, first, stacked, lists, sure, onBase, onSure }: { base: string; first: string /* the draft's */; stacked?: boolean; lists?: Bases; sure: boolean; onBase: (b: string) => void; onSure: () => void }) {
+export function ShipBase({ base, own, first, stacked, lists, sure, onBase, onSure }: { base: string; own?: string /* this workspace's branch: no PR against itself */; first: string /* the draft's */; stacked?: boolean; lists?: Bases; sure: boolean; onBase: (b: string) => void; onSure: () => void }) {
   const [menu, openMenu] = useMenu()
-  const far = (lists?.remote ?? []).map(b => b.replace(/^origin\//, ''))
+  const far = (lists?.remote ?? []).map(b => b.replace(/^origin\//, '')).filter(b => b !== own)
   const near = (lists?.local ?? []).filter(b => !far.includes(b))
   const row = (b: string, hint?: string): MenuItem => ({ label: b, icon: 'gitBranch', mono: true, hint: [b === first && 'default', hint].filter(Boolean).join(' · ') || undefined, run: () => onBase(b) })
   const open = (e: MouseEvent<HTMLButtonElement>) =>

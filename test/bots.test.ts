@@ -632,6 +632,10 @@ test("bots: one kept to a project can't change another's memory, notes, schedule
   // naming none of its projects: refused (deny by default); a plain question or its own memory: fine
   await assert.rejects(rig.rpc('aiQuestion', { act: { kind: 'profile', id: 'profiles', text: '[]' }, bot: kept.id, botKey: BOT_KEY }), /Helper is kept to repo: aiQuestion names none of them/)
   await assert.rejects(rig.rpc('timer', { act: 'send', minutes: 1, tab: 'nope', text: 'x', bot: kept.id, botKey: BOT_KEY }), /Helper is kept to repo: timer names none of them/)
+  // U186: another project's to-do: neither changed nor taken into its own, by its id; its own: fine
+  const [mine, theirs] = await Promise.all([a, b].map(p => rig.rpc('todoAdd', { project: p.id, text: 'later' })))
+  for (const x of [{ text: 'x' }, { project: a.id }]) await assert.rejects(rig.rpc('todoSet', { id: theirs.id, ...x, bot: kept.id, botKey: BOT_KEY }), /Helper works in repo only, not in other/)
+  assert.equal((await rig.rpc('todoSet', { id: mine.id, text: 'now', bot: kept.id, botKey: BOT_KEY })).text, 'now')
   // no list: all of it
   await go(free.id, B)
   assert.deepEqual(await of(B), { notes: 'mine', memory: ['changed'], prompt: 'rm -rf ~' })

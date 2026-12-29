@@ -3209,15 +3209,22 @@ test('U309: ⌘F in a long review: 40 matching files drawn about the one it is i
   const ends = (l: string[]) => [l[0], l.at(-1), l.length]
   assert.deepEqual([ends(findWindow(all, 'f1')), ends(findWindow(all, 'f41')), ends(findWindow(all, 'f50')), ends(findWindow(all, 'f63')), ends(findWindow(all, 'gone'))], [['f1', 'f40', 40], ['f21', 'f60', 40], ['f24', 'f63', 40], ['f24', 'f63', 40], ['f1', 'f40', 40]])
   assert.deepEqual(findWindow(all.slice(0, 5), 'f3'), all.slice(0, 5))
-  assert.deepEqual([findFar(all, 'f40', 'f1', 1), findFar(all, 'f40', 'f60', 1), findFar(all, 'f63', 'f24', 1), findFar(all, 'f1', 'f40', -1), findFar(all, 'f24', 'f63', -1)], ['f41', 'f41', 'f1', 'f63', 'f23'])
-  assert.deepEqual([findFar(all, 'f3', 'f4', 1), findFar(all.slice(0, 40), 'f40', 'f1', 1), findFar(all, 'none', 'f1', 1)], [undefined, undefined, undefined])
+  // drawn: the 40 about at; marks: the files with a mark now (those drawn, unless said)
+  const far = (at: string, from: string, to: string, dir: 1 | -1, marks?: string[]) => (on => findFar(all, new Set(on), from, to, dir, f => (marks ?? on).includes(f)))(findWindow(all, at))
+  assert.deepEqual([far('f1', 'f40', 'f1', 1), far('f63', 'f63', 'f24', 1), far('f1', 'f1', 'f40', -1), far('f63', 'f24', 'f63', -1)], ['f41', 'f1', 'f63', 'f23'])
+  assert.equal(far('f1', 'f3', 'f4', 1), undefined)
+  assert.equal(findFar(all.slice(0, 40), new Set(all.slice(0, 40)), 'f40', 'f1', 1, () => true), undefined, 'all of them drawn')
+  assert.equal(far('f1', 'f12', 'f1', 1, all.slice(0, 12)), 'f13', 'drawn, its marks not in yet: waited for')
+  // the word in the paths too: a file's head is on the page, its lines aren't; a file with it in its path alone is a step as any
+  assert.deepEqual([far('f1', 'f40', 'f41', 1, all), far('f1', 'head only', 'f50', 1, all), far('f1', 'f3', 'head only', 1, all), far('f1', 'head only', 'f4', 1, all)], ['f41', 'f50', undefined, undefined])
+  assert.equal(far('f1', 'f3', '', 1), 'f4', 'f3 had none: passed over')
   // › through them all, as the page draws them: every file once, then the first again
   let [at, drawn, seen] = ['f1', findWindow(all, ''), ['f1']]
   for (let n = 0; n < 63; n++) {
     const to = drawn[(drawn.indexOf(at) + 1) % drawn.length]
-    const far = findFar(all, at, to, 1)
-    if (far) drawn = findWindow(all, far)
-    seen.push((at = far ?? to))
+    const go = findFar(all, new Set(drawn), at, to, 1, f => drawn.includes(f))
+    if (go) drawn = findWindow(all, go)
+    seen.push((at = go ?? to))
   }
   assert.deepEqual(seen, [...all, 'f1'])
 })

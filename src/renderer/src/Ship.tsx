@@ -568,7 +568,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
             <div className="ship-pair">
               <div className="small muted">
                 Base
-                <ShipBase base={base} first={d?.base ?? ''} stacked={d?.stacked} lists={bases} sure={sure === base} onBase={setBase} onSure={() => setSure(base)} />
+                <ShipBase base={base} own={d?.branch} first={d?.base ?? ''} stacked={d?.stacked} lists={bases} sure={sure === base} onBase={setBase} onSure={() => setSure(base)} />
               </div>
               <label className="small muted">
                 Reviewers

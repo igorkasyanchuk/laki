@@ -8,7 +8,7 @@ import { Thumbs } from './Ai'
 import type { BoardApi } from './Board'
 import { profileOn } from '../../shared/types'
 import { completeOf, FileChip, type Img, PromptInput } from './PromptInput'
-import { IconButton, type MenuItem } from './ui'
+import { escapes, IconButton, type MenuItem } from './ui'
 
 export const isImage = (p: string) => /\/images\/(?:[^/]+\/)?[^/]+$/.test(p) // imageSave's (<data>/images/<ws>/…), else fileSave's (<data>/files/<ws>/<id>/<name>)
 
@@ -20,7 +20,7 @@ export function TodoCard({ t, view, api, projects, busy, onTrash, onStart, drag 
     const others = projects.filter(p => p.id !== t.project)
     const items: MenuItem[] = [
       ...(can ? [{ label: 'Edit', icon: 'pencil', key: 'e', run: () => setEdit(true) } as MenuItem] : []),
-      { label: 'Start with', icon: 'run', items: view.presets.filter(p => profileOn(view.settings, p)).map(p => ({ label: p.name, run: () => onStart(p.name) })) },
+      { label: 'Start with', icon: 'run', items: view.presets.filter(p => profileOn(view.settings, p) && (p.agent !== 'command' || p.acp) /* a command takes no prompt: the to-do's words would go with it */).map(p => ({ label: p.name, run: () => onStart(p.name) })) },
       ...(can && others.length ? [{ label: 'Move to project', icon: 'folder', items: others.map(p => ({ label: p.name, run: () => void api.set(t.id, { project: p.id }).catch(() => {/* the app's toast says why */}) })) } as MenuItem] : []),
       null,
       { label: 'Delete', icon: 'trash', key: 'd', danger: true, run: onTrash },
@@ -32,15 +32,17 @@ export function TodoCard({ t, view, api, projects, busy, onTrash, onStart, drag 
     if (e.key === 'Enter' && can) e.preventDefault(), setEdit(true)
     else if (e.key === 'Delete' || e.key === 'Backspace') e.preventDefault(), onTrash()
   }
+  // the keys back on the card, unless a click on another field took them
+  const done = () => (setEdit(false), requestAnimationFrame(() => (a => (!a || a === document.body) && card.current?.focus({ preventScroll: true }))(document.activeElement)))
   if (edit)
     return (
       <div className="board-card todo editing">
-        <Edit t={t} view={view} api={api} projects={projects} onDone={() => (setEdit(false), requestAnimationFrame(() => card.current?.focus({ preventScroll: true })))} />
+        <Edit t={t} view={view} api={api} projects={projects} onDone={done} />
       </div>
     )
   return (
     <div ref={card} className={`board-card todo ${busy ? 'busy' : ''}`} tabIndex={0} role="group" aria-label={`To-do: ${t.text.slice(0, 80) || 'files only'}`} draggable onKeyDown={keys} onContextMenu={e => !busy && menu(e)} {...drag}>
-      {t.text && <div className={`board-text${can ? ' edits' : ''}`} data-tip={can ? 'Edit (⏎)' : undefined} onClick={() => can && !getSelection()?.toString() && setEdit(true)}>{t.text}</div>}
+      {t.text && <div role="presentation" /* ⏎ on the card edits too */ className={`board-text${can ? ' edits' : ''}`} data-tip={can ? 'Edit (⏎)' : undefined} onClick={() => can && !getSelection()?.toString() && setEdit(true)}>{t.text}</div>}
       {!!t.images?.some(isImage) && <Thumbs paths={t.images.filter(isImage)} />}
       {t.images?.filter(p => !isImage(p)).map(p => <FileChip key={p} path={p} />)}
       <div className="board-foot">
@@ -65,14 +67,17 @@ function Edit({ t, view, api, projects, onDone }: { t: Todo; view: View; api: Bo
   const [text, setText] = useState(t.text)
   const [images, setImages] = useState<Img[]>(() => (t.images ?? []).map(path => ({ path })))
   const [project, setProject] = useState(t.project)
+  const [began] = useState({ project: t.project, images: (t.images ?? []).join('\0') }) // yours only once they differ: a move or a file from elsewhere meanwhile stays
   const [saving, setSaving] = useState(false) // a pasted image on its way, or the save itself
   const box = useRef<HTMLDivElement>(null)
   const newer = t.text !== was ? t.text : undefined
   const paths = images.map(i => i.path)
-  const changed = text !== was || project !== t.project || paths.join('\0') !== (t.images ?? []).join('\0')
+  const moved = project !== began.project
+  const files = paths.join('\0') !== began.images
+  const changed = text !== was || moved || files
   const ok = (!!text.trim() || !!paths.length) && !saving
   const over = useRef(false) // saved or cancelled: its unmount saves nothing
-  const send = (seen = was) => api.set(t.id, { text, images: paths, project, was: seen })
+  const send = (seen = was) => api.set(t.id, { text, ...(files && { images: paths }), ...(moved && { project }), was: seen })
   const save = (seen?: string) => {
     if (!ok) return
     if (!changed && seen === undefined) return (over.current = true), onDone()
@@ -91,8 +96,11 @@ function Edit({ t, view, api, projects, onDone }: { t: Todo; view: View; api: Bo
   return (
     <div
       ref={box}
-      onKeyDown={e => e.key === 'Escape' && !e.defaultPrevented && (e.preventDefault(), e.stopPropagation(), (over.current = true), onDone())}
-      onBlur={() => setTimeout(() => document.hasFocus() && box.current && !box.current.contains(document.activeElement) && !document.querySelector('.menu-backdrop') && leave.current())}
+      // a press on what takes no focus (＋, a chip, the room around them) isn't one outside: the box keeps the keys
+      onMouseDown={e => box.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('textarea, input, select, .board-newer') && e.preventDefault()}
+      // its own Esc, not one of a picture open over it (React sends that one here too)
+      onKeyDown={e => box.current?.contains(e.target as Node) && escapes(e.nativeEvent) && (e.preventDefault(), e.stopPropagation(), (over.current = true), onDone())}
+      onBlur={() => setTimeout(() => document.hasFocus() && box.current && !box.current.contains(document.activeElement) && !document.querySelector('.menu-backdrop, .overlay') /* its menu, its picture, a pasted text's dialog */ && leave.current())}
     >
       {newer !== undefined && (
         <div className="board-newer small" role="alert">

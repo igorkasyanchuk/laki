@@ -122,6 +122,7 @@ export function MediaBig({ items, at, onClose }: { items: { src: string; name: s
     strip.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [i])
   if (!it) return null
+  const copies = /^(data|blob):/.test(it.src) || (URL.canParse(it.src) && new URL(it.src).origin === location.origin) // a web picture in an answer comes from the daemon's /img, another origin: a canvas with it can't be read
   const copy = () => said((async () => { const img = new Image(); img.src = it.src; await img.decode(); await copyImage(img) })(), "Couldn't copy it")
   return (
     <Modal title={items.length > 1 ? `${it.name} · ${i + 1} of ${items.length}` : it.name} onClose={onClose} wide loose>
@@ -140,7 +141,7 @@ export function MediaBig({ items, at, onClose }: { items: { src: string; name: s
             <button onClick={() => setI(n => (n + 1) % items.length)} aria-label="Next">→</button>
           </>
         )}
-        <button onClick={() => void copy()}>Copy image</button>
+        {copies && <button onClick={() => void copy()}>Copy image</button>}
         {it.path && bridge?.reveal && <button onClick={() => void bridge!.reveal!(it.path!)}>Show in Finder</button>}
         <button className="primary" onClick={onClose}>
           Close
