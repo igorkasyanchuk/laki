@@ -3,44 +3,8 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## 0.116.0 · Dec 29, 2026
+## Next
 
-- For developers: a release and its dry run start on battery too; nothing asks to plug the Mac in.
-- A bot you stopped forgets nothing: your next message brings it what it missed (an agent that finished, a check that failed, another bot's answer), once and in the same turn. Nothing runs before you write.
-- The chat of a bot's finished task is never deleted by itself any more: past the newest 30, closed threads are under *Threads › Older tasks*, read only and found by the bot's Search, with the task's facts beside them.
-- A bot's turn on Claude that you stop, that hangs or that hits a limit counts what it had already spent (an estimate, marked ~) in its spend a day and in Usage, instead of nothing; a turn that went on with a fallback counts both.
-- What you haven't saved or sent yet survives a reload of Laki's window: a workflow's edits (*Restored what you hadn't saved*, with *Discard*), your notes on a PDF, a picture or a file, and the message in Review's agent pane.
-- A comment you're writing on a line of a diff isn't lost when you click another line or press Esc: a mark in the gutter opens it again, *Cancel* has *Undo*, and a line that's gone from the diff keeps it over the file, with *Copy*.
-- What an extension inserts goes to the box you see: the Reader's while it's open (a blank line after what's there, its pictures over the box), not the terminal behind it, so your next message goes at once. The Reader and a bot's chat have the *Insert* button too, and nothing is typed into the menu of a question.
-- A bot's question in *Needs you* has its answers as buttons (1 to 9 too): one click and it goes on, without leaving the workspace you're in. A secret or a long question still opens its chat.
-- A ship that fails on a hook or a push has *Send to agent*: the step and its last lines go to the workspace's agent, asked to fix the cause and not go round the hooks. *Copy* takes the lines; a PR just opened has *Copy link*.
-- While the Mac sleeps no time runs out: a workflow's wait for CI keeps the rest of its hour and looks at the PR once more before it gives up, and a bot's scheduled task isn't stopped for a night's sleep or for the time its card waited for you.
-- A weekly backup that couldn't take a project whole says which one, is named *-partial* and tried again a day later, and the last whole backup stays until there's a newer one.
-- A backup with unpushed work also takes commits on no branch (a detached HEAD, an archived workspace whose branch is gone) and files a Restore couldn't put back; `laki restore --work` names them, and an older Laki reading such a backup doesn't.
-- A message from another agent that you take out of an agent's queue before it's sent is cancelled in its inbox too, so it isn't done later; Info › Team mail shows it as *Cancelled*.
-- A teardown, suspend or resume script that fails says so, with *Show log*: failed scripts' output is kept without Development mode too, secrets masked (Settings › General and ⌘K › *Setup & teardown logs*).
-- A bot's open question holds only the news of the workspaces it's about: its other workspaces go on waking it, the question's buttons stay alive, and your answer reaches it with the question even hours later.
-- A task one bot gives another stays in its list, *with Reviewer*, till that bot has done it: what comes after it waits till then, the giver hears of the end once, and gets it back if it's deleted there; *Take back* while it hasn't begun.
-- A bot can work through its tasks by itself: *Works through its tasks* in its Tasks tab (off until you turn it on) hands a free bot its next open task, high ones first, one at a time and within its limits; one it can't move stops it and asks you. Drag tasks to reorder them.
-- A bot can wait for the event itself (*when PR 812 is merged, update the branch*): a PR or issue by its link, a release, a workspace or its checks. Laki looks every few minutes without a model, wakes the bot once, and its Tasks tab shows what it waits for and when Laki looked.
-- A bot deleted by mistake comes back: *Undo*, *Deleted (n)* under the list or `laki bot restore <name>`, within 30 days, with its instructions, memory, tasks, chats and routines; it comes back turned off, and its secrets need their values again.
-- A trusted client with the *send* scope gets its answer from `laki ask` and `laki_ask_agent` (it was refused once the question had gone), and the agent reads the question as the client's, by its name, not yours.
-- A bot's *Spend a day* and *Spend a month* hold inside a turn too, with Claude Code and OpenRouter: the turn ends with what it did and *Add $5 today and go on*, and a routine or a wake-up that reaches the limit goes on the next day.
-- The *Daily spend cap* counts everything Laki pays for: agents, bots, Laki AI and workflows, each part shown under it. Past it bots' own turns and workflows' AI blocks wait till tomorrow or your raise, and nothing is lost.
-- With *Hide secret-looking variables from agents* on, extensions don't get them either: one names the variables it uses in its `needs.env`, *Turn on* lists them, and a run that fails for want of one says which.
-- An extension's own page (a `widget.html` with a script) can take new data without being loaded again: `laki.onData(fn)` is called after each fetch, and its scroll, fields and open groups stay.
-- A Done check can try its failed tests on the commit the branch started from (Settings › the project › Done check › *Try failed tests on the base too*): one that was broken before isn't sent to the agent and spends no try.
-- ⌘J, ⌘1…⌘9, ⌃Tab, ⌘B and ⌥⌘B work while a page in the Preview or on a Browsers page has the focus (in the Preview ⌘K, ⌘[ and ⌘] too); Settings › Keys › *Laki's keys work inside a page* turns it off.
-- An extension drawn again with new data keeps what you did in it: its filter, ticked rows (by their id), open tab, unfolded parts, half-filled form, scroll and caret. A form that was just sent starts empty.
-- A scheduled run whose time came just as Laki restarted isn't lost: it starts once Laki is back, once, or its log says it was cut off while starting. So do the others due then, one waiting in line, a catch-up, a task after another and the events it had just heard.
-- A task on an event no longer loses one that comes too soon after its last run: it waits and starts by itself once the minutes between runs have passed, one at a time, oldest first, with *Run now* and *Drop* on its line in Runs. This holds for the tasks you have, too; *hold it* on the task's form (`--soon hold`) keeps the old way: it waits for your click.
-- A scheduled run of a bot that ends in a question to you waits for your answer (*needs you*, *Answer* on its line in Runs), over a restart too; the tasks after it start once the bot has answered with your pick, not before.
-- A workflow's command that a restart of Laki cut off (an update too) never runs a second time unasked: the run asks *Run it again*, *It's done, go on* or *Stop the run*. Tests and builds can say `after a restart: again` (or `retry:`) and go on by themselves; one still alive after a crash gets no second beside it.
-- A message sent from Slack to a bot at work hears its place in line, and gets the bot's answer in its own thread when its turn is over (it used to say *(no answer)*).
-- A bot asked from Slack asks you back there: its question comes to the same thread with a button per option, and a tap (or a reply that names one) answers it; answered in Laki first, the buttons go.
-- A bot's question reaches your phone, as an agent's does (Settings › Phone pushes, Telegram, a paired Slack): a plain one with its choices as buttons, one Laki acts on to answer on the Mac; its *Done* too. The bot's *Notifications*, Do not disturb and *I'm at the Mac* hold as ever.
-- *Finish review…* in the Review tab ends your review of a PR in Laki: a summary, and *Comment*, *Approve* or *Request changes*, sent as one review with your comments. Commits pushed since you read the diff hold an *Approve* until you say so again.
-- *GitHub account* in a project's settings: a work and a personal account on one Mac, each project as its own, with no `gh auth switch`. PRs, checks, Ship, issues, reviews asked of you and `gh` in its tabs go as it; the token stays with `gh`.
 - A pull request from a fork opens without running your setup script and without your `.env` or its submodules: its code would run as you. A strip says so; *Run setup…* first shows the command, the files it copies and what the pull request changed of what runs, and only you can let it.
 - Idle agents can sleep after 5 or 10 minutes (Settings › Resources › *Sleep idle agents after*), and do so on time while you're away from the Mac too.
 - *▷ Run* on a command in a chat types it where the message points: the workspace or shell linked just before it, not the one open behind the chat, and the button names it (*▷ Run in fix-login*).
@@ -81,6 +45,45 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An extension's Check says the oldest Laki it works on, from the places, events and keys it uses, and *Fix* writes it (`needs.laki`); for a repo's extension it's an error, since teammates on an older Laki would see nothing.
 - On an extension's page, a failed run and a Check with problems have *Fix with Laki AI*: what went wrong goes to the chat beside. A failed run has *Copy* too.
 - An extension's store on its page's Data tab is a row a key, with *Copy*, *Delete* and *Clear all*.
+
+## 0.116.0 · Dec 29, 2026
+
+- For developers: a release and its dry run start on battery too; nothing asks to plug the Mac in.
+- A bot you stopped forgets nothing: your next message brings it what it missed (an agent that finished, a check that failed, another bot's answer), once and in the same turn. Nothing runs before you write.
+- The chat of a bot's finished task is never deleted by itself any more: past the newest 30, closed threads are under *Threads › Older tasks*, read only and found by the bot's Search, with the task's facts beside them.
+- A bot's turn on Claude that you stop, that hangs or that hits a limit counts what it had already spent (an estimate, marked ~) in its spend a day and in Usage, instead of nothing; a turn that went on with a fallback counts both.
+- What you haven't saved or sent yet survives a reload of Laki's window: a workflow's edits (*Restored what you hadn't saved*, with *Discard*), your notes on a PDF, a picture or a file, and the message in Review's agent pane.
+- A comment you're writing on a line of a diff isn't lost when you click another line or press Esc: a mark in the gutter opens it again, *Cancel* has *Undo*, and a line that's gone from the diff keeps it over the file, with *Copy*.
+- What an extension inserts goes to the box you see: the Reader's while it's open (a blank line after what's there, its pictures over the box), not the terminal behind it, so your next message goes at once. The Reader and a bot's chat have the *Insert* button too, and nothing is typed into the menu of a question.
+- A bot's question in *Needs you* has its answers as buttons (1 to 9 too): one click and it goes on, without leaving the workspace you're in. A secret or a long question still opens its chat.
+- A ship that fails on a hook or a push has *Send to agent*: the step and its last lines go to the workspace's agent, asked to fix the cause and not go round the hooks. *Copy* takes the lines; a PR just opened has *Copy link*.
+- While the Mac sleeps no time runs out: a workflow's wait for CI keeps the rest of its hour and looks at the PR once more before it gives up, and a bot's scheduled task isn't stopped for a night's sleep or for the time its card waited for you.
+- A weekly backup that couldn't take a project whole says which one, is named *-partial* and tried again a day later, and the last whole backup stays until there's a newer one.
+- A backup with unpushed work also takes commits on no branch (a detached HEAD, an archived workspace whose branch is gone) and files a Restore couldn't put back; `laki restore --work` names them, and an older Laki reading such a backup doesn't.
+- A message from another agent that you take out of an agent's queue before it's sent is cancelled in its inbox too, so it isn't done later; Info › Team mail shows it as *Cancelled*.
+- A teardown, suspend or resume script that fails says so, with *Show log*: failed scripts' output is kept without Development mode too, secrets masked (Settings › General and ⌘K › *Setup & teardown logs*).
+- A bot's open question holds only the news of the workspaces it's about: its other workspaces go on waking it, the question's buttons stay alive, and your answer reaches it with the question even hours later.
+- A task one bot gives another stays in its list, *with Reviewer*, till that bot has done it: what comes after it waits till then, the giver hears of the end once, and gets it back if it's deleted there; *Take back* while it hasn't begun.
+- A bot can work through its tasks by itself: *Works through its tasks* in its Tasks tab (off until you turn it on) hands a free bot its next open task, high ones first, one at a time and within its limits; one it can't move stops it and asks you. Drag tasks to reorder them.
+- A bot can wait for the event itself (*when PR 812 is merged, update the branch*): a PR or issue by its link, a release, a workspace or its checks. Laki looks every few minutes without a model, wakes the bot once, and its Tasks tab shows what it waits for and when Laki looked.
+- A bot deleted by mistake comes back: *Undo*, *Deleted (n)* under the list or `laki bot restore <name>`, within 30 days, with its instructions, memory, tasks, chats and routines; it comes back turned off, and its secrets need their values again.
+- A trusted client with the *send* scope gets its answer from `laki ask` and `laki_ask_agent` (it was refused once the question had gone), and the agent reads the question as the client's, by its name, not yours.
+- A bot's *Spend a day* and *Spend a month* hold inside a turn too, with Claude Code and OpenRouter: the turn ends with what it did and *Add $5 today and go on*, and a routine or a wake-up that reaches the limit goes on the next day.
+- The *Daily spend cap* counts everything Laki pays for: agents, bots, Laki AI and workflows, each part shown under it. Past it bots' own turns and workflows' AI blocks wait till tomorrow or your raise, and nothing is lost.
+- With *Hide secret-looking variables from agents* on, extensions don't get them either: one names the variables it uses in its `needs.env`, *Turn on* lists them, and a run that fails for want of one says which.
+- An extension's own page (a `widget.html` with a script) can take new data without being loaded again: `laki.onData(fn)` is called after each fetch, and its scroll, fields and open groups stay.
+- A Done check can try its failed tests on the commit the branch started from (Settings › the project › Done check › *Try failed tests on the base too*): one that was broken before isn't sent to the agent and spends no try.
+- ⌘J, ⌘1…⌘9, ⌃Tab, ⌘B and ⌥⌘B work while a page in the Preview or on a Browsers page has the focus (in the Preview ⌘K, ⌘[ and ⌘] too); Settings › Keys › *Laki's keys work inside a page* turns it off.
+- An extension drawn again with new data keeps what you did in it: its filter, ticked rows (by their id), open tab, unfolded parts, half-filled form, scroll and caret. A form that was just sent starts empty.
+- A scheduled run whose time came just as Laki restarted isn't lost: it starts once Laki is back, once, or its log says it was cut off while starting. So do the others due then, one waiting in line, a catch-up, a task after another and the events it had just heard.
+- A task on an event no longer loses one that comes too soon after its last run: it waits and starts by itself once the minutes between runs have passed, one at a time, oldest first, with *Run now* and *Drop* on its line in Runs. This holds for the tasks you have, too; *hold it* on the task's form (`--soon hold`) keeps the old way: it waits for your click.
+- A scheduled run of a bot that ends in a question to you waits for your answer (*needs you*, *Answer* on its line in Runs), over a restart too; the tasks after it start once the bot has answered with your pick, not before.
+- A workflow's command that a restart of Laki cut off (an update too) never runs a second time unasked: the run asks *Run it again*, *It's done, go on* or *Stop the run*. Tests and builds can say `after a restart: again` (or `retry:`) and go on by themselves; one still alive after a crash gets no second beside it.
+- A message sent from Slack to a bot at work hears its place in line, and gets the bot's answer in its own thread when its turn is over (it used to say *(no answer)*).
+- A bot asked from Slack asks you back there: its question comes to the same thread with a button per option, and a tap (or a reply that names one) answers it; answered in Laki first, the buttons go.
+- A bot's question reaches your phone, as an agent's does (Settings › Phone pushes, Telegram, a paired Slack): a plain one with its choices as buttons, one Laki acts on to answer on the Mac; its *Done* too. The bot's *Notifications*, Do not disturb and *I'm at the Mac* hold as ever.
+- *Finish review…* in the Review tab ends your review of a PR in Laki: a summary, and *Comment*, *Approve* or *Request changes*, sent as one review with your comments. Commits pushed since you read the diff hold an *Approve* until you say so again.
+- *GitHub account* in a project's settings: a work and a personal account on one Mac, each project as its own, with no `gh auth switch`. PRs, checks, Ship, issues, reviews asked of you and `gh` in its tabs go as it; the token stays with `gh`.
 
 ## 0.115.0 · Dec 28, 2026
 
