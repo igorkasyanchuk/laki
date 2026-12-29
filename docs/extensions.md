@@ -341,6 +341,9 @@ Each extension has a key-value store of its own for what it remembers between ru
 choice): JSON values, 1 MB in all, a per-workspace one's per workspace. A JS page has `laki.store`; a script's default
 export gets `store`, synchronous:
 
+A button and the script may write at the same moment: one after the other, neither loses the other's keys. A store file that
+is no JSON any more is an error, never started over.
+
 ```js
 export default ({ store }) => {
   const seen = store.get('seen') ?? []

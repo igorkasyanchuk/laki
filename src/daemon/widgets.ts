@@ -7,6 +7,7 @@
 import { capOk, capSays, type Spent, spentMore, spentOn } from './widgetSpend.ts'
 import { type ChildProcess } from 'node:child_process'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import * as fs from 'node:fs'
 import { accessSync, constants, existsSync, type FSWatcher, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { homedir, tmpdir } from 'node:os'
@@ -44,6 +45,7 @@ import { dirHash, eachHash, filesHash, notOpened, repoBad, repoFiles } from './w
 import { historyOf, snapshot, statOf } from './widgetFiles.ts'
 import { safeOn, safeSeen } from './safe.ts'
 import { netCsp, netOf, type WidgetNet } from '../shared/widgetNet.ts'
+import { KV_BUSY, KV_TRIES, KV_TRY, kvFile } from '../shared/kvFile.ts'
 export * from './widgetLogs.ts'
 export * from './widgetEvents.ts'
 export * from './widgetTools.ts'
@@ -1053,7 +1055,15 @@ export async function widgetStore(o: { id: string; op: string; key?: unknown; va
   if (!onOf(w)) throw new Error(OFF(w))
   const x = scoped(w) ? wsOf(w, o.ws) : undefined
   const file = kvPath(w.id, x?.id)
-  let all = readJson<Record<string, unknown>>(file) ?? {}
+  const kv = kvFile(fs, file, KV_MAX)
+  const own = <T>(f: () => T): T => {
+    try {
+      return f()
+    } catch (e) {
+      throw new Error((e as Error).message.replace(/^its store/, () => `${w.m.name || w.id}'s store`))
+    }
+  }
+  const all = own(() => kv.read())
   if (o.op === 'keys') return { keys: Object.keys(all) }
   if (o.op === 'all') return { values: all, bytes: Buffer.byteLength(JSON.stringify(all)), max: KV_MAX }
   const key = typeof o.key === 'string' && o.key && o.key.length <= 200 && o.key !== '__proto__' ? o.key : undefined
@@ -1064,16 +1074,17 @@ export async function widgetStore(o: { id: string; op: string; key?: unknown; va
   if (agentCaller(o.from)) {
     const tab = state.tabs.find(t => t.id === o.from!.tab)
     await approve(w, `store ${o.op}`, { description: `Its store: ${o.op} ${key}`, ask: 'always', input: { key, ...(o.op === 'set' && { value: o.value }) }, ws: x?.id ?? tab?.workspace, tab: tab?.id, agent: tab?.name })
-    all = readJson<Record<string, unknown>>(file) ?? {} // read again: the click took seconds, other writes came meanwhile
   }
-  // ponytail: read, changed and written whole in one tick (the read above the approval's await is read again after
-  // it): the single-threaded daemon serializes two writes; a script writing the file itself at that moment still races
-  if (o.op === 'set') all[key] = o.value
-  else delete all[key]
-  const text = JSON.stringify(all)
-  if (Buffer.byteLength(text) > KV_MAX) throw new Error(`${w.m.name || w.id}'s store is full: 1 MB at most`)
-  mkdirSync(dirname(file), { recursive: true })
-  writeAtomic(file, text)
+  // R370: its script may write the file at this moment: one at a time (kvFile's lock), read again under it (an ask took seconds)
+  for (let i = 0; !kv.take(); i++) {
+    if (i >= KV_TRIES) throw new Error(KV_BUSY)
+    await new Promise(r => setTimeout(r, KV_TRY))
+  }
+  try {
+    own(() => kv.edit(x => void (o.op === 'set' ? (x[key] = o.value) : delete x[key])))
+  } finally {
+    kv.drop()
+  }
   return { ok: true }
 }
 
@@ -1397,25 +1408,23 @@ export function ran(id: string, r: Run, stderr?: string) {
 // a script's default export gets { config, last, workspace } (a scope workspace one's) and returns the data (an async
 // generator: each yield a line, a stream's); one without prints it. What it throws is the
 // error, its message alone (node would print the stack, then its version)
-export const RUN_JS = `import { mkdirSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs'
-import { dirname } from 'node:path'
+export const RUN_JS = `import * as fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
-const kv = process.env.LAKI_WIDGET_KV
-const kvRead = () => { try { return JSON.parse(readFileSync(kv, 'utf8')) } catch { return {} } }
-const kvWrite = o => { const t = JSON.stringify(o); if (Buffer.byteLength(t) > ${KV_MAX}) throw new Error('its store is full: 1 MB at most'); mkdirSync(dirname(kv), { recursive: true }); writeFileSync(kv + '.' + process.pid, t); renameSync(kv + '.' + process.pid, kv) }
+const kv = (${kvFile.toString()})(fs, process.env.LAKI_WIDGET_KV, ${KV_MAX})
 const keyOk = k => { if (typeof k !== 'string' || !k || k.length > 200 || k === '__proto__') throw new Error('a store key: 1 to 200 characters'); return k }
-const store = { get: k => (o => (Object.hasOwn(o, keyOk(k)) ? o[k] : undefined))(kvRead()), set: (k, v) => { const o = kvRead(); o[keyOk(k)] = v; kvWrite(o) }, delete: k => { const o = kvRead(); delete o[keyOk(k)]; kvWrite(o) }, keys: () => Object.keys(kvRead()) }
+const kvEdit = f => { for (let i = 0; !kv.take(); i++) { if (i >= ${KV_TRIES}) throw new Error('${KV_BUSY}'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${KV_TRY}) } try { kv.edit(f) } finally { kv.drop() } }
+const store = { get: k => (o => (Object.hasOwn(o, keyOk(k)) ? o[k] : undefined))(kv.read()), set: (k, v) => { keyOk(k); kvEdit(o => { o[k] = v }) }, delete: k => { keyOk(k); kvEdit(o => { delete o[k] }) }, keys: () => Object.keys(kv.read()) }
 try {
   const m = await import(pathToFileURL(process.argv[1]).href)
   if (typeof m.default === 'function') {
     let last
-    try { last = JSON.parse(readFileSync(process.env.LAKI_WIDGET_FILE, 'utf8')).data } catch {}
+    try { last = JSON.parse(fs.readFileSync(process.env.LAKI_WIDGET_FILE, 'utf8')).data } catch {}
     const r = m.default({ config: JSON.parse(process.env.LAKI_WIDGET_CONFIG || '{}'), last, store, workspace: process.env.LAKI_WIDGET_WS ? JSON.parse(process.env.LAKI_WIDGET_WS) : undefined, facts: process.env.LAKI_FACTS ? JSON.parse(process.env.LAKI_FACTS) : undefined })
-    if (r && typeof r[Symbol.asyncIterator] === 'function') for await (const x of r) writeSync(1, JSON.stringify(x ?? null) + '\\n') // a stream: a line per yield
+    if (r && typeof r[Symbol.asyncIterator] === 'function') for await (const x of r) fs.writeSync(1, JSON.stringify(x ?? null) + '\\n') // a stream: a line per yield
     else process.stdout.write(JSON.stringify((await r) ?? null))
   }
 } catch (e) {
-  writeSync(2, String(e?.message ?? e) + '\\n') // at once: a pipe's write is async on macOS, exit wouldn't wait
+  fs.writeSync(2, String(e?.message ?? e) + '\\n') // at once: a pipe's write is async on macOS, exit wouldn't wait
   process.exit(1)
 }`
 
