@@ -218,7 +218,33 @@ async function connect() {
   })
   ws.on('error', e => log(`slack: its socket: ${slackScrub(e.message)}`))
 }
-type Env = { envelope_id?: string; type?: string; payload?: { event?: Ev } & Parameters<typeof tapped>[0] & Parameters<typeof slashOf>[0] }
+// M51: an event Slack sends again (its first acknowledgement lost, a socket that dropped) comes in a new envelope with the
+// same event_id: acted on once. Kept 10 minutes, in <data>/slack-seen.json (0600: ids and times), written before it's acted
+// on: Laki killed right then loses that one message rather than doing it twice. Taps have a nonce of their own (tapped)
+const SEEN_MS = 10 * 60_000
+const SEEN = 500
+export function seenAgain(m: Map<string, number>, key: string, now: number): boolean {
+  for (const [k, at] of m) if (now - at >= SEEN_MS) m.delete(k)
+  if (m.has(key)) return true
+  m.set(key, now)
+  for (const k of m.keys()) if (m.size > SEEN) m.delete(k)
+  return false
+}
+const seenFile = () => join(dir, 'slack-seen.json')
+let seen: Map<string, number> | undefined
+function repeated(p: NonNullable<Env['payload']>): boolean {
+  const key = p.event_id || `${p.event?.channel ?? ''}:${p.event?.ts ?? ''}`
+  if (key === ':') return false
+  seen ??= new Map((l => (Array.isArray(l) ? l.filter(x => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'number') : []))(readJson<[string, number][]>(seenFile())))
+  if (seenAgain(seen, key, Date.now())) return log(`slack: ${slackScrub(key.slice(0, 40))} again: acknowledged, not run`), true
+  try {
+    writeAtomic(seenFile(), JSON.stringify([...seen]), 0o600)
+  } catch (e) {
+    log(`slack: ${(e as Error).message}`)
+  }
+  return false
+}
+type Env = { envelope_id?: string; type?: string; payload?: { event_id?: string; event?: Ev } & Parameters<typeof tapped>[0] & Parameters<typeof slashOf>[0] }
 async function take(ws: WebSocket, raw: string) {
   let e: Env
   try {
@@ -232,7 +258,7 @@ async function take(ws: WebSocket, raw: string) {
   const slash = e.type === 'slash_commands' ? slashOf(e.payload) : undefined
   if (e.envelope_id) ws.send(JSON.stringify({ envelope_id: e.envelope_id, ...(slash && { payload: { text: slash } }) })) // acknowledged first: Slack resends what waits 3 s
   try {
-    if (e.type === 'events_api') await message(e.payload?.event ?? {})
+    if (e.type === 'events_api') repeated(e.payload ?? {}) || (await message(e.payload?.event ?? {}))
     else if (e.type === 'interactive') await tapped(e.payload ?? {})
   } catch (x) {
     log(`slack: ${slackScrub((x as Error).message)}`)

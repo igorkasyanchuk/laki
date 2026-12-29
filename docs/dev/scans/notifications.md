@@ -341,3 +341,6 @@ R94: a bot's "not done yet" push (bots.ts, phone.ts `botPhone`) goes once a fact
 had a secret masked or is `risky`, and says why; `takeTap` takes only a choice its push offered (Telegram's data isn't
 signed: a yes to a Deny alone does nothing and the ask still waits). At the Mac it's held `TOOL_HOLD_S` at most, not
 `pushAfter`: the ask ends by itself after 2 minutes.
+
+M51: a Slack event sent again (a new envelope, the same `event_id`; none: its channel and `ts`) is acknowledged and not run (`seenAgain`,
+ten minutes, 500 at most, `<data>/slack-seen.json`, 0600, written before `message()` acts).

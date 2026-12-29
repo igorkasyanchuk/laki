@@ -62,6 +62,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Add a task to a bot's list yourself: a line above its Tasks with a priority, Enter adds it and stays for the next; the bot starts no turn for it.
 - A bot's check-ins: *Check in now* on one, and *Add check-in* with when (*tomorrow 9am*, *in 30m*) and what to look at, in its Tasks tab.
 - A shared MCP server that can't start or crashed is in Settings › Needs attention with its reason (secrets masked) until it works again, and says so on its own row.
+- A Slack message Slack sends twice (a dropped connection) is acted on once, after a restart of Laki too.
 
 ## 0.115.0 · Dec 28, 2026
 
