@@ -1645,7 +1645,8 @@ function BotSettings({ b, view, groups, undo }: { b: BotView; view: View; groups
     setErr('')
     api.call('botSet', { id: b.id, [k]: next }).then(() => undo?.(`${what} saved`, () => back(k, was)), fail(setErr))
   }
-  const [put, setPut] = useState<Partial<Record<BotText, { n: number; text: string }>>>({}) // one put back: its field again, with it
+  const [put, setPut] = useState<Partial<Record<BotText, { n: number; text?: string }>>>({}) // one put back: its field again, with it, until the bot has it
+  for (const k of Object.keys(put) as BotText[]) if (put[k]!.text !== undefined && put[k]!.text === (b[k] ?? '')) setPut(p => ({ ...p, [k]: { n: p[k]!.n } }))
   const back = (k: BotText, text: string) => set({ [k]: text }).then(() => setPut(p => ({ ...p, [k]: { n: (p[k]?.n ?? 0) + 1, text } })))
   const history = (k: BotText) => hasCap(view, 'bot.texts') && !api.answerOnly && <BotTextHistory b={b} field={k} now={b[k]} onSet={t => back(k, t)} />
   const num = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value !== String(was ?? '') && void set({ [k]: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })
@@ -1993,12 +1994,15 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
   const [making, setMaking] = useState(false) // its call in flight: Create and Make the team off (a double click makes one)
   const capped = cap.trim() ? { cap: (n => (Number.isFinite(n) ? n : (cap as never)))(Number(cap)) } : {} // no number: as typed, so the daemon says what's wrong
   const capWithIt = hasCap(view, 'bot.addCap')
-  const make = () =>
-    (setMaking(true), setErr(''), api)
+  const make = () => {
+    if (!capWithIt && cap.trim() && !(Number(cap) >= 0.01 && Number(cap) <= 1000)) return setErr('a spend a day: 0.01 to 1000 dollars, or none') // an older daemon would make it first
+    setMaking(true), setErr('')
+    api
       .call<BotView>('botAdd', { name, icon, ...(face && { face }), about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }), ...(prompts && { prompts }), ...(projects.length && { projects }), ...(capWithIt && capped) }) // one call: refused whole, never half made
       .then(b => (capWithIt || !cap.trim() ? b : api.call<BotView>('botSet', { id: b.id, ...capped }))) // an older daemon: right after
       .then(b => onMade(b.id), fail(setErr))
       .finally(() => setMaking(false))
+  }
   const kept = team?.bots.flatMap((x, i) => (skip.has(x.name) ? [] : [i])) ?? []
   const makeTeam = () =>
     (setMaking(true), api)
@@ -2039,7 +2043,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
       <div className="bot-field">
         <span>Projects</span>
         <div className="bot-team-projects">
-          {view.projects.map(p => (
+          {view.projects.filter(p => !p.kind).map(p => (
             <label key={p.id} className="small">
               <input type="checkbox" checked={projects.includes(p.id)} onChange={e => setProjects(ps => (e.target.checked ? [...ps, p.id] : ps.filter(x => x !== p.id)))} /> {p.name}
             </label>

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { lstatSync, realpathSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { kindOf, SCRATCH } from '../shared/storage.ts'
-import { artFile, scanArtifacts } from './artifacts.ts'
+import { artFile, notNew, scanArtifacts } from './artifacts.ts'
 import { findWs, wsLog } from './core.ts'
 import { moveIn } from './storageIO.ts'
 
@@ -48,10 +48,21 @@ export function artifactBack(p: { ws: string; id: string }): { n: number } {
   if (!g || g.ws !== ws.id || !ws.storage) throw new Error(`that can't be undone any more: look in ${SCRATCH}/.deleted in its storage folder`)
   const taken = g.at.filter(x => lstatSync(join(ws.storage!, x.path), { throwIfNoEntry: false }))
   if (taken.length) throw new Error(`${taken[0].path}: a new file has that name now${taken.length > 1 ? `, and ${taken.length - 1} more` : ''}, so nothing was put back`)
-  const n = g.at.length
-  while (g.at.length) moveIn(ws.storage, placeOf(p.id, g.at[0].path), g.at[0].path, g.at[0].was), g.at.shift()
-  gone.delete(p.id)
-  wsLog(ws, `${n} deleted artifact${n === 1 ? '' : 's'} put back`)
+  const all = g.at.length
+  const lost: string[] = []
+  g.at = g.at.filter(x => {
+    try {
+      moveIn(ws.storage!, placeOf(p.id, x.path), x.path, x.was)
+      notNew(ws.id, [x.path])
+      return false
+    } catch (e) {
+      lost.push(`${x.path}${(e as NodeJS.ErrnoException).code === 'ENOENT' ? ' is gone' : ` (${(e as Error).message})`}`) // its agent can write that folder too
+      return true
+    }
+  })
+  if (!lost.length) gone.delete(p.id)
+  wsLog(ws, `${all - lost.length} deleted artifact${all - lost.length === 1 ? '' : 's'} put back${lost.length ? `; not ${lost.join(', ')}` : ''}`)
   void scanArtifacts()
-  return { n }
+  if (lost.length) throw new Error(`${all - lost.length} of ${all} put back: ${lost.slice(0, 3).join(', ')}${lost.length > 3 ? ` and ${lost.length - 3} more` : ''}`)
+  return { n: all }
 }

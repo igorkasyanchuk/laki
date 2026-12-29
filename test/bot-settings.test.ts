@@ -26,7 +26,7 @@ test('a bot’s Settings: every field it had, each in one card, with a name', ()
 test('a bot’s Settings: a control for each field, over the same RPC', () => {
   const src = readFileSync(new URL('../src/renderer/src/Bots.tsx', import.meta.url), 'utf8') + readFileSync(new URL('../src/renderer/src/BotTabs.tsx', import.meta.url), 'utf8')
   for (const k of ['off', 'icon', 'face', 'name', 'color', 'group', 'about', 'goal', 'instructions', 'prompts', 'never', 'alerts', 'notify', 'quiet', 'answerAgents', 'muteWs', 'router', 'routes', 'inbox', 'talk', 'rotate', 'backend', 'model', 'effort', 'wakeModel', 'fallbacks', 'projects', 'cap', 'idleMax', 'wip'])
-    assert.match(src, new RegExp(`(\\bset\\((b, )?\\{ ${k}|\\{ backend: v\\.backend \\?\\? null, .*${k}|(blur|num)\\('${k}')`), `${k} saved`)
+    assert.match(src, new RegExp(`(\\bset\\((b, )?\\{ ${k}|\\{ backend: v\\.backend \\?\\? null, .*${k}|(blur|num|text)\\('${k}')`), `${k} saved`)
 })
 
 test('A143 monthLeft: what is spent of its Spend a month, and how far the rest goes at its pace', () => {

@@ -108,6 +108,9 @@ test('U190: artifacts deleted go to scratch for a week and Undo brings them back
   const rm = (paths: unknown) => rig.rpc('artifactRm', { ws: ws.id, paths })
   assert.deepEqual(await list(), ['notes.md', 'screenshots/a.png', 'screenshots/b.png'])
 
+  const news = async () => (await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'artifact.new').length
+  await until(async () => (await rig.rpc('state')).workspaces[0].artifacts === 3, 'counted')
+  const were = await news()
   const { id, n } = await rm(['screenshots/a.png', 'notes.md', 'notes.md'])
   assert.equal(n, 2)
   assert.deepEqual(await list(), ['screenshots/b.png'])
@@ -118,6 +121,15 @@ test('U190: artifacts deleted go to scratch for a week and Undo brings them back
   assert.deepEqual(await list(), ['notes.md', 'screenshots/a.png', 'screenshots/b.png'])
   assert.equal(statSync(join(dir, 'screenshots/a.png')).mtimeMs, 1e12, 'as old as it was')
   await assert.rejects(rig.rpc('artifactBack', { ws: ws.id, id }), /can't be undone any more/)
+  await until(async () => (await rig.rpc('state')).workspaces[0].artifacts === 3, 'counted again')
+  await sleep(300)
+  assert.equal(await news(), were, 'back, not new')
+  // its agent took one from there meanwhile: the others come back, that one is named
+  const part = await rm(['screenshots/a.png', 'screenshots/b.png', 'notes.md'])
+  rmSync(join(dir, 'scratch/.deleted', part.id, 'screenshots/b.png'))
+  await assert.rejects(rig.rpc('artifactBack', { ws: ws.id, id: part.id }), /2 of 3 put back: screenshots\/b\.png is gone/)
+  assert.deepEqual(await list(), ['notes.md', 'screenshots/a.png'])
+  put('screenshots/b.png', 'b')
 
   // a new file has the name: nothing comes back
   const two = await rm(['screenshots/a.png', 'notes.md'])

@@ -406,18 +406,25 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
   })
   // U190: deleted: the files again; the one shown big gone (its menu's Delete too): the next one's in its place
   const canRm = (path: string) => !!a.remove && !linkOf(path) && counted(path)
-  const rm = (paths: string[]) => void a.remove?.(paths).then(y => void (y && (setPicked([]), api.current.list().then(setFiles, e => setErr((e as Error).message)))))
+  const removing = useRef(false)
+  const rm = (paths: string[]) => {
+    if (removing.current || !a.remove) return
+    removing.current = true
+    void a.remove(paths).then(y => void (y && (setPicked([]), api.current.list().then(setFiles, e => setErr((e as Error).message))))).finally(() => (removing.current = false))
+  }
   const lastAt = useRef(0)
   if (i >= 0) lastAt.current = i
   useEffect(() => void (big !== null && files && here && i < 0 && shown.path === big && !files.some(f => f.path === big) && setBig(here.length ? here[Math.min(lastAt.current, here.length - 1)].path : null)), [files])
-  const rmKey = (e: { metaKey: boolean; ctrlKey: boolean; key: string; preventDefault: () => void }, path: string) => (e.metaKey || e.ctrlKey) && e.key === 'Backspace' && canRm(path) && (e.preventDefault(), rm([path]), true)
+  const rmKey = (e: { metaKey: boolean; ctrlKey: boolean; key: string; repeat: boolean; preventDefault: () => void }, path: string) => (e.metaKey || e.ctrlKey) && e.key === 'Backspace' && canRm(path) && (e.preventDefault(), e.repeat || rm(big === null ? theseOf(path) : [path]), true) // held: once
   // several in Larger: ⌘-click one, ⇧-click to there
-  const [picked, setPicked] = useState<string[]>([])
+  const [picks, setPicked] = useState<string[]>([])
+  const picked = picks.filter(p => files?.some(f => f.path === p)) // one gone meanwhile: not among them
+  const theseOf = (path: string) => (picked.includes(path) ? picked : [path])
   const pickOne = (e: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }, f: Artifact) => {
     if (!canRm(f.path) || !(e.metaKey || e.ctrlKey || e.shiftKey)) return false
     const all = (here ?? []).map(x => x.path).filter(canRm)
     const [from, to] = [all.indexOf(picked.at(-1) ?? f.path), all.indexOf(f.path)]
-    setPicked(l => (e.shiftKey ? [...new Set([...l.filter(x => x !== f.path), ...all.slice(Math.min(from, to), Math.max(from, to) + 1)])] : l.includes(f.path) ? l.filter(x => x !== f.path) : [...l, f.path]))
+    setPicked(l => (e.shiftKey ? [...new Set([...l.filter(x => x !== f.path), ...all.slice(Math.min(from < 0 ? to : from, to), Math.max(from, to) + 1)])] : l.includes(f.path) ? l.filter(x => x !== f.path) : [...l, f.path]))
     return true
   }
   const go = (url: string) => void openKeptLink(url).catch(e => setErr((e as Error).message)) // a link's: its file gone, said
@@ -428,7 +435,8 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     if (a.mark) items.unshift({ label: isMarked(f.path) ? 'Not important' : 'Mark as important', icon: 'pin', run: () => void a.mark!({ ...(l ? { url: l.url } : { path: f.path }), important: !isMarked(f.path) }).then(() => api.current.list()).then(setFiles).catch(e => setErr(String(e?.message ?? e))) }, null)
     if (!items.length) return
     e.preventDefault()
-    openMenu(e, items)
+    const n = big === null ? theseOf(f.path).length : 1
+    openMenu(e, n > 1 ? items.map(x => (x && 'icon' in x && x.icon === 'trash' ? { label: `Delete ${n}`, icon: 'trash', key: 'd', danger: true, run: () => rm(picked) } : x)) : items)
   }
   // #7: a picture's or a video's source, once read (a video's whole: play's), for MediaNotes; else none
   const mediaOf = (f: Artifact) => (c => (!c || 'error' in c || linkOf(f.path) ? undefined : c.image ? { src: c.image, video: false } : c.media === 'video' && play?.key === key(f) && play.src ? { src: play.src, video: true } : undefined))(seen[key(f)])

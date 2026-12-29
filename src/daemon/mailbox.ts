@@ -171,7 +171,11 @@ export const taskFacts = (bot: string, thread: string) => parsed(capped(boardFil
 // a task board gone: with its bot (no thread given: all of it), its thread, or the last workspace of the task
 export function taskDrop(bot: string, thread?: string) {
   const at = join(dir, 'shared')
-  for (const f of existsSync(at) ? readdirSync(at) : []) if (thread === undefined ? f.startsWith(taskKey(bot)) : f === `${taskKey(bot, thread)}.json`) rmSync(join(at, f), { force: true })
+  for (const f of existsSync(at) ? readdirSync(at) : [])
+    if (thread === undefined ? f.startsWith(taskKey(bot)) : f === `${taskKey(bot, thread)}.json`) {
+      rmSync(join(at, f), { force: true })
+      for (const k of reads.keys()) if (`${k.split('\n')[1]}.json` === f) reads.delete(k) // the next one of that name starts at version 0
+    }
 }
 // A191: a deleted bot's boards, into its kept folder (away) and back
 export function taskBoards(bot: string, kept: string, away: boolean) {
@@ -214,13 +218,14 @@ export function shared(p: { from?: unknown; ws?: unknown; scope?: unknown; task?
   if (p.op !== 'set' && p.op !== 'rm') throw new Error('op: get, set, rm or list')
   if (p.version !== undefined && p.version !== b.version) throw new Error(`stale: the board is at version ${b.version} now (get it again, then set)`)
   const by = agentTab(p.from)?.name ?? (typeof p.byBot === 'string' && p.byBot ? `bot ${state.bots?.find(b => b.id === p.byBot)?.name ?? p.byBot}` : 'you') // S67: 'you' only for the user's own call
+  const secret = !!had && !seen(had) && had.tab !== who // another's, in a workspace Recording mode hides
   if (p.op === 'set' && p.ifFree === true && had) {
-    if (!seen(had)) return { version: b.version, key, taken: { by: 'a private workspace' } }
+    if (secret) return { version: b.version, key, taken: { by: 'a private workspace' } }
     noteRead(who, ws, b.version, key) // it has it now
     return { version: b.version, ...toAgent, key, taken: { ...plain(had), ...(who && had.tab === who && { mine: true as const }), ...(authorGone(had) && { gone: true as const }) } }
   }
-  if (who && had && p.replace !== true && p.version === undefined && !knows(who, ws, key, had)) {
-    if (!seen(had)) throw new Error(`${key} is a private workspace's fact: replace it only if you must (replace)`)
+  if (who && had && p.replace !== true && (secret /* never shown to it, whatever it read */ || (p.version === undefined && !knows(who, ws, key, had)))) {
+    if (secret) throw new Error(`${key} is a private workspace's fact: replace it only if you must (replace)`)
     const value = had.value.length > 500 ? `${had.value.slice(0, 500)}…` : had.value
     throw new Error(`${key} is ${had.by === 'you' ? "the user's" : `${oneLine(had.by, 80)}'s`}, set ${agoWords(had.at)}${authorGone(had) ? ' (that agent is gone now)' : ''}: ${p.op === 'rm' ? 'not removed' : 'not changed'}. Read it (get), then ${p.op} again, or say replace. ${untrusted('It says')}\n${fenced(value)}`)
   }

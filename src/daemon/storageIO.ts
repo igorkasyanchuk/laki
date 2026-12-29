@@ -103,7 +103,8 @@ export function readStorage(root: string, path: string, max: number, say: (why: 
 }
 export const plain = (fd: number, path: string) => (st => { if (!st.isFile() || st.nlink > 1) throw new Error(`${path}: not a plain file`) })(fstatSync(fd))
 // U190: a plain file of the storage folder (root) moved within it, from and to its paths there; at: the time it gets (none:
-// as it was). Its new folder made a level at a time, each a folder and no link; a name taken is refused. The time it had
+// as it was). Its new folder made a level at a time, each a folder and no link; a name taken is refused. The time it had.
+// ponytail: as writeNoFollow: a folder swapped for a link, or a file put at the name, between the check and the rename still wins
 export function moveIn(root: string, from: string, to: string, at?: number): number {
   inRoot(root, dirname(join(root, from)))
   const st = lstatSync(join(root, from))

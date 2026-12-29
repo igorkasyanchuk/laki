@@ -366,6 +366,9 @@ test("W55: one lane's workspaces share a board of facts; another lane's and your
   await assert.rejects(task(cart, {}), /Recording mode/)
   assert.deepEqual((await task(api, {})).keys.map((k: any) => k.key), ['port'])
   assert.equal((await task(api, { op: 'get', key: 'api' })).value, null)
+  // read or not, by its version too: one it was never shown is replaced only by saying so
+  await assert.rejects(task(api, { op: 'set', key: 'api', value: 'over it' }), /a private workspace's fact/)
+  await assert.rejects(task(api, { op: 'set', key: 'api', value: 'over it', version: (await task(api, {})).version }), /a private workspace's fact/)
   await rig.rpc('settingsSet', { recording: false })
 
   // the window's: read, delete; the CLI's --task from an agent's tab is the same call
@@ -387,6 +390,23 @@ test("W55: one lane's workspaces share a board of facts; another lane's and your
   await rig.rpc('botRm', { id: bot.id })
   assert.equal(readdirSync(dir).filter(f => f.startsWith('~')).length, 0)
   await assert.rejects(task(docs, {}), /its bot is gone/)
+
+  // a bot with no lanes: its one board dropped and begun again: what it read of the old one is no read of the new
+  const solo = await rig.rpc('botAdd', { name: 'Solo', projects: [p.id] })
+  const ask = (...answers: object[]) => (next.push(...answers, reply({ content: 'Ok.' })), rig.rpc('botAsk', { id: solo.id, text: 'go' }))
+  await ask(start('one'))
+  const one = await of('one')
+  for (const v of ['1', '2', '3']) await task(one, { op: 'set', key: 'x', value: v })
+  await ask(call('laki_shared', { op: 'list', scope: 'task' }))
+  await rig.rpc('wsRm', { id: 'one', force: true })
+  await ask(start('two'))
+  const two = await of('two')
+  await task(two, { op: 'set', key: 'port', value: '5174' })
+  const over = call('laki_shared', { op: 'set', key: 'port', value: '1', scope: 'task' })
+  await ask(over)
+  assert.equal((await task(two, { op: 'get', key: 'port' })).value, '5174')
+  await ask(call('laki_shared', { op: 'get', key: 'port', scope: 'task' }), over)
+  assert.equal((await task(two, { op: 'get', key: 'port' })).value, '1', 'read: it may')
 })
 
 // A115: the first workspace of a task hears of the board once somebody else is there; a fact not there yet is waited on
