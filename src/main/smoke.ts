@@ -174,7 +174,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let helper: { bot: string; ws: string; project: string } | undefined // bots-work's bot and workspace, for bots-acts (the view lists bots only with Laki AI on)
   // a bot's answer, as said: one turn on a fake endpoint (Your endpoint) that answers text
   // call: a tool it calls first (its answer after the tool's result)
-  const botSays = async (bot: string, content: string, call?: { name: string; args: object }) => {
+  const botSays = async (bot: string, content: string, call?: { name: string; args: object }, asks: () => Promise<unknown> = () => rpc('botAsk', { id: bot, text: 'Say it' })) => {
     const fake = createServer((q, r) => {
       let body = ''
       q.on('data', c => (body += c)).on('end', () => {
@@ -186,7 +186,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     try {
       await rpc('settingsSet', { aiEndpoint: { url: `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1`, model: 'fake' } })
       await rpc('botSet', { id: bot, backend: 'endpoint' })
-      await rpc('botAsk', { id: bot, text: 'Say it' })
+      await asks()
     } finally {
       fake.close()
     }
@@ -1199,6 +1199,28 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => js<boolean>("(([a, b]) => !!a?.shadowRoot?.querySelector('.k-stats') && !!b?.shadowRoot?.querySelector('svg'))([...document.querySelectorAll('.ai-answer .rd-ui')].slice(-2))")],
     // its chart reads without a hover: each bar's day under it, its number over it, the scale at round steps
     ['bots-ui-chart', async () => {}, () => js<boolean>(`(r => r && [...r.querySelectorAll('.k-ch-xt > .c')].map(e => e.textContent).join() === 'Mon,Tue,Wed' && [...r.querySelectorAll('.k-ch-val')].map(e => e.textContent).join() === '3,5,2' && r.querySelectorAll('.k-ch-axis.ticks > span:not(.k-ch-w)').length >= 3 && [...r.querySelectorAll('.k-ch-xt > .c, .k-ch-val')].every(e => e.getBoundingClientRect().width > 0 && e.scrollWidth <= e.clientWidth + 1))([...document.querySelectorAll('.ai-answer .rd-ui')].at(-1)?.shadowRoot)`)],
+    // U360: a button whose words aren't its label: a click shows them under the block (a hidden character said), nothing sent; Send sends them, once
+    ['bots-ui-say', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      const bot = helper.bot
+      const said = () => js<number>("[...document.querySelectorAll('.ai-msg.ai-user')].filter(e => e.textContent.includes('tests first')).length")
+      await botSays(bot, `Ready:\n\n\`\`\`laki-ui\n${JSON.stringify({ type: 'button', label: 'Release it', do: 'send', prompt: 'Release it: run the\u200b tests first' })}\n\`\`\``)
+      const press = "[...document.querySelectorAll('.ai-answer .rd-ui')].at(-1)?.shadowRoot?.querySelector('[data-do]')?.click()"
+      await waitFor(() => js<boolean>("!![...document.querySelectorAll('.ai-answer .rd-ui')].at(-1)?.shadowRoot?.querySelector('[data-do]')"), 'its button')
+      await js(press)
+      await waitFor(() => js<boolean>("document.querySelector('.ui-say pre')?.textContent === 'Release it: run the<U+200B> tests first'"), 'what it sends')
+      await js(press)
+      await waitFor(async () => !(await has('.ui-say')), 'closed by a second click')
+      if (await said()) throw new Error('sent before Send')
+      await js(press)
+      await waitFor(() => has('.ui-say'), 'open again')
+      await pic('bots-ui-say-open')
+      await botSays(bot, 'On it.', undefined, async () => {
+        await js("(b => (b?.click(), b?.click()))(document.querySelector('.ui-say button'))")
+        await waitFor(() => js<boolean>("[...document.querySelectorAll('.ai-answer')].at(-1)?.textContent.includes('On it.')"), 'its answer')
+      })
+      if ((await said()) !== 1) throw new Error(`sent ${await said()} times`)
+    }, async () => !(await has('.ui-say'))],
     // A22: its Artifacts tab's Pages: a page of its own (planNew, project bot:<id>) listed, opened in the Specs editor with its diagram
     ['bots-pages', async () => {
       if (!helper) throw new Error('bots-work made no bot')

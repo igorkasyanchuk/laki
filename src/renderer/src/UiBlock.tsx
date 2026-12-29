@@ -1,10 +1,11 @@
 // A ```laki-ui block in an answer (an agent's in the Reader; F15: Laki AI's and a bot's in their chat, Ai.tsx Message):
 // UI kit JSON (an element, or { "ui": element, "data": {…} }) drawn with the kit's own controls, as an extension's are
 // (a shadow root, the sanitizer, uiBehave): a table, choices, stats… What specOf (shared/uiBlock.ts) refuses: the code.
-// A button's do send: the Reader's puts its prompt to that agent (your pick); a chat's (chat) sends it when it is the
-// button's label, else puts it in the box for you to read; copy copies; a link opens in the browser (S30: asked first when the block doesn't name its site; its title says where it goes); the rest (new,
+// A button's do send: a chat's (chat) or the Reader's (onSend, onFill) sends its prompt when it is the button's label,
+// else shows it whole under the block, Send and Edit (the box) beside it (U360: ours, out of the shadow root, so the
+// answer can't cover, restyle or press them); a window's (onSend alone) goes at once; copy copies; a link opens in the browser (S30: asked first when the block doesn't name its site; its title says where it goes); the rest (new,
 // terminal, ai, browse, an action) does nothing here. inert: no clicks at all (a Laki line's quoted text)
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { openExternal } from './api'
 import { said } from './text'
 import { ask } from './ui'
@@ -12,8 +13,9 @@ import { useKit } from './kit'
 import { clean, KitFailed } from './Widgets'
 import { gatePics } from './webPics'
 import { uiBehave } from '../../shared/widget'
-import { openUrlCheck, runsOff, sendOrFill, uiValue } from '../../shared/uiBlock'
-import { HIDDEN } from '../../shared/types'
+import { openUrlCheck, runsOff, sendsNow, uiValue } from '../../shared/uiBlock'
+import { HIDDEN, showHidden } from '../../shared/types'
+import './uiblock.css'
 
 // in an answer, a table's columns as wide as their words (the kit's first one takes the rest: a sidebar's name), a long
 // cell wrapped at its spaces, nothing cut; wider than the chat, it scrolls sideways (.k-table's overflow)
@@ -26,13 +28,19 @@ export type ChatUi = { send: (text: string) => void; fill: (text: string) => voi
 // trusted: sites a link opens without asking (the Reader's: its repo's)
 // onRun (A45): a popup's: what a control runs goes there (action, its argument: a form's fields as an object), and its
 // promise ends the button's wait; with none, what runs an action is off and says why
-export function UiBlock({ json, onSend, onRun, chat, inert, trusted }: { json: string; onSend?: (text: string) => void; onRun?: (action: string, value: unknown) => Promise<unknown>; chat?: ChatUi; inert?: boolean; trusted?: readonly string[] }) {
+export function UiBlock({ json, onSend, onFill, onRun, chat, inert, trusted }: { json: string; onSend?: (text: string) => void; onFill?: (text: string) => void; onRun?: (action: string, value: unknown) => Promise<unknown>; chat?: ChatUi; inert?: boolean; trusted?: readonly string[] }) {
   const host = useRef<HTMLDivElement>(null)
   const { kit, failed } = useKit()
   const spec = useMemo(() => kit?.specOf(json), [json, kit])
-  const to = useRef({ onSend, onRun, chat, trusted })
-  to.current = { onSend, onRun, chat, trusted }
+  const to = useRef({ onSend, onRun, chat, trusted, fills: !!(chat || onFill) })
+  to.current = { onSend, onRun, chat, trusted, fills: !!(chat || onFill) }
+  const [say, setSay] = useState<{ text: string }>() // U360: a button's prompt you're reading
+  const gone = useRef<typeof say>(undefined) // sent or edited: once, two clicks in one go too
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => void (say && box.current?.scrollIntoView({ block: 'nearest' })), [say])
+  const act = (f?: (text: string) => void) => say && gone.current !== say && ((gone.current = say), setSay(undefined), f?.(say.text))
   useEffect(() => {
+    setSay(undefined)
     if (!kit || !spec || !host.current) return
     const root = host.current.shadowRoot ?? host.current.attachShadow({ mode: 'open' })
     const drawn = clean(kit.uiHtml(spec.ui, { data: spec.data, config: {} }, { full: true, hide: { refresh: true, at: true } }))
@@ -53,11 +61,11 @@ export function UiBlock({ json, onSend, onRun, chat, inert, trusted }: { json: s
     const middle = (e: Event) => (e.target as Element | null)?.closest('a') && e.preventDefault() // a middle click: never past the check
     root.addEventListener('auxclick', middle)
     // a chat's send button says what a click does
-    if (to.current.chat)
+    if (to.current.fills)
       for (const b of root.querySelectorAll<HTMLElement>('[data-do]')) {
         const c = (() => { try { return JSON.parse(b.getAttribute('data-do') || 'null') as { do?: string; prompt?: string } | null } catch { return null } })()
         const label = (b.getAttribute('data-label') || b.textContent || b.getAttribute('aria-label') || '').trim()
-        if (c?.do === 'send' && typeof c.prompt === 'string' && c.prompt.trim()) b.title = sendOrFill(label, c.prompt) === 'send' ? `Sends “${c.prompt.trim()}”` : `Puts “${c.prompt.trim()}” in the box to send`
+        if (c?.do === 'send' && typeof c.prompt === 'string' && c.prompt.trim()) b.title = `${sendsNow(label, c.prompt.trim()) ? 'Sends' : 'Shows you first'} “${showHidden(c.prompt.trim())}”`
       }
     if (!to.current.onRun) runsOff(root)
     const off = uiBehave(root, m => {
@@ -66,10 +74,10 @@ export function UiBlock({ json, onSend, onRun, chat, inert, trusted }: { json: s
       }
       const cmd = m.cmd as { do?: string; prompt?: string } | undefined
       if (m.laki === 'do' && cmd?.do === 'send' && typeof cmd.prompt === 'string' && cmd.prompt.trim()) {
-        const { onSend, chat } = to.current
+        const { onSend, chat, fills } = to.current
         const text = cmd.prompt.trim()
-        if (chat) return ((sendOrFill(typeof m.label === 'string' ? m.label : '', text) === 'send' ? chat.send : chat.fill)(text), true)
-        return (onSend?.(text), true)
+        if (fills && !sendsNow(typeof m.label === 'string' ? m.label : '', text)) return (setSay(was => (was?.text === text ? undefined : { text })), true)
+        return ((chat?.send ?? onSend)?.(text), true)
       }
       // a copy of words the block shows: at once; else (a button whose label isn't what it copies, a hidden character)
       // you see what it would copy first, on a card: an answer can't put a command you didn't read in your clipboard
@@ -96,5 +104,18 @@ export function UiBlock({ json, onSend, onRun, chat, inert, trusted }: { json: s
       </pre>
       </>
     )
-  return <div ref={host} className="widget-body rd-ui" />
+  return (
+    <>
+      <div ref={host} className="widget-body rd-ui" />
+      {say && (
+        <div ref={box} className="ui-say" role="group" aria-label="What the button sends">
+          <pre>{showHidden(say.text)}</pre>
+          <div className="row">
+            <button type="button" className="small primary" onClick={() => act(chat?.send ?? onSend)}>Send</button>
+            <button type="button" className="small" data-tip="Puts it in the box, to change first" onClick={() => act(chat?.fill ?? onFill)}>Edit</button>
+          </div>
+        </div>
+      )}
+    </>
+  )
 }

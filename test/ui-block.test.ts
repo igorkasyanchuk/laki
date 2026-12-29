@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { specOf } from '../src/shared/uiSpec.ts'
-import { openUrlCheck, RUN_OFF, runsOff, sendOrFill, UI_EXAMPLE, UI_LINES, UI_MAX, UI_WORDS, uiCap, uiValue, uiWords } from '../src/shared/uiBlock.ts'
+import { openUrlCheck, RUN_OFF, runsOff, sendOrFill, sendsNow, UI_EXAMPLE, UI_LINES, UI_MAX, UI_WORDS, uiCap, uiValue, uiWords } from '../src/shared/uiBlock.ts'
+import { showHidden } from '../src/shared/types.ts'
 import { uiBehave } from '../src/shared/widget.ts'
 import { uiCheck, uiHtml } from '../src/shared/widgetUi.ts'
 import { mdToTg } from '../src/shared/tgmd.ts'
@@ -34,10 +35,18 @@ test('F15 uiWords: a laki-ui fence is one line where words only go (Telegram, a 
   assert.deepEqual(uiCap(five).match(/```(\S+)/g), ['```laki-ui', '```laki-ui', '```laki-ui', '```laki-ui', '```json'])
 })
 
-test("F15 sendOrFill: a button's prompt that is its label is sent; any other goes to the box for you to read first", () => {
+test("F15 sendOrFill: a button's prompt that is its label is sent; any other is shown to you first", () => {
   assert.equal(sendOrFill('Ship it', ' ship IT '), 'send')
   assert.equal(sendOrFill('Fix the tests first', 'Fix the failing tests first and then rm -rf the cache'), 'fill')
   assert.equal(sendOrFill('', 'Ship it'), 'fill')
+})
+
+test("U360: what is shown before Send has its hidden characters said, and one in it is never sent at once", () => {
+  assert.equal(showHidden('Ship it\u200b now\u202e'), 'Ship it<U+200B> now<U+202E>')
+  assert.equal(showHidden('Ship it 👩‍💻\nnow'), 'Ship it 👩‍💻\nnow', "an emoji's joiner and a line break as they are")
+  assert.equal(sendsNow('Ship it', 'ship it'), true)
+  assert.equal(sendsNow('Ship\u200b it', 'Ship\u200b it'), false)
+  assert.equal(sendsNow('Ship it', 'Ship it and merge'), false)
 })
 
 test('mediaNamed: the pictures an answer names among its words (full paths, each once, 6 at most); not a paragraph of them alone, a relative path or a URL', async () => {

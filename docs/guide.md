@@ -3129,11 +3129,12 @@ card asks you first. Servers that need a sign-in aren't reached. Settings › La
 
 **UI in answers**: an agent can put a small fenced `laki-ui` block in its answer (the laki skill says how): UI kit JSON
 (`laki widget kit` lists the elements) that Reader draws with Laki's own controls, a table, stats, a checklist,
-choices. A button with `"do": "send"` sends its prompt back to the agent as your pick; a link opens in the browser, and asks first, with the whole address,
+choices. A button with `"do": "send"` sends its prompt back to the agent as your pick: at once when its label is the prompt,
+else the whole prompt shows under it first, with *Send* and *Edit* (into the box); a link opens in the browser, and asks first, with the whole address,
 when the block doesn't say which site it goes to.
 Elsewhere (the terminal, a shared page) it's the JSON as code. Laki AI and a bot draw one in their chat too (a chart, a
 row of numbers, a table, in the first four blocks of an answer): a button whose words are its own label sends them as
-your message, any other puts its words in the box for you to read and send. On Telegram, in a push and on the Bots
+your message, any other shows them under it (hidden characters too), with *Send* and *Edit*. On Telegram, in a push and on the Bots
 list, a block is one line: *(a chart: open Laki to see it)*. A picture, a GIF or a short video it saved, on a line of
 its own (`![what it shows](its path)`), shows in the message: thumbnails in a row (a click shows one big: ← →, *Copy
 image*, *Show in Finder*), a GIF that plays (reduced motion: Play), a video card that loads only when you press Play.

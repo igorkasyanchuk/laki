@@ -1367,7 +1367,7 @@ function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage,
     })
   }
   const pick = (id: string, n: number, only?: string[], picks?: Picks) => (setErr(''), api.call('aiAnswer', { id, n, chat, only, picks }).catch(fail(setErr)))
-  // F15: a laki-ui block's send button: its words as your next message here, or in the box for you to read first
+  // F15: a laki-ui block's send button: its words as your next message here, or in the box to change first (U360: UiBlock shows it whole before either)
   const chatUi = useMemo<ChatUi>(() => ({
     send: text => void api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text, queue: true }).catch(fail(setErr)),
     fill: text => (setText(text), document.querySelector<HTMLTextAreaElement>('.ai-composer textarea')?.focus()),

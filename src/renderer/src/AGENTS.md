@@ -150,7 +150,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/ChatMedia.tsx` | V22: pictures, GIFs and videos an answer points at, from what its chat may show (aiMedia): `MediaRow`, `MediaBig` (Thumbs' big view too) |
 | `src/renderer/src/mediaStep.ts` | U194: `MediaBig`'s moves (`stepOf`) and the pictures that come meanwhile (`picsMore`) |
 | `src/renderer/src/readerPics.tsx` | U194: the Reader's big picture through all of its chat's (`useReaderPics`, in `MediaBig`) |
-| `src/renderer/src/UiBlock.tsx` | F15: a laki-ui block drawn with the UI kit in a shadow root: the Reader's, and Laki AI's and a bot's chat (`ChatUi`: send or fill) |
+| `src/renderer/src/uiblock.css` | U360: UiBlock's own: a button's prompt under its block, over whatever the block draws |
+| `src/renderer/src/UiBlock.tsx` | F15: a laki-ui block drawn with the UI kit in a shadow root: the Reader's, and Laki AI's and a bot's chat (`ChatUi`: send or fill); U360: a prompt that isn't its button's label shown whole under the block, Send and Edit, outside the shadow root |
 | `src/renderer/src/UserMsg.tsx` | U19: a message you sent, its bar on hover (`UserMsgActions`: Copy, Edit, Edit from here, Send again, Delete) and `chatActs` (a Laki AI chat's: Laki AI, a bot's, a spec's, the studio's; Edit from here and Delete through `aiRewind`, asked first when answers follow); the Reader's and Side chat's take Copy, Edit and Send again |
 | `src/renderer/src/Reader.tsx` | Reader view: an agent tab's chat as a conversation, its ask as buttons, a box that sends |
 | `src/renderer/src/Achievements.tsx` | Achievements' page (the status bar's trophy, ⌘K, Settings › Achievements, laki://achievements): the list by group, each with what to do and Show me (App's achGo), unlocked ones dated; a card's ✕ hides it, Hidden shows those again |

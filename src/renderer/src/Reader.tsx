@@ -559,7 +559,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     </div>
   )
   const repo = api.repo?.(tab.workspace)
-  const uiDraw = useMemo(() => (json: string) => <UiBlock json={json} onSend={text => void api.send(tab.id, text).catch(() => {})} trusted={repo ? ['github.com'] : undefined} />, [tab.id, !!repo])
+  const uiDraw = useMemo(() => (json: string) => <UiBlock json={json} onSend={text => void api.send(tab.id, text).catch(() => {})} onFill={stepPut} trusted={repo ? ['github.com'] : undefined} />, [tab.id, !!repo])
   // the chat's lines: what Tool calls in the Reader hides goes in runs, each one line (n steps hidden · Show)
   const running = tab.status === 'running'
   const fold = look.tools === 'fold'
