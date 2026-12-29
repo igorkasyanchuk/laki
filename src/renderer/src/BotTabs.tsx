@@ -87,6 +87,23 @@ function GaveLine({ x, them, onBot }: { x: BotTask; them?: BotView; onBot?: (id:
 // F11: its flag (normal, high, low: a click goes round), high first; ⋯ › Give to… another bot its talk settings allow, or
 // your To-dos (botTaskGive)
 const PRI_NEXT = { normal: 'high', high: 'low', low: 'normal' } as const
+// A344: a check-in added by hand: when, in the words the bot's own take, and what to look at then
+function AddCheckIn({ id, onErr }: { id: string; onErr: (e: string) => void }) {
+  const [f, setF] = useState<{ at: string; note: string }>()
+  const [busy, setBusy] = useState(false)
+  if (!f) return <div className="bot-rt-starters"><button type="button" onClick={() => setF({ at: '', note: '' })}><Icon name="plus" size={12} /> Add check-in</button></div>
+  const save = () => (setBusy(true), onErr(''), void api.call('botCheckIn', { id, op: 'add', ...f }).then(() => setF(undefined), fail(onErr)).finally(() => setBusy(false)))
+  return (
+    <form className="bot-routine-new" onSubmit={e => (e.preventDefault(), save())}>
+      <input autoFocus value={f.at} placeholder="tomorrow 9am, in 30m" aria-label="When" onChange={e => setF({ ...f, at: e.target.value })} />
+      <input value={f.note} maxLength={300} placeholder="What to look at then" aria-label="What" onChange={e => setF({ ...f, note: e.target.value })} />
+      <div className="bot-rt-starters">
+        <button type="submit" className="primary" disabled={busy || !f.at.trim() || !f.note.trim()}>Save</button>
+        <button type="button" onClick={() => setF(undefined)}>Cancel</button>
+      </div>
+    </form>
+  )
+}
 // A343: a task added by hand, no turn of the bot (botTask add: the daemon's own list, never the whole one from here)
 function AddTask({ id, onErr }: { id: string; onErr: (e: string) => void }) {
   const [text, setText] = useState('')
@@ -108,7 +125,7 @@ function AddTask({ id, onErr }: { id: string; onErr: (e: string) => void }) {
     </form>
   )
 }
-export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue }: { queue?: boolean /* the daemon has A187's */; b: BotView; bots: BotView[]; onLimit?: () => void; onBot?: (id: string) => void /* its Tasks */; onSpec?: (project: string, slug: string) => void }) {
+export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue, checkIn }: { checkIn?: boolean /* A344's, and not a phone that only answers */; queue?: boolean /* the daemon has A187's */; b: BotView; bots: BotView[]; onLimit?: () => void; onBot?: (id: string) => void /* its Tasks */; onSpec?: (project: string, slug: string) => void }) {
   const [err, setErr] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [menu, openMenu] = useMenu()
@@ -222,6 +239,11 @@ export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue }: { queue?: b
                 )}
                 {w.off && <span className="muted small"> · due, waits: the bot was off</span>}
               </span>
+              {checkIn && (
+                <button type="button" className="small" onClick={() => void (setErr(''), api.call('botCheckIn', { id: b.id, op: 'now', wake: w.id }).catch(fail(setErr)))}>
+                  Check in now
+                </button>
+              )}
               <button type="button" className="small" onClick={() => void set(b, { wakes: b.wakes!.filter(x => x.id !== w.id).map(x => x.id) }, setErr)}>
                 Cancel
               </button>
@@ -229,6 +251,7 @@ export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue }: { queue?: b
           ))}
         </ul>
       )}
+      {checkIn && <AddCheckIn id={b.id} onErr={setErr} />}
       {err && <div className="ai-err">{err}</div>}
     </section>
   )

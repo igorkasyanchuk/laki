@@ -203,6 +203,7 @@ export const GATES: Record<string, Gate> = {
   botTeam: { who: 'from', agent: { no: 'make a bot' }, remote: 'full' }, // F12: Start from a team
   botSlash: { who: 'from', agent: { no: "run a command in the chat of one of the user's bots" }, remote: 'full' }, // F75
   botTask: { who: 'from', agent: { no: "change the tasks of one of the user's bots" }, remote: 'full' }, // F74
+  botCheckIn: { who: 'from', agent: { no: "set or run a bot's check-in (the user does; a bot its own: laki_bot_wake)" }, remote: 'full' }, // A344
   botTaskStuck: { who: 'from', agent: { no: "answer for a bot's task that waits too long (the user does)" }, remote: 'full' }, // A196
   botTaskGive: { who: 'from', agent: { no: "give away one of the user's bots' tasks" }, remote: 'full' }, // F11
   botMemoryRestore: { who: 'from', agent: { no: "restore a line of one of the user's bots' memory" }, remote: 'full' }, // F10

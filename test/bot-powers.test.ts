@@ -1152,6 +1152,35 @@ test('bot tasks: one waiting 3 days with nothing to bring it back wakes its bot 
   assert.equal((await A('botTasks', {})).tasks.find((x: any) => x.id === named.id).waitAt, undefined, 'out of waiting: its wait gone')
 })
 
+test('A344: a check-in now, once, at its own time’s tick too; off, it stays and says why; one added in words; never an agent', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Looked.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'fake'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const its = async () => (await rig.rpc('state')).bots[0].wakes ?? []
+  const call = (o: object) => rig.rpc('botCheckIn', { id: a.id, ...o })
+  await call({ op: 'add', at: 'in 30m', note: 'Look at the nightly build' })
+  await assert.rejects(call({ op: 'add', at: 'some day', note: 'x' }), /At what time/)
+  await assert.rejects(call({ op: 'add', at: 'in 1h', note: ' ' }), /what to look at/)
+  const [w] = await its()
+  assert.ok(Math.abs(w.at - Date.now() - 30 * 60e3) < 60e3)
+  await assert.rejects(call({ op: 'now', wake: 'nope' }), /that check-in is gone/)
+  await rig.rpc('botSet', { id: a.id, off: true })
+  await assert.rejects(call({ op: 'now', wake: w.id }), /Alpha is off: turn it on first/)
+  assert.equal((await its()).length, 1, 'it stays')
+  await rig.rpc('botSet', { id: a.id, off: false })
+  await Promise.allSettled([call({ op: 'now', wake: w.id }), rig.rpc('scheduleTick', { now: Date.now() + 31 * 60e3 })])
+  await until(() => or.hits.length > 0, 'told')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${a.id}` })).busy, 'answered')
+  await sleep(300)
+  assert.equal((await rig.rpc('aiState', { chat: `bot:${a.id}` })).chat.filter((m: { laki?: true; text: string }) => m.laki && /nightly build/.test(m.text)).length, 1, 'once')
+  assert.deepEqual(await its(), [])
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'agent', noSetup: true })
+  await assert.rejects(call({ op: 'add', at: 'in 1h', note: 'x', from: { ws: ws.id, tab: (await until(() => rig.tab(ws.id), 'an agent')).id } }), /an agent can't set or run a bot's check-in/)
+})
+
 // A196: still stuck as long again after that: the user's, not the bot's; I'll wait hides it a week; a check-in, another
 // state take it away; one that waits on the user is theirs on the third day, with no turn of a model
 test('A196: a task still stuck six days on is a row for you: one wake-up of its bot; I’ll wait, Ask it again, Close it; one on you at day three', async t => {

@@ -42,6 +42,7 @@ import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { OLDER_RE, olderNames, olderOf, olderRm } from './botOlder.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
+import { whenSays } from '../shared/botWhen.ts'
 import { autoTick, botAskWait } from './askAuto.ts'
 import { botsDigest } from './botDigest.ts'
 import { botTaskStuck, checkIn, stuckTick } from './stuckTask.ts'
@@ -112,15 +113,30 @@ export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: s
     return done({ wakes: b.wakes ?? [] })
   }
   if (o.in === undefined && o.at === undefined) return { wakes: b.wakes ?? [], joins: b.joins ?? [] }
-  const at = parseAt(o.at ?? `in ${String(o.in).replace(/^in /, '')}`, now())
+  return wakeAdd(b, o.at ?? `in ${String(o.in).replace(/^in /, '')}`, o.note, botThreadOf(turnChat(b.id, o.botChat))) // A97
+}
+function wakeAdd(b: Bot, said: string, what: unknown, thread?: string) {
+  const at = parseAt(said, now())
   if (typeof at !== 'number') throw new Error(at.error)
   if (at <= now()) throw new Error('a time to come')
-  const note = line(o.note, 300)
+  const note = line(what, 300)
   if (!note) throw new Error('what to look at then (note)')
   if ((b.wakes?.length ?? 0) >= BOT_WAKES) throw new Error(`${BOT_WAKES} check-ins at most: cancel one first`)
-  const thread = botThreadOf(turnChat(b.id, o.botChat)) // A97
   b.wakes = [...(b.wakes ?? []), { id: randomUUID().slice(0, 8), at, note, ...(thread && { thread }) }].sort((x, y) => x.at - y.at)
   return done({ wake: b.wakes.find(w => w.note === note && w.at === at), at: new Date(at).toISOString() })
+}
+// A344: the user's own, from its Tasks tab: one of its check-ins now (gone in the same tick, so botsTick has none to tell
+// again; a bot that is off keeps it), or one added
+export function botCheckIn(o: { id?: unknown; op?: unknown; wake?: unknown; at?: unknown; note?: unknown }) {
+  const b = findBot(o.id)
+  if (o.op === 'add') return wakeAdd(b, String(o.at ?? ''), o.note)
+  if (o.op !== 'now') throw new Error('op: now or add')
+  const w = b.wakes?.find(x => x.id === o.wake)
+  if (!w) throw new Error('that check-in is gone: it was told or cancelled')
+  if (!botReport(b.id, `Your check-in, now, as the user asks: ${[w.when && `${whenSays(w.when)}, not so yet`, w.note].filter(Boolean).join(': ')}`, undefined, w.thread)) throw new Error(b.off ? `${b.name} is off: turn it on first` : 'Bots are off: Settings › General › Pages')
+  b.wakes = b.wakes!.filter(x => x !== w)
+  if (!b.wakes.length) delete b.wakes
+  return done({})
 }
 // schedule.ts' tick (botHooks.tick): each check-in due goes to its chat; done tasks past 30 days drop off; a task waiting
 const quietWas = new Set<string>() // K5: the bots quiet at the last tick
@@ -1588,4 +1604,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botAskWait, botTaskStuck, botHeldDrop, botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+export const botWorkApi = { botAskWait, botCheckIn, botTaskStuck, botHeldDrop, botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
