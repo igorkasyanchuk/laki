@@ -36,9 +36,10 @@ import { AGENT_NAMES, agentBin, FORK_HELD, endpointOk, MASK, type TurnMark, LABS
   type Doctor, doctorRows, doctorText, EFFORTS, FAST, SUBAGENTS, subagentsCheck, GOAL_SAYS, type GoalState, type ClosedTab, flowsOn, type Gate,
   type AccountAgent, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, codexBoxed, PERM_WORDS, permInArgs, permOfArgs, withinCeiling,
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, netEntryOk, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
-  ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
+  prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
   type BotRoom, type MachineLoad, type View, type TurnChanges, type TabLoop, agentOn, CHAT_KEEP_DAYS, NO_PROJECT, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
+import { ownPriceOk, priceYours } from '../shared/prices.ts'
 import type { PromptCtx, PromptRec } from '../shared/promptHistory.ts'
 import { maskPrompt, promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
 import { CAPS } from '../shared/caps.ts'

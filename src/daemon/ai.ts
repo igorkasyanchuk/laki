@@ -21,7 +21,7 @@ import { claudeBudget, claudeNoteFile, codexFlag, codexWebOff, NO_WEB_OFF, probe
 import { device, screenShot } from './device.ts'
 import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
 import { runTail, aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type LosePeek, loseWords, wsLose, wsLoseParts } from '../shared/tools.ts'
-import { AGENT_NAMES, agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
+import { AGENT_NAMES, agentOffSaid, agentOn, AI_AT_ONCE, isAgent } from '../shared/types.ts'; import { codexCost } from '../shared/prices.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
 import { chatCut, chatIn, type Earlier, keepLines, pastDir, pastList, pastName, pastRm, pastThere, readPast, shelve } from './chatKeep.ts'

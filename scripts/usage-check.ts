@@ -11,7 +11,8 @@ import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readJson, dataDir } from '../src/shared/conn.ts'
-import { costOf, type OwnPrice, partsTokens, priceYours } from '../src/shared/types.ts'
+import type { OwnPrice } from '../src/shared/types.ts'
+import { costOf, partsTokens, priceYours } from '../src/shared/prices.ts'
 import { isOld, meterNew, meterOf, type Row, rowCost, rowTokens } from '../src/daemon/share.ts'
 import { type FileState, scan } from '../src/daemon/usageScanWorker.ts'
 

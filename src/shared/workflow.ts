@@ -1530,7 +1530,7 @@ export type FlowRun = {
   hops?: number // the event's hops (a chain of events): its flow.ended is one more
   cost?: number // what its AI calls, decisions and agents' turns cost (USD; a plan's: at API prices, as the cost meters)
   meter?: { block: string; tab: string; since: number; from?: number; fromAll?: number } // W2: the agent turn under way, its chat's cost as it began (from; none: its lines from before since, read once; fromAll: with its unpriced models' guess)
-  costGuess?: number // A88: what its turns' models with no price are counted at: its budget's, beside cost (types.ts guardPrice)
+  costGuess?: number // A88: what its turns' models with no price are counted at: its budget's, beside cost (prices.ts guardPrice)
   uncounted?: string[] // W2: agents whose turns had no cost to read (gemini…): left out of cost
   budget?: Budget // its own copy (the file's, or Run's): Give it more raises it, never the file
   spent?: number // its working time so far (ms): not while it waits for you, a usage limit or the queue

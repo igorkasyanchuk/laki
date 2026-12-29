@@ -80,6 +80,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/conn.ts` | data dir, `daemon.json`, `ensureDaemon` (autostart), `rpc`; the daemon's `readJson` (R7: a broken store of its own set aside as `.broken-<ms>`), `writeAtomic` (a temp file of its own, fsynced, then a rename and the folder fsynced), `move` (across volumes too) and `priorOf` (a Write ask's file as it is, for its diff) |
 | `src/shared/pinch.ts` | a pinch zooms a web page: `pinchPage` runs in the page and says how the view stands; `PINCH`, its script for an HTML artifact (`?pinch=1`) |
 | `src/shared/artPick.ts` | #3, Comment on an HTML artifact: `ART_PICK`, the picker main.ts' `artifactPage` adds on `?pick=1` (a hover outline; a click numbers a part and posts its selector, markup and words to the viewer), `pickOf` (the viewer's check of that message), `artNotes` (the message for the agent) |
+| `src/shared/botTeams.ts` | New bot's starters and teams (`BOT_STARTERS`, `BOT_TEAMS`); out of the first load (F272) |
 | `src/shared/caps.ts` | namespaced method names (`RPC_NAMES`: `note.list` → `noteList`, resolved first in main.ts' `call()`; `oldName`), the daemon's `CAPS` (the view's `caps`, `ping { caps: true }`) and `hasCap` (an older daemon by `CAP_SINCE`'s API numbers): `docs/rpc-namespaces.md` |
 | `src/shared/conflict.ts` | a conflicted file's markers read into places (merge and diff3, CRLF) and written back with each one's pick; markers that can't be read for sure: none; picks not saved yet (`conflictDrafts`, R51) |
 | `src/shared/lcov.ts` | F24: an LCOV report against a diff (`parseLcov`, `covered`, `askTests`): files.ts `coverage` reads it, Covered.tsx draws it; A38: `untestedText`, the added lines no test ran (`laki diff --untested`, `laki_diff`) |
@@ -169,7 +170,8 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/batchCard.ts` | S85: what each option of a bot's batch card needs (`batchNeeds`: Cancel an answer, a run Full, *Allow the changes* the Mac) and whether this window may pick it (`batchMay`) |
 | `src/shared/batch.ts` | R74: `inBatches`, one round's tool calls in order, a run of reads at once, a write alone |
 | `src/shared/models.json` | C3: models.dev's context windows, reasoning and tool calls by model id (`npm run prices`; dated): ctxWindow.ts reads it before its name rules |
-| `src/shared/prices.json` | the model price table (`npm run prices`, scripts/prices.ts; dated): meters.ts' cost, types.ts `PRICE_OWN` wins over a row |
+| `src/shared/prices.ts` | what tokens cost: `priceOf`, `costOf`, `partsOf`, `guardPrice`, `PRICE_OWN`, `codexCost`, `coldCache`; out of the first load (F272) |
+| `src/shared/prices.json` | the model price table (`npm run prices`, scripts/prices.ts; dated): meters.ts' cost, prices.ts `PRICE_OWN` wins over a row |
 | `src/shared/proof.ts` | Proof facts in a PR's body (core.ts ship, the Ship sheet's "Add what Laki checked"): what the last Done check ran and saw, as Markdown under "## Checked by Laki": a line per script (its name, pass or fail, how long) |
 | `src/shared/pwa.ts` | the remote page as an app (M4, docs/dev/remote.md): its manifest (main.ts serves it at a stable address), with three shortcuts on its icon's long press (Android; iOS has none), and the page's router for them: the plain fragment they open with |
 | `src/shared/qr.ts` | QR codes (ISO/IEC 18004) for a URL to open on a phone: byte mode, error correction level M, versions 1–40, the mask with the lowest penalty. One mode and one level. |

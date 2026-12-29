@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } f
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { chatOf, meterCost, meterNew, meterOf, redact, shareBody, shareMd } from '../src/daemon/share.ts'
-import { costOf, partsTokens } from '../src/shared/types.ts'
+import { costOf, partsTokens } from '../src/shared/prices.ts'
 import { until, shared, SLOW } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)

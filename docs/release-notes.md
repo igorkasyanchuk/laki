@@ -36,6 +36,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - As Laki's window opens, or on *Reload*, extensions fetch four at a time instead of all at once: the window is quick to use, and GitHub's limit isn't spent in a burst. *Fetch now* doesn't wait.
 - Extensions, workflows and `laki events` hear when an agent's turn begins: `turn.start`, with the start of its prompt.
 - Each agent's hook and each `laki` command starts about 7 ms sooner: Node's web client, which they don't use, isn't loaded.
+- Laki's window loads 24 KB less before it first draws: the models' prices and the bots' starters come after.
 
 ## 0.117.0 · Dec 29, 2026
 

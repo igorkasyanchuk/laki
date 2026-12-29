@@ -665,7 +665,7 @@ test('F6: the Reader’s times (a message’s, a finished turn’s end, length a
     line({ type: 'assistant', timestamp: '2026-11-10T12:00:10.000Z', message: { id: 'm2', model: 'no-such-model', usage: usage(1000), content: [{ type: 'text', text: 'three' }] } }),
   ].join('\n'), [], undefined, ids)
   assert.deepEqual(out.map(x => [x.who, x.at && new Date(x.at).toISOString().slice(11, 19), x.end && new Date(x.end).toISOString().slice(11, 19)]), [['you', '12:00:00', undefined], ['agent', '12:00:05', '12:00:10']])
-  const { costOf } = await import('../src/shared/types.ts')
+  const { costOf } = await import('../src/shared/prices.ts')
   assert.ok(out[0].cost! > 0)
   assert.equal(out[0].cost, costOf('claude-sonnet-4-5', { in: 1000, out: 1000 }))
   assert.equal(chatOf('codex', line({ type: 'event_msg', timestamp: '2026-11-10T12:00:00.000Z', payload: { type: 'user_message', message: 'hi' } }))[0].at, Date.parse('2026-11-10T12:00:00.000Z'))
@@ -2542,7 +2542,7 @@ test('modelRows and effortsFor: Favorites first, the list or the fixed one, a ty
 // A4: codex exec's asks priced from its tokens (input less the cached, the cached at its read price, output), by its
 // model, one with no row (or none named) at gpt-5.5's; no tokens said: its words at 4 characters a token, marked est
 test('codexCost: tokens priced by its model or gpt-5.5, no tokens: its words estimated', async () => {
-  const { codexCost, costOf } = await import('../src/shared/types.ts')
+  const { codexCost, costOf } = await import('../src/shared/prices.ts')
   assert.equal(codexCost({ model: 'gpt-5.4', in: 1e6, cached: 4e5, out: 1e5 }, 0, 0).cost, costOf('gpt-5.4', { in: 6e5, rd: 4e5, out: 1e5 }))
   const guess = codexCost({ model: 'codex', in: 2e5, cached: 1e5, out: 2e4 }, 0, 0)
   assert.equal(Math.round(guess.cost! * 1e4) / 1e4, 1.15, '100k at $5, 100k cached at $0.50, 20k out at $30 a million')

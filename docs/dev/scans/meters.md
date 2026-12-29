@@ -43,7 +43,7 @@ USD per million, or `{ as: '<model>' }` priced as that one, three hops at most; 
 core.ts sets `priceYours.of`; a kept day re-prices at once, its rows keeping parts), then `shared/prices.json`
 (`npm run prices`, scripts/prices.ts: LiteLLM's table, the claude-*, gpt-5* and later, grok-*, gemini-*, glm-*, kimi-* and MiniMax-*
 chat rows, a first party's own (`xai/`, `zai/`, `moonshot/`, `minimax/` dropped) over a reseller's same id, dated), then
-`types.ts` `PRICE_OWN` over a row field by field (retired claude ids old chats name, Sonnet 4 and 4.5's rates past 200K,
+`prices.ts` `PRICE_OWN` over a row field by field (retired claude ids old chats name, Sonnet 4 and 4.5's rates past 200K,
 fast mode's 2x on Opus 5.6, 5.5, Opus 5, Opus 4.8, Fable 5.2 and Mythos 5.2); by the exact model id, never a family guess: a
 model with no row is unpriced (its guess for the caps: below, A88). `costOf`: a 1-hour write 2x input and a 5-minute one 1.25x unless the row says; a
 request whose whole input (cache too) is past the row's `long.above` (Haiku 5.5's 100K, Sonnet 4/4.5's 200K, gpt-5.4,
@@ -172,7 +172,7 @@ count (Grok's and OpenCode's price; agy's no cost: no price); `{ tokens, cost }`
 `input` (the cache's share: UsagePage.tsx *From cache*). `test/meter.test.ts`: the prices, a 1-hour write, fast mode, long
 prompts, the fixtures' models all priced (`test/fixtures/transcripts`), a re-price of a kept day (`PRICE_OWN` changed), a
 subagent and a spawned codex thread (`test/fixtures/transcripts`), a fork's copy once over a restart.
-**No price is never free (A88)**: `types.ts` `guardPrice(model)` is `priceOf`, else the dearest row of its family by name
+**No price is never free (A88)**: `prices.ts` `guardPrice(model)` is `priceOf`, else the dearest row of its family by name
 (opus, sonnet, haiku, fable, gpt, grok, gemini), else of the table. `meterCost`'s `guess`, `usage.costGuess`,
 `todayView`'s `costGuess`, `botToday`'s and a run's `costGuess` carry those dollars beside the cost, never in it; every
 cap and budget (a workspace's, the daily, a bot's Spend a day, the burn cap, a goal's and a workflow's `$`) compares both
@@ -273,7 +273,7 @@ answer's line with usage, not a subagent's; hour: its usage wrote `cache_creatio
 over its whole input, 0 to 1, none where its usage has no such field; the status bar's context tip says it. F66: `cacheLeft` (by `coldCache`) is what it has left in its last 10 minutes, on a
 waiting card in Needs you (Needs.tsx `CacheLeft`, on the list's own clock, `onClock`; `coldHint` off: none). Before it, the daemon knew
 an answer's time only as `tab.usedAt` (moved by every hook, kept out of the view) and `needAt` (since when it needs
-you). shared/types.ts `coldCache` (pure): over `COLD_MIN` (50k) tokens and past 5 minutes (an hour with `hour`):
+you). shared/prices.ts `coldCache` (pure): over `COLD_MIN` (50k) tokens and past 5 minutes (an hour with `hour`):
 `{ tokens, cost? }`, cost a 5-minute or hour write (claude) or full input (codex) less a cached read, at `partsOf`'s
 rates (a long prompt's too); unpriced: tokens only. Reader.tsx `ColdLine` under its box (checked each 30 s, not while
 it runs, `settings.coldHint` off: none): *Trim and fork* (`ReaderApi.coldTrim`: contextExcise, Spend.tsx `Trim` in a

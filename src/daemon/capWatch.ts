@@ -3,7 +3,8 @@
 // its budget (r.capped: ai.ts, botCapEnd.ts). Your endpoint's rounds are counted as they come (roundCost). ACP agents
 // (aiAcp.ts) say what they used as the turn ends: checked then (capLate, the Spend fields' hint)
 import type { ChildProcess } from 'node:child_process'
-import { costOf, type Parts } from '../shared/types.ts'
+import type { Parts } from '../shared/types.ts'
+import { costOf } from '../shared/prices.ts'
 import type { BotLeft } from './cap.ts'
 import { log } from './core.ts'
 

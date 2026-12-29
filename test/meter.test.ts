@@ -1,5 +1,5 @@
 // The meters (meters.ts' meterTick, share.ts' meterOf): each claude and codex tab's context, from its transcript read on as
-// it grows, and what its chat used, tokens and ≈ cost by shared/types.ts' costOf (prices.json, PRICE_OWN); today's kept in
+// it grows, and what its chat used, tokens and ≈ cost by shared/prices.ts' costOf (prices.json, PRICE_OWN); today's kept in
 // usage-today.json, each day's in usage-days.json as token parts, priced as they're read.
 import assert from 'node:assert/strict'
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { dayOf, type Meter, meterCost, meterNew, meterOf, rowGuess } from '../src/daemon/share.ts'
-import { costOf, guardPrice, PRICE_OWN, partsOf, partsTokens, pricesDate, priceOf, priceYours } from '../src/shared/types.ts'
+import { costOf, guardPrice, PRICE_OWN, partsOf, partsTokens, pricesDate, priceOf, priceYours } from '../src/shared/prices.ts'
 import { fresh, sleep, until } from './helpers.ts'
 
 const line = (o: object) => `${JSON.stringify(o)}\n`
@@ -90,7 +90,7 @@ test("prices: claude's advisor calls each on their own model at its prices, keye
 })
 
 test('prices: your own over Laki’s (PRICE_OWN and prices.json), an alias priced as its model, checked as kept', async t => {
-  const { priceYours, ownPriceOk } = await import('../src/shared/types.ts')
+  const { priceYours, ownPriceOk } = await import('../src/shared/prices.ts')
   const yours: Record<string, any> = {}
   priceYours.of = () => yours
   t.after(() => (priceYours.of = undefined))
@@ -641,10 +641,10 @@ test('spend: a file read six times found with its share and its hint; totals as 
   assert.ok(Math.abs(r.input.parts.reduce((s, p) => s + p.tokens, 0) - r.input.total) <= r.input.parts.length, 'the parts add up')
 })
 
-// Cache went cold (shared/types.ts coldCache): a big chat idle past its prompt cache's life; its next message's read
+// Cache went cold (shared/prices.ts coldCache): a big chat idle past its prompt cache's life; its next message's read
 // again, at a cache write's price (claude) or full input (codex), over a cached read's
 test('cache went cold: at 4 minutes warm, at 6 cold, the hour’s cache at 61; a small context, another agent, no answer time: none; no price: tokens only', async () => {
-  const { cacheLeft, coldCache } = await import('../src/shared/types.ts')
+  const { cacheLeft, coldCache } = await import('../src/shared/prices.ts')
   const T = Date.parse('2026-12-08T10:00:00.000Z')
   const min = (n: number) => T + n * 60e3
   const son = { at: T, model: 'claude-sonnet-4-5' }

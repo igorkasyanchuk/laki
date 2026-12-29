@@ -1,7 +1,7 @@
 // C43: the model menu's price beside the context window (accounts.ts agentModels: priceOf)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { priceOf } from '../src/shared/types.ts'
+import { priceOf } from '../src/shared/prices.ts'
 import { fresh } from './helpers.ts'
 
 test('C43: agentModels has the price of a model Laki knows one for, yours over the table\'s; an unknown one none', async t => {

@@ -5,7 +5,8 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { now } from '../shared/clock.ts'
-import { type AiCall, aiFromOf, codexCost, costOf, type DayParts } from '../shared/types.ts'
+import { type AiCall, aiFromOf, type DayParts } from '../shared/types.ts'
+import { codexCost, costOf } from '../shared/prices.ts'
 import { dir } from './dir.ts'
 import { dayOf } from './share.ts'
 
