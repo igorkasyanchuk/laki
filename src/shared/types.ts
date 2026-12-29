@@ -1372,6 +1372,7 @@ export type Settings = {
   browserBudget?: number // MB hidden Browsers pages may hold before the oldest is unloaded (unset, 0: never): Settings › Resources
   sleepAfter?: number // minutes an idle claude or codex nobody looks at keeps its process (unset: SLEEP_AFTER; 0: always)
   checksAtOnce?: number // R304: Done checks whose scripts run at once on this Mac (unset: CHECKS_AT_ONCE)
+  lowMemory?: boolean // F277: Low memory mode: idle agents asleep after LOW_SLEEP at most (a merged PR's at once), and no more up than resources.ts liveMax
   helperSleepAfter?: number // U20: a helper's (Tab.helper, untouched): unset HELPER_SLEEP_AFTER; 0: as sleepAfter
   webhook?: Webhook // pushes to your phone
   inHooks?: InHook[] // Settings › Webhooks: the hooks a POST from outside starts workflows by (inbound.ts; their secrets by keychain.ts, else in <data>/hooks)
@@ -2009,6 +2010,10 @@ export const REMOTE_TRIES = 2
 export const SLEEP_AFTER = 480 // minutes: an idle agent sleeps after 8 hours unless Settings › Resources says otherwise
 export const CHECKS_AT_ONCE = 2
 export const MERGED_SLEEP = 30 // A198: an idle agent whose workspace's PR merged (never past sleepAfter, never with it off)
+export const LOW_SLEEP = 10 // F277: in Low memory mode, or while macOS says memory is short
+// an agent whose chat its next start resumes (resources.ts): by its id, or agy as its workspace's only agy tab: Laki can put it to sleep
+export const canResume = (t: Pick<Tab, 'id' | 'workspace' | 'preset' | 'resumeId'>, tabs: Pick<Tab, 'id' | 'workspace' | 'preset'>[]) =>
+  t.preset === 'gemini' ? !!t.resumeId || !tabs.some(x => x.id !== t.id && x.workspace === t.workspace && x.preset === 'gemini') : ['claude', 'codex', 'acp', 'grok', 'opencode', 'pi', 'cursor'].includes(t.preset ?? '') && !!t.resumeId
 export const HELPER_SLEEP_AFTER = 5 // U20: an agent's or a bot's helper tab, its turn done: after 5 minutes (never past sleepAfter, never with it off)
 export const STORAGE_DAYS = 0 // Settings › General › Storage's Delete files after (core.ts storageTidy): never unless you pick a time (0.35 had 90)
 export const IMAGE_DAYS = 30 // days a pasted image or an attached file is kept (<data>/images, <data>/files: Laki AI's chats, prompts) unless Settings › AI says otherwise
@@ -2235,7 +2240,7 @@ export type TabView = Tab & { ended?: true /* F117: its script or command ended 
 // daemon: this one, heap: its JS heap (KB); tabs: each running tab's process tree, the program first
 export type ProcUse = { pid: number; rss: number; cpu: number; cmd: string }
 // others: what the daemon runs besides tabs (Laki AI's agent, tunnels, remote access, SSH, widgets' fetches); stop: resourceStop's key
-export type Resources = { app: (ProcUse & { kind: string })[]; daemon: ProcUse & { heap: number }; tabs: { tab: string; rss: number; cpu: number; procs: ProcUse[] }[]; others?: { name: string; stop?: string; rss: number; cpu: number; procs: ProcUse[] }[] }
+export type Resources = { liveMax?: number /* F277: agents up at once in Low memory mode, on this Mac */; app: (ProcUse & { kind: string })[]; daemon: ProcUse & { heap: number }; tabs: { tab: string; rss: number; cpu: number; procs: ProcUse[] }[]; others?: { name: string; stop?: string; rss: number; cpu: number; procs: ProcUse[] }[] }
 
 // a port exposed at a trycloudflare.com URL (no url yet: starting); mails: who can open it (none: anyone)
 export type Tunnel = { port: number; url?: string; mails?: string[]; until?: number; host?: string; down?: string } // until: when it stops (ms; none: when you stop it); host: a permanent one's (settings.tunnel's named tunnel); down: why it's reconnecting (no url meanwhile, a quick one's comes back new)
@@ -2568,7 +2573,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 495
+export const API = 496
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

@@ -317,6 +317,7 @@ export const FIND: [string, string, string?][] = [
   ['resources', 'Deleted workspaces', 'deleted workspace trash undo restore bring back worktree uncommitted unpushed commits removed'],
   ['resources', 'Artifacts of deleted workspaces', 'kept artifacts deleted workspace removed storage files restore screenshots reports trash'],
   ['resources', 'Sleep idle agents after', 'memory ram free idle suspend hibernate'],
+  ['resources', 'Low memory mode', 'ram pressure idle agents sleep cap many 16 gb'],
   ['resources', 'Unload hidden pages over a memory budget', 'browser memory ram free webview discard tabs'],
   // F61: on their pages before Find had them (LISTED_LATE)
   ['general', "Keep a deleted workspace's artifacts", 'artifacts storage kept files deleted removed workspace'],

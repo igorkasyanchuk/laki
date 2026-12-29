@@ -892,7 +892,7 @@ const api = {
     if (t) return remoteMod.tunnelStop({ ws: t[1], port: Number(t[2]) })
     throw new Error(`nothing to stop called ${k}`)
   },
-  sleepTick: (p: { now?: number }) => resourcesMod.sleepTick(p?.now), // tests move the clock
+  sleepTick: (p: { now?: number }) => resourcesMod.sleepTick(p?.now), sleepIdle: () => resourcesMod.sleepIdle(), // tests move the clock; F277: Sleep all idle
   spareTick: (p: { peek?: unknown } = {}) => (!process.env.LAKI_TEST_PARENT ? undefined : p?.peek ? { making: core.spareBusy() } : core.spareTick()), // tests': the tick now, or how many are being made
   archiveIdleTick: (p: { now?: number }) => prMod.archiveIdleTick(process.env.LAKI_TEST_PARENT ? p?.now : undefined), // tests move the clock; nobody else: a far-off now would archive every clean worktree
   longTurnTick: (p: { now?: number }) => longTurnTick(p?.now), // tests move the clock

@@ -46,6 +46,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *▷ Run* on a command in a chat types it where the message points: the workspace or shell linked just before it, not the one open behind the chat, and the button names it (*▷ Run in fix-login*).
 - A pull request that asks for your review looks like every other card in *Needs you*, in each theme, and the heading counts it.
 - *While you were away* in Bots closes a line or a bot at a time: its ✕, there on hover and by Tab; what you closed doesn't come back.
+- Laki frees memory when the Mac is short on it: idle agents sleep after 10 minutes, and at a critical level one by one, the longest unused first (not with *Sleep idle agents after* on Never). *Low memory mode* (Settings › Resources) does it always, puts one whose pull request merged to sleep at once and keeps at most 8 agents up on a 16 GB Mac. *Sleep all idle agents* is there and in the memory warning's menu.
+- Settings › Resources has *Sleep* for every agent Laki can put to sleep, not only Claude and Codex; none sleeps by itself with a line you typed and didn't send.
 
 ## 0.115.0 · Dec 28, 2026
 

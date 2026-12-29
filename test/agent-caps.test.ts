@@ -35,9 +35,9 @@ test('agent caps: each column as the code decides it', () => {
   assert.ok(skill, "skill.ts' AGENTS")
   const piSkills = src('daemon/agentCmd.ts').includes("'--skill'") ? ['pi'] : [] // pi's by its own flag (agentCmd)
   assert.deepEqual(yes('skills'), known([...[...skill!.matchAll(/^\s+([a-z]+):/gm)].map(m => m[1]), ...piSkills]), "skill.ts' agents, and pi's --skill")
-  const res = /t\.preset === 'gemini' \? [^:]*: (\[[^\]]*\])\.includes/.exec(src('daemon/resources.ts'))?.[1]
-  assert.ok(res, "resources.ts' resumable")
-  assert.deepEqual(yes('resume'), known([...quoted(res!), 'gemini']), "resources.ts' resumable (agy by its id or -c)")
+  const res = /t\.preset === 'gemini' \? [^:]*: (\[[^\]]*\])\.includes/.exec(src('shared/types.ts'))?.[1]
+  assert.ok(res, "types.ts' canResume")
+  assert.deepEqual(yes('resume'), known([...quoted(res!), 'gemini']), "types.ts' canResume (agy by its id or -c)")
   assert.deepEqual(yes('start'), [...AGENTS].sort(), 'agentCmd starts every known agent')
   assert.deepEqual(yes('steer'), ['claude', 'codex'], 'R165: the ones a message typed mid-turn reaches; each other row says it was not checked')
   // the loop check is fed by tool-end hooks: only an agent with hooks can have it

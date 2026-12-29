@@ -502,3 +502,4 @@ needs no bump: `settingsSet` keeps any field.
 493: `prReview`'s `event` (COMMENT, APPROVE, REQUEST_CHANGES), `body` alone and `head` (`moved`: commits since) (F264)
 494: `ghAccounts`; `projectSet`'s `ghAccount`, a project's (C52)
 495: `forkSetup({ ws, look?, head? })` (the user's), `Workspace.forkHeld`: someone else's pull request starts with no setup, submodules or ignored files (S111)
+496: `sleepIdle()` (the user's): every idle agent nothing of is lost, to sleep; `settings.lowMemory`; `Resources.liveMax` (F277)

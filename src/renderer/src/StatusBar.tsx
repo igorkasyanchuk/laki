@@ -86,7 +86,7 @@ function SbSay() {
 // holding the most memory, each to put to sleep, and Hide: till it clears (this spell), an hour, or today (kept in
 // laki.loadHid: when it shows again; -1 till it clears)
 const HID = 'laki.loadHid'
-function LoadPill({ load, onSleep, openMenu }: { load?: MachineLoad; onSleep: (tab: string) => void; openMenu: AppCtx['openMenu'] }) {
+function LoadPill({ load, onSleep, onSleepAll, openMenu }: { load?: MachineLoad; onSleep: (tab: string) => void; onSleepAll?: () => void; openMenu: AppCtx['openMenu'] }) {
   const [hid, setHid] = useState(() => Number(localStorage.getItem(HID)) || 0)
   const hide = (until: number) => (localStorage.setItem(HID, String(until)), setHid(until))
   useEffect(() => void (!load && hid === -1 && (localStorage.removeItem(HID), setHid(0))), [load, hid]) // this spell's over: the next one shows
@@ -97,6 +97,7 @@ function LoadPill({ load, onSleep, openMenu }: { load?: MachineLoad; onSleep: (t
   const items: MenuItem[] = [
     { head: `${head} (${min} min)` },
     ...load.heavy.map(h => ({ label: `Sleep ${h.name}`, sub: `${h.agent ?? 'agent'} · ${(h.mb / 1024).toFixed(1)} GB`, icon: 'moon' as const, run: () => onSleep(h.tab) })),
+    ...(onSleepAll ? [{ label: 'Sleep all idle agents', icon: 'moon' as const, run: onSleepAll }] : []),
     null,
     { head: 'Hide' },
     { label: 'Until it clears', run: () => hide(-1) },
@@ -337,7 +338,7 @@ export function statusBarOf(app: AppCtx) {
           {tracked.length > 0 && ws?.browser === undefined && <UsageButton key={tracked.join()} tabs={view.tabs.map(t => ({ ...t, preset: tabAgent(t, view.presets) }))} accounts={settings.accounts} asks={settings.usage} onAsk={agent => call('settingsSet', { usage: { ...settings.usage, [agent]: true } })}
             onReset={bridge && ((agent, account) => call<{ said: string }>('usageReset', { agent, account }).then(r => toast(r.said, undefined, undefined, true), () => {})) /* call says a failure */}
             load={() => api.call<AgentUsage[]>('usage').then(limits)} credits={hasCap(view, 'ai.credits') ? () => api.call<AiCredits | null>('aiCredits') : undefined} onDays={() => setDialog('usage')} onUse={(agent, id) => call('settingsSet', { accountUse: { ...settings.accountUse, [agent]: id } }).catch(() => {})} today={costsOn && view.today ? { ...view.today, ws: view.today.ws.map(w => ({ ...w, ...(x => (x ? { name: wsName(x) } : { name: w.name || 'a removed workspace', gone: true }))(view.workspaces.find(x => x.id === w.ws)) })) } : undefined} /> /* remounts as agents are turned on or off */}
-          {settings.loadPill === true && <LoadPill load={view.load} openMenu={openMenu} onSleep={tab => void call('tabSleep', { tab }).catch(fail)} />}
+          {settings.loadPill === true && <LoadPill load={view.load} openMenu={openMenu} onSleep={tab => void call('tabSleep', { tab }).catch(fail)} onSleepAll={hasCap(view, 'sleep.idle') ? () => void call('sleepIdle').then(x => toast(`${x.slept.length} asleep${x.kept ? `, ${x.kept} idle left as they are` : ''}`), fail) : undefined} />}
           {view.dnd && ( // U8: Quiet: until when; a click ends it now (its digest shows)
             <button className="sb-rec" data-tip="Quiet: no notifications, sounds, cards or phone pushes, but an important workspace's ask and laki alert's · click: end now, and see what happened meanwhile" onClick={() => void call('dndSet', { off: true }).catch(() => {})}>
               <Icon name="moon" size={11} />

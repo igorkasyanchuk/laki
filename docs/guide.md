@@ -4693,13 +4693,17 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   answers), *Expose to the world* (each tunnel's cloudflared), *Shared tabs* (their cloudflared), *Remote access*, *SSH* (a host's connection) and a
   extension's fetch; *Stop* ends the AI's answer, a tunnel or remote access. The daemon's short commands (git, gh) count
   under *Laki itself*. Then each tab, biggest first (or busiest first: *By CPU*), with its processes under it (a
-  click); the total has CPU beside memory (100% is one core) and a graph of both over the last minutes. *Sleep* ends an idle Claude or Codex
+  click); the total has CPU beside memory (100% is one core) and a graph of both over the last minutes. *Sleep* ends an idle agent
   tab's process now; *Open* goes to the tab.
-  *Sleep idle agents after* (8 hours by default; Never, or 5 minutes to 8 hours) does it on its own for an idle Claude or Codex
+  *Sleep idle agents after* (8 hours by default; Never, or 5 minutes to 8 hours) does it on its own for an idle agent
   tab nobody is looking at, quiet that long. A sleeping tab keeps its screen and says so; looking at it, a key, or a
   message (`laki send`, a scheduled task, the PR buttons) resumes the chat (`--resume`), and a message waits until
-  it's up. Never one with a dev server listening under it, getting PR feedback (the PR switches), or on an SSH
-  host. An agent grows the longer it runs; a resumed one starts small.
+  it's up. Never one with a dev server listening under it, getting PR feedback (the PR switches), with a line you typed in its
+  terminal and didn't send, or on an SSH host. While macOS says memory is short an idle agent sleeps after 10 minutes at most, and at a
+  critical level after one, one by one, the longest unused first, till it isn't critical (not with *Never*).
+  *Low memory mode* (off): 10 minutes always, one whose PR merged at once, and at most 8 agents up on a Mac of 16 GB or less (one
+  more for each 2 GB past it): past that the longest unused idle one sleeps. *Sleep all idle agents* does it now, for each one
+  nobody has open. None of these ends one with a command in the background or a draft in the Reader's box. An agent grows the longer it runs; a resumed one starts small.
 - *Disk* (Resources): what each project's workspaces take on disk, biggest first, a bar each: the worktree (its
   dependency folders named: `node_modules`, `.venv`, `target`…; one Laki cloned is *may be shared*, as APFS keeps a
   clone's files once until either side changes), kept turns, the storage folder and an archive's saved changes, with

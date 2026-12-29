@@ -17,6 +17,14 @@ lines, the terminal goes (12 bytes a cell: 5,000 full lines are 9.6 MB). `Sessio
 size and `screenText` take the text; anything else (a search, Copy contents, a resize, `output`) has the terminal made
 again from the snapshot, which wraps anew at another size. A shell whose commands are marked keeps its mirror.
 
+F277, sooner for memory (`sleepTick`): `spare` is what never sleeps by itself (as above, and `typedLeft`: words typed in its box and
+not sent, `halfTyped`, unless its box is seen empty); `spareSoon` leaves out a background command however long it runs and a draft in the
+Reader's box. By `spareSoon`: `LOW_SLEEP` (10) minutes while `memLevel()` is up (not with `sleepAfter` 0) or `settings.lowMemory`
+is on (a merged one at once); past `liveMax()` agents up (Low memory mode), and at a critical level, the longest unused first,
+idle a minute or more: at a critical one each is followed by `PRESS_MS` and a fresh `loadTick`. `restoreAll` leaves asleep those unused for
+`sleepMins()`. `sleepIdle` (the user's): every one `spareSoon` allows, with no port open. Never SIGSTOP: it frees no memory.
+A chat resumed is read by its model again: past its cache's life (5 minutes or an hour) it would be all the same.
+
 #7 Suspend and Resume (`resources.ts` `suspendSync`): once every agent of a worktree workspace is asleep, its project's
 `suspend` script runs there (`wsScript`: its env, two minutes at most, development mode's log); `ws.suspended` is saved,
 and `resume` runs as one is up again (a wake, or a restart's tab started by a look: sleepTick checks). One at a time per

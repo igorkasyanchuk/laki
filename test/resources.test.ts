@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { connect, fresh, running, sleep, until, viewed, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -361,4 +361,77 @@ test('U354: sleep after 5 and 10 minutes, on time with nobody at the Mac too', a
   }
   // every beat of it: ticks.ts' slow would make 5 minutes 10
   assert.match(readFileSync(new URL('../src/daemon/main.ts', import.meta.url), 'utf8'), /ticks\.register\('sleepTick', 60000, \(\) => resourcesMod\.sleepTick\(\)\)/)
+})
+
+// F277: agents asleep for memory: <data>/test-load says how short it is (1 normal, 2 warn, 4 critical)
+async function idleOnes(t: TestContext, n: number, env: Record<string, string> = {}) {
+  const rig = await fresh(t, { env: { LAKI_PRESS_MS: '50', ...env } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ids: string[] = []
+  const tab = async (id: string) => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === id)
+  for (let i = 0; i < n; i++) {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: `hi ${i}`, name: `w${i}` })
+    const one = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), `${i} idle`)
+    ids.push(one.id)
+  }
+  const load = async (mem: number) => (writeFileSync(join(rig.data, 'test-load'), JSON.stringify({ mem, perCore: 0 })), await rig.rpc('load'))
+  const tick = (min: number): Promise<string[]> => rig.rpc('sleepTick', { now: Date.now() + min * 60e3 })
+  return { rig, ids, tab, load, tick }
+}
+
+test('F277: memory short: idle 10 minutes sleeps, unless Never; critical: the longest unused first till it drops', async t => {
+  const { rig, ids: [a, b, c], load, tick } = await idleOnes(t, 3)
+  await load(1)
+  assert.deepEqual(await tick(11), [], 'enough memory: the 8 hours')
+  await load(2)
+  assert.deepEqual(await tick(9), [])
+  await rig.rpc('settingsSet', { sleepAfter: 0 })
+  assert.deepEqual(await tick(11), [], 'Never')
+  await load(4)
+  assert.deepEqual(await tick(11), [], 'Never, at a critical level too')
+  await rig.rpc('settingsSet', { sleepAfter: 480 })
+  assert.deepEqual(await tick(0.5), [], 'idle under a minute')
+  // the level drops once two are gone: the third stays. The look after each is 50 ms on
+  const ticking = tick(2)
+  await until(async () => (await rig.rpc('state')).tabs.filter((x: { asleep?: boolean }) => x.asleep).length >= 1, 'one gone')
+  await load(1)
+  const slept = await ticking
+  assert.ok(slept.length >= 1 && slept.length <= 2, String(slept))
+  assert.deepEqual(slept, [a, b].slice(0, slept.length), 'the oldest first')
+  // a warning: the rest after 10 minutes; a message wakes one
+  await load(2)
+  assert.ok((await tick(11)).includes(c))
+  await rig.rpc('send', { target: a, text: 'again' })
+  await until(async () => (await rig.screen(a)).includes('answer: again'), 'awake with its chat', 15000)
+})
+
+test('F277: Low memory mode: 10 minutes, no more up than the cap, a merged one at once; Sleep all idle; never a background command, a queue, a draft or words half typed', async t => {
+  const { rig, ids: [a, b, c, d], tab, tick } = await idleOnes(t, 4, { LAKI_LIVE_MAX: '3', LAKI_METER_MS: '300' })
+  await rig.rpc('settingsSet', { lowMemory: true, sleepAfter: 0 })
+  assert.deepEqual(await tick(2), [a], 'one past the cap: the longest unused')
+  assert.deepEqual(await tick(2), [], 'at the cap')
+  // what stays: words in its box, a draft in the Reader's, a command of its chat's in the background
+  await rig.rpc('input', { tab: b, data: 'half a li' })
+  await rig.rpc('tabDraft', { tab: c, text: 'not yet' })
+  await rig.rpc('hook', { tab: d, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: d, state: 'done', payload: { last_assistant_message: 'ok' } })
+  const chats = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(chats, { recursive: true })
+  const said = [
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_b', name: 'Bash', input: { command: 'npm run watch', description: 'watcher', run_in_background: true } }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_b', content: 'Command running in background with ID: bx1.' }] }, toolUseResult: { backgroundTaskId: 'bx1' } },
+  ]
+  writeFileSync(join(chats, 'chat-bg.jsonl'), said.map(x => JSON.stringify(x) + '\n').join(''))
+  await rig.rpc('hook', { tab: d, state: 'start', payload: { session_id: 'chat-bg' } })
+  await until(async () => (x => x.status === 'idle' && x.background?.now.length)(await tab(d)), 'its turn over, its background command seen')
+  assert.deepEqual(await tick(11), [], 'none of the three')
+  assert.deepEqual(await tick(26), [], 'the background command past its 20 minutes too')
+  const all = await rig.rpc('sleepIdle')
+  assert.deepEqual(all, { slept: [], kept: 3 })
+  await assert.rejects(rig.rpc('sleepIdle', { from: { ws: (await tab(a)).workspace, tab: b } }), /it's the user's/)
+  // its words sent, its draft gone: they may
+  await rig.rpc('input', { tab: b, data: '\x15' })
+  await rig.rpc('tabDraft', { tab: c, text: '' })
+  await until(async () => (await rig.rpc('sleepIdle')).slept.length || (await tab(b)).asleep, 'b asleep')
+  assert.deepEqual([(await tab(b)).asleep, (await tab(c)).asleep, (await tab(d)).asleep], [true, true, undefined])
 })
