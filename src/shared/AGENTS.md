@@ -182,3 +182,4 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/viewPatch.ts` | P2: a view's change as a patch: only the top-level keys whose JSON changed (gone: the ones that left), and for workspaces and tabs only the items whose JSON changed, by id |
 | `src/shared/wrap.ts` | The macOS wrapper sandbox (a profile's wrap: 'macos'; S13, Linux: `bwrapArgv`, bubblewrap's arguments for the same rules): an agent whose own sandbox is off or that has none runs under /usr/bin/sandbox-exec with a profile made here (each agent's own sandbox, as its documentation says, beside it) |
 | `src/shared/branches.ts` | F279: `BranchRow`, `bulkDo` (what an update of many does with one), `bulkUpdate` (a `wsUpdate` each, so its gates hold), the lines of `laki branches`, `laki update --behind` and `laki_branches` |
+| `src/shared/askAuto.ts` | A184: that question's words: on the option (`autoOn`), under it (`autoSays`) |

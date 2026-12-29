@@ -4,6 +4,7 @@
 // tabs (Chat: Laki AI's thread for its chat 'bot:<id>', aiState, the ai event, botAsk; Workspaces: the ones it started
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
+import { autoOn, autoSays } from '../../shared/askAuto'
 import { EarlierLine } from './EarlierChat'
 import { plainLine } from '../../shared/island'
 import { boardsOf, botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
@@ -584,7 +585,7 @@ function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen
       <div className="muted small bot-card-last">{b.over ? `over its spend a ${b.capMonthNow?.over ? 'month' : 'day'}` : b.failed ? `failed: ${plainLine(b.last)}` : plainLine(b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
       {b.ask && (a => (
         <div className="bot-card-ask">
-          <span>{b.ask!.thread && <span className="muted">in {b.ask!.thread.title}: </span>}{b.ask!.text}</span>
+          <span>{b.ask!.thread && <span className="muted">in {b.ask!.thread.title}: </span>}{b.ask!.text}{b.ask!.auto && <span className="muted"> {autoSays(b.ask!)}</span>}</span>
           <div className="bot-card-opts">
             {(b.ask!.vault || b.ask!.open) && (
               <button className="primary" onClick={() => onOpen(b.id, undefined, undefined, b.ask!.thread?.id)}>
@@ -1537,7 +1538,7 @@ function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage,
               {docked.ask.act?.kind !== 'vault' && !docked.ask.act?.items && !docked.ask.perm && /* a secret to type, boxes to tick, a command to read whole: on its card only */
                 docked.ask.options.map((o, n) => may(docked.ask!.act?.kind === 'batch' ? docked.ask!.act.text : undefined, n) && (
                   <button key={`${n}-${o}`} className={n ? '' : 'primary'} onClick={() => void pick(docked.ask!.id, n)}>
-                    {o}
+                    {o}{autoOn(docked.ask!.auto, n)}
                   </button>
                 ))}
               <button className="link" onClick={() => toAsk(docked.ask!.id)}>

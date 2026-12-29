@@ -42,6 +42,7 @@ import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { OLDER_RE, olderNames, olderOf, olderRm } from './botOlder.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
+import { autoTick, botAskWait } from './askAuto.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { giversOf, givenSync, takeBack } from './botGiven.ts'
 import { botTrashTick } from './botTrash.ts'
@@ -127,6 +128,7 @@ export function botsTick(t = now()) {
   let moved = false
   joinTick(t) // A42
   inboxTick(t) // A130
+  autoTick(t) // A184
   heldTick() // A131
   whenTick(t) // A188
   botTrashTick(t) // A191
@@ -1580,4 +1582,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botHeldDrop, botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+export const botWorkApi = { botAskWait, botHeldDrop, botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

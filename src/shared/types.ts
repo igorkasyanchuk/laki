@@ -1824,7 +1824,7 @@ export type BotTurnRow = { at: number; text: string; origin?: string; calls: num
 export type BotProcOut = { pid: number; cmd: string; cwd: string; at: number; end?: number; exit?: number | string; adopted?: true; out: string } // botProcOut: its output's last 32 KB, masked
 export type BotActMay = 'self' | 'ask' | 'never'
 export type BotActs = { merge?: BotActMay; ship?: BotActMay; archive?: BotActMay }
-export type BotAskCard = { id: string; text: string; options: string[]; thread?: { id: string; title: string } /* A182: the thread it's asked in (none: its main chat) */; more?: number /* U113: options past the card's, in its chat */; vault?: true /* a secret it asks for: typed on its chat's card only (no options here) */; open?: true /* more to read than this line: answered on its chat's card (no options here either) */; batch?: string /* S85: a batch's (its act's text): batchCard.ts batchMay hides what this window may not pick */ }
+export type BotAskCard = { id: string; text: string; options: string[]; auto?: import('./askAuto.ts').AskAuto /* A184 */; thread?: { id: string; title: string } /* A182: the thread it's asked in (none: its main chat) */; more?: number /* U113: options past the card's, in its chat */; vault?: true /* a secret it asks for: typed on its chat's card only (no options here) */; open?: true /* more to read than this line: answered on its chat's card (no options here either) */; batch?: string /* S85: a batch's (its act's text): batchCard.ts batchMay hides what this window may not pick */ }
 // U12: While you were away (botWork.ts botsDigest): a row per bot that did something since; failed: the first such
 export type BotDigestRow = { id: string; name: string; merged: number; shipped: number; archived: number; other: number; done: string[]; failed: number; spend: number }
 export type BotDigest = { since: number; rows: BotDigestRow[]; spend: number; needs: number; failed?: string }
@@ -1883,7 +1883,7 @@ export type AiMsg = { role: 'user' | 'ai' | 'tool' | 'error'; text: string; at: 
 // a question Laki AI asked (laki_ask, or before a removal): its options as buttons, picked: the answer given. act: what a
 // Yes removes: only the user's click does it (the daemon's aiAnswer), never the AI itself. perm: its agent asks to use a
 // tool (claude's permission prompt, ai.ts' aiPermission), answered while it works: AI_PERM's options
-export type AiAsk = { cont?: true /* R74: the rounds' ceiling's Continue chip: no question, it holds no bot's wake-ups */; id: string; options: string[]; looks?: (AiLook | null)[]; picked?: string; act?: AiAct; perm?: boolean; words?: true /* answered in words: the user typed instead */; questions?: { text: string; options: string[] }[] /* U11: 2 to 4 clarifying questions on one card (askBatch.ts), options empty; never with an act */; picks?: (number | null)[] /* each one's option, null: skipped */; about?: string[] /* A183: a plain question's workspaces: their news waits for its answer */; inbox?: true; until?: number; busy?: string[] /* A130: a bot's card kept for the Inbox (daemon/ownerAsk.ts), valid till then; the items an agent was at work in as it was shown */ } // looks: each option drawn as it would look (an extension's chat)
+export type AiAsk = { auto?: import('./askAuto.ts').AskAuto /* A184: what a bot does with no answer by its time */; cont?: true /* R74: the rounds' ceiling's Continue chip: no question, it holds no bot's wake-ups */; id: string; options: string[]; looks?: (AiLook | null)[]; picked?: string; act?: AiAct; perm?: boolean; words?: true /* answered in words: the user typed instead */; questions?: { text: string; options: string[] }[] /* U11: 2 to 4 clarifying questions on one card (askBatch.ts), options empty; never with an act */; picks?: (number | null)[] /* each one's option, null: skipped */; about?: string[] /* A183: a plain question's workspaces: their news waits for its answer */; inbox?: true; until?: number; busy?: string[] /* A130: a bot's card kept for the Inbox (daemon/ownerAsk.ts), valid till then; the items an agent was at work in as it was shown */ } // looks: each option drawn as it would look (an extension's chat)
 // an option's look: a UI kit element over its own data (size: cells across × down; none: as a full view)
 export type AiLook = { ui: Record<string, unknown>; data?: unknown; size?: [number, number] }
 export const AI_PERM = ['Allow once', 'Always in this chat', 'Deny'] as const
@@ -2573,7 +2573,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 497
+export const API = 498
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

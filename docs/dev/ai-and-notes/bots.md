@@ -339,3 +339,8 @@ A182: `facts` (bots.ts) is kept by the whole chat id, a thread's and a router's 
 chat's, `asksIn(chat)` that chat's; the view's `ask` is the oldest open question of all its chats (`asksAny`: one a chat, with its
 `thread`), `asks` all of them when there are two or more, and its state is `asks` while a chat that waits on you is idle, another at
 work or not. The window's rows and notifications are `shared/botRows.ts`'s, one a question; the answer goes to the chat it's in.
+
+A184 (`askAuto.ts`): `laki_ask`'s `default` and `by` (a bot's plain question alone) are kept as `AiAsk.auto { n, at }` in the chat's
+file. `autoTick` (botsTick, a minute) at its time marks the option picked and tells the bot by `botReport`, so the turn is Laki's:
+`t.own` stays false, and merge, ship and archive of what it didn't start ask as on its own turn. Off, paused, quiet or past its
+spend: `auto.held` says why, and it goes once none holds it. An answer, typed words, a newer question or `botAskWait` drop it.

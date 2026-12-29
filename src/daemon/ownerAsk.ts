@@ -10,9 +10,11 @@ import { type AiAct, type AiAsk, type AiMsg, askOpen, type BotView } from '../sh
 import { aiAnswer, aiHooks, changed, doItems, doneWords, tgRpcs, thread } from './ai.ts'
 import type { Rpc } from '../shared/tools.ts'
 import { botChat, botIdOf, botReport, botThreadOf } from './bots.ts'
+import { autoSeen } from './askAuto.ts'
 import { phoneBotAsk } from './botPhone.ts'
 import { log, prs, state, tabStatus } from './core.ts'
 
+export { autoOf, autoPut } from './askAuto.ts' // A184: a question's own default and time
 type Chat = ReturnType<typeof thread>
 const ONE: AiAct['kind'][] = ['relay', 'merge', 'automerge', 'ship'] // A189: done as one, by the card's Yes
 const boxed = (m: AiMsg) => !!m.ask?.inbox && askOpen(m)
@@ -105,6 +107,7 @@ export function inboxBack() {
   for (const b of state.bots ?? [])
     for (const chat of [botChat(b.id), ...(b.threads ?? []).filter(x => !x.archived).map(x => botChat(b.id, x.id))]) {
       const t = thread(chat)
+      autoSeen(chat, t.chat)
       for (const m of t.chat) {
         if (boxed(m)) waiting.set(m.ask!.id, chat)
         const a = m.ask?.inbox && m.ask.picked === m.ask.options[0] ? m.ask.act : undefined

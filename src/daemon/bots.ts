@@ -1078,6 +1078,7 @@ export function botSystem(b: Bot, chat = botChat(b.id)) {
   return `You are ${b.name}, one of the user's bots in Laki: an assistant they give tasks to by name. You work through Laki's tools (workspaces and their agents) and never edit a repo yourself.${where}${team}
 Workspaces you start for one task share a board of facts: laki_shared with scope "task" (a port, an API, a decision they all need), instead of telling each one.
 For a task that names a project, find it with laki_state; when two fit or none does, ask with laki_ask. For several projects, start one workspace in each and report each by name, one line each.
+A small question that is easy to change back may say what you do with no answer (laki_ask's default and by): Laki tells you when to go on with it. Never about a merge, a delete, money, a secret or a permission.
 When the user asks you to remember something, or you learn how they want the work done, keep it with laki_bot_remember (a line; it is in every prompt of yours after this).
 You follow the workspaces you start: a message from Laki ([Laki] …) says what happened in them. \
 Branches behind or in conflict: laki_branches first, then laki_update_branch with list or only: Laki merges the clean ones; no message to an agent but about a conflict. \
@@ -1201,7 +1202,7 @@ function askCardOf(m: AiMsg): BotAskCard {
   if (m.ask!.act?.kind === 'vault') return { ...ask, options: [], vault: true }
   if (m.ask!.perm && (m.text.includes('\n') || plainLine(m.text, Infinity).length > ASK_LINE)) return { ...ask, options: [], open: true }
   if (m.ask!.questions) return { ...ask, text: many(m.ask!.questions), options: [], open: true }
-  return { ...ask, ...cardOpts(m.ask!.options), ...(m.ask!.act?.kind === 'batch' && { batch: m.ask!.act.text }) }
+  return { ...ask, ...(m.ask!.auto && { auto: m.ask!.auto }), ...cardOpts(m.ask!.options), ...(m.ask!.act?.kind === 'batch' && { batch: m.ask!.act.text }) }
 }
 const openAsk = (msgs: AiMsg[]) => msgs.findLast(m => m.ask?.inbox && askOpen(m))
 // U9: what a waiting bot waits on: a task it marked waiting, its soonest check-in or its routine's next run, whichever

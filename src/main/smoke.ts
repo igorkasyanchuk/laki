@@ -1261,6 +1261,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await pic('bots-digest-closed')
       await waitFor(async () => (await js("document.querySelector('.bots-digest-row > [aria-label=\"Dismiss this bot\"]')?.click()"), !(await has('.bots-digest'))), 'every bot closed')
     }, () => js<boolean>("!localStorage.getItem('laki.digestSince')")],
+    // A184: a question that says what it does with no answer: the time on that option, Wait for me takes it off
+    ['bots-ask-auto', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      await botSays(helper.bot, 'Asked.', { name: 'laki_ask', args: { question: 'Name the release branch?', options: ['release-2', 'rel/2.0'], default: 'release-2', by: '2h' } })
+      await waitFor(() => js<boolean>("/^release-2 · at \\d\\d:\\d\\d$/.test(document.querySelector('.bots-page .ai-options button')?.textContent.trim() ?? '')"), 'the time on its option')
+      await pic('bots-ask-auto')
+      await clickText('.bots-page .ai-answer .link', 'Wait for me')
+      await waitFor(async () => !(await hasText('.bots-page .ai-answer', 'Goes with')), 'the time off')
+      await rpc('aiAsk', { chat: `bot:${helper.bot}`, text: 'release-2' }).catch(() => {}) // answered: its turn has no model to go on with
+    }, async () => !(await hasText('.bots-page .ai-options button', '· at'))],
     ['bots-live', async () => {
       if (!helper) throw new Error('bots-work made no bot')
       const tasks = async () => (await rpc<View>('state')).bots!.find(b => b.id === helper!.bot)!.tasks ?? []

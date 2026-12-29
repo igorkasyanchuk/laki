@@ -6,6 +6,7 @@
 // isn't a shell's), Seen clears its ●; Earlier's Seen all clears them all. Each card's chevron shows or hides that
 // detail (open but for a stale one); anywhere else on a card opens the tab, whatever its state. With a card focused,
 // 1–9 answer and Enter opens.
+import { autoOn } from '../../shared/askAuto'
 import { haptic } from './haptic'
 import { askPress, type BotRow } from '../../shared/botRows'
 import { lazy, Suspense, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
@@ -373,7 +374,9 @@ function PopupRow({ p, open, answer }: { p: PopupView; open: (id: string) => voi
 function BotAskRow({ b, r, api }: { b: BotView; r: BotRow; api: NeedsApi }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const a = askPress(api.botAnswer && (b.asks ?? (b.ask ? [b.ask] : [])).find(q => q.id === r.id), !!bridge, daemon.answerOnly)
+  const its = (b.asks ?? (b.ask ? [b.ask] : [])).find(q => q.id === r.id)
+  const a = askPress(api.botAnswer && its, !!bridge, daemon.answerOnly)
+  const auto = its?.auto // A184
   const open = () => api.botOpen!(b.id, r.thread)
   const pick = (n: number) => {
     if (busy) return
@@ -401,7 +404,7 @@ function BotAskRow({ b, r, api }: { b: BotView; r: BotRow; api: NeedsApi }) {
       <div className="need-acts" onClick={e => e.stopPropagation()}>
         {a.options.map(({ n, label }, i) => (
           <button key={n} type="button" className={i ? undefined : 'on'} disabled={busy} onClick={() => pick(n)}>
-            {label}
+            {label}{autoOn(auto, n)}
           </button>
         ))}
         <button type="button" className={a.options.length ? 'link' : 'on'} onClick={open}>
