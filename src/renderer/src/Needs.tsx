@@ -192,9 +192,10 @@ export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, 
   const grouped = new Map(groups.flatMap(g => g.items.map(x => [x.t.id, g] as const)))
   const failed = (t: TabView, e: string) => setErrs(m => new Map(m).set(`${t.id}:${t.needAt ?? ''}`, e))
   const card = (x: Need, old = false) => (k => <NeedCard key={`${k}${old ? ':old' : ''}`} {...x} err={errOf(x.t)} api={api} next={x.t.id === next} newest={x.t.id === newest} stale={old} {...(api.phone && { shown: one === k, show: () => setOne(o => (o === k ? '' : k)) })} />)(`${x.t.id}@${x.t.needAt ?? 0}`)
+  const count = items.length - old.length + runs.length + paused.length + waiting.length + bots.length + popups.length + cut.length + land.length + notSent.length + (api.reviewAsk ? reviews.length : 0) // U356: the reviews asked of you too; ⌘J and the Dock have their own
   return (
     <div className="project needs-list" role="group" aria-label="Needs you">
-      <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={`Needs you: ${items.length - old.length + runs.length + paused.length + waiting.length + bots.length + popups.length + cut.length + land.length + notSent.length}`} tabIndex={-1} onClick={onFold} data-tip={`Agents waiting for you or done while you looked away · ⌘J goes to the next · click to ${shut ? 'expand' : 'collapse'}`}>
+      <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={`Needs you: ${count}`} tabIndex={-1} onClick={onFold} data-tip={`Agents waiting for you or done while you looked away · ⌘J goes to the next · click to ${shut ? 'expand' : 'collapse'}`}>
         <span className="project-chev">
           <span className={`fold-chev${shut ? ' shut' : ''}`}><Icon name="chevron" size={12} /></span>
         </span>
@@ -202,7 +203,7 @@ export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, 
           <Icon name="inbox" size={12} />
         </span>
         <span className="project-name">Needs you</span>
-        {api.phone ? <span className="needs-counts">{counts}</span> : <span className="project-count"><Num value={items.length - old.length + runs.length + paused.length + waiting.length + bots.length + popups.length + cut.length + land.length + notSent.length} /></span>}
+        {api.phone ? <span className="needs-counts">{counts}</span> : <span className="project-count"><Num value={count} /></span>}
         {many.length > 1 && api.bulk && (
           <span className="needs-bulk" onClick={e => e.stopPropagation()}>
             <button type="button" className="needs-allow-all" data-tip={`Allow the ${many.length} permission asks: it asks first, naming each${api.allowKey ? ` · ${api.allowKey} with a card focused` : ''}`} aria-label={`Allow all (${many.length})`} title={`Allow all (${many.length})`} onClick={() => api.bulk!(many, true)}>
@@ -286,7 +287,7 @@ export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, 
           {sugOpen && suggested.map(x => <SuggestedRow key={`${x.w.id}:${x.s.id}`} {...x} api={api} />)}
           {reviews.length > 0 && api.reviewAsk && (
             <div className="need-earlier">
-              <button type="button" className="need-earlier-head" aria-expanded={revOpen} onClick={() => setRevOpen(!revOpen)} data-tip="PRs on GitHub that ask for your review, in your projects' repositories; not counted here">
+              <button type="button" className="need-earlier-head" aria-expanded={revOpen} onClick={() => setRevOpen(!revOpen)} data-tip="PRs on GitHub that ask for your review, in your projects' repositories">
                 <span className={`fold-chev${revOpen ? '' : ' shut'}`}><Icon name="chevron" size={12} /></span>
                 Reviews for you · {reviews.length}
               </button>
@@ -345,14 +346,14 @@ export function NeedsList({ items: given, unanswered = [], cut = [] /* R303 */, 
 function PopupRow({ p, open, answer }: { p: PopupView; open: (id: string) => void; answer?: (p: PopupPick) => void }) {
   const taps = answer ? popupTaps(p) : [] // M22: its buttons here, as the phone's push has them; a longer form or a secret's shape: Answer
   return (
-    <div className="need-unans" data-popup={p.id}>
+    <div className="need need-unans" data-popup={p.id}>
       <div className="need-unans-q">
         <Icon name="alertCircle" size={12} /> {p.title}
       </div>
       <div className="muted small">
         {p.name} · waits <TimeLeft to={p.till} /> more
       </div>
-      <div className="need-unans-acts">
+      <div className="need-acts need-unans-acts">
         {taps.map(x => (
           <button type="button" key={x.label} onClick={() => answer!(x)}>
             {x.label}
@@ -417,7 +418,7 @@ function FlowAskRow({ r, api }: { r: FlowView; api: NeedsApi }) {
   const w = r.wait
   if (!w || !('options' in w)) return null
   return (
-    <div className="need-unans" data-run={r.id} aria-busy={busy || undefined}>
+    <div className="need need-unans" data-run={r.id} aria-busy={busy || undefined}>
       <div className="need-unans-q">
         <Icon name="flow" size={12} /> {r.name}: {w.question}
       </div>
@@ -426,7 +427,7 @@ function FlowAskRow({ r, api }: { r: FlowView; api: NeedsApi }) {
           {w.kind === 'confirm' && <Icon name="alertCircle" size={12} />} {FLOW_WHY[w.kind]}
         </div>
       )}
-      <div className="need-unans-acts">
+      <div className="need-acts need-unans-acts">
         {w.options.map((o, n) => (
           <button key={n} type="button" disabled={busy} onClick={() => (setBusy(true), void api.flowAnswer!(r, n).finally(() => setBusy(false)))}>
             {o}
@@ -446,14 +447,14 @@ function FlowAskRow({ r, api }: { r: FlowView; api: NeedsApi }) {
 function PausedRow({ f, api }: { f: PausedFlow; api: NeedsApi }) {
   const [busy, setBusy] = useState(false)
   return (
-    <div className="need-unans" aria-busy={busy || undefined}>
+    <div className="need need-unans" aria-busy={busy || undefined}>
       <div className="need-unans-q">
         <Icon name="flow" size={12} /> {f.name} is paused
       </div>
       <div className="muted small">
         {f.why} · {ago(f.at)} · events and its schedules don't start it
       </div>
-      <div className="need-unans-acts">
+      <div className="need-acts need-unans-acts">
         {api.flowRun && (
           <button type="button" onClick={() => api.flowRun!(f)}>
             View last run
@@ -473,7 +474,7 @@ function WaitingRow({ s, api }: { s: Schedule; api: NeedsApi }) {
   const [busy, setBusy] = useState(false)
   const a = s.again!
   return (
-    <div className="need-unans" data-waiting={s.id} aria-busy={busy || undefined}>
+    <div className="need need-unans" data-waiting={s.id} aria-busy={busy || undefined}>
       <div className="need-unans-q">
         <Icon name="lock" size={12} /> {s.name || s.prompt.trim().split('\n')[0].slice(0, 60) || s.id} is waiting for locked secrets
       </div>
@@ -482,7 +483,7 @@ function WaitingRow({ s, api }: { s: Schedule; api: NeedsApi }) {
         {a.missed ? `${a.missed} ${a.missed === 1 ? 'run' : 'runs'} missed` : 'a scheduled task'}
         {a.names?.length ? ` · ${a.names.slice(0, 4).join(', ')}${a.names.length > 4 ? ` and ${a.names.length - 4} more` : ''}` : ''}
       </div>
-      <div className="need-unans-acts">
+      <div className="need-acts need-unans-acts">
         <button type="button" disabled={busy} data-tip="Starts it now: its agent gets no locked secret" onClick={() => (setBusy(true), void api.taskRun!(s).catch(() => {}).finally(() => setBusy(false)))}>
           Run without them
         </button>
@@ -503,12 +504,12 @@ function GoneRow({ w, api }: { w: WorkspaceView; api: NeedsApi }) {
   const go = (f?: (w: WorkspaceView) => Promise<unknown>) => (setBusy(true), void f?.(w).catch(() => {}).finally(() => setBusy(false)))
   const days = w.csGoneAt ? Math.ceil((w.csGoneAt - Date.now()) / 86400e3) : 0
   return (
-    <div className="need-unans" data-cs-soon={w.id} aria-busy={busy || undefined}>
+    <div className="need need-unans" data-cs-soon={w.id} aria-busy={busy || undefined}>
       <div className="need-unans-q">
         <Icon name="cloud" size={12} /> {days < 0 ? `GitHub may have deleted ${api.name(w)}'s codespace` : `GitHub deletes ${api.name(w)}'s codespace ${days > 1 ? `in ${days} days` : days === 1 ? 'tomorrow' : 'today'}`}
       </div>
       <div className="muted small">Archived · its unpushed work goes with it</div>
-      <div className="need-unans-acts">
+      <div className="need-acts need-unans-acts">
         <button type="button" disabled={busy} data-tip="Starts it and stops it again: GitHub keeps it as long again" onClick={() => go(api.csKeep)}>
           Start and stop
         </button>
@@ -524,12 +525,12 @@ function GoneRow({ w, api }: { w: WorkspaceView; api: NeedsApi }) {
 // you touched it; Delete asks as its menu's does
 function LeftRow({ w, api }: { w: WorkspaceView; api: NeedsApi }) {
   return (
-    <div className="need-unans" data-left={w.id}>
+    <div className="need need-unans" data-left={w.id}>
       <div className="need-unans-q">{api.name(w)}</div>
       <div className="muted small">
         {w.left!.why} · untouched {w.left!.days} days
       </div>
-      <div className="need-unans-acts">
+      <div className="need-acts need-unans-acts">
         <button type="button" onClick={() => api.left!.open(w)}>Open</button>
         {w.left!.up && w.left!.why === 'unpushed commits' && <button type="button" data-tip="Its commits to its branch on the remote; no PR" onClick={() => api.left!.push(w)}>Push</button>}
         <button type="button" onClick={() => api.left!.ship(w)}>Ship</button>
@@ -542,10 +543,10 @@ function LeftRow({ w, api }: { w: WorkspaceView; api: NeedsApi }) {
 // F106: a message for later whose event can't come any more, or didn't in a day: why, and what to do with it
 function LaterRow({ l, api }: { l: Later; api: NeedsApi }) {
   return (
-    <div className="need-unans" data-later={l.id}>
+    <div className="need need-unans" data-later={l.id}>
       <div className="need-unans-q">{l.over ? `Go on waiting till ${api.laterOnce!(l)}?` : `Not sent: ${l.failed}`}</div>
       <div className="muted small">{l.text.split('\n')[0].slice(0, 160)}</div>
-      <div className="need-unans-acts">
+      <div className="need-acts need-unans-acts">
         <button type="button" onClick={() => api.laterDo!(l, 'again')}>{l.over ? 'Wait another day' : 'Go on waiting'}</button>
         <button type="button" onClick={() => api.laterDo!(l, 'send')}>Send now</button>
         <button type="button" className="ghost" onClick={() => api.laterDo!(l, 'rm')}>Drop it</button>
@@ -560,14 +561,14 @@ function ReviewRow({ r, api }: { r: ReviewAsk; api: NeedsApi }) {
   const [busy, setBusy] = useState(false)
   const go = (act: 'start' | 'hide') => (setBusy(true), void api.reviewAsk!(r, act).finally(() => setBusy(false)))
   return (
-    <div className="need-unans" data-review={r.url} aria-busy={busy || undefined}>
+    <div className="need need-unans" data-review={r.url} aria-busy={busy || undefined}>
       <div className="need-unans-q">{r.title || `#${r.number}`}</div>
       <div className="muted small">
         #{r.number} by {r.author || 'someone'} · +{r.add} −{r.del} · {ago(r.at)}
       </div>
-      <div className="need-unans-acts">
+      <div className="need-acts need-unans-acts">
         <button type="button" disabled={busy} data-tip="A workspace on its branch, with no agent: its diff opens in Review" onClick={() => go('start')}>Review</button>
-        <button type="button" className="ghost" disabled={busy} data-tip="Until the PR gets a new commit" onClick={() => go('hide')}>Hide this one</button>
+        <button type="button" disabled={busy} data-tip="Until the PR gets a new commit" onClick={() => go('hide')}>Hide this one</button>
       </div>
     </div>
   )
@@ -578,13 +579,13 @@ function SuggestedRow({ w, s, api }: Suggested & { api: NeedsApi }) {
   const [busy, setBusy] = useState(false)
   const go = (act: 'start' | 'dismiss') => (setBusy(true), void api.suggest!(w, s, act).finally(() => setBusy(false)))
   return (
-    <div className="need-unans" data-suggested={s.id} aria-busy={busy || undefined}>
+    <div className="need need-unans" data-suggested={s.id} aria-busy={busy || undefined}>
       <div className="need-unans-q">{s.title}</div>
       <div className="muted small">
         {api.name(w)}{s.why && ` · ${s.why}`}
       </div>
       {api.suggest && (
-        <div className="need-unans-acts">
+        <div className="need-acts need-unans-acts">
           <button type="button" disabled={busy} data-tip="A new workspace of its own with this prompt" onClick={() => go('start')}>Start</button>
           <button type="button" className="ghost" disabled={busy} onClick={() => go('dismiss')}>Dismiss</button>
         </div>
@@ -600,12 +601,12 @@ function UnansweredRow({ u, api }: { u: Unanswered & { w: WorkspaceView }; api: 
   const go = (o: { answer: string } | { dismiss: true }) => (setBusy(true), void api.unanswered!(u.id, o).catch(() => {}).finally(() => setBusy(false)))
   const own = () => void askText(`Answer ${api.name(u.w)}`, { text: u.question, ok: 'Send', placeholder: 'Your answer', multi: true }).then(t => t?.trim() && go({ answer: t.trim() }))
   return (
-    <div className="need-unans" aria-busy={busy || undefined}>
+    <div className="need need-unans" aria-busy={busy || undefined}>
       <div className="need-unans-q">{u.question}</div>
       <div className="muted small">
         {api.name(u.w)} · {ago(u.at)}
       </div>
-      <div className="need-unans-acts">
+      <div className="need-acts need-unans-acts">
         {u.options.slice(0, 4).map(o => (
           <button key={o} type="button" disabled={busy} data-tip={`Send: ${o}`} onClick={() => go({ answer: o })}>
             {o.length > 40 ? `${o.slice(0, 39)}…` : o}

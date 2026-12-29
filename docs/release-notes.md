@@ -44,6 +44,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A pull request from a fork opens without running your setup script and without your `.env` or its submodules: its code would run as you. A strip says so; *Run setup…* first shows the command, the files it copies and what the pull request changed of what runs, and only you can let it.
 - Idle agents can sleep after 5 or 10 minutes (Settings › Resources › *Sleep idle agents after*), and do so on time while you're away from the Mac too.
 - *▷ Run* on a command in a chat types it where the message points: the workspace or shell linked just before it, not the one open behind the chat, and the button names it (*▷ Run in fix-login*).
+- A pull request that asks for your review looks like every other card in *Needs you*, in each theme, and the heading counts it.
 
 ## 0.115.0 · Dec 28, 2026
 

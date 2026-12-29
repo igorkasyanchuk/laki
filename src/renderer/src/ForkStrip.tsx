@@ -25,12 +25,14 @@ export function ForkStrip({ ws, call, onDiff }: { ws: WorkspaceView; call: (o: {
         {look ? <button type="button" onClick={() => setLook(undefined)}>Not now</button> : <button type="button" disabled={busy} onClick={() => go({ look: true })}>Run setup…</button>}
       </div>
       {look && (
+        <>
         <div className="show-text">
           <div>{look.cmd ? <code>{look.cmd}</code> : look.untrusted ? "The project's .laki.json waits for your trust: its setup runs once you trust it" : 'The project has no setup script'}</div>
           <div>Copies: {look.files.length ? list(look.files, look.more) : 'nothing'}{look.subs && '. Checks out its submodules'}</div>
           <div>Changed in this PR: {!look.moved ? "unknown, git couldn't compare it with its base" : look.moved.length ? <b>{list(look.moved)}</b> : `none of what it runs, ${look.all} file${look.all === 1 ? '' : 's'} in all`}</div>
-          <div className="show-open"><button type="button" className="primary" disabled={busy} onClick={() => go({ head: look.head })}>{look.cmd ? 'Run setup' : look.files.length || look.subs ? 'Bring them in' : 'Trust this fork'}</button></div>
         </div>
+        <div className="show-open"><button type="button" className="primary" disabled={busy} onClick={() => go({ head: look.head })}>{look.cmd ? 'Run setup' : look.files.length || look.subs ? 'Bring them in' : 'Trust this fork'}</button></div>
+        </>
       )}
     </div>
   )

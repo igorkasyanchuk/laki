@@ -45,6 +45,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   })()`)
   const heardIn = () => js<boolean>('window.liveIn === true')
   const link = (url: string) => async () => w.webContents.send('deep-link', url)
+  const pic = async (name: string) => (await new Promise(r => setTimeout(r, 300)), writeFileSync(join(dir, `${name}.png`), (await w.webContents.capturePage()).toPNG())) // a moment within a step
   // U171: in a box with `has` pictures already: one more, words, the caret at 3, the last picture big, 100%, Esc
   const picsBig = async (at: string, box: string, had = 0) => {
     const el = `document.querySelector(${JSON.stringify(box)})`
@@ -281,6 +282,57 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // E34: a task an agent noticed: Suggested in Needs you; dismissed, it's gone
     ['needs-suggested', async () => rpc('suggest', { ws: (await rpc<View>('state')).workspaces.find(w => !w.archived && w.kind === 'worktree')!.id, title: 'Fix the flaky checkout test', why: 'It failed twice today', prompt: 'Make test/checkout reliable' }), () => hasText('.need-unans[data-suggested]', 'Fix the flaky checkout test')],
     ['needs-suggested-off', () => clickText('.need-unans[data-suggested] button', 'Dismiss'), async () => !(await has('.need-unans[data-suggested]'))],
+    // U356: a PR that asks for your review: a card as the others, in two themes and a look with cards of its own; counted
+    ['needs-review', async () => {
+      const gh = join(process.env.HOME ?? '', 'gh')
+      const n = () => js<number>("Number(document.querySelector('.needs-list .project-head').getAttribute('aria-label').split(' ').at(-1))")
+      const before = await n()
+      writeFileSync(join(gh, 'reviews.json'), JSON.stringify({ data: { search: { nodes: [{ number: 71, title: 'Check operator descriptions', url: 'https://github.com/acme/shop/pull/71', isDraft: false, additions: 95, deletions: 41, createdAt: new Date(Date.now() - 864e5).toISOString(), headRefOid: 'h71', author: { login: 'someuser' }, repository: { nameWithOwner: 'acme/shop' } }] } } }))
+      await waitFor(() => has('.need[data-review]'), 'its card')
+      if ((await n()) !== before + 1) throw new Error(`the heading says ${await n()}, it said ${before} without the review`)
+      const set = (await rpc<View>('state')).settings
+      for (const o of [{ theme: 'laki', themeAuto: false }, { theme: 'laki-light', themeAuto: false }, { design: 'luna' as const }]) {
+        await rpc('settingsSet', o), await nap(500)
+        const off = await js<string>(`(() => {
+          const look = (e, ks) => ks.map(k => getComputedStyle(e)[k]).join(' | ')
+          const mine = document.querySelector('.need[data-review]')
+          const other = document.querySelector('.needs-cards').appendChild(document.createElement('div')) // not one under the pointer, nor the newest: each has a mark of its own
+          other.className = 'need need-wait'
+          const card = ['backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderLeftColor', 'borderLeftWidth', 'borderTopLeftRadius', 'boxShadow']
+          const both = [look(mine, card), look(other, card)]
+          other.remove()
+          if (both[0] !== both[1]) return both.join(' is not ')
+          const [a, b] = [...mine.querySelectorAll('button')].map(x => look(x, ['backgroundColor', 'borderTopColor', 'color']))
+          return a === b ? '' : a + ' is not ' + b
+        })()`)
+        if (off) throw new Error(`${JSON.stringify(o)}: ${off}`)
+        await pic(`needs-review-${Object.values(o)[0]}`)
+      }
+      await rpc('settingsSet', { theme: set.theme ?? null, themeAuto: set.themeAuto ?? null, design: set.design ?? 'classic' })
+    }, () => has('.need[data-review]')],
+    // S111: that PR is a fork's: Review brings none of yours in; the strip over its terminal, Run setup…'s look, then it
+    ['fork-held', async () => {
+      const gh = join(process.env.HOME ?? '', 'gh')
+      const was = await js<string | undefined>("document.querySelector('.ws.sel')?.closest('[data-row]')?.dataset.row.slice(3)")
+      writeFileSync(join(gh, 'prhead.json'), JSON.stringify({ number: 71, title: 'Check operator descriptions', url: 'https://github.com/acme/shop/pull/71', headRefName: 'operators', baseRefName: 'main', isCrossRepository: true, headRepositoryOwner: { login: 'someuser' } }))
+      writeFileSync(join(gh, 'checkout'), 'operators')
+      await clickText('.need[data-review] button', 'Review')
+      const made = async () => (await rpc<View>('state')).workspaces.find(w => w.forkHeld)
+      await waitFor(async () => !!(await made()), 'its workspace')
+      const { id } = (await made())!
+      rmSync(join(gh, 'reviews.json'))
+      await waitFor(async () => (await has('.term-wrap[data-review]')) && (await js<string>("document.querySelector('.ws.sel')?.closest('[data-row]')?.dataset.row.slice(3)")) === id, 'its Review tab')
+      await clickText('.tabbar .tab', 'shell')
+      await waitFor(() => hasText('.fork-strip', 'PR #71 is from a fork (someuser)'), 'the strip')
+      await clickText('.fork-strip button', 'Run setup…')
+      await waitFor(() => hasText('.fork-strip .show-text', 'Changed in this PR'), 'the look')
+      await pic('fork-held-look')
+      await js("document.querySelector('.fork-strip .show-open button').click()")
+      await waitFor(async () => !(await made()) && !(await has('.fork-strip')), 'let go')
+      await rpc('wsRm', { id, allowLose: true })
+      for (const f of ['prhead.json', 'checkout']) rmSync(join(gh, f))
+      if (was) await link(`laki://ws/${was}`)(), await nap(500)
+    }, async () => !(await has('.need[data-review]'))],
     ['switch-apart', null, () => apart('.reader-switch', '.pane.active .xterm-screen')], // U2: Terminal | Reader off the terminal's lines
     // Settings › Terminal › Smooth cursor (termCursor.ts): on, the focused terminal still takes keys and its cursor element
     // sits inside the screen at the prompt; off again for the rest

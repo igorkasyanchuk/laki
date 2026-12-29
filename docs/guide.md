@@ -1951,7 +1951,7 @@ nothing is archived, and a worktree untouched for a week with commits on no remo
 your agents suggested (`laki suggest`; not a muted workspace's), each with *Start* and *Dismiss*; not counted either.
 Above those, *Reviews for you · n*: the open PRs on GitHub that ask for your review (not drafts), in your projects' repositories, looked for every 5 minutes. *Review*
 opens one in a workspace on its branch, with a shell and no agent; once your review is sent, its next step is Archive. One from a fork starts without your setup script, `.env` and submodules (below, *A fork's pull request*). *Hide this one* keeps a PR away until it gets a new
-commit. Settings › Notifications › *Count reviews asked of you* adds them to the Dock's count. *Keep ones with an open PR* (on) leaves those alone too.
+commit. The heading of *Needs you* counts them; Settings › Notifications › *Count reviews asked of you* adds them to the Dock's count. *Keep ones with an open PR* (on) leaves those alone too.
 
 What each sends is a prompt in Settings › *Pull requests*, which you can change: `{{pr}}` is the PR's number, `{{url}}`
 its link, `{{base}}` its base branch; the failing checks or the review threads go after it. *Reset* puts the default
