@@ -524,6 +524,13 @@ export function botWorkspaces(o: { bot?: string; room?: unknown /* A119: with it
 // ---------- messages to another bot: into its chat as from this one (queued behind its work), never the user's word; its
 // answer back as Laki's line, or (wait) as the tool's result. BOT_HOPS hand-offs, BOT_SENDS a day, its talk settings
 const WAIT_MS = 10 * 60e3
+// A340: the turns waiting for another bot's answer (their chat, that bot). It answers in its main chat, behind the turn at
+// work there: were that one waiting (through others too) for this chat, neither would ever end, so it isn't waited for
+const waiting = new Set<{ at: string; to: string }>()
+function waitsOnMe(chat: string, to: string, seen = new Set<string>()): boolean {
+  const at = botChat(to)
+  return at === chat || (!seen.has(at) && !!seen.add(at) && [...waiting].some(w => w.at === at && waitsOnMe(chat, w.to, seen)))
+}
 // R343: a bot's words whole or refused, never cut without a word
 const wholeOf = (v: unknown, what: string) => (t => { if (t.length > BOT_SAYS) throw new Error(`${what}: ${t.length} characters, ${BOT_SAYS} at most: shorten it`); return t })(String(v ?? '').trim())
 // A190: the bots it may message, before it hands work over: what each does, the projects both see, where it is now; nothing of
@@ -569,7 +576,9 @@ export async function botMessage(o: { op?: string; bot?: string; botChat?: strin
   from.sent = { day, n: n + 1 }
   save()
   const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, ...o1, hops: turn.hops + 1, ...(files.some(isPic) && { images: files.filter(isPic) }) }, true) // R103: kept over a restart
-  aiBotDid(turnChat(from.id, o.botChat), { kind: 'message', label: to.name })
+  const asker = turnChat(from.id, o.botChat)
+  const ring = o.wait && waitsOnMe(asker, to.id) // as it is now: its own wait is set with nothing awaited between
+  aiBotDid(asker, { kind: 'message', label: ring ? `${to.name}, not waited for: it waits for ${from.name}` : to.name })
   const later = () =>
     p.then(
       r => botAnswers(from.id, to.name, r, thread, to.id),
@@ -577,9 +586,14 @@ export async function botMessage(o: { op?: string; bot?: string; botChat?: strin
     )
   const wait = heldFor(to, said, o1)
   if (wait) return void later(), heldNote(wait)
+  if (ring) return void later(), { sent: to.name, note: `${to.name} is waiting for your answer to its own message: answer that first. This one reaches it after its turn; its answer comes to you as a message from Laki ([From ${to.name}]).` }
   if (o.wait) {
+    const at = { at: asker, to: to.id }
+    const over = () => void waiting.delete(at)
+    waiting.add(at)
+    turn.signal?.addEventListener('abort', over, { once: true }) // stopped: it waits no more
     let timer: NodeJS.Timeout | undefined
-    const r = await Promise.race([p, new Promise<undefined>(ok => (timer = setTimeout(() => ok(undefined), WAIT_MS)))]).finally(() => clearTimeout(timer))
+    const r = await Promise.race([p, new Promise<undefined>(ok => (timer = setTimeout(() => ok(undefined), WAIT_MS)))]).finally(() => (clearTimeout(timer), over(), turn.signal?.removeEventListener('abort', over)))
     if (r?.asks) {
       void later() // W61
       return { from: to.name, asks: r.asks.text, note: `${to.name} asks the user this first: no answer yet. It comes to you as a message from Laki ([From ${to.name}]) once they pick.` }

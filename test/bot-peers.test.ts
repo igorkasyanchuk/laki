@@ -128,3 +128,60 @@ test("A283: with wait a helper's Done: that doesn't hold comes with what Laki se
   const holds = JSON.parse((await send({ to: 'Review', text: 'And now?', wait: true })).replace('tool said: ', ''))
   assert.deepEqual([holds.answer, 'lakiSays' in holds], [done, false])
 })
+
+test('A340: two bots, or three in a ring, that would wait for each other: the last isn’t waited for and is told so; each answer and message arrives; a stopped wait counts no more', async t => {
+  // each bot asks the next with wait on its first message, then answers with what it was told
+  const next: Record<string, string> = { Ann: 'Bob', Bob: 'Ann' }
+  const asked = new Set<string>() // once a round each: else their messages go round for as long as hops allow
+  let slow = 0 // how long Cat thinks first
+  const or = await openrouter(t, [], body => {
+    const who = /You are (\w+), one of/.exec(text(body.messages[0]))?.[1] ?? ''
+    const last = body.messages.at(-1)
+    if (last.role === 'user' && /GO/.test(text(last)) && next[who] && !asked.has(who) && asked.add(who)) return { ...call('laki_bot_message', { to: next[who], text: `GO from ${who}`, wait: true }), delay: who === 'Cat' ? slow : 0 }
+    if (last.role === 'tool') return reply({ content: `${who} heard ${text(last)}` })
+    if (/GO/.test(text(last))) return reply({ content: `${who} says hi` })
+    return reply({ content: `${who} noted` })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'fake'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  const ids: Record<string, string> = {}
+  for (const name of ['Ann', 'Bob', 'Cat']) ids[name] = (await rig.rpc('botAdd', { name })).id
+  const chat = async (who: string) => (await rig.rpc('aiState', { chat: `bot:${ids[who]}` })).chat as any[]
+  const quiet = () => until(async () => (await Promise.all(Object.values(ids).map(id => rig.rpc('aiState', { chat: `bot:${id}` })))).every(s => !s.busy), 'all at rest', 15_000)
+  const said = async (who: string, rx: RegExp) => until(async () => (await chat(who)).find(m => rx.test(m.text)), `${who}: ${rx}`, 15_000)
+  const go = async () => {
+    const t0 = Date.now()
+    asked.clear()
+    await rig.rpc('aiAsk', { chat: `bot:${ids.Ann}`, text: 'GO' })
+    return t0
+  }
+
+  // two: Bob is told at once; Ann has Bob's answer, then reads Bob's message
+  let t0 = await go()
+  await said('Bob', /Bob heard .*Ann is waiting for your answer to its own message: answer that first/)
+  await said('Ann', /Ann heard .*Bob heard/)
+  assert.ok(Date.now() - t0 < 5000, 'not 10 minutes')
+  assert.ok((await chat('Ann')).some(m => m.role === 'user' && m.text === 'GO from Bob' && m.from?.name === 'Bob'), 'Bob’s message comes after its turn')
+  await quiet()
+  assert.ok((await rig.rpc('state')).bots.find((b: any) => b.id === ids.Bob), 'still there')
+
+  // three: Ann waits for Bob, Bob for Cat; Cat isn't let to wait for Ann
+  Object.assign(next, { Bob: 'Cat', Cat: 'Ann' })
+  t0 = await go()
+  await said('Cat', /Cat heard .*Ann is waiting for your answer/)
+  await said('Ann', /Ann heard .*Bob heard .*Cat heard/)
+  assert.ok(Date.now() - t0 < 8000)
+  await quiet()
+
+  // Ann waits for Cat, who thinks a while; Ann stopped meanwhile: Cat may wait for Ann, as with no ring
+  Object.assign(next, { Ann: 'Cat', Bob: '', Cat: 'Ann' })
+  slow = 1500
+  const was = (await chat('Cat')).length
+  const cut = assert.rejects(go(), /stopped/) // her turn, till it ends
+  await until(async () => (await chat('Cat')).some(m => m.text === 'GO from Ann'), 'Cat has it')
+  assert.equal((await rig.rpc('botStop', { id: ids.Ann })).stopped, true)
+  await cut
+  const heard = await until(async () => (await chat('Cat')).slice(was).findLast(m => /Cat heard/.test(m.text)), 'Cat heard back', 15_000)
+  assert.match(heard.text, /"answer":\s*"Ann says hi"/)
+})

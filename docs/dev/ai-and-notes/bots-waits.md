@@ -51,3 +51,7 @@ M55: away from the Mac too (`autoPhone`, shared/askAuto.ts): a push has the line
 phone.ts `takeTap`: `botAskHooks.wait`), a question in Telegram (`askOut`, `asksUp`) or Slack (`askCard`) the same, its tap `botAskWait`
 through their gate (`telegram: 'answer'`). Each keeps its message in step: `prune` (`byNow`, `tgAsksLook`) as the view changes, Slack's
 `asksGone` every 2 s. Webhooks can't be edited: ntfy's third button is Wait for me when there are more than 3.
+
+A340 (`test/bot-peers.test.ts`): `laki_bot_message` with wait: `botWork.ts` `waiting` holds each turn that waits (its chat, the bot it waits for), gone as
+its answer, its 10 minutes or its Stop ends it. One whose answerer waits, through any others, for this very chat (`waitsOnMe`) isn't waited
+for: the message is sent all the same, the tool says so at once, and its Activity line too. In memory alone: no turn waits over a restart.
