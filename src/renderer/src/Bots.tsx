@@ -43,7 +43,7 @@ import { level } from './Usage'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { type BotTab as Tab, linkWorkspaces, specLink, wsLink } from './links'
-import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
+import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, type DigestHid, digestRows, lineKey, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
 import { Composer, type Inserts, PromptInput, useDraft } from './PromptInput'
@@ -136,8 +136,11 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
   // U12: While you were away (ui.tsx: back after 4 hours, laki.digestSince), only when a bot did something; ⌘K's What
   // did my bots do: the last 24 hours, said even when none did. Dismiss: till the next time away
   const [digest, setDigest] = useState<(BotDigest & { asked?: true }) | null>(null)
+  // U357: what you closed of it, one line or bot at a time: kept for that since; the asked view's, while it's open
+  const [hid, setHid] = useState<DigestHid | undefined>(() => kept<DigestHid | undefined>('laki.digestHid', undefined))
+  const [askHid, setAskHid] = useState<DigestHid>()
   const digestOf = (since: number, asked = false) =>
-    api.call<BotDigest>('botsDigest', { since }).then(d => (d.rows.length || asked ? setDigest({ ...d, ...(asked && { asked: true as const }) }) : keep('laki.digestSince', undefined)), fail(setErr))
+    api.call<BotDigest>('botsDigest', { since }).then(d => (asked || digestRows(d.rows, d.since, hid).length ? setDigest({ ...d, ...(asked && { asked: true as const }) }) : keep('laki.digestSince', undefined)), fail(setErr))
   useEffect(() => {
     const since = kept('laki.digestSince', 0)
     const asked = () => !!kept('laki.digestAsk', false) && (keep('laki.digestAsk', undefined), void digestOf(Date.now() - 24 * 3600e3, true), true)
@@ -145,7 +148,16 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
     addEventListener('laki-bots-digest', asked)
     return () => removeEventListener('laki-bots-digest', asked)
   }, [])
-  const dismiss = () => (setDigest(null), keep('laki.digestSince', undefined))
+  const dismiss = () => (setDigest(null), setHid(undefined), keep('laki.digestHid', undefined), keep('laki.digestSince', undefined))
+  const digestLeft = digest ? digestRows(digest.rows, digest.since, digest.asked ? askHid : hid) : []
+  const hide = (what: 'bots' | 'lines', x: string) => {
+    const { since, asked, rows } = digest!
+    const was = asked ? askHid : hid
+    const h = { ...(was?.since === since ? was : { since, bots: [], lines: [] }) }
+    h[what] = [...h[what], x]
+    if (!digestRows(rows, since, h).length) return asked ? setDigest(null) : dismiss()
+    asked ? setAskHid(h) : (setHid(h), keep('laki.digestHid', h))
+  }
   const [artAt, setArtAt] = useState<string>() // U163: the file its Artifacts tab opens at (a Board card's chip)
   const openBot = (id: string, t: Tab = 'chat', art?: string, th?: string) => (id === at && setTab(t), setArtAt(art), onPick(id, t, th))
   const work = b ? worksIn(view, b).length : 0
@@ -276,7 +288,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
             <IconButton icon="x" title="Dismiss: till the next time you're away" onClick={dismiss} />
           </div>
           {digest.rows.length ? (
-            digest.rows.map(r => {
+            digestLeft.map(r => {
               const bot = bots.find(x => x.id === r.id)
               const acts = r.merged + r.shipped + r.archived + r.other > 0
               return (
@@ -290,11 +302,13 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                       <button type="button" className="link muted small" data-tip={acts ? 'Its Activity' : 'Its chat'} onClick={() => openBot(r.id, acts ? 'acts' : 'chat')}>
                         {line}
                       </button>
-                    ))(digestLine(r))}
+                    ))(r.line)}
+                  <IconButton icon="x" className="bots-digest-x" title="Dismiss this bot" onClick={() => hide('bots', r.id)} />
                   {r.done.map((l, i) => (
                     <div key={i} className="bots-digest-done">
                       <Icon name="check" size={12} />
                       <Folded text={l.replace(/^\s*Done:\s*/, '')} lines={2} />
+                      <IconButton icon="x" className="bots-digest-x" title="Dismiss this line" onClick={() => hide('lines', lineKey(r.id, l))} />
                     </div>
                   ))}
                 </div>

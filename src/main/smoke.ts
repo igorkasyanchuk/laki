@@ -1244,6 +1244,23 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // U170: a bot's chat with its strip of background work open and the caret in its box, the window made shorter and
     // taller, under the page a terminal still as tall as before (it fits itself a frame later): the window's frame never
     // moves (the document was that much taller, so a focus or a scrollIntoView pulled the whole window up)
+    // U357: While you were away closed a line at a time, kept over a page change; its bot's ✕ takes the rest
+    ['bots-digest-line', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      for (const x of ['the cards are in.', 'the page is checked.']) await botSays(helper.bot, `Done: ${x}`)
+      const again = async () => (await click('[data-rail="projects"]')(), await waitFor(async () => !(await has('.bots-page')), 'Bots left'), await click('[data-rail="bots"]')(), await waitFor(() => has('.bots-digest'), 'the block'))
+      const lines = () => js<number>("document.querySelectorAll('.bots-digest-done').length")
+      await js(`localStorage.setItem('laki.digestSince', '${Date.now() - 3600e3}')`)
+      await again()
+      const n = await lines()
+      if (n < 2) throw new Error(`${n} lines`)
+      await js("document.querySelector('.bots-digest-done [aria-label=\"Dismiss this line\"]').click()")
+      await waitFor(async () => (await lines()) === n - 1, 'one gone')
+      await again()
+      if ((await lines()) !== n - 1) throw new Error('it came back')
+      await pic('bots-digest-closed')
+      await waitFor(async () => (await js("document.querySelector('.bots-digest-row > [aria-label=\"Dismiss this bot\"]')?.click()"), !(await has('.bots-digest'))), 'every bot closed')
+    }, () => js<boolean>("!localStorage.getItem('laki.digestSince')")],
     ['bots-live', async () => {
       if (!helper) throw new Error('bots-work made no bot')
       const tasks = async () => (await rpc<View>('state')).bots!.find(b => b.id === helper!.bot)!.tasks ?? []

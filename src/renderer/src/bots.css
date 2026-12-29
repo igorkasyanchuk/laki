@@ -265,6 +265,9 @@ button.bot-live-item:hover { background: var(--hover); }
 .bots-digest-done > svg { flex: none; color: var(--done); transform: translateY(2px); }
 .bots-digest-done .folded { flex: 1; min-width: 0; }
 .bots-digest-done .fold-body { font-size: var(--fs-2); }
+.bots-digest-x { margin-left: auto; align-self: center; opacity: 0; } /* U357: still there for Tab */
+.bots-digest-row:is(:hover, :focus-within) > .bots-digest-x, .bots-digest-done:is(:hover, :focus-within) > .bots-digest-x { opacity: 1; }
+@media (hover: none) { .bots-digest-x { opacity: 1; } }
 .bots-digest-foot { padding-top: var(--sp-2); border-top: 1px solid var(--line); }
 
 /* V3: Frosted's Liquid Glass on the Bots page (looks/frosted.css' tokens, as board.css): the list a soft well, cards as

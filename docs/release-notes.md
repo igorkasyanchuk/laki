@@ -45,6 +45,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Idle agents can sleep after 5 or 10 minutes (Settings › Resources › *Sleep idle agents after*), and do so on time while you're away from the Mac too.
 - *▷ Run* on a command in a chat types it where the message points: the workspace or shell linked just before it, not the one open behind the chat, and the button names it (*▷ Run in fix-login*).
 - A pull request that asks for your review looks like every other card in *Needs you*, in each theme, and the heading counts it.
+- *While you were away* in Bots closes a line or a bot at a time: its ✕, there on hover and by Tab; what you closed doesn't come back.
 
 ## 0.115.0 · Dec 28, 2026
 

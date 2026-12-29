@@ -1827,6 +1827,18 @@ export function digestLine(r: { merged: number; shipped: number; archived: numbe
   return [parts.join(' · ') || (r.done?.length ? '' : 'nothing on its own'), ...(r.spend ? [`$${r.spend.toFixed(2)}`] : [])].filter(Boolean).join(' · ')
 }
 
+// U357: its rows as drawn: without the bots and Done: lines you closed for that since (another since: none are), each with
+// its line. A bot whose last line you closed stays while it did anything else
+export type DigestHid = { since: number; bots: string[]; lines: string[] /* lineKey */ }
+export const lineKey = (bot: string, line: string) => `${bot}\n${line}`
+export const digestRows = <R extends Parameters<typeof digestLine>[0] & { id: string; done: string[] }>(rows: R[], since: number, hid?: DigestHid): (R & { line: string })[] => {
+  const h = hid?.since === since ? hid : undefined
+  return rows.flatMap(r => {
+    const [line, done] = [digestLine(r), r.done.filter(l => !h?.lines.includes(lineKey(r.id, l)))]
+    return h?.bots.includes(r.id) || (!line && !done.length) ? [] : [{ ...r, done, line }]
+  })
+}
+
 // V5: a sheet's drag (Ship.tsx grabMove): its height past either end on a rubber band (a quarter of the way); the
 // detent nearest a height; where a let-go heads, its height 200 ms on at v px/ms (down positive: smaller)
 export const dragHeight = (h: number, lo: number, hi: number) => (h > hi ? hi + (h - hi) * 0.25 : h < lo ? lo - (lo - h) * 0.25 : h)

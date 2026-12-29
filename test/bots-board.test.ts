@@ -24,6 +24,18 @@ test('bots digest: a row says what it did, failures and dollars; nothing done sa
   assert.equal(digestLine({ merged: 0, shipped: 0, archived: 0, other: 0, failed: 0, spend: 0.02, done: ['Done: x'] }), '$0.02', 'its Done: lines say what it did')
 })
 
+test('U357: While you were away closed a line or a bot at a time, for that since', async () => {
+  const { digestRows, lineKey } = await import('../src/renderer/src/text.ts')
+  const row = (id: string, done: string[], o: object = {}) => ({ id, merged: 0, shipped: 0, archived: 0, other: 0, failed: 0, spend: 0, done, ...o })
+  const rows = [row('a', ['Done: x', 'Done: y']), row('b', ['Done: z'], { other: 6 }), row('c', [], { other: 1 })]
+  const say = (h?: Parameters<typeof digestRows>[2]) => digestRows(rows, 5, h).map(r => [r.id, r.done.length, r.line])
+  assert.deepEqual(say(), [['a', 2, ''], ['b', 1, '6 more'], ['c', 0, '1 more']])
+  assert.deepEqual(say({ since: 5, bots: ['c'], lines: [lineKey('a', 'Done: x')] }), [['a', 1, ''], ['b', 1, '6 more']])
+  assert.deepEqual(say({ since: 5, bots: [], lines: [lineKey('a', 'Done: x'), lineKey('a', 'Done: y'), lineKey('b', 'Done: z')] }), [['b', 0, '6 more'], ['c', 0, '1 more']], 'its last line closed: gone, or its other work alone')
+  assert.deepEqual(say({ since: 5, bots: ['a', 'b', 'c'], lines: [] }), [])
+  assert.deepEqual(say({ since: 4, bots: ['a', 'b', 'c'], lines: [] }).length, 3, 'another time away: nothing closed')
+})
+
 test("V16: a bot's face: failed or over its Spend a day is failed before unread's smile; off stays idle; at work or asking win", () => {
   assert.equal(faceOf({ failed: true, unread: true }), 'failed')
   assert.equal(faceOf({ over: true, unread: true }), 'failed')
