@@ -149,3 +149,31 @@ test('F92: laki send --at keeps a message for a time, --later lists it, --cancel
   assert.deepEqual((await rig.rpc('state')).laters.map((l: any) => l.text), ['both'])
   await assert.rejects(rig.rpc('laterAdd', { target: ws.id, text: 'x', at: Date.now() + 1e6, from: { ws: ws.id, tab: tab.id } }), /agent/)
 })
+
+test('R369: a message for a time long gone (Laki was off) is kept and asks, not typed; Send now sends it once; a little late goes as ever', async t => {
+  const rig = await fresh(t, { env: { LAKI_LATER_MS: '100', LAKI_LATER_LATE_MS: '3000' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => rig.tab(ws.id), 'its agent')
+  await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
+  const laters = async () => ((await rig.rpc('state')).laters ?? []) as { id: string; failed?: string; over?: true }[]
+  const l = await rig.rpc('laterAdd', { tab: tab.id, text: 'run the migration', at: Date.now() + 1500 })
+  const soon = await rig.rpc('laterAdd', { tab: tab.id, text: 'a little late', at: Date.now() + 60_000 })
+  await rig.stop()
+  await sleep(5000) // past its time by more than LAKI_LATER_LATE_MS, with nobody to send it
+  await rig.start()
+  const kept = await until(async () => (await laters()).find(x => x.id === l.id && x.failed), 'kept')
+  assert.match(kept!.failed!, /^0 min late: the Mac was asleep or Laki was off$/)
+  assert.equal(kept!.over, true)
+  await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude back')
+  await sleep(500) // a few ticks: still not typed
+  assert.doesNotMatch(await rig.screen(tab.id), /run the migration/)
+  // Send now: once
+  await rig.rpc('laterSet', { id: l.id, at: Date.now() })
+  await until(async () => (await rig.tab(ws.id)).last === 'answer: run the migration', 'sent')
+  assert.deepEqual((await laters()).map(x => x.id), [soon.id])
+  // late by less than the limit: sent
+  await rig.rpc('laterSet', { id: soon.id, at: Date.now() + 200 })
+  await until(async () => (await rig.tab(ws.id)).last === 'answer: a little late', 'sent too')
+  assert.deepEqual(await laters(), [])
+})

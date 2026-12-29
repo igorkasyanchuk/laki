@@ -721,7 +721,8 @@ selected workspace's PR is in the status bar.
   buttons: *Send now*, *Edit…* (the message, who gets it, the time), *Cancel it*. As it's due the message goes in, or waits in
   the agent's queue while it's busy (Laki AI: asked once it's free), and a notification says so (Laki AI's: once it
   answers). One for an agent goes with Laki's window closed too, and after a restart (within half a minute of its
-  time); its tab closed by then, it stays with *Not sent* and why, for *Try again now* or *Cancel it*. One for Laki AI
+  time); found over an hour late (the Mac slept, Laki was off), it isn't typed: *Needs you* asks, with *Send now* and *Drop it*;
+  its tab closed by then, it stays with *Not sent* and why, for *Try again now* or *Cancel it*. One for Laki AI
   needs the window: due while it was closed, it isn't sent, and a message says so as it opens.
   Instead of a time, *When…*: the workspace's PR's checks pass, it merges, it gets a review, or another workspace is done
   (`laki send <ws> --when checks "…"`; by the clock, `--at "tomorrow 9:00"`: `laki send --later` lists what waits, `laki send --cancel <id>` takes one back). The strip says what that does now. Checks that fail, or a PR closed without merging:

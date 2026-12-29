@@ -15,6 +15,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot on Codex, an older Claude Code or Your endpoint stops at its *Spend a day* in the middle of a turn too, with *Add $5 today and go on*, not only between turns.
 - A bot's question in Slack takes your tap after Laki restarts or updates; a tap on one that's no longer open says *That question moved on* instead of nothing.
 - An extension's page gets the network of the sites you name, not all of the web: *Network access* (Settings › Extensions) is *Off*, *These sites* or *All https sites*.
+- A message you set for a time (*Send a message later…*) isn't typed when Laki finds it over an hour late, after the Mac slept or Laki was off: *Needs you* asks, with *Send now* and *Drop it*.
 
 ## 0.117.0 · Dec 29, 2026
 

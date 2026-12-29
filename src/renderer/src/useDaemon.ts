@@ -236,7 +236,7 @@ export function useDaemon(a: DaemonCtx) {
         const t = viewRef.current?.tabs.find(x => x.id === m.tab)
         const name = t?.name ?? 'its agent'
         const what = noteCut(String(m.text ?? ''))
-        const text = m.failed ? `Not sent to ${name}: ${m.failed} (${what})` : `${m.queued ? `Queued for ${name}, busy now` : `Sent to ${name}`}: ${what}`
+        const text = m.failed ? `Not sent to ${name}: ${m.failed} (${what})` : `${m.queued ? `Queued for ${name}, busy now` : `Sent to ${name}`}${m.late ? `, ${Math.round(Number(m.late) / 60_000)} min late` : ''}: ${what}`
         notify('Message for later', text, m.failed ? '' : String(m.tab), () => t && (setDialog(null), selectTab(t.id)), viewRef.current?.settings.notifySound)
         toast(text.slice(0, 160), undefined, undefined, !m.failed)
       } else if (m.ev === 'scheduled') {

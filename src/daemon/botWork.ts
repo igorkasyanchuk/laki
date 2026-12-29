@@ -17,7 +17,7 @@ import { dayKey } from '../shared/day.ts'
 import { batchHooks, hidden } from './phone.ts'
 import { plainLine } from '../shared/island.ts'
 import { ctxPct, followOf, botWorkspacesOf } from '../shared/botLive.ts'
-import { parseAt, parseWhen } from '../shared/when.ts'
+import { ageOf, parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
 import { blockersOf, giveHeld, type Bot, BOT_HOPS, botsOn, BOT_SAYS, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
@@ -92,7 +92,6 @@ export function botOfCall(p: { bot?: unknown; botKey?: unknown; botChat?: unknow
   }
 }
 const done = <T>(r: T) => (save(), changed(), r)
-const ageOf = (ms: number) => (m => (m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`))(Math.round(ms / 60_000))
 const line = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const dayOf = (t: number) => (d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)(new Date(t))
 // the bot whose chat calls (main.ts gives it); none: an agent's or the window's call, refused
