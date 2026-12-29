@@ -45,6 +45,7 @@ import { dirHash, eachHash, filesHash, notOpened, repoBad, repoFiles } from './w
 import { historyOf, snapshot, statOf } from './widgetFiles.ts'
 import { safeOn, safeSeen } from './safe.ts'
 import { netCsp, netOf, type WidgetNet } from '../shared/widgetNet.ts'
+import { dataSchemaBad, type Schema, schemaAsk, schemaCheck } from '../shared/jsonSchema.ts'
 import { KV_BUSY, KV_TRIES, KV_TRY, kvFile } from '../shared/kvFile.ts'
 export * from './widgetLogs.ts'
 export * from './widgetEvents.ts'
@@ -131,9 +132,10 @@ export function sourceOk(v: unknown): WidgetSource | undefined {
   if (!kind) return undefined
   if (kind === 'ai') {
     // an agent's prompt; claude's tools by name (mcp__slack, WebFetch, Bash(gh pr list:*)), never an option of its own
-    const { prompt = '', tools = '', profile = '' } = o
+    const { prompt = '', tools = '', profile = '', schema } = o
+    if (schema !== undefined && dataSchemaBad(schema)) return undefined
     if (typeof prompt !== 'string' || prompt.length > SOURCE_MAX.prompt || typeof tools !== 'string' || tools.length > SOURCE_MAX.tools || TOOLS_BAD.test(tools) || typeof profile !== 'string' || profile.length > 200) return undefined
-    return { kind, prompt, ...(tools.trim() && { tools: tools.trim() }), ...(profile.trim() && { profile: profile.trim() }) }
+    return { kind, prompt, ...(tools.trim() && { tools: tools.trim() }), ...(profile.trim() && { profile: profile.trim() }), ...(schema !== undefined && { schema: schema as Schema }) }
   }
   const key = kind === 'static' ? 'text' : kind === 'file' ? 'path' : kind === 'url' ? 'url' : ''
   const val = key ? (o[key] ?? '') : ''
@@ -1200,6 +1202,8 @@ export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none *
   if (o.hide) s.hide = (h => (h.refresh || h.at || h.tip ? h : undefined))({ refresh: yes(o.hide.refresh, s.hide?.refresh), at: yes(o.hide.at, s.hide?.at), tip: yes(o.hide.tip, s.hide?.tip) })
   if (o.source !== undefined) {
     // null: widget.json's again; a fetch of its own only when it has one
+    const bad = o.source?.schema !== undefined && dataSchemaBad(o.source.schema)
+    if (bad) throw new Error(`the answer’s JSON Schema: ${bad}`)
     const src = o.source === null ? undefined : sourceOk(o.source)
     if (o.source !== null && !src) throw new Error(`a source: { kind: ${WIDGET_SOURCES.join(' | ')}, text (64 KB at most) | path | url }`)
     if (src?.kind === 'fetch' && !ownFetch(w)) throw new Error(`${w.m.name || w.id} has no fetch of its own: pick static, file or url`)
@@ -1309,7 +1313,7 @@ export function envOf(w: Entry, extra: Record<string, string>) {
   return env
 }
 type Ran = { out: string; err: string; gh?: number } // gh: how many times it ran gh (ghShim)
-export type Failed = Error & { stderr?: string; stdout?: string; exit?: number; changed?: boolean; gh?: number; timedOut?: boolean; json?: boolean; held?: string[] /* F125: what Hide secrets kept that it names */ } // changed: a guarded one's files moved (trusted); timedOut: exec's timeout ended it; json: it printed no JSON
+export type Failed = Error & { stderr?: string; stdout?: string; exit?: number; changed?: boolean; gh?: number; timedOut?: boolean; json?: boolean; shape?: boolean; held?: string[] /* F125: what Hide secrets kept that it names */ } // changed: a guarded one's files moved (trusted); timedOut: exec's timeout ended it; json: it printed no JSON
 // R1: a failure's kind (FAIL_KINDS) from its error, stderr and exit code, a line that says what to do and, when a
 // command fixes it, that command (typed in a terminal, never run: the app's termType). Read off what the programs say
 // (sh, curl, gh, glab, node's fetch), in English: ponytail, another locale's words read as exit
@@ -1320,6 +1324,7 @@ const AUTH = /\b(gh|glab) auth login\b|HTTP 40[13]\b|\b40[13] (?:Unauthorized|Fo
 export function failOf(f: Failed): WidgetFail {
   const said = `${f.message}\n${f.stderr ?? ''}`
   if (f.timedOut || /timed out after|aborted due to timeout|TimeoutError/i.test(f.message)) return { kind: 'timeout', hint: 'It took too long: it tries again at its next fetch' }
+  if (f.shape) return { kind: 'bad-json', hint: 'Its agent answered in another shape: the last data stays' } // F281
   if (f.json) return { kind: 'bad-json', hint: 'It printed something that isn’t JSON: its data shows what' }
   const bin = (m => m?.[1] ?? m?.[2])(BIN.exec(said))
   if (f.exit === 127 || /command not found/i.test(said)) return { kind: 'missing-bin', hint: bin ? `${bin} isn’t installed, or not on the PATH its commands get` : 'A program it runs isn’t installed', ...(bin && /^[\w.+-]+$/.test(bin) && { cmd: `brew install ${bin}` }) } // ponytail: Homebrew's name for it, edited before Enter
@@ -1552,7 +1557,11 @@ async function sourceText(w: Entry, src: WidgetSource, x?: Workspace) {
     if (!prompt) throw new Error('no prompt: say what it should find')
     const preset = agentOf(src)
     const out = await agentRun(w.id, true, (signal, stop) => aiOnce({ preset, tools: allowedOf(w, src.tools), perm: w.id, prompt, system: aiSystem(w), ask: `extension ${w.id}: ${prompt}`, name: `Extension · ${w.m.name || w.id} (AI)`, stop, signal, onCall: aiLog(w, 'fetch', preset.name, prompt, x?.id) }))
-    return lastJson(out) // ponytail: no block, its words as { text }
+    if (!src.schema) return lastJson(out) // ponytail: no block, its words as { text }
+    // F281: checked before it's kept; one that doesn't fit says where, never what it answered, and isn't asked again: the last data stays
+    const got = schemaCheck(src.schema, out)
+    if (got.errors.length) throw Object.assign(new Error(`the agent’s answer doesn’t fit its schema: ${got.errors.slice(0, 5).join('; ').slice(0, 500)}`), { json: true, shape: true })
+    return JSON.stringify(got.value)
   }
   if (src.kind === 'file') {
     const f = at(src.path ?? '')
@@ -1646,7 +1655,9 @@ function aiSpent(id: string, cost?: number) {
 // what an AI source's agent is told: find, change nothing, end with the data in the shape its views read (the sample's)
 const aiSystem = (w: Entry) => {
   const sample = w.m.sample === undefined ? '' : JSON.stringify(w.m.sample).slice(0, 4000)
-  return `You make the data for "${w.m.name || w.id}", an extension (a small view) in Laki, the app the user runs coding agents in. Find what the user's prompt asks for with the tools you have (their MCP servers among them). Change nothing anywhere: read, search and fetch only. No one answers questions: decide yourself. End your answer with the data as one JSON object in a \`\`\`json block, ${sample ? `in the same shape as this sample (its keys; values of your own): ${sample}` : 'as { "text": "<what you found, in Markdown>" }'}.`
+  const schema = sourceOf(w).schema
+  const shape = schema && schemaAsk(schema)
+  return `You make the data for "${w.m.name || w.id}", an extension (a small view) in Laki, the app the user runs coding agents in. Find what the user's prompt asks for with the tools you have (their MCP servers among them). Change nothing anywhere: read, search and fetch only. No one answers questions: decide yourself. End your answer with the data ${shape ? `in a \`\`\`json block. ${shape}${sample ? `\nA sample (its keys; values of your own): ${sample}` : ''}` : `as one JSON object in a \`\`\`json block, ${sample ? `in the same shape as this sample (its keys; values of your own): ${sample}` : 'as { "text": "<what you found, in Markdown>" }'}.`}`
 }
 // what a source gave as data: JSON (an object or a list), else the words as { text }
 function parsed(out: string, kind: WidgetSource['kind']): { data?: unknown; error?: string } {

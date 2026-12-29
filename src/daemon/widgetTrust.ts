@@ -30,7 +30,7 @@ export function widgetWhat(id: string) {
     src.kind === 'static' ? ['runs nothing: its data is typed in']
     : src.kind === 'file' ? ['reads this file', src.path]
     : src.kind === 'url' ? [localUrl((src.url ?? '').replace(/\{\{[^{}]*\}\}/g, '0')) ? /* a setting's {{…}} as a stand-in: the host as written */ 'fetches this URL, a service on this Mac' : 'fetches this URL', src.url]
-    : src.kind === 'ai' ? [`asks an agent this${src.tools ? `, with ${src.tools.replace(/[`*_[\]]/g, '')}` : ''}`, src.prompt && src.prompt.length > 1500 ? `${src.prompt.slice(0, 1500)}…` : src.prompt]
+    : src.kind === 'ai' ? [`asks an agent this${src.tools ? `, with ${src.tools.replace(/[`*_[\]]/g, '')}` : ''}`, [src.prompt && src.prompt.length > 1500 ? `${src.prompt.slice(0, 1500)}…` : src.prompt, src.schema && (t => `Its answer: ${t.length > 1500 ? `${t.slice(0, 1500)}…` : t}`)(JSON.stringify(src.schema))].filter(Boolean).join('\n')]
     : fetch ? [`runs this${w.m.stream ? ' and keeps it running' : ''}`, fetch]
     : ['runs nothing (no fetch)']
   const fence = '`'.repeat(Math.max(3, ...[...(code ?? '').matchAll(/`+/g)].map(m => m[0].length + 1))) // longer than any run in it

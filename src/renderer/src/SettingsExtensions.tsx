@@ -134,8 +134,18 @@ export function SourceField({ w, api }: { w: WidgetView; api: WidgetsApi }) {
   const kinds = SOURCES.filter(([k]) => k !== 'fetch' || w.ownFetch)
   const tools = useRef<HTMLInputElement>(null)
   const profile = useRef<HTMLSelectElement>(null)
-  const ai = (prompt = src.prompt ?? ''): WidgetSource => ({ kind: 'ai', prompt, tools: tools.current?.value.trim() || undefined, profile: profile.current?.value || undefined })
+  const ai = (prompt = src.prompt ?? '', schema = src.schema): WidgetSource => ({ kind: 'ai', prompt, tools: tools.current?.value.trim() || undefined, profile: profile.current?.value || undefined, schema })
   const isAi = src.kind === 'ai'
+  const [shapeErr, setShapeErr] = useState('')
+  const saveShape = (text: string) => {
+    try {
+      const schema = text ? (JSON.parse(text) as WidgetSource['schema']) : undefined
+      setShapeErr('')
+      if (JSON.stringify(schema) !== JSON.stringify(src.schema)) save({ ...ai(), schema })
+    } catch (e) {
+      setShapeErr(`Not JSON, not saved: ${(e as Error).message}`)
+    }
+  }
   return (
     <div className="wc-src">
       <div className="row">
@@ -167,6 +177,13 @@ export function SourceField({ w, api }: { w: WidgetView; api: WidgetsApi }) {
             </label>
             <input ref={tools} key={`${w.id}:${src.tools ?? ''}`} className="mono grow" defaultValue={isAi ? (src.tools ?? '') : ''} placeholder="claude's tools it may use unasked: mcp__slack, WebFetch" data-tip="Claude's tools by name, comma-separated; it's refused the others. Codex: its sandbox, read only" spellCheck={false} onKeyDown={enter} onBlur={e => isAi && e.target.value.trim() !== (src.tools ?? '') && save(ai())} />
           </div>
+          {isAi && (
+            <details open={!!src.schema}>
+              <summary className="small">Its answer's shape{src.schema ? '' : ' (any)'}</summary>
+              <textarea key={`${w.id}:${JSON.stringify(src.schema ?? '')}`} className="mono" rows={4} maxLength={20000} aria-label="A JSON Schema its answer has to match" defaultValue={src.schema ? JSON.stringify(src.schema, null, 2) : ''} placeholder={'{ "type": "object", "required": ["items"], "properties": { "items": { "type": "array" } } }'} spellCheck={false} onBlur={e => saveShape(e.target.value.trim())} />
+              {shapeErr ? <span className="err small">{shapeErr}</span> : <span className="muted small">A JSON Schema. An answer that doesn't match leaves the last data as it was.</span>}
+            </details>
+          )}
           <span className="muted small">Runs as you, with your own MCP servers{w.every ? `, every ${w.every} min while on` : ''}; it's told to change nothing. Each run costs: Laki AI's Calls lists them.</span>
         </>
       )}

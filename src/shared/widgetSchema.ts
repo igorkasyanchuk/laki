@@ -4,6 +4,7 @@
 // (widgetCheck in daemon/widgetDev.ts adds the files, the ui against data, the fixtures and a fetch). The ui elements'
 // words are the UI kit's own (widgetUi.ts UI), so the schema, the types, the guide and the gallery say the same.
 import { lakiSays } from './extSince.ts'
+import { dataSchemaBad, type Schema, schemaErrors } from './jsonSchema.ts'
 import { globMatch, globTest, pressOf, whenOk } from './widgetWords.ts'
 import { CUSTOM_EVENT, eventOk, type Gate, GATES, REPO, WHEN_AGENT, WIDGET_EVENTS, WIDGET_PLACES, type WidgetWhen } from './types.ts'
 import { BUTTON, COMMON, type Kind, near, type Prop, UI, UI_TYPES, type UiProblem } from './widgetUi.ts'
@@ -190,7 +191,7 @@ export const MANIFEST: Record<string, J> = {
     type: 'object',
     additionalProperties: false,
     required: ['kind'],
-    properties: { kind: { enum: ['fetch', 'static', 'file', 'url', 'ai'], description: 'fetch: its own fetch or script; static: the text below; file: a file read each time (JSON, else { "text" }); url: an http(s) page read each time; ai: an agent (claude or codex, with the user’s own MCP servers) answers prompt, its last ```json block the data' }, text: str('With static: JSON, or words (its data: { "text" })'), path: str('With file: its path (~ is home; relative: the extension’s folder; {{config.x}}, {{workspace.path}})'), url: str('With url: the address ({{config.x}} too)'), prompt: str('With ai: what the agent finds and sums up ({{config.x}}, {{workspace.branch}} too); it answers in the shape of sample'), tools: str('With ai, claude: the tools it may use unasked, by name, comma-separated (mcp__slack, WebFetch, Bash(gh pr list:*)); others are refused'), profile: str('With ai: a claude or codex profile of Settings › Agents & profiles (unset: Settings › Extensions’ agent)') },
+    properties: { kind: { enum: ['fetch', 'static', 'file', 'url', 'ai'], description: 'fetch: its own fetch or script; static: the text below; file: a file read each time (JSON, else { "text" }); url: an http(s) page read each time; ai: an agent (claude or codex, with the user’s own MCP servers) answers prompt, its last ```json block the data' }, text: str('With static: JSON, or words (its data: { "text" })'), path: str('With file: its path (~ is home; relative: the extension’s folder; {{config.x}}, {{workspace.path}})'), url: str('With url: the address ({{config.x}} too)'), prompt: str('With ai: what the agent finds and sums up ({{config.x}}, {{workspace.branch}} too); it answers in the shape of sample'), tools: str('With ai, claude: the tools it may use unasked, by name, comma-separated (mcp__slack, WebFetch, Bash(gh pr list:*)); others are refused'), profile: str('With ai: a claude or codex profile of Settings › Agents & profiles (unset: Settings › Extensions’ agent)'), schema: { type: 'object', description: 'With ai: a JSON Schema (an object or a list) its answer has to match. One that doesn’t: the last data stays, the error says where; it isn’t asked again. Unset: its last ```json block, else { "text" }' } },
     description: 'Where its data comes from at first: the user picks another on its card (Own script, Static, File, URL, AI)',
   },
   when: { type: 'object', additionalProperties: false, properties: { project: str('Only in this project’s workspaces (its id or name)'), branch: str('Only on a branch that matches this glob (feat/*, release-*)'), pr: { type: 'boolean', description: 'true: only with a PR; false: only without one' }, agent: { enum: [...WHEN_AGENT], description: 'Only while an agent there is running, waiting for you, or idle' } }, description: 'Show it only when the selected workspace matches (the user’s choice in Settings wins); all that are set must hold' },
@@ -413,9 +414,12 @@ export function manifestCheck(m: Record<string, unknown>, repo = false): UiProbl
     if (!src || typeof src !== 'object' || !['fetch', 'static', 'file', 'url', 'ai'].includes(String(src.kind))) say('error', 'widget.json source', '{ "kind": "fetch" | "static" | "file" | "url" | "ai", "text" | "path" | "url" | "prompt" }')
     else if (src.kind === 'ai' && (typeof src.prompt !== 'string' || !src.prompt.trim())) say('error', 'widget.json source', 'ai: a prompt, what the agent finds')
     else if (src.kind === 'ai' && src.tools !== undefined && (typeof src.tools !== 'string' || /[\n\r]|^\s*-/.test(src.tools))) say('error', 'widget.json source', 'ai: tools by name, comma-separated (mcp__slack, WebFetch), no options')
+    else if (src.kind === 'ai' && src.schema !== undefined && dataSchemaBad(src.schema)) say('error', 'widget.json source.schema', dataSchemaBad(src.schema)!)
     else if (src.kind === 'fetch' && !m.fetch && !m.script) say('error', 'widget.json source', 'fetch: but no fetch nor script')
     else if (src.kind === 'url' && typeof src.url === 'string' && !/^https?:\/\//i.test(src.url) && !src.url.includes('{{')) say('error', 'widget.json source', 'url: http or https')
     else if (src.kind === 'static' && (typeof (src.text ?? '') !== 'string' || String(src.text ?? '').length > 64 << 10)) say('error', 'widget.json source', 'static: a text, 64 KB at most')
+    // F281: its sample is what the agent is told and what the preview shows: it has to match too
+    if (src?.kind === 'ai' && src.schema !== undefined && m.sample !== undefined && !dataSchemaBad(src.schema)) for (const e of schemaErrors(src.schema as Schema, m.sample).slice(0, 5)) say('error', 'widget.json sample', `doesn’t match source.schema: ${e}`)
   }
   if (m.state !== undefined && !(Array.isArray(m.state) && m.state.every(g => typeof g === 'string' && g.trim() && !g.startsWith('/') && !g.split('/').includes('..'))))
     say('error', 'widget.json state', `globs relative to its folder, like ["last.txt", "cache/"], not ${JSON.stringify(m.state)}`)

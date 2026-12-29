@@ -437,3 +437,11 @@ test('U352: a failed run and a check as an ask to Laki AI: what failed, its code
   assert.match(two, /^Its check found 2 problems\. [\s\S]*\nerror ui: no type\nhint widget\.json: no sample\n```$/)
   assert.doesNotMatch(two, /reads/)
 })
+
+test('F281: an AI source’s schema is checked, and its sample held to it', () => {
+  const at = (schema: unknown, sample: unknown) => manifestCheck({ name: 'x', source: { kind: 'ai', prompt: 'p', schema }, sample, ui: { type: 'text', value: '{{n}}' } }).filter(p => p.level === 'error').map(p => `${p.where}: ${p.text}`)
+  const n = { type: 'object', required: ['n'], properties: { n: { type: 'integer' } } }
+  assert.deepEqual(at(n, { n: 1 }), [])
+  assert.deepEqual(at(n, { n: 'one' }), ['widget.json sample: doesn’t match source.schema: $.n: integer expected, got string'])
+  assert.match(at({ type: 'integer' }, 1).join(), /source\.schema: \$\.type: "object" or "array"/)
+})

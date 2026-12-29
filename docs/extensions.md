@@ -68,6 +68,12 @@ Each extension's card (Settings › Extensions, its page) has *Data*: pick where
 | *URL* (`{ "kind": "url", "url": "https://…" }`) | an http(s) address, read every `every` minutes (30 s, 16 MB): a public JSON API needs no fetch. `localhost`, `127.0.0.1` or `[::1]` reaches your own service on this Mac (no redirects followed); any other host must be https on the internet, never your network, and its redirects (5 at most) too |
 | *AI* (`{ "kind": "ai", "prompt": "…", "tools": "mcp__slack" }`) | an agent finds it and sums it up, every hour unless `every` says (15 minutes at least: each run costs, and its page says how much today, with a limit a day if you set one; 10 minutes a run) |
 
+`"schema"` (a JSON Schema for an object or a list) says what the agent's answer has to be: `{ "kind": "ai", "prompt": "…",
+"schema": { "type": "object", "required": ["items"], "properties": { "items": { "type": "array" } } } }`. The agent is told
+it, and an answer that doesn't match (an apology, a renamed field) isn't kept: the last data stays, the error names where it
+went wrong (`$.items: missing`, never the answer itself), and it isn't asked again until its next run. `laki widget check`
+holds `sample` to it. Without one, any answer is its data, words as `{ "text" }`. On its page: Data › AI › *Its answer's shape*.
+
 An AI source runs Settings › Extensions' *Agent profile* (a claude or codex profile of Agents & profiles: its model,
 effort, account and env; `"profile"` names another) with your own config, so your MCP servers come along: *"What's new
 in #eng on Slack since yesterday: decisions, questions for me, links"*, with `"tools": "mcp__slack"`, is a summary to

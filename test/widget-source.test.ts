@@ -3,7 +3,7 @@
 import { capOk, capSays, spentMore } from '../src/daemon/widgetSpend.ts'
 import { strict as assert } from 'node:assert'
 import { createServer } from 'node:http'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, sleep, until, shared } from './helpers.ts'
@@ -139,6 +139,41 @@ test('an AI source: the agent of Settings › Extensions (or its own profile) an
   await rig.rpc('widgetSet', { id: 'slack', source: { kind: 'ai', prompt: 'x', tools: 'Bash(git log --oneline:*)' } })
   const check = await rig.cli('widget', 'check', 'slack')
   assert.match(check.out, /not run: an agent makes its data/)
+})
+
+test("F281: an AI source's schema: an answer that fits is its data; prose, half a JSON or another shape leaves the last data, says where, and runs once", async t => {
+  const rig = await world(t)
+  const dir = join(rig.data, 'widgets', 'shaped')
+  mkdirSync(dir, { recursive: true })
+  const schema = { type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['n'], properties: { n: { type: 'integer' } } } } }
+  writeFileSync(join(dir, 'widget.json'), JSON.stringify({ name: 'Shaped', source: { kind: 'ai', prompt: 'data 1', schema }, sample: { data: { n: 5 } }, ui: { type: 'text', value: 'n is {{data.data.n}} {{text}}' } }))
+  await rig.rpc('widgetReload')
+  const calls = () => (existsSync(rig.env.FAKE_LOG) ? rig.fakeLog().filter((l: any) => l.bin === 'claude' && l.args.includes('--output-format')) : [])
+  // one run of a prompt: how many calls it took, and what the extension holds after
+  const run = async (prompt: string, with_: object | null = schema) => {
+    const n = calls().length
+    await rig.rpc('widgetSet', { id: 'shaped', on: true, source: { kind: 'ai', prompt, ...(with_ && { schema: with_ }) } })
+    await until(async () => calls().length > n && !(await find(rig, 'shaped')).running, `${prompt} ran`)
+    await sleep(600) // a second ask would come now
+    return { calls: calls().length - n, error: (await find(rig, 'shaped')).error as string | undefined, html: (await rig.rpc('widgetRender', { id: 'shaped' })) as string }
+  }
+  const good = await run('data 2')
+  assert.deepEqual([good.calls, good.error], [1, undefined])
+  assert.match(good.html, /n is 9/)
+  const said = calls().pop().args
+  assert.match(said[said.indexOf('--append-system-prompt') + 1], /matches this JSON Schema:[\s\S]*"required":\["data"\][\s\S]*A sample/)
+  for (const [prompt, why] of [['words only', /\$: no JSON in it/], ['half', /\$: no JSON in it/], ['json other', /\$\.data: missing/]] as const) {
+    const r = await run(prompt)
+    assert.equal(r.calls, 1, `${prompt}: not asked again`)
+    assert.match(r.error ?? '', why, prompt)
+    assert.doesNotMatch(r.error ?? '', /Just words|nine/, 'never what it answered')
+    assert.match(r.html, /n is 9/, 'its last data')
+  }
+  const free = await run('words only', null)
+  assert.equal(free.error, undefined, 'none given: any answer, as before')
+  assert.match(free.html, /Just words/)
+  await assert.rejects(rig.rpc('widgetSet', { id: 'shaped', source: { kind: 'ai', prompt: 'x', schema: { type: 'string' } } }), /"object" or "array"/)
+  await assert.rejects(rig.rpc('widgetSet', { id: 'shaped', source: { kind: 'ai', prompt: 'x', schema: { type: 'object', $ref: '#/x' } } }), /\$ref/)
 })
 
 test("an AI source's agent asks for a tool it may not use: the app's dialog; Always keeps it, Revoke asks again", async t => {

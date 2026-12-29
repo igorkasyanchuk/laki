@@ -154,6 +154,9 @@ export function schemaProblems(s: unknown, at = '$', depth = 0, lax = false): st
   return out
 }
 
+// F281: what's wrong with an AI source's schema: as above, and it says an object or a list, what an extension's data is
+export const dataSchemaBad = (s: unknown): string | undefined => schemaProblems(s)[0] ?? (['object', 'array'].includes(String((s as Schema).type)) ? undefined : '$.type: "object" or "array", what an extension’s data is')
+
 // ---------- X22: the variables a workflow's block with a schema gives: {{steps.<id>.json}} and, by name, its fields
 
 const FIELD = /^[\w-]{1,40}$/ // a key {{…}} can name; any other is in json only

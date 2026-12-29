@@ -165,7 +165,7 @@ export const steering = (w: Entry) => new Set([...JSON.stringify([sourceOf(w), O
 export const allowedOf = (w: Entry, tools?: string) => [tools, ...(allowOf(w) ?? [])].filter(Boolean).join(',') || undefined
 // #6: an Always is for the prompts it was given under: a hash of the AI source's prompt and tools and each AI action's
 // (allowFor); once they change (widgetSet source, widget.json read again at a scan) its tools go, asked again
-export const aiKey = (m: Manifest, src: WidgetSource) => createHash('sha256').update(JSON.stringify([src.kind === 'ai' ? [src.prompt, src.tools ?? ''] : null, Object.entries(m.actions ?? {}).flatMap(([k, a]) => (x => (x ? [[k, x.prompt, x.tools ?? '']] : []))(aiActOf(a)))])).digest('hex').slice(0, 16)
+export const aiKey = (m: Manifest, src: WidgetSource) => createHash('sha256').update(JSON.stringify([src.kind === 'ai' ? [src.prompt, src.tools ?? '', ...(src.schema ? [src.schema] : [])] : null, Object.entries(m.actions ?? {}).flatMap(([k, a]) => (x => (x ? [[k, x.prompt, x.tools ?? '']] : []))(aiActOf(a)))])).digest('hex').slice(0, 16)
 export function allowOf(w: Entry) {
   const s = readStore(w.id)
   if (!s.allow || s.allowFor === aiKey(w.m, sourceOf(w))) return s.allow
