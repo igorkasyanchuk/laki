@@ -262,7 +262,8 @@ export function signed(kind: InHook['kind'], secret: string, raw: Buffer, h: Inc
 const REPLAY_MS = 600_000
 const DELIVERIES = join(dir, 'hook-deliveries.json')
 const deliveries = new Map<string, number>(Object.entries((readJson<Record<string, unknown>>(DELIVERIES) ?? {}) as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === 'number' && Date.now() - e[1] <= REPLAY_MS))
-export function replayed(name: string, kind: InHook['kind'], h: IncomingMessage['headers'], body: unknown, now = Date.now()) {
+// R362: a check only, its keys to remember (keep) once Laki takes the request: one refused for now (429, 503) may come again
+export function replayed(name: string, kind: InHook['kind'], h: IncomingMessage['headers'], body: unknown, now = Date.now()): string | string[] {
   for (const [k, at] of deliveries) if (now - at > REPLAY_MS) deliveries.delete(k)
   let id = ''
   let also = '' // GitHub's: its body's signature too, so a copy with a fresh X-GitHub-Delivery of its own is still a copy
@@ -287,9 +288,12 @@ export function replayed(name: string, kind: InHook['kind'], h: IncomingMessage[
     }
     id = sig !== undefined ? `sig:${String(sig).slice(0, 200)}` : String(h['x-laki-id'] ?? '').slice(0, 200)
   }
-  if (!id) return
-  const keys = [id, also].filter(Boolean).map(x => `${name}\0${x}`)
-  if (keys.some(k => deliveries.has(k))) return 'replayed: that delivery came already'
+  const keys = id ? [id, also].filter(Boolean).map(x => `${name}\0${x}`) : []
+  return keys.some(k => deliveries.has(k)) ? 'replayed: that delivery came already' : keys
+}
+// no await between replayed and this: two copies sent at once would both pass
+function keep(keys: string[], now: number) {
+  if (!keys.length) return
   for (const k of keys) deliveries.set(k, now)
   try {
     writeAtomic(DELIVERIES, JSON.stringify(Object.fromEntries(deliveries)), 0o600) // before it runs: a crash then can't let its copy in
@@ -299,9 +303,13 @@ export function replayed(name: string, kind: InHook['kind'], h: IncomingMessage[
 }
 // Settings › Webhooks' row: each hook's last answer and last refusal since the daemon started, in memory only (never a
 // body, a header or a signature)
-type Refusal = { at: number; code: number; why: 'signature' | 'replayed' | 'too many' | 'locked' | 'over 1 MB' }
+type Refusal = { at: number; code: number; why: 'signature' | 'replayed' | 'too many' | 'locked' | 'over 1 MB' | 'safe mode' }
 const lastOf = new Map<string, { at: number; code: number }>()
 const refusedOf = new Map<string, Refusal>()
+// R362: the last hour's refusals by reason, for its row. ponytail: the newest 1,000 of a hook's, so a flood reads 1000
+const hourOf = new Map<string, Refusal[]>()
+const hourLeft = (name: string, now = Date.now()) => (hourOf.get(name) ?? []).filter(r => now - r.at < 3600_000).slice(-1000)
+const hourSaid = (name: string) => hourLeft(name).reduce<Record<string, number>>((o, r) => ((o[r.why] = (o[r.why] ?? 0) + 1), o), {})
 function answer(res: ServerResponse, code: number, body: object) {
   res.writeHead(code, { 'content-type': 'application/json' })
   res.end(JSON.stringify(body))
@@ -313,7 +321,7 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
   const now = Date.now()
   const reply = (code: number, body: object, why?: Refusal['why']) => {
     lastOf.set(name, { at: now, code })
-    if (why) refusedOf.set(name, { at: now, code, why })
+    if (why) refusedOf.set(name, { at: now, code, why }), (l => (l.push({ at: now, code, why }), l.length > 2000 && hourOf.set(name, hourLeft(name, now))))(hourOf.get(name) ?? hourOf.set(name, []).get(name)!)
     answer(res, code, body)
   }
   const f = fails.get(name)
@@ -355,12 +363,15 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
       body = String(body).slice(0, BODY_CUT)
     }
     const again = replayed(name, hook.kind, req.headers, body, now)
-    if (again) return reply(409, { error: again }, 'replayed')
+    if (typeof again === 'string') return reply(409, { error: again }, 'replayed')
+    // R362: nothing on it starts now: its sender is told to come again, and it isn't remembered
+    if (safeOn()) return void (res.setHeader('retry-after', '300'), reply(503, { error: 'safe mode' }, 'safe mode'))
     // RATE a minute, of the signed ones only: an outsider's unsigned requests can't use up a hook's minute
     const s = seen.get(name)
-    const slot = s && now - s.at < 60000 ? s : { at: now, n: 0 }
+    const slot = s && now - s.at < MINUTE() ? s : { at: now, n: 0 }
     seen.set(name, slot)
-    if (++slot.n > RATE) return void (res.setHeader('retry-after', String(Math.ceil((slot.at + 60000 - now) / 1000))), reply(429, { error: 'too many: 60 a minute' }, 'too many'))
+    if (++slot.n > RATE) return void (res.setHeader('retry-after', String(Math.ceil((slot.at + MINUTE() - now) / 1000))), reply(429, { error: 'too many: 60 a minute' }, 'too many'))
+    keep(again, now)
     const event = String(req.headers['x-github-event'] ?? (body && typeof body === 'object' ? ((body as { type?: unknown; action?: unknown }).type ?? (body as { action?: unknown }).action ?? '') : ''))
     const p = hook.project ? state.projects.find(x => x.id === hook.project) : undefined
     widgetEvent('webhook', { name, event, body, ...(p && { project: { id: p.id, name: p.name } }) }, undefined, undefined, { from: { agent: 'webhook' } })
@@ -401,7 +412,7 @@ export function hookStop() {
 
 // Settings › Webhooks
 export function hookList() {
-  return { port, ...(pub && { via: pub.via, url: pub.url, down: pub.down }), hooks: hooks().map(h => ({ ...h, local: port ? `http://127.0.0.1:${port}/hook/${h.name}` : undefined, ...(pub?.url && { url: `${pub.url}/hook/${h.name}` }), ...(lastOf.has(h.name) && { last: lastOf.get(h.name) }), ...(refusedOf.has(h.name) && { refused: refusedOf.get(h.name) }) })) }
+  return { port, ...(pub && { via: pub.via, url: pub.url, down: pub.down }), hooks: hooks().map(h => ({ ...h, local: port ? `http://127.0.0.1:${port}/hook/${h.name}` : undefined, ...(pub?.url && { url: `${pub.url}/hook/${h.name}` }), ...(lastOf.has(h.name) && { last: lastOf.get(h.name) }), ...(refusedOf.has(h.name) && { refused: refusedOf.get(h.name) }), ...(hourLeft(h.name).length && { hour: hourSaid(h.name) }) })) }
 }
 // a new hook and its secret (shown once here; hookSecret again)
 // signed: X-Laki-Signature only, its timestamp and once within REPLAY_MS (an 'Anything else' hook's, unless signed: false,
@@ -428,7 +439,7 @@ export function hookRm(o: { name: string }) {
   const name = String(o.name ?? '').trim().toLowerCase() // as hookAdd keeps it
   state.settings = { ...state.settings, inHooks: hooks().filter(h => h.name !== name) }
   if (NAME.test(name)) keyWrite(hookKey(name), join(secretsDir(), name), '') // the Keychain's item and the file
-  fails.delete(name), lastOf.delete(name), refusedOf.delete(name)
+  fails.delete(name), lastOf.delete(name), refusedOf.delete(name), hourOf.delete(name)
   if (!hooks().length) delete state.hookPub, hookStop()
   save()
   changed()

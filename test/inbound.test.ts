@@ -311,6 +311,27 @@ test('S11: a webhook delivery sent again after a restart is still refused: the r
   for (let i = 0; i < 2; i++) assert.equal(await post('/hook/k', body, { 'x-laki-key': k.secret }), 202, 'neither: each goes')
 })
 
+test('R362: a delivery refused for now (over 60 a minute) is taken when it comes again, once; two at the same moment: one', async t => {
+  const rig = await fresh(t, { env: { LAKI_HOOK_MINUTE_MS: '3000' } })
+  const k = await rig.rpc('hookAdd', { name: 'ci', kind: 'key', signed: false })
+  const row = async () => (await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')) as { port: number; hooks: { hour?: Record<string, number> }[] }
+  const post = async (id: string) => fetch(`http://127.0.0.1:${(await row()).port}/hook/ci`, { method: 'POST', body: '{}', headers: { 'x-laki-key': k.secret, 'x-laki-id': id } }).then(r => r.status)
+  const kept = () => (existsSync(join(rig.data, 'hook-deliveries.json')) ? readFileSync(join(rig.data, 'hook-deliveries.json'), 'utf8') : '')
+  assert.deepEqual((await Promise.all([post('twin'), post('twin')])).sort(), [202, 409], 'two at once')
+  let over = ''
+  for (let i = 0; i < 70 && !over; i++) if ((await post(`n${i}`)) === 429) over = `n${i}`
+  assert.ok(over, 'the minute is full')
+  assert.ok(!kept().includes(over), 'not remembered')
+  assert.equal(await post('twin'), 409, 'an old copy over the rate: still a copy')
+  assert.deepEqual((await row()).hooks[0].hour, { replayed: 2, 'too many': 1 })
+  await until(async () => (await post('wait')) !== 429, 'the minute over', 8000)
+  assert.equal(await post(over), 202, 'the same one, taken')
+  assert.equal(await post(over), 409, 'and once')
+  await rig.stop()
+  await rig.start()
+  assert.equal(await post(over), 409, 'after a restart too')
+})
+
 test('webhook X-Laki-Signature: HMAC-SHA256 of timestamp.body, fresh and once; a signed hook refuses X-Laki-Key alone; an old key hook takes both', async t => {
   const rig = await fresh(t)
   const k = await rig.rpc('hookAdd', { name: 'k', kind: 'key', signed: false })

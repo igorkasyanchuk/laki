@@ -65,6 +65,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A Slack message Slack sends twice (a dropped connection) is acted on once, after a restart of Laki too.
 - A step of a bot's batch that ends with nothing written and nothing said is no longer counted as done: it's asked for its result once, then it fails and you decide. The final step hears which results are only an agent's last words.
 - A state.json with a broken list in it no longer keeps Laki from opening: it's set aside, the newest good daily copy is loaded and a notice says which part was wrong. Restore refuses a backup like that and changes nothing.
+- A webhook refused because too many came, or in safe mode, is taken when its sender tries again: Laki remembers only the deliveries it took. A hook's row says how many were refused in the last hour, and why.
 
 ## 0.115.0 · Dec 28, 2026
 

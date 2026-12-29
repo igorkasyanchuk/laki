@@ -2550,7 +2550,7 @@ A new hook is *Signed only* (`hookAdd`'s `signed: false`, or unticking it, makes
 request, and *Expose to the internet* asks you first while one is there); Settings shows a ready `curl` and `openssl`
 example that signs one, as below): `event.name`, `event.event` (GitHub's `X-GitHub-Event`), `event.body` (the request's JSON). They run on a small
 server of their own, never Laki's; *Expose to the internet* puts it, and only it, on a Cloudflare quick tunnel (its
-address changes when it starts again) or Tailscale Funnel. Each hook's row says what its last request got (`202 · 2m ago`), or why it was refused (a bad signature, a copy, too many, a locked secret), since Laki's daemon started; after 30 failed checks in a minute a hook refuses everything until that minute ends. Their text is someone else's: put it in a prompt as quoted
+address changes when it starts again) or Tailscale Funnel. Each hook's row says what its last request got (`202 · 2m ago`), or why it was refused (a bad signature, a copy, too many, a locked secret, safe mode), since Laki's daemon started, and how many were refused in the last hour, by reason. One refused for now (over 60 a minute: 429; safe mode: 503; both with `Retry-After`) isn't remembered as come, so the same delivery sent again is taken; after 30 failed checks in a minute a hook refuses everything until that minute ends. Their text is someone else's: put it in a prompt as quoted
 context, and a run they start can't run commands, webhooks, extensions or an agent in bypass permissions. The
 *Issue labelled → a workspace with an agent* template starts from one.
 *While running* (under *Only when*; `while running: wait` or `restart` on the head line) says what happens to an event from a

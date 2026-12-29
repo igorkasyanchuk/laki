@@ -1,7 +1,7 @@
 // Safe mode (daemon/safe.ts): three starts in a row that died young turn it on: the view says so with the suspects, a
 // due scheduled task doesn't run, Turn everything on runs it; two don't; a clean stop is no death; only you leave it
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -29,7 +29,10 @@ test('safe mode: three young deaths; a due task waits; Turn everything on runs i
   await rig.rpc('scheduleTick', { now: a.next })
   assert.equal((await runs(rig, a.id)).length, 0, "safe mode: a due task doesn't run")
   const port = (await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')).port
-  assert.equal(await fetch(`http://127.0.0.1:${port}/hook/k`, { method: 'POST', body: '{}', headers: { 'x-laki-key': k.secret } }).then(r => r.status), 202)
+  const post = async () => fetch(`http://127.0.0.1:${(await rig.rpc('hookList')).port}/hook/k`, { method: 'POST', body: '{}', headers: { 'x-laki-key': k.secret, 'x-laki-id': 'd-1' } }).then(r => [r.status, r.headers.get('retry-after')])
+  assert.ok(port)
+  assert.deepEqual(await post(), [503, '300'], 'R362: come again')
+  assert.ok(!existsSync(join(rig.data, 'hook-deliveries.json')), 'nothing remembered')
   await sleep(400) // a webhook's task starts at once: none in safe mode
   assert.equal((await runs(rig, hooked.id)).length, 0, "safe mode: a webhook's task doesn't start")
   await assert.rejects(rig.rpc('safeOff', { from }), /it's the user's/)
@@ -41,6 +44,8 @@ test('safe mode: three young deaths; a due task waits; Turn everything on runs i
   await rig.rpc('safeOff', { without: { kind: 'extension', id: 'gone-since' }, now: a.next }) // removed since the crash: nothing to turn off
   assert.equal((await rig.rpc('state')).safe, undefined)
   await until(async () => (await runs(rig, a.id)).length === 1, 'Turn everything on: the due task ran')
+  assert.equal((await post())[0], 202, 'R362: the same one, sent again')
+  await until(async () => (await runs(rig, hooked.id)).length === 1, "the webhook's task ran")
 })
 
 test("safe mode: two young deaths don't turn it on; Turn on without turns the suspect off", async t => {
