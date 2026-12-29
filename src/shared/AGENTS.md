@@ -112,6 +112,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/confirm.ts` | Touch ID's actions (`CONFIRM`, each with its prompt's words) and `confirmOf`: which one a call is; main prompts and mints a ticket (`ticketMint`), the daemon's `ticketNo` holds the call without one |
 | `src/shared/keys.ts` | Settings › Keys: `KEYS` (the rebindable actions, their defaults), `keyLabel`, `keyMap`, `keyFor`, `keyClash` (another action, `others`, `FIXED`, ⌃ alone), `keyShow`; App's, main's menu's, Help's |
 | `src/shared/extSince.ts` | F137: which Laki brought each extension event, place and key; the needs.laki an extension should say |
+| `src/shared/extFix.ts` | U352: an extension's failed run or its check's problems as an ask to its Laki AI chat |
 | `src/shared/extKeys.ts` | U341: an extension's shortcut against Laki's keys and the other extensions' (`extKeyTaken`, `sameKey`, `keyText`) |
 | `src/shared/when.ts` | scheduled tasks' times: English to a rule, the next run, the rule in words, in the Mac's zone or the rule's own (`tz`: `zoneOf`, `bothClocks`); `wsTitle` (a run's dated names) |
 | `src/shared/tools.ts` | the tools for agents (`tools`, `skillTools`, `state`): MCP's and Laki AI's, through `rpc` |

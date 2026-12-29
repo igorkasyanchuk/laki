@@ -79,6 +79,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An extension tool's long output is no longer cut without a word: the agent gets its start and the path of a file with all of it, and the extension's log says so.
 - An extension whose data or answers come from an agent shows what it cost today, and its page has *Spend a day*: set one, and past it the agent waits for tomorrow (none by default).
 - An extension's Check says the oldest Laki it works on, from the places, events and keys it uses, and *Fix* writes it (`needs.laki`); for a repo's extension it's an error, since teammates on an older Laki would see nothing.
+- On an extension's page, a failed run and a Check with problems have *Fix with Laki AI*: what went wrong goes to the chat beside. A failed run has *Copy* too.
 
 ## 0.115.0 · Dec 28, 2026
 
