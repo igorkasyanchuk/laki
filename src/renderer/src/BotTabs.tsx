@@ -87,6 +87,27 @@ function GaveLine({ x, them, onBot }: { x: BotTask; them?: BotView; onBot?: (id:
 // F11: its flag (normal, high, low: a click goes round), high first; ⋯ › Give to… another bot its talk settings allow, or
 // your To-dos (botTaskGive)
 const PRI_NEXT = { normal: 'high', high: 'low', low: 'normal' } as const
+// A343: a task added by hand, no turn of the bot (botTask add: the daemon's own list, never the whole one from here)
+function AddTask({ id, onErr }: { id: string; onErr: (e: string) => void }) {
+  const [text, setText] = useState('')
+  const [pri, setPri] = useState<keyof typeof PRI_NEXT>('normal')
+  const [busy, setBusy] = useState(false)
+  const box = useRef<HTMLInputElement>(null)
+  const add = () => {
+    if (busy || !text.trim()) return
+    setBusy(true), onErr('')
+    void api.call('botTask', { id, op: 'add', text: text.trim(), pri }).then(() => (setText(''), setPri('normal')), fail(onErr)).finally(() => (setBusy(false), box.current?.focus()))
+  }
+  return (
+    <form className="bot-task bot-task-new" onSubmit={e => (e.preventDefault(), add())}>
+      <button type="button" className={`bot-task-pri p-${pri}`} data-tip={`${pri === 'high' ? 'High' : pri === 'low' ? 'Low' : 'Normal'} priority: a click changes it`} aria-label={`Priority: ${pri}`} onClick={() => setPri(PRI_NEXT[pri])}>
+        <Icon name="flag" size={12} />
+      </button>
+      <input ref={box} className="bot-task-text" value={text} maxLength={300} placeholder="Add a task…" aria-label="A new task" onChange={e => setText(e.target.value)} />
+      <button type="submit" className="small" disabled={busy || !text.trim()}>Add</button>
+    </form>
+  )
+}
 export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue }: { queue?: boolean /* the daemon has A187's */; b: BotView; bots: BotView[]; onLimit?: () => void; onBot?: (id: string) => void /* its Tasks */; onSpec?: (project: string, slug: string) => void }) {
   const [err, setErr] = useState('')
   const [showDone, setShowDone] = useState(false)
@@ -173,7 +194,8 @@ export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue }: { queue?: b
           <Says title="Works through its tasks" hint={b.queueSays ?? 'Free, it starts its next open task by itself, one at a time, within its limits'} />
         </Switch>
       )}
-      {!tasks.length && <p className="muted">Its task list: it keeps one as it works (ask it to). None yet.</p>}
+      {!api.answerOnly && <AddTask id={b.id} onErr={setErr} />}
+      {!tasks.length && <p className="muted">{api.answerOnly ? 'None yet.' : 'None yet: add one here, or ask the bot.'}</p>}
       <ul className="bot-tasks">{line.map(row)}</ul>
       {!!done.length && (
         <>

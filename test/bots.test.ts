@@ -2279,6 +2279,20 @@ test('A187: off: a task starts nothing; on: one turn, high first, a blocked one 
   await until(async () => (await handed()).length === 6, 'goes on')
 })
 
+test('A343: a task you add goes on its list with its priority, no turn begun; blank refused; one the bot added meanwhile stays', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'fake'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Worker' })
+  await Promise.all([rig.rpc('botTask', { id: bot.id, op: 'add', text: 'Bump the SDK', pri: 'high' }), rig.rpc('botTasks', { op: 'add', text: 'Its own', bot: bot.id, botKey: BOT_KEY }), rig.rpc('botTask', { id: bot.id, op: 'add', text: 'Tidy the docs', pri: 'normal' })])
+  const tasks = (await rig.rpc('state')).bots[0].tasks as { text: string; pri?: string }[]
+  assert.deepEqual(tasks.map(x => [x.text, x.pri]).sort(), [['Bump the SDK', 'high'], ['Its own', undefined], ['Tidy the docs', undefined]])
+  await assert.rejects(rig.rpc('botTask', { id: bot.id, op: 'add', text: '  ' }))
+  await sleep(300)
+  assert.equal(or.hits.length, 0, 'no turn')
+})
+
 test("A187: its stuck card: a task you ticked meanwhile stays done after Skip it, Turn it off turns it off; your words let it go on, a thread you stopped or not", async t => {
   const or = await openrouter(t, [], () => reply({ content: 'Ok.' }))
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })

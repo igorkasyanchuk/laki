@@ -59,6 +59,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *While you were away* counts what your bots finished or failed in their threads too, each line with the thread's name (a click opens it, a closed one as well).
 - A bot's Routines tab says how each routine's last run ended or why it was skipped, and why Laki turned one off, with *Turn on*. Under *When* it shows how Laki read the time and the next three runs.
 - A bot that was off, or a Mac that was asleep, for over a week: it's told how many of its updates were too old to keep, and where its workspaces stand now, instead of nothing.
+- Add a task to a bot's list yourself: a line above its Tasks with a priority, Enter adds it and stays for the next; the bot starts no turn for it.
 
 ## 0.115.0 · Dec 28, 2026
 
