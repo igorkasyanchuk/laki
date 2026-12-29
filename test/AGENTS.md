@@ -106,3 +106,4 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 | `test/branches.test.ts` | F279: the overview (one fetch, filters, an agent's own only), an update of many (merged, asked, skipped with why; none woken or pushed) |
 | `test/bot-auto.test.ts` | A184: a bot's question that answers itself: once, over a restart, not the user's turn; an answer, Wait for me, Pause all |
 | `test/stop-why.test.ts` | R367: spend caps off till set; a stopped turn says which cap or who; Continue; no bare Esc in the daemon |
+| `test/issue-taken.test.ts` | A195: a bot's second start on an issue: refused, `why`, two at once, another repo's number, an open PR |

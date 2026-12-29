@@ -1098,10 +1098,10 @@ export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' |
   const s = /(^|\n)\/([^\s/]*)$/.exec(before)
   return s ? { ch: '/', q: s[2], from: caret - s[2].length - 1 } : null
 }
-export type Ref = { closed?: true; n: number; title: string; url: string; kind: 'PR' | 'issue'; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number } // repo: owner/name, when the project has several GitHub remotes; blocked: the open issues it waits on
+export type Ref = { closed?: true; n: number; title: string; url: string; kind: 'PR' | 'issue'; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number; in?: string /* A195: the workspace started from it */ } // repo: owner/name, when the project has several GitHub remotes; blocked: the open issues it waits on
 // an issue's row: its repo (several remotes: upstream's #42 isn't origin's), who has it and the PRs that close it (#12
 // draft), so you don't start what someone already does
-const refSub = (r: Ref) => [r.repo, r.kind, r.closed && 'closed', r.assignees?.length ? r.assignees.map(a => `@${a}`).join(', ') : '', r.prs?.length ? r.prs.map(q => `#${q.number} ${q.state}`).join(', ') : ''].filter(Boolean).join(' · ')
+const refSub = (r: Ref) => [r.repo, r.kind, r.closed && 'closed', r.in && `in ${r.in}`, r.assignees?.length ? r.assignees.map(a => `@${a}`).join(', ') : '', r.prs?.length ? r.prs.map(q => `#${q.number} ${q.state}`).join(', ') : ''].filter(Boolean).join(' · ')
 // the rows a trigger offers, 8 at most: files (changed ones first when nothing is typed), refs by number or title words,
 // templates by name
 // U21: a mention's name or handle has the words typed (a space in them: a - in the handle)

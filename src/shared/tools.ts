@@ -456,7 +456,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         preset: str("claude (default), codex, gemini, grok, opencode, pi, cursor, their preset, shell or none"),
         name: str('short (its branch too)'),
         base: str('start branch (current)'),
-        branch: str('a local one, as it is'),
+        branch: str('a local one'),
         local: { type: 'boolean' },
         model: str("opus, sonnet or a full name"),
         effort: str('claude low…max, codex minimal…xhigh'),
@@ -464,21 +464,22 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         efforts: { type: 'object', description: 'a race: { "codex": "xhigh" }' },
         subagents: { type: 'integer', minimum: 1 },
         issue: str('URL or number, then prompt'),
+        why: str('bots: one more on a taken issue'),
         pr: str('a PR to work on'),
-        link: str("a PR it reviews, not checked out"),
+        link: str('a PR it reviews'),
         task: str("bots: your task's id it's for"),
-        presets: { type: 'array', items: { type: 'string' }, description: 'a race: 2-6, a worktree each' },
+        presets: { type: 'array', items: { type: 'string' }, description: 'a race: 2-6' },
         template: str('a template (laki_templates)'),
         action: str("an agent action (laki_actions), first"),
         group: str("a group (laki_state) that plainly fits"),
-        no_setup: { type: 'boolean', description: 'only when the user asks' },
-        start_at: str('only when asked: later (tomorrow at 9am), or "limit": once the limit resets'),
+        no_setup: { type: 'boolean', description: 'only when asked' },
+        start_at: str('only when asked: tomorrow at 9am, or "limit": its reset'),
       },
       ['project'],
     ),
     run: async a => {
       const k = await newWsKit(rpc, a)
-      const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, branch: a.branch || undefined, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: a.perm ? permAsk(a.perm) : (undefined as string | undefined), issue: a.issue, pr: a.pr, link: a.link, task: a.task, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars, ...filesOf(a) }, k.group) // the group's model, effort and mode too
+      const o = groupDefaults({ project: a.project, prompt: k.prompt, preset: a.preset || k.preset, name: a.name, base: a.base, branch: a.branch || undefined, local: !!a.local, model: a.model, effort: a.effort, subagents: a.subagents, perm: a.perm ? permAsk(a.perm) : (undefined as string | undefined), issue: a.issue, why: a.why, pr: a.pr, link: a.link, task: a.task, noSetup: a.no_setup === true || undefined, startAt: a.start_at === undefined || a.start_at === '' ? undefined : a.start_at === 'limit' ? ('limit' as const) : atOrThrow(a.start_at), from, place: k.place, agent: who ?? 'agent', vars: k.vars, ...filesOf(a) }, k.group) // the group's model, effort and mode too
       if (!k.prompt && !a.issue && !a.pr) throw new Error('a prompt, an issue or a PR')
       if (a.schema !== undefined && a.start_at) throw new Error('schema: not with start_at')
       Object.assign(o, schemaIn(a))

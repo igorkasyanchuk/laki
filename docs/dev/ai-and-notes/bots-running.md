@@ -66,3 +66,9 @@ What you sent over a restart (R181, `aiBack.ts`): a bot's chat and threads keep 
 with some as the daemon starts, and `botsWake`'s first step sends one at a time, once its bot may work (not paused, off, snoozed, quiet nor
 past its spend, a free place); `botsTick` looks again while some waits (a new day, Bots on again). A phone's, Telegram's, Slack's and a scheduled task's report are only counted (`left`) and said in the chat. A bot that asks you for another one:
 its asker, the chat and the card are kept in its `asks.json` (`picking`), and `asksBack` waits for the pick again.
+
+A195 (`issueTaken.ts`): before a bot's own `wsNew` (main.ts' call; not `wsFan`, a workflow's or yours) `issueClaim` finds the issue it's
+for (`issue`, else the prompt's first link when it's one of that project's) and a live workspace started from it, else an open PR that
+closes it (`issueList`, a minute's cache; GitHub not answering: only what's here counts). Refused with where, whose and the PR; a
+workspace out of its projects or hidden by Recording mode isn't named. `why` (20 characters or more) lets it, in its Activity. The ref
+is claimed until the call ends, so two at once make one.

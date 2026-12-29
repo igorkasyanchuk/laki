@@ -3586,6 +3586,8 @@ chat; the arrow keys move between cards.
 
 A bot's question waits for you without stopping its other work: only the news of the workspaces it's about waits for your
 answer (the line over its chat counts them; *Show now* lets them through).
+Two bots don't take one issue: one that asks for a workspace for an issue somebody is on, or that has an open pull request, is told
+where, whose and which PR. It may still start another by saying why, which its Activity shows. Your own starts are never held.
 A small question can say what the bot does by itself: *Goes with release-2 at 10:00*, 10 minutes to 24 hours on. Nobody
 answered by then: it goes with that option, once, as its own turn (never your approval), and *Change* on the question sends your
 pick after. *Wait for me*, an answer or any message of yours before that drops the time. While the bot is off, paused, quiet or

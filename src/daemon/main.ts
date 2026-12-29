@@ -120,7 +120,7 @@ import { popupFile, showAgain, showsRecent } from './showWhat.ts'
 import { phoneSend } from './phoneFile.ts'
 import { guardAdd, guardRm } from './tempGuards.ts'
 import { handoff, limitGoOn, limitPair } from './handoff.ts'
-import * as reviewsMod from './reviewsFor.ts'; import { landApi, landWire } from './landWatch.ts'; import { SILENT_TICK, silentTick, silentWire } from './botSilent.ts'
+import * as reviewsMod from './reviewsFor.ts'; import { issueClaim } from './issueTaken.ts'; import { landApi, landWire } from './landWatch.ts'; import { SILENT_TICK, silentTick, silentWire } from './botSilent.ts'
 import { stuckHooks } from './stuck.ts'
 import { prArtifacts } from './prArtifacts.ts'
 import { contextParts } from './contextParts.ts'
@@ -2006,10 +2006,10 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (sock && method === 'hook') await hookWho(sock, params ?? {}, known, app)
     // alerts.ts: a card that waits goes with its caller (its socket closed: a tool's timeout, a killed CLI); gone is
     // the daemon's alone, never a caller's
-    let left: (() => void) | undefined
+    let left: (() => void) | undefined, claimed: (() => void) | undefined // A195: a bot's start on an issue
     if (method === 'alertShow' || method === 'noticeShow' || method === 'popupShow' || method === 'tabConsult' || method === 'dataRestore') params = { ...(params && typeof params === 'object' ? params : {}), gone: sock && !sock.destroyed ? new Promise<void>(r => (sock.once('close', r), (left = () => sock.off('close', r)))) : undefined }
-    running.push(method)
-    begun.add(method)
+    if (bot && method === 'wsNew' && params && typeof params === 'object') ({ params, free: claimed } = await issueClaim(bot, params))
+    running.push(method), begun.add(method)
     try {
       if (process.env.LAKI_TEST_BUSY === method) for (const end = Date.now() + 3000; Date.now() < end; ); // a test's blocked event loop (restart.test.ts)
       const cid = (method === 'send' || method === 'answer' || method === 'wsNew') && typeof params?.cid === 'string' && params.cid ? params.cid.slice(0, 64) : undefined
@@ -2020,7 +2020,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
       if (bot) r = botsMod.botReads(bot, method, r) // A75: its reads cut to its projects, Recording mode's private ones out
     } finally {
       running.splice(running.lastIndexOf(method), 1)
-      left?.()
+      left?.(), claimed?.()
     }
   } catch (e) {
     agentLine(method, params, e)

@@ -294,3 +294,4 @@ redirect followed, 2 MB read at most, `conn.ts` `readCapped`), kept 15 minutes, 
 | `src/daemon/branchRows.ts` | F279: `wsOverview`: each live workspace's branch against its base (one fetch a repository), PR, tabs, artifacts; an agent's: its own and its workers' |
 | `src/daemon/askAuto.ts` | A184: a bot's question with a default and a time (`autoOf`), gone with once when nobody answered (`autoTick`, botsTick's; a report, never the user's turn), Wait for me (`botAskWait`) |
 | `src/daemon/stopWhy.ts` | R367: every turn Laki stops (`stopTurn`): who and why on its tab (`Tab.stopped`) before the Esc; `stopBy`, `escBy`, `stopScan` |
+| `src/daemon/issueTaken.ts` | A195: a bot's `wsNew` for an issue somebody is on: refused with where, who and the PR, unless with `why`; claimed till it's saved (`issueClaim`, main.ts' call) |
