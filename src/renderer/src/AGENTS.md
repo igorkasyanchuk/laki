@@ -146,6 +146,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/SettingsServers.tsx` | X10: `ServersSection` (Settings › Remote access › Servers), out of the window's load |
 | `src/renderer/src/chatLeft.ts` | U172: a bot's chat as you left it: its scroll when not at the end, its box's caret (`chatLeft`, `chatBack`, `useCaretBack`) |
 | `src/renderer/src/EarlierChat.tsx` | A138, U80: a chat read only in a dialog (`ReadChat`: a bot's previous one from Search, what a chat dropped past 600 lines) and the line over a chat that opens it (`EarlierLine`: `aiEarlier`); `earlierChat.css` |
+| `src/renderer/src/BotTextHistory.tsx` | A337: History under a bot's About, Instructions and Goal |
 | `src/renderer/src/BotOlder.tsx` | A192: a bot's older tasks (closed threads past 30), listed and read only; lazy |
 | `src/renderer/src/ChatMedia.tsx` | V22: pictures, GIFs and videos an answer points at, from what its chat may show (aiMedia): `MediaRow`, `MediaBig` (Thumbs' big view too) |
 | `src/renderer/src/mediaStep.ts` | U194: `MediaBig`'s moves (`stepOf`) and the pictures that come meanwhile (`picsMore`) |

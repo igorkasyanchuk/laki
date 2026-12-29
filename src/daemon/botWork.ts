@@ -44,6 +44,7 @@ import { OLDER_RE, olderNames, olderOf, olderRm } from './botOlder.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { whenSays } from '../shared/botWhen.ts'
 import { autoTick, botAskWait } from './askAuto.ts'
+import { textsOf } from './botText.ts'
 import { botsDigest } from './botDigest.ts'
 import { botTaskStuck, checkIn, stuckTick } from './stuckTask.ts'
 import { inboxTick } from './ownerAsk.ts'
@@ -1622,4 +1623,6 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botAskWait, botCheckIn, botTaskStuck, botHeldDrop, botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+// A337: a bot's About, Instructions or Goal as it was before each change, newest first
+const botTextHistory = (o: { id: string; field: string }) => textsOf(findBot(o.id).id, o.field)
+export const botWorkApi = { botTextHistory, botAskWait, botCheckIn, botTaskStuck, botHeldDrop, botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

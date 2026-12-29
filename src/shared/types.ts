@@ -1685,6 +1685,10 @@ export type BotRoute = { to: 'here' | 'thread' | 'new' | 'bot'; thread?: string;
 // A107: what a bot's chat works on (shared/botFocus.ts): one target, and each thing asked for in it
 export type BotFocus = { kind: 'link' | 'file' | 'spec' | 'workspace' | 'pr'; ref: string; title: string; items: { id: string; text: string; state: 'open' | 'done' | 'missing'; at: number; proof?: string /* the words seen in the result */ }[]; at: number }
 export type BotThread = { stopped?: true /* A99: your Stop there: a message elsewhere doesn't follow its workspaces again */; focus?: BotFocus; id: string; title: string; at: number; from?: number; quote?: string; n?: number; archived?: number; lane?: true }
+// A337: a bot's texts whose earlier versions are kept (botTextHistory), one as it was till then
+export const BOT_TEXTS = ['about', 'instructions', 'goal'] as const
+export type BotText = (typeof BOT_TEXTS)[number]
+export type BotTextWas = { text: string; at: number }
 export const BOT_GOAL_MAX = 300 // A10: a bot's standing goal, at most
 // K4: a bot's Quick prompts: a chip over its box sends one (⌥-click: into the box first)
 export type BotPrompt = { label: string; text: string }
@@ -2585,7 +2589,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 508
+export const API = 509
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

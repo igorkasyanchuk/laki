@@ -3176,6 +3176,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.bot-bar [role=tab]', 'Settings') // a tab of its own
       await nap(500) // its cards come in
     }, () => hasText('.bot-parts [role=tab]', 'Runs with')],
+    // A337: its Instructions changed as you click away: said, Undo puts them back, History has both
+    ['bot-texts', async () => {
+      const b = async () => (await rpc<View>('state')).bots![0]
+      const field = "[...document.querySelectorAll('.bot-set .bot-field')].find(e => /^Instructions/.test(e.innerText)).querySelector('textarea')"
+      const type = (text: string) => js(`(e => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, ${JSON.stringify(text)}), e.dispatchEvent(new Event('input', { bubbles: true })), e.dispatchEvent(new FocusEvent('focusout', { bubbles: true })), 0))(${field})`)
+      await type('Never merge on a Friday.')
+      await waitFor(async () => (await b()).instructions === 'Never merge on a Friday.', 'saved')
+      await nap(500) // the window has it too: what Undo goes back to
+      await type('n')
+      await waitFor(() => hasText('.toast', 'Instructions saved'), 'said')
+      await waitFor(async () => (await b()).instructions === 'n', 'the slip saved')
+      await nap(300) // its own toast, the newest
+      await js("[...document.querySelectorAll('.toast')].filter(t => /Instructions saved/.test(t.innerText)).at(-1).querySelector('.toast-undo').click()")
+      await waitFor(async () => (await b()).instructions === 'Never merge on a Friday.' && (await js<string>(`${field}.value`)) === 'Never merge on a Friday.', 'undone, in the field too')
+      await js("[...document.querySelectorAll('.bot-set .bot-field')].find(e => /^Instructions/.test(e.innerText)).querySelector('.bot-was > summary').click()")
+      await waitFor(() => js<boolean>("document.querySelectorAll('.bot-was[open] details').length >= 2"), 'both in History')
+      await pic('bot-texts-history')
+      await rpc('botSet', { id: (await b()).id, instructions: '' })
+    }, () => has('.bot-set .bot-was')],
     // U130: each part: every control named, every aria-describedby at text in sight; Never ask me on and off, saved
     ['bot-settings-parts', async () => {
       const never = async () => !!(await rpc<View>('state')).bots![0].never

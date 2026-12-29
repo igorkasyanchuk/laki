@@ -23,3 +23,7 @@ asked by `aiMerge`, `aiShip` and laki_archive on a turn that isn't your message 
 `checks` are '' asks (refused with never ask on). `ask` with never ask is an Inbox card (`ownerAsk.ts`; a PR gone red or closed by
 then isn't merged, nor a workspace shipped where an agent began to work since, and the card stays). A hand-off or a workspace it didn't start keeps its own, stricter rule. `actsSay` is
 `botSystem`'s sentence and laki_bot_workspaces' `byItself`. A bot's file (Export) doesn't carry it: permissions never go.
+
+A337 (`botText.ts`): `botSet` keeps each of `about`, `instructions` and `goal` it changes as it was (`textsKeep`, once the whole change passed; an
+empty one isn't kept) in `<data>/bots/<id>/texts.json` (0600, newest first, 10 a field), read by `botTextHistory { id, field }` (the user's
+alone, API 509, cap `bot.texts`). Restore and the toast's Undo are a `botSet` with that text. The folder is out of every agent's reach.

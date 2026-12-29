@@ -3405,6 +3405,8 @@ messaged. A bot's question shows in Needs you, with its answers to press right t
 asks one or reports to one; an agent may hand one a task (`laki bot ask`), and the bot hears it as that workspace's
 request, never yours. A bot that sends a task to a workspace it didn't start hears when that agent's turn ends (once,
 no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its MCP tool, `laki_tell_bot`). Off, the rail's Bots goes and every ask is refused; the bots are kept.
+*About*, *Instructions* and *Goal* save as you click away, with *Undo* in the toast; *History* under each keeps the last 10 it was
+before, with *Restore*. They go with the bot when it's deleted (30 days in Deleted, as all of it), and an export has none of them.
 
 **Its own work.** Its **Tasks** tab is its task list (it keeps it with its tools; a waiting one says what it waits on,
 its agent, CI, a review, you or a time, and for how long; one that waits on other tasks of its own says *after …*, and

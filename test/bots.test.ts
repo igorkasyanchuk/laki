@@ -394,6 +394,34 @@ test("bots: laki_bot_remember keeps a line of its own, in its next prompt; the o
 })
 
 // the list's group, pins (top and rail: the rail's 5 places shared with workspaces, specs and brainstorms), Instructions
+test('A337: a bot’s About, Instructions and Goal as they were: one version a change, the last 10, newest first; no change or a refused one, none; put back, the current one is a version too', async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true, ai: { on: true, backend: 'claude' } })
+  const { id } = await rig.rpc('botAdd', { name: 'Helper', about: 'Reviews PRs.', instructions: 'Rule 0' })
+  const was = async (field = 'instructions') => (await rig.rpc('botTextHistory', { id, field })).map((v: any) => v.text)
+  assert.deepEqual(await was(), [])
+  await rig.rpc('botSet', { id, instructions: 'Rule 1' })
+  await rig.rpc('botSet', { id, instructions: 'x', about: 'x' })
+  assert.deepEqual([await was(), await was('about'), await was('goal')], [['Rule 1', 'Rule 0'], ['Reviews PRs.'], []])
+  await rig.rpc('botSet', { id, instructions: ' x ', pinned: true })
+  await assert.rejects(rig.rpc('botSet', { id, instructions: 'lost?', goal: 'g'.repeat(5000) }), /a goal of \d+ characters at most/)
+  assert.deepEqual(await was(), ['Rule 1', 'Rule 0'], 'no change, or none saved: no version')
+  // put back: what it replaced is a version; one that was empty is none
+  await rig.rpc('botSet', { id, instructions: 'Rule 0' })
+  assert.deepEqual(await was(), ['x', 'Rule 1', 'Rule 0'])
+  await rig.rpc('botSet', { id, instructions: '' })
+  await rig.rpc('botSet', { id, instructions: 'n0' })
+  assert.deepEqual((await was()).slice(0, 2), ['Rule 0', 'x'])
+  for (let n = 1; n <= 10; n++) await rig.rpc('botSet', { id, instructions: `n${n}` })
+  assert.deepEqual(await was(), Array.from({ length: 10 }, (_, n) => `n${9 - n}`), 'the 11th pushes the oldest out')
+  assert.deepEqual(await was('about'), ['Reviews PRs.'], 'each field its own')
+  assert.equal(statSync(join(rig.data, 'bots', id, 'texts.json')).mode & 0o777, 0o600)
+  await assert.rejects(rig.rpc('botTextHistory', { id, field: 'name' }), /field: about, instructions, goal/)
+  assert.doesNotMatch(JSON.stringify(await rig.rpc('botExport', { id })), /Rule 1/)
+  await rig.rpc('botRm', { id })
+  assert.ok(!existsSync(join(rig.data, 'bots', id, 'texts.json')))
+})
+
 test("bots: botSet's group, pinned, railPin and instructions within their limits; the rail's places shared", async t => {
   const rig = await fresh(t)
   await rig.rpc('settingsSet', { bots: true, ai: { on: true, backend: 'claude' } })

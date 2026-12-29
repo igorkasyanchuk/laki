@@ -21,7 +21,7 @@ import { hasCap } from '../../shared/caps'
 import { parseSlash, SLASH, slashNew, slashNo } from '../../shared/botSlash'
 import { focusDone, focusOf } from '../../shared/botFocus'
 import { hm, limitWords } from '../../shared/botHold'
-import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
+import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotText, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { askPress } from '../../shared/botRows'
 import { batchMay } from '../../shared/batchCard'
@@ -36,6 +36,7 @@ import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
 import { MemoryList } from './Project'
 import { BOT_CARDS, type BotFieldId } from './botFields'
+import { BotTextHistory } from './BotTextHistory'
 import { Group, Says } from './SettingsKit'
 import { BotTurnView, BotField, BotArtifacts, BotBatches, BotShelf, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, Unsent, WAIT_ON, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTerm, BotTools, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
@@ -479,7 +480,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                   </div>
                 </div>
               ) : (
-                <BotSettings key={b.id} b={b} view={view} groups={groups} />
+                <BotSettings key={b.id} b={b} view={view} groups={groups} undo={undo} />
               )}
             </>
           )}
@@ -1632,11 +1633,21 @@ function IconPick({ b, onPick, onFace }: { b: Pick<BotView, 'icon' | 'color' | '
 }
 type Part = 'general' | 'runs' | 'limits' | 'folders' | 'perms' | 'vault' | 'tools'
 const PARTS: [Part, string][] = [['general', 'General'], ['runs', 'Runs with'], ['limits', 'Limits'], ['folders', 'Folders'], ['perms', 'Permissions'], ['vault', 'Vault'], ['tools', 'Tools']]
-function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: string[] }) {
+function BotSettings({ b, view, groups, undo }: { b: BotView; view: View; groups: string[]; undo?: (text: string, back: () => unknown) => void }) {
   const [err, setErr] = useState('')
   const [part, setPart] = useState<Part>(() => (vaultFill.v ? 'vault' : 'general')) // the box's Save to vault… opens its Vault
   const set = (o: object) => (setErr(''), api.call('botSet', { id: b.id, ...o }).catch(fail(setErr)))
   const blur = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value.trim() !== String(was ?? '') && void set({ [k]: e.currentTarget.value })
+  // A337: its texts save as you click away: said, with Undo, and each one before kept (History)
+  const text = (k: BotText, what: string) => (e: { currentTarget: { value: string } }) => {
+    const [was, next] = [b[k] ?? '', e.currentTarget.value]
+    if (next.trim() === was) return
+    setErr('')
+    api.call('botSet', { id: b.id, [k]: next }).then(() => undo?.(`${what} saved`, () => back(k, was)), fail(setErr))
+  }
+  const [put, setPut] = useState<Partial<Record<BotText, { n: number; text: string }>>>({}) // one put back: its field again, with it
+  const back = (k: BotText, text: string) => set({ [k]: text }).then(() => setPut(p => ({ ...p, [k]: { n: (p[k]?.n ?? 0) + 1, text } })))
+  const history = (k: BotText) => hasCap(view, 'bot.texts') && !api.answerOnly && <BotTextHistory b={b} field={k} now={b[k]} onSet={t => back(k, t)} />
   const num = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value !== String(was ?? '') && void set({ [k]: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })
   const backend = b.backend ?? view.settings.ai?.backend ?? 'openrouter'
   const said = useModels(backend, b.preset)
@@ -1689,17 +1700,32 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
     ),
     about: name => (
       <BotField name={name} says="Who it is and how it works: what it does, what it leaves to you.">
-        {by => <textarea {...by} defaultValue={b.about} rows={5} placeholder="You review the team's PRs: read the diff, run its tests, say what's risky" onBlur={blur('about', b.about)} />}
+        {by => (
+          <>
+            <textarea {...by} defaultValue={put.about?.text ?? b.about} rows={5} placeholder="You review the team's PRs: read the diff, run its tests, say what's risky" onBlur={text('about', 'About')} key={put.about?.n} />
+            {history('about')}
+          </>
+        )}
       </BotField>
     ),
     goal: name => (
       <BotField name={name} says="What it works toward, in every turn.">
-        {by => <input {...by} defaultValue={b.goal ?? ''} maxLength={BOT_GOAL_MAX} placeholder="The v2 API shipped by Friday" onBlur={blur('goal', b.goal)} />}
+        {by => (
+          <>
+            <input {...by} defaultValue={put.goal?.text ?? b.goal ?? ''} maxLength={BOT_GOAL_MAX} placeholder="The v2 API shipped by Friday" onBlur={text('goal', 'Goal')} key={put.goal?.n} />
+            {history('goal')}
+          </>
+        )}
       </BotField>
     ),
     instructions: name => (
       <BotField name={name} says="Its rules: how to report, what never to do, when to ask you first.">
-        {by => <textarea {...by} defaultValue={b.instructions ?? ''} rows={5} placeholder="Report in three lines. Never merge on a Friday." onBlur={blur('instructions', b.instructions)} />}
+        {by => (
+          <>
+            <textarea {...by} defaultValue={put.instructions?.text ?? b.instructions ?? ''} rows={5} placeholder="Report in three lines. Never merge on a Friday." onBlur={text('instructions', 'Instructions')} key={put.instructions?.n} />
+            {history('instructions')}
+          </>
+        )}
       </BotField>
     ),
     prompts: name => <BotPromptsEdit b={b} name={name} />,

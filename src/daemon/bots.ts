@@ -40,6 +40,7 @@ import { plainLine } from '../shared/island.ts'
 import { mailTaken } from './mailbox.ts'
 import { widgetEvent } from './widgetEvents.ts'
 import { phoneBotAsk, phoneBotDone, type Shown } from './botPhone.ts'
+import { textsKeep } from './botText.ts'
 import { batchHooks, botPhone, hearHooks, hidden as phoneHidden, unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
@@ -642,6 +643,7 @@ export function botSet(o: { id: string; acts?: unknown; name?: string; about?: s
   if (o.tools !== undefined) next.tools = toolsOf(next, o.tools) // A13
   const out = o.projects === undefined ? [] : state.workspaces.filter(w => botIn(b, w.project) && !botIn(next, w.project))
   const kept = out.filter(w => ownerOf(w) === b)
+  textsKeep(b, next) // A337
   Object.assign(b, next)
   // S86: what's outside its projects now: taken back, what it was to hear of it dropped (fromBot stays: history), said once
   for (const w of out) {

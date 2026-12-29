@@ -517,3 +517,4 @@ needs no bump: `settingsSet` keeps any field.
 506: `widgetFace({ id, sample, ws })`: a button extension's label, badge and tip over a sample or a fixture (U361)
 507: `widgetSet({ net })` takes a list of exact https origins too (the user's), `net` in the view the same (S114)
 508: `gitLock({ ws, said })`: the lock file in git's words, left over or which git holds it (null: none there); `gitUnlock({ ws, said })`: Remove lock, the user's (F280)
+509: `botTextHistory({ id, field })`: a bot's About, Instructions or Goal as it was before each change, newest first (A337)
