@@ -37,6 +37,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Extensions, workflows and `laki events` hear when an agent's turn begins: `turn.start`, with the start of its prompt.
 - Each agent's hook and each `laki` command starts about 7 ms sooner: Node's web client, which they don't use, isn't loaded.
 - Laki's window loads 24 KB less before it first draws: the models' prices and the bots' starters come after.
+- With many projects, Laki asks the disk less: what it shows of each project's folder is read every 2 seconds, not at each change. `laki doctor` says how often the window's picture is put together, and how long it takes.
 
 ## 0.117.0 · Dec 29, 2026
 

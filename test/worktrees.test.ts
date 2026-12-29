@@ -1552,7 +1552,7 @@ test("a project's folder moved: gone in the view; Change folder takes the same r
 
   const moved = `${rig.repo}-moved`
   renameSync(rig.repo, moved)
-  assert.equal((await proj()).gone, true)
+  await until(async () => (await proj()).gone === true, 'gone in the view')
   assert.deepEqual(await rig.rpc('folderMove', { project: p.id }), { gone: true }, 'Check again: still gone')
   await assert.rejects(rig.rpc('folderMove', { project: p.id, path: moved, from: { ws: ws.id, tab: tab.id } }), /an agent can't change a project's or a worktree's folder/)
   const other = join(rig.home, 'other')

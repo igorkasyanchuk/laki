@@ -6,10 +6,10 @@
 // alertShow, Laki's own) naming the workspace, the agent and what it asks, with Open tab, and Allow and Deny for a short
 // permission ask read whole; once per wait, none under Do not disturb, a muted or hidden workspace (Recording mode);
 // closed as the tab stops waiting
-import { type Agent, codexBoxed, isAgent, PERM_RANK, PERM_WORDS, permRank, PERMS, type RunAction, type Sep, type Tab, type View, withinCeiling } from '../shared/types.ts'
+import { type Agent, codexBoxed, isAgent, PERM_RANK, PERM_WORDS, permRank, PERMS, type RunAction, type Sep, type Tab, type TabView, withinCeiling } from '../shared/types.ts'
 import { OPEN_TAB, secretHolds, waitKind } from '../shared/ask.ts'
 import { alertClose, alertShow } from './alerts.ts'
-import { answer, broadcast, changed, clients, leadMode, log, presetNamed, save, sessions, startsAskless, state, tabStatus, turnWaits, view } from './core.ts'
+import { answer, broadcast, changed, clients, leadMode, log, presetNamed, save, sessions, startsAskless, state, statusOf, tabStatus, tabView, turnWaits } from './core.ts'
 import { ownArgs } from './loginShell.ts'
 import { dndOn } from './queue.ts'
 import { hidden, ownMute } from './phone.ts'
@@ -90,7 +90,7 @@ function show(t: Tab, question: string) {
   if (!c || c.id || tabStatus(t.id) !== 'waiting' || !clients.size) return
   const ws = state.workspaces.find(w => w.id === t.workspace)
   if (dndOn() || ownMute(ws) || hidden(ws)) return // a bot's mute aside: it had its chance (waitCardAfter), or can't answer this one
-  const ask = (view() as View).tabs.find(x => x.id === t.id)?.ask ?? sessions.get(t.id)?.ask() // the hook's ask with its menu, as the window shows it
+  const ask = tabView(t, statusOf(t)).ask ?? sessions.get(t.id)?.ask() // the hook's ask with its menu, as the window shows it
   const short = !!ask?.tool && !!ask.what && !ask.what.endsWith('…') && ask.what.length <= ALLOW_MAX && (ask.options?.length ?? 0) !== 1 // Allow and Deny: its first and last
   const text = `${t.name} in ${ws?.name ?? t.workspace} waits for you: ${(ask?.what ? `${ask.tool ?? ''} ${ask.what}` : question).trim().slice(0, 400)}`
   try {
@@ -109,7 +109,7 @@ function show(t: Tab, question: string) {
 export function waitCardsWire() {
   turnWaits.add((t, o) => {
     if (!whose(t) || cards.has(t.id)) return
-    const tv = (view() as View).tabs.find(x => x.id === t.id)
+    const tv: TabView | undefined = state.tabs.includes(t) ? tabView(t, statusOf(t)) : undefined // F273: that tab alone, not the whole view
     const kind = waitKind({ ask: tv?.ask, planAsk: tv?.planAsk, secret: tv?.secret, elicit: tv?.elicit }, o.question)
     const mayNot = kind === 'perm' || !!tv?.planAsk || (!!tv && secretHolds(tv)) || !!tv?.elicit || tv?.ask?.tool === 'ExitPlanMode'
     const c: { id?: string; timer?: NodeJS.Timeout; watch?: NodeJS.Timeout } = {}

@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { bareSet, bareWhy } from '../src/daemon/gitFence.ts'
 import { doctorRows } from '../src/shared/types.ts'
-import { fresh } from './helpers.ts'
+import { fresh, until } from './helpers.ts'
 
 test("core.bare=true on a checkout: the doctor and the card say so, its git's failure says why, --fix and Repair set it back", async t => {
   const rig = await fresh(t)
@@ -14,7 +14,7 @@ test("core.bare=true on a checkout: the doctor and the card say so, its git's fa
   assert.equal(bareSet(rig.repo), false)
   g('config', 'core.bare', 'true')
   assert.equal(bareSet(rig.repo), true)
-  assert.equal((await rig.rpc('state')).projects.find((x: any) => x.id === p.id).bare, true, "the card's")
+  await until(async () => (await rig.rpc('state')).projects.find((x: any) => x.id === p.id).bare === true, "the card's")
   // a git that fails for it in the checkout (core's git: every caller's): said as such
   const e = (() => {
     try {

@@ -147,7 +147,7 @@ export * from './layouts.ts' // layouts and uiDo (layouts.ts), as other modules 
 export { APPS, apps, BROWSERS, openIn, openPath } from './openIn.ts' // Open in's, as other modules import them from here
 export { diskFullNow, save, saveErrNow, saveFlush, saveNow, saveStop } // state.json's writes (stateSave.ts), as other modules import them from here
 export { hookSpool, netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
-import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'
+import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'; import { FRESH, fresh, freshDrop, viewCost, viewTook } from './viewFacts.ts'
 export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf, memoryParse, memoryParts, memoryRm, memoryRoot, memorySet, memoryText, notesOf, notesSet } from './projectMemory.ts' // a project's memory and notes (projectMemory.ts), as other modules import them from here
 import { bareSet, bareWhy, gitGuard, gitTampered, gitWrites, SAFE_GIT, safeGitEnv } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
@@ -850,7 +850,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
     ...(!w.muted && (proj?.muted ? { muted: true, mutedBy: 'project' as const } : botQuiet(w, wsTabs) && { muted: true, mutedBy: 'bot' as const })), // Mute project, a bot's (phone.ts botQuiet): every check of a workspace's muted holds
     spend: capView(w, wsTabs, proj),
     cost: wsCost(w, wsTabs, proj),
-    ...(s => ({ setup: s, setupTail: s ? setupTail(w) : undefined }))(existsSync(setupMarker(w))),
+    ...(s => ({ setup: s, setupTail: s ? setupTail(w) : undefined }))(fresh(`setup|${w.id}`, FRESH, () => existsSync(setupMarker(w)))),
     // what runs there
     ports: ports.get(w.id) ?? [], // $PORT, while something of its own listens there (F95)
     procs: procs.get(w.id),
@@ -896,17 +896,18 @@ export function pictureOf(p: Project) {
 }
 function projectView(p: Project, cfg?: ProjectConfig) {
   if (p.kind) return p
+  const disk = <T>(what: string, read: () => T) => fresh(`${p.path}|${what}`, FRESH, read) // F273
   const c = cfg ?? projectConfig({ project: p.id } as Workspace), h = cfgWait(p), pic = p.picture === false ? '' : pictureOf(p)
   return {
     ...p, root: undefined, // Project.root: folderMove.ts' same-repo check, not the window's
     ...(pic && { picture: pic }),
     ...(h && { cfgWait: h }),
     ...(c.setup && { hasSetup: true }),
-    ...(!p.host && p.git !== false && existsSync(join(p.path, '.gitmodules')) && { hasSubmodules: true }),
+    ...(!p.host && p.git !== false && disk('subs', () => existsSync(join(p.path, '.gitmodules'))) && { hasSubmodules: true }),
     ...((b => b && { branchPrefix: b })(ownPrefix(p))),
     ...(c.prompts?.length && { repoTemplates: c.prompts }),
-    ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !existsSync(p.path) && { gone: true }), ...(!p.host && !p.kind && bareSet(p.path) && { bare: true as const }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
-    ...(inRepo(p) && { memory: memoryOf(p), notes: notesOf(p) }),
+    ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !disk('there', () => existsSync(p.path)) && { gone: true }), ...(!p.host && !p.kind && disk('bare', () => bareSet(p.path)) && { bare: true as const }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
+    ...(inRepo(p) && { memory: disk('memory', () => memoryOf(p)), notes: disk('notes', () => notesOf(p)) }),
   }
 }
 
@@ -1013,7 +1014,9 @@ export function changed() {
     pending = null
     tick('view')
     if ((k => k !== toolsWas && ((toolsWas = k), true))(toolsKey())) tick('tools')
+    const t0 = performance.now()
     const v = view()
+    const built = performance.now() - t0
     for (const t of v.tabs) rtOf(t.id).askKey = JSON.stringify(t.ask ?? null) // what the clients were given
     prune() // a pushed ask answered or gone: its Telegram message says so now
     const busyWs = new Set(v.tabs.filter(t => t.status === 'running' && tracked(t)).map(t => t.workspace))
@@ -1023,8 +1026,10 @@ export function changed() {
     keepAwake('remote', remoteAwake()) // D8
     whenDone(agents)
     ptyTurns()
-    if (!clients.size) return void (sent = undefined) // nobody to send it to
+    if (!clients.size) return void ((sent = undefined), viewTook(built)) // nobody to send it to
+    const t1 = performance.now()
     const snap = viewSnap(v)
+    viewTook(built + performance.now() - t1)
     if (sentEqual(sent, snap)) return
     sent = snap
     const ev = { ev: 'state', view: v, snap } // main.ts reuses snap for ?patch=1, strips it on the wire
@@ -2088,7 +2093,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     if (sessions.get(tab.id) === s && tab.kind === 'agent' && rtOf(tab.id).status === 'running' && !asleep.has(tab.id) && died !== 'back') stuck(tab, 'exited', { code }) // #3: died mid-turn (one we ended isn't in sessions)
     if (sessions.get(tab.id) === s && tab.kind === 'agent' && ['running', 'waiting'].includes(rtOf(tab.id).status) && !asleep.has(tab.id)) setTimeout(() => (died === 'back' || sessions.get(tab.id) === s) && runHooks.gone?.([tab.id], died ? "the terminals' process stopped during its turn" : `its agent ended (code ${code})`, 'failed'), died ? 0 : RUN_GONE_MS).unref() // R178: its turn's own end may still be on its way
     if (tab.kind === 'setup' && sessions.get(tab.id) === s && code !== 0) s.term.write('', () => setupFailed(ws, tab, code, s.screenText(6)))
-    if (tab.kind === 'setup') rmSync(setupMarker(ws), { force: true }), (yours => s.term.write('', () => scriptLog(ws, 'setup', tab.cmd ?? '', born, code, s.allText().replace(/\s*\[process exited[^\]]*\]\s*$/, ''), yours)))(sessions.get(tab.id) !== s) // less the session's own exit line
+    if (tab.kind === 'setup') rmSync(setupMarker(ws), { force: true }), freshDrop(`setup|${ws.id}`), (yours => s.term.write('', () => scriptLog(ws, 'setup', tab.cmd ?? '', born, code, s.allText().replace(/\s*\[process exited[^\]]*\]\s*$/, ''), yours)))(sessions.get(tab.id) !== s) // less the session's own exit line
     // one we ended (close, restart, wake, archive, shutdown) is no longer in sessions: not this tab's end any more
     if (sessions.get(tab.id) !== s) return
     if (asleep.has(tab.id)) return changed() // put to sleep (sleepTick): it stays, and says so
@@ -3324,7 +3329,7 @@ export function runSetup(ws: Workspace, setup: string, agent?: string, cause: Ca
   const was = ws.setupFail
   delete ws.setupFail
   if (was && state.tabs.some(t => t.id === was.tab)) closeTab(was.tab) // again: the one before goes
-  writeFileSync(setupMarker(ws), String(Date.now()))
+  writeFileSync(setupMarker(ws), String(Date.now())), freshDrop(`setup|${ws.id}`)
   return addTab(ws.id, { kind: 'setup', name: 'setup', cmd: setup, agent, ...cause })
 }
 
@@ -4449,8 +4454,8 @@ export async function doctor(): Promise<Doctor> {
   const loose = (await Promise.all(state.projects.map(async p => ({ project: p.name, loose: (await gitTidyMod.loose?.(p)) ?? 0 })))).filter(x => x.loose > 0) // B8: over gitTidy.ts' LOOSE_MANY; count-objects only (no du)
   const bare = state.projects.filter(p => !p.host && !p.kind && !p.archived && bareSet(p.path)).map(p => p.name) // R5
   const saves = saveSaid()
-  const missed = beforeMissed()
-  return { ...(saves && { saves }), ...(missed && { missed }), logs: summarizeLog(logTail(join(dir, 'daemon.log'), 1e5), Date.now()), ...(bare.length && { bare }), ...(loose.length && { loose }), ...(keysLeft().length && { keysLeft: keysLeft() }), git: onPath('git'), gh, ...(gh === 'in' && { ghCodespace: /Token scopes:.*\bcodespace\b/.test(String(said)) }), cloudflared: onPath('cloudflared'), idb: onPath('idb'), agents, path: pathFrom, hooks: await hooksRun(), hookFiles: hookFilesOk(), secrets: { on: !!state.settings?.hideSecrets, held: envSplit(plainEnv(), envAllowOf('claude', presetNamed('claude')?.envAllow)).held.length }, ...(STARTER_DROPPED.length && { starterEnv: STARTER_DROPPED }), backup: { tm: !!state.settings?.tmExclude, spotlight: !!state.settings?.spotlightExclude, ...(spotWhy.size && { skipped: [...spotWhy.values()] }) } }
+  const missed = beforeMissed(), views = viewCost()
+  return { ...(saves && { saves }), ...(views && { views }), ...(missed && { missed }), logs: summarizeLog(logTail(join(dir, 'daemon.log'), 1e5), Date.now()), ...(bare.length && { bare }), ...(loose.length && { loose }), ...(keysLeft().length && { keysLeft: keysLeft() }), git: onPath('git'), gh, ...(gh === 'in' && { ghCodespace: /Token scopes:.*\bcodespace\b/.test(String(said)) }), cloudflared: onPath('cloudflared'), idb: onPath('idb'), agents, path: pathFrom, hooks: await hooksRun(), hookFiles: hookFilesOk(), secrets: { on: !!state.settings?.hideSecrets, held: envSplit(plainEnv(), envAllowOf('claude', presetNamed('claude')?.envAllow)).held.length }, ...(STARTER_DROPPED.length && { starterEnv: STARTER_DROPPED }), backup: { tm: !!state.settings?.tmExclude, spotlight: !!state.settings?.spotlightExclude, ...(spotWhy.size && { skipped: [...spotWhy.values()] }) } }
 }
 // R6: what a bug report needs, as text (laki doctor --bundle, Copy diagnostics): versions, the doctor, each agent's
 // version, counts, the Labs on, the logs' last lines; redacted (diagRedact)

@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { Project, Workspace } from '../shared/types.ts'
 import { changed, findProject, findWs, git, log, save, state, worktreeDo, wsLog } from './core.ts'
+import { freshDrop } from './viewFacts.ts'
 import { brokenOf } from './files.ts'
 import { bareSet, SAFE_GIT } from './gitFence.ts'
 import { broken } from './hosts.ts'
@@ -53,6 +54,7 @@ export async function repairBare(only?: Project) {
   const did: string[] = []
   for (const p of only ? [only] : state.projects.filter(p => !p.host && !p.kind && !p.archived && bareSet(p.path))) {
     await git(p, ...SAFE_GIT, 'config', '--file', join(p.path, '.git', 'config'), 'core.bare', 'false')
+    freshDrop(`${p.path}|`)
     log(`project ${p.name}: core.bare was true, set to false`)
     did.push(`${p.name}: set core.bare back to false (it broke every worktree)`)
   }

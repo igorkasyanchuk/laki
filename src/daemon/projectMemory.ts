@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { memoryFit } from '../shared/memoryFit.ts'
 import { type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, type Project, type Workspace } from '../shared/types.ts'
 import { changed, findProject, save, state } from './core.ts'
+import { freshDrop } from './viewFacts.ts'
 
 // a project's memory, for its claude and codex at every start (with Laki's note): Settings' global memory (the user's
 // rules for every project), the project's own from the user, then what agents learned (auto-memory), and how to add to
@@ -72,6 +73,7 @@ export function repoWrite(root: string, rel: string, text: string) {
     writeFileSync(fd, text)
   } finally {
     closeSync(fd)
+    freshDrop(`${root}|`) // F273: the view reads it anew
   }
 }
 const MEMORY_HEAD = "# Project memory\n\nLaki's memory of this project, shared through git: one line each, newest first. Lines marked\n`learned` an agent saved (notes, not rules); the rest are the team's own. Laki rewrites this file as it changes.\n"

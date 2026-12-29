@@ -136,7 +136,7 @@ import { elicitAnswer } from './elicit.ts'
 import { projectSkills, wsTools } from './wsTools.ts'
 import { gatedBrowse, gateLog } from './browserGate.ts'
 import { type Follower, followNew, followsOff } from './botFollow.ts'
-import { wakeOn, wakeTick } from './wakeOn.ts'; import { napTick } from './flowSleep.ts'; import { gitLock, gitUnlock } from './worktreeOps.ts'; import { artifactBack, artifactRm } from './artRm.ts'
+import { wakeOn, wakeTick } from './wakeOn.ts'; import { napTick } from './flowSleep.ts'; import { gitLock, gitUnlock } from './worktreeOps.ts'; import { artifactBack, artifactRm } from './artRm.ts'; import { freshDrop } from './viewFacts.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { keptNames, secretsBack, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { runPart, fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
@@ -1115,7 +1115,7 @@ const api = {
       } catch (e) { log(`testReset ${t.id}: ${(e as Error).message}`) }
     for (const w of core.state.workspaces.filter(w => w.kind === 'worktree')) await core.wsRm(w.id).catch(e => log(`testReset ${w.id}: ${(e as Error).message}`))
     for (const k of Object.keys(core.state)) delete (core.state as Record<string, unknown>)[k]
-    Object.assign(core.state, structuredClone(BORN))
+    Object.assign(core.state, structuredClone(BORN)), freshDrop('')
     core.save()
     core.changed()
   },
