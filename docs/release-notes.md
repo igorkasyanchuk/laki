@@ -42,6 +42,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Finish review…* in the Review tab ends your review of a PR in Laki: a summary, and *Comment*, *Approve* or *Request changes*, sent as one review with your comments. Commits pushed since you read the diff hold an *Approve* until you say so again.
 - *GitHub account* in a project's settings: a work and a personal account on one Mac, each project as its own, with no `gh auth switch`. PRs, checks, Ship, issues, reviews asked of you and `gh` in its tabs go as it; the token stays with `gh`.
 - A pull request from a fork opens without running your setup script and without your `.env` or its submodules: its code would run as you. A strip says so; *Run setup…* first shows the command, the files it copies and what the pull request changed of what runs, and only you can let it.
+- Idle agents can sleep after 5 or 10 minutes (Settings › Resources › *Sleep idle agents after*), and do so on time while you're away from the Mac too.
 
 ## 0.115.0 · Dec 28, 2026
 

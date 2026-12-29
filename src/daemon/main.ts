@@ -2492,7 +2492,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('warmCompact', 20000, () => warmTick()) // C4: a big idle Claude chat compacted before its cache goes cold (settings.warmCompact)
   ticks.register('shellTick', 2000, () => core.shellTick(), { idle: 'pause' })
   ticks.register('shellCwds', Number(process.env.LAKI_SHELL_CWDS_MS) || 60_000, shellsMod.shellCwds, { idle: 'pause' }) // a crash's next start: each shell in its folder (none moves while you're away)
-  ticks.register('sleepTick', 60000, () => resourcesMod.sleepTick(), { idle: 'slow' })
+  ticks.register('sleepTick', 60000, () => resourcesMod.sleepTick())
   ticks.register('wakeTick', Number(process.env.LAKI_WAKE_MS) || 5000, () => wakeTick()) // A36
   ticks.register('longTurnTick', 60000, () => longTurnTick())
   ticks.register('ticketTick', Number(process.env.LAKI_TICKET_TICK_MS || 30000), () => ticketTick(), { idle: 'slow' }) // linked tickets: each due workspace's script

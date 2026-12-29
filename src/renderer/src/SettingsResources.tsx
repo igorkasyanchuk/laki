@@ -34,7 +34,7 @@ export type TrashApi = { list: () => Promise<WsTrashed[]>; restore: (id: string)
 export type KeptApi = { list: () => Promise<KeptArts[]>; rm: (dir?: string) => Promise<unknown>; open: (dir: string, file?: string) => Promise<unknown>; start: (k: KeptArts, file: string) => void; prompt?: (k: KeptArts, file: string) => void /* into the open workspace's agent's prompt */ }
 
 const HELPER_SLEEP: [number, string][] = [[0, 'As other agents'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour']] // U20
-const SLEEP: [number, string][] = [[0, 'Never'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']]
+const SLEEP: [number, string][] = [[0, 'Never'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']]
 const KIND: Record<string, string> = { main: 'Laki: the app (windows, menus, notifications)', renderer: 'a window: what it draws and runs', 'gpu-process': 'GPU: drawing every window and the bubbles', network: 'network', audio: 'audio', storage: 'storage', daemon: 'the daemon: sessions, hooks, scans, the API' }
 // the last 5 minutes of the totals, a sample every 3 s while the page is open (kept while the app runs): the graph
 const HISTORY: { at: number; kb: number; cpu: number }[] = []

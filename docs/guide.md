@@ -4693,7 +4693,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   under *Laki itself*. Then each tab, biggest first (or busiest first: *By CPU*), with its processes under it (a
   click); the total has CPU beside memory (100% is one core) and a graph of both over the last minutes. *Sleep* ends an idle Claude or Codex
   tab's process now; *Open* goes to the tab.
-  *Sleep idle agents after* (8 hours by default; Never, or 15 minutes to 8 hours) does it on its own for an idle Claude or Codex
+  *Sleep idle agents after* (8 hours by default; Never, or 5 minutes to 8 hours) does it on its own for an idle Claude or Codex
   tab nobody is looking at, quiet that long. A sleeping tab keeps its screen and says so; looking at it, a key, or a
   message (`laki send`, a scheduled task, the PR buttons) resumes the chat (`--resume`), and a message waits until
   it's up. Never one with a dev server listening under it, getting PR feedback (the PR switches), or on an SSH

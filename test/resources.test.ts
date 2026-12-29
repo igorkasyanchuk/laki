@@ -345,3 +345,20 @@ test("Disk: a workspace's worktree and its node_modules measured; a folder gone 
   assert.ok((await at(a.ws.id))?.soon, "alpha: its day's notice (its files go to the trash)")
   assert.equal((await at(b.ws.id))?.soon, undefined, 'beta: not listed, not noticed')
 })
+
+test('U354: sleep after 5 and 10 minutes, on time with nobody at the Mac too', async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi', local: true })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'first turn')
+  const at = (min: number) => rig.rpc('sleepTick', { now: Date.now() + min * 60e3 })
+  for (const n of [5, 10]) {
+    await rig.rpc('settingsSet', { sleepAfter: n })
+    assert.deepEqual(await at(n - 1), [], `${n}: not yet`)
+    assert.deepEqual(await at(n + 0.1), [tab.id], `${n}: asleep`)
+    await rig.rpc('send', { target: tab.id, text: `after ${n}` })
+    await until(async () => (await rig.screen(tab.id)).includes(`answer: after ${n}`) && (await rig.tab(ws.id)).status === 'idle', 'awake again', 15000)
+  }
+  // every beat of it: ticks.ts' slow would make 5 minutes 10
+  assert.match(readFileSync(new URL('../src/daemon/main.ts', import.meta.url), 'utf8'), /ticks\.register\('sleepTick', 60000, \(\) => resourcesMod\.sleepTick\(\)\)/)
+})
