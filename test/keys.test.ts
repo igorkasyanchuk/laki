@@ -35,6 +35,12 @@ test('keys: a press is its action, by the character first, then by the key; a re
   assert.equal(keyFor(press('k', 'KeyV'), d), 'palette') // Dvorak's K (where QWERTY has V): the character wins
   assert.equal(keyFor(press('[', 'BracketLeft'), d), 'back')
   assert.equal(keyFor(press(',', 'Comma'), d), 'settings')
+  // U305: the shifted bracket, as a US layout types it or as macOS gives it with ⌘; another layout's by its key's character
+  const up = { meta: true, shift: true }
+  assert.deepEqual([keyFor(press('}', 'BracketRight', up), d), keyFor(press('{', 'BracketLeft', up), d), keyFor(press(']', 'BracketRight', up), d)], ['tabNext', 'tabPrev', 'tabNext'])
+  assert.equal(keyLabel(press('*', 'BracketRight', up)), '⇧⌘*', 'a German one stays')
+  assert.equal(keyFor(press('}', 'BracketRight', up), keyMap({ tabNext: '⌃⌥N' })), undefined, 'rebound')
+  assert.equal(keyMap({ help: '⇧⌘}' }).help, '⇧⌘]', 'recorded before: the same keys')
   assert.equal(keyFor(press('k', 'KeyK', {}), d), undefined) // typed
   assert.equal(keyFor(press('e', 'KeyE'), d), undefined) // a fixed one: App's own
   const m = keyMap({ palette: '⌥⌘P', newWs: '' })

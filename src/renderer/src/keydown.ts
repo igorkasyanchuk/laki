@@ -12,7 +12,7 @@ import { promptJump } from './Reader'
 import { api } from './api'
 import { cmdsIn } from './termCmds'
 import { lastUndo, recent } from './recent'
-import { closeWhat, digitTab, paneTo } from './roving'
+import { closeWhat, digitTab, paneTo, stepTab } from './roving'
 import { groupTabs, keyTabs } from './toolbar'
 import { paneBeside, tabsOf } from '../../shared/layout'
 
@@ -21,7 +21,7 @@ const pageFind = (dialog: unknown) => {
   return !!box && (() => (box.focus(), box.select()))
 }
 export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: boolean) {
-  const { byId, canLater, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, group, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, flipWs, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, view, ws, zoom } = app
+  const { byId, canLater, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, group, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, flipWs, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewOn, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, view, ws, zoom } = app
   if (keyRec.on) return // a hotkey being recorded in Settings
   // U181: Esc in a page's filter with nothing in it: the page has the keys again (with words in it, the field empties itself first)
   const pf = e.key === 'Escape' && e.target instanceof HTMLInputElement && 'pageFind' in e.target.dataset ? e.target : undefined
@@ -33,7 +33,15 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
   const stay = field && !(isPlace(dialog) && (e.target as HTMLElement).closest('.composer'))
   // Settings › Keys' (kb): false where one doesn't apply now, so its keys go on (⌘[ in another text field: an indent)
   const beside = (dir: 'left' | 'right' | 'up' | 'down') => (to => !!to && (() => paneTo(app, to)))(!dialog && !app.narrow && group && tab ? paneBeside(group, tab.id, dir) : undefined) // U177: no pane there, a page over them, a phone: the keys go on
+  // U305: in ⌘1…⌘9's order, the Review tab first (-1), the folded helpers out; a page over them (My Desk is one), one tab: the keys go on
+  const step = (dir: 1 | -1) => {
+    if (dialog || !ws || ws.browser !== undefined) return false
+    const at = stepTab([...(reviewTab ? [-1] : []), ...keyTabs(groupTabs(groups, tabsOf, byId), groups.indexOf(group!))], reviewOn ? -1 : groups.indexOf(group!), dir)
+    return at !== undefined && (() => (at < 0 ? openReview() : selectGroup(groups[at])))
+  }
   const bound: Record<KeyId, false | (() => unknown)> = {
+    tabNext: step(1),
+    tabPrev: step(-1),
     paneLeft: beside('left'),
     paneRight: beside('right'),
     paneUp: beside('up'),

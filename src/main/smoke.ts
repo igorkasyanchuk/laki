@@ -3216,6 +3216,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       if (subs > 0) await waitFor(() => at(subs), 'the one with a menu of its own'), await key(' ')(), await waitFor(() => js<boolean>("document.querySelectorAll('.menu').length === 2 && document.activeElement === document.querySelectorAll('.menu')[1].querySelector('.menu-item')"), "its submenu's first"), await key('Escape')(), await waitFor(() => at(subs), 'back on it')
       await key('Escape')()
     }, () => js<boolean>("!document.querySelector('.menu') && document.activeElement === document.querySelector('.ws-more')")],
+    // U305: ⇧⌘] through its tabs and round to where it began
+    ['tab-step', async () => {
+      const at = () => js<number>("[...document.querySelectorAll('.tabbar .tab')].findIndex(t => t.classList.contains('sel'))")
+      const press = (code: string) => js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${q('')} + (${q(code)} === 'BracketRight' ? '}' : '{'), code: ${q(code)}, metaKey: true, shiftKey: true, bubbles: true, cancelable: true }))`)
+      const [n, was] = [await js<number>("document.querySelectorAll('.tabbar .tab').length"), await at()]
+      if (n < 2) throw new Error(`${n} tabs`)
+      const seen = [was]
+      for (let i = 0; i < n; i++) await press('BracketRight'), await nap(120), seen.push(await at())
+      if (seen.at(-1) !== was || new Set(seen).size !== n) throw new Error(`it went ${seen.join(' › ')}`)
+      await press('BracketLeft'), await waitFor(async () => (await at()) === seen.at(-2), 'back round the end')
+      await press('BracketRight')
+    }, () => has('.tabbar')],
     // F82: its setup script failed: the strip over its agent's box, Dismiss
     ['setup-failed', async () => {
       const cf = await named('checkout-flow')

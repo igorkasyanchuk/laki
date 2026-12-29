@@ -2,6 +2,7 @@ import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
 import { picsMore, stepOf } from '../src/renderer/src/mediaStep.ts'
+import { stepTab } from '../src/renderer/src/roving.ts'
 import { srcTarget } from '../src/renderer/src/spendAt.ts'
 import { baseState, reviewersNext, suggestLeft } from '../src/renderer/src/shipPick.ts'
 import { spansAcross } from '../src/shared/secrets.ts'
@@ -3194,4 +3195,10 @@ test('U195: what a source of Where it went leads to: a live or archived workspac
   const names = (id: string) => ({ a: {}, old: { archived: true } })[id]
   assert.deepEqual(['ws:a', 'ws:old', 'ws:gone', 'ws:', 'ai:bots:b1', 'ai:bots:b9', 'ai:chat', 'out:Outside Laki · x/ws:a'].map(s => srcTarget(s, names, [{ id: 'b1' }])),
     [{ open: 'ws', id: 'a' }, { open: 'archived', id: 'old' }, undefined, undefined, { open: 'bot', id: 'b1' }, undefined, undefined, undefined])
+})
+
+test('U305: ⇧⌘] and ⇧⌘[: the tab beside, round the ends, a folded helper skipped; one tab: none', () => {
+  assert.deepEqual([stepTab([-1, 0, 2], 2, 1), stepTab([-1, 0, 2], -1, -1), stepTab([-1, 0, 2], 0, 1)], [-1, 2, 2], 'group 1 is folded')
+  assert.deepEqual([stepTab([0], 0, 1), stepTab([], 0, -1)], [undefined, undefined])
+  assert.deepEqual([stepTab([0, 1], 7, 1), stepTab([0, 1], 7, -1)], [0, 1], 'none of them in front')
 })
