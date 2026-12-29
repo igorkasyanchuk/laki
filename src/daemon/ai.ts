@@ -361,9 +361,9 @@ const chatSays = (id: string) => (b => (b ? `${b.name}'s chat` : AGENT_CHAT.test
 export function changed(t: Thread) {
   if (threads.get(t.id) !== t) return; Object.assign(t, chatCut(t.chat, KEEP, keptAt(t))) // R169: deleted (aiForget) while its turn ran: its last words go nowhere, its file stays gone
   if (!botIdOf(t.id) || botOf(t.id)) keepFile(t.file, chatSays(t.id), () => JSON.stringify({ chat: t.chat, resume: t.resume, seen: t.seen, at: t.at, ended: t.ended, earlier: t.earlier, ...(t.sum && { sum: t.sum }), ...(q => q.length && { queued: q })(keptQueue(t)), ...notKept(t) })) // R7: whole or not at all; R192: a failure said and tried again; a deleted bot's: its folder is in the Trash
-  if (botThreadOf(t.id)) botThreadSaid(t.id, t.chat.filter(m => m.role !== 'tool').length) // F9: its chip's count, its tool lines aside
-  if (parts.has(t.id)) parts.get(t.id)!.sent = undefined // the windows clear their partial (aiPartial.ts partClear): the next one whole
+  if (botThreadOf(t.id)) botThreadSaid(t.id, t.chat.filter(m => m.role !== 'tool').length); if (parts.has(t.id)) parts.get(t.id)!.sent = undefined // F9: its chip's count, its tool lines aside; the windows clear their partial (aiPartial.ts partClear): the next one whole
   broadcast({ ev: 'ai', of: t.id, ...chatEv(t), busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), earlier: earlierOf(t)?.n })
+  if (!botIdOf(t.id) && mineOn !== busy.has(t.id)) (mineOn = busy.has(t.id)), viewChanged() // R368: Laki AI's own turn: the Mac kept awake for it
   botFact(t.id, busy.has(t.id), t.chat) // a bot's: its state and last line in the view (bots.ts)
 }
 // A7: a streaming answer's text to the windows: whole ({ seq, partial }: its first, every 50th, the first after its chat
@@ -480,7 +480,7 @@ export function aiImage(p: { path: string }) {
 }
 // chat: only that chat's ask (none: any, as shutdown and Settings › Resources' Stop); quit: the daemon's shutdown, what
 // waits stays in its chat's file for the next start (drain sends nothing)
-let quitting = false
+let quitting = false, mineOn = false
 export function aiStop(p: { chat?: string; quit?: boolean } = {}) {
   if (p.quit) quitting = true
   const all = p.chat && !botThreadOf(p.chat) ? botIdOf(p.chat) : undefined // F16: a bot's main chat's Stop: every turn of its (its lanes')
@@ -753,7 +753,7 @@ export const aiWake: BotWake = {
   stop: chat => void busy.get(chat)?.(),
   end: (chat, why) => void busy.get(chat)?.(why), waits: chat => busy.has(chat) && (!!thread(chat).asked || [...perms.values()].some(x => x.chat === chat)), // A134
   busy: chat => busy.has(chat),
-  full: () => busy.size >= atOnce(),
+  full: () => busy.size >= atOnce(), any: () => busy.size > 0, // any: R368
   say: (chat, text) => say(thread(chat), 'ai', text),
   note: (chat, text, lane) => (t => (say(t, 'ai', text, undefined, true), lane && (t.chat.at(-1)!.lane = lane), changed(t)))(thread(chat)), // F16: Laki's line (m.laki), no turn
   msgs: chat => thread(chat).chat,

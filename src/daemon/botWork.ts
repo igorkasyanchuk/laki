@@ -55,6 +55,7 @@ import { botSkip } from './runCheck.ts'
 import { botDays, meterView } from './meters.ts'
 import { signedOutView } from './signin.ts'
 import { lineOf, botHeld, peerNow, roleOf, boardLine, botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botTeam, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { workHooks } from './atWork.ts'
 import { dir, inRig } from './dir.ts'
 import { botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
@@ -1365,6 +1366,7 @@ export function botProcOut(o: { id?: string; pid?: unknown }): BotProcOut {
   return { pid: x.pid, cmd: shown(x.cmd), cwd: x.cwd, at: x.at, ...(x.end && { end: x.end }), ...(x.exit !== undefined && { exit: x.exit }), ...(x.adopted && { adopted: true }), out: shown(x.out).slice(-PROC_LOG) }
 }
 export const procsLive = () => [...procs.values()].some(l => l.some(x => x.exit === undefined))
+Object.assign(workHooks, { ai: () => aiWake.any(), procs: procsLive }) // R368
 let stoppedAll = false
 export async function procsStopAll(graceMs = 1500) {
   const on = [...procs.values()].flat().filter(x => x.exit === undefined)

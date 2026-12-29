@@ -49,6 +49,7 @@ import { planDone, planFrom, stepsPct, stepsPlan, type TabPlan } from '../shared
 import { loopCmd, loopFeed, loopNew, type LoopSeen } from '../shared/loop.ts'
 import { signedOutNow, usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
 import { FLOW_ENDED, flowView, pausedFlows } from '../shared/workflow.ts'
+import { lakiBusy } from './atWork.ts'
 import { beforeMissed } from './beforeUpdate.ts'
 import { DATA_SECRETS, dir, flowTrustDrop, inRig, walkFile } from './dir.ts'
 import { lookDefaults } from './lookDefaults.ts'
@@ -1017,7 +1018,7 @@ export function changed() {
     const busyWs = new Set(v.tabs.filter(t => t.status === 'running' && tracked(t)).map(t => t.workspace))
     for (const w of state.workspaces) worked(w.id, busyWs.has(w.id)) // an agent's: a shell's command isn't
     const agents = agentsBusy(v)
-    keepAwake('agents', agents)
+    keepAwake('agents', agents || lakiBusy(state.flows))
     keepAwake('remote', remoteAwake()) // D8
     whenDone(agents)
     ptyTurns()
@@ -1076,7 +1077,7 @@ export const agentsBusy = (v: View) => v.tabs.some(t => (t.status === 'running' 
 function goingNow(agents: boolean) {
   const soon = Date.now() + WHEN_DONE_AHEAD
   return (
-    agents ||
+    agents || lakiBusy() || // R368: a bot's turn too
     (state.flows ?? []).some(r => !r.sim && (r.status === 'running' || (r.status === 'waiting' && r.wait?.kind !== 'timer') || r.status === 'queued' || (r.status === 'paused' && r.wait?.kind !== 'day'))) || // W9: a wait for a time holds nothing // a simulation (W7) does nothing
     (state.schedules ?? []).some(s => s.on && s.next !== undefined && s.next <= soon) ||
     state.workspaces.some(w => !w.archived && w.pending && !w.pending.failed && (w.pending.at === undefined || w.pending.at <= soon))

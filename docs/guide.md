@@ -3934,7 +3934,7 @@ title large at the top and small in the glass head once you scroll.
   view](#reader-view)), *Done check* (on: each project's own, [above](#done-check)), *Collision radar* (off: worktrees whose changes meet, checked on their own, [above](#collision-radar)), *Delete archived workspaces* (Never, or after a day to a month:
   the workspace goes, its branch stays), *Archive workspace when its PR merges* (off) and *Archive workspaces untouched for* (off).
 - *General* › *Power*: *Keep the Mac awake while agents work* (off: while any agent works
-  or waits for your answer, the Mac doesn't sleep, on battery too; the screen still turns off and locks unless *Keep
+  or waits for your answer, a bot or Laki AI answers, a bot's background command runs or a workflow computes, the Mac doesn't sleep, on battery too; the screen still turns off and locks unless *Keep
   the screen on* under it is on too (off), and closing the lid still sleeps it; on battery under 20% with agents at
   work, a notice and a push say so once, with *Stop all n*), *When everything is done* (Do nothing, the default; Sleep, Lock the screen or Shut down: once
   every agent working or asking you, workflow run and scheduled task due within the hour that was going is done, a

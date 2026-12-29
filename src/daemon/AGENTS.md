@@ -8,6 +8,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 |---|---|
 | `src/daemon/handoff.ts` | X40: a second agent tab you open where another's work isn't committed: a draft in its box of what the one before believed (`handoff`; shared/fence.ts `handoffDraft`), never sent |
 | `src/daemon/contextParts.ts` | What fills a claude tab's context (the context meter's What fills it): /context's own figures when the chat ran it since its last compact, else estimates from its transcript (the first answer's input, skills, pictures, the conversation) scaled to the tokens in use (`contextParts`, `partsOf`) |
+| `src/daemon/atWork.ts` | R368: `lakiBusy`: Laki's own work with no tab (a bot's turn, its background command, a workflow run that computes), for `keepAwake` and When everything is done |
 | `src/daemon/lan.ts` | M54: remote access on the local network: `lanServe` (an HTTPS door on this Mac's address in front of the daemon, only while it runs), `lanNo` (what passes before and after the PIN), `lanCert` (openssl's self-signed certificate, good for that one address), `lanIp` |
 | `src/daemon/main.ts` | HTTP + WebSocket server, auth (token, Origin), the `api` table, `GET /artifact/…` (the artifacts viewer), shutdown |
 | `src/daemon/agentAsks.ts` | an agent's asks of you before its call runs, out of main.ts: `presetAsk`, `rmAsk`, `exposeAsk`, `renameAsk`, `wsRmAsk`, `windowAsk` (the window's id handed to the shot), `cmdAsk`; `Params`, `fromTab` |

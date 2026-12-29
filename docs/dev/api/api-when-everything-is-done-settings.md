@@ -11,7 +11,8 @@
   `uiReset`, nor `wsSet`'s `important`, nor `updateIdle` while `updateCheck` is off or `updateDelay` set; remote access can: Cancel). Tested with a `pmset`
   in the rig's `$HOME/bin` (`test/resources.test.ts`);
 - keep awake (`settings.keepAwake`, off unless true; Settings › General › *Power*): core.ts
-  `keepAwake` at each view (`changed()`): while a tab of an agent (`tracked`, or a shell's `runs`) is running or waiting,
+  `keepAwake` at each view (`changed()`): while Laki's own work runs (R368, `atWork.ts` `lakiBusy`: a chat's turn, a bot's
+  background command, a workflow run that computes: not one waiting for a time, a day's cap or your answer) or while a tab of an agent (`tracked`, or a shell's `runs`) is running or waiting,
   one `caffeinate -i -w <daemon pid>` (the screen may sleep; it ends with the daemon, a crash too); with
   `settings.keepScreenOn` (its *Keep the screen on*, drawn while `keepAwake` is on) `-di`: the display too, for the agents'
   reason only, never remote access's; none found (not a Mac): said once. Tested with `test/fakes/caffeinate` in `test/resources.test.ts`;

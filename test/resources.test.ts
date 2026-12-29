@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { connect, fresh, running, sleep, until, viewed, shared } from './helpers.ts'
+import { connect, fresh, openrouter, reply, running, sleep, until, viewed, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -186,6 +186,46 @@ test('a locked Mac with the window open and no agent at work: the slow loops slo
   await rig.rpc('presence', { idle: 0, locked: false })
   await sleep(150)
   assert.ok((await over(1500)) >= 8, 'full speed once unlocked')
+})
+
+test("R368: keepAwake while Laki's own work runs: a bot's turn, its background command, a workflow's block; not a question left open; off: never", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  const log = () => readFileSync(join(rig.home, 'fake.log'), 'utf8').split('\n').filter(l => l.startsWith('caffeinate'))
+  const held = () => log().filter(l => l !== 'caffeinate stopped').length - log().filter(l => l === 'caffeinate stopped').length
+  writeFileSync(join(rig.home, 'fake.log'), '')
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true, workflows: true })
+  const b = await rig.rpc('botAdd', { name: 'Runner' })
+  await rig.rpc('botSet', { id: b.id, level: 'full', confirm: 'FULL' })
+  const says = (content: string, delay = 700) => ({ delay, ...reply({ content }) })
+  // off: a turn holds nothing
+  or.answers.push(says('Done.'))
+  await rig.rpc('botAsk', { id: b.id, text: 'go' })
+  assert.deepEqual(log(), [])
+  await rig.rpc('settingsSet', { keepAwake: true })
+  or.answers.push(says('Done.'))
+  const turn = rig.rpc('botAsk', { id: b.id, text: 'go' })
+  await until(() => held() === 1, "a bot's turn holds it")
+  await turn
+  await until(() => held() === 0, 'let go as it ends')
+  // a background command of its, past its turn
+  or.answers.push(reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_bot_run', arguments: JSON.stringify({ cmd: 'until [ -f stop ]; do sleep 0.1; done', background: true }) } }] }), reply({ content: 'Started.' }))
+  await rig.rpc('botAsk', { id: b.id, text: 'start it' })
+  await sleep(300) // the turn is over: only the command holds it
+  assert.equal(held(), 1)
+  const at = (await rig.rpc('state')).bots.find((x: { id: string }) => x.id === b.id).procs[0]
+  or.answers.push(reply({ content: 'It ended.' }))
+  process.kill(-at.pid, 'SIGTERM')
+  await until(() => held() === 0, 'let go as the command ends')
+  // a workflow's command block computes; its question to you doesn't
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('flowSave', { id: 'night', text: '# Night\nTwo.\n\nruns in: main · session: new · when done: keep\n\n## start\ninput: task\nnext: one\n\n## one\nrun: until [ -f go ]; do sleep 0.1; done\nok: two\nfail: done\n\n## two\nask: Go on?\n- Yes → done\n- No → done\n\n## done\nend: success\n' })
+  const r = await rig.rpc('flowStart', { workflow: 'night', project: p.id, task: 'x' })
+  await until(() => held() === 1, "a workflow's command holds it")
+  writeFileSync(join(rig.repo, 'go'), '')
+  await until(async () => (await rig.rpc('state')).flows.find((x: { id: string }) => x.id === r.id)?.status === 'waiting', 'it asks')
+  await until(() => held() === 0, 'a question holds nothing')
 })
 
 test('keepAwake: caffeinate while an agent works or waits for you, stopped once none does or the switch goes off', async t => {

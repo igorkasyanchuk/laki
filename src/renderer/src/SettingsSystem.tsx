@@ -550,7 +550,7 @@ export function PowerCard(p: { s: AppSettings; set: (k: Partial<AppSettings>) =>
     <Group title="Power">
     <div className="setting-box">
       <Switch className="switch-row" on={p.s.keepAwake === true} onChange={v => p.set({ keepAwake: v })}>
-        <Says title="Keep the Mac awake while agents work" hint="While an agent works or waits for your answer, the Mac doesn't go to sleep, on battery too. Closing the lid still sleeps it" />
+        <Says title="Keep the Mac awake while agents work" hint="While an agent, a bot or a workflow works, or an agent waits for your answer, the Mac doesn't go to sleep, on battery too. Closing the lid still sleeps it" />
       </Switch>
       {p.s.keepAwake === true && (
         <Switch className="switch-row sub" on={p.s.keepScreenOn === true} onChange={v => p.set({ keepScreenOn: v })}>

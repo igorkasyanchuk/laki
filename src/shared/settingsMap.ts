@@ -257,7 +257,7 @@ export const FIND: [string, string, string?][] = [
   ['general', 'Development mode', 'debug logs log events troubleshoot pr checks auto fix'],
   ['general', 'Specs & Brainstorms', 'pages spec specs brainstorm requirements notion ideas prototypes diagrams mind map'],
   ['general', 'Workflows', 'pages workflow flow flows blocks graph automation pipeline runs decisions'],
-  ['general', 'Keep the Mac awake while agents work', 'sleep caffeinate power battery idle awake'],
+  ['general', 'Keep the Mac awake while agents work', 'sleep caffeinate power battery idle awake bot workflow routine night'],
   ['general', 'Keep the screen on', 'display monitor sleep lock dim awake caffeinate screensaver'],
   ['git', "Each turn's changes", 'turn undo card reader this turn snapshot edited files review'],
   ['general', 'When everything is done', 'sleep lock shut down shutdown power off overnight night finished all done countdown'],
@@ -582,7 +582,7 @@ export const HELP: Record<string, SettingHelp> = {
     cost: "Nothing extra: it reads the agent's own to-do tools.",
   },
   'Keep the Mac awake while agents work': {
-    what: "While any agent runs or waits for you, the Mac doesn't go to sleep (the screen still may). It ends with the work.",
+    what: "While an agent, a bot or a workflow works, or an agent waits for you, the Mac doesn't go to sleep (the screen still may). It ends with the work.",
     when: 'You leave agents working and walk away, or start long runs before bed.',
     cost: 'Battery, on a laptop off the charger.',
   },
