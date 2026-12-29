@@ -947,6 +947,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
               </button>
             ))}
           </span>
+          {hasCap(view, 'ws.overview') && <button type="button" className="link small" data-tip="Every branch against its base, fetched now, and Update all" onClick={() => setDialog('branches')}>Behind or in conflict…</button>}
           {listed.length > 1 && (
             <div className="find-projects" role="group" aria-label="Projects">
               <button type="button" className={find.projects?.some(id => listed.some(p => p.id === id)) ? '' : 'on'} onClick={() => setFind({ ...find, projects: undefined })}>

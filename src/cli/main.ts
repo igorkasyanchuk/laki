@@ -34,6 +34,7 @@ import { can } from './can.ts'
 import { checkCmd } from './check.ts'
 import { answerCmd } from './answer.ts'
 import { splitText } from '../shared/split.ts'
+import { bulkDo, bulkText, bulkUpdate, overviewText } from '../shared/branches.ts'
 import { type UpdateDone, updatedLine, askFor, type AskSaid, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, type Past, pastSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
@@ -106,6 +107,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'new' && a === '--tab') tabs.push(argv[++i] ?? '') // laki new's only
   else if (!textOnly && args[0] === 'pr' && ['--draft-reply', '--state', '--commit'].includes(a)) flags[k] = argv[++i] ?? '' // F102
   else if (!textOnly && args[0] === 'pr' && (a === '--draft' || a === '--ready')) flags[k] = true // laki pr's only
+  else if (!textOnly && (args[0] === 'branches' || args[0] === 'update') && ['--behind', '--conflict', '--dirty'].includes(a)) flags[k] = true // F279
   else if (!textOnly && (args[0] === 'update' || args[0] === 'browser') && a === '--off') flags.off = true // laki update's and browser check's: no value
   else if (!textOnly && args[0] === 'browser' && a === '--to') flags.to = argv[++i] ?? '' // laki browser scroll's (top, bottom)
   else if (!textOnly && args[0] === 'browser' && (a === '--id' || a === '--failed')) a === '--id' ? (flags.id = argv[++i] ?? '') : (flags.failed = true) // laki browser network's
@@ -342,6 +344,8 @@ const CHECK_SAYS = [['fail', 'failed'], ['pending', 'running'], ['cancelled', 'c
 // what the trash kept of a deleted workspace: 1 uncommitted file, 2 unpushed commits
 const trashKept = (r: WsTrashed) => [r.dirty && `${r.dirty} uncommitted file${r.dirty === 1 ? '' : 's'}`, r.unpushed && `${r.unpushed} unpushed commit${r.unpushed === 1 ? '' : 's'}`].filter(Boolean).join(', ') || 'its files'
 const caller = () => ({ ws: process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB })
+// laki branches' and laki update's which: a project, one filter
+const only = () => ({ ...(typeof flags.project === 'string' && { project: flags.project }), ...((x => x && { only: x })((['conflict', 'dirty', 'behind'] as const).find(k => flags[k]))) })
 // the workspace whose folder this runs in (the deepest one)
 async function wsHere() {
   const real = (p: string) => { try { return realpathSync(p) } catch { return p } }
@@ -1647,16 +1651,30 @@ async function main() {
       const { said } = await send(words.join(' '))
       return out({ answer: said }, said || '(it answered with no text)')
     }
+    case 'branches': {
+      // laki branches [--project <p>] [--behind | --conflict | --dirty]: every session's branch, its base fetched (F279)
+      const o = await rpc('wsOverview', { ...only(), from: caller() }, 180000)
+      return out(o, overviewText(o))
+    }
     case 'update': {
       // laki update --when-idle [--off]: Laki updates itself once no agent works or asks (the app first, then its daemon)
       // laki update <ws|.> [--rebase]: its base, fetched, merged into its branch (W53); --pull (F100): its PR's branch's newer commits instead
+      // laki update --behind | --conflict | <ws> <ws>… [--project <p>] [--yes]: many (F279): what each would get, done with --yes
+      if (flags.behind || flags.conflict || rest.length > 1) {
+        const o = await rpc('wsOverview', { ...only(), ...(rest.length && { ws: rest.map(r => (r === '.' ? process.env.LAKI_WORKSPACE ?? r : r)) }), from: caller() }, 180000)
+        const plan = o.rows.map(r => ({ ws: r.ws, name: r.name, ...bulkDo(r) }))
+        if (!flags.yes) return out({ plan }, `${plan.map(x => `${x.name} [${x.ws}]: ${x.do === 'merge' ? x.why : x.do === 'ask' ? x.why : `skipped: ${x.why}`}`).join('\n') || 'No workspaces.'}${plan.some(x => x.do !== 'skip') ? '\nNothing done yet: add --yes' : ''}`)
+        const done = await bulkUpdate((m, p) => rpc(m, { ...p, from: caller() }, 180000), o.rows)
+        if (done.some(x => x.did === 'failed')) process.exitCode = 1
+        return out(done, bulkText(done))
+      }
       if (rest[0]) {
         const ws = rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0]
         if (!ws) throw new Error('laki update .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace')
         const r: UpdateDone = await rpc('wsUpdate', { ws, fetch: true, ...(flags.rebase && { how: 'rebase' }), ...(flags.pull && { how: 'pull' }), from: caller() }, 180000)
         return out(r, updatedLine(r))
       }
-      if (!flags['when-idle']) throw new Error('usage: laki update <ws|.> [--rebase | --pull] | --when-idle [--off]')
+      if (!flags['when-idle']) throw new Error('usage: laki update <ws|.> [--rebase | --pull] | --behind | --conflict [--project <p>] [--yes] | --when-idle [--off]')
       const r = await rpc('updateIdle', { on: !flags.off, caller: caller() })
       return out(r, r ? 'Laki updates once no agent works or asks: the app first, then its daemon (tabs resume)' : 'Update when idle: off')
     }

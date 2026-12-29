@@ -503,3 +503,4 @@ needs no bump: `settingsSet` keeps any field.
 494: `ghAccounts`; `projectSet`'s `ghAccount`, a project's (C52)
 495: `forkSetup({ ws, look?, head? })` (the user's), `Workspace.forkHeld`: someone else's pull request starts with no setup, submodules or ignored files (S111)
 496: `sleepIdle()` (the user's): every idle agent nothing of is lost, to sleep; `settings.lowMemory`; `Resources.liveMax` (F277)
+497: `wsOverview({ project?, ws?, only? })`: every session's branch, base, PR, tabs and artifacts after one fetch a repository; `wsUpdate`'s `bulk` (F279)

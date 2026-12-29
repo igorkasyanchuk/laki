@@ -59,6 +59,7 @@ const Conflicts = lazy(() => import('./Conflicts').then(m => ({ default: m.Confl
 const Picker = lazy(() => import('./Picker').then(m => ({ default: m.Picker }))) // F268: the UI kit with it: loaded as it opens
 const DraftsSheet = lazy(() => import('./DraftsSheet').then(m => ({ default: m.DraftsSheet }))) // loaded as it opens
 const RecentShown = lazy(() => import('./RecentShown').then(m => ({ default: m.RecentShown }))) // U60: loaded as it opens
+const Branches = lazy(() => import('./Branches').then(m => ({ default: m.Branches }))) // F279: loaded as it opens
 const RecentActions = lazy(() => import('./RecentActions').then(m => ({ default: m.RecentActions }))) // loaded as it opens
 const ToolbarSheet = lazy(() => import('./ToolbarSheet').then(m => ({ default: m.ToolbarSheet }))) // loaded as it opens
 const TodoListPage = lazy(() => import('./TodoList')) // experimental, and BlockNote with it: loaded as it opens
@@ -946,6 +947,11 @@ export function Dialogs({ app }: { app: AppCtx }) {
       {dialog === 'recent' && (
         <Lazy quiet title="Recent actions" onClose={() => setDialog(null)}>
           <RecentActions onClose={() => setDialog(null)} />
+        </Lazy>
+      )}
+      {dialog === 'branches' && (
+        <Lazy quiet title="Branches" onClose={() => setDialog(null)}>
+          <Branches onClose={() => setDialog(null)} />
         </Lazy>
       )}
       {typeof dialog === 'object' && dialog && 'conflicts' in dialog && (

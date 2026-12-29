@@ -154,6 +154,12 @@ changing it: [AGENTS.md](../AGENTS.md).
 - **Someone pushed to its PR**: commits its PR's branch on GitHub has and the worktree hasn't (another person's, a bot's, a
   suggestion committed there) show as *↓n* on its row and a strip over its agent's box, with whose and what; *Pull*
   (`laki update <ws> --pull`) fast-forwards or merges them in, or asks its agent when they conflict. Never a rebase or a push.
+- *Branches behind their base…* (⌘K; the ↓n's menu; the sidebar's filter) lists every session's branch after one fetch a
+  repository: how far behind and ahead, the files that would conflict, files not committed. *Update all* does the ticked ones:
+  Laki merges the clean ones itself (no agent, no tokens, a sleeping one stays asleep), asks the agent only where the merge
+  conflicts, and leaves those whose agent works or waits for you, with files not committed or a merge paused, with why.
+  Nothing is pushed. `laki branches [--behind | --conflict | --dirty]` prints the same; `laki update --behind` says what each would
+  get, `--yes` does it. An agent sees and updates its own only (MCP's `laki_branches`, `laki_update_branch`).
 - **Behind the base**: *↓n* beside the branch in the status bar counts the commits its base has that it hasn't (as
   your clone has the base: no fetch). A click: *Update* merges the base in when that's clean, or hands the conflicts
   to its agent; *Rebase onto …* asks first when the branch has a PR. Laki never pushes it. When merging it in would

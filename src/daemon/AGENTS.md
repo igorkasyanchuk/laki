@@ -291,3 +291,4 @@ redirect followed, 2 MB read at most, `conn.ts` `readCapped`), kept 15 minutes, 
 | `src/daemon/forkHeld.ts` | S111: whose code a new workspace brings (`prForeign`, `branchForeign`: `ws.forkHeld`), and the user's `forkSetup`: a look at what would run, then the ignored files, submodules and setup; copyIncludes, subsInit and runSetup do nothing while it's held |
 | `src/daemon/namedIn.ts` | the files a shell command names or runs through, each hashed (`namedIn`): a task's Check first (S48), a fork's setup (S111) |
 | `src/daemon/wsNewChecks.ts` | out of core.ts (core re-exports both): `leadMode` (a worker's mode from its lead's), `startCheck` (a later start's time) |
+| `src/daemon/branchRows.ts` | F279: `wsOverview`: each live workspace's branch against its base (one fetch a repository), PR, tabs, artifacts; an agent's: its own and its workers' |

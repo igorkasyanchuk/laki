@@ -48,6 +48,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *While you were away* in Bots closes a line or a bot at a time: its ✕, there on hover and by Tab; what you closed doesn't come back.
 - Laki frees memory when the Mac is short on it: idle agents sleep after 10 minutes, and at a critical level one by one, the longest unused first (not with *Sleep idle agents after* on Never). *Low memory mode* (Settings › Resources) does it always, puts one whose pull request merged to sleep at once and keeps at most 8 agents up on a 16 GB Mac. *Sleep all idle agents* is there and in the memory warning's menu.
 - Settings › Resources has *Sleep* for every agent Laki can put to sleep, not only Claude and Codex; none sleeps by itself with a line you typed and didn't send.
+- Every branch at a glance: *Branches behind their base…* (⌘K, the ↓ in the status bar, the sidebar's filter), `laki branches` and an agent's `laki_branches` show each session against its base after one fetch, with its conflicts, PR and agents. *Update all* merges the clean ones without an agent, asks one only where it conflicts, and skips those at work or with uncommitted files, saying why. Nothing is pushed.
 
 ## 0.115.0 · Dec 28, 2026
 

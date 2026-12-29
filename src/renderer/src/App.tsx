@@ -1200,7 +1200,7 @@ export function App() {
   const [checking, setChecking] = useState<string>() // `<step>:<ws>`: its gates run (gated)
   // Delete, Close, Archive and their questions, gates, Stop all, Update (WsRemove.tsx); restore, isTerm: below, called later
   const { archive, archiveLost, behindMenu, busyWith, gated, loseAsk, rmItem, rmRow, rmWs, stopAllAsk, updateWs } = wsRemoveOf({
-    call, closePage: w => closePage(w), done, isTerm: w => isTerm(w), restore: id => restore(id), setChecking, setGoing, toast, view, viewNow: () => viewRef.current,
+    call, closePage: w => closePage(w), done, isTerm: w => isTerm(w), restore: id => restore(id), setChecking, setDialog, setGoing, toast, view, viewNow: () => viewRef.current,
   })
   useEffect(() => {
     if (!picked.length) return

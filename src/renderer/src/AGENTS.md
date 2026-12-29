@@ -297,3 +297,4 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/pageAuto.ts` | U128, pure: `autoLive`, which of a list's page previews run (in sight, the nearest, `AUTO` at most; touched ones stay, stopped ones wait) (`test/page-auto.test.ts`) |
 | `src/renderer/src/AutoPages.tsx` | U128: `AutoPages` (a list whose previews run by themselves), `useAutoPage` (a card of it), `AutoThumb` (an artifact's thumb), `autoPages` (not on a phone or with reduced data) |
 | `src/renderer/src/ForkStrip.tsx` | S111: over the box of a fork's pull request: what wasn't brought in, Run setup… (a look, then it) |
+| `src/renderer/src/Branches.tsx` | F279: Branches behind their base: the rows to tick, Update all, what came of each |

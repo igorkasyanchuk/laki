@@ -1207,7 +1207,7 @@ export const putBack = async (ws: Workspace, how: 'merge' | 'rebase', e: unknown
 // outside any sandbox)
 // resolve, continue, abort: a paused rebase, merge, cherry-pick or revert (gitOps): its conflicted files to its agent, or
 // git <kind> --continue (no editor: GIT_EDITOR=true) or --abort, no hooks
-export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /* W53: laki_update_branch, laki update: the remote's base first */; from?: { tab?: string } }) {
+export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /* W53: laki_update_branch, laki update: the remote's base first */; bulk?: boolean /* F279: one of many (branches.ts bulkUpdate): its base fetched just now, left as it is while an agent works or files aren't committed */; from?: { tab?: string } }) {
   const ws = findWs(o.ws)
   const busy = () => atWork(ws, 'update', o.from?.tab)
   if (o.how === 'resolve' || o.how === 'continue' || o.how === 'abort') {
@@ -1235,7 +1235,12 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
   const remote = o.fetch === true && /^origin\/(.+)/.exec(ws.base)?.[1]
   // refs/heads/: a branch may be named --upload-pack=…, which git would read as an option and run
   if (remote) await git(ws, ...SAFE_GIT, 'fetch', 'origin', `refs/heads/${remote}`).catch(e => { throw new Error(`fetching ${ws.base}: ${firstLine((e as { stderr?: string }).stderr || (e as Error).message)}`) })
-  if (o.fetch && (await git(ws, 'rev-list', '--count', `HEAD..${ws.base}`)) === '0') return { already: true }
+  if ((o.fetch || o.bulk) && (await git(ws, 'rev-list', '--count', `HEAD..${ws.base}`)) === '0') return { already: true }
+  if (o.bulk) {
+    busy() // a conflict's agent at work isn't told either: it's skipped
+    const n = (await git(ws, ...SAFE_GIT, '--no-optional-locks', 'status', '--porcelain')).split('\n').filter(Boolean).length
+    if (n) throw new Error(`${n} file${n === 1 ? '' : 's'} not committed`)
+  }
   // F89: the lock files the base brought: what's installed here is older than they say, till its setup runs again.
   // ponytail: Laki's own Update only: a merge the agent makes with its git isn't seen
   const was = await git(ws, 'rev-parse', 'HEAD').catch(() => '')

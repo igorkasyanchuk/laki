@@ -1,6 +1,7 @@
 // a worktree's files: the diff against its base and its size, Changes' revert and redo, the side panel's tree,
 // reads and writes, and the agent browser's uploads (uploadFiles). core.ts imports it, and its users import it directly.
 
+export { wsOverview } from './branchRows.ts' // F279: with the module that has each one's numbers
 import { execFile } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { closeSync, constants, copyFileSync, type Dirent, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'

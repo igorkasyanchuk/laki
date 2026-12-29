@@ -720,6 +720,7 @@ export const GATES: Record<string, Gate> = {
   wsToProject: { who: 'from', agent: 'own', remote: 'full' }, // No project's workspace made a project (projectAdd's)
   wsSpend: { who: 'from', agent: 'own', remote: 'answer', read: true },
   wsSplitApply: { who: 'from', agent: { no: 'split a workspace into a stack of new ones (the user does: laki split --apply, Ship)' }, remote: 'full' },
+  wsOverview: { who: 'from', agent: 'own', remote: 'answer', read: true }, // F279: an agent's: its own and its workers' rows (branchRows.ts)
   wsStat: { who: 'from', agent: 'own', remote: 'answer', read: true, client: { scope: 'read', ws: 'ws' } },
   wsTools: { who: 'from', agent: { no: "change a workspace's MCP servers and skills (the user does: its Tools…)" }, remote: 'answer' },
   projectSkills: { who: 'from', agent: { no: "change a project's skills (the user does: its Settings › Skills)" }, remote: 'no' },
@@ -756,7 +757,7 @@ export const CLIENT_WS = pick(g => g.client?.ws)
 // READ_METHODS: methods that change nothing of the user's (a screenshot's picture and a read's seen marks are Laki's own
 // bookkeeping). An MCP tool marked does: 'read' (shared/tools.ts: MCP's readOnlyHint, which lets a client run it without
 // asking) calls only these: test/read-tools.test.ts holds every read tool's run to them
-export const READ_METHODS = new Set('state historyFind aiMedia botVault botCost limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats usageDays prCosts wsSpend commits commitDiff turnList turnDiff coverage overlapCheck omniSearch fileSearchAll'.split(' ')) // L1: laki_usage's, laki_git's and laki_search's; coverage (A35): laki_diff's untested
+export const READ_METHODS = new Set('state wsOverview historyFind aiMedia botVault botCost limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats usageDays prCosts wsSpend commits commitDiff turnList turnDiff coverage overlapCheck omniSearch fileSearchAll'.split(' ')) // L1: laki_usage's, laki_git's and laki_search's; coverage (A35): laki_diff's untested
 
 // is a method a client's, given its scopes: undefined (it is), else what it would take (scope: that one; none: no
 // client's, whatever its scopes). Pure: test/client-gates.test.ts runs it over every method

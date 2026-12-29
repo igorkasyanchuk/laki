@@ -300,6 +300,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   a({ label: 'Next that needs you', icon: 'bell', hint: kh('next'), run: nextNeed })
   a({ label: 'Search chats', icon: 'search', hint: kh('chatSearch'), run: () => setDialog('chats') })
   a({ id: 'shown', label: 'Recently shown: what agents opened in Laki', icon: 'eye', run: () => setDialog('shown') })
+  if (hasCap(view, 'ws.overview')) a({ label: 'Branches behind their base…', icon: 'gitCompare', tip: 'Every session against its base, fetched now; Update all merges the clean ones and asks an agent only where it conflicts', run: () => setDialog('branches') })
   a({ label: 'Recent actions', icon: 'history', tip: 'Undo what you did in the last 30 minutes, and read an error again', run: () => setDialog('recent') })
   if (bridge && (settings.devMode || seen?.scriptRuns)) a({ label: 'Setup & teardown logs', icon: 'file', tip: 'What each script printed and how it ended', run: () => setDialog('scriptLogs') })
   if (hasCap(view, 'drafts')) a({ label: 'Drafts: every unsent message', icon: 'pencil', tip: 'What is typed in each tab\'s box and not sent: edit, send or delete them', run: () => setDialog('drafts') })

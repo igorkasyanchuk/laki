@@ -12,7 +12,7 @@ import { detachedSaid, forgeName, leftSaid, prNo, rmVerdict, shortPath } from '.
 import { ask, askText, choose, type Fact, type MenuItem, type Verdict } from './ui'
 import { wsRiskRow } from './wsRow'
 
-export type WsRemoveIn = Pick<AppBase, 'call' | 'closePage' | 'done' | 'isTerm' | 'restore' | 'toast'> & {
+export type WsRemoveIn = Pick<AppBase, 'call' | 'closePage' | 'done' | 'isTerm' | 'restore' | 'setDialog' | 'toast'> & {
   setChecking: Dispatch<SetStateAction<string | undefined>>
   setGoing: Dispatch<SetStateAction<Record<string, string>>>
   view: View | null
@@ -20,7 +20,7 @@ export type WsRemoveIn = Pick<AppBase, 'call' | 'closePage' | 'done' | 'isTerm' 
 }
 
 export function wsRemoveOf(r: WsRemoveIn) {
-  const { call, closePage, done, isTerm, restore, setChecking, setGoing, toast, view, viewNow } = r
+  const { call, closePage, done, isTerm, restore, setChecking, setDialog, setGoing, toast, view, viewNow } = r
   // U8: Stop all agents (⌘K, the File menu, a key of yours): the turns under way named, asked once, then each gets Esc
   const stopAllAsk = async () => {
     const v = viewNow()
@@ -52,6 +52,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
         await call<{ lock?: string[] }>('wsUpdate', { ws: w.id, how: 'rebase' }).then(r => updated(w, `Rebased onto ${w.base}`, r.lock)).catch(() => {})
       },
     },
+    ...(hasCap(viewNow(), 'ws.overview') ? [{ label: 'Every branch behind…', icon: 'gitCompare' as const, run: () => setDialog('branches') }] : []),
   ]
   const busyWith = async <T,>(ids: string[], what: string, f: () => Promise<T>) => {
     setGoing(g => ({ ...g, ...Object.fromEntries(ids.map(id => [id, what])) }))
