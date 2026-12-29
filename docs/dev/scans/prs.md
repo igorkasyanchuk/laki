@@ -182,7 +182,7 @@ MERGED, and stops with that reason; Merge when green doesn't ask twice. The fake
 gh not resting (`ghRests`: a rate limit said, a low quota), one GraphQL search (`review-requested:@me`, open, no draft, 30 at
 most); kept: a repository some project has (`ghRepos`: any remote of it). The view's `reviews` leaves out one a workspace is on,
 a muted project's, a private one's in Recording mode, and one hidden at that head (`state.reviewsHidden`). `reviewStart` makes a
-workspace on its branch with a shell (`reviewOf`: nextStep's Archive once `approvedByMe` or `commentedByMe`); `prReview` and
+workspace on its branch with a shell (a fork's held: `forkHeld.ts`, S111; `reviewOf`: nextStep's Archive once `approvedByMe` or `commentedByMe`); `prReview` and
 Approve hide it (`reviewSent`). gh failing: no rows, one line in the log.
 
 **Drafts of replies** (F102, `daemon/threadDrafts.ts`): the review's message names each thread's id; its agent drafts a reply to each

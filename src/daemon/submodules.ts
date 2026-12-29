@@ -16,6 +16,7 @@ import { outOfCone } from './sparse.ts'
 // settings' switch (config.submodules false: off). ponytail: not on an SSH host or a codespace (their setup can)
 const SUBS_MS = () => Number(process.env.LAKI_SUBS_MS) || 10 * 60_000
 export async function subsInit(proj: Project, ws: Workspace, step: (t: string) => void) {
+  if (ws.forkHeld) return // S111
   const at = Date.now()
   const sub = (args: string[]) => exec(ws, 'git', [...SAFE_GIT, 'submodule', ...args], { timeout: Math.max(1000, at + SUBS_MS() - Date.now()) })
   const secs = () => ((Date.now() - at) / 1000).toFixed(1)

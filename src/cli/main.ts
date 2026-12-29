@@ -16,7 +16,7 @@ import { fenced, oneLine, untrusted } from '../shared/fence.ts'
 import { type Collision, overlapLines } from '../shared/overlap.ts'
 import { statText } from '../shared/diffText.ts'
 import { untestedText } from '../shared/lcov.ts'
-import { type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
+import { FORK_HELD, type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { stopCount, stopLines, stopsWhat } from '../shared/stopsWhat.ts'
 import { skipSays } from '../shared/omniSays.ts'
@@ -906,6 +906,7 @@ async function main() {
       // a profile's whole name first (it may have spaces), then <agent or profile>:<model>
       const tabOf = (t: string) => (who => (known.has(t) ? { preset: t } : known.has(who) ? { preset: who, model: t.slice(who.length + 1) || undefined } : { cmd: t }))(t.split(':')[0])
       const ws: Workspace = await rpc('wsNew', o, MAKE_MS) // its submodules' checkout may take minutes (submodules.ts)
+      if (ws.forkHeld) console.error(`${ws.id}: ${ws.forkHeld}'s, ${FORK_HELD}`)
       const more: { name: string; id: string }[] = []
       const bad: string[] = []
       for (const t of specs) await rpc('tabNew', { ws: ws.id, ...tabOf(t), caller: o.caller }, 150000).then(x => more.push(x), e => bad.push(`--tab ${t}: ${(e as Error).message}`))

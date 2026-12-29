@@ -12,7 +12,7 @@ import { FIND, HELP, isBasic, PROJECT_FIND, projectHits, SECTIONS } from './sett
 import { type Collision, overlapLines } from './overlap.ts'
 import { diffText } from './diffText.ts'
 import { untestedText } from './lcov.ts'
-import { BURN_CAP, type Agent, agentWords, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SAYS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { BURN_CAP, FORK_HELD, type Agent, agentWords, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SAYS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
@@ -478,7 +478,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       if (!k.prompt && !a.issue && !a.pr) throw new Error('a prompt, an issue or a PR')
       if (a.schema !== undefined && a.start_at) throw new Error('schema: not with start_at')
       Object.assign(o, schemaIn(a))
-      return Array.isArray(a.presets) && a.presets.length ? rpc('wsFan', { ...o, presets: a.presets, ...(a.efforts && typeof a.efforts === 'object' && { efforts: a.efforts }) }, 120000 * a.presets.length) : rpc<{ id: string }>('wsNew', o, 120000).then(async w => ({ ...w, agent_tab: (await rpc<View>('state').catch(() => undefined))?.tabs.find(t => t.workspace === w.id && t.kind === 'agent')?.id })) // its agent's, for laki_send
+      return Array.isArray(a.presets) && a.presets.length ? rpc('wsFan', { ...o, presets: a.presets, ...(a.efforts && typeof a.efforts === 'object' && { efforts: a.efforts }) }, 120000 * a.presets.length) : rpc<{ id: string; forkHeld?: string }>('wsNew', o, 120000).then(async w => ({ ...w, ...(w.forkHeld && { note: FORK_HELD }), agent_tab: (await rpc<View>('state').catch(() => undefined))?.tabs.find(t => t.workspace === w.id && t.kind === 'agent')?.id })) // its agent's, for laki_send
     },
   },
   {

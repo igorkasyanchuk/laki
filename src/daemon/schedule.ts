@@ -8,7 +8,7 @@ import { permClamp, runPerm } from './agentWaits.ts'
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { CODEX_HOOKS, hookFiles, hookMap, type HookRow } from '../shared/hookMap.ts'
@@ -28,6 +28,7 @@ import { repoOf } from './inbound.ts'
 import { ghRun } from './ghAccount.ts'
 import { redact, redactDeep } from './share.ts'
 import { lastKept } from './reply.ts'
+import { namedIn } from './namedIn.ts'
 import { lowBattery } from './battery.ts'
 import { dir } from './dir.ts'
 import { usage } from './usage.ts'
@@ -648,56 +649,6 @@ const CHECK_OUT = 20_000 // of what it prints, in the prompt
 const CHECK_KEPT = 1000 // and in the run's log
 const NOTHING = 78
 const TRUST_SHOWN = 20_000 // of a file, in the trust dialog: past it, the dialog says so
-// its words in order, and whether each one runs: a command's first, or what a shell or an interpreter is given (sh x.txt,
-// a pipe into sh: all of it); a quoted one whole, and its own words (sh -c "…")
-const RUNS = /^(?:\S*\/)?(?:(?:ba|z|da|k|c|tc|fi)?sh|source|\.|eval|exec|xargs|node|deno|bun|tsx|ts-node|python[\d.]*|ruby|perl|php|lua|osascript|swift|Rscript)$/
-const DATA = /\.(?:log|txt|md|jsonl?|csv|tsv|lock|html?|xml|ya?ml|toml|out|db|sqlite)$/i // read, not run: a change to one is why it checks
-function wordsIn(cmd: string): { w: string; runs: boolean }[] {
-  const out: { w: string; runs: boolean }[] = []
-  let [before, op, fed] = ['', ';', false] // before: the word before it, flags passed over
-  for (const [, dq, sq, bare, o] of cmd.matchAll(/"([^"]*)"|'([^']*)'|((?:\\.|[^\s;|&()<>"'`=\\])+)|([;|&()<>`])/g)) {
-    if (o) [before, op] = [o === '<' || o === '>' ? before : '', o] // sh < x.txt runs it, ./x.sh < data doesn't
-    else {
-      const w = dq ?? sq ?? bare.replace(/\\(.)/g, '$1')
-      if (op === '|' && RUNS.test(w)) fed = true
-      out.push({ w, runs: !before || RUNS.test(before) })
-      if (bare === undefined && /[\s;|&()<>"'`=]/.test(w)) out.push(...wordsIn(w.replace(/["']/g, ' ')))
-      if (!w.startsWith('-') && op !== '<' && op !== '>') before = w
-      op = ''
-    }
-  }
-  return fed ? out.map(x => ({ ...x, runs: true })) : out
-}
-const MANIFESTS: [runner: RegExp, files: string[]][] = [
-  [/^(?:npm|pnpm|yarn|bun|--run(?:=.*)?)$/, ['package.json']], // --run: node's
-  [/^g?make$/, ['GNUmakefile', 'makefile', 'Makefile']],
-  [/^just$/, ['justfile', 'Justfile', '.justfile']],
-  [/^(?:uv|poetry)$/, ['pyproject.toml']],
-  [/^bundle$/, ['Gemfile']],
-  [/^rake$/, ['Rakefile']],
-  [/^cargo$/, ['Cargo.toml']],
-]
-const TRIES = ['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.py', '.rb', '/index.js', '/__main__.py']
-const namedIn = (p: Project, cmd: string): Record<string, string> => {
-  const words = wordsIn(cmd).filter(x => x.w)
-  const manifests = MANIFESTS.flatMap(([r, files]) => (words.some(x => r.test(x.w.slice(x.w.lastIndexOf('/') + 1))) ? files : []))
-  const stat = (at: string) => {
-    try {
-      return at === p.path || at.startsWith(p.path + sep) ? statSync(at) : undefined
-    } catch {}
-  }
-  const folders = [p.path, ...words.map(x => resolve(p.path, x.w)).filter(at => at !== p.path && stat(at)?.isDirectory())] // cd scripts && ./new.sh: scripts' too
-  const files = new Set(folders.flatMap(f => words.flatMap(x => (at => ((t => t?.isFile() && (x.runs || !DATA.test(at) || !!(t.mode & 0o111)))(stat(at)) ? [at] : []))(resolve(f, x.w)))))
-  for (const f of folders) {
-    const there = manifests.length ? new Set(readdirSync(f)) : undefined // by its exact name: a Mac's disk finds makefile as Makefile
-    for (const m of manifests) if (there!.has(m) && stat(join(f, m))?.isFile()) files.add(join(f, m))
-    for (const { w, runs } of words) {
-      if (!runs || w.startsWith('-') || stat(resolve(f, w))?.isFile()) continue
-      for (const t of [...TRIES.map(e => w + e), `${w.replaceAll('.', '/')}.py` /* python -m a.b */]) (at => stat(at)?.isFile() && files.add(at))(resolve(f, t))
-    }
-  }
-  return Object.fromEntries([...files].map(at => [at.slice(p.path.length + 1), createHash('sha256').update(readFileSync(at)).digest('hex')]))
-}
 // the files it named as you set it that aren't as they were (gone counts), or ones there since
 const checkMoved = (s: Schedule) => {
   const now = s.check ? namedIn(findProject(s.project), s.check) : {}

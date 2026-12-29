@@ -1950,7 +1950,7 @@ touched it, and *Open*, *Push* (its branch is on a remote already), *Ship* or *D
 nothing is archived, and a worktree untouched for a week with commits on no remote is listed there all the same, a pinned one too. Above it, *Suggested · n* lists the tasks
 your agents suggested (`laki suggest`; not a muted workspace's), each with *Start* and *Dismiss*; not counted either.
 Above those, *Reviews for you · n*: the open PRs on GitHub that ask for your review (not drafts), in your projects' repositories, looked for every 5 minutes. *Review*
-opens one in a workspace on its branch, with a shell and no agent; once your review is sent, its next step is Archive. *Hide this one* keeps a PR away until it gets a new
+opens one in a workspace on its branch, with a shell and no agent; once your review is sent, its next step is Archive. One from a fork starts without your setup script, `.env` and submodules (below, *A fork's pull request*). *Hide this one* keeps a PR away until it gets a new
 commit. Settings › Notifications › *Count reviews asked of you* adds them to the Dock's count. *Keep ones with an open PR* (on) leaves those alone too.
 
 What each sends is a prompt in Settings › *Pull requests*, which you can change: `{{pr}}` is the PR's number, `{{url}}`
@@ -4832,6 +4832,12 @@ project's own settings may set it. The page shows that file's values as placehol
 ```json
 { "setup": "npm install", "teardown": "docker compose down", "run": "npm run dev -- --port $PORT", "expose": "*@team.com", "env": { "NODE_ENV": "development" }, "copy": [".env*", "config/master.key"], "ports": { "3000": "web", "5432": "db" } }
 ```
+
+**A fork's pull request.** A workspace on a pull request from a fork (or from a repository your project has no remote of) starts
+with nothing of yours: the setup script doesn't run, `.env` and the other ignored files aren't copied, its submodules aren't
+checked out. `npm install` there would run the fork's own scripts as you. A strip over its terminal says so. *Run setup…* shows
+the command, the files it would copy and which of the manifests, lockfiles and scripts it runs the pull request changed;
+*Run setup* there does it, once. Only you can, on the Mac or from a phone at *Full*; trusting `.laki.json`, Restore and Update don't.
 
 **A part of a monorepo.** *Folders of the monorepo* in a project's settings (`apps/web`, `packages/ui`; up to 50) makes a
 project of only those: its new worktrees check out them and the files at the repo's root (git's sparse checkout), its

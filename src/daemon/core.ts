@@ -18,6 +18,9 @@ import { askLate } from './lateAsks.ts'
 import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { scriptKept, scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
+import { branchForeign, prForeign, subsOn } from './forkHeld.ts'
+import { leadMode, startCheck } from './wsNewChecks.ts'
+export { leadMode, startCheck }
 import { teamHold, teamHook, teamSweep } from './team.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, askMark, type Perm, permOf, rulePattern, notable, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
 import { mcpDeny, mcpHeld } from './mcpRules.ts' // C16
@@ -28,7 +31,7 @@ import { fileURLToPath } from 'node:url'
 import { logTail, priorOf, readJson, writeAtomic } from '../shared/conn.ts'
 import { logSummaryText, summarizeLog } from '../shared/logSummary.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
-import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
+import { AGENT_NAMES, agentBin, FORK_HELD, endpointOk, MASK, type TurnMark, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, ANSWER_WHY, answerOk, API,
   type Doctor, doctorRows, doctorText, EFFORTS, FAST, SUBAGENTS, subagentsCheck, GOAL_SAYS, type GoalState, type ClosedTab, flowsOn, type Gate,
   type AccountAgent, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, codexBoxed, PERM_WORDS, permInArgs, permOfArgs, withinCeiling,
@@ -3015,7 +3018,7 @@ export function ghSays(x: unknown, what: string, e = (x ?? {}) as { stderr?: unk
 }
 
 // --pr: a GitHub PR (its URL, or its number in the project's repo), through your gh
-type PRHead = { number: number; title: string; url: string; headRefName: string; baseRefName: string; isCrossRepository: boolean; headRepositoryOwner?: { login: string } }
+type PRHead = { number: number; title: string; url: string; headRefName: string; baseRefName: string; isCrossRepository?: boolean; headRepositoryOwner?: { login: string } }
 export async function prHead(proj: Project, ref: string): Promise<PRHead> {
   const { stdout } = await exec(proj, 'gh', ['pr', 'view', '--json', 'number,title,url,headRefName,baseRefName,isCrossRepository,headRepositoryOwner', '--', ref], { timeout: 20000 }).catch(e => {
     throw new Error(ghSays(e, `PR ${ref}`))
@@ -3128,17 +3131,6 @@ export async function wsNew(o: NewWs): Promise<Workspace> {
     throw e
   }
 }
-// #6: a worker an agent starts with no mode of its own starts in its lead's mode now (a claude's as its footer shows it,
-// else the one it started in), where the worker's agent has that mode (PERMS share their ids: Claude's auto is Codex's
-// auto); never one that never asks (agentNoCmd's rule) or that leaves a sandbox its profile keeps. Else its profile's
-export function leadMode(fromTab: string | undefined, agent: Agent, preset: string, sandbox?: boolean) {
-  const t = state.tabs.find(x => x.id === fromTab && x.kind === 'agent')
-  const perm = t && (rt.get(t.id)?.mode ?? t.perm)
-  if (!t || !perm || !PERMS[agent]?.some(x => x[0] === perm)) return undefined
-  const prof = presetNamed(preset)
-  if (neverAsks(agent, perm, ownArgs(agent, prof?.args)) || ((sandbox ?? prof?.sandbox) && sandboxOff(agent, perm, ownArgs(agent, prof?.args)))) return undefined
-  return { perm, from: t.alias ? `@${t.alias}` : t.name }
-}
 async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace> {
   const proj = findProject(o.project)
   if (proj.kind === 'scratch') o = { ...o, local: true, another: true, pr: undefined, base: undefined, codespace: undefined } // a folder of its own each
@@ -3217,6 +3209,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     let branch = reuse ?? `${branchPrefix(proj)}${id}`
     if (!proj.host) mkdirSync(dirname(path), { recursive: true, mode: 0o700 }) // only the folders it makes (yours stay as they are); git makes a host's
     if (!pr) base = await synced(proj, base, step)
+    const held = pr ? await prForeign(proj, pr, o.pr!) : ((await branchForeign(proj, reuse)) ?? (await branchForeign(proj, base))) // S111
     const has = (ref: string) => hasRef(proj, ref)
     // a base asked for (the page's, laki new --base, a scheduled task's) that isn't here: origin's when it has one,
     // else refused in words (git's are "invalid reference"), never off another branch
@@ -3226,7 +3219,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     }
     const paths = proj.host ? undefined : proj.paths // F6: only these folders of it (sparse.ts)
     const add = pr ? [path, '--detach'] : reuse ? [path, reuse] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), o.snap ?? base] // --no-track: a push never goes to origin's base
-    if (!pr && !reuse && !o.snap && (await spareTake(proj, path, branch, base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
+    if (!pr && !reuse && !o.snap && !held && (await spareTake(proj, path, branch, base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
     else {
       step(`git worktree add ${add.join(' ')} (in ${proj.path})${paths ? `, only ${paths.join(', ')}` : ''}`)
       await sparseAdd(proj, paths, path, ...add.slice(1)).catch(e => {
@@ -3252,7 +3245,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
       // a base you have no branch of (a release branch): origin's, for the diff
       if (!(await has(`refs/heads/${base}`)) && (await has(`refs/remotes/origin/${base}`))) base = `origin/${base}`
     }
-    ws = { id, project: proj.id, path, ...(proj.host && { host: proj.host }), ...(paths && { paths }), branch, base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(pr ? { prUrl: pr.url } : !reuse && { madeBranch: true }), ...((pr?.isCrossRepository || o.fork) && { fork: true }), ...(!want && { untitled: true }) } // untitled: ws-<tail>, named by its first prompt
+    ws = { id, project: proj.id, path, ...(proj.host && { host: proj.host }), ...(paths && { paths }), branch, base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(pr ? { prUrl: pr.url } : !reuse && { madeBranch: true }), ...((held || o.fork) && { fork: true }), ...(held && { forkHeld: held }), ...(!want && { untitled: true }) } // untitled: ws-<tail>, named by its first prompt
     if (nonLatin(words)) {
       // named in Cyrillic (or another script): the sidebar shows it as written, its id and branch transliterated
       const shown = o.name?.trim() ? Array.from(o.name.trim()).slice(0, 60).join('') : taskTitle(o.prompt ?? '')
@@ -3287,8 +3280,9 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   step(`${ws.id}: ${ws.kind} at ${ws.path}${ws.branch ? `, branch ${ws.branch}` : ''}, port ${ws.port}`)
   if (ws.noSetup) step('setup: skipped') // no marker: its agents start at once
   const cause = { run: o.flow, hops: o.hops }
-  if (ws.kind === 'worktree' && !ws.host && ws.codespace === undefined && proj.config?.submodules !== false && existsSync(join(ws.path, '.gitmodules'))) await subsInit(proj, ws, step)
-  if (cfg.setup && ws.kind === 'worktree' && !ws.noSetup) (step(`setup: ${cfg.setup}`), runSetup(ws, cfg.setup, by, cause))
+  if (ws.forkHeld) step(`setup: held, ${ws.forkHeld}'s code: ${FORK_HELD}`)
+  else if (subsOn(proj, ws)) await subsInit(proj, ws, step)
+  if (cfg.setup && ws.kind === 'worktree' && !ws.noSetup && !ws.forkHeld) (step(`setup: ${cfg.setup}`), runSetup(ws, cfg.setup, by, cause))
   else if (ws.kind === 'worktree' && cfgWait(proj)) (ws.setupWait = true), save(), step(`setup: waits for you to trust ${proj.name}'s .laki.json`) // a skipped one's copy too
   try {
     if (o.startAt !== undefined && preset !== 'none') {
@@ -3310,19 +3304,6 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   return ws
 }
 
-// a later start: a time from now on (a minute's slack), or limit for LIMIT_AGENTS (their plan limits); an agent to
-// start, not in a codespace (it may not be up then)
-export function startCheck(at: unknown, preset: string, agent: string, codespace?: string) {
-  if (preset === 'none') throw new Error('nothing starts later: pick an agent')
-  if (codespace !== undefined) throw new Error("a codespace's agent starts now: no later start there")
-  if (at === 'limit') {
-    if (!LIMIT_AGENTS.includes(agent)) throw new Error(`after the plan limit resets: ${LIMIT_AGENTS.join(', ')} only, not ${agent}`)
-    return
-  }
-  if (typeof at !== 'number' || !Number.isFinite(at)) throw new Error("startAt: a time (ms) or 'limit'")
-  if (at < Date.now() - 60_000) throw new Error(`${new Date(at).toLocaleString()} has passed`)
-}
-
 // F82: it failed (not closed by you, nor by an archive): said in the workspace till it's run again or you dismiss it; its
 // agents start all the same
 function setupFailed(ws: Workspace, tab: Tab, code: number, screen: string) {
@@ -3333,7 +3314,8 @@ function setupFailed(ws: Workspace, tab: Tab, code: number, screen: string) {
   changed()
   setupTold(ws, tab, ws.setupFail)
 }
-function runSetup(ws: Workspace, setup: string, agent?: string, cause: Cause = {}) {
+export function runSetup(ws: Workspace, setup: string, agent?: string, cause: Cause = {}) {
+  if (ws.forkHeld) throw new Error(FORK_HELD)
   const was = ws.setupFail
   delete ws.setupFail
   if (was && state.tabs.some(t => t.id === was.tab)) closeTab(was.tab) // again: the one before goes
@@ -3358,7 +3340,7 @@ export async function projectTrust(o: { id: string; hash?: string }) {
     save()
     if (!p.host) await copyIncludes(p, ws)
     const setup = projectConfig(ws).setup
-    if (setup && (ws.host || existsSync(ws.path)) && !ws.noSetup) runSetup(ws, setup)
+    if (setup && !ws.forkHeld && (ws.host || existsSync(ws.path)) && !ws.noSetup) runSetup(ws, setup)
   }
   return { hash, trusted: true }
 }
@@ -4560,7 +4542,7 @@ export function replaceTab(wsRef: string, kind: Tab['kind'], cmd: string, env?: 
 export function runDev(ref: string, script?: string, agent?: string) { // agent: an agent's laki run, or its run's
   const ws = findWs(ref)
   if (script !== undefined && script !== 'setup' && !RUN_SCRIPTS.includes(script as RunScript)) throw new Error(`no script "${script}": ${RUN_SCRIPTS.join(', ')}, setup`)
-  if (script === 'setup' && ws.kind !== 'worktree') throw new Error('the setup script runs in worktrees')
+  if (script === 'setup' && (ws.kind !== 'worktree' || ws.forkHeld)) throw new Error(ws.forkHeld ? FORK_HELD : 'the setup script runs in worktrees')
   const k = (script ?? 'run') as 'run' | 'setup' | RunScript
   const cmd = projectConfig(ws)[k]
   const proj = state.projects.find(p => p.id === ws.project)

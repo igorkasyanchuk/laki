@@ -50,6 +50,7 @@ import { lazy } from 'react'
 
 // E8: loaded as it first shows (the Review tab): not in the window's first load
 const EnvStrip = lazy(() => import('./EnvStrip').then(m => ({ default: m.EnvStrip }))) // F119: seldom there
+const ForkStrip = lazy(() => import('./ForkStrip').then(m => ({ default: m.ForkStrip }))) // S111
 const FullReview = lazy(() => import('./FullReview').then(m => ({ default: m.FullReview })))
 
 // OSC 52 (Term's onClip): a program's copy to the Mac's clipboard, as Settings › Terminal › Programs may copy to the
@@ -236,6 +237,7 @@ export function bodyOf(app: AppCtx) {
                         {t.kind === 'agent' && (w => w && <BranchStrip ws={w} onAct={bridge && (act => call('branchCard', { ws: w.id, act }).catch(fail))} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && bridge && hasCap(view, 'ws.followup') && (w => w && w.kind === 'worktree' && !w.archived && !w.host && <FollowupStrip key={w.id} ws={w} busy={(at => (at.includes('running') ? 'running' : at.includes('waiting') ? 'waiting' : undefined))(view.tabs.filter(x => x.workspace === w.id && x.kind === 'agent').map(x => x.status))} onGo={() => call<{ branch: string; carried: number }>('wsFollowup', { ws: w.id }).then(r => done(`On ${r.branch} now${r.carried ? `, ${r.carried} later commit${r.carried === 1 ? '' : 's'} with it` : ''}`), fail)} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && (w => w?.remoteAhead && <PullStrip ahead={w.remoteAhead} onPull={() => pullWs(w)} />)(view?.workspaces.find(x => x.id === t.workspace))}
+                        {!api.answerOnly && (w => w?.forkHeld && <Suspense fallback={null}><ForkStrip key={w.id} ws={w} call={o => api.call('forkSetup', { ws: w.id, ...o })} onDiff={() => reviewGo(w)} /></Suspense>)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && !api.answerOnly && (w => w?.envMissing && <Suspense fallback={null}><EnvStrip list={w.envMissing} act={o => api.call('envMissing', { ws: w.id, ...o })} /></Suspense>)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && (w => w && <GitOpStrip ws={w} onAct={how => gitOpAct(w, how)} onHand={bridge && hasCap(view, 'conflicts') ? () => setDialog({ conflicts: w.id }) : undefined} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         <ShowStrip tab={t} onClose={() => void call('showDone', { tab: t.id }).catch(() => {})} onCopy={copy} view={v => (w => !!w && !!artPage(w, v.path, v.wt))(view?.workspaces.find(x => x.id === v.ws)) ? () => setArtView(v) : undefined} />

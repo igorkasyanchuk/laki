@@ -142,3 +142,9 @@ mode off too; one that went well only with it on, nor a setup you closed), a dae
 C51: a worktree with another one of its repository inside its folder (`wsArchive.ts` `nestedNo`: `git worktree list`, real paths) is never
 archived nor deleted, by you or by itself (the trash's `mayStop` too), whatever is allowed; the window's toast shows it in Finder. A record
 whose folder is gone doesn't count; a clone inside, and an SSH host's, aren't looked for.
+
+S111 (`daemon/forkHeld.ts`): `makeWs` asks whose code it is before the worktree (`prForeign`: gh's `isCrossRepository` not false, or a
+PR's repository none of the project's remotes names; `branchForeign`: an existing branch or base of a held workspace, or one with
+gh's fork config) and saves it as `ws.forkHeld`. The checks are in `copyIncludes`, `subsInit` and `runSetup` themselves, so the
+trust loop, a restore, the trash (`WsTrashed.forkHeld`) and prove.ts' worktree (a copy of the workspace's record) meet them; the
+spare worktree isn't taken (it has the files already). `forkSetup` wants the head its look said.

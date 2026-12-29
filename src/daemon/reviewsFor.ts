@@ -4,6 +4,7 @@
 // gh missing, signed out or failing: no rows and no error, said once in the log
 import type { Project, ReviewAsk } from '../shared/types.ts'
 import { changed, clients, exec, findWs, firstLine, log, prs, save, state, wsNew } from './core.ts'
+import { forkSetup } from './forkHeld.ts'
 import { ghRepos, ghRests } from './pr.ts'
 import { register } from './ticks.ts'
 
@@ -80,5 +81,5 @@ export function reviewSent(id: string) {
   const r = list.find(x => key(x.url) === key(prs.get(w.id)?.url ?? w.prUrl))
   if (r) reviewHide(r)
 }
-export const reviewsApi = { reviewHide, reviewStart }
+export const reviewsApi = { reviewHide, reviewStart, forkSetup }
 export const reviewsWire = () => void register('reviewsTick', Math.min(60_000, REVIEWS_MS), () => reviewsTick(), { idle: 'slow' })

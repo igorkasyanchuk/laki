@@ -94,7 +94,7 @@ export async function trashKeep(ws: Workspace, o: { allowLose?: boolean } = {}):
   }
   try {
     const tabs: TrashedTab[] = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent' && isAgent(t.preset ?? '')).map(t => ({ kind: 'agent', name: t.name, ...(t.preset && { preset: t.preset }), ...(t.profile && { profile: t.profile }), ...(t.account && { account: t.account }), ...(t.resumeId && { resumeId: t.resumeId }), ...(t.usedAt && { usedAt: t.usedAt }), ...kept(t) }))
-    const rec: WsTrashed = { id: ws.id, name: ws.name, project: ws.project, branch: ws.branch, base: ws.base, path: ws.path, deletedAt: Date.now(), ...(ws.unrestored && { unrestored: ws.unrestored }), ...(n.dirty && { dirty: n.dirty }), ...(n.unpushed && { unpushed: n.unpushed }), ...(tabs.length && { tabs }), ...(ws.madeBranch && { madeBranch: true }), ...(ws.imported && { imported: true }), ...(ws.paths && { paths: ws.paths }), ...((ws.merged || ws.mergedAt || prs.get(ws.id)?.state === 'MERGED') && { prMerged: true }) }
+    const rec: WsTrashed = { id: ws.id, name: ws.name, project: ws.project, branch: ws.branch, base: ws.base, path: ws.path, deletedAt: Date.now(), ...(ws.unrestored && { unrestored: ws.unrestored }), ...(n.dirty && { dirty: n.dirty }), ...(n.unpushed && { unpushed: n.unpushed }), ...(tabs.length && { tabs }), ...(ws.madeBranch && { madeBranch: true }), ...(ws.imported && { imported: true }), ...(ws.paths && { paths: ws.paths }), ...(ws.fork && { fork: true }), ...(ws.forkHeld && { forkHeld: ws.forkHeld }), ...((ws.merged || ws.mergedAt || prs.get(ws.id)?.state === 'MERGED') && { prMerged: true }) }
     state.wsTrash = [...(state.wsTrash ?? []).filter(x => x.id !== ws.id), rec]
     wsLog(ws, `deleted: its files and commits kept at ${trashRef(ws.id)} for ${trashDays()} days`)
     return true
@@ -130,7 +130,7 @@ async function fromTrash(r: WsTrashed) {
   const proj = findProject(r.project)
   const ref = trashRef(r.id)
   const id = state.workspaces.some(w => w.id === r.id) ? await uniqueWsId(r.id, proj) : r.id
-  const ws: Workspace = { id, project: proj.id, path: r.path, branch: r.branch, base: r.base, kind: 'worktree', port: 0, created: Date.now(), ...(r.unrestored && { unrestored: r.unrestored }), ...(r.name && { name: r.name }), ...(r.madeBranch && { madeBranch: true }), ...(r.imported && { imported: true }), ...(r.paths && { paths: r.paths }) }
+  const ws: Workspace = { id, project: proj.id, path: r.path, branch: r.branch, base: r.base, kind: 'worktree', port: 0, created: Date.now(), ...(r.unrestored && { unrestored: r.unrestored }), ...(r.name && { name: r.name }), ...(r.madeBranch && { madeBranch: true }), ...(r.imported && { imported: true }), ...(r.paths && { paths: r.paths }), ...(r.fork && { fork: true }), ...(r.forkHeld && { forkHeld: r.forkHeld }) }
   const there = await leftThere(proj, ws)
   // no ref beside its own worktree: cut right after its files came back
   if (!there && !(await hasRef(proj, ref))) throw new Error(`its kept files are gone from ${proj.name}'s repo (${ref})`)

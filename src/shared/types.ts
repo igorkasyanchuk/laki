@@ -684,6 +684,7 @@ export type Workspace = {
   autoArchived?: number // the merged PR it was archived for (settings.archiveMerged): once, so an Undo stays
   touchedAt?: number // settings.archiveIdle's: the last look it saw, or when it was restored (ms)
   fork?: boolean // a fork's PR (or a fork of one): its .laki.json isn't read, the repo's is
+  forkHeld?: string // S111: whose code it is (a login, a repo), while its setup, submodules and your ignored files wait for you (daemon/forkHeld.ts)
   browser?: string // a Browsers workspace: the page it's on (the app shows it instead of terminals)
   storage?: string // its tabs' $LAKI_STORAGE_FOLDER (storageOf: made at its first tab; kept in <storage>/.kept as it's deleted, unless settings.keepStorage is false: core's rmStorage)
   phone?: PhoneSent[] // what its agents (or you) sent to your phone, newest first (phoneFile.ts sentKeep: 10)
@@ -2102,10 +2103,14 @@ export type WsGone = { id: string; name?: string; project: string; created: numb
 // of its tokens have no price; part: made before the ledger's first day (USAGE_KEEP), its first days not in it
 export type PrCost = { ws: string; name: string; agent: string; cost?: number; priced: boolean; part?: true; took?: number; how?: 'archived' | 'deleted'; at: number }
 export type Unrestored = { ref: string; why: string; at: number } // where git keeps them, git's own reason
-export type WsTrashed = { unrestored?: Unrestored; id: string; name?: string; project: string; branch: string; base: string; path: string; deletedAt: number; dirty?: number; unpushed?: number; tabs?: TrashedTab[] /* its agent tabs, made again asleep on Restore */; madeBranch?: true; imported?: true; paths?: string[]; prMerged?: true /* the workspace's, for its branch once dropped (branchTidy.ts branchGone) */ }
+export type WsTrashed = { unrestored?: Unrestored; id: string; name?: string; project: string; branch: string; base: string; path: string; deletedAt: number; dirty?: number; unpushed?: number; tabs?: TrashedTab[] /* its agent tabs, made again asleep on Restore */; madeBranch?: true; imported?: true; paths?: string[]; fork?: boolean; forkHeld?: string; prMerged?: true /* the workspace's, for its branch once dropped (branchTidy.ts branchGone) */ }
 // its model, effort, mode (perm), sandbox and fast as the tab had them; its queue held (queueHeld) when it comes back, so
 // nothing sends on its own as it wakes; its Reader draft
 export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number; model?: string; effort?: string; perm?: string; sandbox?: boolean; fast?: boolean; subagents?: number; queue?: string[]; queueMine?: string[]; queueSoon?: string[]; draft?: string }
+// S111: what forkSetup would do. untrusted: the project's .laki.json waits for your trust; files: yours it would copy (a folder ends in /; more: past those); moved:
+// what the PR changed of what the command names or packages install by, of `all` files it changed (none said: git couldn't compare)
+export const FORK_HELD = "someone else's pull request: its setup, submodules and the user's ignored files (.env) wait for the user (Run setup… over its terminal in Laki)"
+export type ForkLook = { head: string; by: string; cmd?: string; untrusted?: true; files: string[]; more?: number; subs: boolean; moved?: string[]; all?: number }
 // Needs you › Unanswered (daemon/unanswered.ts): a question an agent moved past before you answered, kept for a late answer
 export const UNANSWERED_DAYS = 14 // its project card's default
 export type Unanswered = { id: string; project: string; ws: string; tab: string; question: string; options: string[]; at: number }
@@ -2563,7 +2568,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 494
+export const API = 495
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

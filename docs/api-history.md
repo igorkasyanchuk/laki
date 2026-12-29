@@ -501,3 +501,4 @@ needs no bump: `settingsSet` keeps any field.
 492: a workflow run's `wait.cut` (a command a restart cut: three choices), a run block's `restart` (W115)
 493: `prReview`'s `event` (COMMENT, APPROVE, REQUEST_CHANGES), `body` alone and `head` (`moved`: commits since) (F264)
 494: `ghAccounts`; `projectSet`'s `ghAccount`, a project's (C52)
+495: `forkSetup({ ws, look?, head? })` (the user's), `Workspace.forkHeld`: someone else's pull request starts with no setup, submodules or ignored files (S111)
