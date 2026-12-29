@@ -35,6 +35,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Code in your own messages is drawn as code in the Reader: a block with its colors and *Copy*, and `code` in a line. Everything else stays as you typed it.
 - As Laki's window opens, or on *Reload*, extensions fetch four at a time instead of all at once: the window is quick to use, and GitHub's limit isn't spent in a burst. *Fetch now* doesn't wait.
 - Extensions, workflows and `laki events` hear when an agent's turn begins: `turn.start`, with the start of its prompt.
+- Each agent's hook and each `laki` command starts about 7 ms sooner: Node's web client, which they don't use, isn't loaded.
 
 ## 0.117.0 · Dec 29, 2026
 

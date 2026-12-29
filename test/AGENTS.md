@@ -102,6 +102,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 | `test/term-links.test.ts` | U126: renderer termLinks.ts: the rail's pick, a web address' click |
 | `test/page-auto.test.ts` | U128: renderer pageAuto.ts: which page previews run by themselves |
 | `test/bot-settings.test.ts` | U130: a bot's Settings: each field in one card, named, none lost, saved over the same RPC |
+| `test/conn-start.test.ts` | F269: conn.ts loads no undici: the hook's and the CLI's start |
 | `test/git-lock.test.ts` | F280: a lock git left behind: left over, held, outside the git folder, a link (no daemon) |
 | `test/lan.test.ts` | M54: the local network's door on a loopback stand-in (`LAKI_LAN_IP`): no PIN, wrong ones, the right one, Host, Origin, plain http, Stop, a restart |
 | `test/fork-setup.test.ts` | S111: a fork's PR held through a restart, a trust, a restore, the trash, a workspace off it; Run setup…'s look and run; your own repository's as ever |
