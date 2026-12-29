@@ -128,7 +128,7 @@ import { guardsLive } from '../shared/talk.ts'
 import { newerThanTested, TESTED } from '../shared/agentTested.ts'
 import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapBin, wrapped, wrapSeen } from './wrapBox.ts'
 import { keepFile, unsavedFiles } from './unsavedFiles.ts'
-import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveSaid, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies } from './stateSave.ts'
+import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveSaid, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies, StateBad } from './stateSave.ts'
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
 import { ended as scriptEnded, shellsBusy } from './scriptEnd.ts'
@@ -341,7 +341,7 @@ export function load() {
       const broken = `${statePath}.broken-${Date.now()}`
       renameSync(statePath, broken)
       log(`state.json unreadable (${(e as Error).message}): kept as ${broken}`)
-      lost = "one Laki couldn't read"
+      lost = `one Laki couldn't read${e instanceof StateBad ? ` (${e.message})` : ''}`
     }
     if (!lost) backupToday()
   }

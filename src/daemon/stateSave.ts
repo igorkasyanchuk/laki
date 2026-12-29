@@ -239,9 +239,23 @@ export const backups = () => {
     return []
   }
 }
+// R255: its main lists are lists of objects, or not there (an older Laki's): anything else would stop load halfway, so it's
+// an unreadable file, for a start, a dated copy and a restore (dataBackup.ts) alike. What's wrong, in words
+const LISTS = ['projects', 'workspaces', 'tabs', 'schedules', 'runs', 'todos', 'reminders', 'flows', 'bots'] as const
+export const stateBad = (s: object): string | undefined => {
+  for (const k of LISTS) {
+    const l = (s as Record<string, unknown>)[k]
+    if (l === undefined) continue
+    if (!Array.isArray(l)) return `${k} isn't a list`
+    if (l.some(x => !x || typeof x !== 'object' || Array.isArray(x))) return `${k} has an entry that isn't an object`
+  }
+}
+export class StateBad extends Error {}
 export const readState = (p: string): State => {
   const s = JSON.parse(readFileSync(p, 'utf8'))
   if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('not an object')
+  const bad = stateBad(s)
+  if (bad) throw new StateBad(bad)
   return s
 }
 export function newestCopy(): { file: string; at: number; state: State } | undefined {

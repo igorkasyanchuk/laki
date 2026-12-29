@@ -1,11 +1,12 @@
 // state.json's writes (stateSave.ts): a burst of saves is one write; an RPC's answer comes once what it changed is on
 // disk, so a daemon killed right after it starts again with it
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { rescueLook } from '../src/daemon/stateSave.ts'
+import { rescueLook, stateBad } from '../src/daemon/stateSave.ts'
 import { fileGone, filesRescue, filesRetry, keepFile, unsavedFiles } from '../src/daemon/unsavedFiles.ts'
 import { tmp } from './tmp.ts'
 import { fresh, openrouter, reply, running, sleep, until } from './helpers.ts'
@@ -142,6 +143,40 @@ test('R117: state.json gone: the newest daily copy that reads is loaded, saved a
   await rig.stop()
   await rig.start()
   assert.deepEqual((await rig.rpc('state')).projects.map((x: any) => x.id), [p.id])
+})
+
+test('R255: a state.json whose lists have the wrong shape is set aside and the newest good copy loaded, said by its field; a restore of one is refused; an older state without some opens', async t => {
+  assert.equal(stateBad({ projects: [], workspaces: [{ id: 'a' }] }), undefined, 'the rest not there')
+  assert.equal(stateBad({ projects: [], tabs: {} }), "tabs isn't a list")
+  assert.equal(stateBad({ workspaces: [null] }), "workspaces has an entry that isn't an object")
+  const rig = await fresh(t)
+  const state = join(rig.data, 'state.json')
+  const baks = () => readdirSync(rig.data).filter(f => /^state\.json\.bak-/.test(f)).sort()
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('stateCopyTick')
+  await rig.rpc('stateCopyTick', { now: Date.now() + 86400e3 })
+  await rig.stop()
+  const good = JSON.parse(readFileSync(state, 'utf8'))
+  writeFileSync(state, JSON.stringify({ ...good, workspaces: {} }))
+  writeFileSync(join(rig.data, baks().at(-1)!), JSON.stringify({ ...good, projects: 'x' })) // the newest copy bad too
+  const were = baks()
+  await rig.start()
+  assert.deepEqual((await rig.rpc('state')).projects.map((x: { id: string }) => x.id), [p.id])
+  assert.deepEqual(baks(), were, 'the bad one is no dated copy')
+  const aside = readdirSync(rig.data).filter(f => f.startsWith('state.json.broken-'))
+  assert.equal(aside.length, 1)
+  assert.deepEqual(JSON.parse(readFileSync(join(rig.data, aside[0]), 'utf8')).workspaces, {})
+  const app = await rig.connect()
+  const said = await until(() => app.events.find((e: { ev: string; title?: string }) => e.ev === 'notice' && e.title === 'Loaded from a copy'), 'the notice')
+  assert.match(said.text, /state\.json was one Laki couldn't read \(workspaces isn't a list\): this is its copy of /)
+  // a backup with such a state.json
+  const at = join(rig.home, 'bad'), tgz = join(rig.home, 'bad.tgz')
+  mkdirSync(at)
+  writeFileSync(join(at, 'manifest.json'), JSON.stringify({ laki: '0.1', stateV: 1, counts: {} }))
+  writeFileSync(join(at, 'state.json'), JSON.stringify({ ...good, tabs: {} }))
+  execFileSync('tar', ['-czf', tgz, '-C', at, '.'])
+  for (const dryRun of [true, undefined]) await assert.rejects(rig.rpc('dataRestore', { file: tgz, dryRun }), /this backup's state\.json can't be used: tabs isn't a list\. Nothing was changed/)
+  assert.deepEqual((await rig.rpc('state')).projects.map((x: { id: string }) => x.id), [p.id])
 })
 
 // E81: the write's disk work is off the daemon's thread, with the same promises

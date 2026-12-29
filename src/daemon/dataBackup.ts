@@ -25,7 +25,7 @@ import { backMark, beforeCopy, cloneData, SKIP } from './beforeUpdate.ts'
 import { BACKUP_KEEP as KEEP, dir, inRig } from './dir.ts'
 import { envJson, envKept } from './envKeys.ts'
 import { SECRETS_DIR } from './secrets.ts'
-import { rescueRead } from './stateSave.ts'
+import { rescueRead, stateBad } from './stateSave.ts'
 import { storageRoot } from './storage.ts'
 import { type WorkDone, workBackup } from './workBackup.ts'
 
@@ -369,6 +369,8 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     if (manifest.stateV > STATE_V) throw new Error(`this backup is from a newer Laki (${manifest.laki}, state v${manifest.stateV}; this one reads v${STATE_V}): update Laki first`)
     const s = json(join(stage, 'state.json'))
     if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('not a Laki backup: its state.json is unreadable')
+    const bad = stateBad(s)
+    if (bad) throw new Error(`this backup's state.json can't be used: ${bad}. Nothing was changed`) // R255
     const dropped = drop(stage)
     const [here, there]: Counts[] = [countsOf(dir, state, folders()), countsOf(stage, s)]
     for (const [folder, what] of Object.entries(STAYS) as ['bots' | 'storage', 'bots' | 'recordings'][]) if (!existsSync(join(stage, folder))) there[what] = here[what] // none in it: this Mac's stay (moveIn, storageIn)
