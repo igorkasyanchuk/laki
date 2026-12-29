@@ -80,6 +80,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An extension whose data or answers come from an agent shows what it cost today, and its page has *Spend a day*: set one, and past it the agent waits for tomorrow (none by default).
 - An extension's Check says the oldest Laki it works on, from the places, events and keys it uses, and *Fix* writes it (`needs.laki`); for a repo's extension it's an error, since teammates on an older Laki would see nothing.
 - On an extension's page, a failed run and a Check with problems have *Fix with Laki AI*: what went wrong goes to the chat beside. A failed run has *Copy* too.
+- An extension's store on its page's Data tab is a row a key, with *Copy*, *Delete* and *Clear all*.
 
 ## 0.115.0 · Dec 28, 2026
 

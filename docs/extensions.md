@@ -986,12 +986,12 @@ Its page's tabs show them:
 | tab | what |
 |---|---|
 | Overview | its preview where it sits (*Live* or *Sample*, with a picker of its samples), everywhere else (any sidebar size, the bars, as a button), its full view and settings; the head's *Edit* goes to the settings |
-| Data | where its data comes from (its fetch, a text, a file, a URL); its last data as JSON: edit it and *Apply* to see it with that data, *Live* fetches again; its examples (widget.json's `sample`, each `fixtures/<name>.json`): *Show it with this*, or *Use as its data* |
-| Runs | the runs, newest first; a click shows one's stderr |
+| Data | where its data comes from (its fetch, a text, a file, a URL); its last data as JSON: edit it and *Apply* to see it with that data, *Live* fetches again; its examples (widget.json's `sample`, each `fixtures/<name>.json`): *Show it with this*, or *Use as its data*; its *Store*, a row a key: *Copy*, *Delete*, *Clear all* |
+| Runs | the runs, newest first; a click shows one's stderr, and a failed one's *Fix with Laki AI* (yours: its error goes to the chat beside) and *Copy* |
 | Logs | its [log](#logs), following as lines come; filters by level, source, words and workspace; *Copy*, *Clear*, *Show in Finder* |
 | Env | what its fetch gets (`WIDGET_*`, `LAKI_*`, `PATH`); a setting named like a token, secret, key or password masked |
 | Files | its folder's files: *Edit*, then *Save* (⌘S); JSON is checked first, it reloads at once, and its page's *Undo* has the version before. One that comes with Laki: *Remix it…* makes a copy to change |
-| Check | *Check* above: *Check again*, *Check with a fetch* |
+| Check | *Check* above: *Check again*, *Check with a fetch*, *Fix with Laki AI* (its errors and hints) |
 
 Data put there by hand shows a *Sample data* chip wherever the extension is, and its schedule doesn't fetch over it.
 A right click on an extension › *Inspect*, or `laki://settings/widgets/<id>/inspect`, opens the Data tab.

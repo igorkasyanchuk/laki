@@ -109,3 +109,7 @@
 [data-look='frosted'] .ext-state { border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
 @media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) { [data-look='frosted'] :is(.ext-row, .ext-button) { background: color-mix(in srgb, var(--side) 72%, transparent); } }
 @supports (corner-shape: squircle) { [data-look='frosted'] :is(.ext-full, .ext-row, .ext-button) { corner-shape: squircle; } }
+.ext-store { margin: 0; padding: 0; list-style: none; font-size: var(--fs-2); }
+.ext-store li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto auto; align-items: center; gap: var(--sp-3); padding: var(--sp-1) 0; border-top: 1px solid var(--line); }
+.ext-store b, .ext-store summary, .ext-store li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-store pre { max-height: 220px; overflow: auto; margin: var(--sp-2) 0; }

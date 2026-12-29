@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { storeLine } from '../src/shared/widgetWords.ts'
 import { connect, fresh, until } from './helpers.ts'
 
 const make = (rig: any, id: string, m: object, files: Record<string, string> = {}) => {
@@ -93,4 +94,20 @@ test("an agent's store write waits for your click; a write made meanwhile is kep
   await rig.rpc('widgetToolAnswer', { req: ask.req, allow: 'once' })
   await asked
   assert.deepEqual((await s('all')).values, { mine: 2, theirs: 1 })
+})
+
+test('U353: a store’s key deleted leaves the others, and another workspace’s store as it is; a value on one line', async t => {
+  assert.deepEqual(['2026-12-20T09:00', 418, { a: [1, 2] }, null].map(v => storeLine(v).text), ['"2026-12-20T09:00"', '418', '{"a":[1,2]}', 'null'])
+  const long = storeLine('😀'.repeat(200))
+  assert.ok(long.cut && long.text.length <= 121 && !/[\ud800-\udbff]…$/.test(long.text), 'never half a character')
+  const rig = await fresh(t)
+  make(rig, 'per', { name: 'Per', scope: 'workspace', every: 1440, fetch: 'echo {}' })
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'per', on: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const [a, b] = [await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'a' }), await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'b' })]
+  const s = (ws: string, op: string, o: object = {}) => rig.rpc('widgetStore', { id: 'per', op, ws, ...o })
+  for (const ws of [a.id, b.id]) for (const key of ['cursor', 'lastId']) await s(ws, 'set', { key, value: 1 })
+  await s(a.id, 'delete', { key: 'cursor' })
+  assert.deepEqual([(await s(a.id, 'all')).values, (await s(b.id, 'all')).values], [{ lastId: 1 }, { cursor: 1, lastId: 1 }])
 })

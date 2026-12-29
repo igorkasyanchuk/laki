@@ -47,6 +47,7 @@ export type WidgetsApi = {
   files?: (id: string) => Promise<Record<string, string>> // its folder's files: each one's text
   save?: (id: string, path: string, text: string, was: string, force?: boolean) => Promise<unknown> // one of them edited by hand (the page's Files)
   make?: (kind: StarterKind) => Promise<unknown> // New ▾'s starters (widgetNew): yours, on, its page opened
+  storeDel?: (id: string, key: string, ws?: string) => Promise<unknown> // U353: one key of it
   check?: (id: string, run: boolean, ws?: string) => Promise<{ problems: UiProblem[] }> // the inspector's Check (run: its fetch once)
   revoke?: (id: string, action: string, ws: string) => Promise<unknown> // a tool's Always in a workspace taken back (widgetGrantRm)
   remix?: (id: string) => Promise<unknown> // a copy of any one, yours, opened on its page
