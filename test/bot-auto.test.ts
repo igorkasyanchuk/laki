@@ -119,7 +119,7 @@ test('A184: default and by are for a plain question of a bot, 10 minutes to 24 h
   assert.equal(autoOn({ n: 1, at: 0 }, 0), '')
 })
 
-test('A347: its time gone by while the Mac slept, or Laki was off: ten minutes more first, once, and the card says why', async t => {
+test('A347: its time gone by while the Mac slept, or Laki was off: ten minutes awake first, and the card says why', async t => {
   const { or, rig, asked, idle, ask, tick } = await world(t)
   await ask()
   const H = 3600e3
@@ -132,18 +132,23 @@ test('A347: its time gone by while the Mac slept, or Laki was off: ten minutes m
   assert.deepEqual([(await asked()).picked, a.slept, or.hits.length], [undefined, 'mac', n], 'not gone with as it woke')
   assert.ok(Math.abs(a.at - Date.now() - 3 * H - 600e3) < 60e3 && a.at > at)
   assert.match(autoSays(await asked()), /^Goes with release-2 at \d\d:\d\d · the Mac was asleep$/)
+  // awake for a minute, then asleep again over those ten minutes: they start again, nobody saw it
+  await rig.rpc('flowTick', { now: Date.now() + 4 * H, slept: 0.95 * H })
+  await tick(4)
+  assert.equal((await asked()).picked, undefined, 'asleep over its ten minutes too')
+  assert.ok(Math.abs((await asked()).auto!.at - Date.now() - 4 * H - 600e3) < 60e3)
   or.answers.push(reply({ content: 'Cut from release-2.' }))
-  await tick(3.1)
+  await tick(4.1)
   assert.equal((await asked()).picked, undefined, 'its ten minutes')
-  await tick(3.2)
+  await tick(4.2)
   await until(() => or.hits.length > n, 'then it goes')
   await idle()
   // Laki off over its time: the same, said so
   await ask()
   await rig.stop()
-  Object.assign(rig.env, { LAKI_NOW: new Date(Date.now() + 5 * H).toISOString(), LAKI_NOW_AT: String(Date.now()) })
+  Object.assign(rig.env, { LAKI_NOW: new Date(Date.now() + 7 * H).toISOString(), LAKI_NOW_AT: String(Date.now()) })
   await rig.start()
-  await tick(5)
+  await tick(7)
   await until(async () => (await asked()).auto!.slept === 'laki', 'ten minutes more')
   assert.equal((await asked()).picked, undefined)
 })

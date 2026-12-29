@@ -3,7 +3,7 @@
 // still asks). Never a card Laki acts on, a permission, looks or several questions. An answer, any words of yours or Wait
 // for me first drops it; while the bot is off, paused, quiet or past its spend, it waits and the card says why. The
 // question's auto is in the chat's own file, so a restart goes on with it. A347: its time gone by while the Mac slept or
-// Laki wasn't running: GRACE first, once, so it isn't gone with before you saw it
+// Laki wasn't running: GRACE first, of time awake, so it isn't gone with before you saw it
 import type { AskAuto } from '../shared/askAuto.ts'
 import { now } from '../shared/clock.ts'
 import { type AiAsk, type AiMsg, askOpen, asksLive, type Bot, restTill } from '../shared/types.ts'
@@ -55,7 +55,7 @@ export function autoTick(at = now()) {
       continue
     }
     delete a.held
-    const hid = a.slept ? undefined : missed(a.at)
+    const hid = missed(a.at) // the grace's own time too: a Mac that wakes for a minute at night hasn't shown you anything
     if (hid) {
       Object.assign(a, { at: at + GRACE, slept: hid })
       changed(t)

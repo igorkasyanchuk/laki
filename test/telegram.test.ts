@@ -1676,6 +1676,9 @@ test('M55: a bot’s question that goes with its default says so in its push and
   assert.deepEqual(keys(waits).map(k => k.text), ['1. web', '2. api'])
   assert.equal((await open()).auto, undefined)
   assert.equal((await open()).picked, undefined)
+  b.tap(keys(push)[2].callback_data) // again, before the edit came: it still asks
+  await sleep(300)
+  assert.doesNotMatch(b.of('editMessageText').at(-1)!.body.text, /moved on/)
   b.tap(keys(waits)[1].callback_data)
   await edit(/Picked: api/)
   assert.doesNotMatch((await edit(/Picked: api/)).body.text, /No answer by|Waits for you/)

@@ -62,6 +62,46 @@ test('F280: a git at work in the worktree holds it: named, never removed; one un
   await assert.rejects(lockRemove(said, wt), /under a minute old/)
 })
 
+test('F280: held by a git whose program’s path has a space, by one lsof can’t place, by one in the submodule whose lock it is; not by one in another worktree', async t => {
+  const { main, wt, lock } = repo(t)
+  const up = async (cwd: string, argv0 = 'git') => {
+    const p = spawn('git', ['cat-file', '--batch'], { cwd, env, argv0, stdio: ['pipe', 'pipe', 'ignore'] })
+    t.after(() => p.kill('SIGKILL'))
+    p.stdin.write('HEAD\n')
+    await new Promise(ok => p.stdout.once('data', ok))
+    return { pid: p.pid, end: () => new Promise(ok => (p.once('exit', ok), p.stdin.end())) }
+  }
+  writeFileSync(lock, ''), old(lock)
+  // another worktree's git: not this one's index
+  const other = await up(main)
+  assert.equal((await lockLook(lock, wt)).stale, true)
+  // it can't be told where it works: it may be here
+  const path = process.env.PATH
+  const bin = join(main, '..', 'bin')
+  mkdirSync(bin), writeFileSync(join(bin, 'lsof'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  if (process.platform === 'darwin') {
+    process.env.PATH = `${bin}:${path}`
+    const l = await lockLook(lock, wt).finally(() => (process.env.PATH = path))
+    assert.equal(l.stale, false, 'lsof failed')
+  }
+  await other.end()
+  const app = await up(wt, '/Applications/Git Hub.app/Contents/git')
+  assert.equal((await lockLook(lock, wt)).holder?.pid, app.pid)
+  await app.end()
+  // a submodule's lock
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'protocol.file.allow=always', ...a], { cwd, env, stdio: ['ignore', 'pipe', 'ignore'] })
+  g(main, 'submodule', 'add', '-q', wt, 'sm')
+  const sub = join(main, '.git', 'modules', 'sm', 'index.lock')
+  writeFileSync(sub, ''), old(sub)
+  assert.equal(lockOf(`fatal: Unable to create '${sub}': File exists.`, main), sub)
+  const top = await up(main)
+  assert.equal((await lockLook(sub, main)).stale, true, 'the repository’s own git holds its own')
+  await top.end()
+  const inSub = await up(join(main, 'sm'))
+  assert.equal((await lockLook(sub, main)).holder?.pid, inSub.pid)
+  await inSub.end()
+})
+
 test('F280: a path outside the workspace’s git folders, a link, or no lock there: refused', async t => {
   const { main, wt, lock } = repo(t)
   const words = (p: string) => `fatal: Unable to create '${p}': File exists.`

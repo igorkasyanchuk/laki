@@ -529,7 +529,8 @@ const WAIT_MS = 10 * 60e3
 const waiting = new Set<{ at: string; to: string }>()
 function waitsOnMe(chat: string, to: string, seen = new Set<string>()): boolean {
   const at = botChat(to)
-  return at === chat || (!seen.has(at) && !!seen.add(at) && [...waiting].some(w => w.at === at && waitsOnMe(chat, w.to, seen)))
+  const holds = (x: string) => x === at || (botIdOf(x) === to && !state.bots?.find(b => b.id === to)?.router) // one turn a bot at once, its threads' too (turnMay); a router's a chat each
+  return holds(chat) || (!seen.has(at) && !!seen.add(at) && [...waiting].some(w => holds(w.at) && waitsOnMe(chat, w.to, seen)))
 }
 // R343: a bot's words whole or refused, never cut without a word
 const wholeOf = (v: unknown, what: string) => (t => { if (t.length > BOT_SAYS) throw new Error(`${what}: ${t.length} characters, ${BOT_SAYS} at most: shorten it`); return t })(String(v ?? '').trim())

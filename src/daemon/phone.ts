@@ -452,9 +452,9 @@ export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string 
     const { chat, id } = a.bot
     if (a.push?.wait !== undefined && tap.n === a.push.wait) {
       // M55: Wait for me: it asks on, with no time; its choices stay
-      if (!botAskHooks.open?.(chat, id) || !botAskHooks.auto?.(chat, id).timed) return done(undefined)
+      if (!botAskHooks.open?.(chat, id)) return done(undefined)
       awaiting.set(tap.nonce, a)
-      botAskHooks.wait?.(chat, id)
+      if (botAskHooks.auto?.(chat, id).timed) botAskHooks.wait?.(chat, id) // else it waits already: a second tap, or Wait for me in Laki
       byNow(tap.nonce, a)
       log(`${chat} waits for you, from the phone`)
       return a.push.by

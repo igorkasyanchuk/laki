@@ -174,6 +174,15 @@ test('A340: two bots, or three in a ring, that would wait for each other: the la
   assert.ok(Date.now() - t0 < 8000)
   await quiet()
 
+  // Ann asks from a thread: her main chat, where Bob's question would go, waits behind it all the same
+  Object.assign(next, { Ann: 'Bob', Bob: 'Ann', Cat: '' })
+  const side = await rig.rpc('botThread', { id: ids.Ann, op: 'new', title: 'side' })
+  asked.clear()
+  const bobs = (await chat('Bob')).length
+  await rig.rpc('aiAsk', { chat: `bot:${ids.Ann}:${side.id}`, text: 'GO' })
+  assert.match((await chat('Bob')).slice(bobs).find(m => /Bob heard/.test(m.text)).text, /Ann is waiting for your answer/)
+  await quiet()
+
   // Ann waits for Cat, who thinks a while; Ann stopped meanwhile: Cat may wait for Ann, as with no ring
   Object.assign(next, { Ann: 'Cat', Bob: '', Cat: 'Ann' })
   slow = 1500

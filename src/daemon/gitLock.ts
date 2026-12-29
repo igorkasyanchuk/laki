@@ -49,10 +49,18 @@ export function lockOf(said: string, at: string): string | undefined {
   }
 }
 type Proc = { pid: number; cmd: string; cwd?: string }
-// every git at work on this Mac, and where; its own daemons (fsmonitor, credentials) hold no lock
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0)
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM' // another user's
+  }
+}
+// every git at work on this Mac, and where; its own daemons (fsmonitor, credentials) hold no lock. By its process's own name
+// (ucomm), not the command's first word: a path may have a space (GitHub Desktop.app/…/git)
 async function gits(): Promise<Proc[]> {
-  const { stdout } = await run('ps', ['-axo', 'pid=,command='], { timeout: 10_000, maxBuffer: 32 << 20 })
-  const l = stdout.split('\n').flatMap(x => (m => (m && /(^|\/)git(-[\w-]+)?$/.test(m[2].split(' ')[0]) && !/fsmonitor--daemon|credential-cache--daemon/.test(m[2]) ? [{ pid: Number(m[1]), cmd: m[2] }] : []))(/^\s*(\d+) (.+)$/.exec(x)))
+  const { stdout } = await run('ps', ['-axo', 'pid=,ucomm=,command='], { timeout: 10_000, maxBuffer: 32 << 20 })
+  const l = stdout.split('\n').flatMap(x => (m => (m && !/fsmonitor--daemon|credential-cache--daemon/.test(m[2]) ? [{ pid: Number(m[1]), cmd: m[2] }] : []))(/^\s*(\d+)\s+git(?:-\S*)?\s+(.+)$/.exec(x)))
   if (!l.length) return l
   if (process.platform === 'linux') return l.map(p => ({ ...p, cwd: ((): string | undefined => { try { return readlinkSync(`/proc/${p.pid}/cwd`) } catch { return undefined } })() }))
   const out = await run('lsof', ['-a', '-d', 'cwd', '-Fpn', '-p', l.map(p => p.pid).join(',')], { timeout: 10_000 }).then(r => r.stdout, (e: { stdout?: string }) => e.stdout ?? '') // one that ended meanwhile: exit 1, the rest printed
@@ -61,12 +69,15 @@ async function gits(): Promise<Proc[]> {
   for (const x of out.split('\n')) x[0] === 'p' ? (pid = Number(x.slice(1))) : x[0] === 'n' && cwds.set(pid, x.slice(1))
   return l.map(p => ({ ...p, cwd: cwds.get(p.pid) }))
 }
+// may a git whose folders these are hold it? One in its own folder (its index; a submodule's is its own, under modules/), or
+// one its repository's worktrees share (packed-refs, a branch's); never another worktree's or submodule's
+const holds = (d: { own: string; common: string }, path: string) => [d.own, d.common].some(g => within(path, g) && !/^(worktrees|modules)\//.test(path.slice(g.length + 1)))
 export async function lockLook(path: string, at: string): Promise<GitLock> {
   const dirs = gitDirs(at)!
-  const mine = within(path, dirs.own) && dirs.own !== dirs.common // this worktree's alone (its index): another worktree's git doesn't hold it
   const its = (p: Proc) => {
-    const d = p.cwd ? gitDirs(p.cwd) ?? (within(real(p.cwd), dirs.common) ? dirs : undefined) : undefined
-    return (d && (mine ? d.own === dirs.own : d.common === dirs.common)) || [real(at), dirs.own, ...(mine ? [] : [dirs.common])].some(x => p.cmd.includes(x))
+    if (!p.cwd) return alive(p.pid) // where it works can't be told (lsof failed, another user's): it may be this one's
+    const d = gitDirs(p.cwd)
+    return (!!d && holds(d, path)) || within(real(p.cwd), dirs.common) || [real(at), dirname(path)].some(x => p.cmd.includes(x))
   }
   const holder = (await gits()).find(its) // couldn't look (ps failed): throws, so it's never called left over
   const made = lstatSync(path).mtimeMs

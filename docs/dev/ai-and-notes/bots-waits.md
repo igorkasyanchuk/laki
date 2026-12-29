@@ -46,12 +46,12 @@ A184 (`askAuto.ts`): `laki_ask`'s `default` and `by` (a bot's plain question alo
 file. `autoTick` (botsTick, a minute) at its time marks the option picked and tells the bot by `botReport`, so the turn is Laki's:
 `t.own` stays false, and merge, ship and archive of what it didn't start ask as on its own turn. Off, paused, quiet or past its
 spend: `auto.held` says why, and it goes once none holds it. An answer, typed words, a newer question or `botAskWait` drop it.
-A347: that time gone by in a nap (flowSleep.ts) or before this daemon started: `at` moves ten minutes on (`LAKI_ASK_GRACE_MS`), once (`slept`: `mac`, `laki`; the card says which); what holds it (off, paused, quiet, spend) comes first.
+A347: that time gone by in a nap (flowSleep.ts) or before this daemon started: `at` moves ten minutes on (`LAKI_ASK_GRACE_MS`), and again while those pass unseen too (a Mac that wakes for a minute at night; `slept`: `mac`, `laki`; the card says which); what holds it (off, paused, quiet, spend) comes first.
 M55: away from the Mac too (`autoPhone`, shared/askAuto.ts): a push has the line (`Push.by`) and Wait for me as its last option (`Push.wait`;
 phone.ts `takeTap`: `botAskHooks.wait`), a question in Telegram (`askOut`, `asksUp`) or Slack (`askCard`) the same, its tap `botAskWait`
 through their gate (`telegram: 'answer'`). Each keeps its message in step: `prune` (`byNow`, `tgAsksLook`) as the view changes, Slack's
 `asksGone` every 2 s. Webhooks can't be edited: ntfy's third button is Wait for me when there are more than 3.
 
 A340 (`test/bot-peers.test.ts`): `laki_bot_message` with wait: `botWork.ts` `waiting` holds each turn that waits (its chat, the bot it waits for), gone as
-its answer, its 10 minutes or its Stop ends it. One whose answerer waits, through any others, for this very chat (`waitsOnMe`) isn't waited
+its answer, its 10 minutes or its Stop ends it. One whose answerer waits, through any others, for this chat (`waitsOnMe`; a bot that's no router has one turn at once, so any chat of its counts) isn't waited
 for: the message is sent all the same, the tool says so at once, and its Activity line too. In memory alone: no turn waits over a restart.

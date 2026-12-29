@@ -17,13 +17,13 @@ import { run } from './toolStop.ts'
 
 const PORT = 4870 // the same each start when it's free, so a browser's "go on anyway" and an installed certificate hold
 const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/
-const NOT = /^(lo|utun|awdl|llw|bridge|vmnet|vmenet|docker|br-|veth|virbr|tailscale|wg|tun|tap)/ // a VPN's, a container's, AirDrop's
+const REAL = /^(en|eth|wl|bond|team|br\d+$)/ // Wi-Fi's and a cable's; never a VPN's, a container's, a virtual machine's, AirDrop's, whatever theirs are called
 
 // this Mac's address on the network it's on: a private IPv4 one, Wi-Fi's or a cable's; none: no door. The rig's is
 // LAKI_LAN_IP (a loopback stand-in), never a real one
 export function lanIp(all = networkInterfaces()): string | undefined {
   if (inRig()) return process.env.LAKI_LAN_IP
-  return Object.entries(all).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })).filter(([n]) => !NOT.test(n)).flatMap(([, l]) => l ?? []).find(a => a.family === 'IPv4' && !a.internal && PRIVATE.test(a.address))?.address
+  return Object.entries(all).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })).filter(([n]) => REAL.test(n)).flatMap(([, l]) => l ?? []).find(a => a.family === 'IPv4' && !a.internal && PRIVATE.test(a.address))?.address
 }
 // still this Mac's: a network left, or another address on it, ends the run (remote.ts remoteTick)
 export const lanHere = (ip: string, all = networkInterfaces()) => (inRig() ? process.env.LAKI_LAN_IP === ip : Object.values(all).some(l => l?.some(a => a.address === ip)))

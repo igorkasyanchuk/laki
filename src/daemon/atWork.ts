@@ -4,7 +4,8 @@
 import type { State } from '../shared/types.ts'
 
 export const workHooks: { ai?: () => boolean; procs?: () => boolean } = {}
-// a wait that computes nothing: for a time, for today's cap to lift, or for your answer
-const RESTS = new Set(['timer', 'day', 'ask', 'confirm', 'stuck', 'sim', 'decide'])
+// a wait that computes nothing: for a time, for today's cap to lift, for a slot (as one queued: what it waits behind counts
+// itself while it computes), or for your answer
+const RESTS = new Set(['timer', 'slot', 'day', 'ask', 'confirm', 'stuck', 'sim', 'decide'])
 export const lakiBusy = (flows: State['flows'] = []) =>
-  !!workHooks.ai?.() || !!workHooks.procs?.() || flows.some(r => !r.sim && (r.status === 'running' || r.status === 'queued' || (r.status === 'waiting' && !RESTS.has(r.wait?.kind ?? ''))))
+  !!workHooks.ai?.() || !!workHooks.procs?.() || flows.some(r => !r.sim && (r.status === 'running' || (r.status === 'waiting' && !RESTS.has(r.wait?.kind ?? ''))))

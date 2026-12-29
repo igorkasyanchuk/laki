@@ -475,3 +475,9 @@ test('F277: Low memory mode: 10 minutes, no more up than the cap, a merged one a
   await until(async () => (await rig.rpc('sleepIdle')).slept.length || (await tab(b)).asleep, 'b asleep')
   assert.deepEqual([(await tab(b)).asleep, (await tab(c)).asleep, (await tab(d)).asleep], [true, true, undefined])
 })
+
+test('R368: a workflow run counts as work while it computes, not while it’s queued, waits for a slot, a time or you', async () => {
+  const { lakiBusy } = await import('../src/daemon/atWork.ts')
+  const run = (status: string, kind?: string) => lakiBusy([{ status, ...(kind && { wait: { kind } }) }] as unknown as Parameters<typeof lakiBusy>[0])
+  assert.deepEqual([run('running'), run('queued'), run('paused'), run('waiting', 'slot'), run('waiting', 'timer'), run('waiting', 'ask'), run('done')], [true, false, false, false, false, false, false])
+})

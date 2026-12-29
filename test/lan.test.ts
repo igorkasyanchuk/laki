@@ -79,6 +79,7 @@ test('M54 on: HTTPS with a certificate for that address alone, a PIN always; wro
   await rig.rpc('remoteStop')
   await assert.rejects(ask('/'), /ECONNREFUSED/)
   const two = await rig.rpc('remoteStart', { hours: 1, via: 'lan' })
+  assert.match((await rig.cli('remote')).out, /devices on this network only, over HTTPS/)
   assert.notEqual(two.link.split('#')[1], on.link.split('#')[1])
   assert.equal(two.lan.print, on.lan.print)
   Object.assign(on, two)
@@ -122,5 +123,7 @@ test("M54: no network, no door; a rig never opens this Mac's own; a VPN's and a 
   const a = (address: string, internal = false) => [{ address, internal, family: 'IPv4' as const, netmask: '', mac: '', cidr: null }]
   const at = (x: Parameters<typeof lanIp>[0]) => lanIp(x)
   assert.equal(at({ lo0: a('127.0.0.1', true), utun4: a('10.8.0.2'), bridge100: a('192.168.64.1'), en0: a('192.168.1.20') }), '192.168.1.20')
+  assert.equal(at({ cni0: a('10.42.0.1'), podman0: a('10.88.0.1'), eth0: a('192.168.1.20') }), '192.168.1.20')
+  assert.equal(at({ en0: a('203.0.113.9'), ipsec0: a('10.8.0.2'), ppp0: a('10.9.0.2') }), undefined, 'a VPN’s, on a network with none of its own')
   assert.equal(at({ en0: a('8.8.4.4') }), undefined, 'a public address is no local network')
 })

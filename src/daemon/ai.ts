@@ -1751,10 +1751,10 @@ async function claude(o: Opts) {
   const own = box ? [...[...box.writes, ...box.reads].flatMap(d => ['--add-dir', d]), ...(box.level === 'full' ? ['--permission-mode', 'bypassPermissions'] : [])] : ['--tools', 'Read']
   const left = claudeBudget() ? o.left?.() : undefined; const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', ...own, ...[...new Set(o.images.map(dirname))].flatMap(d => ['--add-dir', d]), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude', o.effort), ...(resume[sk] ? ['--resume', resume[sk]] : []), ...(left ? ['--max-budget-usd', Math.max(0.01, left.usd).toFixed(2)] : []), '--', prompt]
   const r = o.r
-  let [failed, last] = ['', '']; const spent = claudeSpent(model); const watch = capWatch(o, () => spent.sum()?.cost, !claudeBudget()) // A331; last: its last words; A348
+  let [failed, last] = ['', '']; const spent = claudeSpent(model); const watch = capWatch(o, () => spent.sum()?.cost, !claudeBudget()); const run: Opts = { ...o, spawned: watch.spawned } // A331; last: its last words; A348; run: cli's own, how it signed in noted on it
   try {
     const used = new Map<string, { name?: unknown; input?: unknown }>() // F45: its tool calls, till their results
-    await cli<ClaudeLine>({ ...o, spawned: watch.spawned }, 'claude', args, j => {
+    await cli<ClaudeLine>(run, 'claude', args, j => {
       if (j.session_id) (resume[sk] = j.session_id), usageSkip(j.session_id) // resumed: its transcript kept, the call log counts it
       if (j.type === 'system' && j.model) r.model = j.model
       spent.line(j)
@@ -1777,14 +1777,14 @@ async function claude(o: Opts) {
       }
     }, box).catch(e => {
       if (r.capped) return void (r.text ||= last); if (resume[sk] && /session|conversation/i.test(e.message)) resume[sk] = undefined // gone: the next ask starts afresh
-      throw signInHelp(failed ? new Error(failed) : e, o.signIn ?? 'login') // its own words over the exit code; signed out: what to do
+      throw signInHelp(failed ? new Error(failed) : e, run.signIn ?? 'login') // its own words over the exit code; signed out: what to do
     })
   } finally {
     watch.off(); if (r.cost === undefined) Object.assign(r, spent.sum()) // stopped, silent, failed: no last line with its price
     for (const f of [cfg, sys.file]) if (f) rmSync(f, { force: true })
     box?.bridge.close()
   }
-  if (failed) throw signInHelp(new Error(failed), o.signIn ?? 'login')
+  if (failed) throw signInHelp(new Error(failed), run.signIn ?? 'login')
 }
 
 // codex exec, read-only, only the laki tools (a long wsNew: 5 minutes); resume goes on with its thread
