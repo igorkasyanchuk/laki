@@ -1312,13 +1312,23 @@ function evDone(id: string, evs: readonly Ev[]) {
 function evLoad() {
   for (const b of state.bots ?? []) {
     const list = readJson<Ev[]>(evFile(b.id))
-    const ok = Array.isArray(list) ? list.filter(e => typeof e?.id === 'string' && typeof e.text === 'string' && typeof e.ws === 'string' && Date.now() - e.at < EVENTS_DAYS * 86_400_000) : []
+    const all = Array.isArray(list) ? list.filter(e => typeof e?.id === 'string' && typeof e.text === 'string' && typeof e.ws === 'string') : []
+    // A339: those past EVENTS_DAYS go, and one line says how many (the lost one's, when there is one: it stays till told),
+    // with where its workspaces stand, on its next wake
+    const aged = all.filter(e => !e.lost && !(Date.now() - e.at < EVENTS_DAYS * 86_400_000))
+    const ok = all.filter(e => !aged.includes(e))
+    if (aged.length) {
+      const had = ok.find(e => e.lost)
+      const n = aged.reduce((s, e) => s + (e.cut ?? 1), had?.lost ?? 0)
+      if (had) ok.splice(ok.indexOf(had), 1)
+      ok.push({ id: had?.id ?? randomUUID().slice(0, 8), ws: '', at: Date.now(), stand: true, lost: n, tries: RETRY.length, text: `- ${counted(n, 'earlier update')} ${had ? "didn't reach you: too old to keep, or your model or the network failed" : 'aged out: older than a week'}` })
+    }
     // R64: held for a join that's over (0.100 and before kept it so for a bot that was off): let go
     const lost = ok.filter(e => e.hold && !b.joins?.some(j => j.id === e.hold))
     for (const e of lost) delete e.hold
     const notes = ok.filter(e => e.cut || e.lost) // R75: the cut and lost lines, beside the newest EVENTS_MAX
     if (ok.length) pending.set(b.id, [...notes, ...ok.filter(e => !notes.includes(e)).slice(-EVENTS_MAX)]), retryAt(ok)
-    if (lost.length) evSave(b.id)
+    if (lost.length || aged.length) evSave(b.id)
   }
   for (const b of state.bots ?? []) limitTimer(b)
   const told = new Set([...pending.values()].flatMap(l => l.flatMap(e => e.follow ?? [])))

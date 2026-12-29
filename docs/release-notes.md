@@ -58,6 +58,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's task that waits with nothing to bring it back reaches you when the bot's one reminder didn't help: a row in *Needs you* (and `laki next`) with *Ask it again*, *I'll wait* (a week) and *Close it*. One that waits on you is there on the third day. No phone push. In a bot's Tasks one waiting over a week says *stuck*.
 - *While you were away* counts what your bots finished or failed in their threads too, each line with the thread's name (a click opens it, a closed one as well).
 - A bot's Routines tab says how each routine's last run ended or why it was skipped, and why Laki turned one off, with *Turn on*. Under *When* it shows how Laki read the time and the next three runs.
+- A bot that was off, or a Mac that was asleep, for over a week: it's told how many of its updates were too old to keep, and where its workspaces stand now, instead of nothing.
 
 ## 0.115.0 · Dec 28, 2026
 
