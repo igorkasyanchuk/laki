@@ -1,7 +1,7 @@
 // R91: the artifacts scan reads a storage folder (its agent's to write) as Laki's own: its links file, a .url file and a
 // canvas's canvas.json only as plain files within their caps; a link, or one too big, is skipped without being read
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, sleep, until } from './helpers.ts'
@@ -93,4 +93,54 @@ test('R195: the scan never opens scratch/ or a folder of Laki; a folder is read 
   chmodSync(join(root, 'reports/a/b'), 0o700)
   assert.equal((await scanFiles('w2', root, now + 5000)).length, 3, 'read as it can be')
   assert.equal(NAMES_MAX, 20_000)
+})
+
+test('U190: artifacts deleted go to scratch for a week and Undo brings them back as they were; a taken name, a link, Laki’s own, a hidden one, one outside: refused, none moved; an agent: never', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await rig.tab(ws.id)
+  const dir = (await rig.rpc('state')).workspaces[0].storage
+  const put = (path: string, text: string) => (mkdirSync(join(dir, path, '..'), { recursive: true }), writeFileSync(join(dir, path), text))
+  put('screenshots/a.png', 'a'), put('screenshots/b.png', 'b'), put('notes.md', 'n'), put('proof/p.png', 'p'), put('.hidden/x.png', 'x'), put('scratch/s.txt', 's')
+  utimesSync(join(dir, 'screenshots/a.png'), 1e9, 1e9)
+  const list = async () => (await rig.rpc('artifactList', { ws: ws.id })).map((f: any) => f.path).filter((x: string) => !/^(proof|scratch)\//.test(x)).sort()
+  const rm = (paths: unknown) => rig.rpc('artifactRm', { ws: ws.id, paths })
+  assert.deepEqual(await list(), ['notes.md', 'screenshots/a.png', 'screenshots/b.png'])
+
+  const { id, n } = await rm(['screenshots/a.png', 'notes.md', 'notes.md'])
+  assert.equal(n, 2)
+  assert.deepEqual(await list(), ['screenshots/b.png'])
+  await until(async () => (await rig.rpc('state')).workspaces[0].artifacts === 1, 'the count too')
+  const kept = join(dir, 'scratch/.deleted', id, 'screenshots/a.png')
+  assert.ok(Date.now() - statSync(kept).mtimeMs < 60e3, 'its week counts from now, not from its own age')
+  await rig.rpc('artifactBack', { ws: ws.id, id })
+  assert.deepEqual(await list(), ['notes.md', 'screenshots/a.png', 'screenshots/b.png'])
+  assert.equal(statSync(join(dir, 'screenshots/a.png')).mtimeMs, 1e12, 'as old as it was')
+  await assert.rejects(rig.rpc('artifactBack', { ws: ws.id, id }), /can't be undone any more/)
+
+  // a new file has the name: nothing comes back
+  const two = await rm(['screenshots/a.png', 'notes.md'])
+  put('notes.md', 'new')
+  await assert.rejects(rig.rpc('artifactBack', { ws: ws.id, id: two.id }), /notes\.md: a new file has that name now, so nothing was put back/)
+  assert.deepEqual([readFileSync(join(dir, 'notes.md'), 'utf8'), existsSync(join(dir, 'screenshots/a.png'))], ['new', false])
+
+  // refused, and the good one beside it stays
+  const mine = join(rig.home, 'mine.txt')
+  writeFileSync(mine, 'mine')
+  symlinkSync(mine, join(dir, 'link.png'))
+  linkSync(mine, join(dir, 'hard.png'))
+  symlinkSync(rig.home, join(dir, 'out'))
+  for (const [bad, why] of [['link.png', /a link/], ['hard.png', /not a plain file/], ['proof/p.png', /Laki's own/], ['.hidden/x.png', /not one of its artifacts/], ['scratch/s.txt', /not one of its artifacts/], ['../x', /not one of its artifacts/], ['out/mine.txt', /not one of its artifacts/], ['gone.png', /not one of its artifacts/], ['screenshots', /not a file/]] as const)
+    await assert.rejects(rm(['screenshots/b.png', bad]), why, bad)
+  assert.ok(existsSync(join(dir, 'screenshots/b.png')) && existsSync(mine))
+  await assert.rejects(rm([]), /which artifacts\?/)
+
+  // scratch/ made a link out by its agent: nothing leaves the folder
+  rmSync(join(dir, 'scratch'), { recursive: true })
+  symlinkSync(join(rig.home, 'elsewhere'), join(dir, 'scratch'))
+  mkdirSync(join(rig.home, 'elsewhere'))
+  await assert.rejects(rm(['screenshots/b.png']), /its folder is a link or a file now/)
+  assert.deepEqual([readdirSync(join(rig.home, 'elsewhere')), existsSync(join(dir, 'screenshots/b.png'))], [[], true])
+  for (const m of ['artifactRm', 'artifactBack']) await assert.rejects(rig.rpc(m, { ws: ws.id, paths: ['screenshots/b.png'], id: two.id, from: { ws: ws.id, tab: tab.id } }), /an agent can't/)
 })

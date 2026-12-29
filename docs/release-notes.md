@@ -30,6 +30,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's *About*, *Instructions* and *Goal* can be put back: *Undo* as they save, and *History* under each with the last 10.
 - *New bot* asks for its *Projects* and *Spend a day* too, so a bot is made with its limits instead of being given them later.
 - Ship's commit message has room for a description (⏎, or *Add a description*), and it and the PR's title count their characters: yellow past 72, where GitHub cuts them.
+- Artifacts can be deleted in Laki: *Delete* in an artifact's menu, ⌘⌫ on a card or the one shown big, several at once in *Larger* (⌘-click, ⇧-click), always with *Undo*.
 
 ## 0.117.0 · Dec 29, 2026
 

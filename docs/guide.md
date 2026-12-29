@@ -4364,6 +4364,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   asks once per file until it quits: its scripts then run as a local file, and an agent may have written it; *Laki's
   viewer* there opens it in Laki instead). Over remote access (no app) it's Laki's sandboxed page of it, which can
   `fetch()` the files beside it (a report's JSON), nothing from the internet.
+  *Delete* (an artifact's right click, ⌘⌫ on a card or the one shown big, which goes on to the next; several at once in *Larger*:
+  ⌘-click or ⇧-click them) takes them away with *Undo*; past 10 it asks. They stay in `scratch/.deleted/` of the workspace's
+  storage folder for a week. Never Laki's own (proofs, briefs, recorded flows), and no agent can do it.
 - **Important artifacts:** right click an artifact › *Mark as important* (a star on a bot's Artifacts tab, or say it in its
   chat): it comes first in Artifacts, in the bot's tab, in ＋ › *Artifacts…* and in Search, 12 a workspace. A link's mark is its
   pin. A bot's important files and links, and its workspaces', are chips over its chat: one click opens a file there, a link in

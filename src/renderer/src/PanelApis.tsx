@@ -3,6 +3,7 @@
 // menu, Finder. Computed inline in App's render (r: App's values this render)
 
 import type { CanvasPin } from './Canvas'
+import { counted } from '../../shared/storage'
 import { sameSubject, subjectOf } from '../../shared/flowSubject'
 import type { ParamsOf } from '../../shared/api'
 import { aiOn, prAllows, type Annotations, type Blame, type TurnKept, type View, type WorkspaceView } from '../../shared/types'
@@ -185,6 +186,16 @@ export function panelApisOf(r: PanelApisIn) {
   const openArt = (w: WorkspaceView, path: string) => (inViewer(path) ? setArtView({ ws: w.id, path }) : inBrowser(w, path))
   // the file itself (file://): its scripts run as a local page (main asks once per file; "Laki's viewer" there opens it in ours)
   const asFile = (w: WorkspaceView, path: string) => (bridge?.openFile && w.storage && /\.html?$/i.test(path) ? () => void bridge!.openFile!(`${w.storage}/${path}`, w.storage!).then(r => (r === 'viewer' ? setArtView({ ws: w.id, path }) : r === 'missing' && toast(`Not there: ${path}`)), fail) : undefined)
+  // U190: artifacts deleted, Undo in the toast and in Recent actions; past 10 asked first. true: gone
+  const rmOk = (w: WorkspaceView) => hasCap(view, 'art.rm') && !w.host && !api.answerOnly
+  const rmArts = async (w: WorkspaceView, paths: string[]) => {
+    if (paths.length > 10 && !(await ask(`Delete ${paths.length} artifacts?`, { text: 'Undo brings them back; else they are gone in a week.', ok: 'Delete', danger: true }))) return false
+    const r = await call<{ id: string; n: number }>('artifactRm', { ws: w.id, paths }).catch(() => undefined) // its toast says why not
+    if (!r) return false
+    setArtView(v => (v?.ws === w.id && !v.wt && paths.includes(v.path) ? null : v))
+    done(r.n === 1 ? `Deleted ${paths[0].split('/').pop()}` : `Deleted ${r.n} artifacts`, () => call('artifactBack', { ws: w.id, id: r.id }))
+    return true
+  }
   // an artifact's right click (Files' Artifacts, the status bar's strip and its big view): open it, Finder, the clipboard
   const artMenu = (w: WorkspaceView, path: string): MenuItem[] => {
     const full = `${w.storage}/${path}`
@@ -198,6 +209,7 @@ export function panelApisOf(r: PanelApisIn) {
       ...(phoneOn(view) && !w.host ? [{ label: 'Send to phone', icon: 'phone', sub: 'Wherever your pushes go, while quiet too', run: () => void sendPhone(w, full) } as MenuItem] : []),
       ...(!w.host ? [{ label: 'Add to prompt', icon: 'plus', sub: "Its path in the agent's prompt: it reads the file", run: () => void panelApi(w).toPrompt(`${full} `).catch(fail) } as MenuItem] : []),
       ...extItems('file', w, { ws: w.id, file: path, storage: true }, path), // its file actions, on the artifact
+      ...(rmOk(w) && counted(path) ? [null, { label: 'Delete', icon: 'trash', key: 'd', danger: true, run: () => void rmArts(w, [path]) } as MenuItem] : []),
     ]
   }
   // U61: one of a workspace's files to your phone, as you (phoneFile.ts byUser); where it went, or why not, as a toast
@@ -208,5 +220,5 @@ export function panelApisOf(r: PanelApisIn) {
     )
   // an artifact's folder in Finder ('': the storage folder): open-path would open a document in its app
   const revealArt = (w: WorkspaceView, path: string) => void bridge?.openPath?.(`${w.storage}/${path.replace(/\/?[^/]*$/, '')}`)
-  return { artMenu, artPage, asFile, inBrowser, inViewer, openArt, panelApi, revealArt, reviewApi, sendPhone }
+  return { artMenu, rmArts, rmOk, artPage, asFile, inBrowser, inViewer, openArt, panelApi, revealArt, reviewApi, sendPhone }
 }

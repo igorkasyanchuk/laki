@@ -519,3 +519,4 @@ needs no bump: `settingsSet` keeps any field.
 508: `gitLock({ ws, said })`: the lock file in git's words, left over or which git holds it (null: none there); `gitUnlock({ ws, said })`: Remove lock, the user's (F280)
 509: `botTextHistory({ id, field })`: a bot's About, Instructions or Goal as it was before each change, newest first (A337)
 510: `botAdd` takes `cap` (its Spend a day): a new bot has it, as its projects, from its first moment (A338)
+511: `artifactRm({ ws, paths })` deletes artifacts of a workspace (all or none; to scratch/.deleted for a week), `artifactBack({ ws, id })` puts them back (U190)

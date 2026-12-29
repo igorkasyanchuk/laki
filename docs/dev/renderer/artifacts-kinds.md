@@ -34,3 +34,8 @@ url, important })` (you, Laki AI, a bot, an agent in its own workspace) and `bot
 `botArtifacts` (with links), `artifactPick` and Search (`omniArt.ts`) give `important` and put them first; the strip has its chip
 and cards first (`artChips.ts`), a right click marks. U312: `BotView.shelf`, read as artifacts are scanned (`shelvesNow`), is
 `BotTabs.tsx` `BotShelf`, over the bot's chat.
+
+U190 (`daemon/artRm.ts`; the user's alone, API 511, cap `art.rm`): `artifactRm { ws, paths }` looks at each first (`artFile`: no link, nothing hidden,
+no `chats/` or `scratch/`, inside the folder; nor Laki's own, `kindOf`; one refused: none goes), then `storageIO.ts` `moveIn` puts it in
+`scratch/.deleted/<id>/<its path>`, its time set to now (scratch is tidied by age). `artifactBack` undoes it as old as it was, unless a new
+file has a name; what each deletion moved is in memory, so Undo is that run's. PanelApis.tsx `rmArts` (the toast), Artifacts.tsx `rm`, `picked`.

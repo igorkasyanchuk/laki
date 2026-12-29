@@ -4,8 +4,8 @@
 // under the root, opens with O_NOFOLLOW (a link: refused, never followed) and O_NONBLOCK (a FIFO never waits), and takes
 // a plain file with one name only. Loads with no daemon (tests): node's fs alone. test/docs.test.ts holds the raw fs
 // calls on storage paths elsewhere to test/storage-fs-baseline.txt
-import { closeSync, constants, fstatSync, ftruncateSync, openSync, readSync, realpathSync, writeFileSync } from 'node:fs'
-import { dirname, sep } from 'node:path'
+import { closeSync, constants, fstatSync, ftruncateSync, lstatSync, lutimesSync, mkdirSync, openSync, readSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, join, sep } from 'node:path'
 
 // S65: a write into a workspace's storage folder (root), which its agent, a sandboxed one too, writes as well: never
 // through a link it put there, else the daemon's write lands in any file of yours. The folder's real path under root's,
@@ -102,3 +102,22 @@ export function readStorage(root: string, path: string, max: number, say: (why: 
   }
 }
 export const plain = (fd: number, path: string) => (st => { if (!st.isFile() || st.nlink > 1) throw new Error(`${path}: not a plain file`) })(fstatSync(fd))
+// U190: a plain file of the storage folder (root) moved within it, from and to its paths there; at: the time it gets (none:
+// as it was). Its new folder made a level at a time, each a folder and no link; a name taken is refused. The time it had
+export function moveIn(root: string, from: string, to: string, at?: number): number {
+  inRoot(root, dirname(join(root, from)))
+  const st = lstatSync(join(root, from))
+  if (!st.isFile() || st.nlink > 1) throw new Error(`${from}: ${st.isSymbolicLink() ? 'a link' : 'not a plain file'}`)
+  let d = root
+  for (const x of to.split('/').slice(0, -1)) {
+    d = join(d, x)
+    if (!lstatSync(d, { throwIfNoEntry: false })) mkdirSync(d, { mode: 0o700 })
+    else if (!lstatSync(d).isDirectory()) throw new Error(`${to}: its folder is a link or a file now`)
+  }
+  inRoot(root, d)
+  const dest = join(root, to)
+  if (lstatSync(dest, { throwIfNoEntry: false })) throw new Error(`${to}: a new file has that name now`)
+  renameSync(join(root, from), dest)
+  if (at !== undefined) lutimesSync(dest, at / 1000, at / 1000)
+  return st.mtimeMs
+}

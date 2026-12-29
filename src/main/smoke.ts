@@ -688,6 +688,36 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.artifacts .art-chip'), 'the chips')
     }, async () => (c => c.Screenshots >= 2 && c.Reports >= 1 && c.Data >= 1)(await chips())],
     ['art-chip-pick', () => clickText('.artifacts .art-chip', 'Screenshots'), async () => (await js<number>("document.querySelectorAll('.artifacts .art-strip .art-card').length")) === (await chips()).Screenshots && (await hasText('.artifacts .art-dir', 'screenshots'))],
+    // U190: two ⌘-clicked in Larger, Delete, Undo; one shown big deleted by ⌘⌫: the next in its place
+    ['art-delete', async () => {
+      const dir = (await named('fix-cart-total')).storage!
+      const there = (n: string) => existsSync(join(dir, 'screenshots', n))
+      const undo = async () => {
+        await waitFor(() => js<boolean>("[...document.querySelectorAll('.toast')].some(t => /^Deleted/.test(t.innerText))"), 'said')
+        await js("[...document.querySelectorAll('.toast')].filter(t => /^Deleted/.test(t.innerText)).at(-1).querySelector('.toast-undo').click()")
+        await waitFor(async () => there('home.png') && there('cart.png'), 'both back')
+      }
+      await js("document.querySelector('.artifacts [aria-label^=\"Larger\"]').click()")
+      await waitFor(() => js<boolean>("document.querySelectorAll('.art-gallery .art-gcard').length >= 2"), 'Larger')
+      await js("[...document.querySelectorAll('.art-gallery .art-gcard')].filter(e => /\\b(home|cart)\\.png/.test(e.innerText)).forEach(e => e.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })))")
+      await waitFor(() => hasText('.art-picked', '2 picked'), 'both picked')
+      await pic('art-picked')
+      await clickText('.art-picked button', 'Delete')
+      await waitFor(async () => !there('home.png') && !there('cart.png'), 'both gone')
+      await undo()
+      await waitFor(() => js<boolean>("[...document.querySelectorAll('.art-gallery .art-gcard')].some(e => /home\\.png/.test(e.innerText))"), 'its card back')
+      await js("[...document.querySelectorAll('.art-gallery .art-gcard')].find(e => /\\b(home|cart)\\.png/.test(e.innerText)).click()")
+      const title = () => js<string>("document.querySelector('.modal:has(.art-big)')?.innerText.split('\\n')[0] ?? ''")
+      await waitFor(async () => /\.png/.test(await title()), 'one big')
+      const was = await title()
+      await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', metaKey: true, bubbles: true }))")
+      await waitFor(async () => there('home.png') !== there('cart.png'), 'it alone gone')
+      await waitFor(async () => (t => !!t && t.split(' · ')[0] !== was.split(' · ')[0])(await title()), 'the next one big')
+      await undo()
+      await key('Escape')()
+      await waitFor(async () => !(await has('.art-big')), 'the big view closed')
+      if (await has('.art-gallery')) await key('Escape')()
+    }, async () => !(await has('.modal'))],
     ['art-chip-data', async () => (await clickText('.artifacts .art-chip', 'Data'), await waitFor(() => has('.artifacts .art-data th'), 'the table')), () => hasText('.artifacts .art-rows', '2 rows')],
     // E23: a ```mermaid block drawn, not only read: its picture decodes, in the dark theme and the light one; one mermaid
     // can't read keeps its code, with why

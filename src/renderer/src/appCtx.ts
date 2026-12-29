@@ -151,6 +151,8 @@ export type AppBase = {
   apps: AppInfo[]
   archive: (w: WorkspaceView, asked?: boolean) => Promise<void>
   artMenu: (w: WorkspaceView, path: string) => MenuItem[]
+  rmArts: (w: WorkspaceView, paths: string[]) => Promise<boolean> // U190: true: gone
+  rmOk: (w: WorkspaceView) => boolean
   sendPhone: (w: WorkspaceView, path: string) => Promise<unknown>
   artPage: (w: WorkspaceView, path: string, wt?: boolean) => string | undefined
   artView: { ws: string; path: string; wt?: boolean } | null

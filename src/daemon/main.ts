@@ -136,7 +136,7 @@ import { elicitAnswer } from './elicit.ts'
 import { projectSkills, wsTools } from './wsTools.ts'
 import { gatedBrowse, gateLog } from './browserGate.ts'
 import { type Follower, followNew, followsOff } from './botFollow.ts'
-import { wakeOn, wakeTick } from './wakeOn.ts'; import { napTick } from './flowSleep.ts'; import { gitLock, gitUnlock } from './worktreeOps.ts'
+import { wakeOn, wakeTick } from './wakeOn.ts'; import { napTick } from './flowSleep.ts'; import { gitLock, gitUnlock } from './worktreeOps.ts'; import { artifactBack, artifactRm } from './artRm.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { keptNames, secretsBack, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { runPart, fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
@@ -774,7 +774,7 @@ const api = {
   imageRead: (p: In<typeof filesMod.imageRead>) => filesMod.imageRead(p), // a terminal link's picture anywhere on this Mac (its hover card)
   artifactList: (p: { ws: string }) => artifactsMod.artifactList(p.ws),
   artMark: (p: In<typeof artMarkMod.artMark>) => artMarkMod.artMark(p), botArtMark: (p: In<typeof artMarkMod.botArtMark>) => artMarkMod.botArtMark(p), artifactsFor: (p: In<typeof artifactsMod.artifactsFor>) => artifactsMod.artifactsFor(p), // F171: important or not; A24: laki_artifacts' list (an agent's, a bot's: no chats/, scratch/ or hidden one)
-  artifactRead: (p: In<typeof artifactsMod.artifactRead>) => artifactsMod.artifactRead(p), // A24: its text
+  artifactRm: (p: In<typeof artifactRm>) => artifactRm(p), artifactBack: (p: In<typeof artifactBack>) => artifactBack(p), artifactRead: (p: In<typeof artifactsMod.artifactRead>) => artifactsMod.artifactRead(p), // A24: its text
   botKeep: (p: In<typeof botWork.botKeep>) => botWork.botKeep(p), // A24: a bot's copy of a workspace's artifact
   linkPin: (p: In<typeof artifactsMod.linkPin>) => artifactsMod.linkPin(p), // a link pinned to a workspace's Links (the Reader's pin, its ⋯'s Pin a link…), or unpinned
   linkRm: (p: { ws: string; url?: string; from?: unknown }) => (notAgent(p, "take a kept link off (the user's, in the gallery)"), artifactsMod.linkRm(p.ws, String(p.url ?? ''))), // a kept link taken off (the gallery's right click)

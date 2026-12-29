@@ -137,7 +137,7 @@ const StarterPicker = (p: Parameters<typeof StarterLazy>[0]) => (
 
 // the pages in the main area, over the panes
 export function Pages({ app }: { app: AppCtx }) {
-  const { editLayout, nextNeed, achAll, achHidden, achKept, achN, achRef, achSet, aiNames, allows, apps, archive, artMenu, artPage, artView, bgUrl, panelApi,
+  const { editLayout, nextNeed, achAll, achHidden, achKept, achN, achRef, achSet, aiNames, allows, apps, archive, artMenu, rmArts, rmOk, artPage, artView, bgUrl, panelApi,
     artAt, busyWith, byId, call, calOn, cfgSheet, copy, inReader, intoTab, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
     held, hereCtx, hist, hotkey, quickKey, tellKey, inBrowser, inViewer, kb, layoutsOn, live, made, needsYou, newFor, newImages, newInit, newWs, notesOn,
     onboardDone, openFile, openIn, openMenu, openProject, order, own, pageZoom, picking, pinPlan, placeName, notices, answerNotice, quickNew, rail, reply, sendPhone,
@@ -818,6 +818,7 @@ export function Pages({ app }: { app: AppCtx }) {
             reveal: bridge?.openPath && (path => revealArt(ws, path)),
             files: artifactsInFiles,
             menu: path => artMenu(ws, path),
+            ...(rmOk(ws) && { remove: paths => rmArts(ws, paths) }),
             copy,
             page: path => (inViewer(path) ? artPage(ws, path) : undefined),
             comment: text => panelApi(ws).toPrompt(text).then(() => setGallery(null), e => (fail(e), Promise.reject(e))), // #3: its notes into the agent's prompt

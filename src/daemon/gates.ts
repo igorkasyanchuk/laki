@@ -112,6 +112,8 @@ export const GATES: Record<string, Gate> = {
   artMark: { who: 'from', agent: 'own', remote: 'answer' }, // F171: a file or link of its workspace important, or not
   botArtMark: { who: 'from', agent: { no: "mark a bot's artifacts (its own tool)" }, remote: 'answer' },
   artifactsFor: { who: 'from', agent: 'own', remote: 'answer', read: true }, // A24
+  artifactRm: { who: 'from', agent: { no: "delete artifacts (the user does; a file of yours in your storage folder: rm it)" }, remote: 'full' }, // U190
+  artifactBack: { who: 'from', agent: { no: 'put deleted artifacts back (the user does)' }, remote: 'full' },
   artifactRead: { who: 'from', agent: 'own', remote: 'answer', read: true }, // A24
   botKeep: { who: 'from', agent: { no: "keep a copy among a bot's artifacts (a bot's own)" }, remote: 'no' }, // A24
   askExplain: { who: 'from', agent: { no: "explain the user's ask (an agent spends no Laki AI on its own asks)" }, remote: 'answer' }, // answer: the ? on an ask's card, it reads, it answers nothing

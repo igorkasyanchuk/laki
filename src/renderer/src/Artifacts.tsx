@@ -1,6 +1,7 @@
 // the status bar's Artifacts (ArtifactsBar: a strip of previews, a file big, the gallery), and the viewer of one HTML or
 // Markdown page (ArtifactView; ArtifactPane inside a popup: ShownBody.tsx). Out of panels.tsx: loaded as one opens
 import { Fragment, lazy, type MouseEvent, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { counted } from '../../shared/storage'
 import { type ArtBlocked, artHostOk, artSay } from '../../shared/artHosts'
 import { AutoPages, autoPages, AutoThumb } from './AutoPages'
 import { type ArtMark, artNotes, pickOf } from '../../shared/artPick'
@@ -29,7 +30,9 @@ const PdfView = lazy(() => import('./PdfView')) // #5: a PDF's pages, to comment
 export type Artifact = { path: string; size: number; at: number; important?: true }
 // reveal: its folder in Finder ('' the whole storage folder); files: the side panel's Files, on the Artifacts
 // menu: a file's right click (Open, Finder, Copy…); copy: text to the clipboard (a link's URL)
-export type ArtifactsApi = { mark?: (o: { path?: string; url?: string; important: boolean }) => Promise<unknown> /* F171 */; comment?: (text: string) => Promise<unknown> /* #3: notes on an HTML one's parts, into the agent's prompt */; shot?: (png: string) => Promise<string> /* #7: a frame with its marks, saved: its path */; list: () => Promise<Artifact[]>; stat?: (path: string) => Promise<{ size: number; at?: number }>; read: (path: string, media?: boolean) => Promise<{ size: number; text?: string; image?: string; media?: string; src?: string; cut?: boolean; pdf?: PdfDoc }>; open?: (path: string) => void; editor?: (path: string) => void; reveal?: (path: string) => void; files?: () => void; menu?: (path: string) => MenuItem[]; copy?: (text: string) => void; page?: (path: string) => string | undefined; external?: (path: string) => void; unlink?: (url: string) => Promise<unknown>; drag?: (path: string) => void
+export type ArtifactsApi = {
+  remove?: (paths: string[]) => Promise<boolean> /* U190: deleted, with Undo; true: gone */
+  mark?: (o: { path?: string; url?: string; important: boolean }) => Promise<unknown> /* F171 */; comment?: (text: string) => Promise<unknown> /* #3: notes on an HTML one's parts, into the agent's prompt */; shot?: (png: string) => Promise<string> /* #7: a frame with its marks, saved: its path */; list: () => Promise<Artifact[]>; stat?: (path: string) => Promise<{ size: number; at?: number }>; read: (path: string, media?: boolean) => Promise<{ size: number; text?: string; image?: string; media?: string; src?: string; cut?: boolean; pdf?: PdfDoc }>; open?: (path: string) => void; editor?: (path: string) => void; reveal?: (path: string) => void; files?: () => void; menu?: (path: string) => MenuItem[]; copy?: (text: string) => void; page?: (path: string) => string | undefined; external?: (path: string) => void; unlink?: (url: string) => Promise<unknown>; drag?: (path: string) => void
   canvas?: (path: string) => void /* U152: To Canvas, an HTML page's */; quick?: (path: string) => void /* Space on a card: macOS's Quick Look (U14) */; proof?: () => void /* U26: the Proof card (its tab) */; brief?: (id: string) => void /* its Brief page */ } // unlink: a kept link taken off; page: an HTML one's address for the app's viewer (Settings: in Laki); external: in the default browser
 const host = (url: string) => (fileOf(url) ? fileOf(url).split('/').pop()! : url.replace(/^https?:\/\/(www\.)?/, '').split(/[/?#]/)[0]) // a file:/// link: its file's name
 const sizeOf = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
@@ -390,8 +393,10 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     if (big === null) return void (size && setSize('')) // opened again: Desktop
     const f = (e: KeyboardEvent) => {
       const wide = page1 && !e.metaKey && !e.ctrlKey && !e.altKey ? SIZES[Number(e.key) - 1] : undefined // U152: 1, 2, 3
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && wide === undefined) return
+      const del = (e.metaKey || e.ctrlKey) && e.key === 'Backspace'
+      if (!del && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && wide === undefined) return
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return // a note being typed (a PDF's, a page's) keeps its caret
+      if (del) return void (at && rmKey(e, at.path))
       if (wide !== undefined) return e.preventDefault(), setSize(wide)
       e.preventDefault()
       step(e.key === 'ArrowLeft' ? -1 : 1)
@@ -399,6 +404,22 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     window.addEventListener('keydown', f, true)
     return () => window.removeEventListener('keydown', f, true)
   })
+  // U190: deleted: the files again; the one shown big gone (its menu's Delete too): the next one's in its place
+  const canRm = (path: string) => !!a.remove && !linkOf(path) && counted(path)
+  const rm = (paths: string[]) => void a.remove?.(paths).then(y => void (y && (setPicked([]), api.current.list().then(setFiles, e => setErr((e as Error).message)))))
+  const lastAt = useRef(0)
+  if (i >= 0) lastAt.current = i
+  useEffect(() => void (big !== null && files && here && i < 0 && shown.path === big && !files.some(f => f.path === big) && setBig(here.length ? here[Math.min(lastAt.current, here.length - 1)].path : null)), [files])
+  const rmKey = (e: { metaKey: boolean; ctrlKey: boolean; key: string; preventDefault: () => void }, path: string) => (e.metaKey || e.ctrlKey) && e.key === 'Backspace' && canRm(path) && (e.preventDefault(), rm([path]), true)
+  // several in Larger: ⌘-click one, ⇧-click to there
+  const [picked, setPicked] = useState<string[]>([])
+  const pickOne = (e: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }, f: Artifact) => {
+    if (!canRm(f.path) || !(e.metaKey || e.ctrlKey || e.shiftKey)) return false
+    const all = (here ?? []).map(x => x.path).filter(canRm)
+    const [from, to] = [all.indexOf(picked.at(-1) ?? f.path), all.indexOf(f.path)]
+    setPicked(l => (e.shiftKey ? [...new Set([...l.filter(x => x !== f.path), ...all.slice(Math.min(from, to), Math.max(from, to) + 1)])] : l.includes(f.path) ? l.filter(x => x !== f.path) : [...l, f.path]))
+    return true
+  }
   const go = (url: string) => void openKeptLink(url).catch(e => setErr((e as Error).message)) // a link's: its file gone, said
   // a right click: a link's Open and Copy link, a file's the app's menu
   const rightClick = (e: MouseEvent, f: Artifact) => {
@@ -513,7 +534,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
         data-tip={linkOf(f.path) ? `${linkOf(f.path)!.url} · open in the browser` : `${f.path} · ${sizeOf(f.size)} · ${new Date(f.at).toLocaleString()}${a.quick ? ' · Space: Quick Look' : ''}`}
         onClick={e => open(e.currentTarget)}
         onContextMenu={e => rightClick(e, f)}
-        onKeyDown={e => (e.key === ' ' && a.quick && !linkOf(f.path) ? (e.preventDefault(), a.quick(f.path)) : (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(e.currentTarget)))}
+        onKeyDown={e => rmKey(e, f.path) || (e.key === ' ' && a.quick && !linkOf(f.path) ? (e.preventDefault(), a.quick(f.path)) : (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(e.currentTarget)))}
         {...(a.drag && !linkOf(f.path) && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), a.drag!(f.path)) })}
       >
         <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={peekOf(f)}>{on => live(f, on) || look(f)}</AutoThumb>
@@ -663,6 +684,13 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
       {gallery && !at && here && (
         <Modal title={`Artifacts${dir && !flat ? ` / ${dir}` : ''} · ${here.length + folders.length}`} onClose={() => setGallery(false)} wide loose>
           {tools && <div className="art-tools">{tools}</div>}
+          {picked.length > 0 && (
+            <div className="row art-picked">
+              <span className="small grow">{picked.length} picked</span>
+              <button type="button" className="danger small" onClick={() => rm(picked)}>Delete</button>
+              <IconButton icon="x" title="Pick none" onClick={() => setPicked([])} />
+            </div>
+          )}
           <AutoPages max={24}>
           <div className="art-gallery">
             {dir && !flat && (
@@ -685,7 +713,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
                 <h4 className="art-day">{g.label}</h4>
                 {g.ws.map(f => (
               // a div: a page's preview is an iframe, which a button can't hold
-              <div key={f.path} role="button" tabIndex={0} className="art-gcard" data-tip={linkOf(f.path) ? linkOf(f.path)!.url : `${f.path} · ${new Date(f.at).toLocaleString()}`} onClick={() => openOne(f)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openOne(f))} onContextMenu={e => rightClick(e, f)}>
+              <div key={f.path} role="button" tabIndex={0} className="art-gcard" aria-selected={picked.includes(f.path) || undefined} data-tip={linkOf(f.path) ? linkOf(f.path)!.url : `${f.path} · ${new Date(f.at).toLocaleString()}${canRm(f.path) ? ' · ⌘-click picks it' : ''}`} onClick={e => pickOne(e, f) || openOne(f)} onKeyDown={e => rmKey(e, f.path) || ((e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openOne(f)))} onContextMenu={e => rightClick(e, f)}>
                 <AutoThumb key={`${f.at}`} page={pageOf(f)} onSeen={peekOf(f)}>{on => wideLook(f, on)}</AutoThumb>
                 <span className="art-gname">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
                 <span className="art-gmeta">{details(f)}</span>
