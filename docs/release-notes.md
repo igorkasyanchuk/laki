@@ -63,6 +63,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's check-ins: *Check in now* on one, and *Add check-in* with when (*tomorrow 9am*, *in 30m*) and what to look at, in its Tasks tab.
 - A shared MCP server that can't start or crashed is in Settings › Needs attention with its reason (secrets masked) until it works again, and says so on its own row.
 - A Slack message Slack sends twice (a dropped connection) is acted on once, after a restart of Laki too.
+- A step of a bot's batch that ends with nothing written and nothing said is no longer counted as done: it's asked for its result once, then it fails and you decide. The final step hears which results are only an agent's last words.
 
 ## 0.115.0 · Dec 28, 2026
 

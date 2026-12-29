@@ -336,7 +336,7 @@ export function botBatchCancel(p: { id?: string; batch?: string; quiet?: boolean
 // a step tried again: as before its first try, its plan, schema, preset, model and effort kept. R98: its time limit's
 // pauses (paused, limitAt) and its typed-again mark (began) too, so its limit counts from its new start and a restart
 // types its prompt again as on a first try
-export const retryReset = (): Partial<BotPlanStep> => ({ status: 'waiting', snap: undefined, snapBase: undefined, why: undefined, fixed: undefined, outside: undefined, allowed: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined, paused: undefined, limitAt: undefined, began: undefined, goesOnBy: undefined, goesOnWhy: undefined, checkingAt: undefined, last: undefined })
+export const retryReset = (): Partial<BotPlanStep> => ({ status: 'waiting', snap: undefined, snapBase: undefined, why: undefined, fixed: undefined, said: undefined, outside: undefined, allowed: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined, paused: undefined, limitAt: undefined, began: undefined, goesOnBy: undefined, goesOnWhy: undefined, checkingAt: undefined, last: undefined })
 // step (A76): that failed one alone, the other failed ones as they are (the batch held for them again as it ends)
 export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean; allow?: boolean; step?: string }) {
   const b = batchOf(p.id, p.batch)
@@ -564,7 +564,7 @@ function promptOf(b: BotBatch, x: BotPlanStep) {
   const prompt =
     x.phase === 'map'
       ? `${x.prompt}\n\n[A map step of ${bot.name}'s batch "${b.title}". ${may}${before1(b, x).some(y => y.snap) ? `${before1(b, x).map(y => `"${y.title}"`).join(' and ')} went before you on the same files: their changes are in your worktree already, not committed. Go on from them. ` : ''}${how} to ${to}, then end your turn with a short summary.]`
-      : `${x.prompt}\n\n[The reduce step of ${bot.name}'s batch "${b.title}". ${may}Its map steps' results, a file each (read every one):\n${done.map(m => `- ${m.title}: $LAKI_STORAGE_FOLDER/${inputs}/${m.id}.md`).join('\n')}${(l => l.length && `\nLeft out, with no result (say what is missing for it): ${l.map(m => `"${m.title}"`).join(', ')}.`)(mapsOf(b).filter(m => m.status === 'skipped' || m.status === 'stopped')) || ''}${x.phase === 'reduce' && done.some(m => m.schema) ? `\nThe ones whose result is JSON, in one list [{ "step", "data" }]: $LAKI_STORAGE_FOLDER/${inputs}/results.json${odd.length ? `\nNot in that list, as their result isn't the JSON asked for (read their files above): ${odd.map(j => j.m.title).join(', ')}` : ''}` : ''}\n${x.schema ? how : 'Write the one result'} to ${to}, then end your turn with it.]`
+      : `${x.prompt}\n\n[The reduce step of ${bot.name}'s batch "${b.title}". ${may}Its map steps' results, a file each (read every one):\n${done.map(m => `- ${m.title}: $LAKI_STORAGE_FOLDER/${inputs}/${m.id}.md${m.said ? ' (its last answer: it wrote no file)' : ''}`).join('\n')}${(l => l.length && `\nLeft out, with no result (say what is missing for it): ${l.map(m => `"${m.title}"`).join(', ')}.`)(mapsOf(b).filter(m => m.status === 'skipped' || m.status === 'stopped')) || ''}${x.phase === 'reduce' && done.some(m => m.schema) ? `\nThe ones whose result is JSON, in one list [{ "step", "data" }]: $LAKI_STORAGE_FOLDER/${inputs}/results.json${odd.length ? `\nNot in that list, as their result isn't the JSON asked for (read their files above): ${odd.map(j => j.m.title).join(', ')}` : ''}` : ''}\n${x.schema ? how : 'Write the one result'} to ${to}, then end your turn with it.]`
   return { bot, done, inputs, json, prompt: prompt + triedSaid(x) }
 }
 // W63: a step tried again: which try this is and why the last one failed, quoted (an agent's words, its files' names)
@@ -620,7 +620,7 @@ async function stepDone(b: BotBatch, x: BotPlanStep, last?: string) {
   const out = await strays(x).catch(e => `its changes couldn't be checked: ${(e as Error).message}`)
   checking.delete(x)
   if (typeof out === 'string') return ended1(b, x, false, out, last)
-  if (!out.length) return x.schema ? typed(b, x, x.schema, last) : ended1(b, x, true, undefined, last)
+  if (!out.length) return x.schema ? typed(b, x, x.schema, last) : plain(b, x, last)
   if (x.status === 'running') x.outside = out.slice(0, 100)
   ended1(b, x, false, `changed ${x.writeScope ? `files outside ${x.writeScope}` : "files, and it's read only"}: ${out.slice(0, 5).join(', ')}${out.length > 5 ? ` and ${out.length - 5} more` : ''}`, last)
 }
@@ -632,15 +632,30 @@ function typed(b: BotBatch, x: BotPlanStep, schema: Schema, last?: string) {
   if (ok) return ended1(b, x, true, undefined, JSON.stringify(ok.value, null, 2), true)
   const errors = all[0]?.errors ?? ['no result']
   if (x.fixed || x.status !== 'running' || b.status === 'cancelled') return ended1(b, x, false, `its result doesn't match its schema, asked twice: ${errors.slice(0, 3).join('; ')}${errors.length > 3 ? ` (${errors.length} in all)` : ''}`, last)
+  askOnce(b, x, `${schemaAgain(errors)} Write it to $LAKI_STORAGE_FOLDER/${AGAIN(b, x)[0]}`, `its result doesn't match its schema (${errors[0]})`, last)
+}
+// W116: a step with no schema: its file, else its last answer (said: the reduce hears it wrote none); neither: never a
+// result, so asked for once, then failed. A host's has no storage folder here: its answer is its result
+function plain(b: BotBatch, x: BotPlanStep, last?: string) {
+  const had = (() => { try { return !!readFileSync(x.outputPath, 'utf8').trim() } catch { return false } })() // a step begun before R30 writes it itself
+  if (wrote(b, x).trim() || had) return ended1(b, x, true, undefined, last)
+  if (last?.trim()) return (x.said = true), ended1(b, x, true, undefined, last)
+  if (x.fixed || x.status !== 'running' || b.status === 'cancelled') return ended1(b, x, false, 'it gave no result, asked for it twice')
+  const host = state.workspaces.find(w => w.id === x.workspaceId)?.host
+  askOnce(b, x, `You ended with no result. ${host ? 'Say it' : `Write it to $LAKI_STORAGE_FOLDER/${ownFile(b, x)}`}${AGAIN(b, x)[1]}`, 'it gave no result')
+}
+// asked in the same tab, behind what you typed there; its next end is judged for good
+function askOnce(b: BotBatch, x: BotPlanStep, text: string, why: string, last?: string) {
   x.fixed = true
   save(b.bot)
   try {
-    send({ target: x.tabId!, text: `${schemaAgain(errors)} Write it to $LAKI_STORAGE_FOLDER/${askedAgain(b, x)}`, whenIdle: true })
+    send({ target: x.tabId!, text, whenIdle: true })
   } catch (e) {
-    ended1(b, x, false, `its result doesn't match its schema (${errors[0]}), and it can't be asked again: ${(e as Error).message}`, last)
+    ended1(b, x, false, `${why}, and it can't be asked again: ${(e as Error).message}`, last)
   }
 }
-const askedAgain = (b: BotBatch, x: BotPlanStep) => `${ownFile(b, x)} too, over what is there.` // what its asked-again message ends with
+const AGAIN = (b: BotBatch, x: BotPlanStep) => [`${ownFile(b, x)} too, over what is there.`, ', or say in one line why there is none.'] as const // what its asked-again message ends with
+const askedAgain = (b: BotBatch, x: BotPlanStep, q: string) => AGAIN(b, x).some(a => q.includes(a))
 // a step's end: its file (its last answer when it wrote none), then the batch goes on; whole: last is its result (A30), not its file
 function ended1(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: string, whole = false) {
   if (x.status !== 'running' || b.status === 'cancelled') return // R31: a cancelled one's late end: never a reduce
@@ -760,7 +775,7 @@ function onTurnEnd(tab: Tab, o: { last?: string; limit?: number; failed: boolean
       if (x && o.failed && o.again !== undefined) return void (Object.assign(x, { goesOnBy: Date.now() + o.again + GOES_ON_MS, goesOnWhy: why.slice(0, 300) }), save(b.bot))
       if (x) cut.delete(x), reds.delete(x)
       // R180: its result is asked for again (typed) behind a message of yours: that one's end isn't its
-      if (x?.fixed && !o.failed && tab.queue?.some(q => q.includes(askedAgain(b, x)))) return
+      if (x?.fixed && !o.failed && tab.queue?.some(q => askedAgain(b, x, q))) return
       if (x && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void (Object.assign(x, { checkingAt: Date.now(), last: o.last }), checkFor.set(x, turn), save(b.bot))
       // R182: more is queued for it: the step goes on, its check after the last turn; taken out of the queue: now (cutCheck)
       if (x && !o.failed && checkHooks.later?.(tab)) return void (Object.assign(x, { checkingAt: Date.now(), last: o.last }), checkFor.set(x, turn), cut.add(x), save(b.bot))
@@ -859,7 +874,7 @@ function stepBack(b: BotBatch, x: BotPlanStep) {
 }
 // R157: its prompt is in the tab's queue still (Settings' prompt typed in once the agent is ready), or its result asked for
 // again (typed): that one goes, first as it is
-const waitsThere = (b: BotBatch, x: BotPlanStep) => !!state.tabs.find(t => t.id === x.tabId)?.queue?.some(q => (q.includes(x.prompt) && q.includes(`batch "${b.title}"`)) || (!!x.fixed && q.includes(askedAgain(b, x))))
+const waitsThere = (b: BotBatch, x: BotPlanStep) => !!state.tabs.find(t => t.id === x.tabId)?.queue?.some(q => (q.includes(x.prompt) && q.includes(`batch "${b.title}"`)) || (!!x.fixed && askedAgain(b, x, q)))
 function retype(b: BotBatch, x: BotPlanStep) {
   x.began = true
   save(b.bot)

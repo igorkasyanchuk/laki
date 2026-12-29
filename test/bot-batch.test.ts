@@ -357,6 +357,68 @@ test('A30: a step with a schema: its JSON checked; a wrong one asked once more, 
   assert.match(sum, /inputs\/results\.json/)
 })
 
+test('W116: a step that ended with nothing is asked for its result once, over a restart too, then failed; one with only an answer is told so to the reduce; a silent reduce fails the batch', async t => {
+  const queue: object[] = []
+  const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'fake'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Audit' })
+  await rig.rpc('botSet', { id: bot.id, wip: 4 })
+  const saved = () => JSON.parse(readFileSync(join(rig.data, 'bots', bot.id, 'batches.json'), 'utf8')).at(-1)
+  const step = (id: string) => saved().steps.find((x: { id: string }) => x.id === id)
+  const end = async (tab: string, last = '') => {
+    await rig.rpc('hook', { tab, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab, state: 'done', payload: { last_assistant_message: last } })
+  }
+  const asked = async (id: string) => ((await rig.screen(step(id).tabId)).replace(/\s+/g, ' ').match(/You ended with no result\. Write it to/g) ?? []).length
+  const map = (x: string) => ({ title: `Check ${x}`, prompt: `slow: check ${x}` })
+  queue.push(call('laki_bot_plan', { project: p.id, title: 'Audit', steps: [map('api'), map('billing'), map('web'), { phase: 'reduce', title: 'Sum up', prompt: 'slow: sum it up' }] }), reply({ content: '' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'audit' })
+  const card = await until(async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.findLast((m: { ask?: { act?: { kind: string } } }) => m.ask?.act?.kind === 'batch'), 'its card')
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
+  await until(() => saved().steps.slice(0, 3).every((x: { tabId?: string }) => x.tabId), 'three at work')
+  // silent once, asked; a restart asks no second time; its answer is its result
+  await end(step('m1').tabId)
+  await until(async () => (await asked('m1')) === 1, 'asked', 15000)
+  assert.deepEqual([step('m1').status, step('m1').fixed], ['running', true])
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await rig.start()
+  await until(async () => (await rig.rpc('state')).tabs.some((x: { id: string }) => x.id === step('m1').tabId), 'back')
+  await new Promise(ok => setTimeout(ok, 500))
+  assert.equal(step('m1').status, 'running')
+  assert.ok((await asked('m1')) <= 1, 'no second question')
+  await end(step('m1').tabId, 'All clear in api')
+  await until(() => step('m1').status === 'done', 'm1')
+  assert.deepEqual([readFileSync(step('m1').outputPath, 'utf8').trim(), step('m1').said], ['All clear in api', true])
+  // its file: as ever
+  const store = async (id: string) => join((await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === step(id).workspaceId).storage, `batch-${saved().id}-${id}.md`)
+  writeFileSync(await store('m3'), 'the web report')
+  await end(step('m3').tabId, 'Written.')
+  await until(() => step('m3').status === 'done', 'm3')
+  assert.equal(step('m3').said, undefined)
+  // silent twice: failed, the batch held, no reduce
+  await end(step('m2').tabId)
+  await until(async () => step('m2').fixed && (await asked('m2')) === 1, 'm2 asked', 15000)
+  await end(step('m2').tabId, '  ')
+  await until(() => saved().status === 'held', 'held')
+  assert.deepEqual([step('m2').status, step('m2').why, step('r').status], ['failed', 'it gave no result, asked for it twice', 'waiting'])
+  // Retry failed: anew, with no old mark
+  await rig.rpc('botBatchRetry', { id: bot.id, batch: saved().id })
+  await until(() => step('m2').status === 'running' && step('m2').tabId, 'm2 again')
+  assert.equal(step('m2').fixed, undefined)
+  await end(step('m2').tabId, 'Billing rounds wrong')
+  const r = await until(() => (x => x.tabId && x)(step('r')), 'its reduce')
+  const sum = await until(() => rig.fakeLog().find((l: { args?: string[] }) => l.args?.some(a => a.includes('slow: sum it up')))?.args.find((a: string) => a.includes('slow: sum it up')), "its reduce's prompt")
+  assert.match(sum, /- Check api: \S+m1\.md \(its last answer: it wrote no file\)\n- Check billing: \S+m2\.md \(its last answer[^\n]*\n- Check web: \S+m3\.md\n/)
+  await end(r.tabId)
+  await until(async () => (await asked('r')) === 1, 'the reduce asked', 15000)
+  await end(r.tabId)
+  await until(() => saved().status === 'failed', 'never done')
+  assert.match(step('r').why, /it gave no result/)
+})
+
 test('A34: a step with a schema that also changed a file outside its scope: allowed, its JSON is still checked; a wrong one is asked once more, the files you allowed not held again', async t => {
   const queue: object[] = []
   const or = await openrouter(t, [], () => queue.shift() ?? reply({ content: 'Noted.' }))
