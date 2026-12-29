@@ -861,7 +861,7 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
   prEvents(ws, pr)
   await autoPR(ws, pr).catch(e => log(`autoPR ${ws.id}: ${e.message}`))
   await askAgain(ws, pr).catch(e => (log(`ask again ${ws.id}: ${e.message}`), wsLog(ws, `review not asked again: ${e.message}`)))
-  if (pr.state === 'MERGED') await archiveMerged(ws, pr).catch(e => log(`archive merged ${ws.id}: ${e.message}`))
+  if (pr.state === 'MERGED') await gatesWait(archiveMerged(ws, pr).catch(e => log(`archive merged ${ws.id}: ${e.message}`)))
   if (pr.state === 'MERGED') stackMerged(ws) // the workspaces on top of it: Move onto its base (stack.ts)
   if (pr.state === 'MERGED' && !ws.mergedAt && (ws.imported || !mergedBefore(ws, pr))) (ws.mergedAt = Date.parse(pr.mergedAt ?? '') || Date.now()), outcomeMerged(ws), save() // Usage's cost per merged PR, its Models
 }
@@ -900,7 +900,7 @@ async function archiveMerged(ws: Workspace, pr: PR) {
   if (tabsOf(ws.id).some(t => t.queue?.length)) return wsLog(ws, `archive on merge: not now, ${QUEUED}`) // R183: an archive drops it, and its Undo wouldn't bring it back
   if ((await git(ws, 'rev-list', '--count', `${pr.head}..HEAD`).catch(() => '?')) !== '0') return wsLog(ws, 'archive on merge: no, commits past the PR\'s head') // unpushed (or git can't tell)
   ws.autoArchived = pr.number // before: wsArchive saves it
-  const r = await wsArchive(ws.id, { ifClean: true, by: 'auto' }).catch(e => {
+  const r = await wsArchive(ws.id, { ifClean: true, by: 'auto', head: pr.head }).catch(e => {
     if (!/worktree is locked|another git worktree inside/.test((e as Error).message)) ws.autoArchived = undefined // failed: the next scan tries again (a locked one, or another worktree in it: yours, not again for this PR)
     wsLog(ws, `archive on merge: no, ${(e as Error).message}`) // R109: git couldn't keep its files, or what else
     throw e
@@ -938,11 +938,16 @@ function idleKeep(ws: Workspace) {
   if (state.settings?.archiveIdleKeepPR !== false && state.settings?.bgRefresh === false && !prs.has(ws.id)) return "its PR isn't known (background refresh is off)"
   return busyWhy(ws)
 }
-// something at work in it (archive when idle's, and clearing build output's: buildOut.ts)
-export function busyWhy(ws: Workspace) {
+export function agentWork(ws: Workspace) {
   const tabs = tabsOf(ws.id)
   if (tabs.some(t => t.queue?.length)) return QUEUED
   if (tabs.some(t => tracked(t) && rtOf(t.id).status !== 'idle' && sessions.get(t.id) && !sessions.get(t.id)!.exited)) return 'an agent is at work'
+}
+// something at work in it (archive when idle's, and clearing build output's: buildOut.ts)
+export function busyWhy(ws: Workspace) {
+  const work = agentWork(ws)
+  if (work) return work
+  const tabs = tabsOf(ws.id)
   if (tabs.some(t => { const a = shellAgents.get(t.id); return a && a.status !== 'idle' })) return 'an agent is at work in a terminal'
   if (tabs.some(t => busyShells.has(t.id))) return 'a program is running in a terminal'
   if (tabs.some(t => (t.kind === 'dev' || t.kind === 'script') && isLive(t)) || ports.get(ws.id)?.length) return 'a dev server or script is running'
@@ -1066,6 +1071,29 @@ async function askAgain(ws: Workspace, pr: PR) {
     throw e
   })
 }
+// F127: a merge's or an archive's gates may take 15 minutes, and every PR's scan waits for this one's: past 30 s the scan
+// goes on without them, and what they said is done as it comes
+const GATES_WAIT = Number(process.env.LAKI_PR_GATES_MS) || 30_000 // tests' shorter
+function gatesWait(p: Promise<unknown>) {
+  let t: NodeJS.Timeout | undefined
+  return Promise.race([p, new Promise(ok => (t = setTimeout(ok, GATES_WAIT)))]).finally(() => clearTimeout(t))
+}
+const landing = new Set<string>() // the workspaces Merge when green is at now: a scan meanwhile leaves them to it
+async function land(ws: Workspace, pr: PR, how: MergeMethod, f: PRFix) {
+  const h = await gated('merge', ws, { by: 'auto' })
+  if (h) {
+    // held: over to you once per head, until a push or one of its gates' extensions changes
+    f.held = gatesKey([...new Set(h.held.map(x => x.widget))])
+    if (ws.fix?.pr === f.pr && ws.fix.land === f.land) ws.fix.held = f.held // a scan since has a copy of its own
+    save()
+    return overToYou(ws, `Merge when green held: ${h.held.map(x => `${x.name}: ${x.why}`).join('; ')}`)
+  }
+  if (!ws.autoLand || ws.archived || !state.workspaces.includes(ws)) return wsLog(ws, 'merge when green: not merged, it was turned off while its gates ran')
+  await merge(ws, pr, how, true).then(
+    r => (log(`${r.queued ? "in GitHub's merge queue" : 'merged'} ${ws.id}: PR #${pr.number}${r.queued ? '' : ` (${how})`}, green`), wsLog(ws, `merge when green: ${r.queued ? "in GitHub's merge queue" : `merged (${how})`}`)),
+    e => (wsLog(ws, `merge when green: failed: ${e.message}`), overToYou(ws, `Merge when green failed: ${e.message}`)),
+  )
+}
 async function autoPR(ws: Workspace, pr: PR) {
   // a GitLab MR: Fix failing CI only (its jobs' logs through glab: gitlab.ts labCiLogs); ponytail: the other switches
   // are gh's (review threads' trust, merge-tree's conflicts on GitHub's word, merge when green)
@@ -1136,7 +1164,8 @@ async function autoPR(ws: Workspace, pr: PR) {
     else if (k !== null) f.review = k // resolved threads drop out of the key
     if (t && f.review !== undefined) f.notes = true // its notes' ids are in f.review now (none yet: nothing to mark)
   }
-  if (ws.autoLand && !lab) {
+  if (ws.autoLand && !lab && landing.has(ws.id)) wsLog(ws, 'merge when green: its gates run, or it merges, now')
+  else if (ws.autoLand && !lab) {
     const proj = state.projects.find(p => p.id === ws.project)
     // its agent at work (a review just sent, a fix under way): a push may come, so not under it
     const working = tabsOf(ws.id).some(t => tracked(t) && isLive(t) && (rtOf(t.id).status === 'running' || !!t.queue?.length))
@@ -1147,13 +1176,8 @@ async function autoPR(ws: Workspace, pr: PR) {
       f.land = pr.head // once per head commit: a failure waits for a push (or a click)
       f.held = undefined
       const how = proj?.config?.mergeMethod ?? 'squash'
-      const h = await gated('merge', ws, { by: 'auto' })
-      // held: over to you once per head, until a push or one of its gates' extensions changes
-      if (h) (f.held = gatesKey([...new Set(h.held.map(x => x.widget))])), overToYou(ws, `Merge when green held: ${h.held.map(x => `${x.name}: ${x.why}`).join('; ')}`)
-      else await merge(ws, pr, how, true).then(
-        r => (log(`${r.queued ? "in GitHub's merge queue" : 'merged'} ${ws.id}: PR #${pr.number}${r.queued ? '' : ` (${how})`}, green`), wsLog(ws, `merge when green: ${r.queued ? "in GitHub's merge queue" : `merged (${how})`}`)),
-        e => (wsLog(ws, `merge when green: failed: ${e.message}`), overToYou(ws, `Merge when green failed: ${e.message}`)),
-      )
+      landing.add(ws.id)
+      await gatesWait(land(ws, pr, how, f).finally(() => landing.delete(ws.id)))
     }
   }
   if (JSON.stringify(f) !== JSON.stringify(ws.fix)) {
@@ -1910,6 +1934,7 @@ async function queueStep(project: string) {
       if (!pr.ready) return stop('GitHub blocks it (a required review or check)')
       set('checking')
       const h = await gated('merge', ws, { by: 'auto' })
+      if (!queueOn(q)) continue // you stopped it while its gates ran
       if (h) return stop(`held: ${h.held.map(x => `${x.name}: ${x.why}`).join('; ')}`)
       const how = proj?.config?.mergeMethod ?? 'squash'
       let inIt = false

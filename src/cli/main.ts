@@ -382,8 +382,10 @@ const eventLine = (e: Record<string, any>) => {
   const t = new Date(typeof e.at === 'number' ? e.at : Date.now()).toLocaleTimeString([], { hourCycle: 'h23' })
   return `${t}  ${e.event}${e.ws?.name ? `  ${e.ws.name}` : ''}${e.tab?.name ? ` · ${e.tab.name}` : ''}${said ? `: ${said.replace(/\s+/g, ' ').trim().slice(0, 100)}` : ''}`
 }
-// a gate said no: why (and its fix), exit 1
 const GATED_MS = 16 * 60_000 // F127: a ship's or an archive's gates may take 15 minutes
+const FETCH_MS = 11 * 60_000 // and an extension's fetch 10 (widgetSchema.ts TIMEOUTS)
+const ACTION_MS = 33 * 60_000 // its action 30, once you said yes (2 minutes at most)
+// a gate said no: why (and its fix), exit 1
 function held(cmd: 'ship' | 'archive', r: { held: GateHeld[] }): never {
   out(r, [`Not ${cmd === 'ship' ? 'shipped' : 'archived'}:`, ...r.held.map(h => `  ${h.name}: ${h.why}${h.fix ? `\n    fix: ${h.fix.split('\n')[0]}` : ''}`), `laki ${cmd} --force does it anyway (you, not an agent)`].join('\n'))
   process.exit(1)
@@ -1876,7 +1878,7 @@ async function main() {
       if (sub === 'copy') return (s => out(s, `${line(s)}\n(a copy of ${id}: off until laki schedule on ${s.id})`))(await rpc('scheduleCopy', { id }))
       if (sub === 'archive' || sub === 'restore') return out(await rpc('scheduleSet', { id, archived: sub === 'archive', ...(flags.force && { dependents: 'off' }) }), `${id} ${sub === 'archive' ? 'archived' : 'restored'}`)
       if (sub === 'run') {
-        const r = await rpc('scheduleRun', { id }, 120000)
+        const r = await rpc('scheduleRun', { id }, ACTION_MS) // an extension's action is waited for
         return out(r, `${r.ok ? '✓' : '✗'} ${r.what}`)
       }
       if (sub === 'rm') return out((await rpc('scheduleRm', { id, ...(flags.force && { dependents: 'off' }) })) ?? { ok: true }, `removed ${id}`) // T9 --force: the tasks after it off
@@ -2031,7 +2033,7 @@ async function main() {
       }
       if (sub === 'check') {
         const at = id === undefined ? resolve('.') : existsSync(id) ? resolve(id) : undefined
-        const r: { id?: string; problems: UiProblem[] } = await rpc('widgetCheck', { ...(at ? { dir: at } : { id }), run: !flags['no-run'], ws, from: caller() }, 130000)
+        const r: { id?: string; problems: UiProblem[] } = await rpc('widgetCheck', { ...(at ? { dir: at } : { id }), run: !flags['no-run'], ws, from: caller() }, FETCH_MS)
         const bad = r.problems.some(p => p.level === 'error')
         out(r, r.problems.map(p => `${{ ok: '✓', warn: '!', error: '✗' }[p.level]} ${p.where}: ${p.text}`).join('\n') || 'nothing to check')
         if (bad) process.exitCode = 1
@@ -2084,7 +2086,7 @@ async function main() {
         } catch {
           throw new Error(`not JSON: ${arg.join(' ').slice(0, 80)}`)
         }
-        const r: { ok: boolean; output: string; error?: string } = await rpc('widgetToolCall', { id, action, input, from: { ws: ws ?? process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }, 300000)
+        const r: { ok: boolean; output: string; error?: string } = await rpc('widgetToolCall', { id, action, input, from: { ws: ws ?? process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }, ACTION_MS)
         if (json) return out(r)
         process.stdout.write(r.output)
         if (!r.ok) (console.error(`✗ ${r.error}`), (process.exitCode = 1))
@@ -2170,7 +2172,7 @@ async function main() {
         return out(await rpc('widgetPush', { id, data, ws, merge: !!flags.merge }), `pushed to ${id}${ws ? ` (${ws})` : ''}`)
       }
       if (sub === 'run') {
-        const r = await rpc('widgetRun', { id, ws, from: caller() }, 130000)
+        const r = await rpc('widgetRun', { id, ws, from: caller() }, FETCH_MS)
         return out(r, r.ok ? 'fetched' : `✗ ${r.error}`)
       }
       if (sub === 'render') {
@@ -2192,7 +2194,7 @@ async function main() {
         return out(r, `made ${r.id}, a copy of ${id}: yours, off (laki widget on ${r.id})`)
       }
       if (sub === 'action') {
-        const r = await rpc('widgetAction', { id, action, arg: arg.join(' '), ws, from: caller() }, 300000) // an agent's: you may be asked first
+        const r = await rpc('widgetAction', { id, action, arg: arg.join(' '), ws, from: caller() }, ACTION_MS) // an agent's: you may be asked first
         return out(r, r.ok ? r.out || [r.toast, r.modal?.title, r.modal?.text].filter(Boolean).join('\n') || 'done' : `✗ ${r.error}`) // what the app would show
       }
       unknown('widget', sub)

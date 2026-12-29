@@ -419,6 +419,9 @@ test("F135: what an extension's agent costs a day: counted with its log off, no 
   assert.match(v.paused, /^paused: \$1\.20 of \$1\.00 a day: runs again tomorrow$/)
   assert.match((await rig.rpc('widgetRun', { id: 'costs' })).error, /paused: \$1\.20 of/, 'the fourth')
   assert.match((await rig.rpc('widgetAction', { id: 'costs', action: 'say', arg: 'x' })).error, /Costs's agent is paused/)
+  await rig.rpc('widgetMock', { id: 'costs', data: { text: 'made up' } })
+  await assert.rejects(rig.rpc('widgetMock', { id: 'costs', off: true }), /Costs's agent is paused: .*sample data stays/)
+  assert.equal((await find(rig, 'costs')).mock, 'edited', 'made-up data still says so')
   assert.equal((await rig.rpc('widgetRun', { id: 'costs', over: true })).ok, true, 'yours, after a yes')
   await runs(4)
   // an agent's: neither the limit nor a run past it
@@ -431,4 +434,17 @@ test("F135: what an extension's agent costs a day: counted with its log off, no 
   await rig.rpc('widgetSet', { id: 'costs', capUsd: null })
   assert.equal((await rig.rpc('widgetAction', { id: 'costs', action: 'free' })).ok, true)
   assert.equal((await runs(5)).spent.noCost, 1)
+})
+
+test('F135: a Codex agent names no dollars: its tokens at their API price count, so its spend a day holds it too', async t => {
+  const rig = await world(t)
+  const dir = join(rig.data, 'widgets', 'cxcosts')
+  mkdirSync(dir, { recursive: true })
+  await rig.rpc('settingsSet', { presets: [{ name: 'claude', agent: 'claude' }, { name: 'cx', agent: 'codex' }] })
+  writeFileSync(join(dir, 'widget.json'), JSON.stringify({ name: 'Cx', actions: { say: { ai: `words ${'x '.repeat(20000)}`, profile: 'cx' } } }))
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'cxcosts', on: true, capUsd: 0.05 })
+  assert.equal((await rig.rpc('widgetAction', { id: 'cxcosts', action: 'say' })).ok, true)
+  const { spent } = await find(rig, 'cxcosts')
+  assert.ok(spent.usd > 0 && spent.runs === 1 && !spent.noCost, JSON.stringify(spent))
 })

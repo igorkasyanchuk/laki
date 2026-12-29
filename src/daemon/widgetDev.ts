@@ -9,6 +9,7 @@ import { type ExtKey, extKeyTaken } from '../shared/extKeys.ts'
 import { actionCmd, actionMenu, binsIn, manifestCheck, needsOf, SECRET, toolOf } from '../shared/widgetSchema.ts'
 import { LINES_MAX, shapeOf, STARTER_KINDS, type StarterKind, STARTERS, uiFor } from '../shared/widgetStarters.ts'
 import { reservedIn, uiCheck, type UiProblem } from '../shared/widgetUi.ts'
+import { capSays } from './widgetSpend.ts'
 import { agentRoots, binOn, configOf, dataOf, devRoots, type Entry, envOf, fetchable, find, foldersIn, guarded, home, htmlOf, idOf, isObj, keep, keyOf, type Manifest, manifestOf, metaOf, oneFile, onOf, optionsOf, pathOf, readStore, refetch, repoRoots, runs, RUNS, scanWidgets, scoped, type Source, sourceOf, sourceOk, stopAgents, storePath, templatesError, typedOf, under, whence, widgetHome, widgetRun, widgets, wLog, writeStore, wsEnv, wsOf } from './widgets.ts'
 import { stopStream, streaming, streamOf, streamSync } from './widgetEvents.ts'
 import { agentCaller, changed, sessions, settingsSet, shellCwd, state } from './core.ts'
@@ -50,6 +51,9 @@ export async function widgetMock(o: { id: string; data?: unknown; fixture?: stri
   const w = find(o.id)
   const ws = wsOf(w, o.ws)?.id // a scope workspace one's instance
   if (o.off) {
+    // F135: nothing would be fetched over it, and made-up data would show as its own
+    const paused = !!metaOf(w, ws).mock && sourceOf(w).kind === 'ai' && capSays(w.s)
+    if (paused) throw new Error(`${w.m.name || w.id}'s agent is ${paused}. Its sample data stays till then, or Run now`)
     keep(w, ws, s => (s.mock = undefined))
     changed()
     return fetchable(w, ws) ? widgetRun({ id: w.id, ws }) : { ok: true }

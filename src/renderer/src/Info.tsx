@@ -2,7 +2,7 @@
 // switches that send failing CI or new review comments to the agent. App.tsx maps a
 // workspace to WsInfo.
 import type { Gating } from '../../shared/types'
-import { GateTime } from './GateTime'
+import { gateAt, GateTime } from './GateTime'
 import { checkKeys, checksView } from './checksView'
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { ConsultRecord } from '../../shared/types'
@@ -81,7 +81,7 @@ export type WsInfo = {
   prQuiet: number // a quiet PR's (open, nothing running): no sooner than prScan
   prTries: number // failing CI or conflicts go to the agent this many times in a row
   checking?: boolean // its Merge's gates run: Checking… on the button
-  gating?: Gating // F127: since when, and their limit
+  gating?: Gating[] // F127: a step's gates each: since when, and their limit
   tunnels?: Tunnel[] // ports exposed to the world
   related?: string[] // other GitHub PRs and issues it's about (not its PR): its prompt's, a PR its own replaced
   from?: { id: string; name: string; tab?: { id: string; label: string } } // the workspace whose agent started it; tab: that agent's (creatorOf), while open
@@ -592,7 +592,7 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
             {merge && (
               <span className={`split ${blocked ? '' : 'green'}`}>
                 <button className="merge" disabled={w.checking} onClick={() => onAct('merge', method)} data-tip={`${MERGE_WORDS[method]}, after a confirm${blocked ? ` · ${blocked}` : ''}`}>
-                  {w.checking ? <span className="btn-spin" /> : <Icon name="pr" />} {w.checking && !w.gating ? 'Checking…' : 'Merge'}
+                  {w.checking ? <span className="btn-spin" /> : <Icon name="pr" />} {w.checking && !gateAt('merge', w.gating) ? 'Checking…' : 'Merge'}
                 </button>
                 <button
                   className="merge caret"
@@ -609,7 +609,7 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
                 <Icon name="check" /> Approve
               </button>
             )}
-            {w.checking && w.gating && <span className="small muted"><GateTime ws={w.id} g={w.gating} /></span>}
+            {w.checking && gateAt('merge', w.gating) && <span className="small muted"><GateTime ws={w.id} step="merge" gating={w.gating} /></span>}
             {(merge || approve) && <span className="spacer" />}
             <button className={merge || approve ? 'square' : ''} aria-label="Open on GitHub" data-tip={`Open on GitHub · ${pr.url}`} onClick={() => onOpen(pr.url)}>
               <Icon name="github" />

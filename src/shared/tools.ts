@@ -2103,7 +2103,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
 export async function extCall(rpc: Rpc, tool: string, input: unknown, from?: string, who?: string) {
   const at = tool.indexOf('.')
   if (at < 1) throw new Error('tool: id.action, from laki_extension_tools')
-  const r: { ok: boolean; output: string; error?: string } = await rpc('widgetToolCall', { id: tool.slice(0, at), action: tool.slice(at + 1), input: typeof input === 'string' ? JSON.parse(input) : input, from: { ws: from, tab: from ? process.env.LAKI_TAB : undefined, agent: who } }, 300000)
+  const r: { ok: boolean; output: string; error?: string } = await rpc('widgetToolCall', { id: tool.slice(0, at), action: tool.slice(at + 1), input: typeof input === 'string' ? JSON.parse(input) : input, from: { ws: from, tab: from ? process.env.LAKI_TAB : undefined, agent: who } }, 33 * 60_000) // F127: 2 minutes for your yes, 30 for the action
   if (!r.ok) throw new Error(`${r.output}${r.output && !r.output.endsWith('\n') ? '\n' : ''}✗ ${r.error}`)
   return r.output || '(it printed nothing)'
 }

@@ -12,7 +12,7 @@ import { readJson, writeAtomic } from '../shared/conn.ts'
 import { homedir, tmpdir } from 'node:os'
 import { getFollow, localUrl, refuseOwnPort } from './netAddr.ts'
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
-import { AI_SOURCE_EVERY, type Annotation, type Annotations, BUTTON_PLACES, RETRY_KINDS, type LogLevel, type Preset, WIDGET_SOURCES, type WidgetSource, type Workspace, type WidgetOption, type WidgetTool, type WidgetRun, type WidgetPlace, type WidgetSize, type WidgetView, type WidgetHide, type WidgetCtx, type ActionFile, type WidgetFail, type WidgetWhen, WIDGET_PLACES } from '../shared/types.ts'
+import { AI_SOURCE_EVERY, type AiCall, codexCost, type Annotation, type Annotations, BUTTON_PLACES, RETRY_KINDS, type LogLevel, type Preset, WIDGET_SOURCES, type WidgetSource, type Workspace, type WidgetOption, type WidgetTool, type WidgetRun, type WidgetPlace, type WidgetSize, type WidgetView, type WidgetHide, type WidgetCtx, type ActionFile, type WidgetFail, type WidgetWhen, WIDGET_PLACES } from '../shared/types.ts'
 import { pageOf } from '../shared/widgetPage.ts'
 import { fill, hasFull, hasScript, openOk, render, sayOf, templateError, viewOf, type WidgetSay } from '../shared/widget.ts'
 import { termKey, termsOf, type Tone, TONES, uiHtml, uiTree } from '../shared/widgetUi.ts'
@@ -36,7 +36,7 @@ import { execGroup, killGroup, own, ownPid } from './resources.ts'
 import { Session } from './session.ts'
 import { heldNamed, heldSays, scriptText, widgetEnv } from './widgetEnv.ts'
 import { errAt, flushLogs, LOG_RUN, logOn, masker, masks, xlog } from './widgetLogs.ts'
-import { gatesOf, stopStream, streaming, streams, streamSync, toolGateFlag } from './widgetEvents.ts'
+import { gatesOf, gatesStop, stopStream, streaming, streams, streamSync, toolGateFlag } from './widgetEvents.ts'
 export { toolGateOn } from './widgetEvents.ts'
 import { fixtureNames, fixturesOf } from './widgetDev.ts'
 import { aiKey, allowedOf, allowOf, approve, cmdsOf, grantsOf, steering, TOOL_NAME, toolsOf, ungrant, widgetToolCall } from './widgetTools.ts'
@@ -686,6 +686,7 @@ export function widgetsStop() {
   repoWatchers.clear()
   for (const id of [...streams.keys()]) stopStream(id)
   for (const id of [...agents.keys()]) stopAgents(id)
+  gatesStop() // before their commands go: yours would go ahead as one that failed
   for (const p of execs) killGroup(p) // a fetch or an action under way, and what it started
   flushLogs()
 }
@@ -1591,8 +1592,9 @@ async function aiAnswer(w: Entry, action: string, a: { prompt: string; tools?: s
   return agentRun(w.id, false, (signal, stop) => aiOnce({ preset, tools: allowedOf(w, a.tools), perm: w.id, prompt, system, ask: `extension ${w.id} · ${action}: ${prompt}`, name: `Extension · ${w.m.name || w.id} (${action})`, stop, signal, onCall: aiLog(w, `action:${action}`, preset.name, prompt, x?.id ?? ctx?.ws?.id) }))
 }
 // an agent's run in its log: the profile, the prompt's first 200 characters, seconds, cost, the answer's size
-const aiLog = (w: Entry, src: string, profile: string, prompt: string, ws?: string) => (c: { ms: number; cost?: number; ok: boolean; error?: string }, answer: string) => {
-  aiSpent(w.id, c.cost)
+const aiLog = (w: Entry, src: string, profile: string, prompt: string, ws?: string) => (c: AiCall, answer: string) => {
+  // codex says no dollars: its tokens at their API price, as Usage and the daily cap count them, or no limit would ever hold it
+  aiSpent(w.id, c.cost ?? (c.backend === 'codex' ? codexCost({ model: c.model, in: c.in, out: c.out, cached: c.cachedIn }, prompt.length, answer.length).cost : undefined))
   xlog(w, c.ok ? 'info' : 'error', src, `agent ${profile}: "${prompt.slice(0, 200).replace(/\s+/g, ' ')}" in ${(c.ms / 1000).toFixed(1)} s, ${c.cost !== undefined ? `$${c.cost.toFixed(4)}` : 'no cost said'}, ${c.ok ? `answered ${Buffer.byteLength(answer)} B` : `failed: ${c.error ?? ''}`}`, ws, true)
 }
 // F135: a run's cost, its log on or off; the store read anew: its settings may have changed meanwhile

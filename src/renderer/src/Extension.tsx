@@ -1018,7 +1018,7 @@ function Inspector({ w, cfg, tab, draft, setDraft, copy, onFix, fixing }: ToFix 
             <b>Data</b>
             <span className="muted small">{w.mock ? `made-up data (${w.mock}): not fetched until Live` : w.at ? `as fetched ${ago(w.at)}` : 'not fetched yet'}</span>
             <span className="grow" />
-            <button className="sm" disabled={!w.mock} data-tip="Back to its source's data: read now" onClick={() => void cfg.mock?.(w.id, { off: true, ws: w.here ?? undefined }).then(() => setText(null))}>
+            <button className="sm" disabled={!w.mock} data-tip="Back to its source's data: read now" onClick={() => void cfg.mock?.(w.id, { off: true, ws: w.here ?? undefined }).then(() => setText(null), () => {/* its toast says why */})}>
               Live
             </button>
             <button className="sm primary" disabled={text === null} data-tip="Show it with this data (made-up, not fetched meanwhile)" onClick={apply}>
@@ -1038,7 +1038,7 @@ function Inspector({ w, cfg, tab, draft, setDraft, copy, onFix, fixing }: ToFix 
             <DataTree data={parsedData(x.data)} copy={copy} />
           </section>
         )}
-        {cfg.storeAll && <StoreCard w={w} cfg={cfg} copy={copy} />}
+        {cfg.storeAll && <StoreCard key={`${w.id} ${w.here ?? ''}`} w={w} cfg={cfg} copy={copy} />}
         <Examples w={w} cfg={cfg} files={files} onShown={() => setText(null)} />
       </>
     )

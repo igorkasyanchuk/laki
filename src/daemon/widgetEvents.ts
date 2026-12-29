@@ -130,7 +130,9 @@ const gateWait = (a?: unknown) => Number(process.env.LAKI_GATE_MS) || timeoutOf(
 // F127: the steps whose gates run now, by workspace: the view's (wsView gating), and Cancel's
 type Going = Gating & { ws: string; stop: AbortController }
 const going = new Set<Going>()
-export const gatingOf = (ws: string): Gating | undefined => (g => g && { step: g.step, at: g.at, ms: g.ms })([...going].find(x => x.ws === ws))
+export const gatingOf = (ws: string): Gating[] | undefined => (l => (l.length ? l.map(g => ({ step: g.step, at: g.at, ms: g.ms })) : undefined))([...going].filter(x => x.ws === ws && !x.stop.signal.aborted))
+// at shutdown: a gate killed with the daemon is no answer, so its step is cancelled, never gone ahead with
+export const gatesStop = () => going.forEach(g => g.stop.abort())
 export function gateStop(o: { ws: string; step?: Gate }) {
   const l = [...going].filter(x => x.ws === o.ws && (!o.step || x.step === o.step))
   if (!l.length) throw new Error('no check runs there now')
@@ -148,6 +150,8 @@ export async function widgetGates(step: Gate, x: Workspace, by: GateBy, facts: {
   // later): it fails as changed, so a rewrite never takes its gate away from anyone but you
   const moved = [...widgets.values()].filter(w => !onOf(w) && guarded(w) && w.s.changed && here(w) && gatesOf(w, step).length)
   if (!all.length && !moved.length) return []
+  // F127: asked again while it runs (the Ship sheet closed and opened, an agent's CLI that gave up waiting): one step, never two
+  if ([...going].some(g => g.ws === x.id && g.step === step && !g.stop.signal.aborted)) return [{ widget: '', name: 'Laki', gate: step, why: `its check before this ${step} runs already: wait for it, or cancel it` }]
   for (const { w, a } of all.slice(GATE_MAX)) wLog(w, `gate ${a} (${step}): not run, ${GATE_MAX} gates at most for a step`, 'warn')
   const input = JSON.stringify({ gate: step, ws: wsInfo(x), pr: facts.pr ?? null, stat: facts.stat ?? null, by })
   const held: GateHeld[] = []

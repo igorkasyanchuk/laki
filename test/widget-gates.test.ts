@@ -2,7 +2,7 @@
 // answer goes ahead (logged), but holds Merge when green; force is yours only; gate.held; a workflow's error way
 import { strict as assert } from 'node:assert'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -291,7 +291,7 @@ test('F127: a gate with its own timeout runs to its end, past it fails as ever; 
   const ship = () => rig.rpc('ship', { ws: ws.id, message: 'Add it' })
   const one = ship()
   const g = await until(its, 'its check in the view')
-  assert.deepEqual([g.step, g.ms], ['ship', 5000])
+  assert.deepEqual(g.map((x: { step: string; ms: number }) => [x.step, x.ms]), [['ship', 5000]])
   assert.deepEqual((await one).held.map((h: { why: string }) => h.why), ['the tests fail'])
   assert.equal(await its(), undefined)
   // past its own: failed, as a gate past 30 s; yours goes ahead, an agent's is held
@@ -318,4 +318,102 @@ test('F127: a gate with its own timeout runs to its end, past it fails as ever; 
   make(rig, 'lazy', { name: 'lazy', fetch: 'sleep 3; echo 1', timeout: 1 })
   await on(rig, 'lazy')
   assert.match((await until(async () => (await rig.rpc('state')).widgets.find((w: { id: string; error?: string }) => w.id === 'lazy' && w.error), 'it failed')).error, /timed out after 1 s/)
+})
+
+test('F127: gates that take long: a step asked twice runs once; the PR scans go on; Merge when green turned off meanwhile merges nothing; an archive on merge leaves an agent put to work', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000', LAKI_GATE_MS: '', LAKI_PR_GATES_MS: '300' } })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  await rig.rpc('settingsSet', { devMode: true }) // its logs
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { pr: { land: true } } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(() => rig.tab(ws.id), 'an agent')
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: {} })
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ws.path, env: rig.env, encoding: 'utf8' }).trim()
+  const pr = (o: object = {}) => writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 5, state: 'OPEN', url: 'https://github.com/o/r/pull/5', headRefOid: head, statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', ...o }))
+  const merges = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith('gh pr merge')).length
+  const logged = async (re: RegExp) => (await rig.rpc('logs', { key: `ws:${ws.id}` })).some((l: any) => re.test(l.text))
+  const go = join(rig.env.HOME, 'go')
+  // each says yes once $HOME/go is there
+  make(rig, 'long', { name: 'long', actions: { check: { run: `echo $LAKI_GATE >> "${rig.env.HOME}/long.ran"; until [ -f "${go}" ]; do sleep 0.05; done; echo '{"ok": true}'`, gate: ['ship', 'merge', 'archive'], timeout: 120 } } })
+  await on(rig, 'long')
+  const ran = (step: string) => ranOf(rig, 'long').filter(x => x === step).length
+
+  pr()
+  // the sheet closed and opened again, Ship once more: one ship
+  writeFileSync(join(ws.path, 'x.txt'), 'x\n')
+  const one = rig.rpc('ship', { ws: ws.id, message: 'x' })
+  await until(() => ran('ship') === 1, 'its check')
+  assert.match((await rig.rpc('ship', { ws: ws.id, message: 'x' })).held[0].why, /its check before this ship runs already/)
+  // another step's beside it: each says its own, so a Cancel there stops that one
+  const merging = rig.rpc('prRefresh').then(() => rig.rpc('prAct', { ws: ws.id, act: 'merge' }))
+  await until(() => ran('merge') === 1, "a merge's check beside it")
+  const steps = async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).gating.map((g: any) => g.step)
+  assert.deepEqual(await steps(), ['ship', 'merge'])
+  await rig.rpc('gateStop', { ws: ws.id, step: 'ship' })
+  assert.equal((await one).held[0].stopped, true)
+  assert.deepEqual(await steps(), ['merge'])
+  await rig.rpc('gateStop', { ws: ws.id, step: 'merge' })
+  assert.equal((await merging).held[0].stopped, true)
+  rmSync(join(rig.env.HOME, 'long.ran'))
+  rmSync(join(ws.path, 'x.txt'))
+
+  // a scan ends while the merge's check runs, and the next leaves it to it
+  await rig.rpc('prRefresh')
+  await rig.rpc('wsSet', { id: ws.id, autoLand: true })
+  await until(() => ran('merge') === 1, "the merge's check")
+  await rig.rpc('prRefresh')
+  await until(() => logged(/^merge when green: its gates run/), 'the scan went on')
+  await rig.rpc('wsSet', { id: ws.id, autoLand: false })
+  writeFileSync(go, '')
+  await until(() => logged(/^merge when green: not merged, it was turned off/), 'left alone')
+  assert.deepEqual([merges(), ran('merge')], [0, 1])
+  await rig.rpc('wsSet', { id: ws.id, autoLand: true })
+  await until(() => merges() === 1, 'on again: merged')
+
+  // merged: archived by itself, but not under an agent that started since the check did
+  rmSync(go)
+  pr({ state: 'MERGED', mergedAt: new Date(Date.now() + 1000).toISOString() })
+  await rig.rpc('settingsSet', { archiveMerged: true })
+  await rig.rpc('prRefresh')
+  await until(() => ran('archive') === 1, "the archive's check")
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: {} })
+  writeFileSync(go, '')
+  await until(() => logged(/^archive on merge: no, .* an agent is at work since its check began/), 'not archived')
+  assert.equal((await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).archived, undefined)
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: {} })
+  // nor with a commit made meanwhile: its files are clean again, and the PR hasn't it
+  rmSync(go)
+  await rig.rpc('prRefresh')
+  await until(() => ran('archive') === 2, 'its check again')
+  const git = (...a: string[]) => execFileSync('git', a, { cwd: ws.path, env: rig.env, encoding: 'utf8' })
+  git('commit', '-q', '--allow-empty', '-m', 'more')
+  writeFileSync(go, '')
+  await until(() => logged(/^archive on merge: no, .* commits past its PR's head since its check began/), 'not archived either')
+  git('reset', '-q', '--hard', 'HEAD~1')
+  await rig.rpc('prRefresh')
+  await until(async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id).archived, 'archived once it is free')
+})
+
+test('F127: Laki stopped while a check runs: the step isn’t done, as cancelled', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000', LAKI_GATE_MS: '' } })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  await until(() => rig.tab(ws.id), 'an agent')
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 5, state: 'OPEN', url: 'https://github.com/o/r/pull/5', headRefOid: 'h1aaaaaaaa', statusCheckRollup: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' }))
+  await rig.rpc('prRefresh')
+  make(rig, 'long', { name: 'long', actions: { check: { run: `echo $LAKI_GATE >> "${rig.env.HOME}/long.ran"; sleep 30; echo '{"ok": false, "why": "no"}'`, gate: ['merge'], timeout: 60 } } })
+  await on(rig, 'long')
+  void rig.rpc('prAct', { ws: ws.id, act: 'merge' }).catch(() => {})
+  await until(() => ranOf(rig, 'long').length === 1, 'its check')
+  // a terminal slow to end: the daemon waits for it a moment (stopGrace)
+  const sh = await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })
+  await rig.rpc('send', { target: sh.id, text: `trap '' HUP TERM; echo > "${rig.env.HOME}/slow"; while :; do sleep 0.1; done` })
+  await until(() => existsSync(join(rig.env.HOME, 'slow')), 'a slow shell')
+  await rig.stop()
+  await sleep(500)
+  assert.doesNotMatch(readFileSync(rig.env.FAKE_LOG, 'utf8'), /^gh pr merge/m)
 })

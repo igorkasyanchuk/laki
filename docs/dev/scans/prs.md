@@ -207,3 +207,9 @@ that account's `GH_TOKEN` for gh and for git's push, fetch, pull and ls-remote: 
 it ten minutes in memory; a 401 (git's *Authentication failed*) drops it and runs once more when gh has another by now (it swaps an expiring one at any call, and the old one dies), and gh's words lose it. gh's `auth` commands run behind a shell that waits (`whole`):
 a time limit or a Stop ends the wait, never gh, which can lose the account when a swap is cut off. `ghTab` is lakiEnv's (over what Hide secrets lets through, under Settings', the project's and the profile's env). `ghLogin` is the account itself; `reviewsTick` asks once an account, a repository's rows from its project's.
 Signed out of it (`GH_AS_OUT`): `prNone` names it, `ghOut` stays (gh itself is signed in). As before: SSH hosts, codespaces, GitHub Enterprise, `quotaLow` and a hovered link's card (`ghCard`).
+
+**Gates that take long** (F127): an extension's gate may say up to 900 s, so what's asked before it is asked again after: Merge when
+green (`land`) and the merge queue merge nothing once turned off or stopped, an archive by itself (`by` auto) leaves an agent put to
+work (`agentWork`). A scan waits 30 s for them (`gatesWait`, `LAKI_PR_GATES_MS`: tests'), then goes on, since every other PR's waits
+for it; the next one leaves that merge to it (`landing`). The same step asked again while its gates run is held by Laki, never done
+twice (widgetEvents.ts `going`).
