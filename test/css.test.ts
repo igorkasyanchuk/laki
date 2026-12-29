@@ -645,3 +645,13 @@ test('V104: a scroll made in code asks still() first: a bare behavior: smooth ig
   const bare = readdirSync(dir).filter(f => /\.tsx?$/.test(f) && /behavior:\s*['"]smooth/.test(readFileSync(new URL(f, dir), 'utf8')))
   assert.deepEqual(bare, [])
 })
+
+test("U356: Needs you's plain rows are its cards: no background, edge or button colors of their own, in any look", () => {
+  for (const f of ['styles.css', 'components.css', ...LOOKS]) {
+    const css = readFileSync(new URL(`../src/renderer/src/${f}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const [, sel, body] of css.matchAll(/([^{}]*need-unans[^{}]*)\{([^}]*)\}/g)) assert.doesNotMatch(body, /background|border|box-shadow|(?:^|[ ;])color/, `${f}: ${sel.trim()}`)
+  }
+  const needs = readFileSync(new URL('../src/renderer/src/Needs.tsx', import.meta.url), 'utf8')
+  assert.equal(needs.match(/className="need-unans(?:-acts)?"/g), null)
+  assert.ok(needs.match(/className="need need-unans"/g)!.length >= 9)
+})

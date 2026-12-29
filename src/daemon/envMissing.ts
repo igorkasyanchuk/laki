@@ -15,7 +15,7 @@ const BIG = 1 << 20
 const found = new Map<string, EnvMissing[]>()
 const seen = new Map<string, string>() // by workspace: its files as last read
 export const envMissingOf = (ws: string) => found.get(ws)
-const local = (ws: Workspace) => (p => p && !p.host && !p.kind && !ws.archived && ws.kind === 'worktree' && !ws.host && ws.codespace === undefined && !ws.id.endsWith('.spare') ? p : undefined)(state.projects.find(x => x.id === ws.project))
+const local = (ws: Workspace) => (p => p && !p.host && !p.kind && !ws.archived && ws.kind === 'worktree' && !ws.host && !ws.forkHeld && ws.codespace === undefined && !ws.id.endsWith('.spare') ? p : undefined)(state.projects.find(x => x.id === ws.project))
 const isFile = (f: string) => (s => (s?.isFile() && s.size <= BIG ? s : undefined))(statSync(f, { throwIfNoEntry: false })) // a linked .env is read, never written
 const readable = (f: string) => { try { return isFile(f) } catch {} }
 

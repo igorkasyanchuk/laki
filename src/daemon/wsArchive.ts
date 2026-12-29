@@ -14,7 +14,7 @@ import { archiveBack, archivedHead, archivedRef, archiveHas, archiveHead, archiv
 import { SAFE_GIT, worktreeLock } from './gitFence.ts'
 import { pruneSafe } from './gitTidy.ts'
 import { broken, forward, hosts, hostScript, hostUp, live, mac, making, readHostCfgs, sshIn } from './hosts.ts'
-import { headOf, opOf } from './pr.ts'
+import { agentWork, headOf, opOf } from './pr.ts'
 import { stopShares, stopTunnels } from './remote.ts'
 import { asleep } from './resources.ts'
 import { ranOf, scriptRan } from './scriptLogs.ts'
@@ -110,7 +110,7 @@ async function teardown(ws: Workspace): Promise<{ detached?: DetachedKept; left?
   let left: string | undefined
   const detached = (await keepDetached(ws)) ?? detachedAs.get(ws) // R110: first, its folder and tabs still there: a branch git can't make stops it
   stopWs(ws)
-  const cfg = projectConfig(ws)
+  const cfg: ReturnType<typeof projectConfig> = ws.forkHeld ? {} : projectConfig(ws) // S111: its setup never ran, and this would run its code as you
   const none: Tab = { id: '', workspace: ws.id, name: '', kind: 'shell' }
   // a worktree's, as setup is: a local workspace is the project's own folder, which other sessions (and you) still use
   const at = Date.now()
@@ -177,11 +177,11 @@ export const soonList = () => state.workspaces.filter(w => w.archived && w.soon)
 // R109: files git can't keep (a repo inside with no commit, one it can't read) refuse it (ARCHIVE_FAILED), nothing
 // stopped or removed; allowLose (the user's second yes, never an agent's or an automatic archive's): archived without them
 type Archived = { dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[]; detached?: DetachedKept; left?: string } | undefined
-export async function wsArchive(ref: string, o: { ifClean?: boolean; allowLose?: boolean } & GateOpts = {}): Promise<Archived> {
+export async function wsArchive(ref: string, o: { ifClean?: boolean; allowLose?: boolean; head?: string /* its merged PR's: not with commits past it */ } & GateOpts = {}): Promise<Archived> {
   const ws = findWs(ref)
   return alone(ws, () => archive(ws, o))
 }
-async function archive(ws: Workspace, o: { ifClean?: boolean; allowLose?: boolean } & GateOpts): Promise<Archived> {
+async function archive(ws: Workspace, o: { ifClean?: boolean; allowLose?: boolean; head?: string } & GateOpts): Promise<Archived> {
   const scratch = scratchOf(ws) // No project's: its tabs stop, its folder stays as it is (no git to keep it in)
   if (ws.kind !== 'worktree' && !scratch) throw new Error('only worktree workspaces can be archived')
   lockNo(ws)
@@ -202,6 +202,11 @@ async function archive(ws: Workspace, o: { ifClean?: boolean; allowLose?: boolea
   }
   const h = await gated('archive', ws, o)
   if (h) return h
+  // F127: its gates may take 15 minutes: an agent you put to work meanwhile isn't stopped by an archive nobody clicked
+  const work = o.by === 'auto' && agentWork(ws)
+  if (work) throw new Error(`${ws.name ?? ws.id} was not archived: ${work} since its check began. Nothing was removed`)
+  // after its files and its gates: a commit made meanwhile leaves clean files, and the caller's own look was before it
+  if (o.head && (await git(ws, 'rev-list', '--count', `${o.head}..HEAD`).catch(() => '?')) !== '0') throw new Error(`${ws.name ?? ws.id} was not archived: commits past its PR's head since its check began. Nothing was removed`)
   // R2: its uncommitted files, for Restore: before anything stops, to see that git can, and again once all of it has (R114)
   const keep = (stopped = false) =>
     archiveKeep(ws, undefined, false, true).catch(e => {

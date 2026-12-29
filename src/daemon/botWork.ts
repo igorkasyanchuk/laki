@@ -20,20 +20,20 @@ import { ctxPct, followOf, botWorkspacesOf } from '../shared/botLive.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
-import { blockersOf, giveHeld, type Bot, type BotDigest, BOT_HOPS, botsOn, BOT_SAYS, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
+import { blockersOf, giveHeld, type Bot, BOT_HOPS, botsOn, BOT_SAYS, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxKnown, ctxWindow, sizeNamed } from '../shared/ctxWindow.ts'
-import { checkSays, DONE_ASK, doneFacts } from '../shared/botDone.ts'
+import { checkSays, doneFacts } from '../shared/botDone.ts'
 import { printed } from '../shared/modelParse.ts'
 import { themedPage } from '../shared/pageTheme.ts'
 import { scrub } from './botVault.ts'
 import { redact } from './share.ts'
 import { applyTidyPlan, validateTidyPlan } from '../shared/memoryTidy.ts'
-import { aiUsage, NOT_MINE, refuseMine, aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiStop, aiTurn, aiWake } from './ai.ts'
+import { aiUsage, NOT_MINE, refuseMine, aiBotDid, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiStop, aiTurn, aiWake } from './ai.ts'
 import { parseSlash, slashNo, snoozeOf } from '../shared/botSlash.ts'
-import { execGroup, killGroup, own } from './resources.ts'
-import { MAX_TEXT, MEDIA_MAX } from './files.ts'
+import { killGroup, own } from './resources.ts'
+import { MEDIA_MAX } from './files.ts'
 import { PDF_MAX, type PdfDoc, pdfOf } from './pdf.ts'
 import { realOf } from './wrapBox.ts'
 import { artFile, artifactList, artifacts, artNo, links, page } from './artifacts.ts'
@@ -42,6 +42,10 @@ import { fileSafe, freeIn } from './botKit.ts'
 import { trashRoot } from './archive.ts'
 import { OLDER_RE, olderNames, olderOf, olderRm } from './botOlder.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
+import { whenSays } from '../shared/botWhen.ts'
+import { autoTick, botAskWait } from './askAuto.ts'
+import { botsDigest } from './botDigest.ts'
+import { botTaskStuck, checkIn, stuckTick } from './stuckTask.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { giversOf, givenSync, takeBack } from './botGiven.ts'
 import { botTrashTick } from './botTrash.ts'
@@ -50,9 +54,9 @@ import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
 import { botDays, meterView } from './meters.ts'
 import { signedOutView } from './signin.ts'
-import { lineOf, botHeld, peerNow, roleOf, boardLine, botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botMsgs, botTeam, botsView, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { lineOf, botHeld, peerNow, roleOf, boardLine, botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botTeam, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
 import { dir, inRig } from './dir.ts'
-import { actsSince, botAct, botActFile, botActs } from './botActs.ts'
+import { botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
 import { changed, checks, proofs, findProject, findWs, log, prOf, rtOf, save, state } from './core.ts'
 import { todoListAdd } from './notes.ts'
@@ -109,24 +113,38 @@ export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: s
     return done({ wakes: b.wakes ?? [] })
   }
   if (o.in === undefined && o.at === undefined) return { wakes: b.wakes ?? [], joins: b.joins ?? [] }
-  const at = parseAt(o.at ?? `in ${String(o.in).replace(/^in /, '')}`, now())
+  return wakeAdd(b, o.at ?? `in ${String(o.in).replace(/^in /, '')}`, o.note, botThreadOf(turnChat(b.id, o.botChat))) // A97
+}
+function wakeAdd(b: Bot, said: string, what: unknown, thread?: string) {
+  const at = parseAt(said, now())
   if (typeof at !== 'number') throw new Error(at.error)
   if (at <= now()) throw new Error('a time to come')
-  const note = line(o.note, 300)
+  const note = line(what, 300)
   if (!note) throw new Error('what to look at then (note)')
   if ((b.wakes?.length ?? 0) >= BOT_WAKES) throw new Error(`${BOT_WAKES} check-ins at most: cancel one first`)
-  const thread = botThreadOf(turnChat(b.id, o.botChat)) // A97
   b.wakes = [...(b.wakes ?? []), { id: randomUUID().slice(0, 8), at, note, ...(thread && { thread }) }].sort((x, y) => x.at - y.at)
   return done({ wake: b.wakes.find(w => w.note === note && w.at === at), at: new Date(at).toISOString() })
 }
+// A344: the user's own, from its Tasks tab: one of its check-ins now (gone in the same tick, so botsTick has none to tell
+// again; a bot that is off keeps it), or one added
+export function botCheckIn(o: { id?: unknown; op?: unknown; wake?: unknown; at?: unknown; note?: unknown }) {
+  const b = findBot(o.id)
+  if (o.op === 'add') return wakeAdd(b, String(o.at ?? ''), o.note)
+  if (o.op !== 'now') throw new Error('op: now or add')
+  const w = b.wakes?.find(x => x.id === o.wake)
+  if (!w) throw new Error('that check-in is gone: it was told or cancelled')
+  if (!botReport(b.id, `Your check-in, now, as the user asks: ${[w.when && `${whenSays(w.when)}, not so yet`, w.note].filter(Boolean).join(': ')}`, undefined, w.thread)) throw new Error(b.off ? `${b.name} is off: turn it on first` : 'Bots are off: Settings › General › Pages')
+  b.wakes = b.wakes!.filter(x => x !== w)
+  if (!b.wakes.length) delete b.wakes
+  return done({})
+}
 // schedule.ts' tick (botHooks.tick): each check-in due goes to its chat; done tasks past 30 days drop off; a task waiting
-// 3 days with nothing to bring it back: one check-back (R12)
-const WAIT_CHECK = 3 * 86400e3
 const quietWas = new Set<string>() // K5: the bots quiet at the last tick
 export function botsTick(t = now()) {
   let moved = false
   joinTick(t) // A42
   inboxTick(t) // A130
+  autoTick(t) // A184
   heldTick() // A131
   whenTick(t) // A188
   botTrashTick(t) // A191
@@ -140,13 +158,7 @@ export function botsTick(t = now()) {
       else if (!w.off) (w.off = true), (moved = true)
     }
     if (b.wakes && !b.wakes.length) delete b.wakes
-    // R12: a task waiting WAIT_CHECK with nothing to bring it back (no check-in about it, no workspace of its it follows):
-    // asked once (checkedAt) to set a check-in, open it again or close it; a bot off, paused or past its spend skipped
-    const stuck = b.tasks?.filter(x => x.state === 'waiting' && !(x.gave && !state.bots!.find(y => y.id === x.gave!.bot)?.off) && !x.checkedAt && t - (x.waitAt ?? x.at) >= WAIT_CHECK && !checkIn(b, x) && !botWorkspacesOf(b, state.workspaces.filter(w => !w.archived && x.ws?.includes(w.id)), state.tabs).some(({ ws, why }) => (why === 'started' ? !ws.fromBot!.stopped && !ws.fromBot!.unfollowed : state.tabs.some(y => y.workspace === ws.id && y.follows?.some(f => f.bot === b.id && f.state !== 'told'))))) ?? []
-    if (stuck.length && !botsPaused() && (() => { try { return botMay(b), true } catch { return false } })()) {
-      for (const x of stuck) (x.checkedAt = t), botReport(b.id, `Your task “${x.text}” (${x.id}) has waited ${Math.floor((t - (x.waitAt ?? x.at)) / 86400e3)} days with nothing to bring it back: set a check-in for it (laki_bot_wake), open it again, or mark it done (laki_bot_tasks)`, undefined, (f => (f?.id === b.id ? f.thread : undefined))(state.workspaces.find(w => w.id === x.ws?.[0])?.fromBot))
-      moved = true
-    }
+    if (b.tasks && stuckTick(b, t)) moved = true // R12, A196
     const old = b.tasks?.filter(x => x.state === 'done' && (x.doneAt ?? x.at) < t - 30 * 86400e3) ?? []
     if (old.length) (b.tasks = b.tasks!.filter(x => !old.includes(x))), (moved = true)
     // F10: its deleted memory lines, past MEMORY_TRASH_DAYS: gone for good
@@ -252,7 +264,6 @@ export function botChatRm(o: { id: string; name: string }) {
 // (20 characters at least) marks it anyway, the why in its Activity. The user's tick (botSet tasks) is never held
 // a check-in of its that names the task (its id, or its text when that's 8 characters or more: a short one, PR or fix,
 // names every other one)
-const checkIn = (b: Bot, x: BotTask) => (text => b.wakes?.find(w => w.note.includes(x.id) || (text.length >= 8 && w.note.toLowerCase().includes(text))))(x.text.toLowerCase())
 function notDone(b: Bot, x: BotTask) {
   if (x.gave) return `${x.gave.name} has it`
   for (const id of x.ws ?? []) {
@@ -268,7 +279,7 @@ function notDone(b: Bot, x: BotTask) {
   const w = checkIn(b, x)
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
 }
-export const tick = () => ({ state: 'done' as const, gave: undefined, doneAt: now(), waitAt: undefined, checkedAt: undefined, waitOn: undefined, waitNote: undefined })
+export const tick = () => ({ state: 'done' as const, gave: undefined, doneAt: now(), waitAt: undefined, checkedAt: undefined, toldAt: undefined, waitOn: undefined, waitNote: undefined })
 export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; to?: string; after?: unknown; spec?: unknown; on?: unknown /* skip's: what it waits on */ }) {
   const b = mine(o.bot)
   const list = (b.tasks ??= [])
@@ -317,7 +328,7 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
   else if (op === 'set') {
     if (o.text !== undefined) x.text = line(o.text, 300) || x.text
     if (o.spec !== undefined) x.spec = spec // A23: null takes it off
-    if (st && st !== x.state) Object.assign(x, { waitAt: st === 'waiting' ? now() : undefined, checkedAt: undefined }) // R12: its wait starts over
+    if (st && st !== x.state) Object.assign(x, { waitAt: st === 'waiting' ? now() : undefined, checkedAt: undefined, toldAt: undefined }) // R12: its wait starts over
     if (st) Object.assign(x, { state: st, doneAt: st === 'done' ? now() : undefined })
     if (x.state !== 'waiting') Object.assign(x, { waitOn: undefined, waitNote: undefined })
     else {
@@ -353,7 +364,7 @@ function taskMade(bot: string, task: string | undefined, r: unknown, chat: strin
     const ids = ([r].flat() as { id?: string }[]).flatMap(w => (w?.id ? [w.id] : []))
     x.ws = [...new Set([...(x.ws ?? []), ...ids])]
     // an agent in it, or one to start later: by what was made (no preset said: Settings' agent, which may be a shell)
-    if (x.state === 'open' && ids.some(id => state.tabs.some(t => t.workspace === id && t.kind === 'agent') || state.workspaces.find(w => w.id === id)?.pending)) Object.assign(x, { state: 'waiting', waitOn: 'agent', waitAt: now(), checkedAt: undefined })
+    if (x.state === 'open' && ids.some(id => state.tabs.some(t => t.workspace === id && t.kind === 'agent') || state.workspaces.find(w => w.id === id)?.pending)) Object.assign(x, { state: 'waiting', waitOn: 'agent', waitAt: now(), checkedAt: undefined, toldAt: undefined })
     return done(r)
   }
   const stop = turnOf(bot, chat)
@@ -402,8 +413,8 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
       id: own?.id ?? randomUUID().slice(0, 8), text: x.text, state: waits ? 'waiting' : 'open', ...(x.pri && { pri: x.pri }), from: b.name, at: now(), ...(its?.length && { ws: its }),
       ...(x.spec && may(x.spec.project) && { spec: x.spec }), ...(waits && { waitAt: now(), ...(x.waitOn && { waitOn: x.waitOn }), ...(x.waitNote && { waitNote: x.waitNote }) }),
     }
-    if (own) Object.assign(own, { gave: undefined, waitAt: undefined, waitOn: undefined, waitNote: undefined, checkedAt: undefined }, y, { from: own.from, after: own.after })
-    else (them.tasks ??= []).push(y), Object.assign(x, { state: 'waiting', waitOn: 'agent', waitNote: line(`with ${them.name}`, 80), waitAt: now(), checkedAt: undefined, gave: { bot: them.id, task: y.id, name: them.name } })
+    if (own) Object.assign(own, { gave: undefined, waitAt: undefined, waitOn: undefined, waitNote: undefined, checkedAt: undefined, toldAt: undefined }, y, { from: own.from, after: own.after })
+    else (them.tasks ??= []).push(y), Object.assign(x, { state: 'waiting', waitOn: 'agent', waitNote: line(`with ${them.name}`, 80), waitAt: now(), checkedAt: undefined, toldAt: undefined, gave: { bot: them.id, task: y.id, name: them.name } })
     name = them.name
     const hand = botHandWs(b, them, x.ws ?? [], byBot)
     stayed = hand.stayed
@@ -1280,6 +1291,9 @@ const RUN_OUT = 64 << 10
 // dropped. ponytail: an adopted one's end is seen by its pid (procsView), not a close
 const PROCS_AT = 8
 const PROCS_KEPT = 10
+const FG_MS = Number(process.env.LAKI_BOT_FG_MS) || 280_000 // A193: a command its turn waits for, then a background one; from the call, Ask me's card in it, under the MCP call's 5 minutes (ai.ts PERM_WAIT)
+const FG_SAYS = '5 minutes'
+const atWorkOf = (bot: string) => (procs.get(bot) ?? []).filter(x => x.exit === undefined).length
 type Proc = { pid: number; cmd: string; cwd: string; at: number; out: string; exit?: number | string; end?: number; c?: ChildProcess; lstart?: string; adopted?: true; thread?: string /* A136: the thread it was started in: its end is told there */ }
 const procs = new Map<string, Proc[]>() // bot id → its background commands, oldest first
 const procOut = (x: Proc, n = 2048) => x.out.slice(-n)
@@ -1381,6 +1395,7 @@ export async function procsAdopt() {
 // a bot deleted (bots.ts botRm): its commands stopped, forgotten
 export const procsDrop = (bot: string) => void (procs.get(bot)?.forEach(x => x.exit === undefined && stopOne(x)), procs.delete(bot), procsSave(bot))
 export async function botShell(o: { bot?: string; botChat?: string; cmd?: string; cwd?: string; background?: unknown; ps?: unknown; stop?: unknown }) {
+  const t0 = Date.now()
   const b = mine(o.bot)
   procsSeen(b.id)
   if (o.ps) return { procs: (procs.get(b.id) ?? []).map(x => ({ pid: x.pid, cmd: x.cmd, cwd: x.cwd, started: new Date(x.at).toISOString(), ...(x.exit === undefined ? { running: true } : { exit: x.exit }), out: x.adopted ? '(started before Laki restarted: its output then is gone)' : procOut(x) })) }
@@ -1392,40 +1407,70 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
   const cwd = realOf(o.cwd ? String(o.cwd) : box.work)
   if (!existsSync(cwd) || ![box.work, ...box.writes, ...box.reads].some(d => within(realOf(d), cwd))) throw new Error(`${o.cwd}: its work folder, one of its folders or a project's`)
   const turn = aiTurn(turnChat(b.id, o.botChat))
-  const mineNow = procs.get(b.id) ?? []
-  if (o.background && mineNow.filter(x => x.exit === undefined).length >= PROCS_AT) throw new Error(`${PROCS_AT} of its commands at work already: stop one first (laki_bot_run stop with its pid)`) // before Ask me's card
+  if (o.background && atWorkOf(b.id) >= PROCS_AT) throw new Error(`${PROCS_AT} of its commands at work already: stop one first (laki_bot_run stop with its pid)`) // before Ask me's card
   if (b.level === 'ask') {
     const home = realOf(homedir())
-    const r = await aiPermission({ tool: 'Bash', input: { command: cmd, cwd: within(home, cwd) ? `~${cwd.slice(home.length)}` : cwd, ...(o.background ? { background: true } : {}) }, chat: turnChat(b.id, o.botChat) })
+    const r = await aiPermission({ tool: 'Bash', input: { command: cmd, cwd: within(home, cwd) ? `~${cwd.slice(home.length)}` : cwd, ...(o.background ? { background: true } : { movesOn: FG_SAYS }) }, chat: turnChat(b.id, o.botChat) })
     if (!r.allow) throw new Error(r.message ?? 'The user said no.')
   }
   const run = box.wrap('/bin/sh', ['-c', cmd])
-  const env = { ...keptEnv(process.env), ...box.env }
-  if (o.background) {
-    const c = spawn(run.cmd, run.args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
-    if (!c.pid) return run.done(), await new Promise((_, no) => c.once('error', no))
-    const thread = botThreadOf(turnChat(b.id, o.botChat))
-    const x: Proc = { pid: c.pid, cmd, cwd, at: Date.now(), out: '', c, ...(thread && { thread }) }
-    const take = (d: string) => void (x.out = (x.out + d).slice(-RUN_OUT))
-    for (const r of [c.stdout!, c.stderr!]) r.setEncoding('utf8'), r.on('data', take) // a character split across chunks kept whole
-    c.once('close', code => {
-      const itself = x.exit === undefined
-      ;(x.exit ??= code ?? 1), (x.end = Date.now()), run.done(), procsSave(b.id)
-      if (itself) procTold(b.id, x)
-      changed()
-    })
+  const c = spawn(run.cmd, run.args, { cwd, env: { ...keptEnv(process.env), ...box.env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  if (!c.pid) return run.done(), await new Promise((_, no) => c.once('error', no))
+  const thread = botThreadOf(turnChat(b.id, o.botChat))
+  const x: Proc = { pid: c.pid, cmd, cwd, at: Date.now(), out: '', c, ...(thread && { thread }) }
+  // what a foreground one answers with, each kept to its last part; x.out: both as they came, a background one's
+  const said = { out: '', err: '', cut: false }
+  for (const [k, r] of [['out', c.stdout!], ['err', c.stderr!]] as const)
+    r.setEncoding('utf8'), // a character split across chunks kept whole
+      r.on('data', (d: string) => {
+        const max = k === 'out' ? RUN_OUT : 8192
+        said.cut ||= said[k].length + d.length > max
+        ;(said[k] = (said[k] + d).slice(-max)), (x.out = (x.out + d).slice(-RUN_OUT))
+      })
+  let back = false // one of its background commands: its end told by itself
+  const keep = () => {
+    back = true
     own(c, `${b.name}: ${cmd.slice(0, 60)}`)
-    procs.set(b.id, [...mineNow.filter(p => p.exit === undefined), ...mineNow.filter(p => p.exit !== undefined).slice(-PROCS_KEPT + 1), x])
+    const l = procs.get(b.id) ?? []
+    procs.set(b.id, [...l.filter(p => p.exit === undefined), ...l.filter(p => p.exit !== undefined).slice(-PROCS_KEPT + 1), x])
     void lstartOf(x.pid).then(l => l && x.exit === undefined && ((x.lstart = l), procsSave(b.id))) // R29: kept for a restart
     changed()
-    return { pid: x.pid, running: true, note: 'you are told when it ends; laki_bot_run ps: its output so far; stop with its pid' }
   }
-  return new Promise(resolve =>
-    execGroup(run.cmd, run.args, { cwd, env, timeout: 300e3, maxBuffer: MAX_TEXT, signal: turn.signal }, (e, out, err) => (
-      run.done(),
-      resolve({ exit: e ? (turn.signal?.aborted ? 'stopped' : e.killed ? 'over 5 minutes or too much output: stopped' : (e.code ?? 1)) : 0, out: out.slice(-RUN_OUT), ...(err && { err: err.slice(-8192) }) })
-    )),
+  const ended = new Promise<number>(ok =>
+    c.once('close', code => {
+      const itself = x.exit === undefined
+      ;(x.exit ??= code ?? 1), (x.end = Date.now()), run.done()
+      if (back) procsSave(b.id), itself && procTold(b.id, x), changed()
+      ok(code ?? 1)
+    }),
   )
+  if (o.background) return keep(), { pid: x.pid, running: true, note: 'you are told when it ends; laki_bot_run ps: its output so far; stop with its pid' }
+  // A193: waited for FG_MS, then it goes on as a background one (no room there: stopped, that said); the turn's Stop before
+  // that ends its group
+  const end = (why: string) => {
+    if (x.exit !== undefined) return
+    x.exit = why
+    killGroup(c)
+    setTimeout(() => (c.stdout?.destroy(), c.stderr?.destroy()), 5000).unref() // one that left the group keeps the pipe: close anyway
+  }
+  const stop = () => end('stopped')
+  turn.signal?.addEventListener('abort', stop, { once: true })
+  if (turn.signal?.aborted) stop()
+  let timer: NodeJS.Timeout | undefined
+  const moved = new Promise<true>(ok => {
+    timer = setTimeout(() => {
+      if (x.exit !== undefined) return
+      if (atWorkOf(b.id) >= PROCS_AT) return end(`over ${FG_SAYS}, and ${PROCS_AT} of its commands are at work in the background already: stopped`)
+      keep(), ok(true)
+    }, Math.max(0, t0 + FG_MS - Date.now()))
+  })
+  const on = await Promise.race([moved, ended.then(() => false as const)])
+  clearTimeout(timer)
+  turn.signal?.removeEventListener('abort', stop)
+  const tail = { out: said.out, ...(said.err && { err: said.err }), ...(said.cut && { cut: true }) }
+  if (!on) return { exit: x.exit, ...tail }
+  botAct(b.id, { kind: 'run', label: cmd, origin: turn.own ? 'your message' : 'Laki' }) // on your own message too: it goes on without its turn
+  return { running: true, pid: x.pid, ...tail, note: `It passed ${FG_SAYS} and goes on in the background: end your turn, you are told as it ends` }
 }
 
 // main.ts' api: these methods as they are (GATES has each one's row)
@@ -1457,26 +1502,6 @@ export function botsPause(o: { on?: boolean }) {
   }
   return { paused: on }
 }
-// U12: While you were away: what every bot did since a time, from what's kept (its Activity, its chat's lines and
-// failures, the call log's dollars), no model asked. A bot with none of it has no row
-export function botsDigest(p: { since?: number } = {}): BotDigest {
-  const since = Number(p.since)
-  if (!Number.isFinite(since) || since <= 0) throw new Error('since: a time (ms)')
-  const spent = botsSpentSince(since)
-  const rows = (state.bots ?? []).flatMap(b => {
-    const acts = actsSince(b.id, since)
-    const msgs = botMsgs(b.id).filter(m => (m.at ?? 0) >= since)
-    // R10: not a Done: Laki asked about (said too little: its answer after it is the one)
-    const done = msgs.flatMap((m, i) => (m.role === 'ai' ? m.text.split('\n').filter(l => /^\s*Done:/.test(l) && !msgs[i + 1]?.text?.includes(DONE_ASK)).map(l => l.trim().slice(0, 1000)) : [])).slice(-3) // whole: a cut breaks its links; the card folds it
-    const failed = msgs.filter(m => m.role === 'error').length
-    const n = (k: string) => acts.filter(a => a.kind === k).length
-    if (!acts.length && !done.length && !failed) return []
-    return [{ id: b.id, name: b.name, merged: n('merge'), shipped: n('ship'), archived: n('archive'), other: acts.length - n('merge') - n('ship') - n('archive'), done, failed, spend: Math.round((spent.get(b.id) ?? 0) * 100) / 100 }]
-  })
-  const needs = (botsView() ?? []).filter(v => !v.off && (v.state === 'asks' || v.failed || v.over)).length
-  return { since, rows, spend: Math.round(rows.reduce((s, r) => s + r.spend, 0) * 100) / 100, needs, ...((f => f && { failed: f.id })(rows.find(r => r.failed))) }
-}
-
 // A9: laki_bot_suggest: a bot proposes a concrete task (title, why; one of its projects), a quiet card in its chat
 // (Suggestions, under its questions): never a notice, never in Needs you, never started by itself (Never ask me too).
 // SUGGEST_MAX open, the same title (its words, case and marks aside) once; one you dismissed refused SUGGEST_DAYS
@@ -1580,4 +1605,4 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botHeldDrop, botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+export const botWorkApi = { botAskWait, botCheckIn, botTaskStuck, botHeldDrop, botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

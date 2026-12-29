@@ -10,8 +10,9 @@ import { agentVars, fillVars, isAccountAgent } from '../shared/types.ts'
 import { now as clock } from '../shared/clock.ts'
 import { shellKind, shellWord } from '../shared/shells.ts'
 import type { Session } from './session.ts'
+import { stopBy, stopScan, stopTurn } from './stopWhy.ts'
 import type { Runtime } from './core.ts'
-import { HOOKED, saveFlush, changed, halfBack, halfDone, halfTyped, checkHooks, tabDraft, findWs, input, log, prOf, presetOf, prompted, prs, q, resolveTarget, rt, rtOf, sessions, shell, state, tabAccount, tracked, whenPrompt, wsLog } from './core.ts'
+import { HOOKED, saveFlush, changed, halfBack, halfDone, halfTyped, checkHooks, tabDraft, findWs, log, prOf, presetOf, prompted, prs, q, resolveTarget, rt, rtOf, sessions, shell, state, tabAccount, tracked, whenPrompt, wsLog } from './core.ts'
 import { titleFrom } from './naming.ts'
 import { accountFor, accountIds, accounts } from './accounts.ts'
 import { asleep, wake } from './resources.ts'
@@ -248,7 +249,7 @@ export function joinTurn(id: string) {
 // never stopped: send's own rules queue it. A terminal has no turns: now
 // soon (R165: laki_send's and laki send's own default): as steer where the agent takes it, else queued: nothing interrupted
 export const SEND_MODES = ['queue', 'soon', 'steer', 'interrupt'] as const
-export async function sendMode(p: Parameters<typeof send>[0], mode: (typeof SEND_MODES)[number]) {
+export async function sendMode(p: Parameters<typeof send>[0] & Parameters<typeof stopBy>[0], mode: (typeof SEND_MODES)[number]) {
   const tab = resolveTarget(p.target)
   if (!tracked(tab)) return send(p) // its whenIdle as said (--queue, --when-idle): refused, a terminal has no turns
   const r = rtOf(tab.id)
@@ -260,7 +261,7 @@ export async function sendMode(p: Parameters<typeof send>[0], mode: (typeof SEND
   if (!busy) return send({ ...p, whenIdle: true })
   if (mode === 'steer' && steerable(tab)) return send({ ...p, whenIdle: true, ...now }) // a queue ahead of it: queued after it, as it says
   followInterrupt(tab, p.follow)
-  input(tab.id, '\x1b')
+  stopTurn(tab.id, `${stopBy(p)}, to send it a message`, { sent: true })
   for (let i = 0; i < 50 && rtOf(tab.id).status === 'running'; i++) await new Promise(ok => setTimeout(ok, 100))
   // its end not seen yet (codex says none on an Esc: sweepRunning's), or it asks something now: queued, it goes as the
   // turn's end is seen, never lost after the Esc
@@ -343,6 +344,7 @@ const went = new WeakMap<Tab, { f: Flight; at: number; last?: string }[]>()
 export const askKey = (text: string) => createHash('sha1').update(agentSaid(text)?.text ?? text).digest('hex').slice(0, 16)
 export const wentIn = (tab: Tab, is: (text: string) => boolean, after = 0) => went.get(tab)?.findLast(x => x.at >= after && x.f.msgs.some(m => is(m.text)))
 function flyIn(tab: Tab, s: Session, msgs: Flying[], began: boolean, guard?: Flight['guard']) {
+  if (began) stopScan(tab, { status: 'running', since: Infinity }) // LIMITS: why its last one was stopped goes
   const f: Flight = { msgs, s, began, guard, note: rtOf(tab.id).noteDue, last: lastSent.get(tab.id) }
   inFlight.set(tab.id, [...(inFlight.get(tab.id) ?? []), f])
   flyKeep(tab.id)
@@ -403,7 +405,7 @@ export const sessionEnded = (tab: Tab, s: Session) => void (f => f && undelivere
 // does), nothing is killed; what was queued for it stays, held (queueHeld) until its Resume queue, and so does what is
 // being typed from it with no Enter yet (R104): put back, and one that would start a turn gets no Esc: none began
 // M20: count, from a phone, Telegram or Slack: how many you saw running and typed back; stops nothing unless it's that many
-export function stopAll(only?: string, count?: number) {
+export function stopAll(only?: string, count?: number, who = 'you') {
   const tabs = state.tabs.filter(t => t.kind === 'agent' && (!only || t.id === only) && rt.get(t.id)?.status === 'running' && sessions.get(t.id) && !sessions.get(t.id)!.exited)
   if (count !== undefined && count !== tabs.length) throw new Error(`${runningSay(tabs.length)} now, not ${count}: nothing stopped`)
   for (const t of tabs) {
@@ -411,7 +413,7 @@ export function stopAll(only?: string, count?: number) {
     for (const f of fs) f.stopped = true
     if (fs.length) undelivered(t, fs[0])
     if (t.queue?.length) (t.queueHeld = true), delete t.heldWhy
-    if (!fs[0]?.began) input(t.id, '\x1b')
+    if (!fs[0]?.began) stopTurn(t.id, only ? who : `${who}: Stop all agents`)
   }
   if (tabs.length) save(), changed()
   log(`stop all: ${tabs.map(t => t.id).join(', ') || 'none running'}`)
@@ -527,7 +529,7 @@ export function queueSet(p: { tab: string; queue: unknown; was: unknown; places?
 }
 
 // the first queued one now: the turn under way stopped (Esc, as a workflow's timeout does), then delivered
-export async function queueNow(target: string) {
+export async function queueNow(target: string, who = 'you') {
   const tab = resolveTarget(String(target ?? ''))
   if (!tab.queue?.length) throw new Error(`nothing is queued for ${tab.name}`)
   const r = rtOf(tab.id)
@@ -541,7 +543,7 @@ export async function queueNow(target: string) {
   }
   if (sessions.get(tab.id)?.exited) throw new Error(`${tab.name} has ended: ⏎ in it starts it again, and its queue goes then`)
   if (r.status === 'running') {
-    input(tab.id, '\x1b')
+    stopTurn(tab.id, `${who}, to send it a queued message now`, { sent: true })
     for (let i = 0; i < 50 && rtOf(tab.id).status === 'running'; i++) await new Promise(ok => setTimeout(ok, 100))
     if (rtOf(tab.id).status !== 'idle') throw new Error(`${tab.name} didn't stop: try again, or wait for its turn to end`)
   }

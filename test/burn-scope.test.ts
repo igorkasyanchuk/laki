@@ -36,6 +36,12 @@ test('a project’s own cap stops its workspaces alone, a bot’s goes before it
   const spend = (o: Record<string, number>) => (Object.entries(o).forEach(([k, n]) => (cost[k] += n)), burnTick((now += 5000), Object.entries(cost).map(([w, c]) => ({ ws: w, cost: c }))))
   const over = () => ['s1', 's2', 'w1', 'w2'].filter(capOver)
   spend({})
+  // LIMITS: off till you set one: nothing is paused, however fast
+  spend({ s1: 900, w1: 900 })
+  assert.deepEqual([over(), burnView(), burnOver()], [[], undefined, false])
+  now += 11 * 60e3
+  spend({})
+  state.settings = { ...state.settings, burnCap: 15 }
   // none of its own: everyone's in the global one
   spend({ s1: 9, w1: 7 })
   assert.deepEqual([over(), burnView()?.top?.map(x => x.name), burnView()?.of], [['s1', 's2', 'w1', 'w2'], ['s1', 'w1'], undefined])

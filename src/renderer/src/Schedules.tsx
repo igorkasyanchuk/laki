@@ -11,6 +11,7 @@ import { hasCap } from '../../shared/caps'
 import type { WorkflowItem } from '../../shared/workflow'
 import type { HookRow } from '../../shared/hookMap'
 import { ago } from '../../shared/widget'
+import { nextTimes, WhenReads } from './WhenReads'
 import { bothClocks, describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle, zoneName, zoneOf } from '../../shared/when'
 import { CheckFirst, type CheckTest } from './CheckFirst'
 import { still } from './motion'
@@ -500,16 +501,6 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
       ...(listed.branches.length > 6 ? [{ filter: 'Type to filter…' } as MenuItem] : []),
       ...listed.branches.map(b => ({ label: b, icon: 'pr', mono: true, pill: b === listed.current ? 'checked out' : undefined, hint: b === base ? ON : undefined, run: () => set({ base: b }) }) as MenuItem),
     ])
-  const nextOf = (r: Exclude<typeof rule, null>) => {
-    if ('error' in r) return []
-    const out: number[] = []
-    for (let t = Date.now(); out.length < (r.once ? 1 : 5); ) {
-      const n = nextRun(r, t)
-      if (!n) break
-      out.push((t = n))
-    }
-    return out
-  }
 
   const filterMenu = (e: React.MouseEvent) =>
     openMenu(e, [{ label: 'All projects', hint: !only ? ON : undefined, run: () => setPicked('') }, null, ...view.projects.map(p => ({ label: p.name, icon: p.git === false ? 'folder' : 'fork', hint: only === p.id ? ON : undefined, run: () => setPicked(p.id) }) as MenuItem)])
@@ -832,26 +823,22 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               </label>
             )}
             {badZone && <div className="field-err">No such time zone: a city (New York) or a name (Europe/London)</div>}
-            {rule && 'error' in rule && <div className="field-err">{rule.error}</div>}
+            {rule && 'error' in rule && <WhenReads rule={rule} />}
             {typed && (typedTask ? <div className="schedule-preview"><Icon name="check" /> Runs as {titleOf(typedTask)}'s run ends{typed.when === 'any' ? '' : ' done'}</div> : <div className="field-err">No task in {project?.name} is named {typed.name}</div>)}
             {valid && (
               <button type="button" className="link small sched-missed" aria-haspopup="menu" onClick={missedMenu}>
                 If the Mac sleeps through it: {catchesOf(rule, form.missed) ? `runs when it wakes, until ${form.catchUntil !== undefined ? hm(form.catchUntil) : 'its next time'}${form.onLowBattery ? ', on a low battery too' : ''}` : 'skipped (the log says so)'}
               </button>
             )}
-            {typed ? null : valid ? (
-              <div className={`schedule-preview ${tz ? 'sched-zoned' : ''}`}>
+            {typed ? null : valid && !tz ? <WhenReads rule={rule} /> : valid && tz ? (
+              <div className="schedule-preview sched-zoned">
                 <Icon name="check" />
-                {tz ? (
-                  <span>
-                    {describe(rule)}
-                    {nextOf(rule).slice(0, 3).map(t => (
-                      <span key={t} className="sched-both">{bothClocks(t, tz, at, hour)}</span>
-                    ))}
-                  </span>
-                ) : (
-                  <>{describe(rule)} · next {nextOf(rule).map(t => at(t)).join(', ')}</>
-                )}
+                <span>
+                  {describe(rule)}
+                  {nextTimes(rule, 3).map(t => (
+                    <span key={t} className="sched-both">{bothClocks(t, tz, at, hour)}</span>
+                  ))}
+                </span>
               </div>
             ) : (
               <div className="schedule-examples">

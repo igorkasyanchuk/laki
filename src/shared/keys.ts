@@ -6,7 +6,8 @@
 // by the character the layout gives (Dvorak's ⌘K is the key labeled K), as a browser's ⌘ keys go
 type Press = { key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }
 export const keyLabel = (e: Press, byKey = false) => {
-  const k = !byKey && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : !byKey && /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.code === 'Space' || e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key
+  const shifted = e.shiftKey && /^Bracket/.test(e.code) ? { '{': '[', '}': ']' }[e.key] : undefined // U305: ⇧⌘] reads as macOS writes it, not ⇧⌘}
+  const k = shifted ?? (!byKey && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : !byKey && /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.code === 'Space' || e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key)
   return `${e.ctrlKey ? '⌃' : ''}${e.altKey ? '⌥' : ''}${e.shiftKey ? '⇧' : ''}${e.metaKey ? '⌘' : ''}${k}`
 }
 
@@ -38,6 +39,8 @@ export const KEYS = [
   { id: 'paneRight', label: 'The pane to the right', key: '⌃⌘ArrowRight' },
   { id: 'paneUp', label: 'The pane above', key: '⌃⌘ArrowUp' },
   { id: 'paneDown', label: 'The pane below', key: '⌃⌘ArrowDown' },
+  { id: 'tabNext', label: 'The next tab, round to the first', key: '⇧⌘]' }, // U305: in ⌘1…⌘9's order
+  { id: 'tabPrev', label: 'The previous tab', key: '⇧⌘[' },
   { id: 'back', label: 'Back', key: '⌘[' },
   { id: 'forward', label: 'Forward', key: '⌘]' },
   { id: 'settings', label: 'Settings', key: '⌘,' },
@@ -89,9 +92,11 @@ export const COMMANDS: { id: string; label: string }[] = [
   ['agentMap', 'Agent map'], ['terminal', 'New terminal'], ['browser', 'New browser'], ['ssh', 'Open a project over SSH'], ['clone', 'Clone a repository'], ['newProject', 'New project'], ['start', 'Get started'], ['themes', 'Themes'], ['schedules', 'Scheduled tasks'], ['board', 'Board'], ['achievements', 'Achievements'], ['specs', 'Specs & Brainstorms'], ['workflows', 'Workflows'], ['bird', 'Bird view'], ['watch', 'Watch'], ['usage', 'Usage'], ['calendar', 'Calendar'], ['desk', 'My Desk'], ['notes', 'Notes'], ['todos', 'To-dos'], ['shown', 'Recently shown'],
   ['ai', 'Laki AI'], ['aiLater', 'Ask Laki AI later'], ['extensions', 'Extensions'], ['newExtension', 'New extension'], ['starters', 'New extension from a starter'], ['editLayout', "Edit extensions' layout"], ['uikit', 'UI kit'], ['icons', 'Icons'], ['extCan', 'What an extension can do'], ['resources', 'Resources'], ['about', 'About Laki'], ['diagnostics', 'Copy diagnostics'], ['collapseAll', 'Collapse all projects'], ['expandAll', 'Expand all projects'], ['timer', 'Start a timer'], ['remote', 'Remote access'], ['remoteStop', 'Stop remote access'],
 ].map(([id, label]) => ({ id, label }))
+// one recorded before U305 as the shifted character: ⇧⌘} is ⇧⌘]
+export const unshift = (k: string) => k.replace(/(⇧⌘?)([{}])$/, (_, m: string, c: string) => m + (c === '{' ? '[' : ']'))
 export type CmdMap = Record<string, string>
 // settings.cmdKeys as usable: known commands, keys Laki may take
-export const cmdMap = (over?: unknown): CmdMap => Object.fromEntries(Object.entries(over && typeof over === 'object' ? (over as Record<string, unknown>) : {}).filter((x): x is [string, string] => typeof x[1] === 'string' && keyOk(x[1]) && COMMANDS.some(c => c.id === x[0])))
+export const cmdMap = (over?: unknown): CmdMap => Object.fromEntries(Object.entries(over && typeof over === 'object' ? (over as Record<string, unknown>) : {}).filter((x): x is [string, string] => typeof x[1] === 'string' && keyOk(x[1]) && COMMANDS.some(c => c.id === x[0])).map(([id, k]) => [id, unshift(k)]))
 
 // the ones a press runs: none on a fixed key (⌘C, ⌘V, ⌘Q, ⌘1…: a command there would take Copy or Quit away; Settings
 // shows the clash, cmdClash)
@@ -105,7 +110,7 @@ export const keyMap = (over?: unknown): KeyMap =>
   Object.fromEntries(
     KEYS.map(x => {
       const v = over && typeof over === 'object' ? (over as Record<string, unknown>)[x.id] : undefined
-      return [x.id, typeof v === 'string' && (v === '' || keyOk(v)) ? v : x.key]
+      return [x.id, typeof v === 'string' && (v === '' || keyOk(v)) ? unshift(v) : x.key]
     }),
   ) as KeyMap
 
@@ -120,8 +125,8 @@ export const keyFor = (e: Press, m: KeyMap): KeyId | undefined => {
 // U301: a press while a Preview's or a Browsers page has the focus that is Laki's all the same (main sends it to the
 // window): getting around, an action's id or ⌘1…⌘9's digit; undefined: the page's. A site has ⌘K, ⌘[ and ⌘] of its own.
 // Never a key without ⌘, ⌃ or ⌥, so typing is always the page's
-const GUEST: KeyId[] = ['next', 'flipWs', 'back', 'forward', 'palette', 'sidebar', 'panel', 'full']
-const SITES: KeyId[] = ['palette', 'back', 'forward']
+const GUEST: KeyId[] = ['next', 'flipWs', 'tabNext', 'tabPrev', 'back', 'forward', 'palette', 'sidebar', 'panel', 'full']
+const SITES: KeyId[] = ['palette', 'tabNext', 'tabPrev', 'back', 'forward']
 export const guestKey = (e: Press, m: KeyMap, kind: 'preview' | 'browser', on = true): string | undefined => {
   if (!on || !(e.metaKey || e.ctrlKey || e.altKey)) return
   const id = keyFor(e, m)

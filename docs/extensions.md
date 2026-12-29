@@ -66,7 +66,7 @@ Each extension's card (Settings › Extensions, its page) has *Data*: pick where
 | *Static* (`{ "kind": "static", "text": "…" }`) | a text you type there (64 KB): JSON is its data, anything else `{ "text" }`; shown at once, never fetched |
 | *File* (`{ "kind": "file", "path": "~/notes/today.md" }`) | a file of this Mac, read every `every` minutes (16 MB); relative: the extension's folder |
 | *URL* (`{ "kind": "url", "url": "https://…" }`) | an http(s) address, read every `every` minutes (30 s, 16 MB): a public JSON API needs no fetch. `localhost`, `127.0.0.1` or `[::1]` reaches your own service on this Mac (no redirects followed); any other host must be https on the internet, never your network, and its redirects (5 at most) too |
-| *AI* (`{ "kind": "ai", "prompt": "…", "tools": "mcp__slack" }`) | an agent finds it and sums it up, every hour unless `every` says (15 minutes at least: each run costs; 10 minutes a run) |
+| *AI* (`{ "kind": "ai", "prompt": "…", "tools": "mcp__slack" }`) | an agent finds it and sums it up, every hour unless `every` says (15 minutes at least: each run costs, and its page says how much today, with a limit a day if you set one; 10 minutes a run) |
 
 An AI source runs Settings › Extensions' *Agent profile* (a claude or codex profile of Agents & profiles: its model,
 effort, account and env; `"profile"` names another) with your own config, so your MCP servers come along: *"What's new
@@ -107,7 +107,8 @@ there shows it always.
 `bins`: the programs its commands run that a Mac may not have. Laki looks for each on the PATH its commands get (your
 login shell's), as it reads the extension and again as you turn it on: one that isn't there makes its cell say *Needs
 jq*, and *Try it live*'s and *Turn on*'s sheets list each with ✓ or ✗. `laki`: the oldest Laki it runs on; an older one
-lists it with that error and never runs it. *Check* warns at a program its commands run that `bins` leaves out (the
+lists it with that error and never runs it. *Check* says which version the places, events and keys it uses came in, when
+`laki` is lower or missing (an error for a repo's extension), and *Fix* on its page writes it. *Check* also warns at a program its commands run that `bins` leaves out (the
 first word of each part of a pipeline or list, not a shell builtin, a path or what every Mac has: `cat`, `curl`, `git`…).
 
 `env`: the secret-looking variables of this Mac's environment its commands use, by name (32 at most). With *Hide
@@ -145,7 +146,7 @@ the checker's warning; a value saved before it became a secret moves to the secr
 | `$LAKI_CLI` | the `laki` command: `"$LAKI_CLI" ls --json` |
 | `$WIDGET_ARG` | an action's argument (`data-arg`), never pasted into the command |
 
-It runs in the extension's folder with your PATH (gh, jq, curl…), 2 minutes at most, as a process group of its own: at
+It runs in the extension's folder with your PATH (gh, jq, curl…), 2 minutes at most (`"timeout"`, seconds: up to 600 for a fetch, 1800 for an action), as a process group of its own: at
 the time limit, or a Stop, what it started goes too (a `sleep`, `npm run`, a server). Its `gh` goes through a small
 counter of Laki's first on that PATH: each run's log line and Runs say how many times it ran gh (`gh 3×`), since every
 gh of yours shares GitHub's rate limit with Laki's PR checks; one turned away by that limit gets a log line with Laki's
@@ -385,12 +386,12 @@ that says no holds it, with its reason.
   workflow), `$LAKI_GATE` the step, and the workspace's env (`$LAKI_WORKSPACE`, `$LAKI_BRANCH`, `$LAKI_PATH`…).
 - It prints `{"ok": true}`, or `{"ok": false, "why": "the tests fail", "fix": "Make the tests pass"}` (`fix`: a prompt
   for the agent, optional). Its exit code doesn't matter: a no that exits 1 holds too.
-- Gates run together, 8 at most for a step, 30 s each, only while the extension is on; a per-workspace one with its
+- Gates run together, 8 at most for a step, 30 s each (`"timeout": 300`, seconds, up to 900: tests need more), only while the extension is on; a per-workspace one with its
   workspace's instance. A command action only: an agent's action can't be one (each run costs, and it's slow).
-- **An error or no answer within 30 s:** the step is held, *its gate failed*, unless you started it: then it goes
+- **An error or no answer in time:** the step is held, *its gate failed*, unless you started it: then it goes
   ahead, and Laki says so (a toast, a line in its log). An agent's ship, merge or archive, a workflow's, Merge when
   green and archive on merge are held. A repo's gate whose files changed (off until you look) holds them too.
-- **Held:** while gates run, the Ship or Merge button says *Checking…* (an archive's row too). Then the app says *Not
+- **Held:** while gates run, the Ship or Merge button says *Checking… 0:42 / 5:00* (an archive's row too), with *Cancel*: the step isn't done. Then the app says *Not
   shipped* (*Not merged*, *Not archived*), a line per gate with its icon, with *Do it anyway* (asked first) and, when a
   gate gave a `fix` and the workspace has an agent, *Ask the agent to fix it* (the fix in a box to change first). `laki ship` and `laki
   archive` print the reasons and exit 1; `--force` does it anyway. Doing it anyway is yours only: an agent's is refused.
@@ -985,12 +986,12 @@ Its page's tabs show them:
 | tab | what |
 |---|---|
 | Overview | its preview where it sits (*Live* or *Sample*, with a picker of its samples), everywhere else (any sidebar size, the bars, as a button), its full view and settings; the head's *Edit* goes to the settings |
-| Data | where its data comes from (its fetch, a text, a file, a URL); its last data as JSON: edit it and *Apply* to see it with that data, *Live* fetches again; its examples (widget.json's `sample`, each `fixtures/<name>.json`): *Show it with this*, or *Use as its data* |
-| Runs | the runs, newest first; a click shows one's stderr |
+| Data | where its data comes from (its fetch, a text, a file, a URL); its last data as JSON: edit it and *Apply* to see it with that data, *Live* fetches again; its examples (widget.json's `sample`, each `fixtures/<name>.json`): *Show it with this*, or *Use as its data*; its *Store*, a row a key: *Copy*, *Delete*, *Clear all* |
+| Runs | the runs, newest first; a click shows one's stderr, and a failed one's *Fix with Laki AI* (yours: its error goes to the chat beside) and *Copy* |
 | Logs | its [log](#logs), following as lines come; filters by level, source, words and workspace; *Copy*, *Clear*, *Show in Finder* |
 | Env | what its fetch gets (`WIDGET_*`, `LAKI_*`, `PATH`); a setting named like a token, secret, key or password masked |
 | Files | its folder's files: *Edit*, then *Save* (⌘S); JSON is checked first, it reloads at once, and its page's *Undo* has the version before. One that comes with Laki: *Remix it…* makes a copy to change |
-| Check | *Check* above: *Check again*, *Check with a fetch* |
+| Check | *Check* above: *Check again*, *Check with a fetch*, *Fix with Laki AI* (its errors and hints) |
 
 Data put there by hand shows a *Sample data* chip wherever the extension is, and its schedule doesn't fetch over it.
 A right click on an extension › *Inspect*, or `laki://settings/widgets/<id>/inspect`, opens the Data tab.

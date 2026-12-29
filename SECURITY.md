@@ -274,6 +274,13 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   kind (S40): not to a dev server on this Mac, nor a `data:` page with no rules. Their WebRTC can't send UDP past a proxy
   either; a TURN server over TCP isn't closed by that, and Electron has no CSP `webrtc` rule yet. In a browser elsewhere
   (remote access) these two guards aren't there: the CSP alone is.
+- A pull request of someone else's (a fork's, one of a repository that is no remote of the project's, one `gh` says nothing
+  of) opens to be read: your ignored files (`.env`…) aren't copied there, its submodules aren't checked out and the setup
+  script doesn't run (nor teardown, suspend and resume), whatever trusts `.laki.json`, restores it or updates it, until you press *Run setup…* in that
+  workspace (never an agent, a bot, a trusted client or a phone below *Full*). It shows the command, the files and which of
+  the manifests, lockfiles and scripts it runs the pull request changed; a commit since asks again. Known by the pull request, or by
+  the branch `gh pr checkout` made: a branch you cut from a fork's by hand isn't. What you or an agent run there yourself
+  (*Run*, checks, `npm install` in a terminal) runs its code as ever.
 - *Hide secret-looking variables from agents* (on for new installs) keeps variables of the environment Laki was
   started with out of agent tabs by name (`…_TOKEN`, `…_SECRET`, `…_KEY`, `AWS_SECRET…`, `NPM_TOKEN`, `GITHUB_TOKEN`)
   and by value: a URL with a password in it (`DATABASE_URL=postgres://app:…@db`) or a value in one of the shapes Ship's

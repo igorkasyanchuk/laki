@@ -371,7 +371,7 @@ export async function shipDraft(ref: string) {
   const hooks = await hooksOf(ws, tree).catch(() => [] as string[]) // S8: the sheet's warning, and its Run them
   const weakened = await weakenedIn(ws, tree).catch(() => [] as Weakened[]) // U3: the sheet's warning, never a stop
   const hidden = await hiddenFiles(ws, tree).catch(() => [] as string[]) // S46: as weakened
-  return { ...(hooks.length && { hooks }), ...(hidden.length && { hidden }), ...(weakened.length && { weakened }), title: pr, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(unscanned.length && { unscanned }), ...(failed && { secretsFailed: true }), ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }), ...(trailers.length && { trailers }) }
+  return { ...(hooks.length && { hooks }), ...(hidden.length && { hidden }), ...(weakened.length && { weakened }), title: pr, message: title, body, files, ahead, base: stackBase(ws) || ws.base.replace(/^origin\//, ''), ...(stackBase(ws) && { stacked: true as const }), branch: ws.branch, secrets, ...(unscanned.length && { unscanned }), ...(failed && { secretsFailed: true }), ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }), ...(trailers.length && { trailers }) }
 }
 
 // U3: tests the branch weakened (shared/shipTests.ts) from where it left its base (or from, a tree) to tree: one diff of

@@ -94,7 +94,7 @@ function boxNo(method: string, p: Params) {
 }
 // a new tab's or workspace's agent: its profile's, else what it names; none: wsNew's default agent, tabNew's a shell (tabSpec)
 const agentOf = (p: Params, tab: boolean) => (name => (name ? core.presetNamed(name)?.agent ?? name : ''))(typeof p?.preset === 'string' && p.preset ? p.preset : tab ? '' : core.state.settings?.agent || 'claude')
-const NEW_KEYS = new Set(['caller', 'from', 'fromTab', 'project', 'ws', 'preset', 'cmd', 'prompt', 'name', 'base', 'branch', 'on', 'local', 'another', 'model', 'effort', 'perm', 'fast', 'subagents', 'sandbox', 'issue', 'issueParts', 'pr', 'place', 'named', 'guessed', 'link', 'linked', 'vars', 'startAt', 'beside', 'edge', 'focus', 'agent', 'noSetup', 'task'])  // agent: who started it, as said (Laki AI's laki_new_workspace); noSetup: its setup script skipped; task: a bot's task's id (A117), anyone else's dropped
+const NEW_KEYS = new Set(['caller', 'from', 'fromTab', 'project', 'ws', 'preset', 'cmd', 'prompt', 'name', 'base', 'branch', 'on', 'local', 'another', 'model', 'effort', 'perm', 'fast', 'subagents', 'sandbox', 'issue', 'issueParts', 'pr', 'place', 'named', 'guessed', 'link', 'linked', 'vars', 'startAt', 'beside', 'edge', 'focus', 'agent', 'noSetup', 'task', 'why'])  // why: a bot's, one more on a taken issue (A195), anyone else's ignored; agent: who started it, as said (Laki AI's laki_new_workspace); noSetup: its setup script skipped; task: a bot's task's id (A117), anyone else's dropped
 const newOk = (tab: boolean) => (p: Params) => {
   const extra = Object.keys(p ?? {}).find(k => !NEW_KEYS.has(k))
   if (extra) return extra
@@ -186,7 +186,7 @@ const newLogin = (p: Params) => {
 // crossAsk's rule, the orchestrator's laki diff), as its sandbox reads no other worktree (wrap.ts denies the data
 // folder). All FROM: the caller is its process's (whoCalls), never a from it typed. files: no project's root (T17); #8's
 // canvas calls and F171's artMark write too, its own workspace's only
-const OWN_READS = new Set(['shared', 'canvasRead', 'canvasComments', 'canvasPut', 'canvasRm', 'canvasMove', 'canvasKeep', 'canvasExport', 'canvasShot', 'flowDraft', 'files', 'fileSearch', 'fileRead', 'coverage', 'dbRead', 'artifactList', 'artMark', 'artifactsFor', 'artifactRead', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'sourceGuess', 'wsPeek', 'wsStat', 'splitPlan', 'overlapCheck', 'prLog', 'prArtifacts', 'fileWeb', 'consultList', 'reviewAgentNotes'])
+const OWN_READS = new Set(['shared', 'wsOverview', 'canvasRead', 'canvasComments', 'canvasPut', 'canvasRm', 'canvasMove', 'canvasKeep', 'canvasExport', 'canvasShot', 'flowDraft', 'files', 'fileSearch', 'fileRead', 'coverage', 'dbRead', 'artifactList', 'artMark', 'artifactsFor', 'artifactRead', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'sourceGuess', 'wsPeek', 'wsStat', 'splitPlan', 'overlapCheck', 'prLog', 'prArtifacts', 'fileWeb', 'consultList', 'reviewAgentNotes'])
 // a workspace's thing an agent acts on (a share, a tunnel, a run, an extension's Always there): its own workspace's or a
 // worker's it started (laki new from its tab); Recording mode's hidden one is none (hiddenNo, first)
 export const ownWs = (me: string, ws: Workspace | undefined, ref: string) => (hiddenNo(me, ws, ref), !!ws && (ws.id === me || ws.from === me))
@@ -196,6 +196,7 @@ function readsOwn(method: string, p: Params, me: string) {
   // (turnDiff reads the tab's, whatever ws says): each one said is checked
   const check = (ref: string, ws: Workspace) => (hiddenNo(me, ws, ref), ws.id === me || ws.from === me)
   if (method === 'shared' && p.scope === 'task' && p.ws === undefined) return // W55: its own workspace's task, by the daemon (mailbox.ts taskOf)
+  if (method === 'wsOverview') return // F279: names none: its rows are its own and its workers' alone (branchRows.ts)
   if (method === 'files' && p.project !== undefined) throw no()
   if (method === 'wsPeek') p = { ws: p.id } // its workspace by id
   if ((p.ws !== undefined || p.tab === undefined) && !check(String(p.ws ?? ''), core.findWs(String(p.ws ?? '')))) throw no()

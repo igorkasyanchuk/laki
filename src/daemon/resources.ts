@@ -6,7 +6,7 @@ import { existsSync, lstatSync, readFileSync, statfsSync } from 'node:fs'
 import { stat, statfs } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { cpus, freemem, loadavg, totalmem } from 'node:os'
-import { DISK_LOW, type DiskPart, wsShown, type DiskTidyWhat, type DiskUsage, type DiskWs, type Proc, type ProcUse, type Resources, HELPER_SLEEP_AFTER, MERGED_SLEEP, SLEEP_AFTER, type Tab, type Workspace } from '../shared/types.ts'
+import { DISK_LOW, type DiskPart, wsShown, type DiskTidyWhat, type DiskUsage, type DiskWs, type Proc, type ProcUse, type Resources, canResume, HELPER_SLEEP_AFTER, LOW_SLEEP, MERGED_SLEEP, SLEEP_AFTER, type Tab, type Workspace } from '../shared/types.ts'
 import { dir, inRig } from './dir.ts'
 import { alertShow } from './alerts.ts'
 import { archivedTidy, storageTrash } from './archive.ts'
@@ -14,7 +14,7 @@ import { agyChat } from './agentUsage.ts'
 import { scanArtifacts } from './artifacts.ts'
 import { progName } from './peer.ts'
 import { wsPort } from '../shared/isolation.ts'
-import { bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, machine, modeNow, modeStart, ports, recHidden, prs, procs, projectConfig, queued, restoreNow, childEnv, shell, rt, rtOf, run, save, used, sandboxed, sessions, spawnTab, state, storageHas, tabStatus } from './core.ts'
+import { bgTell, boxEmpty, broadcast, changed, halfTyped, CLONE_DIRS, findTab, findWs, log, machine, modeNow, modeStart, ports, recHidden, prs, procs, projectConfig, queued, restoreNow, childEnv, shell, rt, rtOf, run, save, used, sandboxed, sessions, spawnTab, state, storageHas, tabStatus } from './core.ts'
 import { syncBranches } from './pr.ts'
 import { ranOf, scriptRan } from './scriptLogs.ts'
 import { gitFacts } from './gitTidy.ts'
@@ -307,7 +307,7 @@ export async function resources(): Promise<Resources> {
   const me = rows.find(r => r.pid === process.pid)
   const mem = process.memoryUsage()
   const kb = (b: number) => Math.round(b / 1024)
-  return { app, daemon: { ...(me ? use(me) : { pid: process.pid, rss: kb(mem.rss), cpu: 0, cmd: process.argv.join(' ') }), heap: kb(mem.heapUsed) }, tabs, others }
+  return { liveMax: liveMax(), app, daemon: { ...(me ? use(me) : { pid: process.pid, rss: kb(mem.rss), cpu: 0, cmd: process.argv.join(' ') }), heap: kb(mem.heapUsed) }, tabs, others }
 }
 
 // An idle agent nobody looks at (claude, codex, grok, opencode, pi, cursor, agy, an ACP one: resumable), quiet for settings.sleepAfter minutes, is put to sleep: its process ends
@@ -319,8 +319,7 @@ export const asleep = new Set<string>()
 export const isLive = (t: Tab) => asleep.has(t.id) || !!(sessions.get(t.id) && !sessions.get(t.id)!.exited)
 // a chat its next start resumes (core's agentCmd): by its id, or agy as its workspace's only agy tab (-c: its folder's
 // latest) before it said its id
-const resumable = (t: Tab) =>
-  t.preset === 'gemini' ? !!t.resumeId || !state.tabs.some(x => x.id !== t.id && x.workspace === t.workspace && x.preset === 'gemini') : ['claude', 'codex', 'acp', 'grok', 'opencode', 'pi', 'cursor'].includes(t.preset ?? '') && !!t.resumeId
+const resumable = (t: Tab) => canResume(t, state.tabs)
 // why a tab can't sleep even when asked: a chat it can resume, here, idle with nothing waiting for it
 // A18: reuse or reap. An agent's helpers (tabs it opened in its workspace: parentTab): --reuse sends a new task to one
 // that fits (an agent's: one of its own helpers you never touched; yours: an agent tab there) (its profile; its name, or one starting with it, when given; its model, when given) and is idle or asleep,
@@ -341,9 +340,10 @@ const helperOf = (t: Tab, bot: string) => t.byBot === bot && t.helper !== false 
 // A41: one of its own a bot may close unasked: its work done and told, nothing of yours in it (a draft, a queue, a held
 // turn), no command of its chat's still at work, no other bot waiting on it
 export const helperSpare = (t: Tab, bot: string) => helperOf(t, bot) && tabStatus(t.id) === 'idle' && !t.riskHeld && !t.wakeOn && !t.queue?.length && !t.draft?.trim() && !t.follows?.some(f => f.bot !== bot || f.state !== 'told') && !meterView(t).background?.now.length
+const oldest = (l: Tab[]) => l.sort((a, b) => (a.usedAt ?? 0) - (b.usedAt ?? 0)) // the longest unused first: a parent's helpers past HELPERS, the Mac's past liveMax
 export function helperTidy(parent: string, now = Date.now()) {
-  const idle = helpersOf(parent).filter(t => !t.userTouched && !asleep.has(t.id) && tabStatus(t.id) === 'idle' && !t.queue?.length && !cantSleep(t) && !stillNeeded(t, now))
-  for (const t of idle.sort((a, b) => (a.usedAt ?? 0) - (b.usedAt ?? 0)).slice(0, Math.max(0, idle.length - HELPERS))) {
+  const idle = helpersOf(parent).filter(t => !t.userTouched && !asleep.has(t.id) && tabStatus(t.id) === 'idle' && !t.queue?.length && !cantSleep(t) && !stillNeeded(t, now) && !typedLeft(t))
+  for (const t of oldest(idle).slice(0, Math.max(0, idle.length - HELPERS))) {
     const s = sessions.get(t.id)
     if (s && !s.exited) toSleep(t, s), log(`helper ${t.id} of ${parent} asleep: more than ${HELPERS} idle (${Math.round((now - (t.usedAt ?? now)) / 60000)} min unused)`)
   }
@@ -397,32 +397,74 @@ function cantSleep(t: Tab) {
   if (state.workspaces.find(w => w.id === t.workspace)?.host) return `${t.name} runs on an SSH host: its memory is there`
   if (r?.status !== 'idle' || r.limit || t.queue?.length) return `${t.name} is busy: it can sleep once its turn ends${r?.limit ? ' and its usage limit resets' : ''}`
 }
+// words typed in its box and not sent, gone with its process: known by your keys there (halfTyped; an adopted terminal's
+// by its screen), unless its box is seen empty again
+const typedLeft = (t: Tab) => !!halfTyped(t.id) && !boxEmpty(sessions.get(t.id)?.litText(16) ?? '')
 // quiet: idle since (view sets idleAt) and since anyone last looked at it, not since it last printed: a TUI may redraw
 // while it waits (a status line)
+const quiet = (t: Tab, now: number) => now - Math.max(rt.get(t.id)?.idleAt ?? now, sessions.get(t.id)?.lookedAt ?? now)
+// nothing of it lost and nobody at it, however long it's been quiet
+function spare(t: Tab, now: number) {
+  const s = sessions.get(t.id)
+  const ws = state.workspaces.find(w => w.id === t.workspace)
+  return !!(s && !s.exited && !asleep.has(t.id) && !s.attachedClients().length && !cantSleep(t) && !stillNeeded(t, now) && !typedLeft(t) && ws && !ws.archived && !ws.autoFix && !ws.autoReview && !ws.autoMerge)
+}
+// F277: sooner than its time: for memory (sleepSoon, liveMax, a critical spell) or Sleep all idle: never while a command
+// of its chat runs in the background, however long, nor with a draft in the Reader's box
+const spareSoon = (t: Tab, now: number) => spare(t, now) && !bgCommand(t) && !t.draft?.trim()
+const low = () => state.settings?.lowMemory === true
+export const sleepMins = () => (all => (low() ? Math.min(all || LOW_SLEEP, LOW_SLEEP) : all))(Number(state.settings?.sleepAfter ?? SLEEP_AFTER) || 0) // 0: never; restoreAll's too
+// Low memory mode's agents up at once: 8 on a Mac of up to 16 GB, one more for each 2 GB past it
+export const liveMax = () => Number(process.env.LAKI_LIVE_MAX) || Math.max(8, Math.round(totalmem() / 2 ** 31))
+let pressing = false
+const PRESS_MS = Number(process.env.LAKI_PRESS_MS) || 4000 // one ended at a critical level: its memory back before the next look at it
 function sleepy(t: Tab, now: number) {
+  if (!spare(t, now)) return false
   const all = Number(state.settings?.sleepAfter ?? SLEEP_AFTER) || 0 // 0: never
   const help = Number(state.settings?.helperSleepAfter ?? HELPER_SLEEP_AFTER) || 0 // 0: as the others
-  const s = sessions.get(t.id)
   const ws = state.workspaces.find(w => w.id === t.workspace)
   const pr = ws && prs.get(ws.id)
   const merged = pr?.state === 'MERGED' && Date.parse(pr.mergedAt ?? '') >= ws!.created // A198: its work is in: sooner too
   const min = all && Math.min(all, t.helper && !t.userTouched && help > 0 ? help : all, merged ? MERGED_SLEEP : all) // U20: a helper you never touched: sooner
-  return !!(min > 0 && s && !s.exited && !asleep.has(t.id) && !s.attachedClients().length && !cantSleep(t) && !stillNeeded(t, now) && now - Math.max(rt.get(t.id)?.idleAt ?? now, s.lookedAt) > min * 60000 && ws && !ws.archived && !ws.autoFix && !ws.autoReview && !ws.autoMerge)
+  if (min > 0 && quiet(t, now) > min * 60_000) return true
+  const soon = low() ? (merged ? 0 : LOW_SLEEP) : all && memLevel() ? LOW_SLEEP : undefined // macOS says memory is short: 10 minutes, unless you said Never
+  return soon !== undefined && quiet(t, now) > soon * 60_000 && spareSoon(t, now)
 }
 export async function sleepTick(now = Date.now()) {
   suspendSync() // a restart's tab started by a look (restoreNow): its workspace resumed here
   const due = state.tabs.filter(t => sleepy(t, now))
-  if (!due.length) return []
-  const ports = await listening(due)
+  // F277: idle a minute or more, the longest unused first: those past liveMax (Low memory mode), or any at a critical level
+  const up = low() ? state.tabs.filter(t => t.kind === 'agent' && !asleep.has(t.id) && sessions.get(t.id)?.exited === false).length : 0
+  const crit = () => memLevel() > 1 && !!sleepMins() && !pressing
+  const more = up - due.length > liveMax() || crit() ? oldest(state.tabs.filter(t => !due.includes(t) && quiet(t, now) > 60_000 && spareSoon(t, now))) : []
+  if (!due.length && !more.length) return []
+  const ports = await listening([...due, ...more])
   const slept: string[] = []
-  for (const t of due) {
-    if (!state.tabs.includes(t) || !sleepy(t, now)) continue // again: a look or a turn may have come during lsof
-    if (ports.has(t.id)) continue
+  const end = (t: Tab, still: (t: Tab, now: number) => boolean) => {
+    if (!state.tabs.includes(t) || ports.has(t.id) || !still(t, now)) return false // again: a look or a turn may have come during lsof
     toSleep(t, sessions.get(t.id)!)
-    slept.push(t.id)
+    return slept.push(t.id)
   }
+  for (const t of due) end(t, sleepy)
+  for (const t of more)
+    if (low() && up - slept.length > liveMax()) end(t, spareSoon)
+    else if (!crit()) break
+    else if (end(t, spareSoon)) {
+      changed(), (pressing = true) // the next minute's tick leaves the rest to this one
+      await new Promise(r => setTimeout(r, PRESS_MS)).then(() => loadTick()).finally(() => (pressing = false))
+    }
   if (slept.length) log(`asleep: ${slept.join(', ')}`), changed()
   return slept
+}
+// Sleep all idle (Resources, the Memory pill): every one nothing of is lost, however short its idle; kept: the idle ones that stay
+export async function sleepIdle() {
+  const now = Date.now()
+  const idle = state.tabs.filter(t => t.kind === 'agent' && !asleep.has(t.id) && sessions.get(t.id)?.exited === false && tabStatus(t.id) === 'idle')
+  const go = idle.filter(t => spareSoon(t, now))
+  const ports = go.length ? await listening(go) : new Map<string, string>()
+  const slept = go.filter(t => state.tabs.includes(t) && !ports.has(t.id) && spareSoon(t, now) && (toSleep(t, sessions.get(t.id)!), true)).map(t => t.id)
+  if (slept.length) log(`asleep, all idle: ${slept.join(', ')}`), changed()
+  return { slept, kept: idle.length - slept.length }
 }
 function toSleep(t: Tab, s: Session) {
   const id = t.id
@@ -438,7 +480,7 @@ function toSleep(t: Tab, s: Session) {
 // its exit code (null: past its two minutes, or killed), none when nothing ran
 export async function wsScript(ws: Workspace, kind: 'suspend' | 'resume'): Promise<number | null | undefined> {
   const cmd = projectConfig(ws)[kind]
-  if (!cmd || ws.kind !== 'worktree' || !existsSync(ws.path)) return
+  if (!cmd || ws.kind !== 'worktree' || ws.forkHeld /* S111 */ || !existsSync(ws.path)) return
   const none: Tab = { id: '', workspace: ws.id, name: '', kind: 'shell' }
   const at = Date.now()
   const ran = (code: number | null, text: string) => (scriptRan(ws, kind, cmd, at, code, text), code)

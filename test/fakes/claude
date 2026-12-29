@@ -63,7 +63,7 @@ if (args[0] === '-p' && (fmt === 'json' || (fmt === 'stream-json' && !args.inclu
   // its session: a fork's new one (a side chat's first ask), else the one resumed
   const resumed = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : undefined
   const session_id = args.includes('--fork-session') ? `fork-of-${resumed}` : resumed ?? 'p-session'
-  const done = result => process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result, session_id, total_cost_usd: 0.002, usage: { input_tokens: 10, output_tokens: 5 } }))
+  const done = result => process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result, session_id, ...(!/no price/.test(prompt) && { total_cost_usd: Number(/ at \$([\d.]+)/.exec(prompt)?.[1] ?? 0.002) }) /* F135: "words at $0.4" */, usage: { input_tokens: 10, output_tokens: 5 } }))
   if (prompt.startsWith('side')) return done(`Answer from ${session_id} in ${process.cwd()}`)
   if (prompt.startsWith('fail')) return process.stdout.write(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'it broke' })), (process.exitCode = 1)
   // "files a b c": a consult that reads each, 400 ms apart (X38: its steps as they come), then answers

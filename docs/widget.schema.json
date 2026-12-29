@@ -49,6 +49,12 @@
       "maximum": 1440,
       "description": "Minutes between fetches (5 by default)"
     },
+    "timeout": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 600,
+      "description": "Seconds its fetch or script may take (120 by default)"
+    },
     "view": {
       "enum": [
         "s",
@@ -336,6 +342,12 @@
                   ]
                 },
                 "description": "Steps it can hold: before Laki ships, merges or archives a workspace it runs, the step’s facts as JSON on stdin; { \"ok\": false, \"why\", \"fix\" } holds it (the user may do it anyway). tool: each tool call Claude makes ({ gate, ws, tab, tool, input }): { \"ok\": false, \"why\" } refuses it, { \"input\": {…} } changes it (Claude asks the user); 3 s for all. Command actions only"
+              },
+              "timeout": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1800,
+                "description": "Seconds it may take: 120 by default; a gate before a ship, a merge or an archive 30, 900 at most (a tool gate stays short)"
               },
               "failClosed": {
                 "type": "boolean",

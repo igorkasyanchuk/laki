@@ -210,6 +210,18 @@ test('a model and effort go into the agent\'s flags (a wrong one makes nothing);
   assert.deepEqual([again.id, again.text, again.images], [shot.id, '', [img]])
   assert.notEqual((await rig.rpc('todoAdd', { project: p.id, text: 'twin', id: shot.id })).id, shot.id, 'taken: a new id')
   assert.match((await rig.rpc('todoAdd', { project: p.id, text: 'odd', id: '../x' })).id, /^[0-9a-f]{8}$/)
+  // U186: one changed in place: its id, place and age stay; one changed elsewhere meanwhile, a bad project, nothing left: refused
+  const list = async () => (await rig.rpc('state')).todos
+  const [first] = await list()
+  const set = await rig.rpc('todoSet', { id: first.id, text: ' fixed ', was: first.text, images: [img, '/etc/passwd'] })
+  assert.deepEqual(set, { ...first, text: 'fixed', images: [img] })
+  assert.deepEqual((await list())[0], set)
+  await assert.rejects(rig.rpc('todoSet', { id: first.id, text: 'mine', was: first.text }), /changed meanwhile: "fixed"/)
+  await assert.rejects(rig.rpc('todoSet', { id: first.id, project: 'nope' }))
+  await assert.rejects(rig.rpc('todoSet', { id: first.id, text: ' ', images: [] }), /needs its text/)
+  await assert.rejects(rig.rpc('todoSet', { id: 'gone', text: 'x' }), /started or deleted/)
+  assert.deepEqual((await rig.rpc('todoSet', { id: first.id, images: [] })).images, undefined)
+  await rig.rpc('todoSet', { id: first.id, text: first.text, images: first.images ?? [] })
   // a waiting to-do's image outlives imageDays (the tidy at each imageSave); one no to-do holds goes
   const then = Date.now() - 400 * 86400e3
   const old = (n: string) => join(rig.data, 'images', `${then}-${n}.png`)

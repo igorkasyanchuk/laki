@@ -20,7 +20,7 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeBudget, claudeNoteFile, codexFlag, codexWebOff, NO_WEB_OFF, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
-import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type LosePeek, loseWords, wsLose, wsLoseParts } from '../shared/tools.ts'
+import { runTail, aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type LosePeek, loseWords, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { AGENT_NAMES, agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
@@ -77,7 +77,7 @@ import { botAttached, imageOk } from './botAttach.ts'
 import { aiDayAdd, callsPath } from './aiDay.ts'
 import { type BotLeft, botLeft, dayMay } from './cap.ts'; import { cappedEnd, cappedOf } from './botCapEnd.ts'; import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'; import { claudeSpent, spentAll, spentBefore, spentIn } from './claudeSpent.ts'; import { giveUpPick } from './botGiveUp.ts'; import { haltBack } from './botHalt.ts'; import { silentOver, silentSign, silentStart, silentTool } from './botSilent.ts'
 import { typedPick } from '../shared/askWay.ts'; import { phoneBotAsk } from './botPhone.ts'; import { SLACK_SAYS } from './slack.ts'
-import { inboxAnswer, inboxCard, inboxStill, seen, toInbox } from './ownerAsk.ts'
+import { autoOf, autoPut, inboxAnswer, inboxCard, inboxStill, seen, toInbox } from './ownerAsk.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
 const keyPath = join(dir, 'ai-key')
@@ -230,7 +230,7 @@ async function aboutWidget(id: string) {
 }
 // the AI's tools: the MCP server's (laki_schedule_add too: it acts only when asked), but laki_progress, laki_spec_done (an agent's Spec) and agents' memory (an agent's own; it keeps the user's with laki_memory_write),
 // and the skill's
-const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc, undefined, 'Laki AI').map(t => (t.name === 'laki_state' ? { ...t, run: (a: Record<string, unknown>) => t.run({ full: false, ...a }) } : t)) /* A60: a line a workspace under TOOL_TEXT, unless full */.filter(t => !['laki_progress', 'laki_remember', 'laki_name', 'laki_secret', 'laki_spec_done', 'laki_wait_on'].includes(t.name) && (!botOnly(t.name) || !!botIdOf(chat))), ...(skilled() ? skillTools(rpc) : [])] // its looks said as its own (aiRpc)
+const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc, undefined, 'Laki AI').map(t => (t.name === 'laki_state' ? { ...t, run: (a: Record<string, unknown>) => t.run({ full: false, ...a }) } : t.name === 'laki_bot_run' ? { ...t, run: (a: Record<string, unknown>) => t.run(a).then(runTail) } : t)) /* A60: a line a workspace under TOOL_TEXT, unless full */.filter(t => !['laki_progress', 'laki_remember', 'laki_name', 'laki_secret', 'laki_spec_done', 'laki_wait_on'].includes(t.name) && (!botOnly(t.name) || !!botIdOf(chat))), ...(skilled() ? skillTools(rpc) : [])] // its looks said as its own (aiRpc)
 
 // ---------- the key: a file only you can read, never in state.json or the view
 
@@ -1925,7 +1925,7 @@ function lookOf(v: unknown): AiLook | null {
   const look: AiLook = { ui, ...(l.data !== undefined && { data: l.data }), ...(size && { size }) }
   return JSON.stringify(look).length <= LOOK_MAX ? look : null
 }
-export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?: unknown[]; act?: AiAct; chat?: string; questions?: unknown[] /* U11 */; about?: unknown /* A183 */ }) {
+export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?: unknown[]; act?: AiAct; chat?: string; questions?: unknown[] /* U11 */; about?: unknown /* A183 */; default?: unknown; by?: unknown /* A184 */ }) {
   const t = asking(p.chat) // the chat whose ask is at work
   const questions = p.questions === undefined ? undefined : batchOf(p.questions, p.act)
   const ids = p.act?.kind === 'run' && Array.isArray(p.act.ids) ? [...new Set(p.act.ids.filter((x): x is string => typeof x === 'string' && !!x))].slice(0, 12) : [] // Q13: one command in several shells
@@ -2017,10 +2017,10 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   const looks = act || questions || !given.some(([, l]) => l) ? undefined : given.map(([, l]) => l)
   const shut = neverAsks(t) ? undefined : oneQuestion(t, text, options)
   if (shut) return shut
-  const id = randomBytes(6).toString('hex')
-  t.chat.push({ role: 'ai', text, at: (t.at = Date.now()), ask: { id, options, act, ...(looks && { looks }), ...(questions && { questions }), ...(!act && (about => about?.length && { about })(asksAbout(t.id, p.about))) } })
+  const id = randomBytes(6).toString('hex'), auto = autoOf(t.id, p, options, !act && !questions && !looks)
+  t.chat.push({ role: 'ai', text, at: (t.at = Date.now()), ask: { id, options, act, ...(auto && { auto }), ...(looks && { looks }), ...(questions && { questions }), ...(!act && (about => about?.length && { about })(asksAbout(t.id, p.about))) } })
   if (neverAsks(t)) return (t.autoYes = [...(t.autoYes ?? []), id]), changed(t), { done: id, note: NEVER_YES }
-  t.asked = true
+  t.asked = true, autoPut(t.id, t.chat.at(-1)!.ask!)
   changed(t)
   return { asked: id, note: act ? `The user sees ${act.items ? `the ${act.items.length} listed, a box each, and ` : ''}Yes / No buttons; a Yes ${on ? 'turns it on' : act.kind === 'run' ? 'runs it, Laki does' : act.kind === 'profile' ? 'saves them, Laki does' : act.kind === 'archive' ? `archives ${act.items ? 'the ticked ones' : 'it'}, Laki does` : act.kind === 'delete' ? `deletes ${act.items ? 'the ticked ones' : 'it'}, Laki does` : `removes ${act.items ? 'the ticked ones' : 'it'}`} (you do not).${left()} End your turn now, without more words.` : questions ? `The user sees them on one card:\n${text}\nEnd your turn now, without more words: their picks come as the next message, by those letters ("1: A. 2: skipped.").` : 'The user sees the options as buttons. End your turn now, without more words: their pick comes as the next message.' }
 }

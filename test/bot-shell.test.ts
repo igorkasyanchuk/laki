@@ -17,9 +17,9 @@ const group = (pid: number) => {
   }
 }
 
-async function botRig(t: Parameters<typeof fresh>[0]) {
+async function botRig(t: Parameters<typeof fresh>[0], env: Record<string, string> = {}) {
   const or = await openrouter(t, [])
-  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, ...env } })
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   await rig.rpc('settingsSet', { bots: true })
   const b = await rig.rpc('botAdd', { name: 'Runner' })
@@ -109,7 +109,7 @@ test("S38: a command's card: its folder, that it stays running; Always for it as
   }
   const first = run({ cmd: 'echo kept' })
   const a = await until(open, 'its card')
-  assert.match(a.text, /on `echo kept`\?.* Folder: `~?\/[^`]*\/bots\/[^`]+\/work`\.$/)
+  assert.match(a.text, /on `echo kept`\?.* Folder: `~?\/[^`]*\/bots\/[^`]+\/work`\. Past 5 minutes it goes on in the background\.$/)
   assert.deepEqual(a.ask.options, ['Allow once', 'Always: echo kept …', 'Deny'])
   await rig.rpc('aiAnswer', { chat: `bot:${b.id}`, id: a.ask.id, n: 1 })
   await first
@@ -155,4 +155,68 @@ test('A136: a background command that ends by itself is told to its bot once, wi
   for (let i = 0; i < 2; i++) await rig.rpc('scheduleTick', {})
   await until(async () => (await lines()).length === 3, 'told after the restart')
   assert.match((await lines())[2], /while Laki could not see its exit code: sleep 3; echo gone/)
+})
+
+test('A193: a command past its time goes on in the background and its end is told, over a restart too; no room: stopped, that said; a big output cut, its exit code its own', { skip: process.platform !== 'darwin' }, async t => {
+  const { rig, b, or, start } = await botRig(t, { LAKI_BOT_FG_MS: '600' })
+  const run = async (cmd: string) => {
+    or.answers.push(call('laki_bot_run', { cmd }), reply({ content: 'Ok.' }))
+    await rig.rpc('botAsk', { id: b.id, text: 'run it' })
+    return JSON.parse(text(or.hits.at(-1)!.body.messages.at(-1)))
+  }
+  assert.deepEqual(await run('echo quick; exit 3'), { exit: 3, out: 'quick\n' })
+  const big = await run("head -c 200000 /dev/zero | tr '\\0' x; echo end; exit 4")
+  assert.deepEqual([big.exit, big.cut, big.out.length, big.out.endsWith('xend\n')], [4, true, 9000, true])
+  // past its time: its pid and what it printed so far, then its end, once
+  or.answers.push(call('laki_bot_run', { cmd: 'echo early; sleep 1.5; echo late' }), reply({ content: 'It runs.' }), reply({ content: 'It passed.' }))
+  await rig.rpc('botAsk', { id: b.id, text: 'run it' })
+  const on = JSON.parse(text(or.hits.at(-1)!.body.messages.at(-1)))
+  assert.deepEqual([on.running, on.pid > 1, on.out], [true, true, 'early\n'])
+  assert.match(on.note, /goes on in the background: end your turn/)
+  const view = async () => (await rig.rpc('state')).bots.find((x: any) => x.id === b.id)
+  assert.equal((await view()).procs.some((p: any) => p.pid === on.pid && p.exit === undefined), true, 'its strip has it, with Stop')
+  assert.match(JSON.stringify(await rig.rpc('botActs', { id: b.id })), /"kind":"run","label":"echo early/)
+  await until(() => or.hits.some(h => /exit(?:ed)?[^"]*0[\s\S]*late/.test(text(h.body.messages.at(-1)))), 'its end told')
+  const told = or.hits.length
+  await new Promise(r => setTimeout(r, 400))
+  assert.equal(or.hits.length, told, 'once')
+  // the turn's Stop before that ends its group
+  or.answers.push(call('laki_bot_run', { cmd: 'echo $$ > pid.txt; sleep 30' }))
+  const asked = rig.rpc('botAsk', { id: b.id, text: 'run it' }).catch(() => {})
+  const pid = Number(await until(() => (f => existsSync(f) && readFileSync(f, 'utf8').trim())(join(rig.data, 'bots', b.id, 'work/pid.txt')), 'it runs'))
+  await rig.rpc('aiStop', { chat: `bot:${b.id}` })
+  await asked
+  await until(() => !group(pid) && (() => { try { return process.kill(pid, 0), false } catch { return true } })(), 'its group gone')
+  // moved, then the daemon killed: the next one tells its end
+  or.answers.push(call('laki_bot_run', { cmd: 'sleep 4' }), reply({ content: 'It runs.' }))
+  await rig.rpc('botAsk', { id: b.id, text: 'run it' })
+  const kept = JSON.parse(text(or.hits.at(-1)!.body.messages.at(-1)))
+  await until(() => JSON.parse(readFileSync(join(rig.data, 'bots', b.id, 'procs.json'), 'utf8')).some((x: any) => x.pid === kept.pid && x.lstart), 'kept for a restart')
+  const was = rig.info().pid
+  process.kill(was, 'SIGKILL')
+  await until(() => (() => { try { return process.kill(was, 0), false } catch { return true } })(), 'the daemon gone')
+  await rig.start()
+  or.answers.push(reply({ content: 'I see.' }))
+  await until(async () => (await rig.rpc('scheduleTick', { now: Date.now() }), or.hits.some(h => /sleep 4/.test(text(h.body.messages.at(-1))) && /ended/.test(text(h.body.messages.at(-1))))), 'its end told after the restart', 15000)
+  // eight at work already: stopped, and it says that
+  const pids: number[] = []
+  t.after(() => pids.forEach(p => group(p) && process.kill(-p, 'SIGKILL')))
+  for (let i = 0; i < 8; i++) pids.push(await start(`sleep ${60 + i}`))
+  assert.match((await run('sleep 5')).exit, /^over 5 minutes, and 8 of its commands are at work in the background already: stopped$/)
+})
+
+test("A193: it moves to the background before its CLI gives up on the call, the time its card waited counted", { skip: process.platform !== 'darwin' }, async t => {
+  const ms = (file: string, re: RegExp) => Number(re.exec(readFileSync(join(import.meta.dirname, '../src/daemon', file), 'utf8'))![1].replaceAll('_', ''))
+  const cli = Math.min(ms('ai.ts', /MCP_TOOL_TIMEOUT: '(\d+)'/), 1000 * ms('ai.ts', /mcp_servers\.laki\.tool_timeout_sec=(\d+)/))
+  assert.ok(ms('botWork.ts', /LAKI_BOT_FG_MS\) \|\| ([\d_]+)/) <= cli - 10_000)
+  const { rig, b, or } = await botRig(t, { LAKI_BOT_FG_MS: '2000' })
+  await rig.rpc('botSet', { id: b.id, level: 'ask' })
+  or.answers.push(call('laki_bot_run', { cmd: 'echo early; sleep 1.5' }), reply({ content: 'It runs.' }), reply({ content: 'It ended.' }))
+  const asked = rig.rpc('botAsk', { id: b.id, text: 'run it' })
+  const card = await until(async () => (await rig.rpc('aiState', { chat: `bot:${b.id}` })).chat.findLast((m: any) => m.ask?.perm && m.ask.picked === undefined), 'its card')
+  await new Promise(r => setTimeout(r, 1200))
+  await rig.rpc('aiAnswer', { chat: `bot:${b.id}`, id: card.ask.id, n: 0 })
+  await asked
+  const r = JSON.parse(text(or.hits[1].body.messages.at(-1)))
+  assert.deepEqual([r.running, r.pid > 1], [true, true], JSON.stringify(r))
 })

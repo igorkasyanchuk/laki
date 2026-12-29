@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileS
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { ScheduleRun } from '../src/shared/types.ts'
-import { dotsSay, heldSays, lastRuns, lastSays, needsRetry, runClass, runCost, runFailed, runIcon, runLine, runMissed, runTarget } from '../src/renderer/src/runs.ts'
+import { dotsSay, heldSays, lastRuns, lastSays, routineSays, needsRetry, runClass, runCost, runFailed, runIcon, runLine, runMissed, runTarget } from '../src/renderer/src/runs.ts'
 import { until, fresh, shared } from './helpers.ts'
 
 test('W74 runCost: the average from three runs with a cost, the newest ten; one without is no zero; its line has its own', () => {
@@ -205,6 +205,7 @@ test('T8: a run stops at its time limit (working time only; its chat goes on); 2
   assert.deepEqual([r.state, r.said], ['stopped', 'time limit 1 min'])
   await until(() => app.events.some(e => e.ev === 'scheduled' && e.state === 'stopped' && /stopped: time limit 1 min/.test(e.text)), 'told (Tell me: needs)')
   await until(async () => (await rig.tab(r.ws)).status === 'idle', 'its turn interrupted (Esc), not killed')
+  assert.match((await rig.tab(r.ws)).stopped.why, /^the scheduled task.*: its time limit 1 min$/) // LIMITS
   await rig.rpc('send', { target: r.tab, text: 'go on' })
   await until(async () => (await rig.tab(r.ws)).last === 'answer: go on', 'its chat went on')
   await new Promise(ok => setTimeout(ok, 2000)) // that turn's end (runEnded, 1.5 s on) leaves the run as it was
@@ -650,4 +651,17 @@ test('lastRuns (V101): each task’s newest five, a skip and a held one passed o
   assert.equal(dotsSay(by.get('b')!.last), 'Last run: 1 running')
   assert.deepEqual([by.get('c')!.last, by.get('c')!.skip!.what], [[], 'skipped: no new issues'])
   assert.equal(by.get('d'), undefined)
+})
+
+test('A336: a routine’s line: off by Laki and why, its last run, a skip with its reason, a failure; nothing for one that never ran', () => {
+  const at = new Date(2026, 11, 25, 16).getTime()
+  const r = (o: object) => ({ id: 'r', schedule: 's', project: 'p', name: 'n', at, ok: true, what: '', ...o }) as never
+  const s = { id: 's', on: true }
+  assert.equal(routineSays(s, []), undefined)
+  assert.deepEqual(routineSays({ ...s, on: false, fails: 3, pausedWhy: 'no profile fast' }, [r({ ok: false })]), { line: 'Off: it failed 3 times in a row: no profile fast', bad: true, turnOn: true })
+  assert.match(routineSays(s, [r({ skipped: true, what: 'skipped: its quiet hours, till 18:00' }), r({ state: 'done' })])!.line, /^last: .+ · skipped: its quiet hours, till 18:00$/)
+  assert.match(routineSays(s, [r({ state: 'done' })])!.line, / · done$/)
+  assert.match(routineSays(s, [r({ state: 'running' })])!.line, / · running$/)
+  assert.deepEqual((x => [x.bad, / · failed: no such branch$/.test(x.line)])(routineSays(s, [r({ ok: false, what: 'no such branch' })])!), [true, true])
+  assert.match(routineSays(s, [r({ schedule: 'other', state: 'failed' }), r({ state: 'done' })])!.line, / · done$/, 'its own alone')
 })

@@ -49,7 +49,7 @@ async function at(ws: Workspace, sha: string): Promise<Workspace> {
 // the ones of these that fail there too; undefined: it can't be said. out: the script's output; go: false as its check was stopped
 export async function failsOnBase(ws: Workspace, f: TestFails, out: string, go: () => boolean): Promise<{ sha: string; tests: FailedTest[] } | undefined> {
   const setup = projectConfig(ws).setup
-  if (ws.kind !== 'worktree' || ws.host || !f.tests.length || f.tests.length > BASE_TESTS || f.failed > f.tests.length || unnamed(out, f) || (setup?.trim() && !DEPS_ONLY.test(setup))) return
+  if (ws.kind !== 'worktree' || ws.host || ws.forkHeld /* S111: without your .env they'd fail there for that, and be known to fail for every workspace */ || !f.tests.length || f.tests.length > BASE_TESTS || f.failed > f.tests.length || unnamed(out, f) || (setup?.trim() && !DEPS_ONLY.test(setup))) return
   const run = (lines.get(ws.project) ?? Promise.resolve()).then(() => look(ws, f, go))
   lines.set(ws.project, run.catch(() => {}))
   return run.catch(e => void wsLog(ws, `check: its failed tests weren't tried on the base: ${(e as Error).message}`))

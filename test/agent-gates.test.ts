@@ -827,6 +827,7 @@ const OPEN_OK: Record<string, string> = {
   timer: 'a timer: a line for the user later',
   todoAdd: "a to-do on the Board: the user's to start (a write: never read)",
   todoRm: 'a to-do off the Board (a write: never read)',
+  todoSet: "a to-do on the Board changed: the user's to start (a write: never read)",
   tunnelCheck: 'whether a named tunnel is ready',
   uiDo: "Laki AI's laki_ui: the window shows a page",
   unread: "a connection's unread marks",
@@ -855,7 +856,7 @@ const OPEN_OK: Record<string, string> = {
   widgetWhat: 'what an extension is',
   worktreeList: "a project's worktrees",
 }
-const WRITES = new Set(['progress', 'todoAdd', 'todoRm', 'memoryRm']) // they change what an agent or Laki acts on next: never a read
+const WRITES = new Set(['progress', 'todoAdd', 'todoRm', 'todoSet', 'memoryRm']) // they change what an agent or Laki acts on next: never a read
 function openGatesWrong(gates: Record<string, { who: string; read?: true }>) {
   const bad: string[] = []
   for (const [m, g] of Object.entries(gates)) {

@@ -21,14 +21,17 @@ export type LinkTo = {
   setOnboard: Dispatch<SetStateAction<Onboard>>
   desk: boolean // Settings › General › Pages' My Desk
 }
+// a link's workspace: by id, else by name (a model may write the name): a live one first
+export const linkedWs = (view: View | null | undefined, ref: string) =>
+  view?.workspaces.find(w => w.id === ref) ?? [...(view?.workspaces ?? [])].sort((a, b) => +!!a.archived - +!!b.archived).find(w => (w.name || w.id) === ref || wsName(w) === ref) // its own name (MCP's) or the one shown
+
 // laki:// links select and fill in; nothing starts from one
 export function routeLink(link: string, view: View, o: LinkTo) {
   const { toast, setDialog, selectTab, setWsId, setNewFor, setNewInit, setOnboard } = o
   const l = parseLink(link)
   const proj = (id?: string) => view.projects.find(p => p.id === id || p.name === id)?.id
   if (l?.to === 'ws') {
-    // by id, else by name (a model may write the name): a live one first
-    const w = view.workspaces.find(w => w.id === l.ws) ?? [...view.workspaces].sort((a, b) => +!!a.archived - +!!b.archived).find(w => (w.name || w.id) === l.ws || wsName(w) === l.ws) // its own name (MCP's) or the one shown
+    const w = linkedWs(view, l.ws)
     const t = view.tabs.find(t => t.id === l.tab && t.workspace === w?.id)
     if (!w) toast(`No workspace ${l.ws}`)
     else if (w.archived) toast(`${wsName(w)} is archived`)

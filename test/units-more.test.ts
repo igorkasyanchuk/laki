@@ -1,6 +1,12 @@
 import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
+import { picsMore, stepOf } from '../src/renderer/src/mediaStep.ts'
+import { checkKeys, checksView } from '../src/renderer/src/checksView.ts'
+import { findFar, findWindow } from '../src/renderer/src/findText.ts'
+import { stepTab } from '../src/renderer/src/roving.ts'
+import { srcTarget } from '../src/renderer/src/spendAt.ts'
+import { baseState, reviewersNext, suggestLeft } from '../src/renderer/src/shipPick.ts'
 import { spansAcross } from '../src/shared/secrets.ts'
 import { createServer } from 'node:http'
 import { createServer as createUnixServer } from 'node:net'
@@ -3167,4 +3173,70 @@ test('U345: a line comment not sent stays by its line, side and range; blank goe
   assert.equal(lineDrafts('w', 'a.ts').length, 3, 'blank: none')
   for (let i = 1; i <= 48; i++) lineDraftSet(lineAt('w', 'c.ts', { new: i }), 'x')
   assert.deepEqual([lineDraft(l40), lineDraft(l62)], ['', 'to check'], 'the 51st drops the oldest')
+})
+
+test('U188: the Ship sheet: whether its base is on the remote; who to suggest as a reviewer, those in left out; the last five asked', () => {
+  const lists = { local: ['main', 'mine'], remote: ['origin/main', 'origin/release/2.4'] }
+  assert.deepEqual(['main', ' origin/release/2.4 ', 'mine', 'mian', ''].map(b => baseState(b, lists)), ['remote', 'remote', 'local', 'unknown', 'unread'])
+  assert.deepEqual([baseState('mian'), baseState('mian', { local: ['main'], remote: [] })], ['unread', 'unread'], 'not read, or no origin: nothing blocked')
+  const l = [{ who: 'ann', why: 'owns these files' }, { who: 'Bob', why: 'owns these files' }, { who: 'bob', why: 'last time' }, { who: 'shop/web', why: 'last time' }]
+  assert.deepEqual(suggestLeft(l, 'Ann').map(x => `${x.who} ${x.why}`), ['Bob owns these files', 'shop/web last time'])
+  assert.deepEqual(suggestLeft(l, 'ann,bob,shop/web'), [])
+  assert.deepEqual(reviewersNext(['a', 'b', 'c', 'd', 'e'], 'c, f'), ['c', 'f', 'a', 'b', 'd'])
+})
+
+test('U194: the big picture: arrows round the ends, Home and End, none for one alone; pictures that come meanwhile at the end', () => {
+  assert.deepEqual([stepOf(0, 6, 'ArrowRight'), stepOf(5, 6, 'ArrowRight'), stepOf(0, 6, 'ArrowLeft'), stepOf(3, 6, 'Home'), stepOf(3, 6, 'End')], [1, 0, 5, 0, 5])
+  assert.deepEqual([stepOf(0, 1, 'ArrowRight'), stepOf(2, 6, 'a')], [undefined, undefined])
+  const was = [{ src: 'a' }, { src: 'b' }]
+  assert.deepEqual(picsMore(was, [{ src: 'new' }, { src: 'a' }, { src: 'b' }]).map(x => x.src), ['a', 'b', 'new'])
+  assert.equal(picsMore(was, [{ src: 'b' }]), was, 'nothing new: the same list')
+})
+
+test('U195: what a source of Where it went leads to: a live or archived workspace, a bot; one deleted or outside Laki: nothing', () => {
+  const names = (id: string) => ({ a: {}, old: { archived: true } })[id]
+  assert.deepEqual(['ws:a', 'ws:old', 'ws:gone', 'ws:', 'ai:bots:b1', 'ai:bots:b9', 'ai:chat', 'out:Outside Laki · x/ws:a'].map(s => srcTarget(s, names, [{ id: 'b1' }])),
+    [{ open: 'ws', id: 'a' }, { open: 'archived', id: 'old' }, undefined, undefined, { open: 'bot', id: 'b1' }, undefined, undefined, undefined])
+})
+
+test('U305: ⇧⌘] and ⇧⌘[: the tab beside, round the ends, a folded helper skipped; one tab: none', () => {
+  assert.deepEqual([stepTab([-1, 0, 2], 2, 1), stepTab([-1, 0, 2], -1, -1), stepTab([-1, 0, 2], 0, 1)], [-1, 2, 2], 'group 1 is folded')
+  assert.deepEqual([stepTab([0], 0, 1), stepTab([], 0, -1)], [undefined, undefined])
+  assert.deepEqual([stepTab([0, 1], 7, 1), stepTab([0, 1], 7, -1)], [0, 1], 'none of them in front')
+})
+
+test('U309: ⌘F in a long review: 40 matching files drawn about the one it is in; a step out of them goes to the next, round the ends', () => {
+  const all = Array.from({ length: 63 }, (_, i) => `f${i + 1}`)
+  const ends = (l: string[]) => [l[0], l.at(-1), l.length]
+  assert.deepEqual([ends(findWindow(all, 'f1')), ends(findWindow(all, 'f41')), ends(findWindow(all, 'f50')), ends(findWindow(all, 'f63')), ends(findWindow(all, 'gone'))], [['f1', 'f40', 40], ['f21', 'f60', 40], ['f24', 'f63', 40], ['f24', 'f63', 40], ['f1', 'f40', 40]])
+  assert.deepEqual(findWindow(all.slice(0, 5), 'f3'), all.slice(0, 5))
+  // drawn: the 40 about at; marks: the files with a mark now (those drawn, unless said)
+  const far = (at: string, from: string, to: string, dir: 1 | -1, marks?: string[]) => (on => findFar(all, new Set(on), from, to, dir, f => (marks ?? on).includes(f)))(findWindow(all, at))
+  assert.deepEqual([far('f1', 'f40', 'f1', 1), far('f63', 'f63', 'f24', 1), far('f1', 'f1', 'f40', -1), far('f63', 'f24', 'f63', -1)], ['f41', 'f1', 'f63', 'f23'])
+  assert.equal(far('f1', 'f3', 'f4', 1), undefined)
+  assert.equal(findFar(all.slice(0, 40), new Set(all.slice(0, 40)), 'f40', 'f1', 1, () => true), undefined, 'all of them drawn')
+  assert.equal(far('f1', 'f12', 'f1', 1, all.slice(0, 12)), 'f13', 'drawn, its marks not in yet: waited for')
+  // the word in the paths too: a file's head is on the page, its lines aren't; a file with it in its path alone is a step as any
+  assert.deepEqual([far('f1', 'f40', 'f41', 1, all), far('f1', 'head only', 'f50', 1, all), far('f1', 'f3', 'head only', 1, all), far('f1', 'head only', 'f4', 1, all)], ['f41', 'f50', undefined, undefined])
+  assert.equal(far('f1', 'f3', '', 1), 'f4', 'f3 had none: passed over')
+  // › through them all, as the page draws them: every file once, then the first again
+  let [at, drawn, seen] = ['f1', findWindow(all, ''), ['f1']]
+  for (let n = 0; n < 63; n++) {
+    const to = drawn[(drawn.indexOf(at) + 1) % drawn.length]
+    const go = findFar(all, new Set(drawn), at, to, 1, f => drawn.includes(f))
+    if (go) drawn = findWindow(all, go)
+    seen.push((at = go ?? to))
+  }
+  assert.deepEqual(seen, [...all, 'f1'])
+})
+
+test('V108: a PR’s checks: six or fewer all shown; more: failing, running and cancelled one by one, the passed and skipped counted', () => {
+  const c = (name: string, state: Check['state'], more: Partial<Check> = {}): Check => ({ name, state, ...more })
+  const few = checksView([c('a', 'pass'), c('b', 'fail')])
+  assert.deepEqual([few.shown.map(x => x.name), few.passed.length], [['b', 'a'], 0])
+  const many = checksView([...Array.from({ length: 42 }, (_, i) => c(`p${i}`, 'pass', { took: i * 10 })), c('s', 'skip'), c('stop', 'cancelled'), c('deploy', 'pending'), c('nice', 'fail', { optional: true }), c('e2e', 'fail')])
+  assert.deepEqual([many.shown.map(x => x.name), many.passed.length, many.skipped.length, many.slowest], [['e2e', 'nice', 'deploy', 'stop'], 42, 1, 410])
+  assert.deepEqual(checksView(Array.from({ length: 9 }, (_, i) => c(`${i}`, 'pass'))).shown, [], 'all green: one line')
+  assert.equal(checksView(Array.from({ length: 9 }, (_, i) => c(`${i}`, 'pending'))).shown.length, 9)
+  assert.deepEqual(checkKeys([c('x', 'pass'), c('x', 'fail'), c('y', 'pass')]), ['x#1', 'x#2', 'y#1'])
 })

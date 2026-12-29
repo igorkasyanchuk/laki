@@ -3,6 +3,49 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A pull request from a fork opens without running your setup script and without your `.env` or its submodules: its code would run as you. A strip says so; *Run setup…* first shows the command, the files it copies and what the pull request changed of what runs, and only you can let it.
+- Idle agents can sleep after 5 or 10 minutes (Settings › Resources › *Sleep idle agents after*), and do so on time while you're away from the Mac too.
+- *▷ Run* on a command in a chat types it where the message points: the workspace or shell linked just before it, not the one open behind the chat, and the button names it (*▷ Run in fix-login*).
+- A pull request that asks for your review looks like every other card in *Needs you*, in each theme, and the heading counts it.
+- *While you were away* in Bots closes a line or a bot at a time: its ✕, there on hover and by Tab; what you closed doesn't come back.
+- Laki frees memory when the Mac is short on it: idle agents sleep after 10 minutes, and at a critical level one by one, the longest unused first (not with *Sleep idle agents after* on Never). *Low memory mode* (Settings › Resources) does it always, puts one whose pull request merged to sleep at once and keeps at most 8 agents up on a 16 GB Mac. *Sleep all idle agents* is there and in the memory warning's menu.
+- Settings › Resources has *Sleep* for every agent Laki can put to sleep, not only Claude and Codex; none sleeps by itself with a line you typed and didn't send.
+- Every branch at a glance: *Branches behind their base…* (⌘K, the ↓ in the status bar, the sidebar's filter), `laki branches` and an agent's `laki_branches` show each session against its base after one fetch, with its conflicts, PR and agents. *Update all* merges the clean ones without an agent, asks one only where it conflicts, and skips those at work or with uncommitted files, saying why. Nothing is pushed.
+- A bot can ask and say what it does by itself: *Goes with release-2 at 10:00* on its question, with *Wait for me*. No answer by then and it goes on with that, once; *Change* sends your pick after. Only for small questions: a merge, a delete, money, a secret or a permission still waits for your Yes.
+- A bot's command that takes over 5 minutes is no longer stopped: it goes on in the background, the bot gets what it printed so far, and Laki tells it when the command ends (*Went on in the background* in its Activity, Stop in its strip). A very long output keeps its last part and the command's real exit code.
+- Spend limits are off until you turn them on: the 10-minute one no longer starts at $15 (one you set stays as it is). A turn a limit stopped says so in its tab: which limit and how much was spent, with *Continue*, *Remove limit* and *Change*; a bot's *Spend a day* too.
+- A turn Laki stopped for any other reason says who and why in its tab: a scheduled task's time limit, a workflow, a bot, Laki AI, another agent's message, *Stop all agents*.
+- *Reviews for you* in Needs you is off until you turn it on: Settings › Notifications › *Reviews for you*. Off, there's no section, nothing of it is counted and Laki doesn't ask GitHub for it.
+- Two bots no longer take the same issue: a bot that asks for a workspace for one that's worked on already, or that has an open pull request, is told where, whose and which PR, and may start a second only with a reason (in its Activity). The issue list of a prompt box says *in fix-login*. You start as many as you like.
+- A bot's task that waits with nothing to bring it back reaches you when the bot's one reminder didn't help: a row in *Needs you* (and `laki next`) with *Ask it again*, *I'll wait* (a week) and *Close it*. One that waits on you is there on the third day. No phone push. In a bot's Tasks one waiting over a week says *stuck*.
+- *While you were away* counts what your bots finished or failed in their threads too, each line with the thread's name (a click opens it, a closed one as well).
+- A bot's Routines tab says how each routine's last run ended or why it was skipped, and why Laki turned one off, with *Turn on*. Under *When* it shows how Laki read the time and the next three runs.
+- A bot that was off, or a Mac that was asleep, for over a week: it's told how many of its updates were too old to keep, and where its workspaces stand now, instead of nothing.
+- Add a task to a bot's list yourself: a line above its Tasks with a priority, Enter adds it and stays for the next; the bot starts no turn for it.
+- A bot's check-ins: *Check in now* on one, and *Add check-in* with when (*tomorrow 9am*, *in 30m*) and what to look at, in its Tasks tab.
+- A shared MCP server that can't start or crashed is in Settings › Needs attention with its reason (secrets masked) until it works again, and says so on its own row.
+- A Slack message Slack sends twice (a dropped connection) is acted on once, after a restart of Laki too.
+- A step of a bot's batch that ends with nothing written and nothing said is no longer counted as done: it's asked for its result once, then it fails and you decide. The final step hears which results are only an agent's last words.
+- A state.json with a broken list in it no longer keeps Laki from opening: it's set aside, the newest good daily copy is loaded and a notice says which part was wrong. Restore refuses a backup like that and changes nothing.
+- A webhook refused because too many came, or in safe mode, is taken when its sender tries again: Laki remembers only the deliveries it took. A hook's row says how many were refused in the last hour, and why.
+- When Laki couldn't copy your data before an update (a full disk, a failed copy), it says so once, with why and *Back up now*. Go back and `laki doctor` say that only the app would go back.
+- A Backlog to-do on the Board is edited in place: click its text (or ⏎ on the card), ⌘⏎ saves. Its right click starts it with another agent or moves it to another project.
+- The Ship sheet's Base is picked from a menu of branches, and one that isn't on the remote is said before anything is committed. Under Reviewers: the files' owners you took out and who you asked last, a click away.
+- A picture opened in the Reader goes through all of the chat's pictures: ← → or the strip under it, with *2 of 6*, *Copy image* and, for an agent's file, *Show in Finder*.
+- Usage's *Where it went*: a click on a workspace opens it with its spend, on a bot its *Spend & details*, on an archived one offers *Restore*.
+- ⇧⌘] and ⇧⌘[ go to the next and the previous tab, round the ends (Window › Show Next Tab; Settings › Keys changes them).
+- ⌘F in the full Review goes through every file with a match, past the first 40 too (*in 40 of 63 files*).
+- An extension's shortcut that can't fire says so: *Check* names what has the key (Laki's own, a ⌘K command's, another extension), and Settings › Keys lists the extensions' keys with what they clash with.
+- A PR's checks at a glance: failing and running ones as rows, the passed and skipped ones as a line each (*42 passed*, a click opens it), a thin bar over them by state.
+- An extension sets its own time limits (`"timeout"`): a gate that runs tests may take up to 15 minutes. While a gate runs, Ship, Merge and an archive's row say *Checking… 0:42 / 5:00* with *Cancel*.
+- An extension tool's long output is no longer cut without a word: the agent gets its start and the path of a file with all of it, and the extension's log says so.
+- An extension whose data or answers come from an agent shows what it cost today, and its page has *Spend a day*: set one, and past it the agent waits for tomorrow (none by default).
+- An extension's Check says the oldest Laki it works on, from the places, events and keys it uses, and *Fix* writes it (`needs.laki`); for a repo's extension it's an error, since teammates on an older Laki would see nothing.
+- On an extension's page, a failed run and a Check with problems have *Fix with Laki AI*: what went wrong goes to the chat beside. A failed run has *Copy* too.
+- An extension's store on its page's Data tab is a row a key, with *Copy*, *Delete* and *Clear all*.
+
 ## 0.116.0 · Dec 29, 2026
 
 - For developers: a release and its dry run start on battery too; nothing asks to plug the Mac in.

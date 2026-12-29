@@ -4,6 +4,8 @@
 // tabs (Chat: Laki AI's thread for its chat 'bot:<id>', aiState, the ai event, botAsk; Workspaces: the ones it started
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
+import { useSpendAt } from './spendAt'
+import { autoOn, autoSays } from '../../shared/askAuto'
 import { EarlierLine } from './EarlierChat'
 import { plainLine } from '../../shared/island'
 import { boardsOf, botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
@@ -43,7 +45,7 @@ import { level } from './Usage'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { type BotTab as Tab, linkWorkspaces, specLink, wsLink } from './links'
-import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, digestLine, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
+import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, type DigestHid, digestRows, doneKey, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
 import { Composer, type Inserts, PromptInput, useDraft } from './PromptInput'
@@ -133,11 +135,15 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
   // U9: List or Board, kept as you leave it; each is a place of its own for back and forward
   useEffect(() => keep('laki.botsBoard', board), [board])
   const [costOf, setCostOf] = useState<string | null>(null) // U89: Spend & details' bot
+  useSpendAt(b && `bot:${b.id}`, () => setCostOf(b!.id)) // U195: from Usage
   // U12: While you were away (ui.tsx: back after 4 hours, laki.digestSince), only when a bot did something; ⌘K's What
   // did my bots do: the last 24 hours, said even when none did. Dismiss: till the next time away
   const [digest, setDigest] = useState<(BotDigest & { asked?: true }) | null>(null)
+  // U357: what you closed of it, one line or bot at a time: kept for that since; the asked view's, while it's open
+  const [hid, setHid] = useState<DigestHid | undefined>(() => kept<DigestHid | undefined>('laki.digestHid', undefined))
+  const [askHid, setAskHid] = useState<DigestHid>()
   const digestOf = (since: number, asked = false) =>
-    api.call<BotDigest>('botsDigest', { since }).then(d => (d.rows.length || asked ? setDigest({ ...d, ...(asked && { asked: true as const }) }) : keep('laki.digestSince', undefined)), fail(setErr))
+    api.call<BotDigest>('botsDigest', { since }).then(d => (asked || digestRows(d.rows, d.since, hid).length ? setDigest({ ...d, ...(asked && { asked: true as const }) }) : keep('laki.digestSince', undefined)), fail(setErr))
   useEffect(() => {
     const since = kept('laki.digestSince', 0)
     const asked = () => !!kept('laki.digestAsk', false) && (keep('laki.digestAsk', undefined), void digestOf(Date.now() - 24 * 3600e3, true), true)
@@ -145,7 +151,16 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
     addEventListener('laki-bots-digest', asked)
     return () => removeEventListener('laki-bots-digest', asked)
   }, [])
-  const dismiss = () => (setDigest(null), keep('laki.digestSince', undefined))
+  const dismiss = () => (setDigest(null), setHid(undefined), keep('laki.digestHid', undefined), keep('laki.digestSince', undefined))
+  const digestLeft = digest ? digestRows(digest.rows, digest.since, digest.asked ? askHid : hid) : []
+  const hide = (what: 'bots' | 'lines', x: string) => {
+    const { since, asked, rows } = digest!
+    const was = asked ? askHid : hid
+    const h = { ...(was?.since === since ? was : { since, bots: [], lines: [] }) }
+    h[what] = [...h[what], x]
+    if (!digestRows(rows, since, h).length) return asked ? setDigest(null) : dismiss()
+    asked ? setAskHid(h) : (setHid(h), keep('laki.digestHid', h))
+  }
   const [artAt, setArtAt] = useState<string>() // U163: the file its Artifacts tab opens at (a Board card's chip)
   const openBot = (id: string, t: Tab = 'chat', art?: string, th?: string) => (id === at && setTab(t), setArtAt(art), onPick(id, t, th))
   const work = b ? worksIn(view, b).length : 0
@@ -276,7 +291,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
             <IconButton icon="x" title="Dismiss: till the next time you're away" onClick={dismiss} />
           </div>
           {digest.rows.length ? (
-            digest.rows.map(r => {
+            digestLeft.map(r => {
               const bot = bots.find(x => x.id === r.id)
               const acts = r.merged + r.shipped + r.archived + r.other > 0
               return (
@@ -290,13 +305,17 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                       <button type="button" className="link muted small" data-tip={acts ? 'Its Activity' : 'Its chat'} onClick={() => openBot(r.id, acts ? 'acts' : 'chat')}>
                         {line}
                       </button>
-                    ))(digestLine(r))}
+                    ))(r.line)}
+                  <IconButton icon="x" className="bots-digest-x" title="Dismiss this bot" onClick={() => hide('bots', r.id)} />
                   {r.done.map((l, i) => (
                     <div key={i} className="bots-digest-done">
-                      <Icon name="check" size={12} />
-                      <Folded text={l.replace(/^\s*Done:\s*/, '')} lines={2} />
+                      <Icon name={l.bad ? 'xCircle' : 'check'} size={12} />
+                      {l.thread && <button type="button" className="link small" data-tip="Its thread" onClick={() => openBot(r.id, 'chat', undefined, l.thread)}>{l.title || 'a thread'}</button>}
+                      <Folded text={l.text.replace(/^\s*Done:\s*/, '')} lines={2} />
+                      <IconButton icon="x" className="bots-digest-x" title="Dismiss this line" onClick={() => hide('lines', doneKey(r.id, l))} />
                     </div>
                   ))}
+                  {!!r.more && <div className="bots-digest-done muted small">and {r.more} more</div>}
                 </div>
               )
             })
@@ -311,7 +330,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                 </button>
               )}
               {digest.failed && (
-                <button type="button" className="link" onClick={() => openBot(digest.failed!)}>
+                <button type="button" className="link" onClick={() => openBot(digest.failed!, 'chat', undefined, digest.failedThread)}>
                   Open the failed one
                 </button>
               )}
@@ -440,7 +459,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
               ) : tab === 'tasks' ? (
                 <div className="bot-tab" key={b.id}>
                   <ScrollEdge glass />
-                  <BotTasks b={b} bots={bots} queue={hasCap(view, 'bot.queue')} onSpec={onSpec} onLimit={() => setTab('settings')} onBot={id => openBot(id, 'tasks')} />
+                  <BotTasks b={b} bots={bots} queue={hasCap(view, 'bot.queue')} checkIn={hasCap(view, 'bot.checkin') && !api.answerOnly} onSpec={onSpec} onLimit={() => setTab('settings')} onBot={id => openBot(id, 'tasks')} />
                   <BotRoutines b={b} view={view} />
                 </div>
               ) : tab === 'arts' ? (
@@ -570,7 +589,7 @@ function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen
       <div className="muted small bot-card-last">{b.over ? `over its spend a ${b.capMonthNow?.over ? 'month' : 'day'}` : b.failed ? `failed: ${plainLine(b.last)}` : plainLine(b.last ?? b.about.split('\n')[0]) || 'no task yet'}</div>
       {b.ask && (a => (
         <div className="bot-card-ask">
-          <span>{b.ask!.thread && <span className="muted">in {b.ask!.thread.title}: </span>}{b.ask!.text}</span>
+          <span>{b.ask!.thread && <span className="muted">in {b.ask!.thread.title}: </span>}{b.ask!.text}{b.ask!.auto && <span className="muted"> {autoSays(b.ask!)}</span>}</span>
           <div className="bot-card-opts">
             {(b.ask!.vault || b.ask!.open) && (
               <button className="primary" onClick={() => onOpen(b.id, undefined, undefined, b.ask!.thread?.id)}>
@@ -721,7 +740,7 @@ function TaskFacts({ bot, thread, title, onErr }: { bot: string; thread: string;
 // Activity: what it did on its own (a wake-up, a check-in, a routine, another bot, Telegram; never your own word: the
 // chat has those), by day, newest first (botActs); a click opens the workspace, a merge's its PR; an archive's Restore
 // while the workspace is still archived
-const DID: Record<BotAct['kind'], string> = { tab: 'Closed its helper', merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:', 'vault-http': 'Request:', task: 'Task:', answer: 'Answered' }
+const DID: Record<BotAct['kind'], string> = { tab: 'Closed its helper', merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:', 'vault-http': 'Request:', task: 'Task:', answer: 'Answered', run: 'Went on in the background:' }
 // U32: a command's output (botProcOut: masked, the last 32 KB), read every 2 s while it works; its end in sight unless you
 // scrolled up
 // U37: what goes on in the background while its chat is still: its agents and shells at work or asking (a click opens the tab; U45: an agent's Stop beside it), its
@@ -1523,7 +1542,7 @@ function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage,
               {docked.ask.act?.kind !== 'vault' && !docked.ask.act?.items && !docked.ask.perm && /* a secret to type, boxes to tick, a command to read whole: on its card only */
                 docked.ask.options.map((o, n) => may(docked.ask!.act?.kind === 'batch' ? docked.ask!.act.text : undefined, n) && (
                   <button key={`${n}-${o}`} className={n ? '' : 'primary'} onClick={() => void pick(docked.ask!.id, n)}>
-                    {o}
+                    {o}{autoOn(docked.ask!.auto, n)}
                   </button>
                 ))}
               <button className="link" onClick={() => toAsk(docked.ask!.id)}>
@@ -1803,7 +1822,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
       <BotField name={name} says="Over it, it answers no more that day and its workspaces wait. Claude Code and OpenRouter stop inside a turn too; the others are checked between turns. Empty: no limit.">
         {by => (
           <span className="bot-cap">
-            $<input {...by} type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="5" onBlur={num('cap', b.cap)} />
+            $<input {...by} type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="none" onBlur={num('cap', b.cap)} />
           </span>
         )}
       </BotField>
@@ -1812,7 +1831,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
       <BotField name={name} says="From the 1st. Over it, it answers no more till next month and its workspaces wait. Empty: no limit.">
         {by => (
           <span className="bot-cap">
-            $<input {...by} type="number" min={0.1} max={10000} step={1} defaultValue={b.capMonth ?? ''} placeholder="60" onBlur={num('capMonth', b.capMonth)} />
+            $<input {...by} type="number" min={0.1} max={10000} step={1} defaultValue={b.capMonth ?? ''} placeholder="none" onBlur={num('capMonth', b.capMonth)} />
           </span>
         )}
       </BotField>

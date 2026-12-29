@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { ANSWER_KEYS, cmdClash, cmdFor, cmdLive, cmdMap, cmdOthers, COMMANDS, guestKey, hotkeyClash, keyClash, keyFor, keyLabel, keyMap, keyOk, KEYS, keyShow, overlayKeys } from '../src/shared/keys.ts'
+import { ANSWER_KEYS, cmdClash, cmdFor, cmdLive, cmdMap, cmdOthers, COMMANDS, guestKey, hotkeyClash, keyClash, keyFor, keyLabel, keyMap, keyOk, KEYS, keyShow, overlayKeys, unshift } from '../src/shared/keys.ts'
 
+import { extKeyTaken, sameKey } from '../src/shared/extKeys.ts'
 const press = (key: string, code: string, mods: { meta?: boolean; alt?: boolean; ctrl?: boolean; shift?: boolean } = { meta: true }) => ({ key, code, metaKey: !!mods.meta, altKey: !!mods.alt, ctrlKey: !!mods.ctrl, shiftKey: !!mods.shift })
 
 test('keys: the defaults, yours over them, none, and nothing that would be typed', () => {
@@ -35,6 +36,13 @@ test('keys: a press is its action, by the character first, then by the key; a re
   assert.equal(keyFor(press('k', 'KeyV'), d), 'palette') // Dvorak's K (where QWERTY has V): the character wins
   assert.equal(keyFor(press('[', 'BracketLeft'), d), 'back')
   assert.equal(keyFor(press(',', 'Comma'), d), 'settings')
+  // U305: the shifted bracket, as a US layout types it or as macOS gives it with ⌘; another layout's by its key's character
+  const up = { meta: true, shift: true }
+  assert.deepEqual([keyFor(press('}', 'BracketRight', up), d), keyFor(press('{', 'BracketLeft', up), d), keyFor(press(']', 'BracketRight', up), d)], ['tabNext', 'tabPrev', 'tabNext'])
+  assert.equal(keyLabel(press('*', 'BracketRight', up)), '⇧⌘*', 'a German one stays')
+  assert.equal(keyFor(press('}', 'BracketRight', up), keyMap({ tabNext: '⌃⌥N' })), undefined, 'rebound')
+  assert.equal(keyMap({ help: '⇧⌘}' }).help, '⇧⌘]', 'recorded before: the same keys')
+  assert.equal(unshift('⇧⌘}'), keyLabel(press('}', 'BracketRight', up)), "the element picker's too (settings.pickerKey, compared as it's pressed)")
   assert.equal(keyFor(press('k', 'KeyK', {}), d), undefined) // typed
   assert.equal(keyFor(press('e', 'KeyE'), d), undefined) // a fixed one: App's own
   const m = keyMap({ palette: '⌥⌘P', newWs: '' })
@@ -126,4 +134,12 @@ test("U301: in a page, Laki's keys for getting around are Laki's, a site's own a
   assert.deepEqual(both(press('∆', 'KeyJ', { meta: true, alt: true }), mine), ['next', 'next'])
   assert.deepEqual(both(press('j', 'KeyJ'), mine), [undefined, undefined], "its old keys are the page's")
   assert.equal(guestKey(press('j', 'KeyJ'), d, 'preview', false), undefined, 'the switch off')
+})
+
+test("U341: an extension's key and Laki's, one way of writing them", () => {
+  assert.ok(sameKey('Alt+Cmd+B', '⌥⌘B') && sameKey('Ctrl+Alt+Shift+Cmd+ArrowUp', '⌃⌥⇧⌘ArrowUp') && sameKey('Alt+Enter', '⌥Enter'))
+  assert.ok(!sameKey('Alt+B', '⌥⌘B') && !sameKey('', ''))
+  const k = (ext: string, project?: string) => ({ ext, name: ext, action: 'a', title: 'A', key: 'Alt+Cmd+E', ...(project && { project }) })
+  assert.equal(extKeyTaken(k('x', 'p1'), { all: [k('y', 'p2'), k('x', 'p1')] }), undefined, 'each in its own project')
+  assert.equal(extKeyTaken(k('x'), { all: [k('x')] }), undefined, 'itself')
 })

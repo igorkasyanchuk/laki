@@ -148,7 +148,7 @@ window's use only grows until then). `test/schedule-events.test.ts`.
 On an event (T4, `trigger`: `ci.failed`, `pr.opened`, `pr.review`, `issue.opened`, `push`, `comment`, `webhook`; `branch`, `label`, `by`
 others|me, `gap` minutes, unset 30, `perDay`, unset 10; an agent's task only): no times (`when` '', an empty `rule`,
 no `next`). `webhook` (`hook`: one of `settings.inHooks` by name, `hookEvent` optional; any project, not only a GitHub
-one) isn't read: inbound.ts' `onRequest`, past the signature, replay and rate checks, calls `scheduleHook`, which runs
+one) isn't read: inbound.ts' `onRequest`, past the signature, replay (`replayed`, a check only), safe mode (503) and rate (429) checks, remembers the delivery (`keep`, R362: only one it takes, with no await between the check and it) and calls `scheduleHook`, which runs
 each task on that hook (a project's hook: that project's tasks only; its event, when named) through `onEvent` (gap, runs
 a day) with its body (`HOOK_BODY` 8,000 characters) as `TaskEventIn.body`, fenced by `fillEvent` under `untrusted`
 (`{{event.body}}`: "(its body, below)"); `eventTick` leaves those tasks out. `eventTick` (3 minutes, slow while idle; `LAKI_EVENT_TICK_MS`; skipped while `quotaLow`, the PR scans'

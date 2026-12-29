@@ -45,6 +45,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   })()`)
   const heardIn = () => js<boolean>('window.liveIn === true')
   const link = (url: string) => async () => w.webContents.send('deep-link', url)
+  const pic = async (name: string) => (await new Promise(r => setTimeout(r, 300)), writeFileSync(join(dir, `${name}.png`), (await w.webContents.capturePage()).toPNG())) // a moment within a step
   // U171: in a box with `has` pictures already: one more, words, the caret at 3, the last picture big, 100%, Esc
   const picsBig = async (at: string, box: string, had = 0) => {
     const el = `document.querySelector(${JSON.stringify(box)})`
@@ -281,6 +282,78 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // E34: a task an agent noticed: Suggested in Needs you; dismissed, it's gone
     ['needs-suggested', async () => rpc('suggest', { ws: (await rpc<View>('state')).workspaces.find(w => !w.archived && w.kind === 'worktree')!.id, title: 'Fix the flaky checkout test', why: 'It failed twice today', prompt: 'Make test/checkout reliable' }), () => hasText('.need-unans[data-suggested]', 'Fix the flaky checkout test')],
     ['needs-suggested-off', () => clickText('.need-unans[data-suggested] button', 'Dismiss'), async () => !(await has('.need-unans[data-suggested]'))],
+    // U356: a PR that asks for your review: a card as the others, in two themes and a look with cards of its own; counted
+    ['needs-review', async () => {
+      const gh = join(process.env.HOME ?? '', 'gh')
+      const n = () => js<number>("Number(document.querySelector('.needs-list .project-head').getAttribute('aria-label').split(' ').at(-1))")
+      const before = await n()
+      await rpc('settingsSet', { reviewsFor: true }) // U358: off till asked for
+      writeFileSync(join(gh, 'reviews.json'), JSON.stringify({ data: { search: { nodes: [{ number: 71, title: 'Check operator descriptions', url: 'https://github.com/acme/shop/pull/71', isDraft: false, additions: 95, deletions: 41, createdAt: new Date(Date.now() - 864e5).toISOString(), headRefOid: 'h71', author: { login: 'someuser' }, repository: { nameWithOwner: 'acme/shop' } }] } } }))
+      await waitFor(() => has('.need[data-review]'), 'its card')
+      if ((await n()) !== before + 1) throw new Error(`the heading says ${await n()}, it said ${before} without the review`)
+      const set = (await rpc<View>('state')).settings
+      for (const o of [{ theme: 'laki', themeAuto: false }, { theme: 'laki-light', themeAuto: false }, { design: 'luna' as const }]) {
+        await rpc('settingsSet', o), await nap(500)
+        const off = await js<string>(`(() => {
+          const look = (e, ks) => ks.map(k => getComputedStyle(e)[k]).join(' | ')
+          const mine = document.querySelector('.need[data-review]')
+          const other = document.querySelector('.needs-cards').appendChild(document.createElement('div')) // not one under the pointer, nor the newest: each has a mark of its own
+          other.className = 'need need-wait'
+          const card = ['backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderLeftColor', 'borderLeftWidth', 'borderTopLeftRadius', 'boxShadow']
+          const both = [look(mine, card), look(other, card)]
+          other.remove()
+          if (both[0] !== both[1]) return both.join(' is not ')
+          const [a, b] = [...mine.querySelectorAll('button')].map(x => look(x, ['backgroundColor', 'borderTopColor', 'color']))
+          return a === b ? '' : a + ' is not ' + b
+        })()`)
+        if (off) throw new Error(`${JSON.stringify(o)}: ${off}`)
+        await pic(`needs-review-${Object.values(o)[0]}`)
+      }
+      await rpc('settingsSet', { theme: set.theme ?? null, themeAuto: set.themeAuto ?? null, design: set.design ?? 'classic' })
+    }, () => has('.need[data-review]')],
+    // R367: a turn a spend cap stopped: which limit and how much in its tab; Remove limit takes it off and it goes on
+    ['stop-strip', async () => {
+      const w = await named('fix-cart-total')
+      const tab = async () => (await rpc<View>('state')).tabs.find(t => t.workspace === w.id && t.kind === 'agent')!
+      await link(`laki://ws/${w.id}?tab=${(await tab()).id}`)()
+      const t = await tab()
+      if (!t.resumeId) throw new Error('its chat has no id')
+      await waitFor(async () => /shows as 0\.30/.test(await rpc<string>('screen', { target: t.id })) && (await tab()).status === 'idle', 'its first answer', 15000)
+      writeFileSync(join(process.env.HOME ?? '', '.claude/projects/-Users-demo-code-shop', `${t.resumeId}.jsonl`), `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'spent', model: 'claude-opus-4-6', usage: { input_tokens: 0, output_tokens: 125000 } } })}\n`) // $3.13
+      await rpc('send', { target: t.id, text: 'slow work' })
+      await waitFor(async () => (await tab()).status === 'running', 'its turn')
+      await nap(400) // its keys read
+      await rpc('wsSet', { id: w.id, cap: '$3' })
+      await waitFor(() => hasText('.stop-strip', "Stopped by this workspace's spend cap: "), 'the strip')
+      await pic('stop-strip')
+      await clickText('.stop-strip button', 'Remove limit')
+      await waitFor(async () => !(await has('.stop-strip')), 'the strip gone')
+      await waitFor(async () => (await tab()).status === 'idle' && !(await named('fix-cart-total')).capOver, 'it went on')
+    }, async () => !(await named('fix-cart-total')).spend],
+    // S111: that PR is a fork's: Review brings none of yours in; the strip over its terminal, Run setup…'s look, then it
+    ['fork-held', async () => {
+      const gh = join(process.env.HOME ?? '', 'gh')
+      const was = await js<string | undefined>("document.querySelector('.ws.sel')?.closest('[data-row]')?.dataset.row.slice(3)")
+      writeFileSync(join(gh, 'prhead.json'), JSON.stringify({ number: 71, title: 'Check operator descriptions', url: 'https://github.com/acme/shop/pull/71', headRefName: 'operators', baseRefName: 'main', isCrossRepository: true, headRepositoryOwner: { login: 'someuser' } }))
+      writeFileSync(join(gh, 'checkout'), 'operators')
+      await clickText('.need[data-review] button', 'Review')
+      const made = async () => (await rpc<View>('state')).workspaces.find(w => w.forkHeld)
+      await waitFor(async () => !!(await made()), 'its workspace')
+      const { id } = (await made())!
+      rmSync(join(gh, 'reviews.json'))
+      await rpc('settingsSet', { reviewsFor: null })
+      await waitFor(async () => (await has('.term-wrap[data-review]')) && (await js<string>("document.querySelector('.ws.sel')?.closest('[data-row]')?.dataset.row.slice(3)")) === id, 'its Review tab')
+      await clickText('.tabbar .tab', 'shell')
+      await waitFor(() => hasText('.fork-strip', 'PR #71 is from a fork (someuser)'), 'the strip')
+      await clickText('.fork-strip button', 'Run setup…')
+      await waitFor(() => hasText('.fork-strip .show-text', 'Changed in this PR'), 'the look')
+      await pic('fork-held-look')
+      await js("document.querySelector('.fork-strip .show-open button').click()")
+      await waitFor(async () => !(await made()) && !(await has('.fork-strip')), 'let go')
+      await rpc('wsRm', { id, allowLose: true })
+      for (const f of ['prhead.json', 'checkout']) rmSync(join(gh, f))
+      if (was) await link(`laki://ws/${was}`)(), await nap(500)
+    }, async () => !(await has('.need[data-review]'))],
     ['switch-apart', null, () => apart('.reader-switch', '.pane.active .xterm-screen')], // U2: Terminal | Reader off the terminal's lines
     // Settings › Terminal › Smooth cursor (termCursor.ts): on, the focused terminal still takes keys and its cursor element
     // sits inside the screen at the prompt; off again for the rest
@@ -722,6 +795,26 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it; down to the
     // window's foot as the page (Frosted: it starts under the title row, the page in it)
     ['board-sidebar', null, () => js<boolean>(`(([s, m]) => getComputedStyle(s).visibility === 'hidden' && s.getBoundingClientRect().width > 0 && s.getBoundingClientRect().height > innerHeight / 2 && Math.abs(s.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom) < 2 && m.getBoundingClientRect().left < s.getBoundingClientRect().right)([document.querySelector('.sidebar'), document.querySelector('.main')])`)],
+    // U186: a Backlog to-do edited in place; one changed elsewhere meanwhile shows both
+    ['board-todo-edit', async () => {
+      const p = (await rpc<View>('state')).projects.find(x => x.name === 'shop')!
+      const t = await rpc<{ id: string }>('todoAdd', { project: p.id, text: 'Fix teh total' })
+      await waitFor(() => hasText('.board-card.todo .board-text', 'Fix teh total'), 'its card')
+      await js("[...document.querySelectorAll('.board-card.todo .board-text')].find(x => x.textContent === 'Fix teh total').click()")
+      await waitFor(() => has('.board-card.editing textarea'), 'its box')
+      const put = (text: string) => js(`(b => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(b, ${JSON.stringify(text)}), b.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.board-card.editing textarea'))`)
+      await put('Fix the total')
+      // a press on ＋ leaves the box its focus: else it closes before the file picker opens
+      if (await js<boolean>("document.querySelector('.board-card.editing .prompt-tools label').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))")) throw new Error('a press on ＋ takes the focus out of the box')
+      await rpc('todoSet', { id: t.id, text: 'Fix teh total, and tax' })
+      await waitFor(() => hasText('.board-newer', 'and tax'), 'the newer one')
+      await pic('board-todo-edit')
+      await clickText('.board-newer button', 'Save mine over it')
+      await waitFor(async () => !(await has('.board-card.editing')), 'saved')
+      const now = (await rpc<View>('state')).todos!.find(x => x.id === t.id)
+      if (now?.text !== 'Fix the total') throw new Error(`it is ${now?.text}`)
+      await rpc('todoRm', { id: t.id })
+    }, async () => !(await hasText('.board-card.todo .board-text', 'Fix the total'))],
     // Watch: the whole window, a tile per workspace at work (the demo's asks first, each read out by its label); Esc leaves
     ['watch', link('laki://watch'), async () => (await js<boolean>("(t => !!t && t.dataset.state === 'asking' && /, asking: /.test(t.getAttribute('aria-label')))(document.querySelector('.watch-tile'))")) && (await js<boolean>("(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector('.watch').getBoundingClientRect())"))],
     ['watch-esc', key('Escape'), async () => !(await has('.watch'))],
@@ -1176,9 +1269,49 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("document.querySelectorAll('.bot-live-task').length === 2"), 'both tasks')
     }, async () => (await hasText('.bot-live-head', '2 tasks waiting, not on you')) && (await hasText('.bot-live-task', 'waits on a time: at 11:00')) && !(await has('.bot-live[data-tone="waiting"]'))],
     ['bots-waits-done', () => js("document.querySelector('.bot-live-task [aria-label=\"Mark done\"]').click()"), () => hasText('.bot-live-head', '1 task waiting, not on you')],
+    // U355: ▷ Run goes where the message links to, not to the workspace open behind the page; back to the chat after
+    ['bots-run-in', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      const to = await named('checkout-flow')
+      await botSays(helper.bot, `Run it here: [a shell](laki://ws/${to.id})\n\n\`\`\`sh\necho from the bot\n\`\`\``)
+      await waitFor(() => hasText('.bots-page .md-run', 'Run in checkout-flow'), 'its button, by name')
+      const had = (await rpc<View>('state')).tabs.map(t => t.id)
+      await clickText('.bots-page .md-run', 'Run in checkout-flow')
+      const made = async () => (await rpc<View>('state')).tabs.find(t => !had.includes(t.id) && t.kind === 'shell')
+      await waitFor(async () => (async t => !!t && t.workspace === to.id && (await rpc<string>('screen', { target: t.id })).includes('echo from the bot'))(await made()), 'typed in a shell of that workspace')
+      await rpc('tabClose', { id: (await made())!.id })
+      await click('[data-rail="bots"]')()
+    }, '.bots-page .ai-thread'],
     // U170: a bot's chat with its strip of background work open and the caret in its box, the window made shorter and
     // taller, under the page a terminal still as tall as before (it fits itself a frame later): the window's frame never
     // moves (the document was that much taller, so a focus or a scrollIntoView pulled the whole window up)
+    // U357: While you were away closed a line at a time, kept over a page change; its bot's ✕ takes the rest
+    ['bots-digest-line', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      for (const x of ['the cards are in.', 'the page is checked.']) await botSays(helper.bot, `Done: ${x}`)
+      const again = async () => (await click('[data-rail="projects"]')(), await waitFor(async () => !(await has('.bots-page')), 'Bots left'), await click('[data-rail="bots"]')(), await waitFor(() => has('.bots-digest'), 'the block'))
+      const lines = () => js<number>("document.querySelectorAll('.bots-digest-done').length")
+      await js(`localStorage.setItem('laki.digestSince', '${Date.now() - 3600e3}')`)
+      await again()
+      const n = await lines()
+      if (n < 2) throw new Error(`${n} lines`)
+      await js("document.querySelector('.bots-digest-done [aria-label=\"Dismiss this line\"]').click()")
+      await waitFor(async () => (await lines()) === n - 1, 'one gone')
+      await again()
+      if ((await lines()) !== n - 1) throw new Error('it came back')
+      await pic('bots-digest-closed')
+      await waitFor(async () => (await js("document.querySelector('.bots-digest-row > [aria-label=\"Dismiss this bot\"]')?.click()"), !(await has('.bots-digest'))), 'every bot closed')
+    }, () => js<boolean>("!localStorage.getItem('laki.digestSince')")],
+    // A184: a question that says what it does with no answer: the time on that option, Wait for me takes it off
+    ['bots-ask-auto', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      await botSays(helper.bot, 'Asked.', { name: 'laki_ask', args: { question: 'Name the release branch?', options: ['release-2', 'rel/2.0'], default: 'release-2', by: '2h' } })
+      await waitFor(() => js<boolean>("/^release-2 · at \\d\\d:\\d\\d$/.test(document.querySelector('.bots-page .ai-options button')?.textContent.trim() ?? '')"), 'the time on its option')
+      await pic('bots-ask-auto')
+      await clickText('.bots-page .ai-answer .link', 'Wait for me')
+      await waitFor(async () => !(await hasText('.bots-page .ai-answer', 'Goes with')), 'the time off')
+      await rpc('aiAsk', { chat: `bot:${helper.bot}`, text: 'release-2' }).catch(() => {}) // answered: its turn has no model to go on with
+    }, async () => !(await hasText('.bots-page .ai-options button', '· at'))],
     ['bots-live', async () => {
       if (!helper) throw new Error('bots-work made no bot')
       const tasks = async () => (await rpc<View>('state')).bots!.find(b => b.id === helper!.bot)!.tasks ?? []
@@ -1873,6 +2006,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await put(was)
       await click('.ship-sheet [aria-label="Close (Esc)"]')()
     }, async () => !(await has('.ship-preview'))],
+    // U188: a base picked from the branches; one the remote hasn't is said and holds Open PR only (this one has its PR: Push stays)
+    ['ship-base', async () => {
+      await waitFor(async () => !(await has('.ship-form')), 'the sheet closed')
+      await click('.tabbar [aria-label^="Ship:"]')()
+      await waitFor(() => has('.ship-base > button:not(:disabled)'), 'its base')
+      const was = await js<string>("document.querySelector('.ship-base > button > span').textContent")
+      await click('.ship-base > button')()
+      await waitFor(async () => (await hasText('.menu', 'Another branch by name')) && (await hasText('.menu', 'main')), 'the branches')
+      await nap(250)
+      await pic('ship-base')
+      await key('Escape')()
+      await waitFor(async () => !(await has('.menu')), 'the menu closed')
+      if ((await js<string>("document.querySelector('.ship-base > button > span')?.textContent ?? ''")) !== was) throw new Error('Esc in the menu closed the sheet or changed its base')
+      await click('.ship-sheet [aria-label="Close (Esc)"]')()
+    }, async () => !(await has('.ship-form'))],
     // U103: a title typed, the sheet closed and opened again: it's there, said so; Use the draft: Laki's again
     ['ship-again', async () => {
       const title = '.ship-form input[placeholder^="From the commits"]'
@@ -3070,6 +3218,58 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       if (subs > 0) await waitFor(() => at(subs), 'the one with a menu of its own'), await key(' ')(), await waitFor(() => js<boolean>("document.querySelectorAll('.menu').length === 2 && document.activeElement === document.querySelectorAll('.menu')[1].querySelector('.menu-item')"), "its submenu's first"), await key('Escape')(), await waitFor(() => at(subs), 'back on it')
       await key('Escape')()
     }, () => js<boolean>("!document.querySelector('.menu') && document.activeElement === document.querySelector('.ws-more')")],
+    // U309: ⌘F in a Review of 50 files with the word: ⏎ goes through every one, 40 drawn at most, and round to the first
+    ['review-find-far', async () => {
+      const w = await named('dark-mode')
+      const many = join(w.path, 'many')
+      mkdirSync(many, { recursive: true })
+      for (let i = 1; i <= 50; i++) writeFileSync(join(many, `f${String(i).padStart(2, '0')}.txt`), `one\nneedleword ${i}\nmany/x\n`)
+      try {
+        await click(row(w.id))()
+        await waitFor(() => has('.review-tab'), 'the Review tab')
+        await click('.review-tab')()
+        await waitFor(async () => (await js<number>("document.querySelectorAll('.full-review section.fr-file [data-file^=\"many/\"]').length")) === 50, 'the fifty', 20_000)
+        await js("document.querySelector('.full-review').closest('[data-find]')?.dispatchEvent(new CustomEvent('laki-find')) ?? document.querySelector('.full-review').dispatchEvent(new CustomEvent('laki-find'))")
+        await waitFor(() => has('.diff-find input'), 'the find bar')
+        await js("(e => (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 'needleword'), e.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.diff-find input'))")
+        await waitFor(() => hasText('.find-note', 'in 40 of 50 files'), 'how many of them')
+        const at = () => js<string>("(r => r ? r.startContainer.parentElement.closest('section.fr-file').querySelector('[data-file]').dataset.file : '')([...(CSS.highlights.get('laki-find-on') ?? [])][0])")
+        await waitFor(async () => (await at()).endsWith('f01.txt'), 'the first')
+        const seen = [await at()]
+        for (let i = 0; i < 50; i++) {
+          await js("document.querySelector('.diff-find input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))")
+          await waitFor(async () => (await at()) !== seen.at(-1), `on from ${seen.at(-1)}`)
+          seen.push(await at())
+        }
+        if (new Set(seen).size !== 50 || seen.at(-1) !== seen[0]) throw new Error(`it went ${seen.map(x => x.slice(6, 8)).join(' ')}`)
+        // find's 40, and those near the view (this workspace's own few): the ones round the last step's go once it has scrolled off
+        await waitFor(async () => (await js<number>("document.querySelectorAll('.full-review section.fr-file .sp-diff').length")) <= 48, '48 files drawn at most')
+        await pic('review-find-far')
+        // a word in every path too: past the 40th, the 41st's own line, not its head and on to the 42nd's
+        await js("(e => (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 'many/'), e.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.diff-find input'))")
+        await waitFor(async () => (await js<string>("document.querySelector('.find-count').textContent")) === '1/90' && (await at()).endsWith('f01.txt'), "50 heads and 40 files' lines")
+        const on = (n: number) => js(`(e => { for (let i = 0; i < ${n}; i++) e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })(document.querySelector('.diff-find input'))`)
+        await on(79), await waitFor(async () => (await at()).endsWith('f40.txt'), "the 40th's line")
+        await on(1), await waitFor(async () => (await at()).endsWith('f41.txt'), 'the 41st')
+        await on(1), await nap(100)
+        if (!(await at()).endsWith('f41.txt')) throw new Error(`past its line, to ${await at()}`)
+        await click('.diff-find [title^="Close"]')()
+      } finally {
+        rmSync(many, { recursive: true, force: true })
+      }
+    }, async () => !(await has('.diff-find'))],
+    // U305: ⇧⌘] through its tabs and round to where it began
+    ['tab-step', async () => {
+      const at = () => js<number>("[...document.querySelectorAll('.tabbar .tab')].findIndex(t => t.classList.contains('sel'))")
+      const press = (code: string) => js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${q('')} + (${q(code)} === 'BracketRight' ? '}' : '{'), code: ${q(code)}, metaKey: true, shiftKey: true, bubbles: true, cancelable: true }))`)
+      const [n, was] = [await js<number>("document.querySelectorAll('.tabbar .tab').length"), await at()]
+      if (n < 2) throw new Error(`${n} tabs`)
+      const seen = [was]
+      for (let i = 0; i < n; i++) await press('BracketRight'), await nap(120), seen.push(await at())
+      if (seen.at(-1) !== was || new Set(seen).size !== n) throw new Error(`it went ${seen.join(' › ')}`)
+      await press('BracketLeft'), await waitFor(async () => (await at()) === seen.at(-2), 'back round the end')
+      await press('BracketRight')
+    }, () => has('.tabbar')],
     // F82: its setup script failed: the strip over its agent's box, Dismiss
     ['setup-failed', async () => {
       const cf = await named('checkout-flow')

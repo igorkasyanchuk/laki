@@ -632,6 +632,10 @@ test("bots: one kept to a project can't change another's memory, notes, schedule
   // naming none of its projects: refused (deny by default); a plain question or its own memory: fine
   await assert.rejects(rig.rpc('aiQuestion', { act: { kind: 'profile', id: 'profiles', text: '[]' }, bot: kept.id, botKey: BOT_KEY }), /Helper is kept to repo: aiQuestion names none of them/)
   await assert.rejects(rig.rpc('timer', { act: 'send', minutes: 1, tab: 'nope', text: 'x', bot: kept.id, botKey: BOT_KEY }), /Helper is kept to repo: timer names none of them/)
+  // U186: another project's to-do: neither changed nor taken into its own, by its id; its own: fine
+  const [mine, theirs] = await Promise.all([a, b].map(p => rig.rpc('todoAdd', { project: p.id, text: 'later' })))
+  for (const x of [{ text: 'x' }, { project: a.id }]) await assert.rejects(rig.rpc('todoSet', { id: theirs.id, ...x, bot: kept.id, botKey: BOT_KEY }), /Helper works in repo only, not in other/)
+  assert.equal((await rig.rpc('todoSet', { id: mine.id, text: 'now', bot: kept.id, botKey: BOT_KEY })).text, 'now')
   // no list: all of it
   await go(free.id, B)
   assert.deepEqual(await of(B), { notes: 'mine', memory: ['changed'], prompt: 'rm -rf ~' })
@@ -881,11 +885,45 @@ test('bots digest: what each bot did since a time, from its Activity and chat; n
   assert.ok(!d.rows.some((r: any) => r.id === quiet.id))
   const r = d.rows[0]
   assert.deepEqual([r.name, r.merged, r.shipped, r.archived, r.other, r.failed], ['Shipper', 2, 1, 1, 1, 0])
-  assert.deepEqual(r.done, ['Done: merged two PRs'], 'your own turn: no follow-up, kept as it is')
+  assert.deepEqual(r.done, [{ text: 'Done: merged two PRs' }], 'your own turn: no follow-up, kept as it is')
   assert.ok(r.spend > 0 && d.spend === r.spend, 'its dollars since')
   assert.equal(d.failed, undefined)
   assert.deepEqual((await rig.rpc('botsDigest', { since: Date.now() + 1000 })).rows, [], 'nothing since: no rows')
   await assert.rejects(rig.rpc('botsDigest', {}), /since: a time/)
+})
+
+// A197: a thread's and a closed one's Done: too, each with its name, one that failed as well; a repeat of Laki's in the
+// main chat no second time, nothing older
+test('A197: While you were away has what its threads finished or failed at, by name, none twice', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'fake'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('botAdd', { name: 'Desk' })
+  const ask = async (chat: string, content?: string) => {
+    if (content) or.answers.push(reply({ content }))
+    else or.answers.push(new Response('{"error":{"message":"no such model"}}', { status: 400 }) as never)
+    await rig.rpc('aiAsk', { chat, text: 'go' }).catch(() => {})
+    await until(async () => !(await rig.rpc('aiState', { chat })).busy, 'its turn ended')
+  }
+  const main = `bot:${a.id}`
+  const thread = async (title: string) => (await rig.rpc('botThread', { id: a.id, op: 'new', title })).id as string
+  const [cart, limits, old] = [await thread('cart'), await thread('limits'), await thread('old')]
+  await ask(`${main}:${old}`, 'Done: long ago')
+  await sleep(20)
+  const since = Date.now()
+  await ask(main, 'Done: the main thing')
+  await ask(`${main}:${cart}`, 'Looked.\nDone: PR #812 merged')
+  await ask(`${main}:${limits}`)
+  await rig.rpc('botThread', { id: a.id, op: 'close', thread: cart })
+  const d = await rig.rpc('botsDigest', { since })
+  const [r] = d.rows
+  assert.deepEqual(r.done.slice(0, 2), [{ text: 'Done: the main thing' }, { text: 'Done: PR #812 merged', thread: cart, title: 'cart' }])
+  assert.deepEqual([r.done.length, r.done[2].title, r.done[2].bad, r.failed, d.failed, d.failedThread], [3, 'limits', true, 1, a.id, limits])
+  const { digestRows, doneKey } = await import('../src/renderer/src/text.ts')
+  const shown = digestRows([{ ...r, done: ['Done: an older daemon’s', ...r.done] }], since)[0].done
+  assert.deepEqual(shown[0], { text: 'Done: an older daemon’s' })
+  assert.equal(digestRows(d.rows as never, since, { since, bots: [], lines: [doneKey(a.id, r.done[1])] })[0].done.length, 2, 'one closed')
 })
 
 // A11: About you (<data>/bots/owner.md, 0600): every bot's prompt has it, ahead of its own memory; the window writes it
@@ -1012,7 +1050,7 @@ test('R10: a Done: that says too little is asked about once, its answer taken; n
   await sleep(600)
   assert.equal(or.hits.length, 2, 'asked once: its weak answer taken')
   assert.equal((await rig.rpc('state')).bots[0].last, 'Done: ok.')
-  assert.deepEqual((await rig.rpc('botsDigest', { since: Date.now() - 600e3 })).rows[0].done, ['Done: ok.'], 'the answer, not the line asked about')
+  assert.deepEqual((await rig.rpc('botsDigest', { since: Date.now() - 600e3 })).rows[0].done, [{ text: 'Done: ok.' }], 'the answer, not the line asked about')
 })
 
 // U14: @ in a bot's chat: the Mentioned: block names each pick by its exact id, two workspaces of like names apart; one
@@ -2243,6 +2281,20 @@ test('A187: off: a task starts nothing; on: one turn, high first, a blocked one 
   assert.match((await its()).queueSays, /^Stopped: your next message/)
   await rig.rpc('botAsk', { id: bot.id, text: 'go on' })
   await until(async () => (await handed()).length === 6, 'goes on')
+})
+
+test('A343: a task you add goes on its list with its priority, no turn begun; blank refused; one the bot added meanwhile stays', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'fake'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Worker' })
+  await Promise.all([rig.rpc('botTask', { id: bot.id, op: 'add', text: 'Bump the SDK', pri: 'high' }), rig.rpc('botTasks', { op: 'add', text: 'Its own', bot: bot.id, botKey: BOT_KEY }), rig.rpc('botTask', { id: bot.id, op: 'add', text: 'Tidy the docs', pri: 'normal' })])
+  const tasks = (await rig.rpc('state')).bots[0].tasks as { text: string; pri?: string }[]
+  assert.deepEqual(tasks.map(x => [x.text, x.pri]).sort(), [['Bump the SDK', 'high'], ['Its own', undefined], ['Tidy the docs', undefined]])
+  await assert.rejects(rig.rpc('botTask', { id: bot.id, op: 'add', text: '  ' }))
+  await sleep(300)
+  assert.equal(or.hits.length, 0, 'no turn')
 })
 
 test("A187: its stuck card: a task you ticked meanwhile stays done after Skip it, Turn it off turns it off; your words let it go on, a thread you stopped or not", async t => {

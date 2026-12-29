@@ -18,6 +18,9 @@ import { askLate } from './lateAsks.ts'
 import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { scriptKept, scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
+import { branchForeign, prForeign, subsOn } from './forkHeld.ts'
+import { leadMode, startCheck } from './wsNewChecks.ts'
+export { leadMode, startCheck }
 import { teamHold, teamHook, teamSweep } from './team.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, askMark, type Perm, permOf, rulePattern, notable, sayable, standing, TELL_WHY, waitKind } from '../shared/ask.ts'
 import { mcpDeny, mcpHeld } from './mcpRules.ts' // C16
@@ -28,13 +31,13 @@ import { fileURLToPath } from 'node:url'
 import { logTail, priorOf, readJson, writeAtomic } from '../shared/conn.ts'
 import { logSummaryText, summarizeLog } from '../shared/logSummary.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
-import { AGENT_NAMES, agentBin, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
+import { AGENT_NAMES, agentBin, FORK_HELD, endpointOk, MASK, type TurnMark, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, ANSWER_WHY, answerOk, API,
   type Doctor, doctorRows, doctorText, EFFORTS, FAST, SUBAGENTS, subagentsCheck, GOAL_SAYS, type GoalState, type ClosedTab, flowsOn, type Gate,
   type AccountAgent, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, codexBoxed, PERM_WORDS, permInArgs, permOfArgs, withinCeiling,
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, netEntryOk, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
-  type Sep, type Settings, SLEEP_AFTER, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
+  type Sep, type Settings, specsOn, botsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
   type BotRoom, type MachineLoad, type View, type TurnChanges, type TabLoop, agentOn, CHAT_KEEP_DAYS, NO_PROJECT, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck, wsShown } from '../shared/types.ts'
 import type { PromptCtx, PromptRec } from '../shared/promptHistory.ts'
 import { maskPrompt, promptAdd, promptNoise, typedOf } from '../shared/promptHistory.ts'
@@ -46,6 +49,7 @@ import { planDone, planFrom, stepsPct, stepsPlan, type TabPlan } from '../shared
 import { loopCmd, loopFeed, loopNew, type LoopSeen } from '../shared/loop.ts'
 import { signedOutNow, usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
 import { FLOW_ENDED, flowView, pausedFlows } from '../shared/workflow.ts'
+import { beforeMissed } from './beforeUpdate.ts'
 import { DATA_SECRETS, dir, flowTrustDrop, inRig, walkFile } from './dir.ts'
 import { lookDefaults } from './lookDefaults.ts'
 import { STARTER_DROPPED } from './starterEnv.ts'
@@ -54,7 +58,7 @@ import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
 import { botsView } from './bots.ts'
 import { leftoversView } from './leftovers.ts'
-import { ghAccountOk, GH_AS_OUT, ghRun, ghTab } from './ghAccount.ts'; import { reviewsView } from './reviewsFor.ts'; import { landView } from './landWatch.ts'
+import { ghAccountOk, GH_AS_OUT, ghRun, ghTab } from './ghAccount.ts'; import { reviewsTurned, reviewsView } from './reviewsFor.ts'; import { landView } from './landWatch.ts'
 import { latersView } from './later.ts'
 import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
@@ -81,9 +85,9 @@ import { type SignedOut, signedOutView, turnSignedOut } from './signin.ts'
 import type { McpAuth } from './mcpAuth.ts'
 import { PTY_PROTO, ptySock } from '../ptyhost/proto.ts'
 import { helperBin } from '../shared/helper.ts'
-import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey, toolResult } from './widgets.ts'
+import { type GateBy, gatingOf, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey, toolResult } from './widgets.ts'
 import { artifacts, canvases, keepPublished, links, type Published, publishedBy } from './artifacts.ts'
-import { asleep, behind, isLive, restoredAt, sleepNow, wake } from './resources.ts'
+import { asleep, behind, isLive, restoredAt, sleepMins, sleepNow, wake } from './resources.ts'
 import { botQuiet, delegated, phone, phoneLong, prune, pushed, pushFails, riskTold } from './phone.ts'
 import { lastKeep, screenSaid } from './reply.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
@@ -92,6 +96,7 @@ import { serversView } from './servers.ts'
 import { remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunnels, tunnelsOf } from './remote.ts'
 import { setupTold, stuck, stuckScan } from './stuck.ts'
 import { wakeOffered, wakeScan } from './wakeOffer.ts'
+import { stopScan } from './stopWhy.ts'
 import { bgHold, bgHoldScan } from './bgHold.ts'
 import { nudgeHold, nudgeTaken } from './nudge.ts'
 import type { CheckEnd } from './checkTurn.ts'
@@ -124,7 +129,7 @@ import { guardsLive } from '../shared/talk.ts'
 import { newerThanTested, TESTED } from '../shared/agentTested.ts'
 import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapBin, wrapped, wrapSeen } from './wrapBox.ts'
 import { keepFile, unsavedFiles } from './unsavedFiles.ts'
-import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveSaid, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies } from './stateSave.ts'
+import { backups, backupToday, diskFullNow, lastSaved, newestCopy, readState, rescueLook, save, saveSaid, saveErrNow, saveFlush, saveNow, saveStop, scrubCopies, StateBad } from './stateSave.ts'
 import { agentCmd, cursorHookOf, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
 import { ended as scriptEnded, shellsBusy } from './scriptEnd.ts'
@@ -337,7 +342,7 @@ export function load() {
       const broken = `${statePath}.broken-${Date.now()}`
       renameSync(statePath, broken)
       log(`state.json unreadable (${(e as Error).message}): kept as ${broken}`)
-      lost = "one Laki couldn't read"
+      lost = `one Laki couldn't read${e instanceof StateBad ? ` (${e.message})` : ''}`
     }
     if (!lost) backupToday()
   }
@@ -855,7 +860,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
     scripts: RUN_SCRIPTS.filter(k => typeof c[k] === 'string' && c[k].trim()),
     // what the scans found: its diff's size, a broken worktree, the radar, the Done check, its proof, annotations
     stat: stats.get(w.id),
-    broken: broken.get(w.id), gitOp: gitOps.get(w.id), // a paused rebase, merge, cherry-pick or revert (pr.ts)
+    broken: broken.get(w.id), gitOp: gitOps.get(w.id), gating: gatingOf(w.id), // a paused rebase, merge, cherry-pick or revert (pr.ts)
     overlaps: collisions.get(w.id),
     check: checks.get(w.id),
     proof: proofs.get(w.id),
@@ -2670,6 +2675,7 @@ export function settingsSet(o: Settings, own = false) {
   changed()
   if ('diffStat' in o || 'fullReview' in o) void scanStats('') // its numbers now, not at the next scan
   if ('radar' in o) void scanOverlaps()
+  if (!!state.settings.reviewsFor !== !!was?.reviewsFor) reviewsTurned() // U358
   if ('statusBridge' in o || 'storageDir' in o || 'chatKeepDays' in o || 'thinking' in o) writeHooks() // claude's settings files with or without the status line; S6: the sandbox's storage folder
   if (dirs(state.settings) !== dirsWere) scanWidgets() // the folders added or taken out, dev mode's (an agent's) too
   if ((fb => fb(was) !== fb(state.settings))((x?: Settings) => JSON.stringify([x?.limitFallback, x?.limitFallbackPaused]))) for (const t of state.tabs) (r => r?.limit && r.limit > Date.now() && fallback(t, r.limit))(rt.get(t.id)) // Auto fallback's order or pauses changed (a Resume): a tab stuck at its limit tries again now, not at the reset
@@ -2992,7 +2998,7 @@ export type NewWs = { schedule?: string /* W111: the task whose run makes it, ma
   local?: boolean; another?: boolean; browser?: string; forkOf?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean;
   race?: string; issue?: string; issueParts?: { comments?: boolean; pictures?: boolean } /* F105: false: that part left out (issueStart.ts) */; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
   from?: string; fromTab?: string; named?: boolean; vars?: boolean; flow?: string; hops?: number; agent?: string; noSetup?: boolean; codespace?: string; mcp?: Record<string, boolean>; skillsOff?: string[];
-  startAt?: number | 'limit'; outside?: boolean; byClient?: string; cap?: unknown } // cap: its spend cap (cap.ts capParse: $5, 2M tokens); outside: its prompt quotes an outsider's text (a scheduled task's event): no PR guessed
+  startAt?: number | 'limit'; outside?: boolean; byClient?: string; cap?: unknown; forkHeld?: string /* S111: made on a held one's commits by their id (turnFork, a split, a batch's next step): held as it is; never an RPC's */ } // cap: its spend cap (cap.ts capParse: $5, 2M tokens); outside: its prompt quotes an outsider's text (a scheduled task's event): no PR guessed
   // from it (prIn); startAt: its agent later (ws.pending), at that time or as its plan limit resets; hops: the run's (flow) events' (Cause);codespace: a cloud
   // workspace, on that machine type ('': the repo's first); noSetup: a worktree without its setup script (its .worktreeinclude copy still), ws.noSetup; vars: its
   // prompt's agent variables ({{branch}}…) filled: a template's, an action's, a scheduled one; flow: the workflow run making it (workflow.ts' begin), its ws.flow
@@ -3015,7 +3021,7 @@ export function ghSays(x: unknown, what: string, e = (x ?? {}) as { stderr?: unk
 }
 
 // --pr: a GitHub PR (its URL, or its number in the project's repo), through your gh
-type PRHead = { number: number; title: string; url: string; headRefName: string; baseRefName: string; isCrossRepository: boolean; headRepositoryOwner?: { login: string } }
+type PRHead = { number: number; title: string; url: string; headRefName: string; baseRefName: string; isCrossRepository?: boolean; headRepositoryOwner?: { login: string } }
 export async function prHead(proj: Project, ref: string): Promise<PRHead> {
   const { stdout } = await exec(proj, 'gh', ['pr', 'view', '--json', 'number,title,url,headRefName,baseRefName,isCrossRepository,headRepositoryOwner', '--', ref], { timeout: 20000 }).catch(e => {
     throw new Error(ghSays(e, `PR ${ref}`))
@@ -3106,7 +3112,7 @@ async function synced(proj: Project, base: string, step: (text: string) => void)
 // N14: the caller main.ts found by its process wins over what the RPC says; a from it says (MCP's $LAKI_WORKSPACE) is
 // kept only as a non-blank string ('' would skip every agent check: agentNoCmd, cloudCheck, the agent's mark)
 export const saidFrom = (v: unknown) => (typeof v === 'string' && v.trim()) || undefined
-export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, snap: ____, schedule: _____, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
+export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, snap: ____, schedule: _____, forkHeld: ______, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
 export async function wsNew(o: NewWs): Promise<Workspace> {
   await agentCliMod.probesReady()
   if (o.cap !== undefined) capParse(o.cap) // its error before anything is made
@@ -3127,17 +3133,6 @@ export async function wsNew(o: NewWs): Promise<Workspace> {
     step(`failed: ${firstLine(e)}`)
     throw e
   }
-}
-// #6: a worker an agent starts with no mode of its own starts in its lead's mode now (a claude's as its footer shows it,
-// else the one it started in), where the worker's agent has that mode (PERMS share their ids: Claude's auto is Codex's
-// auto); never one that never asks (agentNoCmd's rule) or that leaves a sandbox its profile keeps. Else its profile's
-export function leadMode(fromTab: string | undefined, agent: Agent, preset: string, sandbox?: boolean) {
-  const t = state.tabs.find(x => x.id === fromTab && x.kind === 'agent')
-  const perm = t && (rt.get(t.id)?.mode ?? t.perm)
-  if (!t || !perm || !PERMS[agent]?.some(x => x[0] === perm)) return undefined
-  const prof = presetNamed(preset)
-  if (neverAsks(agent, perm, ownArgs(agent, prof?.args)) || ((sandbox ?? prof?.sandbox) && sandboxOff(agent, perm, ownArgs(agent, prof?.args)))) return undefined
-  return { perm, from: t.alias ? `@${t.alias}` : t.name }
 }
 async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace> {
   const proj = findProject(o.project)
@@ -3217,6 +3212,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     let branch = reuse ?? `${branchPrefix(proj)}${id}`
     if (!proj.host) mkdirSync(dirname(path), { recursive: true, mode: 0o700 }) // only the folders it makes (yours stay as they are); git makes a host's
     if (!pr) base = await synced(proj, base, step)
+    const held = o.forkHeld ?? (pr ? await prForeign(proj, pr, o.pr!) : ((await branchForeign(proj, reuse)) ?? (await branchForeign(proj, base)))) // S111
     const has = (ref: string) => hasRef(proj, ref)
     // a base asked for (the page's, laki new --base, a scheduled task's) that isn't here: origin's when it has one,
     // else refused in words (git's are "invalid reference"), never off another branch
@@ -3226,7 +3222,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     }
     const paths = proj.host ? undefined : proj.paths // F6: only these folders of it (sparse.ts)
     const add = pr ? [path, '--detach'] : reuse ? [path, reuse] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), o.snap ?? base] // --no-track: a push never goes to origin's base
-    if (!pr && !reuse && !o.snap && (await spareTake(proj, path, branch, base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
+    if (!pr && !reuse && !o.snap && !held && (await spareTake(proj, path, branch, base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
     else {
       step(`git worktree add ${add.join(' ')} (in ${proj.path})${paths ? `, only ${paths.join(', ')}` : ''}`)
       await sparseAdd(proj, paths, path, ...add.slice(1)).catch(e => {
@@ -3252,7 +3248,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
       // a base you have no branch of (a release branch): origin's, for the diff
       if (!(await has(`refs/heads/${base}`)) && (await has(`refs/remotes/origin/${base}`))) base = `origin/${base}`
     }
-    ws = { id, project: proj.id, path, ...(proj.host && { host: proj.host }), ...(paths && { paths }), branch, base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(pr ? { prUrl: pr.url } : !reuse && { madeBranch: true }), ...((pr?.isCrossRepository || o.fork) && { fork: true }), ...(!want && { untitled: true }) } // untitled: ws-<tail>, named by its first prompt
+    ws = { id, project: proj.id, path, ...(proj.host && { host: proj.host }), ...(paths && { paths }), branch, base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(pr ? { prUrl: pr.url } : !reuse && { madeBranch: true }), ...((held || o.fork) && { fork: true }), ...(held && { forkHeld: held }), ...(!want && { untitled: true }) } // untitled: ws-<tail>, named by its first prompt
     if (nonLatin(words)) {
       // named in Cyrillic (or another script): the sidebar shows it as written, its id and branch transliterated
       const shown = o.name?.trim() ? Array.from(o.name.trim()).slice(0, 60).join('') : taskTitle(o.prompt ?? '')
@@ -3287,8 +3283,9 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   step(`${ws.id}: ${ws.kind} at ${ws.path}${ws.branch ? `, branch ${ws.branch}` : ''}, port ${ws.port}`)
   if (ws.noSetup) step('setup: skipped') // no marker: its agents start at once
   const cause = { run: o.flow, hops: o.hops }
-  if (ws.kind === 'worktree' && !ws.host && ws.codespace === undefined && proj.config?.submodules !== false && existsSync(join(ws.path, '.gitmodules'))) await subsInit(proj, ws, step)
-  if (cfg.setup && ws.kind === 'worktree' && !ws.noSetup) (step(`setup: ${cfg.setup}`), runSetup(ws, cfg.setup, by, cause))
+  if (ws.forkHeld) step(`setup: held, ${ws.forkHeld}'s code: ${FORK_HELD}`)
+  else if (subsOn(proj, ws)) await subsInit(proj, ws, step)
+  if (cfg.setup && ws.kind === 'worktree' && !ws.noSetup && !ws.forkHeld) (step(`setup: ${cfg.setup}`), runSetup(ws, cfg.setup, by, cause))
   else if (ws.kind === 'worktree' && cfgWait(proj)) (ws.setupWait = true), save(), step(`setup: waits for you to trust ${proj.name}'s .laki.json`) // a skipped one's copy too
   try {
     if (o.startAt !== undefined && preset !== 'none') {
@@ -3310,19 +3307,6 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   return ws
 }
 
-// a later start: a time from now on (a minute's slack), or limit for LIMIT_AGENTS (their plan limits); an agent to
-// start, not in a codespace (it may not be up then)
-export function startCheck(at: unknown, preset: string, agent: string, codespace?: string) {
-  if (preset === 'none') throw new Error('nothing starts later: pick an agent')
-  if (codespace !== undefined) throw new Error("a codespace's agent starts now: no later start there")
-  if (at === 'limit') {
-    if (!LIMIT_AGENTS.includes(agent)) throw new Error(`after the plan limit resets: ${LIMIT_AGENTS.join(', ')} only, not ${agent}`)
-    return
-  }
-  if (typeof at !== 'number' || !Number.isFinite(at)) throw new Error("startAt: a time (ms) or 'limit'")
-  if (at < Date.now() - 60_000) throw new Error(`${new Date(at).toLocaleString()} has passed`)
-}
-
 // F82: it failed (not closed by you, nor by an archive): said in the workspace till it's run again or you dismiss it; its
 // agents start all the same
 function setupFailed(ws: Workspace, tab: Tab, code: number, screen: string) {
@@ -3333,7 +3317,8 @@ function setupFailed(ws: Workspace, tab: Tab, code: number, screen: string) {
   changed()
   setupTold(ws, tab, ws.setupFail)
 }
-function runSetup(ws: Workspace, setup: string, agent?: string, cause: Cause = {}) {
+export function runSetup(ws: Workspace, setup: string, agent?: string, cause: Cause = {}) {
+  if (ws.forkHeld) throw new Error(FORK_HELD)
   const was = ws.setupFail
   delete ws.setupFail
   if (was && state.tabs.some(t => t.id === was.tab)) closeTab(was.tab) // again: the one before goes
@@ -3358,7 +3343,7 @@ export async function projectTrust(o: { id: string; hash?: string }) {
     save()
     if (!p.host) await copyIncludes(p, ws)
     const setup = projectConfig(ws).setup
-    if (setup && (ws.host || existsSync(ws.path)) && !ws.noSetup) runSetup(ws, setup)
+    if (setup && !ws.forkHeld && (ws.host || existsSync(ws.path)) && !ws.noSetup) runSetup(ws, setup)
   }
   return { hash, trusted: true }
 }
@@ -3424,7 +3409,7 @@ export function restoreAll() {
   unresumed = new Map()
   state.tabs = state.tabs.filter(t => t.kind === 'agent' || t.kind === 'shell' || (t.kind === 'dev' && t.again) || sessions.has(t.id)) // sessions: ptyAdopt's, still running
   for (const f of readdirSync(runDir)) if (/\.(setup|go|err|sb|args)$/.test(f) || (f.endsWith('.last') && !state.tabs.some(t => `${t.id}.last` === f))) rmSync(join(runDir, f), { force: true }) // hostTab's too; mcpShare's and bots' sandbox files; R7: a gone tab's last answer
-  const after = (Number(state.settings?.sleepAfter ?? SLEEP_AFTER) || 0) * 60_000
+  const after = sleepMins() * 60_000
   for (const ws of state.workspaces)
     if (!ws.archived)
       for (const t of tabsOf(ws.id)) {
@@ -4048,7 +4033,7 @@ export function sweepRunning(now = Date.now()) {
     halfScan(t, s, now)
     if (t.queueMine || t.queueSoon) joinTurn(t.id) // R165: yours (and the soon ones) that waited, once they can go
     if (t.starred && r?.status !== 'waiting') (t.starred = undefined), save(), changed() // U67: a star lasts while it waits
-    if (r && t.kind === 'agent') stuckScan(t, now), bgHoldScan(t, r, now), wakeScan(t, now) // wakeOffer.ts: a turn left hanging by the Mac's sleep; bgHold.ts: a held done told; #3: a worker silent, retrying, or past its turn with a background task
+    if (r && t.kind === 'agent') stopScan(t, r), stuckScan(t, now), bgHoldScan(t, r, now), wakeScan(t, now) // wakeOffer.ts: a turn left hanging by the Mac's sleep; bgHold.ts: a held done told; #3: a worker silent, retrying, or past its turn with a background task
     // ⇧⇥ in its terminal too; a menu over its footer says nothing, nor a screen without it (S9: the last one seen stays, marked)
     if (t.preset === 'claude' && s && !s.exited && r && r.status !== 'waiting' && modeAt.get(s) !== s.lastOutput) {
       if (now - s.lastOutput > 500) modeAt.set(s, s.lastOutput) // settled: headless xterm finished parsing
@@ -4461,7 +4446,8 @@ export async function doctor(): Promise<Doctor> {
   const loose = (await Promise.all(state.projects.map(async p => ({ project: p.name, loose: (await gitTidyMod.loose?.(p)) ?? 0 })))).filter(x => x.loose > 0) // B8: over gitTidy.ts' LOOSE_MANY; count-objects only (no du)
   const bare = state.projects.filter(p => !p.host && !p.kind && !p.archived && bareSet(p.path)).map(p => p.name) // R5
   const saves = saveSaid()
-  return { ...(saves && { saves }), logs: summarizeLog(logTail(join(dir, 'daemon.log'), 1e5), Date.now()), ...(bare.length && { bare }), ...(loose.length && { loose }), ...(keysLeft().length && { keysLeft: keysLeft() }), git: onPath('git'), gh, ...(gh === 'in' && { ghCodespace: /Token scopes:.*\bcodespace\b/.test(String(said)) }), cloudflared: onPath('cloudflared'), idb: onPath('idb'), agents, path: pathFrom, hooks: await hooksRun(), hookFiles: hookFilesOk(), secrets: { on: !!state.settings?.hideSecrets, held: envSplit(plainEnv(), envAllowOf('claude', presetNamed('claude')?.envAllow)).held.length }, ...(STARTER_DROPPED.length && { starterEnv: STARTER_DROPPED }), backup: { tm: !!state.settings?.tmExclude, spotlight: !!state.settings?.spotlightExclude, ...(spotWhy.size && { skipped: [...spotWhy.values()] }) } }
+  const missed = beforeMissed()
+  return { ...(saves && { saves }), ...(missed && { missed }), logs: summarizeLog(logTail(join(dir, 'daemon.log'), 1e5), Date.now()), ...(bare.length && { bare }), ...(loose.length && { loose }), ...(keysLeft().length && { keysLeft: keysLeft() }), git: onPath('git'), gh, ...(gh === 'in' && { ghCodespace: /Token scopes:.*\bcodespace\b/.test(String(said)) }), cloudflared: onPath('cloudflared'), idb: onPath('idb'), agents, path: pathFrom, hooks: await hooksRun(), hookFiles: hookFilesOk(), secrets: { on: !!state.settings?.hideSecrets, held: envSplit(plainEnv(), envAllowOf('claude', presetNamed('claude')?.envAllow)).held.length }, ...(STARTER_DROPPED.length && { starterEnv: STARTER_DROPPED }), backup: { tm: !!state.settings?.tmExclude, spotlight: !!state.settings?.spotlightExclude, ...(spotWhy.size && { skipped: [...spotWhy.values()] }) } }
 }
 // R6: what a bug report needs, as text (laki doctor --bundle, Copy diagnostics): versions, the doctor, each agent's
 // version, counts, the Labs on, the logs' last lines; redacted (diagRedact)
@@ -4560,7 +4546,7 @@ export function replaceTab(wsRef: string, kind: Tab['kind'], cmd: string, env?: 
 export function runDev(ref: string, script?: string, agent?: string) { // agent: an agent's laki run, or its run's
   const ws = findWs(ref)
   if (script !== undefined && script !== 'setup' && !RUN_SCRIPTS.includes(script as RunScript)) throw new Error(`no script "${script}": ${RUN_SCRIPTS.join(', ')}, setup`)
-  if (script === 'setup' && ws.kind !== 'worktree') throw new Error('the setup script runs in worktrees')
+  if (script === 'setup' && (ws.kind !== 'worktree' || ws.forkHeld)) throw new Error(ws.forkHeld ? FORK_HELD : 'the setup script runs in worktrees')
   const k = (script ?? 'run') as 'run' | 'setup' | RunScript
   const cmd = projectConfig(ws)[k]
   const proj = state.projects.find(p => p.id === ws.project)

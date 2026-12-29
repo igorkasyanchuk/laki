@@ -3,9 +3,12 @@
 // (LAKI_DTS: window.laki and the UI kit's elements, for a JS page), and manifestCheck, the checker's widget.json part
 // (widgetCheck in daemon/widgetDev.ts adds the files, the ui against data, the fixtures and a fetch). The ui elements'
 // words are the UI kit's own (widgetUi.ts UI), so the schema, the types, the guide and the gallery say the same.
+import { lakiSays } from './extSince.ts'
 import { globMatch, globTest, pressOf, whenOk } from './widgetWords.ts'
 import { CUSTOM_EVENT, eventOk, type Gate, GATES, REPO, WHEN_AGENT, WIDGET_EVENTS, WIDGET_PLACES, type WidgetWhen } from './types.ts'
 import { BUTTON, COMMON, type Kind, near, type Prop, UI, UI_TYPES, type UiProblem } from './widgetUi.ts'
+// F127: the most seconds an extension's own timeout may say: its fetch's, an action's, a gate's before a step
+export const TIMEOUTS = { fetch: 600, action: 1800, gate: 900 } as const
 
 export { globMatch, globTest, pressOf, whenOk }
 
@@ -122,6 +125,7 @@ export const MANIFEST: Record<string, J> = {
   description: str('A line about it, in Settings'),
   size: { type: 'array', items: [{ enum: SIZES_ACROSS }, { enum: SIZES_DOWN }], minItems: 2, maxItems: 2, description: 'Cells across (1-4) and down (½, 1-4) in the sidebar; across in a bar' },
   every: { type: 'integer', minimum: 1, maximum: 1440, description: 'Minutes between fetches (5 by default)' },
+  timeout: { type: 'integer', minimum: 1, maximum: TIMEOUTS.fetch, description: 'Seconds its fetch or script may take (120 by default)' },
   view: { enum: VIEWS, description: 'Its full view’s size: s, m (the default) or l' },
   place: { anyOf: [PLACE, { type: 'array', items: PLACE }], description: 'Where it shows at first (the user’s choice wins): one place or several' },
   scope: { enum: ['global', 'workspace'], description: 'global (the default): one for the app; workspace: one per workspace, its fetch given $LAKI_BRANCH, $PORT, $LAKI_PATH… and its ui {{workspace.branch}}' },
@@ -146,6 +150,7 @@ export const MANIFEST: Record<string, J> = {
             run: str('The command'),
             ...MENU,
             gate: { type: 'array', items: { enum: [...GATES] }, description: 'Steps it can hold: before Laki ships, merges or archives a workspace it runs, the step’s facts as JSON on stdin; { "ok": false, "why", "fix" } holds it (the user may do it anyway). tool: each tool call Claude makes ({ gate, ws, tab, tool, input }): { "ok": false, "why" } refuses it, { "input": {…} } changes it (Claude asks the user); 3 s for all. Command actions only' },
+            timeout: { type: 'integer', minimum: 1, maximum: TIMEOUTS.action, description: 'Seconds it may take: 120 by default; a gate before a ship, a merge or an archive 30, 900 at most (a tool gate stays short)' },
             failClosed: { type: 'boolean', description: 'A tool gate that must hold: its error, no time left, or Laki not answering (restarting) denies the call (Claude may try again) instead of letting it go' },
             tool: {
               type: 'object',
@@ -299,6 +304,10 @@ interface Window {
 // fetch or script. A one-file extension's (from its comment lines) too
 const kindOf = (v: unknown) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v)
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+// F127: a time limit of its own, whole seconds: its fetch's, an action's (a tool's too), a gate's before a step
+export const timeoutOf = (v: unknown, most: number) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= most ? (v as number) * 1000 : undefined)
+const timeoutCheck = (where: string, v: unknown, most: number, say: (level: UiProblem['level'], where: string, text: string) => void) => void (v !== undefined && timeoutOf(v, most) === undefined && say('error', where, `whole seconds, 1 to ${most}, not ${JSON.stringify(v)}`))
+const SLOW = /\b(test|tests|spec|rspec|lint|build|jest|vitest|pytest)\b/i // a gate's command that may well take over 30 s
 // an action's menu fields (title, show, match, key, ask, confirm, insert, view)
 function menuCheck(where: string, c: Record<string, unknown>, say: (level: UiProblem['level'], where: string, text: string) => void) {
   for (const k of ['title', 'ask', 'confirm']) if (c[k] !== undefined && (typeof c[k] !== 'string' || !String(c[k]).trim())) say('error', `${where}.${k}`, 'a text')
@@ -351,7 +360,8 @@ export function binsIn(cmd: string): string[] {
   }
   return [...out]
 }
-export function manifestCheck(m: Record<string, unknown>): UiProblem[] {
+// repo: one its teammates get too (.laki/extensions): what an older Laki of theirs would leave out is an error, else a hint
+export function manifestCheck(m: Record<string, unknown>, repo = false): UiProblem[] {
   const out: UiProblem[] = []
   const say = (level: UiProblem['level'], where: string, text: string) => out.push({ level, where, text })
   if (m.when !== undefined) {
@@ -374,6 +384,8 @@ export function manifestCheck(m: Record<string, unknown>): UiProblem[] {
       if (n.laki !== undefined && !(typeof n.laki === 'string' && NEED_LAKI.test(n.laki.trim()))) say('error', 'widget.json needs.laki', `a version, like "0.54", not ${JSON.stringify(n.laki)}`)
     }
   }
+  const old = lakiSays(m) // F137
+  if (old) out.push({ level: repo ? 'error' : 'warn', where: 'widget.json needs.laki', text: old.text, laki: old.laki })
   const keys = Object.keys(MANIFEST)
   for (const k of Object.keys(m)) if (!keys.includes(k)) say('warn', 'widget.json', `no key ${k}${(n => (n ? ` (did you mean ${n}?)` : ''))(near(k, keys))}`)
   for (const k of ['name', 'description', 'fetch', 'script', 'icon', 'label', 'badge', 'tip', 'click', 'notify'])
@@ -411,6 +423,7 @@ export function manifestCheck(m: Record<string, unknown>): UiProblem[] {
   if (m.stream === true && m.scope === 'workspace') say('error', 'widget.json stream', 'a stream is global only: not with "scope": "workspace"') // ponytail: one process per workspace
   if (m.stream === true && !(m.fetch || m.script)) say('error', 'widget.json stream', 'a stream needs a fetch or a script that runs all along')
   if (m.stream === true && m.every !== undefined) say('warn', 'widget.json every', 'ignored: a stream runs all along')
+  timeoutCheck('widget.json timeout', m.timeout, TIMEOUTS.fetch, say)
   const actions = m.actions && typeof m.actions === 'object' && !Array.isArray(m.actions) ? (m.actions as Record<string, unknown>) : undefined
   if (m.actions !== undefined && !actions) say('error', 'widget.json actions', 'an object: { "name": "a command" }')
   for (const [n, c] of Object.entries(actions ?? {})) {
@@ -428,12 +441,15 @@ export function manifestCheck(m: Record<string, unknown>): UiProblem[] {
       say('error', where, `a command (text), { "run": a command, "tool": … } or { "ai": a prompt }, not ${isObj(c) ? 'an object without run' : kindOf(c)}`)
       continue
     }
-    for (const k of Object.keys(c)) if (![...['run', 'tool', 'gate', 'failClosed'], ...MENU_KEYS].includes(k)) say('warn', where, `no key ${k}${(x => (x ? ` (did you mean ${x}?)` : ''))(near(k, [...['run', 'tool', 'gate', 'failClosed'], ...MENU_KEYS]))}`)
+    for (const k of Object.keys(c)) if (![...['run', 'tool', 'gate', 'failClosed', 'timeout'], ...MENU_KEYS].includes(k)) say('warn', where, `no key ${k}${(x => (x ? ` (did you mean ${x}?)` : ''))(near(k, [...['run', 'tool', 'gate', 'failClosed', 'timeout'], ...MENU_KEYS]))}`)
     if (c.failClosed !== undefined && (c.failClosed !== true && c.failClosed !== false)) say('error', `${where}.failClosed`, 'true or false')
     else if (c.failClosed === true && !(Array.isArray(c.gate) && c.gate.includes('tool'))) say('warn', `${where}.failClosed`, 'only a tool gate fails closed: add "tool" to its gate')
     menuCheck(where, c, say)
     if (c.gate !== undefined && !Array.isArray(c.gate)) say('error', `${where}.gate`, `a list of the steps it can hold: ${GATES.join(', ')}`)
     for (const g of Array.isArray(c.gate) ? c.gate : []) if (!(GATES as readonly unknown[]).includes(g)) say('error', `${where}.gate`, `${JSON.stringify(g)}: one of ${GATES.join(', ')}${(n => (n ? ` (did you mean ${n}?)` : ''))(near(String(g), GATES))}`)
+    const steps = Array.isArray(c.gate) && c.gate.some(g => g !== 'tool')
+    timeoutCheck(`${where}.timeout`, c.timeout, steps ? TIMEOUTS.gate : TIMEOUTS.action, say)
+    if (steps && c.timeout === undefined && SLOW.test(c.run)) say('warn', `${where}.timeout`, 'a gate has 30 s: tests or a build may need more ({ "timeout": 300 })')
     if (c.tool === undefined) continue
     const t = c.tool
     if (!isObj(t)) {

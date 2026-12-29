@@ -1,9 +1,11 @@
 // F103: PRs that wait for your review, in the repositories of your projects: one GraphQL search every 5 minutes, while a
 // window or a phone is connected and gh answers (pr.ts ghRests: its back-off). The view's `reviews`; Review makes a
 // workspace on the PR's branch with no agent (reviewStart), Hide this one keeps its head: a new commit brings it back.
-// gh missing, signed out or failing: no rows and no error, said once in the log
+// gh missing, signed out or failing: no rows and no error, said once in the log. U358: only with Settings.reviewsFor on
+// (off unless you turn it on): off, GitHub isn't asked and the view has none
 import type { Project, ReviewAsk } from '../shared/types.ts'
 import { changed, clients, exec, findWs, firstLine, log, prs, save, state, wsNew } from './core.ts'
+import { forkSetup } from './forkHeld.ts'
 import { ghRepos, ghRests } from './pr.ts'
 import { register } from './ticks.ts'
 
@@ -13,9 +15,11 @@ type Node = { number?: number; title?: string; url?: string; isDraft?: boolean; 
 let list: ReviewAsk[] = []
 let at = 0
 let failed = false
+const on = () => state.settings?.reviewsFor === true
 const key = (url?: string) => url?.toLowerCase().replace(/\/+$/, '')
 
 export async function reviewsTick(now = Date.now()) {
+  if (!on()) return void (list = [])
   if (now - at < REVIEWS_MS || !clients.size || ghRests(now)) return
   at = now
   const projects = state.projects.filter(p => !p.archived && !p.host && !p.kind && p.git !== false)
@@ -48,15 +52,21 @@ export async function reviewsTick(now = Date.now()) {
       if (!failed) log(`reviews asked of you: ${firstLine(e)}: ${got.length ? "that account's not shown" : 'none shown'}`)
       failed = true
     }
-  if (JSON.stringify(got) !== JSON.stringify(list)) (list = got), changed()
+  if (on() && JSON.stringify(got) !== JSON.stringify(list)) (list = got), changed() // turned off as it asked: none kept
+}
+// Settings' switch turned (core's settingsSet): off, its rows go with the setting's own change; on, asked now
+export function reviewsTurned() {
+  list = []
+  at = 0
+  void reviewsTick()
 }
 // the view's: no PR a workspace is on, none hidden, none of a muted project, nor of a private one in Recording mode
 export function reviewsView(): ReviewAsk[] | undefined {
-  if (!list.length) return
-  const on = new Set(state.workspaces.filter(w => !w.archived).map(w => key(prs.get(w.id)?.url ?? w.prUrl)))
+  if (!on() || !list.length) return
+  const taken = new Set(state.workspaces.filter(w => !w.archived).map(w => key(prs.get(w.id)?.url ?? w.prUrl)))
   const l = list.filter(r => {
     const p = state.projects.find(x => x.id === r.project)
-    return !!p && !p.archived && !p.muted && !(state.settings?.recording && p.private) && !on.has(key(r.url)) && state.reviewsHidden?.[key(r.url)!] !== r.head
+    return !!p && !p.archived && !p.muted && !(state.settings?.recording && p.private) && !taken.has(key(r.url)) && state.reviewsHidden?.[key(r.url)!] !== r.head
   })
   return l.length ? l : undefined
 }
@@ -80,5 +90,5 @@ export function reviewSent(id: string) {
   const r = list.find(x => key(x.url) === key(prs.get(w.id)?.url ?? w.prUrl))
   if (r) reviewHide(r)
 }
-export const reviewsApi = { reviewHide, reviewStart }
+export const reviewsApi = { reviewHide, reviewStart, forkSetup }
 export const reviewsWire = () => void register('reviewsTick', Math.min(60_000, REVIEWS_MS), () => reviewsTick(), { idle: 'slow' })

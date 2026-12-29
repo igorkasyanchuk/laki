@@ -27,3 +27,5 @@ export function whenOk(when: WidgetWhen | undefined, ws: { project: string; bran
   if (when.agent === 'idle') return a.length > 0 && !a.some(s => s === 'running' || s === 'waiting')
   return when.agent === undefined || a.includes(when.agent)
 }
+// U353: a store's value on one line, its start when it's long (cut: there's more to open)
+export const storeLine = (v: unknown, most = 120): { text: string; cut: boolean } => (t => (t.length > most ? { text: `${t.slice(0, most).replace(/[\ud800-\udbff]$/, '')}…`, cut: true } : { text: t, cut: false }))(JSON.stringify(v) ?? '')

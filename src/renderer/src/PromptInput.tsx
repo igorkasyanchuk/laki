@@ -6,7 +6,7 @@
 import { hasCap } from '../../shared/caps'
 import { Fragment, lazy, Suspense, type ReactNode, type Ref as ReactRef, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { type ImproveAt, useImprove } from './Improve'
-import { type ActionFile, type ArtPick, stripHidden, type Template, templatesFor, type View } from '../../shared/types'
+import { type ActionFile, type ArtPick, stripHidden, type Template, templatesFor, type View, wsShown } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
 import { sendIs } from '../../shared/keys'
 import { maskSecrets, secretNamed, secretsIn } from '../../shared/secrets'
@@ -342,7 +342,7 @@ export function completeOf(view: View | null, o: { ws?: string; project?: string
   const proj = view?.projects.find(x => x.id === (w?.project ?? o.project))
   if (!view || !proj || proj.kind) return undefined
   type Item = { number: number; title: string; url: string; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number; closed?: true } // an issue's: who has it, the PRs that close it, the open issues it waits on; repo: several GitHub remotes'
-  const issueRef = (x: Item): Ref => ({ n: x.number, title: x.title, url: x.url, kind: 'issue', assignees: x.assignees, prs: x.prs, repo: x.repo, blocked: x.blocked, ...(x.closed && { closed: true }) })
+  const issueRef = (x: Item): Ref => ({ n: x.number, title: x.title, url: x.url, kind: 'issue', assignees: x.assignees, prs: x.prs, repo: x.repo, blocked: x.blocked, ...(x.closed && { closed: true }), in: (i => i && wsShown(i))(view.workspaces.find(y => !y.archived && y.issue?.url.toLowerCase() === x.url.toLowerCase())) })
   return {
     key: w?.id ?? proj.id,
     agent: o.agent,

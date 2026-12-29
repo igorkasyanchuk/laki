@@ -23,12 +23,12 @@ export function permShows(i: Record<string, unknown>, tool = '') {
   const key = PERM_ON.find(k => typeof i[k] === 'string' && i[k])
   const cwd = key === 'command' && typeof i.cwd === 'string' ? unhide(i.cwd) : ''
   const back = key === 'command' && inBack(i)
-  const rest = Object.fromEntries(Object.entries(i).filter(([k, v]) => k !== key && !(k === 'body' && body) && v !== undefined && !(k === 'cwd' && cwd) && !(back && /^(run_in_)?background$/.test(k))))
+  const rest = Object.fromEntries(Object.entries(i).filter(([k, v]) => k !== key && !(k === 'body' && body) && v !== undefined && !(k === 'cwd' && cwd) && !(key === 'command' && k === 'movesOn') && !(back && /^(run_in_)?background$/.test(k))))
   const some = Object.keys(rest).length > 0
   const on = unhide(key ? String(i[key]) : some ? JSON.stringify(rest) : '')
   const whole = on.length <= PERM_LINE && !/[\r\n`]/.test(on)
   const json = some && (key || !whole) ? block(unhide(JSON.stringify(rest, null, 2))) : ''
-  return { what: whole ? on : `${flat(on.slice(0, PERM_LINE))}…`, more: `${hasHidden([tool, i]) ? ' **Has hidden characters**, each shown here as its code.' : ''}${cwd ? ` Folder: \`${flat(cwd)}\`.` : ''}${back ? ' Stays running after the reply.' : ''}${key && !whole ? block(on) : ''}${json}${body ? block(body) : ''}` }
+  return { what: whole ? on : `${flat(on.slice(0, PERM_LINE))}…`, more: `${hasHidden([tool, i]) ? ' **Has hidden characters**, each shown here as its code.' : ''}${cwd ? ` Folder: \`${flat(cwd)}\`.` : ''}${back ? ' Stays running after the reply.' : key === 'command' && typeof i.movesOn === 'string' ? ` Past ${i.movesOn} it goes on in the background.` : ''}${key && !whole ? block(on) : ''}${json}${body ? block(body) : ''}` }
 }
 export const PERM_WHY = 'It needs your OK: Laki AI may use only its laki tools unasked.'
 export const LAKI_OP = /^laki_[a-z]+ [a-z]+$/ // L1's asks: a tool and its op (tools.ts allowed)

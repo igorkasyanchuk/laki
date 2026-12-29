@@ -32,7 +32,7 @@ program (`rm`, `node`, `curl`…) or an option as the second word; `BashBackgrou
 chained or redirected one, or one with a secret in it, has no Always and is asked each time; an entry too broad for
 that, kept before, is asked again), Deny; an Edit or Write outside its writable folders is denied unasked. OpenRouter's and
 Your endpoint's shell: `laki_bot_run { cmd, cwd }` (`botShell`: under the same box, in its work folder, a folder of its
-or a project's; Ask me asks first, the card with its folder; 5 minutes, a plain env, Stop ends it). `background: true`: its pid back at once,
+or a project's; Ask me asks first, the card with its folder; a plain env, Stop ends it; A193: past `FG_MS` (280 s from the call, its card's wait in it: a CLI gives up on an MCP call at 5 minutes), the same child joins `procs`, `keep`, answered `running: true`; no room under `PROCS_AT`: stopped, that said; each output's last part, `cut`). `background: true`: its pid back at once,
 `ps`, `stop`; R29: a stop of the daemon awaits `procsStopAll` (SIGTERM to each group, SIGKILL past the grace), any other
 exit SIGKILLs them; those at work are in `<bot>/procs.json` (0600, with ps' `lstart`), so a daemon killed outright
 leaves them and the next takes back each whose pid runs with the same start time (`procsAdopt`, `adopted` in the view;
@@ -66,3 +66,9 @@ What you sent over a restart (R181, `aiBack.ts`): a bot's chat and threads keep 
 with some as the daemon starts, and `botsWake`'s first step sends one at a time, once its bot may work (not paused, off, snoozed, quiet nor
 past its spend, a free place); `botsTick` looks again while some waits (a new day, Bots on again). A phone's, Telegram's, Slack's and a scheduled task's report are only counted (`left`) and said in the chat. A bot that asks you for another one:
 its asker, the chat and the card are kept in its `asks.json` (`picking`), and `asksBack` waits for the pick again.
+
+A195 (`issueTaken.ts`): before a bot's own `wsNew` (main.ts' call; not `wsFan`, a workflow's or yours) `issueClaim` finds the issue it's
+for (`issue`, else the prompt's first link when it's one of that project's) and a live workspace started from it, else an open PR that
+closes it (`issueList`, a minute's cache; GitHub not answering: only what's here counts). Refused with where, whose and the PR; a
+workspace out of its projects or hidden by Recording mode isn't named. `why` (20 characters or more) lets it, in its Activity. The ref
+is claimed until the call ends, so two at once make one.

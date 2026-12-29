@@ -603,11 +603,9 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
 .need-earlier .need-all { flex: none; font: inherit; font-size: var(--fs-1); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-m); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: var(--cur-act); }
 .need-earlier .need-all:hover { border-color: var(--muted); }
 /* Needs you › Unanswered (Needs.tsx UnansweredRow): a question an agent moved past, its choices and Answer… */
-.need-unans { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-m); background: var(--panel); }
+.need-unans { gap: var(--sp-2); cursor: default; } /* a .need card too (U356): its background, edge and buttons (.need-acts), in every look */
 .need-unans-q { font-size: var(--fs-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.need-unans-acts { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
-.need-unans-acts button { font: inherit; font-size: var(--fs-1); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-m); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: var(--cur-act); }
-.need-unans-acts button.ghost { border-color: transparent; background: none; color: var(--muted); }
+.need-unans-acts { flex-wrap: wrap; gap: var(--sp-2); }
 .need-unans[aria-busy] { opacity: 0.6; }
 /* Needs you's cards in the default look and Frosted (glass or not; a themed look keeps its own shapes: looks/): no
    outline within an outline. The card a step up the panel's material, its state the glyph beside the name and, on the
@@ -1414,6 +1412,7 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .web-lent { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: color-mix(in srgb, var(--accent) 14%, transparent); border-bottom: 1px solid var(--line); }
 /* a workspace's row held over a prompt box (refDrop.ts) */
 .ref-over { box-shadow: inset 0 0 0 2px var(--accent); }
+.find-note { white-space: nowrap; }
 .find-count { min-width: 64px; text-align: center; font-size: var(--fs-1); color: var(--muted); font-variant-numeric: tabular-nums; }
 .find button { background: none; border: 1px solid transparent; color: var(--muted); border-radius: var(--r-s); padding: 1px var(--sp-3); font: var(--fs-2) var(--mono); cursor: var(--cur-act); }
 .find button:hover { color: var(--fg); background: var(--hover); }
@@ -1708,6 +1707,13 @@ kbd { font-family: var(--mono); }
 .ck-cancelled { --ck: var(--muted); }
 .pr-check .icon-svg, .pr-sum > span { color: var(--ck); }
 .pr-check.ck-skip { color: var(--muted); }
+.pr-check.may { color: var(--muted); }
+.pr-bar { display: flex; gap: 1px; height: 3px; border-radius: var(--r-pill); overflow: hidden; } /* V108: the checks by state */
+.pr-bar > i { flex-basis: 0; min-width: 2px; background: var(--ck); }
+.pr-check-more { border: none; background: none; font: inherit; font-size: var(--fs-2); text-align: left; cursor: var(--cur-act); }
+.pr-check-more:hover { background: var(--hover); }
+.pr-check-more > .icon-svg:last-child { color: var(--muted); rotate: -90deg; }
+.pr-check-more[aria-expanded='true'] > .icon-svg:last-child { rotate: none; }
 .pr-fix { display: flex; align-items: center; gap: var(--sp-4); min-height: 24px; }
 .pr-more.on { color: var(--fg); }
 .sb-new { margin-left: 4px; color: var(--accent); font-weight: 600; }

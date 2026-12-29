@@ -5,7 +5,7 @@ import { plainLine, tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
 import { replySays, typedOf } from '../../shared/promptHistory.ts'
-import { type BotAct, type BotView, type CheckTally, type SetupFail, COST_WARN, type CostWarn, FILE_MAX, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type BotAct, type BotDigestDone, type BotView, type CheckTally, type SetupFail, COST_WARN, type CostWarn, FILE_MAX, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -1098,10 +1098,10 @@ export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' |
   const s = /(^|\n)\/([^\s/]*)$/.exec(before)
   return s ? { ch: '/', q: s[2], from: caret - s[2].length - 1 } : null
 }
-export type Ref = { closed?: true; n: number; title: string; url: string; kind: 'PR' | 'issue'; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number } // repo: owner/name, when the project has several GitHub remotes; blocked: the open issues it waits on
+export type Ref = { closed?: true; n: number; title: string; url: string; kind: 'PR' | 'issue'; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number; in?: string /* A195: the workspace started from it */ } // repo: owner/name, when the project has several GitHub remotes; blocked: the open issues it waits on
 // an issue's row: its repo (several remotes: upstream's #42 isn't origin's), who has it and the PRs that close it (#12
 // draft), so you don't start what someone already does
-const refSub = (r: Ref) => [r.repo, r.kind, r.closed && 'closed', r.assignees?.length ? r.assignees.map(a => `@${a}`).join(', ') : '', r.prs?.length ? r.prs.map(q => `#${q.number} ${q.state}`).join(', ') : ''].filter(Boolean).join(' · ')
+const refSub = (r: Ref) => [r.repo, r.kind, r.closed && 'closed', r.in && `in ${r.in}`, r.assignees?.length ? r.assignees.map(a => `@${a}`).join(', ') : '', r.prs?.length ? r.prs.map(q => `#${q.number} ${q.state}`).join(', ') : ''].filter(Boolean).join(' · ')
 // the rows a trigger offers, 8 at most: files (changed ones first when nothing is typed), refs by number or title words,
 // templates by name
 // U21: a mention's name or handle has the words typed (a space in them: a - in the handle)
@@ -1821,10 +1821,25 @@ export const boardColumn = (b: { state: string; failed?: true; over?: true; off?
 
 // U12: a bot's line in While you were away: what it did (merged, shipped, archived, the rest of its Activity), how many
 // turns failed, its dollars; nothing done: 'nothing on its own', unless its Done: lines (under it) say what it did
-export function digestLine(r: { merged: number; shipped: number; archived: number; other: number; failed: number; spend: number; done?: string[] }) {
+export function digestLine(r: { merged: number; shipped: number; archived: number; other: number; failed: number; spend: number; done?: unknown[] }) {
   const n = (k: number, w: string) => (k ? [`${w} ${k}`] : [])
   const parts = [...n(r.merged, 'merged'), ...n(r.shipped, 'shipped'), ...n(r.archived, 'archived'), ...(r.other ? [`${r.other} more`] : []), ...(r.failed ? [`${r.failed} failed`] : [])]
   return [parts.join(' · ') || (r.done?.length ? '' : 'nothing on its own'), ...(r.spend ? [`$${r.spend.toFixed(2)}`] : [])].filter(Boolean).join(' · ')
+}
+
+// U357: its rows as drawn: without the bots and Done: lines you closed for that since (another since: none are), each with
+// its line. A bot whose last line you closed stays while it did anything else
+export type DigestHid = { since: number; bots: string[]; lines: string[] /* lineKey */ }
+export const lineKey = (bot: string, line: string) => `${bot}\n${line}`
+// A197: a line is its thread's too (thread, title); an older daemon's are words alone
+const doneOf = (l: BotDigestDone | string): BotDigestDone => (typeof l === 'string' ? { text: l } : l)
+export const doneKey = (bot: string, l: BotDigestDone) => lineKey(bot, l.thread ? `${l.thread}\n${l.text}` : l.text)
+export const digestRows = <R extends Omit<Parameters<typeof digestLine>[0], 'done'> & { id: string; done: (BotDigestDone | string)[] }>(rows: R[], since: number, hid?: DigestHid): (Omit<R, 'done'> & { done: BotDigestDone[]; line: string })[] => {
+  const h = hid?.since === since ? hid : undefined
+  return rows.flatMap(r => {
+    const [line, done] = [digestLine(r), r.done.map(doneOf).filter(l => !h?.lines.includes(doneKey(r.id, l)))]
+    return h?.bots.includes(r.id) || (!line && !done.length) ? [] : [{ ...r, done, line }]
+  })
 }
 
 // V5: a sheet's drag (Ship.tsx grabMove): its height past either end on a rubber band (a quarter of the way); the
@@ -1926,7 +1941,7 @@ export const readyReopens = (closed: { at: number }[] = [], now = Date.now()) =>
 // through: asked each time. In memory, gone with a window reload. tab: shipped with, by that tab: dropped once it went well
 // (shipDone); proof: the Done check's section in the body as it was then
 export type ShipFields = { message: string; title: string; body: string; base: string; reviewers: string; draft: boolean; off: string[] }
-export type ShipKept = { fields: Partial<ShipFields>; tab?: string; proof?: string }
+export type ShipKept = { fields: Partial<ShipFields>; tab?: string; proof?: string; project?: string /* U188: shipped as a new PR of this project's: its reviewers kept to suggest */ }
 export const shipKept = new Map<string, ShipKept>()
 export const shipEdited = (now: ShipFields, fresh: ShipFields) =>
   Object.fromEntries(Object.entries(now).filter(([k, v]) => String(v) !== String(fresh[k as keyof ShipFields]))) as Partial<ShipFields>
@@ -1936,8 +1951,8 @@ export function shipOver(fresh: ShipFields, kept: Partial<ShipFields>, files: st
 }
 // the view's tabs, as they come (Dialogs): a ship's that ended well takes its words along; one that failed keeps them, also
 // once you close its tab
-export function shipDone(tabs: { id: string; code?: number }[], kept = shipKept) {
-  for (const [ws, k] of kept) if (k.tab && tabs.some(t => t.id === k.tab && t.code === 0)) kept.delete(ws)
+export function shipDone(tabs: { id: string; code?: number }[], kept = shipKept, good?: (project: string, reviewers: string) => void) {
+  for (const [ws, k] of kept) if (k.tab && tabs.some(t => t.id === k.tab && t.code === 0)) k.project && k.fields.reviewers && good?.(k.project, k.fields.reviewers), kept.delete(ws)
 }
 // a kept body's old Done check section swapped for the one that's current now, or taken out: a PR never says more than was checked
 export const proofRenewed = (body: string, was: string, now?: string) => (now ? body.replace(was, () => now) : body.replace(was, '').trimEnd())

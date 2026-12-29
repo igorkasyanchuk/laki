@@ -19,13 +19,15 @@ import { ShipSteps } from './ShipSteps'
 import type { ShipRun } from '../../shared/shipSteps'
 import { aheadWords, dragHeight, flickTo, nearestOf, proofRenewed, type ShipCheck, shipChecks, shipEdited, type ShipFields, shipKept, shipOver, shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
+import { type Bases, ShipBase } from './ShipBase'
+import { baseState, reviewersLast } from './shipPick'
 import { QuickCheck } from './QuickCheck'
 import './ship.css'
 import { Ghosts, Icon, keep, load as kept } from './ui'
 import { Glyph } from './Glyph'
 import { haptic } from './haptic'
 
-type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; unscanned?: string[]; secretsFailed?: true; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[]; hooks?: string[]; weakened?: Weakened[]; hidden?: string[] }
+type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; stacked?: true; branch: string; secrets?: SecretFound[]; unscanned?: string[]; secretsFailed?: true; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[]; hooks?: string[]; weakened?: Weakened[]; hidden?: string[] }
 type Size = { files: number; lines: number }
 // Update description (shipBody): the PR's description now, the new draft, edited (not the one Laki wrote: you pick)
 type BodyPick = { current: string; draft: string; edited: boolean }
@@ -54,7 +56,7 @@ const walkSaved = (): Record<string, true> => {
   }
 }
 
-export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onPull, onOverlaps, onShow, onAgent }: { onAgent?: (text: string) => Promise<unknown> /* U351: ShipSteps' */; onShow?: (tab: string) => void /* V106: it stays and shows the ship's steps; this shows its terminal. None (a phone): it closes, the terminal in front */; onPull?: () => Promise<unknown> /* F100 */; ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: string; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
+export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, call, onClose, onShip, onMerge, onLand, onUpdate, onPull, onOverlaps, onShow, onAgent }: { onAgent?: (text: string) => Promise<unknown> /* U351: ShipSteps' */; onShow?: (tab: string) => void /* V106: it stays and shows the ship's steps; this shows its terminal. None (a phone): it closes, the terminal in front */; onPull?: () => Promise<unknown> /* F100 */; ws: WorkspaceView; paused?: ReactNode /* R122: its GitOpStrip (Resolve, Continue), in Ship's place */; title: string; busy?: ReactNode; land: boolean; merge: boolean; held: TabView[] /* U50: its tabs whose last turn Risk Hold holds */; onLine: (t: TabView) => void; call: Call; onClose: () => void; onShip: (a: ShipAsk) => Promise<unknown>; onMerge: () => void; onLand: () => void; onUpdate?: () => Promise<unknown>; onOverlaps?: () => void }) {
   const [runs, setRuns] = useState(() => (ws.ship && !ws.ship.end ? ws.ship.tab : undefined)) // V106: the ship on screen: one at work as it opens too
   const seen = useRef<ShipRun>(undefined) // that ship as last seen: the view drops it 10 minutes after its end
   if (ws.ship && ws.ship.tab === runs) seen.current = ws.ship
@@ -66,7 +68,11 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   const [prTitle, setPrTitle] = useState('')
   const [body, setBody] = useState('')
   const [base, setBase] = useState('')
+  const [bases, setBases] = useState<Bases>() // U188: none read: nothing is said of the base
+  const [sure, setSure] = useState<string>() // a base you say is there
+  useEffect(() => void call<Bases>('baseBranches', { ws: ws.id }).then(setBases, () => {/* not read: no warning, no block */}), [ws.id])
   const [reviewers, setReviewers] = useState('')
+  const [last] = useState(() => reviewersLast(ws.project))
   const [draft, setDraft] = useState(false)
   const [closeOn, setCloseOn] = useState(false) // Close #n when merged: its Closes #n at the body's end (API 289: shipDraft's closes)
   const [proofOn, setProofOn] = useState(false) // Add what Laki checked: the last Done check's section at the body's end, there to edit (on as it opens when it's current)
@@ -227,7 +233,8 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   const first = shipPrimary(ws.pr, !!picked.length || !!d?.ahead, { merge, land }, !!ws.autoLand)
   const primary = () => (first.act === 'merge' ? (onClose(), onMerge()) : first.act === 'land' ? (onClose(), onLand()) : void go(first.act))
   const ships = first.act === 'pr' || first.act === 'push'
-  const primaryOff = !!going || updating || (ships ? !!paused || nothing || !msg.trim() : false)
+  const noBase = first.act === 'pr' && base !== d?.base && sure !== base && ['local', 'unknown'].includes(baseState(base, bases)) // U188: gh would refuse it after the push
+  const primaryOff = !!going || updating || noBase || (ships ? !!paused || nothing || !msg.trim() : false)
   const go = async (mode: ShipMode, allow = ok) => {
     if (!msg.trim() || going || updating || nothing || paused) return
     setGoing(mode)
@@ -239,7 +246,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
       if (again) setFound(again)
       const tab = (r as { id?: string } | undefined)?.id
       if (tab && onShow) setRuns(tab)
-      if (tab && shipKept.has(ws.id)) shipKept.set(ws.id, { ...shipKept.get(ws.id)!, tab }) // until it went well: a hook or a push that fails keeps your words
+      if (tab && shipKept.has(ws.id)) shipKept.set(ws.id, { ...shipKept.get(ws.id)!, tab, project: mode === 'pr' ? ws.project : undefined }) // until it went well: a hook or a push that fails keeps your words
       const hk = (r as { hooks?: string[] } | undefined)?.hooks
       if (hk) setHooks(hk), setDet('full')
     } catch (e) {
@@ -559,13 +566,13 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
             <input value={prTitle} onChange={e => setPrTitle(e.target.value)} placeholder="From the commits (gh --fill)" />
             <ShipBody body={body} onBody={setBody} added={added} />
             <div className="ship-pair">
-              <label className="small muted">
+              <div className="small muted">
                 Base
-                <input value={base} onChange={e => setBase(e.target.value)} />
-              </label>
+                <ShipBase base={base} own={d?.branch} first={d?.base ?? ''} stacked={d?.stacked} lists={bases} sure={sure === base} onBase={setBase} onSure={() => setSure(base)} />
+              </div>
               <label className="small muted">
                 Reviewers
-                <ChipsInput value={reviewers} onChange={setReviewers} placeholder="login, org/team" />
+                <ChipsInput value={reviewers} onChange={setReviewers} placeholder="login, org/team" suggest={[...(d?.owners ?? []).map(who => ({ who, why: 'owns these files' })), ...last.map(who => ({ who, why: 'last time' }))]} />
               </label>
             </div>
             <label className="small">

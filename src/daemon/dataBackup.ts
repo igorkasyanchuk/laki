@@ -21,11 +21,12 @@ import { SCRATCH } from '../shared/storage.ts'
 import { BACKUP_DIR } from '../shared/types.ts'
 import { agentsBusy, changed, log, save, scratchDir, scratchOf, settingsSet, state, STATE_V, view } from './core.ts'
 import { alertShow } from './alerts.ts'
-import { backMark, beforeCopy, cloneData, SKIP } from './beforeUpdate.ts'
+import { missedSays } from '../shared/copyMissed.ts'
+import { backMark, beforeCopy, beforeMissed, cloneData, missedSet, SKIP } from './beforeUpdate.ts'
 import { BACKUP_KEEP as KEEP, dir, inRig } from './dir.ts'
 import { envJson, envKept } from './envKeys.ts'
 import { SECRETS_DIR } from './secrets.ts'
-import { rescueRead } from './stateSave.ts'
+import { rescueRead, stateBad } from './stateSave.ts'
 import { storageRoot } from './storage.ts'
 import { type WorkDone, workBackup } from './workBackup.ts'
 
@@ -369,6 +370,8 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     if (manifest.stateV > STATE_V) throw new Error(`this backup is from a newer Laki (${manifest.laki}, state v${manifest.stateV}; this one reads v${STATE_V}): update Laki first`)
     const s = json(join(stage, 'state.json'))
     if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('not a Laki backup: its state.json is unreadable')
+    const bad = stateBad(s)
+    if (bad) throw new Error(`this backup's state.json can't be used: ${bad}. Nothing was changed`) // R255
     const dropped = drop(stage)
     const [here, there]: Counts[] = [countsOf(dir, state, folders()), countsOf(stage, s)]
     for (const [folder, what] of Object.entries(STAYS) as ['bots' | 'storage', 'bots' | 'recordings'][]) if (!existsSync(join(stage, folder))) there[what] = here[what] // none in it: this Mac's stay (moveIn, storageIn)
@@ -527,6 +530,23 @@ export function restoreSaid() {
   save()
   const more = r.n - r.first.length
   void Promise.resolve(alertShow({ title: `${r.n} file${r.n === 1 ? " wasn't" : "s weren't"} restored`, text: `Still in the backup; the rest is back. ${r.first.join('; ')}${more > 0 ? `; ${more} more in daemon.log` : ''}`.slice(0, 900) }, 'notice', 'Laki')).catch(e => log(`restore: no notice (${(e as Error).message})`))
+}
+// R364: no copy of the data before this update: once a version, with a backup to make now instead
+export function missedSaid() {
+  const m = beforeMissed()
+  if (!m || m.said) return
+  missedSet({ ...m, said: true })
+  const title = `No copy of your data from ${m.from === 'earlier' ? 'the version before' : m.from}`
+  void Promise.resolve(alertShow({ title, text: `${missedSays(m)}. Go back would bring back the app only.`, choices: ['Back up now', 'Later'] }, 'notice', 'Laki', undefined, ['Back up now']))
+    .then(async a => {
+      if ((a as { choice?: string }).choice !== 'Back up now') return
+      const file = join(folderOf(state.settings?.backupDir || BACKUP_DIR), named(Date.now()).replace('weekly', 'backup'))
+      mkdirSync(dirname(file), { recursive: true })
+      weeklyOffer(await dataBackup({ file }))
+      return `Backed up: ${file}`
+    })
+    .catch((e: Error) => `Not backed up: ${e.message}`)
+    .then(text => text && void alertShow({ title, text: text.slice(0, 600) }, 'notice', 'Laki'))
 }
 // each of names: what's here moved aside, the backup's moved in; a step that fails puts back each one moved, last
 // first (the backup's to the stage, what was here from aside), so the data is as it was, not half a restore. One that

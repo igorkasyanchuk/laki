@@ -8,7 +8,7 @@ import { botHandWs, botReport, unblocked } from './bots.ts'
 import { tick } from './botWork.ts'
 import { state } from './core.ts'
 
-const open = { state: 'open' as const, gave: undefined, waitAt: undefined, waitOn: undefined, waitNote: undefined, checkedAt: undefined }
+const open = { state: 'open' as const, gave: undefined, waitAt: undefined, waitOn: undefined, waitNote: undefined, checkedAt: undefined, toldAt: undefined }
 const theirs = (x: BotTask) => (b => ({ b, row: b?.tasks?.find(t => t.id === x.gave!.task) }))(state.bots?.find(y => y.id === x.gave!.bot))
 // who gave it to this bot, who gave it to that one, …: the rows that wait on it, the nearest first
 export function giversOf(bot: string, task: string): { b: Bot; x: BotTask }[] {

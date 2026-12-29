@@ -384,3 +384,6 @@ alone, nothing that changes from turn to turn.
 A282: laki_relay's target is resolved by `aiDo.ts` `relayTo`: `<ws>/<tab>` in that workspace alone, a bare workspace's one live agent;
 several, an ended one or none is refused with the tabs there are, the turn's one relay left; its card says the workspace and the tab.
 A283: laki_bot_message with `wait` has `lakiSays`, `againstSaid`'s words, beside a *Done:* its workspaces contradict, as the later report does.
+
+W116: a batch's step with no schema needs a result too (`plain` in botBatch.ts): its file, else its last answer (`said`: the reduce's
+list says so). Neither: asked once in its tab (`askOnce`, A30's way, `fixed`), then failed: held for a map step, the batch failed for its reduce.

@@ -2,6 +2,7 @@
 // schedulesFor…) says: Pages, in the main area (Settings, Help, the AI page, the board, New workspace…), and Dialogs,
 // over everything (Ship, Check overlaps, the timers', renames, a project's notes…). App renders them with what
 // appCtx.ts says they read.
+import { GateTime } from './GateTime'
 import { linkOptions, nodeState, specMentions } from './nodeState'
 import { accountSwitched } from './accountMove'
 import { BRIEF } from '../../shared/brief'
@@ -34,6 +35,8 @@ import { aiCompleteOf, completeOf, redrawn, withImages } from './PromptInput'
 import { specPrompt, planTemplates } from '../../shared/plans'
 import { BirdPage } from './Bird'
 import { AchievementsPage } from './Achievements'
+import { reviewersKeep } from './shipPick'
+import { spendGo } from './spendAt'
 import { clock, nameOf, said, shipDone, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
 import { ComparePage } from './Compare'
 import { migrationAsk, migrationWords, spanText, type Collision } from '../../shared/overlap'
@@ -59,6 +62,7 @@ const Conflicts = lazy(() => import('./Conflicts').then(m => ({ default: m.Confl
 const Picker = lazy(() => import('./Picker').then(m => ({ default: m.Picker }))) // F268: the UI kit with it: loaded as it opens
 const DraftsSheet = lazy(() => import('./DraftsSheet').then(m => ({ default: m.DraftsSheet }))) // loaded as it opens
 const RecentShown = lazy(() => import('./RecentShown').then(m => ({ default: m.RecentShown }))) // U60: loaded as it opens
+const Branches = lazy(() => import('./Branches').then(m => ({ default: m.Branches }))) // F279: loaded as it opens
 const RecentActions = lazy(() => import('./RecentActions').then(m => ({ default: m.RecentActions }))) // loaded as it opens
 const ToolbarSheet = lazy(() => import('./ToolbarSheet').then(m => ({ default: m.ToolbarSheet }))) // loaded as it opens
 const TodoListPage = lazy(() => import('./TodoList')) // experimental, and BlockNote with it: loaded as it opens
@@ -136,7 +140,7 @@ export function Pages({ app }: { app: AppCtx }) {
     artAt, busyWith, byId, call, calOn, cfgSheet, copy, inReader, intoTab, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
     held, hereCtx, hist, hotkey, quickKey, tellKey, inBrowser, inViewer, kb, layoutsOn, live, made, needsYou, newFor, newImages, newInit, newWs, notesOn,
     onboardDone, openFile, openIn, openMenu, openProject, order, own, pageZoom, picking, pinPlan, placeName, notices, answerNotice, quickNew, rail, reply, sendPhone,
-    replyTo, revealArt, rmWs, samePlan, schedulesFor, selectTab, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal, setGallery, setMaking, setNewFor,
+    replyTo, revealArt, rmWs, samePlan, schedulesFor, selectTab, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal, setGallery, setMaking, setNewFor, goWs,
     setNewImages, setNewInit, setOnboard, setPicking, setReply, setReveal, setRunsSeen, setSeenSecs, setSharing, setShows, settings, settingsKey, setWsId,
     sharing, shotKey, showQ, showNew, shownWidgets, showPanel, specsOn, stale, toast, todosOn, toggleFull, view, whereNow, widgetApi, ws, wsHere, termType,
     talkKey } = app
@@ -354,6 +358,7 @@ export function Pages({ app }: { app: AppCtx }) {
             tabs: view.tabs,
             wsName: id => (w => (w ? wsName(w) : id))(view.workspaces.find(w => w.id === id)),
             sleep: tab => api.call('tabSleep', { tab }),
+            ...(hasCap(view, 'sleep.idle') && { sleepIdle: () => api.call('sleepIdle') }), far: t => !!view.workspaces.find(w => w.id === t.workspace)?.host,
             stopOther: key => api.call('resourceStop', { key }),
             open: tab => (setDialog(null), selectTab(tab), view.tabs.find(t => t.id === tab)?.asleep && call('tabWake', { tab }).catch(() => {})),
             procs: bridge?.procs,
@@ -618,7 +623,12 @@ export function Pages({ app }: { app: AppCtx }) {
             />
           </Lazy>
         ))(flowsOf(dialog))}
-      {dialog === 'usage' && <UsagePage bots={view.bots} load={() => api.call<{ keep: number; rows: UsageDay[]; ai?: UsageAi[]; models?: ScoreDay[] }>('usageDays')} prCosts={(first, last) => api.call('prCosts', { first, last })} names={id => (w => w && { name: wsName(w), project: view.projects.find(x => x.id === w.project)?.name, archived: w.archived })(view.workspaces.find(w => w.id === id))} scan={view.usageScan} all={view.settings.usageAll !== false} onPrice={(model, p) => api.call('settingsSet', { prices: { ...view.settings.prices, [model]: p } })} onClose={() => setDialog(null)} />}
+      {dialog === 'usage' && <UsagePage bots={view.bots} go={({ open, id }) => open === 'bot' ? (botsOn(settings) ? () => (spendGo(`bot:${id}`), setDialog({ bots: id })) : undefined)
+        : open === 'ws' ? () => (goWs(id), showPanel('info'), spendGo(`ws:${id}`))
+        : api.answerOnly ? undefined : async () => { // U195: an archived one: asked first
+            const w = view.workspaces.find(x => x.id === id)
+            if (w && (await ask(`Restore ${wsName(w)}?`, { text: 'Its worktree comes back from its branch, with its tabs asleep.', ok: 'Restore' }))) await call('wsRestore', { id }).then(() => (setDialog(null), showNew(id)), () => {/* the app's toast says why */})
+          }} load={() => api.call<{ keep: number; rows: UsageDay[]; ai?: UsageAi[]; models?: ScoreDay[] }>('usageDays')} prCosts={(first, last) => api.call('prCosts', { first, last })} names={id => (w => w && { name: wsName(w), project: view.projects.find(x => x.id === w.project)?.name, archived: w.archived })(view.workspaces.find(w => w.id === id))} scan={view.usageScan} all={view.settings.usageAll !== false} onPrice={(model, p) => api.call('settingsSet', { prices: { ...view.settings.prices, [model]: p } })} onClose={() => setDialog(null)} />}
       {dialog === 'bird' && settings.birdView !== false && (
         <BirdPage
           view={view}
@@ -654,16 +664,18 @@ export function Pages({ app }: { app: AppCtx }) {
             popup: id => setShows(q => showPick(q, id)),
             answer: (tab, n, label) => void (allowTap(label), call('answer', { tab, n, label })).catch(() => (w => toast('It asks something else now: open it', w ? () => (setWsId(w), setDialog(null)) : undefined, 'Open'))(byId(tab)?.workspace)), // #7: the map's Needs you (a label moved on: refused)
             open: (id, from, tab) => cardMorph(from, () => (tab ? selectTab({ id: tab, workspace: id }) : setWsId(id), setDialog(null)), () => document.querySelector<HTMLElement>('.main > .body'), 'board-card'), // the card grows into the workspace
-            start: t => {
+            start: (t, preset) => {
               // a folder's own workspace has its session already: another one beside it, for this prompt
               const plain = view.projects.find(p => p.id === t.project)?.git === false
               const prompt = withImages(t.text, (t.images ?? []).map(path => ({ path })))
-              return call('wsNew', { project: t.project, prompt, place: 'top', ...(plain && { local: true, another: true, name: nameOf(t.text) }) }).then(() => call('todoRm', { id: t.id }))
+              return call('wsNew', { project: t.project, prompt, place: 'top', ...(preset && { preset }), ...(plain && { local: true, another: true, name: nameOf(t.text) }) }).then(() => call('todoRm', { id: t.id }))
             },
             add: (project, text, images, id) => call('todoAdd', { project, text, images, ...(id && { id }) }),
             saveImage: (data, ext) => api.call<string>('imageSave', { data, ext }),
             saveFile: (data, name) => api.call<string>('fileSave', { data, name }),
             rm: id => call('todoRm', { id }),
+            set: (id, o) => call('todoSet', { id, ...o }),
+            pop: (e, items) => openMenu(e, items),
             toast: (text, undo, label) => toast(text, undo, label),
             menu: (e, w) =>
               openMenu(e, [
@@ -839,7 +851,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
     setRead(h.tab, 'reader')
     selectTab(h.tab)
   }
-  useEffect(() => shipDone(view.tabs), [view.tabs]) // U103: the Ship sheet's kept words go with the ship that went well
+  useEffect(() => shipDone(view.tabs, undefined, reviewersKeep), [view.tabs]) // U103: the Ship sheet's kept words go with the ship that went well
   const [cloning, setCloning] = useState(false)
   const [cloneLine, setCloneLine] = useState('') // git's own progress, as it clones (the daemon's cloneProgress)
   useEffect(() => (cloning ? api.on(m => m.ev === 'cloneProgress' && setCloneLine(String(m.line))) : setCloneLine('')), [cloning])
@@ -947,6 +959,11 @@ export function Dialogs({ app }: { app: AppCtx }) {
           <RecentActions onClose={() => setDialog(null)} />
         </Lazy>
       )}
+      {dialog === 'branches' && (
+        <Lazy quiet title="Branches" onClose={() => setDialog(null)}>
+          <Branches onClose={() => setDialog(null)} />
+        </Lazy>
+      )}
       {typeof dialog === 'object' && dialog && 'conflicts' in dialog && (
         <Lazy quiet title="Conflicts" onClose={() => setDialog(null)}>
           <Conflicts app={app} ws={dialog.conflicts} onClose={() => setDialog(null)} />
@@ -961,7 +978,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           onShow={shipStays ? id => (t => t && selectTab(t))(view.tabs.find(x => x.id === id)) : undefined}
           onAgent={view.tabs.some(t => t.workspace === ws.id && t.kind === 'agent' && t.status !== 'exited') ? text => call('send', { target: ws.id, whenIdle: true, soon: true, text }).then(() => (setDialog(null), toast('Sent to its agent: ship again once it is done'))) : undefined}
           title={`Ship ${wsName(ws)}`}
-          busy={checking === `ship:${ws.id}` ? 'Checking…' : undefined}
+          busy={checking === `ship:${ws.id}` ? <GateTime ws={ws.id} step="ship" gating={ws.gating} /> : undefined}
           land={prAllows(projOf(ws)?.config, 'land')}
           merge={prAllows(projOf(ws)?.config, 'merge')}
           held={view.tabs.filter(t => t.workspace === ws.id && t.riskHeld)}

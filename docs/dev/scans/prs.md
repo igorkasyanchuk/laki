@@ -178,11 +178,11 @@ that there), `--match-head-commit` stays, and `merge()` says `{ queued: true }`:
 GitHub's `RemovedFromMergeQueueEvent`), with a minute's grace just after it's put there. Laki's own queue keeps its item `queued` until a scan says
 MERGED, and stops with that reason; Merge when green doesn't ask twice. The fake gh reads `mq-<number>.json`; not tried on a real queue.
 
-**Reviews for you** (F103, `daemon/reviewsFor.ts`): every 5 minutes (`LAKI_REVIEWS_MS`), with a window or phone connected and
+**Reviews for you** (F103, `daemon/reviewsFor.ts`), only with `settings.reviewsFor` on (U358: off by default, its rows gone and GitHub not asked; `reviewsTurned` as it's switched): every 5 minutes (`LAKI_REVIEWS_MS`), with a window or phone connected and
 gh not resting (`ghRests`: a rate limit said, a low quota), one GraphQL search (`review-requested:@me`, open, no draft, 30 at
 most); kept: a repository some project has (`ghRepos`: any remote of it). The view's `reviews` leaves out one a workspace is on,
 a muted project's, a private one's in Recording mode, and one hidden at that head (`state.reviewsHidden`). `reviewStart` makes a
-workspace on its branch with a shell (`reviewOf`: nextStep's Archive once `approvedByMe` or `commentedByMe`); `prReview` and
+workspace on its branch with a shell (a fork's held: `forkHeld.ts`, S111; `reviewOf`: nextStep's Archive once `approvedByMe` or `commentedByMe`); `prReview` and
 Approve hide it (`reviewSent`). gh failing: no rows, one line in the log.
 
 **Drafts of replies** (F102, `daemon/threadDrafts.ts`): the review's message names each thread's id; its agent drafts a reply to each
@@ -207,3 +207,9 @@ that account's `GH_TOKEN` for gh and for git's push, fetch, pull and ls-remote: 
 it ten minutes in memory; a 401 (git's *Authentication failed*) drops it and runs once more when gh has another by now (it swaps an expiring one at any call, and the old one dies), and gh's words lose it. gh's `auth` commands run behind a shell that waits (`whole`):
 a time limit or a Stop ends the wait, never gh, which can lose the account when a swap is cut off. `ghTab` is lakiEnv's (over what Hide secrets lets through, under Settings', the project's and the profile's env). `ghLogin` is the account itself; `reviewsTick` asks once an account, a repository's rows from its project's.
 Signed out of it (`GH_AS_OUT`): `prNone` names it, `ghOut` stays (gh itself is signed in). As before: SSH hosts, codespaces, GitHub Enterprise, `quotaLow` and a hovered link's card (`ghCard`).
+
+**Gates that take long** (F127): an extension's gate may say up to 900 s, so what's asked before it is asked again after: Merge when
+green (`land`) and the merge queue merge nothing once turned off or stopped, an archive by itself (`by` auto) leaves an agent put to
+work (`agentWork`). A scan waits 30 s for them (`gatesWait`, `LAKI_PR_GATES_MS`: tests'), then goes on, since every other PR's waits
+for it; the next one leaves that merge to it (`landing`). The same step asked again while its gates run is held by Laki, never done
+twice (widgetEvents.ts `going`).

@@ -1,6 +1,7 @@
 // The sidebar: its head, the picked rows' bar, Needs you, Pinned, each project's workspaces (its groups, the ones being
 // made), the timers and the foot (Sidebar), and what its rows are made of (sideOf: a workspace's row, a group's head,
 // the peek card App shows over everything). App renders them with what appCtx.ts says they read.
+import { gateAt, GateTime } from './GateTime'
 import { botRows } from '../../shared/botRows'
 import { plainLine } from '../../shared/island'
 import { ServersSide } from './RemoteServers'
@@ -253,6 +254,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const needsApi: NeedsApi = {
     toast: (text, undo) => toast(text, undo),
     botOpen: (id, thread) => setDialog({ bots: id, thread }), // Bots (Labs): one that asks you
+    botStuck: (id, task, act) => call('botTaskStuck', { id, task, act }), // A196
     botAnswer: (id, ask, n, thread) => api.call('aiAnswer', { id: ask, n, chat: `bot:${id}${thread ? `:${thread}` : ''}` }), // U350
     cold: settings.coldHint !== false,
     left: { open: w => (setDialog(null), setWsId(w.id), narrow && setSideOpen(false)), push: w => void call<{ id?: string }>('ship', { ws: w.id, message: 'push', mode: 'push', files: [] }).then(r => (setWsId(w.id), r.id ? selectTab(r.id) : setDialog('ship')), () => {}) /* F86: held or a question of its hooks: the sheet says it */, ship: w => (setWsId(w.id), setDialog('ship')), rm: w => void rmWs(w) }, // F65
@@ -417,7 +419,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {marksAt === 'start' && yes}
         <MidText className="ws-name" text={wsName(w)} floor={{ chars: 10, extra: 8 }} />
         {marksAt === 'name' && yes}
-        {going[w.id] && <span className="ws-going">{going[w.id]}…</span>}
+        {going[w.id] && <span className="ws-going">{going[w.id] === 'checking' && gateAt('archive', w.gating) ? <GateTime ws={w.id} step="archive" gating={w.gating} /> : `${going[w.id]}…`}</span>}
         {pin && <span className="ws-proj">{proj?.name}</span>}
         {why && <span className="ws-why">{why}</span> /* U143: why it's a match: its ticket, a tab */}
         {hid && (b => b && (
@@ -514,7 +516,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         )}
         {(t => t?.loop && <span className="ws-mark ws-loop small" data-tip={`${t.name} ran ${t.loop.cmd} ${t.loop.n} times with the same error: Needs you has Nudge, Stop and Let it work`}>looping ×{t.loop.n}</span>)(wt.find(t => t.loop))}
         {w.capOver && (
-          <span className="ws-mark err" data-tip={`Over its spend cap${w.spend ? ` (${capSpent(w.spend)} of ${capText(w.spend.cap)})` : ''}: its agents are stopped and what you send waits. Its menu's Spend cap… raises it`}>
+          <span className="ws-mark err" data-tip={w.capDay || w.capBurn || w.capBot ? `Over ${w.capDay ? 'your daily spend cap' : w.capBurn ? 'the spend cap for 10 minutes' : "its bot's spend cap"}: its agents are stopped and what you send waits. A stopped tab says how much, with Continue` : `Over its spend cap${w.spend ? ` (${capSpent(w.spend)} of ${capText(w.spend.cap)})` : ''}: its agents are stopped and what you send waits. Its menu's Spend cap… raises it`}>
             <Icon name="alertCircle" size={11} />
           </span>
         )}
@@ -947,6 +949,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
               </button>
             ))}
           </span>
+          {hasCap(view, 'ws.overview') && <button type="button" className="link small" data-tip="Every branch against its base, fetched now, and Update all" onClick={() => setDialog('branches')}>Behind or in conflict…</button>}
           {listed.length > 1 && (
             <div className="find-projects" role="group" aria-label="Projects">
               <button type="button" className={find.projects?.some(id => listed.some(p => p.id === id)) ? '' : 'on'} onClick={() => setFind({ ...find, projects: undefined })}>
@@ -985,7 +988,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         <ScrollEdge glass />
         {find && !found && <div className="empty-side muted">No workspace matches.</div>}
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (
-          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} cut={view.tabs.flatMap(t => (w => (t.cutOff && w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} land={view.landRed} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.flatMap(b => botRows(b).map(r => ({ b, r })))} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} left={live.filter(w => w.left)} suggested={suggestedIn(live)} reviews={view.reviews} notSent={view.laters?.filter(l => l.failed && l.when)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
+          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} cut={view.tabs.flatMap(t => (w => (t.cutOff && w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} land={view.landRed} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.flatMap(b => botRows(b).map(r => ({ b, r })))} stuck={api.answerOnly ? undefined : view.bots?.filter(b => b.stuck)} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} left={live.filter(w => w.left)} suggested={suggestedIn(live)} reviews={view.reviews} notSent={view.laters?.filter(l => l.failed && l.when)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
         )}
         {!find && (!rail || railKind === 'projects') && !!view.servers?.length && <ServersSide servers={view.servers} />}
         {pins.length > 0 && (

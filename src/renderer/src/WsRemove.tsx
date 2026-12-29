@@ -12,7 +12,7 @@ import { detachedSaid, forgeName, leftSaid, prNo, rmVerdict, shortPath } from '.
 import { ask, askText, choose, type Fact, type MenuItem, type Verdict } from './ui'
 import { wsRiskRow } from './wsRow'
 
-export type WsRemoveIn = Pick<AppBase, 'call' | 'closePage' | 'done' | 'isTerm' | 'restore' | 'toast'> & {
+export type WsRemoveIn = Pick<AppBase, 'call' | 'closePage' | 'done' | 'isTerm' | 'restore' | 'setDialog' | 'toast'> & {
   setChecking: Dispatch<SetStateAction<string | undefined>>
   setGoing: Dispatch<SetStateAction<Record<string, string>>>
   view: View | null
@@ -20,7 +20,7 @@ export type WsRemoveIn = Pick<AppBase, 'call' | 'closePage' | 'done' | 'isTerm' 
 }
 
 export function wsRemoveOf(r: WsRemoveIn) {
-  const { call, closePage, done, isTerm, restore, setChecking, setGoing, toast, view, viewNow } = r
+  const { call, closePage, done, isTerm, restore, setChecking, setDialog, setGoing, toast, view, viewNow } = r
   // U8: Stop all agents (⌘K, the File menu, a key of yours): the turns under way named, asked once, then each gets Esc
   const stopAllAsk = async () => {
     const v = viewNow()
@@ -52,6 +52,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
         await call<{ lock?: string[] }>('wsUpdate', { ws: w.id, how: 'rebase' }).then(r => updated(w, `Rebased onto ${w.base}`, r.lock)).catch(() => {})
       },
     },
+    ...(hasCap(viewNow(), 'ws.overview') ? [{ label: 'Every branch behind…', icon: 'gitCompare' as const, run: () => setDialog('branches') }] : []),
   ]
   const busyWith = async <T,>(ids: string[], what: string, f: () => Promise<T>) => {
     setGoing(g => ({ ...g, ...Object.fromEntries(ids.map(id => [id, what])) }))
@@ -151,6 +152,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const r = await f().finally(() => on && setChecking(c => (c === key ? undefined : c)))
     const held = (r as { held?: GateHeld[] } | null | undefined)?.held
     if (!held) return r
+    if (held.some(h => h.stopped)) return // F127: you cancelled the check: not done, nothing more to ask
     const fix = held.flatMap(h => (h.fix ? [h.fix] : [])).join('\n\n')
     const agent = !!fix && (view?.tabs ?? []).some(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited')
     const words = { ship: 'shipped', merge: 'merged', archive: 'archived', tool: 'run' }[step]

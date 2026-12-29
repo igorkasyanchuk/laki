@@ -1611,7 +1611,16 @@ const FIND_MAX = 2000
 let finding: object | null = null // the bar whose marks the highlights are: the last to search (Changes' and the review's share them)
 // unfold: the folded files whose lines have the words opened, so they're drawn and found (two characters at least: one
 // would open nearly every file)
-export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff' }: { at: RefObject<HTMLElement | null>; within?: RefObject<HTMLElement | null>; unfold?: (word: string) => void; onWord?: (word: string) => void; what?: string /* the field's words: Find in … */ }) {
+// far (U309: a review draws only some of the files that match): a step out of a file, with the one its next match drawn is in: the
+// file to draw and go to instead; its marks are waited for (FAR_MS), and one with none after all is passed over. note: after the count
+const FAR_MS = 1500
+const fileOfRange = (r: Range) => {
+  for (let p = r.startContainer.parentElement; p; p = p.parentElement) {
+    const h = p.querySelector<HTMLElement>(':scope > [data-file]')
+    if (h) return h.dataset.file
+  }
+}
+export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', far, note }: { far?: (from: string, to: string, dir: 1 | -1, has?: (file: string) => boolean /* a mark in it */) => string | undefined; note?: string; at: RefObject<HTMLElement | null>; within?: RefObject<HTMLElement | null>; unfold?: (word: string) => void; onWord?: (word: string) => void; what?: string /* the field's words: Find in … */ }) {
   const [seq, setSeq] = useState(0) // 0: closed; each ⌘F: focused again
   const [q, setQ] = useState('')
   const [hit, setHit] = useState({ i: 0, n: 0 })
@@ -1637,6 +1646,24 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff' }:
     inp.current?.select()
   }, [seq])
   useLayoutEffect(() => void (seeded.current && seeded.current === q && ((seeded.current = ''), inp.current?.select())), [q])
+  const want = useRef<{ file: string; dir: 1 | -1; left: number; t: ReturnType<typeof setTimeout> } | null>(null)
+  const drop = () => (clearTimeout(want.current?.t), (want.current = null))
+  const wait = (file: string, dir: 1 | -1, left: number) => {
+    drop()
+    want.current = { file, dir, left, t: setTimeout(() => {
+      search(false) // drawn with nothing changed on the page: no observer said so
+      const next = want.current && left > 0 ? far?.(file, '', dir) : undefined
+      if (want.current) next ? wait(next, dir, left - 1) : drop()
+    }, FAR_MS) }
+  }
+  const step = (dir: 1 | -1) => {
+    const all = ranges.current
+    const [from, to] = [all[cur.current], all[stepTo(cur.current + dir, all.length)]].map(r => r && fileOfRange(r))
+    const has = (file: string) => (s => !!s && all.some(r => s.contains(r.startContainer)))(within.current?.querySelector(`[data-file="${CSS.escape(file)}"]`)?.parentElement)
+    const inside = from === to && cur.current + dir >= 0 && cur.current + dir < all.length
+    const file = far && from && to && !inside && all.length < FIND_MAX /* cut off there: round what it has, as without far */ ? far(from, to, dir, has) : undefined
+    file ? wait(file, dir, 20) : (drop(), show(cur.current + dir))
+  }
   const show = (i: number, scroll = true) => {
     const all = ranges.current
     cur.current = stepTo(i, all.length)
@@ -1665,14 +1692,28 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff' }:
         all.push(r)
       }
     }
+    const was = ranges.current[cur.current]
     ranges.current = all
+    // more files drawn, or fewer, before it: the same match stays the one in front
+    const same = was ? all.findIndex(r => r.startContainer === was.startContainer && r.startOffset === was.startOffset) : -1
+    if (same >= 0) cur.current = same
     if (seq && word) finding = me
     else unmark()
     if (finding === me) CSS.highlights?.delete('laki-find'), all.length && CSS.highlights?.set('laki-find', new Highlight(...all))
+    if (want.current) {
+      const w = want.current
+      const there = (r: Range) => fileOfRange(r) === w.file
+      const i = w.dir > 0 ? all.findIndex(there) : all.findLastIndex(there)
+      if (i >= 0) return drop(), show(i)
+      if (all.length >= FIND_MAX) return drop(), show(w.dir > 0 ? 0 : all.length - 1) // cut off before that file: waiting brings nothing
+      scroll = false
+    }
     show(Math.min(cur.current, Math.max(0, all.length - 1)), scroll)
   }
   useEffect(() => {
+    drop()
     cur.current = 0
+    ranges.current = []
     search(true)
     if (seq && q.length > 1) unfold?.(q.toLowerCase())
     onWord?.(seq && q.length > 1 ? q.toLowerCase() : '') // '': the bar closed or the word gone (FullReview lets its files go)
@@ -1687,7 +1728,7 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff' }:
     mo.observe(el, { childList: true, subtree: true, characterData: true })
     return () => (mo.disconnect(), clearTimeout(t))
   }, [seq > 0, q])
-  useEffect(() => () => void unmark(), [])
+  useEffect(() => () => (drop(), void unmark()), [])
   if (!seq) return null
   const close = () => (setSeq(0), setQ(''), unmark())
   return (
@@ -1701,13 +1742,14 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff' }:
         aria-label={`Find in ${what}`}
         onChange={e => setQ(e.target.value)}
         onKeyDown={e => {
-          if (e.key === 'Enter') e.preventDefault(), show(cur.current + (e.shiftKey ? -1 : 1))
+          if (e.key === 'Enter') e.preventDefault(), step(e.shiftKey ? -1 : 1)
           else if (e.key === 'Escape') e.preventDefault(), e.stopPropagation(), close()
         }}
       />
       <span className="find-count">{!q ? '' : hit.n ? `${hit.i + 1}/${hit.n}${hit.n >= FIND_MAX ? '+' : ''}` : 'no results'}</span>
-      <button title="Previous (⇧⏎)" onClick={() => show(cur.current - 1)}>↑</button>
-      <button title="Next (⏎)" onClick={() => show(cur.current + 1)}>↓</button>
+      {!!note && !!hit.n && <span className="find-note muted small">{note}</span>}
+      <button title="Previous (⇧⏎)" onClick={() => step(-1)}>↑</button>
+      <button title="Next (⏎)" onClick={() => step(1)}>↓</button>
       <button title="Close (esc)" onClick={close}>×</button>
     </div>
     </div>

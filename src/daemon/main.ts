@@ -2,7 +2,7 @@
 // ({ auth: <token> } first, or Bearer). The token lives in <data>/daemon.json (0600); a browser page can't read it, and an Origin that isn't ours is refused anyway.
 import './starterEnv.ts' // first: the starter's git and npm variables gone before any module reads process.env
 import { earlyHost } from './ptyEarly.ts' // second: the pty host starting beside the daemon's other modules as they load
-import { toolGateFlag } from './widgetEvents.ts'
+import { gateStop, toolGateFlag } from './widgetEvents.ts'
 import { scrollbackSet } from './session.ts'
 import { mcpRulesSet } from './mcpRules.ts'
 import * as agentWaits from './agentWaits.ts'
@@ -37,7 +37,7 @@ import { unanswered, unansweredHeard, unansweredTick } from './unanswered.ts'
 import * as agentCliMod from './agentCli.ts'
 import * as uninstallMod from './uninstall.ts'
 import * as screensMod from './screens.ts'
-import * as backupMod from './dataBackup.ts'; import { backUndo, beforeCopies, beforeLate, beforeUpdate } from './beforeUpdate.ts'; import * as workMod from './workBackup.ts'
+import * as backupMod from './dataBackup.ts'; import { backUndo, beforeCopies, beforeLate, beforeMissed, beforeUpdate } from './beforeUpdate.ts'; import * as workMod from './workBackup.ts'
 import * as syncMod from './settingsSync.ts'
 import * as gitTidyMod from './gitTidy.ts'
 import * as buildMod from './buildOut.ts'
@@ -120,14 +120,14 @@ import { popupFile, showAgain, showsRecent } from './showWhat.ts'
 import { phoneSend } from './phoneFile.ts'
 import { guardAdd, guardRm } from './tempGuards.ts'
 import { handoff, limitGoOn, limitPair } from './handoff.ts'
-import * as reviewsMod from './reviewsFor.ts'; import { landApi, landWire } from './landWatch.ts'; import { SILENT_TICK, silentTick, silentWire } from './botSilent.ts'
+import * as reviewsMod from './reviewsFor.ts'; import { issueClaim } from './issueTaken.ts'; import { landApi, landWire } from './landWatch.ts'; import { SILENT_TICK, silentTick, silentWire } from './botSilent.ts'
 import { stuckHooks } from './stuck.ts'
 import { prArtifacts } from './prArtifacts.ts'
 import { contextParts } from './contextParts.ts'
 import { cutOffGo } from './cutOff.ts'; import { wakeDismiss, wakeMark } from './wakeOffer.ts'
 import { browserLend, lendTick, lendTurnEnd } from './browse.ts'
 import { sendWith, turnBack, turnBackStart, turnBackTick } from './turnModel.ts'
-import { capTick, dayHooks, dayMore, wsCapRaise, monthHooks } from './cap.ts'
+import { capTick, dayHooks, dayMore, stopGo, wsCapRaise, monthHooks } from './cap.ts'; import { escBy, stopBy } from './stopWhy.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
 import { flakeClear, flakeSuggestNow } from './flaky.ts'
 import { kcWarm, keychainOn, keySweep, setWrapper, wrapping } from './keychain.ts'
@@ -452,7 +452,7 @@ const api = {
   wsRm: async (p: { id: string; dropArtifacts?: boolean; allowLose?: boolean; from?: unknown; caller?: unknown }) => (await wsRmAsk(p), core.alone(core.findWs(String(p.id ?? '')), async () => (trashed => core.wsRm(p.id, { dropArtifacts: p.dropArtifacts === true }).then(r => (turnsTidy(), trashed || r.detached || r.left ? { ok: true, ...(trashed && { trashed }), ...r } : undefined), e => Promise.resolve(trashed && untrash(String(p.id))).then(() => Promise.reject(e))))(await trashKeep(core.findWs(String(p.id ?? '')), { allowLose: p.allowLose === true && !core.agentCaller(p.from) })))), // trashKeep (wsTrash.ts): first, its files still there (git couldn't keep them: refused, nothing deleted, unless allowLose: the user's); { trashed }: the toast's Undo; the delete failed: out of the trash again // turnsTidy: its kept turns' refs (F1); dropArtifacts (C5): its artifacts not kept
   wsPeek: (p: { id: string }) => core.wsPeek(p.id), // what Delete would take with it (the app's question)
   overlapCheck: (p: { ws?: unknown; from?: unknown; byClient?: unknown }) => filesMod.overlapCheck(String(p.ws ?? '')).then(cs => (me => (me || p.byClient ? cs.filter(c => !c.ws || c.ws === me || !(w => w && phoneMod.hidden(w))(core.state.workspaces.find(w => w.id === c.ws))) : cs))(core.agentCaller(p.from))), // the workspace menu's Check overlaps: each edit other worktrees (or its base) make too; an agent's or a client's, less Recording mode's private ones
-  wsStat: (p: In<typeof filesMod.wsStat>) => filesMod.wsStat(p), // a row's hover card: its diff's size now
+  wsStat: (p: In<typeof filesMod.wsStat>) => filesMod.wsStat(p), wsOverview: (p: In<typeof filesMod.wsOverview>) => filesMod.wsOverview(p), // F279: every session's branch, after one fetch a repository; a row's hover card: its diff's size now
   splitPlan: (p: In<typeof filesMod.splitPlan>) => filesMod.splitPlan(p), // X9: laki split --dry: its diff as layers, a plan only
   wsToProject: (p: In<typeof core.wsToProject>) => core.wsToProject(p), // No project's: its folder a project
   wsArchive: (p: Parameters<typeof core.wsArchive>[1] & { id: string }) => core.wsArchive(p.id, { ifClean: !!p.ifClean || !!core.agentCaller(p.from), force: p.force === true, allowLose: p.allowLose === true, from: p.from }), // R1: an agent's only with nothing uncommitted; allowLose: the user's (below, rpcGates agentNo); // { held }: a gate said no (force: yours only)
@@ -555,7 +555,7 @@ const api = {
   tabFocus: (p: In<typeof core.tabFocus>) => core.tabFocus(p),
   fileShow: (p: In<typeof core.fileShow> & { from?: Who }) => core.fileShow(p), // laki open <file>[:line], laki://ws/<id>/file: a workspace's file in the app's preview (an agent's: its own)
   uiDo: (p: In<typeof core.uiDo>) => core.uiDo(p), // Q13: Laki AI's laki_ui: the app's window shows a tab, a page, full screen, a panel, or closes a page
-  todoAdd: (p: In<typeof scheduleMod.todoAdd>) => scheduleMod.todoAdd(p),
+  todoAdd: (p: In<typeof scheduleMod.todoAdd>) => scheduleMod.todoAdd(p), todoSet: (p: In<typeof scheduleMod.todoSet>) => scheduleMod.todoSet(p), // U186
   todoRm: (p: In<typeof scheduleMod.todoRm>) => scheduleMod.todoRm(p),
   memoryCompact: (p: In<typeof memoryCompact>) => memoryCompact(p),
   memoryCompactLog: (p: In<typeof memoryCompactLog>) => memoryCompactLog(p),
@@ -742,12 +742,12 @@ const api = {
   chatImport: (p: In<typeof chatImport>) => chatImport(p),
   queueClear: async (p: { target: string; from?: unknown }) => (await crossAsk(p, 'send', p.target, ''), core.clearQueue(p.target)),
   queueSet: async (p: In<typeof core.queueSet>) => (await crossAsk(p, 'send', p.tab, Array.isArray(p.queue) ? p.queue.join('\n\n') : ''), core.queueSet(p)), // the queue strip's edit, reorder, remove
-  stopAll: (p: { tab?: unknown; count?: unknown; from?: unknown } = {}) => core.stopAll(typeof p?.tab === 'string' ? p.tab : undefined, typeof p?.count === 'number' ? p.count : undefined), // U8: every agent turn under way gets Esc; tab: that one's only (Q12's laki_stop); count (M20): the phone's, Telegram's, Slack's typed number; yours only (FROM, AGENT_NO)
+  stopAll: (p: { tab?: unknown; count?: unknown; from?: unknown; by?: unknown; byBot?: unknown } = {}) => core.stopAll(typeof p?.tab === 'string' ? p.tab : undefined, typeof p?.count === 'number' ? p.count : undefined, stopBy(p)), // U8: every agent turn under way gets Esc; tab: that one's only (Q12's laki_stop); count (M20): the phone's, Telegram's, Slack's typed number; yours only (FROM, AGENT_NO)
   queueResume: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueResume(p.tab)), // a queue Stop all held
   dndSet: (p: In<typeof core.dndSet>) => core.dndSet(p), // U8: Do not disturb { minutes | until | off }; yours only
   guardAdd: (p: In<typeof guardAdd>) => guardAdd(p), // X32: a rule for the night, in words
   guardRm: (p: In<typeof guardRm>) => guardRm(p),
-  queueNow: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueNow(p.tab)), // its Send now: the turn stopped, the first one typed
+  queueNow: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueNow(p.tab, stopBy(p))), // its Send now: the turn stopped, the first one typed
   queueSendAll: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueSendAll(p.tab)), // its Send all: every one into the running turn, together
   hook: ({ key: _, ...p }: In<typeof core.hook> & { key?: unknown }) => core.hook(p), // hookWho's first
   worktreeList: (p: { project: string }) => core.worktreeList(p.project),
@@ -756,7 +756,7 @@ const api = {
   reviewMark: (p: In<typeof reviewMark>) => reviewMark(p), // R11: Since I reviewed's mark, the user's
   baseBranches: (p: { ws: string }) => filesMod.baseBranches(p.ws), // Changes' base menu
   wsBase: (p: In<typeof filesMod.wsBase>) => filesMod.wsBase(p),
-  dayMore: (p: In<typeof dayMore>) => dayMore(p), wsCapRaise: (p: In<typeof wsCapRaise>) => wsCapRaise(p), // Needs you's Raise +$n and Continue on a workspace over its cap or today's (cap.ts)
+  stopGo: (p: In<typeof stopGo>) => stopGo(p), dayMore: (p: In<typeof dayMore>) => dayMore(p), wsCapRaise: (p: In<typeof wsCapRaise>) => wsCapRaise(p), // Needs you's Raise +$n and Continue on a workspace over its cap or today's (cap.ts)
   files: (p: { ws: string; project?: string; ignored?: boolean; under?: string; lines?: string }) => filesMod.files(p.ws, p.project, { ignored: p.ignored === true, ...(typeof p.under === 'string' && { under: p.under }), ...(typeof p.lines === 'string' && { lines: p.lines }) }),
   fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p),
   fileRead: (p: In<typeof filesMod.fileRead>) => filesMod.fileRead(p),
@@ -863,7 +863,7 @@ const api = {
   keptOpen: (p: In<typeof artifactsMod.keptOpen>) => artifactsMod.keptOpen(p),
   dataBackup: (p: In<typeof backupMod.dataBackup>) => backupMod.dataBackup(p).then(r => (r.file && backupMod.weeklyOffer(r), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
   stateRescue: (p: In<typeof backupMod.stateRescue>) => backupMod.stateRescue(p, () => shutdown()), // R6: what the last stop couldn't save: put back (the daemon restarts) or discarded
-  dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), beforeCopies: () => beforeCopies(), restoreDrop: () => backupMod.restoreDrop(), workRestore: () => workMod.workRestore(), workStart: (p: In<typeof workMod.workStart>) => workMod.workStart(p), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
+  dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), beforeCopies: () => beforeCopies(), beforeMissed: () => (beforeMissed() ?? null), restoreDrop: () => backupMod.restoreDrop(), workRestore: () => workMod.workRestore(), workStart: (p: In<typeof workMod.workStart>) => workMod.workStart(p), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
   // Settings › General › Sync, laki sync: settings, workflows and extensions through a private git repo (settingsSync.ts)
   syncStatus: (p: In<typeof syncMod.syncStatus>) => syncMod.syncStatus(p),
   syncSetup: (p: In<typeof syncMod.syncSetup>) => syncMod.syncSetup(p),
@@ -892,7 +892,7 @@ const api = {
     if (t) return remoteMod.tunnelStop({ ws: t[1], port: Number(t[2]) })
     throw new Error(`nothing to stop called ${k}`)
   },
-  sleepTick: (p: { now?: number }) => resourcesMod.sleepTick(p?.now), // tests move the clock
+  sleepTick: (p: { now?: number }) => resourcesMod.sleepTick(p?.now), sleepIdle: () => resourcesMod.sleepIdle(), // tests move the clock; F277: Sleep all idle
   spareTick: (p: { peek?: unknown } = {}) => (!process.env.LAKI_TEST_PARENT ? undefined : p?.peek ? { making: core.spareBusy() } : core.spareTick()), // tests': the tick now, or how many are being made
   archiveIdleTick: (p: { now?: number }) => prMod.archiveIdleTick(process.env.LAKI_TEST_PARENT ? p?.now : undefined), // tests move the clock; nobody else: a far-off now would archive every clean worktree
   longTurnTick: (p: { now?: number }) => longTurnTick(p?.now), // tests move the clock
@@ -909,7 +909,7 @@ const api = {
   shipBody: (p: In<typeof shipMod.shipBody>) => shipMod.shipBody(p), // Update description: a draft against the PR's body, or put on it
   shipDraftAi: (p: In<typeof shipDraftAi>) => shipDraftAi(p), // the Ship sheet's ✨ Draft from diff
   screen: async (p: { target: string; lines?: number; by?: string; all?: boolean; reply?: boolean; full?: boolean; offset?: number; from?: unknown }) => (await crossAsk(p, 'screen'), p.reply === true ? screenReply(p.target, p.lines, p.by, { full: p.full === true, ...(Number.isFinite(p.offset) && { offset: Number(p.offset) }) }) : core.screen(p.target, p.lines, p.by, p.all === true)), // reply: its whole last answer (reply.ts)
-  input: async (p: { tab: string; data: string; from?: unknown }, c) => (stringOnly(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), typed(p, String(p.tab), p.data), warmTyped(p.tab), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
+  input: async (p: { tab: string; data: string; from?: unknown }, c) => (stringOnly(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), escBy(p), typed(p, String(p.tab), p.data), warmTyped(p.tab), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
   resize: (p: { tab: string; cols: number; rows: number }, c) => core.resize(p.tab, p.cols, p.rows, c),
   view: (p: Parameters<typeof core.setView>[1], c) => c && (core.setView(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
   detach: (p: { tab: string }, c) => c && core.sessions.get(p.tab)?.detach(c),
@@ -1018,7 +1018,7 @@ const api = {
   widgetTools: (p: { ws?: string }) => widgetTools({ ws: p.ws }), // ws: the caller's workspace (a repo's only in its project's)
   widgetToolCall: (p: In<typeof widgetToolCall>) => widgetToolCall(p),
   widgetToolAnswer: (p: In<typeof widgetToolAnswer>) => widgetToolAnswer(p),
-  widgetGrantRm: (p: In<typeof widgetGrantRm>) => widgetGrantRm(p),
+  widgetGrantRm: (p: In<typeof widgetGrantRm>) => widgetGrantRm(p), gateStop: (p: In<typeof gateStop>) => gateStop(p), // F127
   widgetRuns: (p: In<typeof widgetRuns>) => widgetRuns(p), // the inspector's Runs, Env, fixtures; laki widget dev's lines
   widgetTerm: (p: In<typeof widgetTerm>) => widgetTerm(p), // K1: a term element's live terminal, started as a window shows it
   widgetStore: (p: In<typeof widgetStore>) => widgetStore(p), // M1: an extension's own store: a JS page's laki.store, laki widget store
@@ -1992,7 +1992,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (/^(wsNew|wsFan|tabNew|send)$/.test(method) && params && typeof params === 'object') ({ params, schema: wants } = typedAsk(bot, method, params))
     if (bot && method === 'wsNew' && typeof params?.prompt === 'string' && params.prompt.trim()) params = { ...params, prompt: params.prompt + botsMod.taskLine(bot, who?.chat) } // W55
     else if (bot && method === 'send' && typeof params?.text === 'string') params = { ...params, text: params.text + botsMod.boardLine(bot, params.target) } // A115
-    if ((method === 'tabNew' || method === 'send' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
+    if ((method === 'tabNew' || method === 'send' || method === 'stopAll' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
     if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it
@@ -2006,10 +2006,10 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (sock && method === 'hook') await hookWho(sock, params ?? {}, known, app)
     // alerts.ts: a card that waits goes with its caller (its socket closed: a tool's timeout, a killed CLI); gone is
     // the daemon's alone, never a caller's
-    let left: (() => void) | undefined
+    let left: (() => void) | undefined, claimed: (() => void) | undefined // A195: a bot's start on an issue
     if (method === 'alertShow' || method === 'noticeShow' || method === 'popupShow' || method === 'tabConsult' || method === 'dataRestore') params = { ...(params && typeof params === 'object' ? params : {}), gone: sock && !sock.destroyed ? new Promise<void>(r => (sock.once('close', r), (left = () => sock.off('close', r)))) : undefined }
-    running.push(method)
-    begun.add(method)
+    if (bot && method === 'wsNew' && params && typeof params === 'object') ({ params, free: claimed } = await issueClaim(bot, params))
+    running.push(method), begun.add(method)
     try {
       if (process.env.LAKI_TEST_BUSY === method) for (const end = Date.now() + 3000; Date.now() < end; ); // a test's blocked event loop (restart.test.ts)
       const cid = (method === 'send' || method === 'answer' || method === 'wsNew') && typeof params?.cid === 'string' && params.cid ? params.cid.slice(0, 64) : undefined
@@ -2020,7 +2020,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
       if (bot) r = botsMod.botReads(bot, method, r) // A75: its reads cut to its projects, Recording mode's private ones out
     } finally {
       running.splice(running.lastIndexOf(method), 1)
-      left?.()
+      left?.(), claimed?.()
     }
   } catch (e) {
     agentLine(method, params, e)
@@ -2410,7 +2410,7 @@ if (core.askPty.on)
     .then(() => alertShow({ title: 'Keep terminals alive when Laki restarts?', text: "Your agents' terminals then run in a process of their own: Laki's updates and restarts leave them running, and they come back as they were. New terminals from then on.", choices: ['Turn on', 'Not now'] }, 'notice', 'Laki'))
     .then(a => (a as { timedOut?: boolean }).timedOut || core.settingsSet({ ptyHostAsked: true, ...((a as { choice?: string }).choice === 'Turn on' && { ptyHost: true }) }))
     .catch(e => log(`ptyHost: no notice (${(e as Error).message})`))
-void Promise.resolve().then(backupMod.restoreSaid).then(() => beforeLate(file => backupMod.dataBackup({ file }))) // R47, R188
+void Promise.resolve().then(backupMod.restoreSaid).then(() => beforeLate(file => backupMod.dataBackup({ file }))).then(backupMod.missedSaid) // R47, R188, R364
 // T10: remote access about to turn itself off: a push with Keep and a line in the window; off: a notice with Turn on again
 remoteMod.remoteHooks.warn = text => (phoneMod.phoneRemoteIdle(text), broadcastApps({ ev: 'remoteIdle', text }))
 remoteMod.remoteHooks.off = (text, again) =>
@@ -2492,7 +2492,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('warmCompact', 20000, () => warmTick()) // C4: a big idle Claude chat compacted before its cache goes cold (settings.warmCompact)
   ticks.register('shellTick', 2000, () => core.shellTick(), { idle: 'pause' })
   ticks.register('shellCwds', Number(process.env.LAKI_SHELL_CWDS_MS) || 60_000, shellsMod.shellCwds, { idle: 'pause' }) // a crash's next start: each shell in its folder (none moves while you're away)
-  ticks.register('sleepTick', 60000, () => resourcesMod.sleepTick(), { idle: 'slow' })
+  ticks.register('sleepTick', 60000, () => resourcesMod.sleepTick())
   ticks.register('wakeTick', Number(process.env.LAKI_WAKE_MS) || 5000, () => wakeTick()) // A36
   ticks.register('longTurnTick', 60000, () => longTurnTick())
   ticks.register('ticketTick', Number(process.env.LAKI_TICKET_TICK_MS || 30000), () => ticketTick(), { idle: 'slow' }) // linked tickets: each due workspace's script

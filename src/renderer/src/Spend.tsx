@@ -2,7 +2,8 @@
 // a bar each with its share, and up to three hints; every number an estimate. Read when it's opened (a click), not before:
 // Info's section and the Proof card's line. trim: Context Surgery (contextExcise) on its Claude tabs: their heavy tool
 // outputs, the ones you tick cut from a fork of the chat, resumed in a new tab
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSpendAt } from './spendAt'
 import type { Spend, TimeSpent } from '../../shared/spend'
 
 export type SpendView = Spend & { tabs: number; time?: TimeSpent } // time: API 281
@@ -81,7 +82,7 @@ export function Trim({ api }: { api: TrimApi }) {
   )
 }
 
-export function SpendSection({ load, title = 'Where it went', trim }: { load: () => Promise<SpendView>; title?: string; trim?: TrimApi }) {
+export function SpendSection({ load, title = 'Where it went', trim, at }: { at?: string /* ws:<id>: U195's */; load: () => Promise<SpendView>; title?: string; trim?: TrimApi }) {
   const [s, setS] = useState<SpendView | null>(null)
   const [err, setErr] = useState('')
   const [open, setOpen] = useState(false)
@@ -89,8 +90,10 @@ export function SpendSection({ load, title = 'Where it went', trim }: { load: ()
     setOpen(!open)
     if (!open) setErr(''), void load().then(setS, (e: Error) => setErr(e.message)) // read anew each time it opens: the transcript grows; an old error goes
   }
+  const box = useRef<HTMLElement>(null)
+  useSpendAt(at, () => (open || toggle(), box.current?.scrollIntoView({ block: 'nearest' })))
   return (
-    <section className="spend">
+    <section className="spend" ref={box}>
       <button type="button" className="link small spend-head" aria-expanded={open} onClick={toggle}>
         {title}
       </button>

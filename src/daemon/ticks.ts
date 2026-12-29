@@ -40,7 +40,7 @@
 //   landTick       60 s   slow   the base's checks after a PR Laki merged, while one is watched (landWatch.ts)
 //   reviewsTick    60 s   slow   PRs that ask for your review, every 5 minutes (reviewsFor.ts)
 //   prTick         60 s   slow   PR scans (gh), each workspace every settings.prScan minutes
-//   sleepTick      60 s   slow   idle tabs put to sleep
+//   sleepTick      60 s   keep   idle tabs put to sleep (U354: 5 minutes means 5 with nobody at the Mac too; nothing due: no lsof)
 //   longTurnTick   60 s   keep   turns running too long say so (turns.ts, settings.longTurn)
 //   mcpAppSweep    60 s   keep   idle MCP App connections closed (mcpApps.ts)
 //   mcpShareIdle   60 s   keep   shared MCP servers with no call in 30 minutes stopped (mcpShare.ts)

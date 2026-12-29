@@ -170,6 +170,7 @@ export const GATES: Record<string, Gate> = {
   botFocus: { who: 'from', agent: { no: "what a bot's chat works on (its own tool, laki_bot_focus)" }, remote: 'answer' }, // A107
   botTasks: { who: 'from', agent: { no: "a bot's tasks (its own tool)" }, remote: 'answer' },
   botAgentAnswer: { who: 'from', agent: { no: "a bot's answer to its agent (its own tool)" }, remote: 'no' }, // A67
+  botAskWait: { who: 'from', agent: { no: "hold a bot's question open (the user does: Wait for me)" }, remote: 'answer' }, // A184
   botHeldDrop: { who: 'from', agent: { no: "cancel what waits for a bot (its Tasks: the user's)" }, remote: 'full' }, // A131
   botSuggest: { who: 'from', agent: { no: "a bot's suggestion (its own tool)" }, remote: 'answer' }, // A9
   botSuggestion: { who: 'from', agent: { no: "start or dismiss a bot's suggestion (the user's)" }, remote: 'full' },
@@ -202,6 +203,8 @@ export const GATES: Record<string, Gate> = {
   botTeam: { who: 'from', agent: { no: 'make a bot' }, remote: 'full' }, // F12: Start from a team
   botSlash: { who: 'from', agent: { no: "run a command in the chat of one of the user's bots" }, remote: 'full' }, // F75
   botTask: { who: 'from', agent: { no: "change the tasks of one of the user's bots" }, remote: 'full' }, // F74
+  botCheckIn: { who: 'from', agent: { no: "set or run a bot's check-in (the user does; a bot its own: laki_bot_wake)" }, remote: 'full' }, // A344
+  botTaskStuck: { who: 'from', agent: { no: "answer for a bot's task that waits too long (the user does)" }, remote: 'full' }, // A196
   botTaskGive: { who: 'from', agent: { no: "give away one of the user's bots' tasks" }, remote: 'full' }, // F11
   botMemoryRestore: { who: 'from', agent: { no: "restore a line of one of the user's bots' memory" }, remote: 'full' }, // F10
   botRouteMove: { who: 'from', agent: { no: "move the user's message to another of a bot's threads" }, remote: 'full' }, // A26
@@ -255,6 +258,7 @@ export const GATES: Record<string, Gate> = {
   workRestore: { who: 'from', agent: { no: "bring the user's backed up work back" }, remote: 'no' }, // R189
   workStart: { who: 'from', agent: { no: "bring the user's backed up work back" }, remote: 'no' },
   beforeCopies: { who: 'from', agent: { no: "read the user's data copies (theirs)" }, remote: 'no' }, // R188
+  beforeMissed: { who: 'from', agent: { no: "read the user's data copies (theirs)" }, remote: 'no' }, // R364
   dataRestore: { who: 'from', agent: { no: "restore the user's data from a backup (the user does: laki restore, Settings › General)" }, remote: 'no' },
   syncStatus: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   syncSetup: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
@@ -441,6 +445,7 @@ export const GATES: Record<string, Gate> = {
   prRefresh: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   reviewHide: { who: 'from', agent: { no: 'hide a review asked of the user' }, remote: 'full' }, // F103
   landAct: { who: 'from', agent: { no: "revert or answer for a base gone red (the user's)" }, remote: 'full' }, // F174
+  forkSetup: { who: 'from', agent: { no: "let a fork's pull request run the setup script and have the user's ignored files (they do: Run setup… over its terminal)" }, remote: 'full' }, // S111
   reviewStart: { who: 'from', agent: { no: "start the user's review of a PR" }, remote: 'full' },
   prReview: { who: 'from', agent: { no: 'post a PR review as you' }, remote: 'full' },
   prSay: { who: 'from', agent: { no: 'comment on a PR as you' }, remote: 'full' },
@@ -604,6 +609,7 @@ export const GATES: Record<string, Gate> = {
   tabPath: { who: 'from', agent: { no: "find a file by a terminal's folder (the user's ⌘-click)" }, remote: 'no' },
   tabReopen: { who: 'from', agent: 'own', remote: 'full' },
   tabSet: { who: 'from', agent: 'own', remote: 'full' },
+  sleepIdle: { who: 'from', agent: { no: "put the user's idle agents to sleep (laki tab sleep ends a helper of yours)" }, remote: 'full' }, // F277
   tabSleep: { who: 'from', agent: 'own', remote: 'full' }, // A18: an agent its own helpers (parentTab), none you touched
   tabSnooze: { who: 'from', agent: { no: "snooze or dismiss what's in the user's Needs you" }, remote: 'answer' },
   tabBoxOnce: { who: 'from', agent: { no: 'run a command outside its sandbox (the user does, from its card)' }, remote: 'no' }, // C2: Allow this command once
@@ -629,6 +635,7 @@ export const GATES: Record<string, Gate> = {
   ticketMint: { who: 'from', agent: { no: "make a Touch ID ticket (Laki's window does, as you touch it)" }, remote: 'no' },
   timer: { who: 'open', agent: 'ok', remote: 'answer' },
   todoAdd: { who: 'open', agent: 'ok', remote: 'full' },
+  todoSet: { who: 'open', agent: 'ok', remote: 'full' }, // U186
   todoListGet: { who: 'from', agent: { no: "read or change the user's To-dos" }, remote: 'answer', read: true },
   todoListSave: { who: 'from', agent: { no: "read or change the user's To-dos" }, remote: 'full' },
   todoRm: { who: 'open', agent: 'ok', remote: 'full' },
@@ -672,6 +679,7 @@ export const GATES: Record<string, Gate> = {
   widgetFiles: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   widgetFromTerm: { who: 'from', agent: { no: "make an extension from a terminal's command and what it printed (the user does, from the tab)" }, remote: 'no' },
   widgetFull: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  gateStop: { who: 'from', agent: { no: "cancel an extension's check before a step (the user does)" }, remote: 'full' }, // F127
   widgetGrantRm: { who: 'from', agent: 'own', remote: 'full' },
   widgetLog: { who: 'open', agent: 'ok', remote: 'full' },
   widgetLogClear: { who: 'from', agent: 'ok', remote: 'full' },
@@ -701,6 +709,7 @@ export const GATES: Record<string, Gate> = {
   worktreeImport: { who: 'from', agent: { no: "import worktrees as workspaces (a delete removes their folder; the user does, from the project's menu)" }, remote: 'full' },
   worktreeList: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   wsArchive: { who: 'from', agent: 'ok', remote: 'full', client: { scope: 'remove', ws: 'id' } },
+  stopGo: { who: 'from', agent: { no: 'answer for a turn Laki stopped (the user does: Continue, Remove limit)' }, remote: 'full' }, // LIMITS
   dayMore: { who: 'from', agent: { no: "raise today's spend cap (the user does)" }, remote: 'full' },
   wsCapRaise: { who: 'from', agent: { no: 'raise a spend cap (the user does: Needs you › Raise and Continue)' }, remote: 'full' },
   wsBase: { who: 'from', agent: { no: "change a workspace's base branch (what its diff and reviews compare with; the user does, from Changes)" }, remote: 'full' },
@@ -718,6 +727,7 @@ export const GATES: Record<string, Gate> = {
   wsToProject: { who: 'from', agent: 'own', remote: 'full' }, // No project's workspace made a project (projectAdd's)
   wsSpend: { who: 'from', agent: 'own', remote: 'answer', read: true },
   wsSplitApply: { who: 'from', agent: { no: 'split a workspace into a stack of new ones (the user does: laki split --apply, Ship)' }, remote: 'full' },
+  wsOverview: { who: 'from', agent: 'own', remote: 'answer', read: true }, // F279: an agent's: its own and its workers' rows (branchRows.ts)
   wsStat: { who: 'from', agent: 'own', remote: 'answer', read: true, client: { scope: 'read', ws: 'ws' } },
   wsTools: { who: 'from', agent: { no: "change a workspace's MCP servers and skills (the user does: its Tools…)" }, remote: 'answer' },
   projectSkills: { who: 'from', agent: { no: "change a project's skills (the user does: its Settings › Skills)" }, remote: 'no' },
@@ -754,7 +764,7 @@ export const CLIENT_WS = pick(g => g.client?.ws)
 // READ_METHODS: methods that change nothing of the user's (a screenshot's picture and a read's seen marks are Laki's own
 // bookkeeping). An MCP tool marked does: 'read' (shared/tools.ts: MCP's readOnlyHint, which lets a client run it without
 // asking) calls only these: test/read-tools.test.ts holds every read tool's run to them
-export const READ_METHODS = new Set('state historyFind aiMedia botVault botCost limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats usageDays prCosts wsSpend commits commitDiff turnList turnDiff coverage overlapCheck omniSearch fileSearchAll'.split(' ')) // L1: laki_usage's, laki_git's and laki_search's; coverage (A35): laki_diff's untested
+export const READ_METHODS = new Set('state wsOverview historyFind aiMedia botVault botCost limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot botWorkspaces botRead modelStats usageDays prCosts wsSpend commits commitDiff turnList turnDiff coverage overlapCheck omniSearch fileSearchAll'.split(' ')) // L1: laki_usage's, laki_git's and laki_search's; coverage (A35): laki_diff's untested
 
 // is a method a client's, given its scopes: undefined (it is), else what it would take (scope: that one; none: no
 // client's, whatever its scopes). Pure: test/client-gates.test.ts runs it over every method
@@ -775,8 +785,8 @@ screenReader sayTools themeLight themeDark fontSize scrollback fontFamily uiFont
 export const AGENT_SETTINGS_NO = new Set('subagents codexCompact thinking webPics codexAgentPerm waitCardAfter agentPermMax \
 agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browserGate agentLive browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupWork backupWorkOffered backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
 accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
-remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar reviewsCount fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake keepScreenOn turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
-archivedDays prTries prBots browserBudget sleepAfter helperSleepAfter checksAtOnce webhook inHooks continueOnError todoNudge selReplies riskHold bgHold steer coldHint warmCompact outProxy allowHeadless longTurn costWarn cap dayCap burnCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
+remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar reviewsFor reviewsCount fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake keepScreenOn turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
+archivedDays prTries prBots browserBudget sleepAfter helperSleepAfter lowMemory checksAtOnce webhook inHooks continueOnError todoNudge selReplies riskHold bgHold steer coldHint warmCompact outProxy allowHeadless longTurn costWarn cap dayCap burnCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
 keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording broadcast autoRecording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))
 // E27: an agent's projectSet and wsSet, as its settingsSet: a field in neither is refused, and test/settings-gates.test.ts
 // fails on it. How a project or a workspace is named, looks and is sorted; cap: a lower one only (rpcGates.ts); asked:

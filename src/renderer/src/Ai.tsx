@@ -2,6 +2,7 @@
 // (daemon/ai.ts), one conversation that works Laki with its tools. Chat: a thread like Claude's, the tools a turn ran
 // folded into one line, the composer at the bottom; Calls: each ask with its tokens, cost and time; Info: how it runs
 // and pays, what it spent, what it can do. Off, or OpenRouter without a key: a note.
+import { autoOn, autoSays } from '../../shared/askAuto'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiAsk, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals, asksLive, VOICE_ASK } from '../../shared/types'
@@ -752,6 +753,16 @@ function AskMany({ ask, busy, onSend }: { ask: AiAsk; busy: boolean; onSend: (pi
 // act: beside its time over it on hover (F9: a bot's Start a thread); foot: under it (its threads' chips)
 // U18: your messages in a chat, for its ↑ history (newest last)
 export const yourMsgs = (chat?: AiMsg[]) => (chat ?? []).filter(m => m.role === 'user' && !m.laki && m.at > 0).map(m => ({ text: m.text, at: m.at }))
+// A184: what a bot does with no answer, under its question: Wait for me; and once it went, Change (yours as a message)
+function AutoLine({ m, chat }: { m: AiMsg; chat: string }) {
+  const [change, setChange] = useState(false)
+  const { auto, options, picked } = m.ask!
+  return (
+    <div className="muted small" role="status">
+      {autoSays(m.ask!)} · {auto!.done ? change ? options.filter(o => o !== picked).map(o => <button key={o} type="button" className="link small" onClick={() => (setChange(false), void said(api.call('aiAsk', { chat, queue: true, text: `About “${m.text.replace(/\s+/g, ' ').slice(0, 200)}”: ${o}, not ${picked}.` })))}>{o}</button>) : <button type="button" className="link small" onClick={() => setChange(true)}>Change</button> : <button type="button" className="link small" data-tip="It waits for your answer, however long" onClick={() => void said(api.call('botAskWait', { chat, id: m.ask!.id }))}>Wait for me</button>}
+    </div>
+  )
+}
 export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg; link: (text: string) => string; busy: boolean; onPick: (id: string, n: number, only?: string[], picks?: Picks) => void; stamp?: boolean; act?: ReactNode; foot?: ReactNode }) {
   const at = stamp && m.at > 0 ? <Stamp at={m.at} /> : null
   // several in one question (ask.act.items): a box each, all ticked; the text's first paragraph is the question (its
@@ -902,13 +913,14 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
                     </span>
                   ))(m.ask!.looks?.[n])}
                 <span className="ai-opt">
-                  {m.ask!.picked === o && <Icon name="check" size={11} />} {items && n === 0 && !answered ? o.replace(/\d+$/, String(ticked.length)) : o}
+                  {m.ask!.picked === o && <Icon name="check" size={11} />} {items && n === 0 && !answered ? o.replace(/\d+$/, String(ticked.length)) : o}{!answered && autoOn(m.ask!.auto, n)}
                 </span>
               </button>
             ))}
             {!answered && !m.ask.options.every((_, n) => may(n)) && <span className="muted small">The rest is answered in Laki on your Mac.</span>}
           </div>
         )}
+        {m.ask?.auto && (!answered || m.ask.auto.done) && chatAct.chat && <AutoLine m={m} chat={chatAct.chat} />}
         {foot}
       </div>
     </div>

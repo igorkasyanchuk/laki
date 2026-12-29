@@ -4,6 +4,7 @@
 // with the user's config. Only a list of them stays in memory: the page and the data are read when the app shows one.
 // Its logs, events (gates, streams), tools, trust, files and dev parts are widgetLogs.ts, widgetEvents.ts,
 // widgetTools.ts, widgetTrust.ts, widgetFiles.ts and widgetDev.ts, which it re-exports.
+import { capOk, capSays, type Spent, spentMore, spentOn } from './widgetSpend.ts'
 import { type ChildProcess } from 'node:child_process'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { accessSync, constants, existsSync, type FSWatcher, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
@@ -11,11 +12,11 @@ import { readJson, writeAtomic } from '../shared/conn.ts'
 import { homedir, tmpdir } from 'node:os'
 import { getFollow, localUrl, refuseOwnPort } from './netAddr.ts'
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
-import { AI_SOURCE_EVERY, type Annotation, type Annotations, BUTTON_PLACES, RETRY_KINDS, type LogLevel, type Preset, WIDGET_SOURCES, type WidgetSource, type Workspace, type WidgetOption, type WidgetTool, type WidgetRun, type WidgetPlace, type WidgetSize, type WidgetView, type WidgetHide, type WidgetCtx, type ActionFile, type WidgetFail, type WidgetWhen, WIDGET_PLACES } from '../shared/types.ts'
+import { AI_SOURCE_EVERY, type AiCall, codexCost, type Annotation, type Annotations, BUTTON_PLACES, RETRY_KINDS, type LogLevel, type Preset, WIDGET_SOURCES, type WidgetSource, type Workspace, type WidgetOption, type WidgetTool, type WidgetRun, type WidgetPlace, type WidgetSize, type WidgetView, type WidgetHide, type WidgetCtx, type ActionFile, type WidgetFail, type WidgetWhen, WIDGET_PLACES } from '../shared/types.ts'
 import { pageOf } from '../shared/widgetPage.ts'
 import { fill, hasFull, hasScript, openOk, render, sayOf, templateError, viewOf, type WidgetSay } from '../shared/widget.ts'
 import { termKey, termsOf, type Tone, TONES, uiHtml, uiTree } from '../shared/widgetUi.ts'
-import { actionCmd, actionMenu, aiActOf, type Fact, FACT_NAMES, gateOf, needsOf, SAMPLE_FACTS, SIZES_ACROSS, toolOf, whenOf } from '../shared/widgetSchema.ts'
+import { actionCmd, actionMenu, aiActOf, type Fact, FACT_NAMES, gateOf, needsOf, SAMPLE_FACTS, SIZES_ACROSS, TIMEOUTS, timeoutOf, toolOf, whenOf } from '../shared/widgetSchema.ts'
 import { newer } from '../shared/update.ts'
 import { VERSION } from '../shared/version.ts'
 import { describeHours, inHours, parseHours } from '../shared/when.ts'
@@ -35,7 +36,7 @@ import { execGroup, killGroup, own, ownPid } from './resources.ts'
 import { Session } from './session.ts'
 import { heldNamed, heldSays, scriptText, widgetEnv } from './widgetEnv.ts'
 import { errAt, flushLogs, LOG_RUN, logOn, masker, masks, xlog } from './widgetLogs.ts'
-import { gatesOf, stopStream, streaming, streams, streamSync, toolGateFlag } from './widgetEvents.ts'
+import { gatesOf, gatesStop, stopStream, streaming, streams, streamSync, toolGateFlag } from './widgetEvents.ts'
 export { toolGateOn } from './widgetEvents.ts'
 import { fixtureNames, fixturesOf } from './widgetDev.ts'
 import { aiKey, allowedOf, allowOf, approve, cmdsOf, grantsOf, steering, TOOL_NAME, toolsOf, ungrant, widgetToolCall } from './widgetTools.ts'
@@ -57,12 +58,12 @@ export * from './widgetDev.ts'
 // character or two), label, badge and tip (templates over its data, as plain text), click (one of its actions).
 // ui: the UI kit's elements (widgetUi.ts), one tree or { preview, full }: widget.html's own view wins, ui fills the other
 type Spec = { type?: string; label?: string; hint?: string; default?: unknown; choices?: unknown[]; required?: boolean }
-type ActionDef = string | { run?: string; tool?: unknown; ai?: string; tools?: string; profile?: string } // a command, or one an agent may call too (widgetSchema.ts' toolOf), or a prompt an agent answers (aiActOf)
-export type Manifest = { name?: string; description?: string; size?: [number, number]; every?: number; view?: string; place?: string | string[]; scope?: string; on?: Record<string, string>; stream?: boolean; annotates?: boolean; state?: unknown; fetch?: string; script?: string; config?: Record<string, unknown>; actions?: Record<string, ActionDef>; icon?: string; label?: string; badge?: string; tip?: string | false; click?: string; notify?: string; facts?: string[]; sample?: unknown; sampleConfig?: Record<string, unknown>; ui?: unknown; source?: unknown; needs?: unknown; when?: unknown }
+type ActionDef = string | { run?: string; timeout?: unknown; tool?: unknown; ai?: string; tools?: string; profile?: string } // a command, or one an agent may call too (widgetSchema.ts' toolOf), or a prompt an agent answers (aiActOf)
+export type Manifest = { name?: string; timeout?: number; description?: string; size?: [number, number]; every?: number; view?: string; place?: string | string[]; scope?: string; on?: Record<string, string>; stream?: boolean; annotates?: boolean; state?: unknown; fetch?: string; script?: string; config?: Record<string, unknown>; actions?: Record<string, ActionDef>; icon?: string; label?: string; badge?: string; tip?: string | false; click?: string; notify?: string; facts?: string[]; sample?: unknown; sampleConfig?: Record<string, unknown>; ui?: unknown; source?: unknown; needs?: unknown; when?: unknown }
 // sample: made-up data in the shape its fetch prints (sampleConfig: settings for it), for a preview before it runs (widgetRender sample)
 // what's stored per widget: the user's choices over the manifest's (config: each setting as text), and the last fetch
 // (at: when it ran; error: why it failed); net: its page may reach https sites (the user's switch, never widget.json's)
-type Store = { fails?: number; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
+type Store = { spent?: Spent; capUsd?: number; fails?: number; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
   files?: Record<string, string>; changed?: boolean; source?: WidgetSource; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: string;
   place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; data?: unknown; at?: number; error?: string; by?: 'ai';
   aiMay?: number; mock?: string; told?: string; allow?: string[]; allowFor?: string } // hours: its own working hours over Settings' (always: none) // allowFor:
@@ -685,6 +686,7 @@ export function widgetsStop() {
   repoWatchers.clear()
   for (const id of [...streams.keys()]) stopStream(id)
   for (const id of [...agents.keys()]) stopAgents(id)
+  gatesStop() // before their commands go: yours would go ahead as one that failed
   for (const p of execs) killGroup(p) // a fetch or an action under way, and what it started
   flushLogs()
 }
@@ -824,6 +826,7 @@ export const widgetsView = (): WidgetView[] =>
     hide: w.m.tip === false ? { ...w.s.hide, tip: true } : w.s.hide, // widget.json's "tip": false hides it too
     tipOff: w.m.tip === false || undefined,
     hours: w.s.hours,
+    ...((sourceOf(w).kind === 'ai' || Object.values(w.m.actions ?? {}).some(aiActOf)) && { spent: spentOn(w.s), capUsd: w.s.capUsd, ...(sourceOf(w).kind === 'ai' && { paused: capSays(w.s) }) }), // F135
     stream: w.m.stream === true || undefined,
     annotates: w.m.annotates === true || undefined,
     facts: (f => (f.length ? f : undefined))(factNames(w)),
@@ -1107,11 +1110,11 @@ export function widgetsOff() {
 export const AI_MAY = 3600000 // ms: how long an ask in its page's chat lets Laki AI rewrite one of the user's
 // agent: an agent's change (MCP's laki_extension_set, Laki AI's too; laki widget set in an agent's tab): where it shows,
 // its size, every, view, hide and plain settings; never on, network access, its source or a secret: those are the user's
-export function widgetSet(o: { id: string; seen?: string; log?: boolean; source?: WidgetSource | null; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; name?: string; allow?: string[]; hours?: string; when?: unknown; order?: number | null; from?: { ws?: string; tab?: string }; agent?: boolean }) {
+export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none */; id: string; seen?: string; log?: boolean; source?: WidgetSource | null; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; name?: string; allow?: string[]; hours?: string; when?: unknown; order?: number | null; from?: { ws?: string; tab?: string }; agent?: boolean }) {
   const w = find(o.id)
   if (o.agent === true || agentCaller(o.from)) {
     if (o.on === true) throw new Error('only you can turn an extension on (Settings › Extensions)') // its code would run unlooked at
-    if (o.net === true || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined) throw new Error(`only you can change ${o.net === true ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
+    if (o.net === true || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined || o.capUsd !== undefined) throw new Error(`only you can change ${o.capUsd !== undefined ? 'its spend a day' : o.net === true ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
     const secret = Object.keys(o.config ?? {}).find(k => optionsOf(w).some(x => x.key === k && x.type === 'secret'))
     if (secret) throw new Error(`${secret} is a secret: only you set it (Settings › Extensions)`)
     const steers = Object.keys(o.config ?? {}).find(k => steering(w).has(k))
@@ -1126,6 +1129,7 @@ export function widgetSet(o: { id: string; seen?: string; log?: boolean; source?
   const badPlace = o.place === undefined ? undefined : (Array.isArray(o.place) ? o.place : [o.place]).find(x => !isPlace(x)) // a typo would put back widget.json's
   if (badPlace !== undefined) throw new Error(`no place ${badPlace}: ${WIDGET_PLACES.join(', ')}`)
   if (o.place !== undefined && placeList(o.place).some(p => p === 'row' || p === 'turn' || p === 'composer') && !scoped(w)) throw new Error(`${w.m.name || w.id} is one for the app: a row's mark, a turn's chip and the prompt box's strip are per workspace`)
+  const cap = o.capUsd === undefined ? undefined : capOk(o.capUsd)
   const hours = o.hours === undefined ? undefined : hoursText(o.hours) // '': Settings' again; checked before anything changes
   const bad = o.on === true && repoBad(w)
   if (bad) throw new Error(`${w.m.name || w.id} can't be trusted: ${bad}`)
@@ -1146,6 +1150,7 @@ export function widgetSet(o: { id: string; seen?: string; log?: boolean; source?
   if (o.fit !== undefined) s.fit = o.fit === true || undefined
   if (o.every !== undefined) s.every = clamp(o.every, 1, 1440, WIDGET_EVERY)
   if (o.hours !== undefined) s.hours = hours
+  if (o.capUsd !== undefined) s.capUsd = cap
   if (o.order !== undefined) s.order = o.order === null || !Number.isFinite(Number(o.order)) ? undefined : Math.max(-1e6, Math.min(1e6, Math.round(Number(o.order)))) // P3: where it goes among the others in each of its places (Edit layout)
   if (o.when !== undefined) s.when = o.when === null ? undefined : (whenOf(o.when) ?? null) // P2: {} (nothing set): always, over widget.json's (null kept); null: widget.json's again
   if (o.view !== undefined) s.view = isSize(o.view) ? o.view : undefined
@@ -1320,7 +1325,7 @@ function ghShim(env: Record<string, string>) {
 }
 // a widget's command, in its folder, as a process group (a timeout ends what it started too): stdout and stderr, or why
 // it failed (with its stderr and exit code). stdin: an event's JSON (a handler's); else nothing to read
-const timeout = () => Number(process.env.LAKI_WIDGET_TIMEOUT_MS) || 120_000 // tests' shorter
+const timeout = (v?: unknown, most = TIMEOUTS.fetch as number) => Number(process.env.LAKI_WIDGET_TIMEOUT_MS) || timeoutOf(v, most) || 120_000 // tests' shorter; F127: its own
 const execs = new Set<ChildProcess>() // running now: widgetsStop ends them
 // a repo's extension runs only as you said yes to it: its files changed since (a pull, before the watch's scan) turn it
 // off here, before anything of the new runs (dirHash: cached by the files' times and sizes)
@@ -1330,7 +1335,7 @@ export function trusted(w: Entry) {
   if (w.s.on) untrust(w, rf?.names)
   throw new Error(`${w.m.name || w.id} changed ${where(w)}: off until you look`)
 }
-export function exec(w: Entry, cmd: string, args: string[], extra: Record<string, string>, stdin = '', ms?: number) {
+export function exec(w: Entry, cmd: string, args: string[], extra: Record<string, string>, stdin = '', ms?: number, signal?: AbortSignal) {
   try {
     trusted(w)
   } catch (e) {
@@ -1340,7 +1345,7 @@ export function exec(w: Entry, cmd: string, args: string[], extra: Record<string
     const t = ms ?? timeout()
     const env = envOf(w, extra)
     const counted = ghShim(env)
-    const p = execGroup(cmd, args, { cwd: w.dir, env, timeout: t, maxBuffer: MAX_OUT, stdin }, (e, stdout, stderr) => {
+    const p = execGroup(cmd, args, { cwd: w.dir, env, timeout: t, maxBuffer: MAX_OUT, stdin, signal }, (e, stdout, stderr) => {
       execs.delete(p)
       const gh = counted?.() ?? {}
       // its secrets masked in what it said, before anything keeps or shows it (the view's error, Runs, dev's lines,
@@ -1411,7 +1416,7 @@ const INSERT_MAX = 16 << 10 // what an action puts in the prompt
 // force: laki widget check's run, an explicit ask, so an off one of the user's runs too (never one Laki AI wrote).
 // ws: a scope workspace one's instance (its workspace's env, its own data)
 // once: an extension page's Try it live, the user's click on what will run: one fetch while it's off (an AI-written one too)
-export async function widgetRun(o: { id: string; reason?: string; why?: string; ws?: string; once?: boolean; from?: { ws?: string; tab?: string } }, force = false, ev?: Ev): Promise<{ ok: boolean; error?: string }> {
+export async function widgetRun(o: { over?: boolean /* F135: past its spend a day, your yes in the window */; id: string; reason?: string; why?: string; ws?: string; once?: boolean; from?: { ws?: string; tab?: string } }, force = false, ev?: Ev): Promise<{ ok: boolean; error?: string }> {
   const w = find(o.id)
   const x = wsOf(w, o.ws)
   const k = keyOf(w.id, x?.id)
@@ -1436,6 +1441,8 @@ export async function widgetRun(o: { id: string; reason?: string; why?: string; 
     const why = `an agent's source runs at most every ${everyOf(w)} minutes: Run now on its page fetches anyway`
     return wLog(w, `not fetched (${reason}): ${why}`), { ok: false, error: why }
   }
+  const paused = src.kind === 'ai' && !(o.over === true && reason === 'manual' && !agentCaller(o.from)) && capSays(w.s) // F135
+  if (paused) return wLog(w, `not fetched (${reason}): ${paused}`), { ok: false, error: paused }
   if (meta.mock && reason !== 'manual') return wLog(w, `not fetched (${reason}): showing sample data (${meta.mock})`), { ok: false, error: `showing sample data (${meta.mock}): Live in its inspector fetches again` }
   if (running.has(k)) return again.add(k), { ok: false, error: 'already fetching: it fetches again after this one' }
   if (x && [...running].filter(r => r.startsWith(`${w.id}@`)).length >= AT_ONCE) return { ok: false, error: `${AT_ONCE} of its workspaces fetch now: again in a moment` } // ponytail: the next tick's, no queue
@@ -1459,7 +1466,7 @@ export async function widgetRun(o: { id: string; reason?: string; why?: string; 
       data = p.data
     } else {
       // a script on Laki's own node (Electron's, as node, in the app)
-      r = await exec(w, script ? process.execPath : '/bin/sh', script ? ['--input-type=module', '-e', RUN_JS, script] : ['-c', w.m.fetch!], { LAKI_REFRESH_REASON: reason, ...wsEnv(w, x), ...ev?.env, ...(script && process.versions.electron && { ELECTRON_RUN_AS_NODE: '1' }) }, ev?.stdin)
+      r = await exec(w, script ? process.execPath : '/bin/sh', script ? ['--input-type=module', '-e', RUN_JS, script] : ['-c', w.m.fetch!], { LAKI_REFRESH_REASON: reason, ...wsEnv(w, x), ...ev?.env, ...(script && process.versions.electron && { ELECTRON_RUN_AS_NODE: '1' }) }, ev?.stdin, timeout(w.m.timeout))
       try {
         data = JSON.parse(r.out)
       } catch (e) {
@@ -1585,8 +1592,20 @@ async function aiAnswer(w: Entry, action: string, a: { prompt: string; tools?: s
   return agentRun(w.id, false, (signal, stop) => aiOnce({ preset, tools: allowedOf(w, a.tools), perm: w.id, prompt, system, ask: `extension ${w.id} · ${action}: ${prompt}`, name: `Extension · ${w.m.name || w.id} (${action})`, stop, signal, onCall: aiLog(w, `action:${action}`, preset.name, prompt, x?.id ?? ctx?.ws?.id) }))
 }
 // an agent's run in its log: the profile, the prompt's first 200 characters, seconds, cost, the answer's size
-const aiLog = (w: Entry, src: string, profile: string, prompt: string, ws?: string) => (c: { ms: number; cost?: number; ok: boolean; error?: string }, answer: string) =>
+const aiLog = (w: Entry, src: string, profile: string, prompt: string, ws?: string) => (c: AiCall, answer: string) => {
+  // codex says no dollars: its tokens at their API price, as Usage and the daily cap count them, or no limit would ever hold it
+  aiSpent(w.id, c.cost ?? (c.backend === 'codex' ? codexCost({ model: c.model, in: c.in, out: c.out, cached: c.cachedIn }, prompt.length, answer.length).cost : undefined))
   xlog(w, c.ok ? 'info' : 'error', src, `agent ${profile}: "${prompt.slice(0, 200).replace(/\s+/g, ' ')}" in ${(c.ms / 1000).toFixed(1)} s, ${c.cost !== undefined ? `$${c.cost.toFixed(4)}` : 'no cost said'}, ${c.ok ? `answered ${Buffer.byteLength(answer)} B` : `failed: ${c.error ?? ''}`}`, ws, true)
+}
+// F135: a run's cost, its log on or off; the store read anew: its settings may have changed meanwhile
+function aiSpent(id: string, cost?: number) {
+  const s = readStore(id)
+  s.spent = spentMore(s, cost)
+  writeStore(id, s)
+  const cur = widgets.get(id)
+  if (cur) cur.s = { ...cur.s, spent: s.spent }
+  changed()
+}
 // what an AI source's agent is told: find, change nothing, end with the data in the shape its views read (the sample's)
 const aiSystem = (w: Entry) => {
   const sample = w.m.sample === undefined ? '' : JSON.stringify(w.m.sample).slice(0, 4000)
@@ -1645,6 +1664,8 @@ export async function widgetAction(o: { id: string; action: string; arg?: string
   const ai = aiActOf(def) // an agent answers it
   if (typeof cmd !== 'string' && !ai) return { ok: false, error: `${w.m.name || w.id} has no action ${o.action}` }
   if (ai && ev) return { ok: false, error: `${o.action}: an agent's action runs on a click, not on an event (each run costs)` }
+  const paused = ai && capSays(w.s) // F135: its answers count too
+  if (paused) return { ok: false, error: `${w.m.name || w.id}'s agent is ${paused}` }
   const ctx = agentCaller(o.from) || ev ? undefined : ctxOf(w, o.ctx, x)
   if (agentCaller(o.from)) {
     const from = { ws: o.ws ?? o.from!.ws, tab: o.from!.tab }
@@ -1670,7 +1691,7 @@ export async function widgetAction(o: { id: string; action: string; arg?: string
   const reason = why ?? `action:${o.action}`
   const t0 = Date.now()
   try {
-    const { out, err, gh }: Ran = ai ? { out: await aiAnswer(w, o.action, ai, String(o.arg ?? ''), x, ctx?.info), err: '' } : await exec(w, '/bin/sh', ['-c', cmd!], { WIDGET_ARG: String(o.arg ?? ''), LAKI_REFRESH_REASON: reason, ...wsEnv(w, x, gone), ...ctx?.env, ...ev?.env }, ev?.stdin)
+    const { out, err, gh }: Ran = ai ? { out: await aiAnswer(w, o.action, ai, String(o.arg ?? ''), x, ctx?.info), err: '' } : await exec(w, '/bin/sh', ['-c', cmd!], { WIDGET_ARG: String(o.arg ?? ''), LAKI_REFRESH_REASON: reason, ...wsEnv(w, x, gone), ...ctx?.env, ...ev?.env }, ev?.stdin, timeout(isObj(def) ? def.timeout : undefined, TIMEOUTS.action))
     ran(k, { at: t0, ms: Date.now() - t0, reason, why: ev?.why, action: o.action, ok: true, bytes: Buffer.byteLength(out), stderr: tail(err), exit: 0, gh }, err)
     wLog(w, `action ${o.action} done: ${lastLine(out) ?? 'printed nothing'}`)
     let j: Record<string, unknown> | undefined

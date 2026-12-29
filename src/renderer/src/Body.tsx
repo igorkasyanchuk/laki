@@ -50,6 +50,8 @@ import { lazy } from 'react'
 
 // E8: loaded as it first shows (the Review tab): not in the window's first load
 const EnvStrip = lazy(() => import('./EnvStrip').then(m => ({ default: m.EnvStrip }))) // F119: seldom there
+const StopStrip = lazy(() => import('./StopStrip').then(m => ({ default: m.StopStrip }))) // LIMITS
+const ForkStrip = lazy(() => import('./ForkStrip').then(m => ({ default: m.ForkStrip }))) // S111
 const FullReview = lazy(() => import('./FullReview').then(m => ({ default: m.FullReview })))
 
 // OSC 52 (Term's onClip): a program's copy to the Mac's clipboard, as Settings › Terminal › Programs may copy to the
@@ -95,7 +97,7 @@ const portraitMark = () => document.documentElement.classList.toggle('portrait',
 portraitMark()
 portrait.addEventListener('change', portraitMark)
 export function bodyOf(app: AppCtx) {
-  const { phoneAt } = app
+  const { phoneAt, setLink, capAsk } = app
   const { artsIn, attachable, browsed, byId, call, checkHid, ciLog, closeFile, closePreview, closeTabs, copy, detachPr, dialog, done, dropAgent, fail, finds, floated, floatTab, full, git, group, groups, guests, hookHid, infoOf, inReader, kh, kt, label, labelApi, laterCancel, laterChange, laterNow, live, narrow, newTabActions, newWs, noBar, openIn, openProject, ownWidgets, pageSeen, paneDeps, panelApi,
     panelHost, setNewFor, setNewInit, showNew, panelShown, panelKept, panelTab, panelW, paneNow, prAct, previewed, previewW, prFix, gitOpAct, pullWs, project, queueRemove, queueJoin, queueSave, quickNew, railKind, readerLive, readSwitch, replyTo, reviewApi, reviewGo, reviewOn, reviewTight, ring, selectTab, setArtsIn, setAuto, setCheckHid, setArtView, artPage, setDialog, setGroups, setHookHid, setOpenFiles, setPanelOpen, setPanelTab, setPanelW, setPreviewW, setReply, setReveal, setReviewTight, setShownFile, setTimer, settings, setWsId, sizeOf, start, statKey, tab, cmdMenu, openMenu, tabMenu, tabsAt, theme, timers, toast, turnLive, view, welcomeRun, widgetApi, workerAsks, ws, wsFiles, wsTabMenu, drag } = app
   // FullReview's head button (and its bar once every file is viewed): this workspace's Ship primary by name (shipPrimary), opening the Ship
@@ -236,6 +238,8 @@ export function bodyOf(app: AppCtx) {
                         {t.kind === 'agent' && (w => w && <BranchStrip ws={w} onAct={bridge && (act => call('branchCard', { ws: w.id, act }).catch(fail))} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && bridge && hasCap(view, 'ws.followup') && (w => w && w.kind === 'worktree' && !w.archived && !w.host && <FollowupStrip key={w.id} ws={w} busy={(at => (at.includes('running') ? 'running' : at.includes('waiting') ? 'waiting' : undefined))(view.tabs.filter(x => x.workspace === w.id && x.kind === 'agent').map(x => x.status))} onGo={() => call<{ branch: string; carried: number }>('wsFollowup', { ws: w.id }).then(r => done(`On ${r.branch} now${r.carried ? `, ${r.carried} later commit${r.carried === 1 ? '' : 's'} with it` : ''}`), fail)} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && (w => w?.remoteAhead && <PullStrip ahead={w.remoteAhead} onPull={() => pullWs(w)} />)(view?.workspaces.find(x => x.id === t.workspace))}
+                        {t.stopped && <Suspense fallback={null}><StopStrip key={t.stopped.at} tab={t} may={!api.answerOnly} onChange={() => (link => link ? setLink(link) : (w => w && void capAsk(w))(view?.workspaces.find(x => x.id === t.workspace)))(t.stopped?.cap?.link)} /></Suspense>}
+                        {!api.answerOnly && (w => w?.forkHeld && <Suspense fallback={null}><ForkStrip key={w.id} ws={w} call={o => api.call('forkSetup', { ws: w.id, ...o })} onDiff={() => reviewGo(w)} /></Suspense>)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && !api.answerOnly && (w => w?.envMissing && <Suspense fallback={null}><EnvStrip list={w.envMissing} act={o => api.call('envMissing', { ws: w.id, ...o })} /></Suspense>)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && (w => w && <GitOpStrip ws={w} onAct={how => gitOpAct(w, how)} onHand={bridge && hasCap(view, 'conflicts') ? () => setDialog({ conflicts: w.id }) : undefined} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         <ShowStrip tab={t} onClose={() => void call('showDone', { tab: t.id }).catch(() => {})} onCopy={copy} view={v => (w => !!w && !!artPage(w, v.path, v.wt))(view?.workspaces.find(x => x.id === v.ws)) ? () => setArtView(v) : undefined} />

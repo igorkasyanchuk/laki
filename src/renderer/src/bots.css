@@ -138,7 +138,7 @@
 .bot-task-blocked { margin-left: var(--sp-1); padding: 0 var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); }
 .bot-task.t-done .bot-task-text { color: var(--muted); text-decoration: line-through; }
 .bot-wait { flex: none; white-space: nowrap; }
-.bot-wait.on-you { color: var(--waiting); }
+.bot-wait.on-you, .bot-wait.long { color: var(--waiting); }
 .bot-mentions { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: 0 0 var(--sp-2); }
 .bot-mention { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--hover); font-size: var(--fs-1); }
 .bot-mention.off { color: var(--waiting); background: color-mix(in srgb, var(--waiting) 14%, transparent); }
@@ -176,6 +176,8 @@
 .bot-art-media { display: block; max-width: 100%; max-height: 50vh; margin: var(--sp-3) auto; }
 .bot-art-view.wide :is(pre, .bot-art-md, .bot-art-json, .bot-art-media) { max-height: 75vh; }
 .bot-routine { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-m); }
+.bot-rt-last { overflow-wrap: anywhere; }
+.bot-rt-last.bad { color: var(--error); }
 .bot-routine-new { display: flex; flex-direction: column; gap: var(--sp-2); }
 .bot-routine-new textarea { resize: vertical; font: inherit; }
 .bot-rt-starters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
@@ -265,6 +267,9 @@ button.bot-live-item:hover { background: var(--hover); }
 .bots-digest-done > svg { flex: none; color: var(--done); transform: translateY(2px); }
 .bots-digest-done .folded { flex: 1; min-width: 0; }
 .bots-digest-done .fold-body { font-size: var(--fs-2); }
+.bots-digest-x { margin-left: auto; align-self: center; opacity: 0; } /* U357: still there for Tab */
+.bots-digest-row:is(:hover, :focus-within) > .bots-digest-x, .bots-digest-done:is(:hover, :focus-within) > .bots-digest-x { opacity: 1; }
+@media (hover: none) { .bots-digest-x { opacity: 1; } }
 .bots-digest-foot { padding-top: var(--sp-2); border-top: 1px solid var(--line); }
 
 /* V3: Frosted's Liquid Glass on the Bots page (looks/frosted.css' tokens, as board.css): the list a soft well, cards as

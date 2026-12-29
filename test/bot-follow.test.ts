@@ -502,6 +502,29 @@ test('R64: a wait on two tabs that ends while its bot is Off: what the first sai
   assert.match(String((await lakis()).at(-1)), /part 1 is in/)
 })
 
+test('A339: updates past a week go with one line that counts them, over restarts, added to a lost one; a bot that is off keeps it, then hears it once', async t => {
+  const { rig, bot, lakis, chatOf } = await world(t)
+  const file = join(rig.data, 'bots', bot.id, 'events.json')
+  const kept = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []) as { id: string; text: string; lost?: number; next?: number }[]
+  const row = (id: string, days: number, o: object = {}) => ({ id, ws: '', text: `- update ${id}`, at: Date.now() - days * 86400e3, ...o })
+  const restart = async (rows?: object[]) => (assert.equal((await rig.cli('stop', '--keep')).code, 0), rows && writeFileSync(file, JSON.stringify(rows)), await rig.start(), void (await rig.rpc('state')))
+  await rig.rpc('botSet', { id: bot.id, off: true })
+  await restart([row('a', 8), row('b', 8), row('fresh', 0)])
+  assert.deepEqual(kept().map(e => [e.lost, e.text]), [[2, '- 2 earlier updates aged out: older than a week'], [undefined, '- update fresh']])
+  await restart()
+  assert.deepEqual(kept().filter(e => e.lost).map(e => e.lost), [2], 'not counted again')
+  // with a lost one there, itself old: one line, both numbers
+  await restart([row('l', 9, { lost: 3, stand: true, tries: 3 }), row('c', 8, { cut: 4 }), row('d', 8)])
+  assert.deepEqual(kept().map(e => [e.id, e.lost]), [['l', 8]])
+  assert.match(kept()[0].text, /^- 8 earlier updates didn't reach you: too old to keep/)
+  const n = (await lakis()).length
+  await rig.rpc('botSet', { id: bot.id, off: false })
+  await until(async () => (await lakis()).length > n, 'its next wake')
+  await until(async () => !(await chatOf()).busy, 'read')
+  assert.equal((await lakis()).slice(n).filter(x => /8 earlier updates/.test(String(x))).length, 1)
+  await until(() => !kept().length, 'told: gone')
+})
+
 test('R63: queueMap: moved, edited, taken out, two alike by their order; what the strip says wins', () => {
   assert.deepEqual(queueMap(['a', 'b', 'c'], ['c', 'a', 'b']), [1, 2, 0], 'moved')
   assert.deepEqual(queueMap(['go on', 'go on'], ['go on']), [0, -1], 'the later of two alike, when nobody says')

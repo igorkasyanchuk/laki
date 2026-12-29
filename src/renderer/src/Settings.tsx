@@ -27,7 +27,7 @@ import { Backdrop, BACKDROP, BACKDROPS, type BackdropKind } from './Backdrop'
 import { ask, askText, cardOpen, ScrollEdge, HOTKEY, QUICK_KEY, SHOT_KEY, TALK_KEY, TELL_KEY, Icon, IconButton, type IconName, keep, load, ProjectMark, Switch, useMenu, usePageMark, usePageTitle, useToTop } from './ui'
 import { findClamp, findCut, findMove } from './listFilter'
 import { PICKER_KEY } from './text'
-import { ANSWER_KEYS, hotkeyClash, keyMap, keyShow } from '../../shared/keys'
+import { ANSWER_KEYS, hotkeyClash, keyMap, keyShow, unshift } from '../../shared/keys'
 import { USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'; import { PriceForm, QuotaSources } from './UsagePage'
 import { Markdown } from './MarkdownView'
 import { MemoryList } from './Project'
@@ -55,7 +55,7 @@ import { QuickAdd } from './QuickAdd'
 import { type ProfileActs, ProfileRow, SubagentsField } from './ProfileRow'
 import { placed } from '../../shared/starters'
 import type { BackupApi, CliApi, UninstallApi } from './SettingsSystem'
-import { HotkeyField, KeyField, KeysSection } from './SettingsKeys'
+import { extKeysOf, HotkeyField, KeyField, KeysSection } from './SettingsKeys'
 export * from './settingsBase'
 export * from './SettingsKit'
 export * from './SettingsAgents'
@@ -202,7 +202,7 @@ export type AppSettings = Paint & {
   toolbarSeen?: string[] | null
   projectLook?: ProjectLook // the sidebar's project names
   sideLook?: SideLook // the sidebar's lines, rows and button labels
-  reviewsCount?: boolean /* F103 */; notifyOn?: Partial<Record<NotifyKind, boolean>> // which turns notify (unset: all)
+  reviewsFor?: boolean /* U358 */; reviewsCount?: boolean /* F103 */; notifyOn?: Partial<Record<NotifyKind, boolean>> // which turns notify (unset: all)
   waitRows?: Partial<Record<WaitKind, { mac?: boolean; sound?: string }>> // shared/types.ts Settings': a wait's row by its kind
   dockBounce?: boolean // U15: the Dock icon bounces as a workspace starts waiting (unset: on)
   edgeGlow?: boolean // the window's edge glows while an ask waits in another tab (on only if true)
@@ -215,7 +215,7 @@ export type AppSettings = Paint & {
   riskHold?: string[]
   cap?: Cap | string | null // a workspace's spend cap when it, its profile and its project have none ($5, 2M tokens; daemon cap.ts)
   dayCap?: number | null // dollars: every agent's spend today past it stops their turns till tomorrow or a raise
-  burnCap?: number | null // X48: dollars in any 10 minutes past which new turns pause (unset: 15, null: none)
+  burnCap?: number | null // X48: dollars in any 10 minutes past which new turns pause (unset or 0: none)
   costWarn?: CostWarn // #3: a workspace's cost past these dollars: colored, told once each (on only if true)
   backupWork?: boolean /* R189 */; backupEvery?: 'off' | 'weekly' // #B2: a backup into backupDir each week
   backupDir?: string
@@ -306,7 +306,7 @@ export type AppSettings = Paint & {
   diskLow?: number // Resources › Disk: a worktree's disk under this many GB free says so once (unset: DISK_LOW; 0: never)
   browserBudget?: number // Resources: MB of hidden pages before the oldest is unloaded (shared/browserBudget.ts)
   sleepAfter?: number // minutes an idle claude or codex nobody looks at keeps its process (unset: SLEEP_AFTER, 8 hours; 0: always)
-  checksAtOnce?: number; helperSleepAfter?: number // U20: a helper tab's (unset: 5 minutes; 0: as sleepAfter)
+  checksAtOnce?: number; lowMemory?: boolean; helperSleepAfter?: number // U20: a helper tab's (unset: 5 minutes; 0: as sleepAfter)
   webhook?: Webhook // pushes to your phone
   ai?: AiSettings // Laki AI (Settings › AI)
   aiEndpoint?: { url: string; model: string } // AI › Your endpoint: an OpenAI-compatible server (its key apart: aiEndpointKey)
@@ -2777,14 +2777,14 @@ export function SettingsPage(p: {
           {sec === 'simulator' && p.simulator && <SimSection sim={p.simulator} on={s.simulator === true} onOn={simulator => set({ simulator })} emuWindow={s.emuWindow === true} onEmuWindow={emuWindow => set({ emuWindow })} sleep={s.simSleep ?? 15} budget={s.simBudget ?? 50} onSleep={set} />}
           {sec === 'keys' && (
             <KeysSection
-              cmds={s.cmdKeys}
+              cmds={s.cmdKeys} exts={extKeysOf(p.widgets?.list)} onExt={p.widgets?.page}
               onCmds={cmdKeys => set({ cmdKeys })}
               over={s.keys}
               others={[
                 ...(s.hotkeyOn !== false && s.hotkey !== '' ? ([[s.hotkey ?? HOTKEY, 'the global hotkey']] as [string, string][]) : []),
                 ...(s.shotAsk !== false && aiOn(s) && s.shotKey !== '' ? ([[s.shotKey ?? SHOT_KEY, 'Screenshot to Laki AI']] as [string, string][]) : []),
                 ...(s.quickOn === true && s.quickKey !== '' ? ([[s.quickKey ?? QUICK_KEY, 'the quick bar']] as [string, string][]) : []),
-                ...(s.pickerKey !== '' ? ([[s.pickerKey ?? PICKER_KEY, 'Pick an element (development mode)']] as [string, string][]) : []),
+                ...(s.pickerKey !== '' ? ([[unshift(s.pickerKey ?? PICKER_KEY), 'Pick an element (development mode)']] as [string, string][]) : []),
                 ...(s.allowOn === true ? ([[s.allowKey ?? ANSWER_KEYS.allow.key, ANSWER_KEYS.allow.label]] as [string, string][]) : []),
                 ...(s.denyOn === true ? ([[s.denyKey ?? ANSWER_KEYS.deny.key, ANSWER_KEYS.deny.label]] as [string, string][]) : []),
               ]}
@@ -2817,7 +2817,7 @@ export function SettingsPage(p: {
               </button>
             </div>
           )}
-          {sec === 'resources' && p.resources && <ResourcesSection api={p.resources} sleepAfter={s.sleepAfter ?? SLEEP_AFTER} onSleepAfter={sleepAfter => set({ sleepAfter })} helperSleep={s.helperSleepAfter} onHelperSleep={helperSleepAfter => set({ helperSleepAfter })} browserBudget={s.browserBudget ?? 0} onBrowserBudget={p.resources.procs && (browserBudget => set({ browserBudget }))} gitTidy={s.gitTidy !== false} onGitTidy={p.resources.gitNow && (gitTidy => set({ gitTidy }))} diskLow={s.diskLow} onDiskLow={diskLow => set({ diskLow })} buildClean={s.buildClean === true} onBuildClean={p.resources.build ? buildClean => set({ buildClean }) : undefined} />}
+          {sec === 'resources' && p.resources && <ResourcesSection api={p.resources} sleepAfter={s.sleepAfter ?? SLEEP_AFTER} onSleepAfter={sleepAfter => set({ sleepAfter })} lowMemory={s.lowMemory === true} onLowMemory={p.resources.sleepIdle && (lowMemory => set({ lowMemory }))} helperSleep={s.helperSleepAfter} onHelperSleep={helperSleepAfter => set({ helperSleepAfter })} browserBudget={s.browserBudget ?? 0} onBrowserBudget={p.resources.procs && (browserBudget => set({ browserBudget }))} gitTidy={s.gitTidy !== false} onGitTidy={p.resources.gitNow && (gitTidy => set({ gitTidy }))} diskLow={s.diskLow} onDiskLow={diskLow => set({ diskLow })} buildClean={s.buildClean === true} onBuildClean={p.resources.build ? buildClean => set({ buildClean }) : undefined} />}
           {sec === 'achievements' && p.achievements && <AchievementsSection api={p.achievements} />}
           {sec === 'memory' && (
             <>

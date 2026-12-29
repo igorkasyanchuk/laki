@@ -15,7 +15,7 @@ import { AskCmd, AskDiff, AskSecretStrip, AskSteps, Choice, choiceProps, DiffFin
 import { ProofList } from './ProofLazy'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
-import { ask, BigPic, closeTo, Fold, Icon, IconButton, type MenuItem, ON, openFrom, ScrollEdge, useMenu, useNear } from './ui'
+import { ask, Fold, Icon, IconButton, type MenuItem, ON, ScrollEdge, useMenu, useNear } from './ui'
 import { clock } from './clock'
 import type { PeekKind, PeekText } from './peek'
 import { TurnFiles } from './TurnFiles'
@@ -26,6 +26,8 @@ import { replySays, splitReply, typedOf, withReply } from '../../shared/promptHi
 import { UserMsgActions } from './UserMsg'
 import { still } from './motion'
 import { Modal } from './panels'
+import { useReaderPics } from './readerPics'
+import type { RunTo } from './links'
 import { FileRefs, GhRepo, linkify, Markdown, PinLink, RunCode, UiBlocks } from './MarkdownView'
 import { api as daemon, bridge, daemonBase, openExternal } from './api'
 import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
@@ -74,7 +76,7 @@ export type ReaderApi = { inserts?: (t: TabView) => Inserts /* U347: extensions'
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; step?: (tab: string, id: string) => Promise<StepOut> /* C31: a tool step's output */; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string, files?: string[]) => Promise<unknown>; answer: (tab: string, n: number,
   label: string, say?: string, note?: true /* C48 */) => void | Promise<boolean>; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; turnFiles?: (tab: TabView) => Promise<string> /* U136: its last turn's diff */; turnFile?: (tab: TabView, path: string) => void /* that file in Changes' This turn */; undo: (tab: TabView) => void;
-  local?: (tab: TabView) => boolean /* its agent is on this Mac: a file's own path is one it can read */; mentions?: (tab: TabView) => Mention[]; complete?: (tab: TabView) => Complete | undefined /* U173: its box's @ # / */; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
+  local?: (tab: TabView) => boolean /* its agent is on this Mac: a file's own path is one it can read */; mentions?: (tab: TabView) => Mention[]; complete?: (tab: TabView) => Complete | undefined /* U173: its box's @ # / */; run?: (tab: TabView, text: string, same?: boolean, to?: RunTo) => unknown; runName?: (to: RunTo) => string | undefined; proof?: (tab: TabView) => Proof | undefined;
   prove?: boolean /* F112 */; openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; composer?: (tab: TabView) => ReactNode /* C13: the extensions placed over its prompt box (Widgets.tsx ComposerMarks) */; turnChips?: (tab: TabView,
   marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string; at?: string /* F6: the folder of it the agent starts in */ }>;
   openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void; peek?: (tab: TabView, path: string, kind: PeekKind) => Promise<PeekText | undefined | null> /* U165 */; next?: (sent: string) => void /* Send and next's jump (App's nextNeed) */; nextKey?: string;
@@ -108,7 +110,6 @@ const Chips = createContext<(marks: TurnMark[]) => ReactNode>(() => null)
 const RowChips = ({ marks }: { marks: TurnMark[] }) => useContext(Chips)(marks)
 type Known = { files: Set<string>; root?: string; at?: string } // the workspace's files (FileRefs)
 export function Reader({ tab, project, api, active, look = {}, pulse, onReply, onSelection }: { tab: TabView; project?: string; api: ReaderApi; active: boolean; look?: ReaderLook; pulse?: ReactNode /* U38: the workspace's other tabs at work, while this one is idle */; onReply?: (text: string, at: { x: number; y: number }) => void; onSelection?: (text: string, how: SelectionUse) => void /* U39: its selected words */ }) {
-  const [big, setBig] = useState<{ src: string; alt: string } | null>(null) // a message's picture, large
   // U2: the AI button (App's .ai-fab-wrap, by the main area's bottom right) goes up over this box, not onto its Send;
   // --rd-dock, the box's room at the Reader's foot: Frosted floats it over the chat (looks/frosted.css)
   const [paneW, setPaneW] = useState(0)
@@ -392,6 +393,8 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const t = setTimeout(() => setWay(w => w.filter(x => x.state === 'sending')), 5000)
     return () => clearTimeout(t)
   }, [over, onWay.length])
+  // U194: a message's or a step's picture, large, among all of the chat's; closed: the keys back in the box (a phone: no keyboard up)
+  const [openPic, bigPic] = useReaderPics(scroll, () => phone || requestAnimationFrame(() => box.current?.focus({ preventScroll: true })))
   const phone = useSyncExternalStore(onPhone, isPhone) // quick replies over the box: a phone's (≤640px)
   const [arts, setArts] = useState(false) // Artifacts…' picker open
   // V20: pictures pasted or dropped in (imageSave, to its workspace's storage), thumbnails over the box, their paths
@@ -603,7 +606,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
   }
   // F6: when each message was sent, and each finished turn's end, length and cost
   const times = useMemo(() => (look.times === false ? [] : readerTimes(said ?? [], running)), [said, running, look.times])
-  const runCode = useMemo(() => (api.run ? (text: string, same?: boolean) => api.run!(tab, text, same) : undefined), [tab.id])
+  const runCode = useMemo(() => (api.run ? { run: (text: string, same?: boolean, to?: RunTo) => api.run!(tab, text, same, to), name: (to: RunTo) => api.runName?.(to), here: true } : undefined), [tab.id])
   // #8: the workspace's files, for the paths in its answers (MarkdownView FileRefs): read again as it says more, every 15 s
   // at most, the last change's read at the end of that wait (its final answer names the files it just made)
   const [known, setKnown] = useState<Known>()
@@ -638,7 +641,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     source: (re, i) => toMsg(replySource(said!, re, i)),
     edit: (d, focus = true) => (setDraft(d), focus && box.current?.focus()),
     reply,
-    big: (src, alt, el) => openFrom(el, () => setBig({ src, alt })),
+    big: img => openPic(img),
     // V90: with a failed step, its run opened and in sight
     open: (lines, fail) => (openAll(lines, fail === undefined), fail !== undefined && toMsg(fail, true)),
     shut: lines => setOpened(o => new Map([...o].filter(([n]) => !lines.includes(n)))),
@@ -683,7 +686,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           onClickCapture={() => (touched.current = true)}
           onClick={e => {
             const img = e.target instanceof HTMLImageElement && !e.target.closest('a') && e.target.closest('.md') ? e.target : null
-            if (img) openFrom(img, () => setBig({ src: img.currentSrc || img.src, alt: img.alt }))
+            if (img) openPic(img)
           }}
         >
           {earlier > 0 && (said?.length ?? 0) < 4000 /* the daemon's most (meters.ts READ_MAX) */ && (
@@ -948,13 +951,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
           {at.menu}
         </form>
         {!running && (tab.warmed ? <div className="rd-cold muted small">Compacted at {clock(tab.warmed)} to keep the cache warm</div> : look.cold !== false && <ColdLine tab={tab} api={api} />)}
-      {big && (
-        <Modal title={big.alt || 'Image'} onClose={() => closeTo(() => setBig(null))} loose>
-          <div className="art-big" data-zoom>
-            <BigPic src={big.src} alt={big.alt} />
-          </div>
-        </Modal>
-      )}
+      {bigPic}
     </div>
     </GhRepo.Provider>
     </PinLink.Provider>
@@ -1006,7 +1003,7 @@ const ENDS = { closed: 'You closed it without an answer', timedOut: 'No answer i
 // U124: the chat's lines, on their own: a letter typed in the box, a quote set or the tab's progress draws none of them
 // again, only what they show does (said's untouched messages are the same objects: U123). tabOf, acts: always the
 // Reader's latest, never new; api: App's readerLive, the same
-type RowActs = { source: (re: string, i: number) => void; edit: (draft: [string, string], focus?: boolean) => void; reply: (who: 'you' | 'agent', words: string) => void; big: (src: string, alt: string, el: HTMLElement) => void; open: (lines: number[], fail?: number) => void; shut: (lines: number[]) => void }
+type RowActs = { source: (re: string, i: number) => void; edit: (draft: [string, string], focus?: boolean) => void; reply: (who: 'you' | 'agent', words: string) => void; big: PicOpen; open: (lines: number[], fail?: number) => void; shut: (lines: number[]) => void }
 const ReaderRows = memo(function ReaderRows({ said, earlier, shown, fold, times, apps, opened, chipsAt, running, exited, thoughts, width, known, allowed, ws, api, tabOf, acts }: { said: Said[]; earlier: number /* above said */; shown: boolean[]; fold: boolean; times: ReturnType<typeof readerTimes>; apps: App[]; opened: Map<number, boolean>; chipsAt: Map<number, TurnMark[]>; running: boolean; exited: boolean; thoughts: boolean; width: number; known?: Known; allowed?: TabView['allowed']; ws: string; api: ReaderApi; tabOf: () => TabView; acts: RowActs }) {
   const k = (i: number, part?: string) => rowKey(earlier, i, part)
   const shownCards = (x: Said, i: number) => (x.shown ?? []).filter(s => s.end !== 'none').map((s, c) => <ShowCard key={k(i, `w${c}.`)} s={s} again={s.id && api.showAgain ? () => api.showAgain!(tabOf().id, s.id!) : undefined} />)
@@ -1141,7 +1138,7 @@ function ShowCard({ s, again }: { s: SaidShow; again?: () => void }) {
 }
 // C11: the pictures a tool line names, 120 px, each asked of the daemon once near (toolPic: this workspace's own, by
 // real path, never a secret's); one it refuses shows nothing. A click shows it large (its path's root may be the storage folder's)
-type PicOpen = (src: string, alt: string, el: HTMLElement) => void
+type PicOpen = (img: HTMLImageElement) => void
 function ToolPics({ paths, ws, open }: { paths: string[]; ws: string; open: PicOpen }) {
   return <div className="rd-tool-pics">{paths.map(p => <ToolPic key={p} path={p} ws={ws} open={open} />)}</div>
 }
@@ -1156,8 +1153,8 @@ function ToolPic({ path, ws, open }: { path: string; ws: string; open: PicOpen }
   }, [isNear, ws, path])
   if (got === null) return null
   return got ? (
-    <button type="button" className="rd-tool-pic" data-tip={got.rel} aria-label={`Open ${got.rel}`} onClick={e => open(got.image, got.rel, e.currentTarget.querySelector('img') ?? e.currentTarget)}>
-      <img src={got.image} alt={got.rel} loading="lazy" />
+    <button type="button" className="rd-tool-pic" data-tip={got.rel} aria-label={`Open ${got.rel}`} onClick={e => (img => img && open(img))(e.currentTarget.querySelector('img'))}>
+      <img src={got.image} alt={got.rel} data-path={path} loading="lazy" />
     </button>
   ) : <span ref={near} className="rd-tool-pic-wait" />
 }

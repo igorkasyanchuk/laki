@@ -436,3 +436,43 @@ test('C5: a shared server\'s wake notification: one signed, fenced line to the i
   assert.deepEqual((await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === busy).queue ?? [], [], 'nor queued')
   assert.doesNotMatch(rig.out, /notifications\/other for/, 'another method: ignored')
 })
+
+test('A345: a shared server that can’t start or crashed is in Needs attention, its reason masked; a tool’s error or an idle stop isn’t; a good Restart takes it off', async t => {
+  const rig = await fresh(t, { env: { LAKI_MCP_IDLE_MS: '1200', LAKI_MCP_IDLE_TICK_MS: '200', LAKI_HEALTH_MS: '1' } })
+  const server = join(rig.home, 'echo-mcp.cjs')
+  const starts = join(rig.home, 'starts.txt')
+  const ok = join(rig.home, 'ok') // there: it works
+  writeFileSync(server, `if (!require('fs').existsSync(${JSON.stringify(ok)})) { console.error('bad ' + process.env.SOME_VALUE); process.exit(1) }\n${SERVER}`)
+  writeFileSync(starts, '')
+  const value = ['a', 'made', 'up', 'value'].join('-')
+  await rig.rpc('settingsSet', { mcp: [{ name: 'echo', command: process.execPath, args: [server, starts], env: { SOME_VALUE: value }, shared: true, sandbox: false }] })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' })
+  const run = await until(() => rig.fakeLog().find(l => l.bin === 'claude' && l.args.includes('--mcp-config')), 'claude up')
+  const e = JSON.parse(readFileSync(run.args[run.args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.echo
+  const call = async (body: object) => (await fetch(e.url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: e.headers.Authorization }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...body }) })).json().catch(() => ({}))
+  const pid = () => call({ method: 'tools/call', params: { name: 'pid', arguments: { n: 1 } } })
+  const row = async () => ((await rig.rpc('health')) as { id: string; what: string; section: string; spot?: string }[]).find(r => r.id.startsWith('mcp:'))
+  assert.equal(await row(), undefined, 'never asked for: nothing said')
+  await pid()
+  const r = (await until(row, 'its row'))!
+  assert.deepEqual([r.what, r.section, r.spot], ["Shared MCP server echo doesn't work: ended (code 1)", 'presets', 'MCP servers'])
+  assert.match((await rig.rpc('mcpShareStats', {})).echo.fail.why, /ended \(code 1\)/)
+  assert.ok(!JSON.stringify([r, await rig.rpc('mcpShareStats', {}), await rig.rpc('mcpShareLogs', { name: 'echo' })]).includes(value))
+  // a Restart that comes up
+  writeFileSync(ok, '')
+  await rig.rpc('mcpShareRestart', { name: 'echo' })
+  await until(async () => !(await row()), 'gone after a good Restart')
+  // a tool's own error, then an idle stop
+  await call({ method: 'nope/x' })
+  assert.equal(await row(), undefined, 'an agent’s mistake')
+  await until(async () => !(await rig.rpc('mcpShareStats', {})).echo.running, 'stopped when idle', 10000)
+  await new Promise(ok => setTimeout(ok, 300))
+  assert.equal(await row(), undefined, 'Laki’s own stop')
+  // a crash of one that worked, cleared by a call it answers
+  const at = Number(/^pid (\d+) /.exec((await pid()).result.content[0].text)![1])
+  process.kill(at, 'SIGKILL')
+  await until(row, 'a crash')
+  await pid()
+  await until(async () => !(await row()), 'works again')
+})

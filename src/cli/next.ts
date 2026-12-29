@@ -7,7 +7,7 @@ import { oneLine } from '../shared/fence.ts'
 import { flowWaits, heard, hiddenNow, nextStep, popupWaits, stackAbove, type Step, type StepId } from '../shared/nextStep.ts'
 import { prAllows, veiled, type View } from '../shared/types.ts'
 
-type Other = { kind: 'bot' | 'run' | 'popup'; id: string; ws?: string; name: string; project?: string; step: { label: string; tip?: string; tone: 'ask' }; since?: number }
+type Other = { kind: 'bot' | 'run' | 'popup'; id: string; ws?: string; name: string; project?: string; step: { label: string; tip?: string; tone: 'ask' | 'go' }; since?: number }
 export type NextRow = { kind?: 'ws'; ws: string; name: string; project: string; step: Step; since?: number } | Other
 const RANK = { ask: 0, bad: 1, go: 2 }
 export function nextRows(v0: View, project?: string, now = Date.now()): NextRow[] {
@@ -23,6 +23,8 @@ export function nextRows(v0: View, project?: string, now = Date.now()): NextRow[
     ...flowWaits(v).flatMap(r => pick('run', r, r.name, 'waits', r.wait && 'question' in r.wait ? r.wait.question : undefined)),
     ...popupWaits(v).flatMap(p => pick('popup', p, p.title, `${p.pick || !p.choices ? 'a form' : 'a question'} from ${p.name}`)),
   ]
+  // A196: a bot's tasks stuck: after what really asks
+  const stuck: NextRow[] = (project === undefined ? (v.bots ?? []) : []).flatMap((b): Other[] => (b.stuck ? [{ kind: 'bot', id: b.id, name: b.name, step: { label: b.stuck.length > 1 ? `${b.stuck.length} tasks are stuck` : 'a task is stuck', tip: b.stuck.map(x => x.text).join('; '), tone: 'go' }, since: b.stuck[0].since }] : []))
   const at = v.workspaces.flatMap((w): NextRow[] => {
     const p = v.projects.find(x => x.id === w.project)
     if (other(w.project)) return []
@@ -33,7 +35,7 @@ export function nextRows(v0: View, project?: string, now = Date.now()): NextRow[
     const since = tabs.find(t => t.id === step.tab)?.needAt ?? (step.id === 'setup' ? w.setupFail?.at : w.pr?.updated ? Date.parse(w.pr.updated) || undefined : undefined) // a PR's: its last change
     return [{ kind: 'ws', ws: w.id, name: w.name ?? w.id, project: p?.name ?? w.project, step, ...(since && { since }) }]
   })
-  return [...waits, ...at].sort((a, b) => RANK[a.step.tone!] - RANK[b.step.tone!] || (a.since ?? now) - (b.since ?? now))
+  return [...waits, ...at, ...stuck].sort((a, b) => RANK[a.step.tone!] - RANK[b.step.tone!] || (a.since ?? now) - (b.since ?? now))
 }
 
 // the command that does it, where there's one; the rest is the app's

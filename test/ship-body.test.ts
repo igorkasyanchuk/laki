@@ -173,6 +173,9 @@ test("U103: the kept words go with a ship that ended well, never with one that f
   assert.equal(kept.size, 3)
   shipDone([{ id: 't1', code: 0 }, { id: 't2', code: 1 }], kept)
   shipDone([], kept) // both tabs closed
+  const asked: string[][] = []
+  shipDone([{ id: 't9', code: 0 }], new Map<string, ShipKept>([['w9', { fields: { reviewers: 'ann,bob' }, tab: 't9', project: 'shop' }]]), (...x) => void asked.push(x)) // U188
+  assert.deepEqual(asked, [['shop', 'ann,bob']])
   assert.deepEqual([...kept.keys()], ['b', 'c'])
   assert.deepEqual([proofRenewed('Why\n\n4 passed', '4 passed', '5 passed for $5'), proofRenewed('Why\n\n4 passed', '4 passed')], ['Why\n\n5 passed for $5', 'Why'])
 })

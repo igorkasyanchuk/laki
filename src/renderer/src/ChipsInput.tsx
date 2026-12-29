@@ -1,10 +1,12 @@
 // its own file: the Ship sheet's Reviewers and Settings' lists share it, neither loading the other's page
 import { useEffect, useState } from 'react'
+import { type Suggest, suggestLeft } from './shipPick'
 import { Icon } from './ui'
 
 // a list setting (logins, labels): each item a chip; Enter, a comma or leaving the box adds what's typed, ⌫ in an
 // empty box takes the last one back
-export function ChipsInput({ value, onChange: save, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+// suggest: names to add with a click, under it (Ship's Reviewers: U188), those already in left out
+export function ChipsInput({ value, onChange: save, placeholder, suggest = [] }: { value: string; onChange: (v: string) => void; placeholder?: string; suggest?: Suggest[] }) {
   // what was sent, until the daemon's view brings it back: a second chip added meanwhile keeps the first
   const [mine, setMine] = useState(value)
   useEffect(() => setMine(value), [value])
@@ -16,7 +18,8 @@ export function ChipsInput({ value, onChange: save, placeholder }: { value: stri
     setDraft('')
     if (more.length) onChange([...items, ...more].join(','))
   }
-  return (
+  const more = suggestLeft(suggest, mine)
+  const box = (
     <div role="presentation" className="chips-input" onClick={e => (e.currentTarget.querySelector('input') as HTMLInputElement | null)?.focus()}>
       {items.map(x => (
         <span key={x} className="chip" data-tip={x.length > 40 ? x : undefined}>
@@ -42,5 +45,18 @@ export function ChipsInput({ value, onChange: save, placeholder }: { value: stri
         }}
       />
     </div>
+  )
+  if (!more.length) return box
+  return (
+    <>
+      {box}
+      <span className="chips-more">
+        {more.map(x => (
+          <button key={x.who} type="button" className="link small" data-tip={x.why} onClick={() => onChange([...items, x.who].join(','))}>
+            + {x.who} <span className="muted">· {x.why}</span>
+          </button>
+        ))}
+      </span>
+    </>
   )
 }

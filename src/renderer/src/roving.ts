@@ -11,6 +11,8 @@ export function rovingNext(key: string, at: number, n: number): number | undefin
 }
 // V60: ⌘1…⌘9 on a page of tabs (My Desk's): the n-th of n, else none
 export const digitTab = (key: string, n: number) => (/^[1-9]$/.test(key) && Number(key) <= n ? Number(key) - 1 : undefined)
+// U305: ⇧⌘] and ⇧⌘[: the tab after or before the one in front, round the ends; undefined: no other one
+export const stepTab = <T>(tabs: T[], at: T, dir: 1 | -1): T | undefined => (i => (tabs.length < 2 ? undefined : i < 0 ? tabs[dir > 0 ? 0 : tabs.length - 1] : tabs[(i + dir + tabs.length) % tabs.length]))(tabs.indexOf(at))
 // U154: what ⌘W closes, the topmost in sight: a page over the tabs, nothing under a dialog that isn't one (Esc is its key),
 // then a Browsers page, the file in the preview, the tab. place: the dialog is a page (AppParts.tsx isPlace)
 export const closeWhat = (o: { dialog: boolean; place: boolean; browser: boolean; preview: boolean; tab: boolean }) => (o.dialog ? (o.place ? 'page' : undefined) : o.browser ? 'browser' : o.preview ? 'preview' : o.tab ? 'tab' : undefined)

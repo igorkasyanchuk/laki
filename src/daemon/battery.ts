@@ -47,5 +47,5 @@ async function ask(title: string, n: number, gone: Promise<void>): Promise<void>
   if (a.choice !== stop) return
   const now = runningNow()
   if (now && now !== n) return ask(working(now)[0].toUpperCase() + working(now).slice(1), now, gone)
-  if (now) stopAll(undefined, n)
+  if (now) stopAll(undefined, n, 'you, on low battery')
 }

@@ -10,6 +10,7 @@ import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git
 import { archivedRef, gitWhy, hiddenEdits } from './files.ts'
 import { away } from './hosts.ts'
 import { copiedKeep } from './copied.ts'
+import { branchForeign } from './forkHeld.ts'
 import { run } from './toolStop.ts'
 import { noTrash } from './wsTrash.ts'
 import { save } from './stateSave.ts'
@@ -50,7 +51,8 @@ export async function worktreeImport(o: { project: string; paths: string[] }) {
   const { main } = await branches(p.id)
   const made: Workspace[] = []
   for (const e of picked as { path: string; branch: string }[]) {
-    const ws: Workspace = { id: await uniqueWsId(slug(basename(e.path)), p), project: p.id, path: e.path, branch: e.branch, base: main || e.branch, kind: 'worktree', port: allocPort(), created: Date.now(), imported: true }
+    const held = await branchForeign(p, e.branch) // S111
+    const ws: Workspace = { id: await uniqueWsId(slug(basename(e.path)), p), project: p.id, path: e.path, branch: e.branch, base: main || e.branch, kind: 'worktree', port: allocPort(), created: Date.now(), imported: true, ...(held && { fork: true, forkHeld: held }) }
     state.workspaces.push(ws)
     placeWs(ws)
     made.push(ws)
@@ -80,10 +82,9 @@ export const within = (root: string, p: string) => p === root || p.startsWith(ro
 // ponytail: a daemon that dies during a cp leaves the part it had copied: delete that folder yourself
 // ponytail: its time in the workspace's log and daemon.log, not its size (a du of node_modules takes as long as the clone)
 export const CLONE_DIRS = ['node_modules', '.venv', 'venv', 'vendor/bundle', 'target', 'Pods', '.gradle']
+const cloneList = (ws: Workspace, deps = !!state.settings?.cloneDeps) => (own => [...new Set([...(Array.isArray(own) ? own : []).filter((p): p is string => typeof p === 'string'), ...(deps ? CLONE_DIRS : [])].map(p => p.trim().replace(/\/+$/, '')).filter(Boolean))])(projectConfig(ws).clone)
 export async function cloneDirs(proj: Project, ws: Workspace, skip: (rel: string) => boolean, deps = !!state.settings?.cloneDeps) {
-  const own = projectConfig(ws).clone
-  const list = [...new Set([...(Array.isArray(own) ? own : []).filter((p): p is string => typeof p === 'string'), ...(deps ? CLONE_DIRS : [])].map(p => p.trim().replace(/\/+$/, '')).filter(Boolean))]
-  for (const rel of list) {
+  for (const rel of cloneList(ws, deps)) {
     const began = Date.now()
     let part = '' // R134: the copy as it's made, nothing of the worktree's own: gone again if cp fails half way
     try {
@@ -160,30 +161,45 @@ export async function spareTake(proj: Project, path: string, branch: string, bas
 }
 export const spareTick = () => void state.projects.map(p => (state.settings?.spareWorktree ? spareMake(p) : spareDrop(p)).catch(() => {}))
 
-export async function copyIncludes(proj: Project, ws: Workspace) {
-  const far = await awayFrom(ws).catch(() => () => false) // F6
-  // R130: a Restore whose files didn't come back: none of them (nor a folder with one), or Try again finds them in its way
-  const held = new Set<string>()
-  if (ws.unrestored) for (const f of (await git(ws, 'ls-tree', '-r', '-z', '--name-only', ws.unrestored.ref).catch(() => '')).split('\0').filter(Boolean)) for (let d = f; d !== '.'; d = dirname(d)) held.add(d)
-  const skip = (rel: string) => far(rel) || held.has(rel)
-  await cloneDirs(proj, ws, skip)
+// the files of it to copy (none asked for: undefined)
+async function copyRels(proj: Project, ws: Workspace, skip: (rel: string) => boolean) {
   const list = projectConfig(ws).copy
   const pats = (Array.isArray(list) ? list : []).filter((p): p is string => typeof p === 'string' && !!p.trim()).map(p => `--exclude=${p.trim()}`)
   const file = join(proj.path, '.worktreeinclude')
   if (existsSync(file)) pats.push(`--exclude-from=${file}`)
   const { copyIgnored, copyUntracked } = state.settings ?? {}
   if (!pats.length && !copyIgnored && !copyUntracked) return
+  const ls = (...a: string[]) => git(proj, 'ls-files', '-z', '--others', ...a).then(o => o.split('\0').filter(Boolean))
+  return new Set([
+    ...(pats.length ? await ls('--ignored', ...pats) : []), // .worktreeinclude's and copy's, ignored or not
+    ...(copyIgnored ? await ls('--ignored', '--exclude-standard') : []),
+    ...(copyUntracked ? await ls('--exclude-standard') : []),
+  ].filter(rel => !skip(rel)))
+}
+// S111: what copyIncludes would bring now, nothing done: whole folders (a / at the end), then files not there yet
+export async function includesOf(proj: Project, ws: Workspace) {
+  const far = await awayFrom(ws).catch(() => () => false)
+  const there = (rel: string) => !!lstatSync(join(ws.path, rel), { throwIfNoEntry: false })
+  const dirs = cloneList(ws).filter(rel => !isAbsolute(rel) && !rel.split('/').includes('..') && !far(rel) && !there(rel) && lstatSync(join(proj.path, rel), { throwIfNoEntry: false })?.isDirectory())
+  const files = [...((await copyRels(proj, ws, far)) ?? [])].filter(rel => !there(rel) && !dirs.some(d => rel.startsWith(`${d}/`)))
+  return [...dirs.map(d => `${d}/`), ...files]
+}
+
+export async function copyIncludes(proj: Project, ws: Workspace) {
+  if (ws.forkHeld) return wsLog(ws, 'your ignored files: not copied, it waits for you to let a fork have them') // S111
+  const far = await awayFrom(ws).catch(() => () => false) // F6
+  // R130: a Restore whose files didn't come back: none of them (nor a folder with one), or Try again finds them in its way
+  const held = new Set<string>()
+  if (ws.unrestored) for (const f of (await git(ws, 'ls-tree', '-r', '-z', '--name-only', ws.unrestored.ref).catch(() => '')).split('\0').filter(Boolean)) for (let d = f; d !== '.'; d = dirname(d)) held.add(d)
+  const skip = (rel: string) => far(rel) || held.has(rel)
+  await cloneDirs(proj, ws, skip)
   const copied: string[] = []
   const began = Date.now()
   try {
     const root = realpathSync(proj.path)
     const to = realpathSync(ws.path)
-    const ls = (...a: string[]) => git(proj, 'ls-files', '-z', '--others', ...a).then(o => o.split('\0').filter(Boolean))
-    const rels = new Set([
-      ...(pats.length ? await ls('--ignored', ...pats) : []), // .worktreeinclude's and copy's, ignored or not
-      ...(copyIgnored ? await ls('--ignored', '--exclude-standard') : []),
-      ...(copyUntracked ? await ls('--exclude-standard') : []),
-    ].filter(rel => !skip(rel)))
+    const rels = await copyRels(proj, ws, skip)
+    if (!rels) return
     for (const rel of rels) {
       const dst = join(ws.path, rel)
       try {

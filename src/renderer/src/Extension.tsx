@@ -14,6 +14,9 @@ import { ago } from '../../shared/widget'
 import { widgetPrompt } from '../../shared/widgetGuide'
 import { STARTER_KINDS, STARTERS } from '../../shared/widgetStarters'
 import type { UiProblem } from '../../shared/widgetUi'
+import { withLaki } from '../../shared/extSince'
+import { checkFixPrompt, runFixPrompt, runSaid } from '../../shared/extFix'
+import { StoreCard } from './StoreCard'
 import { still } from './motion'
 import { BACKENDS, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import { chatActs } from './UserMsg'
@@ -111,6 +114,15 @@ export function ExtensionPage({ id, tab: first, edit, start, widgets, cfg, api, 
       return false
     }
   }
+  // U352: a failed run's or its check's Fix with Laki AI: in this page's chat; only for one of yours (Laki AI can't change a repo's)
+  const [fixing, setFixing] = useState(false)
+  const onFix =
+    mine && aiOn
+      ? (text: string) => {
+          setFixing(true)
+          void askAi(text).finally(() => setFixing(false))
+        }
+      : undefined
   const undo = (after?: number) =>
     void (
       w &&
@@ -210,7 +222,7 @@ export function ExtensionPage({ id, tab: first, edit, start, widgets, cfg, api, 
           {w ? (
             <>
               <InspectHead w={w} cfg={cfg} tab={tab} setTab={setTab} wsName={spots.find(s => s.id === w.here)?.name} build={mine && !w.oneFile} />
-              {tab === 'build' && mine && !w.oneFile ? <Builder w={w} cfg={cfg} copy={api.copy} /> : tab === 'overview' || tab === 'build' ? <Preview w={w} api={api} cfg={cfg} pick={pick} setPick={setPick} spot={spot} field={edit} /> : tab === 'check' ? <Check w={w} cfg={cfg} /> : tab === 'logs' ? <Logs w={w} cfg={cfg} spots={spots} copy={api.copy} /> : <Inspector w={w} cfg={cfg} tab={tab} draft={draft} setDraft={setDraft} copy={api.copy} />}
+              {tab === 'build' && mine && !w.oneFile ? <Builder w={w} cfg={cfg} copy={api.copy} /> : tab === 'overview' || tab === 'build' ? <Preview w={w} api={api} cfg={cfg} pick={pick} setPick={setPick} spot={spot} field={edit} /> : tab === 'check' ? <Check w={w} cfg={cfg} mine={mine} onFix={onFix} fixing={fixing} /> : tab === 'logs' ? <Logs w={w} cfg={cfg} spots={spots} copy={api.copy} /> : <Inspector onFix={onFix} fixing={fixing} w={w} cfg={cfg} tab={tab} draft={draft} setDraft={setDraft} copy={api.copy} />}
             </>
           ) : cur ? (
             <div className="ext-wait muted">
@@ -752,7 +764,12 @@ function Preview({ w, api, cfg, pick, setPick, spot = 0, field }: { w: WidgetVie
 function InspectHead({ w, cfg, tab, setTab, wsName, build }: { w: WidgetView; cfg: WidgetsApi; tab: ExtTab; setTab: (t: ExtTab) => void; wsName?: string; build?: boolean }) {
   const [menu, openMenu] = useMenu()
   const TABS_ = TABS.filter(([t]) => t !== 'build' || build)
-  const runNow = () => void cfg.run(w.id, w.here ?? undefined).catch(() => {})
+  // F135: past its spend a day: asked first, then this one run goes
+  const runNow = async () => {
+    const over = !!w.paused
+    if (over && !(await ask(`Run ${w.name} now?`, { text: `It's ${w.paused}. This run goes over your limit.`, ok: 'Run it anyway' }))) return
+    void cfg.run(w.id, w.here ?? undefined, over).catch(() => {/* its toast says why */})
+  }
   const more = () => [
     ...TABS_.map(([t, label]) => ({ label, hint: tab === t ? ON : undefined, run: () => setTab(t) })),
     null,
@@ -943,28 +960,7 @@ const bytes = (b: number) => (b < 1024 ? `${b} B` : b < 1 << 20 ? `${(b / 1024).
 // the inspector's tabs: Data (its JSON, editable: Apply keeps it as sample data; a fixture; Live), Runs (newest first,
 // a click shows its stderr), Env (what a fetch is given, secrets masked), Files (and its folder). Read again as its
 // data or files change, and every 2 s while Runs shows
-// M1: its own store (laki.store, a script's store, laki widget store), as it is now; Read again for later writes
-function StoreCard({ w, cfg }: { w: WidgetView; cfg: WidgetsApi }) {
-  const [s, setS] = useState<{ values: Record<string, unknown>; bytes: number; max: number } | string>()
-  const read = () => void cfg.storeAll!(w.id, w.here ?? undefined).then(setS, e => setS(String(e?.message ?? e)))
-  useEffect(read, [w.id, w.here])
-  const n = typeof s === 'object' ? Object.keys(s.values).length : 0
-  return (
-    <section className="ext-card">
-      <div className="ext-card-head">
-        <b>Store</b>
-        <span className="muted small">{typeof s === 'object' ? `${n} key${n === 1 ? '' : 's'}, ${Math.ceil(s.bytes / 1024)} KB of ${s.max >> 10}` : 'what it keeps for itself: laki.store, a script’s store, laki widget store'}</span>
-        <span className="grow" />
-        <button className="sm" onClick={read}>
-          Read again
-        </button>
-      </div>
-      {typeof s === 'string' ? <p className="warn small">{s}</p> : s && (n ? <pre className="ext-json mono">{JSON.stringify(s.values, null, 2).slice(0, 64 << 10)}</pre> : <p className="muted small">Empty.</p>)}
-    </section>
-  )
-}
-
-function Inspector({ w, cfg, tab, draft, setDraft, copy }: { w: WidgetView; cfg: WidgetsApi; tab: Exclude<ExtTab, 'overview' | 'build' | 'check' | 'logs'>; draft: Draft | null; setDraft: (d: Draft | null) => void; copy: (t: string) => void }) {
+function Inspector({ w, cfg, tab, draft, setDraft, copy, onFix, fixing }: ToFix & { w: WidgetView; cfg: WidgetsApi; tab: Exclude<ExtTab, 'overview' | 'build' | 'check' | 'logs'>; draft: Draft | null; setDraft: (d: Draft | null) => void; copy: (t: string) => void }) {
   const [x, setX] = useState<WidgetRuns | null>(null)
   const [files, setFiles] = useState<Record<string, string> | null>(null)
   const [sel, setSel] = useState('')
@@ -1022,7 +1018,7 @@ function Inspector({ w, cfg, tab, draft, setDraft, copy }: { w: WidgetView; cfg:
             <b>Data</b>
             <span className="muted small">{w.mock ? `made-up data (${w.mock}): not fetched until Live` : w.at ? `as fetched ${ago(w.at)}` : 'not fetched yet'}</span>
             <span className="grow" />
-            <button className="sm" disabled={!w.mock} data-tip="Back to its source's data: read now" onClick={() => void cfg.mock?.(w.id, { off: true, ws: w.here ?? undefined }).then(() => setText(null))}>
+            <button className="sm" disabled={!w.mock} data-tip="Back to its source's data: read now" onClick={() => void cfg.mock?.(w.id, { off: true, ws: w.here ?? undefined }).then(() => setText(null), () => {/* its toast says why */})}>
               Live
             </button>
             <button className="sm primary" disabled={text === null} data-tip="Show it with this data (made-up, not fetched meanwhile)" onClick={apply}>
@@ -1042,7 +1038,7 @@ function Inspector({ w, cfg, tab, draft, setDraft, copy }: { w: WidgetView; cfg:
             <DataTree data={parsedData(x.data)} copy={copy} />
           </section>
         )}
-        {cfg.storeAll && w.on && <StoreCard w={w} cfg={cfg} />}
+        {cfg.storeAll && <StoreCard key={`${w.id} ${w.here ?? ''}`} w={w} cfg={cfg} copy={copy} />}
         <Examples w={w} cfg={cfg} files={files} onShown={() => setText(null)} />
       </>
     )
@@ -1084,6 +1080,18 @@ function Inspector({ w, cfg, tab, draft, setDraft, copy }: { w: WidgetView; cfg:
                 <div className="ext-run-more">
                   {r.error && <p className="warn small">{r.error}</p>}
                   <pre className="mono">{r.stderr || '(nothing on stderr)'}</pre>
+                  {!r.ok && (
+                    <div className="row">
+                      {onFix && (
+                        <button className="sm" disabled={fixing} data-tip="Its error and stderr go to the chat beside" onClick={() => onFix(runFixPrompt(r))}>
+                          <Icon name="ai" size={12} /> Fix with Laki AI
+                        </button>
+                      )}
+                      <button className="sm" disabled={!runSaid(r)} onClick={() => copy(runSaid(r))}>
+                        <Icon name="copy" size={12} /> Copy
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </li>
@@ -1334,7 +1342,8 @@ function FileView({ w, cfg, files, sel, onSel, draft, setDraft, onSaved }: { w: 
 // Check (laki widget check): widget.json, its templates, its ui against its sample and fixtures, read again as its files
 // change; Check with a fetch runs it once (never one Laki AI wrote while it's off)
 const MARK = { ok: '✓', warn: '!', error: '✗' }
-function Check({ w, cfg }: { w: WidgetView; cfg: WidgetsApi }) {
+type ToFix = { onFix?: (text: string) => void; fixing: boolean } // U352: the page's chat, an ask on its way
+function Check({ w, cfg, mine, onFix, fixing }: { w: WidgetView; cfg: WidgetsApi; mine: boolean } & ToFix) {
   const [r, setR] = useState<{ problems: UiProblem[]; run: boolean } | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1345,6 +1354,15 @@ function Check({ w, cfg }: { w: WidgetView; cfg: WidgetsApi }) {
       e => setErr(String(e?.message ?? e)),
     ).finally(() => setBusy(false))
   }
+  // F137: needs.laki written in its widget.json, as the Builder saves it; its save reads it again (rev)
+  const fix = async (laki: string) => {
+    try {
+      const was = (await cfg.files!(w.id))['widget.json']
+      await cfg.save!(w.id, 'widget.json', withLaki(was, laki), was)
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e))
+    }
+  }
   useEffect(() => go(false), [w.id, w.rev, w.here])
   const n = (l: UiProblem['level']) => r?.problems.filter(p => p.level === l).length ?? 0
   const aiOff = w.byAi && !w.on
@@ -1353,6 +1371,11 @@ function Check({ w, cfg }: { w: WidgetView; cfg: WidgetsApi }) {
       <div className="ext-card-head">
         <b>Check</b>
         <span className="muted small grow">{r ? `${n('error')} errors, ${n('warn')} hints${r.run ? ', run once' : ''}` : 'Checking…'}</span>
+        {onFix && r && checkFixPrompt(r.problems) && (
+          <button className="sm" disabled={fixing || busy} data-tip="Its errors and hints go to the chat beside" onClick={() => onFix(checkFixPrompt(r.problems)!)}>
+            <Icon name="ai" size={12} /> Fix with Laki AI
+          </button>
+        )}
         <button className="sm" disabled={busy} onClick={() => go(false)}>
           Check again
         </button>
@@ -1368,7 +1391,14 @@ function Check({ w, cfg }: { w: WidgetView; cfg: WidgetsApi }) {
           <li key={i} data-level={p.level}>
             <span className="ext-mark">{MARK[p.level]}</span>
             <span className="mono">{p.where}</span>
-            <span>{p.text}</span>
+            <span>
+              {p.text}
+              {p.laki && mine && !w.oneFile && cfg.files && cfg.save && (
+                <button className="link" onClick={() => void fix(p.laki!)}>
+                  Fix
+                </button>
+              )}
+            </span>
           </li>
         ))}
       </ul>

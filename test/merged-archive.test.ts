@@ -99,5 +99,12 @@ test("A198: a merged, clean workspace: build leftovers don't hold its archive, o
   await rig.rpc('settingsSet', { sleepAfter: 0 })
   assert.deepEqual(await tick(31), [], 'off: never')
   await rig.rpc('settingsSet', { sleepAfter: 480 })
-  assert.deepEqual(await tick(31), [(await rig.tab(quiet.id)).id])
+  const its = (await rig.tab(quiet.id)).id
+  assert.deepEqual(await tick(31), [its])
+  // F277: Low memory mode: at once
+  await rig.rpc('send', { target: its, text: 'more' })
+  await until(async () => (await rig.screen(its)).includes('answer: more') && (await rig.tab(quiet.id)).status === 'idle', 'awake again', 15000)
+  assert.deepEqual(await tick(0.5), [])
+  await rig.rpc('settingsSet', { lowMemory: true })
+  assert.deepEqual(await tick(0.5), [its])
 })

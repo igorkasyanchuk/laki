@@ -782,6 +782,7 @@ test("ai: laki_stop stops an agent's turn; laki_archive asks, archives on Yes, k
   await assert.rejects(tool('laki_stop')({ target: 'nope' }), /no agent tab nope/)
   await rig.rpc('send', { target: tab.id, text: 'later', whenIdle: true })
   assert.match(await tool('laki_stop')({ target: ws.id }), /^stopped .+; its 1 queued message held$/)
+  assert.equal((await rig.tab(ws.id)).stopped.why, 'Laki AI') // LIMITS
   await until(async () => (await rig.tab(ws.id)).status === 'idle', 'its turn interrupted (Esc), not killed')
   assert.equal((await rig.tab(ws.id)).queueHeld, true, 'its queue held, as Stop all holds it')
   assert.match(await tool('laki_stop')({ target: `${ws.id}/${tab.id}` }), /isn't working \(idle\): nothing to stop/)

@@ -16,7 +16,7 @@ import { fenced, oneLine, untrusted } from '../shared/fence.ts'
 import { type Collision, overlapLines } from '../shared/overlap.ts'
 import { statText } from '../shared/diffText.ts'
 import { untestedText } from '../shared/lcov.ts'
-import { type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
+import { FORK_HELD, type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { stopCount, stopLines, stopsWhat } from '../shared/stopsWhat.ts'
 import { skipSays } from '../shared/omniSays.ts'
@@ -34,6 +34,7 @@ import { can } from './can.ts'
 import { checkCmd } from './check.ts'
 import { answerCmd } from './answer.ts'
 import { splitText } from '../shared/split.ts'
+import { bulkDo, bulkText, bulkUpdate, overviewText } from '../shared/branches.ts'
 import { type UpdateDone, updatedLine, askFor, type AskSaid, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, type Past, pastSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
@@ -106,6 +107,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'new' && a === '--tab') tabs.push(argv[++i] ?? '') // laki new's only
   else if (!textOnly && args[0] === 'pr' && ['--draft-reply', '--state', '--commit'].includes(a)) flags[k] = argv[++i] ?? '' // F102
   else if (!textOnly && args[0] === 'pr' && (a === '--draft' || a === '--ready')) flags[k] = true // laki pr's only
+  else if (!textOnly && (args[0] === 'branches' || args[0] === 'update') && ['--behind', '--conflict', '--dirty'].includes(a)) flags[k] = true // F279
   else if (!textOnly && (args[0] === 'update' || args[0] === 'browser') && a === '--off') flags.off = true // laki update's and browser check's: no value
   else if (!textOnly && args[0] === 'browser' && a === '--to') flags.to = argv[++i] ?? '' // laki browser scroll's (top, bottom)
   else if (!textOnly && args[0] === 'browser' && (a === '--id' || a === '--failed')) a === '--id' ? (flags.id = argv[++i] ?? '') : (flags.failed = true) // laki browser network's
@@ -133,7 +135,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
   else if (!textOnly && args[0] === 'next' && (a === '--count' || a === '--project')) flags[k] = a === '--count' ? true : (argv[++i] ?? '') // F84: laki next's
-  else if (!textOnly && args[0] === 'update' && a === '--pull') flags.pull = true // F100
+  else if (!textOnly && args[0] === 'update' && (a === '--pull' || a === '--rebase')) flags[k] = true // F100, W53
   else if (!textOnly && args[0] === 'uninstall' && a === '--scratch') flags.scratch = true // R190
   else if (!textOnly && args[0] === 'check' && (a === '--wait' || a === '--tell')) flags[k] = true // F91: laki check's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
@@ -342,6 +344,8 @@ const CHECK_SAYS = [['fail', 'failed'], ['pending', 'running'], ['cancelled', 'c
 // what the trash kept of a deleted workspace: 1 uncommitted file, 2 unpushed commits
 const trashKept = (r: WsTrashed) => [r.dirty && `${r.dirty} uncommitted file${r.dirty === 1 ? '' : 's'}`, r.unpushed && `${r.unpushed} unpushed commit${r.unpushed === 1 ? '' : 's'}`].filter(Boolean).join(', ') || 'its files'
 const caller = () => ({ ws: process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB })
+// laki branches' and laki update's which: a project, one filter
+const only = () => ({ ...(typeof flags.project === 'string' && { project: flags.project }), ...((x => x && { only: x })((['conflict', 'dirty', 'behind'] as const).find(k => flags[k]))) })
 // the workspace whose folder this runs in (the deepest one)
 async function wsHere() {
   const real = (p: string) => { try { return realpathSync(p) } catch { return p } }
@@ -378,6 +382,9 @@ const eventLine = (e: Record<string, any>) => {
   const t = new Date(typeof e.at === 'number' ? e.at : Date.now()).toLocaleTimeString([], { hourCycle: 'h23' })
   return `${t}  ${e.event}${e.ws?.name ? `  ${e.ws.name}` : ''}${e.tab?.name ? ` · ${e.tab.name}` : ''}${said ? `: ${said.replace(/\s+/g, ' ').trim().slice(0, 100)}` : ''}`
 }
+const GATED_MS = 16 * 60_000 // F127: a ship's or an archive's gates may take 15 minutes
+const FETCH_MS = 11 * 60_000 // and an extension's fetch 10 (widgetSchema.ts TIMEOUTS)
+const ACTION_MS = 33 * 60_000 // its action 30, once you said yes (2 minutes at most)
 // a gate said no: why (and its fix), exit 1
 function held(cmd: 'ship' | 'archive', r: { held: GateHeld[] }): never {
   out(r, [`Not ${cmd === 'ship' ? 'shipped' : 'archived'}:`, ...r.held.map(h => `  ${h.name}: ${h.why}${h.fix ? `\n    fix: ${h.fix.split('\n')[0]}` : ''}`), `laki ${cmd} --force does it anyway (you, not an agent)`].join('\n'))
@@ -906,6 +913,7 @@ async function main() {
       // a profile's whole name first (it may have spaces), then <agent or profile>:<model>
       const tabOf = (t: string) => (who => (known.has(t) ? { preset: t } : known.has(who) ? { preset: who, model: t.slice(who.length + 1) || undefined } : { cmd: t }))(t.split(':')[0])
       const ws: Workspace = await rpc('wsNew', o, MAKE_MS) // its submodules' checkout may take minutes (submodules.ts)
+      if (ws.forkHeld) console.error(`${ws.id}: ${ws.forkHeld}'s, ${FORK_HELD}`)
       const more: { name: string; id: string }[] = []
       const bad: string[] = []
       for (const t of specs) await rpc('tabNew', { ws: ws.id, ...tabOf(t), caller: o.caller }, 150000).then(x => more.push(x), e => bad.push(`--tab ${t}: ${(e as Error).message}`))
@@ -1076,7 +1084,7 @@ async function main() {
         }
       }
       if (flags['keep-artifacts'] && flags['delete-artifacts']) throw new Error('--keep-artifacts or --delete-artifacts, not both')
-      const r = await rpc<{ trashed?: boolean; held?: GateHeld[]; dirty?: number; ignored?: string[]; subs?: string[]; id?: string; path?: string; detached?: { branch: string; commits: number }; left?: string } | undefined>(m, { id: rest[0], ...(cmd === 'archive' && { ifClean: !flags.force, force: !!flags.force, from: caller() }), ...(cmd === 'rm' && { from: caller(), ...(flags['delete-artifacts'] && { dropArtifacts: true }) }) }, 120000).catch(async (e: Error) => {
+      const r = await rpc<{ trashed?: boolean; held?: GateHeld[]; dirty?: number; ignored?: string[]; subs?: string[]; id?: string; path?: string; detached?: { branch: string; commits: number }; left?: string } | undefined>(m, { id: rest[0], ...(cmd === 'archive' && { ifClean: !flags.force, force: !!flags.force, from: caller() }), ...(cmd === 'rm' && { from: caller(), ...(flags['delete-artifacts'] && { dropArtifacts: true }) }) }, cmd === 'archive' ? GATED_MS : 120000).catch(async (e: Error) => {
         // F83: not archived, deleted: the command that brings it back
         const x = cmd === 'restore' && /^no workspace /.test(e.message) ? (await rpc<WsTrashed[]>('wsTrashList', { from: caller() }).catch(() => [])).find(y => y.id === rest[0] || y.name === rest[0]) : undefined
         throw x ? new Error(`${rest[0]} was deleted, not archived: laki trash restore ${x.id} brings it back`) : e
@@ -1646,16 +1654,31 @@ async function main() {
       const { said } = await send(words.join(' '))
       return out({ answer: said }, said || '(it answered with no text)')
     }
+    case 'branches': {
+      // laki branches [--project <p>] [--behind | --conflict | --dirty]: every session's branch, its base fetched (F279)
+      const o = await rpc('wsOverview', { ...only(), from: caller() }, 180000)
+      return out(o, overviewText(o))
+    }
     case 'update': {
       // laki update --when-idle [--off]: Laki updates itself once no agent works or asks (the app first, then its daemon)
       // laki update <ws|.> [--rebase]: its base, fetched, merged into its branch (W53); --pull (F100): its PR's branch's newer commits instead
+      // laki update --behind | --conflict | <ws> <ws>… [--project <p>] [--yes]: many (F279): what each would get, done with --yes
+      if (flags.behind || flags.conflict || rest.length > 1) {
+        if (flags.rebase || flags.pull) throw new Error(`laki update --${flags.rebase ? 'rebase' : 'pull'}: one workspace at a time (many are only merged)`)
+        const o = await rpc('wsOverview', { ...only(), ...(rest.length && { ws: rest.map(r => (r === '.' ? process.env.LAKI_WORKSPACE ?? r : r)) }), from: caller() }, 180000)
+        const plan = o.rows.map(r => ({ ws: r.ws, name: r.name, ...bulkDo(r) }))
+        if (!flags.yes) return out({ plan }, `${plan.map(x => `${x.name} [${x.ws}]: ${x.do === 'merge' ? x.why : x.do === 'ask' ? x.why : `skipped: ${x.why}`}`).join('\n') || 'No workspaces.'}${plan.some(x => x.do !== 'skip') ? '\nNothing done yet: add --yes' : ''}`)
+        const done = await bulkUpdate((m, p) => rpc(m, { ...p, from: caller() }, 180000), o.rows)
+        if (done.some(x => x.did === 'failed')) process.exitCode = 1
+        return out(done, bulkText(done))
+      }
       if (rest[0]) {
         const ws = rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0]
         if (!ws) throw new Error('laki update .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace')
         const r: UpdateDone = await rpc('wsUpdate', { ws, fetch: true, ...(flags.rebase && { how: 'rebase' }), ...(flags.pull && { how: 'pull' }), from: caller() }, 180000)
         return out(r, updatedLine(r))
       }
-      if (!flags['when-idle']) throw new Error('usage: laki update <ws|.> [--rebase | --pull] | --when-idle [--off]')
+      if (!flags['when-idle']) throw new Error('usage: laki update <ws|.> [--rebase | --pull] | --behind | --conflict [--project <p>] [--yes] | --when-idle [--off]')
       const r = await rpc('updateIdle', { on: !flags.off, caller: caller() })
       return out(r, r ? 'Laki updates once no agent works or asks: the app first, then its daemon (tabs resume)' : 'Update when idle: off')
     }
@@ -1804,7 +1827,7 @@ async function main() {
         const w = await rpc('shipBody', { ws: rest[0], body: str('body') ?? r.draft, replace: !!flags.replace, from: caller() })
         return out(w, `the PR's description updated (${w.now.files} files, ${w.now.lines} lines${r.was ? `; it was written at ${r.was.files} files, ${r.was.lines} lines` : ''})`)
       }
-      const t = await rpc('ship', { ws: rest[0], message: str('m') || str('message') || '', force: !!flags.force, from: caller(), title: str('title'), body: str('body'), draft: !!flags.draft, base: str('base'), ...(typeof flags.reviewer === 'string' && { reviewers: flags.reviewer.split(',').map(r => r.trim()).filter(Boolean) }), ...(shipFiles.length && { files: shipFiles }), ...(flags['allow-secrets'] && { allowSecrets: true }), ...(flags['allow-hooks'] ? { allowHooks: true } : flags['no-hooks'] && { allowHooks: 'skip' }), ...(flags['no-proof'] ? { proof: false } : flags.proof && { proof: true }), ...(flags.walk && { walk: true }), ...(flags['no-close'] && { close: false }) })
+      const t = await rpc('ship', { ws: rest[0], message: str('m') || str('message') || '', force: !!flags.force, from: caller(), title: str('title'), body: str('body'), draft: !!flags.draft, base: str('base'), ...(typeof flags.reviewer === 'string' && { reviewers: flags.reviewer.split(',').map(r => r.trim()).filter(Boolean) }), ...(shipFiles.length && { files: shipFiles }), ...(flags['allow-secrets'] && { allowSecrets: true }), ...(flags['allow-hooks'] ? { allowHooks: true } : flags['no-hooks'] && { allowHooks: 'skip' }), ...(flags['no-proof'] ? { proof: false } : flags.proof && { proof: true }), ...(flags.walk && { walk: true }), ...(flags['no-close'] && { close: false }) }, GATED_MS)
       if ('held' in t) held('ship', t)
       if ('secrets' in t) {
         out(t, ['Not shipped: possible secrets in what it would commit or push:', ...t.secrets.map((f: SecretFound) => `  ${f.file}:${f.line}${f.commit ? ` (commit ${f.commit})` : ''}  ${f.kind}  ${f.masked}${f.note ? `  (${f.note})` : ''}${f.test ? '  (a test file)' : ''}`), 'Leave the file out (--files; one in a commit: take it out of that commit), or laki ship --allow-secrets ships it anyway (you, not an agent)'].join('\n'))
@@ -1855,7 +1878,7 @@ async function main() {
       if (sub === 'copy') return (s => out(s, `${line(s)}\n(a copy of ${id}: off until laki schedule on ${s.id})`))(await rpc('scheduleCopy', { id }))
       if (sub === 'archive' || sub === 'restore') return out(await rpc('scheduleSet', { id, archived: sub === 'archive', ...(flags.force && { dependents: 'off' }) }), `${id} ${sub === 'archive' ? 'archived' : 'restored'}`)
       if (sub === 'run') {
-        const r = await rpc('scheduleRun', { id }, 120000)
+        const r = await rpc('scheduleRun', { id }, ACTION_MS) // an extension's action is waited for
         return out(r, `${r.ok ? '✓' : '✗'} ${r.what}`)
       }
       if (sub === 'rm') return out((await rpc('scheduleRm', { id, ...(flags.force && { dependents: 'off' }) })) ?? { ok: true }, `removed ${id}`) // T9 --force: the tasks after it off
@@ -2010,7 +2033,7 @@ async function main() {
       }
       if (sub === 'check') {
         const at = id === undefined ? resolve('.') : existsSync(id) ? resolve(id) : undefined
-        const r: { id?: string; problems: UiProblem[] } = await rpc('widgetCheck', { ...(at ? { dir: at } : { id }), run: !flags['no-run'], ws, from: caller() }, 130000)
+        const r: { id?: string; problems: UiProblem[] } = await rpc('widgetCheck', { ...(at ? { dir: at } : { id }), run: !flags['no-run'], ws, from: caller() }, FETCH_MS)
         const bad = r.problems.some(p => p.level === 'error')
         out(r, r.problems.map(p => `${{ ok: '✓', warn: '!', error: '✗' }[p.level]} ${p.where}: ${p.text}`).join('\n') || 'nothing to check')
         if (bad) process.exitCode = 1
@@ -2063,7 +2086,7 @@ async function main() {
         } catch {
           throw new Error(`not JSON: ${arg.join(' ').slice(0, 80)}`)
         }
-        const r: { ok: boolean; output: string; error?: string } = await rpc('widgetToolCall', { id, action, input, from: { ws: ws ?? process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }, 300000)
+        const r: { ok: boolean; output: string; error?: string } = await rpc('widgetToolCall', { id, action, input, from: { ws: ws ?? process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }, ACTION_MS)
         if (json) return out(r)
         process.stdout.write(r.output)
         if (!r.ok) (console.error(`✗ ${r.error}`), (process.exitCode = 1))
@@ -2149,7 +2172,7 @@ async function main() {
         return out(await rpc('widgetPush', { id, data, ws, merge: !!flags.merge }), `pushed to ${id}${ws ? ` (${ws})` : ''}`)
       }
       if (sub === 'run') {
-        const r = await rpc('widgetRun', { id, ws, from: caller() }, 130000)
+        const r = await rpc('widgetRun', { id, ws, from: caller() }, FETCH_MS)
         return out(r, r.ok ? 'fetched' : `✗ ${r.error}`)
       }
       if (sub === 'render') {
@@ -2171,7 +2194,7 @@ async function main() {
         return out(r, `made ${r.id}, a copy of ${id}: yours, off (laki widget on ${r.id})`)
       }
       if (sub === 'action') {
-        const r = await rpc('widgetAction', { id, action, arg: arg.join(' '), ws, from: caller() }, 300000) // an agent's: you may be asked first
+        const r = await rpc('widgetAction', { id, action, arg: arg.join(' '), ws, from: caller() }, ACTION_MS) // an agent's: you may be asked first
         return out(r, r.ok ? r.out || [r.toast, r.modal?.title, r.modal?.text].filter(Boolean).join('\n') || 'done' : `✗ ${r.error}`) // what the app would show
       }
       unknown('widget', sub)

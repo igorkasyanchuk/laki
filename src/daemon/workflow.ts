@@ -31,7 +31,8 @@ import { CALL_TIMEOUT, decideSend, type Got, hookSend, llmSend, type Send, why }
 import { SCHEMA_KINDS, answerAsk, carryFromRun, filesOf, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver, dayOver } from './cap.ts'; import { BUSY, busyPhase } from '../shared/screens.ts'
 import { awake, napAdd, napsGet, napsSet, napTick, wokeAt } from './flowSleep.ts'; import { DAY_WAITS, dayClock, dayHolds, dayKid, dayStill } from './flowDay.ts'
-import { addTab, clients, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
+import { addTab, clients, rtOf, answer as coreAnswer, broadcast, changed, findProject, findWs, modelCheck, modelKnown, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
+import { stopTurn } from './stopWhy.ts'
 import { ship } from './ship.ts'
 import { dir, flowTrustDrop, flowTrustFile } from './dir.ts'
 import { flowFiles, flowHooks, scheduleFlowEnded } from './schedule.ts'
@@ -1268,7 +1269,7 @@ function agentTick(r: FlowRun, b: Block, w: AgentWait, now: number) {
   if (w.queued !== undefined && t?.queue?.includes(w.queued)) return void ((w.since = now), quiet.delete(r.id))
   if (riskGate.held?.(w.tab)) return void (w.since = now) // its turn is done and held (Risk Hold): your time, not its
   const used = usedOf(w, now, r)
-  if (used > min * 60000) return esc(r, b, w.tab, () => leave(r, b, 'error', `no answer after ${min} min`))
+  if (used > min * 60000) return esc(r, b, w.tab, `no answer after ${min} min`, () => leave(r, b, 'error', `no answer after ${min} min`))
   const s = sessions.get(w.tab)
   if (!s || s.exited || tabStatus(w.tab) !== 'running') return void quiet.delete(r.id)
   // W23: thinking (its working line says so) or summing up its chat (claude's PreCompact, codex's compaction on its last lines) is
@@ -1294,10 +1295,11 @@ function nudge(r: FlowRun, b: Block, w: AgentWait, now: number) {
   say(r, `${blockName(b)}: nothing printed for ${STALL / 60000} min: Laki checked in`, NUDGE)
   touch()
 }
+const flowEsc = (r: FlowRun, tab: string, why: string) => stopTurn(tab, `the workflow “${r.flow.name || r.workflow}”: ${why}`) // LIMITS
 // Esc to a tab's turn (as its key: core's input), then what comes next once it's idle (5 s at most): a prompt sent
 // sooner would queue behind the turn it stopped
-function esc(r: FlowRun, b: Block, tab: string, then: () => void) {
-  coreInput(tab, '\x1b')
+function esc(r: FlowRun, b: Block, tab: string, why: string, then: () => void) {
+  flowEsc(r, tab, why)
   r.wait = { kind: 'run' }
   touch()
   const t0 = Date.now()
@@ -1570,7 +1572,7 @@ const parAsks = (r: FlowRun) => (s => !!s?.size && [...s].every(t => tabStatus(t
 const parLimits = (r: FlowRun) => (s => !!s?.size && [...s].every(parLimited))(parTabs.get(r.id))
 let closing = false // the daemon stops: its agents' tabs are left as they are, for the restart (flowStopAll)
 // Esc to a tab once it's drawn (a stop right as it started: its first keys would be lost), 10 s at most
-const escDrawn = (id: string, n = 0): void => void (drawing(id) && n < 40 ? setTimeout(() => escDrawn(id, n + 1), 250) : ['running', 'waiting'].includes(tabStatus(id) ?? '') && coreInput(id, '\x1b'))
+const escDrawn = (r: FlowRun, id: string, why: string, n = 0): void => void (drawing(id) && n < 40 ? setTimeout(() => escDrawn(r, id, why, n + 1), 250) : ['running', 'waiting'].includes(tabStatus(id) ?? '') && flowEsc(r, id, why))
 function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record<string, string>, min: number, chat?: string | null): Send {
   return (signal, say) =>
     new Promise(ok => {
@@ -1607,7 +1609,7 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
         if (at[b.id] === tab.id) delete at[b.id]
         ok({ ...g, ...chatSpent(tab.id) })
       }
-      const late = (): void => void (riskGate.held?.(tab.id) ? wind(5000) : (escDrawn(tab.id), done({ exit: 'error', why: `no answer after ${min} min`, vars: {} }))) // held (Risk Hold): your time, not its
+      const late = (): void => void (riskGate.held?.(tab.id) ? wind(5000) : (escDrawn(r, tab.id, `no answer after ${min} min`), done({ exit: 'error', why: `no answer after ${min} min`, vars: {} }))) // held (Risk Hold): your time, not its
       const wind = (ms: number, f = late) => (clearTimeout(clock), (clock = setTimeout(f, Math.min(ms, 2 ** 31 - 1))), clock.unref()) // setTimeout's most: past it, it would fire at once
       // its clock starts as its prompt is typed in: while that waits in its tab's queue (behind your turn, over a spend
       // cap), looked at again every 5 s
@@ -1615,7 +1617,7 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
       wind(min * 60000)
       const stop = () => {
         if (closing) return // Laki stops, the run doesn't: its tab and r.parAt stay for the restart
-        escDrawn(tab.id)
+        escDrawn(r, tab.id, 'the run or its block was stopped')
         done({ exit: 'error', why: 'stopped', vars: {} })
       }
       signal.addEventListener('abort', stop, { once: true })
@@ -2142,7 +2144,7 @@ export async function flowAnswer(o: { id: string; n: number; text?: string; q?: 
   }
   if (w.kind === 'ask') return leave(r, b, label, `you: ${label}${typed ? ` · “${clip(typed, 80)}”` : ''}`, true), r
   if (o.n === w.options.length - 1) {
-    if (budgetAsked(w) && w.tab && tabStatus(w.tab) === 'running') coreInput(w.tab, '\x1b') // past its budget mid turn: the turn stops with it
+    if (budgetAsked(w) && w.tab && tabStatus(w.tab) === 'running') flowEsc(r, w.tab, 'you stopped it, past its budget') // past its budget mid turn: the turn stops with it
     return decide(r, b, 'stop', 'you stopped it', true), finish(r, 'stopped', 'you stopped it'), r
   }
   if (w.kind === 'sim') return leave(r, b, label, `you picked ${label}`, true), r // W7
@@ -2165,9 +2167,9 @@ export async function flowAnswer(o: { id: string; n: number; text?: string; q?: 
       r.wait = { kind: 'agent', tab, since: Date.now(), used: w.used }
       return nudge(r, b, r.wait, Date.now()), r
     }
-    if (label === 'Skip it') return esc(r, b, tab, () => (keepVars(r, b, { [`steps.${b.id}.answer`]: '' }), leave(r, b, 'next', 'you skipped it', true))), r
+    if (label === 'Skip it') return esc(r, b, tab, 'you skipped its block', () => (keepVars(r, b, { [`steps.${b.id}.answer`]: '' }), leave(r, b, 'next', 'you skipped it', true))), r
     decide(r, b, 'again', `you: ${label}`, true)
-    return esc(r, b, tab, () => tryAgain(r, b)), r
+    return esc(r, b, tab, 'its block is tried again', () => tryAgain(r, b)), r
   }
   if (w.kind === 'stuck' && w.form) return enter(r, b, true), r // W36: its window again, its visit as it was
   decide(r, b, w.kind === 'confirm' ? 'yes' : 'again', `you: ${label}`, true)
@@ -2220,7 +2222,7 @@ export function flowStepOverride(o: { id: string; exit: string; output?: string 
     }
     leave(r, b, o.exit, `you passed it over: ${o.exit}${given === undefined ? '' : `, its output yours: “${clip(given, 60)}”`}`, true)
   }
-  if (w.tab && tabStatus(w.tab) === 'running') (r.status = 'running'), esc(r, b, w.tab, go) // a stalled agent's turn, stopped first
+  if (w.tab && tabStatus(w.tab) === 'running') (r.status = 'running'), esc(r, b, w.tab, 'you moved it past its block', go) // a stalled agent's turn, stopped first
   else go()
   return r
 }
@@ -2550,7 +2552,7 @@ export function flowTick(at?: number, slept?: number /* tests: the Mac slept thi
       continue
     }
     if (b && w?.kind === 'stuck' && w.tab && !w.capped && budgetAsked(w) && r.budget?.usd && !r.dry && budgetNow(r) >= 2 * r.budget.usd && tabStatus(w.tab) === 'running') {
-      coreInput(w.tab, '\x1b')
+      flowEsc(r, w.tab, `past twice its budget of ${dollars(r.budget.usd)}, ${dollars(budgetNow(r))} spent`)
       w.capped = true
       say(r, `${blockName(b)}: past twice its budget (${dollars(2 * r.budget.usd)}): its turn stopped`)
       touch()
@@ -2772,7 +2774,7 @@ function busyTook(wf: WorkflowItem, on: FlowRun, ev: Came, out: { flows: string[
   if (was) (was.why = 'replaced by a newer event'), note(wf, was, true)
   const did = wf.busy === 'restart' ? acted(on) : undefined
   if (wf.busy === 'restart' && !did) {
-    flowWait(k), on.wait?.kind === 'agent' && !tabOf(on.wait.tab)?.queue?.includes(on.wait.queued ?? '') && escDrawn(on.wait.tab) // its agent's turn too, once typed (your own Stop leaves it): never two at work in one folder
+    flowWait(k), on.wait?.kind === 'agent' && !tabOf(on.wait.tab)?.queue?.includes(on.wait.queued ?? '') && escDrawn(on, on.wait.tab, `a newer ${ev.name} came, it starts again on it`) // its agent's turn too, once typed (your own Stop leaves it): never two at work in one folder
     finish(on, 'stopped', `a newer ${ev.name} came: started again on it`)
     return heardAnew(wf, ev, out)
   }

@@ -8,7 +8,7 @@ import { permClamp, runPerm } from './agentWaits.ts'
 import { TIDY_ACTION } from '../shared/memoryTidy.ts'
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { CODEX_HOOKS, hookFiles, hookMap, type HookRow } from '../shared/hookMap.ts'
@@ -20,7 +20,8 @@ import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
-import { adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, saveFlush, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, saveFlush, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { stopTurn } from './stopWhy.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
@@ -28,6 +29,7 @@ import { repoOf } from './inbound.ts'
 import { ghRun } from './ghAccount.ts'
 import { redact, redactDeep } from './share.ts'
 import { lastKept } from './reply.ts'
+import { namedIn } from './namedIn.ts'
 import { lowBattery } from './battery.ts'
 import { dir } from './dir.ts'
 import { usage } from './usage.ts'
@@ -46,12 +48,32 @@ import { safeOn, safeSeen } from './safe.ts'
 export function todoAdd(o: { project: string; text: string; images?: string[]; id?: unknown }) {
   const p = findProject(o.project)
   const text = String(o.text ?? '').trim()
-  const kept = [join(dir, 'images') + sep, join(dir, 'files') + sep]
-  const images = (Array.isArray(o.images) ? o.images : []).filter((x): x is string => typeof x === 'string' && kept.some(k => resolve(x).startsWith(k)) && existsSync(x)).slice(0, 10)
+  const images = todoFiles(o.images)
   if (!text && !images.length) throw new Error('a to-do needs its text')
   const id = typeof o.id === 'string' && /^[\w-]{1,16}$/.test(o.id) && !state.todos!.some(t => t.id === o.id) ? o.id : randomUUID().slice(0, 8)
   const t: Todo = { id, project: p.id, text, at: clock(), ...(images.length && { images }) }
   state.todos!.push(t)
+  save()
+  changed()
+  return t
+}
+
+const todoFiles = (l: unknown) => {
+  const kept = [join(dir, 'images') + sep, join(dir, 'files') + sep]
+  return (Array.isArray(l) ? l : []).filter((x): x is string => typeof x === 'string' && kept.some(k => resolve(x).startsWith(k)) && existsSync(x)).slice(0, 10)
+}
+// U186: one changed where it is: its id, place and age stay. was: the text the change began from, refused when it's another by now
+export function todoSet(o: { id: string; text?: string; images?: string[]; project?: string; was?: string }) {
+  const t = state.todos!.find(x => x.id === o.id)
+  if (!t) throw new Error("that to-do is gone: it was started or deleted")
+  if (o.was !== undefined && o.was !== t.text) throw new Error(`that to-do changed meanwhile: "${t.text.slice(0, 300)}"`)
+  const project = o.project === undefined ? t.project : findProject(o.project).id
+  const text = o.text === undefined ? t.text : String(o.text).trim()
+  const images = o.images === undefined ? t.images ?? [] : todoFiles(o.images)
+  if (!text && !images.length) throw new Error('a to-do needs its text')
+  Object.assign(t, { project, text })
+  if (images.length) t.images = images
+  else delete t.images
   save()
   changed()
   return t
@@ -648,56 +670,6 @@ const CHECK_OUT = 20_000 // of what it prints, in the prompt
 const CHECK_KEPT = 1000 // and in the run's log
 const NOTHING = 78
 const TRUST_SHOWN = 20_000 // of a file, in the trust dialog: past it, the dialog says so
-// its words in order, and whether each one runs: a command's first, or what a shell or an interpreter is given (sh x.txt,
-// a pipe into sh: all of it); a quoted one whole, and its own words (sh -c "…")
-const RUNS = /^(?:\S*\/)?(?:(?:ba|z|da|k|c|tc|fi)?sh|source|\.|eval|exec|xargs|node|deno|bun|tsx|ts-node|python[\d.]*|ruby|perl|php|lua|osascript|swift|Rscript)$/
-const DATA = /\.(?:log|txt|md|jsonl?|csv|tsv|lock|html?|xml|ya?ml|toml|out|db|sqlite)$/i // read, not run: a change to one is why it checks
-function wordsIn(cmd: string): { w: string; runs: boolean }[] {
-  const out: { w: string; runs: boolean }[] = []
-  let [before, op, fed] = ['', ';', false] // before: the word before it, flags passed over
-  for (const [, dq, sq, bare, o] of cmd.matchAll(/"([^"]*)"|'([^']*)'|((?:\\.|[^\s;|&()<>"'`=\\])+)|([;|&()<>`])/g)) {
-    if (o) [before, op] = [o === '<' || o === '>' ? before : '', o] // sh < x.txt runs it, ./x.sh < data doesn't
-    else {
-      const w = dq ?? sq ?? bare.replace(/\\(.)/g, '$1')
-      if (op === '|' && RUNS.test(w)) fed = true
-      out.push({ w, runs: !before || RUNS.test(before) })
-      if (bare === undefined && /[\s;|&()<>"'`=]/.test(w)) out.push(...wordsIn(w.replace(/["']/g, ' ')))
-      if (!w.startsWith('-') && op !== '<' && op !== '>') before = w
-      op = ''
-    }
-  }
-  return fed ? out.map(x => ({ ...x, runs: true })) : out
-}
-const MANIFESTS: [runner: RegExp, files: string[]][] = [
-  [/^(?:npm|pnpm|yarn|bun|--run(?:=.*)?)$/, ['package.json']], // --run: node's
-  [/^g?make$/, ['GNUmakefile', 'makefile', 'Makefile']],
-  [/^just$/, ['justfile', 'Justfile', '.justfile']],
-  [/^(?:uv|poetry)$/, ['pyproject.toml']],
-  [/^bundle$/, ['Gemfile']],
-  [/^rake$/, ['Rakefile']],
-  [/^cargo$/, ['Cargo.toml']],
-]
-const TRIES = ['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.py', '.rb', '/index.js', '/__main__.py']
-const namedIn = (p: Project, cmd: string): Record<string, string> => {
-  const words = wordsIn(cmd).filter(x => x.w)
-  const manifests = MANIFESTS.flatMap(([r, files]) => (words.some(x => r.test(x.w.slice(x.w.lastIndexOf('/') + 1))) ? files : []))
-  const stat = (at: string) => {
-    try {
-      return at === p.path || at.startsWith(p.path + sep) ? statSync(at) : undefined
-    } catch {}
-  }
-  const folders = [p.path, ...words.map(x => resolve(p.path, x.w)).filter(at => at !== p.path && stat(at)?.isDirectory())] // cd scripts && ./new.sh: scripts' too
-  const files = new Set(folders.flatMap(f => words.flatMap(x => (at => ((t => t?.isFile() && (x.runs || !DATA.test(at) || !!(t.mode & 0o111)))(stat(at)) ? [at] : []))(resolve(f, x.w)))))
-  for (const f of folders) {
-    const there = manifests.length ? new Set(readdirSync(f)) : undefined // by its exact name: a Mac's disk finds makefile as Makefile
-    for (const m of manifests) if (there!.has(m) && stat(join(f, m))?.isFile()) files.add(join(f, m))
-    for (const { w, runs } of words) {
-      if (!runs || w.startsWith('-') || stat(resolve(f, w))?.isFile()) continue
-      for (const t of [...TRIES.map(e => w + e), `${w.replaceAll('.', '/')}.py` /* python -m a.b */]) (at => stat(at)?.isFile() && files.add(at))(resolve(f, t))
-    }
-  }
-  return Object.fromEntries([...files].map(at => [at.slice(p.path.length + 1), createHash('sha256').update(readFileSync(at)).digest('hex')]))
-}
 // the files it named as you set it that aren't as they were (gone counts), or ones there since
 const checkMoved = (s: Schedule) => {
   const now = s.check ? namedIn(findProject(s.project), s.check) : {}
@@ -1866,6 +1838,7 @@ function sample(r: ScheduleRun, now: number) {
 const timed = (r: ScheduleRun, now: number) => !!r.tab && !r.flow && (r.state === 'running' || r.state === 'waiting') && recent(r, now)
 // R127: a run stopped at its limit while its agent waited for you (Esc would have answered it): Esc'd once you answered
 // and its turn goes on. The mark goes with that turn (its end, the next one's start: a prompt of yours is yours)
+const runStop = (r: ScheduleRun, said: string) => stopTurn(r.tab!, `the scheduled task${(s => (s?.name ? ` “${s.name}”` : ''))(state.schedules?.find(x => x.id === r.schedule))}: its ${said}`) // LIMITS
 const escLaterOf = (tab: string) => (state.runs ?? []).filter(r => r.escLater && r.tab === tab)
 export const limitUp = (tab: string) => escLaterOf(tab)[0]?.said
 const escDrop = (tab: Tab) => { for (const r of escLaterOf(tab.id)) delete r.escLater, save() }
@@ -1873,7 +1846,7 @@ function escTick() {
   for (const r of (state.runs ?? []).filter(x => x.escLater)) {
     const st = state.tabs.some(t => t.id === r.tab) ? tabStatus(r.tab!) : 'exited'
     if (st === 'waiting' || (st === 'running' && !delivered(r))) continue
-    if (st === 'running') input(r.tab!, '\x1b'), log(`scheduled run ${r.id} (${r.tab}): answered after its ${r.said}: stopped`)
+    if (st === 'running') runStop(r, r.said ?? 'time limit'), log(`scheduled run ${r.id} (${r.tab}): answered after its ${r.said}: stopped`)
     delete r.escLater
     save()
   }
@@ -1889,7 +1862,7 @@ function timeTick(now: number) {
     const late = !!max && (r.spent ?? 0) >= max * 60e3
     const over = late ? { said: `time limit ${max} min` } : overUsd(r)
     if (!over) continue
-    if (tabStatus(r.tab!) === 'running' && delivered(r)) input(r.tab!, '\x1b')
+    if (tabStatus(r.tab!) === 'running' && delivered(r)) runStop(r, `${over.said}${'cost' in over ? `, $${over.cost.toFixed(2)} spent` : ''}`)
     else if (tabStatus(r.tab!) === 'waiting' && delivered(r)) r.escLater = true // a wait isn't Esc'd: Esc would answer it
     const was = r.state
     const ended = { state: 'stopped' as const, endedAt: clock(), said: over.said }

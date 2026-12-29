@@ -39,6 +39,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/browserRisk.ts` | #8: `FACTS` (run in the page: the element's words and its form's), `riskOf` (payment, send, delete, account, form) |
 | `src/shared/pageLog.ts` | #4: the agent browser's page log as the agent reads it: `redactHeaders`, `redactBody`, `redactUrl` (main redacts as it records), `netFailed`, `logSays` (`laki browser console`, `network`, `network --id`; batch's too) |
 | `src/shared/update.ts` | updates' pure parts: `newer`, `releaseOf`, `feedOf`, `RELEASES`; Go back's `keepWhy`, `backRefused`, `backOf`, `STATE_V` |
+| `src/shared/copyMissed.ts` | R364: why no copy of the data was made before an update (`BeforeMissed`), in words (`missedSays`) |
 | `src/shared/pins.ts` | #P1: the remote page pinned: `Pins`, `pinDecide` (swap only when every fetched file matches; its source goes into the service worker) |
 | `src/shared/helper.ts` | `helperBin`: the binary what runs as node runs on (Laki Node.app, Linux's `laki-node`, when the build has it, else the binary given), `appOf`, `appBinOk` (S1's window binary), `NODE_APP` (docs/dev/helper.md) |
 | `src/shared/agentCaps.ts` | what each known agent can do (`AGENT_CAPS`: start, resume, cost, context, hooks, loop, skills, usageScan, limits, permissionModes; true or why not), exhaustive over `Agent`; adding an agent starts here (`test/agent-caps.test.ts`, docs/dev/agents.md) |
@@ -110,6 +111,9 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/ctxWindow.ts` | R17: a model's context window by its name (`ctxWindow`: [1m], a size its name says, a newer version as its family's newest known (A92), gpt-5's 400k, gemini's 1M, else 200k): a bot's Fresh chat at its % (botWork.ts botRotate) |
 | `src/shared/confirm.ts` | Touch ID's actions (`CONFIRM`, each with its prompt's words) and `confirmOf`: which one a call is; main prompts and mints a ticket (`ticketMint`), the daemon's `ticketNo` holds the call without one |
 | `src/shared/keys.ts` | Settings › Keys: `KEYS` (the rebindable actions, their defaults), `keyLabel`, `keyMap`, `keyFor`, `keyClash` (another action, `others`, `FIXED`, ⌃ alone), `keyShow`; App's, main's menu's, Help's |
+| `src/shared/extSince.ts` | F137: which Laki brought each extension event, place and key; the needs.laki an extension should say |
+| `src/shared/extFix.ts` | U352: an extension's failed run or its check's problems as an ask to its Laki AI chat |
+| `src/shared/extKeys.ts` | U341: an extension's shortcut against Laki's keys and the other extensions' (`extKeyTaken`, `sameKey`, `keyText`) |
 | `src/shared/when.ts` | scheduled tasks' times: English to a rule, the next run, the rule in words, in the Mac's zone or the rule's own (`tz`: `zoneOf`, `bothClocks`); `wsTitle` (a run's dated names) |
 | `src/shared/tools.ts` | the tools for agents (`tools`, `skillTools`, `state`): MCP's and Laki AI's, through `rpc` |
 | `src/shared/help.ts` | Laki AI's `laki_help`: the guide (docs/guide.md, features.md) cut into parts under its headings (`helpParts`), the ones a question is about (`helpFind`), pure |
@@ -181,3 +185,5 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/version.ts` | A9: Laki's version (E43: `BUILD`, the commit it is of, and `BUILT_FROM`): the build's (electron.vite.config.ts' define, from package.json), else package.json's beside the source (run from src/: tests, bin/laki.js before a build). Never the app binary's: run bare, it opens the window |
 | `src/shared/viewPatch.ts` | P2: a view's change as a patch: only the top-level keys whose JSON changed (gone: the ones that left), and for workspaces and tabs only the items whose JSON changed, by id |
 | `src/shared/wrap.ts` | The macOS wrapper sandbox (a profile's wrap: 'macos'; S13, Linux: `bwrapArgv`, bubblewrap's arguments for the same rules): an agent whose own sandbox is off or that has none runs under /usr/bin/sandbox-exec with a profile made here (each agent's own sandbox, as its documentation says, beside it) |
+| `src/shared/branches.ts` | F279: `BranchRow`, `bulkDo` (what an update of many does with one), `bulkUpdate` (a `wsUpdate` each, so its gates hold), the lines of `laki branches`, `laki update --behind` and `laki_branches` |
+| `src/shared/askAuto.ts` | A184: that question's words: on the option (`autoOn`), under it (`autoSays`) |

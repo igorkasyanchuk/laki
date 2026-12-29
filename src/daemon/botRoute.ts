@@ -8,7 +8,8 @@ import { randomBytes } from 'node:crypto'
 import { type AiAct, type AiMsg, askOpen, type Bot, type BotFocus, type BotRoute, botsOn, type Workspace } from '../shared/types.ts'
 import { fenced } from '../shared/fence.ts'
 import { followUp, namesFocus } from '../shared/botFocus.ts'
-import { input, rtOf, sessions, state } from './core.ts'
+import { rtOf, sessions, state } from './core.ts'
+import { stopTurn } from './stopWhy.ts'
 import { aiOnce, routeInner } from './ai.ts'
 import { botChat, botFollow, botHeard, botMsgs, botThread, findBot } from './bots.ts'
 
@@ -249,7 +250,7 @@ function withdraw(oc: string, m: AiMsg) {
 function halt(w: Workspace): void {
   const tabs = state.tabs.filter(t => t.workspace === w.id && t.kind === 'agent')
   if (!tabs.length && !w.archived && Date.now() - w.created < 60_000) return void setTimeout(halt, 1000, w).unref()
-  for (const t of tabs) if (['running', 'waiting'].includes(rtOf(t.id).status)) w.host ? input(t.id, '\x1b') : sessions.get(t.id)?.end('\r\n\x1b[90m[stopped: the message it was started for was moved to another task]\x1b[0m\r\n')
+  for (const t of tabs) if (['running', 'waiting'].includes(rtOf(t.id).status)) w.host ? stopTurn(t.id, 'your bot: the message it was started for was moved to another task') : sessions.get(t.id)?.end('\r\n\x1b[90m[stopped: the message it was started for was moved to another task]\x1b[0m\r\n')
 }
 // Send elsewhere (the chip's menu), or a pick: from where it went (withdrawn there; the workspaces its turn started
 // stopped and followed no more, with a card there: Archive them, Keep), to the new place, by you. Here: the message

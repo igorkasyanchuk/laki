@@ -298,7 +298,7 @@ function TermSlot({ w, k, live, api }: { w: WidgetView; k: string; live: boolean
 }
 
 // all: when it was fetched though the user hid it (its own page)
-export const status = (w: WidgetView, all = false) => (w.running ? 'fetching…' : w.error && w.fail && offline(w.fail) ? oldText(w.fail) : w.error ? `failed: ${w.fail?.hint ?? w.error}` : w.hide?.at && !all ? '' : w.at ? `fetched ${ago(w.at)}` : w.every ? 'not fetched yet' : '')
+export const status = (w: WidgetView, all = false) => (w.running ? 'fetching…' : w.paused ? w.paused : w.error && w.fail && offline(w.fail) ? oldText(w.fail) : w.error ? `failed: ${w.fail?.hint ?? w.error}` : w.hide?.at && !all ? '' : w.at ? `fetched ${ago(w.at)}` : w.every ? 'not fetched yet' : '')
 
 // JS widgets stopped in Settings › Resources (laki-stop): unloaded until a click, wherever they show. Kept here, not in
 // a strip's state: the status bar's goes away on a Browsers page, and a stop meanwhile would be lost
@@ -564,7 +564,7 @@ function Cell({ w, api, parked, load, style, cells, fit, place }: { w: WidgetVie
         <WidgetBody w={w} full={false} api={api} cells={cells} onSize={setFw} />
       )}
       {!w.missing?.length && (failed(w) || w.running || w.devError) && <span className={`widget-dot ${(failed(w) || w.devError) && !w.running ? 'bad' : ''}`} />}
-      {w.mock ? <span className="widget-mock">Sample data</span> : w.error && offline(w.fail) && !w.running && <span className="widget-mock">{oldText(w.fail!)}</span>}
+      {w.mock ? <span className="widget-mock">Sample data</span> : w.paused && !w.running ? <span className="widget-mock" data-tip={w.paused}>Paused till tomorrow</span> : w.error && offline(w.fail) && !w.running && <span className="widget-mock">{oldText(w.fail!)}</span>}
       {edit && place === 'side' && <span className="ext-resize" aria-label="Drag to resize" onPointerDown={e => resize(e, w, edit)} />}
     </div>
   )

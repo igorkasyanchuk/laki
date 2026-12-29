@@ -1,5 +1,6 @@
 // the Usage page, its cost per PR and model scores, and the price and quota source forms Settings has too: a chunk of its
 // own, loaded as it opens (Dialogs.tsx PRELOAD). Usage.tsx: the ring, its popup and the words, in the window from its start
+import { type SrcTo, srcTarget } from './spendAt'
 import { useEffect, useState } from 'react'
 import { act, Ghosts, Icon, Page, ScrollEdge } from './ui'
 import { tokensText, USAGE_AGENTS as NAMES, type UsageAi, usageAsk, type UsageDay } from './Usage'
@@ -244,7 +245,7 @@ export function QuotaSources({ list, call }: { list: QuotaSource[]; call: <T>(me
 
 // scan: the machine scan's (View.usageScan): read again as one ends; all: settings.usageAll; onPrice: a model's price of
 // your own (Set price)
-export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, bots }: { bots?: { id: string; name: string; icon?: string; group?: string }[]; load: () => Promise<{ keep: number; rows: UsageDay[]; ai?: UsageAi[]; models?: ScoreDay[] }>; prCosts?: (first: string, last: string) => Promise<PrCosts>; onClose: () => void; names: WsNames; scan?: { at: number; running?: true }; all?: boolean; onPrice?: (model: string, p: OwnPrice) => Promise<unknown> }) {
+export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, bots, go }: { go?: (to: SrcTo) => (() => void) | undefined /* U195 */; bots?: { id: string; name: string; icon?: string; group?: string }[]; load: () => Promise<{ keep: number; rows: UsageDay[]; ai?: UsageAi[]; models?: ScoreDay[] }>; prCosts?: (first: string, last: string) => Promise<PrCosts>; onClose: () => void; names: WsNames; scan?: { at: number; running?: true }; all?: boolean; onPrice?: (model: string, p: OwnPrice) => Promise<unknown> }) {
   useEffect(() => void import('./pagetitle.css'), []) // its large title's rules as it opens: this file is in the first load (the status bar's), they aren't
   const [d, setD] = useState<{ keep: number; rows: Row[]; where: boolean; models: ScoreDay[] } | null>(null) // where: rows name their workspace (a daemon from API 213)
   const [err, setErr] = useState('')
@@ -327,12 +328,15 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
   const split = new Map(group(r => `${r.src}|${r.agent}`).map(y => [y.key, y])) // each source's agents, in one pass
   const whereRow = (x: (typeof where)[number]) => {
     const n = srcName(x.src)
+    const to = srcTarget(x.src, names, bots)
+    const run = to && go?.(to)
     const parts = agents.flatMap(a => (v => (v && v[by] > 0 ? [[a, v] as const] : []))(split.get(`${x.src}|${a}`))) // its agents, each its color
     return (
       <li key={x.key} data-tip-card data-tip={[`${n.name} · ${money(x.cost)} · ${tokensText(x.tokens)} tokens`, ...(parts.length > 1 ? parts.map(([a, v]) => `${nameOfAgent(a)}: ${show(v)}`) : [])].join('\n')}>
         <span className="usage-where-name">
-          <span className="usage-where-label">{n.name}</span>
+          {run ? <button type="button" className="usage-where-label usage-where-go" onClick={run}>{n.name}</button> : <span className="usage-where-label">{n.name}</span>}
           <span className="muted">{n.kind}</span>
+          {run && <span className="usage-where-act" aria-hidden>{to.open === 'archived' ? 'Restore' : 'Open ›'}</span>}
         </span>
         <span className="usage-where-bar" aria-hidden>
           <span style={{ width: total[by] ? `${Math.max(1, (x[by] / total[by]) * 100)}%` : 0 }}>

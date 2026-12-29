@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { dayOf } from '../src/daemon/share.ts'
-import { BURN_CAP, BURN_MS, burnOf, burnPause } from '../src/daemon/cap.ts'
+import { BURN_MS, burnOf, burnPause } from '../src/daemon/cap.ts'
 import { fresh, until } from './helpers.ts'
 
 const line = (o: object) => `${JSON.stringify(o)}\n`
@@ -78,11 +78,11 @@ test('X48: twenty $1 records in 9 minutes pause; the same sum over 3 hours does 
   const fast = Array.from({ length: 20 }, (_, i) => ({ at: now - i * 27e3, usd: 1 })) // 0 to 8.55 minutes ago
   const slow = Array.from({ length: 20 }, (_, i) => ({ at: now - i * 9 * 60e3, usd: 1 })) // across 3 hours
   assert.equal(burnOf(fast, now), 20)
-  assert.equal(burnPause(burnOf(fast, now), burnOf(fast, now), BURN_CAP), true)
+  assert.equal(burnPause(burnOf(fast, now), burnOf(fast, now), 15), true)
   assert.equal(burnOf(slow, now), 2, 'only the last 10 minutes')
-  assert.equal(burnPause(burnOf(slow, now), burnOf(slow, now), BURN_CAP), false)
-  assert.equal(burnPause(0, 20, BURN_CAP), false, 'in flight: shown, not paused')
-  assert.equal(burnPause(0, 30, BURN_CAP), true, 'in flight past twice the cap')
+  assert.equal(burnPause(burnOf(slow, now), burnOf(slow, now), 15), false)
+  assert.equal(burnPause(0, 20, 15), false, 'in flight: shown, not paused')
+  assert.equal(burnPause(0, 30, 15), true, 'in flight past twice the cap')
   assert.equal(burnPause(100, 100, 0), false, 'off')
   assert.equal(BURN_MS, 10 * 60e3)
 })

@@ -89,13 +89,18 @@ changing it: [AGENTS.md](../AGENTS.md).
   a row per part with its tokens and share: Claude's own `/context` figures when the chat ran it since its last
   compact, else an estimate (marked) from its chat: the system prompt and tools, skills, attachments, the
   conversation, and what's free.
+- **No spend cap is on until you set one** (a workspace's, a project's, a profile's, a bot's, 10 minutes', the day's). A turn one
+  stops says so in its tab: *Stopped by your daily spend cap: $31.20 of $30 spent*, with *Continue* (as much again is added
+  to it, and the agent goes on), *Remove limit* (it's taken away, and the agent goes on) and *Change* (its setting). Any other
+  turn Laki stops says who and why there too: a scheduled task's time limit, a workflow, a bot, Laki AI, another agent's
+  message, your *Stop all agents*. Your own Esc in the terminal is only yours. It goes as the next turn begins.
 - **Spend cap**: a workspace's menu › *Spend cap…* (or New workspace › More, `laki new --cap 5`; a project's or a
   profile's for every new one): dollars ($5), or tokens (2M tokens) for an agent Laki can't price. At 80% Laki tells
   you; past it, it stops the workspace's agents as their tool call ends, marks the workspace, and asks: *Add $5 again*,
   *Leave it stopped* or *Remove the cap*. What you send meanwhile waits in the queue. Agents can lower a cap, never raise
   it; a workflow's own budget holds too, whichever comes first. With no meter for its agents the cap says *not measured*.
   A tab you close keeps counting: what its chat cost stays in the workspace's spend.
-- **Global spend cap** (all agents paused): Settings › Notifications › *Spend cap for 10 minutes*, $15 unless you change it. It counts
+- **Global spend cap** (all agents paused): Settings › Notifications › *Spend cap for 10 minutes* (off until you set one). It counts
   what every agent on this Mac spent in the last 10 minutes, all workspaces together, at API prices. Past it, new turns
   are paused everywhere, running ones stop as their tool call ends, what you send waits, and one notice says who spent
   most: *Go on* lets them run (the 10 minutes count from zero), *Change the cap* opens the setting. A long turn that
@@ -154,6 +159,12 @@ changing it: [AGENTS.md](../AGENTS.md).
 - **Someone pushed to its PR**: commits its PR's branch on GitHub has and the worktree hasn't (another person's, a bot's, a
   suggestion committed there) show as *↓n* on its row and a strip over its agent's box, with whose and what; *Pull*
   (`laki update <ws> --pull`) fast-forwards or merges them in, or asks its agent when they conflict. Never a rebase or a push.
+- *Branches behind their base…* (⌘K; the ↓n's menu; the sidebar's filter) lists every session's branch after one fetch a
+  repository: how far behind and ahead, the files that would conflict, files not committed. *Update all* does the ticked ones:
+  Laki merges the clean ones itself (no agent, no tokens, a sleeping one stays asleep), asks the agent only where the merge
+  conflicts, and leaves those whose agent works or waits for you, with files not committed or a merge paused, with why.
+  Nothing is pushed. `laki branches [--behind | --conflict | --dirty]` prints the same; `laki update --behind` says what each would
+  get, `--yes` does it. An agent sees and updates its own only (MCP's `laki_branches`, `laki_update_branch`).
 - **Behind the base**: *↓n* beside the branch in the status bar counts the commits its base has that it hasn't (as
   your clone has the base: no fetch). A click: *Update* merges the base in when that's clean, or hands the conflicts
   to its agent; *Rebase onto …* asks first when the branch has a PR. Laki never pushes it. When merging it in would
@@ -996,7 +1007,9 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   uncommitted too), and a mark after the name on one to read
   with care (a migration, auth, a lockfile, deletes: the same as the Review tab's, from the diff, no model); on the right the commit message, the PR's
   title and body (from the workspace's name, its first prompt and the agent's last answer, no model asked), its base
-  branch and reviewers (on GitHub, the repo's CODEOWNERS owners of what it changes to start, you left out: take out any),
+  branch (a menu, the remote's first; one you pick that isn't on the remote holds *Open PR* and says so, *It's there* if
+  Laki's last fetch missed it) and reviewers (on GitHub, the repo's CODEOWNERS owners of what it changes to start, you left out: take out any;
+  under them, to add with a click: owners you took out and who you asked last in this project),
   and *Draft*, *Merge when green*, *Send CI failures to the agent*. Its size, at the top (⌥↑ ⌥↓,
   or its grabber: a click for Half or Full, a drag down or up that the sheet follows, a flick going a size further, a
   tap of the trackpad at each size it passes; kept as you leave it): *Full*, *Half*, or
@@ -1230,7 +1243,9 @@ the bottom, never archived (its agents go on); it's back once its time passes or
 (*Show in the sidebar* sooner). Each row under *Hidden* says when it comes back (its time, or *asks*), and its 👁
 *Unhide* on hover brings it back at once. *Backlog* holds prompts for later: write one (⌘⏎ adds it; paste or drop screenshots and files in, they go with it) for a project, then ▷ (or drag it onto another
 column) starts a workspace on it with the default agent, and the to-do goes. Its trash deletes it, with 8 seconds to *Undo*
-(it comes back as it was, pictures and files too).
+(it comes back as it was, pictures and files too). A click on its text (or ⏎ on the card) edits it in place, its files
+and project too: ⌘⏎ saves, Esc leaves it as it was. A right click or ⋯ is its menu: *Edit*, *Start with* another
+profile, *Move to project*, *Delete* (⌫ on the card).
 
 *Leftovers*, at the list's end and only when there are any, has the rows with nothing behind them: a tab whose workspace is
 gone, a workspace whose project is. Each says what is missing and has *Remove*: only the row goes, with *Undo*; branches,
@@ -1535,7 +1550,8 @@ as* a priced model; Settings › Usage › *Model prices* lists yours, and the d
 (*$* or *Tokens*) stacked by agent, each in its color with a legend (Laki AI is one); the total, a day's average, and
 what used the most; *Where it went*: each workspace (its project, or *archived*, or *A deleted workspace*) and each of
 Laki AI's sources (its chats, Specs & Brainstorms, agents' `laki ai`, extensions, workflows, Voice, memory compaction, Done
-check reviews, next prompt guesses, side chats, *Ask me first*, *Explain an ask*), its bar split by agent; and each model's share. *All*
+check reviews, next prompt guesses, side chats, *Ask me first*, *Explain an ask*), its bar split by agent; a click on a workspace opens it with its spend in Info, on a bot its *Spend &
+details*, on an archived one asks to restore it; and each model's share. *All*
 or one agent, *All models* or one (a row's click too). *Cost per merged PR*: the PRs that merged in those days, the
 middle one's cost (its workspace's whole cost) and time from the workspace made to merged, and the workspaces archived or
 deleted then with no merged PR and what they cost (*unknown* for a deleted one Laki kept no cost of; a *+* where some
@@ -1703,7 +1719,7 @@ line, after the tab restarts.
   labels, a click puts one on or takes it off (as you, by `gh pr edit`; Info's PR has it too); *Merge* ▾, *Approve*,
   GitHub and ⋯; its description,
   rendered, a few lines of it until *Show more*; its checks, failing first, each with how long it ran and a click to its
-  page on GitHub (a cancelled one is grey: not a failure, and not a pass, so *Merge when green* waits for a re-run or a push); a failing GitHub Actions check has *Log*: the last 80 lines of its failed steps, each step named, and *Re-run* (its failed jobs again; a GitLab job's too; the PR menu's *Re-run failed checks*: every failed run once; under the project's Approve switch),
+  page on GitHub, past six of them the passed and the skipped ones as a line each (*42 passed · slowest 6m 20s*, a click opens it) under a thin bar by state (a cancelled one is grey: not a failure, and not a pass, so *Merge when green* waits for a re-run or a push); a failing GitHub Actions check has *Log*: the last 80 lines of its failed steps, each step named, and *Re-run* (its failed jobs again; a GitLab job's too; the PR menu's *Re-run failed checks*: every failed run once; under the project's Approve switch),
   with *Send to the agent* (that check only), *Copy* and *Open on GitHub* (Info's PR has it too); *Let the agent fix*: the *failing CI* / *review comments* / *conflicts* switches, each with *Send now* when
   there's something to send. CI that fails on the PR's base branch too (*Red on main too*) isn't sent on its own and costs no try: Laki looks again until the base passes; *Send now* always sends it. With *Fix failing CI* off, the workspace's *Fix CI* says *Fails on main too* and which checks. Then the review threads as cards (from reviewers with write access and bots: what the
   agent would get; a comment someone hid on GitHub stays out, here and in the full review), the resolved ones folded under *N resolved*. Click a thread's file to preview it at that line.
@@ -1949,9 +1965,9 @@ changes, a queued message) is in Needs you, under *Left unshipped · n* at its e
 touched it, and *Open*, *Push* (its branch is on a remote already), *Ship* or *Delete…*; nothing counts it or pushes it. With the setting off
 nothing is archived, and a worktree untouched for a week with commits on no remote is listed there all the same, a pinned one too. Above it, *Suggested · n* lists the tasks
 your agents suggested (`laki suggest`; not a muted workspace's), each with *Start* and *Dismiss*; not counted either.
-Above those, *Reviews for you · n*: the open PRs on GitHub that ask for your review (not drafts), in your projects' repositories, looked for every 5 minutes. *Review*
-opens one in a workspace on its branch, with a shell and no agent; once your review is sent, its next step is Archive. *Hide this one* keeps a PR away until it gets a new
-commit. Settings › Notifications › *Count reviews asked of you* adds them to the Dock's count. *Keep ones with an open PR* (on) leaves those alone too.
+Above those, with Settings › Notifications › *Reviews for you* on (it's off until you turn it on; off, GitHub isn't asked), *Reviews for you · n*: the open PRs on GitHub that ask for your review (not drafts), in your projects' repositories, looked for every 5 minutes. *Review*
+opens one in a workspace on its branch, with a shell and no agent; once your review is sent, its next step is Archive. One from a fork starts without your setup script, `.env` and submodules (below, *A fork's pull request*). *Hide this one* keeps a PR away until it gets a new
+commit. The heading of *Needs you* counts them; *Count reviews asked of you*, under that switch, adds them to the Dock's count. *Keep ones with an open PR* (on) leaves those alone too.
 
 What each sends is a prompt in Settings › *Pull requests*, which you can change: `{{pr}}` is the PR's number, `{{url}}`
 its link, `{{base}}` its base branch; the failing checks or the review threads go after it. *Reset* puts the default
@@ -2539,7 +2555,7 @@ A new hook is *Signed only* (`hookAdd`'s `signed: false`, or unticking it, makes
 request, and *Expose to the internet* asks you first while one is there); Settings shows a ready `curl` and `openssl`
 example that signs one, as below): `event.name`, `event.event` (GitHub's `X-GitHub-Event`), `event.body` (the request's JSON). They run on a small
 server of their own, never Laki's; *Expose to the internet* puts it, and only it, on a Cloudflare quick tunnel (its
-address changes when it starts again) or Tailscale Funnel. Each hook's row says what its last request got (`202 · 2m ago`), or why it was refused (a bad signature, a copy, too many, a locked secret), since Laki's daemon started; after 30 failed checks in a minute a hook refuses everything until that minute ends. Their text is someone else's: put it in a prompt as quoted
+address changes when it starts again) or Tailscale Funnel. Each hook's row says what its last request got (`202 · 2m ago`), or why it was refused (a bad signature, a copy, too many, a locked secret, safe mode), since Laki's daemon started, and how many were refused in the last hour, by reason. One refused for now (over 60 a minute: 429; safe mode: 503; both with `Retry-After`) isn't remembered as come, so the same delivery sent again is taken; after 30 failed checks in a minute a hook refuses everything until that minute ends. Their text is someone else's: put it in a prompt as quoted
 context, and a run they start can't run commands, webhooks, extensions or an agent in bypass permissions. The
 *Issue labelled → a workspace with an agent* template starts from one.
 *While running* (under *Only when*; `while running: wait` or `restart` on the head line) says what happens to an event from a
@@ -2846,7 +2862,9 @@ A plain one (no language, or `text`) has it too when it reads as commands: up to
 A Markdown block (`md`, `markdown`) and a whole HTML page have *Code | Preview* in their head: Preview draws it there, the
 page in a frame with no scripts and nothing from the web.
 Laki AI's and a bot's chats have *▷ Run* as well: the shell tab opens in the workspace open now, the page closed to
-show it.
+show it. When the message links to a workspace or a tab before the block, it goes there instead, and the button says so
+(*▷ Run in fix-login*): into that tab while it's a shell at its prompt, else a new shell in that workspace. One that's gone
+or archived: nothing is typed.
 A table (in Reader, an answer or any rendered Markdown) has a copy button on hover: *Copy as Markdown*, *Copy as CSV*
 (straight into Numbers or a sheet) or *Copy as HTML* (pastes as a real table in Mail, Docs, Notion or Word).
 The Reader keeps prose to about 74 characters a line; a code block, a table, a diagram or a formula wider than that grows
@@ -3438,7 +3456,7 @@ through `<` or `>`, or holds a secret is asked each time. A command's card names
 running after the reply: that is allowed apart. Settings › Permissions lists them, × takes one back. At Ask
 me and Full it runs in Laki's sandbox (macOS): it writes only its work folder and its Read & write folders, reads your
 projects, reaches the sites you list (none: all). On OpenRouter or Your endpoint its shell is `laki_bot_run`: a
-command it waits for (5 minutes at most), or one in the background (a server, a long job), its pid back at once, so
+command it waits for (past 5 minutes it goes on in the background, and the bot is told as it ends), or one in the background (a server, a long job), its pid back at once, so
 several run at the same time; it lists and stops its own by pid. Its Activity shows them under *Commands*, each with
 its pid, *Log* (the last of what it printed, live, with *Copy*) and *Stop*; quitting Laki stops them. A write outside its folders is refused without asking. The sandbox hides your Keychain, where claude keeps its sign-in, so a
 bot on claude at Ask me or Full signs in with a token of its own: run `claude setup-token` in a terminal (a year, on
@@ -3573,6 +3591,12 @@ chat; the arrow keys move between cards.
 
 A bot's question waits for you without stopping its other work: only the news of the workspaces it's about waits for your
 answer (the line over its chat counts them; *Show now* lets them through).
+Two bots don't take one issue: one that asks for a workspace for an issue somebody is on, or that has an open pull request, is told
+where, whose and which PR. It may still start another by saying why, which its Activity shows. Your own starts are never held.
+A small question can say what the bot does by itself: *Goes with release-2 at 10:00*, 10 minutes to 24 hours on. Nobody
+answered by then: it goes with that option, once, as its own turn (never your approval), and *Change* on the question sends your
+pick after. *Wait for me*, an answer or any message of yours before that drops the time. While the bot is off, paused, quiet or
+past its spend it waits, and the question says why. Never one Laki acts on: a merge, a delete, money, a secret, a permission.
 A bot's open question stays docked over its chat's box, with its answers and Open (to its card in the chat), so new
 lines never push it out of sight; with more than one, 1 of n and arrows. It goes once answered.
 
@@ -3666,7 +3690,7 @@ A newer plan replaces it, your edits with it: its card says so.
 
 **While you were away**: back at the window after 4 hours or more, the Bots page starts with what each bot did since
 (merged, shipped, archived, its Done: lines, failed turns in red), what it cost and how many need you, with Open the
-failed one and Dismiss. It's read from their Activity and chats: no model is asked, nothing is spent. ⌘K *What did my
+failed one and Dismiss; the ✕ of a line or a bot closes it alone, for good. It's read from their Activity and chats: no model is asked, nothing is spent. ⌘K *What did my
 bots do* shows the last 24 hours.
 
 ### Notes
@@ -3805,6 +3829,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘⇧F | filter the sidebar: its box gets the keys (again in the box: closed) |
 | ⌥⌘F | search chats: what you and your agents said, in every workspace |
 | ⌥⌘↑ / ⌥⌘↓ | in the Reader: your previous / next prompt (also its faint ▲▼ at the right, once you've sent two; hover them, or click the list under them, for all your prompts, newest first, each with its time and the start of the reply: ↑↓ move, typing searches them, ⏎ or a click jumps there, ⇧⏎ or its pencil puts it in the box to send again, after what's there; the chat stays put till you pick) |
+| ⇧⌘] / ⇧⌘[ | the next / previous tab, round the ends, in ⌘1…⌘9's order (also Window › Show Next Tab, Show Previous Tab) |
 | ⌘[ / ⌘] | back / forward through the pages, bots and workspaces you were on, the last 25, from a chat's message box too; on a Mac, a three-finger swipe left or right too (System Settings › Trackpad › Swipe between pages), not over a terminal or a box that scrolls sideways |
 | ⌘L | send a message later: to an agent of the workspace or Laki AI |
 | ↑ in an empty prompt box, ⌥↑ | search your earlier prompts (Settings › Keys › *Prompt history*) |
@@ -4691,13 +4716,17 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   answers), *Expose to the world* (each tunnel's cloudflared), *Shared tabs* (their cloudflared), *Remote access*, *SSH* (a host's connection) and a
   extension's fetch; *Stop* ends the AI's answer, a tunnel or remote access. The daemon's short commands (git, gh) count
   under *Laki itself*. Then each tab, biggest first (or busiest first: *By CPU*), with its processes under it (a
-  click); the total has CPU beside memory (100% is one core) and a graph of both over the last minutes. *Sleep* ends an idle Claude or Codex
+  click); the total has CPU beside memory (100% is one core) and a graph of both over the last minutes. *Sleep* ends an idle agent
   tab's process now; *Open* goes to the tab.
-  *Sleep idle agents after* (8 hours by default; Never, or 15 minutes to 8 hours) does it on its own for an idle Claude or Codex
+  *Sleep idle agents after* (8 hours by default; Never, or 5 minutes to 8 hours) does it on its own for an idle agent
   tab nobody is looking at, quiet that long. A sleeping tab keeps its screen and says so; looking at it, a key, or a
   message (`laki send`, a scheduled task, the PR buttons) resumes the chat (`--resume`), and a message waits until
-  it's up. Never one with a dev server listening under it, getting PR feedback (the PR switches), or on an SSH
-  host. An agent grows the longer it runs; a resumed one starts small.
+  it's up. Never one with a dev server listening under it, getting PR feedback (the PR switches), with a line you typed in its
+  terminal and didn't send, or on an SSH host. While macOS says memory is short an idle agent sleeps after 10 minutes at most, and at a
+  critical level after one, one by one, the longest unused first, till it isn't critical (not with *Never*).
+  *Low memory mode* (off): 10 minutes always, one whose PR merged at once, and at most 8 agents up on a Mac of 16 GB or less (one
+  more for each 2 GB past it): past that the longest unused idle one sleeps. *Sleep all idle agents* does it now, for each one
+  nobody has open. None of these ends one with a command in the background or a draft in the Reader's box. An agent grows the longer it runs; a resumed one starts small.
 - *Disk* (Resources): what each project's workspaces take on disk, biggest first, a bar each: the worktree (its
   dependency folders named: `node_modules`, `.venv`, `target`…; one Laki cloned is *may be shared*, as APFS keeps a
   clone's files once until either side changes), kept turns, the storage folder and an archive's saved changes, with
@@ -4832,6 +4861,12 @@ project's own settings may set it. The page shows that file's values as placehol
 ```json
 { "setup": "npm install", "teardown": "docker compose down", "run": "npm run dev -- --port $PORT", "expose": "*@team.com", "env": { "NODE_ENV": "development" }, "copy": [".env*", "config/master.key"], "ports": { "3000": "web", "5432": "db" } }
 ```
+
+**A fork's pull request.** A workspace on a pull request from a fork (or from a repository your project has no remote of) starts
+with nothing of yours: the setup script doesn't run (nor teardown, suspend and resume), `.env` and the other ignored files aren't copied, its submodules aren't
+checked out. `npm install` there would run the fork's own scripts as you. A strip over its terminal says so. *Run setup…* shows
+the command, the files it would copy and which of the manifests, lockfiles and scripts it runs the pull request changed;
+*Run setup* there does it, once. Only you can, on the Mac or from a phone at *Full*; trusting `.laki.json`, Restore and Update don't.
 
 **A part of a monorepo.** *Folders of the monorepo* in a project's settings (`apps/web`, `packages/ui`; up to 50) makes a
 project of only those: its new worktrees check out them and the files at the repo's root (git's sparse checkout), its

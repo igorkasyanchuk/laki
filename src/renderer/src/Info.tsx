@@ -1,6 +1,9 @@
 // A workspace's info panel (the ⓘ in the tab bar) and its PR in the status bar: CI, review, and the
 // switches that send failing CI or new review comments to the agent. App.tsx maps a
 // workspace to WsInfo.
+import type { Gating } from '../../shared/types'
+import { gateAt, GateTime } from './GateTime'
+import { checkKeys, checksView } from './checksView'
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import type { ConsultRecord } from '../../shared/types'
 import { api } from './api'
@@ -10,7 +13,7 @@ import { ciBreak, ciShort, prName, prNo, shortPath } from './text'
 import { hhmm } from '../../shared/tray'
 import { type Tunnel } from './Tunnel'
 import { SpendSection, type SpendView, type TrimApi } from './Spend'
-import { Icon, IconButton, type IconName, type MenuItem, Switch, useMenu } from './ui'
+import { Fold, Icon, IconButton, type IconName, type MenuItem, Switch, useMenu } from './ui'
 
 export type Check = { name: string; state: 'pass' | 'fail' | 'pending' | 'skip' | 'cancelled'; url?: string; took?: number; optional?: true } // took: seconds (an older daemon: none); optional: the base doesn't require it
 export type PRInfo = {
@@ -78,6 +81,7 @@ export type WsInfo = {
   prQuiet: number // a quiet PR's (open, nothing running): no sooner than prScan
   prTries: number // failing CI or conflicts go to the agent this many times in a row
   checking?: boolean // its Merge's gates run: Checking… on the button
+  gating?: Gating[] // F127: a step's gates each: since when, and their limit
   tunnels?: Tunnel[] // ports exposed to the world
   related?: string[] // other GitHub PRs and issues it's about (not its PR): its prompt's, a PR its own replaced
   from?: { id: string; name: string; tab?: { id: string; label: string } } // the workspace whose agent started it; tab: that agent's (creatorOf), while open
@@ -375,24 +379,49 @@ const CK: Record<Check['state'], { order: number; word: string; icon: IconName }
 }
 const took = (s: number) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`)
 
+const STATES = ['fail', 'pending', 'cancelled', 'pass', 'skip'] as const
+const checksOpen = new Set<string>() // V108: the lines opened, `<the PR's URL> <pass or skip>`: while this window lives
 // onLog: a failing GitHub Actions check's Log button (other CI has no job to read); onRerun: its Re-run (a GitHub Actions
 // run's or a GitLab job's: an outside status has none)
 const rerunOk = (url?: string) => !!runOf(url) || /\/-\/jobs\/\d+/.test(url ?? '')
 function Checks({ pr, onOpen, onLog, onRerun }: { pr: PRInfo; onOpen: (url: string) => void; onLog?: (c: Check) => void; onRerun?: (c: Check) => void }) {
-  const list = [...(pr.list ?? [])].sort((a, b) => CK[a.state].order - CK[b.state].order)
+  const list = pr.list ?? []
   const count = (s: Check['state']) => list.filter(c => c.state === s).length
+  const v = checksView(list)
+  const lines = [['pass', v.passed, `${v.passed.length} passed`], ['skip', v.skipped, `${v.skipped.length} skipped`]] as const
+  const folds = lines.some(([, l]) => l.length > 0)
+  const [, again] = useState(0)
+  const isOpen = (s: string) => checksOpen.has(`${pr.url} ${s}`)
+  const flip = (s: string) => (k => (checksOpen.delete(k) || checksOpen.add(k), again(n => n + 1)))(`${pr.url} ${s}`)
+  // every row in one list by its name: one that turns green goes under its line with the fold's motion (Fold), not at once
+  const keys = checkKeys(list)
+  const keyOf = (c: Check) => keys[list.indexOf(c)]
   return (
     <div className="pr-block">
       <h4>
         Checks
         <span className="pr-sum">
-          {(['fail', 'pending', 'cancelled', 'pass', 'skip'] as const).map(s => count(s) > 0 && <span key={s} className={`ck-${s}`}>{`${count(s)} ${CK[s].word}`}</span>)}
+          {(['fail', 'pending', 'cancelled', ...(folds ? [] : (['pass', 'skip'] as const))] as const).map(s => count(s) > 0 && <span key={s} className={`ck-${s}`}>{`${count(s)} ${CK[s].word}`}</span>)}
         </span>
       </h4>
       {!list.length && <span className="muted small">No checks</span>}
-      {list.map((c, i) => {
+      {folds && (
+        <div className="pr-bar" role="img" aria-label={STATES.flatMap(s => (count(s) ? [`${count(s)} ${CK[s].word}`] : [])).join(', ')}>
+          {STATES.map(s => count(s) > 0 && <i key={s} className={`ck-${s}`} style={{ flexGrow: count(s) }} />)}
+        </div>
+      )}
+      {[...v.shown.map(c => [c, true] as const), ...lines.flatMap(([s, l, words]) => (l.length ? [[s, words] as const, ...l.map(c => [c, isOpen(s)] as const)] : []))].map(([c, shown]) => {
+        if (typeof c === 'string')
+          return (
+            <button key={c} type="button" className={`pr-check pr-check-more ck-${c}`} aria-expanded={isOpen(c)} onClick={() => flip(c)}>
+              <Icon name={CK[c].icon} />
+              <span className="pr-check-name">{shown}</span>
+              {c === 'pass' && v.slowest > 0 && <span className="muted">slowest {took(v.slowest)}</span>}
+              <Icon name="chevron" size={12} />
+            </button>
+          )
         const row = (
-          <a key={i} className={`pr-check ck-${c.state}`} href={c.url} data-tip={c.url && 'Its details and log'} onClick={e => (e.preventDefault(), c.url && onOpen(c.url))}>
+          <a className={`pr-check ck-${c.state}${c.optional && c.state === 'fail' ? ' may' : ''}`} href={c.url} data-tip={c.url && 'Its details and log'} onClick={e => (e.preventDefault(), c.url && onOpen(c.url))}>
             <Icon name={CK[c.state].icon} />
             <span className="pr-check-name">{c.name}</span>
             {c.optional && <span className="muted" data-tip="The base branch doesn't require it">optional</span>}
@@ -400,16 +429,16 @@ function Checks({ pr, onOpen, onLog, onRerun }: { pr: PRInfo; onOpen: (url: stri
           </a>
         )
         const log = onLog && jobOf(c.url)
-        const again = onRerun && rerunOk(c.url)
-        return c.state === 'fail' && (log || again) ? (
-          <div key={i} className="pr-check-row">
+        const rerun = onRerun && rerunOk(c.url)
+        const line = c.state === 'fail' && (log || rerun) ? (
+          <div className="pr-check-row">
             {row}
             {log && (
               <button className="pr-send" data-tip="The end of its failed steps' log" onClick={() => onLog!(c)}>
                 <Icon name="fileText" /> Log
               </button>
             )}
-            {again && (
+            {rerun && (
               <button className="pr-send" data-tip="Run its failed jobs again" onClick={() => onRerun!(c)}>
                 <Icon name="refresh" /> Re-run
               </button>
@@ -418,6 +447,7 @@ function Checks({ pr, onOpen, onLog, onRerun }: { pr: PRInfo; onOpen: (url: stri
         ) : (
           row
         )
+        return <Fold key={keyOf(c)} open={!!shown}>{on => on && line}</Fold>
       })}
     </div>
   )
@@ -562,7 +592,7 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
             {merge && (
               <span className={`split ${blocked ? '' : 'green'}`}>
                 <button className="merge" disabled={w.checking} onClick={() => onAct('merge', method)} data-tip={`${MERGE_WORDS[method]}, after a confirm${blocked ? ` · ${blocked}` : ''}`}>
-                  {w.checking ? <span className="btn-spin" /> : <Icon name="pr" />} {w.checking ? 'Checking…' : 'Merge'}
+                  {w.checking ? <span className="btn-spin" /> : <Icon name="pr" />} {w.checking && !gateAt('merge', w.gating) ? 'Checking…' : 'Merge'}
                 </button>
                 <button
                   className="merge caret"
@@ -579,6 +609,7 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
                 <Icon name="check" /> Approve
               </button>
             )}
+            {w.checking && gateAt('merge', w.gating) && <span className="small muted"><GateTime ws={w.id} step="merge" gating={w.gating} /></span>}
             {(merge || approve) && <span className="spacer" />}
             <button className={merge || approve ? 'square' : ''} aria-label="Open on GitHub" data-tip={`Open on GitHub · ${pr.url}`} onClick={() => onOpen(pr.url)}>
               <Icon name="github" />
@@ -773,7 +804,7 @@ export function InfoTab(p: {
         </section>
 
         <PRSection w={w} onOpen={p.onOpen} onToggle={p.onToggle} onFix={p.onFix} onLog={p.onLog} onAct={p.onAct} onAttach={p.onAttach} onDetach={p.onDetach} onLabel={p.onLabel} />
-        {p.spend && <SpendSection key={`spend:${w.id}`} load={p.spend} trim={p.trim} />}
+        {p.spend && <SpendSection key={`spend:${w.id}`} at={`ws:${w.id}`} load={p.spend} trim={p.trim} />}
         {p.agentLog && <AgentLog key={w.id} load={p.agentLog} tabName={p.tabName} />}
         {p.helpers && <Helpers h={p.helpers} />}
         {p.shared && <SharedFacts key={`shared:${w.id}`} ws={w.id} load={p.shared} />}

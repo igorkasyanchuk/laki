@@ -2,6 +2,8 @@
 // (test/docs.test.ts SETTINGS_MAX)
 import { COMMANDS, KEYS, cmdClash, cmdMap, cmdOthers, keyClash, keyMap, keyShow } from '../../shared/keys'
 import type { KeyId } from '../../shared/keys'
+import type { WidgetView } from '../../shared/types'
+import { type ExtKey, extKeyTaken, keyText } from '../../shared/extKeys'
 import { Group, Says } from './SettingsKit'
 import { Icon, IconButton, Switch, keyLabel, keyRec } from './ui'
 import { useEffect, useState } from 'react'
@@ -35,9 +37,11 @@ export function KeyField({ value, def, onSet }: { value: string; def: string; on
   )
 }
 
+// U341: the shortcuts of the extensions that are on, in the order a press looks
+export const extKeysOf = (list: WidgetView[] = []): ExtKey[] => list.filter(w => w.on).flatMap(w => (w.menus ?? []).flatMap(m => (m.key ? [{ ext: w.id, name: w.name, action: m.action, title: m.title, key: m.key, ...(w.project && { project: w.project }) }] : [])))
 // Settings › Keys: App's own actions (shared/keys.ts KEYS), each recorded over its default (settings.keys: only the
 // ones changed); others: [keys, name] the clash check counts too (the global hotkeys, the picker)
-export function KeysSection({ cmds, onCmds, over, others, onChange, guest, onGuest, overlay, onOverlay }: { cmds?: Record<string, string>; onCmds: (c: Record<string, string>) => void;  over?: Record<string, string>; others: [string, string][]; onChange: (keys: Record<string, string>) => void; guest: boolean; onGuest: (on: boolean) => void; overlay: boolean; onOverlay: (on: boolean) => void }) {
+export function KeysSection({ exts = [], onExt, cmds, onCmds, over, others, onChange, guest, onGuest, overlay, onOverlay }: { exts?: ExtKey[] /* U341: the extensions' that are on */; onExt?: (id: string) => void; cmds?: Record<string, string>; onCmds: (c: Record<string, string>) => void;  over?: Record<string, string>; others: [string, string][]; onChange: (keys: Record<string, string>) => void; guest: boolean; onGuest: (on: boolean) => void; overlay: boolean; onOverlay: (on: boolean) => void }) {
   const m = keyMap(over)
   const c = cmdMap(cmds)
   const [q, setQ] = useState('')
@@ -45,6 +49,8 @@ export function KeysSection({ cmds, onCmds, over, others, onChange, guest, onGue
   const [only, setOnly] = useState(false) // Assigned
   useEffect(() => () => void (keyRec.on = false), [])
   const shown = (label: string, k: string) => (!only || !!k) && (pressed ? k === pressed : !q.trim() || label.toLowerCase().includes(q.trim().toLowerCase()))
+  const extOthers = exts.map((x): [string, string] => [keyText(x.key), `${x.name}: ${x.title} (an extension's)`])
+  const extRows = exts.filter(x => shown(`${x.name}: ${x.title}`, keyText(x.key)))
   const mine = KEYS.filter(x => shown(x.label, m[x.id]))
   const theirs = COMMANDS.filter(x => shown(x.label, c[x.id] ?? ''))
   const setCmd = (id: string, k: string) => onCmds(Object.fromEntries(Object.entries({ ...c, [id]: k }).filter(([, v]) => v)))
@@ -75,7 +81,7 @@ export function KeysSection({ cmds, onCmds, over, others, onChange, guest, onGue
       >
         <div className="setting-box">
           {mine.map(x => {
-            const clash = keyClash(x.id, m, [...others, ...cmdOthers(c)])
+            const clash = keyClash(x.id, m, [...others, ...cmdOthers(c), ...extOthers])
             return (
               <div className="switch-row" key={x.id}>
                 <KeyField value={m[x.id]} def={x.key} onSet={k => set(x.id, k)} />
@@ -88,7 +94,7 @@ export function KeysSection({ cmds, onCmds, over, others, onChange, guest, onGue
       {!!theirs.length && <Group title="⌘K commands" hint="None has a key until you give it one. A command that doesn't apply where you are lets the key go on">
         <div className="setting-box">
           {theirs.map(x => {
-            const clash = cmdClash(x.id, c, m, others)
+            const clash = cmdClash(x.id, c, m, [...others, ...extOthers])
             return (
               <div className="switch-row" key={x.id}>
                 <KeyField value={c[x.id] ?? ''} def="" onSet={k => setCmd(x.id, k)} />
@@ -98,7 +104,20 @@ export function KeysSection({ cmds, onCmds, over, others, onChange, guest, onGue
           })}
         </div>
       </Group>}
-      {!mine.length && !theirs.length && <p className="muted small">No key matches.</p>}
+      {!!extRows.length && <Group title="Extensions" hint="Their actions' shortcuts, set in each one's widget.json. Laki's own keys and ⌘K commands' go first, then the first extension with the key">
+        <div className="setting-box">
+          {extRows.map(x => {
+            const t = extKeyTaken(x, { keys: over, cmdKeys: cmds, all: exts }) ?? (g => g && { by: g[1], never: true })(others.find(([k]) => k === keyText(x.key)))
+            return (
+              <div className="switch-row" key={`${x.ext} ${x.action}`}>
+                <kbd>{keyShow(keyText(x.key))}</kbd>
+                <Says title={onExt ? <button type="button" className="link" onClick={() => onExt(x.ext)}>{x.name}: {x.title}</button> : `${x.name}: ${x.title}`} hint={t && <span className="warn-soft">{t.never ? 'taken by' : 'shared with'} {t.by}</span>} />
+              </div>
+            )
+          })}
+        </div>
+      </Group>}
+      {!mine.length && !theirs.length && !extRows.length && <p className="muted small">No key matches.</p>}
       <Group title="In a page">
         <div className="setting-box">
           <Switch className="switch-row" on={guest} onChange={onGuest}>

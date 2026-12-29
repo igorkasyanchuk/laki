@@ -42,7 +42,11 @@ html.contrast .ship-check { box-shadow: inset 0 0 0 1px currentColor; }
 .ship-preview { min-height: 6lh; max-height: 40vh; box-sizing: border-box; overflow: auto; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-in); overflow-wrap: anywhere; }
 @container ship (min-width: 800px) { .ship-cols { --ship-form: minmax(280px, 40%); } } /* a wide sheet: room to read the description */
 .ship-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
-.ship-pair label { display: flex; flex-direction: column; gap: var(--sp-1); }
+.ship-pair > * { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.ship-base { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); min-width: 0; }
+.ship-base > button { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; min-height: var(--h-m); }
+.ship-base > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chips-more { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 .modal.wide:has(> .ship) { width: 860px; }
 .ship input[type='checkbox'] { width: auto; flex: none; margin: 0; padding: 0; }
 .ship label:has(> input[type='checkbox']) { display: flex; align-items: center; gap: var(--sp-3); }

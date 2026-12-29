@@ -1,6 +1,7 @@
 // App's side of extensions: one's text into an agent, which ones show where, their menus' items and runs, the
 // prompt's inserts, the widget API their views call (widgetApi), a UI kit's do (widgetDo), a repo's .laki.json and
 // extension sheets; computed inline in App's render (r: App's values this render), as they were in App
+import { keyText } from '../../shared/extKeys'
 import { type ActionFile, type Agent, aiOn, neverAsks, PERMS, type Project, type Settings, type TabView, type View, type WidgetCtx, type WidgetFail, type WidgetMenu, type WidgetView, type WorkspaceView } from '../../shared/types'
 import type { Inserted, Inserts } from './PromptInput'
 import { ask, askText, choose, type MenuItem, TAB_COLORS, type Toast } from './ui'
@@ -78,7 +79,6 @@ export function widgetsOf(r: WidgetsIn) {
   const extWs = (x?: WorkspaceView | null) => (x && !x.archived && !x.host && !view?.projects.find(p => p.id === x.project)?.kind ? x : undefined)
   const extOn = (x?: WorkspaceView | null) => (view?.widgets ?? []).filter(w => w.on && (w.scope !== 'workspace' || extWs(x)) && (!w.project || w.project === x?.project)) // a repo's: its project's only
   const extMenus = (show: string, x?: WorkspaceView | null, file?: string) => extOn(x).flatMap(w => (w.menus ?? []).filter(m => m.show.includes(show) && (!file || !m.match?.length || m.match.some(g => globMatch(g, file)))).map(m => ({ w, m })))
-  const keyText = (k: string) => k.replace('Ctrl+', '⌃').replace('Alt+', '⌥').replace('Shift+', '⇧').replace('Cmd+', '⌘')
   const hereCtx = (): WidgetCtx => (x => ({ ws: x?.id, tab: x && tab?.workspace === x.id ? tab.id : undefined }))(extWs(ws))
   // a run: its confirm and ask first, then widgetAction with where it was picked (ctx); insert and files (#26): into the
   // box it was picked in (into), else the workspace's agent's prompt (files as paths), else the clipboard; open: the link

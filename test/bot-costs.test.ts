@@ -71,10 +71,21 @@ test("a bot's costs: its asks and its workspaces' agents (a deleted one's too), 
   await until(async () => !(await w()).capOver, 'lifted')
   await until(async () => !(await rig.tab(ws.id)).queue?.length, 'its queue sent')
   assert.equal((await cost()).at, 2.5)
+  // LIMITS (R367): a turn it stops says so in its tab: whose limit, how much; Continue adds the day's again past what's spent
+  await until(async () => (x => x.status === 'idle' && x.last === 'answer: wait')(await rig.tab(ws.id)), "the held one's turn over") // else its own "esc to interrupt" is what's seen below
+  await rig.rpc('send', { target: tab.id, text: 'slow work' })
+  await until(async () => /slow work\s+\S+ Working… \(esc to interrupt\)/.test(await rig.screen(tab.id)), 'its turn')
+  await sleep(300) // the fake listens for Esc a moment after it says so
+  appendFileSync(file, answer('c', 160000))
+  const stop = await until(async () => (x => x.status === 'idle' && x.stopped)(await rig.tab(ws.id)), 'stopped, and why')
+  assert.deepEqual([stop.why, stop.cap.of, stop.cap.id, stop.cap.spent, stop.cap.max, stop.cap.link], ["Spender's spend a day", 'bot', bot.id, '$5.55', '$2.50', `laki://bots/${bot.id}?tab=settings`])
+  await rig.rpc('stopGo', { tab: tab.id, go: true })
+  assert.equal((await cost()).at, 7)
+  await until(async () => (x => !x.stopped && x.last === 'answer: Continue')(await rig.tab(ws.id)), 'it went on')
 
   // its workspace deleted: still counted toward it
   await rig.rpc('wsRm', { id: ws.id })
-  assert.equal((await cost()).today.ws.usd, 1.05)
+  assert.equal((await cost()).today.ws.usd, 5.05)
 
   // on a plan (claude -p): tokens, no dollars, "on your plan"
   await rig.rpc('botSet', { id: bot.id, backend: 'claude' })

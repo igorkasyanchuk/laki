@@ -34,6 +34,7 @@ const keysOf = (m: KeyMap, g: GlobalKeys): [string, string][] => {
     [k('reopenTab'), 'reopen the tab you closed last in this workspace, its chat resumed (the + menu lists the last 10)'],
     ['⌘⇧N', "the tab bar's + menu: shell, an agent or a command (↑↓ ⏎, or its letter)"],
     ['⌘1…⌘9', 'go to a tab'],
+    [`${k('tabNext')} / ${k('tabPrev')}`, 'the next / previous tab, round the ends'],
     ['⌘↑ / ⌘↓', 'previous / next workspace'],
     [k('next'), 'the next that needs you, in any workspace: a tab, a window, a bot or a workflow run'],
     [k('sendNext'), "send and go on: the Reader's box sends (or an agent's terminal gets its ⏎), then the next tab that needs you; the Reader's Send ▾ has it too"],

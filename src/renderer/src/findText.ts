@@ -12,3 +12,19 @@ export function matchesIn(texts: readonly string[], word: string, max = Infinity
 }
 // the match after (or before, by) i of n: wrapping, 0 when there are none
 export const stepTo = (i: number, n: number) => (n ? (((i % n) + n) % n) : 0)
+// U309: a long review's matching files (files: in the page's order), drawn FIND_FILES at once: those about one of them, the
+// first ones when it's none of them
+export const FIND_FILES = 40
+export function findWindow(files: readonly string[], around: string, size = FIND_FILES): string[] {
+  const i = Math.max(0, files.indexOf(around))
+  const from = Math.max(0, Math.min(i - Math.floor(size / 2), files.length - size))
+  return files.slice(from, from + size)
+}
+// a step off the file from: the matching file to draw and go to first, unless it's drawn and marked (has) already: the next
+// match on the page leads there. to: the file that one is in, never enough by itself: every file's head is on the page, its
+// path with the word maybe, its lines not drawn. '': from had none after all, the one past it whatever is drawn
+export function findFar(files: readonly string[], drawn: ReadonlySet<string>, from: string, to: string, dir: 1 | -1, has: (file: string) => boolean = () => false): string | undefined {
+  const i = files.indexOf(from)
+  const next = i < 0 ? to : files[(i + dir + files.length) % files.length]
+  return files.includes(next) && !(to && drawn.has(next) && has(next)) ? next : undefined
+}

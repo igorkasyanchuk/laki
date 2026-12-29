@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { move } from '../shared/conn.ts'
+import type { BeforeMissed } from '../shared/copyMissed.ts'
 import { STATE_V } from '../shared/update.ts'
 import { VERSION } from '../shared/version.ts'
 import { BACKUP_KEEP, dir, inRig } from './dir.ts'
@@ -56,6 +57,26 @@ const prune = () => {
   for (const c of beforeCopies().slice(KEPT)) rmSync(join(dir, c.name), { recursive: true, force: true })
 }
 let late: string | undefined
+// R364: why this version's copy isn't there, on disk till one lands or another version starts: told once (dataBackup.ts
+// missedSaid), and in Go back and the doctor while it holds
+const MISSED = join(dir, 'copy-missed.json')
+export function beforeMissed(version = VERSION): BeforeMissed | undefined {
+  try {
+    const m = JSON.parse(readFileSync(MISSED, 'utf8')) as BeforeMissed
+    return m?.by === version && typeof m.from === 'string' && typeof m.why === 'string' ? m : undefined
+  } catch {
+    return undefined
+  }
+}
+export function missedSet(m?: BeforeMissed) {
+  try {
+    if (m) writeFileSync(MISSED, JSON.stringify(m), { mode: 0o600 })
+    else rmSync(MISSED, { force: true })
+  } catch (e) {
+    log(`copy-missed.json: ${(e as Error).message}`)
+  }
+}
+const why = (e: unknown) => (e as Error).message.replace(/\s+/g, ' ').slice(0, 200)
 // main.ts, once the lock is this daemon's and before the state is read
 export function beforeUpdate(version = VERSION) {
   const file = join(dir, 'last-version')
@@ -75,7 +96,9 @@ export function beforeUpdate(version = VERSION) {
 }
 function copy(from: string, version: string) {
   const s = statfsSync(dir)
-  if (s.bavail * s.bsize < FREE || (inRig() && existsSync(join(dir, 'test-disk-full')))) return log(`before ${version}: under 1 GB free, no copy of the data as Laki ${from} left it`)
+  const free = inRig() && existsSync(join(dir, 'test-disk-full')) ? 0.6 * FREE : s.bavail * s.bsize
+  missedSet()
+  if (free < FREE) return missedSet({ from, by: version, why: 'room', free }), log(`before ${version}: under 1 GB free, no copy of the data as Laki ${from} left it`)
   const to = join(dir, `before-${from}`)
   const part = `${to}.part`
   const t = Date.now()
@@ -91,7 +114,8 @@ function copy(from: string, version: string) {
   } catch (e) {
     rmSync(part, { recursive: true, force: true })
     log(`before ${version}: ${(e as Error).message}: no copy yet`)
-    if (Date.now() - t >= LIMIT_MS) late = from
+    if (Date.now() - t >= LIMIT_MS) (late = from), missedSet({ from, by: version, why: 'late', message: 'Laki stopped before it was made' }) // beforeLate clears it
+    else missedSet({ from, by: version, why: 'error', message: why(e) })
   }
 }
 // a disk with no clones and much data: laki backup's own, once Laki is up (main.ts)
@@ -106,8 +130,10 @@ export async function beforeLate(backup: (file: string) => Promise<unknown>) {
     rmSync(to, { recursive: true, force: true })
     renameSync(part, to)
     prune()
+    missedSet()
   } catch (e) {
     rmSync(part, { recursive: true, force: true })
+    missedSet({ from: late, by: VERSION, why: 'late', message: why(e) })
     log(`the data's copy before this update: ${(e as Error).message}`)
   }
 }

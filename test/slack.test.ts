@@ -71,7 +71,7 @@ async function fakeSlack(t: { after: (f: () => void) => void }) {
     up: () => !!sock && sock.readyState === 1,
     drop: () => sock?.terminate(),
     of: (m: string) => calls.filter(c => c.method === m),
-    event: (ev: object) => env('events_api', { event: ev }),
+    event: (ev: object, event_id?: string) => env('events_api', { event: ev, ...(event_id && { event_id }) }),
     tapAsk: (user: string, action_id: string, channel: string) => env('interactive', { type: 'block_actions', user: { id: user }, channel: { id: channel }, actions: [{ action_id, value: action_id }] }),
     tap: (user: string, value: string) => env('interactive', { type: 'block_actions', user: { id: user }, channel: { id: `D${user}` }, actions: [{ action_id: `laki_tap_${value.split(':')[1]}`, value }] }),
   }
@@ -816,4 +816,43 @@ test("M44: a bot's question goes to the Slack thread that asked, with buttons: t
   await sleep(300)
   assert.equal((await open()).ask.picked, undefined)
   assert.ok((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).archived, 'still archived')
+})
+
+test('M51: one Slack event is acted on once: sent again in a new envelope, over a restart too; two with the same words both run', async t => {
+  const { seenAgain } = await import('../src/daemon/slack.ts')
+  const m = new Map<string, number>()
+  assert.deepEqual([seenAgain(m, 'a', 0), seenAgain(m, 'a', 599_999), seenAgain(m, 'a', 600_000), seenAgain(m, 'b', 600_000)], [false, true, false, false], 'ten minutes')
+  for (let i = 0; i < 600; i++) seenAgain(m, `x${i}`, 600_001)
+  assert.equal(m.size, 500)
+
+  const s = await fakeSlack(t)
+  const or = await openrouter(t, [], () => reply({ content: 'Looked.' }))
+  const rig = await fresh(t, { env: { LAKI_SLACK_API: s.url, LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'fake'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('botAdd', { name: 'Reviewer' })
+  await rig.rpc('slackSet', { appToken: APP, botToken: BOT })
+  const { code } = await rig.rpc('slackPair')
+  await until(() => s.up(), 'the socket')
+  s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: `pair ${code}`, ts: '1.0' }, 'Ev1')
+  await until(async () => (await rig.rpc('state')).slack.users?.length === 1, 'paired')
+  const say = (ts: string, id?: string) => s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: 'Reviewer: look at the PRs', ts }, id)
+  const answers = () => s.of('chat.postMessage').filter(c => /Looked\./.test(c.body.text)).length
+  const acked = s.acks.length
+  say('2.0', 'Ev2'), say('2.0', 'Ev2')
+  await until(() => answers() === 1, 'its answer')
+  await until(() => s.acks.length === acked + 2, 'both acknowledged')
+  await sleep(300)
+  assert.equal(or.hits.length, 1, 'one turn')
+  await rig.stop()
+  await rig.start()
+  await until(() => s.up(), 'the socket again')
+  say('2.0', 'Ev2')
+  say('3.0', 'Ev3') // the same words, another message
+  await until(() => answers() === 2, 'the new one alone')
+  say('4.0'), say('4.0') // no event_id: its channel and time
+  await until(() => answers() === 3, 'that one')
+  await sleep(300)
+  assert.equal(or.hits.length, 3)
+  assert.match(rig.out, /slack: Ev2 again: acknowledged, not run/)
 })

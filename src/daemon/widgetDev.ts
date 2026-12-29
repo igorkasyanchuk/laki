@@ -5,9 +5,11 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { type WidgetRuns } from '../shared/types.ts'
-import { actionCmd, binsIn, manifestCheck, needsOf, SECRET, toolOf } from '../shared/widgetSchema.ts'
+import { type ExtKey, extKeyTaken } from '../shared/extKeys.ts'
+import { actionCmd, actionMenu, binsIn, manifestCheck, needsOf, SECRET, toolOf } from '../shared/widgetSchema.ts'
 import { LINES_MAX, shapeOf, STARTER_KINDS, type StarterKind, STARTERS, uiFor } from '../shared/widgetStarters.ts'
 import { reservedIn, uiCheck, type UiProblem } from '../shared/widgetUi.ts'
+import { capSays } from './widgetSpend.ts'
 import { agentRoots, binOn, configOf, dataOf, devRoots, type Entry, envOf, fetchable, find, foldersIn, guarded, home, htmlOf, idOf, isObj, keep, keyOf, type Manifest, manifestOf, metaOf, oneFile, onOf, optionsOf, pathOf, readStore, refetch, repoRoots, runs, RUNS, scanWidgets, scoped, type Source, sourceOf, sourceOk, stopAgents, storePath, templatesError, typedOf, under, whence, widgetHome, widgetRun, widgets, wLog, writeStore, wsEnv, wsOf } from './widgets.ts'
 import { stopStream, streaming, streamOf, streamSync } from './widgetEvents.ts'
 import { agentCaller, changed, sessions, settingsSet, shellCwd, state } from './core.ts'
@@ -49,6 +51,9 @@ export async function widgetMock(o: { id: string; data?: unknown; fixture?: stri
   const w = find(o.id)
   const ws = wsOf(w, o.ws)?.id // a scope workspace one's instance
   if (o.off) {
+    // F135: nothing would be fetched over it, and made-up data would show as its own
+    const paused = !!metaOf(w, ws).mock && sourceOf(w).kind === 'ai' && capSays(w.s)
+    if (paused) throw new Error(`${w.m.name || w.id}'s agent is ${paused}. Its sample data stays till then, or Run now`)
     keep(w, ws, s => (s.mock = undefined))
     changed()
     return fetchable(w, ws) ? widgetRun({ id: w.id, ws }) : { ok: true }
@@ -220,6 +225,8 @@ export async function widgetCheck(o: { id?: string; dir?: string; run?: boolean;
   }
   return { id: srcs.length === 1 ? ([...widgets.values()].find(w => pathOf(w) === pathOf(srcs[0]))?.id ?? idOf(srcs[0])) : undefined, problems }
 }
+// its own keys among the others', where the window has it (its place in widgets; not there yet: last)
+const ordered = (all: ExtKey[], mine: ExtKey[], id: string) => ((order: string[]) => (i => [...all.filter(k => i < 0 || order.indexOf(k.ext) < i), ...mine, ...all.filter(k => i >= 0 && order.indexOf(k.ext) > i)])(order.indexOf(id)))([...widgets.keys()])
 // what a scope workspace one should use of its workspace, somewhere in its fetch, its files or its ui
 const WS_USE = /\$\{?(LAKI_(WORKSPACE|WORKSPACE_NAME|PROJECT|BRANCH|BASE|PATH|PR|STORAGE_FOLDER|WIDGET_WS)|PORT)\b|\bworkspace\b/
 async function checkOne(x: Source, run: boolean, ws?: string, agent = false): Promise<UiProblem[]> {
@@ -244,8 +251,14 @@ async function checkOne(x: Source, run: boolean, ws?: string, agent = false): Pr
     if (!j || typeof j !== 'object' || Array.isArray(j)) return say('error', head, 'an object: { "name": … }'), out
     m = j as Record<string, unknown>
   }
-  const mp = manifestCheck(m).map(p => (x.file ? { ...p, where: p.where.replace(/^widget\.json/, x.file), text: p.text.replace('no sample:', 'no <laki.sample>:') } : p))
+  const mp = manifestCheck(m, /\/\.laki\/extensions(\/|$)/.test(x.d)).map(p => (x.file ? { ...p, where: p.where.replace(/^widget\.json/, x.file), text: p.text.replace('no sample:', 'no <laki.sample>:') } : p))
   out.push(...mp)
+  // U341: a shortcut something else gets first, as the keys are set now
+  const keysOf = (a: unknown, ext: string, name: string, project?: string): ExtKey[] => Object.entries(isObj(a) ? a : {}).flatMap(([action, v]) => (n => (n?.key ? [{ ext, name, action, title: n.title, key: n.key, ...(project && { project }) }] : []))(actionMenu(action, v)))
+  const here = widgets.get(id)
+  const mine = keysOf(m.actions, id, String(m.name || id), here?.project)
+  const all = [...widgets.values()].filter(w => onOf(w) && w.id !== id).flatMap(w => keysOf(w.m.actions, w.id, w.m.name || w.id, w.project))
+  for (const k of mine) if (/Alt|Ctrl/.test(k.key)) (t => t && say('warn', `${head} actions.${k.action}.key`, t.says))(extKeyTaken(k, { keys: state.settings?.keys, cmdKeys: state.settings?.cmdKeys, all: ordered(all, mine, id) }))
   if (!mp.some(p => p.level === 'error')) say('ok', head, 'reads')
   // R2: the programs its commands run, each in needs.bins (so Laki can say when one's missing), and those on this Mac
   const needs = needsOf(m)

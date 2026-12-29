@@ -106,6 +106,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/WorkspacePulse.tsx` | U38: the workspace's other tabs at work or waiting on you: `WorkspacePulse` (the status bar's pill, its menu with Stop), `ReaderPulse` (the line over an idle Reader's box); a waiting one answered over it (AskPop.tsx); from `shared/botLive.ts` `workspacePulse` |
 | `src/renderer/src/TabBar.tsx` | the tab bar: `TabList` (the tabs), `TabStrip` (under or beside the terminals, settings.tabsAt), `TabBar` (the bar over the terminals and its buttons) and `layoutOf`: the Layout menu, `applyLayout` |
 | `src/renderer/src/WsActions.tsx` | `wsActionsOf(r)`: a workspace's actions for its menus: a delayed start's (start now, change, cancel), Detach, Move to a group, its workflows, its PR's info, labels, facts, Merge's verdict, `prAct` (merge, close, draft…), `prMenu`, a worker's asks; computed inline in App's render (`WsActionsIn`) |
+| `src/renderer/src/GateTime.tsx` | F127: a step's gates at work: how long, of the most they may take, Cancel |
+| `src/renderer/src/StoreCard.tsx` | an extension's own store on its page's Data tab: a row a key, Copy, Delete, Clear all (U353) |
 | `src/renderer/src/WsRemove.tsx` | `wsRemoveOf(r)`: a workspace's Delete, Close and Archive, each asked first with what goes and what stays (`rmFacts`, wsPeek's counts), its row busy meanwhile (`busyWith`), an extension's gates on a ship, merge or archive (`gated`), Stop all agents, Update and its ↓n menu; computed inline in App's render (`WsRemoveIn`) |
 | `src/renderer/src/wsRow.ts` | U29/U30: `wsRiskRow(w, view, archive, lose)`: a workspace as one row of a bulk Delete or Archive (ui.tsx `AskRow`: branch → base, project, PR, agents, artifacts, what it would lose) and its `RmState` for text.ts `bulkRisk` |
 | `src/renderer/src/PanelApis.tsx` | `panelApisOf(r)`: what the side panel and the full review call for a workspace (`panelApi`, `reviewApi`), Changes' Revert asked first, an artifact's ways out (the viewer, the browser, its menu, Finder); computed inline in App's render (`PanelApisIn`) |
@@ -117,6 +119,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/Dialogs.tsx` | the pages and dialogs App's `dialog` opens: `Pages` in the main area (Settings, Help, the AI page, the board, New workspace, the lazy ones: Specs, Workflows, Notes, To-dos) and `Dialogs` over everything (Ship, Check overlaps, the timers', renames, a project's notes, the palette), each reading AppCtx |
 | `src/renderer/src/QuickCheck.tsx` | X31: Ship's Quick check button and its notes |
 | `src/renderer/src/Ship.tsx` | the Ship sheet (U5): the uncommitted files with boxes and their diffs, the commit's and the PR's words (`shipDraft`'s), base, reviewers, Draft, Merge when green, Send CI failures; Commit only, Push, Open PR (⌘↵) |
+| `src/renderer/src/ShipBase.tsx` | U188: the Ship sheet's Base: a menu of branches, and that one isn't on the remote |
+| `src/renderer/src/shipPick.ts` | U188: `baseState`, the reviewers to suggest (`suggestLeft`, the last asked in a project) |
 | `src/renderer/src/ShipSteps.tsx` | V106: the Ship sheet while its ship runs: its steps, its PR or what failed |
 | `src/renderer/src/ShipBody.tsx` | U150: the Ship sheet's PR description: Write or Preview, what a check box added shown |
 | `src/renderer/src/ExtCfg.tsx` | `extCfgOf(r)`: what Settings › Extensions and the Extension page call (`WidgetsApi`): each extension's settings, page, folder, logs, its repo's sheet; computed inline in App's render (`ExtCfgIn`) |
@@ -144,6 +148,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/EarlierChat.tsx` | A138, U80: a chat read only in a dialog (`ReadChat`: a bot's previous one from Search, what a chat dropped past 600 lines) and the line over a chat that opens it (`EarlierLine`: `aiEarlier`); `earlierChat.css` |
 | `src/renderer/src/BotOlder.tsx` | A192: a bot's older tasks (closed threads past 30), listed and read only; lazy |
 | `src/renderer/src/ChatMedia.tsx` | V22: pictures, GIFs and videos an answer points at, from what its chat may show (aiMedia): `MediaRow`, `MediaBig` (Thumbs' big view too) |
+| `src/renderer/src/mediaStep.ts` | U194: `MediaBig`'s moves (`stepOf`) and the pictures that come meanwhile (`picsMore`) |
+| `src/renderer/src/readerPics.tsx` | U194: the Reader's big picture through all of its chat's (`useReaderPics`, in `MediaBig`) |
 | `src/renderer/src/UiBlock.tsx` | F15: a laki-ui block drawn with the UI kit in a shadow root: the Reader's, and Laki AI's and a bot's chat (`ChatUi`: send or fill) |
 | `src/renderer/src/UserMsg.tsx` | U19: a message you sent, its bar on hover (`UserMsgActions`: Copy, Edit, Edit from here, Send again, Delete) and `chatActs` (a Laki AI chat's: Laki AI, a bot's, a spec's, the studio's; Edit from here and Delete through `aiRewind`, asked first when answers follow); the Reader's and Side chat's take Copy, Edit and Send again |
 | `src/renderer/src/Reader.tsx` | Reader view: an agent tab's chat as a conversation, its ask as buttons, a box that sends |
@@ -153,6 +159,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/BgTasks.tsx` | the status bar's Background chip: what the workspace's claude tabs left running in the background (Bash run_in_background shells, background subagents: meters.ts reads them from each chat), and a card listing them |
 | `src/renderer/src/Bird.tsx` | Bird view (settings.birdView, on unless false; the eye beside Help, ⌘K): every live session at once, grouped by workspace (tiles in masonry columns), each a card with its screen as it is now (the daemon's `screen` |
 | `src/renderer/src/Board.tsx` | The board (the sidebar's ▥, ⌘K, laki://board): every workspace as a card in a column by what it needs next (nextStep.ts boardCol, the row chip's and ⌘G's rules: Working, Answer, Review, Fix, Merge, Done), and Backlog: prompts waiting for a workspace. Start |
+| `src/renderer/src/TodoCard.tsx` | U186: a Backlog to-do's card on the Board: edited in place (`todoSet`, both texts shown when it changed meanwhile), its menu |
 | `src/renderer/src/Builder.tsx` | C2, C3: binding data to an extension's ui, and building it without typing JSON. DataTree: its data as a tree; a click on a key or value puts its path where you're typing a ui field (`bindable`: Files' widget.json, the builder's props |
 | `src/renderer/src/Calendar.tsx` | Calendar (settings.calendar, on unless false; the rail's Calendar, ⌘K): a week or a month of what's coming and what was: scheduled tasks at their times (shared/when.ts' rules), their runs, and reminders (the daemon's, state.reminders: from here, Laki AI |
 | `src/renderer/src/calendar.css` | the Calendar's styles, loaded with it |
@@ -166,6 +173,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/Help.tsx` | Help (⌘/, the ? at the top of the sidebar, or ⌘K): the keys, the status glyphs, where things are and the CLI's main commands, laid out like Settings: a nav (a filter, the sections |
 | `src/renderer/src/Improve.tsx` | Improve my prompt (✨ in a prompt box: PromptInput's, the Reader's): the draft to the daemon's promptImprove (Laki AI, with the chat's context), its answer put back in the box for you to read, never sent. The box's text is replaced as if typed (execCommand) |
 | `src/renderer/src/Info.tsx` | A workspace's info panel (the ⓘ in the tab bar) and its PR in the status bar: CI, review, and the switches that send failing CI or new review comments to the agent. App.tsx maps a workspace to WsInfo. |
+| `src/renderer/src/checksView.ts` | V108: which of a PR's checks show as rows, which as a line (`checksView`) |
 | `src/renderer/src/KeyOverlay.tsx` | Hold ⌘ alone for HOLD ms (settings.keyOverlay, on unless false): a light veil and a badge beside everything with a key: an element marked data-key="<KEYS id>" (Settings › Keys' keys, shared/keys.ts overlayKeys) or data-keys="⌘2" (a fixed one: a tab |
 | `src/renderer/src/LinkPeek.tsx` | A link's hover card in a terminal (Term: 400 ms on a link, gone as the pointer leaves the link and the card): a GitHub PR's or issue's (the daemon's ghCard: gh, kept a minute; a click opens it on GitHub), an image's (Term's `image` |
 | `src/renderer/src/MarkdownView.tsx` | Markdown as React nodes (markdown.ts' tree: nothing in it is HTML), for a file's preview, a PR's description and review comments; links open in the browser. A ```mermaid block is a diagram: mermaid's SVG (securityLevel strict: its labels are text |
@@ -234,6 +242,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/EnvStrip.tsx` | F119: over the box, a key the workspace's .env lacks: Add…, Not needed |
 | `src/renderer/src/ThreadDrafts.tsx` | F102: an agent's draft of its reply under a review thread (`DraftReply`) and Send all (`SendDrafts`) |
 | `src/renderer/src/Spend.tsx` | Where it went (wsSpend, shared/spend.ts): a workspace's tokens by what entered the context and by what its agents wrote, a bar each with its share, and up to three hints; every number an estimate. Read when it's opened (a click), not before |
+| `src/renderer/src/spendAt.ts` | U195: Usage's sources lead to their spend: `srcTarget`, `spendGo`, `useSpendAt` |
 | `src/renderer/src/Term.tsx` | One xterm.js per visible tab. It attaches to the daemon's session (snapshot, then the live stream) and detaches on unmount; switching tabs re-attaches. WebGL renders only this visible terminal. |
 | `src/renderer/src/SelPill.tsx` | Reply under selected text: `SelPill` (the pill, its ⌥ uses; Term.tsx and the Reader), `ReaderReply` (U39: words selected in one answer, `quoteOf`), `readerSel` (⌘K's Reply to them) |
 | `src/renderer/src/TodoList.tsx` | To-dos (settings.todoList, on unless false; the rail's To-dos, ⌘K; App's dialog 'todos'): one checklist of your own, Notion's way, in SpecEditor (BlockNote): Enter makes the next to-do, "# " a heading, Tab nests one under the one above |
@@ -260,6 +269,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/palettePreview.ts` | ⌘K's preview (Palette's right column at 720px and wider): the highlighted item as a plain object, from the view alone (no daemon call as the arrows move): a workspace's or a tab's agents, plan, PR, diff, next step and its focused agent's last line |
 | `src/renderer/src/paletteSettings.ts` | `settingRows`: Settings in ⌘K (F61), what the words typed find and the sections by name; a plain switch with its key and state; loaded as the palette opens |
 | `src/renderer/src/pinch.ts` | a pinched web page's frame scaled in its box (`pinchStyle` holds what the page says to it; `pinchWebview`) |
+| `src/renderer/src/mediabig.css` | U194: `MediaBig`'s strip of the other pictures |
 | `src/renderer/src/pinch.css` | V82: the zoom capsule over a pinched frame's corner (`.pinch-cap`), in the lazy pages that have one |
 | `src/renderer/src/pageNav.ts` | Leave or Stay: what Laki's own controls last asked a Browsers page or the Preview to do (Back, Forward, Reload, an address: `navTry`), by its webContents id, so the card's Leave does it again (`navTried`); none in the last 3 s (a link in the page): no card |
 | `src/renderer/src/mdPaste.ts` | a formatted paste's HTML (Docs, Word, Slack, a web page) as Markdown (`mdOf`, over the few DOM fields it reads: `test/md-paste.test.ts`); none for code, a spreadsheet or words that aren't the plain text's |
@@ -296,3 +306,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/termLinks.ts` | U126: `railPick` (what a rail button opens: that kind's last or first workspace, else none), `urlOpens` (a web address in a terminal: ⌘-click; a tap in a browser elsewhere) (`test/term-links.test.ts`) |
 | `src/renderer/src/pageAuto.ts` | U128, pure: `autoLive`, which of a list's page previews run (in sight, the nearest, `AUTO` at most; touched ones stay, stopped ones wait) (`test/page-auto.test.ts`) |
 | `src/renderer/src/AutoPages.tsx` | U128: `AutoPages` (a list whose previews run by themselves), `useAutoPage` (a card of it), `AutoThumb` (an artifact's thumb), `autoPages` (not on a phone or with reduced data) |
+| `src/renderer/src/ForkStrip.tsx` | S111: over the box of a fork's pull request: what wasn't brought in, Run setup… (a look, then it) |
+| `src/renderer/src/Branches.tsx` | F279: Branches behind their base: the rows to tick, Update all, what came of each |
+| `src/renderer/src/StopStrip.tsx` | R367: a stopped turn's strip in its tab: who, why, how much; Continue, Remove limit, Change |
+| `src/renderer/src/WhenReads.tsx` | A336: how a typed time was read and its next runs, or its error: a task's When and a routine's |

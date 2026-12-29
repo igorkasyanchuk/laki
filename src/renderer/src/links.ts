@@ -1,6 +1,7 @@
 // laki:// links (macOS opens the app with them): a workspace or tab, the new-workspace page filled in, Scheduled
 // tasks, the board, achievements, the AI page, Usage, My Desk, the UI kit and its icons, the extension starters, Settings, Help,
 // About and Get started (the app menu's). They select and fill in, never start anything: a link from anywhere can't run an agent.
+import type { Block, Inline } from '../../shared/markdown'
 // a bot's tabs, by the words over them (U157): what a link says; the chat is no tab in a place (text.ts botsPlace)
 export type BotTab = 'chat' | 'tasks' | 'work' | 'acts' | 'arts' | 'memory' | 'term' | 'settings'
 const BOT_TAB: Record<string, BotTab> = { tasks: 'tasks', workspaces: 'work', activity: 'acts', artifacts: 'arts', memory: 'memory', terminal: 'term', settings: 'settings' }
@@ -113,3 +114,37 @@ export function linkWorkspaces(wss: { id: string; name: string }[]) {
 
 export const specLink = (p: { project: string; kind: string; slug: string }) => `laki://specs/${[p.project, p.kind, p.slug].map(encodeURIComponent).join('/')}`
 export const wsLink = (ws: string, tab?: string) => `laki://ws/${encodeURIComponent(ws)}${tab ? `?tab=${encodeURIComponent(tab)}` : ''}`
+
+// U355: where a chat's shell block runs: the nearest laki://ws link before it in the same message (its words link, or the
+// address as it is), never a file's. None: it isn't in the map
+export type RunTo = { ws: string; tab?: string }
+export function runTargets(tree: Block[]): Map<Block, RunTo> {
+  const out = new Map<Block, RunTo>()
+  let to: RunTo | undefined
+  const inl = (xs: Inline[]): void =>
+    xs.forEach(x => {
+      if (typeof x === 'string' || !('kids' in x)) return
+      const l = x.t === 'a' ? parseLink(x.href) : null
+      if (l?.to === 'ws' && !l.file) to = { ws: l.ws, ...(l.tab && { tab: l.tab }) }
+      inl(x.kids)
+    })
+  const walk = (bs: Block[]): void =>
+    bs.forEach(b => {
+      if (b.t === 'code') to && out.set(b, to)
+      else if (b.t === 'h' || b.t === 'p') inl(b.inl)
+      else if (b.t === 'quote') walk(b.blocks)
+      else if (b.t === 'details') inl(b.summary), walk(b.blocks)
+      else if (b.t === 'list') b.items.forEach(i => walk(i.blocks))
+      else if (b.t === 'table') [b.head, ...b.rows].forEach(r => r.forEach(inl))
+    })
+  walk(tree)
+  return out
+}
+// the terminal it types into: the tab the message names while it's a shell at its prompt, else with same (⌥-click) the
+// workspace's last such one; none: a new one there. ws: the one meant (the link's, or the one open), gone: nowhere
+export function runWhere<T extends { id: string; workspace: string; kind: string; status: string; runs?: unknown }>(ws: { id: string; archived?: boolean } | undefined, tabs: T[], tab?: string, same?: boolean): { gone: true } | { ws: string; tab?: T } {
+  if (!ws || ws.archived) return { gone: true }
+  const free = tabs.filter(t => t.workspace === ws.id && t.kind === 'shell' && t.status === 'idle' && !t.runs)
+  const into = free.find(t => t.id === tab) ?? (same ? free.at(-1) : undefined)
+  return { ws: ws.id, ...(into && { tab: into }) }
+}

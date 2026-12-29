@@ -392,7 +392,7 @@ export const appMenu = () => Menu.setApplicationMenu(
     },
     { label: 'Workspace', submenu: wsItems() },
     // macOS's own Window menu (its windows listed, Bring All to Front, tiling and Move to a display); elsewhere ours
-    process.platform === 'darwin' ? { role: 'windowMenu' } : { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }] },
+    { ...(process.platform === 'darwin' ? { role: 'windowMenu' } : { label: 'Window' }), submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, bound('Show Next Tab', 'tabNext'), bound('Show Previous Tab', 'tabPrev'), ...(process.platform === 'darwin' ? [{ type: 'separator' }, { role: 'front' }] : [])] },
     {
       role: 'help',
       submenu: [

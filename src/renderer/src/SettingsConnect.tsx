@@ -1248,7 +1248,7 @@ function RemoteActivity({ load }: { load: NonNullable<RemoteApi['log']> }) {
 
 // Settings › Tunnels › Webhooks (inbound.ts): hooks a POST from outside (GitHub, Linear, a CI job) starts workflows and
 // extensions by (on: webhook), each with its secret; Expose puts the server, and only it, on the internet
-type HookRow = InHook & { local?: string; url?: string; last?: { at: number; code: number }; refused?: { at: number; code: number; why: string } } // last, refused: since the daemon started
+type HookRow = InHook & { local?: string; url?: string; last?: { at: number; code: number }; refused?: { at: number; code: number; why: string }; hour?: Record<string, number> /* R362: the last hour's, by reason */ } // last, refused: since the daemon started
 type HookState = { port: number; via?: string; url?: string; down?: string; hooks: HookRow[] }
 const HOOK_KINDS: [InHook['kind'], string][] = [['github', 'GitHub (X-Hub-Signature-256)'], ['linear', 'Linear (Linear-Signature)'], ['key', 'Anything else (X-Laki-Key or X-Laki-Signature)']]
 export function WebhooksSection({ call, projects }: { call: Call; projects: { id: string; name: string }[] }) {
@@ -1283,6 +1283,7 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
             <Says title={`${h.name} · ${HOOK_KINDS.find(k => k[0] === h.kind)?.[1] ?? h.kind}`} hint={h.url ?? h.local ?? 'starting…'} />
             <span className="grow" />
             {h.last && (r => <span className={`small${r ? ' warn-soft' : ''}`} title={r ? 'Its last request was refused' : 'Its last request'}>{`${h.last!.code}${r ? ` ${r.why}` : ''} · ${ago(h.last!.at)}`}</span>)(h.refused?.at === h.last.at ? h.refused : undefined)}
+            {h.hour && <span className="small warn-soft">{`${Object.values(h.hour).reduce((a, n) => a + n, 0)} refused in the last hour: ${Object.entries(h.hour).map(([why, n]) => `${n} ${why === 'too many' ? 'over 60 a minute' : why}`).join(', ')}`}</span>}
             {h.kind === 'key' && (
               <>
                 {!h.signed && <span className="muted small">Its key goes in every request</span>}

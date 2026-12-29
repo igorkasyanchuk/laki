@@ -1,6 +1,6 @@
 // Settings › Resources: Laki and each tab by memory and CPU, with their processes, and when idle agents sleep.
 // Settings.tsx re-exports it.
-import { DISK_LOW, type WsTrashed, type DiskTidyWhat, type DiskUsage, type MergedBranch, type GitTidied, type KeptArts, type ProcUse, type Resources, HELPER_SLEEP_AFTER, SLEEP_AFTER, type TabView } from '../../shared/types'
+import { canResume, DISK_LOW, type WsTrashed, type DiskTidyWhat, type DiskUsage, type MergedBranch, type GitTidied, type KeptArts, type ProcUse, type Resources, HELPER_SLEEP_AFTER, SLEEP_AFTER, type TabView } from '../../shared/types'
 import type { OwnWork } from '../../shared/types'
 import { type ReactNode, useEffect, useState } from 'react'
 import { BUDGET_DEFAULT } from '../../shared/browserBudget'
@@ -15,6 +15,8 @@ export type ResourcesApi = {
   tabs: TabView[]
   wsName: (id: string) => string
   sleep: (tab: string) => Promise<unknown>
+  sleepIdle?: () => Promise<{ slept: string[]; kept: number }> // F277: every idle one it may
+  far?: (tab: TabView) => boolean // on an SSH host: its memory is there
   open: (tab: string) => void
   budgetSaid?: () => string // the memory budget: why nothing could be unloaded
   procs?: () => Promise<{ pid: number; name: string; stop?: string }[]> // the app's: what each process holds (main's)
@@ -34,7 +36,7 @@ export type TrashApi = { list: () => Promise<WsTrashed[]>; restore: (id: string)
 export type KeptApi = { list: () => Promise<KeptArts[]>; rm: (dir?: string) => Promise<unknown>; open: (dir: string, file?: string) => Promise<unknown>; start: (k: KeptArts, file: string) => void; prompt?: (k: KeptArts, file: string) => void /* into the open workspace's agent's prompt */ }
 
 const HELPER_SLEEP: [number, string][] = [[0, 'As other agents'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour']] // U20
-const SLEEP: [number, string][] = [[0, 'Never'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']]
+const SLEEP: [number, string][] = [[0, 'Never'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']]
 const KIND: Record<string, string> = { main: 'Laki: the app (windows, menus, notifications)', renderer: 'a window: what it draws and runs', 'gpu-process': 'GPU: drawing every window and the bubbles', network: 'network', audio: 'audio', storage: 'storage', daemon: 'the daemon: sessions, hooks, scans, the API' }
 // the last 5 minutes of the totals, a sample every 3 s while the page is open (kept while the app runs): the graph
 const HISTORY: { at: number; kb: number; cpu: number }[] = []
@@ -82,7 +84,7 @@ function ResGraph() {
   )
 }
 
-export function ResourcesSection({ api, sleepAfter, onSleepAfter, helperSleep, onHelperSleep, browserBudget, onBrowserBudget, gitTidy, onGitTidy, diskLow, onDiskLow, buildClean, onBuildClean }: { api: ResourcesApi; sleepAfter: number; onSleepAfter: (min: number) => void; helperSleep?: number; onHelperSleep?: (min: number) => void; browserBudget: number; onBrowserBudget?: (mb: number) => void; gitTidy?: boolean; onGitTidy?: (on: boolean) => void; diskLow?: number; onDiskLow?: (gb: number) => void; buildClean?: boolean; onBuildClean?: (on: boolean) => void }) {
+export function ResourcesSection({ api, sleepAfter, onSleepAfter, helperSleep, onHelperSleep, browserBudget, onBrowserBudget, gitTidy, onGitTidy, diskLow, onDiskLow, buildClean, onBuildClean, lowMemory, onLowMemory }: { api: ResourcesApi; sleepAfter: number; onSleepAfter: (min: number) => void; lowMemory?: boolean; onLowMemory?: (on: boolean) => void; helperSleep?: number; onHelperSleep?: (min: number) => void; browserBudget: number; onBrowserBudget?: (mb: number) => void; gitTidy?: boolean; onGitTidy?: (on: boolean) => void; diskLow?: number; onDiskLow?: (gb: number) => void; buildClean?: boolean; onBuildClean?: (on: boolean) => void }) {
   const [r, setR] = useState<Resources | null>(null)
   const [named, setNamed] = useState<{ pid: number; name: string; stop?: string }[]>([])
   const [open, setOpen] = useState<string | null>(null) // the row whose processes show
@@ -122,7 +124,9 @@ export function ResourcesSection({ api, sleepAfter, onSleepAfter, helperSleep, o
   // what the sidebar's Terminals and Browsers hold: shell tabs (anywhere), Browsers pages and their sign-in windows
   const shells = total(live.filter(x => tabOf(x.tab)!.kind === 'shell'))
   const browsers = total(held.filter(p => p.name.includes('Browser: ')))
-  const canSleep = (t: TabView) => (t.preset === 'claude' || t.preset === 'codex') && !!t.resumeId && t.status === 'idle'
+  const canSleep = (t: TabView) => t.status === 'idle' && !t.asleep && canResume(t, api.tabs) && !api.far?.(t) // as resources.ts cantSleep has it
+  const [slept, setSlept] = useState('')
+  const sleepAll = () => void api.sleepIdle!().then(x => setSlept(x.slept.length || x.kept ? `${x.slept.length} asleep${x.kept ? ` · ${x.kept} idle ${x.kept === 1 ? 'one stays' : 'ones stay'}: open in a window, getting PR feedback, or with a line unsent, a server or a command running` : ''}` : 'No idle agent'), e => setSlept((e as Error).message))
   const row = (key: string, name: ReactNode, kb: number, cpu: number, acts?: ReactNode) => (
     <div className={`res-row${open === key ? ' open' : ''}`} {...act(() => setOpen(open === key ? null : key))}>
       <Icon name={open === key ? 'chevron' : 'chevronRight'} size={12} />
@@ -275,7 +279,7 @@ export function ResourcesSection({ api, sleepAfter, onSleepAfter, helperSleep, o
       {api.ownWork && <OwnWorkList load={api.ownWork} />}
       {api.trash && <DeletedWorkspaces api={api.trash} />}
       {api.kept && <KeptArtifacts api={api.kept} />}
-      <Group title="Idle agents" hint="An idle claude or codex you aren't looking at is ended to free its memory; its screen stays. Looking at it, a key or a message resumes the chat. Not one with a dev server listening under it, getting PR feedback, or on an SSH host. After a restart, one unused this long stays asleep until you open it." act={
+      <Group title="Idle agents" hint="An idle agent you aren't looking at is ended to free its memory; its screen stays. Looking at it, a key or a message resumes the chat. Not one with a dev server listening under it, getting PR feedback, or on an SSH host. Nor one with a line you typed and didn't send. After a restart, one unused this long stays asleep until you open it." act={
           <>
           <label className="nt-when">
             Sleep after
@@ -303,7 +307,18 @@ export function ResourcesSection({ api, sleepAfter, onSleepAfter, helperSleep, o
           )}
           </>
         }
-      />
+      >
+        {onLowMemory && (
+          <Switch className="switch-row" on={!!lowMemory} onChange={onLowMemory}>
+            <Says title="Low memory mode" hint={`Idle agents sleep after 10 minutes, one whose PR merged at once, and at most ${r?.liveMax ?? 'a few'} agents stay up. Off, they sleep sooner only while macOS says memory is short (not on Never).`} />
+          </Switch>
+        )}
+        {api.sleepIdle && (
+          <div>
+            <button type="button" className="small" data-tip="Ends the process of every idle agent you aren't looking at: a look, a key or a message resumes its chat" onClick={sleepAll}>Sleep all idle agents</button> <span className="muted small" role="status">{slept}</span>
+          </div>
+        )}
+      </Group>
     </>
   )
 }
