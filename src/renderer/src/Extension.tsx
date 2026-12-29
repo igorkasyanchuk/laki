@@ -14,6 +14,7 @@ import { ago } from '../../shared/widget'
 import { widgetPrompt } from '../../shared/widgetGuide'
 import { STARTER_KINDS, STARTERS } from '../../shared/widgetStarters'
 import type { UiProblem } from '../../shared/widgetUi'
+import { withLaki } from '../../shared/extSince'
 import { still } from './motion'
 import { BACKENDS, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import { chatActs } from './UserMsg'
@@ -210,7 +211,7 @@ export function ExtensionPage({ id, tab: first, edit, start, widgets, cfg, api, 
           {w ? (
             <>
               <InspectHead w={w} cfg={cfg} tab={tab} setTab={setTab} wsName={spots.find(s => s.id === w.here)?.name} build={mine && !w.oneFile} />
-              {tab === 'build' && mine && !w.oneFile ? <Builder w={w} cfg={cfg} copy={api.copy} /> : tab === 'overview' || tab === 'build' ? <Preview w={w} api={api} cfg={cfg} pick={pick} setPick={setPick} spot={spot} field={edit} /> : tab === 'check' ? <Check w={w} cfg={cfg} /> : tab === 'logs' ? <Logs w={w} cfg={cfg} spots={spots} copy={api.copy} /> : <Inspector w={w} cfg={cfg} tab={tab} draft={draft} setDraft={setDraft} copy={api.copy} />}
+              {tab === 'build' && mine && !w.oneFile ? <Builder w={w} cfg={cfg} copy={api.copy} /> : tab === 'overview' || tab === 'build' ? <Preview w={w} api={api} cfg={cfg} pick={pick} setPick={setPick} spot={spot} field={edit} /> : tab === 'check' ? <Check w={w} cfg={cfg} mine={mine} /> : tab === 'logs' ? <Logs w={w} cfg={cfg} spots={spots} copy={api.copy} /> : <Inspector w={w} cfg={cfg} tab={tab} draft={draft} setDraft={setDraft} copy={api.copy} />}
             </>
           ) : cur ? (
             <div className="ext-wait muted">
@@ -1339,7 +1340,7 @@ function FileView({ w, cfg, files, sel, onSel, draft, setDraft, onSaved }: { w: 
 // Check (laki widget check): widget.json, its templates, its ui against its sample and fixtures, read again as its files
 // change; Check with a fetch runs it once (never one Laki AI wrote while it's off)
 const MARK = { ok: '✓', warn: '!', error: '✗' }
-function Check({ w, cfg }: { w: WidgetView; cfg: WidgetsApi }) {
+function Check({ w, cfg, mine }: { w: WidgetView; cfg: WidgetsApi; mine: boolean }) {
   const [r, setR] = useState<{ problems: UiProblem[]; run: boolean } | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1349,6 +1350,15 @@ function Check({ w, cfg }: { w: WidgetView; cfg: WidgetsApi }) {
       x => (setR({ ...x, run }), setErr('')),
       e => setErr(String(e?.message ?? e)),
     ).finally(() => setBusy(false))
+  }
+  // F137: needs.laki written in its widget.json, as the Builder saves it; its save reads it again (rev)
+  const fix = async (laki: string) => {
+    try {
+      const was = (await cfg.files!(w.id))['widget.json']
+      await cfg.save!(w.id, 'widget.json', withLaki(was, laki), was)
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e))
+    }
   }
   useEffect(() => go(false), [w.id, w.rev, w.here])
   const n = (l: UiProblem['level']) => r?.problems.filter(p => p.level === l).length ?? 0
@@ -1373,7 +1383,14 @@ function Check({ w, cfg }: { w: WidgetView; cfg: WidgetsApi }) {
           <li key={i} data-level={p.level}>
             <span className="ext-mark">{MARK[p.level]}</span>
             <span className="mono">{p.where}</span>
-            <span>{p.text}</span>
+            <span>
+              {p.text}
+              {p.laki && mine && !w.oneFile && cfg.files && cfg.save && (
+                <button className="link" onClick={() => void fix(p.laki!)}>
+                  Fix
+                </button>
+              )}
+            </span>
           </li>
         ))}
       </ul>

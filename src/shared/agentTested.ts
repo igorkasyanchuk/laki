@@ -13,7 +13,7 @@ export const TESTED: Partial<Record<Agent, string>> = {
 }
 // x.y.z (a pre-release's tail ignored): a < b
 export const older = (a: string, b: string) => {
-  const n = (v: string) => v.split(/[.+-]/).slice(0, 3).map(x => Number(x) || 0)
+  const n = (v: string) => [...v.split(/[.+-]/), '', ''].slice(0, 3).map(x => Number(x) || 0) // 1.2 is 1.2.0
   const [x, y] = [n(a), n(b)]
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]
   return false

@@ -1854,7 +1854,7 @@ export function readsOf(el: unknown, prefix = ''): { reads: string[]; scope: str
 // ---------- what's wrong with a ui, for laki widget check, the inspector and agents: unknown elements and props,
 // props of the wrong kind, actions and icons that aren't there; with data (a fixture, the last fetch), each's lists
 // and the fields its rows use
-export type UiProblem = { level: 'error' | 'warn' | 'ok'; where: string; text: string } // ok: a check that passed (widgetCheck's)
+export type UiProblem = { level: 'error' | 'warn' | 'ok'; where: string; text: string; laki?: string /* F137: the needs.laki its Fix writes */ } // ok: a check that passed (widgetCheck's)
 
 // the nearest of some words, for "did you mean": within a third of its length (2 at least) of edits
 export function near(word: string, words: readonly string[]) {

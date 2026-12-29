@@ -247,7 +247,7 @@ async function checkOne(x: Source, run: boolean, ws?: string, agent = false): Pr
     if (!j || typeof j !== 'object' || Array.isArray(j)) return say('error', head, 'an object: { "name": … }'), out
     m = j as Record<string, unknown>
   }
-  const mp = manifestCheck(m).map(p => (x.file ? { ...p, where: p.where.replace(/^widget\.json/, x.file), text: p.text.replace('no sample:', 'no <laki.sample>:') } : p))
+  const mp = manifestCheck(m, /\/\.laki\/extensions(\/|$)/.test(x.d)).map(p => (x.file ? { ...p, where: p.where.replace(/^widget\.json/, x.file), text: p.text.replace('no sample:', 'no <laki.sample>:') } : p))
   out.push(...mp)
   // U341: a shortcut something else gets first, as the keys are set now
   const keysOf = (a: unknown, ext: string, name: string, project?: string): ExtKey[] => Object.entries(isObj(a) ? a : {}).flatMap(([action, v]) => (n => (n?.key ? [{ ext, name, action, title: n.title, key: n.key, ...(project && { project }) }] : []))(actionMenu(action, v)))

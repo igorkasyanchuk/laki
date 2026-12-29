@@ -107,7 +107,8 @@ there shows it always.
 `bins`: the programs its commands run that a Mac may not have. Laki looks for each on the PATH its commands get (your
 login shell's), as it reads the extension and again as you turn it on: one that isn't there makes its cell say *Needs
 jq*, and *Try it live*'s and *Turn on*'s sheets list each with ✓ or ✗. `laki`: the oldest Laki it runs on; an older one
-lists it with that error and never runs it. *Check* warns at a program its commands run that `bins` leaves out (the
+lists it with that error and never runs it. *Check* says which version the places, events and keys it uses came in, when
+`laki` is lower or missing (an error for a repo's extension), and *Fix* on its page writes it. *Check* also warns at a program its commands run that `bins` leaves out (the
 first word of each part of a pipeline or list, not a shell builtin, a path or what every Mac has: `cat`, `curl`, `git`…).
 
 `env`: the secret-looking variables of this Mac's environment its commands use, by name (32 at most). With *Hide

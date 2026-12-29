@@ -1,12 +1,14 @@
 // Extensions' starters (laki widget new), the JSON Schema (docs/widget.schema.json), the checker (laki widget check),
 // one-file extensions (prs.5m.sh) and fixtures through widgetWrite
 import assert from 'node:assert/strict'
+import { SINCE, withLaki } from '../src/shared/extSince.ts'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { manifestCheck, WIDGET_SCHEMA } from '../src/shared/widgetSchema.ts'
+import { GATES, WIDGET_EVENTS, WIDGET_PLACES } from '../src/shared/types.ts'
+import { MANIFEST, manifestCheck, WIDGET_SCHEMA } from '../src/shared/widgetSchema.ts'
 import { STARTER_KINDS } from '../src/shared/widgetStarters.ts'
 import { reservedIn, UI_EXAMPLES, UI_SAMPLES, UI_TYPES, uiCheck } from '../src/shared/widgetUi.ts'
 import { fresh, shared, sleep, until } from './helpers.ts'
@@ -381,4 +383,42 @@ test('check: place composer is accepted for a workspace one, composer2 refused, 
   assert.deepEqual(places({ place: 'composer', scope: 'workspace' }), [])
   assert.match(places({ place: 'composer2', scope: 'workspace' })[0]?.text ?? '', /"composer2" isn't a place: .*composer.*\(did you mean composer\?\)/)
   assert.match(places({ place: 'composer' })[0]?.text ?? '', /composer is a strip over a workspace’s prompt box: it needs "scope": "workspace"/)
+})
+
+// F137: what an extension could use by 0.90: never added to. Something new goes in extSince.ts SINCE, with its version
+const BY_090 = `
+event: turn.done turn.failed turn.long turn.waiting pr.opened pr.checks.failed pr.checks.passed pr.review pr.merged pr.closed workspace.new workspace.archived workspace.restored workspace.removed schedule.ran schedule.done app.open ship.done flow.ended limit.hit tab.new port.open gate.held tool.call issue.labeled pr.labeled pr.unlabeled pr.review_requested pr.new_commits webhook
+place: side top status rail foot more desk panel row turn none
+gate: ship merge archive tool
+key: $schema name description size every view place scope on facts annotates stream state fetch script config actions notify icon label badge tip click source when needs sample sampleConfig ui
+action: run title show match key ask confirm insert view gate tool ai tools profile
+needs: bins laki`.trim().split('\n').flatMap(l => l.split(': ')[1].split(' ').map(x => `${l.split(': ')[0]}:${x}`))
+
+test('F137: each event, place, gate and key is one from 0.90 or says which Laki brought it', () => {
+  type P = { properties?: Record<string, unknown>; oneOf?: P[]; anyOf?: P[]; additionalProperties?: P }
+  const M = MANIFEST as Record<string, P>
+  const act = [M.actions.additionalProperties!].flatMap(x => x.oneOf ?? x.anyOf ?? [x]).flatMap(x => Object.keys(x.properties ?? {}))
+  const now = [
+    ...WIDGET_EVENTS.map(x => `event:${x}`),
+    ...WIDGET_PLACES.map(x => `place:${x}`),
+    ...GATES.map(x => `gate:${x}`),
+    ...Object.keys(M).map(x => `key:${x}`),
+    ...act.map(x => `action:${x}`),
+    ...Object.keys(M.needs.properties!).map(x => `needs:${x}`),
+  ]
+  assert.ok(act.includes('failClosed') && act.includes('ai'), 'the actions are read')
+  assert.deepEqual([...new Set(now)].filter(k => !BY_090.includes(k) && !SINCE[k]), [], 'new: add it to extSince.ts SINCE with the version it ships in')
+  assert.deepEqual(Object.keys(SINCE).filter(k => !now.includes(k) || BY_090.includes(k)), [], 'gone, or old')
+})
+
+test('F137: check says the oldest Laki an extension works on: a hint, an error for a repo; its Fix writes it', () => {
+  const says = (m: object, repo = false) => manifestCheck({ name: 'x', ...m }, repo).filter(p => p.where === 'widget.json needs.laki').map(p => `${p.level} ${p.laki} ${p.text}`)
+  const strip = { scope: 'workspace', place: 'composer', label: 'x' }
+  assert.match(says(strip).join(), /^warn 0\.104 composer \(0\.104\): say "0\.104"/)
+  assert.match(says({ ...strip, on: { 'tool.result': 'refresh' } }, true).join(), /^error 0\.106 tool\.result \(0\.106\) and composer \(0\.104\): say "0\.106"/)
+  assert.match(says({ ...strip, needs: { laki: '0.99.3' } }).join(), /say "0\.104"/, 'one too old, by number: 99 is under 104')
+  assert.deepEqual([says({ ...strip, needs: { laki: '0.104' } }), says({ ...strip, needs: { laki: '1' } }), says({ on: { 'turn.done': 'refresh' }, place: 'row' })], [[], [], []])
+  assert.deepEqual(says({ place: ['composer', 3], on: 'x', actions: [], needs: 'jq' }).length, 1, 'a malformed one: no crash')
+  const fixed = withLaki(JSON.stringify({ ...strip, needs: { bins: ['jq'], laki: '0.5' } }), '0.104')
+  assert.deepEqual([JSON.parse(fixed).needs, says(JSON.parse(fixed)), fixed.at(-1)], [{ bins: ['jq'], laki: '0.104' }, [], '\n'])
 })

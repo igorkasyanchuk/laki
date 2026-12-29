@@ -3,6 +3,7 @@
 // (LAKI_DTS: window.laki and the UI kit's elements, for a JS page), and manifestCheck, the checker's widget.json part
 // (widgetCheck in daemon/widgetDev.ts adds the files, the ui against data, the fixtures and a fetch). The ui elements'
 // words are the UI kit's own (widgetUi.ts UI), so the schema, the types, the guide and the gallery say the same.
+import { lakiSays } from './extSince.ts'
 import { globMatch, globTest, pressOf, whenOk } from './widgetWords.ts'
 import { CUSTOM_EVENT, eventOk, type Gate, GATES, REPO, WHEN_AGENT, WIDGET_EVENTS, WIDGET_PLACES, type WidgetWhen } from './types.ts'
 import { BUTTON, COMMON, type Kind, near, type Prop, UI, UI_TYPES, type UiProblem } from './widgetUi.ts'
@@ -359,7 +360,8 @@ export function binsIn(cmd: string): string[] {
   }
   return [...out]
 }
-export function manifestCheck(m: Record<string, unknown>): UiProblem[] {
+// repo: one its teammates get too (.laki/extensions): what an older Laki of theirs would leave out is an error, else a hint
+export function manifestCheck(m: Record<string, unknown>, repo = false): UiProblem[] {
   const out: UiProblem[] = []
   const say = (level: UiProblem['level'], where: string, text: string) => out.push({ level, where, text })
   if (m.when !== undefined) {
@@ -382,6 +384,8 @@ export function manifestCheck(m: Record<string, unknown>): UiProblem[] {
       if (n.laki !== undefined && !(typeof n.laki === 'string' && NEED_LAKI.test(n.laki.trim()))) say('error', 'widget.json needs.laki', `a version, like "0.54", not ${JSON.stringify(n.laki)}`)
     }
   }
+  const old = lakiSays(m) // F137
+  if (old) out.push({ level: repo ? 'error' : 'warn', where: 'widget.json needs.laki', text: old.text, laki: old.laki })
   const keys = Object.keys(MANIFEST)
   for (const k of Object.keys(m)) if (!keys.includes(k)) say('warn', 'widget.json', `no key ${k}${(n => (n ? ` (did you mean ${n}?)` : ''))(near(k, keys))}`)
   for (const k of ['name', 'description', 'fetch', 'script', 'icon', 'label', 'badge', 'tip', 'click', 'notify'])
