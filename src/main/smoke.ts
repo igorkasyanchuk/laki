@@ -3242,8 +3242,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
           seen.push(await at())
         }
         if (new Set(seen).size !== 50 || seen.at(-1) !== seen[0]) throw new Error(`it went ${seen.map(x => x.slice(6, 8)).join(' ')}`)
-        const drawn = await js<number>("document.querySelectorAll('.full-review section.fr-file .sp-diff').length")
-        if (drawn > 48) throw new Error(`${drawn} files drawn`)
+        // find's 40, and those near the view (this workspace's own few): the ones round the last step's go once it has scrolled off
+        await waitFor(async () => (await js<number>("document.querySelectorAll('.full-review section.fr-file .sp-diff').length")) <= 48, '48 files drawn at most')
         await pic('review-find-far')
         // a word in every path too: past the 40th, the 41st's own line, not its head and on to the 42nd's
         await js("(e => (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 'many/'), e.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.diff-find input'))")
