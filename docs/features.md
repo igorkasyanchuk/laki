@@ -443,7 +443,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   together can go 2, 3 or 5 minutes apart, and one the Mac slept through can catch up on a low battery or skip.
 - **Share a tab**: right click › *Share live view*: an agent's chat (or a terminal's text) as a live page anyone
   with the link reads, for some hours or until you stop it, with a QR code, and Copy and Download as Markdown.
-- **Remote access**: the whole app from your phone, through a Cloudflare tunnel for your email only; or with Laki's own
+- **Remote access**: the whole app from your phone, over your own Wi-Fi with a PIN and no tunnel (*Local network*), through a Cloudflare tunnel for your email only; or with Laki's own
   PIN instead (shown on your Mac, a new one each time; a wrong one, twice unless you pick otherwise, stops it); or for
   anyone with the link, if you type *confirm* (a red warning says what that risks; 24 hours at most); or through Tailscale, for your
   tailnet's devices only (a PIN too if you like), or with Funnel and a PIN for the internet. Its link opens once, in one tab;

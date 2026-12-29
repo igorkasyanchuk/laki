@@ -133,6 +133,17 @@ only a device that just paired (with the link and PIN) can register one, on Laki
 unless you turn off *Allow the PIN instead*; a wrong one counts as on the link's page. The passkey is the device's;
 Laki keeps only its public key, never in the view.
 
+### Remote access: the local network
+
+*Local network* (Settings › Remote access, off until you start it) is the one time Laki listens beyond 127.0.0.1: a
+separate HTTPS server on this Mac's address on its network, only while it runs. Without the PIN it serves the page's own
+files and nothing else: no call, no WebSocket. The link's key, the PIN (new each start), the tries and the waits, and the
+*Allow* on the Mac are remote access's; plain http is refused. Its certificate is Laki's own, so a browser can't tell it
+from an impostor's by itself: compare the SHA-256 Settings shows with the browser's, or, on an iPhone, install the
+certificate by AirDrop. It's valid for that one address and can vouch for no other site; its key stays in the data folder
+(0600), out of backups. Stop, a restart, the end of its time or leaving the network closes the port, and nothing opens it
+again but you.
+
 ### Remote access: end to end
 
 The tunnel's provider (Cloudflare, Tailscale) ends TLS, so without more it could read and log everything the phone and

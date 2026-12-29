@@ -254,7 +254,7 @@ export type AppSettings = Paint & {
   remoteWhen?: 'manual' | 'locked' // D9: on its own while the Mac is locked
   remoteMail?: string // the one address remote access lets in
   tunnel?: NamedTunnel // permanent tunnels: your named tunnel and its domain (Settings › Tunnels)
-  remoteAuth?: 'email' | 'pin' | 'tailscale' | 'domain' // remote access by Cloudflare's email code (unset too), Laki's PIN, your tailnet, or My domain (a PIN always)
+  remoteAuth?: 'email' | 'pin' | 'tailscale' | 'domain' | 'lan' // remote access by Cloudflare's email code (unset too), Laki's PIN, your tailnet, or My domain (a PIN always)
   remoteHost?: string // My domain's word (unset: laki)
   remoteWrong?: 'wait' | 'stop' // after the wrong PINs: wait (unset too) or stop remote access
   remotePush?: boolean // D4: the link to the phone webhook (off unless true)

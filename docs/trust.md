@@ -24,6 +24,7 @@ checked against it by `test/trust.test.ts`), how to check the build you run, and
 | Logs | The data folder: `daemon.log`, `ptyhost.log`, `script-logs/`, `agent-log/` (what each workspace's agents did through Laki), `client-log/`, `memory-compact.jsonl` |
 | What agents showed you and you haven't closed | The data folder: `alerts.json`, 0600 |
 | Who may reach Laki: trusted clients, paired phones' keys, a site you allowed an agent's browser | The data folder, 0600: `clients.json` and `clients/` (each client's token), `vapid.json`, `e2e-salts.json`, `browser-gate.json`, `tap-key` |
+| The certificate of remote access's *Local network*, and its key | The data folder: `lan/` (0700; the key 0600, never in a backup) |
 | Added accounts of Claude Code and Codex | The data folder: `accounts/`, a config folder each, as that agent keeps its own |
 | Settings sync's copy of your repo | The data folder: `sync/` |
 | What a sync was about to remove here (the newest 5) | The data folder: `sync-before-…/` |
@@ -31,7 +32,8 @@ checked against it by `test/trust.test.ts`), how to check the build you run, and
 | The window's place and the Dock icon | Electron's own folder (`~/Library/Application Support/Laki`) |
 
 Laki never writes `~/.claude/settings.json`, `~/.codex/*` or `~/.pi`: agents get Laki's settings through command-line flags (Pi's extension too: `-e`, a file in Laki's data folder).
-The daemon listens on 127.0.0.1 only, behind its token and an Origin check ([SECURITY.md](../SECURITY.md)).
+The daemon listens on 127.0.0.1 only, behind its token and an Origin check ([SECURITY.md](../SECURITY.md)). While you have
+remote access's *Local network* on, a server of its own answers on this Mac's address too: HTTPS, with a PIN.
 On a Mac, an MCP server you share between agents (*One process for every agent*) runs in macOS's sandbox by default: it
 can't read `~/.ssh`, `~/.aws`, the Keychains, other agents' settings or Laki's data folder. Turn its *Sandbox it* off for one
 that signs in with those; one shared before this default says *Not sandboxed*.

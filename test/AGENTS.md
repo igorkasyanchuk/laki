@@ -102,6 +102,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 | `test/term-links.test.ts` | U126: renderer termLinks.ts: the rail's pick, a web address' click |
 | `test/page-auto.test.ts` | U128: renderer pageAuto.ts: which page previews run by themselves |
 | `test/bot-settings.test.ts` | U130: a bot's Settings: each field in one card, named, none lost, saved over the same RPC |
+| `test/lan.test.ts` | M54: the local network's door on a loopback stand-in (`LAKI_LAN_IP`): no PIN, wrong ones, the right one, Host, Origin, plain http, Stop, a restart |
 | `test/fork-setup.test.ts` | S111: a fork's PR held through a restart, a trust, a restore, the trash, a workspace off it; Run setup…'s look and run; your own repository's as ever |
 | `test/branches.test.ts` | F279: the overview (one fetch, filters, an agent's own only), an update of many (merged, asked, skipped with why; none woken or pushed) |
 | `test/bot-auto.test.ts` | A184: a bot's question that answers itself: once, over a restart, not the user's turn; an answer, Wait for me, Pause all |

@@ -20,6 +20,7 @@ import { proxyPort } from './netProxy.ts'
 import { policyRemote } from './policy.ts'
 import { type Tail, tailOf } from './meters.ts'
 import { b64u, type Passkey, register, verifyGet } from './passkey.ts'
+import { lanCertFile, lanHere, type LanRun, lanServe } from './lan.ts'
 import { phoneRemote } from './phone.ts'
 import { activity } from './remoteLog.ts'
 import { own } from './resources.ts'
@@ -638,7 +639,8 @@ async function shareServe(q: IncomingMessage, r: ServerResponse) {
 // one-time code), and the link carries a token of its own (open: no email, asked for in so many words (Settings' typed
 // confirm), the token the only lock: anyone with the link; pin: no email either, the link's key and a PIN Laki shows
 // here, typed on the page (remotePin), give the page its token, and a wrong PIN settings.remoteTries times stops it).
-// Or a stable one (a bookmark keeps working): your tailnet (tailscale serve), or My domain (D1: a hostname of your named
+// Or on the local network alone (via 'lan', M54, lan.ts: its own HTTPS door, a PIN always, no tunnel, never started again
+// by itself: what ends it, ends it). Or a stable one (a bookmark keeps working): your tailnet (tailscale serve), or My domain (D1: a hostname of your named
 // tunnel, settings.tunnel, through the permanent tunnels' connector; with a PIN always: cloudflared can't set a Cloudflare
 // Access policy, that's the dashboard's). It ends after the hours asked for (remoteTick; 0: forever, no until), on
 // remoteStop or a wrong PIN's stop: those are final. Its cloudflared or tailscale ending on its own, or the daemon's
@@ -651,7 +653,7 @@ const ONE_MAIL = /^[^\s@*,]+@[^\s@*,]+\.[^\s@*,]+$/ // one address: no *@domain
 // the PIN), and is dead then (used); access: that token's hash (the token itself is the page's alone); left: wrong tries
 // left; host, named: My domain's hostname and the named tunnel its DNS record goes to; tries, was, down, timer: started
 // again (remoteAgain), its address before, why it's down
-type RemoteRun = { serve?: boolean; start?: StartOpts; e2e: Buffer; byLock?: boolean; graceUntil?: number; check?: RemoteCheck; fails?: number; checking?: Promise<RemoteCheck | undefined>; mail: string; open?: boolean; until?: number; token: string; url?: string; cf?: Cf; pin?: string; access: string; used?: boolean; left?: number; via?: 'tailscale'; funnel?: boolean; peers?: number; host?: string; named?: string; tries: number; was?: string; moved?: boolean; down?: string; timer?: ReturnType<typeof setTimeout>; keyUntil?: number; lockUntil?: number; locks?: number; wrong?: number[] } // keyUntil: an Add a device link's 10 minutes; lockUntil, locks: D5's wait, how many this start; wrong: today's wrong PINs' times
+type RemoteRun = { serve?: boolean; start?: StartOpts; e2e: Buffer; byLock?: boolean; graceUntil?: number; check?: RemoteCheck; fails?: number; checking?: Promise<RemoteCheck | undefined>; mail: string; open?: boolean; until?: number; token: string; url?: string; cf?: Cf; pin?: string; access: string; used?: boolean; left?: number; via?: 'tailscale' | 'lan'; lan?: LanRun; funnel?: boolean; peers?: number; host?: string; named?: string; tries: number; was?: string; moved?: boolean; down?: string; timer?: ReturnType<typeof setTimeout>; keyUntil?: number; lockUntil?: number; locks?: number; wrong?: number[] } // keyUntil: an Add a device link's 10 minutes; lockUntil, locks: D5's wait, how many this start; wrong: today's wrong PINs' times
 let remote: RemoteRun | undefined
 export let daemonPort = 0
 // S16: and Laki's own ports, each refused as a webhook's or a source's address (netAddr.ts refuseOwnPort)
@@ -663,7 +665,8 @@ export const remoteOrigin = () => remote?.url // the page's origin, once there's
 // the served page's fingerprint (main.ts: pinsNow's '/', pinPrint), for Settings to show beside the remote page's own
 export const pagePrint: { fn?: () => string | undefined } = {}
 export const remoteView = (): Remote | undefined =>
-  remote && { ...((p => p && { page: p })(pagePrint.fn?.())), ...((t => t !== undefined && { idleOffAt: t })(idleOffAt())), ...(remote.check && { check: remote.check }), mail: remote.mail, ...(remote.via && { via: remote.via, funnel: remote.funnel, peers: remote.peers }), ...(remote.host && { host: remote.host }), ...(remote.open && { open: true }), ...(remote.pin && { pin: remote.pin, tries: remote.left }), ...(remote.used && { used: true }), ...(remote.down && { down: remote.down }), ...(remote.moved && remote.was && { was: remote.was }), ...(remote.lockUntil && { locked: remote.lockUntil }), ...(remote.wrong?.length && { wrong: remote.wrong.length }), ...(remote.keyUntil && !remote.used && { pairUntil: remote.keyUntil }), until: remote.until, url: remote.url, link: remote.url && `${remote.url}/#t=${remote.token}&k=${remote.e2e.toString('base64url')}` } // S14: k, its end-to-end secret: never sent either // S11: in the hash: never sent in a request, so no log or proxy has it
+  remote && { ...((p => p && { page: p })(pagePrint.fn?.())), ...((t => t !== undefined && { idleOffAt: t })(idleOffAt())), ...(remote.check && { check: remote.check }), mail: remote.mail, ...(remote.via && { via: remote.via, funnel: remote.funnel, peers: remote.peers }), ...(remote.lan && { lan: { print: remote.lan.print, cert: lanCertFile() } }),
+     ...(remote.host && { host: remote.host }), ...(remote.open && { open: true }), ...(remote.pin && { pin: remote.pin, tries: remote.left }), ...(remote.used && { used: true }), ...(remote.down && { down: remote.down }), ...(remote.moved && remote.was && { was: remote.was }), ...(remote.lockUntil && { locked: remote.lockUntil }), ...(remote.wrong?.length && { wrong: remote.wrong.length }), ...(remote.keyUntil && !remote.used && { pairUntil: remote.keyUntil }), until: remote.until, url: remote.url, link: remote.url && `${remote.url}/#t=${remote.token}&k=${remote.e2e.toString('base64url')}` } // S14: k, its end-to-end secret: never sent either // S11: in the hash: never sent in a request, so no log or proxy has it
 const triesOf = () => (n => (Number.isInteger(n) && n >= 1 && n <= 10 ? n : REMOTE_TRIES))(Number(state.settings?.remoteTries))
 const newPin = () => String(randomInt(0, 1e6)).padStart(6, '0')
 const hex = () => randomBytes(32).toString('hex')
@@ -672,7 +675,7 @@ const hex = () => randomBytes(32).toString('hex')
 // page reconnects with it after a restart); never a token or the PIN
 function keepRemote() {
   const r = remote
-  if (!r) return
+  if (!r || r.via === 'lan') return forget() // M54: never on by itself after a restart
   state.remote = { ...(r.serve && { serve: true }), ...(r.start && { start: r.start }), mail: r.mail, ...(r.open && { open: true }), ...(r.pin && { pin: true }), ...(r.via && { via: r.via, ...(r.funnel && { funnel: true }) }), ...(r.host && { host: r.host, named: r.named }), ...(r.until && { until: r.until }), ...(r.used && r.access && { access: r.access }), ...((r.url ?? r.was) && { url: r.url ?? r.was }), ...(stable(r) && { e2e: r.e2e.toString('base64') }) } // S14: a stable address's page reconnects after a restart with the secret it has
   save()
 }
@@ -711,13 +714,14 @@ export async function remoteStart(o: StartOpts): Promise<Remote | undefined> {
   policyRemote() // a managed policy may turn it off
   const hours = o.hours // a number: null or '' would be 0, forever
   if (typeof hours !== 'number' || !REMOTE_HOURS.includes(hours)) throw new Error(`for how long: ${REMOTE_HOURS.filter(Boolean).join(', ')} hours, or 0 (until stopped)`)
-  if (o.via !== undefined && o.via !== 'cloudflare' && o.via !== 'tailscale') throw new Error(`through cloudflare or tailscale, not ${o.via}`)
+  if (o.via !== undefined && o.via !== 'cloudflare' && o.via !== 'tailscale' && o.via !== 'lan') throw new Error(`through cloudflare, tailscale or lan, not ${o.via}`)
   const ts = o.via === 'tailscale'
-  if (o.host !== undefined && (ts || typeof o.host !== 'string')) throw new Error('My domain is through cloudflare: a name under your named tunnel’s domain')
+  const lan = o.via === 'lan'
+  if (o.host !== undefined && (ts || lan || typeof o.host !== 'string')) throw new Error('My domain is through cloudflare: a name under your named tunnel’s domain')
   const n = o.host === undefined ? undefined : named()
   if (o.host !== undefined && !n) throw new Error('My domain: set your named tunnel and its domain in Settings › Tunnels first')
   const host = n && hostOf(o.host || 'laki', n.domain)
-  const pin = o.pin === true || !!host // Laki's PIN, no email; My domain's always
+  const pin = o.pin === true || !!host || lan // Laki's PIN, no email; My domain's and the local network's always
   const funnel = ts && o.funnel === true
   if (funnel && !pin) throw new Error('Funnel puts it on the internet: only with a PIN')
   const open = !ts && !pin && o.open === true && !o.mail?.trim() // no email: only when asked for (an email given wins)
@@ -731,10 +735,10 @@ export async function remoteStart(o: StartOpts): Promise<Remote | undefined> {
     if (t) throw new Error(`${host} is taken: ${t.ws}'s :${t.port} (Expose to the world)`)
   }
   await reaping.catch(() => {})
-  const { bin, peers } = ts ? await tsReady() : (await cfReady(!!mail), { bin: '', peers: 0 })
+  const { bin, peers } = lan ? { bin: '', peers: 0 } : ts ? await tsReady() : (await cfReady(!!mail), { bin: '', peers: 0 })
   if (host) await routeDns(n!.name, host) // its DNS record: made once, this tunnel's (never over another's)
   if (remote) return remoteView() // started meanwhile
-  const r: RemoteRun = { e2e: e2eSecret(), mail, until: hours ? Date.now() + hours * 3600e3 : undefined, token: hex(), access: '', tries: 0, ...(open && { open: true }), ...(ts && { via: 'tailscale' as const, funnel, peers }), ...(host && { host, named: n!.name }) }
+  const r: RemoteRun = { e2e: e2eSecret(), mail, until: hours ? Date.now() + hours * 3600e3 : undefined, token: hex(), access: '', tries: 0, ...(open && { open: true }), ...(ts && { via: 'tailscale' as const, funnel, peers }), ...(lan && { via: 'lan' as const }), ...(host && { host, named: n!.name }) }
   if (pin) Object.assign(r, { pin: newPin(), left: triesOf() })
   if (o.lock === true) r.byLock = true // D9: the Mac's lock started it: its unlock stops it
   if (o.serve === true) r.serve = true
@@ -751,8 +755,8 @@ export async function remoteStart(o: StartOpts): Promise<Remote | undefined> {
   if (remote !== r) return undefined // stopped meanwhile
   keepRemote()
   void selfCheck(r) // D8: reachable from outside?
-  activity({ line: `started: ${ts ? (funnel ? 'Tailscale Funnel' : 'Tailscale') : host ? `My domain (${host})` : open ? 'a quick tunnel, anyone with the link' : pin ? 'a quick tunnel with a PIN' : `a quick tunnel for ${mail}`}${hours ? `, ${hours} h` : ''}${o.lock ? ', as the Mac locked' : ''}` }) // D9
-  phoneRemote(`Laki: remote access is on${r.pin ? ' (its PIN is on your Mac)' : ''}: tap to open it`, { url: remoteView()?.link, open: r.open })
+  activity({ line: `started: ${lan ? 'the local network, with a PIN' : ts ? (funnel ? 'Tailscale Funnel' : 'Tailscale') : host ? `My domain (${host})` : open ? 'a quick tunnel, anyone with the link' : pin ? 'a quick tunnel with a PIN' : `a quick tunnel for ${mail}`}${hours ? `, ${hours} h` : ''}${o.lock ? ', as the Mac locked' : ''}` }) // D9
+  if (!lan) phoneRemote(`Laki: remote access is on${r.pin ? ' (its PIN is on your Mac)' : ''}: tap to open it`, { url: remoteView()?.link, open: r.open })
   log(`remote access at ${r.url} for ${ts ? `${funnel ? 'the internet (Tailscale Funnel)' : `the tailnet's devices (${peers} more online)`} with the link${pin ? ' and its PIN' : ''}` : mail || (pin ? `the link and its PIN (${r.left} wrong tries stop it)` : 'anyone with the link (no email)')}, ${r.until ? `until ${new Date(r.until).toISOString()}` : 'until stopped'}`)
   changed()
   return remoteView()
@@ -762,6 +766,12 @@ export async function remoteStart(o: StartOpts): Promise<Remote | undefined> {
 // permanent tunnels' connector (connect: its ingress has it; it starts itself again). bin: tailscale's, from
 // remoteStart's check (else checked here: a restart's)
 async function remoteUp(r: RemoteRun, bin?: string): Promise<string | undefined> {
+  if (r.via === 'lan') {
+    const l = await lanServe(daemonPort, () => remote === r && !!r.used, why => remote === r && (log(`remote access: the local network's door ended (${why})`), remoteStop(why)))
+    if (remote !== r) return void l.stop() // stopped meanwhile: the port isn't left open
+    Object.assign(r, { cf: l, lan: l })
+    return l.url
+  }
   const target = `http://127.0.0.1:${daemonPort}`
   if (r.host) {
     await connect()
@@ -888,7 +898,7 @@ export function same(a: string, b: string | undefined) {
 // one tab's token instead (its address is new each start)
 const DEVICE_COOKIE = '__Host-laki-device'
 const PAIR_MS = 10 * 60e3
-const stable = (r: RemoteRun) => !!(r.host || r.via)
+const stable = (r: RemoteRun) => !!(r.host || r.via === 'tailscale') // not the local network's: new each start, as a quick one
 // a quick tunnel's page waits for an Allow on the Mac (main.ts' quickAsk) before anything of Laki's reaches it, once
 // per page token (the link opens once, into one tab): its reconnects aren't asked again, a restart's are. A test's
 // daemon only with LAKI_TEST_QUICK_ASK=1
@@ -1201,6 +1211,7 @@ export function remoteTick(now?: number) {
   const r = remote
   if (r?.lockUntil && at >= r.lockUntil) Object.assign(r, { lockUntil: undefined, left: triesOf() }), changed() // D5: the wait is over
   if (r?.graceUntil && at >= r.graceUntil) return log('remote access: the Mac unlocked a minute ago: stopped'), remoteStop('you came back to the Mac') // D9
+  if (r?.lan && !lanHere(r.lan.ip)) return log('remote access: this Mac left that network: stopped'), remoteStop('this Mac left that network')
   devicesTidy(at)
   const lim = idleLimit(r)
   if (r && lim !== undefined) {
@@ -1242,7 +1253,7 @@ export function remoteTick(now?: number) {
 // LAKI_CHECK_URL's address is fetched (no network); none set, no check
 const CHECK_MS = 10_000
 export function selfCheck(r: RemoteRun | undefined = remote, restartAfter = 2, now = Date.now()): Promise<RemoteCheck | undefined> {
-  if (!r || remote !== r || !r.url) return Promise.resolve(undefined)
+  if (!r || remote !== r || !r.url || r.via === 'lan') return Promise.resolve(undefined) // M54: nothing between it and you to check
   r.checking ??= (async () => {
     const t0 = Date.now()
     let c: RemoteCheck

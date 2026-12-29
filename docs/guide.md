@@ -1197,7 +1197,12 @@ email address only, unless you leave the email out on purpose (below).
 - When the page can't reach Laki it says why: Cloudflare's sign-in ran out (it reloads, to sign in again), the
   link ended (remote access stopped or started again: open the newest one), or the Mac is out of reach.
 - *Address*: *Tailscale* (recommended when it's on this Mac: stable and private), *My domain* (once your named
-  tunnel is set up in Settings › *Tunnels*) or *Quick tunnel* (a random trycloudflare.com address, new each start).
+  tunnel is set up in Settings › *Tunnels*), *Local network* (below) or *Quick tunnel* (a random trycloudflare.com address, new each start).
+  *Local network*: no tunnel and no internet: another device on this Mac's Wi-Fi opens `https://<this Mac's address>:4870` by the
+  QR and a PIN, both new each start. The certificate is Laki's own, so the browser warns: on Android or a computer go on once the
+  SHA-256 it shows is the one in Settings; an iPhone or iPad needs the certificate installed and trusted (AirDrop it with *Show the
+  certificate in Finder*; Settings › General › VPN & Device Management, then About › Certificate Trust Settings). It stops with
+  *Stop*, its time, a restart of Laki, or when the Mac leaves that network, and never starts by itself. It needs `openssl` (macOS has it).
   Tailscale and My domain keep their address, so a bookmark on your phone keeps working; a quick tunnel's changes
   every time. *My domain* is at `https://<name>.<your domain>` (the name: `laki` unless you type another), through
   your named tunnel's cloudflared (Expose's permanent tunnels share it), with Laki's PIN always: cloudflared can't
