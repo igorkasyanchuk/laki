@@ -20,6 +20,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An extension that shows a workspace's diff sees an edit that leaves the number of lines as it was, within a minute.
 - With several extensions in one linked folder, saving one fetches that one again, not its neighbours.
 - *Archived workspaces* (⌘K, or *Archived · N* at the foot of the sidebar): all of them, whatever the project, with a search (*#412* too), *Merged* and *Expiring soon*, and Restore or Delete for one or several at once.
+- Git stopped halfway (sleep, a restart) leaves a lock file that fails every Ship, Update and commit after: Laki now says so in plain words, with *Remove lock and try again*. One a running git holds is named and never removed.
 
 ## 0.117.0 · Dec 29, 2026
 

@@ -136,7 +136,7 @@ import { elicitAnswer } from './elicit.ts'
 import { projectSkills, wsTools } from './wsTools.ts'
 import { gatedBrowse, gateLog } from './browserGate.ts'
 import { type Follower, followNew, followsOff } from './botFollow.ts'
-import { wakeOn, wakeTick } from './wakeOn.ts'; import { napTick } from './flowSleep.ts'
+import { wakeOn, wakeTick } from './wakeOn.ts'; import { napTick } from './flowSleep.ts'; import { gitLock, gitUnlock } from './worktreeOps.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { keptNames, secretsBack, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { runPart, fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
@@ -619,7 +619,7 @@ const api = {
   conflictApply: (p: In<typeof conflictApply>) => conflictApply(p),
   conflictReopen: (p: In<typeof conflictReopen>) => conflictReopen(p),
   conflictAsk: (p: In<typeof conflictAsk>) => conflictAsk(p),
-  wsUpdate: async (p: In<typeof prMod.wsUpdate> & { byBot?: unknown; byChat?: unknown }) => botWork.updateGiven(p) ?? prMod.wsUpdate(p), // F8 { ws, how?: 'rebase' | 'resolve' | 'continue' | 'abort' }: its base merged in (or its agent told to), or rebased onto; a paused rebase, merge, cherry-pick or revert to its agent, continued or aborted; an agent: its own workspace's only
+  gitLock: (p: In<typeof gitLock>) => gitLock(p), gitUnlock: (p: In<typeof gitUnlock>) => gitUnlock(p), wsUpdate: async (p: In<typeof prMod.wsUpdate> & { byBot?: unknown; byChat?: unknown }) => botWork.updateGiven(p) ?? prMod.wsUpdate(p), // F8 { ws, how?: 'rebase' | 'resolve' | 'continue' | 'abort' }: its base merged in (or its agent told to), or rebased onto; a paused rebase, merge, cherry-pick or revert to its agent, continued or aborted; an agent: its own workspace's only
   prLog: (p: In<typeof prMod.prLog>) => prMod.prLog(p), // { ws, job }: a failing check's log, its steps named (Info's Log)
   prArtifacts: (p: In<typeof prArtifacts>) => prArtifacts(p), // { ws }: its PR's head commit's reports on GitHub (side panel's Artifacts, laki pr --artifacts)
   logs: (p: In<typeof core.logs>) => core.logs(p), // development mode's: ws:<id> or widget:<id> (an agent's: its own workspace's, agentNo)

@@ -171,6 +171,9 @@ changing it: [AGENTS.md](../AGENTS.md).
   conflict, the conflicts chip (the PR's, or one beside *↓n*) says where, *2 files, 3 places*; its click lists each
   file with its places and kind (content, delete/modify, rename), and one opens it in the Review tab (a lock file:
   regenerate it). The message its agent gets names them too.
+- A git command that stopped halfway (sleep, a restart, a full disk) leaves a lock file, and Ship, *Update* and commits fail
+  on it from then on. Laki names it: left over, *Remove lock and try again* takes it away and goes on; while a git still runs
+  in that repository, or under a minute after it was made, Laki says who holds it and leaves it. An agent can't remove one.
 - **Conflicts by hand**: when git stopped in the middle of a merge, a rebase, a cherry-pick or a revert, the status
   bar's *⚠ Merging · 2* (or *By hand* on the card over the prompt, or ⌘K) opens each conflicted file: *Mine*, *Theirs*,
   *Both*, *Edit* or *Send this one to agent* for each place, or one whole side (a binary, a file one side deleted). Mine

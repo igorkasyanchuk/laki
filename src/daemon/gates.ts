@@ -691,7 +691,7 @@ export const GATES: Record<string, Gate> = {
   widgetReload: { who: 'open', agent: 'ok', remote: 'full' },
   widgetRemix: { who: 'open', agent: 'ok', remote: 'no' },
   widgetContext: { who: 'open', agent: 'ok', remote: 'answer', read: true },
-  widgetFace: { who: 'open', agent: 'ok', remote: 'answer', read: true }, // U361
+  widgetFace: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // U361
   widgetRender: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   widgetRestore: { who: 'from', agent: 'ok', remote: 'no' },
   widgetRm: { who: 'from', agent: 'ok', remote: 'no' },
@@ -737,6 +737,8 @@ export const GATES: Record<string, Gate> = {
   wsFilesBack: { who: 'from', agent: { no: "put back a workspace's files a Restore couldn't (the user does, from its card)" }, remote: 'full' },
   wsTrashRestore: { who: 'from', agent: { no: 'bring back a deleted workspace (the user does, from Settings › Resources)' }, remote: 'full' },
   wsTrashRm: { who: 'from', agent: { no: "empty the deleted workspaces' trash (the user does, in Settings › Resources)" }, remote: 'no' },
+  gitLock: { who: 'from', agent: { no: "look at a git lock in a workspace (Remove lock is the user's)" }, remote: 'full' }, // F280
+  gitUnlock: { who: 'from', agent: { no: 'remove a git lock: another git may hold it' }, remote: 'full' },
   wsUpdate: { who: 'from', agent: 'own', remote: 'full' },
 }
 // the sets each gate reads, made from GATES. A value outside its field's lands in none of its gate's sets (main.ts throws

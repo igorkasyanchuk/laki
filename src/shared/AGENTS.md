@@ -56,6 +56,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/island.ts` | the bubbles' island (floaterAt notch): where the pill and its card go, which card shows next, when one folds; a reply's words |
 | `src/shared/widget.ts` | widgets' template language, views, base CSS (the UI kit's too), `uiBehave`, a JS widget's page |
 | `src/shared/kvFile.ts` | R370: an extension's store file, one writer at a time: the daemon's and its script's helper's (`RUN_JS` embeds it) |
+| `src/shared/gitLocked.ts` | F280: git's words for a lock in its way (`lockIn`), and what is known of it |
 | `src/shared/widgetNet.ts` | S114: what an extension's page may reach: off, exact https origins or all: checked (`netOf`), as a policy (`netCsp`) |
 | `src/shared/widgetUi.ts` | the UI kit: its elements, `uiHtml`, `uiCheck`, `UI_SAMPLES` |
 | `src/shared/widgetCss.ts` | F268: the UI kit's styles (`UI_CSS`) and every extension's (`WIDGET_CSS`) |

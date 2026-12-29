@@ -151,6 +151,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/mediaStep.ts` | U194: `MediaBig`'s moves (`stepOf`) and the pictures that come meanwhile (`picsMore`) |
 | `src/renderer/src/readerPics.tsx` | U194: the Reader's big picture through all of its chat's (`useReaderPics`, in `MediaBig`) |
 | `src/renderer/src/Archived.tsx`, `archivedFilter.ts`, `archived.css` | U362: every archived workspace: search, Merged and Expiring soon, Restore and Delete, the ticked ones too (WsRemove.tsx `rmSome`) |
+| `src/renderer/src/GitLock.tsx` | F280: a git command that failed on a lock: who holds it, or Remove lock and try again (App's `call`, Ship's steps) |
 | `src/renderer/src/WidgetNet.tsx` | S114: an extension's Network access: Off, These sites, All https sites (its card, and where it's turned on) |
 | `src/renderer/src/uiblock.css` | U360: UiBlock's own: a button's prompt under its block, over whatever the block draws |
 | `src/renderer/src/UiBlock.tsx` | F15: a laki-ui block drawn with the UI kit in a shadow root: the Reader's, and Laki AI's and a bot's chat (`ChatUi`: send or fill); U360: a prompt that isn't its button's label shown whole under the block, Send and Edit, outside the shadow root |

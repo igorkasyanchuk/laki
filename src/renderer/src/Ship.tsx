@@ -289,7 +289,7 @@ export function ShipSheet({ ws, title, busy, land, merge, held, paused, onLine, 
   if (runs && onShow && !lost)
     return (
       <Modal title={title} onClose={onClose} wide sheet modeless className="ship-sheet ship-peek">
-        <ShipSteps run={run} lab={ws.pr?.forge === 'gitlab'} onAgent={onAgent} onShow={() => (onClose(), onShow(runs))} onBack={() => (setRuns(undefined), load(true))} onClose={onClose} />
+        <ShipSteps ws={ws.id} run={run} lab={ws.pr?.forge === 'gitlab'} onAgent={onAgent} onShow={() => (onClose(), onShow(runs))} onBack={() => (setRuns(undefined), load(true))} onClose={onClose} />
       </Modal>
     )
   return (

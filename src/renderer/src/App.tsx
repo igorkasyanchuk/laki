@@ -1,4 +1,5 @@
 import type { PortBusy } from '../../shared/portBusy'
+import { lockIn } from '../../shared/gitLocked'
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -909,7 +910,14 @@ export function App() {
     window.addEventListener('contextmenu', f)
     return () => window.removeEventListener('contextmenu', f)
   }, [])
-  const call = useCallback(((method: Method, params?: ParamsOf<Method>) => api.call(method, params).catch(e => (fail(e), Promise.reject(e)))) as Call, [])
+  // F280: failed on a lock git left: asked (GitLock.tsx), then tried again; else its toast
+  const call = useCallback(((method: Method, params?: ParamsOf<Method>) => api.call(method, params).catch(async (e: Error) => {
+    const p = params as { ws?: unknown; id?: unknown } | undefined
+    const again = lockIn(String(e?.message)) ? await import('./GitLock').then(m => m.lockAsk(String(p?.ws ?? p?.id ?? ''), e.message)).catch((x: Error) => (fail(x), false)) : undefined
+    if (again) return call(method, params as never)
+    if (again === undefined) fail(e)
+    throw e
+  })) as Call, [])
   // Done means checked, offered once per project (laki.checkOffered) as a turn ends in one with a test or lint script
   // and no check of its own yet. Above the early return (no view yet): the
   // socket's handler is the first render's, where a const further down is never set
