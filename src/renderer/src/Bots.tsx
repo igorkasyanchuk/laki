@@ -736,7 +736,7 @@ function TaskFacts({ bot, thread, title, onErr }: { bot: string; thread: string;
 // Activity: what it did on its own (a wake-up, a check-in, a routine, another bot, Telegram; never your own word: the
 // chat has those), by day, newest first (botActs); a click opens the workspace, a merge's its PR; an archive's Restore
 // while the workspace is still archived
-const DID: Record<BotAct['kind'], string> = { tab: 'Closed its helper', merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:', 'vault-http': 'Request:', task: 'Task:', answer: 'Answered' }
+const DID: Record<BotAct['kind'], string> = { tab: 'Closed its helper', merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:', 'vault-http': 'Request:', task: 'Task:', answer: 'Answered', run: 'Went on in the background:' }
 // U32: a command's output (botProcOut: masked, the last 32 KB), read every 2 s while it works; its end in sight unless you
 // scrolled up
 // U37: what goes on in the background while its chat is still: its agents and shells at work or asking (a click opens the tab; U45: an agent's Stop beside it), its

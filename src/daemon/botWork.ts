@@ -32,8 +32,8 @@ import { redact } from './share.ts'
 import { applyTidyPlan, validateTidyPlan } from '../shared/memoryTidy.ts'
 import { aiUsage, NOT_MINE, refuseMine, aiBotDid, botsSpentSince, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiStop, aiTurn, aiWake } from './ai.ts'
 import { parseSlash, slashNo, snoozeOf } from '../shared/botSlash.ts'
-import { execGroup, killGroup, own } from './resources.ts'
-import { MAX_TEXT, MEDIA_MAX } from './files.ts'
+import { killGroup, own } from './resources.ts'
+import { MEDIA_MAX } from './files.ts'
 import { PDF_MAX, type PdfDoc, pdfOf } from './pdf.ts'
 import { realOf } from './wrapBox.ts'
 import { artFile, artifactList, artifacts, artNo, links, page } from './artifacts.ts'
@@ -1282,6 +1282,9 @@ const RUN_OUT = 64 << 10
 // dropped. ponytail: an adopted one's end is seen by its pid (procsView), not a close
 const PROCS_AT = 8
 const PROCS_KEPT = 10
+const FG_MS = Number(process.env.LAKI_BOT_FG_MS) || 300_000 // A193: a command its turn waits for, then a background one
+const FG_SAYS = '5 minutes'
+const atWorkOf = (bot: string) => (procs.get(bot) ?? []).filter(x => x.exit === undefined).length
 type Proc = { pid: number; cmd: string; cwd: string; at: number; out: string; exit?: number | string; end?: number; c?: ChildProcess; lstart?: string; adopted?: true; thread?: string /* A136: the thread it was started in: its end is told there */ }
 const procs = new Map<string, Proc[]>() // bot id → its background commands, oldest first
 const procOut = (x: Proc, n = 2048) => x.out.slice(-n)
@@ -1394,40 +1397,70 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
   const cwd = realOf(o.cwd ? String(o.cwd) : box.work)
   if (!existsSync(cwd) || ![box.work, ...box.writes, ...box.reads].some(d => within(realOf(d), cwd))) throw new Error(`${o.cwd}: its work folder, one of its folders or a project's`)
   const turn = aiTurn(turnChat(b.id, o.botChat))
-  const mineNow = procs.get(b.id) ?? []
-  if (o.background && mineNow.filter(x => x.exit === undefined).length >= PROCS_AT) throw new Error(`${PROCS_AT} of its commands at work already: stop one first (laki_bot_run stop with its pid)`) // before Ask me's card
+  if (o.background && atWorkOf(b.id) >= PROCS_AT) throw new Error(`${PROCS_AT} of its commands at work already: stop one first (laki_bot_run stop with its pid)`) // before Ask me's card
   if (b.level === 'ask') {
     const home = realOf(homedir())
-    const r = await aiPermission({ tool: 'Bash', input: { command: cmd, cwd: within(home, cwd) ? `~${cwd.slice(home.length)}` : cwd, ...(o.background ? { background: true } : {}) }, chat: turnChat(b.id, o.botChat) })
+    const r = await aiPermission({ tool: 'Bash', input: { command: cmd, cwd: within(home, cwd) ? `~${cwd.slice(home.length)}` : cwd, ...(o.background ? { background: true } : { movesOn: FG_SAYS }) }, chat: turnChat(b.id, o.botChat) })
     if (!r.allow) throw new Error(r.message ?? 'The user said no.')
   }
   const run = box.wrap('/bin/sh', ['-c', cmd])
-  const env = { ...keptEnv(process.env), ...box.env }
-  if (o.background) {
-    const c = spawn(run.cmd, run.args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
-    if (!c.pid) return run.done(), await new Promise((_, no) => c.once('error', no))
-    const thread = botThreadOf(turnChat(b.id, o.botChat))
-    const x: Proc = { pid: c.pid, cmd, cwd, at: Date.now(), out: '', c, ...(thread && { thread }) }
-    const take = (d: string) => void (x.out = (x.out + d).slice(-RUN_OUT))
-    for (const r of [c.stdout!, c.stderr!]) r.setEncoding('utf8'), r.on('data', take) // a character split across chunks kept whole
-    c.once('close', code => {
-      const itself = x.exit === undefined
-      ;(x.exit ??= code ?? 1), (x.end = Date.now()), run.done(), procsSave(b.id)
-      if (itself) procTold(b.id, x)
-      changed()
-    })
+  const c = spawn(run.cmd, run.args, { cwd, env: { ...keptEnv(process.env), ...box.env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  if (!c.pid) return run.done(), await new Promise((_, no) => c.once('error', no))
+  const thread = botThreadOf(turnChat(b.id, o.botChat))
+  const x: Proc = { pid: c.pid, cmd, cwd, at: Date.now(), out: '', c, ...(thread && { thread }) }
+  // what a foreground one answers with, each kept to its last part; x.out: both as they came, a background one's
+  const said = { out: '', err: '', cut: false }
+  for (const [k, r] of [['out', c.stdout!], ['err', c.stderr!]] as const)
+    r.setEncoding('utf8'), // a character split across chunks kept whole
+      r.on('data', (d: string) => {
+        const max = k === 'out' ? RUN_OUT : 8192
+        said.cut ||= said[k].length + d.length > max
+        ;(said[k] = (said[k] + d).slice(-max)), (x.out = (x.out + d).slice(-RUN_OUT))
+      })
+  let back = false // one of its background commands: its end told by itself
+  const keep = () => {
+    back = true
     own(c, `${b.name}: ${cmd.slice(0, 60)}`)
-    procs.set(b.id, [...mineNow.filter(p => p.exit === undefined), ...mineNow.filter(p => p.exit !== undefined).slice(-PROCS_KEPT + 1), x])
+    const l = procs.get(b.id) ?? []
+    procs.set(b.id, [...l.filter(p => p.exit === undefined), ...l.filter(p => p.exit !== undefined).slice(-PROCS_KEPT + 1), x])
     void lstartOf(x.pid).then(l => l && x.exit === undefined && ((x.lstart = l), procsSave(b.id))) // R29: kept for a restart
     changed()
-    return { pid: x.pid, running: true, note: 'you are told when it ends; laki_bot_run ps: its output so far; stop with its pid' }
   }
-  return new Promise(resolve =>
-    execGroup(run.cmd, run.args, { cwd, env, timeout: 300e3, maxBuffer: MAX_TEXT, signal: turn.signal }, (e, out, err) => (
-      run.done(),
-      resolve({ exit: e ? (turn.signal?.aborted ? 'stopped' : e.killed ? 'over 5 minutes or too much output: stopped' : (e.code ?? 1)) : 0, out: out.slice(-RUN_OUT), ...(err && { err: err.slice(-8192) }) })
-    )),
+  const ended = new Promise<number>(ok =>
+    c.once('close', code => {
+      const itself = x.exit === undefined
+      ;(x.exit ??= code ?? 1), (x.end = Date.now()), run.done()
+      if (back) procsSave(b.id), itself && procTold(b.id, x), changed()
+      ok(code ?? 1)
+    }),
   )
+  if (o.background) return keep(), { pid: x.pid, running: true, note: 'you are told when it ends; laki_bot_run ps: its output so far; stop with its pid' }
+  // A193: waited for FG_MS, then it goes on as a background one (no room there: stopped, that said); the turn's Stop before
+  // that ends its group
+  const end = (why: string) => {
+    if (x.exit !== undefined) return
+    x.exit = why
+    killGroup(c)
+    setTimeout(() => (c.stdout?.destroy(), c.stderr?.destroy()), 5000).unref() // one that left the group keeps the pipe: close anyway
+  }
+  const stop = () => end('stopped')
+  turn.signal?.addEventListener('abort', stop, { once: true })
+  if (turn.signal?.aborted) stop()
+  let timer: NodeJS.Timeout | undefined
+  const moved = new Promise<true>(ok => {
+    timer = setTimeout(() => {
+      if (x.exit !== undefined) return
+      if (atWorkOf(b.id) >= PROCS_AT) return end(`over ${FG_SAYS}, and ${PROCS_AT} of its commands are at work in the background already: stopped`)
+      keep(), ok(true)
+    }, FG_MS)
+  })
+  const on = await Promise.race([moved, ended.then(() => false as const)])
+  clearTimeout(timer)
+  turn.signal?.removeEventListener('abort', stop)
+  const tail = { out: said.out, ...(said.err && { err: said.err }), ...(said.cut && { cut: true }) }
+  if (!on) return { exit: x.exit, ...tail }
+  botAct(b.id, { kind: 'run', label: cmd, origin: turn.own ? 'your message' : 'Laki' }) // on your own message too: it goes on without its turn
+  return { running: true, pid: x.pid, ...tail, note: `It passed ${FG_SAYS} and goes on in the background: end your turn, you are told as it ends` }
 }
 
 // main.ts' api: these methods as they are (GATES has each one's row)

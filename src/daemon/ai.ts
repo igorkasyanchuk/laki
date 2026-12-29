@@ -20,7 +20,7 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeBudget, claudeNoteFile, codexFlag, codexWebOff, NO_WEB_OFF, probesReady } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
-import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type LosePeek, loseWords, wsLose, wsLoseParts } from '../shared/tools.ts'
+import { runTail, aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type LosePeek, loseWords, wsLose, wsLoseParts } from '../shared/tools.ts'
 import { AGENT_NAMES, agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
@@ -230,7 +230,7 @@ async function aboutWidget(id: string) {
 }
 // the AI's tools: the MCP server's (laki_schedule_add too: it acts only when asked), but laki_progress, laki_spec_done (an agent's Spec) and agents' memory (an agent's own; it keeps the user's with laki_memory_write),
 // and the skill's
-const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc, undefined, 'Laki AI').map(t => (t.name === 'laki_state' ? { ...t, run: (a: Record<string, unknown>) => t.run({ full: false, ...a }) } : t)) /* A60: a line a workspace under TOOL_TEXT, unless full */.filter(t => !['laki_progress', 'laki_remember', 'laki_name', 'laki_secret', 'laki_spec_done', 'laki_wait_on'].includes(t.name) && (!botOnly(t.name) || !!botIdOf(chat))), ...(skilled() ? skillTools(rpc) : [])] // its looks said as its own (aiRpc)
+const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc, undefined, 'Laki AI').map(t => (t.name === 'laki_state' ? { ...t, run: (a: Record<string, unknown>) => t.run({ full: false, ...a }) } : t.name === 'laki_bot_run' ? { ...t, run: (a: Record<string, unknown>) => t.run(a).then(runTail) } : t)) /* A60: a line a workspace under TOOL_TEXT, unless full */.filter(t => !['laki_progress', 'laki_remember', 'laki_name', 'laki_secret', 'laki_spec_done', 'laki_wait_on'].includes(t.name) && (!botOnly(t.name) || !!botIdOf(chat))), ...(skilled() ? skillTools(rpc) : [])] // its looks said as its own (aiRpc)
 
 // ---------- the key: a file only you can read, never in state.json or the view
 

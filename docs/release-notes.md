@@ -50,6 +50,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Settings › Resources has *Sleep* for every agent Laki can put to sleep, not only Claude and Codex; none sleeps by itself with a line you typed and didn't send.
 - Every branch at a glance: *Branches behind their base…* (⌘K, the ↓ in the status bar, the sidebar's filter), `laki branches` and an agent's `laki_branches` show each session against its base after one fetch, with its conflicts, PR and agents. *Update all* merges the clean ones without an agent, asks one only where it conflicts, and skips those at work or with uncommitted files, saying why. Nothing is pushed.
 - A bot can ask and say what it does by itself: *Goes with release-2 at 10:00* on its question, with *Wait for me*. No answer by then and it goes on with that, once; *Change* sends your pick after. Only for small questions: a merge, a delete, money, a secret or a permission still waits for your Yes.
+- A bot's command that takes over 5 minutes is no longer stopped: it goes on in the background, the bot gets what it printed so far, and Laki tells it when the command ends (*Went on in the background* in its Activity, Stop in its strip). A very long output keeps its last part and the command's real exit code.
 
 ## 0.115.0 · Dec 28, 2026
 

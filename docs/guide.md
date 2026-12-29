@@ -3446,7 +3446,7 @@ through `<` or `>`, or holds a secret is asked each time. A command's card names
 running after the reply: that is allowed apart. Settings › Permissions lists them, × takes one back. At Ask
 me and Full it runs in Laki's sandbox (macOS): it writes only its work folder and its Read & write folders, reads your
 projects, reaches the sites you list (none: all). On OpenRouter or Your endpoint its shell is `laki_bot_run`: a
-command it waits for (5 minutes at most), or one in the background (a server, a long job), its pid back at once, so
+command it waits for (past 5 minutes it goes on in the background, and the bot is told as it ends), or one in the background (a server, a long job), its pid back at once, so
 several run at the same time; it lists and stops its own by pid. Its Activity shows them under *Commands*, each with
 its pid, *Log* (the last of what it printed, live, with *Copy*) and *Stop*; quitting Laki stops them. A write outside its folders is refused without asking. The sandbox hides your Keychain, where claude keeps its sign-in, so a
 bot on claude at Ask me or Full signs in with a token of its own: run `claude setup-token` in a terminal (a year, on

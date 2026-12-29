@@ -67,6 +67,8 @@ export const toolArgs = (name: string, a: unknown) => (name === 'laki_notice' ? 
 export const toolGroup = (name: string) => Object.keys(GROUPS).find(g => GROUPS[g].tools.includes(name))
 export type Rpc = <T = any>(method: string, params?: any, timeoutMs?: number) => Promise<T> // the tools call names they're handed: conn.ts rpcAny (T14), not the typed rpc
 export const str = (description: string) => ({ type: 'string', description })
+// A193: a command's output for a model that reads so much of a tool's result (max): its last part, not its first
+export const runTail = (r: unknown) => ((x: { out?: unknown }) => (typeof x?.out === 'string' && x.out.length > 9000 ? { ...x, out: x.out.slice(-9000), cut: true } : r))(r as { out?: unknown })
 const TEXT = { type: 'string' } // its name says it all: a description here is context in every turn
 const schemaIn = (a: { schema?: unknown }) => (a.schema === undefined ? {} : { schema: a.schema }) // no key when none is given: a gate that names what it allows (Telegram's) refuses one it doesn't know
 const BOT_SCHEMA = { type: 'object', description: 'bots: its answer as JSON of it' } // A118
@@ -1113,7 +1115,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_run',
     title: 'Run a command (a bot)',
     does: 'write',
-    description: "Bots only, at Ask me or Full: a shell command in Laki's sandbox, in your work folder (default), your folders or a project's (cwd; read only: to change it, a workspace). Ask me asks first. 5 minutes at most: exit and output back. background: its pid at once, no limit (a server; several: a call each); ps: yours; stop: a pid.",
+    description: "Bots only, at Ask me or Full: a shell command in Laki's sandbox, in your work folder (default), your folders or a project's (cwd; read only: to change it, a workspace). Ask me asks first. Exit and output back; past 5 minutes it goes on in the background. background: its pid at once (a server; several: a call each); ps: yours; stop: a pid.",
     max: 12000,
     inputSchema: obj({ cmd: str('the command (sh -c)'), cwd: str('yours or a project path'), background: { type: 'boolean' }, ps: { type: 'boolean' }, stop: { type: 'number' } }),
     run: a => rpc('botShell', { cmd: a.cmd, cwd: a.cwd, background: a.background, ps: a.ps, stop: a.stop }, 6 * 60e3),
