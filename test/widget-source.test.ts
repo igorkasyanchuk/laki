@@ -1,5 +1,6 @@
 // An extension's data from somewhere other than its fetch: a text typed in, a file of this Mac or a URL, picked on its
 // card (widgetSet source) or given by widget.json; JSON is its data, anything else { text }
+import { capOk, capSays, spentMore } from '../src/daemon/widgetSpend.ts'
 import { strict as assert } from 'node:assert'
 import { createServer } from 'node:http'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -389,4 +390,45 @@ test("a URL source reaches this Mac only as written, never by a redirect; elsewh
   await idle()
   await rig.rpc('widgetSet', { id: 'u', source: { kind: 'url', url: `http://127.0.0.1:${rig.info().port}/rpc` } })
   await said(/can't call Laki's own port/)
+})
+
+test("F135: what an extension's agent costs a day: counted with its log off, no limit till you set one; past it nothing runs till tomorrow, but yours after a yes; an agent can't set it", async t => {
+  const day = Date.parse('2026-03-04T12:00:00')
+  const first = { capUsd: 1, spent: spentMore({}, 0.8, day) }
+  const s = { ...first, spent: spentMore(first, 0.4, day) }
+  assert.deepEqual([s.spent.usd.toFixed(1), s.spent.runs], ['1.2', 2])
+  assert.equal(capSays(s, day), 'paused: $1.20 of $1.00 a day: runs again tomorrow')
+  assert.equal(capSays(s, day + 86400e3), undefined, 'the next day')
+  assert.deepEqual([capOk(''), capOk(null), capOk('0.5')], [undefined, undefined, 0.5])
+  assert.throws(() => capOk(0.01), /\$0.05 to \$100/)
+
+  const rig = await world(t)
+  const dir = join(rig.data, 'widgets', 'costs')
+  mkdirSync(dir, { recursive: true })
+  const m = { name: 'Costs', source: { kind: 'ai', prompt: 'words at $0.4' }, sample: { text: 'x' }, ui: { type: 'text', text: '{{text}}' }, actions: { say: { ai: 'words at $0.4 for {{arg}}' }, free: { ai: 'words no price' } } }
+  writeFileSync(join(dir, 'widget.json'), JSON.stringify(m))
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'costs', on: true })
+  const runs = (n: number) => until(async () => (x => x.spent?.runs === n && !x.running && x)(await find(rig, 'costs')), `${n} runs`)
+  let v = await runs(1)
+  assert.deepEqual([v.spent.usd, v.capUsd, v.paused], [0.4, undefined, undefined], 'no limit unless set')
+  await rig.rpc('widgetSet', { id: 'costs', capUsd: 1 })
+  assert.equal((await rig.rpc('widgetRun', { id: 'costs' })).ok, true)
+  assert.equal((await rig.rpc('widgetAction', { id: 'costs', action: 'say', arg: 'x' })).ok, true, 'an action counts too')
+  v = await runs(3)
+  assert.match(v.paused, /^paused: \$1\.20 of \$1\.00 a day: runs again tomorrow$/)
+  assert.match((await rig.rpc('widgetRun', { id: 'costs' })).error, /paused: \$1\.20 of/, 'the fourth')
+  assert.match((await rig.rpc('widgetAction', { id: 'costs', action: 'say', arg: 'x' })).error, /Costs's agent is paused/)
+  assert.equal((await rig.rpc('widgetRun', { id: 'costs', over: true })).ok, true, 'yours, after a yes')
+  await runs(4)
+  // an agent's: neither the limit nor a run past it
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'costs-agent', noSetup: true })
+  const from = { ws: ws.id, tab: (await until(() => rig.tab(ws.id), 'an agent'))!.id }
+  await assert.rejects(rig.rpc('widgetSet', { id: 'costs', capUsd: 50, from }), /only you can change its spend a day/)
+  assert.equal((await rig.rpc('widgetRun', { id: 'costs', over: true, from })).ok, false)
+  // one that names no price: counted
+  await rig.rpc('widgetSet', { id: 'costs', capUsd: null })
+  assert.equal((await rig.rpc('widgetAction', { id: 'costs', action: 'free' })).ok, true)
+  assert.equal((await runs(5)).spent.noCost, 1)
 })

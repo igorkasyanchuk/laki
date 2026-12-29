@@ -155,6 +155,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/widgetLogs.ts` | an extension's log file: its runs' stderr, Laki's lines, `laki widget log` |
 | `src/daemon/widgetEvents.ts` | events and their handlers, gates before a ship, merge or archive, streams |
 | `src/daemon/toolOut.ts` | F128: an extension tool's output for an agent: its start, and all of a long one in a file |
+| `src/daemon/widgetSpend.ts` | F135: an extension's agent runs a day: what they cost, the limit you set |
 | `src/daemon/widgetTools.ts` | tools for agents, the asks before they run, grants, an AI source's permission asks |
 | `src/daemon/widgetEnv.ts` | F125: with Hide secrets on, what an extension's commands get of this Mac's environment (`widgetEnv`: `needs.env` let through), the held names one mentions (`heldNamed`) |
 | `src/daemon/widgetTrust.ts` | what a Yes holds for: `filesHash`, a repo extension's whole folder (`repoFiles`, `dirHash`), `widgetWhat` |

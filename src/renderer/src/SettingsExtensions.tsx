@@ -19,7 +19,7 @@ import { describeHours, parseHours } from '../../shared/when'
 export type WidgetsApi = {
   list: WidgetView[]
   home?: string // Laki's own widgets folder
-  set: (id: string, p: { on?: boolean; seen?: string; log?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; source?: WidgetSource | null; name?: string; allow?: string[]; hours?: string; when?: WidgetWhen | null; order?: number | null }) => Promise<unknown> // when (P2): {} always, null widget.json's again; hours: its own working hours ('': Settings'); seen: the files hash of what the user was shown (on only while it's that); ai: Laki AI may rewrite it (an hour); source: where its data comes from; name: widget.json's; allow: the tools its agent may use unasked
+  set: (id: string, p: { capUsd?: number | null; on?: boolean; seen?: string; log?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; source?: WidgetSource | null; name?: string; allow?: string[]; hours?: string; when?: WidgetWhen | null; order?: number | null }) => Promise<unknown> // when (P2): {} always, null widget.json's again; hours: its own working hours ('': Settings'); seen: the files hash of what the user was shown (on only while it's that); ai: Laki AI may rewrite it (an hour); source: where its data comes from; name: widget.json's; allow: the tools its agent may use unasked
   desk?: boolean // Desk is on: a place too
   nowhere?: boolean // the daemon takes the none place (widget.none)
   ungated?: number // S8: claude tabs started before a tool gate was on
@@ -27,7 +27,7 @@ export type WidgetsApi = {
   hours?: string // Settings › Extensions' working hours (settings.widgetHours): an extension's own empty one says it
   agents?: { name: string; agent: string }[] // the claude and codex profiles an AI source may run
   agent?: string // Settings › Extensions' pick of them (settings.widgetAgent)
-  run: (id: string, ws?: string) => Promise<unknown> // ws: a per-workspace one's instance (WidgetView.here)
+  run: (id: string, ws?: string, over?: boolean /* F135 */) => Promise<unknown> // ws: a per-workspace one's instance (WidgetView.here)
   stop?: (id: string) => Promise<unknown> // its agents' runs (an AI source's, an AI action's) stopped: WidgetView.agent
   rm?: (id: string) => Promise<unknown> // Delete: its folder and settings, to the trash (asked first; Undo brings it back)
   chats?: StudioChat[] // Laki AI's extension chats with nothing made yet, or at work: where you left off (Laki AI on)
@@ -54,6 +54,8 @@ export type WidgetsApi = {
   tryOnce?: (id: string, ws?: string) => Promise<{ ok: boolean; error?: string }> // its page's Try it live: its fetch once while off
   wsName?: (ws: string) => string // a grant's workspace, by name ('': no workspace, Laki AI's)
 }
+// F135: today's, in words: an agent that names no price is counted by its runs
+export const spentSays = (s: NonNullable<WidgetView['spent']>) => `${s.runs && s.noCost === s.runs ? 'Cost not reported' : `$${s.usd.toFixed(2)}`} today · ${s.runs} run${s.runs === 1 ? '' : 's'}${s.noCost && s.noCost < s.runs ? `, ${s.noCost} with no cost reported` : ''}`
 const ASK_SAYS = { always: 'asks every time', first: 'asks once per workspace', never: 'runs without asking' }
 
 const VIEWS: [WidgetSize, string][] = [
@@ -414,6 +416,28 @@ export function WidgetCard({ w, api }: { w: WidgetView; api: WidgetsApi }) {
                   }}
                 />
                 <span className="muted small">minutes</span>
+              </label>
+            </WcRow>
+          )}
+          {w.spent && (
+            <WcRow title="Spend a day" hint={`What its agent's runs cost: past it they wait for tomorrow. Empty: no limit. ${spentSays(w.spent)}${w.capUsd && w.spent.usd >= w.capUsd ? ' · paused till tomorrow' : ''}`}>
+              <label className="wc-every">
+                <span className="muted small">$</span>
+                <input
+                  key={w.capUsd ?? ''}
+                  type="number"
+                  min={0.05}
+                  max={100}
+                  step={0.05}
+                  aria-label="Its spend a day, dollars"
+                  defaultValue={w.capUsd ?? ''}
+                  placeholder="none"
+                  onKeyDown={enter}
+                  onBlur={e => {
+                    const v = e.target.value.trim()
+                    if (v !== String(w.capUsd ?? '')) void api.set(w.id, { capUsd: v ? Number(v) : null }).catch(() => {/* the toast says why */})
+                  }}
+                />
               </label>
             </WcRow>
           )}

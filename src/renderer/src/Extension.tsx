@@ -752,7 +752,12 @@ function Preview({ w, api, cfg, pick, setPick, spot = 0, field }: { w: WidgetVie
 function InspectHead({ w, cfg, tab, setTab, wsName, build }: { w: WidgetView; cfg: WidgetsApi; tab: ExtTab; setTab: (t: ExtTab) => void; wsName?: string; build?: boolean }) {
   const [menu, openMenu] = useMenu()
   const TABS_ = TABS.filter(([t]) => t !== 'build' || build)
-  const runNow = () => void cfg.run(w.id, w.here ?? undefined).catch(() => {})
+  // F135: past its spend a day: asked first, then this one run goes
+  const runNow = async () => {
+    const over = !!w.paused
+    if (over && !(await ask(`Run ${w.name} now?`, { text: `It's ${w.paused}. This run goes over your limit.`, ok: 'Run it anyway' }))) return
+    void cfg.run(w.id, w.here ?? undefined, over).catch(() => {/* its toast says why */})
+  }
   const more = () => [
     ...TABS_.map(([t, label]) => ({ label, hint: tab === t ? ON : undefined, run: () => setTab(t) })),
     null,

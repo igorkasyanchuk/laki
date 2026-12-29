@@ -57,7 +57,7 @@ export function extCfgOf(r: ExtCfgIn) {
     nowhere: hasCap(view, 'widget.none'),
     agents: (view?.presets ?? []).filter(p => profileOn(view?.settings, p) && (p.agent === 'claude' || p.agent === 'codex')).map(p => ({ name: p.name, agent: p.agent })),
     agent: settings.widgetAgent,
-    run: (id, ws) => call('widgetRun', { id, ws }),
+    run: (id, ws, over) => call('widgetRun', { id, ws, ...(over && { over }) }),
     stop: id => call('resourceStop', { key: `agent:${id}` }),
     // asked first, then the trash: Undo puts it back
     rm: bridge && (async id => {

@@ -77,6 +77,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A PR's checks at a glance: failing and running ones as rows, the passed and skipped ones as a line each (*42 passed*, a click opens it), a thin bar over them by state.
 - An extension sets its own time limits (`"timeout"`): a gate that runs tests may take up to 15 minutes. While a gate runs, Ship, Merge and an archive's row say *Checking… 0:42 / 5:00* with *Cancel*.
 - An extension tool's long output is no longer cut without a word: the agent gets its start and the path of a file with all of it, and the extension's log says so.
+- An extension whose data or answers come from an agent shows what it cost today, and its page has *Spend a day*: set one, and past it the agent waits for tomorrow (none by default).
 
 ## 0.115.0 · Dec 28, 2026
 

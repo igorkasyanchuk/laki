@@ -4,6 +4,7 @@
 // with the user's config. Only a list of them stays in memory: the page and the data are read when the app shows one.
 // Its logs, events (gates, streams), tools, trust, files and dev parts are widgetLogs.ts, widgetEvents.ts,
 // widgetTools.ts, widgetTrust.ts, widgetFiles.ts and widgetDev.ts, which it re-exports.
+import { capOk, capSays, type Spent, spentMore, spentOn } from './widgetSpend.ts'
 import { type ChildProcess } from 'node:child_process'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { accessSync, constants, existsSync, type FSWatcher, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
@@ -62,7 +63,7 @@ export type Manifest = { name?: string; timeout?: number; description?: string; 
 // sample: made-up data in the shape its fetch prints (sampleConfig: settings for it), for a preview before it runs (widgetRender sample)
 // what's stored per widget: the user's choices over the manifest's (config: each setting as text), and the last fetch
 // (at: when it ran; error: why it failed); net: its page may reach https sites (the user's switch, never widget.json's)
-type Store = { fails?: number; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
+type Store = { spent?: Spent; capUsd?: number; fails?: number; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
   files?: Record<string, string>; changed?: boolean; source?: WidgetSource; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: string;
   place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; data?: unknown; at?: number; error?: string; by?: 'ai';
   aiMay?: number; mock?: string; told?: string; allow?: string[]; allowFor?: string } // hours: its own working hours over Settings' (always: none) // allowFor:
@@ -824,6 +825,7 @@ export const widgetsView = (): WidgetView[] =>
     hide: w.m.tip === false ? { ...w.s.hide, tip: true } : w.s.hide, // widget.json's "tip": false hides it too
     tipOff: w.m.tip === false || undefined,
     hours: w.s.hours,
+    ...((sourceOf(w).kind === 'ai' || Object.values(w.m.actions ?? {}).some(aiActOf)) && { spent: spentOn(w.s), capUsd: w.s.capUsd, ...(sourceOf(w).kind === 'ai' && { paused: capSays(w.s) }) }), // F135
     stream: w.m.stream === true || undefined,
     annotates: w.m.annotates === true || undefined,
     facts: (f => (f.length ? f : undefined))(factNames(w)),
@@ -1107,11 +1109,11 @@ export function widgetsOff() {
 export const AI_MAY = 3600000 // ms: how long an ask in its page's chat lets Laki AI rewrite one of the user's
 // agent: an agent's change (MCP's laki_extension_set, Laki AI's too; laki widget set in an agent's tab): where it shows,
 // its size, every, view, hide and plain settings; never on, network access, its source or a secret: those are the user's
-export function widgetSet(o: { id: string; seen?: string; log?: boolean; source?: WidgetSource | null; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; name?: string; allow?: string[]; hours?: string; when?: unknown; order?: number | null; from?: { ws?: string; tab?: string }; agent?: boolean }) {
+export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none */; id: string; seen?: string; log?: boolean; source?: WidgetSource | null; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; name?: string; allow?: string[]; hours?: string; when?: unknown; order?: number | null; from?: { ws?: string; tab?: string }; agent?: boolean }) {
   const w = find(o.id)
   if (o.agent === true || agentCaller(o.from)) {
     if (o.on === true) throw new Error('only you can turn an extension on (Settings › Extensions)') // its code would run unlooked at
-    if (o.net === true || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined) throw new Error(`only you can change ${o.net === true ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
+    if (o.net === true || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined || o.capUsd !== undefined) throw new Error(`only you can change ${o.capUsd !== undefined ? 'its spend a day' : o.net === true ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
     const secret = Object.keys(o.config ?? {}).find(k => optionsOf(w).some(x => x.key === k && x.type === 'secret'))
     if (secret) throw new Error(`${secret} is a secret: only you set it (Settings › Extensions)`)
     const steers = Object.keys(o.config ?? {}).find(k => steering(w).has(k))
@@ -1126,6 +1128,7 @@ export function widgetSet(o: { id: string; seen?: string; log?: boolean; source?
   const badPlace = o.place === undefined ? undefined : (Array.isArray(o.place) ? o.place : [o.place]).find(x => !isPlace(x)) // a typo would put back widget.json's
   if (badPlace !== undefined) throw new Error(`no place ${badPlace}: ${WIDGET_PLACES.join(', ')}`)
   if (o.place !== undefined && placeList(o.place).some(p => p === 'row' || p === 'turn' || p === 'composer') && !scoped(w)) throw new Error(`${w.m.name || w.id} is one for the app: a row's mark, a turn's chip and the prompt box's strip are per workspace`)
+  const cap = o.capUsd === undefined ? undefined : capOk(o.capUsd)
   const hours = o.hours === undefined ? undefined : hoursText(o.hours) // '': Settings' again; checked before anything changes
   const bad = o.on === true && repoBad(w)
   if (bad) throw new Error(`${w.m.name || w.id} can't be trusted: ${bad}`)
@@ -1146,6 +1149,7 @@ export function widgetSet(o: { id: string; seen?: string; log?: boolean; source?
   if (o.fit !== undefined) s.fit = o.fit === true || undefined
   if (o.every !== undefined) s.every = clamp(o.every, 1, 1440, WIDGET_EVERY)
   if (o.hours !== undefined) s.hours = hours
+  if (o.capUsd !== undefined) s.capUsd = cap
   if (o.order !== undefined) s.order = o.order === null || !Number.isFinite(Number(o.order)) ? undefined : Math.max(-1e6, Math.min(1e6, Math.round(Number(o.order)))) // P3: where it goes among the others in each of its places (Edit layout)
   if (o.when !== undefined) s.when = o.when === null ? undefined : (whenOf(o.when) ?? null) // P2: {} (nothing set): always, over widget.json's (null kept); null: widget.json's again
   if (o.view !== undefined) s.view = isSize(o.view) ? o.view : undefined
@@ -1411,7 +1415,7 @@ const INSERT_MAX = 16 << 10 // what an action puts in the prompt
 // force: laki widget check's run, an explicit ask, so an off one of the user's runs too (never one Laki AI wrote).
 // ws: a scope workspace one's instance (its workspace's env, its own data)
 // once: an extension page's Try it live, the user's click on what will run: one fetch while it's off (an AI-written one too)
-export async function widgetRun(o: { id: string; reason?: string; why?: string; ws?: string; once?: boolean; from?: { ws?: string; tab?: string } }, force = false, ev?: Ev): Promise<{ ok: boolean; error?: string }> {
+export async function widgetRun(o: { over?: boolean /* F135: past its spend a day, your yes in the window */; id: string; reason?: string; why?: string; ws?: string; once?: boolean; from?: { ws?: string; tab?: string } }, force = false, ev?: Ev): Promise<{ ok: boolean; error?: string }> {
   const w = find(o.id)
   const x = wsOf(w, o.ws)
   const k = keyOf(w.id, x?.id)
@@ -1436,6 +1440,8 @@ export async function widgetRun(o: { id: string; reason?: string; why?: string; 
     const why = `an agent's source runs at most every ${everyOf(w)} minutes: Run now on its page fetches anyway`
     return wLog(w, `not fetched (${reason}): ${why}`), { ok: false, error: why }
   }
+  const paused = src.kind === 'ai' && !(o.over === true && reason === 'manual' && !agentCaller(o.from)) && capSays(w.s) // F135
+  if (paused) return wLog(w, `not fetched (${reason}): ${paused}`), { ok: false, error: paused }
   if (meta.mock && reason !== 'manual') return wLog(w, `not fetched (${reason}): showing sample data (${meta.mock})`), { ok: false, error: `showing sample data (${meta.mock}): Live in its inspector fetches again` }
   if (running.has(k)) return again.add(k), { ok: false, error: 'already fetching: it fetches again after this one' }
   if (x && [...running].filter(r => r.startsWith(`${w.id}@`)).length >= AT_ONCE) return { ok: false, error: `${AT_ONCE} of its workspaces fetch now: again in a moment` } // ponytail: the next tick's, no queue
@@ -1585,8 +1591,19 @@ async function aiAnswer(w: Entry, action: string, a: { prompt: string; tools?: s
   return agentRun(w.id, false, (signal, stop) => aiOnce({ preset, tools: allowedOf(w, a.tools), perm: w.id, prompt, system, ask: `extension ${w.id} · ${action}: ${prompt}`, name: `Extension · ${w.m.name || w.id} (${action})`, stop, signal, onCall: aiLog(w, `action:${action}`, preset.name, prompt, x?.id ?? ctx?.ws?.id) }))
 }
 // an agent's run in its log: the profile, the prompt's first 200 characters, seconds, cost, the answer's size
-const aiLog = (w: Entry, src: string, profile: string, prompt: string, ws?: string) => (c: { ms: number; cost?: number; ok: boolean; error?: string }, answer: string) =>
+const aiLog = (w: Entry, src: string, profile: string, prompt: string, ws?: string) => (c: { ms: number; cost?: number; ok: boolean; error?: string }, answer: string) => {
+  aiSpent(w.id, c.cost)
   xlog(w, c.ok ? 'info' : 'error', src, `agent ${profile}: "${prompt.slice(0, 200).replace(/\s+/g, ' ')}" in ${(c.ms / 1000).toFixed(1)} s, ${c.cost !== undefined ? `$${c.cost.toFixed(4)}` : 'no cost said'}, ${c.ok ? `answered ${Buffer.byteLength(answer)} B` : `failed: ${c.error ?? ''}`}`, ws, true)
+}
+// F135: a run's cost, its log on or off; the store read anew: its settings may have changed meanwhile
+function aiSpent(id: string, cost?: number) {
+  const s = readStore(id)
+  s.spent = spentMore(s, cost)
+  writeStore(id, s)
+  const cur = widgets.get(id)
+  if (cur) cur.s = { ...cur.s, spent: s.spent }
+  changed()
+}
 // what an AI source's agent is told: find, change nothing, end with the data in the shape its views read (the sample's)
 const aiSystem = (w: Entry) => {
   const sample = w.m.sample === undefined ? '' : JSON.stringify(w.m.sample).slice(0, 4000)
@@ -1645,6 +1662,8 @@ export async function widgetAction(o: { id: string; action: string; arg?: string
   const ai = aiActOf(def) // an agent answers it
   if (typeof cmd !== 'string' && !ai) return { ok: false, error: `${w.m.name || w.id} has no action ${o.action}` }
   if (ai && ev) return { ok: false, error: `${o.action}: an agent's action runs on a click, not on an event (each run costs)` }
+  const paused = ai && capSays(w.s) // F135: its answers count too
+  if (paused) return { ok: false, error: `${w.m.name || w.id}'s agent is ${paused}` }
   const ctx = agentCaller(o.from) || ev ? undefined : ctxOf(w, o.ctx, x)
   if (agentCaller(o.from)) {
     const from = { ws: o.ws ?? o.from!.ws, tab: o.from!.tab }
