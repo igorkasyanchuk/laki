@@ -13,6 +13,7 @@ import { usePeek } from './LinkPeek'
 import { hexOf } from './color'
 import { type PeekKind, peekOf, type PeekText } from './peek'
 import { picHost, picLoad, useWebPic } from './webPics'
+import { type RunTo, runTargets } from './links'
 
 // a Markdown file as the page it's written to be (markdown.ts' tree, as React nodes: nothing in it is HTML); links
 // open in the browser, images show as links (a preview fetches nothing)
@@ -23,10 +24,12 @@ import { picHost, picLoad, useWebPic } from './webPics'
 // box, the Reader's 400 messages at each read: every code block highlighted again)
 export const Markdown = memo(function Markdown({ src, html, chat }: { src: string; html?: boolean; chat?: boolean }) {
   const tree = useMemo(() => markdown(src, html), [src, html])
+  const tos = useMemo(() => (chat ? runTargets(tree) : undefined), [tree, chat])
   const md = <div className="md">{tree.map(mdBlock)}</div>
-  return chat ? <InChat.Provider value>{md}</InChat.Provider> : md
+  return chat ? <InChat.Provider value><RunTos.Provider value={tos}>{md}</RunTos.Provider></InChat.Provider> : md
 })
 const InChat = createContext(false)
+const RunTos = createContext<Map<Block, RunTo> | undefined>(undefined) // U355: where each shell block of the message runs
 // a ```laki-ui block (UI kit JSON): drawn by whoever provides it (the Reader, a chat's Message: UiBlock.tsx), else as
 // code; F15: one whose fence isn't closed yet (an answer still being written), a muted line, not half a JSON
 export const UiBlocks = createContext<((json: string) => React.ReactNode) | undefined>(undefined)
@@ -52,8 +55,10 @@ function LoneP({ inl }: { inl: Inline[] }) {
 }
 
 // F6: a chat's shell block run in a terminal of the workspace: whoever provides it (the Reader) types it there, no Enter
-// (same: ⌥-click, into a shell tab that's there instead of a new one)
-export const RunCode = createContext<((text: string, same?: boolean) => void) | undefined>(undefined)
+// (same: ⌥-click, into a shell tab that's there instead of a new one; to: where the message's link before it points,
+// U355, name: its workspace's). here: a workspace is open, for a block no link names one for
+export type RunIn = { run: (text: string, same?: boolean, to?: RunTo) => unknown; name: (to: RunTo) => string | undefined; here: boolean }
+export const RunCode = createContext<RunIn | undefined>(undefined)
 // #8: a path in a chat's answer (in backticks, a relative link, or bare in prose) that is a file of the workspace: a link
 // with the file's icon; a click opens it in the app at its line, ⌘-click in the editor. Whoever provides it (the Reader)
 // knows the files: has gives the path in the workspace, or nothing
@@ -159,10 +164,13 @@ function MathBlock({ tex }: { tex: string }) {
 const wrap = { on: load('laki.codeWrap', false), heard: new Set<() => void>() }
 const wrapSet = (on: boolean) => ((wrap.on = on), keep('laki.codeWrap', on), wrap.heard.forEach(f => f()))
 const wrapHear = (f: () => void) => (wrap.heard.add(f), () => void wrap.heard.delete(f))
-function Code({ text, lang }: { text: string; lang?: string }) {
+function Code({ text, lang, of }: { text: string; lang?: string; of?: Block }) {
   const wrapped = useSyncExternalStore(wrapHear, () => wrap.on)
   const chat = useContext(InChat)
   const run = useContext(RunCode)
+  const tos = useContext(RunTos)
+  const to = of && tos?.get(of)
+  const toName = to && run?.name(to)
   const [copied, setCopied] = useState(false)
   const [shown, setShown] = useState(false) // a whole page's or a Markdown block's: its preview instead of the code
   const pre = (
@@ -201,9 +209,9 @@ function Code({ text, lang }: { text: string; lang?: string }) {
             </button>
           </span>
         )}
-        {run && canRun(lang, text) && (
-          <button type="button" className="link small" data-tip="A new shell tab with it typed: press ⏎ there to run it. ⌥-click: into the last shell tab" onClick={e => run(runText(text), e.altKey)}>
-            ▷ Run
+        {run && (to || run.here) && canRun(lang, text) && (
+          <button type="button" className="link small md-run" data-tip={to ? `Typed in ${toName ?? to.ws}, which the message links to: press ⏎ there to run it` : 'A new shell tab with it typed: press ⏎ there to run it. ⌥-click: into the last shell tab'} onClick={e => run.run(runText(text), e.altKey, to)}>
+            ▷ Run{toName && ` in ${toName}`}
           </button>
         )}
         {!((page || doc) && shown) && (
@@ -481,7 +489,7 @@ function mdBlock(b: Block, k: number): React.ReactNode {
       if (b.lang === 'mermaid') return <Mermaid key={k} text={b.text} />
       if (b.lang === 'laki-ui') return <UiFence key={k} text={b.text} open={b.open} />
       if (b.lang === 'diff' || b.lang === 'patch') return <DiffBlock key={k} text={b.text} lang={b.lang} />
-      return <Code key={k} text={b.text} lang={b.lang} />
+      return <Code key={k} text={b.text} lang={b.lang} of={b} />
     case 'list': {
       const items = b.items.map((it, i) => {
         const box = it.task !== undefined && <input key="box" type="checkbox" checked={it.task} readOnly />

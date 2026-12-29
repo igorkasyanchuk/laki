@@ -35,7 +35,7 @@ import { takeShare } from './pwa'
 import { badgeOf, counted, flowWaits, heard, hiddenNow, needsTab, popupWaits, waitsElsewhere } from '../../shared/nextStep'
 import { POPUP } from '../../shared/island'
 import { bounceOf, dockProgress, inboxOf, NEEDS, plainCards, quietSummary, stateOf } from '../../shared/tray'
-import { RunCode } from './MarkdownView'
+import { RunCode, type RunIn } from './MarkdownView'
 import { carryDraft, flushDraft, type ReaderApi, readable } from './Reader'
 import { draftAppend } from './drafts'
 import { menuGo, menuTell } from './menuBar'
@@ -88,7 +88,8 @@ import { releaseNotes } from './releaseNotes'
 import { clockPrefs } from './clock'
 import { railPick } from './termLinks'
 import { type ClosedPage, closedPop, closedPush, KEPT_KEY, keptLoad } from './closedPages'
-import { routeLink, useBgUrl, useFolderDrop } from './appRoutes'
+import { linkedWs, routeLink, useBgUrl, useFolderDrop } from './appRoutes'
+import { type RunTo, runWhere } from './links'
 import { talkBots, useFloats } from './appFloats'
 import { usePageZoom } from './pageZoom'
 
@@ -1831,14 +1832,19 @@ export function App() {
   // F6: a shell block's command into a new shell tab of the workspace, typed and not run: the tab shows, ⏎ there
   // runs it (several lines: one paste, typeInto waits for the new shell's bracketed paste). same (⌥-click): into its
   // last shell tab at its prompt (one running a program would take it as that program's keys), a new one when none
-  const runIn = async (workspace: string, text: string, same?: boolean) => {
-    const sh = (same && viewRef.current?.tabs.findLast(x => x.workspace === workspace && x.kind === 'shell' && x.status === 'idle' && !x.runs)) || (await call<TabView>('tabNew', { ws: workspace, preset: 'shell' }).catch(() => null))
+  // to (U355): the workspace or tab the message links to before the block, never the one open behind the chat
+  const runIn = async (workspace: string | undefined, text: string, same?: boolean, to?: RunTo) => {
+    const at = runWhere(to ? linkedWs(viewRef.current, to.ws) : viewRef.current?.workspaces.find(w => w.id === workspace), viewRef.current?.tabs ?? [], to?.tab, same)
+    if ('gone' in at) return void toast(`${to?.ws ?? 'The workspace'} isn't open any more: nothing was typed`)
+    const sh = at.tab ?? (await call<TabView>('tabNew', { ws: at.ws, preset: 'shell' }).catch(() => null))
     if (!sh) return
     await call('send', { target: sh.id, text, enter: false }).catch(() => {})
     selectTab(sh)
+    return true
   }
+  const runName = (to: RunTo) => (w => (w && !w.archived ? wsName(w) : undefined))(linkedWs(viewRef.current, to.ws))
   // Laki AI's and a bot's chats (a page, the floating chat): the workspace open now, the page closed to show its tab
-  const chatRun = ws ? (text: string, same?: boolean) => void runIn(ws.id, text, same).then(() => setDialog(null)) : undefined
+  const chatRun: RunIn = { run: (text, same, to) => void runIn(ws?.id, text, same, to).then(ok => ok && setDialog(null)), name: runName, here: !!ws }
   const readerApi: ReaderApi = {
     next: sent => nextNeed(sent), // Send and next (nextNeed is made further down)
     nextKey: kh('sendNext'),
@@ -1856,7 +1862,7 @@ export function App() {
     appCall: (tab, id, name, args) => api.call('mcpAppCall', { tab, id, name, arguments: args }),
     send: (tab, text, files) => call('send', { target: tab, text, whenIdle: true, steer: true, ...(files?.length && { attached: files }) }), // C12: the pictures it kept, its turn's
     ...(hasCap(view, 'artifact.pick') && { artifacts: (t: TabView) => (view?.workspaces.find(w => w.id === t.workspace)?.host ? Promise.reject(new Error("Its agent runs on another machine: the artifacts on this Mac aren't there")) : api.call<ArtPick[]>('artifactPick', { ws: t.workspace })) }), // its box's Artifacts…: paths in the message, on this Mac
-    run: (t, text, same) => runIn(t.workspace, text, same),
+    run: (t, text, same, to) => runIn(t.workspace, text, same, to), runName,
     local: t => !viewRef.current?.workspaces.find(w => w.id === t.workspace)?.host,
     mentions: t => mentionsOf(viewRef.current, t.workspace), // @ in its box: your other workspaces, your projects
     complete: t => ({ ...completeOf(viewRef.current, { ws: t.workspace, files: true, agent: t.preset }), key: t.id, mentions: () => mentionsOf(viewRef.current, t.workspace) }), // U173

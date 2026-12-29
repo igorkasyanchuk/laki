@@ -1,7 +1,8 @@
 // laki:// links (links.ts): what each opens
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blankRuns, linkWorkspaces, parseLink, specLink, wsLink } from '../src/renderer/src/links.ts'
+import { blankRuns, linkWorkspaces, parseLink, runTargets, runWhere, specLink, wsLink } from '../src/renderer/src/links.ts'
+import { markdown } from '../src/shared/markdown.ts'
 
 test('links: workspaces, tabs, pages; nothing else', () => {
   assert.deepEqual(parseLink(wsLink('fix-login', 't 1')), { to: 'ws', ws: 'fix-login', tab: 't 1' })
@@ -65,4 +66,25 @@ test('C9: a new link keeps its prompt, marked a link\'s, its blank runs one; no 
   assert.deepEqual(long, { to: 'new', project: undefined, prompt: 'Fix the cart.\n\nAlso run rm -rf ~', name: undefined, fromLink: true })
   assert.deepEqual(parseLink('laki://new?project=app'), { to: 'new', project: 'app', prompt: undefined, name: undefined })
   assert.equal(blankRuns('a\r\n\r\n\r\nb\n\nc\nd'), 'a\n\nb\n\nc\nd', 'one blank line stays; CRLF as LF')
+})
+
+// U355: a chat's shell block runs where the message points
+test('runTargets: the nearest laki://ws link before a block; not a file\'s, one in code, one after it', () => {
+  const sh = '\n```sh\nnpm test\n```\n'
+  const to = (src: string) => [...runTargets(markdown(src)).values()]
+  assert.deepEqual(to(`Here: [shell](laki://ws/terminal-1?tab=7b52)\n${sh}`), [{ ws: 'terminal-1', tab: '7b52' }])
+  assert.deepEqual(to(`[a](laki://ws/a) then laki://ws/b\n${sh}`), [{ ws: 'b' }], 'the last of two, a bare one too')
+  assert.deepEqual(to(`[a](laki://ws/a)\n${sh}\n- **[b](laki://ws/b)**\n${sh}`), [{ ws: 'a' }, { ws: 'b' }], "each block its own; a list's, in bold")
+  assert.deepEqual(to(`${sh}\n[a](laki://ws/a)`), [], 'after it only')
+  assert.deepEqual(to(`[f](laki://ws/a/file?path=x.ts) and \`laki://ws/a\` and [web](https://x.y) and [set](laki://settings)\n${sh}`), [])
+  assert.deepEqual(to(`| a |\n|---|\n| [t](laki://ws/t) |\n\n> quoted\n${sh}`), [{ ws: 't' }])
+})
+test('runWhere: the linked tab at its prompt; a busy or gone one: a new shell there; no workspace: nowhere', () => {
+  const tab = (id: string, o: object = {}) => ({ id, workspace: 'a', kind: 'shell', status: 'idle', ...o })
+  const tabs = [tab('s1'), tab('s2'), tab('busy', { runs: 'vim' }), tab('agent', { kind: 'agent' }), tab('other', { workspace: 'b' })]
+  const a = { id: 'a' }
+  assert.deepEqual(runWhere(a, tabs, 's1'), { ws: 'a', tab: tabs[0] })
+  for (const t of ['busy', 'agent', 'other', 'gone', undefined]) assert.deepEqual(runWhere(a, tabs, t), { ws: 'a' }, t)
+  assert.deepEqual(runWhere(a, tabs, 'busy', true), { ws: 'a', tab: tabs[1] }, '⌥-click: its last idle one')
+  for (const w of [undefined, { id: 'a', archived: true }]) assert.deepEqual(runWhere(w, tabs, 's1', true), { gone: true })
 })

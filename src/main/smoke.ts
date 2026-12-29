@@ -1176,6 +1176,19 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("document.querySelectorAll('.bot-live-task').length === 2"), 'both tasks')
     }, async () => (await hasText('.bot-live-head', '2 tasks waiting, not on you')) && (await hasText('.bot-live-task', 'waits on a time: at 11:00')) && !(await has('.bot-live[data-tone="waiting"]'))],
     ['bots-waits-done', () => js("document.querySelector('.bot-live-task [aria-label=\"Mark done\"]').click()"), () => hasText('.bot-live-head', '1 task waiting, not on you')],
+    // U355: ▷ Run goes where the message links to, not to the workspace open behind the page; back to the chat after
+    ['bots-run-in', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      const to = await named('checkout-flow')
+      await botSays(helper.bot, `Run it here: [a shell](laki://ws/${to.id})\n\n\`\`\`sh\necho from the bot\n\`\`\``)
+      await waitFor(() => hasText('.bots-page .md-run', 'Run in checkout-flow'), 'its button, by name')
+      const had = (await rpc<View>('state')).tabs.map(t => t.id)
+      await clickText('.bots-page .md-run', 'Run in checkout-flow')
+      const made = async () => (await rpc<View>('state')).tabs.find(t => !had.includes(t.id) && t.kind === 'shell')
+      await waitFor(async () => (async t => !!t && t.workspace === to.id && (await rpc<string>('screen', { target: t.id })).includes('echo from the bot'))(await made()), 'typed in a shell of that workspace')
+      await rpc('tabClose', { id: (await made())!.id })
+      await click('[data-rail="bots"]')()
+    }, '.bots-page .ai-thread'],
     // U170: a bot's chat with its strip of background work open and the caret in its box, the window made shorter and
     // taller, under the page a terminal still as tall as before (it fits itself a frame later): the window's frame never
     // moves (the document was that much taller, so a focus or a scrollIntoView pulled the whole window up)
