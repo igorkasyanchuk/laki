@@ -32,6 +32,7 @@ import { LockCard, type PanelApi, type TextFound, type Thread } from './SidePane
 import { type SymbolAsk, SymbolPop, symbolUnder } from './SymbolPop'
 import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, askText, ScrollEdge } from './ui'
 import { draftKeep, draftOf, draftSend, sendingOf } from './paneDraft'
+import { findFar, findWindow } from './findText'
 import { fileTree, findHits, hunkNext, loadedNow, prName, prNo, reviewList, reviewMap, said as sayFail } from './text'
 import './review.css'
 import { NARROW } from './AppParts'
@@ -556,8 +557,12 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
   const body = useRef<HTMLDivElement>(null)
   const [cur, setCur] = useState('')
   const [goneTo, setGoneTo] = useState('') // a line gone to: its file drawn (Near)
-  // find's files: drawn, so it sees their words, the diff read again too. ponytail: the first 40
-  const found = useMemo(() => new Set([...hits.keys()].slice(0, 40)), [hits])
+  // find's files: drawn, so it sees their words, the diff read again too; of a long review FIND_FILES at once, about the one
+  // it's stepping into (U309: R14, drawing them all is too slow)
+  const findIn = useMemo(() => matched.flatMap(f => (hits.has(f.path) ? [f.path] : [])), [matched, hits])
+  const [findAt, setFindAt] = useState('')
+  useEffect(() => setFindAt(''), [findWord])
+  const found = useMemo(() => new Set(findWindow(findIn, findAt)), [findIn, findAt])
   // R14: once the scroll rests (120 ms): a new file in view draws the whole page again, so not at every file passed
   const spyAt = useRef<ReturnType<typeof setTimeout>>(undefined)
   const spy = () => {
@@ -1157,6 +1162,8 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
             within={body}
             unfold={w => setShown(files.filter(f => !shown(f.path) && byFile.get(f.path)?.hunks.some(h => h.toLowerCase().includes(w))).map(f => f.path), true)}
             onWord={setFindWord}
+            far={(from, to, dir) => (x => (x && setFindAt(x), x))(findFar(findIn, from, to, dir))}
+            note={findIn.length > found.size ? `in ${found.size} of ${findIn.length} files` : undefined}
           />
           {err && <div className="warn small pad">{err}</div>}
           {all && pr && !!(unpushed?.commits || unpushed?.dirty) && (

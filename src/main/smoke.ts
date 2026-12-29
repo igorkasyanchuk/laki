@@ -3216,6 +3216,38 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       if (subs > 0) await waitFor(() => at(subs), 'the one with a menu of its own'), await key(' ')(), await waitFor(() => js<boolean>("document.querySelectorAll('.menu').length === 2 && document.activeElement === document.querySelectorAll('.menu')[1].querySelector('.menu-item')"), "its submenu's first"), await key('Escape')(), await waitFor(() => at(subs), 'back on it')
       await key('Escape')()
     }, () => js<boolean>("!document.querySelector('.menu') && document.activeElement === document.querySelector('.ws-more')")],
+    // U309: ⌘F in a Review of 50 files with the word: ⏎ goes through every one, 40 drawn at most, and round to the first
+    ['review-find-far', async () => {
+      const w = await named('dark-mode')
+      const many = join(w.path, 'many')
+      mkdirSync(many, { recursive: true })
+      for (let i = 1; i <= 50; i++) writeFileSync(join(many, `f${String(i).padStart(2, '0')}.txt`), `one\nneedleword ${i}\n`)
+      try {
+        await click(row(w.id))()
+        await waitFor(() => has('.review-tab'), 'the Review tab')
+        await click('.review-tab')()
+        await waitFor(async () => (await js<number>("document.querySelectorAll('.full-review section.fr-file [data-file^=\"many/\"]').length")) === 50, 'the fifty', 20_000)
+        await js("document.querySelector('.full-review').closest('[data-find]')?.dispatchEvent(new CustomEvent('laki-find')) ?? document.querySelector('.full-review').dispatchEvent(new CustomEvent('laki-find'))")
+        await waitFor(() => has('.diff-find input'), 'the find bar')
+        await js("(e => (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 'needleword'), e.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.diff-find input'))")
+        await waitFor(() => hasText('.find-note', 'in 40 of 50 files'), 'how many of them')
+        const at = () => js<string>("(r => r ? r.startContainer.parentElement.closest('section.fr-file').querySelector('[data-file]').dataset.file : '')([...(CSS.highlights.get('laki-find-on') ?? [])][0])")
+        await waitFor(async () => (await at()).endsWith('f01.txt'), 'the first')
+        const seen = [await at()]
+        for (let i = 0; i < 50; i++) {
+          await js("document.querySelector('.diff-find input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))")
+          await waitFor(async () => (await at()) !== seen.at(-1), `on from ${seen.at(-1)}`)
+          seen.push(await at())
+        }
+        if (new Set(seen).size !== 50 || seen.at(-1) !== seen[0]) throw new Error(`it went ${seen.map(x => x.slice(6, 8)).join(' ')}`)
+        const drawn = await js<number>("document.querySelectorAll('.full-review section.fr-file .sp-diff').length")
+        if (drawn > 48) throw new Error(`${drawn} files drawn`)
+        await pic('review-find-far')
+        await click('.diff-find [title^="Close"]')()
+      } finally {
+        rmSync(many, { recursive: true, force: true })
+      }
+    }, async () => !(await has('.diff-find'))],
     // U305: ⇧⌘] through its tabs and round to where it began
     ['tab-step', async () => {
       const at = () => js<number>("[...document.querySelectorAll('.tabbar .tab')].findIndex(t => t.classList.contains('sel'))")

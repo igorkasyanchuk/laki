@@ -72,6 +72,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A picture opened in the Reader goes through all of the chat's pictures: ← → or the strip under it, with *2 of 6*, *Copy image* and, for an agent's file, *Show in Finder*.
 - Usage's *Where it went*: a click on a workspace opens it with its spend, on a bot its *Spend & details*, on an archived one offers *Restore*.
 - ⇧⌘] and ⇧⌘[ go to the next and the previous tab, round the ends (Window › Show Next Tab; Settings › Keys changes them).
+- ⌘F in the full Review goes through every file with a match, past the first 40 too (*in 40 of 63 files*).
 
 ## 0.115.0 · Dec 28, 2026
 

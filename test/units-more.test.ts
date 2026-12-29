@@ -2,6 +2,7 @@ import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
 import { picsMore, stepOf } from '../src/renderer/src/mediaStep.ts'
+import { findFar, findWindow } from '../src/renderer/src/findText.ts'
 import { stepTab } from '../src/renderer/src/roving.ts'
 import { srcTarget } from '../src/renderer/src/spendAt.ts'
 import { baseState, reviewersNext, suggestLeft } from '../src/renderer/src/shipPick.ts'
@@ -3201,4 +3202,22 @@ test('U305: ⇧⌘] and ⇧⌘[: the tab beside, round the ends, a folded helper
   assert.deepEqual([stepTab([-1, 0, 2], 2, 1), stepTab([-1, 0, 2], -1, -1), stepTab([-1, 0, 2], 0, 1)], [-1, 2, 2], 'group 1 is folded')
   assert.deepEqual([stepTab([0], 0, 1), stepTab([], 0, -1)], [undefined, undefined])
   assert.deepEqual([stepTab([0, 1], 7, 1), stepTab([0, 1], 7, -1)], [0, 1], 'none of them in front')
+})
+
+test('U309: ⌘F in a long review: 40 matching files drawn about the one it is in; a step out of them goes to the next, round the ends', () => {
+  const all = Array.from({ length: 63 }, (_, i) => `f${i + 1}`)
+  const ends = (l: string[]) => [l[0], l.at(-1), l.length]
+  assert.deepEqual([ends(findWindow(all, 'f1')), ends(findWindow(all, 'f41')), ends(findWindow(all, 'f50')), ends(findWindow(all, 'f63')), ends(findWindow(all, 'gone'))], [['f1', 'f40', 40], ['f21', 'f60', 40], ['f24', 'f63', 40], ['f24', 'f63', 40], ['f1', 'f40', 40]])
+  assert.deepEqual(findWindow(all.slice(0, 5), 'f3'), all.slice(0, 5))
+  assert.deepEqual([findFar(all, 'f40', 'f1', 1), findFar(all, 'f40', 'f60', 1), findFar(all, 'f63', 'f24', 1), findFar(all, 'f1', 'f40', -1), findFar(all, 'f24', 'f63', -1)], ['f41', 'f41', 'f1', 'f63', 'f23'])
+  assert.deepEqual([findFar(all, 'f3', 'f4', 1), findFar(all.slice(0, 40), 'f40', 'f1', 1), findFar(all, 'none', 'f1', 1)], [undefined, undefined, undefined])
+  // › through them all, as the page draws them: every file once, then the first again
+  let [at, drawn, seen] = ['f1', findWindow(all, ''), ['f1']]
+  for (let n = 0; n < 63; n++) {
+    const to = drawn[(drawn.indexOf(at) + 1) % drawn.length]
+    const far = findFar(all, at, to, 1)
+    if (far) drawn = findWindow(all, far)
+    seen.push((at = far ?? to))
+  }
+  assert.deepEqual(seen, [...all, 'f1'])
 })
