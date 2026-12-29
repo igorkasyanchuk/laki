@@ -1,6 +1,7 @@
 // The sidebar: its head, the picked rows' bar, Needs you, Pinned, each project's workspaces (its groups, the ones being
 // made), the timers and the foot (Sidebar), and what its rows are made of (sideOf: a workspace's row, a group's head,
 // the peek card App shows over everything). App renders them with what appCtx.ts says they read.
+import { GateTime } from './GateTime'
 import { botRows } from '../../shared/botRows'
 import { plainLine } from '../../shared/island'
 import { ServersSide } from './RemoteServers'
@@ -418,7 +419,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {marksAt === 'start' && yes}
         <MidText className="ws-name" text={wsName(w)} floor={{ chars: 10, extra: 8 }} />
         {marksAt === 'name' && yes}
-        {going[w.id] && <span className="ws-going">{going[w.id]}…</span>}
+        {going[w.id] && <span className="ws-going">{going[w.id] === 'checking' && w.gating ? <GateTime ws={w.id} g={w.gating} /> : `${going[w.id]}…`}</span>}
         {pin && <span className="ws-proj">{proj?.name}</span>}
         {why && <span className="ws-why">{why}</span> /* U143: why it's a match: its ticket, a tab */}
         {hid && (b => b && (

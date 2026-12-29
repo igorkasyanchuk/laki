@@ -383,6 +383,7 @@ const eventLine = (e: Record<string, any>) => {
   return `${t}  ${e.event}${e.ws?.name ? `  ${e.ws.name}` : ''}${e.tab?.name ? ` · ${e.tab.name}` : ''}${said ? `: ${said.replace(/\s+/g, ' ').trim().slice(0, 100)}` : ''}`
 }
 // a gate said no: why (and its fix), exit 1
+const GATED_MS = 16 * 60_000 // F127: a ship's or an archive's gates may take 15 minutes
 function held(cmd: 'ship' | 'archive', r: { held: GateHeld[] }): never {
   out(r, [`Not ${cmd === 'ship' ? 'shipped' : 'archived'}:`, ...r.held.map(h => `  ${h.name}: ${h.why}${h.fix ? `\n    fix: ${h.fix.split('\n')[0]}` : ''}`), `laki ${cmd} --force does it anyway (you, not an agent)`].join('\n'))
   process.exit(1)
@@ -1081,7 +1082,7 @@ async function main() {
         }
       }
       if (flags['keep-artifacts'] && flags['delete-artifacts']) throw new Error('--keep-artifacts or --delete-artifacts, not both')
-      const r = await rpc<{ trashed?: boolean; held?: GateHeld[]; dirty?: number; ignored?: string[]; subs?: string[]; id?: string; path?: string; detached?: { branch: string; commits: number }; left?: string } | undefined>(m, { id: rest[0], ...(cmd === 'archive' && { ifClean: !flags.force, force: !!flags.force, from: caller() }), ...(cmd === 'rm' && { from: caller(), ...(flags['delete-artifacts'] && { dropArtifacts: true }) }) }, 120000).catch(async (e: Error) => {
+      const r = await rpc<{ trashed?: boolean; held?: GateHeld[]; dirty?: number; ignored?: string[]; subs?: string[]; id?: string; path?: string; detached?: { branch: string; commits: number }; left?: string } | undefined>(m, { id: rest[0], ...(cmd === 'archive' && { ifClean: !flags.force, force: !!flags.force, from: caller() }), ...(cmd === 'rm' && { from: caller(), ...(flags['delete-artifacts'] && { dropArtifacts: true }) }) }, cmd === 'archive' ? GATED_MS : 120000).catch(async (e: Error) => {
         // F83: not archived, deleted: the command that brings it back
         const x = cmd === 'restore' && /^no workspace /.test(e.message) ? (await rpc<WsTrashed[]>('wsTrashList', { from: caller() }).catch(() => [])).find(y => y.id === rest[0] || y.name === rest[0]) : undefined
         throw x ? new Error(`${rest[0]} was deleted, not archived: laki trash restore ${x.id} brings it back`) : e
@@ -1824,7 +1825,7 @@ async function main() {
         const w = await rpc('shipBody', { ws: rest[0], body: str('body') ?? r.draft, replace: !!flags.replace, from: caller() })
         return out(w, `the PR's description updated (${w.now.files} files, ${w.now.lines} lines${r.was ? `; it was written at ${r.was.files} files, ${r.was.lines} lines` : ''})`)
       }
-      const t = await rpc('ship', { ws: rest[0], message: str('m') || str('message') || '', force: !!flags.force, from: caller(), title: str('title'), body: str('body'), draft: !!flags.draft, base: str('base'), ...(typeof flags.reviewer === 'string' && { reviewers: flags.reviewer.split(',').map(r => r.trim()).filter(Boolean) }), ...(shipFiles.length && { files: shipFiles }), ...(flags['allow-secrets'] && { allowSecrets: true }), ...(flags['allow-hooks'] ? { allowHooks: true } : flags['no-hooks'] && { allowHooks: 'skip' }), ...(flags['no-proof'] ? { proof: false } : flags.proof && { proof: true }), ...(flags.walk && { walk: true }), ...(flags['no-close'] && { close: false }) })
+      const t = await rpc('ship', { ws: rest[0], message: str('m') || str('message') || '', force: !!flags.force, from: caller(), title: str('title'), body: str('body'), draft: !!flags.draft, base: str('base'), ...(typeof flags.reviewer === 'string' && { reviewers: flags.reviewer.split(',').map(r => r.trim()).filter(Boolean) }), ...(shipFiles.length && { files: shipFiles }), ...(flags['allow-secrets'] && { allowSecrets: true }), ...(flags['allow-hooks'] ? { allowHooks: true } : flags['no-hooks'] && { allowHooks: 'skip' }), ...(flags['no-proof'] ? { proof: false } : flags.proof && { proof: true }), ...(flags.walk && { walk: true }), ...(flags['no-close'] && { close: false }) }, GATED_MS)
       if ('held' in t) held('ship', t)
       if ('secrets' in t) {
         out(t, ['Not shipped: possible secrets in what it would commit or push:', ...t.secrets.map((f: SecretFound) => `  ${f.file}:${f.line}${f.commit ? ` (commit ${f.commit})` : ''}  ${f.kind}  ${f.masked}${f.note ? `  (${f.note})` : ''}${f.test ? '  (a test file)' : ''}`), 'Leave the file out (--files; one in a commit: take it out of that commit), or laki ship --allow-secrets ships it anyway (you, not an agent)'].join('\n'))

@@ -75,6 +75,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - ⌘F in the full Review goes through every file with a match, past the first 40 too (*in 40 of 63 files*).
 - An extension's shortcut that can't fire says so: *Check* names what has the key (Laki's own, a ⌘K command's, another extension), and Settings › Keys lists the extensions' keys with what they clash with.
 - A PR's checks at a glance: failing and running ones as rows, the passed and skipped ones as a line each (*42 passed*, a click opens it), a thin bar over them by state.
+- An extension sets its own time limits (`"timeout"`): a gate that runs tests may take up to 15 minutes. While a gate runs, Ship, Merge and an archive's row say *Checking… 0:42 / 5:00* with *Cancel*.
 
 ## 0.115.0 · Dec 28, 2026
 

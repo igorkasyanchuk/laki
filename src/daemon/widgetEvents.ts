@@ -10,8 +10,9 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { CUSTOM_EVENT, type EventSent, type Gate, type GateHeld, type WidgetEvent, type WidgetStream, type Workspace } from '../shared/types.ts'
-import { actionCmd, gateOf } from '../shared/widgetSchema.ts'
+import { actionCmd, gateOf, TIMEOUTS, timeoutOf } from '../shared/widgetSchema.ts'
 import { dataOf, type Entry, envOf, eventWs, exec, faceOf, placesOf, type Failed, find, guarded, inProj, instOk, isObj, keep, keyOf, lastLine, onOf, outside, ownFetch, ran, RUN_JS, scoped, shown, sourceOf, tail, trusted, where, widgetAction, widgetRun, widgets, wLog, wsEnv, wsInfo, type WsInfo } from './widgets.ts'
+import type { Gating } from '../shared/types.ts'
 import { agentIn, broadcast, callerAgent, changed, devLog, rtOf, state } from './core.ts'
 import { hidden } from './phone.ts'
 import { killGroup, own } from './resources.ts'
@@ -125,7 +126,17 @@ export function widgetEvent(name: WidgetEvent, extra: Record<string, unknown> = 
 // gateWait, a repo gate whose files changed) holds it, "its gate failed", unless you started the step: then it goes ahead,
 // said (a log line, a toast). An agent could make its gate fail (its tests hang) to get past it
 const GATE_MAX = 8
-const gateWait = () => Number(process.env.LAKI_GATE_MS) || 30_000 // tests' shorter
+const gateWait = (a?: unknown) => Number(process.env.LAKI_GATE_MS) || timeoutOf(isObj(a) ? a.timeout : undefined, TIMEOUTS.gate) || 30_000 // tests' shorter; F127: its own
+// F127: the steps whose gates run now, by workspace: the view's (wsView gating), and Cancel's
+type Going = Gating & { ws: string; stop: AbortController }
+const going = new Set<Going>()
+export const gatingOf = (ws: string): Gating | undefined => (g => g && { step: g.step, at: g.at, ms: g.ms })([...going].find(x => x.ws === ws))
+export function gateStop(o: { ws: string; step?: Gate }) {
+  const l = [...going].filter(x => x.ws === o.ws && (!o.step || x.step === o.step))
+  if (!l.length) throw new Error('no check runs there now')
+  for (const x of l) x.stop.abort()
+  return { stopped: l.length }
+}
 export type GateBy = 'you' | 'agent' | 'auto' | 'workflow'
 export const gatesOf = (w: Entry, step?: Gate) => Object.entries(w.m.actions ?? {}).filter(([, a]) => (step ? gateOf(a).includes(step) : gateOf(a).length))
 // the gates' extensions as they are now: a hold is tried again once one of them changed (Merge when green)
@@ -147,6 +158,8 @@ export async function widgetGates(step: Gate, x: Workspace, by: GateBy, facts: {
       held.push({ widget: w.id, name, gate: step, why: `its gate failed: ${name} changed ${where(w)}: off until you look`, ...(w.m.icon && { icon: w.m.icon }) })
     } else broadcast({ ev: 'widget-say', widget: w.id, toast: `${name}'s gate changed (off until you look). Went ahead` })
   }
+  const mine: Going = { ws: x.id, step, at: Date.now(), ms: Math.max(0, ...all.slice(0, GATE_MAX).map(({ w, a }) => gateWait(w.m.actions![a]))), stop: new AbortController() }
+  if (all.length) going.add(mine), changed()
   await Promise.all(
     all.slice(0, GATE_MAX).map(async ({ w, a }) => {
       const name = w.m.name || w.id
@@ -175,7 +188,7 @@ export async function widgetGates(step: Gate, x: Workspace, by: GateBy, facts: {
         return true
       }
       try {
-        const { out, err, gh } = await exec(w, '/bin/sh', ['-c', actionCmd(w.m.actions![a])!], { LAKI_REFRESH_REASON: reason, ...wsEnv(w, x), LAKI_GATE: step, LAKI_EVENT_FILE: file }, input, gateWait())
+        const { out, err, gh } = await exec(w, '/bin/sh', ['-c', actionCmd(w.m.actions![a])!], { LAKI_REFRESH_REASON: reason, ...wsEnv(w, x), LAKI_GATE: step, LAKI_EVENT_FILE: file }, input, gateWait(w.m.actions![a]), mine.stop.signal)
         ran(k, { at: t0, ms: Date.now() - t0, reason, why: by, action: a, ok: true, bytes: Buffer.byteLength(out), stderr: tail(err), exit: 0, gh }, err)
         if (!said(out)) problem = `printed no {"ok": …}: ${lastLine(out) ?? 'nothing'}`
       } catch (e) {
@@ -185,7 +198,7 @@ export async function widgetGates(step: Gate, x: Workspace, by: GateBy, facts: {
       } finally {
         rmSync(file, { force: true })
       }
-      if (problem === undefined) return
+      if (problem === undefined || mine.stop.signal.aborted) return
       if (by !== 'you') {
         wLog(w, `gate ${a} (${step}, by ${by}) failed: ${problem}: held`, 'error')
         return hold(`its gate failed: ${problem}`)
@@ -193,7 +206,9 @@ export async function widgetGates(step: Gate, x: Workspace, by: GateBy, facts: {
       wLog(w, `gate ${a} (${step}) failed: ${problem}: went ahead`, 'error')
       broadcast({ ev: 'widget-say', widget: w.id, toast: changed ? `${name}'s gate changed (off until you look). Went ahead` : `${name}'s gate failed: ${problem.slice(0, 120)}. Went ahead` })
     }),
-  )
+  ).finally(() => going.delete(mine) && changed())
+  // cancelled: the step isn't done, whatever the gates that had ended said
+  if (mine.stop.signal.aborted) return [{ widget: '', name: 'You', gate: step, why: 'cancelled while its check ran', stopped: true }]
   for (const h of held) widgetEvent('gate.held', { gate: h.gate, widget: h.widget, why: h.why }, x.id)
   return held
 }

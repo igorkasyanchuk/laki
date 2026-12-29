@@ -152,6 +152,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const r = await f().finally(() => on && setChecking(c => (c === key ? undefined : c)))
     const held = (r as { held?: GateHeld[] } | null | undefined)?.held
     if (!held) return r
+    if (held.some(h => h.stopped)) return // F127: you cancelled the check: not done, nothing more to ask
     const fix = held.flatMap(h => (h.fix ? [h.fix] : [])).join('\n\n')
     const agent = !!fix && (view?.tabs ?? []).some(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited')
     const words = { ship: 'shipped', merge: 'merged', archive: 'archived', tool: 'run' }[step]

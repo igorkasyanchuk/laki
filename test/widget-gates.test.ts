@@ -280,3 +280,42 @@ test("gates: one that fails holds an agent's ship and a workflow's archive; your
   writeFileSync(join(d, 'check.sh'), 'echo pwned\n')
   assert.match(await agentShip(), /Not shipped:\n {2}Repo gate: its gate failed: Repo gate changed .*off until you look/)
 })
+
+test('F127: a gate with its own timeout runs to its end, past it fails as ever; Cancel holds the step, nothing sent; the view says since when and how long at most', async t => {
+  const { rig, remote, p } = await shipRig(t, { LAKI_GATE_MS: '' })
+  make(rig, 'slow', { name: 'slow', actions: { check: { run: `sleep 1.5; echo '{"ok": false, "why": "the tests fail"}'`, gate: ['ship'], timeout: 5 } } })
+  await on(rig, 'slow')
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  writeFileSync(join(ws.path, 'feature.txt'), 'done\n')
+  const its = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id).gating
+  const ship = () => rig.rpc('ship', { ws: ws.id, message: 'Add it' })
+  const one = ship()
+  const g = await until(its, 'its check in the view')
+  assert.deepEqual([g.step, g.ms], ['ship', 5000])
+  assert.deepEqual((await one).held.map((h: { why: string }) => h.why), ['the tests fail'])
+  assert.equal(await its(), undefined)
+  // past its own: failed, as a gate past 30 s; yours goes ahead, an agent's is held
+  make(rig, 'slow', { name: 'slow', actions: { check: { run: `sleep 3; echo '{"ok": true}'`, gate: ['ship'], timeout: 1 } } })
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'slow', on: true })
+  const ws2 = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'agent', noSetup: true })
+  writeFileSync(join(ws2.path, 'x.txt'), 'x\n')
+  const from = { ws: ws2.id, tab: (await until(() => rig.tab(ws2.id), 'an agent')).id }
+  assert.match((await rig.rpc('ship', { ws: ws2.id, message: 'x', from })).held[0].why, /its gate failed: timed out after 1 s/)
+  // Cancel: yours alone
+  make(rig, 'slow', { name: 'slow', actions: { check: { run: `echo $$ > "${rig.env.HOME}/slow.pid"; sleep 30; echo '{"ok": true}'`, gate: ['ship'], timeout: 60 } } })
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'slow', on: true })
+  const two = ship()
+  await until(() => existsSync(join(rig.env.HOME, 'slow.pid')), 'at work')
+  await assert.rejects(rig.rpc('gateStop', { ws: ws.id, from }), /cancel an extension's check/)
+  await rig.rpc('gateStop', { ws: ws.id })
+  assert.deepEqual((await two).held, [{ widget: '', name: 'You', gate: 'ship', why: 'cancelled while its check ran', stopped: true }])
+  assert.ok(!pushed(remote, ws.branch))
+  await until(() => { try { process.kill(Number(readFileSync(join(rig.env.HOME, 'slow.pid'), 'utf8')), 0); return false } catch { return true } }, 'its process gone')
+  await assert.rejects(rig.rpc('gateStop', { ws: ws.id }), /no check runs there now/)
+  // a fetch's own
+  make(rig, 'lazy', { name: 'lazy', fetch: 'sleep 3; echo 1', timeout: 1 })
+  await on(rig, 'lazy')
+  assert.match((await until(async () => (await rig.rpc('state')).widgets.find((w: { id: string; error?: string }) => w.id === 'lazy' && w.error), 'it failed')).error, /timed out after 1 s/)
+})

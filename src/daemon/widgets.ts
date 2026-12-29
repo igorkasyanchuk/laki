@@ -15,7 +15,7 @@ import { AI_SOURCE_EVERY, type Annotation, type Annotations, BUTTON_PLACES, RETR
 import { pageOf } from '../shared/widgetPage.ts'
 import { fill, hasFull, hasScript, openOk, render, sayOf, templateError, viewOf, type WidgetSay } from '../shared/widget.ts'
 import { termKey, termsOf, type Tone, TONES, uiHtml, uiTree } from '../shared/widgetUi.ts'
-import { actionCmd, actionMenu, aiActOf, type Fact, FACT_NAMES, gateOf, needsOf, SAMPLE_FACTS, SIZES_ACROSS, toolOf, whenOf } from '../shared/widgetSchema.ts'
+import { actionCmd, actionMenu, aiActOf, type Fact, FACT_NAMES, gateOf, needsOf, SAMPLE_FACTS, SIZES_ACROSS, TIMEOUTS, timeoutOf, toolOf, whenOf } from '../shared/widgetSchema.ts'
 import { newer } from '../shared/update.ts'
 import { VERSION } from '../shared/version.ts'
 import { describeHours, inHours, parseHours } from '../shared/when.ts'
@@ -57,8 +57,8 @@ export * from './widgetDev.ts'
 // character or two), label, badge and tip (templates over its data, as plain text), click (one of its actions).
 // ui: the UI kit's elements (widgetUi.ts), one tree or { preview, full }: widget.html's own view wins, ui fills the other
 type Spec = { type?: string; label?: string; hint?: string; default?: unknown; choices?: unknown[]; required?: boolean }
-type ActionDef = string | { run?: string; tool?: unknown; ai?: string; tools?: string; profile?: string } // a command, or one an agent may call too (widgetSchema.ts' toolOf), or a prompt an agent answers (aiActOf)
-export type Manifest = { name?: string; description?: string; size?: [number, number]; every?: number; view?: string; place?: string | string[]; scope?: string; on?: Record<string, string>; stream?: boolean; annotates?: boolean; state?: unknown; fetch?: string; script?: string; config?: Record<string, unknown>; actions?: Record<string, ActionDef>; icon?: string; label?: string; badge?: string; tip?: string | false; click?: string; notify?: string; facts?: string[]; sample?: unknown; sampleConfig?: Record<string, unknown>; ui?: unknown; source?: unknown; needs?: unknown; when?: unknown }
+type ActionDef = string | { run?: string; timeout?: unknown; tool?: unknown; ai?: string; tools?: string; profile?: string } // a command, or one an agent may call too (widgetSchema.ts' toolOf), or a prompt an agent answers (aiActOf)
+export type Manifest = { name?: string; timeout?: number; description?: string; size?: [number, number]; every?: number; view?: string; place?: string | string[]; scope?: string; on?: Record<string, string>; stream?: boolean; annotates?: boolean; state?: unknown; fetch?: string; script?: string; config?: Record<string, unknown>; actions?: Record<string, ActionDef>; icon?: string; label?: string; badge?: string; tip?: string | false; click?: string; notify?: string; facts?: string[]; sample?: unknown; sampleConfig?: Record<string, unknown>; ui?: unknown; source?: unknown; needs?: unknown; when?: unknown }
 // sample: made-up data in the shape its fetch prints (sampleConfig: settings for it), for a preview before it runs (widgetRender sample)
 // what's stored per widget: the user's choices over the manifest's (config: each setting as text), and the last fetch
 // (at: when it ran; error: why it failed); net: its page may reach https sites (the user's switch, never widget.json's)
@@ -1320,7 +1320,7 @@ function ghShim(env: Record<string, string>) {
 }
 // a widget's command, in its folder, as a process group (a timeout ends what it started too): stdout and stderr, or why
 // it failed (with its stderr and exit code). stdin: an event's JSON (a handler's); else nothing to read
-const timeout = () => Number(process.env.LAKI_WIDGET_TIMEOUT_MS) || 120_000 // tests' shorter
+const timeout = (v?: unknown, most = TIMEOUTS.fetch as number) => Number(process.env.LAKI_WIDGET_TIMEOUT_MS) || timeoutOf(v, most) || 120_000 // tests' shorter; F127: its own
 const execs = new Set<ChildProcess>() // running now: widgetsStop ends them
 // a repo's extension runs only as you said yes to it: its files changed since (a pull, before the watch's scan) turn it
 // off here, before anything of the new runs (dirHash: cached by the files' times and sizes)
@@ -1330,7 +1330,7 @@ export function trusted(w: Entry) {
   if (w.s.on) untrust(w, rf?.names)
   throw new Error(`${w.m.name || w.id} changed ${where(w)}: off until you look`)
 }
-export function exec(w: Entry, cmd: string, args: string[], extra: Record<string, string>, stdin = '', ms?: number) {
+export function exec(w: Entry, cmd: string, args: string[], extra: Record<string, string>, stdin = '', ms?: number, signal?: AbortSignal) {
   try {
     trusted(w)
   } catch (e) {
@@ -1340,7 +1340,7 @@ export function exec(w: Entry, cmd: string, args: string[], extra: Record<string
     const t = ms ?? timeout()
     const env = envOf(w, extra)
     const counted = ghShim(env)
-    const p = execGroup(cmd, args, { cwd: w.dir, env, timeout: t, maxBuffer: MAX_OUT, stdin }, (e, stdout, stderr) => {
+    const p = execGroup(cmd, args, { cwd: w.dir, env, timeout: t, maxBuffer: MAX_OUT, stdin, signal }, (e, stdout, stderr) => {
       execs.delete(p)
       const gh = counted?.() ?? {}
       // its secrets masked in what it said, before anything keeps or shows it (the view's error, Runs, dev's lines,
@@ -1459,7 +1459,7 @@ export async function widgetRun(o: { id: string; reason?: string; why?: string; 
       data = p.data
     } else {
       // a script on Laki's own node (Electron's, as node, in the app)
-      r = await exec(w, script ? process.execPath : '/bin/sh', script ? ['--input-type=module', '-e', RUN_JS, script] : ['-c', w.m.fetch!], { LAKI_REFRESH_REASON: reason, ...wsEnv(w, x), ...ev?.env, ...(script && process.versions.electron && { ELECTRON_RUN_AS_NODE: '1' }) }, ev?.stdin)
+      r = await exec(w, script ? process.execPath : '/bin/sh', script ? ['--input-type=module', '-e', RUN_JS, script] : ['-c', w.m.fetch!], { LAKI_REFRESH_REASON: reason, ...wsEnv(w, x), ...ev?.env, ...(script && process.versions.electron && { ELECTRON_RUN_AS_NODE: '1' }) }, ev?.stdin, timeout(w.m.timeout))
       try {
         data = JSON.parse(r.out)
       } catch (e) {
@@ -1670,7 +1670,7 @@ export async function widgetAction(o: { id: string; action: string; arg?: string
   const reason = why ?? `action:${o.action}`
   const t0 = Date.now()
   try {
-    const { out, err, gh }: Ran = ai ? { out: await aiAnswer(w, o.action, ai, String(o.arg ?? ''), x, ctx?.info), err: '' } : await exec(w, '/bin/sh', ['-c', cmd!], { WIDGET_ARG: String(o.arg ?? ''), LAKI_REFRESH_REASON: reason, ...wsEnv(w, x, gone), ...ctx?.env, ...ev?.env }, ev?.stdin)
+    const { out, err, gh }: Ran = ai ? { out: await aiAnswer(w, o.action, ai, String(o.arg ?? ''), x, ctx?.info), err: '' } : await exec(w, '/bin/sh', ['-c', cmd!], { WIDGET_ARG: String(o.arg ?? ''), LAKI_REFRESH_REASON: reason, ...wsEnv(w, x, gone), ...ctx?.env, ...ev?.env }, ev?.stdin, timeout(isObj(def) ? def.timeout : undefined, TIMEOUTS.action))
     ran(k, { at: t0, ms: Date.now() - t0, reason, why: ev?.why, action: o.action, ok: true, bytes: Buffer.byteLength(out), stderr: tail(err), exit: 0, gh }, err)
     wLog(w, `action ${o.action} done: ${lastLine(out) ?? 'printed nothing'}`)
     let j: Record<string, unknown> | undefined

@@ -145,7 +145,7 @@ the checker's warning; a value saved before it became a secret moves to the secr
 | `$LAKI_CLI` | the `laki` command: `"$LAKI_CLI" ls --json` |
 | `$WIDGET_ARG` | an action's argument (`data-arg`), never pasted into the command |
 
-It runs in the extension's folder with your PATH (gh, jq, curl…), 2 minutes at most, as a process group of its own: at
+It runs in the extension's folder with your PATH (gh, jq, curl…), 2 minutes at most (`"timeout"`, seconds: up to 600 for a fetch, 1800 for an action), as a process group of its own: at
 the time limit, or a Stop, what it started goes too (a `sleep`, `npm run`, a server). Its `gh` goes through a small
 counter of Laki's first on that PATH: each run's log line and Runs say how many times it ran gh (`gh 3×`), since every
 gh of yours shares GitHub's rate limit with Laki's PR checks; one turned away by that limit gets a log line with Laki's
@@ -385,12 +385,12 @@ that says no holds it, with its reason.
   workflow), `$LAKI_GATE` the step, and the workspace's env (`$LAKI_WORKSPACE`, `$LAKI_BRANCH`, `$LAKI_PATH`…).
 - It prints `{"ok": true}`, or `{"ok": false, "why": "the tests fail", "fix": "Make the tests pass"}` (`fix`: a prompt
   for the agent, optional). Its exit code doesn't matter: a no that exits 1 holds too.
-- Gates run together, 8 at most for a step, 30 s each, only while the extension is on; a per-workspace one with its
+- Gates run together, 8 at most for a step, 30 s each (`"timeout": 300`, seconds, up to 900: tests need more), only while the extension is on; a per-workspace one with its
   workspace's instance. A command action only: an agent's action can't be one (each run costs, and it's slow).
-- **An error or no answer within 30 s:** the step is held, *its gate failed*, unless you started it: then it goes
+- **An error or no answer in time:** the step is held, *its gate failed*, unless you started it: then it goes
   ahead, and Laki says so (a toast, a line in its log). An agent's ship, merge or archive, a workflow's, Merge when
   green and archive on merge are held. A repo's gate whose files changed (off until you look) holds them too.
-- **Held:** while gates run, the Ship or Merge button says *Checking…* (an archive's row too). Then the app says *Not
+- **Held:** while gates run, the Ship or Merge button says *Checking… 0:42 / 5:00* (an archive's row too), with *Cancel*: the step isn't done. Then the app says *Not
   shipped* (*Not merged*, *Not archived*), a line per gate with its icon, with *Do it anyway* (asked first) and, when a
   gate gave a `fix` and the workspace has an agent, *Ask the agent to fix it* (the fix in a box to change first). `laki ship` and `laki
   archive` print the reasons and exit 1; `--force` does it anyway. Doing it anyway is yours only: an agent's is refused.

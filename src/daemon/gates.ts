@@ -679,6 +679,7 @@ export const GATES: Record<string, Gate> = {
   widgetFiles: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   widgetFromTerm: { who: 'from', agent: { no: "make an extension from a terminal's command and what it printed (the user does, from the tab)" }, remote: 'no' },
   widgetFull: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  gateStop: { who: 'from', agent: { no: "cancel an extension's check before a step (the user does)" }, remote: 'full' }, // F127
   widgetGrantRm: { who: 'from', agent: 'own', remote: 'full' },
   widgetLog: { who: 'open', agent: 'ok', remote: 'full' },
   widgetLogClear: { who: 'from', agent: 'ok', remote: 'full' },

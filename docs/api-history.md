@@ -510,3 +510,4 @@ needs no bump: `settingsSet` keeps any field.
 500: `botCheckIn({ id, op: 'now', wake } | { id, op: 'add', at, note })` (the user's): a bot's check-in now, or one added (A344)
 501: `beforeMissed()`: why there's no copy of the data from before this version, or null (R364)
 502: `todoSet({ id, text, images, project, was })`: a Backlog to-do changed where it is (U186)
+503: a workspace's `gating` ({ step, at, ms }) while an extension's gates run before a ship, a merge or an archive; `gateStop({ ws, step })`: they're cancelled, the step is held by you (F127)

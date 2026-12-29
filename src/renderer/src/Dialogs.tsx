@@ -2,6 +2,7 @@
 // schedulesFor…) says: Pages, in the main area (Settings, Help, the AI page, the board, New workspace…), and Dialogs,
 // over everything (Ship, Check overlaps, the timers', renames, a project's notes…). App renders them with what
 // appCtx.ts says they read.
+import { GateTime } from './GateTime'
 import { linkOptions, nodeState, specMentions } from './nodeState'
 import { accountSwitched } from './accountMove'
 import { BRIEF } from '../../shared/brief'
@@ -977,7 +978,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           onShow={shipStays ? id => (t => t && selectTab(t))(view.tabs.find(x => x.id === id)) : undefined}
           onAgent={view.tabs.some(t => t.workspace === ws.id && t.kind === 'agent' && t.status !== 'exited') ? text => call('send', { target: ws.id, whenIdle: true, soon: true, text }).then(() => (setDialog(null), toast('Sent to its agent: ship again once it is done'))) : undefined}
           title={`Ship ${wsName(ws)}`}
-          busy={checking === `ship:${ws.id}` ? 'Checking…' : undefined}
+          busy={checking === `ship:${ws.id}` ? <GateTime ws={ws.id} g={ws.gating} /> : undefined}
           land={prAllows(projOf(ws)?.config, 'land')}
           merge={prAllows(projOf(ws)?.config, 'merge')}
           held={view.tabs.filter(t => t.workspace === ws.id && t.riskHeld)}

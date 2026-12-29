@@ -183,7 +183,7 @@ test('the schema: docs/widget.schema.json in step, every manifest key and UI ele
   const file = readFileSync(join(root, 'docs/widget.schema.json'), 'utf8')
   assert.equal(file, `${JSON.stringify(WIDGET_SCHEMA, null, 2)}\n`, 'docs/widget.schema.json is out of date: node --experimental-strip-types scripts/widget-schema.ts')
   // the keys widgets.ts reads (its Manifest type): this list, and the schema's
-  const KEYS = ['name', 'description', 'size', 'every', 'view', 'place', 'fetch', 'script', 'config', 'actions', 'icon', 'label', 'badge', 'tip', 'click', 'sample', 'sampleConfig', 'ui', 'scope', 'on', 'stream', 'state', 'source', 'notify', 'facts', 'needs', 'when', 'annotates']
+  const KEYS = ['name', 'description', 'timeout', 'size', 'every', 'view', 'place', 'fetch', 'script', 'config', 'actions', 'icon', 'label', 'badge', 'tip', 'click', 'sample', 'sampleConfig', 'ui', 'scope', 'on', 'stream', 'state', 'source', 'notify', 'facts', 'needs', 'when', 'annotates']
   const src = readFileSync(join(root, 'src/daemon/widgets.ts'), 'utf8')
   const manifest = /type Manifest = \{([^\n]*)\}\n/.exec(src)![1]
   assert.deepEqual([...manifest.matchAll(/(\w+)\?:/g)].map(m => m[1]).sort(), [...KEYS].sort(), "widgets.ts' Manifest and this list")
@@ -217,6 +217,17 @@ test("U341: check: a shortcut Laki has never fires, one it has in a place only o
   await rig.rpc('widgetSet', { id: 'keyb', on: false })
   assert.deepEqual((await says('keya')).filter((x: string) => /both/.test(x)), [], 'the other off')
   await rig.rpc('settingsSet', { keys: {} })
+})
+
+test('F127: check: a timeout is whole seconds within its kind; a gate that runs tests with none is said', () => {
+  const says = (m: object) => manifestCheck({ name: 'x', sample: {}, ...m }).filter(p => /timeout/.test(p.where)).map(p => `${p.level} ${p.where}: ${p.text}`)
+  assert.deepEqual(says({ fetch: 'x', timeout: 600, actions: { a: { run: 'x', timeout: 1800 }, g: { run: 'npm test', gate: ['ship'], timeout: 900 }, t: { run: './look.sh', gate: ['tool'] } } }), [])
+  assert.deepEqual(says({ fetch: 'x', timeout: 601, actions: { a: { run: 'x', timeout: 1.5 }, g: { run: 'x', gate: ['merge'], timeout: 1000 } } }), [
+    'error widget.json timeout: whole seconds, 1 to 600, not 601',
+    'error widget.json actions.a.timeout: whole seconds, 1 to 1800, not 1.5',
+    'error widget.json actions.g.timeout: whole seconds, 1 to 900, not 1000',
+  ])
+  assert.match(says({ actions: { g: { run: 'npm test', gate: ['ship'] } } }).join(), /^warn widget\.json actions\.g\.timeout: a gate has 30 s: tests or a build may need more/)
 })
 
 test('check: unknown keys, places, click, a row field, a fetch that prints no JSON; an AI-written one not run', async t => {

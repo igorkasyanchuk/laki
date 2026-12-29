@@ -2,7 +2,7 @@
 // ({ auth: <token> } first, or Bearer). The token lives in <data>/daemon.json (0600); a browser page can't read it, and an Origin that isn't ours is refused anyway.
 import './starterEnv.ts' // first: the starter's git and npm variables gone before any module reads process.env
 import { earlyHost } from './ptyEarly.ts' // second: the pty host starting beside the daemon's other modules as they load
-import { toolGateFlag } from './widgetEvents.ts'
+import { gateStop, toolGateFlag } from './widgetEvents.ts'
 import { scrollbackSet } from './session.ts'
 import { mcpRulesSet } from './mcpRules.ts'
 import * as agentWaits from './agentWaits.ts'
@@ -1018,7 +1018,7 @@ const api = {
   widgetTools: (p: { ws?: string }) => widgetTools({ ws: p.ws }), // ws: the caller's workspace (a repo's only in its project's)
   widgetToolCall: (p: In<typeof widgetToolCall>) => widgetToolCall(p),
   widgetToolAnswer: (p: In<typeof widgetToolAnswer>) => widgetToolAnswer(p),
-  widgetGrantRm: (p: In<typeof widgetGrantRm>) => widgetGrantRm(p),
+  widgetGrantRm: (p: In<typeof widgetGrantRm>) => widgetGrantRm(p), gateStop: (p: In<typeof gateStop>) => gateStop(p), // F127
   widgetRuns: (p: In<typeof widgetRuns>) => widgetRuns(p), // the inspector's Runs, Env, fixtures; laki widget dev's lines
   widgetTerm: (p: In<typeof widgetTerm>) => widgetTerm(p), // K1: a term element's live terminal, started as a window shows it
   widgetStore: (p: In<typeof widgetStore>) => widgetStore(p), // M1: an extension's own store: a JS page's laki.store, laki widget store

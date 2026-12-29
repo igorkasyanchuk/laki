@@ -85,7 +85,7 @@ import { type SignedOut, signedOutView, turnSignedOut } from './signin.ts'
 import type { McpAuth } from './mcpAuth.ts'
 import { PTY_PROTO, ptySock } from '../ptyhost/proto.ts'
 import { helperBin } from '../shared/helper.ts'
-import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey, toolResult } from './widgets.ts'
+import { type GateBy, gatingOf, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools, toolsKey, toolResult } from './widgets.ts'
 import { artifacts, canvases, keepPublished, links, type Published, publishedBy } from './artifacts.ts'
 import { asleep, behind, isLive, restoredAt, sleepMins, sleepNow, wake } from './resources.ts'
 import { botQuiet, delegated, phone, phoneLong, prune, pushed, pushFails, riskTold } from './phone.ts'
@@ -860,7 +860,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
     scripts: RUN_SCRIPTS.filter(k => typeof c[k] === 'string' && c[k].trim()),
     // what the scans found: its diff's size, a broken worktree, the radar, the Done check, its proof, annotations
     stat: stats.get(w.id),
-    broken: broken.get(w.id), gitOp: gitOps.get(w.id), // a paused rebase, merge, cherry-pick or revert (pr.ts)
+    broken: broken.get(w.id), gitOp: gitOps.get(w.id), gating: gatingOf(w.id), // a paused rebase, merge, cherry-pick or revert (pr.ts)
     overlaps: collisions.get(w.id),
     check: checks.get(w.id),
     proof: proofs.get(w.id),
