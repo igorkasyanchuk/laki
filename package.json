@@ -1,7 +1,7 @@
 {
   "name": "laki",
   "productName": "Laki",
-  "version": "0.116.0",
+  "version": "0.117.0",
   "description": "Workbench for coding agents in parallel git worktrees",
   "license": "MIT",
   "author": "Igor Kasyanchuk",
