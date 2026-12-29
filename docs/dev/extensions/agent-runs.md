@@ -12,3 +12,7 @@ alone), so `keep` leaves the last data; one run, counted. It's in `aiKey` when s
 U342: `widgetWrite` (widgetFiles.ts) that turns one off that was on (an agent's, a bot's, Laki AI's outside its page's chat), or a new one by an agent,
 is a `widget-say` with `notify`: whose (`writerOf`: the agent's workspace, none named while Recording mode hides it), once a minute an
 extension, a turn-off over a *made by* (`sayWritten`). Its looks alone, or your ask in its page's chat: nothing. The click opens its page while it's off.
+
+F129: what Laki fetches by itself (`QUEUED`: schedule, open, select, reload, facts) goes through `soon`'s queue in widgets.ts, `FETCH_AT_ONCE` (4)
+at work over all extensions, on-screen ones first, an instance once; the rest (Fetch now, dev, settings, a push, a workflow, an action, an event)
+and an agent's source, which takes minutes, start at once, and take theirs off it. The view says `queued`; `widgetsStop` and safe mode empty it.

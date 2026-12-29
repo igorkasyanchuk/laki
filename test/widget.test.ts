@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { pageOf } from '../src/shared/widgetPage.ts'
@@ -721,4 +721,36 @@ test("U361: a button's words over a sample or a fixture (widgetFace): never the 
   assert.deepEqual(await rig.rpc('widgetFace', { id: 'count', sample: true }), { label: 'Send bob', badge: '3', tip: '3 to send' })
   await assert.rejects(rig.rpc('widgetFace', { id: 'count', sample: 'nope' }), /no fixtures\/nope\.json/)
   assert.deepEqual(await live(), ['7', '7 to send'])
+})
+
+test('F129: Reload fetches four at a time, each once: the rest say they wait, one you fetch goes at once, one turned off meanwhile never', async t => {
+  const rig = await fresh(t)
+  const log = join(rig.home, 'fetched.txt')
+  const ids = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7']
+  for (const id of ids) {
+    mkdirSync(join(rig.data, 'widgets', id), { recursive: true })
+    writeFileSync(join(rig.data, 'widgets', id, 'widget.json'), JSON.stringify({ name: id, fetch: `echo ${id} >> '${log}'; while [ ! -e '${rig.home}/go' ]; do sleep 0.05; done; echo '{"ok": true}'` }))
+  }
+  writeFileSync(join(rig.home, 'go'), '')
+  await rig.rpc('widgetReload')
+  for (const id of ids) await rig.rpc('widgetSet', { id, on: true })
+  const all = async () => (await rig.rpc('state')).widgets.filter((w: any) => ids.includes(w.id))
+  await until(async () => (await all()).every((w: any) => w.at && !w.running && !w.queued), 'each once as it was turned on')
+  rmSync(join(rig.home, 'go')), rmSync(log)
+  const app = await rig.connect() // a window: Reload fetches what it shows
+  t.after(() => app.close())
+  const names = (l: any[], k: string) => l.filter(w => w[k]).map(w => w.id)
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetReload') // twice: none waits twice
+  await until(async () => names(await all(), 'running').length === 4, 'four')
+  assert.equal(names(await all(), 'queued').length, 3)
+  const [a, b, c] = names(await all(), 'queued')
+  void rig.rpc('widgetRun', { id: a })
+  await until(async () => names(await all(), 'running').includes(a), 'Fetch now: at once')
+  assert.deepEqual(names(await all(), 'queued'), [b, c])
+  await rig.rpc('widgetSet', { id: c, on: false })
+  writeFileSync(join(rig.home, 'go'), '')
+  await until(async () => (await all()).every((w: any) => !w.running && !w.queued), 'all done')
+  const ran = readFileSync(log, 'utf8').trim().split('\n').sort()
+  assert.deepEqual(ran.filter(x => x === a || x === b || x === c), [a, b].sort(), 'each once, the one turned off never')
 })

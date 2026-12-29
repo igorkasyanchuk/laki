@@ -144,7 +144,7 @@ export const KitFailed = ({ why }: { why: string }) => (
 export const inWs = (w: WidgetView, ws: string | null | undefined): WidgetView => {
   if (!w.scope) return w
   const i = ws ? w.inst?.[ws] : undefined
-  return { ...w, here: ws ?? null, at: i?.at, error: i?.error, fail: i?.fail, running: i?.running, mock: i?.mock, hidden: i?.hidden, fx: i?.fx, ...(i && { label: i.label, badge: i.badge, tip: i.tip }) }
+  return { ...w, here: ws ?? null, at: i?.at, error: i?.error, fail: i?.fail, running: i?.running, queued: i?.queued, mock: i?.mock, hidden: i?.hidden, fx: i?.fx, ...(i && { label: i.label, badge: i.badge, tip: i.tip }) }
 }
 const wsOf = (w: WidgetView) => w.here ?? undefined
 const noWs = (kit: Kit) => kit.uiHtml({ type: 'empty', icon: 'folder', text: 'Select a workspace' }, {}, {})
@@ -300,7 +300,7 @@ function TermSlot({ w, k, live, api }: { w: WidgetView; k: string; live: boolean
 }
 
 // all: when it was fetched though the user hid it (its own page)
-export const status = (w: WidgetView, all = false) => (w.running ? 'fetching…' : w.paused ? w.paused : w.error && w.fail && offline(w.fail) ? oldText(w.fail) : w.error ? `failed: ${w.fail?.hint ?? w.error}` : w.hide?.at && !all ? '' : w.at ? `fetched ${ago(w.at)}` : w.every ? 'not fetched yet' : '')
+export const status = (w: WidgetView, all = false) => (w.running ? 'fetching…' : w.queued ? 'waits to fetch: four go at a time' : w.paused ? w.paused : w.error && w.fail && offline(w.fail) ? oldText(w.fail) : w.error ? `failed: ${w.fail?.hint ?? w.error}` : w.hide?.at && !all ? '' : w.at ? `fetched ${ago(w.at)}` : w.every ? 'not fetched yet' : '')
 
 // JS widgets stopped in Settings › Resources (laki-stop): unloaded until a click, wherever they show. Kept here, not in
 // a strip's state: the status bar's goes away on a Browsers page, and a stop meanwhile would be lost

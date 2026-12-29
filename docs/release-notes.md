@@ -33,6 +33,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Artifacts can be deleted in Laki: *Delete* in an artifact's menu, ⌘⌫ on a card or the one shown big, several at once in *Larger* (⌘-click, ⇧-click), always with *Undo*.
 - When an agent rewrites what an extension of yours runs, or makes a new one, Laki says so: *an agent in fix-login changed what it runs: off until you look*. The tile no longer just disappears.
 - Code in your own messages is drawn as code in the Reader: a block with its colors and *Copy*, and `code` in a line. Everything else stays as you typed it.
+- As Laki's window opens, or on *Reload*, extensions fetch four at a time instead of all at once: the window is quick to use, and GitHub's limit isn't spent in a burst. *Fetch now* doesn't wait.
 
 ## 0.117.0 · Dec 29, 2026
 

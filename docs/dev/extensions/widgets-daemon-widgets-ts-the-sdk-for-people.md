@@ -208,8 +208,8 @@ refused when not, never an archived one); `keep` writes a fetch's or a mock's re
 `LAKI_PATH`, `PORT`, `LAKI_PR`, `LAKI_STORAGE_FOLDER` (once `ws.storage`), and `LAKI_WIDGET_FILE` its file; `SAMPLE_WS`
 a sample's. Fetched only on screen (`onScreen`: each shown client's `view.ws`, else its tab's workspace): `widgetTick`
 per instance (`due`), `select` (core's `setView` as a window's workspace changes) only the scoped ones; `refetch` (dev,
-settings, reload, linked) does the same; `AT_ONCE` (4) per extension, more refused till the next tick; `soon` runs one
-and logs a refusal. `instView` gives the view's `inst` (the ones fetched, live). `widgetsGone` (core's `dropWs`) deletes
+settings, reload, linked) does the same; `AT_ONCE` (4) per extension, more refused; `soon` queues one or
+runs it (F129: agent-runs.md). `instView` gives the view's `inst` (the ones fetched, live). `widgetsGone` (core's `dropWs`) deletes
 a workspace's files; `widgetRm` the `<id>/` folder; archive keeps them (not in `inst` while archived). `checkOne` warns
 when a scoped one uses nothing of the workspace (`WS_USE`) and wants `ws` to run; `manifestCheck` refuses another scope.
 The renderer: App's `wsHere` (none under a page over every workspace: `covered`, nor a terminal's, a browser's, a

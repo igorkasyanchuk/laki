@@ -180,6 +180,8 @@ Templates, `ui` and a JS page (`laki.workspace`) see it as `workspace`: `{{works
 - It fetches only where it shows: the workspace selected in a window that's open, every `every` minutes, and at once
   as you select a workspace whose data is older than that. Others wait until they're selected; four of one extension
   fetch at a time.
+- What Laki fetches by itself (its schedule, the window opened, *Reload*) goes four at a time over all your extensions, the
+  ones on screen first; the rest say *waits to fetch*. *Fetch now*, a button and an event don't wait.
 - With no workspace on screen (the Board, Scheduled tasks, the AI page) it says *Select a workspace* and its buttons
   are dimmed. Terminals, Browsers and workspaces on an SSH host have none.
 - Its data goes with its workspace: deleted with it, kept while it's archived and shown again as it's restored.

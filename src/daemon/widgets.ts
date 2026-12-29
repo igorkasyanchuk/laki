@@ -699,6 +699,7 @@ function devChanged(root: string, files: string[], why: string) {
 }
 // at shutdown, and in tests
 export function widgetsStop() {
+  waiting.clear()
   for (const w of [...watchers.values(), ...[...repoWatchers.values()].map(x => x.w)]) w.close()
   watchers.clear()
   repoWatchers.clear()
@@ -868,6 +869,7 @@ export const widgetsView = (): WidgetView[] =>
     missingBins: w.missingBins,
     tooNew: w.tooNew,
     running: running.has(w.id) || undefined,
+    queued: waiting.has(w.id) || undefined,
     agent: agents.has(w.id) || undefined,
     ...(scoped(w) && { scope: 'workspace' as const, inst: instView(w) }),
     ...((tools => tools.length && { tools })([
@@ -902,13 +904,14 @@ export const widgetsView = (): WidgetView[] =>
 // a scope workspace one's instances in the view: each live workspace's that has fetched (or fetches now), its last fetch
 // and its button's words
 function instView(w: Entry) {
-  const out: Record<string, { at?: number; error?: string; fail?: WidgetFail; running?: boolean; mock?: string; fx?: number } & Face> = {}
+  const out: Record<string, { at?: number; error?: string; fail?: WidgetFail; running?: boolean; queued?: boolean; mock?: string; fx?: number } & Face> = {}
   for (const x of state.workspaces) {
     const m = w.inst.get(x.id)
     const run = running.has(keyOf(w.id, x.id))
+    const queued = waiting.has(keyOf(w.id, x.id)) || undefined
     const fx = facts.get(keyOf(w.id, x.id))?.fx // its facts changed then: drawn again
-    if (!instOk(x) || !inProj(w, x) || (!m?.at && !run && !fx)) continue
-    out[x.id] = { at: m?.at, error: m?.error, fail: m?.error ? m.fail : undefined, running: run || undefined, mock: m?.mock, fx, ...m?.face }
+    if (!instOk(x) || !inProj(w, x) || (!m?.at && !run && !fx && !queued)) continue
+    out[x.id] = { at: m?.at, error: m?.error, fail: m?.error ? m.fail : undefined, running: run || undefined, queued, mock: m?.mock, fx, ...m?.face }
   }
   return out
 }
@@ -1490,6 +1493,7 @@ export async function widgetRun(o: { over?: boolean /* F135: past its spend a da
   if (x && [...running].filter(r => r.startsWith(`${w.id}@`)).length >= AT_ONCE) return { ok: false, error: `${AT_ONCE} of its workspaces fetch now: again in a moment` } // ponytail: the next tick's, no queue
   const script = w.m.script ? resolve(w.dir, w.m.script) : undefined
   if (script && !script.startsWith(w.dir + '/')) return { ok: false, error: `${w.m.script} isn't in the widget's folder` }
+  waiting.delete(k) // it was in the queue: this is its fetch
   running.add(k)
   changed()
   const t0 = Date.now()
@@ -1781,8 +1785,8 @@ export async function widgetAction(o: { id: string; action: string; arg?: string
 // visible: closing the window only hides it) and within settings.widgetHours (9am-9pm weekdays; a line that doesn't
 // read: always): no API calls nobody sees. Fetch now and a change of settings still fetch
 // A scope workspace one fetches only its instances on screen (onScreen): every minutes each, and at once (select) as its
-// workspace is selected if it's older than that; one placed in row (a mark on each row) every live workspace's, AT_ONCE
-// at a time (the rest at the next ticks)
+// workspace is selected if it's older than that; one placed in row (a mark on each row) every live workspace's, in
+// the queue (soon)
 export function widgetTick(now = Date.now(), reason: 'schedule' | 'open' | 'select' = 'schedule') {
   if (safeOn()) return // safe mode (safe.ts)
   streamSync(now)
@@ -1801,7 +1805,35 @@ export function widgetTick(now = Date.now(), reason: 'schedule' | 'open' | 'sele
 export function refetch(w: Entry, reason: string, why?: string, gate: (w: Entry, ws?: string) => boolean = fetchable) {
   for (const ws of scoped(w) ? shownIn(w) : [undefined]) if (gate(w, ws)) soon({ id: w.id, reason, why, ws })
 }
-const soon = (o: { id: string; reason: string; why?: string; ws?: string }) => void widgetRun(o).catch(e => wLog(o, `not fetched: ${(e as Error).message}`)) // a workspace gone meanwhile
+// F129: what Laki fetches by itself (the window opened, Reload, their schedule) goes FETCH_AT_ONCE at a time, not twenty gh
+// at once as you come back; what you ask for, an event's or an action's goes at once. An agent's source isn't in it: its
+// run takes minutes. waiting: by its instance, so one waits once; the ones on screen first
+type Ask = { id: string; reason: string; why?: string; ws?: string }
+const FETCH_AT_ONCE = 4
+const QUEUED = new Set(['schedule', 'open', 'select', 'reload', 'facts'])
+const waiting = new Map<string, Ask>()
+let atWork = 0
+const start = (o: Ask) => widgetRun(o).catch(e => wLog(o, `not fetched: ${(e as Error).message}`)) // a workspace gone meanwhile
+function soon(o: Ask) {
+  const w = widgets.get(o.id)
+  if (!w || !QUEUED.has(o.reason) || sourceOf(w).kind === 'ai') return void start(o)
+  const k = keyOf(o.id, o.ws)
+  if (!waiting.has(k)) waiting.set(k, o)
+  queueNext()
+  if (waiting.has(k)) changed() // its tile says so
+}
+function queueNext() {
+  if (safeOn()) waiting.clear()
+  while (atWork < FETCH_AT_ONCE && waiting.size) {
+    const seen = new Set(onScreen())
+    const next = [...waiting].find(([, o]) => (w => !!w && !w.s.hide?.at && (!o.ws || seen.has(o.ws)))(widgets.get(o.id))) ?? [...waiting][0]
+    waiting.delete(next[0])
+    const w = widgets.get(next[1].id)
+    if (!w || !onOf(w)) continue // off or gone since
+    atWork++
+    void start(next[1]).finally(() => (atWork--, queueNext()))
+  }
+}
 export const shown = () => [...clients].some(c => c.view?.shown !== false) // a window shown (closing one only hides it)
 // the workspaces on screen: each shown window's selected one (its view's ws, else the workspace of its tab)
 // the workspaces a scope workspace one shows in: on screen, or every live one's row (while a window is shown)
