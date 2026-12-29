@@ -17,6 +17,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An extension's page gets the network of the sites you name, not all of the web: *Network access* (Settings › Extensions) is *Off*, *These sites* or *All https sites*.
 - A message you set for a time (*Send a message later…*) isn't typed when Laki finds it over an hour late, after the Mac slept or Laki was off: *Needs you* asks, with *Send now* and *Drop it*.
 - An extension's script and its buttons can write its store at the same moment: neither loses what the other saved.
+- An extension that shows a workspace's diff sees an edit that leaves the number of lines as it was, within a minute.
 
 ## 0.117.0 · Dec 29, 2026
 

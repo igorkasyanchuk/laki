@@ -273,13 +273,14 @@ export function wsEnv(w: Entry, x?: Workspace, gone?: WsInfo): Record<string, st
 // and kept (facts, by keyOf); factsTick (every 10 s while a window shows) reads them again for each instance on screen
 // and, when one it reads changed, fetches it again (reason facts), or draws it again (its instance's fx) when it has no
 // fetch. The git ones (changed_files, diff, commits) are read again only as the workspace's stat or HEAD moves
-type Facts = { v: Record<string, unknown>; text: string; at: number; key: string; fx?: number }
+type Facts = { v: Record<string, unknown>; text: string; at: number; key: string; fx?: number; git?: number /* when its git facts were last read, well */ }
 const facts = new Map<string, Facts>()
 const DIFF_MAX = 32 << 10
 export const factNames = (w: Entry): Fact[] => (scoped(w) && Array.isArray(w.m.facts) ? FACT_NAMES.filter(f => w.m.facts!.includes(f)) : [])
 export const factsIn = (w: Entry, ws: string) => facts.get(keyOf(w.id, ws))?.v
 const sampleFacts = (w: Entry) => Object.fromEntries(factNames(w).map(f => [f, SAMPLE_FACTS[f]]))
 const GIT_FACTS: Fact[] = ['changed_files', 'diff', 'commits']
+const GIT_AGE = Number(process.env.LAKI_FACTS_GIT_MS) || 60_000 // tests' shorter
 // one read at a time per instance: a render, a run and the tick asking at once share it
 const reading = new Map<string, Promise<{ now: Facts; was?: Facts }>>()
 function readFacts(w: Entry, x: Workspace) {
@@ -293,29 +294,34 @@ async function readNow(w: Entry, x: Workspace) {
   const was = facts.get(keyOf(w.id, x.id))
   const key = JSON.stringify([stats.get(x.id) ?? null, headOf(x.path) ?? ''])
   const v: Record<string, unknown> = {}
+  let git1 = was?.git // when git was last read well
   const p = prOf(x.id)
   if (names.includes('pr')) v.pr = p ? { number: p.number, url: p.url, title: p.title ?? '', description: (p.body ?? '').slice(0, 8000), author: p.author ?? '', state: p.state, draft: !!p.draft, checks: p.checks, review: p.review ?? '', approved: p.approved ?? [], changes: p.changes ?? [], conflict: !!p.conflict, base: p.base ?? '', additions: p.additions ?? 0, deletions: p.deletions ?? 0, labels: (p.labels ?? []).map(l => l.name) } : null
   if (names.includes('stat')) v.stat = stats.get(x.id) ?? null
   if (names.some(f => GIT_FACTS.includes(f))) {
-    // ponytail: without the stat scan (Review tab and Diff size both off), the git ones are read at every tick; with it,
-    // an edit that leaves the counts as they were isn't seen until the next one that changes them (or HEAD)
-    if (was && was.key === key && stats.has(x.id) && GIT_FACTS.every(f => !names.includes(f) || f in was.v)) for (const f of GIT_FACTS) f in was.v && (v[f] = was.v[f])
+    // without the stat scan (Review tab and Diff size both off), the git ones are read at every tick; with it, as the counts
+    // or HEAD move, and every GIT_AGE all the same (R371: a line replaced by another leaves both as they were)
+    if (was && was.key === key && was.git && Date.now() - was.git < GIT_AGE && stats.has(x.id) && GIT_FACTS.every(f => !names.includes(f) || f in was.v)) for (const f of GIT_FACTS) f in was.v && (v[f] = was.v[f])
     else {
+      git1 = Date.now()
       const d = names.includes('changed_files') || names.includes('diff') ? await diff(x.id).catch(() => null) : null
+      if (!d && (names.includes('changed_files') || names.includes('diff'))) git1 = undefined
       if (names.includes('changed_files')) v.changed_files = (d?.files ?? []).slice(0, 500)
       if (names.includes('diff')) v.diff = d ? (d.diff.length > DIFF_MAX ? `${d.diff.slice(0, DIFF_MAX)}\n… (cut)` : d.diff) : ''
       if (names.includes('commits'))
         v.commits = x.kind === 'worktree' && x.base
           ? await git(x, 'log', '-n', '50', '--format=%h%x09%an%x09%cI%x09%s', `${x.base}..HEAD`).then(
               out => out.split('\n').filter(Boolean).map(l => (([hash, author, at, ...s]) => ({ hash, subject: s.join('\t'), author, at }))(l.split('\t'))),
-              () => [],
+              () => ((git1 = undefined), []),
             )
           : []
+      // one that failed isn't a clean tree: what was read last stays, and it's read again at the next tick
+      if (!git1 && was) for (const f of GIT_FACTS) if (f in v && f in was.v) v[f] = was.v[f]
     }
   }
   if (names.includes('agents')) v.agents = state.tabs.filter(t => t.workspace === x.id && t.kind === 'agent').map(t => ({ tab: t.id, name: t.name ?? '', agent: t.preset ?? '', status: tabStatus(t.id), last: (rt.get(t.id)?.last ?? '').slice(0, 2000) }))
   if (names.includes('ports')) v.ports = Object.entries(procs.get(x.id) ?? {}).filter(([, p]) => !p.own).map(([port, p]) => ({ port: Number(port), command: p.cmd }))
-  const now: Facts = { v, text: JSON.stringify(v), at: Date.now(), key, fx: was?.fx }
+  const now: Facts = { v, text: JSON.stringify(v), at: Date.now(), key, fx: was?.fx, git: git1 }
   facts.set(keyOf(w.id, x.id), now)
   return { now, was }
 }

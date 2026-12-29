@@ -2,11 +2,11 @@
 // off, an action's send to the workspace's agent, and Laki AI's asks drawn as they'd look
 import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { manifestCheck } from '../src/shared/widgetSchema.ts'
-import { until, shared } from './helpers.ts'
+import { fresh, sleep, until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -109,4 +109,38 @@ test("the tooltip: the user's switch, or widget.json's tip: false; an action's s
   await rig.rpc('widgetSet', { id: 'tp', on: true })
   const r = await rig.rpc('widgetAction', { id: 'tp', action: 'ask' })
   assert.equal(r.send, 'Fix the failing test')
+})
+
+test('R371: a line replaced by another of its length (the counts and HEAD as they were) shows within the age limit; nothing changed: no fetch', async t => {
+  const AGE = 2500
+  const rig = await fresh(t, { env: { LAKI_FACTS_GIT_MS: String(AGE), LAKI_FACTS_MS: '3600000' } }) // its own ticks out of the way
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' })
+  make(rig, 'rev', { name: 'Review', scope: 'workspace', facts: ['diff'], every: 60, fetch: 'echo x >> "$HOME/runs"; echo "{}"', ui: { type: 'text', value: '{{facts.diff}}' } })
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'rev', on: true })
+  const app = await rig.connect()
+  t.after(() => app.ws.close())
+  await app.call('view', { tab: null, focused: true, shown: true, ws: a.id })
+  const file = join(a.path, 'note.txt')
+  const runs = () => (existsSync(join(rig.home, 'runs')) ? readFileSync(join(rig.home, 'runs'), 'utf8').length / 2 : 0)
+  const drawn = async () => (await rig.rpc('factsTick'), String(await rig.rpc('widgetRender', { id: 'rev', ws: a.id })))
+  writeFileSync(file, 'cents are rounded\n')
+  await until(async () => /cents are rounded/.test(await drawn()), 'its diff')
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === a.id).stat?.files === 1, 'the counts scanned')
+  await sleep(AGE + 200) // read with the counts as they are now, from here on
+  await until(async () => /cents are rounded/.test(await drawn()), 'read anew')
+  writeFileSync(file, 'cents are dropped\n') // as long: the counts and HEAD stay
+  const t0 = Date.now()
+  assert.match(await drawn(), /cents are rounded/, 'the counts say nothing changed')
+  await until(async () => /cents are dropped/.test(await drawn()), 'the new line')
+  assert.ok(Date.now() - t0 < AGE + 3000)
+  await sleep(400) // its fetch for that change
+  const n = runs()
+  await sleep(AGE + 200)
+  for (let i = 0; i < 3; i++) await rig.rpc('factsTick')
+  await sleep(400)
+  assert.equal(runs(), n, 'read again, nothing new: no fetch')
 })
