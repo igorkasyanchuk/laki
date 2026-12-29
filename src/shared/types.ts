@@ -956,6 +956,7 @@ export type Tab = {
   queueSoon?: string[] // R165: the ones that go into its running turn as soon as they can and aren't yours: another agent's, what Laki wrote on your click
   goalRun?: TabGoal // A1b: the goal Laki runs for it (an agent with no /goal of its own)
   queueHeld?: boolean // U8: Stop all agents stopped its turn: its queue waits for Resume queue (queueResume)
+  stopped?: TabStop // LIMITS: Laki stopped its turn, who and why (daemon/stopWhy.ts): its strip, till its next turn
   heldWhy?: 'failed' // C46: held since its last turn failed, not by Stop all (queue.ts failHold)
   color?: string // a tab color's name (red, blue, …); 'none' turns the agent's default off
   clip?: boolean // OSC 52 in a shell tab (Settings' termClip ask): your answer to its first copy, Allow or Not now, kept for its life (tabSet's; never an agent's)
@@ -1080,7 +1081,11 @@ export type TurnChanges = { at: number; add: number; del: number; n: number; fil
 export const WHEN_DONE = ['sleep', 'lock', 'shutdown'] as const
 export type WhenDone = (typeof WHEN_DONE)[number] | 'off'
 export const SECRET_WAIT = 15 * 60_000 // laki secret's wait for your answer, then no (daemon/secrets.ts)
-export const BURN_CAP = 15 // dollars in any 10 minutes, unless you set another (Settings.burnCap; daemon/cap.ts)
+// LIMITS: a turn Laki stopped (daemon/stopWhy.ts). why reads after "Stopped by"; sent: to be sent a message, so it's shown
+// through the turn that began with it. cap: a spend cap did, whose (id: the bot's; 10min: its scope, cap.ts burnScope) and
+// where it's changed (link; none: the workspace's Spend cap…)
+export type StopCap = { of: 'ws' | 'day' | '10min' | 'bot' | 'botMonth'; id?: string; spent: string; max: string; link?: string }
+export type TabStop = { at: number; why: string; sent?: true; began?: true; cap?: StopCap }
 export const ALERT_WAIT = 30 * 60_000 // laki alert's wait for your pick, then timedOut (daemon/alerts.ts)
 // A17: one laki consult (daemon/consult.ts): who asked (parentTab), which agent and model, its prompt (300 characters) and
 // answer, how long and what it cost; ok, or why not
@@ -1137,7 +1142,7 @@ export type Settings = {
   wsUrls?: false // F5: Settings › General › Workspace addresses off: no <ws>.<project>.localhost, no $LAKI_URL (wsProxy.ts)
   cap?: Cap // a workspace's spend cap when it, its agent's profile and its project have none (cap.ts capOf)
   dayCap?: number // dollars: today's spend of every agent past it stops their turns and holds sends until tomorrow or a raise (cap.ts; State.capDay)
-  burnCap?: number // X48: dollars every agent may spend in any 10 minutes before new turns pause (cap.ts burnTick; unset: $15, 0: off)
+  burnCap?: number // X48: dollars every agent may spend in any 10 minutes before new turns pause (cap.ts burnTick; unset or 0: off, as every spend cap till you set one)
   gitTidy?: boolean // B8: each project's git tidied weekly (daemon/gitTidy.ts; unset: on)
   buildClean?: boolean // #2: build output of idle workspaces cleared daily (daemon/buildOut.ts; off unless true)
   diskLow?: number // GB: a worktree's volume under it says so once (resources.ts diskLowTick; unset: DISK_LOW; 0: never)

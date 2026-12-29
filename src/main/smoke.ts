@@ -310,6 +310,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       }
       await rpc('settingsSet', { theme: set.theme ?? null, themeAuto: set.themeAuto ?? null, design: set.design ?? 'classic' })
     }, () => has('.need[data-review]')],
+    // R367: a turn a spend cap stopped: which limit and how much in its tab; Remove limit takes it off and it goes on
+    ['stop-strip', async () => {
+      const w = await named('fix-cart-total')
+      const tab = async () => (await rpc<View>('state')).tabs.find(t => t.workspace === w.id && t.kind === 'agent')!
+      await link(`laki://ws/${w.id}?tab=${(await tab()).id}`)()
+      const t = await tab()
+      if (!t.resumeId) throw new Error('its chat has no id')
+      await waitFor(async () => /shows as 0\.30/.test(await rpc<string>('screen', { target: t.id })) && (await tab()).status === 'idle', 'its first answer', 15000)
+      writeFileSync(join(process.env.HOME ?? '', '.claude/projects/-Users-demo-code-shop', `${t.resumeId}.jsonl`), `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'spent', model: 'claude-opus-4-6', usage: { input_tokens: 0, output_tokens: 125000 } } })}\n`) // $3.13
+      await rpc('send', { target: t.id, text: 'slow work' })
+      await waitFor(async () => (await tab()).status === 'running', 'its turn')
+      await nap(400) // its keys read
+      await rpc('wsSet', { id: w.id, cap: '$3' })
+      await waitFor(() => hasText('.stop-strip', "Stopped by this workspace's spend cap: "), 'the strip')
+      await pic('stop-strip')
+      await clickText('.stop-strip button', 'Remove limit')
+      await waitFor(async () => !(await has('.stop-strip')), 'the strip gone')
+      await waitFor(async () => (await tab()).status === 'idle' && !(await named('fix-cart-total')).capOver, 'it went on')
+    }, async () => !(await named('fix-cart-total')).spend],
     // S111: that PR is a fork's: Review brings none of yours in; the strip over its terminal, Run setup…'s look, then it
     ['fork-held', async () => {
       const gh = join(process.env.HOME ?? '', 'gh')

@@ -1818,7 +1818,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
       <BotField name={name} says="Over it, it answers no more that day and its workspaces wait. Claude Code and OpenRouter stop inside a turn too; the others are checked between turns. Empty: no limit.">
         {by => (
           <span className="bot-cap">
-            $<input {...by} type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="5" onBlur={num('cap', b.cap)} />
+            $<input {...by} type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="none" onBlur={num('cap', b.cap)} />
           </span>
         )}
       </BotField>
@@ -1827,7 +1827,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
       <BotField name={name} says="From the 1st. Over it, it answers no more till next month and its workspaces wait. Empty: no limit.">
         {by => (
           <span className="bot-cap">
-            $<input {...by} type="number" min={0.1} max={10000} step={1} defaultValue={b.capMonth ?? ''} placeholder="60" onBlur={num('capMonth', b.capMonth)} />
+            $<input {...by} type="number" min={0.1} max={10000} step={1} defaultValue={b.capMonth ?? ''} placeholder="none" onBlur={num('capMonth', b.capMonth)} />
           </span>
         )}
       </BotField>

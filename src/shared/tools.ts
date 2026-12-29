@@ -13,7 +13,7 @@ import { FIND, HELP, isBasic, PROJECT_FIND, projectHits, SECTIONS } from './sett
 import { type Collision, overlapLines } from './overlap.ts'
 import { diffText } from './diffText.ts'
 import { untestedText } from './lcov.ts'
-import { BURN_CAP, FORK_HELD, type Agent, agentWords, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SAYS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { FORK_HELD, type Agent, agentWords, PERMS, PERM_ASKS, withinCeiling, AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SAYS, BOT_SENDS, BOT_TASKS, BOT_WAKES, SUGGEST_DAYS, SUGGEST_MAX, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, HAND_KEYS, handOp, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
@@ -1703,7 +1703,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
       const t = all.find(x => x.status === 'running') ?? all[0] // a workspace's agent at work, of its several
       if (!t) throw new Error(`no agent tab ${ref}: laki_state lists them`)
       if (t.status !== 'running') return `${t.name} isn't working (${t.status}): nothing to stop`
-      await rpc('stopAll', { tab: t.id })
+      await rpc('stopAll', { tab: t.id, by: 'ai' })
       return `stopped ${t.name}'s turn${t.queue?.length ? `; its ${t.queue.length} queued message${t.queue.length > 1 ? 's' : ''} held` : ''}`
     },
   },
@@ -2085,8 +2085,8 @@ export const skillTools = (rpc: Rpc): Tool[] => [
       const named = words.filter(w => !/^(on|off|is|it|to|in|of|at|do|my|me|be|the|and|how|set|now|where|what|turn|change)$/.test(w)) // a key's words, not the question's
       const values = Object.fromEntries(Object.entries(v.settings ?? {}).filter(([k, val]) => said(k, val) && named.some(w => k.toLowerCase().includes(w))))
       // U241: the spend caps say how they are though never set
-      for (const [title, k, unset] of [['Spend cap for 10 minutes', 'burnCap', `$${BURN_CAP}, the default`], ['Daily spend cap', 'dayCap', 'none'], ['Spend cap for a workspace with none', 'cap', 'none']] as const)
-        if (hits.some(h => h.title === title)) values[k] = ((v.settings ?? {}) as Record<string, unknown>)[k] ?? unset
+      for (const [title, k] of [['Spend cap for 10 minutes', 'burnCap'], ['Daily spend cap', 'dayCap'], ['Spend cap for a workspace with none', 'cap']] as const)
+        if (hits.some(h => h.title === title)) values[k] = ((v.settings ?? {}) as Record<string, unknown>)[k] || 'none, the default'
       // F62: a project's own cards: the project it names, or the one asked from, first; the few that fit best
       const here = v.workspaces?.find(w => w.id === process.env.LAKI_WORKSPACE)?.project
       const mine = named.filter(w => PROJECT_FIND.some(([t, more]) => `${t} ${more}`.toLowerCase().includes(w)))

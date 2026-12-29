@@ -205,6 +205,7 @@ test('T8: a run stops at its time limit (working time only; its chat goes on); 2
   assert.deepEqual([r.state, r.said], ['stopped', 'time limit 1 min'])
   await until(() => app.events.some(e => e.ev === 'scheduled' && e.state === 'stopped' && /stopped: time limit 1 min/.test(e.text)), 'told (Tell me: needs)')
   await until(async () => (await rig.tab(r.ws)).status === 'idle', 'its turn interrupted (Esc), not killed')
+  assert.match((await rig.tab(r.ws)).stopped.why, /^the scheduled task.*: its time limit 1 min$/) // LIMITS
   await rig.rpc('send', { target: r.tab, text: 'go on' })
   await until(async () => (await rig.tab(r.ws)).last === 'answer: go on', 'its chat went on')
   await new Promise(ok => setTimeout(ok, 2000)) // that turn's end (runEnded, 1.5 s on) leaves the run as it was

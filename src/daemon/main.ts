@@ -127,7 +127,7 @@ import { contextParts } from './contextParts.ts'
 import { cutOffGo } from './cutOff.ts'; import { wakeDismiss, wakeMark } from './wakeOffer.ts'
 import { browserLend, lendTick, lendTurnEnd } from './browse.ts'
 import { sendWith, turnBack, turnBackStart, turnBackTick } from './turnModel.ts'
-import { capTick, dayHooks, dayMore, wsCapRaise, monthHooks } from './cap.ts'
+import { capTick, dayHooks, dayMore, stopGo, wsCapRaise, monthHooks } from './cap.ts'; import { escBy, stopBy } from './stopWhy.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
 import { flakeClear, flakeSuggestNow } from './flaky.ts'
 import { kcWarm, keychainOn, keySweep, setWrapper, wrapping } from './keychain.ts'
@@ -742,12 +742,12 @@ const api = {
   chatImport: (p: In<typeof chatImport>) => chatImport(p),
   queueClear: async (p: { target: string; from?: unknown }) => (await crossAsk(p, 'send', p.target, ''), core.clearQueue(p.target)),
   queueSet: async (p: In<typeof core.queueSet>) => (await crossAsk(p, 'send', p.tab, Array.isArray(p.queue) ? p.queue.join('\n\n') : ''), core.queueSet(p)), // the queue strip's edit, reorder, remove
-  stopAll: (p: { tab?: unknown; count?: unknown; from?: unknown } = {}) => core.stopAll(typeof p?.tab === 'string' ? p.tab : undefined, typeof p?.count === 'number' ? p.count : undefined), // U8: every agent turn under way gets Esc; tab: that one's only (Q12's laki_stop); count (M20): the phone's, Telegram's, Slack's typed number; yours only (FROM, AGENT_NO)
+  stopAll: (p: { tab?: unknown; count?: unknown; from?: unknown; by?: unknown; byBot?: unknown } = {}) => core.stopAll(typeof p?.tab === 'string' ? p.tab : undefined, typeof p?.count === 'number' ? p.count : undefined, stopBy(p)), // U8: every agent turn under way gets Esc; tab: that one's only (Q12's laki_stop); count (M20): the phone's, Telegram's, Slack's typed number; yours only (FROM, AGENT_NO)
   queueResume: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueResume(p.tab)), // a queue Stop all held
   dndSet: (p: In<typeof core.dndSet>) => core.dndSet(p), // U8: Do not disturb { minutes | until | off }; yours only
   guardAdd: (p: In<typeof guardAdd>) => guardAdd(p), // X32: a rule for the night, in words
   guardRm: (p: In<typeof guardRm>) => guardRm(p),
-  queueNow: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueNow(p.tab)), // its Send now: the turn stopped, the first one typed
+  queueNow: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueNow(p.tab, stopBy(p))), // its Send now: the turn stopped, the first one typed
   queueSendAll: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueSendAll(p.tab)), // its Send all: every one into the running turn, together
   hook: ({ key: _, ...p }: In<typeof core.hook> & { key?: unknown }) => core.hook(p), // hookWho's first
   worktreeList: (p: { project: string }) => core.worktreeList(p.project),
@@ -756,7 +756,7 @@ const api = {
   reviewMark: (p: In<typeof reviewMark>) => reviewMark(p), // R11: Since I reviewed's mark, the user's
   baseBranches: (p: { ws: string }) => filesMod.baseBranches(p.ws), // Changes' base menu
   wsBase: (p: In<typeof filesMod.wsBase>) => filesMod.wsBase(p),
-  dayMore: (p: In<typeof dayMore>) => dayMore(p), wsCapRaise: (p: In<typeof wsCapRaise>) => wsCapRaise(p), // Needs you's Raise +$n and Continue on a workspace over its cap or today's (cap.ts)
+  stopGo: (p: In<typeof stopGo>) => stopGo(p), dayMore: (p: In<typeof dayMore>) => dayMore(p), wsCapRaise: (p: In<typeof wsCapRaise>) => wsCapRaise(p), // Needs you's Raise +$n and Continue on a workspace over its cap or today's (cap.ts)
   files: (p: { ws: string; project?: string; ignored?: boolean; under?: string; lines?: string }) => filesMod.files(p.ws, p.project, { ignored: p.ignored === true, ...(typeof p.under === 'string' && { under: p.under }), ...(typeof p.lines === 'string' && { lines: p.lines }) }),
   fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p),
   fileRead: (p: In<typeof filesMod.fileRead>) => filesMod.fileRead(p),
@@ -909,7 +909,7 @@ const api = {
   shipBody: (p: In<typeof shipMod.shipBody>) => shipMod.shipBody(p), // Update description: a draft against the PR's body, or put on it
   shipDraftAi: (p: In<typeof shipDraftAi>) => shipDraftAi(p), // the Ship sheet's ✨ Draft from diff
   screen: async (p: { target: string; lines?: number; by?: string; all?: boolean; reply?: boolean; full?: boolean; offset?: number; from?: unknown }) => (await crossAsk(p, 'screen'), p.reply === true ? screenReply(p.target, p.lines, p.by, { full: p.full === true, ...(Number.isFinite(p.offset) && { offset: Number(p.offset) }) }) : core.screen(p.target, p.lines, p.by, p.all === true)), // reply: its whole last answer (reply.ts)
-  input: async (p: { tab: string; data: string; from?: unknown }, c) => (stringOnly(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), typed(p, String(p.tab), p.data), warmTyped(p.tab), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
+  input: async (p: { tab: string; data: string; from?: unknown }, c) => (stringOnly(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), escBy(p), typed(p, String(p.tab), p.data), warmTyped(p.tab), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
   resize: (p: { tab: string; cols: number; rows: number }, c) => core.resize(p.tab, p.cols, p.rows, c),
   view: (p: Parameters<typeof core.setView>[1], c) => c && (core.setView(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
   detach: (p: { tab: string }, c) => c && core.sessions.get(p.tab)?.detach(c),
@@ -1992,7 +1992,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (/^(wsNew|wsFan|tabNew|send)$/.test(method) && params && typeof params === 'object') ({ params, schema: wants } = typedAsk(bot, method, params))
     if (bot && method === 'wsNew' && typeof params?.prompt === 'string' && params.prompt.trim()) params = { ...params, prompt: params.prompt + botsMod.taskLine(bot, who?.chat) } // W55
     else if (bot && method === 'send' && typeof params?.text === 'string') params = { ...params, text: params.text + botsMod.boardLine(bot, params.target) } // A115
-    if ((method === 'tabNew' || method === 'send' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
+    if ((method === 'tabNew' || method === 'send' || method === 'stopAll' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
     if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it

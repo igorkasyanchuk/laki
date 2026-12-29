@@ -42,7 +42,8 @@ import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardEdit, aiCardNow, aiWake } from './ai.ts'
 import { workEnds } from './botSteps.ts'
 import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStarts, botStepAsk, findBot, joinLook, setBatchesOf, turnChat } from './bots.ts'
-import { adopted, spawnTab, changed, checkEnds, checkHooks, checks, exec, findProject, firstLine, input, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
+import { adopted, spawnTab, changed, checkEnds, checkHooks, checks, exec, findProject, firstLine, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
+import { stopTurn } from './stopWhy.ts'
 import { sleptIn } from './flowSleep.ts'
 import { SILENT_MS, stuckHooks } from './stuck.ts'
 import { batchHooks, phoneBatchHeld, unheld } from './phone.ts'
@@ -310,7 +311,7 @@ function route(x: Omit<BotPlanStep, 'outputPath' | 'status'>, ctx: RouteCtx) {
 }
 
 // a worker's turn stopped as its Stop does (Reader.tsx stopTurn: Esc in its terminal)
-const stopTab = (tab: string) => input(tab, '\x1b')
+const stopTab = (b: BotBatch, tab: string, why: string) => stopTurn(tab, `${state.bots?.find(x => x.id === b.bot)?.name ?? 'your bot'}'s batch “${b.title}”: ${why}`)
 // say: a line in its chat (the card's Cancel says it itself: batchPick)
 export function botBatchCancel(p: { id?: string; batch?: string; quiet?: boolean /* its card's: aiAnswer says it */ }) {
   const b = batchOf(p.id, p.batch)
@@ -319,7 +320,7 @@ export function botBatchCancel(p: { id?: string; batch?: string; quiet?: boolean
   Object.assign(b, { status: 'cancelled', end: Date.now() })
   const stopped = b.steps.filter(x => x.status === 'running')
   for (const x of stopped) {
-    if (x.tabId) stopTab(x.tabId) // still starting (start() has no tab yet): start() stops it
+    if (x.tabId) stopTab(b, x.tabId, 'it was cancelled') // still starting (start() has no tab yet): start() stops it
     Object.assign(x, { status: 'stopped', end: Date.now(), why: 'the batch was cancelled' })
   }
   for (const x of b.steps) if (x.status === 'waiting') x.status = 'skipped'
@@ -602,12 +603,12 @@ async function start(b: BotBatch, x: BotPlanStep) {
       }
     }
     // R31: cancelled while it started. ponytail: an Esc this early may come before its agent reads its prompt
-    if (x.status !== 'running') return void (tab && stopTab(tab.id), save(b.bot), aiWake.note(chatOf(b), `${x.title} started as ${b.title} was cancelled: stopped, its workspace stays: ${ws.name ?? ws.id}.`))
+    if (x.status !== 'running') return void (tab && stopTab(b, tab.id, 'it was cancelled'), save(b.bot), aiWake.note(chatOf(b), `${x.title} started as ${b.title} was cancelled: stopped, its workspace stays: ${ws.name ?? ws.id}.`))
     if (!tab) throw new Error('its agent tab never started')
     save(b.bot)
     if (wsOfStep(x) && (x.readOnly || x.writeScope)) before(b, x, ws).catch(e => log(`batch ${b.id} ${x.id}: ${(e as Error).message}`))
   } catch (e) {
-    if (x.tabId && x.status === 'running') stopTab(x.tabId) // its inputs not copied: not left at work without them
+    if (x.tabId && x.status === 'running') stopTab(b, x.tabId, "its inputs weren't copied") // its inputs not copied: not left at work without them
     ended1(b, x, false, `not started: ${(e as Error).message}`)
   }
 }
@@ -712,7 +713,7 @@ function sweep() {
         if (cut.has(x)) cutCheck(x)
         if (x.status === 'running' && x.tabId) marked = limitMark(x, atLimit(x), Date.now()) || marked
         const over = overWhy(b, x)
-        if (over) stopTab(x.tabId!), ended1(b, x, false, over)
+        if (over) stopTab(b, x.tabId!, over), ended1(b, x, false, over)
         const why = !over && goneWhy(x)
         const late = !over && !why && goesOnLate(x)
         if (late) ended1(b, x, false, late)
@@ -739,7 +740,7 @@ function stepAt(tab: Tab) {
 function stepStuck(tab: Tab, kind?: 'exited' | 'silent') {
   const at = stepAt(tab)
   if (!at || !kind) return !!at
-  if (kind === 'silent') stopTab(tab.id)
+  if (kind === 'silent') stopTab(at.b, tab.id, `nothing from its agent for ${Math.round(SILENT_MS / 60_000)} minutes`)
   ended1(at.b, at.x, false, kind === 'exited' ? 'its agent exited mid-turn' : `nothing from its agent for ${Math.round(SILENT_MS / 60_000)} minutes`)
   return true
 }

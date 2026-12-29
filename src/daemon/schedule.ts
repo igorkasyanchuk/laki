@@ -20,7 +20,8 @@ import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
-import { adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, saveFlush, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, saveFlush, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { stopTurn } from './stopWhy.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
@@ -1817,6 +1818,7 @@ function sample(r: ScheduleRun, now: number) {
 const timed = (r: ScheduleRun, now: number) => !!r.tab && !r.flow && (r.state === 'running' || r.state === 'waiting') && recent(r, now)
 // R127: a run stopped at its limit while its agent waited for you (Esc would have answered it): Esc'd once you answered
 // and its turn goes on. The mark goes with that turn (its end, the next one's start: a prompt of yours is yours)
+const runStop = (r: ScheduleRun, said: string) => stopTurn(r.tab!, `the scheduled task${(s => (s?.name ? ` “${s.name}”` : ''))(state.schedules?.find(x => x.id === r.schedule))}: its ${said}`) // LIMITS
 const escLaterOf = (tab: string) => (state.runs ?? []).filter(r => r.escLater && r.tab === tab)
 export const limitUp = (tab: string) => escLaterOf(tab)[0]?.said
 const escDrop = (tab: Tab) => { for (const r of escLaterOf(tab.id)) delete r.escLater, save() }
@@ -1824,7 +1826,7 @@ function escTick() {
   for (const r of (state.runs ?? []).filter(x => x.escLater)) {
     const st = state.tabs.some(t => t.id === r.tab) ? tabStatus(r.tab!) : 'exited'
     if (st === 'waiting' || (st === 'running' && !delivered(r))) continue
-    if (st === 'running') input(r.tab!, '\x1b'), log(`scheduled run ${r.id} (${r.tab}): answered after its ${r.said}: stopped`)
+    if (st === 'running') runStop(r, r.said ?? 'time limit'), log(`scheduled run ${r.id} (${r.tab}): answered after its ${r.said}: stopped`)
     delete r.escLater
     save()
   }
@@ -1840,7 +1842,7 @@ function timeTick(now: number) {
     const late = !!max && (r.spent ?? 0) >= max * 60e3
     const over = late ? { said: `time limit ${max} min` } : overUsd(r)
     if (!over) continue
-    if (tabStatus(r.tab!) === 'running' && delivered(r)) input(r.tab!, '\x1b')
+    if (tabStatus(r.tab!) === 'running' && delivered(r)) runStop(r, `${over.said}${'cost' in over ? `, $${over.cost.toFixed(2)} spent` : ''}`)
     else if (tabStatus(r.tab!) === 'waiting' && delivered(r)) r.escLater = true // a wait isn't Esc'd: Esc would answer it
     const was = r.state
     const ended = { state: 'stopped' as const, endedAt: clock(), said: over.said }

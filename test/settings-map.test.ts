@@ -210,7 +210,7 @@ test('U241: the spend caps are found by the words people use, each at a label of
     assert.ok(new RegExp(`<label className="nt-when">\\s+${title}`).test(page), `${title}: its label`)
     const r = (await tool.run({ q })) as { settings: { where: string }[]; values?: Record<string, unknown> }
     assert.ok(r.settings.some(s => s.where.endsWith(`› ${title}`)), `${q}: ${JSON.stringify(r.settings)}`)
-    if (title === 'Spend cap for 10 minutes') assert.match(String(JSON.stringify(r)), /\$15, the default/)
+    if (title === 'Spend cap for 10 minutes') assert.match(String(JSON.stringify(r)), /none, the default/)
     if (title === 'Daily spend cap') assert.match(JSON.stringify(r), /"dayCap":40/)
   }
 })

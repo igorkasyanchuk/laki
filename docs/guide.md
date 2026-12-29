@@ -89,13 +89,18 @@ changing it: [AGENTS.md](../AGENTS.md).
   a row per part with its tokens and share: Claude's own `/context` figures when the chat ran it since its last
   compact, else an estimate (marked) from its chat: the system prompt and tools, skills, attachments, the
   conversation, and what's free.
+- **No spend cap is on until you set one** (a workspace's, a project's, a profile's, a bot's, 10 minutes', the day's). A turn one
+  stops says so in its tab: *Stopped by your daily spend cap: $31.20 of $30 spent*, with *Continue* (as much again is added
+  to it, and the agent goes on), *Remove limit* (it's taken away, and the agent goes on) and *Change* (its setting). Any other
+  turn Laki stops says who and why there too: a scheduled task's time limit, a workflow, a bot, Laki AI, another agent's
+  message, your *Stop all agents*. Your own Esc in the terminal is only yours. It goes as the next turn begins.
 - **Spend cap**: a workspace's menu › *Spend cap…* (or New workspace › More, `laki new --cap 5`; a project's or a
   profile's for every new one): dollars ($5), or tokens (2M tokens) for an agent Laki can't price. At 80% Laki tells
   you; past it, it stops the workspace's agents as their tool call ends, marks the workspace, and asks: *Add $5 again*,
   *Leave it stopped* or *Remove the cap*. What you send meanwhile waits in the queue. Agents can lower a cap, never raise
   it; a workflow's own budget holds too, whichever comes first. With no meter for its agents the cap says *not measured*.
   A tab you close keeps counting: what its chat cost stays in the workspace's spend.
-- **Global spend cap** (all agents paused): Settings › Notifications › *Spend cap for 10 minutes*, $15 unless you change it. It counts
+- **Global spend cap** (all agents paused): Settings › Notifications › *Spend cap for 10 minutes* (off until you set one). It counts
   what every agent on this Mac spent in the last 10 minutes, all workspaces together, at API prices. Past it, new turns
   are paused everywhere, running ones stop as their tool call ends, what you send waits, and one notice says who spent
   most: *Go on* lets them run (the 10 minutes count from zero), *Change the cap* opens the setting. A long turn that

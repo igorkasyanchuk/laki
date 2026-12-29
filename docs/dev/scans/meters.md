@@ -203,7 +203,7 @@ What Laki starts by itself waits as well (A333): a bot's asks are held (`holdNow
 asks a model waits as `wait.kind` `day`, paused (flowDay.ts; one of a parallel's in place, `dayKid`), and goes on in `flowTick`; `aiAsk` refuses
 your own (`dayMay`), its words end with what `dayMore { usd }` (API 489, the user's alone) adds. An agent block's tab counts as an agent, a consult as a call.
 A new day, the cap gone or raised past today's spend lifts it (`dayLift`, `dayRaise`). X48, the burn cap
-(`Settings.burnCap`, dollars; unset $15, 0 off): `burnTick` in `capTick` keeps a record each time a workspace's spend
+(`Settings.burnCap`, dollars; unset or 0: off, R367: every spend cap is off till the user sets it): `burnTick` in `capTick` keeps a record each time a workspace's spend
 today moves (`todayView().ws`), and each call of Laki's own (`aiTaken`: a bot's in its bot's scope, as `bot:<id>`), and `burnOf` sums the last 10 minutes (`BURN_MS`). W69: kept over a restart in
 `state.burn` (`burnKeep`; `burnLoad` before the first `burnOver`), paused scopes too, its notice said once. `burnPause`: past the cap with the
 records of workspaces whose turn has ended, or past twice it with a running turn's too (that turn shows in `View.burn.flying`
@@ -321,3 +321,11 @@ model is the quiet one (R71 `waitsOn` over the transcript's last 64 KB: a tool o
 shell, called with no result yet is `tool`, and no offer is made, since Continue would cut its command off; checked
 again each sweep, and its result landing moves the file's time, which unmarks it), or a retry seen at once: `TabView.woke`, the Reader's strip (*Continue*: `wakeDismiss`, then `send` in interrupt mode with
 "Continue"; *Dismiss*: `wakeDismiss`). Once per turn; nothing sent by Laki.
+
+R367, who stopped a turn (`stopWhy.ts`): every Esc the daemon sends goes through `stopTurn(tab, why, { sent?, cap? })`, which puts
+`Tab.stopped` (`TabStop`: who and why, read after "Stopped by") on the tab first; `test/stop-why.test.ts` fails on a bare one. An
+agent's own Esc into another's terminal is `escBy`. `capHit(w)` (cap.ts) says which cap, `spent`, `max` and its setting's link
+(`StopCap`), `whichCap` the same for a waiting bot. `stopScan` (core's sweep, `turnStarts`) takes it off as the next turn begins;
+`sent` (stopped to be sent a message) keeps it through that turn. `StopStrip.tsx` draws it; `stopGo { tab, go? }` (API 498, the
+user's alone) is its Continue (`capMore`: as much again, past what's spent, then *Continue* to that tab) and its ×; Remove limit
+clears the setting by its own call first. A month's cap of a bot has no Continue: today's raise wouldn't lift it.

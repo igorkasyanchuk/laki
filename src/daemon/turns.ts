@@ -13,7 +13,8 @@ import { basename, dirname, join, sep } from 'node:path'
 import { createIn, inRoot } from './storageIO.ts'
 import { AGENT_NAMES, aiOn, type RiskHeld, type Tab, type TurnFile, type TurnKept, type Workspace } from '../shared/types.ts'
 import { atWork, branchTurnEnd } from './pr.ts'
-import { addTab, broadcast, changed, deliver, exec, findWs, input, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
+import { addTab, broadcast, changed, deliver, exec, findWs, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
+import { stopScan, stopTurn } from './stopWhy.ts'
 import { alertShow } from './alerts.ts'
 import { type HoldEnd, phoneHeld, phoneLong, riskGate, turnRisk } from './phone.ts'
 import { widgetEvent } from './widgets.ts'
@@ -55,7 +56,7 @@ const LONG_GAP = 300_000
 const longs = new Map<string, { worked: number; at?: number; said?: boolean }>()
 turnEnds.add(tab => void longs.delete(tab.id))
 turnEnds.add(branchTurnEnd) // #8: the branch its first turn ended on
-turnStarts.add(tab => void longs.delete(tab.id)) // an Esc ends a turn with no hook: the next one starts over
+turnStarts.add(tab => (longs.delete(tab.id), stopScan(tab, { status: 'running', since: Date.now() }))) // an Esc ends a turn with no hook: the next one starts over
 const spell = (ms: number) => (m => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`))(Math.round(ms / 60000))
 export function longTurnTick(now = Date.now()) {
   const min = Number(state.settings?.longTurn)
@@ -92,7 +93,7 @@ export function longTurnTick(now = Date.now()) {
 export function longStop(p: { tab?: unknown }) {
   const id = String(p.tab ?? '')
   const stopped = !!longs.get(id)?.said && rtOf(id).status === 'running'
-  if (stopped) input(id, '\x1b')
+  if (stopped) stopTurn(id, 'you, from its notification')
   return { stopped }
 }
 

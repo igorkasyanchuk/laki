@@ -95,6 +95,7 @@ import { serversView } from './servers.ts'
 import { remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunnels, tunnelsOf } from './remote.ts'
 import { setupTold, stuck, stuckScan } from './stuck.ts'
 import { wakeOffered, wakeScan } from './wakeOffer.ts'
+import { stopScan } from './stopWhy.ts'
 import { bgHold, bgHoldScan } from './bgHold.ts'
 import { nudgeHold, nudgeTaken } from './nudge.ts'
 import type { CheckEnd } from './checkTurn.ts'
@@ -4030,7 +4031,7 @@ export function sweepRunning(now = Date.now()) {
     halfScan(t, s, now)
     if (t.queueMine || t.queueSoon) joinTurn(t.id) // R165: yours (and the soon ones) that waited, once they can go
     if (t.starred && r?.status !== 'waiting') (t.starred = undefined), save(), changed() // U67: a star lasts while it waits
-    if (r && t.kind === 'agent') stuckScan(t, now), bgHoldScan(t, r, now), wakeScan(t, now) // wakeOffer.ts: a turn left hanging by the Mac's sleep; bgHold.ts: a held done told; #3: a worker silent, retrying, or past its turn with a background task
+    if (r && t.kind === 'agent') stopScan(t, r), stuckScan(t, now), bgHoldScan(t, r, now), wakeScan(t, now) // wakeOffer.ts: a turn left hanging by the Mac's sleep; bgHold.ts: a held done told; #3: a worker silent, retrying, or past its turn with a background task
     // ⇧⇥ in its terminal too; a menu over its footer says nothing, nor a screen without it (S9: the last one seen stays, marked)
     if (t.preset === 'claude' && s && !s.exited && r && r.status !== 'waiting' && modeAt.get(s) !== s.lastOutput) {
       if (now - s.lastOutput > 500) modeAt.set(s, s.lastOutput) // settled: headless xterm finished parsing

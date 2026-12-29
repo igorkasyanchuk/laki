@@ -505,3 +505,4 @@ needs no bump: `settingsSet` keeps any field.
 496: `sleepIdle()` (the user's): every idle agent nothing of is lost, to sleep; `settings.lowMemory`; `Resources.liveMax` (F277)
 497: `wsOverview({ project?, ws?, only? })`: every session's branch, base, PR, tabs and artifacts after one fetch a repository; `wsUpdate`'s `bulk` (F279)
 498: `aiQuestion`'s `default` and `by`, `AiAsk.auto`, `botAskWait({ chat, id })` (the user's): a bot's question goes with an option when nobody answers (A184)
+498, too: `Tab.stopped` (`TabStop`, `StopCap`), `stopGo({ tab, go? })` (the user's): who stopped a turn, and its Continue; `Settings.burnCap` unset is off, it was $15 (R367)

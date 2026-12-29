@@ -218,7 +218,7 @@ export function NotifySection({ s, set, day, quiet, cli, openSec }: { s: AppSett
               {s.dayCap && day && <span className={`small ${day.over ? 'warn' : 'muted'}`}>{`Today ${day.guess ? '~' : ''}$${day.usd.toFixed(2)} of $${day.cap}${dayPartsSaid(day.parts) && `: ${dayPartsSaid(day.parts)}`}`}</span>}
               <label className="nt-when">
               Spend cap for 10 minutes $
-              <input type="number" min={1} step={1} style={{ width: 64 }} aria-label="Spend cap for 10 minutes" placeholder="none" data-tip="Past it, new turns pause and running ones stop as their tool call ends, with one push; a running turn alone pauses the rest only at twice it. Empty: none" defaultValue={s.burnCap === undefined ? 15 : (s.burnCap ?? '') || ''} onBlur={e => e.target.value !== e.target.defaultValue && set({ burnCap: Number(e.target.value) || null })} />
+              <input type="number" min={1} step={1} style={{ width: 64 }} aria-label="Spend cap for 10 minutes" placeholder="none" data-tip="Past it, new turns pause and running ones stop as their tool call ends, with one push; a running turn alone pauses the rest only at twice it. Empty: none" defaultValue={s.burnCap || ''} onBlur={e => e.target.value !== e.target.defaultValue && set({ burnCap: Number(e.target.value) || null })} />
               </label>
             </span>,
           ],
