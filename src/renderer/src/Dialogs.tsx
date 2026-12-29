@@ -63,6 +63,7 @@ const Picker = lazy(() => import('./Picker').then(m => ({ default: m.Picker })))
 const DraftsSheet = lazy(() => import('./DraftsSheet').then(m => ({ default: m.DraftsSheet }))) // loaded as it opens
 const RecentShown = lazy(() => import('./RecentShown').then(m => ({ default: m.RecentShown }))) // U60: loaded as it opens
 const Branches = lazy(() => import('./Branches').then(m => ({ default: m.Branches }))) // F279: loaded as it opens
+const Archived = lazy(() => import('./Archived').then(m => ({ default: m.Archived }))) // U362: loaded as it opens
 const RecentActions = lazy(() => import('./RecentActions').then(m => ({ default: m.RecentActions }))) // loaded as it opens
 const ToolbarSheet = lazy(() => import('./ToolbarSheet').then(m => ({ default: m.ToolbarSheet }))) // loaded as it opens
 const TodoListPage = lazy(() => import('./TodoList')) // experimental, and BlockNote with it: loaded as it opens
@@ -957,6 +958,11 @@ export function Dialogs({ app }: { app: AppCtx }) {
       {dialog === 'recent' && (
         <Lazy quiet title="Recent actions" onClose={() => setDialog(null)}>
           <RecentActions onClose={() => setDialog(null)} />
+        </Lazy>
+      )}
+      {dialog === 'archived' && (
+        <Lazy quiet title="Archived workspaces" onClose={() => setDialog(null)}>
+          <Archived app={app} onClose={() => setDialog(null)} />
         </Lazy>
       )}
       {dialog === 'branches' && (

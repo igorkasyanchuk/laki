@@ -277,6 +277,31 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const steps: [string, (() => Promise<unknown>) | null, string | (() => Promise<boolean>)][] = [
     // a row's words all or nothing: none visible shows under 8 characters before its ellipsis (styles.css .need-row-line)
     ['projects', null, async () => (await has('.sidebar .ws')) && js<boolean>("[...document.querySelectorAll('.need-row-last')].every(e => { const box = e.closest('.need-row-line')?.getBoundingClientRect(); const r = e.getBoundingClientRect(); return !box || !r.width || r.top >= box.bottom - 1 || e.scrollWidth <= e.clientWidth || e.clientWidth / (e.scrollWidth / e.textContent.length) >= 8 })")],
+    // U362: Archived workspaces from the sidebar's foot: a search, Restore of one, Delete of a ticked one (asked, then Undo's to give back)
+    ['archived', async () => {
+      const p = (await rpc<View>('state')).projects.find(p => p.git !== false && !p.kind)!
+      const made: string[] = []
+      for (const name of ['put-by-one', 'put-by-two']) {
+        const { id } = await rpc<{ id: string }>('wsNew', { project: p.id, preset: 'none', name, noSetup: true })
+        made.push(id), await rpc('wsArchive', { id })
+      }
+      await waitFor(() => has('.side-archived'), 'its line at the foot')
+      await click('.side-archived')()
+      await waitFor(() => js<boolean>("document.querySelectorAll('[data-archived]').length >= 2"), 'its rows')
+      await js("(e => (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 'put-by'), e.dispatchEvent(new Event('input', { bubbles: true })), 0))(document.querySelector('.archived input[type=search]'))")
+      await waitFor(() => js<boolean>("document.querySelectorAll('[data-archived]').length === 2"), 'the two searched for')
+      await pic('archived-list')
+      await clickText(`[data-archived="${made[0]}"] button`, 'Restore')
+      await waitFor(async () => !(await rpc<View>('state')).workspaces.find(w => w.id === made[0])!.archived, 'the first back')
+      await js(`document.querySelector('[data-archived="${made[1]}"] input').click()`)
+      await clickText('.archived-bar button', 'Delete selected (1)…')
+      await waitFor(() => hasText('.ask-box button', 'Delete'), 'asked')
+      await clickText('.ask-box button', 'Delete')
+      await waitFor(async () => !(await rpc<View>('state')).workspaces.some(w => w.id === made[1]), 'the second gone')
+      await waitFor(async () => !(await has('.ask-box')), 'the question gone')
+      await click('.modal [aria-label^="Close"]')()
+      await rpc('wsRm', { id: made[0] })
+    }, async () => !(await has('.archived'))],
     // Needs you: the sidebar's cards from its head (the demo's checkout-flow waits on you); on a phone, in the drawer
     ['needs-you', async () => ((await has('.app.narrow')) && !(await has('.sidebar')) && (await click('.phone-bar .pb-item')()), await js("document.querySelector('.side-scroll')?.scrollTo(0, 0)")), '.needs-cards > .need'],
     // E34: a task an agent noticed: Suggested in Needs you; dismissed, it's gone

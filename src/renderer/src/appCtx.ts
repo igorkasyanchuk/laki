@@ -31,7 +31,7 @@ import type { WidgetApi } from './Widgets'
 import type { menusOf } from './menus'
 import type { layoutOf } from './TabBar'
 import type { sideOf } from './Sidebar'
-import { botsPlace, shownStatus, wsShown } from './text'
+import { type bulkRisk, botsPlace, shownStatus, wsShown } from './text'
 import type { RmState } from './text'
 import type { AskRow } from './ui'
 import type { AgentUsage } from './Usage'
@@ -45,7 +45,7 @@ import type { SelectionUse } from './SelPill'
 import type { Drag } from './Panes'
 
 // the page or dialog over the workspace, App's `dialog`
-export type Dialog = null | 'toolbar' | 'drafts' | 'recent' | 'branches' /* F279 */ | 'shown' | { shown: string /* a tab: what it showed */ } | 'chats' | 'scriptLogs' | { scriptLogs: number /* R366: that run's time, unfolded */ } | 'new' | 'project' | 'clone' | 'newProject' | 'palette' | 'starters' | 'onboard' | 'files' | 'search' | 'ship' |
+export type Dialog = null | 'toolbar' | 'drafts' | 'recent' | 'branches' /* F279 */ | 'archived' /* U362 */ | 'shown' | { shown: string /* a tab: what it showed */ } | 'chats' | 'scriptLogs' | { scriptLogs: number /* R366: that run's time, unfolded */ } | 'new' | 'project' | 'clone' | 'newProject' | 'palette' | 'starters' | 'onboard' | 'files' | 'search' | 'ship' |
   'custom' | 'settings' | 'help' | 'about' | 'board' | 'watch' | 'achievements' | 'bird' | 'ai' | 'usage' | 'calendar' | 'desk' | 'todos' | 'schedules' | 'fun' | 'video' |
   'timer' | 'importantTimer' | { timer: string } | { timerNote: string } | { remind: string } | { message: string[] /* Message N workspaces: the sidebar's picked */ } | { sendLater: string; edit?: string; to?: string; text?: string;
   back?: 'ai' } | { conflicts: string /* F17: a paused merge's, by hand: that workspace's */ } | { timerCmd: string } | { schedules: string; make?: true /* opened on a new task's form (a project page's New task) */; edit?: string /* on that task's form (a tab's scheduled tasks' Edit) */ } | { compare: string } | { widget: string; back?: Dialog; turn?: { tab: string; at: number } /* P5:
@@ -345,6 +345,9 @@ export type AppBase = {
   archiveLost: (e: Error) => 'lost' | undefined // R109: a wsArchive refused as git couldn't keep its files (WsRemove.tsx)
   loseAsk: (ws: WorkspaceView[]) => Promise<boolean> // R109: archived without them? (WsRemove.tsx)
   rmRow: (w: WorkspaceView, archive: boolean) => Promise<{ row: AskRow; state: RmState }> // U29: a bulk ask's row (WsRemove.tsx)
+  rmSome: (ws_: WorkspaceView[], o?: { archive?: (ws_: WorkspaceView[]) => unknown; went?: () => void }) => Promise<unknown> // several deleted at once, asked, Undo after (WsRemove.tsx)
+  riskRows: (ws_: WorkspaceView[], archive: boolean) => Promise<{ rows: AskRow[]; risk: ReturnType<typeof bulkRisk> }>
+  several: (ws_: WorkspaceView[]) => string
   roleTabs: (w: WorkspaceView, gs: Layout[]) => RoleTab[]
   rows: ReturnType<typeof useRowDrag>
   run: () => Promise<void | null>

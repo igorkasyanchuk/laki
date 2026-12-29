@@ -40,6 +40,8 @@ short version.
   only) with the likely cause, such as `"disableAllHooks": true` in a settings file; Settings › Agents & profiles shows
   each agent's last hook.
 - **Tidy on its own**: worktrees nobody touched for 3 to 30 days archived with Undo (off by default), never one with unsaved work or anything running. A deleted worktree with uncommitted files or unpushed commits keeps them 30 days: *Undo* on the delete, *Restore* in Settings › Resources › Deleted workspaces. A deleted workspace's branch goes too once it's merged (`git branch -d`, never one with work of its own or checked out elsewhere), and Settings › Resources › Disk's *Clean up merged…* lists Laki's merged branches left from before, to delete on OK.
+- **Archived workspaces in one list**: every project's, with a search (*#412* too), *Merged* and *Expiring soon*, and Restore or
+  Delete for one or the ticked ones: *Archived · N* at the foot of the sidebar, or ⌘K.
 - **Nothing lost on an archive**: when git can't keep a workspace's uncommitted files, it isn't archived: Laki names why,
   and *Archive anyway* asks once more. An automatic archive or an agent's leaves it alone.
 - **No project**: a workspace for something not in a repo yet (`laki new --no-project`), in a folder of its own and the

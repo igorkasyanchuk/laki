@@ -19,6 +19,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An extension's script and its buttons can write its store at the same moment: neither loses what the other saved.
 - An extension that shows a workspace's diff sees an edit that leaves the number of lines as it was, within a minute.
 - With several extensions in one linked folder, saving one fetches that one again, not its neighbours.
+- *Archived workspaces* (⌘K, or *Archived · N* at the foot of the sidebar): all of them, whatever the project, with a search (*#412* too), *Merged* and *Expiring soon*, and Restore or Delete for one or several at once.
 
 ## 0.117.0 · Dec 29, 2026
 

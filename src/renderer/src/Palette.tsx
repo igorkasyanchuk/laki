@@ -456,6 +456,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
     for (const p of ws.ports) aw({ label: `Open localhost:${p}`, icon: 'link', run: () => openExternal(`http://localhost:${p}`) })
     if (project && !project.kind) aw({ id: 'projectSettings', label: `Project settings: ${project.name}`, icon: 'settings', run: () => setDialog({ settings: project.id }) })
   }
+  ;(n => n && a({ label: 'Archived workspaces…', icon: 'archive', hint: `${n} archived`, tip: 'All of them, every project: search, Restore, Delete', run: () => setDialog('archived') }))(view?.workspaces.filter(w => w.archived && !w.term).length)
   for (const w of view?.workspaces.filter(w => w.archived) ?? []) a({ label: `Restore ${wsName(w)}`, icon: 'restore', hint: 'archived', run: () => restore(w.id) })
   // the default account for new sessions (Settings › Agents & profiles)
   for (const agent of ['claude', 'codex'] as const)

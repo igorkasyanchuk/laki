@@ -1199,7 +1199,7 @@ export function App() {
   // while f runs, the rows of ids say what's happening (archiving, deleting: a worktree takes a moment to go)
   const [checking, setChecking] = useState<string>() // `<step>:<ws>`: its gates run (gated)
   // Delete, Close, Archive and their questions, gates, Stop all, Update (WsRemove.tsx); restore, isTerm: below, called later
-  const { archive, archiveLost, behindMenu, busyWith, gated, loseAsk, rmItem, rmRow, rmWs, stopAllAsk, updateWs } = wsRemoveOf({
+  const { archive, archiveLost, behindMenu, busyWith, gated, loseAsk, rmItem, rmRow, rmSome, rmWs, riskRows, several, stopAllAsk, updateWs } = wsRemoveOf({
     call, closePage: w => closePage(w), done, isTerm: w => isTerm(w), restore: id => restore(id), setChecking, setDialog, setGoing, toast, view, viewNow: () => viewRef.current,
   })
   useEffect(() => {
@@ -2245,7 +2245,7 @@ export function App() {
     panelHost, panelOpen, panelShown, panelKept, panelTab, panelW, peek, peekBox, peekStat, peekTimer, picked, picking, pickKey, pinned,
     pinPlan, placeName, notices, answerNotice, prAct, setAuto, previewed, prFix, gitOpAct, stuckItems, prMenu, project, projOf, quickNew, termType, radarKey, radarOf, rail, updateWs,
     railBar, railKind, railOf, rawKind, readerOn, readSwitch, onePane, refreshPR, reply, replyTo, restart, restore, revealArt, reviewOn,
-    reviewSeen, reviewTab, ring, archiveLost, loseAsk, rmItem, rmRow, rmWs, roleTabs, rows, run, runFlow, runMenu, runScript, samePlan,
+    reviewSeen, reviewTab, ring, archiveLost, loseAsk, rmItem, rmRow, rmSome, rmWs, riskRows, several, roleTabs, rows, run, runFlow, runMenu, runScript, samePlan,
     schedulesFor, selectGroup, selectTab, goTab, goWs, sendLater, sendPhone, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal,
     setFind, setFinds, setFolded, setGallery, setGroups, setMaking, setNewFor, setNewImages, setNewInit, setOnboard,
     setOverlapsAt, setPanelOpen, setPanelTab, setPanelW, setPeek, setPicked, setPicking, setRadarHid,
