@@ -12,6 +12,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An extension's button in the studio's *Sample*, and on My Desk while it's off, shows the sample's words, not the live count, and a click does nothing.
 - A bot that waits for a pull request, a release or a workspace hears how it stands at its deadline, looked at then: one merged a minute before is *merged*, not *not yet*. When Laki can't look for an hour (gh signed out, a repo gone), the bot is told once with why, and its Tasks tab says so.
 - A bot's *Goes with release-2 at 10:00* no longer goes with it the second the Mac wakes: when that time passed while the Mac slept or Laki wasn't running, you get ten minutes more first, and the card says why.
+- A bot on Codex, an older Claude Code or Your endpoint stops at its *Spend a day* in the middle of a turn too, with *Add $5 today and go on*, not only between turns.
 
 ## 0.117.0 · Dec 29, 2026
 

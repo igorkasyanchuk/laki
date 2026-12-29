@@ -1819,7 +1819,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
       </BotField>
     ),
     cap: name => (
-      <BotField name={name} says="Over it, it answers no more that day and its workspaces wait. Claude Code and OpenRouter stop inside a turn too; the others are checked between turns. Empty: no limit.">
+      <BotField name={name} says="Over it, it answers no more that day and its workspaces wait. A turn at work stops there too; on Grok, Antigravity and OpenCode a turn is checked when it ends, and Your endpoint counts where it says the cost or Laki knows the model’s price. Empty: no limit.">
         {by => (
           <span className="bot-cap">
             $<input {...by} type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="none" onBlur={num('cap', b.cap)} />

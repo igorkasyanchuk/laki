@@ -60,3 +60,9 @@ export function codexTurn(o: { home: string; thread?: string; before?: Count; sa
   const base = o.resumed ? ((now ? o.before?.total : undefined) ?? was) : {}
   return { ...(base ? less(total, base) : none), ...(now?.last && { last: now.last }) }
 }
+// A348: what a turn at work has spent so far, by its rollout; none written yet, or a resumed chat's start unknown: undefined
+export function codexSoFar(home: string, thread: string, before: Count | undefined, resumed: boolean) {
+  const now = lastCount(home, thread)
+  const base = resumed ? (before?.total ?? kept.get(`${home} ${thread}`)) : {}
+  return now && base ? less(now.total, base) : undefined
+}

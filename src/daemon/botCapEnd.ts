@@ -1,6 +1,6 @@
 // A332: a turn of a bot's that reached its Spend a day or month while it ran: claude ended it at the budget it was given
 // (--max-budget-usd, a claude that has it: agentCli.ts), OpenRouter's loop asks for a summary after the round that passed it;
-// the others can't say inside a turn (checked between them). No failure: no error line, no retry, no fallback. Your own
+// codex exec and an older claude are looked at every 20 s (A348, capWatch.ts); an ACP agent's turn as it ends. No failure: no error line, no retry, no fallback. Your own
 // turn ends with the reason and Add $n today and go on (the same chat's session), or Leave it; one Laki started (a
 // wake-up, a routine, another bot's ask) waits in its line like everything past the cap (botHold.ts): tomorrow, or as you raise it
 import { type Bot } from '../shared/types.ts'
