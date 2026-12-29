@@ -187,7 +187,7 @@ on, the end comes back along the chain; `takeBack` (`botTask` `back`, laki_bot_t
 again, a loop refused; R12 passes it by while the other bot is on. Unblocked: the bot's own change says it in its answer (`unblocked`), the user's (botSet, Give to)
 wakes it once (`botReport`). A blocker's workspace failing (its agent stopped on an error, its Done check over, its PR
 closed unmerged: `blockerFailed`) tells each bot with a task on it that another waits on, once a task and workspace
-(`failSaid`, in memory); the dependents stay blocked. botSystem: never start a blocked one. A346: a check-in's time come (`botsTick`) is one look more (`whenLast`, past the round's count; none while gh rests), then so, *Not yet* with the look's time, or that Laki couldn't look and the last fact it saw; looks that can't for an hour (`seen.blind`, `LAKI_BOT_BLIND_MS`) are told once (`blindTold`), again after one that could; Tasks says *can't look since* with why (masked). A188: a check-in on a fact (`laki_bot_wake` `when`, botWhen.ts): `BotWakeAt.when` (shared/botWhen.ts `parseWhen`) and `seen`; `whenTick` looks at each
+(`failSaid`, in memory); the dependents stay blocked. botSystem: never start a blocked one. A188: a check-in on a fact (`laki_bot_wake` `when`, botWhen.ts): `BotWakeAt.when` (shared/botWhen.ts `parseWhen`) and `seen`; `whenTick` looks at each
 every 5 minutes (20 GitHub reads a tick for all bots, none while `ghRests`; factLook.ts `holds`, `ghCard`, the PR scan's own first), no model asked; so, or never any more:
 one `botReport` and it's gone; `at` (`by`: 24 h, 7 days at most) first: *Not yet*. Only its projects' repos, never a hidden one's. A187: `Bot.queue` (botQueue.ts; the window's alone, `botSet`): `queueTick`, at the end of each `botsWake`, hands a bot that's free
 (`botStarts`, its quiet hours, its plan; no turn, question or event of its waiting) its `nextTask` by `botReport`, `queueAt` saved first; two that didn't move it:
@@ -339,8 +339,3 @@ A182: `facts` (bots.ts) is kept by the whole chat id, a thread's and a router's 
 chat's, `asksIn(chat)` that chat's; the view's `ask` is the oldest open question of all its chats (`asksAny`: one a chat, with its
 `thread`), `asks` all of them when there are two or more, and its state is `asks` while a chat that waits on you is idle, another at
 work or not. The window's rows and notifications are `shared/botRows.ts`'s, one a question; the answer goes to the chat it's in.
-
-A184 (`askAuto.ts`): `laki_ask`'s `default` and `by` (a bot's plain question alone) are kept as `AiAsk.auto { n, at }` in the chat's
-file. `autoTick` (botsTick, a minute) at its time marks the option picked and tells the bot by `botReport`, so the turn is Laki's:
-`t.own` stays false, and merge, ship and archive of what it didn't start ask as on its own turn. Off, paused, quiet or past its
-spend: `auto.held` says why, and it goes once none holds it. An answer, typed words, a newer question or `botAskWait` drop it.

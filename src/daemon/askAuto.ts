@@ -2,7 +2,8 @@
 // that option and tells the bot so, once, in a turn that isn't the user's (t.own false: a merge of another's workspace
 // still asks). Never a card Laki acts on, a permission, looks or several questions. An answer, any words of yours or Wait
 // for me first drops it; while the bot is off, paused, quiet or past its spend, it waits and the card says why. The
-// question's auto is in the chat's own file, so a restart goes on with it
+// question's auto is in the chat's own file, so a restart goes on with it. A347: its time gone by while the Mac slept or
+// Laki wasn't running: GRACE first, once, so it isn't gone with before you saw it
 import type { AskAuto } from '../shared/askAuto.ts'
 import { now } from '../shared/clock.ts'
 import { type AiAsk, type AiMsg, askOpen, asksLive, type Bot, restTill } from '../shared/types.ts'
@@ -11,8 +12,12 @@ import { aiWake, changed, thread } from './ai.ts'
 import { botIdOf, botReport, botsPaused, botThreadOf } from './bots.ts'
 import { botOver, dayOver } from './cap.ts'
 import { state } from './core.ts'
+import { sleptIn } from './flowSleep.ts'
 
 const [SOON, LATE] = [10 * 60_000, 24 * 3600_000]
+const GRACE = Number(process.env.LAKI_ASK_GRACE_MS) || 10 * 60_000 // tests' shorter
+// what hid its time from you: this daemon started after it, or it fell in a nap (flowSleep.ts; main.ts' scheduleTick notes one just over first)
+const missed = (at: number): AskAuto['slept'] => (at < now() - process.uptime() * 1000 ? 'laki' : sleptIn(at - 1000, at + 1000) > 0 ? 'mac' : undefined)
 const waiting = new Map<string, string>() // an ask's id → its chat
 const botOfChat = (chat: string) => state.bots?.find(b => b.id === botIdOf(chat))
 
@@ -49,8 +54,14 @@ export function autoTick(at = now()) {
       if (a.held !== why) (a.held = why), changed(t)
       continue
     }
-    waiting.delete(id)
     delete a.held
+    const hid = a.slept ? undefined : missed(a.at)
+    if (hid) {
+      Object.assign(a, { at: at + GRACE, slept: hid })
+      changed(t)
+      continue
+    }
+    waiting.delete(id)
     a.done = at
     m!.ask!.picked = m!.ask!.options[a.n]
     changed(t)
