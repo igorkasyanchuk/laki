@@ -1,0 +1,6 @@
+/* MediaBig's strip (ChatMedia.tsx, U194): the other pictures, under the big one */
+.big-strip { display: flex; gap: var(--sp-2); overflow-x: auto; padding: var(--sp-1); margin-bottom: var(--sp-3); flex: none; }
+.big-strip > button { flex: none; padding: 0; height: 44px; border: 1px solid var(--line); border-radius: var(--r-s); background: none; overflow: hidden; cursor: var(--cur-act); }
+.big-strip > button:hover { border-color: var(--muted); }
+.big-strip > button[aria-current] { border-color: var(--accent); }
+.big-strip img { display: block; height: 100%; min-width: 44px; max-width: 96px; object-fit: cover; }

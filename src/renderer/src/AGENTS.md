@@ -146,6 +146,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/EarlierChat.tsx` | A138, U80: a chat read only in a dialog (`ReadChat`: a bot's previous one from Search, what a chat dropped past 600 lines) and the line over a chat that opens it (`EarlierLine`: `aiEarlier`); `earlierChat.css` |
 | `src/renderer/src/BotOlder.tsx` | A192: a bot's older tasks (closed threads past 30), listed and read only; lazy |
 | `src/renderer/src/ChatMedia.tsx` | V22: pictures, GIFs and videos an answer points at, from what its chat may show (aiMedia): `MediaRow`, `MediaBig` (Thumbs' big view too) |
+| `src/renderer/src/mediaStep.ts` | U194: `MediaBig`'s moves (`stepOf`) and the pictures that come meanwhile (`picsMore`) |
+| `src/renderer/src/readerPics.tsx` | U194: the Reader's big picture through all of its chat's (`useReaderPics`, in `MediaBig`) |
 | `src/renderer/src/UiBlock.tsx` | F15: a laki-ui block drawn with the UI kit in a shadow root: the Reader's, and Laki AI's and a bot's chat (`ChatUi`: send or fill) |
 | `src/renderer/src/UserMsg.tsx` | U19: a message you sent, its bar on hover (`UserMsgActions`: Copy, Edit, Edit from here, Send again, Delete) and `chatActs` (a Laki AI chat's: Laki AI, a bot's, a spec's, the studio's; Edit from here and Delete through `aiRewind`, asked first when answers follow); the Reader's and Side chat's take Copy, Edit and Send again |
 | `src/renderer/src/Reader.tsx` | Reader view: an agent tab's chat as a conversation, its ask as buttons, a box that sends |
@@ -263,6 +265,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/palettePreview.ts` | ⌘K's preview (Palette's right column at 720px and wider): the highlighted item as a plain object, from the view alone (no daemon call as the arrows move): a workspace's or a tab's agents, plan, PR, diff, next step and its focused agent's last line |
 | `src/renderer/src/paletteSettings.ts` | `settingRows`: Settings in ⌘K (F61), what the words typed find and the sections by name; a plain switch with its key and state; loaded as the palette opens |
 | `src/renderer/src/pinch.ts` | a pinched web page's frame scaled in its box (`pinchStyle` holds what the page says to it; `pinchWebview`) |
+| `src/renderer/src/mediabig.css` | U194: `MediaBig`'s strip of the other pictures |
 | `src/renderer/src/pinch.css` | V82: the zoom capsule over a pinched frame's corner (`.pinch-cap`), in the lazy pages that have one |
 | `src/renderer/src/pageNav.ts` | Leave or Stay: what Laki's own controls last asked a Browsers page or the Preview to do (Back, Forward, Reload, an address: `navTry`), by its webContents id, so the card's Leave does it again (`navTried`); none in the last 3 s (a link in the page): no card |
 | `src/renderer/src/mdPaste.ts` | a formatted paste's HTML (Docs, Word, Slack, a web page) as Markdown (`mdOf`, over the few DOM fields it reads: `test/md-paste.test.ts`); none for code, a spreadsheet or words that aren't the plain text's |

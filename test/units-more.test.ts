@@ -1,6 +1,7 @@
 import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
+import { picsMore, stepOf } from '../src/renderer/src/mediaStep.ts'
 import { baseState, reviewersNext, suggestLeft } from '../src/renderer/src/shipPick.ts'
 import { spansAcross } from '../src/shared/secrets.ts'
 import { createServer } from 'node:http'
@@ -3178,4 +3179,12 @@ test('U188: the Ship sheet: whether its base is on the remote; who to suggest as
   assert.deepEqual(suggestLeft(l, 'Ann').map(x => `${x.who} ${x.why}`), ['Bob owns these files', 'shop/web last time'])
   assert.deepEqual(suggestLeft(l, 'ann,bob,shop/web'), [])
   assert.deepEqual(reviewersNext(['a', 'b', 'c', 'd', 'e'], 'c, f'), ['c', 'f', 'a', 'b', 'd'])
+})
+
+test('U194: the big picture: arrows round the ends, Home and End, none for one alone; pictures that come meanwhile at the end', () => {
+  assert.deepEqual([stepOf(0, 6, 'ArrowRight'), stepOf(5, 6, 'ArrowRight'), stepOf(0, 6, 'ArrowLeft'), stepOf(3, 6, 'Home'), stepOf(3, 6, 'End')], [1, 0, 5, 0, 5])
+  assert.deepEqual([stepOf(0, 1, 'ArrowRight'), stepOf(2, 6, 'a')], [undefined, undefined])
+  const was = [{ src: 'a' }, { src: 'b' }]
+  assert.deepEqual(picsMore(was, [{ src: 'new' }, { src: 'a' }, { src: 'b' }]).map(x => x.src), ['a', 'b', 'new'])
+  assert.equal(picsMore(was, [{ src: 'b' }]), was, 'nothing new: the same list')
 })

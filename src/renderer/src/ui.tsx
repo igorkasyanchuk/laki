@@ -215,9 +215,19 @@ export function openFrom(el: Element | null | undefined, open: () => void) {
   if (!from || zooming || !morphOk()) return open()
   zoom(from, open, bigImg)
 }
+// U194: another picture is shown big now: this is the one it closes into
+export const zoomOn = (el: Element) => void (zoomed = imgIn(el))
+// it's drawn where you'd see it: inside the window and every box that scrolls it
+function inSight(el: HTMLElement) {
+  const r = el.getBoundingClientRect()
+  const over = (b: { top: number; bottom: number; left: number; right: number }) => r.bottom > b.top && r.top < b.bottom && r.right > b.left && r.left < b.right
+  if (!over({ top: 0, left: 0, bottom: innerHeight, right: innerWidth })) return false
+  for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && !over(p.getBoundingClientRect())) return false
+  return true
+}
 export function closeTo(close: () => void) {
   const from = bigImg()
-  const back = zoomed?.isConnected && from && zoomed.currentSrc === from.currentSrc ? zoomed : null
+  const back = zoomed?.isConnected && from && zoomed.currentSrc === from.currentSrc && inSight(zoomed) ? zoomed : null
   zoomed = null
   if (!from || !back || zooming || !morphOk()) return close()
   zoom(from, close, () => back)
