@@ -34,7 +34,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - When an agent rewrites what an extension of yours runs, or makes a new one, Laki says so: *an agent in fix-login changed what it runs: off until you look*. The tile no longer just disappears.
 - Code in your own messages is drawn as code in the Reader: a block with its colors and *Copy*, and `code` in a line. Everything else stays as you typed it.
 - As Laki's window opens, or on *Reload*, extensions fetch four at a time instead of all at once: the window is quick to use, and GitHub's limit isn't spent in a burst. *Fetch now* doesn't wait.
-- Extensions, workflows and `laki events` hear when an agent's turn begins: `turn.start`, with the start of its prompt.
+- Extensions, workflows and `laki events` hear when a Claude Code, Cursor or ACP agent's turn begins: `turn.start`, with the start of its prompt.
 - Each agent's hook and each `laki` command starts about 7 ms sooner: Node's web client, which they don't use, isn't loaded.
 - Laki's window loads 24 KB less before it first draws: the models' prices and the bots' starters come after.
 - With many projects, Laki asks the disk less: what it shows of each project's folder is read every 2 seconds, not at each change. `laki doctor` says how often the window's picture is put together, and how long it takes.

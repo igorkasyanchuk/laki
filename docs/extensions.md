@@ -241,7 +241,7 @@ when it has them) and its own fields, 64 KB at most:
 
 | event | when | its fields |
 |---|---|---|
-| `turn.start` | an agent's turn begins (not Laki's nudge or *continue*: the turn before goes on) | `prompt` (its first 500 characters, secrets out; none while Recording mode hides the workspace) |
+| `turn.start` | a Claude Code, Cursor or ACP agent's turn begins (the others don't say; not Laki's nudge or *continue*: the turn before goes on) | `prompt` (its first 500 characters, secrets out; none while Recording mode hides the workspace) |
 | `turn.done` | an agent's turn ends | `last` (its answer, 4,000 characters), `seconds` |
 | `turn.failed` | a turn fails, or hits a usage limit | `error`, `limit` (when it resets) |
 | `turn.long` | a turn has worked longer than Settings › Notifications says (once per turn) | `minutes` |

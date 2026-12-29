@@ -101,6 +101,6 @@ the first is written. A new field's check goes above that line.
 
 **What a view costs** (F273, `daemon/viewFacts.ts`): `changed()` builds the view at most every 30 ms. What it asks the disk for each
 project and workspace (the folder there, `.gitmodules`, core.bare, the repo's memory and notes, a setup's marker) is kept `FRESH` (2 s) by
-`fresh(key, ms, read)`; Laki's own writes drop theirs (`freshDrop`: `repoWrite`, a setup's start and end, `repairBare`). A new disk read per
+`fresh(key, ms, read)`; Laki's own writes drop theirs (`freshDrop`: `repoWrite`, a setup's start and end, `repairBare`, Check again), and a view with kept ones in it is followed by one more `FRESH` later (`servedKept`), so a quiet window never stays on an old one. A new disk read per
 project or workspace in `view()` goes through it too. `viewTook` times each view (and its snap, with a window on): `laki doctor` says how many
 a minute, the median and the p95. One tab's view: `tabView(t, statusOf(t))`, never `view().tabs.find`.

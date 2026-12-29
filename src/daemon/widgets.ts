@@ -1546,7 +1546,7 @@ export async function widgetRun(o: { over?: boolean /* F135: past its spend a da
   changed()
   if (!error && !gone && x && isObj(data) && 'annotations' in data) annotate(w, x, data.annotations)
   const cur = widgets.get(w.id)
-  if (again.delete(k) && cur && onOf(cur) && !gone) soon({ id: w.id, reason, ws: x?.id }) // with the settings as they are now
+  if (again.delete(k) && cur && onOf(cur) && !gone) void start({ id: w.id, reason, ws: x?.id }) // with the settings as they are now; never queued: somebody asked
   return error ? { ok: false, error } : { ok: true }
 }
 
@@ -1811,6 +1811,7 @@ export function refetch(w: Entry, reason: string, why?: string, gate: (w: Entry,
 // run takes minutes. waiting: by its instance, so one waits once; the ones on screen first
 type Ask = { id: string; reason: string; why?: string; ws?: string }
 const FETCH_AT_ONCE = 4
+const SLOT_MS = Number(process.env.LAKI_FETCH_SLOT_MS ?? 10_000) // a slow one (a dead network, a long timeout) runs on, its place given to the next
 const QUEUED = new Set(['schedule', 'open', 'select', 'reload', 'facts'])
 const waiting = new Map<string, Ask>()
 let atWork = 0
@@ -1827,12 +1828,15 @@ function queueNext() {
   if (safeOn()) waiting.clear()
   while (atWork < FETCH_AT_ONCE && waiting.size) {
     const seen = new Set(onScreen())
-    const next = [...waiting].find(([, o]) => (w => !!w && !w.s.hide?.at && (!o.ws || seen.has(o.ws)))(widgets.get(o.id))) ?? [...waiting][0]
+    const next = [...waiting].find(([, o]) => !o.ws || seen.has(o.ws)) ?? [...waiting][0]
     waiting.delete(next[0])
     const w = widgets.get(next[1].id)
     if (!w || !onOf(w)) continue // off or gone since
     atWork++
-    void start(next[1]).finally(() => (atWork--, queueNext()))
+    let held = true
+    const free = () => held && ((held = false), atWork--, queueNext())
+    void start(next[1]).finally(free)
+    setTimeout(free, SLOT_MS).unref()
   }
 }
 export const shown = () => [...clients].some(c => c.view?.shown !== false) // a window shown (closing one only hides it)

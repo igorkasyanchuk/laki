@@ -147,7 +147,7 @@ export * from './layouts.ts' // layouts and uiDo (layouts.ts), as other modules 
 export { APPS, apps, BROWSERS, openIn, openPath } from './openIn.ts' // Open in's, as other modules import them from here
 export { diskFullNow, save, saveErrNow, saveFlush, saveNow, saveStop } // state.json's writes (stateSave.ts), as other modules import them from here
 export { hookSpool, netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
-import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'; import { FRESH, fresh, freshDrop, viewCost, viewTook } from './viewFacts.ts'
+import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'; import { FRESH, fresh, freshDrop, servedKept, viewCost, viewTook } from './viewFacts.ts'
 export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf, memoryParse, memoryParts, memoryRm, memoryRoot, memorySet, memoryText, notesOf, notesSet } from './projectMemory.ts' // a project's memory and notes (projectMemory.ts), as other modules import them from here
 import { bareSet, bareWhy, gitGuard, gitTampered, gitWrites, SAFE_GIT, safeGitEnv } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
@@ -1008,6 +1008,7 @@ export const viewWait = (after: number, ms: number, on: 'view' | 'tools' = 'view
   waits[on].add(f)
 })
 const tick = (on: 'view' | 'tools') => (seqs[on]++, [...waits[on]].forEach(f => f()))
+let lookAgain: NodeJS.Timeout | undefined // F273: a view with kept facts in it: one more, with them read anew
 export function changed() {
   if (pending) return
   pending = setTimeout(() => {
@@ -1015,8 +1016,10 @@ export function changed() {
     tick('view')
     if ((k => k !== toolsWas && ((toolsWas = k), true))(toolsKey())) tick('tools')
     const t0 = performance.now()
+    servedKept()
     const v = view()
     const built = performance.now() - t0
+    if (servedKept()) lookAgain ??= setTimeout(() => ((lookAgain = undefined), changed()), FRESH).unref()
     for (const t of v.tabs) rtOf(t.id).askKey = JSON.stringify(t.ask ?? null) // what the clients were given
     prune() // a pushed ask answered or gone: its Telegram message says so now
     const busyWs = new Set(v.tabs.filter(t => t.status === 'running' && tracked(t)).map(t => t.workspace))

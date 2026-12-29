@@ -15,4 +15,4 @@ extension, a turn-off over a *made by* (`sayWritten`). Its looks alone, or your 
 
 F129: what Laki fetches by itself (`QUEUED`: schedule, open, select, reload, facts) goes through `soon`'s queue in widgets.ts, `FETCH_AT_ONCE` (4)
 at work over all extensions, on-screen ones first, an instance once; the rest (Fetch now, dev, settings, a push, a workflow, an action, an event)
-and an agent's source, which takes minutes, start at once, and take theirs off it. The view says `queued`; `widgetsStop` and safe mode empty it.
+and an agent's source, which takes minutes, start at once, and take theirs off it; one past `SLOT_MS` (10 s) runs on but gives its place to the next. The view says `queued`; `widgetsStop` and safe mode empty it.

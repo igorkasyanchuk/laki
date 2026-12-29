@@ -99,7 +99,7 @@ export async function folderMove(o: { project?: unknown; ws?: unknown; path?: un
   const p = findProject(String(o.project ?? ''))
   if (p.host || p.kind) throw new Error(`${p.name}'s folder isn't one on this Mac`)
   if (o.fixBare === true) return bareSet(p.path) ? (await repairBare(p), { gone: false }) : { gone: folderGone(p) } // R5: the card's Repair
-  if (o.path === undefined) return changed(), { gone: folderGone(p) } // Check again: the view as it is now
+  if (o.path === undefined) return freshDrop(`${p.path}|`), changed(), { gone: folderGone(p) } // Check again: the view as it is now
   const to = folderOk(o.path)
   if (!folderGone(p)) throw new Error(`${p.name}'s folder is still at ${p.path}`)
   const why = await notSame(p, to)

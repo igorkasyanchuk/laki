@@ -5,9 +5,13 @@
 export const FRESH = Number(process.env.LAKI_VIEW_FRESH_MS ?? 2000) // the tests'
 const KEYS = 10_000
 const kept = new Map<string, { at: number; v: unknown }>()
+// whether a kept answer went out since the last ask: changed() then builds one more view once it is old, so a quiet window
+// never stays on it (what it saves of a project's memory is the whole list it shows)
+let served = false
+export const servedKept = () => (was => ((served = false), was))(served)
 export function fresh<T>(key: string, ms: number, read: () => T, now = Date.now()): T {
   const had = kept.get(key)
-  if (had && now >= had.at && now - had.at < ms) return had.v as T
+  if (had && now >= had.at && now - had.at < ms) return (served = true), had.v as T
   const v = read()
   if (kept.size >= KEYS) kept.clear() // removed projects' and workspaces' too
   kept.set(key, { at: now, v })

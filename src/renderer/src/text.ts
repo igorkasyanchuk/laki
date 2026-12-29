@@ -2054,8 +2054,8 @@ export function userParts(text: string): UserPart[] {
     let end = -1
     if (f && !(f.length >= open[f[0]])) {
       const shut = new RegExp(`^ {0,3}\\${f[0]}{${f.length},}\\s*$`)
-      end = lines.findIndex((l, j) => j > i && shut.test(l))
-      if (end < 0) open[f[0]] = f.length
+      for (end = i + 1; end < lines.length && !shut.test(lines[end]); ) end++
+      if (end === lines.length) (end = -1), (open[f[0]] = f.length)
     }
     if (end < 0) {
       words.push(lines[i])

@@ -845,4 +845,8 @@ test('V111: your message in the Reader: its fenced blocks and inline code apart,
   const at = performance.now()
   assert.equal(back(log), log)
   assert.ok(performance.now() - at < 2000)
+  const blocks = '```\nx\n```\n'.repeat(20_000)
+  const from = performance.now()
+  assert.equal(userParts(blocks).length, 20_000)
+  assert.ok(performance.now() - from < 2000, `${Math.round(performance.now() - from)} ms`)
 })
