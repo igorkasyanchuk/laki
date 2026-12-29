@@ -509,3 +509,4 @@ needs no bump: `settingsSet` keeps any field.
 499: `botTaskStuck({ id, task, act: 'ask' | 'wait' | 'close' })` (the user's), `BotView.stuck`, `BotTask.toldAt`, `hushTill` (A196)
 500: `botCheckIn({ id, op: 'now', wake } | { id, op: 'add', at, note })` (the user's): a bot's check-in now, or one added (A344)
 501: `beforeMissed()`: why there's no copy of the data from before this version, or null (R364)
+502: `todoSet({ id, text, images, project, was })`: a Backlog to-do changed where it is (U186)

@@ -656,16 +656,18 @@ export function Pages({ app }: { app: AppCtx }) {
             popup: id => setShows(q => showPick(q, id)),
             answer: (tab, n, label) => void (allowTap(label), call('answer', { tab, n, label })).catch(() => (w => toast('It asks something else now: open it', w ? () => (setWsId(w), setDialog(null)) : undefined, 'Open'))(byId(tab)?.workspace)), // #7: the map's Needs you (a label moved on: refused)
             open: (id, from, tab) => cardMorph(from, () => (tab ? selectTab({ id: tab, workspace: id }) : setWsId(id), setDialog(null)), () => document.querySelector<HTMLElement>('.main > .body'), 'board-card'), // the card grows into the workspace
-            start: t => {
+            start: (t, preset) => {
               // a folder's own workspace has its session already: another one beside it, for this prompt
               const plain = view.projects.find(p => p.id === t.project)?.git === false
               const prompt = withImages(t.text, (t.images ?? []).map(path => ({ path })))
-              return call('wsNew', { project: t.project, prompt, place: 'top', ...(plain && { local: true, another: true, name: nameOf(t.text) }) }).then(() => call('todoRm', { id: t.id }))
+              return call('wsNew', { project: t.project, prompt, place: 'top', ...(preset && { preset }), ...(plain && { local: true, another: true, name: nameOf(t.text) }) }).then(() => call('todoRm', { id: t.id }))
             },
             add: (project, text, images, id) => call('todoAdd', { project, text, images, ...(id && { id }) }),
             saveImage: (data, ext) => api.call<string>('imageSave', { data, ext }),
             saveFile: (data, name) => api.call<string>('fileSave', { data, name }),
             rm: id => call('todoRm', { id }),
+            set: (id, o) => call('todoSet', { id, ...o }),
+            pop: (e, items) => openMenu(e, items),
             toast: (text, undo, label) => toast(text, undo, label),
             menu: (e, w) =>
               openMenu(e, [

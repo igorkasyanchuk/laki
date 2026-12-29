@@ -795,6 +795,24 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it; down to the
     // window's foot as the page (Frosted: it starts under the title row, the page in it)
     ['board-sidebar', null, () => js<boolean>(`(([s, m]) => getComputedStyle(s).visibility === 'hidden' && s.getBoundingClientRect().width > 0 && s.getBoundingClientRect().height > innerHeight / 2 && Math.abs(s.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom) < 2 && m.getBoundingClientRect().left < s.getBoundingClientRect().right)([document.querySelector('.sidebar'), document.querySelector('.main')])`)],
+    // U186: a Backlog to-do edited in place; one changed elsewhere meanwhile shows both
+    ['board-todo-edit', async () => {
+      const p = (await rpc<View>('state')).projects.find(x => x.name === 'shop')!
+      const t = await rpc<{ id: string }>('todoAdd', { project: p.id, text: 'Fix teh total' })
+      await waitFor(() => hasText('.board-card.todo .board-text', 'Fix teh total'), 'its card')
+      await js("[...document.querySelectorAll('.board-card.todo .board-text')].find(x => x.textContent === 'Fix teh total').click()")
+      await waitFor(() => has('.board-card.editing textarea'), 'its box')
+      const put = (text: string) => js(`(b => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(b, ${JSON.stringify(text)}), b.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.board-card.editing textarea'))`)
+      await put('Fix the total')
+      await rpc('todoSet', { id: t.id, text: 'Fix teh total, and tax' })
+      await waitFor(() => hasText('.board-newer', 'and tax'), 'the newer one')
+      await pic('board-todo-edit')
+      await clickText('.board-newer button', 'Save mine over it')
+      await waitFor(async () => !(await has('.board-card.editing')), 'saved')
+      const now = (await rpc<View>('state')).todos!.find(x => x.id === t.id)
+      if (now?.text !== 'Fix the total') throw new Error(`it is ${now?.text}`)
+      await rpc('todoRm', { id: t.id })
+    }, async () => !(await hasText('.board-card.todo .board-text', 'Fix the total'))],
     // Watch: the whole window, a tile per workspace at work (the demo's asks first, each read out by its label); Esc leaves
     ['watch', link('laki://watch'), async () => (await js<boolean>("(t => !!t && t.dataset.state === 'asking' && /, asking: /.test(t.getAttribute('aria-label')))(document.querySelector('.watch-tile'))")) && (await js<boolean>("(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector('.watch').getBoundingClientRect())"))],
     ['watch-esc', key('Escape'), async () => !(await has('.watch'))],

@@ -1241,7 +1241,9 @@ the bottom, never archived (its agents go on); it's back once its time passes or
 (*Show in the sidebar* sooner). Each row under *Hidden* says when it comes back (its time, or *asks*), and its 👁
 *Unhide* on hover brings it back at once. *Backlog* holds prompts for later: write one (⌘⏎ adds it; paste or drop screenshots and files in, they go with it) for a project, then ▷ (or drag it onto another
 column) starts a workspace on it with the default agent, and the to-do goes. Its trash deletes it, with 8 seconds to *Undo*
-(it comes back as it was, pictures and files too).
+(it comes back as it was, pictures and files too). A click on its text (or ⏎ on the card) edits it in place, its files
+and project too: ⌘⏎ saves, Esc leaves it as it was. A right click or ⋯ is its menu: *Edit*, *Start with* another
+profile, *Move to project*, *Delete* (⌫ on the card).
 
 *Leftovers*, at the list's end and only when there are any, has the rows with nothing behind them: a tab whose workspace is
 gone, a workspace whose project is. Each says what is missing and has *Remove*: only the row goes, with *Undo*; branches,

@@ -555,7 +555,7 @@ const api = {
   tabFocus: (p: In<typeof core.tabFocus>) => core.tabFocus(p),
   fileShow: (p: In<typeof core.fileShow> & { from?: Who }) => core.fileShow(p), // laki open <file>[:line], laki://ws/<id>/file: a workspace's file in the app's preview (an agent's: its own)
   uiDo: (p: In<typeof core.uiDo>) => core.uiDo(p), // Q13: Laki AI's laki_ui: the app's window shows a tab, a page, full screen, a panel, or closes a page
-  todoAdd: (p: In<typeof scheduleMod.todoAdd>) => scheduleMod.todoAdd(p),
+  todoAdd: (p: In<typeof scheduleMod.todoAdd>) => scheduleMod.todoAdd(p), todoSet: (p: In<typeof scheduleMod.todoSet>) => scheduleMod.todoSet(p), // U186
   todoRm: (p: In<typeof scheduleMod.todoRm>) => scheduleMod.todoRm(p),
   memoryCompact: (p: In<typeof memoryCompact>) => memoryCompact(p),
   memoryCompactLog: (p: In<typeof memoryCompactLog>) => memoryCompactLog(p),

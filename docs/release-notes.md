@@ -67,6 +67,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A state.json with a broken list in it no longer keeps Laki from opening: it's set aside, the newest good daily copy is loaded and a notice says which part was wrong. Restore refuses a backup like that and changes nothing.
 - A webhook refused because too many came, or in safe mode, is taken when its sender tries again: Laki remembers only the deliveries it took. A hook's row says how many were refused in the last hour, and why.
 - When Laki couldn't copy your data before an update (a full disk, a failed copy), it says so once, with why and *Back up now*. Go back and `laki doctor` say that only the app would go back.
+- A Backlog to-do on the Board is edited in place: click its text (or ⏎ on the card), ⌘⏎ saves. Its right click starts it with another agent or moves it to another project.
 
 ## 0.115.0 · Dec 28, 2026
 

@@ -19,6 +19,10 @@ button.board-name:hover { background: none; }
 .board-card:hover .board-more, .board-more:focus-visible { opacity: 1; }
 .board-more:hover { color: var(--fg); background: var(--hover); }
 .board-card.todo { cursor: grab; }
+.board-card.todo.editing { cursor: auto; padding: var(--sp-2); }
+.board-text.edits { cursor: var(--cur-act); }
+.board-text.edits:hover { text-decoration: underline dotted var(--muted); }
+.board-newer { display: grid; gap: var(--sp-2); padding: var(--sp-3); margin-bottom: var(--sp-2); border-left: 2px solid var(--waiting); }
 .board-card.busy { opacity: 0.6; }
 .board-foot { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 .board-pr { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-2); color: var(--muted); } /* the PR's mark in its state's colors (.ws-pr), its checks and conflicts in theirs: failing red, as everywhere */

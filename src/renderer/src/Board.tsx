@@ -10,20 +10,22 @@ import { AgentMap, type MapLook } from './AgentMap'
 import { hasCap } from '../../shared/caps'
 import { BOARD, type BoardCol, boardCol, popupWaits } from '../../shared/nextStep'
 import type { QueueStatus, Todo, View, WorkspaceView } from '../../shared/types'
-import { Thumbs } from './Ai'
 import { Glyph, rowGlyph } from './Glyph'
 import { CiMark, prState } from './Info'
-import { completeOf, FileChip, type Img, PromptInput } from './PromptInput'
+import { completeOf, type Img, PromptInput } from './PromptInput'
 import { wsShown } from './text'
-import { keyTip, Icon, IconButton, Page, TimeLeft, TurnTime, act, keep, load, useLift, useRoving } from './ui'
+import { type MenuItem, keyTip, Icon, IconButton, Page, TimeLeft, TurnTime, act, keep, load, useLift, useRoving } from './ui'
 import { boardAddProject, boardKeep, choicesOf, choiceTexts } from './boardFilter'
 import { useFlipXY } from './flipXY'
+import { TodoCard } from './TodoCard'
 import './board.css'
 import './pagetitle.css'
 
 export type BoardApi = {
   open: (ws: string, from?: HTMLElement, tab?: string) => void // from: the card clicked (it grows into the workspace: ui.tsx cardMorph); tab: that tab in front (U93's +N more)
-  start: (t: Todo) => Promise<unknown>
+  start: (t: Todo, preset?: string) => Promise<unknown>
+  set: (id: string, o: { text?: string; images?: string[]; project?: string; was?: string }) => Promise<unknown> // U186
+  pop: (e: MouseEvent, items: MenuItem[]) => void // a to-do card's menu
   add: (project: string, text: string, images: string[], id?: string) => Promise<unknown> // id: Undo's, the deleted one's
   saveImage: (base64: string, ext: string) => Promise<string> // imageSave: the saved file's path
   saveFile: (base64: string, name: string) => Promise<string> // fileSave: another file's
@@ -39,7 +41,6 @@ export type BoardApi = {
 }
 
 const TODO = 'text/x-laki-todo' // a dragged to-do's id
-const isImage = (p: string) => /\/images\/(?:[^/]+\/)?[^/]+$/.test(p) // imageSave's (<data>/images/<ws>/…), else fileSave's (<data>/files/<ws>/<id>/<name>)
 
 const TIPS: Record<BoardCol, string> = { waiting: 'Waiting on something (its ⋯ › Waiting on…, laki wait-on): back as its agent asks or starts again', working: 'An agent works, or its setup runs', answer: 'An agent asks you, or stopped', review: 'An agent finished: look at what it changed, then ship', fix: 'A failing check, CI, conflicts or a review asking for changes', merge: 'A PR open: its CI and reviews, then merge', done: 'Nothing left: merged, closed or untouched' }
 const merged = (ws: { w: WorkspaceView }[]) => ws.map(c => c.w).filter(w => w.kind === 'worktree' && w.pr?.state === 'MERGED')
@@ -96,10 +97,10 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
       () => back(t.id),
     )
   }
-  const start = (t: Todo) => {
+  const start = (t: Todo, preset?: string) => {
     if (starting.includes(t.id)) return
     setStarting(s => [...s, t.id])
-    api.start(t).catch(() => {}).finally(() => setStarting(s => s.filter(x => x !== t.id))) // a failure is the app's toast
+    api.start(t, preset).catch(() => {}).finally(() => setStarting(s => s.filter(x => x !== t.id))) // a failure is the app's toast
   }
   const add = (e?: FormEvent) => {
     e?.preventDefault()
@@ -161,23 +162,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
             Backlog <span className="board-count">{todos.length || ''}</span>
           </h3>
           {todos.map(t => (
-            <div key={t.id} className={`board-card todo ${starting.includes(t.id) ? 'busy' : ''}`} draggable onDragStart={e => (lift.onDragStart(e), e.dataTransfer.setData(TODO, t.id))} onDragEnd={lift.onDragEnd}>
-              {t.text && <div className="board-text">{t.text}</div>}
-              {!!t.images?.some(isImage) && <Thumbs paths={t.images.filter(isImage)} />}
-              {t.images?.filter(p => !isImage(p)).map(p => <FileChip key={p} path={p} />)}
-              <div className="board-foot">
-                <span className="muted small">{name(t.project)}</span>
-                <span className="spacer" />
-                {starting.includes(t.id) ? (
-                  <span className="muted small">Starting…</span>
-                ) : (
-                  <>
-                    <IconButton icon="trash" title="Delete" onClick={() => trash(t)} />
-                    <IconButton icon="run" title={`Start: a new workspace with ${view.settings.agent || 'claude'} on it`} onClick={() => start(t)} />
-                  </>
-                )}
-              </div>
-            </div>
+            <TodoCard key={t.id} t={t} view={view} api={api} projects={projects} busy={starting.includes(t.id)} onTrash={() => trash(t)} onStart={preset => start(t, preset)} drag={{ onDragStart: e => (lift.onDragStart(e), e.dataTransfer.setData(TODO, t.id)), onDragEnd: lift.onDragEnd }} />
           ))}
           {projects.length > 0 && (
             <form className="board-add nw-card nw-composer" onSubmit={add}>{/* one box, as the new-workspace page's: the text, then attach, the project and Add in its row */}

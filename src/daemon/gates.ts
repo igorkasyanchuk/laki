@@ -635,6 +635,7 @@ export const GATES: Record<string, Gate> = {
   ticketMint: { who: 'from', agent: { no: "make a Touch ID ticket (Laki's window does, as you touch it)" }, remote: 'no' },
   timer: { who: 'open', agent: 'ok', remote: 'answer' },
   todoAdd: { who: 'open', agent: 'ok', remote: 'full' },
+  todoSet: { who: 'open', agent: 'ok', remote: 'full' }, // U186
   todoListGet: { who: 'from', agent: { no: "read or change the user's To-dos" }, remote: 'answer', read: true },
   todoListSave: { who: 'from', agent: { no: "read or change the user's To-dos" }, remote: 'full' },
   todoRm: { who: 'open', agent: 'ok', remote: 'full' },
