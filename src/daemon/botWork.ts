@@ -1291,7 +1291,7 @@ const RUN_OUT = 64 << 10
 // dropped. ponytail: an adopted one's end is seen by its pid (procsView), not a close
 const PROCS_AT = 8
 const PROCS_KEPT = 10
-const FG_MS = Number(process.env.LAKI_BOT_FG_MS) || 300_000 // A193: a command its turn waits for, then a background one
+const FG_MS = Number(process.env.LAKI_BOT_FG_MS) || 280_000 // A193: a command its turn waits for, then a background one; from the call, Ask me's card in it, under the MCP call's 5 minutes (ai.ts PERM_WAIT)
 const FG_SAYS = '5 minutes'
 const atWorkOf = (bot: string) => (procs.get(bot) ?? []).filter(x => x.exit === undefined).length
 type Proc = { pid: number; cmd: string; cwd: string; at: number; out: string; exit?: number | string; end?: number; c?: ChildProcess; lstart?: string; adopted?: true; thread?: string /* A136: the thread it was started in: its end is told there */ }
@@ -1395,6 +1395,7 @@ export async function procsAdopt() {
 // a bot deleted (bots.ts botRm): its commands stopped, forgotten
 export const procsDrop = (bot: string) => void (procs.get(bot)?.forEach(x => x.exit === undefined && stopOne(x)), procs.delete(bot), procsSave(bot))
 export async function botShell(o: { bot?: string; botChat?: string; cmd?: string; cwd?: string; background?: unknown; ps?: unknown; stop?: unknown }) {
+  const t0 = Date.now()
   const b = mine(o.bot)
   procsSeen(b.id)
   if (o.ps) return { procs: (procs.get(b.id) ?? []).map(x => ({ pid: x.pid, cmd: x.cmd, cwd: x.cwd, started: new Date(x.at).toISOString(), ...(x.exit === undefined ? { running: true } : { exit: x.exit }), out: x.adopted ? '(started before Laki restarted: its output then is gone)' : procOut(x) })) }
@@ -1461,7 +1462,7 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
       if (x.exit !== undefined) return
       if (atWorkOf(b.id) >= PROCS_AT) return end(`over ${FG_SAYS}, and ${PROCS_AT} of its commands are at work in the background already: stopped`)
       keep(), ok(true)
-    }, FG_MS)
+    }, Math.max(0, t0 + FG_MS - Date.now()))
   })
   const on = await Promise.race([moved, ended.then(() => false as const)])
   clearTimeout(timer)

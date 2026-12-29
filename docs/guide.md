@@ -4857,7 +4857,7 @@ project's own settings may set it. The page shows that file's values as placehol
 ```
 
 **A fork's pull request.** A workspace on a pull request from a fork (or from a repository your project has no remote of) starts
-with nothing of yours: the setup script doesn't run, `.env` and the other ignored files aren't copied, its submodules aren't
+with nothing of yours: the setup script doesn't run (nor teardown, suspend and resume), `.env` and the other ignored files aren't copied, its submodules aren't
 checked out. `npm install` there would run the fork's own scripts as you. A strip over its terminal says so. *Run setup…* shows
 the command, the files it would copy and which of the manifests, lockfiles and scripts it runs the pull request changed;
 *Run setup* there does it, once. Only you can, on the Mac or from a phone at *Full*; trusting `.laki.json`, Restore and Update don't.

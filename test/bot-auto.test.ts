@@ -97,7 +97,7 @@ test('A184: an answer, or Wait for me, before its time: nothing goes by itself; 
 })
 
 test('A184: default and by are for a plain question of a bot, 10 minutes to 24 hours', async t => {
-  const { rig, msgs, ask } = await world(t)
+  const { or, rig, msgs, ask } = await world(t)
   const refused = async (o: object, why: RegExp) => assert.match(await ask({ ...ASK, ...o }, true), why)
   await refused({ default: 'other' }, /default: one of its options/)
   await refused({ by: undefined }, /by: 10 minutes to 24 hours/)
@@ -105,6 +105,12 @@ test('A184: default and by are for a plain question of a bot, 10 minutes to 24 h
   await refused({ by: '30h' }, /by: 10 minutes to 24 hours/)
   await refused({ looks: [{ ui: { type: 'text' } }, {}] }, /a plain question only/)
   assert.equal((await msgs()).filter(m => m.ask).length, 0, 'none put')
+  // a model that fills every field: none meant, in a bot's chat and Laki AI's own
+  await ask({ ...ASK, default: '', by: '' })
+  assert.deepEqual((await msgs()).filter(m => m.ask).map(m => m.ask!.auto), [undefined])
+  or.answers.push(call('laki_ask', { ...ASK, default: '', by: null }))
+  await rig.rpc('aiAsk', { text: 'cut the release' })
+  await until(async () => (await rig.rpc('aiState', {})).chat.some((m: Msg) => m.ask), 'put to the user')
   // a card Laki acts on, and Laki AI's own chat
   await assert.rejects(rig.rpc('aiQuestion', { act: { kind: 'todo', id: 'x' }, default: 'Yes', by: '2h' }))
   assert.equal(autoSays({ options: ['a', 'b'], auto: { n: 1, at: new Date(2026, 0, 1, 10).getTime() } }), 'Goes with b at 10:00')

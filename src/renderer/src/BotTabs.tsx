@@ -30,7 +30,7 @@ import { Term } from './Term'
 import { paintKey, paintOf, transparent } from './themes'
 import { Says } from './SettingsKit'
 import { ask, askText, BotFace, Icon, IconButton, ScrollEdge, Switch, useMenu } from './ui'
-import { parseWhen } from '../../shared/when'
+import { parseAfter, parseWhen } from '../../shared/when'
 import { routineSays } from './runs'
 import { WhenReads } from './WhenReads'
 import { triggerWords } from './triggerWords' // W7: a routine on an event
@@ -501,7 +501,8 @@ const STARTERS = [
 export function BotRoutines({ b, view }: { b: BotView; view: View }) {
   const [err, setErr] = useState('')
   const [draft, setDraft] = useState<{ id?: string /* U85: an Edit's: scheduleSet updates it */; trigger?: true /* on an event: no time to set */; name: string; when: string; prompt: string; action?: string }>()
-  const rule = draft && !draft.trigger && draft.when.trim() ? parseWhen(draft.when) : undefined // A336
+  const after = !!draft && !draft.trigger && !!parseAfter(draft.when) // "after <task>": no time to read, the daemon finds the task
+  const rule = draft && !draft.trigger && !after && draft.when.trim() ? parseWhen(draft.when) : undefined // A336
   const [menu, openMenu] = useMenu()
   const mine = (view.schedules ?? []).filter((s: Schedule) => s.askBot === b.id)
   const run = <T,>(p: Promise<T>) => (setErr(''), p.catch(fail(setErr)))
@@ -545,7 +546,7 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
           {draft.action === TIDY_ACTION && <div className="muted small">Saved off: turn it on when you want it. Each run asks your Yes before it changes a line, and never touches yours.</div>}
           <textarea value={draft.prompt} rows={3} placeholder="What it does each time" aria-label="Prompt" onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
           <div className="bot-rt-starters">
-            <button type="button" className="primary" disabled={!draft.prompt.trim() || (!draft.trigger && (!rule || 'error' in rule))} onClick={add}>
+            <button type="button" className="primary" disabled={!draft.prompt.trim() || (!draft.trigger && !after && (!rule || 'error' in rule))} onClick={add}>
               {draft.id ? 'Save changes' : 'Save routine'}
             </button>
             <button type="button" onClick={() => setDraft(undefined)}>

@@ -139,6 +139,62 @@ test('S111: your own repository\'s PR as ever; one of a repository that is no re
   execFileSync('git', ['config', 'branch.mine.remote', 'origin'], { cwd: rig.repo, env: rig.env })
   assert.equal((await rig.rpc('wsNew', { project: p.id, branch: 'theirs', preset: 'none' })).forkHeld, 'a fork')
   assert.equal((await rig.rpc('wsNew', { project: p.id, branch: 'mine', preset: 'none' })).forkHeld, undefined)
+  // your own repository by the usual ssh alias of a second account
+  execFileSync('git', ['remote', 'set-url', 'origin', 'git@github.com-work:acme/shop.git'], { cwd: rig.repo, env: rig.env })
+  assert.equal((await open(pr(24, { isCrossRepository: false, headRepositoryOwner: { login: 'acme' } }))).forkHeld, undefined)
+  assert.equal((await open(pr(25, { isCrossRepository: false }, 'evil/shop'))).forkHeld, 'someuser')
   const r = await rig.cli('new', p.id, '--pr', pr(23), '--preset', 'none')
   assert.match(r.err ?? '', /someone else's pull request/)
+})
+
+test('S111: a workspace from a kept turn of a held one, and a split of it, are held too; its teardown does not run', async t => {
+  const { rig, p, pr, open, of, clean, git } = await world(t)
+  const torn = join(rig.home, 'torn.txt')
+  await rig.rpc('projectSet', { id: p.id, config: { setup: 'echo ran >> ran.txt', teardown: `echo torn >> ${torn}` } })
+  const ws = await open(pr(12))
+  await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'make it' } })
+  await sleep(300) // its snapshot first
+  writeFileSync(join(ws.path, 'made.txt'), 'x')
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
+  const { n } = (await until(async () => (await rig.rpc('turnList', { ws: ws.id })).at(-1), 'its turn kept')) as { n: number }
+  const made = await rig.rpc('turnFork', { ws: ws.id, n })
+  assert.deepEqual([made.forkHeld, made.fork], ['someuser', true])
+  await clean(made.id, made.path, 'from a turn')
+  git(ws.path, 'add', '.')
+  git(ws.path, 'commit', '-qm', 'made')
+  const split = await rig.rpc('wsSplitApply', { ws: ws.id, layers: [['package.json'], ['made.txt', 'other.txt']] })
+  for (const m of split.made as { ws: string }[]) assert.equal((await of(m.ws)).ws.forkHeld, 'someuser')
+  await rig.rpc('wsRm', { id: made.id })
+  assert.equal(existsSync(torn), false, "the fork's code isn't run as it goes either")
+})
+
+test("S111: a fork's work back from a backup is held, and so is a worktree of its branch you imported, with a workspace off it", async t => {
+  const { rig, p, pr, open, of, clean, git } = await world(t)
+  const ws = await open(pr(31))
+  writeFileSync(join(ws.path, 'draft.txt'), 'x')
+  const file = join(rig.home, 'x.tgz')
+  await rig.rpc('dataBackup', { file, work: true })
+  // gh pr checkout's branch, in a worktree of your own
+  git(rig.repo, 'branch', 'theirs', 'pr-head')
+  git(rig.repo, 'config', 'branch.theirs.remote', 'https://github.com/someuser/shop.git')
+  const at = join(rig.home, 'theirs')
+  git(rig.repo, 'worktree', 'add', '-q', at, 'theirs')
+  const [path] = (await rig.rpc('worktreeList', { project: p.id })).map((x: { path: string }) => x.path).filter((x: string) => x.endsWith('/theirs'))
+  const [mine] = await rig.rpc('worktreeImport', { project: p.id, paths: [path] })
+  assert.equal(mine.forkHeld, 'a fork')
+  const off = await rig.rpc('wsNew', { project: p.id, base: 'theirs', preset: 'none', name: 'off' })
+  await clean(off.id, off.path, 'off an imported one')
+  // the backup's work, as a workspace again
+  await rig.rpc('dataRestore', { file })
+  await until(() => existsSync(join(rig.data, 'restored-work', 'manifest.json')), 'put beside')
+  await rig.start()
+  const { entries } = await rig.rpc('workRestore')
+  for (const e of entries as { id: string; name: string }[]) {
+    const made = await rig.rpc('workStart', { id: e.id })
+    assert.equal((await of(made.id)).ws.forkHeld, 'someuser', e.id)
+    await clean(made.id, made.path, `restored ${e.id}`)
+  }
+  assert.ok(entries.length)
 })

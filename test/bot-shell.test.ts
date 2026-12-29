@@ -204,3 +204,19 @@ test('A193: a command past its time goes on in the background and its end is tol
   for (let i = 0; i < 8; i++) pids.push(await start(`sleep ${60 + i}`))
   assert.match((await run('sleep 5')).exit, /^over 5 minutes, and 8 of its commands are at work in the background already: stopped$/)
 })
+
+test("A193: it moves to the background before its CLI gives up on the call, the time its card waited counted", { skip: process.platform !== 'darwin' }, async t => {
+  const ms = (file: string, re: RegExp) => Number(re.exec(readFileSync(join(import.meta.dirname, '../src/daemon', file), 'utf8'))![1].replaceAll('_', ''))
+  const cli = Math.min(ms('ai.ts', /MCP_TOOL_TIMEOUT: '(\d+)'/), 1000 * ms('ai.ts', /mcp_servers\.laki\.tool_timeout_sec=(\d+)/))
+  assert.ok(ms('botWork.ts', /LAKI_BOT_FG_MS\) \|\| ([\d_]+)/) <= cli - 10_000)
+  const { rig, b, or } = await botRig(t, { LAKI_BOT_FG_MS: '2000' })
+  await rig.rpc('botSet', { id: b.id, level: 'ask' })
+  or.answers.push(call('laki_bot_run', { cmd: 'echo early; sleep 1.5' }), reply({ content: 'It runs.' }), reply({ content: 'It ended.' }))
+  const asked = rig.rpc('botAsk', { id: b.id, text: 'run it' })
+  const card = await until(async () => (await rig.rpc('aiState', { chat: `bot:${b.id}` })).chat.findLast((m: any) => m.ask?.perm && m.ask.picked === undefined), 'its card')
+  await new Promise(r => setTimeout(r, 1200))
+  await rig.rpc('aiAnswer', { chat: `bot:${b.id}`, id: card.ask.id, n: 0 })
+  await asked
+  const r = JSON.parse(text(or.hits[1].body.messages.at(-1)))
+  assert.deepEqual([r.running, r.pid > 1], [true, true], JSON.stringify(r))
+})

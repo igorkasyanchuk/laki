@@ -10,6 +10,7 @@ import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git
 import { archivedRef, gitWhy, hiddenEdits } from './files.ts'
 import { away } from './hosts.ts'
 import { copiedKeep } from './copied.ts'
+import { branchForeign } from './forkHeld.ts'
 import { run } from './toolStop.ts'
 import { noTrash } from './wsTrash.ts'
 import { save } from './stateSave.ts'
@@ -50,7 +51,8 @@ export async function worktreeImport(o: { project: string; paths: string[] }) {
   const { main } = await branches(p.id)
   const made: Workspace[] = []
   for (const e of picked as { path: string; branch: string }[]) {
-    const ws: Workspace = { id: await uniqueWsId(slug(basename(e.path)), p), project: p.id, path: e.path, branch: e.branch, base: main || e.branch, kind: 'worktree', port: allocPort(), created: Date.now(), imported: true }
+    const held = await branchForeign(p, e.branch) // S111
+    const ws: Workspace = { id: await uniqueWsId(slug(basename(e.path)), p), project: p.id, path: e.path, branch: e.branch, base: main || e.branch, kind: 'worktree', port: allocPort(), created: Date.now(), imported: true, ...(held && { fork: true, forkHeld: held }) }
     state.workspaces.push(ws)
     placeWs(ws)
     made.push(ws)

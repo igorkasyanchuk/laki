@@ -658,8 +658,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "Merge the newest base into a workspace's branch (rebase: onto it), here, not pushed; conflicts go to its agent. Yours, a worker's, or one you (a bot) started (given: asks the user). Many (list of ids, or only): clean ones merged, agents asked only about conflicts, busy or dirty ones skipped.",
     inputSchema: obj({ ws: { type: 'string' }, rebase: { type: 'boolean' }, list: { type: 'array', items: { type: 'string' } }, only: { type: 'string', enum: ['behind', 'conflict'] }, project: { type: 'string' } }),
     run: async a => {
-      if (!a.ws && !Array.isArray(a.list) && !a.only) throw new Error('ws, or for many: list or only')
-      if (!a.ws) return bulkText(await bulkUpdate((m, p) => rpc<UpdateDone>(m, p, 180000), (await rpc<Overview>('wsOverview', { ...(a.project && { project: a.project }), ...(a.only && { only: a.only }), ...(Array.isArray(a.list) && { ws: a.list }) }, 180000)).rows))
+      if (!a.ws && !a.list?.length && !a.only) throw new Error('ws, or for many: list or only')
+      if (!a.ws && a.rebase === true) throw new Error('rebase: one ws at a time (many are only merged)')
+      if (!a.ws) return bulkText(await bulkUpdate((m, p) => rpc<UpdateDone>(m, p, 180000), (await rpc<Overview>('wsOverview', { ...(a.project && { project: a.project }), ...(a.only && { only: a.only }), ...(Array.isArray(a.list) && a.list.length && { ws: a.list }) }, 180000)).rows))
       return (r => (r.asked ? r : updatedLine(r)))(await rpc<UpdateDone>('wsUpdate', { ws: a.ws, fetch: true, ...(a.rebase === true && { how: 'rebase' }) }, 180000))
     },
   },

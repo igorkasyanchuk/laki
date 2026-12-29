@@ -1228,6 +1228,32 @@ test('A196: a task still stuck six days on is a row for you: one wake-up of its 
   assert.deepEqual(await rows(), [])
 })
 
+test('A196: one that waited past six days with Laki closed is asked first; Close it tells its bot what that unblocks', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'fake'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const add = async (text: string, o: object = {}) => (await rig.rpc('botTasks', { op: 'add', text, bot: a.id, botKey: BOT_KEY, ...o })).task.id as string
+  const vendor = await add('Wait for the vendor reply', { state: 'waiting' })
+  await add('Ship the import', { after: [vendor] })
+  const t0 = Date.now()
+  const at = (d: number) => rig.rpc('scheduleTick', { now: t0 + d * 86400e3 + 60e3 })
+  const rows = async () => ((await rig.rpc('state')).bots[0].stuck ?? []).map((x: { id: string }) => x.id)
+  const idle = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${a.id}` })).busy, 'answered')
+  or.answers.push(reply({ content: 'Noted.' }), reply({ content: 'On it.' }))
+  await at(7)
+  await until(() => or.hits.length === 1, 'its bot asked first')
+  assert.deepEqual(await rows(), [])
+  await idle()
+  await at(10.1)
+  assert.deepEqual(await rows(), [vendor])
+  await rig.rpc('botTaskStuck', { id: a.id, task: vendor, act: 'close' })
+  await until(() => or.hits.length === 2, 'told what goes on')
+  assert.match(JSON.stringify(or.hits[1].body.messages.at(-1)), /Unblocked: “Ship the import”/)
+})
+
 // S19: a sandboxed claude's year-long token is never in its env, Full's included (its commands unscrubbed): a sentinel of
 // the turn's and Laki's sign-in proxy (claudeProxy.ts) as ANTHROPIC_BASE_URL, which swaps it for the token on the way
 // to the model; the turn over, the sentinel is no good, and any other token is refused (401), the real one never said

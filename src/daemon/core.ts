@@ -2998,7 +2998,7 @@ export type NewWs = { schedule?: string /* W111: the task whose run makes it, ma
   local?: boolean; another?: boolean; browser?: string; forkOf?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean;
   race?: string; issue?: string; issueParts?: { comments?: boolean; pictures?: boolean } /* F105: false: that part left out (issueStart.ts) */; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
   from?: string; fromTab?: string; named?: boolean; vars?: boolean; flow?: string; hops?: number; agent?: string; noSetup?: boolean; codespace?: string; mcp?: Record<string, boolean>; skillsOff?: string[];
-  startAt?: number | 'limit'; outside?: boolean; byClient?: string; cap?: unknown } // cap: its spend cap (cap.ts capParse: $5, 2M tokens); outside: its prompt quotes an outsider's text (a scheduled task's event): no PR guessed
+  startAt?: number | 'limit'; outside?: boolean; byClient?: string; cap?: unknown; forkHeld?: string /* S111: made on a held one's commits by their id (turnFork, a split, a batch's next step): held as it is; never an RPC's */ } // cap: its spend cap (cap.ts capParse: $5, 2M tokens); outside: its prompt quotes an outsider's text (a scheduled task's event): no PR guessed
   // from it (prIn); startAt: its agent later (ws.pending), at that time or as its plan limit resets; hops: the run's (flow) events' (Cause);codespace: a cloud
   // workspace, on that machine type ('': the repo's first); noSetup: a worktree without its setup script (its .worktreeinclude copy still), ws.noSetup; vars: its
   // prompt's agent variables ({{branch}}…) filled: a template's, an action's, a scheduled one; flow: the workflow run making it (workflow.ts' begin), its ws.flow
@@ -3112,7 +3112,7 @@ async function synced(proj: Project, base: string, step: (text: string) => void)
 // N14: the caller main.ts found by its process wins over what the RPC says; a from it says (MCP's $LAKI_WORKSPACE) is
 // kept only as a non-blank string ('' would skip every agent check: agentNoCmd, cloudCheck, the agent's mark)
 export const saidFrom = (v: unknown) => (typeof v === 'string' && v.trim()) || undefined
-export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, snap: ____, schedule: _____, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
+export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, snap: ____, schedule: _____, forkHeld: ______, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
 export async function wsNew(o: NewWs): Promise<Workspace> {
   await agentCliMod.probesReady()
   if (o.cap !== undefined) capParse(o.cap) // its error before anything is made
@@ -3212,7 +3212,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     let branch = reuse ?? `${branchPrefix(proj)}${id}`
     if (!proj.host) mkdirSync(dirname(path), { recursive: true, mode: 0o700 }) // only the folders it makes (yours stay as they are); git makes a host's
     if (!pr) base = await synced(proj, base, step)
-    const held = pr ? await prForeign(proj, pr, o.pr!) : ((await branchForeign(proj, reuse)) ?? (await branchForeign(proj, base))) // S111
+    const held = o.forkHeld ?? (pr ? await prForeign(proj, pr, o.pr!) : ((await branchForeign(proj, reuse)) ?? (await branchForeign(proj, base)))) // S111
     const has = (ref: string) => hasRef(proj, ref)
     // a base asked for (the page's, laki new --base, a scheduled task's) that isn't here: origin's when it has one,
     // else refused in words (git's are "invalid reference"), never off another branch

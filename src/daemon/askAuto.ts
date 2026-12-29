@@ -18,7 +18,7 @@ const botOfChat = (chat: string) => state.bots?.find(b => b.id === botIdOf(chat)
 
 // laki_ask's default and by, checked before the question is put
 export function autoOf(chat: string, p: { default?: unknown; by?: unknown }, options: string[], plain: boolean): AskAuto | undefined {
-  if (p.default === undefined && p.by === undefined) return
+  if ([p.default, p.by].every(x => x == null || x === '')) return // a model's every field filled: none
   if (!botOfChat(chat)) throw new Error("default and by: a bot's question only")
   if (!plain) throw new Error('default and by: a plain question only, never what needs their yes')
   const n = options.indexOf(String(p.default ?? '').trim().slice(0, 200))

@@ -582,7 +582,7 @@ async function start(b: BotBatch, x: BotPlanStep) {
     if (startsAskless({ preset: x.preset ?? 'claude', perm })) throw new Error(`${x.preset ?? 'claude'} would never ask in that mode: the user starts that`) // a bot's, as an agent's
     const from = x.phase === 'map' ? await baseOf(b, x) : undefined // W57
     if (x.status !== 'running') return // cancelled meanwhile
-    const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(from && { base: from.at }), ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }), ...(perm && { perm }), ...(x.tried && !prIn(x.prompt) && { outside: true }) }) // outside: a PR only its last try's why names (triedSaid, after its own words) isn't its own
+    const ws = await wsNew({ project: b.project, preset: x.preset ?? 'claude', prompt, name: x.title, ...(from && { base: from.at, forkHeld: before1(b, x).map(y => state.workspaces.find(w => w.id === y.workspaceId)?.forkHeld).find(Boolean) }), ...(x.model && { model: x.model }), ...(x.effort && { effort: x.effort }), ...(perm && { perm }), ...(x.tried && !prIn(x.prompt) && { outside: true }) }) // outside: a PR only its last try's why names (triedSaid, after its own words) isn't its own
     if (from?.base) ws.base = from.base
     botMade(ws, bot.id, undefined, { thread: b.thread })
     if (ws.fromBot) (ws.fromBot.unfollowed = true), (ws.fromBot.batch = true) // the batch tells the bot, once: not each turn end; still muted for you (phone.ts botQuiet)

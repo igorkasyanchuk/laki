@@ -480,7 +480,7 @@ function toSleep(t: Tab, s: Session) {
 // its exit code (null: past its two minutes, or killed), none when nothing ran
 export async function wsScript(ws: Workspace, kind: 'suspend' | 'resume'): Promise<number | null | undefined> {
   const cmd = projectConfig(ws)[kind]
-  if (!cmd || ws.kind !== 'worktree' || !existsSync(ws.path)) return
+  if (!cmd || ws.kind !== 'worktree' || ws.forkHeld /* S111 */ || !existsSync(ws.path)) return
   const none: Tab = { id: '', workspace: ws.id, name: '', kind: 'shell' }
   const at = Date.now()
   const ran = (code: number | null, text: string) => (scriptRan(ws, kind, cmd, at, code, text), code)

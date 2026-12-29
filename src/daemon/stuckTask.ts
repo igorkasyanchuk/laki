@@ -7,7 +7,7 @@ import type { Bot, BotStuck, BotTask } from '../shared/types.ts'
 import { botWorkspacesOf } from '../shared/botLive.ts'
 import { now } from '../shared/clock.ts'
 import { botMay, botReport, botsPaused, findBot } from './bots.ts'
-import { tick } from './botWork.ts'
+import { botTask } from './botWork.ts'
 import { changed, save, state } from './core.ts'
 import { hidden } from './phone.ts'
 
@@ -33,9 +33,9 @@ export function stuckTick(b: Bot, t: number): boolean {
   const may = !botsPaused() && (() => { try { return botMay(b), true } catch { return false } })()
   let moved = false
   for (const x of b.tasks ?? []) {
-    if (x.toldAt || !stuckTask(b, x, t)) continue
-    if (x.waitOn === 'you' || t - (x.checkedAt ?? from(x) + WAIT_CHECK) >= WAIT_CHECK) !((x.hushTill ?? 0) > t) && ((x.toldAt = t), (moved = true))
-    else if (!x.checkedAt && may) ask(b, x, t), (moved = true)
+    if (x.toldAt || (x.hushTill ?? 0) > t || !stuckTask(b, x, t)) continue
+    if (x.waitOn !== 'you' && !x.checkedAt && may) ask(b, x, t), (moved = true) // first, however long it waited (Laki closed for a week)
+    else if (x.waitOn === 'you' || t - (x.checkedAt ?? from(x) + WAIT_CHECK) >= WAIT_CHECK) (x.toldAt = t), (moved = true)
   }
   return moved
 }
@@ -48,7 +48,7 @@ export function botTaskStuck(o: { id?: unknown; task?: unknown; act?: unknown })
   const t = now()
   if (o.act === 'ask') botMay(b), delete x.toldAt, ask(b, x, t)
   else if (o.act === 'wait') delete x.toldAt, (x.hushTill = t + 7 * DAY)
-  else if (o.act === 'close') Object.assign(x, tick())
+  else if (o.act === 'close') botTask({ id: b.id, op: 'done', task: x.id }) // as its Tasks tab's: what waited on it, and who gave it, told
   else throw new Error('act: ask, wait or close')
   save(), changed()
 }

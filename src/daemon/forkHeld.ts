@@ -20,8 +20,9 @@ const prRepo = (url: string) => (m => m && `${m[1]}/${m[2]}`.toLowerCase())(/^ht
 async function ours(proj: Project, repo: string) {
   const urls = (await git(proj, 'remote', '-v').catch(() => '')).split('\n').flatMap(l => (x => (x[2] === '(fetch)' && said(x[1])) || [])(l.split(/\s+/)))
   const [host, ...path] = repo.split('/')
-  // an ssh alias of your config (work:o/r) has no dot in it: its path alone counts. ssh.github.com is GitHub's too
-  return urls.some(u => (([h, ...p]) => p.join('/') === path.join('/') && (h === host || h === `ssh.${host}` || h === `www.${host}` || !h.includes('.')))(u.split('/')))
+  // an ssh alias of your config (work:o/r) has no dot in it: its path alone counts, as it does for github.com-work (no
+  // real host ends so). ssh.github.com is GitHub's too
+  return urls.some(u => (([h, ...p]) => p.join('/') === path.join('/') && (h === host || h === `ssh.${host}` || h === `www.${host}` || h.startsWith(`${host}-`) || !h.includes('.')))(u.split('/')))
 }
 // whose code a PR brings, when it isn't your repository's own; what gh didn't say counts as a fork's. asked: as it was
 // named: a number is gh's own pick among the project's remotes (one renamed on GitHub since has another name in its URL)

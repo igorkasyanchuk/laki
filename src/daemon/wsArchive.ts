@@ -110,7 +110,7 @@ async function teardown(ws: Workspace): Promise<{ detached?: DetachedKept; left?
   let left: string | undefined
   const detached = (await keepDetached(ws)) ?? detachedAs.get(ws) // R110: first, its folder and tabs still there: a branch git can't make stops it
   stopWs(ws)
-  const cfg = projectConfig(ws)
+  const cfg: ReturnType<typeof projectConfig> = ws.forkHeld ? {} : projectConfig(ws) // S111: its setup never ran, and this would run its code as you
   const none: Tab = { id: '', workspace: ws.id, name: '', kind: 'shell' }
   // a worktree's, as setup is: a local workspace is the project's own folder, which other sessions (and you) still use
   const at = Date.now()

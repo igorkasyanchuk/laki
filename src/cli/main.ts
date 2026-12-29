@@ -135,7 +135,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'canvas' && (a === '--path' || a === '--edge')) a === '--edge' ? edgeArgs.push(argv[++i] ?? '') : (flags.path = argv[++i] ?? '') // F50: a live route, arrows
   else if (!textOnly && args[0] === 'next' && (a === '--count' || a === '--project')) flags[k] = a === '--count' ? true : (argv[++i] ?? '') // F84: laki next's
-  else if (!textOnly && args[0] === 'update' && a === '--pull') flags.pull = true // F100
+  else if (!textOnly && args[0] === 'update' && (a === '--pull' || a === '--rebase')) flags[k] = true // F100, W53
   else if (!textOnly && args[0] === 'uninstall' && a === '--scratch') flags.scratch = true // R190
   else if (!textOnly && args[0] === 'check' && (a === '--wait' || a === '--tell')) flags[k] = true // F91: laki check's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
@@ -1661,6 +1661,7 @@ async function main() {
       // laki update <ws|.> [--rebase]: its base, fetched, merged into its branch (W53); --pull (F100): its PR's branch's newer commits instead
       // laki update --behind | --conflict | <ws> <ws>… [--project <p>] [--yes]: many (F279): what each would get, done with --yes
       if (flags.behind || flags.conflict || rest.length > 1) {
+        if (flags.rebase || flags.pull) throw new Error(`laki update --${flags.rebase ? 'rebase' : 'pull'}: one workspace at a time (many are only merged)`)
         const o = await rpc('wsOverview', { ...only(), ...(rest.length && { ws: rest.map(r => (r === '.' ? process.env.LAKI_WORKSPACE ?? r : r)) }), from: caller() }, 180000)
         const plan = o.rows.map(r => ({ ws: r.ws, name: r.name, ...bulkDo(r) }))
         if (!flags.yes) return out({ plan }, `${plan.map(x => `${x.name} [${x.ws}]: ${x.do === 'merge' ? x.why : x.do === 'ask' ? x.why : `skipped: ${x.why}`}`).join('\n') || 'No workspaces.'}${plan.some(x => x.do !== 'skip') ? '\nNothing done yet: add --yes' : ''}`)

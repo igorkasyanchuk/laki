@@ -187,7 +187,7 @@ export async function stackMove(o: { ws: string; from?: { tab?: string } }) {
 // workspace each (make: wsNew on top of the one before, no agent, no setup: Run ▾ runs it), its branch moved to its
 // commit. A failure takes the workspaces it made and their branches back. Ship opens each one's PR on the one below
 // (stackBase). ponytail: a local worktree only, committed (a dirty one: commit first)
-type Made = { project: string; base?: string; on?: string; name: string; preset: string; noSetup: boolean }
+type Made = { project: string; base?: string; on?: string; name: string; preset: string; noSetup: boolean; forkHeld?: string }
 export async function wsSplitApply(o: { ws: string; layers?: unknown }, make: (p: Made) => Promise<Workspace>) {
   const w = findWs(o.ws)
   if (w.kind !== 'worktree' || w.host || w.codespace !== undefined || w.archived || !existsSync(w.path)) throw new Error(`${w.name ?? w.id}: only a local worktree splits`)
@@ -229,7 +229,7 @@ export async function wsSplitApply(o: { ws: string; layers?: unknown }, make: (p
   const made: Workspace[] = []
   try {
     for (const [i, c] of commits.entries()) {
-      const ws = await make({ project: w.project, ...(i ? { on: made[i - 1].id } : { base: w.base }), name: `${w.name ?? w.id} ${i + 1} of ${commits.length}`, preset: 'none', noSetup: true })
+      const ws = await make({ project: w.project, ...(i ? { on: made[i - 1].id } : { base: w.base }), name: `${w.name ?? w.id} ${i + 1} of ${commits.length}`, preset: 'none', noSetup: true, forkHeld: w.forkHeld })
       made.push(ws)
       await git(ws, ...SAFE_GIT, 'reset', '--hard', '-q', c) // the one below already moved: stackNew's parentTip is its commit
     }

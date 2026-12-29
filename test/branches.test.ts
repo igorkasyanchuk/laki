@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { type BranchRow, bulkDo, bulkText, bulkUpdate, type Overview, overviewText } from '../src/shared/branches.ts'
+import { type Rpc, tools } from '../src/shared/tools.ts'
 import { fresh, until } from './helpers.ts'
 
 test('F279: what an update of many does with a row', () => {
@@ -28,6 +29,15 @@ test('F279: what an update of many does with a row', () => {
   // 25 sessions in one short answer, a line each
   const text = overviewText({ rows: Array.from({ length: 25 }, (_, i) => row({ ws: `w${i}`, name: `w${i}`, tabs: [agent('idle')] })) })
   assert.ok(text.split('\n').length === 25 && text.length < 4000, String(text.length))
+})
+
+test('F279: laki_update_branch of many: an empty list beside only is none given; a rebase of many is refused', async () => {
+  const asked: [string, unknown][] = []
+  const tool = tools((async (m: string, p: unknown) => (asked.push([m, p]), { rows: [] })) as unknown as Rpc).find(x => x.name === 'laki_update_branch')!
+  await tool.run({ ws: '', list: [], only: 'behind', rebase: false })
+  assert.deepEqual(asked, [['wsOverview', { only: 'behind' }]])
+  await assert.rejects(async () => tool.run({ ws: '', list: [] }), /ws, or for many: list or only/)
+  await assert.rejects(async () => tool.run({ only: 'behind', rebase: true }), /one ws at a time/)
 })
 
 test('F279: the overview after one fetch, its filters, a bulk update; no message to a clean one, none woken; an agent\'s own only', async t => {
@@ -91,6 +101,8 @@ test('F279: the overview after one fetch, its filters, a bulk update; no message
   assert.equal(git(bare, 'branch', '--list', '*clean*'), '', 'nothing pushed')
   // the CLI: a line each; many only planned without --yes
   assert.match((await rig.cli('branches', '--behind')).out, /busy \[busy\].*1 behind origin\/main.*claude: x running/)
+  assert.match((r => r.out + r.err)(await rig.cli('update', '--behind', '--rebase', '--yes')), /--rebase: one workspace at a time/)
+  assert.match((r => r.out + r.err)(await rig.cli('update', busy.id, '--rebase')), /is at work in/, 'one, rebased: its own path, not a plan of many')
   assert.match((await rig.cli('update', '--behind')).out, /dirty \[dirty\]: skipped: 1 file not committed[\s\S]*|skipped/)
   // a base gone from the remote: said in its rows, the call goes on
   git(bare, 'branch', '-m', 'main', 'trunk')

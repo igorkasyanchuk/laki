@@ -145,9 +145,10 @@ whose folder is gone doesn't count; a clone inside, and an SSH host's, aren't lo
 
 S111 (`daemon/forkHeld.ts`): `makeWs` asks whose code it is before the worktree (`prForeign`: gh's `isCrossRepository` not false, or a
 PR's repository none of the project's remotes names; `branchForeign`: an existing branch or base of a held workspace, or one with
-gh's fork config) and saves it as `ws.forkHeld`. The checks are in `copyIncludes`, `subsInit` and `runSetup` themselves, so the
+gh's fork config) and saves it as `ws.forkHeld`. The checks are in `copyIncludes`, `subsInit` and `runSetup` themselves (and in `teardown` and `wsScript`: nothing of the project's runs there by itself), so the
 trust loop, a restore, the trash (`WsTrashed.forkHeld`) and prove.ts' worktree (a copy of the workspace's record) meet them; the
-spare worktree isn't taken (it has the files already). `forkSetup` wants the head its look said.
+spare worktree isn't taken (it has the files already). One made on a held one's commits by their id (`turnFork`, `wsSplitApply`, a batch's next step,
+`workStart` by its backup's manifest) is told so (`NewWs.forkHeld`); an imported worktree is asked by its branch (`branchForeign`). `forkSetup` wants the head its look said.
 
 A345: a shared MCP server's `Stat.fail` (mcpShare.ts `failed`: a spawn that throws, a start refused or silent, an end Laki didn't
 cause: idle, Restart, a changed env and a stop take it out of `kids` first) is one masked line; a call it answers, or a Restart whose

@@ -18,7 +18,7 @@ import { archiveKeep } from './files.ts'
 const TEMP = 'refs/laki/work/'
 const BACK = 'refs/laki/restored/'
 const TEXT_MAX = 1 << 20 // a file read for secrets: this big at most
-type Entry = { ref: string; kind: 'files' | 'branch' | 'archived' | 'trash' | 'head' | 'unrestored' /* R259: a commit on no branch; files a Restore couldn't put back */; ws?: string; name: string; branch?: string }
+type Entry = { ref: string; kind: 'files' | 'branch' | 'archived' | 'trash' | 'head' | 'unrestored' /* R259: a commit on no branch; files a Restore couldn't put back */; ws?: string; name: string; branch?: string; forkHeld?: string /* S111: its workspace's, for the one made of it */ }
 type Packed = { name: string; file: string; origin?: string; roots: string[]; entries: Entry[] }
 export type WorkDone = { projects: number; entries: number; bytes: number; secrets: string[]; failed: string[] }
 
@@ -74,7 +74,8 @@ async function packed(p: Project, failed: string[], into?: string): Promise<{ en
       if (entries.some(x => x.ref === e.ref) || !Number(await git(p, ['rev-list', '--count', '-1', e.ref, '--not', '--remotes']))) continue
       const at = e.kind === 'branch' || e.kind === 'head' ? await git(p, ['rev-parse', e.ref]) : e.ref
       if (e.kind === 'head' && commits.has(at)) continue // on a branch, or in here, already
-      commits.add(at), entries.push(e)
+      const held = [...state.workspaces, ...(state.wsTrash ?? [])].find(w => w.id === e.ws)?.forkHeld
+      commits.add(at), entries.push({ ...e, ...(held && { forkHeld: held }) })
     }
     if (!entries.length) return
     const what = [...entries.map(e => e.ref), '--not', '--remotes']
@@ -170,6 +171,6 @@ export async function workStart(p: { id?: unknown }) {
   // a branch: an empty commit on it, which snap takes off again: started there, but against the project's base (its own
   // tip as its base would show no change, and leave Ship nothing to ship)
   const snap = e.kind === 'branch' || e.kind === 'head' ? await git(proj, ['-c', 'user.name=Laki', '-c', 'user.email=laki@localhost', 'commit-tree', '--no-gpg-sign', '-p', ref, '-m', 'Laki: a restored branch', `${ref}^{tree}`]) : ref
-  const ws = await wsNew({ project: proj.id, name: `${e.name}-restored`.replace(/[^\w.-]+/g, '-').slice(0, 40), preset: 'shell', snap })
+  const ws = await wsNew({ project: proj.id, name: `${e.name}-restored`.replace(/[^\w.-]+/g, '-').slice(0, 40), preset: 'shell', snap, ...(typeof e.forkHeld === 'string' && { forkHeld: e.forkHeld }) })
   return { id: ws.id, branch: ws.branch, path: ws.path }
 }

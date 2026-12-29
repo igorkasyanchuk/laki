@@ -32,7 +32,7 @@ program (`rm`, `node`, `curl`…) or an option as the second word; `BashBackgrou
 chained or redirected one, or one with a secret in it, has no Always and is asked each time; an entry too broad for
 that, kept before, is asked again), Deny; an Edit or Write outside its writable folders is denied unasked. OpenRouter's and
 Your endpoint's shell: `laki_bot_run { cmd, cwd }` (`botShell`: under the same box, in its work folder, a folder of its
-or a project's; Ask me asks first, the card with its folder; a plain env, Stop ends it; A193: past `FG_MS`, 5 minutes, the same child joins `procs`, `keep`, answered `running: true`; no room under `PROCS_AT`: stopped, that said; each output's last part, `cut`). `background: true`: its pid back at once,
+or a project's; Ask me asks first, the card with its folder; a plain env, Stop ends it; A193: past `FG_MS` (280 s from the call, its card's wait in it: a CLI gives up on an MCP call at 5 minutes), the same child joins `procs`, `keep`, answered `running: true`; no room under `PROCS_AT`: stopped, that said; each output's last part, `cut`). `background: true`: its pid back at once,
 `ps`, `stop`; R29: a stop of the daemon awaits `procsStopAll` (SIGTERM to each group, SIGKILL past the grace), any other
 exit SIGKILLs them; those at work are in `<bot>/procs.json` (0600, with ps' `lstart`), so a daemon killed outright
 leaves them and the next takes back each whose pid runs with the same start time (`procsAdopt`, `adopted` in the view;

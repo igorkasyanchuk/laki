@@ -19,7 +19,7 @@ export function Branches({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   useEffect(() => void api.call('wsOverview', {}).then(setO, e => setErr((e as Error).message)), [])
   const rows = useMemo(() => (o?.rows ?? []).filter(r => branchIs(r, show === 'all' ? undefined : show)), [o, show])
-  const go = rows.filter(r => bulkDo(r).do !== 'skip' && !off.includes(r.ws))
+  const go = api.answerOnly ? [] : rows.filter(r => bulkDo(r).do !== 'skip' && !off.includes(r.ws)) // a phone that only answers: to look at
   const asks = go.filter(r => bulkDo(r).do === 'ask').length
   const update = async () => {
     setBusy(true), setDid([])
