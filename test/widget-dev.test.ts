@@ -275,3 +275,30 @@ test("#10: an agent's dev link over an installed id is refused, nothing starts; 
   await sleep(600)
   assert.deepEqual([(await find(rig, 'other')).on, existsSync(`${ran}-other`)], [false, false])
 })
+
+test('R372: two extensions under one linked folder: an edit of one runs it alone, a burst runs both, a file they share both, an off one never', async t => {
+  const rig = await world(t)
+  const code = join(rig.env.HOME, 'code', 'mine')
+  const log = join(rig.env.HOME, 'ran.txt')
+  const write = (id: string, f: string, text: string) => (mkdirSync(join(code, id), { recursive: true }), writeFileSync(join(code, id, f), text))
+  for (const id of ['one', 'two', 'off']) write(id, 'widget.json', JSON.stringify({ name: id, every: 1440, fetch: `echo ${id} >> '${log}'; echo '{}'` })), write(id, 'widget.html', '<p>1</p>')
+  await rig.rpc('widgetDev', { folder: code })
+  const ran = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).sort() : [])
+  await until(async () => ['one', 'two'].every(x => ran().includes(x)), 'both linked, fetched')
+  await rig.rpc('widgetSet', { id: 'off', on: false })
+  const runs = async () => (await Promise.all(['one', 'two', 'off'].map(id => rig.rpc('widgetRuns', { id })))).every(x => !x.running)
+  // what a change runs, once its batch is over (300 ms after the last write, then the runs)
+  const after = async (what: () => void, n: number) => {
+    await sleep(700) // the last batch over
+    rmSync(log, { force: true })
+    what()
+    await until(() => ran().length >= n, `${n} runs`)
+    await until(runs, 'over')
+    await sleep(700)
+    return ran()
+  }
+  assert.deepEqual(await after(() => write('one', 'widget.html', '<p>2</p>'), 1), ['one'], 'its sibling stays')
+  assert.deepEqual(await after(() => { for (const f of ['a.txt', 'b.txt', 'c.txt', 'd.txt']) write('one', f, 'x'); write('two', 'widget.html', '<p>2</p>') }, 2), ['one', 'two'], 'past the three names its log says')
+  assert.deepEqual(await after(() => writeFileSync(join(code, 'shared.js'), 'x'), 2), ['one', 'two'], 'one they share')
+  assert.deepEqual(await after(() => (write('off', 'widget.html', '<p>2</p>'), write('two', 'widget.html', '<p>3</p>')), 1), ['two'])
+})

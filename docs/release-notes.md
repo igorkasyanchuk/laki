@@ -18,6 +18,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A message you set for a time (*Send a message later…*) isn't typed when Laki finds it over an hour late, after the Mac slept or Laki was off: *Needs you* asks, with *Send now* and *Drop it*.
 - An extension's script and its buttons can write its store at the same moment: neither loses what the other saved.
 - An extension that shows a workspace's diff sees an edit that leaves the number of lines as it was, within a minute.
+- With several extensions in one linked folder, saving one fetches that one again, not its neighbours.
 
 ## 0.117.0 · Dec 29, 2026
 

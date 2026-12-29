@@ -669,9 +669,9 @@ function watchDev(roots: string[]) {
         files.add(name)
         clearTimeout(timer)
         timer = setTimeout(() => {
-          const why = `${[...files].slice(0, 3).join(', ') || 'a file'} changed`
+          const all = [...files]
           files.clear()
-          devChanged(r, why)
+          devChanged(r, one ? [r] : all.map(f => (f ? join(r, f) : '')), `${all.filter(Boolean).slice(0, 3).join(', ') || 'a file'} changed`)
         }, 300)
       })
       w.on('error', () => (w.close(), watchers.delete(r))) // the folder went: linked still, watched again at the next scan
@@ -679,11 +679,18 @@ function watchDev(roots: string[]) {
     } catch {}
   }
 }
-function devChanged(root: string, why: string) {
+// files: all that changed ('': the system didn't say which). R372: only the ones they're in fetch again; one in none of
+// them (a file they share, a removed one's leftover) or unknown: every one under the root, as before
+function devChanged(root: string, files: string[], why: string) {
   if (!watchers.has(root)) return // unlinked meanwhile
+  const its = () => [...widgets.values()].filter(w => w.dev && under(pathOf(w), root))
+  const holds = (at: string) => (f: string) => !!f && under(f, at)
+  const was = its().map(pathOf) // a removed or renamed one's too
   scanWidgets()
-  for (const w of widgets.values()) {
-    if (!w.dev || !under(pathOf(w), root)) continue
+  const known = [...was, ...its().map(pathOf)]
+  const every = !files.length || files.some(f => !known.some(at => holds(at)(f)))
+  for (const w of its()) {
+    if (!every && !files.some(holds(pathOf(w)))) continue
     wLog(w, w.devError ? `${why}: last good version kept: ${w.devError}` : `${why}: reloaded`)
     if (!w.devError) refetch(w, 'dev', why)
   }
