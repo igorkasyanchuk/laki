@@ -73,6 +73,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Usage's *Where it went*: a click on a workspace opens it with its spend, on a bot its *Spend & details*, on an archived one offers *Restore*.
 - ⇧⌘] and ⇧⌘[ go to the next and the previous tab, round the ends (Window › Show Next Tab; Settings › Keys changes them).
 - ⌘F in the full Review goes through every file with a match, past the first 40 too (*in 40 of 63 files*).
+- An extension's shortcut that can't fire says so: *Check* names what has the key (Laki's own, a ⌘K command's, another extension), and Settings › Keys lists the extensions' keys with what they clash with.
 
 ## 0.115.0 · Dec 28, 2026
 

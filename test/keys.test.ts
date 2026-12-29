@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { ANSWER_KEYS, cmdClash, cmdFor, cmdLive, cmdMap, cmdOthers, COMMANDS, guestKey, hotkeyClash, keyClash, keyFor, keyLabel, keyMap, keyOk, KEYS, keyShow, overlayKeys } from '../src/shared/keys.ts'
 
+import { extKeyTaken, sameKey } from '../src/shared/extKeys.ts'
 const press = (key: string, code: string, mods: { meta?: boolean; alt?: boolean; ctrl?: boolean; shift?: boolean } = { meta: true }) => ({ key, code, metaKey: !!mods.meta, altKey: !!mods.alt, ctrlKey: !!mods.ctrl, shiftKey: !!mods.shift })
 
 test('keys: the defaults, yours over them, none, and nothing that would be typed', () => {
@@ -132,4 +133,12 @@ test("U301: in a page, Laki's keys for getting around are Laki's, a site's own a
   assert.deepEqual(both(press('∆', 'KeyJ', { meta: true, alt: true }), mine), ['next', 'next'])
   assert.deepEqual(both(press('j', 'KeyJ'), mine), [undefined, undefined], "its old keys are the page's")
   assert.equal(guestKey(press('j', 'KeyJ'), d, 'preview', false), undefined, 'the switch off')
+})
+
+test("U341: an extension's key and Laki's, one way of writing them", () => {
+  assert.ok(sameKey('Alt+Cmd+B', '⌥⌘B') && sameKey('Ctrl+Alt+Shift+Cmd+ArrowUp', '⌃⌥⇧⌘ArrowUp') && sameKey('Alt+Enter', '⌥Enter'))
+  assert.ok(!sameKey('Alt+B', '⌥⌘B') && !sameKey('', ''))
+  const k = (ext: string, project?: string) => ({ ext, name: ext, action: 'a', title: 'A', key: 'Alt+Cmd+E', ...(project && { project }) })
+  assert.equal(extKeyTaken(k('x', 'p1'), { all: [k('y', 'p2'), k('x', 'p1')] }), undefined, 'each in its own project')
+  assert.equal(extKeyTaken(k('x'), { all: [k('x')] }), undefined, 'itself')
 })

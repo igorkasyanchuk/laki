@@ -111,6 +111,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/ctxWindow.ts` | R17: a model's context window by its name (`ctxWindow`: [1m], a size its name says, a newer version as its family's newest known (A92), gpt-5's 400k, gemini's 1M, else 200k): a bot's Fresh chat at its % (botWork.ts botRotate) |
 | `src/shared/confirm.ts` | Touch ID's actions (`CONFIRM`, each with its prompt's words) and `confirmOf`: which one a call is; main prompts and mints a ticket (`ticketMint`), the daemon's `ticketNo` holds the call without one |
 | `src/shared/keys.ts` | Settings › Keys: `KEYS` (the rebindable actions, their defaults), `keyLabel`, `keyMap`, `keyFor`, `keyClash` (another action, `others`, `FIXED`, ⌃ alone), `keyShow`; App's, main's menu's, Help's |
+| `src/shared/extKeys.ts` | U341: an extension's shortcut against Laki's keys and the other extensions' (`extKeyTaken`, `sameKey`, `keyText`) |
 | `src/shared/when.ts` | scheduled tasks' times: English to a rule, the next run, the rule in words, in the Mac's zone or the rule's own (`tz`: `zoneOf`, `bothClocks`); `wsTitle` (a run's dated names) |
 | `src/shared/tools.ts` | the tools for agents (`tools`, `skillTools`, `state`): MCP's and Laki AI's, through `rpc` |
 | `src/shared/help.ts` | Laki AI's `laki_help`: the guide (docs/guide.md, features.md) cut into parts under its headings (`helpParts`), the ones a question is about (`helpFind`), pure |

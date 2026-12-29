@@ -193,6 +193,32 @@ test('the schema: docs/widget.schema.json in step, every manifest key and UI ele
   for (const t of UI_TYPES) assert.ok(els.includes(`"const":"${t}"`), `${t} in the schema`)
 })
 
+test("U341: check: a shortcut Laki has never fires, one it has in a place only outside it; moved in Settings › Keys: fine; two extensions on one: which runs; one off: nothing", async t => {
+  const rig = await world(t)
+  const make = (id: string, actions: object) => {
+    mkdirSync(join(rig.data, 'widgets', id), { recursive: true })
+    writeFileSync(join(rig.data, 'widgets', id, 'widget.json'), JSON.stringify({ name: id, on: true, sample: {}, actions }))
+  }
+  make('keya', { explain: { command: 'true', title: 'Explain this file', key: 'Alt+Cmd+B' }, pick: { command: 'true', key: 'Alt+Cmd+P' }, both: { command: 'true', title: 'Both', key: 'Alt+Cmd+E' } })
+  make('keyb', { other: { command: 'true', title: 'Other', key: 'Alt+Cmd+E' } })
+  await rig.rpc('widgetReload')
+  for (const id of ['keya', 'keyb']) await rig.rpc('widgetSet', { id, on: true })
+  const says = async (id: string) => (await rig.rpc('widgetCheck', { id })).problems.filter((p: { where: string }) => /\.key$/.test(p.where)).map((p: { level: string; where: string; text: string }) => `${p.level} ${p.where}: ${p.text}`)
+  assert.deepEqual(await says('keya'), [
+    "warn widget.json actions.explain.key: Alt+Cmd+B is Laki's own key (Side panel): it never fires",
+    "warn widget.json actions.pick.key: Alt+Cmd+P is Laki's own key (Pick an element in the Preview (it has the focus): to the agent): it fires only outside the Preview",
+    "warn widget.json actions.both.key: Alt+Cmd+E is keyb: Other's too: this one (Both) runs, that one never",
+  ])
+  assert.deepEqual(await says('keyb'), ["warn widget.json actions.other.key: Alt+Cmd+E is keya: Both's too: that one runs, this one (Other) never"])
+  await rig.rpc('settingsSet', { keys: { panel: '⌃⌥⌘B' }, cmdKeys: { ship: '⌥⌘E' } })
+  assert.deepEqual((await says('keya')).filter((x: string) => /explain/.test(x)), [], 'Side panel moved')
+  assert.match((await says('keyb'))[0], /a ⌘K command's, set in Settings › Keys \(Ship: .*\): it fires only where that one doesn't apply/)
+  await rig.rpc('settingsSet', { cmdKeys: {} })
+  await rig.rpc('widgetSet', { id: 'keyb', on: false })
+  assert.deepEqual((await says('keya')).filter((x: string) => /both/.test(x)), [], 'the other off')
+  await rig.rpc('settingsSet', { keys: {} })
+})
+
 test('check: unknown keys, places, click, a row field, a fetch that prints no JSON; an AI-written one not run', async t => {
   const rig = await world(t)
   const d = join(rig.data, 'widgets', 'bad')

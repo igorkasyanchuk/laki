@@ -55,7 +55,7 @@ import { QuickAdd } from './QuickAdd'
 import { type ProfileActs, ProfileRow, SubagentsField } from './ProfileRow'
 import { placed } from '../../shared/starters'
 import type { BackupApi, CliApi, UninstallApi } from './SettingsSystem'
-import { HotkeyField, KeyField, KeysSection } from './SettingsKeys'
+import { extKeysOf, HotkeyField, KeyField, KeysSection } from './SettingsKeys'
 export * from './settingsBase'
 export * from './SettingsKit'
 export * from './SettingsAgents'
@@ -2777,7 +2777,7 @@ export function SettingsPage(p: {
           {sec === 'simulator' && p.simulator && <SimSection sim={p.simulator} on={s.simulator === true} onOn={simulator => set({ simulator })} emuWindow={s.emuWindow === true} onEmuWindow={emuWindow => set({ emuWindow })} sleep={s.simSleep ?? 15} budget={s.simBudget ?? 50} onSleep={set} />}
           {sec === 'keys' && (
             <KeysSection
-              cmds={s.cmdKeys}
+              cmds={s.cmdKeys} exts={extKeysOf(p.widgets?.list)} onExt={p.widgets?.page}
               onCmds={cmdKeys => set({ cmdKeys })}
               over={s.keys}
               others={[
