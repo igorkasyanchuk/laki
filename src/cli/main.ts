@@ -96,7 +96,7 @@ for (let i = 0; i < argv.length; i++) {
   const k = a.replace(/^-+/, '')
   if (['widget', 'widgets'].includes(args[0]) && args[1] === 'log' && args.length > 3) textOnly = true // laki widget log's message: options only before it, then its words are its own
   if (!textOnly && a === '--') textOnly = true
-  else if (!textOnly && args.length > 2 && ((args[0] === 'inbox' && args[1] === 'reply') || (args[0] === 'shared' && args[1] === 'set' && !['--ws', '--version', '--json', '--task'].includes(a)))) args.push(a) // F76: a reply's words, a fact's value: a --force in them is theirs
+  else if (!textOnly && args.length > 2 && ((args[0] === 'inbox' && args[1] === 'reply') || (args[0] === 'shared' && args[1] === 'set' && !['--ws', '--version', '--json', '--task', '--replace', '--if-free'].includes(a)))) args.push(a) // F76: a reply's words, a fact's value: a --force in them is theirs
   else if (!textOnly && !args.length && a === '--version') args.push('version') // A9: laki --version
   else if (!textOnly && args.length && args[0] !== 'hook' && /^--[a-z]/i.test(a) && optNo(a)) continue // never: optNo exits
   else if (!textOnly && ['flow', 'flows', 'workflow'].includes(args[0]) && (a === '--set' || a === '-set')) sets.push(argv[++i] ?? '') // flow run's only: elsewhere it's words
@@ -117,6 +117,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'progress' && a === '--step') steps.push(argv[++i] ?? '') // F46: laki progress's
   else if (!textOnly && args[0] === 'bot' && args[1] === 'tell' && a === '--file') tellFiles.push(argv[++i] ?? '') // A25: laki bot tell's, each one
   else if (!textOnly && args[0] === 'shared' && a === '--task') flags.task = true // W55
+  else if (!textOnly && args[0] === 'shared' && (a === '--replace' || a === '--if-free')) flags[a.slice(2)] = true // A334
   else if (!textOnly && args[0] === 'shared' && a === '--version') flags.version = argv[++i] ?? '' // F76
   else if (!textOnly && args[0] === 'inbox' && args.length === 1 && a === '--all') flags.all = true // F76
   else if (!textOnly && args[0] === 'limits' && a === '--agent') flags.agent = argv[++i] ?? '' // laki limits' only
@@ -1487,10 +1488,11 @@ async function main() {
       if (value === '') throw new Error(`what value? laki shared set ${key} <value> (rm removes it)`)
       if (flags.version !== undefined && !/^\d+$/.test(String(flags.version))) throw new Error('--version: the number laki shared list says')
       const ws = (typeof flags.ws === 'string' && flags.ws) || (flags.task ? undefined : process.env.LAKI_WORKSPACE || (await wsHere()))
-      const got = await rpc<Facts>('shared', { ws, ...(flags.task && { scope: 'task' }), op, key, value, ...(flags.version !== undefined && { version: Number(flags.version) }), from: caller() })
+      const got = await rpc<Facts>('shared', { ws, ...(flags.task && { scope: 'task' }), op, key, value, ...(flags.version !== undefined && { version: Number(flags.version) }), ...(flags.replace && { replace: true }), ...(flags['if-free'] && { ifFree: true }), from: caller() })
       const r = got.toAgent ? factsSaid(got) : got
       const by = (x: { by?: string; at?: number }) => `(${x.by}, ${new Date(x.at ?? 0).toLocaleString()})`
       if (op === 'list') return out(r, `version ${r.version}${r.keys!.map(k => `\n${k.key}  ${by(k)}\n${got.toAgent ? k.value : k.value.replace(/^/gm, '  ')}`).join('') || ': no facts yet'}`)
+      if (r.taken) return (process.exitCode = 1), out(r, `taken: ${key} is ${r.taken.mine ? 'yours already' : `by ${r.taken.by}${r.taken.gone ? ', gone now: --replace takes it' : ''}`}${r.taken.at ? ` (${new Date(r.taken.at).toLocaleString()})` : ''}${r.taken.value ? `\n${r.taken.value}` : ''}`) // A334: a script's && stops on it
       if (op !== 'get') return out(r, `${op === 'set' ? 'set' : 'removed'} ${key} (version ${r.version})`)
       if (typeof r.value !== 'string' && !json) throw new Error(`no fact ${key} (version ${r.version})`)
       return out(r, got.toAgent ? `${key}  ${by(r)}, version ${r.version}\n${r.value}` : String(r.value))

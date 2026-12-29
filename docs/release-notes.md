@@ -26,6 +26,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A workflow run keeps the pull request or issue it's about: *PR #412* on its row, a filter over Runs that finds *#412*, and a line of its runs on the workspace's Issue panel.
 - Two bots that ask each other and wait no longer both sit for ten minutes: the second is told at once that the first waits for its answer, and its own message still arrives.
 - A Telegram message is acted on once, also when Laki restarts just as it came: it used to go to the agent or the bot a second time.
+- Agents that share a board of facts no longer write over each other's unread: who set what and when comes back instead (`--replace` does it anyway), and `laki shared set <key> <value> --if-free` claims a piece of work for one of them.
 
 ## 0.117.0 · Dec 29, 2026
 

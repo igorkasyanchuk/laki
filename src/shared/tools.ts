@@ -98,10 +98,10 @@ const outside = (whose: string, v: unknown) => `${untrusted(whose)}\n${fenced(ty
 export type Past = { hits: { at?: number; ws: string; branch?: string; pr?: number; who: string; agent: string; text: string }[]; more?: true }
 export const pastSaid = (r: Past) => ({ ...r, hits: r.hits.map(h => ({ ...h, text: outside('Past chats', h.text) })) })
 export const mailSaid = <M extends { text: string }, R extends { messages: M[] }>(r: R) => ({ ...r, messages: r.messages.map(m => ({ ...m, text: outside("Another agent's message", m.text) })) })
-export type Facts = { version: number; value?: unknown; by?: string; at?: number; keys?: { key: string; value: string; by: string; at: number; ws?: string }[]; ws?: string; toAgent?: true /* the caller is an agent (mailbox.ts) */ }
+export type Facts = { version: number; value?: unknown; by?: string; at?: number; keys?: { key: string; value: string; by: string; at: number; ws?: string }[]; ws?: string; taken?: { by: string; at?: number; value?: string; ws?: string; mine?: true; gone?: true } /* A334: ifFree: whose it is */; toAgent?: true /* the caller is an agent (mailbox.ts) */ }
 export const factsSaid = ({ toAgent: _, ...r }: Facts) => {
   const said = <V extends { value?: unknown; by?: string; ws?: string }>(v: V) => (typeof v.value === 'string' ? { ...v, value: outside(`A shared fact${v.by === 'you' ? ' the user set' : `, set by an agent${v.ws ? ` of workspace ${v.ws}` : ''}`}`, v.value) } : v)
-  return r.keys ? { ...r, keys: r.keys.map(said) } : said(r)
+  return r.taken ? { ...r, taken: said(r.taken) } : r.keys ? { ...r, keys: r.keys.map(said) } : said(r)
 }
 // A37: what came of an item's check (laki spec done, laki_spec_done)
 export const specRan = (r: { item: string; done: number; total: number; ran: { label: string; ok: boolean; code: number; out: string } }) =>
@@ -696,9 +696,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_shared',
     title: 'Shared facts',
     does: 'write',
-    description: "A workspace's board of facts its agents share (64 keys, 64 KB): list, get, set, rm. scope task: the one every workspace of your bot's task shares (no ws). A set or rm on an older version (list's) is refused.",
-    inputSchema: obj({ op: { enum: ['list', 'get', 'set', 'rm'] }, key: { type: 'string' }, value: { type: 'string' }, version: { type: 'number' }, scope: { enum: ['ws', 'task'] }, ws: { type: 'string' } }, ['op']),
-    run: async a => factsSaid(await rpc<Facts>('shared', { ws: a.ws ?? (a.scope === 'task' ? undefined : from), scope: a.scope, op: a.op, key: a.key, value: a.value, version: a.version })),
+    description: "A workspace's shared facts. scope task: your bot task's (no ws). Refused: an old version; another's unread fact (replace forces). ifFree claims a free key, else taken.",
+    inputSchema: obj({ op: { enum: ['list', 'get', 'set', 'rm'] }, key: { type: 'string' }, value: { type: 'string' }, version: { type: 'number' }, replace: { type: 'boolean' }, ifFree: { type: 'boolean' }, scope: { enum: ['ws', 'task'] }, ws: { type: 'string' } }, ['op']),
+    run: async a => factsSaid(await rpc<Facts>('shared', { ws: a.ws ?? (a.scope === 'task' ? undefined : from), scope: a.scope, op: a.op, key: a.key, value: a.value, version: a.version, replace: a.replace, ifFree: a.ifFree })),
   },
   {
     name: 'laki_review_note',

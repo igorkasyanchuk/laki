@@ -216,7 +216,8 @@ it small; your words say the same, for a terminal.
 \`laki ask\` comes back at once when the one asked is waiting for the user, and refuses a question that would leave two
 agents waiting on each other. Each agent's message has an id (\`(message m1a2b…)\` in its head): over MCP, \`laki_inbox\`
 lists the ones you haven't read and replies to one (\`re\` and \`text\`), and \`laki_shared\` keeps facts your
-workspace's agents share (a port, a decision: list, get, set, rm; a set on an older \`version\` is refused); without
+workspace's agents share (a port, a decision: list, get, set, rm; a set on an older \`version\`, or over a fact of
+another's you haven't read, is refused; \`ifFree\`, \`--if-free\`: only if nobody has it); without
 MCP, \`laki inbox\`, \`laki inbox reply <id> <text>\` and \`laki shared\` do the same. In a workspace a bot started, scope
 \`task\` (\`laki shared --task\`) is a board every workspace of that task shares.
 
@@ -602,7 +603,8 @@ nothing).
 
 \`.\` is your own tab's project (\`$LAKI_WORKSPACE\`). Workers you start come from your workspace (Laki shows it): reading or
 messaging them needs no question (and they message you and each other the same way; each message has an id, MCP's
-\`laki_inbox\` lists and answers them, \`laki_shared\` keeps facts the family shares); any other workspace, Laki asks the
+\`laki_inbox\` lists and answers them, \`laki_shared\` keeps facts the family shares: to split work, each claims its part first, a set
+with \`ifFree\`, \`laki shared set task-api mine --if-free\`, and leaves one that says *taken*); any other workspace, Laki asks the
 user first. \`laki progress 40 --step done:Parse --step active:Tests\` from a worker shows its steps on its tab. A worker's turn ends when its tab is
 \`idle\` (Laki knows from the agent's own hooks, not from guessing); \`waiting\` means it asks something: read its
 screen, then answer it if it's yours to answer (\`laki send\`), else tell the user. Never ship, merge, archive or delete

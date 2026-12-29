@@ -107,7 +107,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki inbox [--all] | reply <id> <text|->    in an agent's tab: other agents' messages to it (unread; --all: the 20 newest) |
                                               answer one, sent as its sender's turn ends
   laki history "<words>"                      in an agent's tab: its project's past chats, when the project allows it
-  laki shared [list] | get <key> | set <key> <value|-> [--version n] | rm <key> [--version n]   [--ws <ws>|--task]
+  laki shared [list] | get <key> | set <key> <value|-> [--version n] [--replace] [--if-free] | rm <key> [--version n] [--replace]   [--ws <ws>|--task]
                                               the facts a workspace's agents share (a port, a decision); --version: refused
                                               when the board has moved past it; --task: the board every workspace of your
                                               bot's task shares
