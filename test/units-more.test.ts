@@ -2,6 +2,7 @@ import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
 import { picsMore, stepOf } from '../src/renderer/src/mediaStep.ts'
+import { checkKeys, checksView } from '../src/renderer/src/checksView.ts'
 import { findFar, findWindow } from '../src/renderer/src/findText.ts'
 import { stepTab } from '../src/renderer/src/roving.ts'
 import { srcTarget } from '../src/renderer/src/spendAt.ts'
@@ -3227,4 +3228,15 @@ test('U309: ⌘F in a long review: 40 matching files drawn about the one it is i
     seen.push((at = go ?? to))
   }
   assert.deepEqual(seen, [...all, 'f1'])
+})
+
+test('V108: a PR’s checks: six or fewer all shown; more: failing, running and cancelled one by one, the passed and skipped counted', () => {
+  const c = (name: string, state: Check['state'], more: Partial<Check> = {}): Check => ({ name, state, ...more })
+  const few = checksView([c('a', 'pass'), c('b', 'fail')])
+  assert.deepEqual([few.shown.map(x => x.name), few.passed.length], [['b', 'a'], 0])
+  const many = checksView([...Array.from({ length: 42 }, (_, i) => c(`p${i}`, 'pass', { took: i * 10 })), c('s', 'skip'), c('stop', 'cancelled'), c('deploy', 'pending'), c('nice', 'fail', { optional: true }), c('e2e', 'fail')])
+  assert.deepEqual([many.shown.map(x => x.name), many.passed.length, many.skipped.length, many.slowest], [['e2e', 'nice', 'deploy', 'stop'], 42, 1, 410])
+  assert.deepEqual(checksView(Array.from({ length: 9 }, (_, i) => c(`${i}`, 'pass'))).shown, [], 'all green: one line')
+  assert.equal(checksView(Array.from({ length: 9 }, (_, i) => c(`${i}`, 'pending'))).shown.length, 9)
+  assert.deepEqual(checkKeys([c('x', 'pass'), c('x', 'fail'), c('y', 'pass')]), ['x#1', 'x#2', 'y#1'])
 })

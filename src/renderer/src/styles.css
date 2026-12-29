@@ -1707,6 +1707,13 @@ kbd { font-family: var(--mono); }
 .ck-cancelled { --ck: var(--muted); }
 .pr-check .icon-svg, .pr-sum > span { color: var(--ck); }
 .pr-check.ck-skip { color: var(--muted); }
+.pr-check.may { color: var(--muted); }
+.pr-bar { display: flex; gap: 1px; height: 3px; border-radius: var(--r-pill); overflow: hidden; } /* V108: the checks by state */
+.pr-bar > i { flex-basis: 0; min-width: 2px; background: var(--ck); }
+.pr-check-more { border: none; background: none; font: inherit; font-size: var(--fs-2); text-align: left; cursor: var(--cur-act); }
+.pr-check-more:hover { background: var(--hover); }
+.pr-check-more > .icon-svg:last-child { color: var(--muted); rotate: -90deg; }
+.pr-check-more[aria-expanded='true'] > .icon-svg:last-child { rotate: none; }
 .pr-fix { display: flex; align-items: center; gap: var(--sp-4); min-height: 24px; }
 .pr-more.on { color: var(--fg); }
 .sb-new { margin-left: 4px; color: var(--accent); font-weight: 600; }
