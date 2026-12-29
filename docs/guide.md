@@ -3353,7 +3353,7 @@ them all on or off); drag its right edge to resize it (a double-click: back to i
 rail* (its icon there with a dot while it works, asks or has news; the rail holds 5 pins in all, with workspaces,
 specs and brainstorms), *Move under ›* a lead or *Move out* (a helper's Done: goes to its lead, not to you; its questions still come to you; a lead's helpers fold under it, *▸ N helper bots*; one level only), *Turn off*, *Delete…* (the workspaces it started stay; a lead's helpers move out; *Undo*, or *Deleted (n)* under the list, or `laki bot restore <name>`, brings it back within 30 days: its instructions, memory, tasks, chats and routines, turned off; its secrets' values are gone for good; then it goes to the Trash). The rail's Bots opens on the one you had last. *+ New
 bot* starts from a Maintainer, a Reviewer or a Release helper (each with an About and Instructions to edit), or from
-nothing, or from a team (*Release crew*, *Maintenance*, *Review desk*: a lead and helpers under it, the helpers ticked,
+nothing (its *Projects* and *Spend a day* asked there too: none, every project and no cap), or from a team (*Release crew*, *Maintenance*, *Review desk*: a lead and helpers under it, the helpers ticked,
 each one's name, the projects they share and a spend a day split evenly; made all at once or not at all), its icon from the same picker as a project's (or *Character*: a small face in its color that shows what it's
 doing: looking side to side while it works, a hand up when it asks, a smile for news, eyes shut when idle or off), then what it runs with (each choice says ready or why not) and
 what it may do (*Laki only* or *Ask me*; *Full* in its Settings). A bot's tabs: **Chat** is a Laki AI chat of its own: your task,

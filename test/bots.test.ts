@@ -394,6 +394,18 @@ test("bots: laki_bot_remember keeps a line of its own, in its next prompt; the o
 })
 
 // the list's group, pins (top and rail: the rail's 5 places shared with workspaces, specs and brainstorms), Instructions
+test('A338: a bot made with its projects and its Spend a day has both at once; a bad one makes none; none given: neither', async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true, ai: { on: true, backend: 'claude' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Careful', projects: [p.id], cap: 5 })
+  assert.deepEqual([bot.projects, bot.cap], [[p.id], 5])
+  for (const cap of ['abc', -1, 0, 5000]) await assert.rejects(rig.rpc('botAdd', { name: 'Bad', cap }), /a spend a day: 0\.01 to 1000 dollars/)
+  assert.deepEqual((await rig.rpc('state')).bots.map((b: any) => b.name), ['Careful'])
+  const free = await rig.rpc('botAdd', { name: 'Free' })
+  assert.deepEqual([free.projects, free.cap], [undefined, undefined])
+})
+
 test('A337: a bot’s About, Instructions and Goal as they were: one version a change, the last 10, newest first; no change or a refused one, none; put back, the current one is a version too', async t => {
   const rig = await fresh(t)
   await rig.rpc('settingsSet', { bots: true, ai: { on: true, backend: 'claude' } })

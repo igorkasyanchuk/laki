@@ -608,7 +608,8 @@ export function botMemoryRestore(o: { id?: unknown; memory?: unknown }) {
   return done(line)
 }
 
-// effort, cap and folders: a bot's laki_bot_new at the user's Yes in the window (botWork.ts botNewMade), never main.ts' api
+// effort and folders: a bot's laki_bot_new at the user's Yes in the window (botWork.ts botNewMade), never main.ts' api; A338:
+// its projects and Spend a day come with it from New bot, so it's never without them for a moment
 export function botAdd(o: { name: string; about?: string; instructions?: string; goal?: string; icon?: string; color?: string; face?: boolean; group?: string; projects?: string[]; backend?: AiBackend; preset?: string; model?: string; wip?: number; level?: string; effort?: string; cap?: number; folders?: BotFolder[]; prompts?: BotPrompt[] }): Bot {
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
   const b: Bot = { id: randomUUID().replace(/-/g, '').slice(0, 8), name: '', about: '' }

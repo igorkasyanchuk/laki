@@ -1991,15 +1991,18 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
   const mac = /Mac|Linux/.test(navigator.platform) // Ask me runs in Laki's sandbox: sandbox-exec, bubblewrap on Linux (bots.ts BOX_MISSING)
   const claude = (via.backend ?? view.settings.ai?.backend) === 'claude'
   const [making, setMaking] = useState(false) // its call in flight: Create and Make the team off (a double click makes one)
+  const capped = cap.trim() ? { cap: (n => (Number.isFinite(n) ? n : (cap as never)))(Number(cap)) } : {} // no number: as typed, so the daemon says what's wrong
+  const capWithIt = hasCap(view, 'bot.addCap')
   const make = () =>
-    (setMaking(true), api)
-      .call<BotView>('botAdd', { name, icon, ...(face && { face }), about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }), ...(prompts && { prompts }) }) // one call: refused whole, never half made
+    (setMaking(true), setErr(''), api)
+      .call<BotView>('botAdd', { name, icon, ...(face && { face }), about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }), ...(prompts && { prompts }), ...(projects.length && { projects }), ...(capWithIt && capped) }) // one call: refused whole, never half made
+      .then(b => (capWithIt || !cap.trim() ? b : api.call<BotView>('botSet', { id: b.id, ...capped }))) // an older daemon: right after
       .then(b => onMade(b.id), fail(setErr))
       .finally(() => setMaking(false))
   const kept = team?.bots.flatMap((x, i) => (skip.has(x.name) ? [] : [i])) ?? []
   const makeTeam = () =>
     (setMaking(true), api)
-      .call<BotView[]>('botTeam', { team: team!.name, helpers: team!.bots.filter(x => x.helper && !skip.has(x.name)).map(x => x.name), names: kept.map(i => names[i]), ...(projects.length && { projects }), ...(cap.trim() && { cap: Number(cap) }), ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }) })
+      .call<BotView[]>('botTeam', { team: team!.name, helpers: team!.bots.filter(x => x.helper && !skip.has(x.name)).map(x => x.name), names: kept.map(i => names[i]), ...(projects.length && { projects }), ...capped, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }) })
       .then(made => onMade(made[0].id), fail(setErr))
       .finally(() => setMaking(false))
   const runs = (
@@ -2030,6 +2033,27 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
       </div>
     </>
   )
+  // A338: where it may work and what it may spend a day, set as it's made: one bot's too
+  const limits = (
+    <>
+      <div className="bot-field">
+        <span>Projects</span>
+        <div className="bot-team-projects">
+          {view.projects.map(p => (
+            <label key={p.id} className="small">
+              <input type="checkbox" checked={projects.includes(p.id)} onChange={e => setProjects(ps => (e.target.checked ? [...ps, p.id] : ps.filter(x => x !== p.id)))} /> {p.name}
+            </label>
+          ))}
+          <span className="muted small">{!projects.length ? 'None ticked: every project.' : team ? 'Each of them works in these only.' : 'It works in these only.'}</span>
+        </div>
+      </div>
+      <label>
+        <span>Spend a day</span>
+        <input inputMode="decimal" value={cap} placeholder="none" onChange={e => setCap(e.target.value)} />
+        <span className="muted small">{!team ? 'In dollars; none: no cap.' : cap.trim() && Number(cap) > 0 ? `$${(Math.floor((Number(cap) / kept.length) * 100) / 100).toFixed(2)} each, split evenly` : 'Split evenly between them; none: no cap.'}</span>
+      </label>
+    </>
+  )
   if (team)
     return (
       <div className="ai-thread">
@@ -2049,22 +2073,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
               ))}
             </div>
           </div>
-          <div className="bot-field">
-            <span>Projects</span>
-            <div className="bot-team-projects">
-              {view.projects.map(p => (
-                <label key={p.id} className="small">
-                  <input type="checkbox" checked={projects.includes(p.id)} onChange={e => setProjects(ps => (e.target.checked ? [...ps, p.id] : ps.filter(x => x !== p.id)))} /> {p.name}
-                </label>
-              ))}
-              <span className="muted small">{projects.length ? 'Each of them works in these only.' : 'None ticked: every project.'}</span>
-            </div>
-          </div>
-          <label>
-            <span>Spend a day</span>
-            <input type="number" min={0.01} step={0.5} value={cap} placeholder="none" onChange={e => setCap(e.target.value)} />
-            <span className="muted small">{cap.trim() && Number(cap) > 0 ? `$${(Math.floor((Number(cap) / kept.length) * 100) / 100).toFixed(2)} each, split evenly` : 'Split evenly between them; none: no cap.'}</span>
-          </label>
+          {limits}
           {runs}
           {err && <div className="ai-err">{err}</div>}
           <div className="row">
@@ -2125,6 +2134,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
           <span>Instructions</span>
           <textarea value={rules} rows={4} placeholder="Its rules: how to report, what never to do, when to ask you first" onChange={e => setRules(e.target.value)} />
         </label>
+        {limits}
         {runs}
         {err && <div className="ai-err">{err}</div>}
         <div className="row">
