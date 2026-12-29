@@ -15,7 +15,7 @@ import { FLOW_ASKS } from '../shared/island.ts'
 import type { FlowView } from '../shared/workflow.ts'
 import { LIMITS, limitsOf } from './clients.ts'
 import { type AskPicks, type AskQs, batchReply } from './askBatch.ts'
-import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, runningNow, runningSay, save, sessions, state, tracked } from './core.ts'
+import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, runningNow, runningSay, save, saveNow, sessions, state, tracked } from './core.ts'
 import { turnPrefix } from './turnModel.ts'
 import { dir } from './dir.ts'
 import { keyFiles, keyRead, keysLocked, keyUnread, keyWrite, keyWriteSafe, wrapping } from './keychain.ts'
@@ -391,7 +391,10 @@ type TgFile = { file_id: string; file_size?: number }
 type TgMessage = { message_id: number; from?: User; chat: Chat; date: number; text?: string; caption?: string; reply_to_message?: { message_id: number }; photo?: TgFile[]; document?: TgFile & { file_name?: string }; voice?: TgFile; audio?: TgFile; message_thread_id?: number }
 type Update = { update_id: number; message?: TgMessage; callback_query?: { id: string; from: User; message?: { message_id: number; chat: Chat }; data?: string } }
 let ctl: AbortController | undefined
-let offset = 0
+// M53: Telegram gives an update again until a poll asks past it: the newest one taken is kept in the state before it's acted
+// on, so one being handled as Laki dies is lost, never done twice (a merge, a prompt), nor able to bring it down in a circle.
+// Good for a day: Telegram keeps none longer, and after a week with no message its next number may be any, a lower one too
+export const pollFrom = (seen: { id: number; at: number } | undefined, now = Date.now()) => (seen && Math.abs(now - seen.at) < 864e5 ? seen.id + 1 : 0)
 let lastOk = 0 // a poll answered then: a tap waiting since before a gap may be from hours ago (a callback has no date)
 let ignored = 0 // updates from anyone else, since the last log line
 // it runs while a pairing code waits, or paired and on: at notify too (M16), to say there that nothing comes back
@@ -420,7 +423,7 @@ async function loop() {
     if (!wanted()) break // a pairing code ran out
     try {
       if (!lastOk || Date.now() - lastOk > STALE) behind = true
-      const ups = await tg<Update[]>('getUpdates', { offset, timeout: behind ? 0 : POLL_S, allowed_updates: ['message', 'callback_query'] }, { signal: AbortSignal.any([c.signal, AbortSignal.timeout((POLL_S + 15) * 1000)]) })
+      const ups = await tg<Update[]>('getUpdates', { offset: pollFrom(state.telegram?.seen), timeout: behind ? 0 : POLL_S, allowed_updates: ['message', 'callback_query'] }, { signal: AbortSignal.any([c.signal, AbortSignal.timeout((POLL_S + 15) * 1000)]) })
       const gap = behind // a long poll's answer came as you tapped: fresh
       if (ups.length < 100) behind = false // getUpdates gives 100 at most
       lastOk = Date.now()
@@ -429,7 +432,10 @@ async function loop() {
       if (!state.telegram?.bot) void named() // its name not known yet (offline as Laki started)
       for (const u of ups) {
         if (c.signal.aborted) break // a new loop reads the rest from this offset: never twice
-        offset = Math.max(offset, u.update_id + 1)
+        const t = T()
+        if (u.update_id < pollFrom(t.seen)) { log(`telegram: update ${u.update_id} came again: skipped`); continue }
+        t.seen = { id: u.update_id, at: Date.now() }
+        ;(u.callback_query?.from ?? u.message?.from)?.id === t.user?.id ? saveNow() : save() // on disk before it's done: yours alone (a stranger's does nothing)
         await take(u, gap).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
       }
     } catch (e) {
@@ -1222,7 +1228,7 @@ export async function telegramSet(p: { token?: unknown; level?: unknown; off?: u
       const old = token()
       if (old && t.user) void tg('deleteMyCommands', { scope: { type: 'chat', chat_id: t.user.id } }, { tok: old }).catch(() => {}) // its menu, while the token is here
       keyWrite(KEY, keyFile(), '')
-      Object.assign(t, { keyed: undefined, bot: undefined, user: undefined, threads: undefined, notice: undefined, focus: undefined })
+      Object.assign(t, { keyed: undefined, bot: undefined, user: undefined, threads: undefined, notice: undefined, focus: undefined, seen: undefined })
       forget()
       pair = undefined
     } else {
@@ -1231,11 +1237,10 @@ export async function telegramSet(p: { token?: unknown; level?: unknown; off?: u
       if (!me.username) throw new Error('Telegram says that token is no bot')
       await keyWriteSafe(KEY, keyFile(), tok)
       t.keyed = true
-      if (t.bot?.id !== me.id) Object.assign(t, { user: undefined, threads: undefined, focus: undefined }), forget() // another bot: pair again
+      if (t.bot?.id !== me.id) Object.assign(t, { user: undefined, threads: undefined, focus: undefined, seen: undefined }), forget() // another bot: pair again; its updates count from their own
       Object.assign(t, { bot: { id: me.id, username: me.username, name: me.first_name ?? me.username, topics: !!me.has_topics_enabled }, notice: undefined, off: undefined })
       ctl?.abort() // a poll of the old token's: its updates' ids aren't this bot's
       ctl = undefined
-      offset = 0
     }
   }
   if (p.level !== undefined) {
@@ -1267,7 +1272,7 @@ export async function telegramTest() {
 export function tgView(): TelegramView | undefined {
   const t = state.telegram
   if (!t) return undefined
-  const { user, threads: _, bot, keyed, ...rest } = t
+  const { user, threads: _, seen: _s, bot, keyed, ...rest } = t
   return { ...rest, token: !!keyed, ...(bot && { bot: { username: bot.username, name: bot.name, topics: bot.topics } }), ...(user && { user: { name: user.name, at: user.at } }), ...(pair && pair.until > Date.now() && { pairing: pair.until }), ...(ctl && { polling: true }) }
 }
 

@@ -25,6 +25,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's question that goes with a choice of its own by a time says so on your phone too, in a push, Telegram and Slack: *No answer by 10:00: it goes with “release-2”*, with *Wait for me*; the message then says what it went with.
 - A workflow run keeps the pull request or issue it's about: *PR #412* on its row, a filter over Runs that finds *#412*, and a line of its runs on the workspace's Issue panel.
 - Two bots that ask each other and wait no longer both sit for ten minutes: the second is told at once that the first waits for its answer, and its own message still arrives.
+- A Telegram message is acted on once, also when Laki restarts just as it came: it used to go to the agent or the bot a second time.
 
 ## 0.117.0 · Dec 29, 2026
 

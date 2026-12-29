@@ -260,6 +260,9 @@ token off the disk's state.json); `tgStart` names the bot (`getMe`; offline: aga
 the menu; `settingsSet` refuses the format. `telegramSet`,
 `telegramPair`, `telegramTest` are the user's: AGENT_NO, REMOTE_NO, ANSWER_NO, no client's scope. `LAKI_TELEGRAM_API`:
 tests' fake Bot API (localhost only). Tested in `test/telegram.test.ts`.
+M53: `Telegram.seen` (the newest update taken, and when) is on disk before the update is acted on (`saveNow` for yours), and a poll asks
+from after it (`pollFrom`): one being handled as Laki dies is lost, never done twice. For a day only: Telegram keeps an update no longer,
+and after a week with none its numbers may start lower. Dropped with the bot, or another one's token; not in the view.
 
 Archive on merge (`archiveMerged`, after `autoPR` in `scanPR`; `settings.archiveMerged`, off by default): a worktree
 whose PR is MERGED, with no tracked tab other than idle, `rev-list <head>..HEAD` 0 and `wsArchive` `ifClean` (status,

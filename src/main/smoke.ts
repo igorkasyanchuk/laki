@@ -974,7 +974,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       if (JSON.stringify(now) !== '["login",400,1]') throw new Error(`its page was loaded again: ${JSON.stringify(now)}`)
       // S114: the sites it may reach changed while it's open: loaded again, under the new rules
       const mark = () => page<unknown>('window.__stay ?? 0')
-      for (const net of [['https://a.example'], ['https://a.example', 'https://b.example']]) {
+      for (const net of [['https://example.com'], ['https://example.com', 'https://example.com:8443']]) {
         await page('window.__stay = 1')
         await rpc('widgetSet', { id: 'smoke-tile', net })
         await waitFor(async () => (await mark()) === 0, `its page again with ${net.length} sites`)
