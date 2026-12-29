@@ -176,6 +176,8 @@
 .bot-art-media { display: block; max-width: 100%; max-height: 50vh; margin: var(--sp-3) auto; }
 .bot-art-view.wide :is(pre, .bot-art-md, .bot-art-json, .bot-art-media) { max-height: 75vh; }
 .bot-routine { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-m); }
+.bot-rt-last { overflow-wrap: anywhere; }
+.bot-rt-last.bad { color: var(--error); }
 .bot-routine-new { display: flex; flex-direction: column; gap: var(--sp-2); }
 .bot-routine-new textarea { resize: vertical; font: inherit; }
 .bot-rt-starters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }

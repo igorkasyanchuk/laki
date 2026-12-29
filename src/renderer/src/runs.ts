@@ -1,6 +1,7 @@
 // a scheduled task's run in a glyph and words (the Schedules page's log, the Calendar): small, so neither page pulls in
 // the other
-import type { ScheduleRun } from '../../shared/types'
+import type { Schedule, ScheduleRun } from '../../shared/types'
+import { dayClock } from './clock.ts'
 import type { IconName } from './ui'
 import { startSays } from '../../shared/runStart.ts'
 
@@ -60,6 +61,16 @@ export function lastRuns(runs: ScheduleRun[], n = 5): Map<string, LastRuns> {
   return by
 }
 export const lastSays = (r: ScheduleRun) => (runMissed(r) ? 'missed' : runFailed(r) ? 'failed' : r.state === 'waiting' ? 'needs you' : r.state === 'running' ? 'running' : r.pr ? `PR #${r.pr.number}` : (r.state ?? 'ran'))
+// A336: under a bot's routine: why Laki turned it off (Turn on clears its failures), else how its newest run ended or why
+// it was skipped; nothing for one that never ran, or that you turned off yourself after a good one. runs: newest first
+export function routineSays(s: Pick<Schedule, 'id' | 'on' | 'fails' | 'pausedWhy'>, runs: ScheduleRun[]): { line: string; bad?: true; turnOn?: true } | undefined {
+  if (!s.on && s.pausedWhy) return { line: `Off: ${s.fails ? `it failed ${s.fails} times in a row: ` : ''}${s.pausedWhy}`, bad: true, turnOn: true }
+  const r = runs.find(x => x.schedule === s.id && !x.held)
+  if (!r) return
+  const bad = runFailed(r)
+  const why = r.skipped ? r.what : bad ? [lastSays(r), r.said || (r.ok ? '' : r.what)].filter(Boolean).join(': ') : lastSays(r)
+  return { line: `last: ${dayClock(r.at)} · ${why}`, ...(bad && { bad: true as const }) }
+}
 export function dotsSay(last: ScheduleRun[]): string {
   const n = new Map<string, number>()
   for (const r of last) (w => n.set(w, (n.get(w) ?? 0) + 1))(r.pr && !runClass(r) && r.state !== 'running' && r.state !== 'waiting' ? 'done' : lastSays(r))

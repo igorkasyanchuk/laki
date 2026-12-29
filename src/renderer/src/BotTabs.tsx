@@ -30,6 +30,9 @@ import { Term } from './Term'
 import { paintKey, paintOf, transparent } from './themes'
 import { Says } from './SettingsKit'
 import { ask, askText, BotFace, Icon, IconButton, ScrollEdge, Switch, useMenu } from './ui'
+import { parseWhen } from '../../shared/when'
+import { routineSays } from './runs'
+import { WhenReads } from './WhenReads'
 import { triggerWords } from './triggerWords' // W7: a routine on an event
 import { whenSays } from '../../shared/botWhen'
 
@@ -453,6 +456,7 @@ const STARTERS = [
 export function BotRoutines({ b, view }: { b: BotView; view: View }) {
   const [err, setErr] = useState('')
   const [draft, setDraft] = useState<{ id?: string /* U85: an Edit's: scheduleSet updates it */; trigger?: true /* on an event: no time to set */; name: string; when: string; prompt: string; action?: string }>()
+  const rule = draft && !draft.trigger && draft.when.trim() ? parseWhen(draft.when) : undefined // A336
   const [menu, openMenu] = useMenu()
   const mine = (view.schedules ?? []).filter((s: Schedule) => s.askBot === b.id)
   const run = <T,>(p: Promise<T>) => (setErr(''), p.catch(fail(setErr)))
@@ -476,6 +480,7 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
               {s.trigger ? `On: ${triggerWords(s.trigger).replace(/^when /, '')} in ${view.projects.find(p => p.id === s.project)?.name ?? s.project}` : s.when}
               {s.next ? ` · next ${dayClock(s.next)}` : ''}
             </div>
+            {(x => x && <div className={`small bot-rt-last ${x.bad ? 'bad' : 'muted'}`}>{x.line}{x.turnOn && bridge && <> · <button type="button" className="link" onClick={() => void run(api.call('scheduleSet', { id: s.id, on: true }))}>Turn on</button></>}</div>)(routineSays(s, view.runs ?? []))}
             {s.action === TIDY_ACTION && b.never && <div className="muted small">Not run while Never ask me is on: Tidy memory always asks you first</div>}
           </div>
           <button type="button" className="small" onClick={() => void run(api.call('scheduleRun', { id: s.id }))}>
@@ -491,10 +496,11 @@ export function BotRoutines({ b, view }: { b: BotView; view: View }) {
         <div className="bot-routine-new">
           <input value={draft.name} placeholder="Name" aria-label="Name" onChange={e => setDraft({ ...draft, name: e.target.value })} />
           {!draft.trigger && <input value={draft.when} placeholder="every weekday at 9am" aria-label="When" onChange={e => setDraft({ ...draft, when: e.target.value })} />}
+          {rule && <WhenReads rule={rule} n={3} />}
           {draft.action === TIDY_ACTION && <div className="muted small">Saved off: turn it on when you want it. Each run asks your Yes before it changes a line, and never touches yours.</div>}
           <textarea value={draft.prompt} rows={3} placeholder="What it does each time" aria-label="Prompt" onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
           <div className="bot-rt-starters">
-            <button type="button" className="primary" disabled={!draft.prompt.trim() || (!draft.trigger && !draft.when.trim())} onClick={add}>
+            <button type="button" className="primary" disabled={!draft.prompt.trim() || (!draft.trigger && (!rule || 'error' in rule))} onClick={add}>
               {draft.id ? 'Save changes' : 'Save routine'}
             </button>
             <button type="button" onClick={() => setDraft(undefined)}>

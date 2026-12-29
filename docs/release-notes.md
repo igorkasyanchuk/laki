@@ -57,6 +57,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Two bots no longer take the same issue: a bot that asks for a workspace for one that's worked on already, or that has an open pull request, is told where, whose and which PR, and may start a second only with a reason (in its Activity). The issue list of a prompt box says *in fix-login*. You start as many as you like.
 - A bot's task that waits with nothing to bring it back reaches you when the bot's one reminder didn't help: a row in *Needs you* (and `laki next`) with *Ask it again*, *I'll wait* (a week) and *Close it*. One that waits on you is there on the third day. No phone push. In a bot's Tasks one waiting over a week says *stuck*.
 - *While you were away* counts what your bots finished or failed in their threads too, each line with the thread's name (a click opens it, a closed one as well).
+- A bot's Routines tab says how each routine's last run ended or why it was skipped, and why Laki turned one off, with *Turn on*. Under *When* it shows how Laki read the time and the next three runs.
 
 ## 0.115.0 · Dec 28, 2026
 
