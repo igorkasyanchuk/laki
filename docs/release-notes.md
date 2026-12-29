@@ -10,6 +10,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Laki on your phone or another computer over your own Wi-Fi, with no tunnel and no internet: Settings › Remote access › *Local network* shows an address, a QR and a PIN, new each start, over HTTPS only. Off until you start it; *Stop*, a restart or leaving the network closes it.
 - *Keep the Mac awake while agents work* holds for a bot's turn, Laki AI's, a bot's background command and a workflow that computes too, not only an agent's tab; *When everything is done* waits for them as well.
 - An extension's button in the studio's *Sample*, and on My Desk while it's off, shows the sample's words, not the live count, and a click does nothing.
+- A bot that waits for a pull request, a release or a workspace hears how it stands at its deadline, looked at then: one merged a minute before is *merged*, not *not yet*. When Laki can't look for an hour (gh signed out, a repo gone), the bot is told once with why, and its Tasks tab says so.
 
 ## 0.117.0 · Dec 29, 2026
 

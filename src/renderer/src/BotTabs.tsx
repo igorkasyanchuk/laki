@@ -23,6 +23,7 @@ import { recentGroups } from './fold'
 import { BotPageModal, pageInfo, type PageInfo } from './BotPage'
 import { FolderField } from './SettingsProject'
 import { addEach, cmdLine, cmdWords, dayClock, jsonOf } from './text'
+import { clock } from './clock'
 import { Markdown } from './MarkdownView'
 import { FONT_SIZE, termLook } from './settingsBase'
 import type { AppSettings } from './Settings'
@@ -234,7 +235,7 @@ export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue, checkIn }: { 
                 {w.when ? whenSays(w.when) : w.note}
                 {w.when && (
                   <span className="muted small">
-                    {w.note && ` · ${w.note}`} · {w.seen ? `looked ${since(w.seen.at) === 'just now' ? 'just now' : `${since(w.seen.at)} ago`}: ${w.seen.now}` : 'not looked at yet'}
+                    {w.note && ` · ${w.note}`} · {w.seen?.blind ? <span className="warn-soft">can’t look since {clock(w.seen.blind)}: {w.seen.now.replace(/^can’t look: /, '')}</span> : w.seen ? `looked ${since(w.seen.at) === 'just now' ? 'just now' : `${since(w.seen.at)} ago`}: ${w.seen.now}` : 'not looked at yet'}
                   </span>
                 )}
                 {w.off && <span className="muted small"> · due, waits: the bot was off</span>}

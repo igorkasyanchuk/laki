@@ -2,7 +2,7 @@
 // turn until it's so (daemon/botWhen.ts)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { parseWhen, whenSays } from '../src/shared/botWhen.ts'
@@ -70,7 +70,7 @@ test('A188: a PR waited for: no turn while it is open, over a restart too; merge
   await wake({ when: `pr ${url(814)} merged`, by: '30m', note: 'look yourself' })
   await tick(5), await sleep(200)
   await tick(40)
-  await until(async () => /Not yet: you waited for PR #814 \(acme\/shop\) merged, and PR #814 is open\. Your note: look yourself/.test((await lakis()).at(-1)!), 'not yet')
+  await until(async () => /Not yet: you waited for PR #814 \(acme\/shop\) merged, and PR #814 is open \(looked at \d\d:\d\d\)\. Your note: look yourself/.test((await lakis()).at(-1)!), 'not yet')
   assert.deepEqual(await wakes(), [])
   // so already: nothing set, no turn
   const n = or.hits.length
@@ -81,7 +81,7 @@ test('A188: a PR waited for: no turn while it is open, over a restart too; merge
   const out = await wake({ when: `pr ${url(815)} merged`, by: '2h' })
   assert.match(out.now, /^can’t look: /)
   await tick(125)
-  await until(async () => /Not yet: you waited for PR #815 .*can’t look: /.test((await lakis()).at(-1)!), 'its time')
+  await until(async () => /Laki couldn’t look at its deadline .*you waited for PR #815/.test((await lakis()).at(-1)!), 'its time')
   // not its repo; too far; a bad one
   const before = looks()
   await assert.rejects(wake({ when: 'pr https://github.com/other/repo/pull/1 merged' }), /other\/repo is in none of your projects/)
@@ -153,4 +153,59 @@ test('A188: with PR checks on their own off, a PR of its own workspace is looked
   await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)?.pr?.state === 'OPEN', 'its PR')
   writeFileSync(join(rig.env.FAKE_GH, `pr-${url.replace(/\//g, '_')}.json`), pr('MERGED'))
   assert.equal((await rig.rpc('botWake', { bot: bot.id, botKey: BOT_KEY, when: `pr ${url} merged` })).already, 'PR #812 is merged')
+})
+
+test('A346: its deadline looks once more: merged since the last look is said as merged; no look possible said so with what was seen; an hour that can’t look told once, again after one that could', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Ok.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/shop.git'], { cwd: rig.repo, env: rig.env })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Waiter', projects: [p.id] })
+  const url = (n: number) => `https://github.com/acme/shop/pull/${n}`
+  const pr = (n: number, state: string) => writeFileSync(join(rig.env.FAKE_GH, `pr-${url(n).replace(/\//g, '_')}.json`), state.startsWith('!') ? state.slice(1) : JSON.stringify({ number: n, state, title: 'Cart', url: url(n) }))
+  const wake = (n: number, by: string) => rig.rpc('botWake', { bot: bot.id, botKey: BOT_KEY, when: `pr ${url(n)} merged`, by })
+  const wakes = async () => ((await rig.rpc('state')).bots[0].wakes ?? []) as any[]
+  const lakis = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.filter((m: any) => m.laki).map((m: any) => m.text) as string[]
+  let now = Date.now()
+  const tick = (min: number) => rig.rpc('scheduleTick', { now: (now += min * 60_000) })
+  // merged between the last look and its time
+  pr(1, 'OPEN')
+  await wake(1, '7m')
+  await tick(5), await sleep(200)
+  pr(1, 'MERGED')
+  await tick(3), await tick(0) // the second meanwhile: told once
+  await until(async () => (await lakis()).length === 1, 'told')
+  assert.match((await lakis())[0], /PR #1 is merged: you waited for PR #1/)
+  // gh fails at its time: the last fact, and why
+  const secret = ['ghp', 'x'.repeat(36)].join('_')
+  pr(2, 'OPEN')
+  await wake(2, '7m')
+  pr(2, `!error connecting to https://x:${secret}@api.github.com`)
+  await tick(8)
+  await until(async () => (await lakis()).length === 2, 'told')
+  assert.match((await lakis())[1], /Laki couldn’t look at its deadline \(.+\): you waited for PR #2 .*\. Last seen, at \d\d:\d\d: PR #2 is open/)
+  assert.doesNotMatch((await lakis())[1], /Not yet|xxxxxxxx/)
+  assert.deepEqual(await wakes(), [])
+  // an hour of looks that can't: once, kept on disk
+  pr(3, `!error connecting to https://x:${secret}@api.github.com`)
+  await wake(3, '5h')
+  for (let i = 0; i < 16; i++) await tick(5), await sleep(60)
+  await until(async () => (await lakis()).length === 3, 'told it can’t')
+  await tick(5), await sleep(200)
+  assert.equal((await lakis()).length, 3, 'once')
+  assert.match((await lakis())[2], /Laki can’t look since \d\d:\d\d: .+\. You wait for PR #3/)
+  assert.doesNotMatch((await lakis())[2], /xxxxxxxx/)
+  const kept = JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).bots[0].wakes[0]
+  assert.ok(kept.seen.blind && kept.blindTold)
+  // one that can: over; blind again for an hour: told again
+  pr(3, 'OPEN')
+  await tick(5)
+  await until(async () => (await wakes())[0].seen.now === 'PR #3 is open', 'it looks again')
+  assert.deepEqual([(await wakes())[0].seen.blind, (await wakes())[0].blindTold], [undefined, undefined])
+  pr(3, '!HTTP 502')
+  for (let i = 0; i < 16; i++) await tick(5), await sleep(60)
+  await until(async () => (await lakis()).length === 4, 'told a second time')
 })

@@ -49,7 +49,7 @@ import { botTaskStuck, checkIn, stuckTick } from './stuckTask.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { giversOf, givenSync, takeBack } from './botGiven.ts'
 import { botTrashTick } from './botTrash.ts'
-import { whenOver, whenSet, whenTick } from './botWhen.ts'
+import { whenLast, whenSet, whenTick } from './botWhen.ts'
 import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
 import { botDays, meterView } from './meters.ts'
@@ -154,8 +154,9 @@ export function botsTick(t = now()) {
     const due = b.wakes?.filter(w => w.at <= t) ?? []
     // A135: one due while its bot is off (or Bots are, in Settings) stays, and is told once it's on again
     for (const w of due) {
+      if (w.when && !b.off && state.settings?.bots === true) { whenLast(b, w, t); continue } // A346: looked at once more, then told
       const late = t - w.at > 5 * 60_000 ? `, ${ageOf(t - w.at)} late${w.off ? ' (you were off)' : ''}` : ''
-      if (botReport(b.id, w.when ? whenOver(w) : `Your check-in${late}: ${w.note}`, undefined, w.thread)) b.wakes = b.wakes!.filter(x => x !== w), (moved = true)
+      if (botReport(b.id, `Your check-in${late}: ${w.note}`, undefined, w.thread)) b.wakes = b.wakes!.filter(x => x !== w), (moved = true)
       else if (!w.off) (w.off = true), (moved = true)
     }
     if (b.wakes && !b.wakes.length) delete b.wakes
