@@ -773,7 +773,7 @@ export function InfoTab(p: {
         </section>
 
         <PRSection w={w} onOpen={p.onOpen} onToggle={p.onToggle} onFix={p.onFix} onLog={p.onLog} onAct={p.onAct} onAttach={p.onAttach} onDetach={p.onDetach} onLabel={p.onLabel} />
-        {p.spend && <SpendSection key={`spend:${w.id}`} load={p.spend} trim={p.trim} />}
+        {p.spend && <SpendSection key={`spend:${w.id}`} at={`ws:${w.id}`} load={p.spend} trim={p.trim} />}
         {p.agentLog && <AgentLog key={w.id} load={p.agentLog} tabName={p.tabName} />}
         {p.helpers && <Helpers h={p.helpers} />}
         {p.shared && <SharedFacts key={`shared:${w.id}`} ws={w.id} load={p.shared} />}

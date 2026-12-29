@@ -4,6 +4,7 @@
 // tabs (Chat: Laki AI's thread for its chat 'bot:<id>', aiState, the ai event, botAsk; Workspaces: the ones it started
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
+import { useSpendAt } from './spendAt'
 import { autoOn, autoSays } from '../../shared/askAuto'
 import { EarlierLine } from './EarlierChat'
 import { plainLine } from '../../shared/island'
@@ -134,6 +135,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
   // U9: List or Board, kept as you leave it; each is a place of its own for back and forward
   useEffect(() => keep('laki.botsBoard', board), [board])
   const [costOf, setCostOf] = useState<string | null>(null) // U89: Spend & details' bot
+  useSpendAt(b && `bot:${b.id}`, () => setCostOf(b!.id)) // U195: from Usage
   // U12: While you were away (ui.tsx: back after 4 hours, laki.digestSince), only when a bot did something; ⌘K's What
   // did my bots do: the last 24 hours, said even when none did. Dismiss: till the next time away
   const [digest, setDigest] = useState<(BotDigest & { asked?: true }) | null>(null)

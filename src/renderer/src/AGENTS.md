@@ -239,6 +239,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/EnvStrip.tsx` | F119: over the box, a key the workspace's .env lacks: Add…, Not needed |
 | `src/renderer/src/ThreadDrafts.tsx` | F102: an agent's draft of its reply under a review thread (`DraftReply`) and Send all (`SendDrafts`) |
 | `src/renderer/src/Spend.tsx` | Where it went (wsSpend, shared/spend.ts): a workspace's tokens by what entered the context and by what its agents wrote, a bar each with its share, and up to three hints; every number an estimate. Read when it's opened (a click), not before |
+| `src/renderer/src/spendAt.ts` | U195: Usage's sources lead to their spend: `srcTarget`, `spendGo`, `useSpendAt` |
 | `src/renderer/src/Term.tsx` | One xterm.js per visible tab. It attaches to the daemon's session (snapshot, then the live stream) and detaches on unmount; switching tabs re-attaches. WebGL renders only this visible terminal. |
 | `src/renderer/src/SelPill.tsx` | Reply under selected text: `SelPill` (the pill, its ⌥ uses; Term.tsx and the Reader), `ReaderReply` (U39: words selected in one answer, `quoteOf`), `readerSel` (⌘K's Reply to them) |
 | `src/renderer/src/TodoList.tsx` | To-dos (settings.todoList, on unless false; the rail's To-dos, ⌘K; App's dialog 'todos'): one checklist of your own, Notion's way, in SpecEditor (BlockNote): Enter makes the next to-do, "# " a heading, Tab nests one under the one above |

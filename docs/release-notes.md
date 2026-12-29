@@ -70,6 +70,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A Backlog to-do on the Board is edited in place: click its text (or ⏎ on the card), ⌘⏎ saves. Its right click starts it with another agent or moves it to another project.
 - The Ship sheet's Base is picked from a menu of branches, and one that isn't on the remote is said before anything is committed. Under Reviewers: the files' owners you took out and who you asked last, a click away.
 - A picture opened in the Reader goes through all of the chat's pictures: ← → or the strip under it, with *2 of 6*, *Copy image* and, for an agent's file, *Show in Finder*.
+- Usage's *Where it went*: a click on a workspace opens it with its spend, on a bot its *Spend & details*, on an archived one offers *Restore*.
 
 ## 0.115.0 · Dec 28, 2026
 

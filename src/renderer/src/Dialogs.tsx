@@ -35,6 +35,7 @@ import { specPrompt, planTemplates } from '../../shared/plans'
 import { BirdPage } from './Bird'
 import { AchievementsPage } from './Achievements'
 import { reviewersKeep } from './shipPick'
+import { spendGo } from './spendAt'
 import { clock, nameOf, said, shipDone, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
 import { ComparePage } from './Compare'
 import { migrationAsk, migrationWords, spanText, type Collision } from '../../shared/overlap'
@@ -138,7 +139,7 @@ export function Pages({ app }: { app: AppCtx }) {
     artAt, busyWith, byId, call, calOn, cfgSheet, copy, inReader, intoTab, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
     held, hereCtx, hist, hotkey, quickKey, tellKey, inBrowser, inViewer, kb, layoutsOn, live, made, needsYou, newFor, newImages, newInit, newWs, notesOn,
     onboardDone, openFile, openIn, openMenu, openProject, order, own, pageZoom, picking, pinPlan, placeName, notices, answerNotice, quickNew, rail, reply, sendPhone,
-    replyTo, revealArt, rmWs, samePlan, schedulesFor, selectTab, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal, setGallery, setMaking, setNewFor,
+    replyTo, revealArt, rmWs, samePlan, schedulesFor, selectTab, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal, setGallery, setMaking, setNewFor, goWs,
     setNewImages, setNewInit, setOnboard, setPicking, setReply, setReveal, setRunsSeen, setSeenSecs, setSharing, setShows, settings, settingsKey, setWsId,
     sharing, shotKey, showQ, showNew, shownWidgets, showPanel, specsOn, stale, toast, todosOn, toggleFull, view, whereNow, widgetApi, ws, wsHere, termType,
     talkKey } = app
@@ -621,7 +622,12 @@ export function Pages({ app }: { app: AppCtx }) {
             />
           </Lazy>
         ))(flowsOf(dialog))}
-      {dialog === 'usage' && <UsagePage bots={view.bots} load={() => api.call<{ keep: number; rows: UsageDay[]; ai?: UsageAi[]; models?: ScoreDay[] }>('usageDays')} prCosts={(first, last) => api.call('prCosts', { first, last })} names={id => (w => w && { name: wsName(w), project: view.projects.find(x => x.id === w.project)?.name, archived: w.archived })(view.workspaces.find(w => w.id === id))} scan={view.usageScan} all={view.settings.usageAll !== false} onPrice={(model, p) => api.call('settingsSet', { prices: { ...view.settings.prices, [model]: p } })} onClose={() => setDialog(null)} />}
+      {dialog === 'usage' && <UsagePage bots={view.bots} go={({ open, id }) => open === 'bot' ? (botsOn(settings) ? () => (spendGo(`bot:${id}`), setDialog({ bots: id })) : undefined)
+        : open === 'ws' ? () => (goWs(id), showPanel('info'), spendGo(`ws:${id}`))
+        : api.answerOnly ? undefined : async () => { // U195: an archived one: asked first
+            const w = view.workspaces.find(x => x.id === id)
+            if (w && (await ask(`Restore ${wsName(w)}?`, { text: 'Its worktree comes back from its branch, with its tabs asleep.', ok: 'Restore' }))) await call('wsRestore', { id }).then(() => (setDialog(null), showNew(id)), () => {/* the app's toast says why */})
+          }} load={() => api.call<{ keep: number; rows: UsageDay[]; ai?: UsageAi[]; models?: ScoreDay[] }>('usageDays')} prCosts={(first, last) => api.call('prCosts', { first, last })} names={id => (w => w && { name: wsName(w), project: view.projects.find(x => x.id === w.project)?.name, archived: w.archived })(view.workspaces.find(w => w.id === id))} scan={view.usageScan} all={view.settings.usageAll !== false} onPrice={(model, p) => api.call('settingsSet', { prices: { ...view.settings.prices, [model]: p } })} onClose={() => setDialog(null)} />}
       {dialog === 'bird' && settings.birdView !== false && (
         <BirdPage
           view={view}

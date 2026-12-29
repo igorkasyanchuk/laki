@@ -2,6 +2,7 @@ import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
 import { picsMore, stepOf } from '../src/renderer/src/mediaStep.ts'
+import { srcTarget } from '../src/renderer/src/spendAt.ts'
 import { baseState, reviewersNext, suggestLeft } from '../src/renderer/src/shipPick.ts'
 import { spansAcross } from '../src/shared/secrets.ts'
 import { createServer } from 'node:http'
@@ -3187,4 +3188,10 @@ test('U194: the big picture: arrows round the ends, Home and End, none for one a
   const was = [{ src: 'a' }, { src: 'b' }]
   assert.deepEqual(picsMore(was, [{ src: 'new' }, { src: 'a' }, { src: 'b' }]).map(x => x.src), ['a', 'b', 'new'])
   assert.equal(picsMore(was, [{ src: 'b' }]), was, 'nothing new: the same list')
+})
+
+test('U195: what a source of Where it went leads to: a live or archived workspace, a bot; one deleted or outside Laki: nothing', () => {
+  const names = (id: string) => ({ a: {}, old: { archived: true } })[id]
+  assert.deepEqual(['ws:a', 'ws:old', 'ws:gone', 'ws:', 'ai:bots:b1', 'ai:bots:b9', 'ai:chat', 'out:Outside Laki · x/ws:a'].map(s => srcTarget(s, names, [{ id: 'b1' }])),
+    [{ open: 'ws', id: 'a' }, { open: 'archived', id: 'old' }, undefined, undefined, { open: 'bot', id: 'b1' }, undefined, undefined, undefined])
 })

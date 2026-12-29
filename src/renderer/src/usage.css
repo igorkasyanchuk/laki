@@ -38,6 +38,14 @@
 .usage-where-name { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; white-space: nowrap; }
 .usage-where-name > .muted { overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-2); }
 .usage-where-label { overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 70%; }
+/* U195: a source that leads somewhere: its name's button covers the row */
+.usage-where li:has(.usage-where-go) { position: relative; }
+.usage-where-go { padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; white-space: nowrap; cursor: var(--cur-act); }
+.usage-where-go:hover { background: none; }
+.usage-where-go::after { content: ''; position: absolute; inset: 0; }
+.usage-where-act { margin-left: auto; color: var(--accent); font-size: var(--fs-2); opacity: 0; }
+.usage-where li:is(:hover, :focus-within) .usage-where-act { opacity: 1; }
+@media (hover: none) { .usage-where-act { opacity: 1; } }
 .usage-where-bar { height: 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fg) 7%, transparent); overflow: hidden; }
 .usage-where-bar > span { display: flex; gap: var(--sp-1); height: 100%; border-radius: var(--r-pill); overflow: hidden; } /* its agents side by side, a 2px gap between */
 .usage-where-bar i { display: block; height: 100%; flex-basis: 0; min-width: 1px; }
