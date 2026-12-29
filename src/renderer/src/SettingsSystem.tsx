@@ -6,6 +6,7 @@ import type { UninstallRow, WhenDone } from '../../shared/types'
 import type { Call } from '../../shared/api'
 import { RELEASES_URL, SANDBOX_DOCS, STATE_V, UPDATE_DELAYS, outLine } from '../../shared/update'
 import type { UpdateState } from '../../shared/update'
+import { type BeforeMissed, missedSays } from '../../shared/copyMissed'
 import { ago } from '../../shared/widget'
 import { Markdown } from './MarkdownView'
 import type { AppSettings } from './Settings'
@@ -41,6 +42,8 @@ export const wrapNew = (agent: string) => (/Mac/.test(navigator.userAgent) && WR
 // its older data format means; the app relaunches as it, and the daemon's bar then offers to restart that too
 function GoBack({ back, now }: { back: NonNullable<UpdateState['back']>; now: string }) {
   const [err, setErr] = useState('')
+  const [missed, setMissed] = useState<BeforeMissed | null>() // R364
+  useEffect(() => void api.call<BeforeMissed | null>('beforeMissed', {}).then(m => setMissed(m?.from === back.version || m?.from === 'earlier' ? m : null), () => {/* an older daemon: nothing to say */}), [back.version])
   const data = back.newerData ? ` Your data is in a newer format than Laki ${back.version} knows: it keeps a copy as state.json.v${STATE_V} in Laki's data folder and may not keep what ${now} added.` : ''
   const go = async () => {
     const text = `Laki restarts as ${back.version}, and ${now} is skipped until you offer it again. Then its bar restarts Laki's daemon to match: your agents stop and resume.${data}`
@@ -48,7 +51,7 @@ function GoBack({ back, now }: { back: NonNullable<UpdateState['back']>; now: st
     const copy = await api.call<{ name: string; from: string; made: number; late?: true }[]>('beforeCopies', {}).then(a => a.filter(c => !(c.late && back.newerData))).then(l => l.find(c => c.from === back.version) ?? l.find(c => c.from === 'earlier'), () => undefined)
     const was = copy && (await api.call<{ rows: { what: string; now: number; backup: number }[] }>('dataRestore', { file: copy.name, dryRun: true }).catch(() => undefined))
     if (!copy || !was) {
-      if (!(await ask(`Go back to Laki ${back.version}?`, { text, ok: 'Go back' }))) return
+      if (!(await ask(`Go back to Laki ${back.version}?`, { text: `${text}\n\nOnly the app goes back: your data stays as it is today.${missed ? ` ${missedSays(missed)}.` : ''}`, ok: 'Go back' }))) return
     } else {
       const since = was.rows.filter(r => r.now !== r.backup).map(r => `${r.what.replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`)}: ${r.now} now, ${r.backup} then`).join('; ')
       const n = await choose(`Go back to Laki ${back.version}?`, `${text}\n\nYour data ${copy.late ? `as ${now} had it soon after the update (it was too much to copy before)` : `as it was before ${now}`}, of ${new Date(copy.made).toLocaleString()}, is kept too. ${since ? `Since then: ${since}.` : 'As many of everything as now.'} With it, today's data is set aside in Laki's data folder, not deleted.`, [{ label: 'Cancel' }, { label: 'Go back with the data of then' }, { label: "Go back, keep today's data", primary: true }])
@@ -63,7 +66,7 @@ function GoBack({ back, now }: { back: NonNullable<UpdateState['back']>; now: st
   }
   return (
     <div className="row cli-row">
-      <Says title={`Laki ${back.version} is kept`} hint={`${/Linux/.test(navigator.userAgent) ? 'The AppImage before this update, kept beside this one.' : 'The version before this update, checked: same developer, signature intact.'}${data}`} />
+      <Says title={`Laki ${back.version} is kept`} hint={`${/Linux/.test(navigator.userAgent) ? 'The AppImage before this update, kept beside this one.' : 'The version before this update, checked: same developer, signature intact.'}${missed ? ` The app only, no data copy: ${missedSays(missed)}.` : ''}${data}`} />
       <span className="grow" />
       <button type="button" onClick={() => void go()}>
         Go back to {back.version}

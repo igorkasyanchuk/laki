@@ -258,6 +258,7 @@ export const GATES: Record<string, Gate> = {
   workRestore: { who: 'from', agent: { no: "bring the user's backed up work back" }, remote: 'no' }, // R189
   workStart: { who: 'from', agent: { no: "bring the user's backed up work back" }, remote: 'no' },
   beforeCopies: { who: 'from', agent: { no: "read the user's data copies (theirs)" }, remote: 'no' }, // R188
+  beforeMissed: { who: 'from', agent: { no: "read the user's data copies (theirs)" }, remote: 'no' }, // R364
   dataRestore: { who: 'from', agent: { no: "restore the user's data from a backup (the user does: laki restore, Settings › General)" }, remote: 'no' },
   syncStatus: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },
   syncSetup: { who: 'from', agent: { no: "sync the user's settings with a git repo (the user does: laki sync, Settings › General › Sync)" }, remote: 'no' },

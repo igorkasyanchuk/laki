@@ -49,6 +49,7 @@ import { planDone, planFrom, stepsPct, stepsPlan, type TabPlan } from '../shared
 import { loopCmd, loopFeed, loopNew, type LoopSeen } from '../shared/loop.ts'
 import { signedOutNow, usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
 import { FLOW_ENDED, flowView, pausedFlows } from '../shared/workflow.ts'
+import { beforeMissed } from './beforeUpdate.ts'
 import { DATA_SECRETS, dir, flowTrustDrop, inRig, walkFile } from './dir.ts'
 import { lookDefaults } from './lookDefaults.ts'
 import { STARTER_DROPPED } from './starterEnv.ts'
@@ -4445,7 +4446,8 @@ export async function doctor(): Promise<Doctor> {
   const loose = (await Promise.all(state.projects.map(async p => ({ project: p.name, loose: (await gitTidyMod.loose?.(p)) ?? 0 })))).filter(x => x.loose > 0) // B8: over gitTidy.ts' LOOSE_MANY; count-objects only (no du)
   const bare = state.projects.filter(p => !p.host && !p.kind && !p.archived && bareSet(p.path)).map(p => p.name) // R5
   const saves = saveSaid()
-  return { ...(saves && { saves }), logs: summarizeLog(logTail(join(dir, 'daemon.log'), 1e5), Date.now()), ...(bare.length && { bare }), ...(loose.length && { loose }), ...(keysLeft().length && { keysLeft: keysLeft() }), git: onPath('git'), gh, ...(gh === 'in' && { ghCodespace: /Token scopes:.*\bcodespace\b/.test(String(said)) }), cloudflared: onPath('cloudflared'), idb: onPath('idb'), agents, path: pathFrom, hooks: await hooksRun(), hookFiles: hookFilesOk(), secrets: { on: !!state.settings?.hideSecrets, held: envSplit(plainEnv(), envAllowOf('claude', presetNamed('claude')?.envAllow)).held.length }, ...(STARTER_DROPPED.length && { starterEnv: STARTER_DROPPED }), backup: { tm: !!state.settings?.tmExclude, spotlight: !!state.settings?.spotlightExclude, ...(spotWhy.size && { skipped: [...spotWhy.values()] }) } }
+  const missed = beforeMissed()
+  return { ...(saves && { saves }), ...(missed && { missed }), logs: summarizeLog(logTail(join(dir, 'daemon.log'), 1e5), Date.now()), ...(bare.length && { bare }), ...(loose.length && { loose }), ...(keysLeft().length && { keysLeft: keysLeft() }), git: onPath('git'), gh, ...(gh === 'in' && { ghCodespace: /Token scopes:.*\bcodespace\b/.test(String(said)) }), cloudflared: onPath('cloudflared'), idb: onPath('idb'), agents, path: pathFrom, hooks: await hooksRun(), hookFiles: hookFilesOk(), secrets: { on: !!state.settings?.hideSecrets, held: envSplit(plainEnv(), envAllowOf('claude', presetNamed('claude')?.envAllow)).held.length }, ...(STARTER_DROPPED.length && { starterEnv: STARTER_DROPPED }), backup: { tm: !!state.settings?.tmExclude, spotlight: !!state.settings?.spotlightExclude, ...(spotWhy.size && { skipped: [...spotWhy.values()] }) } }
 }
 // R6: what a bug report needs, as text (laki doctor --bundle, Copy diagnostics): versions, the doctor, each agent's
 // version, counts, the Labs on, the logs' last lines; redacted (diagRedact)

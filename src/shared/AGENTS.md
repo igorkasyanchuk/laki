@@ -39,6 +39,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/browserRisk.ts` | #8: `FACTS` (run in the page: the element's words and its form's), `riskOf` (payment, send, delete, account, form) |
 | `src/shared/pageLog.ts` | #4: the agent browser's page log as the agent reads it: `redactHeaders`, `redactBody`, `redactUrl` (main redacts as it records), `netFailed`, `logSays` (`laki browser console`, `network`, `network --id`; batch's too) |
 | `src/shared/update.ts` | updates' pure parts: `newer`, `releaseOf`, `feedOf`, `RELEASES`; Go back's `keepWhy`, `backRefused`, `backOf`, `STATE_V` |
+| `src/shared/copyMissed.ts` | R364: why no copy of the data was made before an update (`BeforeMissed`), in words (`missedSays`) |
 | `src/shared/pins.ts` | #P1: the remote page pinned: `Pins`, `pinDecide` (swap only when every fetched file matches; its source goes into the service worker) |
 | `src/shared/helper.ts` | `helperBin`: the binary what runs as node runs on (Laki Node.app, Linux's `laki-node`, when the build has it, else the binary given), `appOf`, `appBinOk` (S1's window binary), `NODE_APP` (docs/dev/helper.md) |
 | `src/shared/agentCaps.ts` | what each known agent can do (`AGENT_CAPS`: start, resume, cost, context, hooks, loop, skills, usageScan, limits, permissionModes; true or why not), exhaustive over `Agent`; adding an agent starts here (`test/agent-caps.test.ts`, docs/dev/agents.md) |

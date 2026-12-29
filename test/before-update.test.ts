@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { doctorRows, doctorText } from '../src/shared/types.ts'
 import { STATE_V } from '../src/shared/update.ts'
 import { VERSION } from '../src/shared/version.ts'
 import { fresh, sleep, until } from './helpers.ts'
@@ -78,6 +79,51 @@ test('R188: another version’s first start keeps one copy of the data, the newe
   const aside = await until(() => readdirSync(rig.data).find(n => n.startsWith('backup-before-restore-')), 'aside')
   assert.equal(readFileSync(at(String(aside), 'notes', 'new.md'), 'utf8'), 'made since')
   assert.ok(existsSync(at('before-0.102.0', 'notes', 'mine.md')), 'the copy stays')
+})
+
+test('R364: no copy before an update (a full disk, a copy that fails): said once with why, Back up now makes one, the doctor and Go back know; one that lands: no word', async t => {
+  const rig = await fresh(t)
+  const at = (...p: string[]) => join(rig.data, ...p)
+  await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.stop()
+  const update = async (from: string) => (writeFileSync(at('last-version'), from), await rig.start())
+  const title = (v: string) => `No copy of your data from ${v}`
+  const told = async (v: string) => {
+    const app = await rig.connect()
+    await sleep(400)
+    return app.events.filter((e: { ev: string; title?: string }) => e.ev === 'notice' && e.title === title(v))
+  }
+  writeFileSync(at('test-disk-full'), '')
+  await update('0.100.0')
+  const said = (await until(async () => (l => (l.length ? l : undefined))(await told('0.100.0')), 'its notice'))!
+  assert.equal(said.length, 1)
+  const one = said[0]
+  assert.equal(one.text, `The disk had 0.6 GB free as ${VERSION} started. Go back would bring back the app only.`)
+  assert.deepEqual(one.choices, ['Back up now', 'Later'])
+  assert.match(doctorText(doctorRows(await rig.rpc('doctor'))), /no copy of your data from before Laki .* The disk had 0\.6 GB free/)
+  assert.equal((await rig.rpc('beforeMissed')).from, '0.100.0')
+  await rig.rpc('settingsSet', { backupDir: join(rig.home, 'kept') })
+  await rig.rpc('alertAnswer', { id: one.id, choice: 'Back up now' })
+  await until(() => existsSync(join(rig.home, 'kept')) && readdirSync(join(rig.home, 'kept')).some(n => /^laki-backup-.*\.tgz$/.test(n)), 'a backup', 15000)
+  // the same version again: not said again
+  await rig.stop()
+  await rig.start()
+  assert.equal((await told('0.100.0')).filter((e: { choices?: string[] }) => e.choices?.length).length, 0)
+  // a copy that fails at once: its words
+  await rig.stop()
+  rmSync(at('test-disk-full'))
+  mkdirSync(at('notes'), { recursive: true })
+  writeFileSync(at('notes', 'locked.md'), 'x', { mode: 0 })
+  await update('0.101.0')
+  const failed = await until(async () => (await told('0.101.0'))[0], 'its notice')
+  assert.match(failed.text, /^Copying it failed: .*(EACCES|permission).*\. Go back would bring back the app only\.$/)
+  // one that lands: nothing more
+  await rig.stop()
+  chmodSync(at('notes', 'locked.md'), 0o600)
+  await update('0.102.0')
+  assert.equal(await rig.rpc('beforeMissed'), null)
+  assert.equal((await told('0.102.0')).length, 0)
+  assert.ok(existsSync(at('before-0.102.0')))
 })
 
 test('R257: a copy too slow to make before the update says it was made after it, by whom and in which format', async t => {

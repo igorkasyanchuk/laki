@@ -37,7 +37,7 @@ import { unanswered, unansweredHeard, unansweredTick } from './unanswered.ts'
 import * as agentCliMod from './agentCli.ts'
 import * as uninstallMod from './uninstall.ts'
 import * as screensMod from './screens.ts'
-import * as backupMod from './dataBackup.ts'; import { backUndo, beforeCopies, beforeLate, beforeUpdate } from './beforeUpdate.ts'; import * as workMod from './workBackup.ts'
+import * as backupMod from './dataBackup.ts'; import { backUndo, beforeCopies, beforeLate, beforeMissed, beforeUpdate } from './beforeUpdate.ts'; import * as workMod from './workBackup.ts'
 import * as syncMod from './settingsSync.ts'
 import * as gitTidyMod from './gitTidy.ts'
 import * as buildMod from './buildOut.ts'
@@ -863,7 +863,7 @@ const api = {
   keptOpen: (p: In<typeof artifactsMod.keptOpen>) => artifactsMod.keptOpen(p),
   dataBackup: (p: In<typeof backupMod.dataBackup>) => backupMod.dataBackup(p).then(r => (r.file && backupMod.weeklyOffer(r), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
   stateRescue: (p: In<typeof backupMod.stateRescue>) => backupMod.stateRescue(p, () => shutdown()), // R6: what the last stop couldn't save: put back (the daemon restarts) or discarded
-  dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), beforeCopies: () => beforeCopies(), restoreDrop: () => backupMod.restoreDrop(), workRestore: () => workMod.workRestore(), workStart: (p: In<typeof workMod.workStart>) => workMod.workStart(p), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
+  dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), beforeCopies: () => beforeCopies(), beforeMissed: () => beforeMissed() ?? null, restoreDrop: () => backupMod.restoreDrop(), workRestore: () => workMod.workRestore(), workStart: (p: In<typeof workMod.workStart>) => workMod.workStart(p), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
   // Settings › General › Sync, laki sync: settings, workflows and extensions through a private git repo (settingsSync.ts)
   syncStatus: (p: In<typeof syncMod.syncStatus>) => syncMod.syncStatus(p),
   syncSetup: (p: In<typeof syncMod.syncSetup>) => syncMod.syncSetup(p),
@@ -2410,7 +2410,7 @@ if (core.askPty.on)
     .then(() => alertShow({ title: 'Keep terminals alive when Laki restarts?', text: "Your agents' terminals then run in a process of their own: Laki's updates and restarts leave them running, and they come back as they were. New terminals from then on.", choices: ['Turn on', 'Not now'] }, 'notice', 'Laki'))
     .then(a => (a as { timedOut?: boolean }).timedOut || core.settingsSet({ ptyHostAsked: true, ...((a as { choice?: string }).choice === 'Turn on' && { ptyHost: true }) }))
     .catch(e => log(`ptyHost: no notice (${(e as Error).message})`))
-void Promise.resolve().then(backupMod.restoreSaid).then(() => beforeLate(file => backupMod.dataBackup({ file }))) // R47, R188
+void Promise.resolve().then(backupMod.restoreSaid).then(() => beforeLate(file => backupMod.dataBackup({ file }))).then(backupMod.missedSaid) // R47, R188, R364
 // T10: remote access about to turn itself off: a push with Keep and a line in the window; off: a notice with Turn on again
 remoteMod.remoteHooks.warn = text => (phoneMod.phoneRemoteIdle(text), broadcastApps({ ev: 'remoteIdle', text }))
 remoteMod.remoteHooks.off = (text, again) =>

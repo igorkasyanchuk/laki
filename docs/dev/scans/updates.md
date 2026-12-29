@@ -98,3 +98,7 @@ Laki ignores the note; its first save makes it stale. `beforeLate`'s copy says `
 
 R256: `dataRestore` hears its caller go (`gone`, main.ts) and, once the archive is read, puts nothing in if it did or if an agent began
 meanwhile (without `--force`). The CLI waits an hour for it, as for `laki backup`, with the size and the seconds on a terminal.
+
+R364: no copy made before an update (under 1 GB free, a copy that failed, a slow one whose .tgz failed later): `beforeMissed`,
+kept in `<data>/copy-missed.json` for that version, cleared as a copy lands; `missedSaid` (dataBackup.ts) tells it once with
+*Back up now*, GoBack's text and the doctor while it holds.
