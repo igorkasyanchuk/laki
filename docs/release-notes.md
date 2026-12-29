@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.116.0 · Dec 29, 2026
 
 - For developers: a release and its dry run start on battery too; nothing asks to plug the Mac in.
 - A bot you stopped forgets nothing: your next message brings it what it missed (an agent that finished, a check that failed, another bot's answer), once and in the same turn. Nothing runs before you write.
