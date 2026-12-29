@@ -12,7 +12,7 @@ import { OUT_LINES, outLines, RUN_STEPS, runSteps } from '../src/renderer/src/st
 import { typedOf } from '../src/shared/promptHistory.ts'
 import { runsLabel } from '../src/shared/modelLabel.ts'
 import { landed, peekSay, readingAt, wayWords, workOf, workWords } from '../src/renderer/src/readerTurns.ts'
-import { keepsEnd, latestSays, leftAt, picsIn, promptsOf, readerShown, readerTimes, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto } from '../src/renderer/src/text.ts'
+import { keepsEnd, latestSays, leftAt, picsIn, promptsOf, readerShown, readerTimes, replySource, replyTo, reusePrompt, sendsToEnd, unsentInto, userParts } from '../src/renderer/src/text.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
 
@@ -830,4 +830,19 @@ test("F116: chat search covers Pi's chats and the last answer of an agent whose 
 test('F116: what a search left out, in a line', () => {
   assert.equal(skipSays([{ host: 'build', n: 2 }, { agent: 'grok', n: 3 }, { agent: 'cursor', n: 1 }]), "Not searched: build (2 workspaces, over SSH); Grok and Cursor's chats before their last answer.")
   assert.equal(skipSays([{ host: 'build', n: 1 }]), 'Not searched: build (1 workspace, over SSH).')
+})
+
+test('V111: your message in the Reader: its fenced blocks and inline code apart, everything else as typed', () => {
+  const back = (t: string) => userParts(t).map(p => ('text' in p ? p.text : 'lang' in p ? `<${p.lang}|${p.code}>` : `[${p.code}]`)).join('')
+  assert.deepEqual(userParts('Fix this:\n```ts\nconst a = `x`\n\nlet b\n```\nthen test'), [{ text: 'Fix this:' }, { code: 'const a = `x`\n\nlet b', lang: 'ts' }, { text: 'then test' }])
+  assert.deepEqual(userParts('see `src/a b.ts:12` and `n`'), [{ text: 'see ' }, { code: 'src/a b.ts:12', inline: true }, { text: ' and ' }, { code: 'n', inline: true }])
+  // as typed: Markdown that isn't code, a fence never closed, one in a quote, one closed by a shorter one
+  for (const t of ['# not a heading\n* a\n**b** _c_\n| a | b |\n|---|---|\n<b>x</b> ![p](u)', 'a\n```ts\nopen', '> ```\n> x\n> ```', '````\n```', 'a ` b', '', '\n\n']) assert.equal(back(t), t, JSON.stringify(t))
+  assert.equal(back('````md\n```js\n1\n```\n````'), '<md|```js\n1\n```>', 'a block in a longer fence')
+  assert.equal(back('~~~\na\n~~~\n\nb'), '<|a>\nb', 'the blank line after it stays')
+  // a log with thousands of openers and no end: read once, not once for each
+  const log = Array.from({ length: 20_000 }, (_, i) => `\`\`\`step${i}`).join('\n')
+  const at = performance.now()
+  assert.equal(back(log), log)
+  assert.ok(performance.now() - at < 2000)
 })

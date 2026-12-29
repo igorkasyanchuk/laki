@@ -2534,7 +2534,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const said = (id: string, out: string) => l('response_item', { type: 'function_call_output', call_id: id, output: out })
       const sh = (cmd: string, id: string) => call('shell', { command: ['bash', '-lc', cmd] }, id)
       const kid = (id: string, task: string) => l('session_meta', { id, source: { subagent: { thread_spawn: { parent_thread_id: me } } } }) + l('event_msg', { type: 'task_started' }) + l('event_msg', { type: 'user_message', message: task })
-      writeFileSync(join(day, `rollout-2026-12-02T10-00-00-${me}.jsonl`), l('session_meta', { id: me }) + l('event_msg', { type: 'user_message', message: 'add a dark mode: check the tests and the docs first' }) +
+      writeFileSync(join(day, `rollout-2026-12-02T10-00-00-${me}.jsonl`), l('session_meta', { id: me }) + l('event_msg', { type: 'user_message', message: 'add a dark mode: check the tests and the docs first\n# start from `--bg`:\n```css\n:root { --bg: #111; }\n```' }) +
         l('event_msg', { type: 'agent_message', message: 'Two helpers will look first: one runs the tests, one reads the docs.' }) + call('spawn_agent', { message: 'Run the test suite and report what fails' }, 'c1') + said('c1', JSON.stringify({ agent_id: k1 })) +
         call('spawn_agent', { message: 'Read docs/ and list what mentions colors or themes' }, 'c2') + said('c2', JSON.stringify({ agent_id: k2 })) + l('event_msg', { type: 'agent_message', message: 'Waiting on both before I change any styles.' }))
       writeFileSync(join(day, `rollout-2026-12-02T10-00-05-${k1}.jsonl`), kid(k1, 'Run the test suite and report what fails') + sh('npm test', 's1') + sh('npm test -- --grep theme', 's2') + l('event_msg', { type: 'task_complete', last_agent_message: 'All 48 tests pass. None covers the theme yet: **add one for the dark palette**.' }))
@@ -2546,7 +2546,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.reader-switch button:last-child')()
       await waitFor(() => js<boolean>("document.querySelectorAll('.rd-kid').length === 2"), 'two subagent rows', 15000)
       await js("document.querySelector('.rd-kid')?.setAttribute('open', '')")
+      await pic('reader-you-code')
     }, () => js<boolean>("[...document.querySelectorAll('.rd-kid')].some(e => e.textContent.includes('At work')) && !!document.querySelector('.rd-kid-report')")],
+    // V111: that message's code drawn as code (a head with Copy, no Run), its # line as typed
+    ['reader-you-code', async () => {}, () => js<boolean>("(e => !!e && e.querySelector('.md-code pre')?.textContent === ':root { --bg: #111; }' && !!e.querySelector('.md-copy') && !e.querySelector('.md-run, h1') && e.innerText.includes('# start from --bg:'))(document.querySelector('.rd-you'))")],
     // C31: a run of two steps opened, then its second: what that one returned, under its line alone
     ['reader-step', async () => {
       const f = join(process.env.HOME ?? '', '.codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50.jsonl')

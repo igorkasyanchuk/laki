@@ -28,7 +28,7 @@ import { still } from './motion'
 import { Modal } from './panels'
 import { useReaderPics } from './readerPics'
 import type { RunTo } from './links'
-import { FileRefs, GhRepo, linkify, Markdown, PinLink, RunCode, UiBlocks } from './MarkdownView'
+import { FileRefs, GhRepo, Markdown, PinLink, RunCode, UiBlocks, UserText } from './MarkdownView'
 import { api as daemon, bridge, daemonBase, openExternal } from './api'
 import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
 import { UiBlock } from './UiBlock'
@@ -1318,7 +1318,7 @@ function You({ i, text: sent, read, stopped, onEdit, onSource, width, children }
           <button type="button" className="grow" onClick={() => onSource(re)}>{plainLine(replySays(re), 160)}</button>
         </div>
       )}
-      <div ref={el} className={may && !open ? 'rd-fold' : undefined} data-over={long && !open ? '' : undefined}>{linkify(text)}</div>
+      <div ref={el} className={may && !open ? 'rd-fold' : undefined} data-over={long && !open ? '' : undefined}><UserText text={text} /></div>
       {long && (
         <button type="button" className="link rd-more" onClick={() => setOpen(o => !o)}>
           {open ? 'Show less' : 'Show more'}

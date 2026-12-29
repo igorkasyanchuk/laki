@@ -2887,7 +2887,8 @@ as it scrolls by. Math in LaTeX is typeset there too: `$$ … $$` on lines of it
 *Copy LaTeX*, `$ … $` inside the sentence. Only Pandoc's rule counts as math: no space just inside the dollars and no
 digit right after the closing one, so "$5 and $10" stays text (`\$` is a dollar). A formula it can't read shows as
 written, and copying a selection gives the LaTeX back. Notes and Specs' editors show it as typed.
-⌥-click types it into the workspace's last shell tab at its prompt instead. A block with a hidden character in it (a bidi mark, a zero-width space, a control) has Copy only.
+⌥-click types it into the workspace's last shell tab at its prompt instead. A block with a hidden character in it (a bidi mark, a zero-width space, a control) has Copy only. Your own messages show their code too (a ``` block with *Copy*,
+`code` in a line); the rest of what you typed stays as you typed it.
 
 What you send is in the chat at once (*Sending…*, *Sent*, or that the agent reads it at its next step) and becomes the
 chat's own line. A finished answer taller than the pane has *Read from the start* at the chat's end; as you read inside a

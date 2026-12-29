@@ -5,7 +5,7 @@
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { openExternal } from './api'
 import { highlight } from './highlight'
-import { BARE_PATH, canRun, pathAt, proposalOf, runText, sealed, wholePage } from './text'
+import { BARE_PATH, canRun, pathAt, proposalOf, runText, sealed, userParts, wholePage } from './text'
 import { Icon, type IconName, keep, load, type MenuItem, useMenu, useNear, ZoomPic } from './ui'
 import { type Block, ghRefs, type Inline, loneRef, mediaRefs, markdown, REF_HINT, type Table, tableAs, texOf } from '../../shared/markdown'
 import type { GhRef } from '../../shared/markdown'
@@ -287,6 +287,19 @@ export function outlineItems(root: Element | null | undefined): MenuItem[] {
   const top = Math.min(...hs.map(h => Number(h.tagName[1])))
   return [{ filter: 'Go to heading…' }, ...hs.map(h => ({ label: '\u00a0\u00a0\u00a0'.repeat(Number(h.tagName[1]) - top) + h.textContent!.trim(), run: () => h.scrollIntoView({ block: 'start' }) }))]
 }
+
+// V111: your own message in the Reader: as you typed it, only its code drawn as the answers' is, with no Run (text.ts
+// userParts). memo: a long paste is read once, not with each read of the chat
+export const UserText = memo(function UserText({ text }: { text: string }) {
+  const parts = useMemo(() => userParts(text), [text])
+  return (
+    <InChat.Provider value>
+      <RunCode.Provider value={undefined}>
+        {parts.map((p, i) => ('text' in p ? <Fragment key={i}>{linkify(p.text)}</Fragment> : 'lang' in p ? <div key={i} className="md rd-you-code"><Code text={p.code} lang={p.lang} /></div> : <code key={i}>{linkify(p.code)}</code>))}
+      </RunCode.Provider>
+    </InChat.Provider>
+  )
+})
 
 // plain text with its web addresses as links that open in the browser (Reader's messages and steps), laki:// ones in
 // the app; an address ends before the punctuation after it, as markdown.ts' bare ones do
