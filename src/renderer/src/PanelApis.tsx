@@ -3,6 +3,7 @@
 // menu, Finder. Computed inline in App's render (r: App's values this render)
 
 import type { CanvasPin } from './Canvas'
+import { sameSubject, subjectOf } from '../../shared/flowSubject'
 import type { ParamsOf } from '../../shared/api'
 import { aiOn, prAllows, type Annotations, type Blame, type TurnKept, type View, type WorkspaceView } from '../../shared/types'
 import type { Coverage } from '../../shared/lcov'
@@ -26,6 +27,8 @@ const PLAIN = /\.(md|markdown|txt|log|json|jsonl|ya?ml|toml|csv|tsv|xml|html?|cs
 // U61: a file can go to your phone: from this Mac's window, Telegram or Slack set up and on, or Web Push
 export const phoneOn = (v: View | null) => !!bridge && ((t => !!t?.token && !!t.user && !t.off)(v?.telegram) || (s => !!s?.token && !!s.users?.length && !s.off)(v?.slack) || v?.settings?.webhook?.format === 'webpush')
 
+// W120: the workflow runs about the issue it was started from, or its pull request, the newest first
+const runsFor = (view: View | null, w: WorkspaceView) => (about => (view?.flows ?? []).filter(r => about.some(a => sameSubject(a, r.subject))).sort((a, b) => b.started - a.started))([subjectOf(ghIssueOf(w)), subjectOf(w.pr?.url)])
 export type PanelApisIn = Pick<AppBase, 'call' | 'copy' | 'done' | 'earn' | 'extItems' | 'fail' | 'openFile' | 'openMenu' | 'selectTab' | 'setArtView' | 'setDialog' | 'settings' | 'tabByWs' | 'toast'> & {
   base: string | null // the daemon's address, for the viewer's frame ('': the page's own, remote access)
   fileMenu: AppCtx['fileMenu']
@@ -80,7 +83,7 @@ export function panelApisOf(r: PanelApisIn) {
     ...(w.kind === 'worktree' && { bases: () => api.call('baseBranches', { ws: w.id }), setBase: (base: string) => api.call('wsBase', { ws: w.id, base }) }),
     commits: () => api.call<Commits>('commits', { ws: w.id }),
     ...(!!w.canvas && { canvas: { read: () => api.call('canvasRead', { ws: w.id }), url: (name: string) => artPage(w, `.canvas/${name}.html`), move: (name: string, x: number, y: number, size?: string) => api.call('canvasMove', { ws: w.id, name, x, y, ...(size && { size }) }), keep: (name: string) => api.call('canvasKeep', { ws: w.id, name }), open: (name: string) => openArt(w, `.canvas/${name}.html`), ...(hasCap(view, 'canvas.live') && { live: (path: string) => `http://localhost:${w.port}${path}`, comments: () => api.call('canvasComments', { ws: w.id }), pins: (pins: CanvasPin[]) => api.call('canvasPins', { ws: w.id, pins }), toAgent: (text: string) => api.call('send', { target: w.id, text, whenIdle: true, steer: true }).then(() => toast('Sent to the agent')) }) } }), // #8: its canvas; F48: live routes, pins, picks
-    ...(hasCap(view, 'issue.view') && !!ghIssueOf(w) && { issue: { view: () => api.call<IssueView>('issueView', { ws: w.id }), comment: (body: string) => api.call('issueComment', { ws: w.id, body }) } }), // #1: the issue (or PR) it was started from
+    ...(hasCap(view, 'issue.view') && !!ghIssueOf(w) && { issue: { runs: runsFor(view, w), openRun: (id: string) => setDialog({ workflows: '', run: id }), view: () => api.call<IssueView>('issueView', { ws: w.id }), comment: (body: string) => api.call('issueComment', { ws: w.id, body }) } }), // #1: the issue (or PR) it was started from
     commitDiff: sha => api.call<Changes>('commitDiff', { ws: w.id, sha }),
     prFiles: () => api.call<PRFiles>('prFiles', { ws: w.id }),
     setViewed: (path, viewed, id) => api.call('prViewed', { ws: w.id, path, viewed, id }),

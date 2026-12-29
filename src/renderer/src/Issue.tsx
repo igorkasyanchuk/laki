@@ -77,6 +77,17 @@ export function IssueTab({ api, issue, onOpen }: { api: PanelApi; issue: NonNull
               On GitHub
             </button>
           </div>
+          {!!issue.runs?.length && (
+            <div className="sp-issue-runs small">
+              <span className="muted">Workflow runs</span>
+              {issue.runs.slice(0, 5).map(r => (
+                <button key={r.id} type="button" className="link small" data-status={r.status} data-tip={`${r.status} · open the run`} onClick={() => issue.openRun?.(r.id)}>
+                  <span className="sp-run-dot" /> {r.name} <span className="muted">{ago(r.ended ?? r.started)}</span>
+                </button>
+              ))}
+              {issue.runs.length > 5 && <span className="muted">+{issue.runs.length - 5}</span>}
+            </div>
+          )}
           {note(v, 'body')}
           {v.more > 0 && (
             <button type="button" className="link small" onClick={() => onOpen(v.url)}>

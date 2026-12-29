@@ -3,6 +3,7 @@
 // passes in how the daemon lists, reads and makes files, opens one in the editor, diffs and reads reviews.
 import { CHANGES_FILE_MS, changesFile } from './reviewFile'
 import type { WebviewTag } from 'electron'
+import type { FlowView } from '../../shared/workflow'
 import type { ParamsOf } from '../../shared/api'
 import type { CanvasApi } from './Canvas'
 import type { IssueView } from './Issue'
@@ -99,7 +100,7 @@ export type PanelApi = {
   agents: { id: string; name: string }[] // the workspace's live agent tabs, the one to send to first
   threads: () => Promise<Thread[]>
   canvas?: CanvasApi // #8: its canvas's frames (the daemon's canvas.ts), while it has some
-  issue?: { view: () => Promise<IssueView>; comment: (body: string) => Promise<unknown> } // #1: the issue (or PR) it was started from (the daemon's pr.ts issueView), a comment as you
+  issue?: { runs?: FlowView[] /* W120: the workflow runs for it, or for its pull request, the newest first */; openRun?: (id: string) => void; view: () => Promise<IssueView>; comment: (body: string) => Promise<unknown> } // #1: the issue (or PR) it was started from (the daemon's pr.ts issueView), a comment as you
   drafts?: DraftsAt // F102: its agent's drafts of replies (ThreadDrafts.tsx)
   threadReply?: (thread: string, body: string) => Promise<unknown> // a reply on a review thread, as you (prThreadReply)
   threadResolve?: (thread: string, resolved: boolean, body?: string) => Promise<unknown> // resolve or unresolve one, a reply first when given

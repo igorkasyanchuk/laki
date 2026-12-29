@@ -126,6 +126,7 @@ worktree archived when it's done, each agent block's permission mode, a deleted 
 on an event, the last one or a sample (`laki flow run --event`), questions answered from the phone, a run parked at a
 breakpoint pushed there with *Continue*, *Step* and *Stop*, and a budget of time and AI money per run (`budget: 60 min,
 $5`). *History…* shows what putting a version back would change, its commands, prompts and permissions marked.
+- **What a run was for**: a workflow run keeps the pull request or issue it's about: found by *#412* in Runs, listed on the issue's panel.
 - **Spec in the tab bar** (Labs, Settings › General › Pages): a page you write for an agent (checklists, tables,
   pictures, diagrams) and send it from the tab bar's Spec button as a message naming its README.md, kept in the
   workspace's storage folder; sent again after a change, it says so. ⌘K: *New spec…*, *Specs: <title>*.

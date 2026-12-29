@@ -1708,6 +1708,8 @@ line, after the tab restarts.
   on GitHub as you (⌘⏎ too), only when you click it; an agent can't. *Send to the agent* puts the whole thread, or one
   comment (its own *Send to the agent*), into the agent's prompt, marked as outside text (anyone can write on an
   issue), for you to say what to do with it. *On GitHub* opens it there.
+  The workflow runs about it, or about the workspace's pull request, are a line under its title (a click opens the run); Workflows'
+  *Runs* shows each run's *PR #412* or *Issue #88*, and its filter finds *#412*, *acme/web#412* or words of the title.
 - *Canvas*: screens an agent drew for you to review at once, each an HTML page at its real size (a 390×844 phone
   screen, a 1440×900 page, each state of a flow), side by side where the agent put them. Ask for "three onboarding
   screens and the landing page" and the agent puts each with `laki canvas put` (MCP's `laki_canvas`); the tab shows

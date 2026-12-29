@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { subjectMatch, subjectOf } from '../src/shared/flowSubject.ts'
 import { check, hints, parse, toFile } from '../src/shared/workflow.ts'
 import { fresh, sleep, until } from './helpers.ts'
 import { neverAsks } from '../src/shared/types.ts'
@@ -542,4 +543,45 @@ test('W71: restart: the stopped run’s agent stops with it; a webhook in a para
   assert.equal((await runsOf('par'))[0].status, 'running', 'not stopped')
   writeFileSync(go, '')
   await until(async () => (l => l.length === 2 && l.every((x: any) => x.status === 'done'))(await runsOf('par')), 'one after the other', 20000)
+})
+
+test('W120: a run’s pull request or issue: from a PR event, from its workspace’s issue, kept by Run again; an address or nothing', async t => {
+  const gh = 'https://github.com/acme/web'
+  assert.deepEqual(subjectOf(`${gh}/pull/412/files`, ' Fix\nit '), { kind: 'pr', repo: 'acme/web', number: 412, title: 'Fix it', url: `${gh}/pull/412` })
+  assert.deepEqual(subjectOf('https://gitlab.example/a/b/c/-/merge_requests/5'), { kind: 'pr', repo: 'a/b/c', number: 5, url: 'https://gitlab.example/a/b/c/-/merge_requests/5' })
+  for (const x of ['javascript:alert(1)//acme/web/pull/1', `${gh}/pull/x`, gh, 12, undefined]) assert.equal(subjectOf(x), undefined, String(x))
+  const s = subjectOf(`${gh}/pull/412`, 'Totals with discounts')
+  for (const q of ['#412', 'acme/web#412', 'ACME/web#412', 'discounts']) assert.ok(subjectMatch(s, q), q)
+  for (const q of ['#41', '#4120', 'web#412', 'acme/api#412', 'refund', '']) assert.ok(!subjectMatch(s, q), q)
+
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  const body = '\n\n## start\ninput: task\nnext: e\n\n## e\nend: success\n'
+  await rig.rpc('flowSave', { id: 'onpr', text: `# On PR\nruns in: main · on: pr.opened${body}` })
+  await rig.rpc('flowSave', { id: 'here', text: `# Here\nruns in: here${body}` })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
+  writeFileSync(join(rig.env.FAKE_GH, 'issue.json'), JSON.stringify({ number: 7, title: 'Login loops', body: 'Steps', url: `${gh}/issues/7` }))
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', issue: `${gh}/issues/7` })
+  const ended = (id: string) => until(async () => (r => r.status === 'done' && r)(await rig.rpc('flowGet', { id })), 'its run over')
+
+  // in a workspace started from an issue
+  const run = await rig.rpc('flowStart', { workflow: 'here', source: 'yours', ws: ws.id, task: 'x' })
+  assert.deepEqual(run.subject, { kind: 'issue', repo: 'acme/web', number: 7, title: 'Login loops', url: `${gh}/issues/7` })
+  await ended(run.id)
+
+  // its PR found: pr.opened starts one, about the PR; the view has it for the list and the panel; again: the same
+  await rig.rpc('prRefresh') // none yet: the next one found is opened
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 412, state: 'OPEN', title: 'Totals', url: `${gh}/pull/412`, statusCheckRollup: [] }))
+  await rig.rpc('prRefresh')
+  const its = await until(async () => (await rig.rpc('state')).flows?.find((f: any) => f.workflow === 'onpr'), 'started by the event')
+  assert.deepEqual(its.subject, { kind: 'pr', repo: 'acme/web', number: 412, title: 'Totals', url: `${gh}/pull/412` })
+  await ended(its.id)
+  assert.deepEqual((await rig.rpc('flowStart', { again: its.id })).subject, its.subject)
+
+  // said by who starts it: an address, else refused; a run about none has none
+  assert.equal((await rig.rpc('flowStart', { workflow: 'onpr', source: 'yours', project: p.id, task: 'x', subject: `${gh}/issues/9` })).subject.number, 9)
+  await assert.rejects(rig.rpc('flowStart', { workflow: 'onpr', source: 'yours', project: p.id, task: 'x', subject: 'nine' }), /the address of a pull request or an issue/)
+  assert.equal((await rig.rpc('flowStart', { workflow: 'onpr', source: 'yours', project: p.id, task: 'x' })).subject, undefined)
 })

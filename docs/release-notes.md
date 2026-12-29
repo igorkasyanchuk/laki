@@ -23,6 +23,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Git stopped halfway (sleep, a restart) leaves a lock file that fails every Ship, Update and commit after: Laki now says so in plain words, with *Remove lock and try again*. One a running git holds is named and never removed.
 - An extension's AI source can say what its answer has to look like (*Its answer's shape*, a JSON Schema; `schema` in widget.json): an answer that doesn't fit leaves the last good data and says where it went wrong.
 - A bot's question that goes with a choice of its own by a time says so on your phone too, in a push, Telegram and Slack: *No answer by 10:00: it goes with “release-2”*, with *Wait for me*; the message then says what it went with.
+- A workflow run keeps the pull request or issue it's about: *PR #412* on its row, a filter over Runs that finds *#412*, and a line of its runs on the workspace's Issue panel.
 
 ## 0.117.0 · Dec 29, 2026
 

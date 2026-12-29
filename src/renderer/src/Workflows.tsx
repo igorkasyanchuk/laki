@@ -19,6 +19,7 @@ import { queueOrder, barsOf, EACH_MAX, ACTIONS, leftWords, TURNS, budgetOf, budg
 import { FLOW_WHY } from '../../shared/island'
 import { budgetFix, callSteps, type CallStep, simTrace, stepsIn } from '../../shared/workflow'
 import { CallSteps } from './WorkflowsCall'
+import { WorkflowRuns } from './WorkflowRuns'
 import type { Past } from '../../shared/workflow'
 import { tabAgent } from '../../shared/install'
 import { bridge, pageNow } from './api'
@@ -59,14 +60,13 @@ export type Ext = { id: string; name: string; on: boolean; every?: number } // w
 type RunTab = { id: string; workspace?: string; kind?: string; preset?: string; profile?: string; perm?: string; mode?: string; name?: string; status?: string } // Run's Agent tab picks among them
 export const W = 180
 const H = 58
-const RUNS_SHOWN = 12
 export const KIND_COLOR: Record<BlockKind, string> = { start: 'teal', agent: 'purple', llm: 'red', bot: 'pink', decide: 'yellow', popup: 'teal', webhook: 'brown', run: 'blue', choice: 'yellow', case: 'yellow', ask: 'orange', action: 'green', wait: 'pink', save: 'lime', extension: 'teal', parallel: 'blue', each: 'blue', call: 'teal', end: 'gray' }
 const STATUS_WORDS: Record<string, string> = { queued: 'queued', running: 'running', waiting: 'asks you', paused: 'paused', done: 'done', stopped: 'stopped', failed: 'failed' }
-const statusWords = (r: { status: string; hold?: number; wait?: FlowRun['wait'] }) => (r.hold ? 'pausing' : r.wait?.kind === 'timer' && r.status === 'waiting' ? `waiting until ${untilWords(r.wait.until, r.wait.tz)}` : r.wait?.kind === 'slot' ? 'waiting for a slot' : STATUS_WORDS[r.status]) // Pause after this block, asked: its block finishing
+export const statusWords = (r: { status: string; hold?: number; wait?: FlowRun['wait'] }) => (r.hold ? 'pausing' : r.wait?.kind === 'timer' && r.status === 'waiting' ? `waiting until ${untilWords(r.wait.until, r.wait.tz)}` : r.wait?.kind === 'slot' ? 'waiting for a slot' : STATUS_WORDS[r.status]) // Pause after this block, asked: its block finishing
 // W9: a wait block's end, short: Thu 18:00 (today's: 18:00); W17: by its zone's clock and this one's when they differ
 const untilWords = (t: number, tz?: string) => (both => (both !== dayClock(t) ? both : new Date(t).toDateString() === new Date().toDateString() ? clock(t) : both))(bothClocks(t, tz, dayClock, t => clock(t)))
 export const asksYou = (r: { status: string; wait?: FlowRun['wait'] }) => r.status === 'waiting' && r.wait?.kind !== 'timer' && r.wait?.kind !== 'slot' // a wait for a time or a slot asks nothing
-const atEnd = (r: { wait?: FlowRun['wait'] }) => r.wait?.kind === 'hold' && r.wait.end !== undefined // parked before the run's end: cur is the block it finished
+export const atEnd = (r: { wait?: FlowRun['wait'] }) => r.wait?.kind === 'hold' && r.wait.end !== undefined // parked before the run's end: cur is the block it finished
 export const same = (a: Sel | null | undefined, w: { id: string; source: WorkflowSource; project?: string }) => !!a && a.id === w.id && a.source === w.source && (a.project ?? '') === (w.project ?? '')
 export const ended = (r: { status: FlowRun['status'] }) => FLOW_ENDED.includes(r.status)
 const breaks = new Map<string, string[]>() // each workflow's breakpoints (keyOf): the canvas's dots, its next Start's
@@ -104,7 +104,6 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
   const [startWs, setStartWs] = useState(first?.start?.ws) // Run workflow › from a workspace's menu or ⌘K: that one, fixed
   const [simming, setSimming] = useState(false) // W7: the sheet simulates instead
   const startIn = (w: WorkflowItem | null, ws?: string, sim = false) => (setStartWs(ws), setSimming(sim), setStarting(w))
-  const [allRuns, setAllRuns] = useState(false)
   const [menu, openMenu] = useMenu()
   const refresh = () => api.call<WorkflowItem[]>('flowList', {}).then(setList, () => setList([]))
   const lastEnd = Math.max(0, ...(view.flows ?? []).map(r => r.ended ?? 0))
@@ -449,52 +448,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
             )}
           </section>
 
-          <section>
-            <div className="sched-head">
-              <h3>Runs</h3>
-              {flows.length > 0 && (
-                <span className="muted small">
-                  {flows.length}
-                  {failed > 0 && <span className="sched-failed"> · {failed} failed</span>}
-                </span>
-              )}
-            </div>
-            {!flows.length ? (
-              <p className="muted small">None yet: open a workflow and Run it.</p>
-            ) : (
-              <div className="sched-list">
-                {(allRuns ? flows : flows.slice(0, RUNS_SHOWN)).map(r => (
-                  <div key={r.id} className="sched-run live wf-run-row" data-status={r.status} role="button" tabIndex={0} onClick={() => setAt({ kind: 'run', id: r.id })} onKeyDown={e => e.target === e.currentTarget && e.key === 'Enter' && setAt({ kind: 'run', id: r.id })}>
-                    <span className="wf-status-dot" />
-                    <b>{r.task || r.name}</b>
-                    <span className="muted">
-                      {r.name}{r.sim ? ' (simulated)' : ''}{r.fromBot ? ` · by ${r.fromBot.name}` : ''} · {r.status === 'waiting' && r.wait?.kind === 'ask' && r.wait.until ? `waits for you · ${leftWords(r.wait.until - Date.now())} left` : statusWords(r)}
-                      {!ended(r) && r.block ? ` · ${atEnd(r) ? 'the end' : r.block}` : ''}
-                    </span>
-                    <span className="sched-run-at">{ago(r.ended ?? r.started)}</span>
-                    <span className="sched-acts" onClick={e => e.stopPropagation()}>
-                      <IconButton
-                        icon="more"
-                        title="More: run again, delete"
-                        onClick={e =>
-                          openMenu(e, [
-                            ...(ended(r) ? [{ label: 'Run again', sub: 'Its task and inputs, the workflow as it is now', icon: 'refresh', run: () => void again(r.id) } as MenuItem, null] : []),
-                            ...(r.status === 'waiting' && r.wait?.kind === 'timer' ? [{ label: 'Continue now', sub: 'It goes on at once, not at its time', icon: 'run', run: () => void waitEnd(r.id, 'continue') } as MenuItem, { label: 'Cancel', sub: 'Stops the run', icon: 'stop', run: () => void waitEnd(r.id, 'cancel') } as MenuItem, null] : []),
-                            { label: 'Delete…', icon: 'trash', danger: true, run: () => void removeRun(r) },
-                          ])
-                        }
-                      />
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-            {flows.length > RUNS_SHOWN && (
-              <button type="button" className="link small sched-more" onClick={() => setAllRuns(a => !a)}>
-                {allRuns ? 'Show fewer' : `Show all ${flows.length}`}
-              </button>
-            )}
-          </section>
+          <WorkflowRuns openMenu={openMenu} flows={flows} failed={failed} open={id => setAt({ kind: 'run', id })} again={again} waitEnd={waitEnd} removeRun={removeRun} />
         </div>
       ) : (
         <div className="wf-page">

@@ -13,3 +13,10 @@
 .sp-issue-big { position: fixed; inset: 0; z-index: var(--z-page); display: grid; place-items: center; padding: var(--sp-6); background: color-mix(in srgb, #000 70%, transparent); cursor: zoom-out; }
 .sp-issue-big img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-m); box-shadow: var(--lift-3); }
 @supports (corner-shape: squircle) { .sp-issue-pic, .sp-issue-big img { corner-shape: squircle; } } /* V12's continuous corners: this page's, out of the first load */
+/* W120: the workflow runs about it, one row */
+.sp-issue-runs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+.sp-run-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+[data-status='running'] > .sp-run-dot { background: var(--running); }
+[data-status='waiting'] > .sp-run-dot, [data-status='paused'] > .sp-run-dot { background: var(--waiting); }
+[data-status='done'] > .sp-run-dot { background: var(--done); }
+[data-status='failed'] > .sp-run-dot { background: var(--error); }
