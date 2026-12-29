@@ -463,8 +463,8 @@ test("W17: a run's zone: its schedule's first, else the workflow's; its wait and
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const here = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const [far, other] = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'].map(z => (z === here ? 'Asia/Tokyo' : z)) // never this machine's
   const soon = (tz: string) => new Date(Date.now() + 3 * 3600000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz })
+  const [far, other] = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'].map(z => (soon(z) === soon(here) ? 'Asia/Tokyo' : z)) // never this machine's clock (the same clock is said once)
   const run = async (tz?: string) => {
     await rig.rpc('flowSave', { id: 'pause', text: WAIT(`wait: until ${soon(tz ?? other)}`).replace('runs in: main', `runs in: main · time zone: ${other}`) })
     const s = await rig.rpc('scheduleSet', { project: p.id, workflow: 'pause', prompt: 'x', when: 'every day at 9am', ...(tz && { tz }) })
