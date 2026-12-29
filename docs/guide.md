@@ -3608,7 +3608,9 @@ where, whose and which PR. It may still start another by saying why, which its A
 A small question can say what the bot does by itself: *Goes with release-2 at 10:00*, 10 minutes to 24 hours on. Nobody
 answered by then: it goes with that option, once, as its own turn (never your approval), and *Change* on the question sends your
 pick after. *Wait for me*, an answer or any message of yours before that drops the time. If the time passed while the Mac slept or Laki
-wasn't running, you get ten minutes more first, once. While the bot is off, paused, quiet or
+wasn't running, you get ten minutes more first, once. A push, Telegram and Slack say the same,
+*No answer by 10:00: it goes with “release-2”*, with *Wait for me* beside the answers; the message there then says what became of
+it. While the bot is off, paused, quiet or
 past its spend it waits, and the question says why. Never one Laki acts on: a merge, a delete, money, a secret, a permission.
 A bot's open question stays docked over its chat's box, with its answers and Open (to its card in the chat), so new
 lines never push it out of sight; with more than one, 1 of n and arrows. It goes once answered.

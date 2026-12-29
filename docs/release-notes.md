@@ -22,6 +22,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Archived workspaces* (⌘K, or *Archived · N* at the foot of the sidebar): all of them, whatever the project, with a search (*#412* too), *Merged* and *Expiring soon*, and Restore or Delete for one or several at once.
 - Git stopped halfway (sleep, a restart) leaves a lock file that fails every Ship, Update and commit after: Laki now says so in plain words, with *Remove lock and try again*. One a running git holds is named and never removed.
 - An extension's AI source can say what its answer has to look like (*Its answer's shape*, a JSON Schema; `schema` in widget.json): an answer that doesn't fit leaves the last good data and says where it went wrong.
+- A bot's question that goes with a choice of its own by a time says so on your phone too, in a push, Telegram and Slack: *No answer by 10:00: it goes with “release-2”*, with *Wait for me*; the message then says what it went with.
 
 ## 0.117.0 · Dec 29, 2026
 

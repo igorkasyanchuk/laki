@@ -184,7 +184,8 @@ Only the Mac calls Telegram (one long poll to `api.telegram.org`); no port opens
   screen (`/screen` and `/diff` send nothing); Recording mode keeps private workspaces out of all of it.
 - **What each level may do** (gates.ts' `TELEGRAM_OK`, an allowlist the daemon checks on every call from the chat):
   *Notify* reads nothing from the chat; *Answer* answers asks, messages an agent, reads the state, a screen, a diff and
-  an agent's reply, turns Do not disturb on or off, asks Laki AI a plain question; *Control* also starts a workspace
+  an agent's reply, turns Do not disturb on or off, asks Laki AI a plain question, keeps a bot's question waiting for you
+  (`botAskWait`, *Wait for me*); *Control* also starts a workspace
   (`wsNew`), on a local branch you have if you name one (`branches` lists them), stops one tab's turn (`stopAll` with its tab, never every turn at once: `/stop` and a card's ⏹) and merges
   a workspace's green PR (`prAct`'s merge only, no force: open, checks passed, GitHub would merge it, and confirmed twice
   in the chat: what it merges, then *Merge #n*); Laki AI or a bot asked there merges a green PR the same way
@@ -214,7 +215,7 @@ Only the Mac calls Slack (its Web API, and one WebSocket out to the address Slac
 - **What it may do** (gates.ts' `SLACK_OK`, an allowlist the daemon checks on every call from Slack): Telegram's *Answer*, whatever
   Telegram's own level. It answers asks, messages an agent, reads the state, a screen, a diff and an agent's reply, can
   search the chats, turns Do not disturb on or off, has a voice clip written down, asks a bot or Laki AI a plain
-  question, and stops every turn at once only with their number typed back (`stop all 3`). A message to a bot there is a paired
+  question, keeps a bot's question waiting for you (*Wait for me*), and stops every turn at once only with their number typed back (`stop all 3`). A message to a bot there is a paired
   person's, never the user's own word. Starting a workspace, merging a PR, ship, any other PR action, archive or delete, settings,
   secrets, terminals and commands, remote access and anything behind Touch ID are never Slack's. An always-allow choice
   or a risky command is answered in Laki.

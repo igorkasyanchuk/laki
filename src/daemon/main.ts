@@ -1692,8 +1692,8 @@ scheduleMod.reportHooks.ai = (from, text) => {
 tgMod.tgHooks.ai = ({ bot, ...p }, rpc) => (tgRpcs.add(rpc), bot ? (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot) }, rpc)) : aiAsk(p, rpc)) // Laki AI from the chat: its tools through rpc, telegram.ts' act (this gate); its backend Settings › AI › From Telegram's
 tgMod.tgHooks.aiPick = ({ bot, ...p }, rpc) => (tgRpcs.add(rpc), aiAnswer({ ...p, ...(bot && { chat: botsMod.botChat(bot) }) }, rpc)) as Promise<{ text?: string }> // a tap on its laki_ask's button: a plain question's pick, its next answer
 // its open laki_ask: the AI page's chat's last message, a plain question not answered yet (one Laki acts on: the Mac's)
-tgMod.tgHooks.aiAsked = bot => (m => (m?.ask && m.ask.picked === undefined && !m.ask.act && !m.ask.perm ? { id: m.ask.id, text: m.text, options: m.ask.options, questions: m.ask.questions } : undefined))(aiState(bot ? { chat: botsMod.botChat(bot) } : {}).chat.at(-1))
-tgMod.tgHooks.botsView = () => botsMod.botsView() ?? []
+tgMod.tgHooks.aiAsked = bot => (m => (m?.ask && m.ask.picked === undefined && !m.ask.act && !m.ask.perm ? { ...(bot && { chat: botsMod.botChat(bot) }), auto: m.ask.auto, id: m.ask.id, text: m.text, options: m.ask.options, questions: m.ask.questions } : undefined))(aiState(bot ? { chat: botsMod.botChat(bot) } : {}).chat.at(-1))
+tgMod.tgHooks.askNow = (chat, id) => botAskNow(chat, id)?.ask; tgMod.tgHooks.botsView = () => botsMod.botsView() ?? []
 // what a Telegram call may say beyond its method: one tab's Stop, never every turn; prAct's merge, never another act or force
 const TG_SAYS: Record<string, (p: Params) => string> = {
   stopAll: p => ((typeof p?.tab === 'string' && p.tab) || typeof p?.count === 'number' ? '' : 'every turn at once (/stopall with how many run)'), // M20: every one only with its count typed back

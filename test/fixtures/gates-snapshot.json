@@ -3079,6 +3079,7 @@
   "aiQuestion": "answer",
   "aiRelay": "control",
   "answer": "answer",
+  "botAskWait": "answer",
   "branches": "control",
   "chatRead": "answer",
   "chatSearch": "answer",

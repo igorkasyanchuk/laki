@@ -47,3 +47,7 @@ file. `autoTick` (botsTick, a minute) at its time marks the option picked and te
 `t.own` stays false, and merge, ship and archive of what it didn't start ask as on its own turn. Off, paused, quiet or past its
 spend: `auto.held` says why, and it goes once none holds it. An answer, typed words, a newer question or `botAskWait` drop it.
 A347: that time gone by in a nap (flowSleep.ts) or before this daemon started: `at` moves ten minutes on (`LAKI_ASK_GRACE_MS`), once (`slept`: `mac`, `laki`; the card says which); what holds it (off, paused, quiet, spend) comes first.
+M55: away from the Mac too (`autoPhone`, shared/askAuto.ts): a push has the line (`Push.by`) and Wait for me as its last option (`Push.wait`;
+phone.ts `takeTap`: `botAskHooks.wait`), a question in Telegram (`askOut`, `asksUp`) or Slack (`askCard`) the same, its tap `botAskWait`
+through their gate (`telegram: 'answer'`). Each keeps its message in step: `prune` (`byNow`, `tgAsksLook`) as the view changes, Slack's
+`asksGone` every 2 s. Webhooks can't be edited: ntfy's third button is Wait for me when there are more than 3.

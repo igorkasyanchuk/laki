@@ -414,7 +414,7 @@ test('P2: a photo or a file in a reply is saved through Laki and its path goes t
 })
 
 test('P3: TELEGRAM_OK is the whole of what a chat can do: one Stop and a merge at Control; never Ship, archive, delete, settings, secrets, terminals, remote access', () => {
-  assert.deepEqual(Object.keys(TELEGRAM_OK).sort(), ['aiMerge', 'aiQuestion', 'aiRelay', 'answer', 'branches', 'chatRead', 'chatSearch', 'diff', 'dndSet', 'prAct', 'screen', 'send', 'state', 'stopAll', 'voiceText', 'wsNew'])
+  assert.deepEqual(Object.keys(TELEGRAM_OK).sort(), ['aiMerge', 'aiQuestion', 'aiRelay', 'answer', 'botAskWait', 'branches', 'chatRead', 'chatSearch', 'diff', 'dndSet', 'prAct', 'screen', 'send', 'state', 'stopAll', 'voiceText', 'wsNew'])
   for (const m of ['longStop', 'input', 'run', 'ship', 'wsArchive', 'wsRm', 'settingsSet', 'secretGive', 'remoteStart', 'telegramSet', 'tabNew', 'turnRewind']) assert.ok(!Object.hasOwn(TELEGRAM_OK, m), m)
   assert.deepEqual([TELEGRAM_OK.wsNew, TELEGRAM_OK.branches, TELEGRAM_OK.stopAll, TELEGRAM_OK.prAct, TELEGRAM_OK.aiQuestion, TELEGRAM_OK.aiMerge, TELEGRAM_OK.aiRelay], ['control', 'control', 'control', 'control', 'answer', 'control', 'control']) // Laki AI's merge and the user's words: Control, as the merge
 })
@@ -1646,6 +1646,61 @@ test("S88: an extension's risky tool ask on Telegram offers Deny alone; a forged
 })
 
 // M45: a bot's question and its Done reach the phone, as an agent's do (botPhone.ts)
+test('M55: a bot’s question that goes with its default says so in its push and where Telegram asked, with Wait for me; tapped, it waits; not, it says what it went with', async t => {
+  const or = await openrouter(t, [], (x: any) => {
+    const m = x.messages.findLast((y: any) => y.role === 'user')
+    const w = typeof m.content === 'string' ? m.content : m.content.map((c: any) => c.text ?? '').join('')
+    if (x.messages.at(-1).role === 'tool' || /did not answer/.test(w)) return reply({ content: 'On it.' })
+    if (/which/.test(w)) return reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_ask', arguments: JSON.stringify({ question: 'Which project?', options: ['web', 'api'], default: 'web', by: '2h' }) } }] })
+    return reply({ content: 'Noted.' })
+  })
+  const { b, rig } = await paired(t, { LAKI_AI_API: or.url, LAKI_PUSH_HOLD_MS: '400', LAKI_ALERTS_A_TAB: '50', LAKI_ALERTS_A_MINUTE: '50' })
+  await rig.rpc('telegramSet', { level: 'answer' })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'fake'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  const chat = `bot:${(await rig.rpc('botAdd', { name: 'Helper' })).id}`
+  const at = () => rig.rpc('aiState', { chat })
+  const open = async () => (await at()).chat.findLast((m: any) => m.ask).ask
+  const idle = () => until(async () => !(await at()).busy, 'its turn over')
+  const keys = (c: Call) => (c.body.reply_markup?.inline_keyboard ?? []).flat() as { text: string; callback_data: string }[]
+  const edit = (rx: RegExp) => until(() => b.of('editMessageText').findLast(c => rx.test(c.body.text)), `edited: ${rx}`) as Promise<Call>
+
+  // the push: the line, the button; tapped: no time any more, its choices still there and still answer
+  await rig.rpc('aiAsk', { chat, text: 'which one?' })
+  await idle()
+  const push = await until(() => b.of('sendMessage').find(c => /Helper asks you/.test(c.body.text)), 'pushed') as Call
+  assert.match(push.body.text, /Which project\?\nNo answer by \d\d:\d\d: it goes with “web”/)
+  assert.deepEqual(keys(push).map(k => k.text), ['1. web', '2. api', '3. Wait for me'])
+  b.tap(keys(push)[2].callback_data)
+  const waits = await edit(/Which project\?\nWaits for you/)
+  assert.deepEqual(keys(waits).map(k => k.text), ['1. web', '2. api'])
+  assert.equal((await open()).auto, undefined)
+  assert.equal((await open()).picked, undefined)
+  b.tap(keys(waits)[1].callback_data)
+  await edit(/Picked: api/)
+  assert.doesNotMatch((await edit(/Picked: api/)).body.text, /No answer by|Waits for you/)
+  await idle()
+
+  // asked from Telegram: the same under the question; Wait for me
+  const here = async (n: number) => (await until(() => b.of('sendMessage').filter(c => keys(c).some(k => /^nav:q:/.test(k.callback_data ?? ''))).length >= n, `asked there ${n}`), b.of('sendMessage').filter(c => keys(c).some(k => /^nav:q:/.test(k.callback_data ?? '')))[n - 1])
+  b.message('Helper: which one here?')
+  const q = await here(1)
+  assert.match(q.body.text, /No answer by \d\d:\d\d: it goes with “web”/)
+  assert.deepEqual(keys(q).map(k => k.text), ['web', 'api', 'Wait for me'])
+  await idle()
+  b.tap(keys(q)[2].callback_data)
+  assert.deepEqual(keys(await edit(/Which project\?[\s\S]*<i>Waits for you/)).map(k => k.text), ['web', 'api'])
+  assert.equal((await open()).auto, undefined)
+
+  // nobody answers: it went with it, and both say so
+  b.message('Helper: which one now?')
+  await here(2)
+  await idle()
+  await rig.rpc('scheduleTick', { now: Date.now() + 2.1 * 3600e3 })
+  await until(async () => (await open()).picked === 'web', 'gone with')
+  assert.equal(keys(await edit(/Which project\?[\s\S]*Went with “web” \(no answer by \d\d:\d\d\)/)).length, 0)
+})
+
 test("M45: a bot's question is pushed once, a tap answers it, over a restart no second one; an act's has no buttons; asked from Telegram: only its own; answered at the Mac first, Quiet, its notifications off: none; its Done once", async t => {
   const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
   const or = await openrouter(t, [], (x: any) => {

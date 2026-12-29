@@ -4,9 +4,11 @@
 // buttons where taps come back; a card Laki acts on, a permission, several questions: their words, answered in Laki. A
 // tap is no word of the user's own (aiAnswer's origin). Called as each is born (bots.ts botTurnEnd, doneUp; ai.ts, ownerAsk.ts
 // for the ones a turn waits on or leaves behind), so a restart sends none again.
+import { autoPhone, WAIT, WAITS } from '../shared/askAuto.ts'
 import { cardOpts } from '../shared/botLive.ts'
 import { type AiMsg, askOpen, type Bot } from '../shared/types.ts'
 import { aiAnswer, aiHooks, thread } from './ai.ts'
+import { botAskWait } from './askAuto.ts'
 import { botOf } from './bots.ts'
 import { log, state } from './core.ts'
 import { botAskHooks, hidden, holding, ON_MAC, ownMute, quiet, rowOf, send, to } from './phone.ts'
@@ -32,6 +34,9 @@ export function phoneBotAsk(chat: string, m: AiMsg, shown?: Shown) {
   const ask = m.ask
   if (!b || !ask || ask.cont || ask.picked !== undefined) return
   botAskHooks.open = (chat, id) => !!cardAt(chat, id)
+  // M55: its time, for the messages it's in: the line, and whether Wait for me is still something to say
+  botAskHooks.auto = (chat, id) => (a => ({ by: (a && redact(autoPhone(a))) || WAITS, timed: !!a?.auto && !a.auto.done, done: !!a?.auto?.done }))(botAskNow(chat, id)?.ask)
+  botAskHooks.wait = (chat, id) => botAskWait({ chat, id })
   botAskHooks.pick = (chat, id, n) => aiAnswer({ chat, id, n, origin: TAP }, aiHooks.local!)
   const about = [...(ask.about ?? []), ...(ask.act?.items ?? (ask.act ? [ask.act] : [])).map(i => i.id)]
   const ws = wsOf(about)[0]
@@ -41,7 +46,9 @@ export function phoneBotAsk(chat: string, m: AiMsg, shown?: Shown) {
     if ((!t.hook && !t.tg && !t.sl) || !now || now.notify === 'off' || !cardAt(chat, ask.id) || quiet(ws, true) || ownMute(ws) || secret(about)) return
     const plain = !ask.act && !ask.perm && !ask.questions && !cardOpts(ask.options).more && ask.options.every(l => redact(l) === l)
     const text = [m.text, ...(ask.questions?.map(q => `• ${q.text}`) ?? []), !plain && ON_MAC].filter(Boolean).join('\n')
-    send(t, { event: 'waiting', workspace: ws ? ws.name || ws.id : 'Laki', tab: '', agent: now.name, title: `${now.name} asks you`, question: redact(text).slice(0, 500), ...(plain && { options: ask.options.map((label, i) => ({ n: i + 1, label })) }) }, plain ? { bot: { chat, id: ask.id }, key: JSON.stringify(ask.options) } : undefined, { what: `bot ${now.name}` })
+    const by = redact(autoPhone(ask))
+    const wait = plain && ask.auto ? ask.options.length + 1 : undefined
+    send(t, { event: 'waiting', workspace: ws ? ws.name || ws.id : 'Laki', tab: '', agent: now.name, title: `${now.name} asks you`, question: redact(text).slice(0, 500), ...(by && { by, wait }), ...(plain && { options: [...ask.options.map((label, i) => ({ n: i + 1, label })), ...(wait ? [{ n: wait, label: WAIT }] : [])] }) }, plain ? { bot: { chat, id: ask.id }, key: JSON.stringify(ask.options) } : undefined, { what: `bot ${now.name}` })
   }
   if (!holding()) return go()
   log(`push held: ${b.name} asks, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still does`)

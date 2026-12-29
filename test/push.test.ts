@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createDecipheriv, createECDH, createPublicKey, hkdfSync, verify } from 'node:crypto'
-import { PAYLOAD_MAX, type Push, pushRequest, subOk, tapOf, tapSig, vapidNew, webPushPayload, webPushRequest } from '../src/daemon/push.ts'
+import { PAYLOAD_MAX, type Push, plainPush, pushRequest, subOk, tapOf, tapSig, vapidNew, webPushPayload, webPushRequest } from '../src/daemon/push.ts'
 import { BOT_KEY, connect, fresh, sleep, until } from './helpers.ts'
 
 const p = { event: 'waiting', workspace: 'fix-login', tab: 't1', agent: 'claude', question: 'Run rm -rf build?' } as const
@@ -51,6 +51,14 @@ test('push choices: as text in every format; with a nonce, ntfy actions (JSON, t
   assert.equal(typeof pushRequest({ format: 'ntfy', url: 'https://ntfy.sh/mine' }, { ...q, nonce: '00112233aabbccdd' }).body, 'string') // no reply topic: text
   const auth = JSON.parse(String(pushRequest({ format: 'ntfy', url: 'https://ntfy.example/mine?auth=XYZ', replyTopic: 'xyz' }, { ...q, nonce: '00112233aabbccdd' }).body))
   assert.equal(auth.actions[0].url, 'https://ntfy.example/mine-xyz?auth=XYZ') // the topic's auth goes with the tap
+})
+
+test('M55: a bot’s question with a time: its line in the text, and Wait for me kept as ntfy’s third button', () => {
+  const p = { event: 'waiting' as const, workspace: 'Laki', tab: '', agent: 'Helper', title: 'Helper asks you', question: 'Which?', by: 'No answer by 10:00: it goes with “a”', wait: 4, options: ['a', 'b', 'c', 'Wait for me'].map((label, i) => ({ n: i + 1, label })), nonce: 'n1', key: 'k' }
+  const j = JSON.parse(String(pushRequest({ url: 'https://ntfy.example/laki', format: 'ntfy', answer: true, replyTopic: 'back' }, p).body))
+  assert.equal(j.message, 'Which?\nNo answer by 10:00: it goes with “a”\n1. a\n2. b\n3. c\n4. Wait for me')
+  assert.deepEqual(j.actions.map((a: { label: string }) => a.label), ['1. a', '2. b', '4. Wait for me'])
+  assert.equal(plainPush('titles', p).by, undefined, 'titles only: not its choice')
 })
 
 test('ntfy past 3 choices: none dropped (all in the text); with a page to go to, the first 2 and More (n)… opening it', () => {
