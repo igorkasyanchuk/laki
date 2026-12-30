@@ -229,7 +229,8 @@ sees every project's; a repo's own (`.laki/extensions`) only its project's. Turn
 that action, or fetches again (`refresh`). The handler gets `$LAKI_EVENT` (its name), the event as JSON on stdin and in
 `$LAKI_EVENT_FILE` (deleted after), and `$LAKI_REFRESH_REASON` `event:<name>`. A per-workspace one gets its own
 workspace's events only, in that instance; a global one gets every event once. One handler runs at a time per
-extension, 20 wait at most (past that the oldest is dropped); each is a run in its inspector.
+extension, 20 wait at most (past that the oldest is dropped: `laki widget events` says *dropped by <id> (queue full)*, and its page
+how many today: a quicker handler, or a `refresh`, keeps up); each is a run in its inspector.
 
 ```json
 { "on": { "turn.done": "note", "pr.checks.failed": "refresh" },

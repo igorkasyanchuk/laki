@@ -11,7 +11,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { CUSTOM_EVENT, type EventSent, type Gate, type GateHeld, type WidgetEvent, type WidgetStream, type Workspace } from '../shared/types.ts'
 import { actionCmd, gateOf, TIMEOUTS, timeoutOf } from '../shared/widgetSchema.ts'
-import { dataOf, type Entry, envOf, eventWs, exec, faceOf, placesOf, type Failed, find, guarded, inProj, instOk, isObj, keep, keyOf, lastLine, onOf, outside, ownFetch, ran, RUN_JS, scoped, shown, sourceOf, tail, trusted, where, widgetAction, widgetRun, widgets, wLog, wsEnv, wsInfo, type WsInfo } from './widgets.ts'
+import { dataOf, type Entry, envOf, eventWs, exec, faceOf, placesOf, type Failed, find, guarded, inProj, instOk, isObj, keep, keyOf, lastLine, onOf, outside, ownFetch, ran, readStore, RUN_JS, scoped, shown, sourceOf, tail, trusted, where, widgetAction, widgetRun, widgets, wLog, wsEnv, writeStore, wsInfo, type WsInfo } from './widgets.ts'
 import type { Gating } from '../shared/types.ts'
 import { agentIn, broadcast, callerAgent, changed, devLog, rtOf, state } from './core.ts'
 import { hidden } from './phone.ts'
@@ -19,6 +19,8 @@ import { killGroup, own } from './resources.ts'
 import { heldNamed, heldSays, scriptText } from './widgetEnv.ts'
 import { filesHash } from './widgetTrust.ts'
 import { dir } from './dir.ts'
+import { dayKey } from '../shared/day.ts'
+import { droppedOn } from './widgetSpend.ts'
 import { approve, granted, grantKey, keepGrant } from './widgetTools.ts'
 import { LOG_RUN, xlog } from './widgetLogs.ts'
 import { safeOn, safeSeen } from './safe.ts'
@@ -71,6 +73,17 @@ export async function eventsWait(o: { after?: number; ws?: string[]; type?: stri
 const draining = new Set<string>()
 const sent: EventSent[] = []
 export const eventHooks: { missed?: (names: string[], project: string, why: string) => void /* W70: events not read: each listening workflow's Last events */; flows?: (name: string, payload: Record<string, unknown>, ws: string | undefined, agent: string | undefined, hops: number) => { flows: string[]; refused: string[] }; listens?: (name: string, project?: string) => boolean } = {}
+// U244: the oldest of a full queue let go: its record says so, and today's count (its page's chip)
+function dropped(w: Entry, j: Job) {
+  wLog(w, `event ${j.name}: dropped, ${QUEUE_MAX} more waiting`, 'warn')
+  j.rec.widgets = j.rec.widgets.filter(x => x !== w.id)
+  j.rec.dropped = [...(j.rec.dropped ?? []), w.id]
+  const s = readStore(w.id)
+  s.dropped = { day: dayKey(new Date()), n: droppedOn(s) + 1 }
+  writeStore(w.id, s)
+  w.s = { ...w.s, dropped: s.dropped }
+  changed()
+}
 // some extension that's on, or a workflow (workflow.ts' listens), answers that event: inbound.ts reads GitHub for it only then
 // project: one that hears it there (a repo's extension or workflow its own project's, a global one any)
 export const listened = (name: string, project?: string) => [...widgets.values()].some(w => onOf(w) && handlerOf(w, name) && (!project || !w.project || w.project === project)) || !!eventHooks.listens?.(name, project)
@@ -112,9 +125,9 @@ export function widgetEvent(name: WidgetEvent, extra: Record<string, unknown> = 
       continue
     }
     q.push({ name, json, h, ws: at, gone: scoped(w) && going ? i : undefined, hops, agent: o.from?.agent, of: x?.id, hid: hidden(x), rec, tab: tab?.id, at: head.at })
-    if (q.length > QUEUE_MAX) wLog(w, `event ${q.shift()!.name}: dropped, ${QUEUE_MAX} more waiting`, 'warn')
-    queues.set(w.id, q)
     rec.widgets.push(w.id)
+    if (q.length > QUEUE_MAX) dropped(w, q.shift()!)
+    queues.set(w.id, q)
     void drain(w.id)
   }
   return rec

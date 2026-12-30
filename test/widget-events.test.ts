@@ -1,4 +1,5 @@
 // Extensions' events (widget.json's on), streams (stream: true) and push (laki widget push)
+import type { EventSent } from '../src/shared/types.ts'
 import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -68,6 +69,13 @@ test('events: a turn runs a handler with the event on stdin, its data and toast;
   await until(() => existsSync(join(home, 'q.log')) && readFileSync(join(home, 'q.log'), 'utf8').trim().split('\n').length === 21, '21 handled', 15000)
   await sleep(400)
   assert.equal(readFileSync(join(home, 'q.log'), 'utf8').trim().split('\n').length, 21, '4 dropped')
+  // U244: said on their records, never as reached, and counted today
+  const recs = (await rig.rpc('widgetEvents')) as EventSent[]
+  const lost = recs.filter(r => r.dropped?.includes('slow'))
+  assert.equal(lost.length, 4)
+  assert.ok(lost.every(r => !r.widgets.includes('slow')))
+  assert.equal((await rig.rpc('state')).widgets.find((x: { id: string }) => x.id === 'slow').dropped, 4)
+  assert.match((await rig.cli('widget', 'events')).out, /dropped by slow \(queue full\)/)
 })
 
 test('events: a PR\'s checks failing and its merge, once per head; nothing replayed after a restart', async t => {
