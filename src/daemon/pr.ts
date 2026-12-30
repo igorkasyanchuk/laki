@@ -193,7 +193,7 @@ export function prSoon(ws: string) {
 // GitHub holds it for a maintainer's approval (a fork's PR): waiting, not failed (the PR's held, Approve and run)
 // a statusCheckRollup item as gh sends it
 type Rollup = { conclusion?: string; state?: string; status?: string; name?: string; context?: string; workflowName?: string; detailsUrl?: string; targetUrl?: string; startedAt?: string; completedAt?: string }
-function checkOf(c: Rollup): Check {
+export function checkOf(c: Rollup): Check {
   const s = String(c.conclusion || c.state || '').toUpperCase()
   const state: Check['state'] = s === 'CANCELLED'
     ? 'cancelled'
@@ -216,7 +216,7 @@ const checkTime = (t: unknown) => (typeof t === 'string' && !t.startsWith('0001'
 // fixed check would read as failing; one not finished and not started yet (no time, or Go's zero time) is the newest. A
 // finished one goes by when it really ran (its start, else its end, else the oldest): cancelled before it started, it
 // never beats the run that replaced it
-function newest(rollup: Rollup[]): Rollup[] {
+export function newest(rollup: Rollup[]): Rollup[] {
   const at = (c: Rollup) => (c.status === 'COMPLETED' ? checkTime(c.startedAt) || checkTime(c.completedAt) || 0 : checkTime(c.startedAt) || Infinity)
   const by = new Map<string, Rollup>()
   for (const c of rollup) {
@@ -1437,7 +1437,7 @@ const REVIEW_QUERY = `query($owner: String!, $repo: String!, $pr: Int!) {
 // a PR's review threads, and who you are on GitHub; all: everyone's comments (the full review's, for you to read), else
 // only what an agent may act on. Hidden on GitHub (spam, off-topic, outdated, resolved): out for every reader, hidden says how many
 // notes: its review summaries (CHANGES_REQUESTED or COMMENTED, with words) and plain comments, by the same rule
-async function reviewThreads(at: At, pr: number, all = false): Promise<{ threads: Thread[]; notes: Note[]; me: string; dropped: number; hidden: number }> {
+export async function reviewThreads(at: At, pr: number, all = false): Promise<{ threads: Thread[]; notes: Note[]; me: string; dropped: number; hidden: number }> {
   const { stdout } = await exec(at, 'gh', ['api', 'graphql', '-F', 'owner={owner}', '-F', 'repo={repo}', '-F', `pr=${pr}`, '-f', `query=${REVIEW_QUERY}`], { timeout: 20000 }).catch(e => {
     throw new Error(`gh couldn't read the review comments: ${String(e.stderr || '').trim().split('\n')[0] || 'it failed'}`)
   })

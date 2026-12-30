@@ -443,6 +443,7 @@ export const GATES: Record<string, Gate> = {
   prFix: { who: 'from', agent: 'own', remote: 'full' },
   prLabel: { who: 'from', agent: 'own', remote: 'full' },
   prLabels: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  prRead: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // A353: one PR of a project, read only
   prList: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   prLog: { who: 'from', agent: 'own', remote: 'answer', read: true },
   prArtifacts: { who: 'from', agent: 'own', remote: 'answer', read: true }, // its PR's reports on GitHub, read

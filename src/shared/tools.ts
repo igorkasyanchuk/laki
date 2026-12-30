@@ -1852,10 +1852,12 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_prs',
     title: 'Pull requests',
     does: 'read', world: true,
-    description: "Open pull requests on GitHub in a project's repo (gh pr list), or in every project's: who: mine (the user's), others (everyone else's: to review), all. Each with its author, branch, review state, and the workspace that has it, if one does.",
-    inputSchema: obj({ project: str('a project id (default: every git project)'), who: { type: 'string', enum: ['mine', 'others', 'all'] } }),
+    description: "Open pull requests on GitHub in a project's repo (gh pr list), or in every project's: who: mine (the user's), others (everyone else's: to review), all. Each with its author, branch, review state, and the workspace that has it, if one does. number (with project): that PR alone: checks, open threads, what it changes, its base's CI.",
+    inputSchema: obj({ number: { type: 'number' }, project: str('a project id (default: every git project)'), who: { type: 'string', enum: ['mine', 'others', 'all'] } }),
     max: 12000,
     run: async a => {
+      if (a.number !== undefined && !a.project) throw new Error('number: which project’s? (project)')
+      if (a.number !== undefined) return outside('A pull request’s words', await rpc('prRead', { project: a.project, number: a.number }, 60000)) // A353
       const v: View = await rpc('state')
       const ps = v.projects.filter(p => p.git !== false && !p.kind && (!a.project || p.id === a.project || p.name === a.project))
       if (!ps.length) throw new Error(a.project ? `no git project ${a.project}` : 'no git projects')

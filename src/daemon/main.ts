@@ -92,7 +92,7 @@ import * as botWork from './botWork.ts'; import { giveUpCard } from './botGiveUp
 import { botTurn, botTurns } from './botTurns.ts'
 import { reviewAgentNotes, reviewNote, reviewNoteHide } from './reviewNotes.ts'; import * as threadMod from './threadDrafts.ts'
 import { askNow, askWait, clientAsked, clientAskNo } from './askWaits.ts'
-import { inbox, mailList, mailPut, shared } from './mailbox.ts'; import { glanceList, glanceMark, glancePut, glanceRemove } from './glance.ts'
+import { inbox, mailList, mailPut, shared } from './mailbox.ts'; import { prRead } from './prRead.ts'; import { glanceList, glanceMark, glancePut, glanceRemove } from './glance.ts'
 import { botAgentAnswer } from './botAnswer.ts'
 import * as botKit from './botKit.ts'
 import * as vaultMod from './botVault.ts'; import { leftoverApi } from './leftovers.ts'
@@ -664,7 +664,7 @@ const api = {
   prAttach: (p: In<typeof prMod.prAttach>) => prMod.prAttach(p), // the app's Attach PR, related's Make primary: { ws, pr: a URL or number }
   prNever: (p: In<typeof prMod.prNever>) => prMod.prNever(p), prDetach: (p: In<typeof prMod.prDetach>) => prMod.prDetach(p), // { ws }: its linked PR to related (not its own)
   phoneTick: () => phoneMod.phoneTick(), // answers from the phone now (tests: not every 5 s)
-  prList: (p: In<typeof prMod.prList>) => prMod.prList(p), // Laki AI's laki_prs: a project's open PRs
+  prList: (p: In<typeof prMod.prList>) => prMod.prList(p), prRead: (p: In<typeof prRead>) => prRead(p), /* A353 */ // Laki AI's laki_prs: a project's open PRs
   prRefresh: (p?: { ws?: string }) => (p?.ws ? prMod.prScanWs(String(p.ws)) : prMod.scanPRs(false, undefined, 'refresh')), // every PR again now (the status bar's Refresh): one scan at a time, so autoPR never sends twice; { ws }: the one you picked, now
   webhookTest: ({ from: _, ...p }: In<typeof phoneMod.webhookTest>) => (webhookOk(p.url), phoneMod.webhookTest(p)), // S5: yours only (AGENT_NO), and not your network's
   telegramSet: ({ from: _, ...p }: In<typeof tgMod.telegramSet>) => tgMod.telegramSet(p), // Settings › Telegram: the bot's token (getMe), its level and switches, Unpair; yours only (AGENT_NO, REMOTE_NO, no client's)

@@ -186,3 +186,7 @@ fenced as data, "say so and stop"; a PR only that names isn't guessed as its wor
 (`checkFor`, in memory: after a restart any check ends the step) leave one alone when a newer turn of that tab ended meanwhile (its own
 check, queued by verify.ts' `again`, tells it: as the one before ended, passed or over, when that turn changed nothing (`ends`), and at once when the
 project has no check any more). A failed one is told as it was: the newer turn's check isn't run then.
+
+**A PR by its number** (A353, `prRead.ts`, `laki_prs`' `number` with `project`): a bot's commands can't use `gh`: the sandbox hides `~/.config/gh` and the
+Keychain (`shared/wrap.ts`), on purpose. The daemon asks instead, with two reads (`gh pr view`, the threads' GraphQL query) and the base branch's check runs (`checkRuns`), so no
+token reaches the bot. `botScope` keeps it to the bot's projects by `project`; the answer is redacted and fenced. Comment, label and rerun stay `laki_pr`'s, which ask first. Tested in `test/bot-gh.test.ts`.
