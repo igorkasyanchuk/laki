@@ -1353,7 +1353,10 @@ ends; what you sent from the Mac still waits after Laki restarts, and goes then.
 (or keyboard focus, or always on a touch screen): *Copy*, *Edit* (its words into the box), *Edit from here* (the chat
 goes back to before it, its words into the box), *Send again* and *Delete* (it and what came after; asked first when
 answers follow it; what those answers did stays done); a bot's, a spec's and the studio's chats have it too, the
-Reader's and Side chat's *Copy*, *Edit* and *Send again* only (an agent's turn is never undone). In the Reader, *Reply* on
+Reader's and Side chat's *Copy*, *Edit* and *Send again* only (an agent's turn is never undone). An answer in the Reader has
+*Forward* too: pick another live agent or a bot, and the answer lands in its box after what was there, signed (*From api ·
+claude*) and marked as another's words, not your ask; add yours and send, or ⌥-click the name to send at once (a busy
+one's queued). A text with a key in it doesn't go to a bot. In the Reader, *Reply* on
 a message of yours or an answer (each answer has *Copy* and *Reply*) puts *Replying to: …* over the box: your next message
 goes under a short quote of that one, so "do this one differently" points at it; Esc or × drops it, and it's kept with the
 draft. A command (`/compact`) goes without it. The chat it ends stays in the page's sidebar (the last 100): a click takes one up again (its claude or codex session
@@ -3913,7 +3916,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘-click | a file or folder link in a terminal (Claude Code's paths): a file of the workspace opens in the preview, a folder in Finder, another document in its app (an app, a script, an Xcode project or an HTML page: shown in Finder). A web address, or a link behind words (Claude Code's), opens on ⌘-click too: a plain click only puts the keyboard in the terminal (in a browser elsewhere, a phone, a tap opens it); hovering shows where any link goes. Resting on a GitHub PR or issue link shows its card (title, state, author, size; a click opens it on GitHub), and on a picture (a file of the workspace, a pasted screenshot, any picture on this Mac by its full path such as `/tmp/…/shot.png`, an https one) shows the picture |
 | select, then *Reply* | in a terminal: the pill under the selected text quotes it to that tab's agent (an agent tab, or a shell running one; a plain shell has no Reply, ⌥ still offers a new workspace, tab or Laki AI) with your words; ⏎ puts both in its prompt for you to finish, ⌘⏎ sends them (after its turn if it's working) |
 | select, then a quick reply | yours, beside *Reply* (Settings › Prompt templates › *Quick replies on selected text*): a click puts the quote and its words in the prompt, ⌥-click sends them |
-| select, hold ⌥ | the pill offers more: *New workspace* (the new-workspace page with the text as its prompt), *New tab here* (your default agent, started with it), *Ask Laki AI* |
+| select, hold ⌥ | the pill offers more: *New workspace* (the new-workspace page with the text as its prompt), *New tab here* (your default agent, started with it), *Ask Laki AI*, *Another agent or bot…* (its words, signed, in that one's box) |
 | ⌘← / ⌘→, ⌥← / ⌥→, ⌘⌫ | in a terminal: the line's start / end, a word back / on, delete the line (Settings › Terminal) |
 | Space (a file's row focused) | Quick Look (macOS): the file in macOS's preview, from Changes, the Review tab's files, Files and Artifacts; also in a file's right click. Not for a deleted file or a workspace on an SSH host or in the cloud |
 | Drag a file's row out | The file itself to Finder, Slack, a mail or a browser's upload box: from Changes, the Review tab's files, Files, Artifacts and a turn's files in the Reader. Only a file on this Mac (not an SSH host's or a cloud workspace's, not from a phone) |

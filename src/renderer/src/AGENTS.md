@@ -8,6 +8,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 |---|---|
 | `src/renderer/src/deskUndo.ts` | U349, pure: a step of My Desk's layout taken back, fitted to what's on it now |
 | `src/renderer/src/FirstTasks.tsx` | U343: three first tasks under New workspace's empty box, lazy |
+| `src/renderer/src/forward.ts` | C60: Forward's menu: an answer or a selection into another agent's box or a bot's (lazy, from App.tsx) |
 | `src/renderer/src/Glance.tsx` | F283: Glance (Labs, `settings.glance`, laki://glance, lazy, glance.css): the cards bots and agents keep, by project; read again as the view's `glance.at` moves; ticks, pin, new, Remove with Undo (`glanceMark`, `glanceRemove`) |
 | `src/renderer/src/closedPages.ts` | the last 10 closed Browsers pages (App.tsx closePage), across restarts too (`keptLoad`; F77, the + menu's Kept): `closedPush`, `closedPop` (an Undo's own, else the newest for ⇧⌘T), each with its address, name, color, group and pin (`test/closed-pages.test.ts`) |
 | `src/renderer/src/clock.ts` | times, one hour style: `clock`, `dayClock`, `hc` (Settings › Appearance › Time over the Mac's 24-hour switch over the language's), `weekStart` (the Mac's first weekday), `clockPrefs` (main.tsx, App.tsx); text.ts re-exports them (`test/clock.test.ts`) |

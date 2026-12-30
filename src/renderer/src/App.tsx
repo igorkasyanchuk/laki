@@ -22,7 +22,7 @@ import { type PeekText, peekText } from './peek'
 import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
 import { PICKER_KEY } from './text'
 import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey, unshift } from '../../shared/keys'
-import { aiCompleteOf, completeOf, keepFile, VoiceBar } from './PromptInput'
+import { aiCompleteOf, chatDrafts, chatDraftSet, completeOf, keepFile, VoiceBar } from './PromptInput'
 import { ACHIEVEMENTS, earnedBy, pageEarns, upsOf, wentUp } from '../../shared/achievements'
 import { hasCap } from '../../shared/caps'
 import { opinionAgent } from '../../shared/opinion'
@@ -1323,11 +1323,15 @@ export function App() {
   // a terminal's ⌘-clicked file:// link: a file of the tab's workspace in the preview, anything else as Finder would
   // (main's open-path, which follows links: a workspace's file by its real path too); a host's only in the preview,
   // through the daemon; a browser has no Finder
+  // C60: Forward: an answer's or a selection's words to another agent's box or a bot's
+  const pillAt = () => document.querySelector('.term-reply')?.getBoundingClientRect() ?? new DOMRect(innerWidth / 2, innerHeight / 2, 0, 0)
+  const forward = (id: string, text: string, at: DOMRect) => void import('./forward').then(m => view && showMenu(at, m.forwardItems(view, id, text, { call: api.call, reader: inReader, tab: t => (x => x && selectTab({ id: t, workspace: x.workspace }))(byId(t)), bot: b => setDialog({ bots: b }), chat: { get: k => chatDrafts()[k], set: chatDraftSet }, toast })), fail)
   // Reply's targets for a tab's selected text: the tab when an agent runs in it, else its workspace's live agents
   // ⌥ by Reply: the selection as a new workspace's prompt (the page filled in), a new agent tab's here, or Laki AI's question
   const selectionTo = (id: string) => (text: string, how: SelectionUse) => {
     const w = view?.workspaces.find(x => x.id === byId(id)?.workspace)
     const said = text.trim()
+    if (how === 'agent') return forward(id, said, pillAt())
     if (how === 'workspace') return newWs(projOf(w)?.kind ? undefined : w?.project, { prompt: said }) // a terminal's: you pick the project
     if (how === 'tab') return void (w && call<TabView>('tabNew', { ws: w.id, preset: settings.agent ?? 'claude', prompt: said }).then(selectTab, () => {}))
     if (!aiOn(settings)) return toast('Laki AI is off: Settings › AI')
@@ -1888,6 +1892,7 @@ export function App() {
     ...(hasCap(view, 'second.opinion') && { opinion: (t: TabView, rest?: boolean) => api.call('secondOpinion', { ws: t.workspace, rest, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], t.workspace) }), ...(hasCap(view, 'opinion.kept') && { opinionLast: (t: TabView, sent?: number[]) => api.call('opinionLast', { ws: t.workspace, ...(sent && { sent }) }) }) }), // a turn card's Second opinion (Opinion.tsx), its last one kept
     turnChips: (t, marks) => <TurnChips marks={marks} widgets={view?.widgets ?? []} open={m => setDialog({ widget: m.widget, turn: { tab: t.id, at: m.at }, back: dialog })} />,
     shelf: t => view?.stash?.[t.workspace], // C59
+    forward: (t, text, at) => forward(t.id, text, at),
     composer: t => <ComposerMarks widgets={view?.widgets ?? []} ws={t.workspace} api={widgetApi} />, // C13: the extensions over its prompt box
     ...(!view?.managed?.allowRules && { alwaysAllow: t => void alwaysAllow(t).catch(() => {}) }),
     ...(aiOn(view?.settings) && hasCap(view, 'ask.explain') && { explain: tab => call('askExplain', { tab }) }), // a command ask's ?: Laki AI's words for it
