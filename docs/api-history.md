@@ -529,3 +529,4 @@ needs no bump: `settingsSet` keeps any field.
 518: `widgetSet` takes `awake` (yours, never an agent's): an extension fetched with no window shown; the view's `awake` (unset: it can't be) (F130)
 519: `tryStronger` { ws, what?: `ci` } (yours, never an agent's): a Done check or Fix CI that gave up gets one turn on the next model up or more effort, else another agent with the text a draft; `CheckRun.stronger` its words while over (A231)
 520: `inbox` gives the unread 20 and 32 KB at a time, marking only those read, with `more`; `show` (one by its id), `before` (all's older ones) (A289)
+521: `secretKeep`'s value can be a 1Password reference (`op://vault/item/field`; Laki's window only): `op read` once, its answer in the 0600 file (C57)

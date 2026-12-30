@@ -582,6 +582,7 @@ export function Switch({ on, onChange, tip, className = '', disabled, children }
 // buttons (a widget's modal), the index picked, -1 for none; check: a checkbox under the text, its on as it was left.
 type Choice = { label: string; primary?: boolean; danger?: boolean }
 type Check = { label: string; on: boolean }
+const maskAs = (v: string) => (/^op:\/\//.test(v) ? 'text' : 'password') // C57: a 1Password reference is no secret
 type Field = { value: string; placeholder?: string; multi?: boolean; secret?: boolean; options?: { value: string; label: string }[] } // multi: a text box (Enter a new line, ⌘⏎ OK); secret: masked as typed; options: a dropdown of them (askPick)
 // a line of ask's facts, under its text; icon: a name (Icon) or an emoji; tone: its icon's color (ok green, warn amber,
 // bad red); chip: a pill before the value in that tone (a PR's Merged); pr: a PR's state (Info's prState: open, draft,
@@ -789,7 +790,7 @@ export function AskHost() {
             ) : a.field.multi ? (
               <textarea defaultValue={a.field.value} placeholder={a.field.placeholder} rows={6} onChange={e => (a.field!.value = e.target.value)} />
             ) : (
-              <input type={a.field.secret ? 'password' : undefined} autoComplete={a.field.secret ? 'off' : undefined} defaultValue={a.field.value} placeholder={a.field.placeholder} spellCheck={false} onChange={e => (a.field!.value = e.target.value)} />
+              <input type={a.field.secret ? maskAs(a.field.value) : undefined} autoComplete={a.field.secret ? 'off' : undefined} defaultValue={a.field.value} placeholder={a.field.placeholder} spellCheck={false} onChange={e => ((a.field!.value = e.target.value), a.field!.secret && (e.target.type = maskAs(e.target.value)))} />
             )}
           </label>
         )}

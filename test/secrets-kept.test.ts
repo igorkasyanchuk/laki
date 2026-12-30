@@ -2,8 +2,8 @@
 // 0600 file of Laki's data, only its name in the view; the next ask of the same name shows it saved, one click gives it;
 // the project's wins over the global one; Remove forgets it; an agent can't.
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until, shared } from './helpers.ts'
 
@@ -289,4 +289,36 @@ test("R193: a restarted ask holds nothing back: its agent went on, so a permissi
   await rig.rpc('send', { target: id, text: 'perm bash :: npm run build' })
   await until(async () => (await its()).ask?.options.length, 'its next ask')
   assert.match((await rig.cli('answer', ws.id)).out, /npm run build/)
+})
+
+test("C57: /secret takes a 1Password reference: op's answer in the 0600 file, once; nowhere else; no op, a refusal, another window's or an agent's call: nothing attached", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const ref = 'op://Work/Stripe/key'
+  const keep = (value: string, o = {}) => rig.rpc('secretKeep', { value, label: 'STRIPE_KEY', ws: ws.id, ...o })
+  const kept = () => readdirSync(dirname(path)).length
+  await assert.rejects(keep(ref), /op isn't installed: brew install 1password-cli/)
+  mkdirSync(join(rig.home, 'bin'), { recursive: true })
+  const op = (body: string) => writeFileSync(join(rig.home, 'bin', 'op'), `#!/bin/sh\necho "$@" >> "$HOME/op.args"\n${body}\n`, { mode: 0o755 })
+  const value = ['fake', 'from', 'op'].join('-')
+  op(`printf ${value}`)
+  const { path } = await keep(` ${ref} `)
+  assert.equal(readFileSync(path, 'utf8'), value)
+  assert.equal(statSync(path).mode & 0o777, 0o600)
+  assert.equal(readFileSync(join(rig.home, 'op.args'), 'utf8'), `read --no-newline ${ref}\n`, 'asked once')
+  const n = kept()
+  op(`echo ${value}; echo '[ERROR] 2026/12/31 01:02:03 authorization prompt dismissed, please try again' >&2; exit 1`)
+  await assert.rejects(keep(ref), (e: Error) => e.message === "1Password's op: authorization prompt dismissed, please try again")
+  op('exit 0')
+  await assert.rejects(keep(ref), /field is empty/)
+  op(`printf ${value}`)
+  const cli = await fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${rig.info().token}`, 'content-type': 'application/json' }, body: JSON.stringify({ method: 'secretKeep', params: { value: ref, label: 'X', window: true } }) })
+  assert.ok((await cli.json()).error, "not the app's window")
+  assert.equal(kept(), n, 'nothing attached by any of them')
+  const plain = await keep('op://a b')
+  assert.equal(readFileSync(plain.path, 'utf8'), 'op://a b', 'not a reference: a value as typed')
+  await rig.rpc('save').catch(() => {})
+  for (const [what, text] of [['the view', JSON.stringify(await rig.rpc('state'))], ['state.json', readFileSync(join(rig.data, 'state.json'), 'utf8')], ['the log', rig.out]] as const) assert.ok(!text.includes(value), what)
+  assert.match(rig.out, /STRIPE_KEY kept from 1Password \(op:\/\/Work\/Stripe\/key\)/)
 })

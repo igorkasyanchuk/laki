@@ -13,6 +13,7 @@ import { SECRET_WAIT } from '../shared/types.ts'
 import { broadcast, changed, log, queued, rtOf, save, send, sessions, slug, state, storageRoot, tracked } from './core.ts'
 import { dir as dataDir } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
+import { isOpRef, opRead } from './onePassword.ts'
 import { phone } from './phone.ts'
 
 const SECRET_HOURS = 24
@@ -249,14 +250,16 @@ function writeSecret(ws: string, label: string, value: string) {
 // a secret you pasted into a prompt box (its Pass as a secret, secretHint.tsx): into a 0600 file beside the workspace's
 // others (no workspace yet, a new one's prompt: _new), its path back for the prompt; the value is never logged, in the
 // view or sent back. The user's, a phone's (gates.ts); never an agent's
-export function secretKeep(o: { value?: unknown; label?: unknown; ws?: unknown }) {
-  const value = asTyped(o.value, 'empty: nothing to keep')
+export async function secretKeep(o: { value?: unknown; label?: unknown; ws?: unknown; window?: boolean /* main.ts call's: Laki's window */ }) {
+  const typed = asTyped(o.value, 'empty: nothing to keep')
   const label = String(o.label ?? 'secret').replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 80) || 'secret'
   const ws = o.ws ? state.workspaces.find(w => w.id === o.ws) : undefined
   if (o.ws && !ws) throw new Error(`no workspace ${String(o.ws)}`)
   if (ws?.archived || ws?.host) throw new Error(`${ws.name ?? ws.id} is ${ws.archived ? 'archived' : 'on an SSH host'}: leave it in the prompt or put it in a file yourself`)
-  const path = writeSecret(ws?.id ?? '_new', label, value)
-  log(`secret: ${label} kept from a prompt in ${path}`) // the path, never the value
+  const ref = isOpRef(typed)
+  if (ref && !o.window) throw new Error("a 1Password reference is read on the Mac (Touch ID): attach it in Laki's window there")
+  const path = writeSecret(ws?.id ?? '_new', label, ref ? await opRead(typed) : typed)
+  log(`secret: ${label} kept from ${ref ? `1Password (${typed.trim()})` : 'a prompt'} in ${path}`) // the path, never the value
   return { path }
 }
 

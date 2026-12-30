@@ -37,6 +37,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A card that asks *Run this in …?* runs one way only: *Yes, run it*, in the tab it names (its command has no *▷ Run* any more), and the same command isn't started in a second shell while the first still runs.
 - A shared MCP server's descriptions reach agents without hidden characters (a sentence only the model would read): Settings names the tool and how many went, and a bot's *Test* says it too.
 - A bot sees both ends of a long command output (the first error and the summary), how much is left out between them and the file with all of it, instead of the last part alone.
+- `/secret` takes a 1Password reference (`op://Work/Stripe/key`): Laki reads it once with 1Password's `op` and its Touch ID, into the file only you and the agent can read, with no copy through the clipboard.
 
 ## 0.118.0 · Dec 30, 2026
 
