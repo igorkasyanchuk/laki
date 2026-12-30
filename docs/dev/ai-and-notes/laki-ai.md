@@ -317,3 +317,8 @@ daemon before API 355: its line as before.
 C45: one ask or consult with codex's web search off (`web: 'off'`): `codexWebOff` (agentCli.ts) gives `--web-search disabled` only when
 `codex exec --help` lists both; else no tick (`aiState`'s `webOff`) and a plain refusal. Its record says `web`.
 A86: codex exec's sandbox is `-s read-only` (`-s danger-full-access` under Laki's box); `exec resume` has no `-s`, so a resumed one keeps `-c sandbox_mode`. A consult's tools off: `--disable <feature>` where `codex --help` lists it, else `-c features.<f>=false`.
+
+R374, a plain question's answer (`aiAnswer`, no act) goes once or its card is open again: `picked` is set as its ask is taken, in a turn or, a bot at work
+on the Mac's rpc, in its chat's queue (kept in the chat's file with it, so a restart sends it on). A turn that fails before a tool call and that you didn't stop
+was never read: its line goes, `picked` too, and the chat says why. A follow or batch card is in `acting` while its pick is done, so a second press is refused.
+Tested in `test/ask-answer.test.ts`.

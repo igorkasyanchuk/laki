@@ -33,7 +33,7 @@ import { APPLE_NAME, type AskExplained, AI_CLIS, aiOnPlan, askOpen, asksLive, op
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, exec, findWs, save, memoryOf, modelCheck, onPath, presets, prs, rt, sessions, state, toolStop, wsPeek } from './core.ts'
 import { fileGone, keepFile } from './unsavedFiles.ts'
-import { backAdd, backAgain, backStart } from './aiBack.ts'
+import { backAdd, backAgain, backStart } from './aiBack.ts'; import { answerBack } from './askBack.ts'
 import { leftSaid } from '../shared/botLive.ts'
 import { guardFor } from './tempGuards.ts'
 import { actGate } from '../shared/actMay.ts'
@@ -706,7 +706,7 @@ export async function aiAsk(p: { room?: string /* A113 */; done?: Queued['done']
     if (!cappedOf(e)) call.error = msg
     if (cappedOf(e)) void 0; else if (p.again && (p.again === true || p.again(e)) && !ctl.signal.aborted && !r.calls) (t.chat = t.chat.slice(0, t.chat.findLastIndex(m => m.role === 'user'))), changed(t) // R58: asked again soon
     else say(t, 'error', msg)
-    throw Object.assign(new Error(msg), { calls: r.calls, status: (e as { status?: number }).status, net: (e as { net?: true }).net, capped: cappedOf(e) }) // A332; A139: whether it may be asked again
+    throw Object.assign(new Error(msg), { calls: r.calls, stopped: ctl.signal.aborted, status: (e as { status?: number }).status, net: (e as { net?: true }).net, capped: cappedOf(e) }) // A332; A139: whether it may be asked again
   } finally {
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), ...(backend === 'codex' && { turn: true as const }), tools: r.calls, ms: Date.now() - t0 })
     t.rec = void t.rec?.end({ text: r.text, cost: spentAll(r), model: r.model, ...(call.error && { error: call.error }) })
@@ -2177,15 +2177,14 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   // itself (a removal, a run, an extension turned on) stays open: several of them are answered in any order, each
   // checked against what's there now
   if (!m.ask.act && !asksLive(chat)(m, chat.indexOf(m))) throw new Error('a newer ask came since: ask again')
-  refuseBusy(t)
+  const act = m.ask.act, waits = !act && !m.ask.questions && !p.origin && rpc === aiHooks.local && !!botIdOf(t.id); if (!waits) refuseBusy(t) // R374 (askBack.ts): a bot at work: the answer waits in its chat's queue; several, a phone's or Slack's: refused, the queue doesn't keep whose they are
   const picks = m.ask.questions && batchPicks(m.ask.questions, p.picks)
-  const pick = picks ? batchReply(picks) : m.ask.options[Number(p.n)]
-  if (pick === undefined) throw new Error('no such option')
-  const act = m.ask.act
+  const pick = picks ? batchReply(picks) : m.ask.options[Number(p.n)]; if (pick === undefined) throw new Error('no such option')
   if (!act) {
-    const r = aiAsk({ text: pickSaid(chat, m, pick), chat: p.chat, ...(typeof p.context === 'string' && { context: p.context }), ...(p.origin && { origin: p.origin, client: p.client }), ...(picks && { batch: true }) }, rpc) // its checks (on, a key) are before its first await: busy once they pass; context: Telegram's
-    if (busy.has(t.id)) (m.ask.picked = pick), delete m.ask.words, picks && (m.ask.picks = picks), changed(t) // refused: the buttons stay, for another try
-    return r
+    const back = answerBack(t, m, pickSaid(chat, m, pick), pick, () => busy.has(t.id))
+    const r = aiAsk({ text: back.said, chat: p.chat, ...(waits && { queue: true, done: (_, e) => back.failed(e) }), ...(typeof p.context === 'string' && { context: p.context }), ...(p.origin && { origin: p.origin, client: p.client }), ...(picks && { batch: true }) }, rpc) // its checks (on, a key) are before its first await: busy, or in the queue, once they pass; context: Telegram's
+    if (back.took()) (m.ask.picked = pick), delete m.ask.words, picks && (m.ask.picks = picks), changed(t) // refused: the buttons stay, for another try
+    return r.catch(e => (back.failed(e), Promise.reject(e)))
   }
   if (act.items) return answerMany(t, m, Number(p.n), p.only, rpc, p.auto)
   if (act.kind === 'vault' && Number(p.n) === 0 && !vaultSaved(act.id, act.label, m.at)) throw new Error("type it on the card in Laki's window (or the bot's Settings › Vault): only there does it go to the vault")
@@ -2194,8 +2193,9 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   // never ask's Yes as the turn ends: only a workspace the bot started (card() refuses another's; this holds it at the act)
   const target = act.kind === 'relay' ? undefined : state.workspaces.find(w => w.id === act.id)
   if (p.auto && ['merge', 'automerge', 'ship', 'update', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(target ? refuseMine(act.label, 'not done') : `${act.label} is gone: not done. Say so in a line`)
-  if (act.kind === 'follow') return giveUpPick(act.id, act.ids ?? [], Number(p.n), rpc).then(said => ((m.ask!.picked = pick), say(t, 'user', pick), { said: (say(t, 'ai', said), true) })) // A140
-  if (act.kind === 'batch') return batchPick(act.id, act.text ?? '', Number(p.n), rpc).then(said => (Object.assign(m.ask!, { picked: pick }), p.auto || say(t, 'user', pick), { said: (say(t, 'ai', said), true) }), (e: Error) => (p.auto && say(t, 'error', `${act.label}: ${e.message}`), Promise.reject(e))) // W8, S85: its picks past its caller's gates first: refused, the card stays open
+  if (acting.has(p.id)) throw new Error('answered already'); else if (act.kind === 'follow' || act.kind === 'batch') acting.add(p.id) // R374: two presses, the first still at it (these mark their pick as they end)
+  if (act.kind === 'follow') return giveUpPick(act.id, act.ids ?? [], Number(p.n), rpc).then(said => ((m.ask!.picked = pick), say(t, 'user', pick), { said: (say(t, 'ai', said), true) })).finally(() => acting.delete(p.id)) // A140
+  if (act.kind === 'batch') return batchPick(act.id, act.text ?? '', Number(p.n), rpc).then(said => (Object.assign(m.ask!, { picked: pick }), p.auto || say(t, 'user', pick), { said: (say(t, 'ai', said), true) }), (e: Error) => (p.auto && say(t, 'error', `${act.label}: ${e.message}`), Promise.reject(e))).finally(() => acting.delete(p.id)) // W8, S85: its picks past its caller's gates first: refused, the card stays open
   void ((m.ask.picked = pick), p.auto || say(t, 'user', pick))
   if (act.kind === 'route') return { said: (say(t, 'ai', await routePick(findBot(act.id), t.id, act, Number(p.n), (o, was, ok) => aiAsk(o, rpc, was, ok))), true) } // A26: a not-sure message's place
   const on = act.kind === 'widget'
