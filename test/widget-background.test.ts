@@ -83,3 +83,34 @@ test("U344: an extension's words: all of them, a toast alone, or none; back on, 
   await rig.rpc('widgetSet', { id: 'news', hide: { tip: false }, agent: true })
   await assert.rejects(rig.rpc('widgetSet', { id: 'news', hide: { say: 'loud' } }), /its notifications: toast/)
 })
+
+test("F130: always on: with every window hidden it fetches, every 5 minutes at most, and its notify comes; a plain one waits; an agent can't set it", async t => {
+  const rig = await fresh(t)
+  const make = (id: string, m: object) => (mkdirSync(join(rig.data, 'widgets', id), { recursive: true }), writeFileSync(join(rig.data, 'widgets', id, 'widget.json'), JSON.stringify(m)))
+  const fetch = `printf '{"n": "%s"}' "$(date +%s%N)"`
+  make('awake', { name: 'Awake', place: 'none', every: 1, notify: '{{n}}', fetch })
+  make('plain', { name: 'Plain', place: 'none', every: 1, notify: '{{n}}', fetch })
+  make('mine', { name: 'Mine', scope: 'workspace', notify: '{{n}}', fetch })
+  await rig.rpc('widgetReload')
+  const app = await rig.connect()
+  t.after(() => app.ws.close())
+  for (const id of ['awake', 'plain']) await rig.rpc('widgetSet', { id, on: true })
+  type W = { id: string; at?: number; awake?: boolean }
+  const of = async (id: string) => ((await rig.rpc('state')).widgets as W[]).find(x => x.id === id)!
+  await until(async () => (await of('awake')).at && (await of('plain')).at, 'both fetched, the window shown')
+  assert.deepEqual([(await of('awake')).awake, (await of('mine')).awake], [false, undefined], "off; a per-workspace one can't")
+  await assert.rejects(rig.rpc('widgetSet', { id: 'awake', awake: true, agent: true }), /only you can change whether it's always on/)
+  await assert.rejects(rig.rpc('widgetSet', { id: 'mine', awake: true }), /can't be always on/)
+  await rig.rpc('widgetSet', { id: 'awake', awake: true })
+  await app.call('view', { tab: null, shown: false, focused: false })
+  const was = [(await of('awake')).at!, (await of('plain')).at!]
+  type Say = { ev: string; widget?: string; notify?: string }
+  const said = (id: string) => (app.events as Say[]).filter(e => e.ev === 'widget-say' && e.widget === id && e.notify).length
+  const [a0, p0] = [said('awake'), said('plain')]
+  await rig.rpc('widgetTick', { now: was[0] + 3 * 60_000 })
+  assert.equal((await of('awake')).at, was[0], 'due by its own minute, not by 5')
+  await rig.rpc('widgetTick', { now: was[0] + 6 * 60_000 })
+  await until(async () => (await of('awake')).at !== was[0], 'fetched with no window shown')
+  await until(() => said('awake') === a0 + 1, 'and said')
+  assert.deepEqual([(await of('plain')).at, said('plain')], [was[1], p0], 'a plain one waits')
+})

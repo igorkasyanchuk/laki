@@ -740,6 +740,9 @@ the panel is for.
 
 ### In the background (`"place": "none"`)
 
+*Always on* in its settings (*Updates*; off until you turn it on, never by an agent) keeps one that shows nowhere, or has a `notify`, fetching
+with Laki's window closed: every 5 minutes at most, within its hours, its notifications still shown. Not for a per-workspace one or a stream.
+
 An extension needs no look: `"place": "none"` shows it nowhere, no `ui`, `widget.html` or `sample` needed. It still runs
 as any other that's on: its fetch every `every` minutes while the app is open (its `notify` template says what's new),
 its `on` handlers as Laki's events happen, its actions from ⌘K, a key, a schedule or a workflow. It speaks up only when

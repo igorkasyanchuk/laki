@@ -526,3 +526,4 @@ needs no bump: `settingsSet` keeps any field.
 515: `botSet` takes `readOnly` (the window's: at Ask me, `laki_bot_run`'s commands that only read run without its card), `resources` has `top`, the Mac's busiest processes (A355)
 516: `widgetToolAnswer` takes `project` (the window's: a tool's Always in every workspace of its project), kept and listed in `grants` as `project:<id>` (U242)
 517: `widgetSet`'s `hide` takes `say` (`toast`, `off`; yours, never an agent's): an extension's notify and alert as a toast in Laki alone, or none; `widget-say` has `toastOnly` (U344)
+518: `widgetSet` takes `awake` (yours, never an agent's): an extension fetched with no window shown; the view's `awake` (unset: it can't be) (F130)

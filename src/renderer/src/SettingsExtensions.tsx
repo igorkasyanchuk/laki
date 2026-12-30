@@ -21,7 +21,7 @@ import { WidgetNetPick } from './WidgetNet'
 export type WidgetsApi = {
   list: WidgetView[]
   home?: string // Laki's own widgets folder
-  set: (id: string, p: { capUsd?: number | null; on?: boolean; seen?: string; log?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; source?: WidgetSource | null; name?: string; allow?: string[]; hours?: string; when?: WidgetWhen | null; order?: number | null }) => Promise<unknown> // when (P2): {} always, null widget.json's again; hours: its own working hours ('': Settings'); seen: the files hash of what the user was shown (on only while it's that); ai: Laki AI may rewrite it (an hour); source: where its data comes from; name: widget.json's; allow: the tools its agent may use unasked
+  set: (id: string, p: { awake?: boolean; capUsd?: number | null; on?: boolean; seen?: string; log?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; source?: WidgetSource | null; name?: string; allow?: string[]; hours?: string; when?: WidgetWhen | null; order?: number | null }) => Promise<unknown> // when (P2): {} always, null widget.json's again; hours: its own working hours ('': Settings'); seen: the files hash of what the user was shown (on only while it's that); ai: Laki AI may rewrite it (an hour); source: where its data comes from; name: widget.json's; allow: the tools its agent may use unasked
   desk?: boolean // Desk is on: a place too
   nowhere?: boolean // the daemon takes the none place (widget.none)
   ungated?: number // S8: claude tabs started before a tool gate was on
@@ -451,6 +451,11 @@ export function WidgetCard({ w, api }: { w: WidgetView; api: WidgetsApi }) {
               </label>
             </WcRow>
           )}
+          {w.awake !== undefined && (
+            <Switch className="switch-row" on={w.awake} onChange={on => void api.set(w.id, { awake: on })}>
+              <Says title="Always on" hint="It fetches with Laki's window closed too, every 5 minutes at most, within its hours, and its notifications still come. Off: only while the window is open" />
+            </Switch>
+          )}
           {w.spent && (
             <WcRow title="Spend a day" hint={`What its agent's runs cost: past it they wait for tomorrow. Empty: no limit. ${spentSays(w.spent)}${w.capUsd && w.spent.usd >= w.capUsd ? ' · paused till tomorrow' : ''}`}>
               <label className="wc-every">
@@ -665,6 +670,7 @@ function WidgetList({ api }: { api: WidgetsApi }) {
               <span className="sched-tags">
                 {w.changed && !w.on && <span className="tag tag-closed" data-tip={`Its files changed ${w.repo ? 'in the repo' : 'in the folder an agent linked'}: off until you look`}>changed</span>}
                 {w.dev && <span className={`tag ${w.devError ? 'bad' : ''}`} data-tip={w.devError ? `Last good version kept: ${w.devError}` : 'Linked by laki widget dev: your folder, watched'}>dev</span>}
+                {w.awake && w.on && <span className="tag" data-tip="It fetches with Laki's window closed too">always on</span>}
                 <DroppedChip n={w.dropped} />
                 {w.hide?.say && <span className="tag" data-tip={w.hide.say === 'off' ? 'Its notifications are off' : 'Its notifications are a toast in Laki alone'}><Icon name="bellOff" size={11} /></span>}
                 {w.mock && <span className="tag" data-tip="Its inspector put sample data there: Live fetches again">sample data</span>}
