@@ -264,7 +264,7 @@ export type Runtime = {
   tool?: string // C41: the tool its agent runs, for screen readers
   staleSecrets?: true /* started before the Keychain gave a secret its env has (envAgain): Restart tab */; stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; bgHold?: { at: number; tell: () => void } /* a done held for its background work (bgHold.ts) */; nudged?: number /* sent its open to-dos (nudge.ts), when */; nudgeTaken?: boolean; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
   stopped, for its held turn end's words (goalTick) */; signedOut?: SignedOut /* A2, C6: signin.ts */; mcpAuth?: McpAuth /* an MCP server that needs a sign-in (mcpAuth.ts) */; boxed?: Boxed /* a command its sandbox stopped this turn
-  (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; turnFrom?: number; waitFrom?: number; aliasPerm?: string /* aliasPermOf's, as it started */; askedFiles?: string[] /* C12: its turn's prompt's files (pasted.ts) */;
+  (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; lastAt?: number; turnFrom?: number; waitFrom?: number; aliasPerm?: string /* aliasPermOf's, as it started */; askedFiles?: string[] /* C12: its turn's prompt's files (pasted.ts) */;
   waited?: number /* the turn's working time, by its hooks' at (turnTook) */; allowed?: { at: number; tool: string; what: string; rule: string }[] /* F14: asks a
   project rule answered */; failed?: string; unresumed?: string /* why it didn't come back after a restart (unresumedTell) */; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
@@ -3862,7 +3862,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
         save()
       }
       const last = pl.last_assistant_message ?? pl['last-assistant-message'] // claude's, codex's
-      if (last) lastKeep(tab.id, (r.last = String(last)))
+      if (last) (r.lastAt = Date.now()), lastKeep(tab.id, (r.last = String(last))) // lastAt: its hook's own words, and when (A286)
       const err = pl.error_details ?? pl.error ?? '' // a message as it is: quoted, a limit notice isn't read
       if (p.state === 'failed' || tab.preset !== 'claude') checkLimit(tab, p.state === 'failed' ? `${last ?? ''}\n${typeof err === 'string' ? err : JSON.stringify(err)}` : '', Date.now() - now)
       // a model the installed claude is too old for (the API's claude_code_version_too_old): kept, said in words
