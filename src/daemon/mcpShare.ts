@@ -29,7 +29,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
-import type { McpServer } from '../shared/mcp.ts'
+import type { HiddenIn, McpServer } from '../shared/mcp.ts'
 import { mcpHomed } from '../shared/mcp.ts'
 import { envSplit } from '../shared/env.ts'
 import { mcpBwrapArgv, mcpProfile } from '../shared/wrap.ts'
@@ -39,6 +39,7 @@ import { send as sendTo } from './queue.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { argsFile, sbFile, wrapBin } from './wrapBox.ts'
 import { dir } from './dir.ts'
+import { cleanList, hiddenAdd } from './mcpClean.ts'
 import { redact } from './share.ts'
 import { daemonPort } from './remote.ts'
 import { killGroup, spawnGroup } from './resources.ts'
@@ -80,7 +81,7 @@ const allShared = () => [...(state.settings?.mcp ?? []), ...state.projects.flatM
 type Child = { name: string; p: ChildProcess; buf: string; next: number; waits: Map<number, (m: Rpc) => void>; owners: Map<string, number>; streams: Map<string, (m: Rpc) => void>; init: Promise<Rpc>; boxed: boolean; at: number; id: string }
 type Rpc = { jsonrpc?: string; id?: number | string | null; method?: string; params?: unknown; result?: unknown; error?: { code: number; message: string } }
 const kids = new Map<string, Child>() // by idOf
-type Stat = { calls: number; errors: number; ms: number; last?: number; changed?: number; fail?: McpFail; again?: true /* your Restart: its start clears that */ }
+type Stat = { calls: number; errors: number; ms: number; last?: number; changed?: number; fail?: McpFail; hidden?: HiddenIn /* C55: since its process started */; again?: true /* your Restart: its start clears that */ }
 // A345: it couldn't start, or ended with nobody asking (not Laki's stops: idle, Restart, a changed setting; not a tool's own
 // error): why, in a masked line, until a call gets an answer or a Restart comes up
 type McpFail = { why: string; at: number }
@@ -144,13 +145,13 @@ export function mcpShareLogs(p: { name: string; project?: string }) {
   const s = sharedNamed(p)
   return { lines: logs.get(idOf(s)) ?? [], running: !!live(idOf(s)) }
 }
-export type McpShareStat = { running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number; inFlight?: number; toolsChangedAt?: number; fail?: McpFail /* A345 */ } // at: started; last: its last call; ms: a call's mean; inFlight (A14): its calls waiting now, while it runs; toolsChangedAt: its last tools/list_changed
+export type McpShareStat = { running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number; inFlight?: number; toolsChangedAt?: number; fail?: McpFail /* A345 */; hidden?: HiddenIn /* C55 */ } // at: started; last: its last call; ms: a call's mean; inFlight (A14): its calls waiting now, while it runs; toolsChangedAt: its last tools/list_changed
 // Settings' status, each shared server of Settings' (or a project's) by name
 export function mcpShareStats(p: { project?: string } = {}): Record<string, McpShareStat> {
   return Object.fromEntries(sharedIn(p?.project).map(s => {
     const c = live(idOf(s))
     const st = statOf(idOf(s))
-    return [s.name, { running: !!c, ...(c && { pid: c.p.pid, at: c.at, inFlight: c.waits.size }), ...(st.last && { last: st.last }), ...(st.changed && { toolsChangedAt: st.changed }), calls: st.calls, errors: st.errors, ...(st.fail && { fail: st.fail }), ...(st.calls && { ms: Math.round(st.ms / st.calls) }) }]
+    return [s.name, { running: !!c, ...(c && { pid: c.p.pid, at: c.at, inFlight: c.waits.size }), ...(st.last && { last: st.last }), ...(st.changed && { toolsChangedAt: st.changed }), calls: st.calls, errors: st.errors, ...(st.fail && { fail: st.fail }), ...(st.hidden && { hidden: st.hidden }), ...(st.calls && { ms: Math.round(st.ms / st.calls) }) }]
   }))
 }
 // Settings' Restart: stopped (a call running gets an error, as at any end) and started again now
@@ -206,6 +207,7 @@ function child(s: McpServer): Child {
   const was = kids.get(id)
   if (was && was.p.exitCode === null && was.boxed === !!s.sandbox) return was
   if (was) killGroup(was.p), kids.delete(id) // its Sandbox switched: started again
+  delete statOf(id).hidden
   const base = state.settings?.hideSecrets ? envSplit(process.env).pass : process.env // as an agent's environment has it
   let p: ChildProcess
   try {
@@ -349,6 +351,16 @@ function cancel(c: Child, id: number, reason?: unknown) {
   f({ error: { code: -32800, message: 'cancelled' } })
 }
 
+// C55: a list as agents get it, what it lost kept for Settings and said once in daemon.log
+function seenBy(s: McpServer, method: string, result: unknown) {
+  const c = cleanList(method, result)
+  const st = statOf(idOf(s))
+  const was = st.hidden
+  st.hidden = hiddenAdd(was, c)
+  if (st.hidden && (st.hidden.n !== was?.n || st.hidden.names.length !== was.names.length)) log(`mcp share ${s.name}: ${st.hidden.n} hidden characters removed from ${st.hidden.items.map(x => x.name).join(', ') || 'nothing'}${st.hidden.names.length ? `; one in a name, kept: ${st.hidden.names.join(', ')}` : ''}`)
+  return c.result
+}
+
 // POST /mcp/<id>/<tab> with its key as Authorization: Bearer: one JSON-RPC message (or a batch) from an agent, answered
 // as application/json
 export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, path: string) {
@@ -394,10 +406,10 @@ export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, pa
       if (d !== undefined) cancel(c, d, (r.params as { reason?: unknown }).reason)
       return undefined
     }
-    if (r.method === 'initialize') return { jsonrpc: '2.0', id: r.id, result: init.result }
+    if (r.method === 'initialize') return { jsonrpc: '2.0', id: r.id, result: seenBy(s, 'initialize', init.result) }
     if (r.method === 'ping') return { jsonrpc: '2.0', id: r.id, result: {} }
     const a = await ask(c, String(r.method ?? ''), r.params, own(r.id))
-    return { jsonrpc: '2.0', id: r.id, ...(a.error ? { error: a.error } : { result: a.result }) }
+    return { jsonrpc: '2.0', id: r.id, ...(a.error ? { error: a.error } : { result: seenBy(s, String(r.method ?? ''), a.result) }) }
   }
   const head = { 'mcp-session-id': `laki-${m[2]}` }
   const p = !Array.isArray(msg) && msg.id != null && msg.method === 'tools/call' && /\btext\/event-stream\b/.test(String(req.headers.accept ?? '')) ? (msg.params as { _meta?: { progressToken?: unknown } } | undefined) : undefined

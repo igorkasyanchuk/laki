@@ -127,3 +127,8 @@ export function npxLoose(command?: string, args: readonly string[] = []) {
   const v = pkg && /^(?:@[^/@]+\/)?[^@]+@(.+)$/.exec(pkg)?.[1]
   return !!pkg && (!v || /^(latest|next)$/i.test(v))
 }
+// C55: hidden characters an MCP server's descriptions had (daemon/mcpClean.ts): how many went, from which, and the names
+// with one in them (kept, shown as <U+…>)
+export type HiddenIn = { n: number; items: { name: string; n: number }[]; names: string[] }
+export const hiddenSays = (h: HiddenIn) =>
+  [h.n > 0 && `${h.n} hidden character${h.n === 1 ? '' : 's'} removed from ${h.items.slice(0, 3).map(x => x.name).join(', ')}${h.items.length > 3 ? ` and ${h.items.length - 3} more` : ''}`, h.names.length > 0 && `hidden characters in a name: ${h.names.slice(0, 3).join(', ')}`].filter(Boolean).join('; ')

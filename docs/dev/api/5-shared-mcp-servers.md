@@ -38,3 +38,8 @@ C5: a server's `wake` (a notification's method, `mcpOk` checks it; Settings' *Wa
 idle one, `LAKI_MCP_WAKE_MS` (a minute) apart at most, one line: *[Laki] The MCP server <name> sent <method>*, its params'
 first 400 characters `redact`ed and fenced as untrusted data (queue.ts `send`, `whenIdle`). A running tab gets none; any
 other notification of its own stays ignored.
+C55: the server's `tools/list`, `prompts/list`, `resources/list` and `resources/templates/list` answers (and its
+`instructions`) go to an agent through `mcpClean.ts` `cleanList`: `stripHidden` over every `description` and `title`,
+nested ones too, never over a name (the agent calls back with it) nor a schema's `default`, `const`, `enum` or `examples`.
+What went, by item, is the stat's `hidden` (`HiddenIn`, since its process started; an item once, however many agents
+ask), Settings' line (`hiddenSays`) and one line in daemon.log per new count. A bot's tools' *Test* (`botToolTest`) runs the same.

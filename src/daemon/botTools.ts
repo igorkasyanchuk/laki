@@ -20,6 +20,7 @@ import { secretsIn } from '../shared/secrets.ts'
 import { BOT_TOOLS, type Bot, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy } from '../shared/types.ts'
 import { aiPermission, secretFile } from './ai.ts'
 import { type Bridge, mcpBridge } from './mcpBridge.ts'
+import { cleanList } from './mcpClean.ts'
 import { botBox, findBot } from './bots.ts'
 import { isLakis, isLocal, scrub, scrubOne, siteFor, valueOf } from './botVault.ts'
 import { state } from './core.ts'
@@ -265,8 +266,9 @@ export async function botToolTest(o: { id?: string; name?: string }): Promise<Bo
       }
     }
     late = setTimeout(() => stop(new Error(`no answer in ${TEST_MS / 1000} seconds`)), TEST_MS)
-    const tools = await Promise.race([ask(), stopped])
-    return { ok: true, ms: Date.now() - at, tools: tools.filter(t => typeof t?.name === 'string').slice(0, TEST_TOOLS).map(t => ({ name: shown(String(t.name)), ...(typeof t.description === 'string' && t.description.trim() && { description: shown(t.description).replace(/\s+/g, ' ').trim().slice(0, 200) }), ...(t.annotations?.readOnlyHint === true && { readOnly: true as const }) })) }
+    const { n, items, names, ...got } = cleanList('tools/list', { tools: await Promise.race([ask(), stopped]) }) // C55
+    const tools = (got.result as { tools: Awaited<ReturnType<typeof ask>> }).tools
+    return { ok: true, ms: Date.now() - at, ...((n || names.length) && { hidden: { n, items: items.map(x => ({ ...x, name: shown(x.name) })), names: names.map(shown) } }), tools: tools.filter(t => typeof t?.name === 'string').slice(0, TEST_TOOLS).map(t => ({ name: shown(String(t.name)), ...(typeof t.description === 'string' && t.description.trim() && { description: shown(t.description).replace(/\s+/g, ' ').trim().slice(0, 200) }), ...(t.annotations?.readOnlyHint === true && { readOnly: true as const }) })) }
   } catch (e) {
     // with what its command said: from its first line of an error, 4 lines, no stack
     const said = printed(err).split('\n').filter(l => l.trim() && !/^\s+at /.test(l))

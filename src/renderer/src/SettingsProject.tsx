@@ -9,7 +9,7 @@ import { EffortPick, ModelPicker, PermPick, useAgentModels } from './ModelPicker
 import { Group, Says, Scope } from './SettingsKit'
 import { emojiOf, emojiWords } from '../../shared/icons'
 import { ALWAYS_ASK_EG, type AllowRule, RULE_TOOLS, rulePattern } from '../../shared/ask'
-import { MCP_AGENTS, MCP_NAME, MCP_PLAYWRIGHT, type McpServer, npxLoose } from '../../shared/mcp'
+import { type HiddenIn, hiddenSays, MCP_AGENTS, MCP_NAME, MCP_PLAYWRIGHT, type McpServer, npxLoose } from '../../shared/mcp'
 import { ago } from '../../shared/widget'
 import type { SkillAuditView } from '../../shared/skillAudit'
 import type { Flake, SkillProfile } from '../../shared/types'
@@ -190,7 +190,7 @@ export type ProjectInfo = { ghAccount?: string /* C52 */; chatHistory?: true /* 
 // #6: Settings' own (every project's): its title and hint, and Import, which lists the agents' own servers to copy in
 export type McpFound = { agent: string; name: string; file: string; what: string; env: string[]; has: boolean }
 export type McpLogs = { lines: string[]; running: boolean }
-export type McpShareStat = { fail?: { why: string; at: number } /* A345 */; running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number; inFlight?: number; toolsChangedAt?: number } // daemon/mcpShare.ts'
+export type McpShareStat = { fail?: { why: string; at: number } /* A345 */; hidden?: HiddenIn /* C55 */; running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number; inFlight?: number; toolsChangedAt?: number } // daemon/mcpShare.ts'
 export type McpShare = { logs: (name: string) => Promise<McpLogs>; stats: () => Promise<Record<string, McpShareStat>>; restart: (name: string) => Promise<unknown> }
 // a shared server's status (mcpShareStats, every 5 s while shown): running or not, its calls, failed ones, a call's mean
 const statText = (x: McpShareStat) => `${x.running ? 'Running' : 'Stopped'}${x.inFlight ? ` · ${x.inFlight} running now` : ''} · ${x.calls} call${x.calls === 1 ? '' : 's'}${x.errors ? ` · ${x.errors} failed` : ''}${x.ms !== undefined ? ` · ${x.ms} ms each` : ''}`
@@ -247,6 +247,7 @@ export function McpServers({ list = [], profiles, onChange, title = 'MCP servers
                     </span>
                   )}
                   {st[s.name]?.fail && <span className="warn small">{st[s.name].fail!.why}</span>}
+                  {st[s.name]?.hidden && <span className="warn small">{hiddenSays(st[s.name].hidden!)}</span>}
                   <button type="button" className="link small" aria-expanded={!!shown[s.name]} data-tip="What it printed to stderr, its last 200 lines, secrets masked" onClick={() => (shown[s.name] ? setShown(({ [s.name]: _, ...o }) => o) : void logs(s.name).then(l => setShown(o => ({ ...o, [s.name]: l })), (e: Error) => setShown(o => ({ ...o, [s.name]: e.message }))))}>
                     Logs
                   </button>

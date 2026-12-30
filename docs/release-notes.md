@@ -35,6 +35,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An agent's long inbox comes 20 messages at a time, and only those it got are marked read, so none is lost; `laki inbox show <id>` (`id` in `laki_inbox`) reads any of them again, `--all --before <id>` goes further back.
 - An agent can ask one of your bots and get its answer as the tool's result (`laki_ask_bot`, as `laki bot ask` in a terminal): a busy bot says it's queued, so the question isn't asked twice.
 - A card that asks *Run this in …?* runs one way only: *Yes, run it*, in the tab it names (its command has no *▷ Run* any more), and the same command isn't started in a second shell while the first still runs.
+- A shared MCP server's descriptions reach agents without hidden characters (a sentence only the model would read): Settings names the tool and how many went, and a bot's *Test* says it too.
 
 ## 0.118.0 · Dec 30, 2026
 

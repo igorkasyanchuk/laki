@@ -4853,7 +4853,8 @@ tab). Saved as you type:
   daemon (each tab with a key of its own), instead of each agent starting its own copy; it stops when you turn it off
   or change it. A server that keeps state per session (a browser with its tabs, a login) may not suit sharing; the
   macOS wrapper sandbox's *Listed hosts* network doesn't reach it. Its row says whether it runs, its calls, the failed
-  ones and a call's mean time; *Logs* shows its stderr, *Restart* starts it again. Laki stops one that had no call in
+  ones and a call's mean time, and *29 hidden characters removed from search* when a tool's description had some (an agent
+  gets it without them; a bot's *Test* says it too); *Logs* shows its stderr, *Restart* starts it again. Laki stops one that had no call in
   30 minutes; the next call starts it again. *Sandbox it* (macOS, off by default) runs that one
   process in macOS's sandbox: it can't read ~/.ssh, ~/.aws, ~/.gnupg, ~/.config/gh, your keychains, other agents'
   settings or Laki's data, so a sandboxed agent can't reach them through it (a server that signs in with one of those,
