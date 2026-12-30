@@ -19,7 +19,7 @@ import { importPath, importsIn, type SplitFile, splitPlan as planOf } from '../s
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
 import { followOf } from '../shared/botLive.ts'
 import { FILE_MAX } from '../shared/types.ts'
-import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, log, noNested, prOf, q, run, save, shellCwd, state, trustedCfg, within, wsLog } from './core.ts'
+import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, hasRef, log, noNested, prOf, q, run, save, shellCwd, state, trustedCfg, within, wsLog } from './core.ts'
 import { dir } from './dir.ts'
 import { away, broken, HERE, hostUp, live, slot, sshIn } from './hosts.ts'
 import { diffFiles } from './pr.ts'
@@ -146,9 +146,28 @@ export function treeOf(ws: Workspace, fresh = false, hidden: string[] = [], whol
 
 // ---------- the diff against the base
 
-// what a workspace's changes are against: a worktree's merge base with its base branch, else HEAD
+// U363: the branch a worktree's changes count from, the one helper of Changes, Review, the diff size, the file views and
+// Ship: its open PR's base as origin has it, when that's another branch than its own (unless you picked one yourself:
+// wsBase); else origin's of its base when your local one is only behind it (one with commits of its own stays: origin's
+// would show them as this branch's); else its base (no origin, offline). A merged PR's: its base as it was, origin's has
+// the branch's commits by now. No fetch: the refs as they are, at most one git call, whether one is behind kept by their shas
+const behindOf = new Map<string, boolean>()
+export async function baseRef(ws: Workspace): Promise<string> {
+  const pr = prOf(ws.id)
+  if (pr?.state === 'MERGED') return ws.base
+  const own = ws.base.replace(/^origin\//, '')
+  if (pr?.state === 'OPEN' && pr.base && pr.base !== own && !ws.basePicked && (await hasRef(ws, `refs/remotes/origin/${pr.base}`))) return `origin/${pr.base}`
+  if (!own || own !== ws.base) return ws.base
+  const [theirs, ours] = (await git(ws, 'rev-parse', `refs/remotes/origin/${own}^{commit}`, `refs/heads/${own}^{commit}`).catch(() => '')).split('\n')
+  if (!theirs || !ours || theirs === ours) return ws.base
+  const key = `${theirs} ${ours}`
+  if (!behindOf.has(key)) (behindOf.size > 500 && behindOf.clear()), behindOf.set(key, await git(ws, 'merge-base', '--is-ancestor', ours, theirs).then(() => true, () => false))
+  return behindOf.get(key) ? `origin/${own}` : ws.base
+}
+
+// what a workspace's changes are against: a worktree's merge base with its base branch (baseRef), else HEAD
 // uncommitted: Changes' and Review's Uncommitted, what isn't committed yet (against HEAD)
-const diffBase = (ws: Workspace, uncommitted?: boolean) => (ws.kind === 'worktree' && !uncommitted ? git(ws, 'merge-base', ws.base, 'HEAD').catch(() => 'HEAD') : Promise.resolve('HEAD'))
+const diffBase = (ws: Workspace, uncommitted?: boolean) => (ws.kind === 'worktree' && !uncommitted ? baseRef(ws).then(b => git(ws, 'merge-base', b, 'HEAD')).catch(() => 'HEAD') : Promise.resolve('HEAD'))
 
 // the text as git wrote it but its last newline (git() trims: a last line's trailing spaces would go, and a hunk to
 // revert would no longer match the file); a/ and b/ whatever the user's config says (diff.mnemonicPrefix, noprefix,
@@ -256,7 +275,7 @@ export async function diff(ref: string, uncommitted?: boolean, since?: string, n
   // the files whose diff the cap cuts into or off (by its header: diffFiles' way)
   const heads = out.length > MAX ? [...out.matchAll(/^diff --git .*$/gm)] : []
   const truncated = [...heads.flatMap((m, i) => ((heads[i + 1]?.index ?? out.length) > MAX ? [diffPath(m[0]) ?? ''] : [])), ...past.keys()]
-  return { base: ws.base, from, ...(sig && { sig }), files: await genMark(ws, files), diff: out.length > MAX ? out.slice(0, MAX) + CUT : out, ...((over.length || truncated.length) && { omitted: { untracked: over, truncated } }) }
+  return { base: ws.kind === 'worktree' ? await baseRef(ws) : ws.base, from, ...(sig && { sig }), files: await genMark(ws, files), diff: out.length > MAX ? out.slice(0, MAX) + CUT : out, ...((over.length || truncated.length) && { omitted: { untracked: over, truncated } }) }
 }
 const CUT = '\n… (cut)'
 // the changed files' generated mark (gen: Changes and Review fold it; nothing else reads it): shared/overlap.ts
@@ -295,6 +314,8 @@ export async function wsBase(o: { ws: string; base: string }) {
   if (!base) throw new Error(`no branch ${want} in ${ws.name ?? ws.id}`)
   if (base === ws.branch) throw new Error(`${base} is this workspace's own branch`)
   ws.base = base
+  if (base.replace(/^origin\//, '') === prOf(ws.id)?.base) delete ws.basePicked
+  else ws.basePicked = true // over its PR's (baseRef)
   save()
   changed()
   void scanStats(ws.id) // its diff size against the new base now
@@ -308,7 +329,7 @@ export async function wsBase(o: { ws: string; base: string }) {
 export async function commits(ref: string) {
   const ws = findWs(ref)
   if (state.projects.find(p => p.id === ws.project)?.git === false) throw new Error(`${ws.name ?? ws.id}: not a git repo`)
-  const base = ws.kind === 'worktree' ? [ws.base] : []
+  const base = ws.kind === 'worktree' ? [await baseRef(ws)] : []
   const [log, unpushed] = await Promise.all([
     exec(ws, 'git', ['log', '--no-color', '-n', '201', '--format=%H%x1f%h%x1f%an%x1f%at%x1f%s', 'HEAD', '--not', ...(base.length ? base : ['--remotes']), '--'], { timeout: 30000 }).then(r => r.stdout),
     git(ws, 'rev-list', 'HEAD', '--not', ...base, '--remotes'), // a failure is the tab's error, never "all pushed"
@@ -323,7 +344,7 @@ export async function commits(ref: string) {
       const [sha, short, author, at, ...said] = l.split('\x1f')
       return { sha, short, author, at: Number(at) * 1000, subject: said.join(' '), pushed: !out.has(sha) }
     })
-  return { base: ws.kind === 'worktree' ? ws.base : undefined, commits: list.slice(0, 200), more: list.length > 200 }
+  return { base: base[0], commits: list.slice(0, 200), more: list.length > 200 }
 }
 // one commit's changes, in diff's shape (a merge's: against its first parent)
 export async function commitDiff(ref: string, sha: string) {
@@ -879,12 +900,13 @@ async function collide(w: Workspace, live: Workspace[], got: Got, cache: Map<str
   if (!mine) return []
   const out: Collision[] = []
   for (const o of live) if (o !== w && o.project === w.project && got.has(o.id)) out.push(...collisionsOf(mine.r, got.get(o.id)!.r, { ws: o.id }))
-  const tip = await git(w, 'rev-parse', '--verify', '-q', `${w.base}^{commit}`).catch(() => '')
+  const base = await baseRef(w) // U363: as mine.from
+  const tip = await git(w, 'rev-parse', '--verify', '-q', `${base}^{commit}`).catch(() => '')
   if (tip && tip !== mine.from) {
     const key = `${mine.from}..${tip}`
     const b = cache.get(key) ?? baseCache.get(key) ?? rangesOf(await git(w, ...U0, mine.from, tip).catch(() => ''))
     cache.set(key, b)
-    out.push(...collisionsOf(mine.r, b, { base: w.base }))
+    out.push(...collisionsOf(mine.r, b, { base }))
   }
   return out
 }

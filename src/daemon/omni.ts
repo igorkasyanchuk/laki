@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { type ChatSkip, type OmniHit, type OmniKind, specsOn, type Workspace } from '../shared/types.ts'
 import { git, state } from './core.ts'
 import { artHits } from './omniArt.ts'
-import { NEW_FILES, newText } from './files.ts'
+import { baseRef, NEW_FILES, newText } from './files.ts'
 import { chatSearch } from './meters.ts'
 import { noteList } from './notes.ts'
 import { planList } from './plans.ts'
@@ -63,7 +63,7 @@ function diffText(w: Workspace, now = Date.now()): Promise<string> {
   const k = diffKept.get(w.id)
   if (k && now - k.at < DIFF_KEEP_MS) return k.text
   const text = Promise.all([
-    git(w, 'merge-base', w.base, 'HEAD').then(base => git(w, 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', base)),
+    baseRef(w).then(b => git(w, 'merge-base', b, 'HEAD')).then(base => git(w, 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', base)),
     git(w, '--no-optional-locks', 'ls-files', '-z', '--others', '--exclude-standard').then(l => newAsDiff(w, l)),
   ]).then(([d, n]) => d + n)
   diffKept.delete(w.id)

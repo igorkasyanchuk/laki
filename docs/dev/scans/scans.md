@@ -235,7 +235,7 @@
   `send` `whenIdle`), App's `.ws-plan` (n/m) on a row; the ask bar steps aside for the card. ponytail: claude's
   TaskCreate id read from its result's text when it isn't JSON.
 - Collision radar (`scanOverlaps`, files.ts, every 15 s, `LAKI_OVERLAP_MS`; `settings.radar`, off unless true; `overlapCheck`: one worktree now, Workspace › *Check overlaps…*): each
-  live worktree on this Mac (no host or codespace) as `git diff -U0` against `diffBase` plus its untracked files, by the
+  live worktree on this Mac (no host or codespace) as `git diff -U0` against `diffBase` (the merge base with `baseRef`: U363, `test/diff-base.test.ts`) plus its untracked files, by the
   base's lines (shared/overlap.ts `rangesOf`: a new file `[0, 0]`, whole; `RADAR_SKIP`'s lockfiles out), against the
   project's other worktrees' and what its base gained since the merge base (`<from>..<base tip>`, cached by both;
   nothing fetched): `overlaps` (lines that meet or touch, as git's merge would conflict) as `WorkspaceView.overlaps`

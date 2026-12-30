@@ -22,7 +22,7 @@ import * as cs from './codespace.ts'
 import { hookChanges, RUNNER_SPECS, SHIP_HOOKS } from './gitFence.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, ghSays, git, gitGuard, hasRef, noNested, presets, projectConfig, proofs, prs, q, replaceTab, save, sessions, state, wsLog, wsPeek, wsVars } from './core.ts'
-import { gAt, gStdin, inside, treeOf, treeSkipped, turnIndex } from './files.ts'
+import { baseRef, gAt, gStdin, inside, treeOf, treeSkipped, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
 import { chatRead } from './meters.ts'
 import { ghLogin, opConflicts, opOf, pushedMaybe, repoOf, scanOps, scanPRs } from './pr.ts'
@@ -41,7 +41,7 @@ const gitlinks = async (at: At, ...args: string[]) => (await git(at, ...args)).s
 // has it
 async function nestedRepos(ws: Workspace, links: string[]) {
   if (!links.length) return []
-  const base = await git(ws, 'merge-base', ws.base, 'HEAD').catch(() => '')
+  const base = await git(ws, 'merge-base', await baseRef(ws), 'HEAD').catch(() => '')
   const inBase = new Set(base ? await gitlinks(ws, 'ls-tree', '-r', '-z', base) : [])
   const yours = new Set(await gitlinks(findProject(ws.project), 'ls-files', '-s', '-z'))
   return links.filter(l => !inBase.has(l) || !yours.has(l))
@@ -345,7 +345,7 @@ async function ownersFor(ws: Workspace, files: string[]) {
   let text = ''
   for (const f of CODEOWNERS_AT) if ((text = await git(ws, 'show', `${ws.base}:${f}`).catch(() => ''))) break
   if (!text) return []
-  const committed = (await git(ws, 'diff', '--name-only', '-z', `${ws.base}...HEAD`).catch(() => '')).split('\0').filter(Boolean)
+  const committed = (await git(ws, 'diff', '--name-only', '-z', `${await baseRef(ws)}...HEAD`).catch(() => '')).split('\0').filter(Boolean)
   const me = (await ghLogin(ws).catch(() => '')).toLowerCase()
   return ownersOf(codeowners(text.slice(0, 100_000)), [...new Set([...committed, ...files])]).filter(o => o.toLowerCase() !== me)
 }
@@ -358,7 +358,7 @@ export async function shipDraft(ref: string) {
   void scanOps() // R122: a merge paused since the last scan: the sheet's strip in Ship's place (the view's gitOp)
   const tree = await treeOf(ws, true)
   const files = await changedIn(ws, tree)
-  const ahead = Number((await git(ws, 'rev-list', '--count', `${ws.base}..HEAD`).catch(() => '0')).trim()) || 0
+  const ahead = Number((await git(ws, 'rev-list', '--count', `${await baseRef(ws)}..HEAD`).catch(() => '0')).trim()) || 0
   const { title, pr, body } = await shipWords(ws)
   const { found: secrets, unscanned, failed } = await shipSecrets(ws, tree).then(r => ({ ...r, failed: false }), () => ({ found: [], unscanned: [] as string[], failed: true })) // failed: the sheet says it couldn't check (Ship stops on it)
   const checked = await proofOf(ws, tree, true) // the sheet's Add what Laki checked: on when it's current
@@ -378,13 +378,13 @@ export async function shipDraft(ref: string) {
 // its test files, deletes without their text, a moved one as moved (-M: never a deleted one)
 const TEST_SPECS = ['**/*.test.*', '**/*.spec.*', '**/*_test.go', '**/test_*.py', '**/*_test.py', '**/__tests__/**', '**/__test__/**', '**/*_spec.rb'].map(g => `:(glob)${g}`)
 export async function weakenedIn(ws: Workspace, tree: string, from?: string) {
-  const base = from || (await git(ws, 'merge-base', ws.base, 'HEAD').catch(() => '')).trim() || ws.base
+  const base = from || (await git(ws, 'merge-base', await baseRef(ws), 'HEAD').catch(() => '')).trim() || ws.base
   return findWeakenedTests(await git(ws, '-c', 'core.quotePath=false', 'diff-tree', '-r', '-p', '-U0', '-D', '-M', '--no-color', '--no-ext-diff', '--no-textconv', base, tree, '--', ...TEST_SPECS))
 }
 
 // S46: the branch's files with characters you wouldn't see in a line it adds (walk.ts), each once
 const hiddenFiles = async (ws: Workspace, tree: string) => {
-  const base = (await git(ws, 'merge-base', ws.base, 'HEAD').catch(() => '')).trim() || ws.base
+  const base = (await git(ws, 'merge-base', await baseRef(ws), 'HEAD').catch(() => '')).trim() || ws.base
   const d = await git(ws, '-c', 'core.quotePath=false', 'diff-tree', '-r', '-p', '-U0', '-D', '-M', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', base, tree)
   return [...risksOf(d)].flatMap(([f, why]) => (why.includes(HIDDEN_RISK) ? [f] : [])).slice(0, 20)
 }
@@ -646,7 +646,7 @@ type Size = { files: number; lines: number }
 const hashOf = (s: string) => createHash('sha256').update(s.replace(/\r\n/g, '\n').trim()).digest('hex')
 // the branch's commits against its base (what the PR has, unpushed commits too): files, lines added and deleted
 async function sizeOf(ws: Workspace): Promise<Size> {
-  const rows = (await git(ws, 'diff', '--numstat', `${ws.base}...HEAD`)).split('\n').filter(Boolean)
+  const rows = (await git(ws, 'diff', '--numstat', `${await baseRef(ws)}...HEAD`)).split('\n').filter(Boolean)
   return { files: rows.length, lines: rows.reduce((n, r) => n + (Number(r.split('\t')[0]) || 0) + (Number(r.split('\t')[1]) || 0), 0) }
 }
 // the PR's whole body as its forge has it now (the scan's is cut at 4,000 characters)

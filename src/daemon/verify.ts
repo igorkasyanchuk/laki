@@ -23,7 +23,7 @@ import { broadcast, changed, checkEnds, checkHooks, checks, git, plainEnv, prese
 import { hostScript, hostUp, slot, sshOpts } from './hosts.ts'
 import { redact } from './share.ts'
 import { dir } from './dir.ts'
-import { diff, treeOf } from './files.ts'
+import { baseRef, diff, treeOf } from './files.ts'
 import { weakenedIn } from './ship.ts'
 import { killGroup } from './resources.ts'
 import { phone, phoneOver, riskTold } from './phone.ts'
@@ -99,7 +99,7 @@ const checked = (tab: Tab) => {
 // the worktree's whole state as a tree (its own index file under <data>/check: git's stat cache keeps it quick), and
 // what it's compared with the first time: the merge base's tree (a worktree) or HEAD's
 async function baseTree(ws: Workspace) {
-  const from = ws.kind === 'worktree' ? await git(ws, 'merge-base', ws.base, 'HEAD').catch(() => 'HEAD') : 'HEAD'
+  const from = ws.kind === 'worktree' ? await git(ws, 'merge-base', await baseRef(ws), 'HEAD').catch(() => 'HEAD') : 'HEAD'
   return git(ws, 'rev-parse', `${from}^{tree}`).catch(() => '')
 }
 
