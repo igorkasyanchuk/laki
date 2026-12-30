@@ -300,8 +300,9 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
         p.on('exit', code => r({ code: code ?? 1, out, err }))
       })
     },
+    // no file: no fake has run yet (the PR scan's gh logs here too, so it may or may not have made it by then)
     fakeLog: () =>
-      readFileSync(env.FAKE_LOG, 'utf8')
+      (existsSync(env.FAKE_LOG) ? readFileSync(env.FAKE_LOG, 'utf8') : '')
         .split('\n')
         .filter(l => l.startsWith('{'))
         .map(l => JSON.parse(l)),
