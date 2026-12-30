@@ -54,3 +54,8 @@ states and tries); it goes on any other way: the buttons go (`stillAsks`). Not p
 (shared/botDone.ts `changedLine`: the branch against its base) after *ended its turn* or its passed Done check, before the quote; the bot's wake-up
 waits for it (`reading`), 2 s at most, then goes without. None on an error, a limit, a failed check or with no git;
 the project's own folder (against HEAD, so a commit isn't seen) never says *no file changed*.
+
+R375: a failed step's agent that begins a turn after all (`stepLate`, a `turnStarts` listener and `sweep`: its tab, or, that one gone, `heir`: another agent tab
+of its workspace, no bot's or helper's) runs the step again on it: `late` keeps why it had failed, the batch is no longer held and its card is closed. Never one you retried
+or reduced without, nor one with changes to allow (`outside`). A running step's closed tab is `heir`'s too before the step counts as left out. `BotBatchView.steps` say `tab`,
+the agent's status. Tested in `test/bot-batch-late.test.ts`.
