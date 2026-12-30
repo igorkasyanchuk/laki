@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { passSecrets, pickSecrets, secretsIn } from '../src/shared/secrets.ts'
 import { fresh, until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -321,4 +322,19 @@ test("C57: /secret takes a 1Password reference: op's answer in the 0600 file, on
   await rig.rpc('save').catch(() => {})
   for (const [what, text] of [['the view', JSON.stringify(await rig.rpc('state'))], ['state.json', readFileSync(join(rig.data, 'state.json'), 'utf8')], ['the log', rig.out]] as const) assert.ok(!text.includes(value), what)
   assert.match(rig.out, /STRIPE_KEY kept from 1Password \(op:\/\/Work\/Stripe\/key\)/)
+})
+
+test("C58: several pasted secrets: each value once, one left as it is, a repeated one replaced everywhere, words typed meanwhile kept", () => {
+  const key = (n: number) => `ghp_${String(n).repeat(3)}${'aB3'.repeat(11)}`
+  const [a, b, c] = [key(1), key(2), key(3)]
+  const text = `A=${a}\nB=${b}\nEXAMPLE=${c}\nagain ${a}`
+  const spans = secretsIn(text)
+  const all = pickSecrets(text, spans, new Set())
+  assert.deepEqual(all.map(x => x.value), [a, b, c])
+  assert.ok(all.every(x => x.kind === 'GitHub token' && !x.left))
+  const picks = pickSecrets(text, spans, new Set([c]))
+  assert.deepEqual(picks.map(x => !!x.left), [false, false, true])
+  const sent = passSecrets(`${text} and go`, picks.filter(x => !x.left).map((x, i) => [x.value, `(file $${i})`]))
+  assert.equal(sent, `A=(file $0)\nB=(file $1)\nEXAMPLE=${c}\nagain (file $0) and go`)
+  assert.deepEqual(pickSecrets('', secretsIn(''), new Set([c])), [])
 })

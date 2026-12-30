@@ -56,6 +56,11 @@ export function secretsIn(text: string): SecretSpan[] {
   }
   return out.sort((x, y) => x.start - y.start)
 }
+// C58: the ones in a box, each value once; left: those you said are no secret. Theirs replaced wherever they stand
+export type SecretPick = { value: string; kind: string; left?: true }
+export const pickSecrets = (text: string, spans: SecretSpan[], left: ReadonlySet<string>): SecretPick[] =>
+  spans.map(s => ({ value: text.slice(s.start, s.end), kind: s.kind })).filter((x, i, l) => l.findIndex(y => y.value === x.value) === i).map(x => (left.has(x.value) ? { ...x, left: true } : x))
+export const passSecrets = (text: string, got: [value: string, line: string][]) => got.reduce((t, [value, line]) => t.replaceAll(value, () => line), text)
 // S55: the secrets in what you're about to send an agent from its window (a form's values, a page's JSON): by each
 // string's own shape, or by its name beside it ({ token: 'x9…' }). The value itself only to keep it in a file instead
 export function secretsInValue(v: unknown, name = ''): { kind: string; value: string }[] {

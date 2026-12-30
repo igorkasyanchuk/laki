@@ -3067,7 +3067,8 @@ and the last time and workspace (or *not given yet*), with *Remove*; a project's
 settings list its own. Removing a project forgets the ones kept for it.
 
 Paste a token, key or password into a prompt box and a line under it says what it looks like (a GitHub token, an AWS
-access key, a private key, a JWT…), the value masked: *Pass as a secret* puts it in such a file and its path in the
+access key, a private key, a JWT…), the value masked (several: a chip each; a click or Delete on one leaves it in the
+prompt, as a doc's example, and *Pass 2 as secrets* takes the rest): *Pass as a secret* puts it in such a file and its path in the
 prompt instead; *Send as it is* sends it unchanged. ⏎ with the line showing waits for a second ⏎. It's checked in the
 window, nothing is sent to look, and a kept draft keeps it masked. Settings › Agents & profiles › *Warn about a pasted
 secret* turns it off.

@@ -38,6 +38,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A shared MCP server's descriptions reach agents without hidden characters (a sentence only the model would read): Settings names the tool and how many went, and a bot's *Test* says it too.
 - A bot sees both ends of a long command output (the first error and the summary), how much is left out between them and the file with all of it, instead of the last part alone.
 - `/secret` takes a 1Password reference (`op://Work/Stripe/key`): Laki reads it once with 1Password's `op` and its Touch ID, into the file only you and the agent can read, with no copy through the clipboard.
+- Several keys pasted into a prompt box are looked at one by one: a chip each, its value masked; a click or Delete on one leaves it in the prompt (an example from a doc), and *Pass 2 as secrets* takes the rest.
 
 ## 0.118.0 · Dec 30, 2026
 
