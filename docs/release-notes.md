@@ -39,6 +39,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot sees both ends of a long command output (the first error and the summary), how much is left out between them and the file with all of it, instead of the last part alone.
 - `/secret` takes a 1Password reference (`op://Work/Stripe/key`): Laki reads it once with 1Password's `op` and its Touch ID, into the file only you and the agent can read, with no copy through the clipboard.
 - Several keys pasted into a prompt box are looked at one by one: a chip each, its value masked; a click or Delete on one leaves it in the prompt (an example from a doc), and *Pass 2 as secrets* takes the rest.
+- ⌥⌘S puts what's in the Reader's box or a bot's aside (its words, quote and pictures), so you can ask something short first; the chip over the box, or ⌥⌘S in the empty box, takes it back. The last ten per workspace and bot are kept, over a restart too.
 
 ## 0.118.0 · Dec 30, 2026
 

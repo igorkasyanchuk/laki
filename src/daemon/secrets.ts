@@ -269,6 +269,7 @@ function unsentNames() {
   const texts = [
     ...(state.laters ?? []).map(l => l.text),
     ...state.tabs.flatMap(t => [...(t.queue ?? []), t.draft]),
+    ...Object.values(state.stash ?? {}).flatMap(l => l.flatMap(x => [x.text, ...(x.images ?? []).map(i => i.path)])), // C59
     ...state.workspaces.map(w => w.pending?.prompt),
     ...(state.schedules ?? []).map(s => s.prompt),
   ].filter(t => !!t)

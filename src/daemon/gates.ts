@@ -608,6 +608,9 @@ export const GATES: Record<string, Gate> = {
   tabBell: { who: 'from', agent: { no: "set a bell (you do: laki bell, a tab's menu)" }, remote: 'full' },
   tabClose: { who: 'from', agent: 'own', remote: 'full' },
   tabDraft: { who: 'from', agent: 'own', remote: 'answer' },
+  stashPut: { who: 'from', agent: { no: "put the user's drafts aside" }, remote: 'answer' }, // C59
+  stashTake: { who: 'from', agent: { no: "take the user's drafts back" }, remote: 'answer' },
+  stashRm: { who: 'from', agent: { no: "drop the user's drafts" }, remote: 'answer' },
   tabFocus: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   tabHandover: { who: 'from', agent: { no: 'hand its chat to another agent (the user does, from the tab)' }, remote: 'full' },
   tabMode: { who: 'from', agent: 'own', remote: 'full' },

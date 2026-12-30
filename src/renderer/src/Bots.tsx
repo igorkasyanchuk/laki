@@ -51,6 +51,7 @@ import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
 import { Composer, type Inserts, PromptInput, useDraft } from './PromptInput'
+import { Stash } from './Stash'
 import { Folded, LoneRefs, Markdown } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
 import { keyTip, ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
@@ -1622,6 +1623,7 @@ function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage,
               ))}
             </div>
           )}
+          <Stash k={`bot:${b.id}`} rows={view.stash?.[`bot:${b.id}`]} text={text} images={images} put={(t, l) => (setText(t), setImages(l))} />
           <PromptInput
             history={{ chat, bot: b.id, project: b.projects?.[0], here: thread ? 'This thread' : 'This bot', recent: () => yourMsgs(d?.chat) }}
             complete={{ key: chat, mentions: () => mentions, templates: () => view.settings?.templates ?? [], ...(hasCap(view, 'bot.slash') && { commands: () => Promise.resolve(SLASH.filter(s => (!thread || s.name !== 'fresh') && (!slashNew(s.name) || hasCap(view, 'bot.slash2'))).map(s => ({ name: s.name, sub: `${'arg' in s ? `${s.arg} · ` : ''}${s.hint}` }))) }) }}

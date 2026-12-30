@@ -49,7 +49,7 @@ import { mcpAuthTick, mcpSignIn } from './mcpAuth.ts'
 import { mcpRelay } from './mcpRelay.ts'
 import { mcpShareEnvAgain, mcpShareHttp, mcpShareLogs, mcpShareRestart, mcpShareStats, mcpShareStop } from './mcpShare.ts'
 import * as shipMod from './ship.ts'
-import * as draftsMod from './drafts.ts'
+import * as draftsMod from './drafts.ts'; import * as stashMod from './stash.ts'
 import * as leadMod from './lead.ts'
 import * as archiveMod from './archive.ts'
 import * as laterMod from './later.ts'
@@ -579,7 +579,7 @@ const api = {
   reviewNotesGet: (p: In<typeof core.reviewNotesGet>) => core.reviewNotesGet(p), // R10: the Review tab's unsent comments, per workspace
   reviewNotesSet: (p: In<typeof core.reviewNotesSet>) => core.reviewNotesSet(p),
   wsLead: (p: In<typeof leadMod.wsLead>) => leadMod.wsLead(p), // a workspace handed to an agent tab as its worker ({ ws, lead }), or let go (lead: null)
-  draftList: (p: In<typeof draftsMod.draftList>) => draftsMod.draftList(p), // every unsent draft (⌘K's Drafts, laki drafts): its live workspaces' tabs, or one workspace's
+  stashPut: (p: In<typeof stashMod.stashPut>) => stashMod.stashPut(p), stashTake: (p: In<typeof stashMod.stashTake>) => stashMod.stashTake(p), stashRm: (p: In<typeof stashMod.stashRm>) => stashMod.stashRm(p), draftList: (p: In<typeof draftsMod.draftList>) => draftsMod.draftList(p), // every unsent draft (⌘K's Drafts, laki drafts): its live workspaces' tabs, or one workspace's
   draftSend: (p: In<typeof draftsMod.draftSend>) => draftsMod.draftSend(p), // those tabs' drafts sent (queued behind a running turn), each said
   draftRm: (p: In<typeof draftsMod.draftRm>) => draftsMod.draftRm(p), // those tabs' drafts deleted
   tabDraft: (p: In<typeof core.tabDraft>) => core.tabDraft(p), // { tab, text? }: the Reader's unsent text

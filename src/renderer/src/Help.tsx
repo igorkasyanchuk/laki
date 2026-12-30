@@ -42,6 +42,7 @@ const keysOf = (m: KeyMap, g: GlobalKeys): [string, string][] => {
     [k('askFirst'), "on the New workspace page: Ask me first, Laki AI's questions on the task (your picks go with it)"],
     [`${k('back')} / ${k('forward')}`, 'back / forward through the pages and workspaces you were on, the last 25 (Settings › Layout › Rail turns it off)'],
     [k('later'), 'send a message later: to an agent or Laki AI'],
+    [k('stash'), "in the Reader's box or a bot's: put the draft aside; in an empty one: the last back"],
     [k('artifacts'), "show or hide the workspace's artifacts (the status bar's Artifacts too; click a folder to go in, ← or its path to go back; their ⋯: Finder, or the side panel's Files; right-click one to copy it)"],
     [k('full'), 'full screen: just the tab, or back (also the tab bar’s ⤢)'],
     [k('palette'), "the palette: every workspace (by its PR's number too: 123 or #123), tab and action"],

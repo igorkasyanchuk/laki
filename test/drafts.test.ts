@@ -68,3 +68,41 @@ test("U40: a chat's deleted draft back with its pictures, not over a new one; wh
   for (const e of ['Ops is off: turn it on in its Settings', 'Laki AI is off: Settings › AI', '10 messages wait already: let it answer first', 'Ops spent $3.00 of its $3 a day (its asks and its workspaces\' agents): more tomorrow, or raise Spend a day in its Settings', 'Ops spent $61.00 of its $60 a month (its asks and its workspaces\' agents): more next month, from Jan 1, 00:00, or raise Spend a month in its Settings']) assert.match(e, REFUSED)
   assert.doesNotMatch('stopped', REFUSED)
 })
+
+test("C59: a draft put aside and taken back whole; words in the box trade places; the eleventh drops the oldest, said; a secret refused; over a restart; gone with its workspace; never an agent's", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const key = ws.id
+  const rows = async () => ((await rig.rpc('state')).stash?.[key] ?? []).map((x: any) => x.line)
+  assert.equal((await rig.rpc('state')).stash, undefined, 'none: nothing in the view')
+  await assert.rejects(rig.rpc('stashTake', { key }), /gone/)
+  const named = 'DEPLOY_NAME'
+  const long = '> what you said\n\nRefactor the retry loop\nsecond\nthird'
+  const images = [{ path: '/tmp/a b.png' }, { path: '/x/deploy-1', secret: named }]
+  await rig.rpc('stashPut', { key, text: long, images })
+  assert.deepEqual(await rows(), ['what you said'], 'its first line alone')
+  assert.ok(!JSON.stringify(await rig.rpc('state')).includes('second\\nthird'))
+  assert.deepEqual(await rig.rpc('stashTake', { key, put: { text: 'did the tests pass?' } }), { text: long, images }, 'the quote, the words and the pictures')
+  assert.deepEqual(await rows(), ['did the tests pass?'], 'what the box had, in its place')
+  await assert.rejects(rig.rpc('stashPut', { key, text: `KEY=ghp_${'aB3'.repeat(12)}` }), /a secret in it: Pass as a secret first/)
+  await assert.rejects(rig.rpc('stashTake', { key, put: { text: `KEY=ghp_${'aB3'.repeat(12)}` } }), /a secret in it/)
+  await assert.rejects(rig.rpc('stashPut', { key, text: ' ' }), /nothing to put aside/)
+  await assert.rejects(rig.rpc('stashPut', { key: '__proto__', text: 'x' }), /no such workspace or bot/)
+  assert.deepEqual(await rows(), ['did the tests pass?'], 'refused: nothing changed')
+  for (let i = 2; i <= 10; i++) assert.equal((await rig.rpc('stashPut', { key, text: `draft ${i}` })).dropped, undefined)
+  assert.equal((await rig.rpc('stashPut', { key, text: 'draft 11' })).dropped, 'did the tests pass?')
+  assert.equal((await rows()).length, 10)
+  const third = (await rig.rpc('state')).stash[key][2].id
+  assert.deepEqual(await rig.rpc('stashRm', { key, id: third }), { text: 'draft 9' }, 'what went, for Undo')
+  await assert.rejects(rig.rpc('stashRm', { key, id: third }), /gone/)
+  await rig.stop()
+  await rig.start()
+  assert.deepEqual((await rows()).slice(0, 3), ['draft 11', 'draft 10', 'draft 8'], 'over a restart')
+  const from = { ws: ws.id, tab: (await until(() => rig.tab(ws.id), 'its agent')).id }
+  await assert.rejects(rig.rpc('stashTake', { key, from }), /take the user's drafts back/)
+  await assert.rejects(rig.rpc('stashPut', { key, text: 'x', from }), /put the user's drafts aside/)
+  await assert.rejects(rig.rpc('stashRm', { key, id: 'x', from }), /drop the user's drafts/)
+  await rig.rpc('wsRm', { id: ws.id, force: true })
+  assert.equal((await rig.rpc('state')).stash, undefined, 'gone with its workspace')
+})

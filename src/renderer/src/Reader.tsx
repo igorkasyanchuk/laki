@@ -37,6 +37,7 @@ export { carryDraft, flushDraft } from './drafts' // App's, with the Reader's ot
 import type { Complete, Img, Inserts } from './PromptInput'
 import { askSecret, FileChip, filePics, InsertButton, historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, richPaste, redrawn, SECRET_CMD, SecretChip, Thumb, useBig, useComplete, useHiddenPaste, usePromptHistory, withImages } from './PromptInput'
 import { useSecretHint } from './secretHint'
+import { Stash, stashBox } from './Stash'
 import { useImprove } from './Improve'
 import { OpinionButton } from './Opinion'
 import type { OpinionKept, OpinionResult } from './Opinion'
@@ -54,7 +55,7 @@ import { type Agent, AGENT_NAMES, CLAUDE_MODES, EFFORTS, HIDDEN, sendQueues, typ
 import { runsLabel } from '../../shared/modelLabel'
 import { type StepOut, StepText, ToolSteps } from './ToolSteps'
 import { EffortPick, ModelPicker, modelsNow } from './ModelPicker'
-import type { ArtPick, AskExplained, Found, Proof, SaidShow, TurnMark } from '../../shared/types'
+import type { ArtPick, AskExplained, Found, Proof, SaidShow, StashRow, TurnMark } from '../../shared/types'
 import { queueWhy } from '../../shared/queueText'
 import { ArtPicker } from './ArtPick'
 
@@ -76,7 +77,7 @@ export type ReaderApi = { inserts?: (t: TabView) => Inserts /* U347: extensions'
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number; live?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; step?: (tab: string, id: string) => Promise<StepOut> /* C31: a tool step's output */; onChat?: (tab: string, f: () => void) => () => void /* A5: the daemon's chat event */; appCall?: (tab: string,
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string, files?: string[]) => Promise<unknown>; answer: (tab: string, n: number,
   label: string, say?: string, note?: true /* C48 */) => void | Promise<boolean>; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; turnFiles?: (tab: TabView) => Promise<string> /* U136: its last turn's diff */; turnFile?: (tab: TabView, path: string) => void /* that file in Changes' This turn */; undo: (tab: TabView) => void;
-  local?: (tab: TabView) => boolean /* its agent is on this Mac: a file's own path is one it can read */; mentions?: (tab: TabView) => Mention[]; complete?: (tab: TabView) => Complete | undefined /* U173: its box's @ # / */; run?: (tab: TabView, text: string, same?: boolean, to?: RunTo) => unknown; runName?: (to: RunTo) => string | undefined; proof?: (tab: TabView) => Proof | undefined;
+  shelf?: (tab: TabView) => StashRow[] | undefined /* C59 */; local?: (tab: TabView) => boolean /* its agent is on this Mac: a file's own path is one it can read */; mentions?: (tab: TabView) => Mention[]; complete?: (tab: TabView) => Complete | undefined /* U173: its box's @ # / */; run?: (tab: TabView, text: string, same?: boolean, to?: RunTo) => unknown; runName?: (to: RunTo) => string | undefined; proof?: (tab: TabView) => Proof | undefined;
   prove?: boolean /* F112 */; openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; composer?: (tab: TabView) => ReactNode /* C13: the extensions placed over its prompt box (Widgets.tsx ComposerMarks) */; turnChips?: (tab: TabView,
   marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string; at?: string /* F6: the folder of it the agent starts in */ }>;
   openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void; peek?: (tab: TabView, path: string, kind: PeekKind) => Promise<PeekText | undefined | null> /* U165 */; next?: (sent: string) => void /* Send and next's jump (App's nextNeed) */; nextKey?: string;
@@ -860,6 +861,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
               : <Thumb key={i.path} i={i} onOpen={bigOf.open(i)} onRemove={() => setImgs(x => x.filter(y => y !== i))} onDraw={() => void redrawn(i, saveImg).then(k => k && setImgs(x => x.map(y => (y === i ? k : y))), (e: Error) => setImgErr(e.message))} />)}
           </div>
         )}
+        <Stash k={tab.workspace} rows={api.shelf?.(tab)} text={whole} images={imgs} put={(t, l) => (setDraft(splitReply(t)), setImgs(l))} />
         {api.composer?.(tab)}
         <form className="rd-box composer capsule" data-run={running ? '' : undefined} data-ref-drop={api.mentions ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}
           data-over={fileOver ? '' : undefined} {...dropIn}>
@@ -959,7 +961,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
             </button>
           ))(sendQueues(tab))}
           {api.next && (
-            <button type="button" className="ib caret" aria-label="More ways to send" aria-haspopup="menu" data-tip="Send and next" onMouseDown={e => e.preventDefault() /* the box keeps the focus */} onClick={e => openMenu(e, [{ label: 'Send and next', icon: 'send', hint: api.nextKey, sub: 'then the next tab that needs you', off: !text.trim(), run: () => void (sendNext() && api.next!(tab.id)) }])}>
+            <button type="button" className="ib caret" aria-label="More ways to send" aria-haspopup="menu" data-tip="Send and next" onMouseDown={e => e.preventDefault() /* the box keeps the focus */} onClick={e => openMenu(e, [{ label: 'Send and next', icon: 'send', hint: api.nextKey, sub: 'then the next tab that needs you', off: !text.trim(), run: () => void (sendNext() && api.next!(tab.id)) }, { label: 'Stash draft', icon: 'download', sub: 'aside, to ask something first', off: !whole.trim() && !imgs.length, run: () => stashBox(box.current) }])}>
               <Icon name="chevron" size={11} />
             </button>
           )}

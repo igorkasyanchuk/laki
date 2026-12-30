@@ -2955,6 +2955,12 @@ The snapshots are refs of Laki's own in the repo (`refs/laki/turns/…`): a push
 With Settings › AI › *Guess my next prompt* (off: it's one more request to Laki AI's model per turn), the empty box shows,
 greyed out, what you'd likely send next, guessed from your last message and the answer: Tab takes it, Esc hides it.
 
+⌥⌘S puts what's in the Reader's box or a bot's (its words, the quote it replies to, its pictures) aside, so you can ask
+something short first; the Reader's box has it in *More ways to send* too, as *Stash draft*. A chip over the box says *Stashed: Refactor
+the retry loop…*: a click takes it back, or ⌥⌘S in the empty box; with words in the box the two trade places. Each workspace
+and each bot keeps its last ten, over a restart and a closed tab too; × drops one, with *Undo*. A text with a key in it
+isn't kept: *Pass as a secret* first.
+
 ↑ in an empty prompt box (the Reader's, the new-workspace page's, Laki AI's…) or ⌥↑ anywhere in one (Settings › Keys ›
 *Prompt history*) searches the prompts you've sent: through Laki's boxes, a new workspace's, Laki AI's, and what you
 typed into Claude Code's terminal yourself, the newest first, never an agent's or Laki's own. Its filter reads every prompt whole; one that has
@@ -3890,6 +3896,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘[ / ⌘] | back / forward through the pages, bots and workspaces you were on, the last 25, from a chat's message box too; on a Mac, a three-finger swipe left or right too (System Settings › Trackpad › Swipe between pages), not over a terminal or a box that scrolls sideways |
 | ⌘L | send a message later: to an agent of the workspace or Laki AI |
 | ↑ in an empty prompt box, ⌥↑ | search your earlier prompts (Settings › Keys › *Prompt history*) |
+| ⌥⌘S | in the Reader's box or a bot's: put the draft aside; in an empty one: the last back |
 | ⌘⇧A | show / hide the workspace's artifacts over the status bar |
 | ⌘⇧⏎ | full screen: just the tab's content (no rail, sidebar, tab bar, panels or status bar), the window full screen too; again (or the faint ⤡ in the corner) brings it all back. Also the tab bar's ⋯ › *Full screen* |
 | ⌘K | palette |
