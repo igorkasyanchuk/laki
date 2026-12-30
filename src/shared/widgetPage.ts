@@ -1,4 +1,4 @@
-import { uiBehave } from './widget.ts'
+import { ago, howLong, uiBehave } from './widget.ts'
 import { WIDGET_CSS } from './widgetCss.ts'
 
 // a JS widget's page (the daemon serves it, sandboxed, to a frame of the app): the filled template with window.laki
@@ -24,7 +24,7 @@ window.laki = { ...${json}, onData: fn => { if (typeof fn !== 'function') return
   ui: (spec, data) => new Promise(ok => { const req = uiWait.size + Math.random(); uiWait.set(req, ok); say({ laki: 'ui', req, spec, ctx: { data: data === undefined ? laki.data : data, config: laki.config, at: laki.at, error: laki.error, full: laki.full, workspace: laki.workspace, facts: laki.facts } }) }),
   mount: (el, spec, data) => laki.ui(spec, data).then(html => { el.innerHTML = html }),
   store: { get: key => stored('get', String(key)), set: (key, value) => stored('set', String(key), value), delete: key => stored('delete', String(key)), keys: () => stored('keys') } }
-;(${String(uiBehave)})(window, say)
+;(${String(uiBehave)})(window, say, { ago: ${String(ago)}, howLong: ${String(howLong)} })
 addEventListener('keydown', e => e.key === 'Escape' && !e.defaultPrevented && say({ laki: 'close' })) // not one that closed a popover or dropdown
 // a preview's content width, for a bar's Auto: the page at max-content for a moment (no paint between), said as it changes:
 // a node or text changed, or any element's size (a font that came late, words that wrapped in a frame too narrow)

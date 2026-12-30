@@ -601,7 +601,9 @@ A JS page gets the kit too: `await laki.ui(spec, data)` gives its HTML, `await l
 
 `{{a.b}}` (escaped), `{{#each list}}…{{else}}…{{/each}}`, `{{#if x}}…{{/if}}`, `{{#unless x}}…{{/unless}}`, `{{date x}}`,
 `{{ago x}}`, `{{num x}}` (1.2k), `{{pct x}}` (42%), `{{bytes x}}`, `{{dur ms}}` (2m 3s), `{{upper x}}`, `{{lower x}}`,
-`{{spark list}}` (a line chart); `ui`'s strings take them too. Ready-made classes follow the app's theme: `tile`, `num`, `label`, `muted`,
+`{{spark list}}` (a line chart); `ui`'s strings take them too. The kit's own times (a row's `time`, an `ago` accessory, a countdown) stay
+true between fetches; in a `widget.html` write `<span data-ago="{{x}}">{{ago x}}</span>` (ms or an ISO date) for the same. A string with `{{ago x}}` among other
+words stays as it was drawn. Ready-made classes follow the app's theme: `tile`, `num`, `label`, `muted`,
 `tag`, `badge`, `row`, `list`, `linkbar`, `primary`… and the theme's colors as `var(--accent)`, `var(--error)`, `var(--done)`.
 
 ### Buttons and actions

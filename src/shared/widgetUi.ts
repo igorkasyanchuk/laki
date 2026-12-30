@@ -7,7 +7,7 @@ import { ICONS as ICON_WORDS, iconSvg, type IconName, isIconName } from './icons
 import { neverAsks } from './types.ts'
 import { markdownHtml } from './markdown.ts'
 import { qr, qrPath } from './qr.ts'
-import { ago, date, esc, fill, num, spark, truthy, valueAt } from './widget.ts'
+import { ago, date, esc, fill, howLong, num, spark, truthy, valueAt } from './widget.ts'
 import { DO, DO_PERMS, type UiDo } from './widgetDo.ts'
 
 export { DO, DO_PERMS, type UiDo }
@@ -348,7 +348,9 @@ const err = (e: unknown) => `<span class="k-chip-err" title="${esc((e as Error)?
 // a GitHub login's picture (none for anything else)
 const avImg = (login: string) => (u => (u ? `<img class="k-av" src="${u}" alt="${esc(login)}" title="${esc(login)}">` : ''))(avatarUrl(login))
 // when, as a row says it: how long ago (or the words as given), the whole date in its tooltip
-const when = (tm: string, words: (t: number | string) => string = ago) => (t => (tm ? `<span class="k-time"${t !== undefined ? ` title="${esc(new Date(t).toLocaleString())}"` : ''}>${esc(t !== undefined ? words(t) || tm : tm)}</span>` : ''))(timeOf(tm))
+// U348: a moment said as how long ago, its time beside it so uiBehave's tick says it anew
+const agoAt = (t: number | string) => ` data-ago="${+new Date(t)}"`
+const when = (tm: string, words: (t: number | string) => string = ago) => (t => (tm ? `<span class="k-time"${t !== undefined && words === ago ? agoAt(t) : ''}${t !== undefined ? ` title="${esc(new Date(t).toLocaleString())}"` : ''}>${esc(t !== undefined ? words(t) || tm : tm)}</span>` : ''))(timeOf(tm))
 const copyBtn = (text: string) => `<button type="button" class="k-copy quiet" data-copy="${esc(text)}" title="Copy">${iconSvg('copy', 11)}</button>`
 const timeOf = (t: string) => (/^\d{10,13}$/.test(t) ? Number(t.length === 10 ? Number(t) * 1000 : t) : /^\d{4}-\d{2}-\d{2}/.test(t) ? t : undefined)
 // how far along, 0-100: a number of a max (100)
@@ -469,7 +471,7 @@ function accessory(a: unknown, s: S): string {
   if (key === 'progress') return (pct => minibar(pct, `${pct}%`, `sm ${tone}`, c))(pctOf(a.progress, a.max, s))
   const t = key === 'ago' || key === 'date' ? timeOf(v.trim()) : undefined
   const words = key === 'ago' ? (t === undefined ? v : ago(t)) : key === 'date' ? (t === undefined ? v : date(t)) : v
-  return words ? `<span class="${tone}"${c ? ` style="color:${c}"` : ''}${t !== undefined ? ` title="${esc(new Date(t).toLocaleString())}"` : ''}>${esc(words)}</span>` : ''
+  return words ? `<span class="${tone}"${key === 'ago' && t !== undefined ? agoAt(t) : ''}${c ? ` style="color:${c}"` : ''}${t !== undefined ? ` title="${esc(new Date(t).toLocaleString())}"` : ''}>${esc(words)}</span>` : ''
 }
 
 // each row of a list
@@ -814,7 +816,6 @@ const dayOf = (t: string) => (/^\d{4}-\d{2}-\d{2}$/.test(t) ? t : (w => (w === u
 const pad = (n: number) => String(n).padStart(2, '0')
 const keysOf = (t: string) => (t.includes(' ') ? t.split(/\s+/).filter((k, i, l) => k && (k !== '+' || i === l.length - 1)) : (t.match(/\+$|[^+]+/g) ?? [])).slice(0, 8) // Ctrl+Shift+P, ⌘+: ⌘ and +
 const round6 = (x: number) => String(Number(x.toFixed(6)))
-const howLong = (ms: number) => (m => (d => (d ? `${d}d ${Math.floor((m % 1440) / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : m ? `${m}m` : 'under a minute'))(Math.floor(m / 1440)))(Math.floor(ms / 60_000))
 const clock = (t: number | string) => (d => (Number.isFinite(d.getTime()) ? d.toTimeString().slice(0, 8) : ''))(new Date(t))
 // a JSON value that folds: strings cut at 500, 3000 nodes and 40 levels at most
 function jsonHtml(v: unknown, open: number) {
@@ -977,15 +978,17 @@ const R: Record<UiType, (e: El, s: S) => string> = {
     const rows = lines.map((l, i) => (i >= max && !s.full ? '' : `<div class="k-dl${kinds[i] ? ` ${kinds[i]}` : ''}" data-row${i >= max ? ' data-extra hidden' : ''}>${esc(l) || ' '}</div>`)).join('')
     return `<div${at({ tip: e.tip }, s, 'k-diff')} data-rows><div class="k-df-h"><span class="t-good">+${kinds.filter(k => k === 'a').length}</span><span class="t-bad">−${kinds.filter(k => k === 'd').length}</span></div>${lines.length ? `<div class="k-df-b">${rows}</div>` : ''}${s.line ? '' : more(lines.length - Math.min(max, lines.length))}</div>`
   },
-  // ponytail: its words as of the render (the app draws it again at each fetch): minutes, never seconds ticking
+  // minutes, never seconds ticking: uiBehave's tick (data-until) says them anew between fetches (U348)
   countdown: (e, s) => {
     const t = timeOf(txt(e.to, s).trim())
     const ms = t === undefined ? NaN : new Date(t).getTime()
     const label = txt(e.label, s)
     const left = ms - Date.now()
     const words = !Number.isFinite(ms) ? '–' : left > 0 ? `in ${howLong(left)}` : e.past !== undefined ? txt(e.past, s) : ago(ms)
-    const tone = e.tone !== undefined || !Number.isFinite(ms) ? '' : left <= 0 ? ' t-muted' : left < (n(e.soon, s) ?? 24) * 3_600_000 ? ' t-warn' : ''
-    return `<div${at(e, s, `k-cd${tone}`, words)}${Number.isFinite(ms) && e.tip === undefined ? ` title="${esc(new Date(ms).toLocaleString())}"` : ''}><b>${esc(words)}</b>${label ? `<span>${esc(label)}</span>` : ''}</div>`
+    const soon = n(e.soon, s) ?? 24
+    const tone = e.tone !== undefined || !Number.isFinite(ms) ? '' : left <= 0 ? ' t-muted' : left < soon * 3_600_000 ? ' t-warn' : ''
+    const until = Number.isFinite(ms) ? ` data-until="${ms}"${e.past !== undefined ? ` data-past="${esc(txt(e.past, s))}"` : ''}${e.tone === undefined ? ` data-soon="${soon}"` : ''}` : ''
+    return `<div${at(e, s, `k-cd${tone}`, words)}${Number.isFinite(ms) && e.tip === undefined ? ` title="${esc(new Date(ms).toLocaleString())}"` : ''}><b${until}>${esc(words)}</b>${label ? `<span>${esc(label)}</span>` : ''}</div>`
   },
   stat,
   kbd: (e, s) => (keys => `<span${at(e, s, 'k-kbd')}>${keys.map(k => `<kbd>${esc(k)}</kbd>`).join('')}${e.label !== undefined ? `<span class="k-kbd-l">${h(e.label, s)}</span>` : ''}</span>`)(keysOf(txt(e.keys, s).trim())),
@@ -1311,7 +1314,7 @@ const R: Record<UiType, (e: El, s: S) => string> = {
       const rt = /^approved?$/i.test(rv) ? ['approved', 't-good'] : /changes/i.test(rv) ? ['changes', 't-bad'] : rv ? [rv, ''] : undefined
       const tm = e.time !== undefined ? txt(e.time, r).trim() : ''
       const t = timeOf(tm)
-      return `<div class="k-pr"${attrs}${opens(txt(e.href ?? '{{url}}', r))}><span class="k-pr-i" style="color:${c}" title="${esc(state || 'open')}">${iconSvg(ic, 14)}</span><div class="k-main"><span class="k-title">${h(e.title ?? '{{title}}', r)}</span><span class="k-sub">${[num && `#${esc(num)}`, author && esc(author), tm && esc(t !== undefined ? ago(t) : tm)].filter(Boolean).join(' · ')}</span></div>${ck ? `<span class="k-pr-ck ${ck[2]}" title="checks: ${esc(txt(e.checks, r).trim())}">${iconSvg(ck[1], 13)}</span>` : ''}${rt ? `<span class="k-tag ${rt[1]}">${esc(rt[0])}</span>` : ''}${avImg(author)}</div>`
+      return `<div class="k-pr"${attrs}${opens(txt(e.href ?? '{{url}}', r))}><span class="k-pr-i" style="color:${c}" title="${esc(state || 'open')}">${iconSvg(ic, 14)}</span><div class="k-main"><span class="k-title">${h(e.title ?? '{{title}}', r)}</span><span class="k-sub">${[num && `#${esc(num)}`, author && esc(author), tm && (t !== undefined ? `<span${agoAt(t)}>${esc(ago(t))}</span>` : esc(tm))].filter(Boolean).join(' · ')}</span></div>${ck ? `<span class="k-pr-ck ${ck[2]}" title="checks: ${esc(txt(e.checks, r).trim())}">${iconSvg(ck[1], 13)}</span>` : ''}${rt ? `<span class="k-tag ${rt[1]}">${esc(rt[0])}</span>` : ''}${avImg(author)}</div>`
     }),
   commits: (e, s) =>
     rowsOf(e, s, 'k-commits', 26, (r, _item, _i, attrs) => {
@@ -1653,7 +1656,7 @@ const R: Record<UiType, (e: El, s: S) => string> = {
       const tm = e.time !== undefined ? txt(e.time, r).trim() : ''
       const took = e.took !== undefined ? txt(e.took, r).trim() : ''
       const t = timeOf(tm)
-      const sub = [branch && `${iconSvg('gitBranch', 10)} ${esc(branch)}`, tm && esc(t !== undefined ? ago(t) : tm), took && esc(took)].filter(Boolean).join(' · ')
+      const sub = [branch && `${iconSvg('gitBranch', 10)} ${esc(branch)}`, tm && (t !== undefined ? `<span${agoAt(t)}>${esc(ago(t))}</span>` : esc(tm)), took && esc(took)].filter(Boolean).join(' · ')
       return `<div class="k-dp"${attrs}${opens(txt(e.href ?? '{{url}}', r))}><i class="k-dp-dot ${toneOf(e, state, r) || `t-${k}`}${k === 'warn' ? ' live' : ''}" title="${esc(state || 'unknown')}"></i><div class="k-main"><span class="k-title">${h(e.title ?? '{{title}}', r)}</span>${sub ? `<span class="k-sub">${sub}</span>` : ''}</div>${env ? `<span class="k-tag${/^prod/i.test(env) ? ' t-accent' : ''}">${esc(env)}</span>` : ''}${e.author !== undefined ? avImg(txt(e.author, r).trim()) : ''}</div>`
     }),
   issues: (e, s) =>
