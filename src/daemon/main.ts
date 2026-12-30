@@ -1895,10 +1895,10 @@ function toolTally(method: string, params: unknown, known: Tab | undefined, how:
 // sync stretch ends before the look, and the look can run before the ticker's late tick, which it then sees one look
 // later), at most once a minute. A ticker of its own, not monitorEventLoopDelay: that histogram's reset() forgets its
 // last tick too, so a look run after a block but before the histogram's late tick lost the block for good. A late tick
-// counts only when the process burned CPU for at least half the gap (a sync stretch burns it all along; a Mac asleep or
-// a SIGSTOP burns none: 177 lines a night, 15 minutes each, were sleep). ponytail: a sync child's wait (execFileSync:
-// the login shell, the keychain, widgetTrust's git) burns none of ours either, so it isn't counted; getrusage's
-// children's time would tell it from sleep, node has no call for it
+// counts only when the process burned CPU for a tenth of the gap or more (a busy Mac gives a sync stretch's thread only a
+// part of a core: half the gap lost real blocks; a Mac asleep or a SIGSTOP burns none: 177 lines a night were sleep).
+// ponytail: under a tenth of a core isn't counted, nor a sync child's wait (execFileSync: the login shell, the keychain,
+// widgetTrust's git), which burns none of ours; getrusage's children's time would tell it from sleep, node has no call
 const running: string[] = []
 let begun = new Set<string>()
 let begunBefore = new Set<string>()
@@ -1910,7 +1910,7 @@ let worst = 0
 setInterval(() => {
   const now = performance.now()
   const cpu = cpuNow()
-  if ((cpu - cpuAt) / 1000 >= (now - tickAt) / 2) worst = Math.max(worst, now - tickAt - TICK)
+  if ((cpu - cpuAt) / 1000 >= (now - tickAt) / 10) worst = Math.max(worst, now - tickAt - TICK)
   tickAt = now
   cpuAt = cpu
 }, TICK).unref()
