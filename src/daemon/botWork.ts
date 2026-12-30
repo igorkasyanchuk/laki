@@ -103,8 +103,17 @@ function mine(bot: unknown): Bot {
 
 // ---------- check-ins: a one-off wake-up at its time, into its chat as Laki's line (bots.ts botReport, as a workspace's
 // event is); BOT_WAKES at most. Listed in the Tasks tab with Cancel (botSet wakes)
-export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: string; note?: string; cancel?: string; tabs?: unknown; by?: unknown; when?: unknown }) {
+export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: string; note?: string; cancel?: string; tabs?: unknown; by?: unknown; when?: unknown; quiet?: unknown }) {
   const b = mine(o.bot)
+  if (o.quiet !== undefined && o.quiet !== '') { // A351
+    const ws = findWs(String(o.quiet)).id
+    const until = parseAt(o.at ?? `in ${String(o.in ?? '').replace(/^in /, '')}`, now())
+    const why = line(o.note, 300)
+    if (typeof until !== 'number' || until <= now()) throw new Error('till when (in or at): a time to come')
+    if (!why) throw new Error('why it can wait (note)')
+    b.owedQuiet = [...(b.owedQuiet ?? []).filter(x => x.ws !== ws && x.until > now()), { ws, until, why }].slice(-20)
+    return done({ quiet: ws, until: new Date(until).toISOString() })
+  }
   if (o.when !== undefined && o.when !== '') return whenSet(b, { when: o.when, by: o.by, note: line(o.note, 300), chat: o.botChat }) // A188
   if (o.tabs !== undefined) return joinSet(b, { tabs: o.tabs, by: o.by, note: line(o.note, 200), chat: o.botChat }) // A42
   if (o.cancel) {
@@ -113,7 +122,7 @@ export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: s
     if (!b.wakes?.length) delete b.wakes
     return done({ wakes: b.wakes ?? [] })
   }
-  if (o.in === undefined && o.at === undefined) return { wakes: b.wakes ?? [], joins: b.joins ?? [] }
+  if (o.in === undefined && o.at === undefined) return { wakes: b.wakes ?? [], joins: b.joins ?? [], ...(b.owedQuiet && { quiet: b.owedQuiet }) }
   return wakeAdd(b, o.at ?? `in ${String(o.in).replace(/^in /, '')}`, o.note, botThreadOf(turnChat(b.id, o.botChat))) // A97
 }
 function wakeAdd(b: Bot, said: string, what: unknown, thread?: string) {

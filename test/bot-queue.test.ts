@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import type { Bot } from '../src/shared/types.ts'
 import { tmp } from './tmp.ts'
 
-const home = tmp({ after: f => void process.on('exit', () => f?.()) } as Parameters<typeof tmp>[0], 'queue')
+const home = tmp({ after: (f?: unknown) => void process.on('exit', f as () => void) } as Parameters<typeof tmp>[0], 'queue')
 Object.assign(process.env, { HOME: home, LAKI_HOME: join(home, 'data') }) // core reads them as it loads: never yours
 mkdirSync(join(home, 'data'))
 const core = await import('../src/daemon/core.ts')

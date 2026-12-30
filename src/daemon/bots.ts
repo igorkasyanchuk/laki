@@ -1043,13 +1043,28 @@ function owedRoom(b: Bot, is: (x: Owed) => boolean, text: string, why?: true) {
   }
 }
 // what never comes: it's off, follows that workspace no more, or it was archived or deleted first (botsTick's joinTick; botRm)
+// A351: said once for a reason to each that asked (owedSaid, kept over a restart): asked again for the same workspace, the
+// same words don't come again and take its turn; the reason changed, or the work picked up again: said anew. One it put
+// off (laki_bot_wake's quiet, with why) waits till then
+const askerOf = (x: Owed) => `${x.bot}|${x.thread ?? ''}|${x.room ?? ''}`
 function owesTick(b: Bot) {
-  for (const id of new Set(b.owes?.map(x => x.ws))) {
+  for (const id of new Set([...(b.owes ?? []), ...(b.owedSaid ?? [])].map(x => x.ws))) {
     const ws = state.workspaces.find(w => w.id === id)
     const f = followOf(ws)
     const why = b.off ? 'it was turned off' : !ws || ws.archived ? 'its workspace was archived' : f?.id === b.id && (f.stopped || f.unfollowed || !botIn(b, ws.project)) ? 'it follows that workspace no more' : ''
-    if (why) owedRoom(b, x => x.ws === id, `${b.name}'s work${ws ? ` in “${wsShown(ws)}”` : ''} isn't done: ${why}.`, true)
-    if (why) owedSay(b, x => x.ws === id, `What you asked ${b.name} for${ws ? ` (${JSON.stringify(wsShown(ws))})` : ''} isn't done: ${why}. Nothing more comes of it by itself`)
+    const said = b.owedSaid?.filter(x => x.ws === id && x.why === why) ?? []
+    if (b.owedSaid?.some(x => x.ws === id && x.why !== why)) (b.owedSaid = b.owedSaid.filter(x => x.ws !== id || x.why === why)), save()
+    if (!why) continue
+    const quiet = (x: Owed) => state.bots?.find(y => y.id === x.bot)?.owedQuiet?.find(q => q.ws === id && q.until > Date.now())
+    const due = (x: Owed) => x.ws === id && !quiet(x)
+    const fresh = (x: Owed) => due(x) && !said.some(y => y.to === askerOf(x))
+    const told = b.owes?.filter(fresh) ?? []
+    if (told.length) {
+      b.owedSaid = [...(b.owedSaid ?? []), ...told.map(x => ({ ws: id, why, to: askerOf(x) }))].slice(-OWES_MAX)
+      owedRoom(b, fresh, `${b.name}'s work${ws ? ` in “${wsShown(ws)}”` : ''} isn't done: ${why}.`, true)
+      owedSay(b, fresh, `What you asked ${b.name} for${ws ? ` (${JSON.stringify(wsShown(ws))})` : ''} isn't done: ${why}. Nothing more comes of it by itself`)
+    }
+    owedDrop(b, due)
   }
 }
 // a workspace its wsNew made: Created by, by the bot's name now
