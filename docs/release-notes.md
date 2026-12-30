@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.119.0 · Dec 31, 2026
 
 - Glance (Labs, off until you turn it on in Settings › General › Pages): one page of cards your bots and agents keep, so you see what is new without reading every chat. They write one with `laki_glance` or `laki glance put`, the same key updates it, and steps you tick there come back to them. [Try it](laki://settings/general?spot=Pages)
 - A workspace's changes no longer count what others merged when your local `main` is behind `origin/main`: Changes, Commits, the diff size, Review and Ship all count from origin's, and from its pull request's own base when that is another branch (a base you pick yourself still wins).
