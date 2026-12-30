@@ -1088,7 +1088,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // Usage: the demo's chat outside Laki (scripts/demo.ts) by model, its scan asked first
     ['usage', async () => (await key('Escape')(), calWas === false && (await rpc('settingsSet', { calendar: false })), await rpc('usageDays'), await link('laki://usage')()), '.usage-table'],
     // F283: Glance, on for this step: a card opened, its new mark gone
-    ['glance', async () => (await key('Escape')(), await rpc('settingsSet', { glance: true }), await rpc('glancePut', { key: 'walk', title: 'Release 0.9', md: '3 of 5 steps done', checks: ['Read the notes'], links: ['https://example.com/pr/12'] }), await link('laki://glance')(), await waitFor(() => has('.gl-new'), 'the new mark'), await click('.gl-title')()), async () => (await has('.gl-card.open .gl-link')) && !(await has('.gl-new'))],
+    ['glance', async () => (await key('Escape')(), await rpc('settingsSet', { glance: true }), await rpc('glancePut', { key: 'walk', title: 'Release 0.9', md: '3 of 5 steps done', checks: ['Read the notes'], links: ['https://example.com/pr/12'] }),
+      await waitFor(() => has('[data-rail="glance"]'), 'its place in the rail'), await link('laki://glance')(), await waitFor(() => has('.gl-new'), 'the new mark'), await click('.gl-title')()), async () => (await has('.gl-card.open .gl-link')) && !(await has('.gl-new'))],
     ['glance-off', () => rpc('settingsSet', { glance: false }), async () => !(await has('.glance'))],
     ['ai', link('laki://ai'), '.ai-page'],
     // Bots' Work tab: a bot's workspace listed under its project (Bots on for this step, off after)
@@ -1158,6 +1159,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await there("document.querySelector('.bot-window .ai-composer .ai-send').click()")
       await waitFor(() => hasText('.bots-page .ai-thread', 'said in its own window'), 'the app window has it')
       writeFileSync(join(dir, 'bots-detach-window.png'), (await botWins()[0].webContents.capturePage()).toPNG())
+      await rpc('aiStop', { chat: `bot:${helper.bot}` }) // its fake endpoint is gone: it would try again for the next steps
       await item('Bring back into Laki')
       await waitFor(async () => !botWins().length, 'its window gone')
     }, () => hasText('.bots-page .ai-thread', 'said in its own window')],
@@ -1816,10 +1818,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => q<boolean>("!!document.querySelector('.quick-bar textarea') && !!document.querySelector('.quick-chip')?.textContent.includes('New workspace in')"), 'the quick bar')
       // U187: its chip's list, whole in the window; Esc closes the list alone
       await q("document.querySelector('.quick-chip').click()")
-      await waitFor(() => q<boolean>("(r => !!r && r.top >= 0 && r.bottom <= innerHeight && r.height > 60)(document.querySelector('.quick-bar .menu')?.getBoundingClientRect())"), 'its list, not clipped')
+      await waitFor(() => q<boolean>("(r => !!r && r.top >= 0 && r.bottom <= innerHeight && r.height > 60)(document.querySelector('.menu')?.getBoundingClientRect())"), 'its list, not clipped')
       if (quickW && !quickW.isDestroyed()) writeFileSync(join(dir, 'quick-bar-list.png'), (await quickW.webContents.capturePage()).toPNG())
-      await q("document.querySelector('.quick-bar .menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
-      await waitFor(() => q<boolean>("!document.querySelector('.quick-bar .menu') && !document.querySelector('.quick-bar.listed')"), 'the list closed, the bar still there')
+      await q("document.querySelector('.menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
+      await waitFor(() => q<boolean>("!document.querySelector('.menu') && !document.querySelector('.quick-bar.listed')"), 'the list closed, the bar still there')
       await q(`(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, 'Add a dark mode toggle'); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.quick-bar textarea'))`)
       await nap(200)
       if (quickW && !quickW.isDestroyed()) writeFileSync(join(dir, 'quick-bar-window.png'), (await quickW.webContents.capturePage()).toPNG()) // its own window: the main one's screenshot doesn't have it
