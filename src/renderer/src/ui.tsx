@@ -1717,15 +1717,19 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
 // time with 40 workspaces). The slot is one element for good, so the caller's renders pass it by.
 type Opened = { anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; from?: HTMLElement; opener?: HTMLElement }
 type SetOpened = (m: Opened | null | ((was: Opened | null) => Opened | null)) => void
-function MenuSlot({ to }: { to: { current: SetOpened } }) {
+function MenuSlot({ to, said }: { to: { current: SetOpened }; said: { current?: (on: boolean) => void } }) {
   const [m, setM] = useState<Opened | null>(null)
   to.current = setM
+  useEffect(() => said.current?.(!!m), [!!m])
   return m && <Menu {...m} onClose={() => setM(null)} />
 }
 // its third: new items for the menu while it's open, where it is, its filter kept (U17: a model menu as its list comes)
-export function useMenu(): [ReactNode, (e: MouseEvent | DOMRect, items: MenuItem[], align?: 'left' | 'right') => void, (items: MenuItem[]) => void] {
+// said: told as it opens and closes (the quick bar's window grows for it)
+export function useMenu(said?: (on: boolean) => void): [ReactNode, (e: MouseEvent | DOMRect, items: MenuItem[], align?: 'left' | 'right') => void, (items: MenuItem[]) => void] {
   const to = useRef<SetOpened>(() => {})
-  const [slot] = useState(() => <MenuSlot to={to} />)
+  const saidNow = useRef(said)
+  saidNow.current = said
+  const [slot] = useState(() => <MenuSlot to={to} said={saidNow} />)
   const setM = (m: Opened) => to.current(m)
   const open = (e: MouseEvent | DOMRect, items: MenuItem[], align: 'left' | 'right' = 'left') => {
     if (e instanceof DOMRect) return setM({ anchor: e, items, align })

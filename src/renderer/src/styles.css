@@ -2591,6 +2591,7 @@ button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plai
 .quick-chip { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-s); padding: 0 var(--sp-3); border-radius: var(--r-pill); background: var(--sel); color: var(--fg); font-size: var(--fs-2); max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-chip:disabled { opacity: 1; cursor: default; }
 .quick-more { height: var(--h-s); font-size: var(--fs-2); }
+.quick-bar.listed { min-height: 420px; } /* U187: room for its list */
 .quick-bar textarea { min-height: 28px; max-height: 160px; font-size: var(--fs-4); }
 .quick-bar .quick-tell { margin: 0; } /* Q7: show and tell's keys */
 .schedules { display: flex; flex-direction: column; gap: 20px; }

@@ -22,13 +22,14 @@ import { InfoTab } from './Info'
 import { SideChat } from './SideChat'
 import { SayRegion, useToasts } from './AppParts'
 import { usePanelGuest } from './panelWin'
+import { keyOf, quickAt, quickTargets, quickTurn, type Target } from './quickTargets'
 import { applySuggestions } from './text'
 import { FONT_SIZE, termLook } from './settingsBase'
 import { Term } from './Term'
 import { setSendKey } from '../../shared/keys'
 import { clockPrefs } from './clock'
 import { applyTheme, LESS_CLEAR, macApp, type Paint, paintKey, paintOf, transparent, userCss } from './themes'
-import { ask, AskHost, askText, Icon, IconButton, keep, load, Tips, Toasts, useMenu , setBadges } from './ui'
+import { ask, AskHost, askText, Icon, IconButton, keep, load, type MenuItem, Tips, Toasts, useMenu , setBadges } from './ui'
 import { handOff } from './tell'
 import { cloudVoice, voiceStart } from './voice'
 import { imagesVia, picsAlways } from './webPics'
@@ -240,28 +241,11 @@ export function NewWindow() {
 
 // Q1: the quick bar (main's quickWin, ?window=quick): one line from any app, to where its chip says: a new workspace in
 // the project you last made one in (the new-workspace page's last picks), an agent that waits or is idle (send), or
-// Laki AI. Tab (⇧Tab) or "@word " at the start changes the chip; ⏎ sends and closes it (the app you were in has the
+// Laki AI. Its click, or ↓ in an empty box, lists every project, agent and Laki AI (U187, quickTargets.ts); Tab (⇧Tab) or "@word " at the start changes it; ⏎ sends and closes it (the app you were in has the
 // keyboard again); Esc closes; a failed send keeps the text. The mic and a screenshot (⌘⇧M, ⌘⇧S); More: the whole
 // new-workspace page with the text, its project, agent and template pickers. Q7, show and tell (main's tellShot): it
 // opens with a screenshot in it and the mic on (cloud voice, or macOS dictation when it's on; neither: the box to type
 // in); ⏎ sends both (tell.ts handOff), E (in an empty box, or ⌘E) draws on it first (the editor, back here), Esc drops both
-type Target = { kind: 'new'; project: string; label: string } | { kind: 'send'; tab: string; label: string } | { kind: 'ai'; label: string }
-// a target by what it is, not where it is in the list: one picked stays picked as the list changes
-const keyOf = (t: Target) => (t.kind === 'send' ? `send:${t.tab}` : t.kind)
-function targetsOf(view: View, keep?: string): Target[] {
-  const last = load<LastNew>(LAST_NEW, {})
-  const projects = view.projects.filter(p => !p.kind && !p.archived)
-  const proj = projects.find(p => p.id === last.project) ?? projects[0]
-  const live = new Set(view.workspaces.filter(w => !w.archived).map(w => w.id))
-  return [
-    ...(proj ? [{ kind: 'new' as const, project: proj.id, label: `New workspace in ${proj.name}` }] : []),
-    ...view.tabs
-      .filter(t => t.kind === 'agent' && live.has(t.workspace) && (t.status === 'waiting' || t.status === 'idle' || keep === `send:${t.id}`)) // the one picked stays while it works (Send queues for it)
-      .map(t => ({ kind: 'send' as const, tab: t.id, label: `${t.name} · ${(w => w?.name || w?.id || '')(view.workspaces.find(w => w.id === t.workspace))}` })),
-    ...(aiOn(view.settings) ? [{ kind: 'ai' as const, label: 'Laki AI' }] : []),
-  ]
-}
-const squash = (s: string) => s.toLowerCase().replace(/\s+/g, '')
 export function QuickWindow() {
   const view = useView()
   const [text, setText] = useState(new URLSearchParams(location.search).get('prompt') ?? '')
@@ -291,6 +275,9 @@ export function QuickWindow() {
       }),
     [],
   )
+  const [listed, setListed] = useState(false) // its list is open: the window is taller meanwhile
+  const [menu, openMenu] = useMenu(on => on || setListed(false))
+  const box = () => document.querySelector<HTMLTextAreaElement>('.quick-bar textarea')
   useEffect(() => void (document.title = 'New task — Laki'), [])
   useEffect(() => {
     const el = document.querySelector<HTMLElement>('.quick-bar')
@@ -300,21 +287,29 @@ export function QuickWindow() {
     return () => o.disconnect()
   }, [!!view])
   if (!view) return null
-  const targets = targetsOf(view, pick)
+  const targets = quickTargets(view, load<LastNew>(LAST_NEW, {}).project, pick)
   const at = Math.max(0, targets.findIndex(x => keyOf(x) === pick)) // gone (its workspace archived): the first
   const t = targets[at]
   const keepWs = t?.kind === 'send' ? view?.tabs.find(x => x.id === t.tab)?.workspace : undefined // a pasted picture in that workspace's folder (a new one's: _global, its first prompt names it)
-  const turn = (d: number) => targets.length && setPick(keyOf(targets[(at + d + targets.length) % targets.length]))
+  const turn = (d: number) => (x => x && setPick(keyOf(x)))(quickTurn(targets, t, d))
+  // every place, by kind; the window grows for it first (it's one line tall, and a menu can't leave its window)
+  const list = () => {
+    const chip = document.querySelector('.quick-chip')
+    if (!chip || targets.length < 2) return
+    const item = (x: Target): MenuItem => ({ label: x.kind === 'new' ? x.name : x.label, icon: keyOf(x) === keyOf(t) ? 'check' : x.kind === 'ai' ? 'ai' : x.kind === 'send' ? 'send' : 'plus', ...(x.kind === 'send' && x.waiting && { hint: 'waits for you' }), run: () => (setPick(keyOf(x)), box()?.focus()) })
+    const some = (head: string, kind: Target['kind']) => (l => (l.length ? [{ head }, ...l.map(item)] : []))(targets.filter(x => x.kind === kind))
+    setListed(true)
+    setTimeout(() => openMenu(chip.getBoundingClientRect(), [...(targets.length > 6 ? [{ filter: 'Type to filter…' }] : []), ...some('New workspace in', 'new'), ...some('Agents', 'send'), ...some('Laki AI', 'ai')]), 120)
+  }
   // "@word " at the start: the target whose name has it, the word taken out
   const change = (v: string) => {
     const m = /^@(\S+)\s/.exec(v)
-    const i = m ? targets.findIndex(x => squash(x.label).includes(squash(m[1]))) : -1
-    if (i >= 0) return setPick(keyOf(targets[i])), setText(v.slice(m![0].length))
+    const to = m && quickAt(targets, m[1])
+    if (to) return setPick(keyOf(to)), setText(v.slice(m[0].length))
     setText(v)
   }
   const mic = () => {
-    const box = document.querySelector<HTMLTextAreaElement>('.quick-bar textarea')
-    box?.focus()
+    box()?.focus()
     if (cloudVoice()) void voiceStart()
     else setTimeout(() => bridge?.dictate?.(), 150) // macOS dictation types where the cursor is: once the box has it
   }
@@ -334,7 +329,9 @@ export function QuickWindow() {
     }
   }
   const keys = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest('.menu')) return // the list's own keys, its Esc too
     if (e.key === 'Escape') return e.preventDefault(), window.close()
+    if (e.key === 'ArrowDown' && !text && !e.metaKey && !e.altKey && !e.shiftKey && (e.target as HTMLElement).tagName === 'TEXTAREA') return e.preventDefault(), e.stopPropagation(), list()
     if (e.key === 'Tab' && (e.target as HTMLElement).tagName === 'TEXTAREA') return e.preventDefault(), turn(e.shiftKey ? -1 : 1)
     if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 'm') return e.preventDefault(), mic()
     if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 's') return e.preventDefault(), snap()
@@ -342,9 +339,9 @@ export function QuickWindow() {
     if (tell && e.key.toLowerCase() === 'e' && !e.altKey && !e.ctrlKey && !e.shiftKey && (e.metaKey || !text.trim())) return e.preventDefault(), bridge?.quickAnnotate?.(tell.png)
   }
   return (
-    <div className="quick-bar" onKeyDownCapture={keys}>
+    <div className={`quick-bar${listed ? ' listed' : ''}`} onKeyDownCapture={keys}>
       <div className="quick-head">
-        <button type="button" className="quick-chip" onClick={() => turn(1)} title="Where it goes: Tab (⇧Tab) or @name changes it" disabled={targets.length < 2}>
+        <button type="button" className="quick-chip" onClick={list} aria-haspopup="menu" title="Where it goes: a list (↓). Tab (⇧Tab) or @name changes it" disabled={targets.length < 2}>
           <Icon name={t?.kind === 'ai' ? 'ai' : t?.kind === 'send' ? 'send' : 'plus'} size={13} />
           {t?.label ?? 'Open a folder first (⌘O in Laki)'}
         </button>
@@ -400,6 +397,7 @@ export function QuickWindow() {
           </p>
         )
       )}
+      {menu}
       <AskHost />
       <VoiceBar />
       <Tips />

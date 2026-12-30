@@ -286,7 +286,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   to do, then send.
 - **Quick bar** (off until you turn it on: Settings › General or Keys › Global hotkey, ⌥Space suggested): from any
   app, a one-line bar near the top of the screen. Its chip says where the line goes: a new workspace in the project you
-  last made one in, an agent tab that waits or is idle, or Laki AI; Tab (⇧Tab) changes it, or start with `@name `.
+  last made one in, an agent tab that waits or is idle, or Laki AI; Tab (⇧Tab) changes it, or start with `@name ` (an agent's or a project's). A click on it, or ↓
+  in the empty box, lists them all: a new workspace in any project, your agents (the ones that wait first), Laki AI; type to filter.
   ⏎ sends and closes it, and you're back in the app you were in; Esc closes it; if the send fails, your text stays.
   The mic (⌘⇧M) and a screenshot of a part of the screen (⌘⇧S) are on it; *More…* opens the whole new-workspace page
   with the text (project, agent, template). The menu bar's and the bubbles' *New task* open it too.

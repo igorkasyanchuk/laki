@@ -1814,6 +1814,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       openLink('laki://quick')
       const q = <T>(code: string) => (quickW && !quickW.isDestroyed() ? (quickW.webContents.executeJavaScript(code, true) as Promise<T>) : Promise.resolve(undefined))
       await waitFor(() => q<boolean>("!!document.querySelector('.quick-bar textarea') && !!document.querySelector('.quick-chip')?.textContent.includes('New workspace in')"), 'the quick bar')
+      // U187: its chip's list, whole in the window; Esc closes the list alone
+      await q("document.querySelector('.quick-chip').click()")
+      await waitFor(() => q<boolean>("(r => !!r && r.top >= 0 && r.bottom <= innerHeight && r.height > 60)(document.querySelector('.quick-bar .menu')?.getBoundingClientRect())"), 'its list, not clipped')
+      if (quickW && !quickW.isDestroyed()) writeFileSync(join(dir, 'quick-bar-list.png'), (await quickW.webContents.capturePage()).toPNG())
+      await q("document.querySelector('.quick-bar .menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
+      await waitFor(() => q<boolean>("!document.querySelector('.quick-bar .menu') && !document.querySelector('.quick-bar.listed')"), 'the list closed, the bar still there')
       await q(`(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, 'Add a dark mode toggle'); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.quick-bar textarea'))`)
       await nap(200)
       if (quickW && !quickW.isDestroyed()) writeFileSync(join(dir, 'quick-bar-window.png'), (await quickW.webContents.capturePage()).toPNG()) // its own window: the main one's screenshot doesn't have it
