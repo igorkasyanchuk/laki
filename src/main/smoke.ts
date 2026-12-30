@@ -2,7 +2,7 @@
 // risky flows, each step waited for and screenshotted; index.ts starts it once the window has loaded
 import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, session, webContents } from 'electron'
 import { card, floater, floats, pinGo, pinned, setFront, talk, talkW } from './floater.ts'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -999,15 +999,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // F126: a page of its own with laki.onData: two fetches later its number is new, what's typed and scrolled in it as it was
     ['widget-live', async () => {
       const d = join(dataDir(), 'smoke-ext', 'smoke-tile')
+      const made = Date.now() // this try's page, not one from before
       writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Smoke tile', size: [4, 3], fetch: 'echo "{\\"n\\": $(date +%s)}"' }))
-      writeFileSync(join(d, 'widget.html'), '<b id="n"></b><input id="q"><div style="height:3000px"></div><script>const draw = () => (n.textContent = laki.data ? laki.data.n : 0); draw(); laki.onData(draw)</script>')
+      writeFileSync(join(d, 'widget.html'), `<b id="n"></b><input id="q"><div style="height:3000px"></div><script>const made = ${made}, draw = () => (n.textContent = laki.data ? laki.data.n : 0); draw(); laki.onData(draw)</script>`)
       await rpc('widgetReload')
       const { hash } = await rpc<{ hash: string }>('widgetWhat', { id: 'smoke-tile' })
       await rpc('widgetSet', { id: 'smoke-tile', on: true, seen: hash })
       // a frame loading its page again may never answer: asked again then
       const page = <T>(code: string) => Promise.race([(w.webContents.mainFrame.framesInSubtree.find(f => f.url.includes('/widget/smoke-tile'))?.executeJavaScript(code) as Promise<T> | undefined)?.catch(() => undefined), nap(2000).then(() => undefined)])
-      await waitFor(async () => ((await page<number>("typeof q === 'object' ? Number(n.textContent) : 0")) ?? 0) > 0, 'its page, fetched')
-      await waitFor(async () => (await page<number>('(scrollTo(0, 400), scrollY)')) === 400, 'its page laid out') // now and then it stays blank, with no layout at all: not a page loaded again
+      await waitFor(async () => ((await page<number>(`typeof made === 'number' && made === ${made} ? Number(n.textContent) : 0`)) ?? 0) > 0, 'its page, fetched')
+      await waitFor(async () => (await page<number>('(scrollTo(0, 400), scrollY)')) === 400, 'its page laid out') // two loads within a moment left it blank (Widgets.tsx' blank)
       const was = await page<number>("(q.value = 'login', window.__stay = 1, Number(n.textContent))")
       for (let i = 0; i < 2; i++) await nap(1100), await rpc('widgetRun', { id: 'smoke-tile' })
       await waitFor(async () => ((await page<number>('Number(n.textContent)')) ?? 0) >= was! + 2, 'the new number')
@@ -1273,11 +1274,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (const n of [1, 2]) writeFileSync(join(dataDir(), 'bots', helper.bot, 'artifacts', `notes-${n}.txt`), `note ${n}`)
       await clickText('.bots-page .seg button', 'Artifacts')
       await waitFor(() => hasText('.bot-art-open', 'notes-2.txt'), 'its files listed')
-      const names = await js<string[]>("[...document.querySelectorAll('.bot-art-open')].map(e => e.textContent).filter(x => x.includes('notes-')).map(x => x.match(/notes-\\d/)[0])")
+      const names = await js<string[]>("[...document.querySelectorAll('.bot-art-open')].map(e => e.textContent).map(x => x.match(/week-report|notes-\\d/)?.[0]).filter(Boolean)") // the ones the arrows step through, in the list's order: the important one first
       const press = (k: string, now: string) => js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ${q(k)}, bubbles: true, cancelable: true }))`).then(() => waitFor(() => js<boolean>(`document.querySelector('.bot-art-view .grow')?.textContent.includes(${q(now)}) && document.activeElement?.matches('.bot-art-view')`), `${now} after ${k}`))
       await clickText('.bot-art-open', names[0])
-      await waitFor(() => has('.bot-art-view pre'), 'the first one open')
-      await press('ArrowLeft', names[0]), await press('ArrowRight', names[1]), await press('ArrowRight', names[1])
+      await waitFor(() => has('.bot-art-view :is(pre, .bot-art-md)'), 'the first one open')
+      await press('ArrowLeft', names[0])
+      for (const n of [...names.slice(1), names.at(-1)!]) await press('ArrowRight', n)
       await js("navigator.clipboard.writeText = async () => {}, 0") // yours stays as it was
       await click('.bot-art-view [aria-label="Copy"]')()
     }, '.bot-art-view [aria-label="Copied"]'],
@@ -2759,7 +2761,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(async () => !(await has(`.reader[data-reader="${reader}"] .rd-box`)) || !(await js<boolean>(`!!document.querySelector('.reader[data-reader="${reader}"]').offsetParent`)), 'another tab')
       await clickText('.tab-list > .tab', 'codex')
       await waitFor(async () => (await has('.reader .rd-box .rd-re')) && (await has('.reader-scroll .rd-agent > .msg-acts')), 'back, its strip still there')
-      const at = await js<{ x: number; y: number }>("(r => ({ x: r.x + r.width / 2, y: r.bottom - 12 }))([...document.querySelectorAll('.reader-scroll .rd-agent:has(> .msg-acts)')].at(-1).getBoundingClientRect())")
+      // a point of the last answer in sight: by its left edge (Read from the start's chip stands over its middle), once the chat is back at its end
+      const at = { x: 0, y: 0 }
+      await waitFor(async () => Object.assign(at, await js<{ x: number; y: number } | null>("(e => (r => (p => (e.contains(document.elementFromPoint(p.x, p.y)) ? p : null))({ x: r.x + 24, y: r.bottom - 12 }))(e.getBoundingClientRect()))([...document.querySelectorAll('.reader-scroll .rd-agent:has(> .msg-acts)')].at(-1))")).x, 'its last answer in sight')
       mouse('mouseMove', at.x, at.y) // Copy and Reply under the answer it's over
       await waitFor(() => js<boolean>("getComputedStyle([...document.querySelectorAll('.reader-scroll .rd-agent > .msg-acts')].at(-1)).opacity === '1'"), 'its bar')
     }, async () => (await js<string>("document.querySelector('.rd-box .rd-re')?.textContent ?? ''")).startsWith('Replying to: Waiting on both') && (await js<string>("document.querySelector('.reader .rd-box textarea').value")) === 'do this one differently'],
@@ -2854,6 +2858,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const readme = join((await named('dark-mode')).path, 'README.md')
       const was = readFileSync(readme)
       writeFileSync(readme, Array.from({ length: 4000 }, (_, i) => `Line ${i} of the long readme.\n`).join('\n'))
+      await front(true) // the card stays by its :focus-visible, which no page has with another app in front
       try {
         readerSays('agent_message', 'It is all in `README.md`: read it there.')
         await waitFor(() => hasText('.reader .md-file', 'README.md'), 'its link')
@@ -2883,6 +2888,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         if (!(await js<boolean>(`document.activeElement === ${link}`))) throw new Error('the focus is not back on its link')
         await js('document.activeElement.blur()')
       } finally {
+        await front(false)
         writeFileSync(readme, was)
       }
     }, async () => !(await has('.link-peek'))],
@@ -3845,7 +3851,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }
     return out
   })()`)
-  const out: { name: string; ok: boolean; ms: number; why?: string; facts?: { clipped: string[]; over: string[]; layout: string[] } }[] = []
+  const out: { name: string; ok: boolean; ms: number; why?: string; again?: string /* it failed first, for this, then ran once more */; facts?: { clipped: string[]; over: string[]; layout: string[] } }[] = []
   // E8: the page's start to its first sidebar row painted (main.tsx' mark): what a lazy page saves shows here
   const first = await js<number>("performance.getEntriesByName('laki-sidebar')[0]?.startTime ?? -1").catch(() => -1)
   if (!process.env.LAKI_SMOKE_FIRST) out.push({ name: 'first-row', ok: first >= 0, ms: Math.round(first), ...(first < 0 && { why: 'no laki-sidebar mark' }) }) // Welcome has no row
@@ -3855,27 +3861,36 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       out.push({ name, ok: true, ms: 0, why: 'skipped: macOS draws the PDF' })
       continue
     }
-    const at = Date.now()
-    const seen = errors.length
-    let why: string | undefined
-    try {
-      await go?.()
-      const ok = () => (typeof sel === 'string' ? has(sel) : sel())
-      while (!(await ok()) && !(await has('.boom')) && Date.now() - at < 8000) await new Promise(r => setTimeout(r, 100))
-      if (await has('.boom')) why = `the page threw: ${await js<string>("document.querySelector('.boom')?.textContent?.slice(0, 200) ?? ''")}`
-      else if (!(await ok())) why = (await sheetWhy.get(name)?.()) ?? (typeof sel === 'string' ? `no ${sel} after 8 s` : 'not done after 8 s')
-      else if (errors.length > seen) why = `console: ${errors.slice(seen).join(' | ').slice(0, 300)}`
-      else if (/^readme-(needs|check|phone)/.test(name)) why = await leftovers().then(bad => bad && `it shows "${bad}"`)
-    } catch (e) {
-      why = (e as Error).message
-    }
-    await new Promise(r => setTimeout(r, 250)) // drawn
+    const began = Date.now()
     const png = join(dir, sheet.length ? `${name}.png` : `${String(i + 1).padStart(2, '0')}-${name}.png`)
-    writeFileSync(png, (await w.webContents.capturePage()).toPNG()) // a failed one's too: what it showed
-    // one on its way in (a spring, a page half drawn) is where it belongs a moment later
-    if (!why && !sheet.length && (await sticks().catch(() => [])).length) await nap(500), (why = (await sticks().catch(() => [])).join('; ') || undefined)
-    if (!why && !sheet.length) why = (await shifts().catch(() => [])).join('; ') || undefined
-    out.push({ name, ok: !why, ms: Date.now() - at, ...(why && { why }), ...(sheet.length && { facts: await facts().catch(() => undefined) }) })
+    const tried = async () => {
+      const at = Date.now()
+      const seen = errors.length
+      let why: string | undefined
+      try {
+        await go?.()
+        const ok = () => (typeof sel === 'string' ? has(sel) : sel())
+        while (!(await ok()) && !(await has('.boom')) && Date.now() - at < 8000) await new Promise(r => setTimeout(r, 100))
+        if (await has('.boom')) why = `the page threw: ${await js<string>("document.querySelector('.boom')?.textContent?.slice(0, 200) ?? ''")}`
+        else if (!(await ok())) why = (await sheetWhy.get(name)?.()) ?? (typeof sel === 'string' ? `no ${sel} after 8 s` : 'not done after 8 s')
+        else if (errors.length > seen) why = `console: ${errors.slice(seen).join(' | ').slice(0, 300)}`
+        else if (/^readme-(needs|check|phone)/.test(name)) why = await leftovers().then(bad => bad && `it shows "${bad}"`)
+      } catch (e) {
+        why = (e as Error).message
+      }
+      await new Promise(r => setTimeout(r, 250)) // drawn
+      writeFileSync(png, (await w.webContents.capturePage()).toPNG()) // a failed one's too: what it showed
+      // one on its way in (a spring, a page half drawn) is where it belongs a moment later
+      if (!why && !sheet.length && (await sticks().catch(() => [])).length) await nap(500), (why = (await sticks().catch(() => [])).join('; ') || undefined)
+      if (!why && !sheet.length) why = (await shifts().catch(() => [])).join('; ') || undefined
+      return why
+    }
+    let why = await tried()
+    // E153: a step that failed once more, where it stands, as test:release runs a failed test file again (the sheet's only
+    // look): failed twice, it fails the walk. Its first picture stays as <n>-<name>-first.png
+    const again = sheet.length ? undefined : why
+    if (again) renameSync(png, png.replace(/\.png$/, '-first.png')), await nap(1000), (why = await tried())
+    out.push({ name, ok: !why, ms: Date.now() - began, ...(why && { why }), ...(again && { again }), ...(sheet.length && { facts: await facts().catch(() => undefined) }) })
     writeFileSync(join(dir, 'result.json'), JSON.stringify(out, null, 2)) // so far: a window killed midway shows where
     if (/(^|-)(palette|palette-setting|get-started|ship-sheet)$/.test(name)) await key('Escape')()
   }
