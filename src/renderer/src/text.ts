@@ -1522,6 +1522,16 @@ export function saidAt(said: { who: string; text: string; at?: number; end?: num
   return i >= 0 ? i : said.findLastIndex(s => s.who === hit.who && has(s))
 }
 
+// U303: a jump to a message the Reader hasn't read yet: twice as many lines each time, up to READ_MAX (the daemon's most,
+// meters.ts), then it's gone. i: where it is among them (saidAt); one sent before the first line read is above, whatever
+// has its words below
+export const READ_MAX = 4000
+export function jumpStep(o: { i: number; read: number; earlier: number; at?: number; from?: number }): 'go' | 'gone' | { widen: number } {
+  const above = !!o.at && !!o.from && o.at < o.from
+  if (o.i >= 0 && !(above && o.earlier > 0 && o.read < READ_MAX)) return 'go'
+  return o.earlier > 0 && o.read < READ_MAX ? { widen: Math.min(READ_MAX, Math.max(800, o.read * 2)) } : 'gone'
+}
+
 // a resize edge's soft snap points (Panes.tsx' handles, ui.tsx Edge): the nearest point within threshold px, else px.
 // A point of 1 or less is that part of total (1/3, 1/2, 2/3 of the room), else px; ⌥ for none is the caller's
 export function snap(px: number, total: number, points: number[], threshold = 8): number {

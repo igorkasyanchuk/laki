@@ -2847,7 +2847,8 @@ laki flow pause <run> | flow resume <run>      # pause after the block it's on |
 **Search chats** (⌥⌘F, ⌘K's *Search chats*, Edit › *Search Chats…*) finds words in what you and your Claude Code and
 Codex agents said, in every workspace's chats (archived ones and closed tabs' too), newest first: the 50 newest, or what
 3 seconds found, then *More…*. Each hit shows its words, its tab and when, under its workspace; Enter opens that tab's
-Reader at that message. An archived workspace's opens only from its *Restore*. Tool output isn't searched. Agents can't
+Reader at that message; one further up than the Reader has read, it reads back to (4,000 lines at most; its own ⌘F has *Search earlier*).
+An archived workspace's opens only from its *Restore*. Tool output isn't searched. Agents can't
 search (`laki screen` reads one tab); in Recording mode, private workspaces' chats are left out. Change its key in
 Settings › Keys.
 Pi's chats are searched too. Antigravity, Grok, OpenCode and Cursor keep theirs where Laki can't read them: their last answer is

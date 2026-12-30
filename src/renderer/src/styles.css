@@ -3780,6 +3780,7 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .nw-refs { display: flex; flex-wrap: wrap; gap: var(--sp-2); } /* the new-workspace page's links in the prompt (forgeRefsIn) */
 .nw-ref { text-decoration: none; }
 .reader-earlier { align-self: center; padding: var(--sp-1) var(--sp-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: none; color: var(--muted); font-size: var(--fs-2); cursor: var(--cur-act); } /* the Reader's Load earlier messages */
+.reader-going { position: sticky; top: var(--sp-2); z-index: 1; align-self: center; padding: var(--sp-1) var(--sp-4); border-radius: var(--r-pill); background: var(--panel); } /* U303: a jump reads further back */
 .reader-earlier:hover { color: var(--fg); background: var(--hover); }
 .reader-kept { align-self: center; padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill); border: 1px solid var(--line); } /* the Reader's chat read from Laki's copy */
 .info-agentlog { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-5); } /* the Info tab's What its agents did */

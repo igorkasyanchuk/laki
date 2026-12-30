@@ -1620,7 +1620,7 @@ const fileOfRange = (r: Range) => {
     if (h) return h.dataset.file
   }
 }
-export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', far, note }: { far?: (from: string, to: string, dir: 1 | -1, has?: (file: string) => boolean /* a mark in it */) => string | undefined; note?: string; at: RefObject<HTMLElement | null>; within?: RefObject<HTMLElement | null>; unfold?: (word: string) => void; onWord?: (word: string) => void; what?: string /* the field's words: Find in … */ }) {
+export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', far, note, older }: { older?: { says: string; run: () => void } /* U303: more above, not read yet */; far?: (from: string, to: string, dir: 1 | -1, has?: (file: string) => boolean /* a mark in it */) => string | undefined; note?: string; at: RefObject<HTMLElement | null>; within?: RefObject<HTMLElement | null>; unfold?: (word: string) => void; onWord?: (word: string) => void; what?: string /* the field's words: Find in … */ }) {
   const [seq, setSeq] = useState(0) // 0: closed; each ⌘F: focused again
   const [q, setQ] = useState('')
   const [hit, setHit] = useState({ i: 0, n: 0 })
@@ -1748,6 +1748,7 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', f
       />
       <span className="find-count">{!q ? '' : hit.n ? `${hit.i + 1}/${hit.n}${hit.n >= FIND_MAX ? '+' : ''}` : 'no results'}</span>
       {!!note && !!hit.n && <span className="find-note muted small">{note}</span>}
+      {older && !!q && <span className="find-note muted small">{older.says} · <button type="button" className="link" onClick={older.run}>Search earlier</button></span>}
       <button title="Previous (⇧⏎)" onClick={() => step(-1)}>↑</button>
       <button title="Next (⏎)" onClick={() => step(1)}>↓</button>
       <button title="Close (esc)" onClick={close}>×</button>
