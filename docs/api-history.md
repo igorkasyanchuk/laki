@@ -521,3 +521,4 @@ needs no bump: `settingsSet` keeps any field.
 510: `botAdd` takes `cap` (its Spend a day): a new bot has it, as its projects, from its first moment (A338)
 511: `artifactRm({ ws, paths })` deletes artifacts of a workspace (all or none; to scratch/.deleted for a week), `artifactBack({ ws, id })` puts them back (U190)
 512: Glance (Labs, `settings.glance`): `glancePut`, `glanceList`, `glanceRemove` (a bot's or an agent's own cards; yours, all), `glanceMark({ id, tick, pin, seen, back })` (the user's), `glance` in the view (F283)
+513: a tab's `capHold` in the view (a spend cap holds its next turn: which, how much), `stopGo({ tab, go })` on such a tab raises that cap; the setting `capStop` (A354)

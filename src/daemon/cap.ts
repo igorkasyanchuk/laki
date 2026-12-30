@@ -1,7 +1,9 @@
 // A workspace's spend cap (Workspace.cap; unset: its first agent's profile's, else its project's): its agent tabs'
 // meters summed, the status bar's numbers (meters.ts meterView: dollars of a priced chat, tokens of an unpriced one). At
-// 80% one notice; at 100% its running turns get Stop's Esc as each tool call ends (claude's PostToolUse; another agent's
-// at the next tick), Workspace.capOver, one push and one notice with three choices; sends wait in its tabs' queues while
+// 80% one notice; at 100% Workspace.capOver, one push and one notice with three choices. A354: a turn under way then ends
+// first, its tab says so (capHold: Raise the limit); one begun after (typed in its terminal), and with settings.capStop or a
+// bot's Spend a day or month (as its own turns: A348) one under way too, gets Stop's Esc as its tool call ends (claude's
+// PostToolUse; another agent's at the next tick); sends wait in its tabs' queues while
 // it's over (core's send and deliver). Only you raise or remove one: an agent may lower it (main.ts' agentNo), remote
 // access at Answer only can't change it (wsSet's keys) nor pick a choice that raises it (alerts.ts' mac). A workflow's
 // own budget holds in its runs too: whichever ends first stops it. core.ts imports it; capTick runs after meterTick.
@@ -14,7 +16,7 @@
 // Continue, the user's alone (gates.ts)
 // ponytail: a host's tabs aren't metered
 import type { DayParts, DaySpend, View } from '../shared/types.ts'
-import { type Cap, type CapView, capSpent, capText, COST_WARN, type CostLevel, type CostWarn, type Bot, dayPartsSaid, type Project, type StopCap, type Tab, type TabView, type Workspace } from '../shared/types.ts'
+import { type TabHold, type Cap, type CapView, capSpent, capText, COST_WARN, type CostLevel, type CostWarn, type Bot, dayPartsSaid, type Project, type StopCap, type Tab, type TabView, type Workspace } from '../shared/types.ts'
 import { aiDay, aiDayHooks, aiTaken } from './aiDay.ts'
 import { alertShow } from './alerts.ts'
 import { hm, midnight, nextMonth } from '../shared/botHold.ts'
@@ -236,7 +238,7 @@ export function burnTick(now = Date.now(), rows: { ws: string; cost: number; cos
     if (!pause) continue
     log(`the last 10 minutes' spend $${all.toFixed(2)}: past the burn cap${s.key && ` of ${s.key}`} ($${s.cap}), new turns paused`)
     const [go, change] = ['Go on', 'Change the cap']
-    const text = `${burnWords(s, b, guess)}${topSaid(b.top)} New turns are paused, and running ones stop as their tool call ends.`
+    const text = `${burnWords(s, b, guess)}${topSaid(b.top)} New turns wait till it's under that again; ${hard() ? 'running ones stop as their tool call ends' : 'the ones at work end first'}.`
     flowPhone('Laki', undefined, 'paused a fast burn', text, 'Workspace')
     void Promise.resolve(alertShow({ text, choices: [go, change, LEAVE] }, 'notice', 'Laki', undefined, [go]))
       .then(a => {
@@ -405,12 +407,17 @@ function priceTick() {
   }
 }
 
+// A354: whether a turn at work there is stopped for the cap it's over; else it ends first
+const hard = (w?: Workspace) => state.settings?.capStop === true || !!w?.capBot
+const cuts = (w: Workspace, r: { runAt?: number }) => hard(w) || (r.runAt ?? 0) > w.capOver!
+const FIRST = 'a turn at work ends first'
 const stopped = new Map<string, number>() // tab → the capOver its Esc was for: once each
 function stopTurns(w: Workspace, now = Date.now()) {
   for (const t of agents(w)) {
     const r = rtOf(t.id)
     if (r.status !== 'running') stopped.delete(t.id) // its Esc took: a turn it starts anyway (typed in its terminal) is stopped too
     if (r.status !== 'running' || !sessions.get(t.id) || sessions.get(t.id)!.exited || stopped.get(t.id) === w.capOver) continue
+    if (!cuts(w, r)) continue
     if (r.inTool && now - r.inTool < TOOL_WAIT) continue // its tool call ends first (capToolEnd)
     stop(t, w)
   }
@@ -424,8 +431,8 @@ function capHit(w: Workspace): { why: string; cap: StopCap } {
     const own = { id: b.id, link: `laki://bots/${encodeURIComponent(b.id)}?tab=settings` }
     return o?.why === 'month' ? { why: `${b.name}'s spend a month`, cap: { of: 'botMonth', ...own, ...at(o.spent, o.cap, o.guess) } } : { why: `${b.name}'s spend a day`, cap: { of: 'bot', ...own, ...at(d.usd, botCapToday(b) ?? 0, d.guess) } }
   }
-  if (w.capDay) return (d => ({ why: 'your daily spend cap', cap: { of: 'day' as const, link: 'laki://settings/notifications?spot=Daily%20spend%20cap', ...at(d.usd, dayCapNow(), d.guess) } }))(daySpent())
-  const s = w.capBurn ? burnScope(w) : undefined
+  if (w.capDay || (!w.capOver && dayOver())) return (d => ({ why: 'your daily spend cap', cap: { of: 'day' as const, link: 'laki://settings/notifications?spot=Daily%20spend%20cap', ...at(d.usd, dayCapNow(), d.guess) } }))(daySpent())
+  const s = w.capBurn || (!w.capOver && burnOver(w.id)) ? burnScope(w) : undefined
   const bs = s && seenNow.get(s.key)
   if (bs) return { why: `${s.name ? `${s.name}'s` : 'your'} spend cap for 10 minutes`, cap: { of: '10min', id: s.key, link: s.link, ...at(bs.usd, bs.cap, burns.some(e => e.guess)) } }
   const v = capView(w)
@@ -450,10 +457,16 @@ function stop(t: Tab, w: Workspace) {
   stopTurn(t.id, why, { cap })
   wsLog(w, `${t.name} stopped: over its spend cap`)
 }
+// A354: a tab a cap holds, not stopped: its turn ends first, or what you sent waits: its strip (StopStrip.tsx)
+export function capHold(t: Tab): TabHold | undefined {
+  if (t.kind !== 'agent' || t.stopped?.cap || !capOver(t.workspace) || (rtOf(t.id).status !== 'running' && !t.queue?.length)) return
+  const w = state.workspaces.find(x => x.id === t.workspace)
+  return w && capHit(w)
+}
 // claude's PostToolUse (core's hook): a turn of a workspace over its cap stops as the tool call ends
 export function capToolEnd(t: Tab) {
   const w = state.workspaces.find(x => x.id === t.workspace)
-  if (w?.capOver && rtOf(t.id).status === 'running' && stopped.get(t.id) !== w.capOver) stop(t, w)
+  if (w?.capOver && rtOf(t.id).status === 'running' && cuts(w, rtOf(t.id)) && stopped.get(t.id) !== w.capOver) stop(t, w)
 }
 
 const ADD = (c: Cap) => `Add ${capText(c)} again`
@@ -464,7 +477,7 @@ function over(w: Workspace, v: CapView) {
   w.capTold = true
   save()
   changed()
-  const text = `${nameOf(w)} spent ${capSpent(v)} of its ${capText(v.cap)} spend cap: its agents are stopped, and what you send waits.`
+  const text = `${nameOf(w)} spent ${capSpent(v)} of its ${capText(v.cap)} spend cap: ${hard(w) ? 'its agents are stopped' : FIRST}, and what you send waits.`
   log(`ws ${w.id}: over its spend cap (${capText(v.cap)})`)
   stopTurns(w)
   flowPhone(nameOf(w), undefined, 'is over its spend cap', text, 'Workspace')
@@ -538,7 +551,7 @@ function dayTick() {
     changed()
     log(`today's spend ${about(usd, guess)}: over the daily cap ($${at})`)
     const add = `Add $${cap} today`
-    const text = parts.agents === usd ? `Agents spent ${about(usd, guess)} today, your daily cap of $${at}: their turns are stopped, and what you send waits.` : `Laki spent ${about(usd, guess)} today${partsIn(parts)}, your daily cap of $${at}: agents' turns are stopped, and what you send them and what Laki starts by itself wait.`
+    const text = parts.agents === usd ? `Agents spent ${about(usd, guess)} today, your daily cap of $${at}: ${hard() ? 'their turns are stopped' : FIRST}, and what you send waits.` : `Laki spent ${about(usd, guess)} today${partsIn(parts)}, your daily cap of $${at}: agents' turns are stopped, and what you send them and what Laki starts by itself wait.`
     flowPhone('Laki', undefined, 'is over its daily cap', text, 'Workspace')
     void Promise.resolve(alertShow({ text, choices: [add, LEAVE] }, 'notice', 'Laki', undefined, [add]))
       .then(a => a && 'choice' in a && a.choice === add && dayOver() && dayRaise(cap))
@@ -696,8 +709,10 @@ export function wsCapRaise(p: { ws: string; usd: number; go?: boolean }) {
 // as much as it was, past what's spent (one taken away meanwhile, Remove limit: nothing to add), then Continue to this tab
 export function stopGo(p: { tab?: unknown; go?: unknown }) {
   const t = state.tabs.find(x => x.id === p.tab)
-  const c = t?.stopped?.cap
-  if (!t?.stopped) throw new Error('its turn goes on already')
+  const stopped = t?.stopped
+  const hold = t && !stopped ? capHold(t) : undefined // A354: Raise the limit: what waits goes
+  const c = stopped?.cap ?? hold?.cap
+  if (!t || (!stopped && !hold)) throw new Error('its turn goes on already')
   if (p.go === true) {
     const w = findWs(t.workspace)
     if (c && capOver(w.id)) capMore(w, c)
@@ -706,7 +721,7 @@ export function stopGo(p: { tab?: unknown; go?: unknown }) {
   }
   delete t.stopped
   save(), changed()
-  if (p.go === true) send({ target: t.id, text: 'Continue' })
+  if (p.go === true && stopped) send({ target: t.id, text: 'Continue' })
 }
 function capMore(w: Workspace, c: StopCap) {
   const more = (cap: number, at: number, spent: number) => cap * (Math.floor(Math.max(0, spent - at) / cap) + 1)

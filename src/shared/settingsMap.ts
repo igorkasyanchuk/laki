@@ -17,6 +17,7 @@ export const FIND: [string, string, string?][] = [
   ['git', 'Sync the base branch', 'fetch pull origin main master up to date latest fast-forward worktree'],
   ['notifications', 'macOS notifications', 'notify waiting done limit mute'],
   ['notifications', 'Sound', 'notification'],
+  ['notifications', 'Stop a turn at its cap', 'spend cap limit interrupt cut running turn hard stop finish'],
   ['notifications', 'Spend cap for 10 minutes', 'global cap burn limit spend money 10 ten minutes all agents stopped paused stop pause new turns interrupted why'],
   ['notifications', 'Daily spend cap', 'global cap limit a day today spend money all agents stopped paused'],
   ['notifications', 'Spend cap for a workspace with none', 'default cap limit spend money workspace agents stopped paused'],

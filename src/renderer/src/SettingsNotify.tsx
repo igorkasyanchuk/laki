@@ -209,17 +209,18 @@ export function NotifySection({ s, set, day, quiet, cli, openSec }: { s: AppSett
             <span className="nt-when">
               <label className="nt-when">
               Spend cap for a workspace with none
-              <input style={{ width: 96 }} aria-label="Spend cap for a workspace with none" placeholder="none" data-tip="Past it, Laki stops its agents and asks. Dollars ($5) or tokens (2M tokens). A workspace, profile or project can set its own" defaultValue={s.cap && typeof s.cap === 'object' && capText(s.cap) !== 'none' ? capText(s.cap) : ''} onBlur={e => e.target.value.trim() !== e.target.defaultValue && set({ cap: e.target.value.trim() || null })} />
+              <input style={{ width: 96 }} aria-label="Spend cap for a workspace with none" placeholder="none" data-tip="Past it, what its agents get next waits, and Laki asks. Dollars ($5) or tokens (2M tokens). A workspace, profile or project can set its own" defaultValue={s.cap && typeof s.cap === 'object' && capText(s.cap) !== 'none' ? capText(s.cap) : ''} onBlur={e => e.target.value.trim() !== e.target.defaultValue && set({ cap: e.target.value.trim() || null })} />
               </label>
               <label className="nt-when">
               Daily spend cap $
-              <input type="number" min={1} step={1} style={{ width: 64 }} aria-label="Daily spend cap" placeholder="none" data-tip="Agents, bots, Laki AI and workflows together. Past it, Laki stops every agent's turn and holds what you send and what it starts by itself till tomorrow, or till you raise it" defaultValue={s.dayCap ?? ''} onBlur={e => e.target.value !== e.target.defaultValue && set({ dayCap: Number(e.target.value) || null })} />
+              <input type="number" min={1} step={1} style={{ width: 64 }} aria-label="Daily spend cap" placeholder="none" data-tip="Agents, bots, Laki AI and workflows together. Past it, Laki holds what you send and what it starts by itself till tomorrow, or till you raise it" defaultValue={s.dayCap ?? ''} onBlur={e => e.target.value !== e.target.defaultValue && set({ dayCap: Number(e.target.value) || null })} />
               </label>
               {s.dayCap && day && <span className={`small ${day.over ? 'warn' : 'muted'}`}>{`Today ${day.guess ? '~' : ''}$${day.usd.toFixed(2)} of $${day.cap}${dayPartsSaid(day.parts) && `: ${dayPartsSaid(day.parts)}`}`}</span>}
               <label className="nt-when">
               Spend cap for 10 minutes $
-              <input type="number" min={1} step={1} style={{ width: 64 }} aria-label="Spend cap for 10 minutes" placeholder="none" data-tip="Past it, new turns pause and running ones stop as their tool call ends, with one push; a running turn alone pauses the rest only at twice it. Empty: none" defaultValue={s.burnCap || ''} onBlur={e => e.target.value !== e.target.defaultValue && set({ burnCap: Number(e.target.value) || null })} />
+              <input type="number" min={1} step={1} style={{ width: 64 }} aria-label="Spend cap for 10 minutes" placeholder="none" data-tip="Past it, new turns wait till it's under that again, with one push; a running turn alone pauses the rest only at twice it. Empty: none" defaultValue={s.burnCap || ''} onBlur={e => e.target.value !== e.target.defaultValue && set({ burnCap: Number(e.target.value) || null })} />
               </label>
+              <Switch on={s.capStop === true} onChange={v => set({ capStop: v })} tip="Off, a turn at work ends first and the next one waits. A bot's own Spend a day and month always stop its turns">Stop a turn at its cap</Switch>
             </span>,
           ],
           [

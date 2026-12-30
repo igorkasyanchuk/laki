@@ -837,6 +837,7 @@ test('R38: a plan limit that resets: over its spend cap or with its queue held, 
 test("cap: a workspace's spend cap: 80% one notice; 100% stops its turn and asks; what you send waits; Add again lets it through", async t => {
   const rig = await fresh(t, { env: { LAKI_METER_MS: '200' } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { capStop: true }) // A354: else a turn at work ends first (cap-hold.test.ts)
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', cap: '$1' })
   assert.deepEqual(ws.cap, { usd: 1 })
   await assert.rejects(rig.rpc('wsSet', { id: ws.id, cap: 'lots' }), /a spend cap of lots\? \$5, or 2M tokens/)
@@ -879,7 +880,7 @@ test("cap: a workspace's spend cap: 80% one notice; 100% stops its turn and asks
 test("cap: the default cap and the daily one: today's spend past it stops each running turn; an agent can't raise it; Raise $5 and continue does", async t => {
   const rig = await fresh(t, { env: { LAKI_METER_MS: '200' } })
   await assert.rejects(rig.rpc('settingsSet', { dayCap: -2 }), /a daily cap\? dollars, 1 to 100000/)
-  await rig.rpc('settingsSet', { cap: '$3' })
+  await rig.rpc('settingsSet', { cap: '$3', capStop: true })
   for (const none of [null, '', 'none']) {
     await rig.rpc('settingsSet', { cap: '$3' })
     await rig.rpc('settingsSet', { cap: none }) // Settings' field cleared
@@ -1059,7 +1060,7 @@ test('A88: an unpriced model trips a workspace cap and the daily one at a guess 
   assert.deepEqual([over.spend.usd, over.spend.guess, over.spend.unpriced], [1.5, 1.5, ['claude-opus-9-9']])
   const u = (await rig.tab(ws.id)).usage
   assert.deepEqual([u.cost, u.costGuess, u.unpriced], [undefined, 1.5, ['claude-opus-9-9']], 'never a cost')
-  const notice = await until(() => app.events.find(e => e.ev === 'notice' && /spend cap: its agents are stopped/.test(e.text)), 'its notice')
+  const notice = await until(() => app.events.find(e => e.ev === 'notice' && /spend cap: a turn at work ends first, and what you send waits/.test(e.text)), 'its notice')
   assert.match(notice.text, /spent ~\$1\.50 \(no price for claude-opus-9-9: estimated\) of its \$1 spend cap/)
   const ask = await until(() => app.events.find(e => e.ev === 'notice' && e.title === 'A model with no price'), 'the price asked')
   assert.deepEqual(ask.choices, ['Set price', 'Later'])

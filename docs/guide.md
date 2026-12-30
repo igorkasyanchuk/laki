@@ -89,26 +89,28 @@ changing it: [AGENTS.md](../AGENTS.md).
   a row per part with its tokens and share: Claude's own `/context` figures when the chat ran it since its last
   compact, else an estimate (marked) from its chat: the system prompt and tools, skills, attachments, the
   conversation, and what's free.
-- **No spend cap is on until you set one** (a workspace's, a project's, a profile's, a bot's, 10 minutes', the day's). A turn one
-  stops says so in its tab: *Stopped by your daily spend cap: $31.20 of $30 spent*, with *Continue* (as much again is added
+- **No spend cap is on until you set one** (a workspace's, a project's, a profile's, a bot's, 10 minutes', the day's). Past one, a
+  turn at work ends first and what comes next waits; its tab says which cap, how much was spent, and *Raise the limit*
+  (as much again, and what waits goes) or *Change*. Settings › Notifications › *Stop a turn at its cap* cuts it instead, as a
+  bot's Spend a day and month always do; so is a turn begun past the cap (typed in its terminal). One that is cut says so in its tab: *Stopped by your daily spend cap: $31.20 of $30 spent*, with *Continue* (as much again is added
   to it, and the agent goes on), *Remove limit* (it's taken away, and the agent goes on) and *Change* (its setting). Any other
   turn Laki stops says who and why there too: a scheduled task's time limit, a workflow, a bot, Laki AI, another agent's
   message, your *Stop all agents*. Your own Esc in the terminal is only yours. It goes as the next turn begins.
 - **Spend cap**: a workspace's menu › *Spend cap…* (or New workspace › More, `laki new --cap 5`; a project's or a
   profile's for every new one): dollars ($5), or tokens (2M tokens) for an agent Laki can't price. At 80% Laki tells
-  you; past it, it stops the workspace's agents as their tool call ends, marks the workspace, and asks: *Add $5 again*,
+  you; past it, a turn at work ends first, the next one waits, and Laki marks the workspace and asks: *Add $5 again*,
   *Leave it stopped* or *Remove the cap*. What you send meanwhile waits in the queue. Agents can lower a cap, never raise
   it; a workflow's own budget holds too, whichever comes first. With no meter for its agents the cap says *not measured*.
   A tab you close keeps counting: what its chat cost stays in the workspace's spend.
 - **Global spend cap** (all agents paused): Settings › Notifications › *Spend cap for 10 minutes* (off until you set one). It counts
   what every agent on this Mac spent in the last 10 minutes, all workspaces together, at API prices. Past it, new turns
-  are paused everywhere, running ones stop as their tool call ends, what you send waits, and one notice says who spent
+  wait everywhere, the ones at work end first, what you send waits, and one notice says who spent
   most: *Go on* lets them run (the 10 minutes count from zero), *Change the cap* opens the setting. A long turn that
   still runs pauses the rest only at twice the cap. It lifts by itself as the last 10 minutes come under it. A project
   (Settings › its name › *Spend cap for 10 minutes*) or a bot (its Settings › Limits) can have its own: then its agents
   count apart, and past it only they stop. *Daily spend cap*, beside it, holds everyone till tomorrow:
-  it counts agents, bots, Laki AI and workflows' AI calls together (the line under it says each one's part). Past it agents' turns
-  stop, and what Laki starts by itself waits without failing: a bot's wake-ups and routines, a workflow's AI, decision, Bot and
+  it counts agents, bots, Laki AI and workflows' AI calls together (the line under it says each one's part). Past it agents' next turns
+  wait, and what Laki starts by itself waits without failing: a bot's wake-ups and routines, a workflow's AI, decision, Bot and
   consult blocks. Your own message to a bot or Laki AI is refused with why, and *Add $20 today* beside it. Only you set these.
 - **Cost warning**: Settings › Notifications › *A workspace costs over $5, then $20* (off until you turn it on; the
   amounts are yours). A workspace whose agents' chats pass the first amount (at API prices, its tabs together) shows its

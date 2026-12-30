@@ -317,5 +317,5 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/AutoPages.tsx` | U128: `AutoPages` (a list whose previews run by themselves), `useAutoPage` (a card of it), `AutoThumb` (an artifact's thumb), `autoPages` (not on a phone or with reduced data) |
 | `src/renderer/src/ForkStrip.tsx` | S111: over the box of a fork's pull request: what wasn't brought in, Run setup… (a look, then it) |
 | `src/renderer/src/Branches.tsx` | F279: Branches behind their base: the rows to tick, Update all, what came of each |
-| `src/renderer/src/StopStrip.tsx` | R367: a stopped turn's strip in its tab: who, why, how much; Continue, Remove limit, Change |
+| `src/renderer/src/StopStrip.tsx` | R367: a stopped turn's strip in its tab: who, why, how much; A354: `HoldStrip`, a cap that holds its next turn (Raise the limit); Continue, Remove limit, Change |
 | `src/renderer/src/WhenReads.tsx` | A336: how a typed time was read and its next runs, or its error: a task's When and a routine's |
