@@ -31,6 +31,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `laki widget dev` says what the checker finds as you save, each problem once, and *✓ checks out* when the last is gone; no fetch is run for it.
 - When a Done check or *Fix failing CI* gives up after its tries, *Try with Opus · high* gives it one turn on a stronger model (or more effort) with what failed, then goes back; with nothing stronger, *Fresh eyes* opens another agent with the same text as a draft.
 - `laki ask` hears an answer with the same words as the one before (*Yes*, *Done*) at once, instead of waiting for its time limit or saying no reply came.
+- An agent several bots wait on can tell one of them alone, files too: `laki bot tell --to <bot>`, or `to` in `laki_tell_bot`.
 - A workspace that needs no pull request: *Never attach a PR* in its ⋯ and right-click menus (Pull request ›). Its PR goes, none comes back by a push, `laki pr` or its agent's words, and GitHub isn't asked about it; *Attach PRs again* undoes it, its PR switches as they were.
 - A button in a chat whose words aren't its label shows the whole message right under it, hidden characters too, with *Send* and *Edit*: before, a click only put it in the box below. The Reader's buttons do the same instead of sending at once.
 - Laki on your phone or another computer over your own Wi-Fi, with no tunnel and no internet: Settings › Remote access › *Local network* shows an address, a QR and a PIN, new each start, over HTTPS only. Off until you start it; *Stop*, a restart or leaving the network closes it.

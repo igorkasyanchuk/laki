@@ -261,6 +261,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               thread of its (yours only); --no-wait: back once it's in its chat
   laki bot tell <text>                        from an agent's tab: tell the bot that works with its workspace (it
                                               started it, or sent its task): done, blocked, a question
+    [--to <bot>]                              one of the bots that wait on you, by name: the others hear nothing
     [--file <path>]…                          up to 5 files of $LAKI_STORAGE_FOLDER to its inbox (a bot that takes them)
   laki bot tasks|routines|artifacts|workspaces|vault <name>   its task list | routines | files | workspaces | vault's
                                               names and sites (a value: typed in the app only)

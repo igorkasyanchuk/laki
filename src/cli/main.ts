@@ -130,7 +130,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'wait-on' && (a === '--done' || a === '--until')) a === '--done' ? (flags.done = true) : (flags.until = argv[++i] ?? '') // laki wait-on's only
   else if (!textOnly && ['alert', 'notice'].includes(args[0]) && (a === '--choice' || a === '--title')) a === '--choice' ? choices.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki alert's and notice's only
   else if (!textOnly && args[0] === 'alert' && ['--image', '--progress', '--note'].includes(a)) flags[k] = a === '--note' ? true : (argv[++i] ?? '') // U57: laki alert's only
-  else if (!textOnly && (args[0] === 'notice' || args[0] === 'send') && a === '--to') flags.to = argv[++i] ?? '' // laki notice's, and laki send's workspaces
+  else if (!textOnly && (args[0] === 'notice' || args[0] === 'send' || (args[0] === 'bot' && args[1] === 'tell' /* A288 */)) && a === '--to') flags.to = argv[++i] ?? '' // laki notice's, and laki send's workspaces
   else if (!textOnly && args[0] === 'send' && a === '--when') flags.when = argv[++i] ?? '' // F106
   else if (!textOnly && args[0] === 'send' && args.length === 1 && (a === '--later' || a === '--cancel')) flags[k] = a === '--later' ? true : (argv[++i] ?? '') // F92: with no target: later on they're words
   else if (!textOnly && (args[0] === 'backup' || args[0] === 'restore') && a === '--work') flags.work = true // R189
@@ -2256,7 +2256,7 @@ async function main() {
         return out(await rpc<unknown>('botKeepOff', { ws: name, from: caller() }), `took ${name} back`)
       }
       if (sub === 'owner') return (r => out(r, r.path))(await rpc<{ text: string; path: string }>('botOwner')) // A11: About you's file (--json: its text too)
-      if (sub === 'tell') return (r => out(r, `told ${r.told}${r.sent ? `, ${r.sent.length} file(s) to ${r.inbox ?? 'its'}${r.inbox ? "'s" : ''} inbox` : ''}`))(await rpc<{ told: string; sent?: string[]; inbox?: string }>('botTell', { text: [name, ...words].join(' '), from: caller(), ...(tellFiles.length && { files: tellFiles }) })) // its workspace's bot: an agent's tab's
+      if (sub === 'tell') return (r => out(r, `told ${r.told}${r.sent ? `, ${r.sent.length} file(s) to ${r.inbox ?? 'its'}${r.inbox ? "'s" : ''} inbox` : ''}`))(await rpc<{ told: string; sent?: string[]; inbox?: string }>('botTell', { text: [name, ...words].join(' '), from: caller(), ...(typeof flags.to === 'string' && { to: flags.to }), ...(tellFiles.length && { files: tellFiles }) })) // its workspace's bot: an agent's tab's
       if (sub === 'ls') {
         const bots = (await view()).bots ?? []
         return out(bots, bots.map((b: BotView) => `${{ working: '●', asks: '?', idle: ' ' }[b.state]} ${b.name}${b.off ? ' (off)' : ''}${b.over ? ` (over its spend a ${b.capMonthNow?.over ? 'month' : 'day'})` : ''}  ${AI_BACKENDS[b.backend ?? 'openrouter']}${b.goal ? `  goal: ${b.goal}` : ''}${b.last ? `  ${b.last}` : ''}`).join('\n') || 'no bots yet: laki bot new <name> (Bots: Settings › General › Pages)')

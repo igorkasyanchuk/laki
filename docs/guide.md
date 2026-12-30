@@ -3420,7 +3420,7 @@ list of them by their exact ids, so it acts on that one and never one of a like 
 messaged. A bot's question shows in Needs you, with its answers to press right there (1 to 9 with its row in focus; a secret or a long one: its chat), and as a notification. Agents can't make or change a bot, nor make a task that
 asks one or reports to one; an agent may hand one a task (`laki bot ask`), and the bot hears it as that workspace's
 request, never yours. A bot that sends a task to a workspace it didn't start hears when that agent's turn ends (once,
-no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its MCP tool, `laki_tell_bot`). Off, the rail's Bots goes and every ask is refused; the bots are kept.
+no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its MCP tool, `laki_tell_bot`); when several bots wait on it, `--to <bot>` names one, and the others hear nothing. Off, the rail's Bots goes and every ask is refused; the bots are kept.
 *About*, *Instructions* and *Goal* save as you click away, with *Undo* in the toast; *History* under each keeps the last 10 it was
 before, with *Restore*. They go with the bot when it's deleted (30 days in Deleted, as all of it), and an export has none of them.
 

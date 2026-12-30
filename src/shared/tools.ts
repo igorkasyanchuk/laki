@@ -738,8 +738,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Tell its bot',
     does: 'write',
     description: "Tell the Laki bot that works with your workspace (it started it, or sent you your task) something now: done, blocked, a question for it. It wakes with your words. Your turn's end it hears anyway.",
-    inputSchema: obj({ text: str('what to tell it, a few lines'), files: { type: 'array', items: { type: 'string' }, description: 'up to 5 storage files, to its inbox' } }, ['text']),
-    run: a => rpc('botTell', { text: a.text, ...(Array.isArray(a.files) && { files: a.files }) }),
+    inputSchema: obj({ text: str('what to tell it, a few lines'), files: { type: 'array', items: { type: 'string' }, description: 'up to 5 storage files, to its inbox' }, to: str('one bot, when several wait') }, ['text']),
+    run: a => rpc('botTell', { text: a.text, ...(a.to !== undefined && { to: a.to }), ...(Array.isArray(a.files) && { files: a.files }) }),
   },
   {
     name: 'laki_limits',
