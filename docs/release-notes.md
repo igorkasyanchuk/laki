@@ -3,6 +3,43 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A workspace that needs no pull request: *Never attach a PR* in its ⋯ and right-click menus (Pull request ›). Its PR goes, none comes back by a push, `laki pr` or its agent's words, and GitHub isn't asked about it; *Attach PRs again* undoes it, its PR switches as they were.
+- A button in a chat whose words aren't its label shows the whole message right under it, hidden characters too, with *Send* and *Edit*: before, a click only put it in the box below. The Reader's buttons do the same instead of sending at once.
+- Laki on your phone or another computer over your own Wi-Fi, with no tunnel and no internet: Settings › Remote access › *Local network* shows an address, a QR and a PIN, new each start, over HTTPS only. Off until you start it; *Stop*, a restart or leaving the network closes it.
+- *Keep the Mac awake while agents work* holds for a bot's turn, Laki AI's, a bot's background command and a workflow that computes too, not only an agent's tab; *When everything is done* waits for them as well.
+- An extension's button in the studio's *Sample*, and on My Desk while it's off, shows the sample's words, not the live count, and a click does nothing.
+- A bot that waits for a pull request, a release or a workspace hears how it stands at its deadline, looked at then: one merged a minute before is *merged*, not *not yet*. When Laki can't look for an hour (gh signed out, a repo gone), the bot is told once with why, and its Tasks tab says so.
+- A bot's *Goes with release-2 at 10:00* no longer goes with it the second the Mac wakes: when that time passed while the Mac slept or Laki wasn't running, you get ten minutes more first, and the card says why.
+- A bot on Codex, an older Claude Code or Your endpoint stops at its *Spend a day* in the middle of a turn too, with *Add $5 today and go on*, not only between turns.
+- A bot's question in Slack takes your tap after Laki restarts or updates; a tap on one that's no longer open says *That question moved on* instead of nothing.
+- An extension's page gets the network of the sites you name, not all of the web: *Network access* (Settings › Extensions) is *Off*, *These sites* or *All https sites*.
+- A message you set for a time (*Send a message later…*) isn't typed when Laki finds it over an hour late, after the Mac slept or Laki was off: *Needs you* asks, with *Send now* and *Drop it*.
+- An extension's script and its buttons can write its store at the same moment: neither loses what the other saved.
+- An extension that shows a workspace's diff sees an edit that leaves the number of lines as it was, within a minute.
+- With several extensions in one linked folder, saving one fetches that one again, not its neighbours.
+- *Archived workspaces* (⌘K, or *Archived · N* at the foot of the sidebar): all of them, whatever the project, with a search (*#412* too), *Merged* and *Expiring soon*, and Restore or Delete for one or several at once.
+- Git stopped halfway (sleep, a restart) leaves a lock file that fails every Ship, Update and commit after: Laki now says so in plain words, with *Remove lock and try again*. One a running git holds is named and never removed.
+- An extension's AI source can say what its answer has to look like (*Its answer's shape*, a JSON Schema; `schema` in widget.json): an answer that doesn't fit leaves the last good data and says where it went wrong.
+- A bot's question that goes with a choice of its own by a time says so on your phone too, in a push, Telegram and Slack: *No answer by 10:00: it goes with “release-2”*, with *Wait for me*; the message then says what it went with.
+- A workflow run keeps the pull request or issue it's about: *PR #412* on its row, a filter over Runs that finds *#412*, and a line of its runs on the workspace's Issue panel.
+- Two bots that ask each other and wait no longer both sit for ten minutes: the second is told at once that the first waits for its answer, and its own message still arrives.
+- A Telegram message is acted on once, also when Laki restarts just as it came: it used to go to the agent or the bot a second time.
+- Agents that share a board of facts no longer write over each other's unread: who set what and when comes back instead (`--replace` does it anyway), and `laki shared set <key> <value> --if-free` claims a piece of work for one of them.
+- A bot's *About*, *Instructions* and *Goal* can be put back: *Undo* as they save, and *History* under each with the last 10.
+- *New bot* asks for its *Projects* and *Spend a day* too, so a bot is made with its limits instead of being given them later.
+- Ship's commit message has room for a description (⏎, or *Add a description*), and it and the PR's title count their characters: yellow past 72, where GitHub cuts them.
+- Artifacts can be deleted in Laki: *Delete* in an artifact's menu, ⌘⌫ on a card or the one shown big, several at once in *Larger* (⌘-click, ⇧-click), always with *Undo*.
+- When an agent rewrites what an extension of yours runs, or makes a new one, Laki says so: *an agent in fix-login changed what it runs: off until you look*. The tile no longer just disappears.
+- Code in your own messages is drawn as code in the Reader: a block with its colors and *Copy*, and `code` in a line. Everything else stays as you typed it.
+- As Laki's window opens, or on *Reload*, extensions fetch four at a time instead of all at once: the window is quick to use, and GitHub's limit isn't spent in a burst. *Fetch now* doesn't wait.
+- Extensions, workflows and `laki events` hear when a Claude Code, Cursor or ACP agent's turn begins: `turn.start`, with the start of its prompt.
+- Each agent's hook and each `laki` command starts about 7 ms sooner: Node's web client, which they don't use, isn't loaded.
+- Laki's window loads 24 KB less before it first draws: the models' prices and the bots' starters come after.
+- With many projects, Laki asks the disk less: what it shows of each project's folder is read every 2 seconds, not at each change. `laki doctor` says how often the window's picture is put together, and how long it takes.
+- Settings › Release notes opens at once: the five newest versions, *Show older* for more.
+
 ## 0.117.0 · Dec 29, 2026
 
 - A pull request from a fork opens without running your setup script and without your `.env` or its submodules: its code would run as you. A strip says so; *Run setup…* first shows the command, the files it copies and what the pull request changed of what runs, and only you can let it.

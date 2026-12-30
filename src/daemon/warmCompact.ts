@@ -3,7 +3,8 @@
 // its Reader box empty, no key from a client in the last minute. Never codex (its own async compaction covers it). The
 // view's warmed: when it was sent, till a prompt of yours starts a turn (the Reader's line instead of Cache went cold).
 // ponytail: a 20 s sweep (main.ts ticks), not a timer per tab: it fires 2:00 to 1:40 before the cache expires
-import { coldCache, type CtxLast, type Tab } from '../shared/types.ts'
+import type { CtxLast, Tab } from '../shared/types.ts'
+import { coldCache } from '../shared/prices.ts'
 import { capOver } from './cap.ts'
 import { log, rtOf, sessions, state } from './core.ts'
 import { meterView } from './meters.ts'

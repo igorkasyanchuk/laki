@@ -18,6 +18,7 @@ export const SINCE: Record<string, string> = {
   'needs:env': '0.116',
   'key:timeout': '0.117',
   'action:timeout': '0.117',
+  'event:turn.start': '0.118',
 }
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const keys = (v: unknown, kind: string) => (isObj(v) ? Object.keys(v).map(k => `${kind}:${k}`) : [])

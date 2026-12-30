@@ -52,7 +52,7 @@ widget.html ──▶ <template preview> / <template full>, filled with data and
 |---|---|
 | `widget.json` | `name`, `description`, `size` (cells across 1-4 × down ½-4), `every` (minutes), `view` (the full view: `s`, `m`, `l`), `place` (`side`, `top`, `status`, `rail`, `foot`, `more`, `desk`; a list for several), `config` (its settings), `fetch` (a shell command) or `script` (a JS file), `sample` (made-up data in the shape its fetch prints: needed with a fetch), `sampleConfig` (settings for that preview), `actions` (commands its buttons run), `ui` (what it shows, below), `scope` (`global`, the default, or `workspace`: [one per workspace](#per-workspace-scope)), `on` ([events](#events-on) it answers), `stream` ([a fetch that runs all along](#streams-stream)); as a button: `icon`, `label`, `badge`, `tip`, `click` |
 | `widget.html` | optional: `<template preview>` (where it sits), `<template full>` (the dialog a click opens), shared `<style>` outside both; a view it has wins over `ui`'s |
-| `fixtures/<name>.json` | sample data (`sample.json`, `empty.json`, and a few more: busy, all good, an odd one): its preview's *Sample* picks one, its Data tab lists them, and *Check* fits `ui` to each |
+| `fixtures/<name>.json` | sample data (`sample.json`, `empty.json`, and a few more: busy, all good, an odd one): its preview's *Sample* picks one (a button's label, badge and tip too; it does nothing there), its Data tab lists them, and *Check* fits `ui` to each |
 | anything else | the scripts its fetch and actions run, in any language: `sh fetch.sh`, `python3 fetch.py`, `fetch.mjs` |
 
 ### Where its data comes from (`source`)
@@ -67,6 +67,12 @@ Each extension's card (Settings › Extensions, its page) has *Data*: pick where
 | *File* (`{ "kind": "file", "path": "~/notes/today.md" }`) | a file of this Mac, read every `every` minutes (16 MB); relative: the extension's folder |
 | *URL* (`{ "kind": "url", "url": "https://…" }`) | an http(s) address, read every `every` minutes (30 s, 16 MB): a public JSON API needs no fetch. `localhost`, `127.0.0.1` or `[::1]` reaches your own service on this Mac (no redirects followed); any other host must be https on the internet, never your network, and its redirects (5 at most) too |
 | *AI* (`{ "kind": "ai", "prompt": "…", "tools": "mcp__slack" }`) | an agent finds it and sums it up, every hour unless `every` says (15 minutes at least: each run costs, and its page says how much today, with a limit a day if you set one; 10 minutes a run) |
+
+`"schema"` (a JSON Schema for an object or a list) says what the agent's answer has to be: `{ "kind": "ai", "prompt": "…",
+"schema": { "type": "object", "required": ["items"], "properties": { "items": { "type": "array" } } } }`. The agent is told
+it, and an answer that doesn't match (an apology, a renamed field) isn't kept: the last data stays, the error names where it
+went wrong (`$.items: missing`, never the answer itself), and it isn't asked again until its next run. `laki widget check`
+holds `sample` to it. Without one, any answer is its data, words as `{ "text" }`. On its page: Data › AI › *Its answer's shape*.
 
 An AI source runs Settings › Extensions' *Agent profile* (a claude or codex profile of Agents & profiles: its model,
 effort, account and env; `"profile"` names another) with your own config, so your MCP servers come along: *"What's new
@@ -174,6 +180,8 @@ Templates, `ui` and a JS page (`laki.workspace`) see it as `workspace`: `{{works
 - It fetches only where it shows: the workspace selected in a window that's open, every `every` minutes, and at once
   as you select a workspace whose data is older than that. Others wait until they're selected; four of one extension
   fetch at a time.
+- What Laki fetches by itself (its schedule, the window opened, *Reload*) goes four at a time over all your extensions, the
+  ones on screen first; the rest say *waits to fetch*. *Fetch now*, a button and an event don't wait.
 - With no workspace on screen (the Board, Scheduled tasks, the AI page) it says *Select a workspace* and its buttons
   are dimmed. Terminals, Browsers and workspaces on an SSH host have none.
 - Its data goes with its workspace: deleted with it, kept while it's archived and shown again as it's restored.
@@ -233,6 +241,7 @@ when it has them) and its own fields, 64 KB at most:
 
 | event | when | its fields |
 |---|---|---|
+| `turn.start` | a Claude Code, Cursor or ACP agent's turn begins (the others don't say; not Laki's nudge or *continue*: the turn before goes on) | `prompt` (its first 500 characters, secrets out; none while Recording mode hides the workspace) |
 | `turn.done` | an agent's turn ends | `last` (its answer, 4,000 characters), `seconds` |
 | `turn.failed` | a turn fails, or hits a usage limit | `error`, `limit` (when it resets) |
 | `turn.long` | a turn has worked longer than Settings › Notifications says (once per turn) | `minutes` |
@@ -340,6 +349,9 @@ tail -F /var/log/deploy.log | jq -c --unbuffered '{last: .message, at: .time}'
 Each extension has a key-value store of its own for what it remembers between runs (the last ID it saw, a cursor, a
 choice): JSON values, 1 MB in all, a per-workspace one's per workspace. A JS page has `laki.store`; a script's default
 export gets `store`, synchronous:
+
+A button and the script may write at the same moment: one after the other, neither loses the other's keys. A store file that
+is no JSON any more is an error, never started over.
 
 ```js
 export default ({ store }) => {
@@ -673,8 +685,9 @@ A `widget.html` with a `<script>` is a JS extension: a page of its own in a sand
 | `store.get(key)`, `store.set(key, value)`, `store.delete(key)`, `store.keys()` | its own [store](#its-own-store) (promises), any time; a sample's preview only reads |
 
 These work right after a click in the page. By default the page has no network: everything inline, its data from its
-fetch. **Network access** (a switch per extension in Settings › Extensions, off until you turn it on) lets its page
-`fetch()` from and show images of https sites (CORS applies: the page's origin is `null`). It never reaches the app or
+fetch. **Network access** (per extension in Settings › Extensions: *Off* until you change it, *These sites*, exact
+origins like `https://api.example.com`, one a line, or *All https sites*) lets its page `fetch()` from and show images and
+fonts of them (CORS applies: the page's origin is `null`). An empty list opens nothing; a change loads its open pages again. It never reaches the app or
 the daemon either way.
 
 ## Where it shows (`place`)

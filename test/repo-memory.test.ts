@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { memoryParse, memoryText } from '../src/daemon/core.ts'
 import { memoryFit } from '../src/shared/memoryFit.ts'
-import { until, shared } from './helpers.ts'
+import { fresh, until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -38,8 +38,9 @@ test('B6: notes and memory in the repo: the checkout\'s for the app, a worktree\
   assert.equal(readFileSync(join(rig.repo, '.laki/notes.md'), 'utf8'), '# How to\nnpm test\n')
   assert.match(readFileSync(join(rig.repo, '.laki/memory.md'), 'utf8'), /- 2026-11-18 · team1 · Use pnpm\n/)
   assert.deepEqual([(await proj()).notes, (await proj()).memory.map((m: any) => m.text)], ['# How to\nnpm test', ['Use pnpm']])
-  // a teammate's line, pulled: there at once
+  // a teammate's line, pulled: there within the view's 2 s (viewFacts.ts)
   writeFileSync(join(rig.repo, '.laki/memory.md'), `${readFileSync(join(rig.repo, '.laki/memory.md'), 'utf8')}- Ask before a migration\n`)
+  await until(async () => (await proj()).memory.length === 2, 'pulled')
   assert.deepEqual((await proj()).memory.map((m: any) => m.text).sort(), ['Ask before a migration', 'Use pnpm'])
 
   // an agent in a worktree: its own branch's file (a memory learned there arrives with its merge)
@@ -61,7 +62,7 @@ test('B6: notes and memory in the repo: the checkout\'s for the app, a worktree\
 })
 
 test("B6: a repo's .laki/memory.md or .laki as a link (to ~/.zshrc, to ~) is never read or written through", async t => {
-  const rig = await world(t)
+  const rig = await fresh(t, { env: { LAKI_VIEW_FRESH_MS: '0' } }) // each look a read
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('projectSet', { id: p.id, inRepo: true })
   const proj = async () => (await rig.rpc('state')).projects.find((x: any) => x.id === p.id)

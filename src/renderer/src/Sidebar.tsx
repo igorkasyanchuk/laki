@@ -10,10 +10,10 @@ import { desktopElsewhere, desktopMenu, useDesktop } from './desktops'
 import { PwaBar } from './pwa'
 import type { menusOf } from './menus'
 import type { DetachedKept, WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
-import { laterWords, aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT, TRASH_FAILED } from '../../shared/types'
+import { laterWords, aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, chooseRows, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, type Find, STEP_ICON, MINUTES, ONLY, span, STATE_WORDS, type Timer, TIMER_THEN, wsName , quickKind } from './appCtx'
-import { aheadWords, bulkRisk, suggestedIn, detachedSaid, leftSaid, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said, hiddenBadge } from './text'
+import { aheadWords, suggestedIn, detachedSaid, leftSaid, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said, hiddenBadge } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { reviewFileGo } from './reviewFile'
 import { secretLabel } from '../../shared/env'
@@ -80,7 +80,7 @@ export function sideShows(find: Find | null, view: View, needsYou: (t: TabView) 
 
 
 export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
-  const { anchor, archiveLost, rmWs, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, keptPages, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, reopenPage, restart, restore, reviewGo, ring, rmRow, rows, selectTab, goTab, goWs, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsMenu } = app
+  const { anchor, archiveLost, rmWs, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, keptPages, kh, kindOf, live, loseAsk, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, reopenPage, restart, restore, reviewGo, ring, rmSome, rows, riskRows, selectTab, goTab, goWs, setShows, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, several, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsMenu } = app
   const peekAt = (id?: string, el?: HTMLElement) => {
     clearTimeout(peekTimer.current)
     peekTimer.current = window.setTimeout(() => {
@@ -103,14 +103,10 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     anchor.current = w.id
     setPicked(base.includes(w.id) ? base.filter(x => x !== w.id) : [...base, w.id])
   }
-  // U29: several archived or deleted at once: a row each (WsRemove's rmRow: its peek, 1.5 s at most, all at once),
-  // ticked, what they come to over them (bulkRisk) with Untick risky ones; Delete's Archive instead archives the ticked
-  const several = (ws_: WorkspaceView[]) => (ws_.length === 1 ? wsName(ws_[0]) : `${ws_.length} workspaces`)
-  const rowsOf = async (ws_: WorkspaceView[], archive: boolean) => (rs => ({ rows: rs.map(r => r.row), risk: bulkRisk(rs.map(r => r.state), archive) }))(await Promise.all(ws_.map(w => rmRow(w, archive))))
   const pickedArchive = async () => {
     const ws_ = pickedWs()
     if (!ws_.length) return
-    const { rows, risk } = await rowsOf(ws_, true)
+    const { rows, risk } = await riskRows(ws_, true)
     const { i, ids } = await chooseRows(`Archive ${several(ws_)}?`, { text: 'Their tabs stop and the worktrees are removed; the branches stay, and uncommitted files are kept for Restore.', verdict: risk, rows, risky: risk.risky.map(k => ws_[k].id), buttons: [{ label: 'Cancel' }, { label: 'Archive {n}', primary: true }] })
     if (i === 1) await archiveSome(ws_.filter(w => ids.includes(w.id)))
   }
@@ -144,42 +140,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     if (gone.length) done(`Archived ${several(gone)}${detachedSaid(kept)}${leftSaid(left, 'Restore brings their files back once it is gone')}${held.length ? `; ${held.map(wsName).join(', ')} held by an extension (archive it alone to see why)` : ''}`, () => Promise.all(gone.map(w => restore(w.id))))
     else if (held.length) toast(`${held.map(wsName).join(', ')} held by an extension: archive it alone to see why`)
   }
-  // several deleted at once (the bar's trash, or Delete with them picked): their artifacts kept (C5, as one's own
-  // delete), unless the box is ticked; kept in Deleted workspaces, Undo brings them back (wsTrashRestore); one git
-  // couldn't keep there (TRASH_FAILED) is asked about once more, as rmWs does, and goes only on that Yes
-  const pickedRm = async () => {
-    const ws_ = pickedWs()
-    if (!ws_.length) return
-    const arts = ws_.reduce((n, w) => n + (w.artifacts ?? 0), 0)
-    const one = ws_.length === 1
-    const drop = arts && settings?.keepStorage !== false ? { label: `Also delete ${one ? 'its' : 'their'} ${arts === 1 ? 'artifact' : `${arts} artifacts`}`, on: false } : undefined
-    const wts = ws_.some(w => w.kind === 'worktree') // Archive instead: worktrees only
-    const { rows, risk } = await rowsOf(ws_, false)
-    const { i, ids } = await chooseRows(`Delete ${several(ws_)}?`, { text: `${one ? 'Its' : 'Their'} tabs stop and the worktrees are removed (the branches stay).${drop ? ` ${one ? 'Its' : 'Their'} artifacts are kept unless you tick below.` : ''}`, verdict: risk, rows, risky: risk.risky.map(k => ws_[k].id), check: drop, buttons: [{ label: 'Cancel' }, ...(wts ? [{ label: 'Archive instead' }] : []), { label: 'Delete {n}', primary: true, danger: true }] })
-    const go = ws_.filter(w => ids.includes(w.id))
-    const plain = go.filter(w => w.kind !== 'worktree') // only a worktree archives: the rest left as they are, and said
-    if (wts && i === 1) return (plain.length && toast(`${plain.map(wsName).join(', ')} not archived: only a worktree workspace can be`), archiveSome(go.filter(w => w.kind === 'worktree')))
-    if (i !== (wts ? 2 : 1) || !go.length) return
-    setPicked([])
-    const rm = (w: WorkspaceView, allowLose?: true) => call<{ trashed?: boolean; detached?: DetachedKept; left?: string } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }), ...(allowLose && { allowLose }) }).then(x => x ?? {}, (e: Error) => (e?.message?.includes(TRASH_FAILED) ? ('trash' as const) : undefined))
-    const res = await busyWith(go.map(w => w.id), 'deleting', () => Promise.all(go.map(w => rm(w))))
-    const failed = go.filter((_, k) => res[k] === 'trash') // nothing of them deleted yet
-    if (failed.length && (await ask(`Delete ${several(failed)} without the trash?`, { text: `${failed.map(wsName).join(', ')} couldn't be kept in Deleted workspaces (the toast says why): deleted now, their uncommitted files and unpushed commits are gone for good.`, ok: 'Delete anyway', danger: true }))) {
-      const again = await busyWith(failed.map(w => w.id), 'deleting', () => Promise.all(failed.map(w => rm(w, true))))
-      failed.forEach((w, k) => (res[go.indexOf(w)] = again[k]))
-    }
-    const gone = go.filter((_, k) => res[k] && res[k] !== 'trash') // each failure said by call's toast
-    if (!gone.length) return
-    const trashed = gone.filter(w => (res[go.indexOf(w)] as { trashed?: boolean }).trashed)
-    const k = gone.length
-    const wt = gone.some(w => w.kind === 'worktree')
-    const undo = () => Promise.allSettled(trashed.map(w => call('wsTrashRestore', { id: w.id }).then(() => w))).then(b => {
-      const back = b.flatMap(x => (x.status === 'fulfilled' ? [x.value] : []))
-      if (back.length) done(`${several(back)} ${back.length === 1 ? 'is' : 'are'} back`)
-      else throw (b[0] as PromiseRejectedResult).reason // none: not undone, it may be tried again
-    })
-    done(`Deleted ${several(gone)}${drop?.on ? ` and ${k === 1 ? 'its' : 'their'} artifacts` : ''}${wt ? `: ${k === 1 ? 'its branch stays' : 'their branches stay'}` : ''}${detachedSaid(gone.map(w => (res[go.indexOf(w)] as { detached?: DetachedKept }).detached))}${leftSaid(gone.map(w => (res[go.indexOf(w)] as { left?: string }).left), 'files of their own are in Deleted workspaces')}`, trashed.length ? undo : undefined)
-  }
+  const pickedRm = () => rmSome(pickedWs(), { went: () => setPicked([]), archive: archiveSome })
   const pickedMute = () => {
     const ws_ = pickedWs()
     const muted = !ws_.every(w => w.muted)
@@ -988,7 +949,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         <ScrollEdge glass />
         {find && !found && <div className="empty-side muted">No workspace matches.</div>}
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (
-          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} cut={view.tabs.flatMap(t => (w => (t.cutOff && w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} land={view.landRed} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.flatMap(b => botRows(b).map(r => ({ b, r })))} stuck={api.answerOnly ? undefined : view.bots?.filter(b => b.stuck)} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} left={live.filter(w => w.left)} suggested={suggestedIn(live)} reviews={view.reviews} notSent={view.laters?.filter(l => l.failed && l.when)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
+          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} cut={view.tabs.flatMap(t => (w => (t.cutOff && w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} land={view.landRed} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} flows={flowWaits(view)} bots={view.bots?.flatMap(b => botRows(b).map(r => ({ b, r })))} stuck={api.answerOnly ? undefined : view.bots?.filter(b => b.stuck)} popups={popupWaits(view)} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} left={live.filter(w => w.left)} suggested={suggestedIn(live)} reviews={view.reviews} notSent={view.laters?.filter(l => l.failed && (l.when || l.over))} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
         )}
         {!find && (!rail || railKind === 'projects') && !!view.servers?.length && <ServersSide servers={view.servers} />}
         {pins.length > 0 && (
@@ -1160,6 +1121,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         />
       ))}
       <WidgetGrid widgets={ownWidgets} api={widgetApi} desk={settings.desk !== false} />
+      {(n => n > 0 && <button type="button" className="link muted small side-archived" onClick={() => setDialog('archived')}>Archived · {n}</button>)(view.workspaces.filter(w => w.archived && !w.term).length)}
       {(steps => !onboard.off && steps.some(x => !onboardDone.has(x.id)) && dialog !== 'onboard' && <OnboardBar key={steps.filter(x => onboardDone.has(x.id)).length /* a step done: a new bar, its pulse again */} done={steps.filter(x => onboardDone.has(x.id)).length} of={steps.length} onOpen={() => setDialog('onboard')} onOff={() => setOnboard(o => ({ ...o, off: true }))} />)(stepsOf(settings))}
       <PwaBar />
       {!wideBar && (

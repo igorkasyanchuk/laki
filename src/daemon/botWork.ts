@@ -17,7 +17,7 @@ import { dayKey } from '../shared/day.ts'
 import { batchHooks, hidden } from './phone.ts'
 import { plainLine } from '../shared/island.ts'
 import { ctxPct, followOf, botWorkspacesOf } from '../shared/botLive.ts'
-import { parseAt, parseWhen } from '../shared/when.ts'
+import { ageOf, parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
 import { blockersOf, giveHeld, type Bot, BOT_HOPS, botsOn, BOT_SAYS, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
@@ -44,17 +44,19 @@ import { OLDER_RE, olderNames, olderOf, olderRm } from './botOlder.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { whenSays } from '../shared/botWhen.ts'
 import { autoTick, botAskWait } from './askAuto.ts'
+import { textsOf } from './botText.ts'
 import { botsDigest } from './botDigest.ts'
 import { botTaskStuck, checkIn, stuckTick } from './stuckTask.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { giversOf, givenSync, takeBack } from './botGiven.ts'
 import { botTrashTick } from './botTrash.ts'
-import { whenOver, whenSet, whenTick } from './botWhen.ts'
+import { whenLast, whenSet, whenTick } from './botWhen.ts'
 import { planLook } from './botHold.ts'
 import { botSkip } from './runCheck.ts'
 import { botDays, meterView } from './meters.ts'
 import { signedOutView } from './signin.ts'
 import { lineOf, botHeld, peerNow, roleOf, boardLine, botEvent, botCost, standsOf, botHeldDrop, botOn, heldFor, heldTick, wakeHooks, CHAT_SUM, memoryChats, botAnswers, botAskChat, botQuiet, botSet, botsNewDay, botsWake, joinCancel, joinSet, joinTick, botAdd, botDraft, botBox, botChat, botIdOf, botNow, botThreadOf, turnChat, roomOf, botDir, botMemo, botMemoryRestore, botTeam, botKeyOk, botMade, botMay, botOwes, owesTo, botOwner, botOwnerKeep, botOwnerSet, botRemember, botHandWs, botReport, botRun, botsPaused, botsResume, botSpend, findBot, afterOf, afterTidy, taskRoom, tasksTidy, unblocked, type Stayed } from './bots.ts'
+import { workHooks } from './atWork.ts'
 import { dir, inRig } from './dir.ts'
 import { botAct, botActFile, botActs } from './botActs.ts'
 import { capOver } from './cap.ts'
@@ -91,7 +93,6 @@ export function botOfCall(p: { bot?: unknown; botKey?: unknown; botChat?: unknow
   }
 }
 const done = <T>(r: T) => (save(), changed(), r)
-const ageOf = (ms: number) => (m => (m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`))(Math.round(ms / 60_000))
 const line = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const dayOf = (t: number) => (d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)(new Date(t))
 // the bot whose chat calls (main.ts gives it); none: an agent's or the window's call, refused
@@ -153,8 +154,9 @@ export function botsTick(t = now()) {
     const due = b.wakes?.filter(w => w.at <= t) ?? []
     // A135: one due while its bot is off (or Bots are, in Settings) stays, and is told once it's on again
     for (const w of due) {
+      if (w.when && !b.off && state.settings?.bots === true) { whenLast(b, w, t); continue } // A346: looked at once more, then told
       const late = t - w.at > 5 * 60_000 ? `, ${ageOf(t - w.at)} late${w.off ? ' (you were off)' : ''}` : ''
-      if (botReport(b.id, w.when ? whenOver(w) : `Your check-in${late}: ${w.note}`, undefined, w.thread)) b.wakes = b.wakes!.filter(x => x !== w), (moved = true)
+      if (botReport(b.id, `Your check-in${late}: ${w.note}`, undefined, w.thread)) b.wakes = b.wakes!.filter(x => x !== w), (moved = true)
       else if (!w.off) (w.off = true), (moved = true)
     }
     if (b.wakes && !b.wakes.length) delete b.wakes
@@ -523,6 +525,14 @@ export function botWorkspaces(o: { bot?: string; room?: unknown /* A119: with it
 // ---------- messages to another bot: into its chat as from this one (queued behind its work), never the user's word; its
 // answer back as Laki's line, or (wait) as the tool's result. BOT_HOPS hand-offs, BOT_SENDS a day, its talk settings
 const WAIT_MS = 10 * 60e3
+// A340: the turns waiting for another bot's answer (their chat, that bot). It answers in its main chat, behind the turn at
+// work there: were that one waiting (through others too) for this chat, neither would ever end, so it isn't waited for
+const waiting = new Set<{ at: string; to: string }>()
+function waitsOnMe(chat: string, to: string, seen = new Set<string>()): boolean {
+  const at = botChat(to)
+  const holds = (x: string) => x === at || (botIdOf(x) === to && !state.bots?.find(b => b.id === to)?.router) // one turn a bot at once, its threads' too (turnMay); a router's a chat each
+  return holds(chat) || (!seen.has(at) && !!seen.add(at) && [...waiting].some(w => holds(w.at) && waitsOnMe(chat, w.to, seen)))
+}
 // R343: a bot's words whole or refused, never cut without a word
 const wholeOf = (v: unknown, what: string) => (t => { if (t.length > BOT_SAYS) throw new Error(`${what}: ${t.length} characters, ${BOT_SAYS} at most: shorten it`); return t })(String(v ?? '').trim())
 // A190: the bots it may message, before it hands work over: what each does, the projects both see, where it is now; nothing of
@@ -568,7 +578,9 @@ export async function botMessage(o: { op?: string; bot?: string; botChat?: strin
   from.sent = { day, n: n + 1 }
   save()
   const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, ...o1, hops: turn.hops + 1, ...(files.some(isPic) && { images: files.filter(isPic) }) }, true) // R103: kept over a restart
-  aiBotDid(turnChat(from.id, o.botChat), { kind: 'message', label: to.name })
+  const asker = turnChat(from.id, o.botChat)
+  const ring = o.wait && waitsOnMe(asker, to.id) // as it is now: its own wait is set with nothing awaited between
+  aiBotDid(asker, { kind: 'message', label: ring ? `${to.name}, not waited for: it waits for ${from.name}` : to.name })
   const later = () =>
     p.then(
       r => botAnswers(from.id, to.name, r, thread, to.id),
@@ -576,9 +588,14 @@ export async function botMessage(o: { op?: string; bot?: string; botChat?: strin
     )
   const wait = heldFor(to, said, o1)
   if (wait) return void later(), heldNote(wait)
+  if (ring) return void later(), { sent: to.name, note: `${to.name} is waiting for your answer to its own message: answer that first. This one reaches it after its turn; its answer comes to you as a message from Laki ([From ${to.name}]).` }
   if (o.wait) {
+    const at = { at: asker, to: to.id }
+    const over = () => void waiting.delete(at)
+    waiting.add(at)
+    turn.signal?.addEventListener('abort', over, { once: true }) // stopped: it waits no more
     let timer: NodeJS.Timeout | undefined
-    const r = await Promise.race([p, new Promise<undefined>(ok => (timer = setTimeout(() => ok(undefined), WAIT_MS)))]).finally(() => clearTimeout(timer))
+    const r = await Promise.race([p, new Promise<undefined>(ok => (timer = setTimeout(() => ok(undefined), WAIT_MS)))]).finally(() => (clearTimeout(timer), over(), turn.signal?.removeEventListener('abort', over)))
     if (r?.asks) {
       void later() // W61
       return { from: to.name, asks: r.asks.text, note: `${to.name} asks the user this first: no answer yet. It comes to you as a message from Laki ([From ${to.name}]) once they pick.` }
@@ -1365,6 +1382,7 @@ export function botProcOut(o: { id?: string; pid?: unknown }): BotProcOut {
   return { pid: x.pid, cmd: shown(x.cmd), cwd: x.cwd, at: x.at, ...(x.end && { end: x.end }), ...(x.exit !== undefined && { exit: x.exit }), ...(x.adopted && { adopted: true }), out: shown(x.out).slice(-PROC_LOG) }
 }
 export const procsLive = () => [...procs.values()].some(l => l.some(x => x.exit === undefined))
+Object.assign(workHooks, { ai: () => aiWake.any(), procs: procsLive }) // R368
 let stoppedAll = false
 export async function procsStopAll(graceMs = 1500) {
   const on = [...procs.values()].flat().filter(x => x.exit === undefined)
@@ -1605,4 +1623,6 @@ export function botTidyAnswer(p: { id?: string; yes?: boolean }) {
   }
   return { applied: p.yes === true }
 }
-export const botWorkApi = { botAskWait, botCheckIn, botTaskStuck, botHeldDrop, botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }
+// A337: a bot's About, Instructions or Goal as it was before each change, newest first
+const botTextHistory = (o: { id: string; field: string }) => textsOf(findBot(o.id).id, o.field)
+export const botWorkApi = { botTextHistory, botAskWait, botCheckIn, botTaskStuck, botHeldDrop, botStop, botFileUndo, botFocus, botProcStop, botProcOut, botTidyAnswer, botSuggest, botSuggestion, botOwner, botOwnerSet, botOwnerKeep, botMemoryRestore, botSlash, botTask, botTaskGive, botTeam, botsDigest, botsPause, botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botNew, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm, botInboxKeep, botPage, botChats, botChatRm }

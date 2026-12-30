@@ -63,6 +63,7 @@ const Picker = lazy(() => import('./Picker').then(m => ({ default: m.Picker })))
 const DraftsSheet = lazy(() => import('./DraftsSheet').then(m => ({ default: m.DraftsSheet }))) // loaded as it opens
 const RecentShown = lazy(() => import('./RecentShown').then(m => ({ default: m.RecentShown }))) // U60: loaded as it opens
 const Branches = lazy(() => import('./Branches').then(m => ({ default: m.Branches }))) // F279: loaded as it opens
+const Archived = lazy(() => import('./Archived').then(m => ({ default: m.Archived }))) // U362: loaded as it opens
 const RecentActions = lazy(() => import('./RecentActions').then(m => ({ default: m.RecentActions }))) // loaded as it opens
 const ToolbarSheet = lazy(() => import('./ToolbarSheet').then(m => ({ default: m.ToolbarSheet }))) // loaded as it opens
 const TodoListPage = lazy(() => import('./TodoList')) // experimental, and BlockNote with it: loaded as it opens
@@ -136,7 +137,7 @@ const StarterPicker = (p: Parameters<typeof StarterLazy>[0]) => (
 
 // the pages in the main area, over the panes
 export function Pages({ app }: { app: AppCtx }) {
-  const { editLayout, nextNeed, achAll, achHidden, achKept, achN, achRef, achSet, aiNames, allows, apps, archive, artMenu, artPage, artView, bgUrl, panelApi,
+  const { editLayout, nextNeed, achAll, achHidden, achKept, achN, achRef, achSet, aiNames, allows, apps, archive, artMenu, rmArts, rmOk, artPage, artView, bgUrl, panelApi,
     artAt, busyWith, byId, call, calOn, cfgSheet, copy, inReader, intoTab, deskOn, dialog, done, earn, extCfg, extInserts, extModal, extWs, fail, flowsOn, fontSize, full, gallery, going,
     held, hereCtx, hist, hotkey, quickKey, tellKey, inBrowser, inViewer, kb, layoutsOn, live, made, needsYou, newFor, newImages, newInit, newWs, notesOn,
     onboardDone, openFile, openIn, openMenu, openProject, order, own, pageZoom, picking, pinPlan, placeName, notices, answerNotice, quickNew, rail, reply, sendPhone,
@@ -817,6 +818,7 @@ export function Pages({ app }: { app: AppCtx }) {
             reveal: bridge?.openPath && (path => revealArt(ws, path)),
             files: artifactsInFiles,
             menu: path => artMenu(ws, path),
+            ...(rmOk(ws) && { remove: paths => rmArts(ws, paths) }),
             copy,
             page: path => (inViewer(path) ? artPage(ws, path) : undefined),
             comment: text => panelApi(ws).toPrompt(text).then(() => setGallery(null), e => (fail(e), Promise.reject(e))), // #3: its notes into the agent's prompt
@@ -957,6 +959,11 @@ export function Dialogs({ app }: { app: AppCtx }) {
       {dialog === 'recent' && (
         <Lazy quiet title="Recent actions" onClose={() => setDialog(null)}>
           <RecentActions onClose={() => setDialog(null)} />
+        </Lazy>
+      )}
+      {dialog === 'archived' && (
+        <Lazy quiet title="Archived workspaces" onClose={() => setDialog(null)}>
+          <Archived app={app} onClose={() => setDialog(null)} />
         </Lazy>
       )}
       {dialog === 'branches' && (

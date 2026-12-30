@@ -39,3 +39,19 @@ A scheduled run whose bot asks you (W114, `test/schedule-bot.test.ts`): `botEnde
 notification is; the time limit looks at `running` ones alone; `afterEnded` skips a wait). `runPicks` keeps a `picking` ask with `run` and `picks` in the bot's asks.json (`pickKept`, as `pickWait`'s; `asksBack` takes it
 up after a restart) and waits on `botPicked`: its answer ends the run as any (`askHooks.ended`), its question gone (`gone`: a fresh chat, the bot deleted) stops it, *never answered*, no failure of the task's.
 The row's *Answer* opens the bot's chat. ponytail: `cost` is the asking turn's alone.
+
+A346: a check-in's time come (`botsTick`) is one look more (`whenLast`, past the round's count; none while gh rests), then so, *Not yet* with the look's time, or that Laki couldn't look and the last fact it saw; looks that can't for an hour (`seen.blind`, `LAKI_BOT_BLIND_MS`) are told once (`blindTold`), again after one that could; Tasks says *can't look since* with why (masked).
+
+A184 (`askAuto.ts`): `laki_ask`'s `default` and `by` (a bot's plain question alone) are kept as `AiAsk.auto { n, at }` in the chat's
+file. `autoTick` (botsTick, a minute) at its time marks the option picked and tells the bot by `botReport`, so the turn is Laki's:
+`t.own` stays false, and merge, ship and archive of what it didn't start ask as on its own turn. Off, paused, quiet or past its
+spend: `auto.held` says why, and it goes once none holds it. An answer, typed words, a newer question or `botAskWait` drop it.
+A347: that time gone by in a nap (flowSleep.ts) or before this daemon started: `at` moves ten minutes on (`LAKI_ASK_GRACE_MS`), and again while those pass unseen too (a Mac that wakes for a minute at night; `slept`: `mac`, `laki`; the card says which); what holds it (off, paused, quiet, spend) comes first.
+M55: away from the Mac too (`autoPhone`, shared/askAuto.ts): a push has the line (`Push.by`) and Wait for me as its last option (`Push.wait`;
+phone.ts `takeTap`: `botAskHooks.wait`), a question in Telegram (`askOut`, `asksUp`) or Slack (`askCard`) the same, its tap `botAskWait`
+through their gate (`telegram: 'answer'`). Each keeps its message in step: `prune` (`byNow`, `tgAsksLook`) as the view changes, Slack's
+`asksGone` every 2 s. Webhooks can't be edited: ntfy's third button is Wait for me when there are more than 3.
+
+A340 (`test/bot-peers.test.ts`): `laki_bot_message` with wait: `botWork.ts` `waiting` holds each turn that waits (its chat, the bot it waits for), gone as
+its answer, its 10 minutes or its Stop ends it. One whose answerer waits, through any others, for this chat (`waitsOnMe`; a bot that's no router has one turn at once, so any chat of its counts) isn't waited
+for: the message is sent all the same, the tool says so at once, and its Activity line too. In memory alone: no turn waits over a restart.

@@ -173,6 +173,8 @@ export function feedOf(version: string, arch: string, notes: string, at: string,
 // date`), each with its trailing `[Try it](laki://…)` link apart (a line may end with one; scripts/notes.ts keeps it).
 // None: no such section (a build between releases)
 export type NewLine = { text: string; link?: string }
+// F275: the release notes a part a version, its heading first (Settings › Release notes draws them a few at a time)
+export const notesParts = (md: string): string[] => md.replace(/<!--[\s\S]*?-->/g, '').split(/^(?=## )/m).filter(p => p.startsWith('## '))
 export function notesOf(md: string, version: string, n = 3): NewLine[] {
   const text = md.replace(/<!--[\s\S]*?-->/g, '')
   const at = text.search(new RegExp(`^## ${version.replace(/\./g, '\\.')}( ·|\\s*$)`, 'm'))

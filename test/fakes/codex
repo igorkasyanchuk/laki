@@ -81,6 +81,8 @@ if (args[0] === 'exec') {
     try { fs.mkdirSync(dir, { recursive: true }), args[1] === 'resume' ? fs.appendFileSync(file, row) : fs.writeFileSync(file, row) } catch {} // its sandbox may refuse it
     return total
   }
+  // A348: "spend and wait": its tokens so far in the rollout, then at work till it's ended
+  if (/spend and wait/.test(prompt)) return spent(), out({ type: 'item.completed', item: { type: 'agent_message', text: 'Half of it is done.' } }), void setInterval(() => {}, 1000)
   if (/(^|\n)fail/.test(prompt)) return prompt.includes('spent') && spent(), out({ type: 'turn.failed', error: { message: 'it broke' } }), (process.exitCode = 1)
   out({ type: 'item.started', item: { id: 'item_0', type: 'mcp_tool_call', server: 'laki', tool: 'laki_state', arguments: {} } })
   return require('./mcp.cjs')({ command: JSON.parse(cfg('command')), args: JSON.parse(cfg('args')), env }, 'laki_state', {}).then(text => {

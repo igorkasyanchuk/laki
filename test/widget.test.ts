@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { pageOf } from '../src/shared/widgetPage.ts'
@@ -38,7 +38,7 @@ test('widget templates: values escaped, each, if, unless, helpers, views', () =>
   assert.equal(render('{{#if data.none}}y{{else}}n{{/if}}{{#unless data.prs}}u{{/unless}}{{#if at}}a{{/if}}', ctx), 'n')
   assert.equal(render('{{#each data.prs}}{{#if n}}{{this.n}}{{/if}}{{/each}}', ctx), '12')
   assert.equal(render('{{missing.deep.path}}|{{constructor}}|{{data.prs.toString}}', ctx), '||', 'only own fields')
-  assert.equal(render('{{date d}}', { d: '2026-09-02T10:00:00Z' }), 'Sep 2, 2026')
+  assert.equal(render('{{date d}}', { d: '2026-09-02T12:00:00Z' }), 'Sep 2, 2026')
   assert.equal(ago(Date.now() - 3 * 3600_000), '3 hours ago')
   assert.match(render('{{spark h}}', { h: [3, 5, 4] }), /^<svg class="spark".*points="0.0,28.0 50.0,2.0 100.0,15.0"/)
   assert.equal(spark(['x']), '')
@@ -302,7 +302,7 @@ test('widget fixtures: My PRs, Links', async t => {
     title: `PR ${number}`,
     url: `https://github.com/o/r/pull/${number}`,
     author: { login },
-    createdAt: '2026-09-02T10:00:00Z',
+    createdAt: '2026-09-02T12:00:00Z',
     isDraft: false,
     labels: [{ name: 'bug', color: 'd73a4a', id: 'x' }],
     reviewDecision: 'REVIEW_REQUIRED',
@@ -337,7 +337,7 @@ test('widget fixtures: My PRs, Links', async t => {
   // the counts, and each PR in the group of what it needs most
   assert.deepEqual(my.stats, { open: 3, drafts: 1, conflicts: 1 })
   assert.deepEqual(my.groups, [['Conflicts', [1]], ['In review', [2]], ['Drafts', [3]]])
-  assert.deepEqual(my.d.groups[0].prs[0], { number: 1, title: 'PR 1', url: 'https://github.com/o/r/pull/1', createdAt: '2026-09-02T10:00:00Z', draft: false, author: 'alice', labels: [{ name: 'bug', color: 'd73a4a' }], ci: 'failing', approved: true, changes: false, conflict: true, group: 'conflict' })
+  assert.deepEqual(my.d.groups[0].prs[0], { number: 1, title: 'PR 1', url: 'https://github.com/o/r/pull/1', createdAt: '2026-09-02T12:00:00Z', draft: false, author: 'alice', labels: [{ name: 'bug', color: 'd73a4a' }], ci: 'failing', approved: true, changes: false, conflict: true, group: 'conflict' })
   const tile = await rig.rpc('widgetRender', { id: 'my-prs' })
   assert.match(tile, /<div class="k-stat" title="3 open"><div class="k-v">3<\/div><div class="k-l">open<\/div>/)
   assert.match(tile, /<div class="k-stat t-bad" title="1 conflicts"><div class="k-v">1<\/div><div class="k-l">conflicts<\/div>/)
@@ -701,4 +701,79 @@ test("an extension's trust covers its subfolders: an edit of lib/helper.js asks 
   writeFileSync(join(d, '.kept/util.js'), 'export default 3\n')
   assert.notEqual((await what()).hash, after, 'a folder linked inside it: walked')
   assert.equal((await rig.rpc('widgetSet', { id: 'deep', on: true, seen: (await what()).hash })).on, true)
+})
+
+test("U361: a button's words over a sample or a fixture (widgetFace): never the live ones, sampleConfig and made-up facts in them; nothing live changes", async t => {
+  const rig = await fresh(t)
+  const root = join(rig.home, 'exts')
+  const d = join(root, 'count')
+  mkdirSync(join(d, 'fixtures'), { recursive: true })
+  writeFileSync(join(d, 'fixtures', 'empty.json'), '{"n":0}')
+  writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Count', place: ['rail'], fetch: `echo '{"n": 7}'`, label: 'Send {{config.to}}', badge: '{{n}}', tip: '{{n}} to send', config: [{ key: 'to', default: 'ann' }], sample: { n: 3 }, sampleConfig: { to: 'bob' } }))
+  await rig.rpc('settingsSet', { widgetDirs: [root] })
+  await rig.rpc('widgetReload')
+  const { hash } = await rig.rpc('widgetWhat', { id: 'count' })
+  await rig.rpc('widgetSet', { id: 'count', on: true, seen: hash })
+  await rig.rpc('widgetRun', { id: 'count' })
+  const live = async () => (w => [w.badge, w.tip])((await rig.rpc('state')).widgets.find((w: { id: string }) => w.id === 'count'))
+  await until(async () => (await live())[0] === '7', 'its live 7')
+  assert.deepEqual(await rig.rpc('widgetFace', { id: 'count', sample: 'empty' }), { label: 'Send bob', badge: '0', tip: '0 to send' })
+  assert.deepEqual(await rig.rpc('widgetFace', { id: 'count', sample: true }), { label: 'Send bob', badge: '3', tip: '3 to send' })
+  await assert.rejects(rig.rpc('widgetFace', { id: 'count', sample: 'nope' }), /no fixtures\/nope\.json/)
+  assert.deepEqual(await live(), ['7', '7 to send'])
+})
+
+test('F129: Reload fetches four at a time, each once: the rest say they wait, one you fetch goes at once, one turned off meanwhile never', async t => {
+  const rig = await fresh(t)
+  const log = join(rig.home, 'fetched.txt')
+  const ids = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7']
+  for (const id of ids) {
+    mkdirSync(join(rig.data, 'widgets', id), { recursive: true })
+    writeFileSync(join(rig.data, 'widgets', id, 'widget.json'), JSON.stringify({ name: id, fetch: `echo ${id} >> '${log}'; while [ ! -e '${rig.home}/go' ]; do sleep 0.05; done; echo '{"ok": true}'` }))
+  }
+  writeFileSync(join(rig.home, 'go'), '')
+  await rig.rpc('widgetReload')
+  for (const id of ids) await rig.rpc('widgetSet', { id, on: true })
+  const all = async () => (await rig.rpc('state')).widgets.filter((w: any) => ids.includes(w.id))
+  await until(async () => (await all()).every((w: any) => w.at && !w.running && !w.queued), 'each once as it was turned on')
+  rmSync(join(rig.home, 'go')), rmSync(log)
+  const app = await rig.connect() // a window: Reload fetches what it shows
+  t.after(() => app.close())
+  const names = (l: any[], k: string) => l.filter(w => w[k]).map(w => w.id)
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetReload') // twice: none waits twice
+  await until(async () => names(await all(), 'running').length === 4, 'four')
+  assert.equal(names(await all(), 'queued').length, 3)
+  const [a, b, c] = names(await all(), 'queued')
+  void rig.rpc('widgetRun', { id: a })
+  await until(async () => names(await all(), 'running').includes(a), 'Fetch now: at once')
+  assert.deepEqual(names(await all(), 'queued'), [b, c])
+  await rig.rpc('widgetSet', { id: c, on: false })
+  writeFileSync(join(rig.home, 'go'), '')
+  await until(async () => (await all()).every((w: any) => !w.running && !w.queued), 'all done')
+  const ran = readFileSync(log, 'utf8').trim().split('\n').sort()
+  assert.deepEqual(ran.filter(x => x === a || x === b || x === c), [a, b].sort(), 'each once, the one turned off never')
+})
+
+test('F129: a slow fetch gives its place to the next after a while; a second fetch asked for meanwhile starts at its end, not behind the queue', async t => {
+  const rig = await fresh(t, { env: { LAKI_FETCH_SLOT_MS: '600' } })
+  const make = (id: string, fetch: string) => (mkdirSync(join(rig.data, 'widgets', id), { recursive: true }), writeFileSync(join(rig.data, 'widgets', id, 'widget.json'), JSON.stringify({ name: id, fetch })))
+  const slow = (id: string) => make(id, `while [ -e '${rig.home}/hang' ]; do sleep 0.05; done; echo '{}'`)
+  for (const id of ['s1', 's2', 's3', 's4']) slow(id)
+  make('zz', `date >> '${rig.home}/zz'; echo '{}'`)
+  await rig.rpc('widgetReload')
+  for (const id of ['s1', 's2', 's3', 's4', 'zz']) await rig.rpc('widgetSet', { id, on: true })
+  const of = async (id: string) => (await rig.rpc('state')).widgets.find((w: any) => w.id === id)
+  await until(async () => (await of('zz')).at && !(await of('s4')).running, 'each once')
+  writeFileSync(join(rig.home, 'hang'), '')
+  rmSync(join(rig.home, 'zz'))
+  const app = await rig.connect()
+  t.after(() => app.close())
+  await rig.rpc('widgetReload')
+  assert.equal((await of('zz')).queued, true)
+  await until(() => existsSync(join(rig.home, 'zz')), 'its turn, though four hang', 5000)
+  assert.equal((await of('s1')).running, true)
+  assert.match((await rig.rpc('widgetRun', { id: 's1' })).error, /fetches again after this one/)
+  rmSync(join(rig.home, 'hang'))
+  await until(async () => (await rig.rpc('widgetRuns', { id: 's1' })).runs.length === 3, 'fetched again at its end')
 })

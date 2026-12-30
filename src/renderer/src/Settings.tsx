@@ -29,8 +29,8 @@ import { findClamp, findCut, findMove } from './listFilter'
 import { PICKER_KEY } from './text'
 import { ANSWER_KEYS, hotkeyClash, keyMap, keyShow, unshift } from '../../shared/keys'
 import { USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'; import { PriceForm, QuotaSources } from './UsagePage'
-import { Markdown } from './MarkdownView'
 import { MemoryList } from './Project'
+import { VersionNotes } from './VersionNotes'
 import { releaseNotes } from './releaseNotes'
 import { version } from '../../../package.json'
 import { ResetDot, Resets, Fresh, Group, Says, Scope, Shown } from './SettingsKit'
@@ -254,7 +254,7 @@ export type AppSettings = Paint & {
   remoteWhen?: 'manual' | 'locked' // D9: on its own while the Mac is locked
   remoteMail?: string // the one address remote access lets in
   tunnel?: NamedTunnel // permanent tunnels: your named tunnel and its domain (Settings › Tunnels)
-  remoteAuth?: 'email' | 'pin' | 'tailscale' | 'domain' // remote access by Cloudflare's email code (unset too), Laki's PIN, your tailnet, or My domain (a PIN always)
+  remoteAuth?: 'email' | 'pin' | 'tailscale' | 'domain' | 'lan' // remote access by Cloudflare's email code (unset too), Laki's PIN, your tailnet, or My domain (a PIN always)
   remoteHost?: string // My domain's word (unset: laki)
   remoteWrong?: 'wait' | 'stop' // after the wrong PINs: wait (unset too) or stop remote access
   remotePush?: boolean // D4: the link to the phone webhook (off unless true)
@@ -2846,7 +2846,7 @@ export function SettingsPage(p: {
             <>
               <h2>Release notes</h2>
               <p className="muted small">What's new in Laki, newest first. This build: {version}.</p>
-              <div className="release-notes">{notes === undefined ? <span className="muted small">Loading…</span> : <Markdown src={notes.replace(/<!--[\s\S]*?-->/g, '').replace(/^## Next$/m, `## New since ${version}`)} />}</div>
+              <div className="release-notes">{notes === undefined ? <span className="muted small">Loading…</span> : <VersionNotes md={notes} version={version} />}</div>
             </>
           )}
           {sec === 'ai' && p.ai && <AiSection tgAi={s.tgAi} onTgAi={tgAi => set({ tgAi })} api={p.ai} ai={s.ai ?? {}} glow={s.aiGlow !== false} onGlow={aiGlow => set({ aiGlow })} next={s.nextPrompt === true} onNext={nextPrompt => set({ nextPrompt })} presets={presets} onChange={ai => set({ ai })} endpoint={s.aiEndpoint} onEndpoint={aiEndpoint => set({ aiEndpoint })} imageDays={s.imageDays} onImageDays={imageDays => set({ imageDays })} />}

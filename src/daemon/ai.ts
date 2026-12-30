@@ -21,7 +21,7 @@ import { claudeBudget, claudeNoteFile, codexFlag, codexWebOff, NO_WEB_OFF, probe
 import { device, screenShot } from './device.ts'
 import { chatOut, type ChatSent } from '../shared/aiPartial.ts'
 import { runTail, aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, toolArgs, toolNow, tools, type LosePeek, loseWords, wsLose, wsLoseParts } from '../shared/tools.ts'
-import { AGENT_NAMES, agentOffSaid, agentOn, AI_AT_ONCE, codexCost, isAgent } from '../shared/types.ts'
+import { AGENT_NAMES, agentOffSaid, agentOn, AI_AT_ONCE, isAgent } from '../shared/types.ts'; import { codexCost } from '../shared/prices.ts'
 import { profileBadges } from '../shared/profileSays.ts'
 import { now as clockNow } from '../shared/clock.ts'
 import { chatCut, chatIn, type Earlier, keepLines, pastDir, pastList, pastName, pastRm, pastThere, readPast, shelve } from './chatKeep.ts'
@@ -40,7 +40,7 @@ import { actGate } from '../shared/actMay.ts'
 import { archiveAct, FixtureStop, relayTo, lakiDo } from './aiDo.ts'
 import { diff } from './files.ts'
 import { shipTemplate } from './ship.ts'
-import { fenced, untrusted } from '../shared/fence.ts'
+import { fenced, untrusted } from '../shared/fence.ts'; import { msgOf, msgParts } from '../shared/prTemplate.ts'
 import { batchOf, batchPicks, batchReply, batchText } from './askBatch.ts'
 import { LAKI_OP, LAKI_WHY, PERM_WHY, hasHidden, permShows, toolKey, toolKeyLabel, toolOk, unhide } from './permCard.ts'
 import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkPrompt, WALK_SYSTEM } from '../shared/walk.ts'
@@ -56,7 +56,7 @@ import { planGet, planOfChat } from './plans.ts'
 import { widgetChatFile, widgetCheck, widgetFiles, widgetHome, widgetLogs, widgetsView, widgetWhat } from './widgets.ts'
 import { widgetFormat } from '../shared/widgetGuide.ts'
 import { IMPROVE_MAX, IMPROVE_SYSTEM, improvedOf, treeOf } from '../shared/improve.ts'
-import { codexHome, codexTurn, lastCount } from './codexTurn.ts'
+import { codexHome, codexSoFar, codexTurn, lastCount } from './codexTurn.ts'
 import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { inBatches } from '../shared/batch.ts'
@@ -75,7 +75,7 @@ import { keepTrace, lazyTools, memoryNote, traceAdd, traceNote } from './aiGroup
 import { botNewMade, botRotate } from './botWork.ts'
 import { botAttached, imageOk } from './botAttach.ts'
 import { aiDayAdd, callsPath } from './aiDay.ts'
-import { type BotLeft, botLeft, dayMay } from './cap.ts'; import { cappedEnd, cappedOf } from './botCapEnd.ts'; import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'; import { claudeSpent, spentAll, spentBefore, spentIn } from './claudeSpent.ts'; import { giveUpPick } from './botGiveUp.ts'; import { haltBack } from './botHalt.ts'; import { silentOver, silentSign, silentStart, silentTool } from './botSilent.ts'
+import { type BotLeft, botLeft, dayMay } from './cap.ts'; import { cappedEnd, cappedOf } from './botCapEnd.ts'; import { capWatch, roundCost } from './capWatch.ts'; import { doingEnd, doingOver, doingStart } from './botDoing.ts'; import { stepsBack, stepTake } from './botSteps.ts'; import { claudeSpent, spentAll, spentBefore, spentIn } from './claudeSpent.ts'; import { giveUpPick } from './botGiveUp.ts'; import { haltBack } from './botHalt.ts'; import { silentOver, silentSign, silentStart, silentTool } from './botSilent.ts'
 import { typedPick } from '../shared/askWay.ts'; import { phoneBotAsk } from './botPhone.ts'; import { SLACK_SAYS } from './slack.ts'
 import { autoOf, autoPut, inboxAnswer, inboxCard, inboxStill, seen, toInbox } from './ownerAsk.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
@@ -361,9 +361,9 @@ const chatSays = (id: string) => (b => (b ? `${b.name}'s chat` : AGENT_CHAT.test
 export function changed(t: Thread) {
   if (threads.get(t.id) !== t) return; Object.assign(t, chatCut(t.chat, KEEP, keptAt(t))) // R169: deleted (aiForget) while its turn ran: its last words go nowhere, its file stays gone
   if (!botIdOf(t.id) || botOf(t.id)) keepFile(t.file, chatSays(t.id), () => JSON.stringify({ chat: t.chat, resume: t.resume, seen: t.seen, at: t.at, ended: t.ended, earlier: t.earlier, ...(t.sum && { sum: t.sum }), ...(q => q.length && { queued: q })(keptQueue(t)), ...notKept(t) })) // R7: whole or not at all; R192: a failure said and tried again; a deleted bot's: its folder is in the Trash
-  if (botThreadOf(t.id)) botThreadSaid(t.id, t.chat.filter(m => m.role !== 'tool').length) // F9: its chip's count, its tool lines aside
-  if (parts.has(t.id)) parts.get(t.id)!.sent = undefined // the windows clear their partial (aiPartial.ts partClear): the next one whole
+  if (botThreadOf(t.id)) botThreadSaid(t.id, t.chat.filter(m => m.role !== 'tool').length); if (parts.has(t.id)) parts.get(t.id)!.sent = undefined // F9: its chip's count, its tool lines aside; the windows clear their partial (aiPartial.ts partClear): the next one whole
   broadcast({ ev: 'ai', of: t.id, ...chatEv(t), busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), earlier: earlierOf(t)?.n })
+  if (!botIdOf(t.id) && mineOn !== busy.has(t.id)) (mineOn = busy.has(t.id)), viewChanged() // R368: Laki AI's own turn: the Mac kept awake for it
   botFact(t.id, busy.has(t.id), t.chat) // a bot's: its state and last line in the view (bots.ts)
 }
 // A7: a streaming answer's text to the windows: whole ({ seq, partial }: its first, every 50th, the first after its chat
@@ -480,7 +480,7 @@ export function aiImage(p: { path: string }) {
 }
 // chat: only that chat's ask (none: any, as shutdown and Settings › Resources' Stop); quit: the daemon's shutdown, what
 // waits stays in its chat's file for the next start (drain sends nothing)
-let quitting = false
+let quitting = false, mineOn = false
 export function aiStop(p: { chat?: string; quit?: boolean } = {}) {
   if (p.quit) quitting = true
   const all = p.chat && !botThreadOf(p.chat) ? botIdOf(p.chat) : undefined // F16: a bot's main chat's Stop: every turn of its (its lanes')
@@ -753,7 +753,7 @@ export const aiWake: BotWake = {
   stop: chat => void busy.get(chat)?.(),
   end: (chat, why) => void busy.get(chat)?.(why), waits: chat => busy.has(chat) && (!!thread(chat).asked || [...perms.values()].some(x => x.chat === chat)), // A134
   busy: chat => busy.has(chat),
-  full: () => busy.size >= atOnce(),
+  full: () => busy.size >= atOnce(), any: () => busy.size > 0, // any: R368
   say: (chat, text) => say(thread(chat), 'ai', text),
   note: (chat, text, lane) => (t => (say(t, 'ai', text, undefined, true), lane && (t.chat.at(-1)!.lane = lane), changed(t)))(thread(chat)), // F16: Laki's line (m.laki), no turn
   msgs: chat => thread(chat).chat,
@@ -1038,18 +1038,18 @@ async function openrouter(o: Opts) {
     r.last = j.usage?.prompt_tokens ?? r.last
     r.out += j.usage?.completion_tokens ?? 0
     r.cached = (r.cached ?? 0) + cachedOf(j.usage)
-    if (at.or) r.cost! += j.usage?.cost ?? 0
+    if (at.or) r.cost! += j.usage?.cost ?? 0; else if (o.left?.()) roundCost(r, r.model, j.usage, cachedOf(j.usage)) // A348
     const m = j.message
     if (!m) throw new Error(`${at.name}: no answer`)
     if (!m.tool_calls?.length) return void (r.text = m.content ?? '')
-    const left = at.or ? o.left?.() : undefined; const spent = !!left && r.cost! >= left.usd; if (spent || i >= (s.steps || AI_STEPS)) { // A332: after each round
+    const left = r.cost !== undefined ? o.left?.() : undefined; const spent = !!left && r.cost! >= left.usd; if (spent || i >= (s.steps || AI_STEPS)) { // A332: after each round
       // R74: at its ceiling, one more round with no tool (tool_choice none): what it did and what's left, its answer; a
       // Continue chip under it (the turn's end) goes on from there
       messages.push({ role: 'user', content: `${spent ? `Your $${left!.cap} a ${left!.why} (your Spend limit) is reached` : `You've used this turn's ${i} rounds of tools (Settings › AI › Steps)`}. Don't call a tool: say in a few short lines what you did and what is left to do.` })
       const sum = await retried(() => once(true), o.signal, () => {})
       r.in += sum.usage?.prompt_tokens ?? 0
       r.out += sum.usage?.completion_tokens ?? 0
-      if (at.or) r.cost! += sum.usage?.cost ?? 0
+      if (at.or) r.cost! += sum.usage?.cost ?? 0; else if (o.left?.()) roundCost(r, r.model, sum.usage, cachedOf(sum.usage))
       spent ? (r.capped = left) : (r.cont = true)
       return void (r.text = sum.message?.content || (spent ? '' : `Stopped after ${i} rounds of tools (Settings › AI › Steps).`))
     }
@@ -1561,14 +1561,14 @@ export async function reviewSteps(p: { ws: string; uncommitted?: boolean; again?
 // repo's PR template to Laki AI; its title, commit message and body back, for the sheet to show (Restore puts back yours)
 export const SHIP_DIFF_MAX = 60_000
 const SHIP_SYSTEM = `You draft a pull request from its diff. Answer with one JSON object only: {"title": "…", "message": "…", "body": "…"}.
-title: at most 72 characters, imperative mood, what the change does. message: the commit's subject line, at most 72 characters.
+title: at most 72 characters, imperative mood, what the change does. message: the commit's message: a subject of at most 72 characters and, when the diff shows why it matters, a blank line and a short plain body.
 body: Markdown. With a PR template, fill in its sections and keep its headings; without one, a short summary, then the changes as a list.
 Say only what the diff shows: no invented tests, issues, numbers or screenshots.`
 export function shipAiOf(text: string): { title: string; message: string; body: string } | undefined {
   try {
     const j = JSON.parse(text.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')) as Record<string, unknown>
     const [title, message, body] = [j.title, j.message ?? j.title, j.body].map(v => (typeof v === 'string' ? v.trim() : ''))
-    return title && body ? { title: title.split('\n')[0].slice(0, 200), message: (message || title).split('\n')[0].slice(0, 200), body: body.slice(0, 20_000) } : undefined
+    return title && body ? { title: title.split('\n')[0].slice(0, 200), message: (m => msgOf(m.subject.slice(0, 200), m.body.slice(0, 2000)))(msgParts(message || title)), body: body.slice(0, 20_000) } : undefined
   } catch {
     return undefined
   }
@@ -1751,10 +1751,10 @@ async function claude(o: Opts) {
   const own = box ? [...[...box.writes, ...box.reads].flatMap(d => ['--add-dir', d]), ...(box.level === 'full' ? ['--permission-mode', 'bypassPermissions'] : [])] : ['--tools', 'Read']
   const left = claudeBudget() ? o.left?.() : undefined; const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', ...own, ...[...new Set(o.images.map(dirname))].flatMap(d => ['--add-dir', d]), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude', o.effort), ...(resume[sk] ? ['--resume', resume[sk]] : []), ...(left ? ['--max-budget-usd', Math.max(0.01, left.usd).toFixed(2)] : []), '--', prompt]
   const r = o.r
-  let [failed, last] = ['', '']; const spent = claudeSpent(model) // A331; last: its last words
+  let [failed, last] = ['', '']; const spent = claudeSpent(model); const watch = capWatch(o, () => spent.sum()?.cost, !claudeBudget()); const run: Opts = { ...o, spawned: watch.spawned } // A331; last: its last words; A348; run: cli's own, how it signed in noted on it
   try {
     const used = new Map<string, { name?: unknown; input?: unknown }>() // F45: its tool calls, till their results
-    await cli<ClaudeLine>(o, 'claude', args, j => {
+    await cli<ClaudeLine>(run, 'claude', args, j => {
       if (j.session_id) (resume[sk] = j.session_id), usageSkip(j.session_id) // resumed: its transcript kept, the call log counts it
       if (j.type === 'system' && j.model) r.model = j.model
       spent.line(j)
@@ -1776,15 +1776,15 @@ async function claude(o: Opts) {
         else if (j.is_error) failed = j.result || j.subtype || ''
       }
     }, box).catch(e => {
-      if (r.capped) return; if (resume[sk] && /session|conversation/i.test(e.message)) resume[sk] = undefined // gone: the next ask starts afresh
-      throw signInHelp(failed ? new Error(failed) : e, o.signIn ?? 'login') // its own words over the exit code; signed out: what to do
+      if (r.capped) return void (r.text ||= last); if (resume[sk] && /session|conversation/i.test(e.message)) resume[sk] = undefined // gone: the next ask starts afresh
+      throw signInHelp(failed ? new Error(failed) : e, run.signIn ?? 'login') // its own words over the exit code; signed out: what to do
     })
   } finally {
-    if (r.cost === undefined) Object.assign(r, spent.sum()) // stopped, silent, failed: no last line with its price
+    watch.off(); if (r.cost === undefined) Object.assign(r, spent.sum()) // stopped, silent, failed: no last line with its price
     for (const f of [cfg, sys.file]) if (f) rmSync(f, { force: true })
     box?.bridge.close()
   }
-  if (failed) throw signInHelp(new Error(failed), o.signIn ?? 'login')
+  if (failed) throw signInHelp(new Error(failed), run.signIn ?? 'login')
 }
 
 // codex exec, read-only, only the laki tools (a long wsNew: 5 minutes); resume goes on with its thread
@@ -1829,12 +1829,12 @@ async function codex(o: Opts) {
   let failed = ''
   // R251: this turn's tokens: its thread's total after it less the one before
   const at = codexHome(cliEnv(o, 'codex', box))
-  const was = resume[sk]
-  const before = was ? lastCount(at, was) : undefined
+  const was = resume[sk]; const before = was ? lastCount(at, was) : undefined
+  const watch = capWatch(o, () => (n => n && codexCost({ model: r.model, ...n }, 0, 0).cost)(thread ? codexSoFar(at, thread, before, thread === was) : undefined)) // A348
   let said: { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number } | undefined
   let thread = was
   try {
-    await cli<CodexLine>(o, 'codex', args, j => {
+    await cli<CodexLine>({ ...o, spawned: watch.spawned }, 'codex', args, j => {
       if (j.type === 'thread.started' && j.thread_id) (resume[sk] = thread = j.thread_id), usageSkip(j.thread_id)
       const it = j.item
       if (j.type === 'item.started' && it?.type === 'mcp_tool_call') (r.calls++, doingStart(o.t.id, String(it.id), it.server === 'laki' ? it.tool : `mcp__${it.server}__${it.tool}`, it.arguments), say(o.t, 'tool', `${it.server && it.server !== 'laki' ? `mcp__${it.server}__` : ''}${it.tool} ${JSON.stringify(it.arguments ?? {})}`))
@@ -1844,17 +1844,17 @@ async function codex(o: Opts) {
       if (j.type === 'turn.completed') said = j.usage ?? said
       if (j.type === 'turn.failed' || j.type === 'error') failed = j.error?.message ?? j.message ?? 'failed'
     }, box).catch(e => {
-      if (resume[sk] && /thread|session|conversation|not found/i.test(e.message + failed)) resume[sk] = undefined // gone: the next ask starts afresh
+      if (r.capped) return; if (resume[sk] && /thread|session|conversation|not found/i.test(e.message + failed)) resume[sk] = undefined // gone: the next ask starts afresh
       throw failed ? new Error(failed) : e // its own words over the exit code
     })
   } finally {
     for (const f of [tokenFile, keyFile, mineFile]) if (f) rmSync(f, { force: true })
-    box?.bridge.close()
+    watch.off(), box?.bridge.close()
     const own = codexTurn({ home: at, thread, before, said, resumed: !!was && thread === was })
     ;(r.in += own.in), (r.out += own.out), (r.cached = (r.cached ?? 0) + own.cached), (r.last = own.last ?? r.last)
     Object.assign(r, codexCost(r, r.text || r.calls ? args.join('').length : 0, r.text.length)) // a failed or stopped one's too; one that never answered nor called a tool (no codex, signed out): nothing to estimate
   }
-  if (failed) throw new Error(failed)
+  if (failed && !r.capped) throw new Error(failed)
 }
 
 // grok, agy or opencode over ACP (aiAcp.ts): Laki's tools by `laki mcp` (its tab token in the server's env, never

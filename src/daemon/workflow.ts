@@ -28,6 +28,7 @@ import { tabConsult } from './consult.ts'
 import { agentAnswer, ANSWER_MAX, clip, LOG_DETAIL, noFields, typedSend, unmatched } from './flowSchema.ts'
 import { popupShow } from './alerts.ts'
 import { CALL_TIMEOUT, decideSend, type Got, hookSend, llmSend, type Send, why } from './flowSend.ts'
+import { subjectFrom, subjectOf } from '../shared/flowSubject.ts'
 import { SCHEMA_KINDS, answerAsk, carryFromRun, filesOf, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver, dayOver } from './cap.ts'; import { BUSY, busyPhase } from '../shared/screens.ts'
 import { awake, napAdd, napsGet, napsSet, napTick, wokeAt } from './flowSleep.ts'; import { DAY_WAITS, dayClock, dayHolds, dayKid, dayStill } from './flowDay.ts'
@@ -518,7 +519,7 @@ function picked(ref: string, project?: string, self?: FlowRun): Workspace {
   return ws
 }
 
-type Start = { tz?: string /* W17: its schedule's time zone */; check?: string /* W18: what its schedule's Check first printed: {{check_output}} */; fromBot?: string /* W9: main.ts' call sets it, a bot's only */; fromChat?: string /* A97: and the chat of its that calls */;
+type Start = { subject?: unknown /* W120: a PR's or an issue's address, or a run's own */; tz?: string /* W17: its schedule's time zone */; check?: string /* W18: what its schedule's Check first printed: {{check_output}} */; fromBot?: string /* W9: main.ts' call sets it, a bot's only */; fromChat?: string /* A97: and the chat of its that calls */;
   workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]>; fixture?: string }; dryRun?: boolean; breakpoints?: unknown; step?: unknown } // simulate (W7): simStart's (dryRun: the same, nothing runs; dry: only outward actions said); evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
 
 // the tab you picked in Run: an agent tab of the run's workspace, alive (picked() refuses a workspace a live run has);
@@ -549,7 +550,7 @@ function rerun(o: Start, old: FlowRun): Start {
   const now = flowFind({ id: old.workflow, source: old.source, project: old.project })
   const ws = state.workspaces.find(w => w.id === old.ws)
   const inputs = Object.fromEntries((now.blocks.find(b => b.kind === 'start')?.inputs ?? []).filter(i => `inputs.${i.name}` in old.vars).map(i => [i.name, old.vars[`inputs.${i.name}`]]))
-  const base = { ...o, ...(old.tz !== old.flow.tz && { tz: old.tz }) /* its schedule's */, ...(old.vars.check_output && { check: old.vars.check_output }), workflow: old.workflow, source: old.source, project: old.project, task: old.task, dry: o.dry ?? old.dry, inputs }
+  const base = { ...o, ...(old.tz !== old.flow.tz && { tz: old.tz }) /* its schedule's */, ...(old.vars.check_output && { check: old.vars.check_output }), workflow: old.workflow, source: old.source, project: old.project, task: old.task, dry: o.dry ?? old.dry, inputs, subject: old.subject }
   if (!o.from) return { ...base, ws: o.ws ?? (now.where === 'here' && ws && !ws.archived ? ws.id : undefined), trigger: `again ${old.id}` }
   if (!ws) throw new Error('its workspace is gone: Run again instead')
   if (ws.archived) throw new Error(`its workspace ${ws.name ?? ws.id} is archived: Restore it (the sidebar's Archived), or Run again`)
@@ -597,6 +598,10 @@ export async function flowStart(o: Start) {
   if (proj.kind) throw new Error('workflows run in a project: Terminals and Browsers have none')
   if (wf.where === 'here' && !pick) throw new Error(`${wf.name} runs in a workspace you have: pick one (its ⋯ › Run workflow, or --ws)`)
   if (wf.where === 'worktree' && !pick && proj.git === false) throw new Error(`${proj.name} isn't a git repository: ${wf.name} runs in a worktree (runs in: main works there)`)
+  const on1 = pick ?? state.workspaces.find(w => w.id === o.evWs) // W120
+  const given = o.subject as { url?: unknown; title?: unknown } | string | undefined
+  const subject = given ? subjectOf(typeof given === 'string' ? given : given.url, typeof given === 'string' ? undefined : given.title) : subjectFrom(o.event, on1 && { pr: prOf(on1.id), prUrl: on1.prUrl, issue: on1.issue })
+  if (given && !subject) throw new Error('subject: the address of a pull request or an issue')
   const task = String(o.task ?? '').trim()
   const start = wf.blocks.find(b => b.kind === 'start')
   if (start?.input === 'task' && !task) throw new Error('what should it work on? (a task)')
@@ -616,6 +621,7 @@ export async function flowStart(o: Start) {
   const { source, project, path, text, problems, byAgent: _, untrusted: _u, changed: _c, skipped: _s, stats: _t, events: _e, ...flow } = wf
   const r: FlowRun = { id: randomUUID().slice(0, 8), workflow: wf.id, source, flow: JSON.parse(JSON.stringify(flow)), project: proj.id, ...(pick && { pick: pick.id }), where: wf.where, session: wf.session, ...(o.dry && { dry: true }), task, trigger: o.trigger || 'you', ...((o.agent || o.by === 'agent') && { by: o.agent || 'agent' }), ...(o.evWs && { evWs: o.evWs }), ...(o.hops && { hops: o.hops }), status: queue ? 'queued' : 'running', visits: {}, vars: { task, project: proj.name, ...inputs, ...(o.event && eventVars(o.event)) }, tabs: {}, turns: 0, decisions: [], log: [], started: Date.now() }
   if (old) r.of = old.id
+  if (subject) r.subject = subject
   ;(tz => tz && (r.tz = tz))((typeof o.tz === 'string' && zoneOf(o.tz)) || wf.tz) // W17
   if (typeof o.check === 'string' && o.check) r.vars.check_output = r.vars['check.output'] = scrub(r, o.check.slice(0, ANSWER_MAX + 100)) // W18; W26: as the schedule's prompt spells it too
   if (o.fromBot) (b => b && (r.fromBot = { id: b.id, name: b.name, ...(t => t && { thread: t })(botThreadOf(o.fromChat)) }))(state.bots?.find(x => x.id === o.fromBot))

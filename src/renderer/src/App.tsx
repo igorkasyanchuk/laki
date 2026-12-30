@@ -1,4 +1,5 @@
 import type { PortBusy } from '../../shared/portBusy'
+import { lockIn } from '../../shared/gitLocked'
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -909,7 +910,14 @@ export function App() {
     window.addEventListener('contextmenu', f)
     return () => window.removeEventListener('contextmenu', f)
   }, [])
-  const call = useCallback(((method: Method, params?: ParamsOf<Method>) => api.call(method, params).catch(e => (fail(e), Promise.reject(e)))) as Call, [])
+  // F280: failed on a lock git left: asked (GitLock.tsx), then tried again; else its toast
+  const call = useCallback(((method: Method, params?: ParamsOf<Method>) => api.call(method, params).catch(async (e: Error) => {
+    const p = params as { ws?: unknown; id?: unknown } | undefined
+    const again = lockIn(String(e?.message)) ? await import('./GitLock').then(m => m.lockAsk(String(p?.ws ?? p?.id ?? ''), e.message)).catch((x: Error) => (fail(x), false)) : undefined
+    if (again) return call(method, params as never)
+    if (again === undefined) fail(e)
+    throw e
+  })) as Call, [])
   // Done means checked, offered once per project (laki.checkOffered) as a turn ends in one with a test or lint script
   // and no check of its own yet. Above the early return (no view yet): the
   // socket's handler is the first render's, where a const further down is never set
@@ -1199,7 +1207,7 @@ export function App() {
   // while f runs, the rows of ids say what's happening (archiving, deleting: a worktree takes a moment to go)
   const [checking, setChecking] = useState<string>() // `<step>:<ws>`: its gates run (gated)
   // Delete, Close, Archive and their questions, gates, Stop all, Update (WsRemove.tsx); restore, isTerm: below, called later
-  const { archive, archiveLost, behindMenu, busyWith, gated, loseAsk, rmItem, rmRow, rmWs, stopAllAsk, updateWs } = wsRemoveOf({
+  const { archive, archiveLost, behindMenu, busyWith, gated, loseAsk, rmItem, rmRow, rmSome, rmWs, riskRows, several, stopAllAsk, updateWs } = wsRemoveOf({
     call, closePage: w => closePage(w), done, isTerm: w => isTerm(w), restore: id => restore(id), setChecking, setDialog, setGoing, toast, view, viewNow: () => viewRef.current,
   })
   useEffect(() => {
@@ -2180,7 +2188,7 @@ export function App() {
   // a workspace's actions and its PR's (WsActions.tsx); after fold: only functions, so nothing runs sooner or later
   const {
     allows, attachable, foldStack, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel,
-    laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks, gitOpAct, pullWs, gitOpItems, stuckItems,
+    laterChange, laterNow, neverPr, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks, gitOpAct, pullWs, gitOpItems, stuckItems,
   } = wsActionsOf({
     call, checking, copy, done, flowItems, flowsOn, fold, folded, gated, rawKind, setDialog, settings, tab, toast, view, viewNow: () => viewRef.current,
   })
@@ -2197,7 +2205,7 @@ export function App() {
   // Run ▾: the run script, the project's scripts and actions (RunMenu.tsx)
   const { runMenu, runScript } = runMenuOf({ ask, call, openPort, goTab, runDev, setDialog, settings, tab, toast, view, ws })
   // what the side panel and the full review call, an artifact's ways out (PanelApis.tsx); fileMenu: app's, below, called later
-  const { artMenu, artPage, asFile, inBrowser, inViewer, panelApi, revealArt, reviewApi, sendPhone } = panelApisOf({
+  const { artMenu, rmArts, rmOk, artPage, asFile, inBrowser, inViewer, panelApi, revealArt, reviewApi, sendPhone } = panelApisOf({
     base, call, copy, done, earn, extItems, fail, fileMenu: (...a: Parameters<typeof fileMenu>) => fileMenu(...a), intoAgent, openFile, openMenu, selectTab,
     setArtView, setDialog, settings, simFloated, tabByWs, toast, view,
   })
@@ -2232,20 +2240,20 @@ export function App() {
   // what App's parts read (appCtx.ts), built after everything in it is
   const appBase: AppBase = {
     budgetSaid, pullWs, accountsOf, achAll, achHidden, achKept, achN, achRef, achSet, addTimer, aiDock, aiNames, allows, anchor, apps,
-    archive, artMenu, artPage, artView, asFile, attachable, bgUrl, busyWith, byId, call, calOn, canLater, cfgSheet,
+    archive, artMenu, rmArts, rmOk, artPage, artView, asFile, attachable, bgUrl, busyWith, byId, call, calOn, canLater, cfgSheet,
     checking, closePage, reopenPage, keptPages, closePreview, closeTabs, reopenTab, stopAllAsk, copy, copyTab, costsOn, ctxLook, ctxOn, deskOn, devRunning, devTab,
     dialog, dock, done, doStep, dropAgent, dropOn, dropProps, earn, editLayout, editor, editorName, editScripts, extCfg,
     extInserts, extItems, extMenus, extModal, extOn, extRun, extWs, fail, find, findIn, fitFoot, floated, floatTab,
     flowItems, flowMenu, flowsHere, flowsOn, fold, folded, fontSize, footButtons, forkWs, full, artAt, gallery, gated, git,
     going, group, groupMoves, groups, held, hereCtx, hist, histNav, historyOn, hotkey, quickKey, tellKey, talkKey, inBrowser, info, inReader,
-    intoTab, inViewer, isTerm, kb, keyText, kh, kindOf, kt, labels, laterCancel, laterChange, laterNow, layoutsOn, layoutWait,
+    intoTab, inViewer, isTerm, kb, neverPr, keyText, kh, kindOf, kt, labels, laterCancel, laterChange, laterNow, layoutsOn, layoutWait,
     listOff, live, made, making, mark, markUnread, moveWs, narrow, needAfter, needing, needsYou, newFor, newImages,
     newIn, newInit, newTab, newTabActions, newWord, newWs, nextNeed, flipWs, notesOn, onboard, onboardDone, openFile, openIn,
     openInItems, openMenu, wsTabMenu, openPort, openProject, openReview, reviewGo, order, overlapsAt, own, ownWidgets, pageZoom, panelApi,
     panelHost, panelOpen, panelShown, panelKept, panelTab, panelW, peek, peekBox, peekStat, peekTimer, picked, picking, pickKey, pinned,
     pinPlan, placeName, notices, answerNotice, prAct, setAuto, previewed, prFix, gitOpAct, stuckItems, prMenu, project, projOf, quickNew, termType, radarKey, radarOf, rail, updateWs,
     railBar, railKind, railOf, rawKind, readerOn, readSwitch, onePane, refreshPR, reply, replyTo, restart, restore, revealArt, reviewOn,
-    reviewSeen, reviewTab, ring, archiveLost, loseAsk, rmItem, rmRow, rmWs, roleTabs, rows, run, runFlow, runMenu, runScript, samePlan,
+    reviewSeen, reviewTab, ring, archiveLost, loseAsk, rmItem, rmRow, rmSome, rmWs, riskRows, several, roleTabs, rows, run, runFlow, runMenu, runScript, samePlan,
     schedulesFor, selectGroup, selectTab, goTab, goWs, sendLater, sendPhone, setAiFloat, setArtsIn, setArtView, setDialog, setExtModal,
     setFind, setFinds, setFolded, setGallery, setGroups, setMaking, setNewFor, setNewImages, setNewInit, setOnboard,
     setOverlapsAt, setPanelOpen, setPanelTab, setPanelW, setPeek, setPicked, setPicking, setRadarHid,

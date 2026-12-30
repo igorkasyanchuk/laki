@@ -10,6 +10,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import WebSocket from 'ws'
+import { type AskAuto, autoPhone, WAIT, WAITS } from '../shared/askAuto.ts'
 import { readCapped, readJson, writeAtomic } from '../shared/conn.ts'
 import type { Slack, SlackView } from '../shared/types.ts'
 import type { AskPicks } from './askBatch.ts'
@@ -44,7 +45,7 @@ type Rpc = (method: string, params?: Record<string, unknown>) => Promise<any>
 export const SLACK_SAYS = 'Slack, at Answer level (a paired person)' // whose words a bot hears: never the user's own, as Telegram's below Control
 type Said = { text?: string; queued?: number /* its bot is at work: its place in line, done called later */; asks?: { chat: string; id: string; text: string } }
 export const slackHooks: { via?: (bot: string, channel: string, ts?: string) => void /* M28 */; tool?: (bot: string, since: number) => string | undefined /* C15: the newest tool its turn called since (ai.ts aiLastTool) */; card?: (channel: string, ts: string) => ((text: string) => Promise<string>) | undefined /* phone.ts askOfSlack */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot: string; done?: (r?: Said, e?: Error) => void /* M43 */ }, rpc: Rpc) => Promise<Said>;
-  aiPick?: (p: { chat: string; id: string; n?: number; picks?: AskPicks; context: string }, rpc: Rpc) => Promise<Said> /* M44 */; asked?: (chat: string, id: string) => { text: string; options: string[]; questions?: { text: string; options: string[] }[]; plain: boolean /* Laki does nothing at a pick: its words go to the bot */; picked?: string; words?: true /* answered in words, not by a pick */ } | undefined /* its question as it is now; its chat gone: none */; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => { id: string; name: string; state: string; off?: boolean }[] } = {}
+  aiPick?: (p: { chat: string; id: string; n?: number; picks?: AskPicks; context: string }, rpc: Rpc) => Promise<Said> /* M44 */; asked?: (chat: string, id: string) => { text: string; options: string[]; questions?: { text: string; options: string[] }[]; auto?: AskAuto; plain: boolean /* Laki does nothing at a pick: its words go to the bot */; picked?: string; words?: true /* answered in words, not by a pick */ } | undefined /* its question as it is now; its chat gone: none */; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => { id: string; name: string; state: string; off?: boolean }[] } = {}
 
 const LIVE_MS = Number(process.env.LAKI_SLACK_LIVE_MS) || 30_000 // C15: a bot's live line, edited this far apart at most (tests' shorter)
 export const slackOn = () => !!state.slack?.keyed && !!state.slack.users?.length && !state.slack.off
@@ -75,11 +76,10 @@ const dmOf = async (u: string) => dms.get(u) ?? (await api<{ channel?: { id?: st
 // ---------- pushes: an agent's ask as a card for each paired user (phone.ts send), its buttons a nonce's choices
 export type SlackRef = { channel: string; ts: string }
 const ALWAYS = /always|don't ask|do not ask|for (this|the) session|all edits|bypass/i
-export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): Promise<SlackRef[]> {
-  if (!slackOn()) return []
+function pushCard(p: Push & { nonce?: string; taps?: boolean }) {
   const { title, body } = pushText({ ...p, options: undefined, note: undefined })
   const text = `*${redact(title)}*${body ? `\n${redact(body).slice(0, 2500)}` : ''}`
-  const opts = p.nonce && p.taps !== false ? (p.options ?? []).filter(o => !ALWAYS.test(o.label)).slice(0, 6) : []
+  const opts = p.nonce && p.taps !== false ? (l => (l.length > 6 && p.wait !== undefined ? [...l.slice(0, 5), l.at(-1)!] : l.slice(0, 6)))((p.options ?? []).filter(o => !ALWAYS.test(o.label))) : [] // M55: Wait for me, the last, always has its button
   const more = p.event === 'waiting' && (p.options?.length ?? 0) > opts.length
   const blocks = [
     { type: 'section', text: { type: 'mrkdwn', text } },
@@ -87,6 +87,11 @@ export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): P
     ...(p.note && opts.length ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: p.note }] }] : []),
     ...(more ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: p.taps === false ? `${p.tab ? 'A risky command: answer' : 'Answer'} it in Laki on your Mac.` : 'Its other choices (always allow…): in Laki on your Mac.' }] }] : []),
   ]
+  return { text, blocks }
+}
+export async function slackPush(p: Push & { nonce?: string; taps?: boolean }): Promise<SlackRef[]> {
+  if (!slackOn()) return []
+  const { text, blocks } = pushCard(p)
   const refs: SlackRef[] = []
   let bad: Error | undefined
   for (const u of state.slack?.users ?? []) {
@@ -122,7 +127,7 @@ function threadKeep(at: string, tab: string) {
     log(`slack: ${(e as Error).message}`)
   }
 }
-const threadsForget = () => ((kept = new Map()), rmSync(threadFile(), { force: true })) // another app, or nobody paired
+const threadsForget = () => ((kept = new Map()), asksForget(), rmSync(threadFile(), { force: true })) // another app, or nobody paired
 const plain = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') // no <!channel>, no link dressed up
 const uploadOk = (u: string) => (URL.canParse(u) && (x => x.protocol === 'https:' && /(^|\.)slack\.com$/.test(x.hostname))(new URL(u))) || (API() !== 'https://slack.com/api' && u.startsWith(API().replace(/\/api$/, '/')))
 export async function slackFile(f: PhoneFile) {
@@ -154,6 +159,11 @@ export async function slackFile(f: PhoneFile) {
     }
   }
   if (!went) throw bad ?? new Error('nobody is paired')
+}
+// M55: the card said again in place (its time changed), its buttons with it
+export function slackAgain(refs: SlackRef[], p: Push) {
+  const { text, blocks } = pushCard(p)
+  for (const r of refs) quiet(api('chat.update', { channel: r.channel, ts: r.ts, text, blocks }))
 }
 // an ask answered (said: what was picked) or gone: each card says so, its buttons gone
 export function slackDone(refs: SlackRef[], p: Push, said: string) {
@@ -209,6 +219,7 @@ async function connect() {
     return again()
   }
   if (!wanted() || sock) return
+  asksLoad() // M56
   const ws = (sock = new WebSocket(url))
   ws.on('message', raw => void take(ws, String(raw)))
   ws.on('close', () => {
@@ -273,14 +284,16 @@ function slashOf(p: { command?: string; user_id?: string } = {}) {
   return p.command === '/bots' ? botsList() : `Laki knows /bots only.`
 }
 // a button's tap: a paired user's, an ask's choice as Telegram's tap (phone.ts takeTap)
-async function tapped(p: { type?: string; user?: { id?: string }; actions?: { action_id?: string; value?: string }[]; channel?: { id?: string } }) {
+async function tapped(p: { type?: string; message?: { ts?: string; text?: string }; user?: { id?: string }; actions?: { action_id?: string; value?: string }[]; channel?: { id?: string } }) {
   if (p.type !== 'block_actions') return
   if (!paired(p.user?.id)) return refuse(String(p.user?.id), String(p.channel?.id ?? ''))
   for (const a of p.actions ?? []) {
     const [nonce, n] = String(a.value ?? '').split(':')
     if (a.action_id?.startsWith('laki_tap_') && /^[0-9a-f]{16}$/.test(nonce) && Number(n) > 0) await slackHooks.tap?.(nonce, Number(n))
     const q = /^laki_ask_([0-9a-f]{12})_([0-9s]{1,4})$/.exec(a.action_id ?? '')
-    if (q) askTap(q[1], q[2], String(p.channel?.id ?? ''))
+    if (q) askTap(q[1], q[2], String(p.channel?.id ?? ''), p.message)
+    const wait = /^laki_wait_([0-9a-f]{12})$/.exec(a.action_id ?? '') // M55
+    if (wait) askTap(wait[1], 'w', String(p.channel?.id ?? ''), p.message)
   }
 }
 // a bot by name, as Telegram's ("Reviewer: look at the PRs", "@Reviewer look…")
@@ -443,51 +456,93 @@ const answerIn = (b: { id: string; name: string }, channel: string, thread?: str
 // M44: a bot's question in the thread that asked: a button per option (six at most), several questions one after another
 // (done: a digit each so far, s: skipped), the last pick sending them all; one Laki acts on (merge, ship, delete, a
 // permission) is the Mac's. The first tap, or a reply in that thread that names an option, picks; answered anywhere else,
-// its buttons go. ponytail: in memory, ASKS_OUT at most: a restart leaves the buttons dead (a tap does nothing); answers
-// elsewhere are looked for every ASK_LOOK
-type AskOut = { bot: { id: string; name: string }; chat: string; id: string; text: string; channel: string; thread?: string; ts?: string; done: string; say: string }
+// its buttons go; answers elsewhere are looked for every ASK_LOOK. M56: which message is whose question is kept over a
+// restart (<data>/slack-asks.json, 0600, ASKS_OUT at most: ids, a channel's and a message's, the bot's name; never the
+// question's words or options: say and text are this run's, else read from its chat again). A tap on one that's gone says so
+type AskOut = { bot: { id: string; name: string }; chat: string; id: string; text?: string; channel: string; thread?: string; ts?: string; done: string; say?: string; by?: string /* M55: its time's line, as said (this run's) */ }
+const asksFile = () => join(dir, 'slack-asks.json')
+const isRoute = (o: Partial<AskOut> | null): o is AskOut => !!o && [o.id, o.chat, o.channel, o.done, o.ts, o.bot?.id, o.bot?.name].every(x => typeof x === 'string') && (o.thread === undefined || typeof o.thread === 'string')
 const asksOut = new Map<string, AskOut>()
+const picked = new Set<string>() // picked in this run: a second tap on its buttons, on their way out, is no news
+function asksSave() {
+  try {
+    writeAtomic(asksFile(), JSON.stringify([...asksOut.values()].filter(o => o.ts).map(({ id, chat, channel, thread, ts, done, bot }) => ({ id, chat, channel, thread, ts, done, bot: { id: bot.id, name: bot.name } }))), 0o600)
+  } catch (e) {
+    log(`slack: ${(e as Error).message}`)
+  }
+}
+let asksRead = false
+function asksLoad() {
+  if (asksRead) return
+  asksRead = true
+  const l = readJson<Partial<AskOut>[]>(asksFile())
+  for (const o of Array.isArray(l) ? l.slice(-ASKS_OUT) : []) if (isRoute(o) && !asksOut.has(o.id)) asksOut.set(o.id, o)
+  if (asksOut.size) asksLook ??= setInterval(asksGone, ASK_LOOK).unref()
+}
+const asksForget = () => (asksOut.clear(), rmSync(asksFile(), { force: true }))
 const ASKS_OUT = 200
 const ASK_LOOK = Number(process.env.LAKI_SLACK_ASK_MS) || 2000
 let asksLook: ReturnType<typeof setInterval> | undefined
-function askSay(bot: { id: string; name: string }, q: NonNullable<Said['asks']>, channel: string, thread?: string, done = '') {
+type Asked = ReturnType<NonNullable<typeof slackHooks.asked>>
+const headOf = (bot: { name: string }, a: Asked, done: string, text = '') => (part => `*${plain(bot.name)}* asks${part ? ` (${done.length + 1} of ${a!.questions!.length})` : ''}: ${plain(redact(part?.text ?? a?.text ?? text)).slice(0, 2500)}`)(a?.questions?.[done.length])
+function askSay(bot: { id: string; name: string }, q: { chat: string; id: string; text?: string }, channel: string, thread?: string, done = '') {
   const a = slackHooks.asked?.(q.chat, q.id)
   if (a?.picked !== undefined) return // answered on the Mac meanwhile
-  const part = a?.questions?.[done.length]
-  const head = `*${plain(bot.name)}* asks${part ? ` (${done.length + 1} of ${a!.questions!.length})` : ''}: ${plain(redact(part?.text ?? a?.text ?? q.text)).slice(0, 2500)}`
+  const head = headOf(bot, a, done, q.text)
   if (!a?.plain) return quiet(say(channel, `${head}\n_Answer in Laki on your Mac._`, thread))
-  const all = (part ?? a).options
-  const buttons = [...all.slice(0, 6).map((o, n) => [o, `${done}${n}`]), ...(part ? [['Skip', `${done}s`]] : [])]
-  const o: AskOut = { bot, ...q, channel, thread, done, say: head }
+  const o: AskOut = { bot, ...q, channel, thread, done, say: head, by: a.auto ? redact(autoPhone(a)) : '' }
   asksOut.delete(q.id)
   asksOut.set(q.id, o)
   for (const k of asksOut.keys()) if (asksOut.size > ASKS_OUT) asksOut.delete(k)
+  picked.delete(q.id) // asked again
   asksLook ??= setInterval(asksGone, ASK_LOOK).unref()
-  quiet(say(channel, head, thread, [
-    { type: 'section', text: { type: 'mrkdwn', text: head } },
-    { type: 'actions', elements: buttons.map(([label, n]) => ({ type: 'button', action_id: `laki_ask_${q.id}_${n}`, value: n, text: { type: 'plain_text', text: redact(label).slice(0, 75) } })) },
-    ...(all.length > 6 ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: 'Its other choices are in Laki on your Mac.' }] }] : []),
-  ]).then(m => void (o.ts = m.ts)))
+  quiet(say(channel, head, thread, askCard(o, a)).then(m => ((o.ts = m.ts), asksSave())))
 }
-const askEdit = (o: AskOut, said: string) => o.ts && quiet(api('chat.update', { channel: o.channel, ts: o.ts, text: `${o.say}\n_${plain(redact(said)).slice(0, 200)}_`, blocks: [] }))
+// M55: a question with a time says it under its words, with Wait for me beside its choices
+function askCard(o: AskOut, a: NonNullable<Asked>) {
+  const part = a.questions?.[o.done.length]
+  const all = (part ?? a).options
+  const buttons = [...all.slice(0, 6).map((x, n) => [x, `ask_${o.id}_${o.done}${n}`]), ...(part ? [['Skip', `ask_${o.id}_${o.done}s`]] : []), ...(a.auto && !part ? [[WAIT, `wait_${o.id}`]] : [])]
+  return [
+    { type: 'section', text: { type: 'mrkdwn', text: `${o.say ?? headOf(o.bot, a, o.done)}${o.by ? `\n_${plain(o.by)}_` : ''}` } },
+    { type: 'actions', elements: buttons.map(([label, n]) => ({ type: 'button', action_id: `laki_${n}`, value: n.split('_').at(-1), text: { type: 'plain_text', text: redact(label).slice(0, 75) } })) },
+    ...(all.length > 6 ? [{ type: 'context', elements: [{ type: 'mrkdwn', text: 'Its other choices are in Laki on your Mac.' }] }] : []),
+  ]
+}
+const askEdit = (o: AskOut, said: string) => o.ts && quiet(api('chat.update', { channel: o.channel, ts: o.ts, text: `${o.say ?? headOf(o.bot, slackHooks.asked?.(o.chat, o.id), o.done, 'a question')}\n_${plain(redact(said)).slice(0, 200)}_`, blocks: [] }))
 function asksGone() {
   for (const o of asksOut.values()) {
     const a = slackHooks.asked?.(o.chat, o.id)
+    if (a && a.picked === undefined && o.ts && a.plain) {
+      // M55: its time taken away (Wait for me, here or in Laki), held, or moved on by a nap: said in place, its choices still there
+      const by = a.auto ? redact(autoPhone(a)) : o.by ? WAITS : ''
+      if (by !== (o.by ?? '')) (o.by = by), quiet(api('chat.update', { channel: o.channel, ts: o.ts, text: o.say ?? headOf(o.bot, a, o.done), blocks: askCard(o, a) }))
+    }
     if ((a && a.picked === undefined) || !o.ts) continue
-    asksOut.delete(o.id)
-    askEdit(o, !a ? 'That question moved on.' : a.words ? 'Answered in words.' : `Answered in Laki: ${a.picked}`)
+    asksOut.delete(o.id), asksSave()
+    askEdit(o, !a ? 'That question moved on.' : a.auto?.done ? autoPhone(a) : a.words ? 'Answered in words.' : `Answered in Laki: ${a.picked}`)
   }
   if (!asksOut.size) clearInterval(asksLook), (asksLook = undefined)
 }
-function askTap(id: string, picks: string, channel: string) {
+function askTap(id: string, picks: string, channel: string, msg?: { ts?: string; text?: string }) {
   const o = asksOut.get(id)
   const a = o && slackHooks.asked?.(o.chat, id)
+  // M56: no question of Laki's any more (or none it knows): said on that message, its buttons gone, never silence
+  if (!a && msg?.ts && channel && !picked.has(id)) {
+    if (o?.channel === channel) asksOut.delete(id), asksSave()
+    return quiet(api('chat.update', { channel, ts: msg.ts, text: `${String(msg.text ?? '').slice(0, 2600)}\n_That question moved on. Answer in Laki on your Mac._`, blocks: [] }))
+  }
+  if (picks === 'w') {
+    if (!o || !a?.auto || a.picked !== undefined || o.channel !== channel) return
+    return void slackHooks.call!('botAskWait', { chat: o.chat, id }).then(asksGone, e => log(`slack: ${slackScrub((e as Error).message)}`))
+  }
   if (!o || !a?.plain || a.picked !== undefined || o.channel !== channel || picks.length !== o.done.length + 1 || !picks.startsWith(o.done)) return // picked already, or none of its buttons
   const part = a.questions?.[o.done.length]
   const last = picks.at(-1)!
   const label = last === 's' ? (part ? 'Skipped' : undefined) : (part ?? a).options[Number(last)]
   if (label === undefined) return
-  asksOut.delete(id) // the first tap's
+  asksOut.delete(id), picked.add(id), asksSave() // the first tap's
+  for (const k of picked) if (picked.size > ASKS_OUT) picked.delete(k)
   askEdit(o, last === 's' ? label : `Picked: ${label}`)
   if (part && picks.length < a.questions!.length) return askSay(o.bot, o, o.channel, o.thread, picks)
   log(`slack: picked for ${o.bot.name}`)

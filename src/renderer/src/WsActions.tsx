@@ -55,6 +55,12 @@ export function wsActionsOf(r: WsActionsIn) {
   const laterCancel = (w: WorkspaceView) => call('wsSet', { id: w.id, pending: null }).then(() => done(`${w.pending?.agent ?? 'Its agent'} won't start in ${wsName(w)}`), () => {})
   const detachPr = (w: WorkspaceView) => void call('prDetach', { ws: w.id }).then(() => done(w.prLinked ? 'Only related now: its own PR, once opened, is its PR' : `PR #${w.pr?.number ?? ''} detached: only related`), () => {}) // call toasts a failure
 
+  // U359: Never attach a PR, or again; none in a folder or a terminal's
+  const neverPr = (w: WorkspaceView): MenuItem[] =>
+    !w.branch || w.term || view?.projects.find(p => p.id === w.project)?.git === false
+      ? []
+      : [{ label: w.prNever ? 'Attach PRs again' : 'Never attach a PR', icon: w.prNever ? 'link' : 'unlink', key: 'n', tip: w.prNever ? "Its branch's PR is its PR again, its switches as they were" : 'For a session that needs none: no PR chip, no switches, and GitHub isn\'t asked', run: () => void call('prNever', { ws: w.id, on: !w.prNever }).then(() => done(w.prNever ? 'PRs attach again' : 'No PR here from now on'), () => {}) } as MenuItem]
+
   // Move to group ›, a submenu: a workspace into one of its project's groups (first in it, as a drop on its head), out
   // of its group (last before the first one), or into a new one (New group…: named, made before the first group with them)
   // Move to group: a workspace's, or several picked ones of one project (groupMoves: [] when they aren't)
@@ -101,7 +107,7 @@ export function wsActionsOf(r: WsActionsIn) {
       : (l => [{ label: 'Run workflow', icon: 'flow', key: 'w', items: l.length ? l.map(f => ({ label: f.name, sub: f.problems[0] ?? (f.source === 'project' ? 'the project’s' : 'yours'), icon: 'flow', ...(f.problems.length && { tone: 'warn' as const }), run: () => runFlow(f, w.id) }) as MenuItem) : [{ label: 'New workflow…', icon: 'plus', run: () => setDialog({ workflows: '' }) }] }])(flowsHere(w))
   const runFlow = (f: WorkflowItem, ws?: string) => setDialog({ workflows: '', start: { id: f.id, source: f.source, project: f.project, ws, at: Date.now() } })
   // a git workspace on a branch with no PR found: one can be attached by hand (prAttach)
-  const attachable = (w: WorkspaceView) => !w.pr && !!w.branch && !w.term && view?.projects.find(p => p.id === w.project)?.git !== false
+  const attachable = (w: WorkspaceView) => !w.pr && !w.prNever && !!w.branch && !w.term && view?.projects.find(p => p.id === w.project)?.git !== false
   // the status bar's branch, short: Laki's prefix off (its project's own, else Settings › Git & worktrees')
   const shortBranch = (b: string, project?: string) => (pre => (b.startsWith(pre) ? b.slice(pre.length) : b))(view?.projects.find(p => p.id === project)?.branchPrefix || prefixOk(settings.branchPrefix) || 'laki/')
   // a workspace for the info panel and the status bar's PR
@@ -263,7 +269,7 @@ export function wsActionsOf(r: WsActionsIn) {
         ]
       : []),
     ...(w.pr?.state === 'MERGED' && allows(w, 'revert') && hasCap(view, 'pr.revert') ? [null, { label: `Revert ${K}…`, icon: 'undo', key: 'v', tip: `A new ${K} on ${F} that undoes this one, after you confirm`, run: () => prAct(w, 'revert') } as MenuItem] : []),
-    ...(w.pr ? [null, { label: `Detach ${prName(w.pr)}`, icon: 'unlink', key: 'd', sub: 'Only related, kept off this workspace (Attach a PR brings it back)', run: () => detachPr(w) } as MenuItem] : []),
+    ...(w.pr ? [null, { label: `Detach ${prName(w.pr)}`, icon: 'unlink', key: 'd', sub: 'Only related, kept off this workspace (Attach a PR brings it back)', run: () => detachPr(w) } as MenuItem, ...neverPr(w)] : []),
   ]
   // a paused rebase, merge, cherry-pick or revert (the view's gitOp): its conflicts to the agent, git's --continue, or
   // --abort once you confirm (wsUpdate)
@@ -276,5 +282,5 @@ export function wsActionsOf(r: WsActionsIn) {
   // F100: its PR's branch has commits it hasn't: pulled in, or its agent asked to when they conflict
   const pullWs = (w: WorkspaceView) => call<{ pulled?: number }>('wsUpdate', { ws: w.id, how: 'pull' }).then(r => toast(r.pulled ? `Pulled ${r.pulled} commit${r.pulled === 1 ? '' : 's'}` : 'Its agent merges them in and resolves the conflicts'), () => {}) // refused: call said why
   const gitOpItems = (w: WorkspaceView): MenuItem[] => (w.gitOp ? [{ label: `Abort the ${w.gitOp.kind}…`, icon: 'x', danger: true, tip: `${opWords(w.gitOp)}: git ${w.gitOp.kind} --abort, after you confirm`, run: () => void gitOpAct(w, 'abort') }] : [])
-  return { pullWs, allows, attachable, foldStack, gitOpAct, gitOpItems, stuckItems, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel, laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks } as const
+  return { pullWs, allows, attachable, foldStack, gitOpAct, gitOpItems, stuckItems, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel, laterChange, laterNow, neverPr, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks } as const
 }

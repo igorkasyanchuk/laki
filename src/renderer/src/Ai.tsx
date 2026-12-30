@@ -219,7 +219,7 @@ export function AiPage({
   ) : null
 
   const newChat = () => api.call('aiNew').then(() => loadPast(), e => setErr(e.message))
-  // F15: a laki-ui block's send button: its words as your next message, or in the box for you to read first
+  // F15: a laki-ui block's send button: its words as your next message, or in the box to change first (U360: UiBlock shows it whole before either)
   const chatUi = useMemo<ChatUi>(() => ({
     send: text => void api.call('aiAsk', { text, queue: true }).catch(e => setErr(e.message)),
     fill: text => (setText(text), document.querySelector<HTMLTextAreaElement>('.ai-composer textarea')?.focus()),

@@ -16,12 +16,13 @@ import { still } from './motion'
 import { usePageSlot } from './StatusBar'
 import { routeRoom } from '../../shared/roomRoute'
 import { Modal } from './panels'
-import { type AiSettings, askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT_STARTERS, BOT_TEAMS, BOT_WIP, effortsFor, fromOutside, fromWords, IDLE_MAX, TAB_COLORS, WAKE_MAX } from '../../shared/types'
+import { type AiSettings, askOpen, BOT_FALLBACKS, BOT_GOAL_MAX, BOT_PROMPTS, BOT_WIP, effortsFor, fromOutside, fromWords, IDLE_MAX, TAB_COLORS, WAKE_MAX } from '../../shared/types'
+import { BOT_STARTERS, BOT_TEAMS } from '../../shared/botTeams'
 import { hasCap } from '../../shared/caps'
 import { parseSlash, SLASH, slashNew, slashNo } from '../../shared/botSlash'
 import { focusDone, focusOf } from '../../shared/botFocus'
 import { hm, limitWords } from '../../shared/botHold'
-import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotThread, BotView, PlanKind, View } from '../../shared/types'
+import type { AiBackend, AiMsg, BotAct, BotPrompt, BotDigest, BotFallback, BotFocus, BotNext, BotProcOut, BotText, BotThread, BotView, PlanKind, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { askPress } from '../../shared/botRows'
 import { batchMay } from '../../shared/batchCard'
@@ -36,6 +37,7 @@ import { BackendPick, useModels } from './SettingsAgents'
 import { ModelPicker } from './ModelPicker'
 import { MemoryList } from './Project'
 import { BOT_CARDS, type BotFieldId } from './botFields'
+import { BotTextHistory } from './BotTextHistory'
 import { Group, Says } from './SettingsKit'
 import { BotTurnView, BotField, BotArtifacts, BotBatches, BotShelf, BotCost, BotFind, BotPromptsEdit, BotQuietEdit, BotStorage, promptOf, BotPages, PageChips, RouteChip, Unsent, WAIT_ON, BotFolders, BotFresh, BotPermissions, BotRoutines, BotSignIn, BotTasks, BotTerm, BotTools, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
@@ -479,7 +481,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                   </div>
                 </div>
               ) : (
-                <BotSettings key={b.id} b={b} view={view} groups={groups} />
+                <BotSettings key={b.id} b={b} view={view} groups={groups} undo={undo} />
               )}
             </>
           )}
@@ -1367,7 +1369,7 @@ function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage,
     })
   }
   const pick = (id: string, n: number, only?: string[], picks?: Picks) => (setErr(''), api.call('aiAnswer', { id, n, chat, only, picks }).catch(fail(setErr)))
-  // F15: a laki-ui block's send button: its words as your next message here, or in the box for you to read first
+  // F15: a laki-ui block's send button: its words as your next message here, or in the box to change first (U360: UiBlock shows it whole before either)
   const chatUi = useMemo<ChatUi>(() => ({
     send: text => void api.call('botAsk', { id: b.id, ...(thread && { thread: thread.id }), text, queue: true }).catch(fail(setErr)),
     fill: text => (setText(text), document.querySelector<HTMLTextAreaElement>('.ai-composer textarea')?.focus()),
@@ -1632,11 +1634,22 @@ function IconPick({ b, onPick, onFace }: { b: Pick<BotView, 'icon' | 'color' | '
 }
 type Part = 'general' | 'runs' | 'limits' | 'folders' | 'perms' | 'vault' | 'tools'
 const PARTS: [Part, string][] = [['general', 'General'], ['runs', 'Runs with'], ['limits', 'Limits'], ['folders', 'Folders'], ['perms', 'Permissions'], ['vault', 'Vault'], ['tools', 'Tools']]
-function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: string[] }) {
+function BotSettings({ b, view, groups, undo }: { b: BotView; view: View; groups: string[]; undo?: (text: string, back: () => unknown) => void }) {
   const [err, setErr] = useState('')
   const [part, setPart] = useState<Part>(() => (vaultFill.v ? 'vault' : 'general')) // the box's Save to vault… opens its Vault
   const set = (o: object) => (setErr(''), api.call('botSet', { id: b.id, ...o }).catch(fail(setErr)))
   const blur = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value.trim() !== String(was ?? '') && void set({ [k]: e.currentTarget.value })
+  // A337: its texts save as you click away: said, with Undo, and each one before kept (History)
+  const text = (k: BotText, what: string) => (e: { currentTarget: { value: string } }) => {
+    const [was, next] = [b[k] ?? '', e.currentTarget.value]
+    if (next.trim() === was) return
+    setErr('')
+    api.call('botSet', { id: b.id, [k]: next }).then(() => undo?.(`${what} saved`, () => back(k, was)), fail(setErr))
+  }
+  const [put, setPut] = useState<Partial<Record<BotText, { n: number; text?: string }>>>({}) // one put back: its field again, with it, until the bot has it
+  for (const k of Object.keys(put) as BotText[]) if (put[k]!.text !== undefined && put[k]!.text === (b[k] ?? '')) setPut(p => ({ ...p, [k]: { n: p[k]!.n } }))
+  const back = (k: BotText, text: string) => set({ [k]: text }).then(() => setPut(p => ({ ...p, [k]: { n: (p[k]?.n ?? 0) + 1, text } })))
+  const history = (k: BotText) => hasCap(view, 'bot.texts') && !api.answerOnly && <BotTextHistory b={b} field={k} now={b[k]} onSet={t => back(k, t)} />
   const num = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value !== String(was ?? '') && void set({ [k]: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })
   const backend = b.backend ?? view.settings.ai?.backend ?? 'openrouter'
   const said = useModels(backend, b.preset)
@@ -1689,17 +1702,32 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
     ),
     about: name => (
       <BotField name={name} says="Who it is and how it works: what it does, what it leaves to you.">
-        {by => <textarea {...by} defaultValue={b.about} rows={5} placeholder="You review the team's PRs: read the diff, run its tests, say what's risky" onBlur={blur('about', b.about)} />}
+        {by => (
+          <>
+            <textarea {...by} defaultValue={put.about?.text ?? b.about} rows={5} placeholder="You review the team's PRs: read the diff, run its tests, say what's risky" onBlur={text('about', 'About')} key={put.about?.n} />
+            {history('about')}
+          </>
+        )}
       </BotField>
     ),
     goal: name => (
       <BotField name={name} says="What it works toward, in every turn.">
-        {by => <input {...by} defaultValue={b.goal ?? ''} maxLength={BOT_GOAL_MAX} placeholder="The v2 API shipped by Friday" onBlur={blur('goal', b.goal)} />}
+        {by => (
+          <>
+            <input {...by} defaultValue={put.goal?.text ?? b.goal ?? ''} maxLength={BOT_GOAL_MAX} placeholder="The v2 API shipped by Friday" onBlur={text('goal', 'Goal')} key={put.goal?.n} />
+            {history('goal')}
+          </>
+        )}
       </BotField>
     ),
     instructions: name => (
       <BotField name={name} says="Its rules: how to report, what never to do, when to ask you first.">
-        {by => <textarea {...by} defaultValue={b.instructions ?? ''} rows={5} placeholder="Report in three lines. Never merge on a Friday." onBlur={blur('instructions', b.instructions)} />}
+        {by => (
+          <>
+            <textarea {...by} defaultValue={put.instructions?.text ?? b.instructions ?? ''} rows={5} placeholder="Report in three lines. Never merge on a Friday." onBlur={text('instructions', 'Instructions')} key={put.instructions?.n} />
+            {history('instructions')}
+          </>
+        )}
       </BotField>
     ),
     prompts: name => <BotPromptsEdit b={b} name={name} />,
@@ -1819,7 +1847,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
       </BotField>
     ),
     cap: name => (
-      <BotField name={name} says="Over it, it answers no more that day and its workspaces wait. Claude Code and OpenRouter stop inside a turn too; the others are checked between turns. Empty: no limit.">
+      <BotField name={name} says="Over it, it answers no more that day and its workspaces wait. A turn at work stops there too; on Grok, Antigravity and OpenCode a turn is checked when it ends, and Your endpoint counts where it says the cost or Laki knows the model’s price. Empty: no limit.">
         {by => (
           <span className="bot-cap">
             $<input {...by} type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="none" onBlur={num('cap', b.cap)} />
@@ -1965,15 +1993,21 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
   const mac = /Mac|Linux/.test(navigator.platform) // Ask me runs in Laki's sandbox: sandbox-exec, bubblewrap on Linux (bots.ts BOX_MISSING)
   const claude = (via.backend ?? view.settings.ai?.backend) === 'claude'
   const [making, setMaking] = useState(false) // its call in flight: Create and Make the team off (a double click makes one)
-  const make = () =>
-    (setMaking(true), api)
-      .call<BotView>('botAdd', { name, icon, ...(face && { face }), about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }), ...(prompts && { prompts }) }) // one call: refused whole, never half made
+  const capped = cap.trim() ? { cap: (n => (Number.isFinite(n) ? n : (cap as never)))(Number(cap)) } : {} // no number: as typed, so the daemon says what's wrong
+  const capWithIt = hasCap(view, 'bot.addCap')
+  const make = () => {
+    if (!capWithIt && cap.trim() && !(Number(cap) >= 0.01 && Number(cap) <= 1000)) return setErr('a spend a day: 0.01 to 1000 dollars, or none') // an older daemon would make it first
+    setMaking(true), setErr('')
+    api
+      .call<BotView>('botAdd', { name, icon, ...(face && { face }), about, instructions: rules, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }), ...(prompts && { prompts }), ...(projects.length && { projects }), ...(capWithIt && capped) }) // one call: refused whole, never half made
+      .then(b => (capWithIt || !cap.trim() ? b : api.call<BotView>('botSet', { id: b.id, ...capped }))) // an older daemon: right after
       .then(b => onMade(b.id), fail(setErr))
       .finally(() => setMaking(false))
+  }
   const kept = team?.bots.flatMap((x, i) => (skip.has(x.name) ? [] : [i])) ?? []
   const makeTeam = () =>
     (setMaking(true), api)
-      .call<BotView[]>('botTeam', { team: team!.name, helpers: team!.bots.filter(x => x.helper && !skip.has(x.name)).map(x => x.name), names: kept.map(i => names[i]), ...(projects.length && { projects }), ...(cap.trim() && { cap: Number(cap) }), ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }) })
+      .call<BotView[]>('botTeam', { team: team!.name, helpers: team!.bots.filter(x => x.helper && !skip.has(x.name)).map(x => x.name), names: kept.map(i => names[i]), ...(projects.length && { projects }), ...capped, ...(via.backend && { backend: via.backend, ...(via.preset && { preset: via.preset }) }), ...(level === 'ask' && { level }) })
       .then(made => onMade(made[0].id), fail(setErr))
       .finally(() => setMaking(false))
   const runs = (
@@ -2004,6 +2038,27 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
       </div>
     </>
   )
+  // A338: where it may work and what it may spend a day, set as it's made: one bot's too
+  const limits = (
+    <>
+      <div className="bot-field">
+        <span>Projects</span>
+        <div className="bot-team-projects">
+          {view.projects.filter(p => !p.kind).map(p => (
+            <label key={p.id} className="small">
+              <input type="checkbox" checked={projects.includes(p.id)} onChange={e => setProjects(ps => (e.target.checked ? [...ps, p.id] : ps.filter(x => x !== p.id)))} /> {p.name}
+            </label>
+          ))}
+          <span className="muted small">{!projects.length ? 'None ticked: every project.' : team ? 'Each of them works in these only.' : 'It works in these only.'}</span>
+        </div>
+      </div>
+      <label>
+        <span>Spend a day</span>
+        <input inputMode="decimal" value={cap} placeholder="none" onChange={e => setCap(e.target.value)} />
+        <span className="muted small">{!team ? 'In dollars; none: no cap.' : cap.trim() && Number(cap) > 0 ? `$${(Math.floor((Number(cap) / kept.length) * 100) / 100).toFixed(2)} each, split evenly` : 'Split evenly between them; none: no cap.'}</span>
+      </label>
+    </>
+  )
   if (team)
     return (
       <div className="ai-thread">
@@ -2023,22 +2078,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
               ))}
             </div>
           </div>
-          <div className="bot-field">
-            <span>Projects</span>
-            <div className="bot-team-projects">
-              {view.projects.map(p => (
-                <label key={p.id} className="small">
-                  <input type="checkbox" checked={projects.includes(p.id)} onChange={e => setProjects(ps => (e.target.checked ? [...ps, p.id] : ps.filter(x => x !== p.id)))} /> {p.name}
-                </label>
-              ))}
-              <span className="muted small">{projects.length ? 'Each of them works in these only.' : 'None ticked: every project.'}</span>
-            </div>
-          </div>
-          <label>
-            <span>Spend a day</span>
-            <input type="number" min={0.01} step={0.5} value={cap} placeholder="none" onChange={e => setCap(e.target.value)} />
-            <span className="muted small">{cap.trim() && Number(cap) > 0 ? `$${(Math.floor((Number(cap) / kept.length) * 100) / 100).toFixed(2)} each, split evenly` : 'Split evenly between them; none: no cap.'}</span>
-          </label>
+          {limits}
           {runs}
           {err && <div className="ai-err">{err}</div>}
           <div className="row">
@@ -2099,6 +2139,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
           <span>Instructions</span>
           <textarea value={rules} rows={4} placeholder="Its rules: how to report, what never to do, when to ask you first" onChange={e => setRules(e.target.value)} />
         </label>
+        {limits}
         {runs}
         {err && <div className="ai-err">{err}</div>}
         <div className="row">

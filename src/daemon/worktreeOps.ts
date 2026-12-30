@@ -7,6 +7,7 @@ import { chmod, copyFile, lstat, readFile, readdir, readlink, rm, symlink } from
 import { constants as fsConstants, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs'
 import type { DetachedKept, GitOp, Project, Workspace } from '../shared/types.ts'
 import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, hasRef, log, placeWs, projectConfig, prs, SAFE_GIT, slug, state, uniqueWsId, worktreeDo, worktreesOf, wsLog } from './core.ts'
+import { lockLook, lockOf, lockRemove } from './gitLock.ts'
 import { archivedRef, gitWhy, hiddenEdits } from './files.ts'
 import { away } from './hosts.ts'
 import { copiedKeep } from './copied.ts'
@@ -383,3 +384,19 @@ export async function keepDetached(ws: Workspace): Promise<DetachedKept | undefi
 export const unsavedWhy = (r: { dirty?: number; subs?: string[]; ignored?: string[] }) =>
   [(r.dirty ?? 0) > (r.subs?.length ?? 0) + (r.ignored?.length ?? 0) && 'uncommitted changes', r.subs && `uncommitted or unpushed work in a submodule (${r.subs.join(', ')})`, r.ignored && `ignored files your checkout doesn't have (${r.ignored.slice(0, 3).join(', ')}${r.ignored.length > 3 ? '…' : ''})`].filter(Boolean).join(', ')
 // the archives due within a day (the view's archivedSoon)
+
+// F280: a git lock in the way (said: git's words): whose it is, or that it's left over; and Remove lock, the user's click
+// (gitLock.ts looks at it again first). A host's workspace, or no lock there any more: none, git's words as ever
+const lockWs = (id: unknown) => (x => (x.host ? undefined : x))(findWs(String(id ?? '')))
+export async function gitLock(p: { ws: string; said: string }) {
+  const x = lockWs(p.ws)
+  const path = x && lockOf(String(p.said ?? ''), x.path)
+  return path ? lockLook(path, x.path) : null
+}
+export async function gitUnlock(p: { ws: string; said: string }) {
+  const x = lockWs(p.ws)
+  if (!x) throw new Error('a host’s workspace: remove its lock there')
+  const path = await lockRemove(String(p.said ?? ''), x.path)
+  wsLog(x, `git's lock removed, left over: ${path}`)
+  return { removed: path }
+}

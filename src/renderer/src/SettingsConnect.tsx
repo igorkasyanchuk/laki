@@ -4,7 +4,7 @@ import { ANSWER_WHY, answerOk, type InHook, type KeyLeft, type NamedTunnel, PUSH
 import { pinPrint } from '../../shared/pins'
 import { secretLabel } from '../../shared/env'
 import { hookCurl } from '../../shared/clientRecipes'
-import { openExternal } from './api'
+import { bridge, openExternal } from './api'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Group, Says } from './SettingsKit'
 import { ask, Ghosts, Icon, IconButton, Switch } from './ui'
@@ -735,15 +735,15 @@ export function TunnelsSection({ named, onNamed, check, other }: { named: NamedT
 // remote access: this app in a browser elsewhere, through cloudflared, for one email (open: none, anyone with the
 // link, after a typed confirm; pin: Laki's PIN instead, shown here, typed on the page), or through tailscale serve for
 // the tailnet's devices (via); no link yet: starting
-export type Remote = { page?: string /* the served page's fingerprint */; check?: import('../../shared/types').RemoteCheck; mail: string; open?: boolean; pin?: string; tries?: number; used?: boolean; until?: number; url?: string; link?: string; via?: 'tailscale'; funnel?: boolean; peers?: number; host?: string; down?: string; was?: string; locked?: number; wrong?: number; pairUntil?: number; idleOffAt?: number }
+export type Remote = { page?: string /* the served page's fingerprint */; check?: import('../../shared/types').RemoteCheck; mail: string; open?: boolean; pin?: string; tries?: number; used?: boolean; until?: number; url?: string; link?: string; via?: 'tailscale' | 'lan'; lan?: { print: string; cert: string }; funnel?: boolean; peers?: number; host?: string; down?: string; was?: string; locked?: number; wrong?: number; pairUntil?: number; idleOffAt?: number }
 export type RemoteDevice = { id: string; name: string; addedAt: number; seenAt: number; until: number; level?: 'answer' | 'full' }
 // devices, pair, revoke (D3): the paired ones, Add a device, Revoke (one; none: all)
-export type RemoteApi = { keep?: () => Promise<unknown>; log?: () => Promise<{ at: number; device?: string; line: string }[]>; check?: () => Promise<unknown>; state?: Remote; devices?: RemoteDevice[]; pair: () => Promise<unknown>; revoke: (id?: string) => Promise<unknown>; level: (id: string, level: 'answer' | 'full') => Promise<unknown>; start: (hours: number, mail: string, open: boolean, pin: boolean, via?: 'tailscale', funnel?: boolean, host?: string) => Promise<unknown>; stop: () => Promise<unknown>; copy: (text: string) => void; open: (url: string) => void }
+export type RemoteApi = { keep?: () => Promise<unknown>; log?: () => Promise<{ at: number; device?: string; line: string }[]>; check?: () => Promise<unknown>; state?: Remote; devices?: RemoteDevice[]; pair: () => Promise<unknown>; revoke: (id?: string) => Promise<unknown>; level: (id: string, level: 'answer' | 'full') => Promise<unknown>; start: (hours: number, mail: string, open: boolean, pin: boolean, via?: 'tailscale' | 'lan', funnel?: boolean, host?: string) => Promise<unknown>; stop: () => Promise<unknown>; copy: (text: string) => void; open: (url: string) => void }
 const REMOTE_HOURS = [1, 2, 4, 8, 12, 24, 48, 72, 0] // the daemon's too; 0: forever
 const ONE_MAIL = /^[^\s@*,]+@[^\s@*,]+\.[^\s@*,]+$/
 
 const TRIES = [1, 2, 3, 5, 10] // wrong PINs before it stops (the daemon takes 1-10)
-type RemoteAuth = 'email' | 'pin' | 'tailscale' | 'domain'
+type RemoteAuth = 'email' | 'pin' | 'tailscale' | 'domain' | 'lan'
 // domain: settings.tunnel's, once a named tunnel is set (My domain); host: the word under it
 type RemoteOpts = { when: 'manual' | 'locked'; awake: 'ac' | 'always' | 'off'; level: 'answer' | 'full'; mail: string; auth: RemoteAuth; tries: number; tsPin: boolean; funnel: boolean; host: string; domain?: string; wrong: 'wait' | 'stop'; days: number; push: boolean; hook?: string; passkey: boolean; pinBack: boolean; idle: number; idleOff: number | 'never' } // passkey, pinBack, idle: D6's switches and minutes; wrong: after the wrong PINs (D5); days: a paired device's (D3); push, hook: D4, the link to the phone webhook, and whose server that is (hookOf)
 // D4: who gets a push: the webhook's host, Web Push's (your paired phones), none (no webhook set)
@@ -778,17 +778,39 @@ function PagePrint({ served }: { served?: string }) {
   )
 }
 
+// M54: the local network's certificate is Laki's own: what each browser does about it, and how to tell it's this Mac's
+function LanNote({ lan }: { lan: NonNullable<Remote['lan']> }) {
+  return (
+    <div className="warn-soft small" role="note">
+      <p>
+        Its certificate is Laki's own, so the browser warns first. On Android or a computer go on only if the certificate it shows has this SHA-256; another one means someone is in between:{' '}
+        <code style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{lan.print}</code>
+      </p>
+      <p>
+        On an iPhone or iPad the page can't stay connected till the certificate is trusted: AirDrop it there, install it (Settings › General › VPN & Device Management), then turn it on in General › About › Certificate Trust Settings. It's good for
+        this Mac's address alone.{' '}
+        {bridge?.reveal && (
+          <button type="button" className="link" onClick={() => void bridge!.reveal!(lan.cert)}>
+            Show the certificate in Finder
+          </button>
+        )}
+      </p>
+    </div>
+  )
+}
+
 // D1: where it's published; a quick tunnel's address is new each start, the other two stay (a bookmark keeps working)
-type Address = 'tailscale' | 'domain' | 'quick'
-const ADDRESSES: [Address, string][] = [['tailscale', 'Tailscale'], ['domain', 'My domain'], ['quick', 'Quick tunnel']]
+type Address = 'tailscale' | 'domain' | 'quick' | 'lan'
+const ADDRESSES: [Address, string][] = [['tailscale', 'Tailscale'], ['domain', 'My domain'], ['lan', 'Local network'], ['quick', 'Quick tunnel']]
 // other: Settings › Tunnels (none where that isn't shown)
 export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts: RemoteOpts; set: (o: Partial<RemoteOpts>) => void; other?: () => void }) {
   const [checking, setChecking] = useState(false) // D8: the Check button's
   const { mail, auth, tries, funnel, host, domain } = opts
   const ts = auth === 'tailscale'
   const dom = auth === 'domain'
-  const address: Address = ts ? 'tailscale' : dom ? 'domain' : 'quick'
-  const pin = auth === 'pin' || dom || (ts && (opts.tsPin || funnel)) // Funnel: on the internet, so a PIN always; My domain: no Cloudflare sign-in Laki can set
+  const lan = auth === 'lan'
+  const address: Address = ts ? 'tailscale' : dom ? 'domain' : lan ? 'lan' : 'quick'
+  const pin = auth === 'pin' || dom || lan || (ts && (opts.tsPin || funnel)) // Funnel: on the internet, so a PIN always; My domain: no Cloudflare sign-in Laki can set
   const [hours, setHours] = useState(1)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -803,7 +825,7 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
     if (busy || !ok) return
     setBusy(true)
     setErr('')
-    await api.start(forHours, mail.trim(), open, pin, ts ? 'tailscale' : undefined, ts && funnel, dom ? host.trim() : undefined).then(() => setSure(''), fail) // the next start without an email asks again
+    await api.start(forHours, mail.trim(), open, pin, ts ? 'tailscale' : lan ? 'lan' : undefined, ts && funnel, dom ? host.trim() : undefined).then(() => setSure(''), fail) // the next start without an email asks again
     setBusy(false)
   }
   const stop = () => (setErr(''), api.stop().catch(fail))
@@ -822,10 +844,11 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
         stop it, and a stopped link never works again; if its tunnel drops or Laki restarts, it starts again by itself. With Tailscale, tailscale serve
         publishes it on this Mac's name in your tailnet instead: only your tailnet's devices reach it, with the link's key. With My domain, it's at a name of
         yours on your named tunnel (Settings › Tunnels), with a PIN. Tailscale and My domain keep their address, so a bookmark keeps working; a quick
-        tunnel's changes every time.
+        tunnel's changes every time. With Local network, there's no tunnel and no internet: another device on this Mac's Wi-Fi opens it at this Mac's own
+        address, over HTTPS, with a PIN.
       </p>
       <p className="warn-soft small">Whoever gets in has a shell on this Mac as you: use an address only you read.</p>
-      <p className="muted small">The tunnel serves the page itself too, its code included (a phone paired at a stable address keeps the code it first loaded).</p>
+      {r?.via !== 'lan' && <p className="muted small">The tunnel serves the page itself too, its code included (a phone paired at a stable address keeps the code it first loaded).</p>}
       {r?.link && !r.host && !r.via && (
         // a quick tunnel: no stable address, so no service worker pins the page's code (shared/pins.ts, SECURITY.md)
         <div className="pin-warn warn-soft small" role="note">
@@ -862,7 +885,8 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
               {r.pin && <IconButton icon="clipboard" label="Copy all" title="Copy the link and the PIN, to send in one message" onClick={() => api.copy(remoteText(r))} />}
               {!r.via && !r.used && <IconButton icon="link" title="Open (here: the link opens once)" onClick={() => api.open(r.link!)} />}
             </div>
-            {r.host || r.via ? (
+            {r.lan && <LanNote lan={r.lan} />}
+            {r.host || r.via === 'tailscale' ? (
               <p className="muted small">
                 {r.used ? 'Opened: that device is paired (Devices, below). For another one, Add a device.' : r.pairUntil ? `This link pairs one device, until ${ends(r.pairUntil)}: it gets in by itself after that, for ${opts.days} days.` : `The link pairs one device: it gets in by itself after that, for ${opts.days} days (a closed tab or a restart doesn't matter).`}
               </p>
@@ -876,7 +900,7 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
             ) : r.was ? (
               <p className="warn-soft small">Back at a new address: the old link has ended. Open this one on your phone.</p>
             ) : (
-              (r.host || r.via) && <p className="muted small">A stable address: a bookmark of it keeps working, and the page reconnects by itself if it drops.</p>
+              (r.host || r.via === 'tailscale') && <p className="muted small">A stable address: a bookmark of it keeps working, and the page reconnects by itself if it drops.</p>
             )}
             {r.host && (
               <p className="muted small">
@@ -919,17 +943,17 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
                 Only <b>{r.mail}</b> gets in. Scan it with a phone, or send the link to yourself. {r.until ? `Ends ${ends(r.until)}.` : 'Runs until you stop it.'}
               </p>
             )}
-            {/* D8: reached from outside: the daemon's self-check (its address, or tailscale status), at start, after sleep, every 5 minutes */}
-            <p className={r.check && !r.check.ok ? 'warn-soft small' : 'muted small'}>
+            {/* D8 (not the local network's: nothing between): reached from outside: the daemon's self-check (its address, or tailscale status), at start, after sleep, every 5 minutes */}
+            {r.via !== 'lan' && <p className={r.check && !r.check.ok ? 'warn-soft small' : 'muted small'}>
               {r.check ? (r.check.ok ? `Reachable: ${r.check.what}, ${r.check.ms} ms, checked ${clock(r.check.at)}.` : `Not reachable (${r.check.what}): ${r.check.why}. Two in a row start its tunnel again.`) : 'Not checked from outside yet.'}{' '}
               {api.check && (
                 <button type="button" className="link small" disabled={checking} onClick={() => (setChecking(true), api.check!().catch(fail).finally(() => setChecking(false)))}>
                   {checking ? 'Checking…' : 'Check'}
                 </button>
               )}
-            </p>
+            </p>}
             <div className="row">
-              {(r.host || r.via) && (
+              {(r.host || r.via === 'tailscale') && (
                 <button onClick={() => (setErr(''), api.pair().catch(fail))} title="A new link (and PIN) that pairs one more device, good for 10 minutes">
                   Add a device
                 </button>
@@ -942,7 +966,7 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
         </div>
       ) : r ? (
         <>
-          <p className="muted">Starting {r.via ? 'tailscale serve' : 'cloudflared'}… it takes a few seconds.</p>
+          <p className="muted">Starting {r.via === 'lan' ? 'on this network' : r.via ? 'tailscale serve' : 'cloudflared'}… it takes a few seconds.</p>
           {r.open && <p className="field-err">Without an email: anyone with the link will get in.</p>}
           <div className="row">
             <button onClick={stop}>Cancel</button>
@@ -961,14 +985,14 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
                   aria-checked={address === v}
                   className={address === v ? 'on' : ''}
                   disabled={v === 'domain' && !domain && !dom}
-                  title={v === 'tailscale' ? 'Recommended when Tailscale is on this Mac: stable and private' : v === 'domain' ? (domain ? `A name under ${domain}, on your named tunnel: stable` : 'Set up your named tunnel in Settings › Tunnels first') : 'A random trycloudflare.com address, new each start'}
+                  title={v === 'lan' ? 'No tunnel, no internet: devices on the same Wi-Fi, with a PIN' : v === 'tailscale' ? 'Recommended when Tailscale is on this Mac: stable and private' : v === 'domain' ? (domain ? `A name under ${domain}, on your named tunnel: stable` : 'Set up your named tunnel in Settings › Tunnels first') : 'A random trycloudflare.com address, new each start'}
                   onClick={() => set({ auth: v === 'quick' ? (auth === 'pin' ? 'pin' : 'email') : v })}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <span className="muted small">{address === 'quick' ? 'Its address changes every time it starts: a bookmark stops working.' : 'Its address stays the same: a bookmark keeps working.'}</span>
+            <span className="muted small">{lan ? 'This Mac’s address on its network: devices on the same Wi-Fi only. A new link and PIN each start; it stops when Laki restarts or this Mac leaves the network.' : address === 'quick' ? 'Its address changes every time it starts: a bookmark stops working.' : 'Its address stays the same: a bookmark keeps working.'}</span>
           </div>
           {address === 'quick' && (
             <div className="field">

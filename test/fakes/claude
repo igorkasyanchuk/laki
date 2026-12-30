@@ -82,6 +82,7 @@ if (args[0] === '-p' && (fmt === 'json' || (fmt === 'stream-json' && !args.inclu
   if (prompt.startsWith('words')) return done(`Just words: ${prompt}`)
   if (prompt.startsWith('slow')) return setTimeout(() => {}, 60000)
   if (prompt.startsWith('data')) return done('Done.\n\n```json\n{"data": {"n": 9}}\n```')
+  if (prompt.startsWith('half')) return done('```json\n{"data": {"n":\n```') // F281: cut short
   if (prompt.startsWith('toast')) return done('```json\n{"toast": "sent"}\n```')
   if (prompt.startsWith('slackread')) {
     const tool = 'mcp__claude_ai_Slack__slack_read_channel', said = said => done(`\`\`\`json\n${JSON.stringify({ text: said, tools })}\n\`\`\``)

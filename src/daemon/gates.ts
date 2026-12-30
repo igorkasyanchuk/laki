@@ -112,6 +112,8 @@ export const GATES: Record<string, Gate> = {
   artMark: { who: 'from', agent: 'own', remote: 'answer' }, // F171: a file or link of its workspace important, or not
   botArtMark: { who: 'from', agent: { no: "mark a bot's artifacts (its own tool)" }, remote: 'answer' },
   artifactsFor: { who: 'from', agent: 'own', remote: 'answer', read: true }, // A24
+  artifactRm: { who: 'from', agent: { no: "delete artifacts (the user does; a file of yours in your storage folder: rm it)" }, remote: 'full' }, // U190
+  artifactBack: { who: 'from', agent: { no: 'put deleted artifacts back (the user does)' }, remote: 'full' },
   artifactRead: { who: 'from', agent: 'own', remote: 'answer', read: true }, // A24
   botKeep: { who: 'from', agent: { no: "keep a copy among a bot's artifacts (a bot's own)" }, remote: 'no' }, // A24
   askExplain: { who: 'from', agent: { no: "explain the user's ask (an agent spends no Laki AI on its own asks)" }, remote: 'answer' }, // answer: the ? on an ask's card, it reads, it answers nothing
@@ -170,7 +172,7 @@ export const GATES: Record<string, Gate> = {
   botFocus: { who: 'from', agent: { no: "what a bot's chat works on (its own tool, laki_bot_focus)" }, remote: 'answer' }, // A107
   botTasks: { who: 'from', agent: { no: "a bot's tasks (its own tool)" }, remote: 'answer' },
   botAgentAnswer: { who: 'from', agent: { no: "a bot's answer to its agent (its own tool)" }, remote: 'no' }, // A67
-  botAskWait: { who: 'from', agent: { no: "hold a bot's question open (the user does: Wait for me)" }, remote: 'answer' }, // A184
+  botAskWait: { who: 'from', agent: { no: "hold a bot's question open (the user does: Wait for me)" }, remote: 'answer', telegram: 'answer' }, // A184
   botHeldDrop: { who: 'from', agent: { no: "cancel what waits for a bot (its Tasks: the user's)" }, remote: 'full' }, // A131
   botSuggest: { who: 'from', agent: { no: "a bot's suggestion (its own tool)" }, remote: 'answer' }, // A9
   botSuggestion: { who: 'from', agent: { no: "start or dismiss a bot's suggestion (the user's)" }, remote: 'full' },
@@ -178,6 +180,7 @@ export const GATES: Record<string, Gate> = {
   botTell: { who: 'from', agent: 'ok', remote: 'no' }, // laki_tell_bot: an agent tells its workspace's bot (its own tab's, by from)
   botWake: { who: 'from', agent: { no: "a bot's check-ins (its own tool)" }, remote: 'answer' },
   botWorkspaces: { who: 'from', agent: { no: "a bot's workspaces (its own tool)" }, remote: 'answer', read: true },
+  botTextHistory: { who: 'from', agent: { no: "read a bot's rules as they were (the user does, in its Settings)" }, remote: 'full' }, // A337
   botFileUndo: { who: 'from', agent: { no: "undo a bot's write (the user does, from its Activity)" }, remote: 'full' }, // A93
   botWrite: { who: 'from', agent: { no: "a bot's folders (its own tool)" }, remote: 'answer' },
   botPlan: { who: 'from', agent: { no: "plan a bot's batch (a bot's own)" }, remote: 'no' },
@@ -428,6 +431,7 @@ export const GATES: Record<string, Gate> = {
   prComment: { who: 'from', agent: { no: 'comment on a PR as you' }, remote: 'full' },
   prCosts: { who: 'from', agent: { no: "read every workspace's cost and name (the Usage page's: yours)" }, remote: 'answer', read: true },
   prDetach: { who: 'from', agent: 'own', remote: 'full' },
+  prNever: { who: 'from', agent: { no: 'say whether a workspace may have a PR' }, remote: 'full' }, // U359
   prDiff: { who: 'from', agent: 'own', remote: 'answer', read: true },
   prDraft: { who: 'from', agent: 'own', remote: 'full' },
   copiedUpdate: { who: 'from', agent: { no: "copy the checkout's files over a worktree's (Update is the user's)" }, remote: 'full' },
@@ -690,6 +694,7 @@ export const GATES: Record<string, Gate> = {
   widgetReload: { who: 'open', agent: 'ok', remote: 'full' },
   widgetRemix: { who: 'open', agent: 'ok', remote: 'no' },
   widgetContext: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  widgetFace: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // U361
   widgetRender: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   widgetRestore: { who: 'from', agent: 'ok', remote: 'no' },
   widgetRm: { who: 'from', agent: 'ok', remote: 'no' },
@@ -735,6 +740,8 @@ export const GATES: Record<string, Gate> = {
   wsFilesBack: { who: 'from', agent: { no: "put back a workspace's files a Restore couldn't (the user does, from its card)" }, remote: 'full' },
   wsTrashRestore: { who: 'from', agent: { no: 'bring back a deleted workspace (the user does, from Settings › Resources)' }, remote: 'full' },
   wsTrashRm: { who: 'from', agent: { no: "empty the deleted workspaces' trash (the user does, in Settings › Resources)" }, remote: 'no' },
+  gitLock: { who: 'from', agent: { no: "look at a git lock in a workspace (Remove lock is the user's)" }, remote: 'full' }, // F280
+  gitUnlock: { who: 'from', agent: { no: 'remove a git lock: another git may hold it' }, remote: 'full' },
   wsUpdate: { who: 'from', agent: 'own', remote: 'full' },
 }
 // the sets each gate reads, made from GATES. A value outside its field's lands in none of its gate's sets (main.ts throws

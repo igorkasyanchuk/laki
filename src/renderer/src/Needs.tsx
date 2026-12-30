@@ -11,7 +11,8 @@ import { haptic } from './haptic'
 import { askPress, type BotRow } from '../../shared/botRows'
 import { Fragment, lazy, Suspense, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { Ask, AskExplained, BotView, Later, PopupView, LandRed, ReviewAsk, Schedule, Suggestion, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
-import { cacheLeft, capSpent, capText } from '../../shared/types'
+import { capSpent, capText } from '../../shared/types'
+import { cacheLeft } from '../../shared/prices'
 import type { FlowView, PausedFlow } from '../../shared/workflow'
 import { FLOW_WHY } from '../../shared/island'
 import type { PopupPick } from '../../shared/popupTaps'
@@ -25,7 +26,7 @@ import { ProofList } from './ProofLazy'
 import type { SpendView } from './Spend'
 import { HeldTurn } from './HeldTurn'
 import { Glyph } from './Glyph'
-import { hc, clock, isStale, said, STALE_AFTER, type Suggested } from './text'
+import { hc, clock, dayClock, isStale, said, STALE_AFTER, type Suggested } from './text'
 import { probablyDone, signedOutNow, snoozeTimes } from '../../shared/nextStep'
 import { ago } from '../../shared/widget'
 import { ask, askText, Elapsed, Fold, Icon, keep, load, type MenuItem, MidText, Num, onClock, TimeLeft } from './ui'
@@ -570,14 +571,15 @@ function LeftRow({ w, api }: { w: WorkspaceView; api: NeedsApi }) {
   )
 }
 
-// F106: a message for later whose event can't come any more, or didn't in a day: why, and what to do with it
+// F106: a message for later whose event can't come any more, or didn't in a day; R369: one whose time was over an hour
+// ago when Laki could send it: why, and what to do with it
 function LaterRow({ l, api }: { l: Later; api: NeedsApi }) {
   return (
     <div className="need need-unans" data-later={l.id}>
-      <div className="need-unans-q">{l.over ? `Go on waiting till ${api.laterOnce!(l)}?` : `Not sent: ${l.failed}`}</div>
+      <div className="need-unans-q">{l.over && l.when ? `Go on waiting till ${api.laterOnce!(l)}?` : l.over ? `Was for ${dayClock(l.at)}: ${l.failed}` : `Not sent: ${l.failed}`}</div>
       <div className="muted small">{l.text.split('\n')[0].slice(0, 160)}</div>
       <div className="need-acts need-unans-acts">
-        <button type="button" onClick={() => api.laterDo!(l, 'again')}>{l.over ? 'Wait another day' : 'Go on waiting'}</button>
+        {l.when && <button type="button" onClick={() => api.laterDo!(l, 'again')}>{l.over ? 'Wait another day' : 'Go on waiting'}</button>}
         <button type="button" onClick={() => api.laterDo!(l, 'send')}>Send now</button>
         <button type="button" className="ghost" onClick={() => api.laterDo!(l, 'rm')}>Drop it</button>
       </div>

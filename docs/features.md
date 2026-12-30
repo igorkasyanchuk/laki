@@ -40,6 +40,8 @@ short version.
   only) with the likely cause, such as `"disableAllHooks": true` in a settings file; Settings › Agents & profiles shows
   each agent's last hook.
 - **Tidy on its own**: worktrees nobody touched for 3 to 30 days archived with Undo (off by default), never one with unsaved work or anything running. A deleted worktree with uncommitted files or unpushed commits keeps them 30 days: *Undo* on the delete, *Restore* in Settings › Resources › Deleted workspaces. A deleted workspace's branch goes too once it's merged (`git branch -d`, never one with work of its own or checked out elsewhere), and Settings › Resources › Disk's *Clean up merged…* lists Laki's merged branches left from before, to delete on OK.
+- **Archived workspaces in one list**: every project's, with a search (*#412* too), *Merged* and *Expiring soon*, and Restore or
+  Delete for one or the ticked ones: *Archived · N* at the foot of the sidebar, or ⌘K.
 - **Nothing lost on an archive**: when git can't keep a workspace's uncommitted files, it isn't archived: Laki names why,
   and *Archive anyway* asks once more. An automatic archive or an agent's leaves it alone.
 - **No project**: a workspace for something not in a repo yet (`laki new --no-project`), in a folder of its own and the
@@ -124,6 +126,7 @@ worktree archived when it's done, each agent block's permission mode, a deleted 
 on an event, the last one or a sample (`laki flow run --event`), questions answered from the phone, a run parked at a
 breakpoint pushed there with *Continue*, *Step* and *Stop*, and a budget of time and AI money per run (`budget: 60 min,
 $5`). *History…* shows what putting a version back would change, its commands, prompts and permissions marked.
+- **What a run was for**: a workflow run keeps the pull request or issue it's about: found by *#412* in Runs, listed on the issue's panel.
 - **Spec in the tab bar** (Labs, Settings › General › Pages): a page you write for an agent (checklists, tables,
   pictures, diagrams) and send it from the tab bar's Spec button as a message naming its README.md, kept in the
   workspace's storage folder; sent again after a change, it says so. ⌘K: *New spec…*, *Specs: <title>*.
@@ -443,7 +446,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   together can go 2, 3 or 5 minutes apart, and one the Mac slept through can catch up on a low battery or skip.
 - **Share a tab**: right click › *Share live view*: an agent's chat (or a terminal's text) as a live page anyone
   with the link reads, for some hours or until you stop it, with a QR code, and Copy and Download as Markdown.
-- **Remote access**: the whole app from your phone, through a Cloudflare tunnel for your email only; or with Laki's own
+- **Remote access**: the whole app from your phone, over your own Wi-Fi with a PIN and no tunnel (*Local network*), through a Cloudflare tunnel for your email only; or with Laki's own
   PIN instead (shown on your Mac, a new one each time; a wrong one, twice unless you pick otherwise, stops it); or for
   anyone with the link, if you type *confirm* (a red warning says what that risks; 24 hours at most); or through Tailscale, for your
   tailnet's devices only (a PIN too if you like), or with Funnel and a PIN for the internet. Its link opens once, in one tab;

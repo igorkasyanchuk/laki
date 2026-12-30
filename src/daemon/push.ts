@@ -11,7 +11,9 @@ import { uiWords } from '../shared/uiBlock.ts'
 export type Option = { n: number; label: string }
 // group (M19): one push for this many tabs' same ask (phone.ts), a tap answers each; guard (S60): a rule for the night
 // holds it, a yes takes two taps (phone.ts takeTap)
-export type Push = { group?: number; guard?: true; deny?: number /* M14: the choice that takes words: a no */; note?: string /* under its buttons: what they don't do (Undo, your own words) */; event: 'waiting' | 'done' | 'test' | 'long' | 'loop' | 'script' | 'remote' | 'file'; workspace: string; tab: string; agent: string; question?: string; options?: Option[]; nonce?: string; key?: string; title?: string; url?: string; badge?: number; diff?: { text: string; file?: string }; art?: string } // art: M17, a file sent to the phone: its place in the workspace's Artifacts, what a Web Push's tap opens; diff: Telegram's, an Edit, MultiEdit or Write ask's change (ask.ts permDiff; file: its path, to number its lines: telegram.ts tgDiff); badge: Web Push's, the remote page's icon count (webPush.badge); title: its own (a workflow's, remote access's); key: what signs ntfy's taps; url: D4, what a tap on it opens (remote access's link)
+export type Push = {
+  by?: string /* M55: a bot's question's time: what no answer does, by when */; wait?: number /* its Wait for me: that option's n */
+  group?: number; guard?: true; deny?: number /* M14: the choice that takes words: a no */; note?: string /* under its buttons: what they don't do (Undo, your own words) */; event: 'waiting' | 'done' | 'test' | 'long' | 'loop' | 'script' | 'remote' | 'file'; workspace: string; tab: string; agent: string; question?: string; options?: Option[]; nonce?: string; key?: string; title?: string; url?: string; badge?: number; diff?: { text: string; file?: string }; art?: string } // art: M17, a file sent to the phone: its place in the workspace's Artifacts, what a Web Push's tap opens; diff: Telegram's, an Edit, MultiEdit or Write ask's change (ask.ts permDiff; file: its path, to number its lines: telegram.ts tgDiff); badge: Web Push's, the remote page's icon count (webPush.badge); title: its own (a workflow's, remote access's); key: what signs ntfy's taps; url: D4, what a tap on it opens (remote access's link)
 
 // an ntfy tap is nonce:n:<sig>, signed with a key in Laki's data folder (never in settings): a tap made up without it
 // is ignored. ponytail: anyone who reads the pushed topic sees the taps too, so answers need a topic only you read (answerOk)
@@ -19,7 +21,7 @@ export const tapSig = (key: string, nonce: string, n: number) => createHmac('sha
 
 export function pushText(p: Push) {
   const title = p.title ?? (p.event === 'test' ? 'Laki: pushes reach you' : `${p.agent} in ${p.workspace} is ${p.event === 'waiting' ? 'waiting for you' : 'done'}`)
-  const body = [p.question && uiWords(p.question) /* F15 */, ...(p.options ?? []).map(o => `${o.n}. ${o.label}`), p.note].filter(Boolean).join('\n')
+  const body = [p.question && uiWords(p.question) /* F15 */, p.by, ...(p.options ?? []).map(o => `${o.n}. ${o.label}`), p.note].filter(Boolean).join('\n')
   return { title, body, text: body ? `${title}\n${body}` : title }
 }
 
@@ -40,7 +42,7 @@ export const ntfyReplies = (w: Webhook) => {
 // (an opaque id: Web Push's tag) stays
 export function plainPush(detail: PushDetail | undefined, p: Push): Push {
   if (!detail) return p
-  const cut = { ...p, question: undefined, options: undefined, nonce: undefined, diff: undefined, note: undefined }
+  const cut = { ...p, question: undefined, by: undefined, options: undefined, nonce: undefined, diff: undefined, note: undefined }
   if (detail === 'titles' || p.event === 'remote' || p.event === 'test') return cut
   const who = p.tab ? 'An agent' : 'Laki' // a workflow's, a schedule's, a cap's: no tab
   return { ...cut, workspace: '', agent: '', title: p.event === 'waiting' ? `${who} needs you` : p.event === 'done' ? (p.tab ? 'An agent is done' : 'Laki has news for you') : 'An agent needs a look' }
@@ -60,8 +62,9 @@ export function pushRequest(w: Webhook, p: Push, now = Date.now()): RequestInit 
       // emoji in a name) as RFC 2047, which ntfy reads
       if (ntfyJson(w, p)) {
         const more = taps.length > 3 && !!p.url
+        const wait = taps.length > 3 && !more && taps.find(o => o.n === p.wait) // M55: Wait for me in the third's place
         const tap = (o: Option) => ({ action: 'http', label: cut(`${o.n}. ${o.label}`, 40), url: `${ntfyReplies(w)!.url}${ntfyReplies(w)!.query}`, method: 'POST', body: `${p.nonce}:${o.n}:${tapSig(p.key ?? '', p.nonce!, o.n)}`, clear: true })
-        return json({ topic: new URL(w.url!).pathname.replace(/^\/+|\/+$/g, ''), title, message: body || title, actions: [...taps.slice(0, more ? 2 : 3).map(tap), ...(more ? [{ action: 'view', label: `More (${taps.length - 2})…`, url: p.url }] : [])] })
+        return json({ topic: new URL(w.url!).pathname.replace(/^\/+|\/+$/g, ''), title, message: body || title, actions: [...(wait ? [...taps.slice(0, 2), wait] : taps.slice(0, more ? 2 : 3)).map(tap), ...(more ? [{ action: 'view', label: `More (${taps.length - 2})…`, url: p.url }] : [])] })
       }
       return { method: 'POST', headers: { title: /^[\x20-\x7e]*$/.test(title) ? title : `=?UTF-8?B?${Buffer.from(title).toString('base64')}?=`, ...(p.url && { click: p.url }) }, body: body || title }
     }

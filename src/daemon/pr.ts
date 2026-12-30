@@ -271,7 +271,9 @@ export async function prAttach(o: { ws: string; pr: string }, said = false) {
   const proj = findProject(w.project)
   if (proj.git === false) throw new Error('a folder has no pull requests: only a git project')
   if (!o.pr?.trim()) throw new Error('a PR: its URL or number')
+  noPr(w)
   const pr = await prHead(proj, o.pr.trim())
+  noPr(w) // said while gh answered
   const head = pr.isCrossRepository && pr.headRepositoryOwner?.login ? `${pr.headRepositoryOwner.login}/${pr.headRefName}` : pr.headRefName
   const was = w.prUrl ?? prs.get(w.id)?.url // the one before (its branch's, by the scan), still about it
   w.prUrl = pr.url
@@ -286,6 +288,31 @@ export async function prAttach(o: { ws: string; pr: string }, said = false) {
   changed()
   void scanPRs(false, withPr(w, was, pr.url))
   return { number: pr.number, url: pr.url, linked: !!w.prLinked }
+}
+
+const noPr = (w: Workspace) => {
+  if (w.prNever) throw new Error(`${w.name || w.id} never has a PR: Attach PRs again (its ⋯ menu) first`)
+}
+// U359: Never attach a PR (the user's): its PR off now and none from here on, by the scan, laki pr or its agent's words;
+// gh isn't asked about it. Its branch's own isn't kept off (prOff): Attach PRs again finds it, its switches as they were
+export function prNever(o: { ws: string; on: boolean }) {
+  const w = findWs(o.ws)
+  if (o.on) {
+    if (w.prLinked) relate(w, w.prUrl)
+    w.prNever = true
+    w.prUrl = w.prLinked = w.prSaid = undefined
+    prs.delete(w.id)
+    prNone.delete(w.id)
+  } else {
+    w.prNever = w.prOff = undefined
+    noneAt.delete(w.id)
+    pushedMaybe(w.id)
+  }
+  wsLog(w, `PR: ${o.on ? 'never one here' : 'attached again'}`)
+  save()
+  changed()
+  if (!o.on) void scanPRs(false, new Set([w.id]))
+  return { on: !!w.prNever }
 }
 
 // its primary PR isn't its own (a prompt's that was only where it came from, an old guess, or its branch's you don't
@@ -313,7 +340,7 @@ export function prDetach(o: { ws: string }) {
 // its head isn't this branch). Only a link to a repo of the workspace's remotes, one of them in all its tabs' answers
 // (two: which?), each tried once per workspace (saidTried)
 export async function prFromSaid(ws: Workspace) {
-  if (ws.prUrl || ws.archived || state.projects.find(p => p.id === ws.project)?.git === false) return
+  if (ws.prUrl || ws.prNever || ws.archived || state.projects.find(p => p.id === ws.project)?.git === false) return
   const urls = new Set(tabsOf(ws.id).flatMap(t => refsIn(rtOf(t.id).last).filter(u => u.includes('/pull/')).map(u => u.toLowerCase()))) // GitHub's names any case
   const [url] = urls
   if (urls.size !== 1 || saidTried.get(ws.id) === url || ws.related?.some(u => sameRef(u, url))) return // related: you moved it off, or it was
@@ -403,7 +430,7 @@ export function scanPRs(bg = false, only?: Set<string>, why = bg ? 'timer' : 'ev
   void csRefresh()
   for (const m of [scanFails, requiredAt, scannedAt, unpushedAt, remoteSaid, prNone]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones'
   // workspaces in parallel: each gh call may take seconds
-  const scanned = state.workspaces.filter(ws => (!only || only.has(ws.id)) && !ws.archived && !projectArchived(ws.project) && !away(ws) && (ws.kind === 'worktree' || ws.prUrl) && (ws.host || existsSync(ws.path)) && !(bg && !ws.prUrl && now - (noneAt.get(ws.id)?.at ?? 0) < NONE_EVERY) && !(bg && quiet(ws, now)))
+  const scanned = state.workspaces.filter(ws => (!only || only.has(ws.id)) && !ws.archived && !ws.prNever && !projectArchived(ws.project) && !away(ws) && (ws.kind === 'worktree' || ws.prUrl) && (ws.host || existsSync(ws.path)) && !(bg && !ws.prUrl && now - (noneAt.get(ws.id)?.at ?? 0) < NONE_EVERY) && !(bg && quiet(ws, now)))
   if (!scanned.length) return Promise.resolve()
   if (quietAt.size > 500) quietAt.clear() // ponytail: archived ones' too; a clear costs each one scan
   const scan = async () => {
@@ -820,7 +847,7 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
   noneAt.delete(ws.id)
   scanFails.set(ws.id, { n: 0, okAt: Date.now() }) // a new pr: no asOf
   const was0 = prs.get(ws.id)
-  if (!ws.prUrl && ws.prOff && sameRef(pr.url, ws.prOff)) return void (prs.delete(ws.id) && changed()) // detached (prDetach): not followed
+  if (ws.prNever || (!ws.prUrl && ws.prOff && sameRef(pr.url, ws.prOff))) return void (prs.delete(ws.id) && changed()) // detached (prDetach), or never one (prNever, said mid-scan): not followed
   // F81: Fix failing CI about to go for this commit: all that failed is red on the base too? (here: the PR is compared whole)
   // F98: the switch off: asked too, at every scan (baseCi.ts keeps an answer 10 minutes for all of a repo's PRs), so the next step says it
   if (!lab && !ws.prLinked && pr.state === 'OPEN' && pr.checks === 'fail' && pr.head && (!ws.autoFix || ws.fix?.pr !== pr.number || ws.fix.ci !== pr.head || retry.has(`${ws.id}:ci`))) {

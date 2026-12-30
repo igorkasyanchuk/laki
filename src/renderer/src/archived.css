@@ -1,0 +1,6 @@
+/* U362: Archived workspaces (Archived.tsx), loaded as it opens */
+.archived { display: grid; gap: var(--sp-4); }
+.archived-rows { margin: 0; padding: 0; list-style: none; max-height: 56vh; overflow: auto; }
+.archived-rows > li { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-2); border-bottom: 1px solid var(--line); }
+.archived-what { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.archived-bar { padding-top: var(--sp-3); border-top: 1px solid var(--line); }

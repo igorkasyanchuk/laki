@@ -104,7 +104,7 @@ export function useDaemon(a: DaemonCtx) {
       else if (m.ev === 'widget-say' && typeof m.notify === 'string') {
         // an extension's notify: its new words, a notification (its click: its full view, else its page) and a toast
         const w = viewRef.current?.widgets?.find(x => x.id === m.widget)
-        const open = () => setDialog(w?.full ? { widget: m.widget } : { extension: m.widget })
+        const open = () => setDialog((x => x?.full && x.on)(viewRef.current?.widgets?.find(x => x.id === m.widget)) ? { widget: m.widget } : { extension: m.widget }) // as it is at the click; off: its page, with Turn on
         if (viewRef.current?.settings.notify !== false && !document.hasFocus()) notify(w?.name ?? m.widget, m.notify, '', open, viewRef.current?.settings.notifySound) // looking at Laki: the toast is enough
         toast(`${w?.name ?? m.widget}: ${m.notify}`, open, 'Open')
       } else if (m.ev === 'widget-say') widgetSay.current?.(m.widget, { toast: m.toast, modal: m.modal, close: m.close }, m.ws)
@@ -236,7 +236,7 @@ export function useDaemon(a: DaemonCtx) {
         const t = viewRef.current?.tabs.find(x => x.id === m.tab)
         const name = t?.name ?? 'its agent'
         const what = noteCut(String(m.text ?? ''))
-        const text = m.failed ? `Not sent to ${name}: ${m.failed} (${what})` : `${m.queued ? `Queued for ${name}, busy now` : `Sent to ${name}`}: ${what}`
+        const text = m.failed ? `Not sent to ${name}: ${m.failed} (${what})` : `${m.queued ? `Queued for ${name}, busy now` : `Sent to ${name}`}${m.late ? `, ${Math.round(Number(m.late) / 60_000)} min late` : ''}: ${what}`
         notify('Message for later', text, m.failed ? '' : String(m.tab), () => t && (setDialog(null), selectTab(t.id)), viewRef.current?.settings.notifySound)
         toast(text.slice(0, 160), undefined, undefined, !m.failed)
       } else if (m.ev === 'scheduled') {

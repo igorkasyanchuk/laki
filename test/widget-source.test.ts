@@ -3,7 +3,7 @@
 import { capOk, capSays, spentMore } from '../src/daemon/widgetSpend.ts'
 import { strict as assert } from 'node:assert'
 import { createServer } from 'node:http'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, sleep, until, shared } from './helpers.ts'
@@ -139,6 +139,41 @@ test('an AI source: the agent of Settings › Extensions (or its own profile) an
   await rig.rpc('widgetSet', { id: 'slack', source: { kind: 'ai', prompt: 'x', tools: 'Bash(git log --oneline:*)' } })
   const check = await rig.cli('widget', 'check', 'slack')
   assert.match(check.out, /not run: an agent makes its data/)
+})
+
+test("F281: an AI source's schema: an answer that fits is its data; prose, half a JSON or another shape leaves the last data, says where, and runs once", async t => {
+  const rig = await world(t)
+  const dir = join(rig.data, 'widgets', 'shaped')
+  mkdirSync(dir, { recursive: true })
+  const schema = { type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['n'], properties: { n: { type: 'integer' } } } } }
+  writeFileSync(join(dir, 'widget.json'), JSON.stringify({ name: 'Shaped', source: { kind: 'ai', prompt: 'data 1', schema }, sample: { data: { n: 5 } }, ui: { type: 'text', value: 'n is {{data.data.n}} {{text}}' } }))
+  await rig.rpc('widgetReload')
+  const calls = () => (existsSync(rig.env.FAKE_LOG) ? rig.fakeLog().filter((l: any) => l.bin === 'claude' && l.args.includes('--output-format')) : [])
+  // one run of a prompt: how many calls it took, and what the extension holds after
+  const run = async (prompt: string, with_: object | null = schema) => {
+    const n = calls().length
+    await rig.rpc('widgetSet', { id: 'shaped', on: true, source: { kind: 'ai', prompt, ...(with_ && { schema: with_ }) } })
+    await until(async () => calls().length > n && !(await find(rig, 'shaped')).running, `${prompt} ran`)
+    await sleep(600) // a second ask would come now
+    return { calls: calls().length - n, error: (await find(rig, 'shaped')).error as string | undefined, html: (await rig.rpc('widgetRender', { id: 'shaped' })) as string }
+  }
+  const good = await run('data 2')
+  assert.deepEqual([good.calls, good.error], [1, undefined])
+  assert.match(good.html, /n is 9/)
+  const said = calls().pop().args
+  assert.match(said[said.indexOf('--append-system-prompt') + 1], /matches this JSON Schema:[\s\S]*"required":\["data"\][\s\S]*A sample/)
+  for (const [prompt, why] of [['words only', /\$: no JSON in it/], ['half', /\$: no JSON in it/], ['json other', /\$\.data: missing/]] as const) {
+    const r = await run(prompt)
+    assert.equal(r.calls, 1, `${prompt}: not asked again`)
+    assert.match(r.error ?? '', why, prompt)
+    assert.doesNotMatch(r.error ?? '', /Just words|nine/, 'never what it answered')
+    assert.match(r.html, /n is 9/, 'its last data')
+  }
+  const free = await run('words only', null)
+  assert.equal(free.error, undefined, 'none given: any answer, as before')
+  assert.match(free.html, /Just words/)
+  await assert.rejects(rig.rpc('widgetSet', { id: 'shaped', source: { kind: 'ai', prompt: 'x', schema: { type: 'string' } } }), /"object" or "array"/)
+  await assert.rejects(rig.rpc('widgetSet', { id: 'shaped', source: { kind: 'ai', prompt: 'x', schema: { type: 'object', $ref: '#/x' } } }), /\$ref/)
 })
 
 test("an AI source's agent asks for a tool it may not use: the app's dialog; Always keeps it, Revoke asks again", async t => {
@@ -447,4 +482,39 @@ test('F135: a Codex agent names no dollars: its tokens at their API price count,
   assert.equal((await rig.rpc('widgetAction', { id: 'cxcosts', action: 'say' })).ok, true)
   const { spent } = await find(rig, 'cxcosts')
   assert.ok(spent.usd > 0 && spent.runs === 1 && !spent.noCost, JSON.stringify(spent))
+})
+
+test('S114: a page’s network: off, the exact https origins you list, or all; checked first, an empty list opens nothing; the user’s alone; a changed list is another hash', async t => {
+  const rig = await fresh(t)
+  const d = join(rig.home, 'exts', 'dash')
+  mkdirSync(d, { recursive: true })
+  writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Dash' }))
+  writeFileSync(join(d, 'widget.html'), '<p id="x"></p><script>fetch("https://api.example.com/x")</script>')
+  await rig.rpc('settingsSet', { widgetDirs: [join(rig.home, 'exts')] })
+  await rig.rpc('widgetReload')
+  const view = async () => (await rig.rpc('state')).widgets.find((w: { id: string }) => w.id === 'dash')
+  const csp = async () => (await fetch(`http://127.0.0.1:${rig.info().port}/widget/dash?key=${(await view()).key}`)).headers.get('content-security-policy')!
+  const hash = async () => (await rig.rpc('widgetWhat', { id: 'dash' })).hash
+  const off = /; img-src data:; font-src data:$/
+  assert.match(await csp(), off)
+  const none = await hash()
+  await rig.rpc('widgetSet', { id: 'dash', net: true })
+  assert.match(await csp(), /; connect-src https:; img-src data: https:; font-src data: https:$/)
+  const all = await hash()
+  await rig.rpc('widgetSet', { id: 'dash', net: ['https://cdn.example.com:8443', ' HTTPS://API.example.com/ ', 'https://api.example.com'] })
+  assert.deepEqual((await view()).net, ['https://api.example.com', 'https://cdn.example.com:8443'])
+  assert.match(await csp(), /; connect-src https:\/\/api\.example\.com https:\/\/cdn\.example\.com:8443; img-src data: https:\/\/api\.example\.com https:\/\/cdn\.example\.com:8443; font-src data: https:\/\/api/)
+  const two = await hash()
+  await rig.rpc('widgetSet', { id: 'dash', net: ['https://api.example.com'] })
+  assert.equal(new Set([none, all, two, await hash()]).size, 4, 'each another hash: asked again')
+  for (const bad of ['http://api.example.com', 'https://api.example.com/v1', 'https://me:pw@api.example.com', 'https://*.example.com', '*', 'https:', '', "https://a.example.com;script-src 'unsafe-eval'", 'https://a.example.com?x', 'data:', 7])
+    await assert.rejects(rig.rpc('widgetSet', { id: 'dash', net: ['https://ok.example.com', bad] }), /an https site by its origin alone/, String(bad))
+  assert.deepEqual((await view()).net, ['https://api.example.com'], 'nothing changed by a refused one')
+  await rig.rpc('widgetSet', { id: 'dash', net: [] })
+  assert.match(await csp(), off, 'an empty list: nothing')
+  assert.equal(await hash(), none)
+  for (const net of [true, ['https://api.example.com'], []]) await assert.rejects(rig.rpc('widgetSet', { id: 'dash', net, agent: true }), /only you can change its network access/)
+  await rig.rpc('widgetSet', { id: 'dash', net: true })
+  await rig.rpc('widgetSet', { id: 'dash', net: false, agent: true }) // off is anyone's
+  assert.match(await csp(), off)
 })

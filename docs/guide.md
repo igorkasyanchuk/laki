@@ -171,6 +171,9 @@ changing it: [AGENTS.md](../AGENTS.md).
   conflict, the conflicts chip (the PR's, or one beside *↓n*) says where, *2 files, 3 places*; its click lists each
   file with its places and kind (content, delete/modify, rename), and one opens it in the Review tab (a lock file:
   regenerate it). The message its agent gets names them too.
+- A git command that stopped halfway (sleep, a restart, a full disk) leaves a lock file, and Ship, *Update* and commits fail
+  on it from then on. Laki names it: left over, *Remove lock and try again* takes it away and goes on; while a git still runs
+  in that repository, or under a minute after it was made, Laki says who holds it and leaves it. An agent can't remove one.
 - **Conflicts by hand**: when git stopped in the middle of a merge, a rebase, a cherry-pick or a revert, the status
   bar's *⚠ Merging · 2* (or *By hand* on the card over the prompt, or ⌘K) opens each conflicted file: *Mine*, *Theirs*,
   *Both*, *Edit* or *Send this one to agent* for each place, or one whole side (a binary, a file one side deleted). Mine
@@ -721,7 +724,8 @@ selected workspace's PR is in the status bar.
   buttons: *Send now*, *Edit…* (the message, who gets it, the time), *Cancel it*. As it's due the message goes in, or waits in
   the agent's queue while it's busy (Laki AI: asked once it's free), and a notification says so (Laki AI's: once it
   answers). One for an agent goes with Laki's window closed too, and after a restart (within half a minute of its
-  time); its tab closed by then, it stays with *Not sent* and why, for *Try again now* or *Cancel it*. One for Laki AI
+  time); found over an hour late (the Mac slept, Laki was off), it isn't typed: *Needs you* asks, with *Send now* and *Drop it*;
+  its tab closed by then, it stays with *Not sent* and why, for *Try again now* or *Cancel it*. One for Laki AI
   needs the window: due while it was closed, it isn't sent, and a message says so as it opens.
   Instead of a time, *When…*: the workspace's PR's checks pass, it merges, it gets a review, or another workspace is done
   (`laki send <ws> --when checks "…"`; by the clock, `--at "tomorrow 9:00"`: `laki send --later` lists what waits, `laki send --cancel <id>` takes one back). The strip says what that does now. Checks that fail, or a PR closed without merging:
@@ -763,6 +767,8 @@ selected workspace's PR is in the status bar.
   git workspace on a branch with no PR found: one opened another way, by its URL or number; also the status bar's
   *+ PR* and *Info*'s PR section; a PR whose branch is another one is only linked: its status, no PR switches;
   *Detach PR #n*: the PR only related, kept off the workspace, its branch's own too, until you attach it again;
+  *Never attach a PR*: for a session that needs none: its PR goes, no other comes (a new push, `laki pr`, its agent's
+  words), its PR switches rest and GitHub isn't asked about it, until *Attach PRs again*;
   one with no PR on its branch gets the PR its agent names in its last answer by itself, as a scheduled run's that
   pushed under another branch name: one link of the repo's own remotes),
   *Approve PR #n…* (someone else's open PR), *Compare the race* (a race's
@@ -1005,7 +1011,8 @@ shows, ⌘1…⌘9 reach them all, and a tab dropped on *+N* goes last.
   base branch when origin has it, else the repo's default). The sheet: on the left the uncommitted files, each with a
   box (unticked ones stay uncommitted) and its +/−, a click shows its diff (a box on each hunk: unticked ones stay
   uncommitted too), and a mark after the name on one to read
-  with care (a migration, auth, a lockfile, deletes: the same as the Review tab's, from the diff, no model); on the right the commit message, the PR's
+  with care (a migration, auth, a lockfile, deletes: the same as the Review tab's, from the diff, no model); on the right the commit message (its subject; ⏎ or *Add a description* for a body, a paste of several
+  lines split in two; a count from 50 characters on, yellow past 72, where GitHub cuts it: it stops nothing), the PR's
   title and body (from the workspace's name, its first prompt and the agent's last answer, no model asked), its base
   branch (a menu, the remote's first; one you pick that isn't on the remote holds *Open PR* and says so, *It's there* if
   Laki's last fetch missed it) and reviewers (on GitHub, the repo's CODEOWNERS owners of what it changes to start, you left out: take out any;
@@ -1195,7 +1202,12 @@ email address only, unless you leave the email out on purpose (below).
 - When the page can't reach Laki it says why: Cloudflare's sign-in ran out (it reloads, to sign in again), the
   link ended (remote access stopped or started again: open the newest one), or the Mac is out of reach.
 - *Address*: *Tailscale* (recommended when it's on this Mac: stable and private), *My domain* (once your named
-  tunnel is set up in Settings › *Tunnels*) or *Quick tunnel* (a random trycloudflare.com address, new each start).
+  tunnel is set up in Settings › *Tunnels*), *Local network* (below) or *Quick tunnel* (a random trycloudflare.com address, new each start).
+  *Local network*: no tunnel and no internet: another device on this Mac's Wi-Fi opens `https://<this Mac's address>:4870` by the
+  QR and a PIN, both new each start. The certificate is Laki's own, so the browser warns: on Android or a computer go on once the
+  SHA-256 it shows is the one in Settings; an iPhone or iPad needs the certificate installed and trusted (AirDrop it with *Show the
+  certificate in Finder*; Settings › General › VPN & Device Management, then About › Certificate Trust Settings). It stops with
+  *Stop*, its time, a restart of Laki, or when the Mac leaves that network, and never starts by itself. It needs `openssl` (macOS has it).
   Tailscale and My domain keep their address, so a bookmark on your phone keeps working; a quick tunnel's changes
   every time. *My domain* is at `https://<name>.<your domain>` (the name: `laki` unless you type another), through
   your named tunnel's cloudflared (Expose's permanent tunnels share it), with Laki's PIN always: cloudflared can't
@@ -1697,6 +1709,8 @@ line, after the tab restarts.
   on GitHub as you (⌘⏎ too), only when you click it; an agent can't. *Send to the agent* puts the whole thread, or one
   comment (its own *Send to the agent*), into the agent's prompt, marked as outside text (anyone can write on an
   issue), for you to say what to do with it. *On GitHub* opens it there.
+  The workflow runs about it, or about the workspace's pull request, are a line under its title (a click opens the run); Workflows'
+  *Runs* shows each run's *PR #412* or *Issue #88*, and its filter finds *#412*, *acme/web#412* or words of the title.
 - *Canvas*: screens an agent drew for you to review at once, each an HTML page at its real size (a 390×844 phone
   screen, a 1440×900 page, each state of a flow), side by side where the agent put them. Ask for "three onboarding
   screens and the landing page" and the agent puts each with `laki canvas put` (MCP's `laki_canvas`); the tab shows
@@ -2328,7 +2342,7 @@ prompt* gives any AI chat the whole format with what you typed;
 save the files it gives you in `<data>/widgets/<id>/` and press *Reload extensions*. Or install the *Extension
 creator* skill (Settings › Agent skill) and ask your agent ("an extension with my open issues"). An extension without a script is drawn inside the app; one whose page has a `<script>` runs in a
 sandboxed frame that can't reach the app, nor the network unless you turn on its *Network access* (then its page may
-fetch from and show images of https sites; its data otherwise comes from its fetch, which always has the network).
+fetch from and show images of the https sites you list, or of all; its data otherwise comes from its fetch, which always has the network).
 Most draw with the **UI kit**: widget.json's `ui`, elements as JSON (stats, lists, tables, charts, forms, tabs…) that
 follow the theme and fit any size; Settings › Extensions › *UI kit* shows each with its sample and its JSON to copy
 (`laki widget kit` in a terminal), and its *What it can do*, *Typography*, *Colors* and *Icons*. `laki widget` lists, reloads, fetches and renders them.
@@ -2873,7 +2887,8 @@ as it scrolls by. Math in LaTeX is typeset there too: `$$ … $$` on lines of it
 *Copy LaTeX*, `$ … $` inside the sentence. Only Pandoc's rule counts as math: no space just inside the dollars and no
 digit right after the closing one, so "$5 and $10" stays text (`\$` is a dollar). A formula it can't read shows as
 written, and copying a selection gives the LaTeX back. Notes and Specs' editors show it as typed.
-⌥-click types it into the workspace's last shell tab at its prompt instead. A block with a hidden character in it (a bidi mark, a zero-width space, a control) has Copy only.
+⌥-click types it into the workspace's last shell tab at its prompt instead. A block with a hidden character in it (a bidi mark, a zero-width space, a control) has Copy only. Your own messages show their code too (a ``` block with *Copy*,
+`code` in a line); the rest of what you typed stays as you typed it.
 
 What you send is in the chat at once (*Sending…*, *Sent*, or that the agent reads it at its next step) and becomes the
 chat's own line. A finished answer taller than the pane has *Read from the start* at the chat's end; as you read inside a
@@ -3127,11 +3142,12 @@ card asks you first. Servers that need a sign-in aren't reached. Settings › La
 
 **UI in answers**: an agent can put a small fenced `laki-ui` block in its answer (the laki skill says how): UI kit JSON
 (`laki widget kit` lists the elements) that Reader draws with Laki's own controls, a table, stats, a checklist,
-choices. A button with `"do": "send"` sends its prompt back to the agent as your pick; a link opens in the browser, and asks first, with the whole address,
+choices. A button with `"do": "send"` sends its prompt back to the agent as your pick: at once when its label is the prompt,
+else the whole prompt shows under it first, with *Send* and *Edit* (into the box); a link opens in the browser, and asks first, with the whole address,
 when the block doesn't say which site it goes to.
 Elsewhere (the terminal, a shared page) it's the JSON as code. Laki AI and a bot draw one in their chat too (a chart, a
 row of numbers, a table, in the first four blocks of an answer): a button whose words are its own label sends them as
-your message, any other puts its words in the box for you to read and send. On Telegram, in a push and on the Bots
+your message, any other shows them under it (hidden characters too), with *Send* and *Edit*. On Telegram, in a push and on the Bots
 list, a block is one line: *(a chart: open Laki to see it)*. A picture, a GIF or a short video it saved, on a line of
 its own (`![what it shows](its path)`), shows in the message: thumbnails in a row (a click shows one big: ← →, *Copy
 image*, *Show in Finder*), a GIF that plays (reduced motion: Play), a video card that loads only when you press Play.
@@ -3339,7 +3355,7 @@ them all on or off); drag its right edge to resize it (a double-click: back to i
 rail* (its icon there with a dot while it works, asks or has news; the rail holds 5 pins in all, with workspaces,
 specs and brainstorms), *Move under ›* a lead or *Move out* (a helper's Done: goes to its lead, not to you; its questions still come to you; a lead's helpers fold under it, *▸ N helper bots*; one level only), *Turn off*, *Delete…* (the workspaces it started stay; a lead's helpers move out; *Undo*, or *Deleted (n)* under the list, or `laki bot restore <name>`, brings it back within 30 days: its instructions, memory, tasks, chats and routines, turned off; its secrets' values are gone for good; then it goes to the Trash). The rail's Bots opens on the one you had last. *+ New
 bot* starts from a Maintainer, a Reviewer or a Release helper (each with an About and Instructions to edit), or from
-nothing, or from a team (*Release crew*, *Maintenance*, *Review desk*: a lead and helpers under it, the helpers ticked,
+nothing (its *Projects* and *Spend a day* asked there too: none, every project and no cap), or from a team (*Release crew*, *Maintenance*, *Review desk*: a lead and helpers under it, the helpers ticked,
 each one's name, the projects they share and a spend a day split evenly; made all at once or not at all), its icon from the same picker as a project's (or *Character*: a small face in its color that shows what it's
 doing: looking side to side while it works, a hand up when it asks, a smile for news, eyes shut when idle or off), then what it runs with (each choice says ready or why not) and
 what it may do (*Laki only* or *Ask me*; *Full* in its Settings). A bot's tabs: **Chat** is a Laki AI chat of its own: your task,
@@ -3358,7 +3374,7 @@ chat*), an edited one shows its text before on hover, and a deleted one has *Und
 to report and what never to do, after About in its every prompt; *Goal*: one line it works toward, in every prompt
 and over its message box (Edit there), `laki bot set <name> --goal "…"`; its scheduled tasks; *Fresh chat*: never, daily at a time, after a number of turns or at a share of its context, only while it's idle and asks you nothing, with *Keep a summary of the old chat in its memory*; the chats it ended under *Previous chats*, to read or delete; its tasks, check-ins and routines stay (`laki bot set <name> --fresh daily@04:00|turns:40|context:70|never [--summarize]`); On), *Runs with* (Settings ›
 AI's backend or another, any of your profiles: its account; a model, an effort), *Limits* (*Projects*: ticked, it
-acts only there, none: every project; *Spend a day* in dollars: past it, what other bots and its scheduled tasks give it waits in its Tasks till midnight; your own message is refused, saying from when; it holds inside a turn too with Claude Code (a version with `--max-budget-usd`) and OpenRouter: the turn ends with what it did, *Add $5 today and go on* or *Leave it*, and one Laki started goes on the next day; the other backends are checked between turns). A workspace a bot started says
+acts only there, none: every project; *Spend a day* in dollars: past it, what other bots and its scheduled tasks give it waits in its Tasks till midnight; your own message is refused, saying from when; it holds inside a turn too with Claude Code, Codex, OpenRouter and Your endpoint (where its answers say a cost, or Laki knows the model's price): the turn ends with what it did, *Add $5 today and go on* or *Leave it*, and one Laki started goes on the next day; Grok, Antigravity and OpenCode are checked as a turn ends). A workspace a bot started says
 *created by <bot>* in its Info and its tab bar, a click to its chat. A bot follows the workspaces it started: an
 agent's turn ending, asking you, a failed Done check, its PR's checks or review wake it, and the chat shows a small
 *Laki* line of what happened before its answer. It follows a workspace until 6 wake-ups in a row find nothing moved there (its changes, its PR,
@@ -3391,6 +3407,8 @@ messaged. A bot's question shows in Needs you, with its answers to press right t
 asks one or reports to one; an agent may hand one a task (`laki bot ask`), and the bot hears it as that workspace's
 request, never yours. A bot that sends a task to a workspace it didn't start hears when that agent's turn ends (once,
 no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its MCP tool, `laki_tell_bot`). Off, the rail's Bots goes and every ask is refused; the bots are kept.
+*About*, *Instructions* and *Goal* save as you click away, with *Undo* in the toast; *History* under each keeps the last 10 it was
+before, with *Restore*. They go with the bot when it's deleted (30 days in Deleted, as all of it), and an export has none of them.
 
 **Its own work.** Its **Tasks** tab is its task list (it keeps it with its tools; a waiting one says what it waits on,
 its agent, CI, a review, you or a time, and for how long; one that waits on other tasks of its own says *after …*, and
@@ -3595,7 +3613,10 @@ Two bots don't take one issue: one that asks for a workspace for an issue somebo
 where, whose and which PR. It may still start another by saying why, which its Activity shows. Your own starts are never held.
 A small question can say what the bot does by itself: *Goes with release-2 at 10:00*, 10 minutes to 24 hours on. Nobody
 answered by then: it goes with that option, once, as its own turn (never your approval), and *Change* on the question sends your
-pick after. *Wait for me*, an answer or any message of yours before that drops the time. While the bot is off, paused, quiet or
+pick after. *Wait for me*, an answer or any message of yours before that drops the time. If the time passed while the Mac slept or Laki
+wasn't running, you get ten minutes more first, with the Mac awake. A push, Telegram and Slack say the same,
+*No answer by 10:00: it goes with “release-2”*, with *Wait for me* beside the answers; the message there then says what became of
+it. While the bot is off, paused, quiet or
 past its spend it waits, and the question says why. Never one Laki acts on: a merge, a delete, money, a secret, a permission.
 A bot's open question stays docked over its chat's box, with its answers and Open (to its card in the chat), so new
 lines never push it out of sight; with more than one, 1 of n and arrows. It goes once answered.
@@ -3926,7 +3947,7 @@ title large at the top and small in the glass head once you scroll.
   view](#reader-view)), *Done check* (on: each project's own, [above](#done-check)), *Collision radar* (off: worktrees whose changes meet, checked on their own, [above](#collision-radar)), *Delete archived workspaces* (Never, or after a day to a month:
   the workspace goes, its branch stays), *Archive workspace when its PR merges* (off) and *Archive workspaces untouched for* (off).
 - *General* › *Power*: *Keep the Mac awake while agents work* (off: while any agent works
-  or waits for your answer, the Mac doesn't sleep, on battery too; the screen still turns off and locks unless *Keep
+  or waits for your answer, a bot or Laki AI answers, a bot's background command runs or a workflow computes, the Mac doesn't sleep, on battery too; the screen still turns off and locks unless *Keep
   the screen on* under it is on too (off), and closing the lid still sleeps it; on battery under 20% with agents at
   work, a notice and a push say so once, with *Stop all n*), *When everything is done* (Do nothing, the default; Sleep, Lock the screen or Shut down: once
   every agent working or asking you, workflow run and scheduled task due within the hour that was going is done, a
@@ -4344,6 +4365,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   asks once per file until it quits: its scripts then run as a local file, and an agent may have written it; *Laki's
   viewer* there opens it in Laki instead). Over remote access (no app) it's Laki's sandboxed page of it, which can
   `fetch()` the files beside it (a report's JSON), nothing from the internet.
+  *Delete* (an artifact's right click, ⌘⌫ on a card or the one shown big, which goes on to the next; several at once in *Larger*:
+  ⌘-click or ⇧-click them) takes them away with *Undo*; past 10 it asks. They stay in `scratch/.deleted/` of the workspace's
+  storage folder for a week. Never Laki's own (proofs, briefs, recorded flows), and no agent can do it.
 - **Important artifacts:** right click an artifact › *Mark as important* (a star on a bot's Artifacts tab, or say it in its
   chat): it comes first in Artifacts, in the bot's tab, in ＋ › *Artifacts…* and in Search, 12 a workspace. A link's mark is its
   pin. A bot's important files and links, and its workspaces', are chips over its chat: one click opens a file there, a link in
@@ -4669,7 +4693,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   "<question>"` asks it and prints its reply, `laki send @<name>` tells it something; MCP's `laki_name` and
   `laki_ask_agent` do the same. Each message has an id; `laki inbox` (MCP's `laki_inbox`) lists the ones an agent hasn't
   read (not one you took out of its queue before it was sent: `--all` shows it as cancelled), `laki inbox reply <id> <text>` answers one, and `laki shared` (`laki_shared`) keeps a workspace's facts its agents
-  share: `list`, `get <key>`, `set <key> <value>`, `rm <key>` (a port, a decision; Info › Shared facts shows them). The workspaces a bot starts for one task (from one of its chats) share a board of their own too: `laki shared --task` (`laki_shared` with scope *task*); a workspace outside that task can't read it, and the bot's Workspaces tab shows it, with Delete. `laki ask` comes back at once when the one asked is waiting for you. `laki sleep <tab>` puts a tab's agent to sleep (its chat kept, a message wakes it); an
+  share: `list`, `get <key>`, `set <key> <value>`, `rm <key>` (a port, a decision; Info › Shared facts shows them). An agent can't write over a fact of another's, or yours, that it hasn't read: it's told who set what and when (`--replace` does it anyway). `--if-free` sets only a key nobody has, so of two that claim one piece of work, one gets it and the other reads *taken: by codex* (exit 1). The workspaces a bot starts for one task (from one of its chats) share a board of their own too: `laki shared --task` (`laki_shared` with scope *task*); a workspace outside that task can't read it, and the bot's Workspaces tab shows it, with Delete. `laki ask` comes back at once when the one asked is waiting for you. `laki sleep <tab>` puts a tab's agent to sleep (its chat kept, a message wakes it); an
   agent may do it only to the helper tabs it opened (`laki tab --reuse` sends a new task to an idle or asleep one of them
   instead of a new tab; past 3 idle ones, the oldest you never typed in sleeps on its own). A helper (a tab an agent opens
   in its own workspace, or a bot opens) you never typed in sleeps 5 minutes after its turn ends (Settings › Resources ›
@@ -4961,7 +4985,7 @@ laki check fix-the-login --wait                          # yours: its Done check
 laki wait-on "CI on main"                                # (in an agent's tab) its workspace waits on that: out of Needs you till it asks or starts again; --done: over
 laki wait-on --until checks ["the release"]             # (in an agent's tab) it ends its turn, and one message wakes it as its PR's checks are done, passed or failed; merged, review (a new one), ws:<id>,<id>… (those workspaces' agents all done, or one asks you; 8 at most), shared:<key> (that fact of `laki shared` changes: its new value comes with it), task:<key> (a fact of its bot task's board is there). One at a time, a day at most; the strip over its tab has a ×, and your own message to it calls it off; a PR closed without merging is told too
 laki --version                                          # this CLI's version, and the daemon's when it runs
-laki doctor                                             # git, gh, the agents, hooks: ✓ ● ✗ and a fix each; exit 1 on a ✗; then daemon.log's most repeated lines of the last 24 hours
+laki doctor                                             # git, gh, the agents, hooks, what the window's view costs: ✓ ● ✗ and a fix each; exit 1 on a ✗; then daemon.log's most repeated lines of the last 24 hours
 laki doctor --fix                                       # the safe repairs first, each said: outdated skills and laki command rewritten, stale worktree links relinked, a repo's accidental core.bare=true set back to false
 laki doctor --bundle | pbcopy                           # diagnostics for a bug report (redacted): Help › Copy diagnostics too
 laki doctor --disk                                      # what each workspace takes on disk, and the free space (Settings › Resources › Disk)

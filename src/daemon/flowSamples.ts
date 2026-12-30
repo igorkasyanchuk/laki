@@ -3,6 +3,7 @@
 // Run's sheet replaces its ws)
 const SAMPLE_PR = { number: 412, url: 'https://github.com/acme/web/pull/412', title: 'Fix the login redirect', draft: false }
 const SAMPLE_EVENTS: Record<string, Record<string, unknown>> = {
+  'turn.start': { prompt: 'Fix the login redirect: it drops the page you were on.' },
   'turn.done': { last: 'Done: the redirect goes back to the page you were on; tests pass.', seconds: 95 },
   'turn.failed': { error: 'API Error: 500', limit: false },
   'turn.long': { minutes: 130 },
@@ -37,7 +38,7 @@ const SAMPLE_EVENTS: Record<string, Record<string, unknown>> = {
   'pr.new_commits': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', branch: 'faster-cart', sha: '3f2c1a9', by: 'octocat' },
   webhook: { name: 'deploys', event: 'deployment_status', body: { deployment_status: { state: 'failure' } } },
 }
-const SAMPLE_TAB = ['turn.done', 'turn.failed', 'turn.long', 'turn.waiting', 'script.done', 'limit.hit', 'tab.new'] // a tab's events: event.tab too
+const SAMPLE_TAB = ['turn.start', 'turn.done', 'turn.failed', 'turn.long', 'turn.waiting', 'script.done', 'limit.hit', 'tab.new'] // a tab's events: event.tab too
 export function sampleOf(name: string): Record<string, unknown> {
   const ws = { id: 'sample', name: 'fix-login', project: 'web', branch: 'fix-login', pr: SAMPLE_PR.url }
   return { event: name, at: Date.now(), ws, ...(SAMPLE_TAB.includes(name) && { tab: { id: 'sample', name: 'claude', agent: 'claude' } }), ...(name.startsWith('custom.') && { data: { text: 'hello' } }), ...SAMPLE_EVENTS[name] }

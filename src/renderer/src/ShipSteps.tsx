@@ -1,13 +1,14 @@
 // V106: the Ship sheet while its ship runs: four steps, the terminal a click away; how it ended: the PR, or what failed
 import { useEffect, useRef, useState } from 'react'
 import { shipFixPrompt, type ShipRun, shipRows } from '../../shared/shipSteps'
+import { lockIn } from '../../shared/gitLocked'
 import { openExternal } from './api'
 import { Glyph } from './Glyph'
 import { Icon } from './ui'
 import { prNo } from './text'
 
 const CLOSES = 6000 // went well: it closes by itself, not under the mouse
-export function ShipSteps({ run, lab, onAgent, onShow, onBack, onClose }: { run?: ShipRun /* none yet: asked for */; lab?: boolean; onAgent?: (text: string) => Promise<unknown> /* U351: to the workspace's agent (none: no button); sent: the sheet closes */; onShow: () => void; onBack: () => void; onClose: () => void }) {
+export function ShipSteps({ ws, run, lab, onAgent, onShow, onBack, onClose }: { ws: string; run?: ShipRun /* none yet: asked for */; lab?: boolean; onAgent?: (text: string) => Promise<unknown> /* U351: to the workspace's agent (none: no button); sent: the sheet closes */; onShow: () => void; onBack: () => void; onClose: () => void }) {
   const over = useRef(false)
   const ok = run?.end === 'ok'
   const [sending, setSending] = useState(false)
@@ -41,6 +42,7 @@ export function ShipSteps({ run, lab, onAgent, onShow, onBack, onClose }: { run?
             Send to agent
           </button>
         )}
+        {run?.end === 'failed' && lockIn(run.said ?? '') && <button type="button" className="primary" onClick={() => void import('./GitLock').then(m => m.lockAsk(ws, run.said!)).then(y => y && onBack(), (e: Error) => setErr(e.message))}>Look at the lock</button>}
         {run?.end === 'failed' && <button type="button" className={onAgent ? undefined : 'primary'} onClick={onBack}>Back to the form</button>}
         {run?.end === 'failed' && run.said && <button type="button" onClick={() => copy(run.said!)}>{copied ? 'Copied' : 'Copy'}</button>}
         <button type="button" onClick={onShow}>Show output</button>

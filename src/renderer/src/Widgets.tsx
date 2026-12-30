@@ -20,8 +20,10 @@ import { ask, escapes, Icon, IconButton, isIconName, type MenuItem, act as press
 import { type Frame, frameNext } from './widgetFrame'
 import { diagramsIn } from './MarkdownView'
 import { clock } from './text'
+import { netKey } from '../../shared/widgetNet'
 
 export type WidgetApi = {
+  face?: (id: string, sample: boolean | string, ws?: string) => Promise<{ label?: string; badge?: string; tip?: string }> // U361: a button's words over a sample
   render: (id: string, full: boolean, sample?: boolean | string, cells?: [number, number], ws?: string, turn?: TurnAt) => Promise<string | null> // turn (P5): a turn chip's data; sample: widget.json's made-up data (a name: fixtures/<name>.json's); cells: where it shows (the UI kit's size); ws: a per-workspace one's instance
   context?: (id: string, full: boolean, sample?: boolean | string, ws?: string, turn?: TurnAt) => Promise<Record<string, unknown> | null> // F126: a JS page's new data, for one that takes it (laki.onData)
   run: (id: string, ws?: string) => Promise<unknown>
@@ -142,7 +144,7 @@ export const KitFailed = ({ why }: { why: string }) => (
 export const inWs = (w: WidgetView, ws: string | null | undefined): WidgetView => {
   if (!w.scope) return w
   const i = ws ? w.inst?.[ws] : undefined
-  return { ...w, here: ws ?? null, at: i?.at, error: i?.error, fail: i?.fail, running: i?.running, mock: i?.mock, hidden: i?.hidden, fx: i?.fx, ...(i && { label: i.label, badge: i.badge, tip: i.tip }) }
+  return { ...w, here: ws ?? null, at: i?.at, error: i?.error, fail: i?.fail, running: i?.running, queued: i?.queued, mock: i?.mock, hidden: i?.hidden, fx: i?.fx, ...(i && { label: i.label, badge: i.badge, tip: i.tip }) }
 }
 const wsOf = (w: WidgetView) => w.here ?? undefined
 const noWs = (kit: Kit) => kit.uiHtml({ type: 'empty', icon: 'folder', text: 'Select a workspace' }, {}, {})
@@ -197,7 +199,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
       if (w.key)
         daemonBase().then(b => {
           if (!live) return
-          const o = { id: w.id, key: w.key!, at: w.at, rev: w.rev, net: w.net, ws: w.here ?? undefined, full, sample, size, turn, hide, cfg, theme }
+          const o = { id: w.id, key: w.key!, at: w.at, rev: w.rev, net: netKey(w.net), ws: w.here ?? undefined, full, sample, size, turn, hide, cfg, theme }
           const load = (f: Frame) => ((shown.current = f), setSrc(f.src))
           const next = frameNext(shown.current, b, o)
           if (next !== shown.current || !api.context) return load(api.context ? next : frameNext(undefined, b, o))
@@ -226,7 +228,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
       e => live && setErr(String(e?.message ?? e)),
     )
     return () => void (live = false)
-  }, [kit, w.id, w.js, w.at, w.js ? w.error : '', w.fx, w.rev, w.icons, w.net, w.here, none, full, config, w.key, theme, sample, size, hide, turn?.tab, turn?.at]) // fx: its facts changed; icons: the pack, width or size Settings picked (the daemon draws a template's); net: Network access's CSP needs the page loaded again; hide: drawn without what it hides
+  }, [kit, w.id, w.js, w.at, w.js ? w.error : '', w.fx, w.rev, w.icons, netKey(w.net), w.here, none, full, config, w.key, theme, sample, size, hide, turn?.tab, turn?.at]) // fx: its facts changed; icons: the pack, width or size Settings picked (the daemon draws a template's); net: Network access's CSP needs the page loaded again; hide: drawn without what it hides
   // a template widget's clicks: uiBehave in its shadow root; made-up data: nothing it shows does anything (a button
   // clicked is done at once: uiBehave waits on what this returns)
   useEffect(() => {
@@ -298,7 +300,7 @@ function TermSlot({ w, k, live, api }: { w: WidgetView; k: string; live: boolean
 }
 
 // all: when it was fetched though the user hid it (its own page)
-export const status = (w: WidgetView, all = false) => (w.running ? 'fetching…' : w.paused ? w.paused : w.error && w.fail && offline(w.fail) ? oldText(w.fail) : w.error ? `failed: ${w.fail?.hint ?? w.error}` : w.hide?.at && !all ? '' : w.at ? `fetched ${ago(w.at)}` : w.every ? 'not fetched yet' : '')
+export const status = (w: WidgetView, all = false) => (w.running ? 'fetching…' : w.queued ? 'waits to fetch: four go at a time' : w.paused ? w.paused : w.error && w.fail && offline(w.fail) ? oldText(w.fail) : w.error ? `failed: ${w.fail?.hint ?? w.error}` : w.hide?.at && !all ? '' : w.at ? `fetched ${ago(w.at)}` : w.every ? 'not fetched yet' : '')
 
 // JS widgets stopped in Settings › Resources (laki-stop): unloaded until a click, wherever they show. Kept here, not in
 // a strip's state: the status bar's goes away on a Browsers page, and a stop meanwhile would be lost
@@ -493,8 +495,31 @@ export function Glyph({ w, size = 14 }: { w: WidgetView; size?: number }) {
   if (isIconName(w.icon)) return <Icon name={w.icon} size={size} />
   return <span className="widget-glyph" style={{ fontSize: size - 1 }}>{w.icon && !/^[a-z]/i.test(w.icon) ? w.icon : ([...w.name.trim()][0] ?? '?').toUpperCase()}</span>
 }
+// a button's words over a sample, as the daemon fills them (faceOf's); none yet, or an older daemon: undefined
+export function useSampleFace(w: WidgetView, api: WidgetApi, sample?: boolean | string) {
+  const [face, setFace] = useState<{ of: string; label?: string; badge?: string; tip?: string }>()
+  const of = `${w.id} ${sample}`
+  useEffect(() => {
+    if (!sample || !api.face) return
+    let live = true
+    api.face(w.id, sample, wsOf(w)).then(f => live && setFace({ of, ...f }), () => live && setFace(undefined))
+    return () => void (live = false)
+  }, [of, w.rev, w.here, JSON.stringify(w.config)])
+  return sample && face?.of === of ? face : undefined
+}
 // a button widget in a cell (the sidebar's grid, a bar): its icon, label and badge across the cell
-export function CellButton({ w, api }: { w: WidgetView; api: WidgetApi }) {
+// sample (U361): made-up data (a fixture's by its name): its words from that, never the live ones, and nothing it does: no
+// click, menu or key
+export function CellButton({ w, api, sample }: { w: WidgetView; api: WidgetApi; sample?: boolean | string }) {
+  const face = useSampleFace(w, api, sample)
+  if (sample)
+    return (
+      <button type="button" className="widget-button" data-view="button" disabled>
+        <Glyph w={w} />
+        <span className="widget-button-label">{face?.label ?? w.name}</span>
+        {face?.badge && <span className="widget-badge">{face.badge}</span>}
+      </button>
+    )
   return (
     <button className="widget-button" data-widget={w.id} data-view="button" onClick={() => click(w, api)} onContextMenu={api.menu && (e => (e.stopPropagation(), api.menu!(w, e)))}>
       <Glyph w={w} />

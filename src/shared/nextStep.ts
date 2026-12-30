@@ -81,7 +81,7 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   const done = mine.find(t => t.kind === 'agent' && t.done && t.status === 'idle')
   const changed = w.stat ? w.stat.files > 0 || w.stat.dirty > 0 : !!done
   if (done && o.git !== false) return { id: 'look', label: 'Review changes', tip: `${done.name} is done: what it changed`, tab: done.id }
-  if (w.kind === 'worktree' && changed) return { id: 'ship', label: 'Ship', tip: 'Commit, push, open a PR', tone: 'go' }
+  if (w.kind === 'worktree' && changed && !w.prNever) return { id: 'ship', label: 'Ship', tip: 'Commit, push, open a PR', tone: 'go' }
 }
 
 // the Review tab's Next (FullReview's bar, ⌘K's Review next): the other workspaces whose next step is a review, their

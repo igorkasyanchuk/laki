@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { Project, Workspace } from '../shared/types.ts'
 import { changed, findProject, findWs, git, log, save, state, worktreeDo, wsLog } from './core.ts'
+import { freshDrop } from './viewFacts.ts'
 import { brokenOf } from './files.ts'
 import { bareSet, SAFE_GIT } from './gitFence.ts'
 import { broken } from './hosts.ts'
@@ -53,6 +54,7 @@ export async function repairBare(only?: Project) {
   const did: string[] = []
   for (const p of only ? [only] : state.projects.filter(p => !p.host && !p.kind && !p.archived && bareSet(p.path))) {
     await git(p, ...SAFE_GIT, 'config', '--file', join(p.path, '.git', 'config'), 'core.bare', 'false')
+    freshDrop(`${p.path}|`)
     log(`project ${p.name}: core.bare was true, set to false`)
     did.push(`${p.name}: set core.bare back to false (it broke every worktree)`)
   }
@@ -97,7 +99,7 @@ export async function folderMove(o: { project?: unknown; ws?: unknown; path?: un
   const p = findProject(String(o.project ?? ''))
   if (p.host || p.kind) throw new Error(`${p.name}'s folder isn't one on this Mac`)
   if (o.fixBare === true) return bareSet(p.path) ? (await repairBare(p), { gone: false }) : { gone: folderGone(p) } // R5: the card's Repair
-  if (o.path === undefined) return changed(), { gone: folderGone(p) } // Check again: the view as it is now
+  if (o.path === undefined) return freshDrop(`${p.path}|`), changed(), { gone: folderGone(p) } // Check again: the view as it is now
   const to = folderOk(o.path)
   if (!folderGone(p)) throw new Error(`${p.name}'s folder is still at ${p.path}`)
   const why = await notSame(p, to)

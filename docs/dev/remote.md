@@ -10,6 +10,8 @@ each with why (most: drawn only with `bridge`, the app's window). A new one: gat
 - [Tunnels](remote/tunnels.md): Expose to the world (`remote.ts` `tunnelStart`):
 - [Webhooks](remote/webhooks.md): `inbound.ts`' server (`hookServe`, once `settings.inHooks` has one;
 - [Remote access](remote/remote-access.md): T10, off by itself: `remoteSeen` (main.ts:
+- [On the local network (M54)](remote/local-network.md): `lan.ts`: an HTTPS door on this Mac's address, a PIN always; why HTTPS, the
+  certificate, what each browser needs
 - [End to end (S14)](remote/end-to-end.md): `e2e.ts` (node:crypto) and the page's `renderer/src/e2e.ts` (WebCrypto):
 - [The page pinned (#P1)](remote/the-page-pinned.md): `shared/pins.ts`. main.ts `pinsNow`:
 - [Servers (X10, a spike)](remote/servers.md): `servers.ts`: another Laki's workspaces and asks, read only, through

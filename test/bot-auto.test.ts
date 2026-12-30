@@ -2,12 +2,13 @@
 // turn that isn't the user's; an answer or Wait for me drops it; paused, it waits and says why
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import type { AskAuto } from '../src/shared/askAuto.ts'
 import { autoOn, autoSays } from '../src/shared/askAuto.ts'
 import { fresh, openrouter, reply, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 const ASK = { question: 'Name the release branch?', options: ['release-2', 'rel/2.0'], default: 'release-2', by: '2h' }
-type Msg = { role: string; text: string; ask?: { id: string; options: string[]; picked?: string; auto?: { n: number; at: number; held?: string; done?: number } } }
+type Msg = { role: string; text: string; ask?: { id: string; options: string[]; picked?: string; auto?: AskAuto } }
 
 async function world(t: TestContext) {
   const or = await openrouter(t, [])
@@ -116,4 +117,38 @@ test('A184: default and by are for a plain question of a bot, 10 minutes to 24 h
   assert.equal(autoSays({ options: ['a', 'b'], auto: { n: 1, at: new Date(2026, 0, 1, 10).getTime() } }), 'Goes with b at 10:00')
   assert.equal(autoOn({ n: 1, at: new Date(2026, 0, 1, 10).getTime() }, 1), ' · at 10:00')
   assert.equal(autoOn({ n: 1, at: 0 }, 0), '')
+})
+
+test('A347: its time gone by while the Mac slept, or Laki was off: ten minutes awake first, and the card says why', async t => {
+  const { or, rig, asked, idle, ask, tick } = await world(t)
+  await ask()
+  const H = 3600e3
+  const at = (await asked()).auto!.at
+  const n = or.hits.length
+  // the Mac asleep from an hour in to three hours in: its time (2 h) in there
+  await rig.rpc('flowTick', { now: Date.now() + 3 * H, slept: 2 * H })
+  await tick(3)
+  const a = (await asked()).auto!
+  assert.deepEqual([(await asked()).picked, a.slept, or.hits.length], [undefined, 'mac', n], 'not gone with as it woke')
+  assert.ok(Math.abs(a.at - Date.now() - 3 * H - 600e3) < 60e3 && a.at > at)
+  assert.match(autoSays(await asked()), /^Goes with release-2 at \d\d:\d\d · the Mac was asleep$/)
+  // awake for a minute, then asleep again over those ten minutes: they start again, nobody saw it
+  await rig.rpc('flowTick', { now: Date.now() + 4 * H, slept: 0.95 * H })
+  await tick(4)
+  assert.equal((await asked()).picked, undefined, 'asleep over its ten minutes too')
+  assert.ok(Math.abs((await asked()).auto!.at - Date.now() - 4 * H - 600e3) < 60e3)
+  or.answers.push(reply({ content: 'Cut from release-2.' }))
+  await tick(4.1)
+  assert.equal((await asked()).picked, undefined, 'its ten minutes')
+  await tick(4.2)
+  await until(() => or.hits.length > n, 'then it goes')
+  await idle()
+  // Laki off over its time: the same, said so
+  await ask()
+  await rig.stop()
+  Object.assign(rig.env, { LAKI_NOW: new Date(Date.now() + 7 * H).toISOString(), LAKI_NOW_AT: String(Date.now()) })
+  await rig.start()
+  await tick(7)
+  await until(async () => (await asked()).auto!.slept === 'laki', 'ten minutes more')
+  assert.equal((await asked()).picked, undefined)
 })

@@ -1,11 +1,12 @@
 // M1: an extension's own key-value store: widgetStore's ops, its limits, a per-workspace one's per workspace, a
 // script's store helper, laki widget store, the trash taking it, an agent's write asked
 import { strict as assert } from 'node:assert'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { storeLine } from '../src/shared/widgetWords.ts'
-import { connect, fresh, until } from './helpers.ts'
+import { connect, fresh, sleep, until } from './helpers.ts'
 
 const make = (rig: any, id: string, m: object, files: Record<string, string> = {}) => {
   const d = join(rig.data, 'widgets', id)
@@ -110,4 +111,43 @@ test('U353: a store’s key deleted leaves the others, and another workspace’s
   for (const ws of [a.id, b.id]) for (const key of ['cursor', 'lastId']) await s(ws, 'set', { key, value: 1 })
   await s(a.id, 'delete', { key: 'cursor' })
   assert.deepEqual([(await s(a.id, 'all')).values, (await s(b.id, 'all')).values], [{ lastId: 1 }, { cursor: 1, lastId: 1 }])
+})
+
+test('R370: the daemon and the script write at once: both keys there, a delete beside a set too; a writer that died holds nobody; a file that is no JSON is left as it is', async t => {
+  const rig = await fresh(t)
+  make(rig, 'two', { name: 'Two', every: 1440, script: 'fetch.mjs' }, { 'fetch.mjs': "export default ({ store }) => { const n = (store.get('n') ?? 0) + 1; n === 3 ? store.delete('old') : store.set('n', n); return { n } }" })
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'two', on: true })
+  const s = (op: string, o: object = {}) => rig.rpc('widgetStore', { id: 'two', op, ...o })
+  await until(async () => (await s('get', { key: 'n' }).catch(() => ({}))).value === 1, 'its first run')
+  await until(async () => !((await rig.rpc('state')).widgets ?? []).find((w: any) => w.id === 'two')?.running, 'over')
+  const file = join(rig.data, 'widget-data', 'two.kv.json')
+  const lock = `${file}.lock`
+  assert.ok(!existsSync(lock), 'let go')
+  // a barrier: this test holds the file while both come to write it
+  const both = async (mine: () => Promise<unknown>) => {
+    writeFileSync(lock, String(process.pid), { flag: 'wx' })
+    const all = Promise.all([mine(), rig.rpc('widgetRun', { id: 'two' })])
+    await sleep(500) // the script is up and waits, as the daemon does
+    const was = readFileSync(file, 'utf8')
+    rmSync(lock)
+    return all.then(([, r]) => (assert.ok((r as { ok: boolean }).ok, JSON.stringify(r)), was))
+  }
+  assert.equal(await both(() => s('set', { key: 'old', value: 'pin' })), '{"n":1}', 'neither wrote while it was held')
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { n: 2, old: 'pin' })
+  await both(() => s('set', { key: 'pin', value: 7 })) // its script deletes old meanwhile
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { n: 2, pin: 7 })
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  // a writer killed with it held (its pid gone): the next save goes on
+  const { pid } = spawnSync(process.execPath, ['-e', ''])
+  writeFileSync(lock, String(pid))
+  await s('set', { key: 'after', value: true })
+  assert.deepEqual((await s('all')).values, { n: 2, pin: 7, after: true })
+  assert.ok(!existsSync(lock))
+  // no JSON: refused by both, the file as it was
+  writeFileSync(file, '{"n": 2, "pin"')
+  await assert.rejects(s('set', { key: 'x', value: 1 }), /Two's store is not JSON any more/)
+  assert.match((await rig.rpc('widgetRun', { id: 'two' })).error, /its store is not JSON any more/)
+  assert.equal(readFileSync(file, 'utf8'), '{"n": 2, "pin"')
+  assert.ok(!existsSync(lock))
 })

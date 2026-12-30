@@ -21,8 +21,8 @@ import { type Push, pushTo, replies, type Tap, tapOf, type Vapid, vapidNew, webP
 import { flowHooks } from './schedule.ts'
 import { saysNo } from './rpcGates.ts'
 import { redact } from './share.ts'
-import { scrub, telegramTest as tgTest, tgAnswers, tgDone, tgOn, tgPush } from './telegram.ts'
-import { type SlackRef, slackDone, slackOn, slackPush, slackScrub } from './slack.ts'
+import { scrub, telegramTest as tgTest, tgAnswers, tgAgain, tgAsksLook, tgDone, tgOn, tgPush } from './telegram.ts'
+import { type SlackRef, slackAgain, slackDone, slackOn, slackPush, slackScrub } from './slack.ts'
 import { risky } from '../shared/ask.ts'
 import { register } from './ticks.ts'
 import { unansweredHeard } from './unanswered.ts'
@@ -340,7 +340,7 @@ function tapKey() {
 // msg: its Telegram message (push: what it said), edited as it goes (gone)
 type Awaits = { bot?: { chat: string; id: string } /* M45: a bot's plain question: its card */; batch?: string /* M42: a bot's batch that's held: its id */; tool?: string /* F72: an extension's ask before a tool runs: its req */; goOn?: boolean /* X49: a plan limit's Continue on the paired agent */; group?: string[] /* M19: the tabs of one grouped push: a tap answers each whose ask is still that one */; armed?: { n: number; at: number } /* S60: an Allow anyway tapped once */; popup?: string /* F37: a window's that waits: its id */; held?: number /* M12: a held turn's Keep: its riskHeld.at */; tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push; sl?: boolean; slMsg?: SlackRef[] /* X9: Slack's taps answer it; its cards */ }
 const awaiting = new Map<string, Awaits>()
-export const botAskHooks: { open?: (chat: string, id: string) => boolean; pick?: (chat: string, id: string, n: number /* from 0 */) => Promise<unknown> } = {} // botPhone.ts
+export const botAskHooks: { auto?: (chat: string, id: string) => { by: string; timed: boolean; done: boolean } /* M55 */; wait?: (chat: string, id: string) => void; open?: (chat: string, id: string) => boolean; pick?: (chat: string, id: string, n: number /* from 0 */) => Promise<unknown> } = {} // botPhone.ts
 // an ask's nonce done with (said: the pick's words, else it moved on): its Telegram message edited, buttons gone
 const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
   const a = awaiting.get(k)
@@ -348,6 +348,15 @@ const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
   if (a?.msg && a.push) tgDone(a.msg, a.push, said)
   if (a?.slMsg && a.push) slackDone(a.slMsg, a.push, said)
 }
+// M55: a bot's question with a time: Wait for me, a pause or a nap moved it: its messages say so, its choices still there
+function byNow(k: string, a: Awaits) {
+  const now = a.bot && a.push?.by !== undefined ? botAskHooks.auto?.(a.bot.chat, a.bot.id) : undefined
+  if (!now || now.by === a.push!.by) return
+  a.push = { ...a.push!, by: now.by, options: now.timed ? a.push!.options : a.push!.options?.filter(o => o.n !== a.push!.wait) }
+  if (a.msg) tgAgain(a.msg, { ...a.push, ...(a.tg && { nonce: k }) })
+  if (a.slMsg) slackAgain(a.slMsg, { ...a.push, ...(a.sl && { nonce: k }) })
+}
+const wentBy = (a: Awaits) => (x => (x?.done ? x.by : undefined))(a.bot && a.push?.by !== undefined ? botAskHooks.auto?.(a.bot.chat, a.bot.id) : undefined)
 // M14: the ask a Slack card is, by its message (a reply in its thread)
 export const askOfSlack = (channel: string, ts: string) => [...awaiting].flatMap(([nonce, a]) => (a.sl && a.tab && a.slMsg?.some(r => r.channel === channel && r.ts === ts) ? [{ nonce, ...a }] : []))[0]
 // M14: words that answer an ask's own card: its no, with them. None: one of its choices by number or words, or anything that
@@ -381,7 +390,7 @@ let tapFor = '' // the webhook tapCursor is for: another one (Settings changed m
 const tapStart = (w: Webhook) => ((tapFor = `${w.format}|${w.url}`), (tapCursor = String(Math.floor(Date.now() / 1000) - 5)))
 // the asks past their day, or no longer on screen as pushed: their taps dropped, Telegram's messages edited (core's
 // changed() runs it as the view changes: an ask answered on the Mac says so on the phone at once)
-export const prune = () => (quietOver(), awaiting.forEach((a, k) => (a.until < Date.now() || !stillAsks(a)) && gone(k)))
+export const prune = () => (quietOver(), tgAsksLook(), awaiting.forEach((a, k) => (a.until < Date.now() || !stillAsks(a) ? gone(k, wentBy(a)) : byNow(k, a))))
 function listen(w: Webhook) {
   if (w.format === 'webpush') return prune() // its taps come to /tap: nothing to poll; the stale ones go as each new one comes
   if (tapStop) return
@@ -441,6 +450,15 @@ export async function takeTap(tap: Tap, tg = false, sl = false): Promise<string 
   if (a.bot) {
     // M45: a bot's plain question, still open: its turn goes on from the pick, not waited for here
     const { chat, id } = a.bot
+    if (a.push?.wait !== undefined && tap.n === a.push.wait) {
+      // M55: Wait for me: it asks on, with no time; its choices stay
+      if (!botAskHooks.open?.(chat, id)) return done(undefined)
+      awaiting.set(tap.nonce, a)
+      if (botAskHooks.auto?.(chat, id).timed) botAskHooks.wait?.(chat, id) // else it waits already: a second tap, or Wait for me in Laki
+      byNow(tap.nonce, a)
+      log(`${chat} waits for you, from the phone`)
+      return a.push.by
+    }
     const label = (JSON.parse(a.key) as string[])[tap.n - 1]
     if (label === undefined || !botAskHooks.open?.(chat, id) || !botAskHooks.pick) return done(undefined)
     void botAskHooks.pick(chat, id, tap.n - 1).catch(e => log(`answer from the phone, ${chat}: ${(e as Error).message}`))

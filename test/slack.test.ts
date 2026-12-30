@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -72,7 +72,7 @@ async function fakeSlack(t: { after: (f: () => void) => void }) {
     drop: () => sock?.terminate(),
     of: (m: string) => calls.filter(c => c.method === m),
     event: (ev: object, event_id?: string) => env('events_api', { event: ev, ...(event_id && { event_id }) }),
-    tapAsk: (user: string, action_id: string, channel: string) => env('interactive', { type: 'block_actions', user: { id: user }, channel: { id: channel }, actions: [{ action_id, value: action_id }] }),
+    tapAsk: (user: string, action_id: string, channel: string, message?: { ts: string; text: string }) => env('interactive', { type: 'block_actions', user: { id: user }, channel: { id: channel }, ...(message && { message }), actions: [{ action_id, value: action_id }] }),
     tap: (user: string, value: string) => env('interactive', { type: 'block_actions', user: { id: user }, channel: { id: `D${user}` }, actions: [{ action_id: `laki_tap_${value.split(':')[1]}`, value }] }),
   }
 }
@@ -855,4 +855,74 @@ test('M51: one Slack event is acted on once: sent again in a new envelope, over 
   await sleep(300)
   assert.equal(or.hits.length, 3)
   assert.match(rig.out, /slack: Ev2 again: acknowledged, not run/)
+})
+
+test('M55: a bot’s question in Slack with a time: the line and Wait for me; tapped by who is paired, it waits; else it says what it went with', async t => {
+  const { s, rig, dm, state } = await botInSlack(t, (w, b) => (b.messages.at(-1).role === 'tool' || !/where\?/.test(w) ? reply({ content: 'On it.' }) : reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_ask', arguments: JSON.stringify({ question: 'Which project?', options: ['web', 'api'], default: 'api', by: '2h' }) } }] })))
+  const blocks = (c: any) => (typeof c.body.blocks === 'string' ? JSON.parse(c.body.blocks) : (c.body.blocks ?? []))
+  const words = (c: any) => blocks(c).map((x: any) => x.text?.text ?? '').join('')
+  const taps = (c: any): { action_id: string; text: { text: string } }[] => blocks(c).flatMap((x: any) => x.elements ?? [])
+  const card = (ts: string) => until(() => s.of('chat.postMessage').find(c => c.body.thread_ts === ts && taps(c).length), `asked in ${ts}`)
+  const edited = (rx: RegExp) => until(() => s.of('chat.update').findLast(c => rx.test(`${c.body.text}${words(c)}`)), `edited: ${rx}`)
+  const open = async () => (await state()).chat.findLast((m: any) => m.ask).ask
+  dm('Reviewer: where?', '2.0')
+  const first = await card('2.0')
+  assert.match(words(first), /Which project\?\n_No answer by \d\d:\d\d: it goes with “api”_/)
+  assert.deepEqual(taps(first).map(x => x.text.text), ['web', 'api', 'Wait for me'])
+  await until(async () => !(await state()).busy, 'its turn over')
+  s.tapAsk('U9', taps(first)[2].action_id, 'DU1')
+  await sleep(200)
+  assert.ok((await open()).auto, 'nobody paired')
+  s.tapAsk('U1', taps(first)[2].action_id, 'DU1')
+  const waits = await edited(/Waits for you/)
+  assert.deepEqual(taps(waits).map(x => x.text.text), ['web', 'api'])
+  assert.equal((await open()).auto, undefined)
+  s.tapAsk('U1', taps(waits)[0].action_id, 'DU1')
+  await edited(/Picked: web/)
+  await until(async () => !(await state()).busy, 'its turn over')
+  dm('Reviewer: where?', '3.0')
+  await card('3.0')
+  await until(async () => !(await state()).busy, 'its turn over')
+  await rig.rpc('scheduleTick', { now: Date.now() + 2.1 * 3600e3 })
+  assert.equal(taps(await edited(/Went with “api” \(no answer by \d\d:\d\d\)/)).length, 0)
+})
+
+test("M56: a bot's question in Slack takes its tap after Laki restarts; the file has no word of it; answered while Laki was down, its buttons go; a tap on one that's gone says so", async t => {
+  const ask = (args: object) => reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_ask', arguments: JSON.stringify(args) } }] })
+  const { s, rig, dm, said, state } = await botInSlack(t, (w, b) => (b.messages.at(-1).role === 'tool' ? reply({ content: '' }) : /where\?/.test(w) ? ask({ question: 'Which project?', options: ['web', 'api'] }) : reply({ content: `Heard: ${/\b(web|api)\b/i.exec(w)?.[0]}.` })))
+  const file = join(rig.data, 'slack-asks.json')
+  const routes = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []) as { id: string; ts: string }[]
+  const edits = () => s.of('chat.update').map(c => [c.body.ts, c.body.text] as string[])
+  const back = async () => {
+    await rig.stop()
+    const n = s.of('apps.connections.open').length
+    await rig.start()
+    await until(() => s.of('apps.connections.open').length > n && s.up(), 'its socket again')
+  }
+  dm('Reviewer: where?', '2.0')
+  await until(() => routes().length === 1, 'kept')
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /Which|project\?|web|api/)
+  await until(async () => !(await state()).busy, 'its turn over')
+  const { id, ts } = routes()[0]
+  await back()
+  s.tapAsk('U1', `laki_ask_${id}_1`, 'DU1', { ts, text: '*Reviewer* asks: Which project?' })
+  await until(() => said('2.0').some(x => /Heard: api\./.test(x)), 'the bot has the pick')
+  assert.deepEqual(edits(), [[ts, '*Reviewer* asks: Which project?\n_Picked: api_']])
+  assert.deepEqual(routes(), [])
+  // one Laki doesn't know: said on its message, no buttons
+  s.tapAsk('U1', 'laki_ask_0123456789ab_0', 'DU1', { ts: '7.7', text: '*Reviewer* asks: Old one?' })
+  await until(() => edits().length === 2, 'said')
+  assert.deepEqual(edits()[1], ['7.7', '*Reviewer* asks: Old one?\n_That question moved on. Answer in Laki on your Mac._'])
+  assert.equal(JSON.stringify(s.of('chat.update')[1].body.blocks), '[]')
+  // picked in Laki, right as it came back: its buttons go by themselves
+  dm('Reviewer: where?', '3.0')
+  await until(() => routes().length === 1, 'asked again')
+  await until(async () => !(await state()).busy, 'its turn over')
+  await back()
+  const q = (await state()).chat.findLast((m: any) => m.ask)
+  await rig.rpc('aiAnswer', { chat: `bot:${(await rig.rpc('state')).bots[0].id}`, id: q.ask.id, n: 0 })
+  await until(() => edits().length === 3, 'its buttons gone')
+  assert.match(edits()[2][1], /Answered in Laki: web/)
+  assert.deepEqual(routes(), [])
 })

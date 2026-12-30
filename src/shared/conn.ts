@@ -2,13 +2,16 @@
 import type { Method, Out, ParamsOf } from './api.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync, writeSync } from 'node:fs'
-import { request } from 'node:http'
 import { homedir } from 'node:os'
 import { randomBytes } from 'node:crypto'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { oldName } from './caps.ts'
 import { helperBin } from './helper.ts'
+
+// F269: not an import: that one reads every export of node:http, and its lazy ones (WebSocket…) load undici, some 90
+// modules more at each start of the hook and the CLI. test/conn-start.test.ts
+const { request } = process.getBuiltinModule('node:http')
 
 // ~/.laki; a Mac that ran Laki as "Laki Electron" keeps its ~/.laki-electron: workspaces' worktrees are in it, and
 // agents find their conversations by those paths

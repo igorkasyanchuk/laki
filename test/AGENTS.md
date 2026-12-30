@@ -69,7 +69,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
   limit), where it waits out a timer of the code (answer's hold, the SIGKILL check), or makes a race on purpose.
   A code timer a test waits out has an env knob, set per test with `fresh(t, { env })`, the sleep a little past it:
   `LAKI_QUIET_MS`, `LAKI_ANSWER_HOLD_MS`, `LAKI_CODEX_LATER_MS`, `LAKI_FALLBACK_MS` (core.ts), `LAKI_KILL_AFTER_MS`
-  (resources.ts), `LAKI_SWEEP_MS`, `LAKI_PARENT_MS`, `LAKI_LOOP_REPORT_MS`, `LAKI_WHO_LOG_MS` (main.ts), `LAKI_PR_SKEW_MS` (core.ts agentSaid's clock skew), `LAKI_PR_SOON_MS`, `LAKI_PR_SCAN_MS`, `LAKI_PR_NONE_MS`, `LAKI_PR_UNPUSHED_MS` (pr.ts), `LAKI_GH_HOUR_MS` (main.ts' ghHour), `LAKI_PORT_SCAN_MS`,
+  (resources.ts), `LAKI_SWEEP_MS`, `LAKI_VIEW_FRESH_MS` (viewFacts.ts), `LAKI_PARENT_MS`, `LAKI_LOOP_REPORT_MS`, `LAKI_WHO_LOG_MS` (main.ts), `LAKI_PR_SKEW_MS` (core.ts agentSaid's clock skew), `LAKI_PR_SOON_MS`, `LAKI_PR_SCAN_MS`, `LAKI_PR_NONE_MS`, `LAKI_PR_UNPUSHED_MS` (pr.ts), `LAKI_GH_HOUR_MS` (main.ts' ghHour), `LAKI_PORT_SCAN_MS`,
   `LAKI_FLOW_RESUME_MS`, `LAKI_RUN_ENDED_MS`, `LAKI_PUSH_WAIT_MS`, `LAKI_CLIENT_LOG_MS`, `LAKI_WIDGET_LOG_MS`,
   `LAKI_REPO_WATCH_MS`, `LAKI_DISK_LOW_MS` (resources.ts' diskLowTick), `LAKI_USED_SAVE_MS` (core.ts `used`: a tab's use on disk), `LAKI_MCP_AUTH_MS` (mcpAuth.ts), `LAKI_PROBE_AGAIN_MS` (agentCli.ts: a CLI's question that failed, asked again), `LAKI_HINT_MS` (the CLI's "Approve this terminal"), `LAKI_PTY_RETRY_MS` (ptyHost.ts' waits, with commas), `LAKI_PTY_ASK_MS` (its 5 s for an answer), `LAKI_TG_GAP_MS`, `LAKI_TG_PAIR_MS`, `LAKI_TG_LIMITS` (telegram.ts). A sleep over a second says why.
 - The rig's zone: importing `helpers.ts` sets `TZ` (an `Etc/GMT` one, no DST) so local time is about noon whenever the
@@ -102,6 +102,11 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
 | `test/term-links.test.ts` | U126: renderer termLinks.ts: the rail's pick, a web address' click |
 | `test/page-auto.test.ts` | U128: renderer pageAuto.ts: which page previews run by themselves |
 | `test/bot-settings.test.ts` | U130: a bot's Settings: each field in one card, named, none lost, saved over the same RPC |
+| `test/conn-start.test.ts` | F269: conn.ts loads no undici: the hook's and the CLI's start |
+| `test/first-load.test.ts` | F272: the window's first load reaches no price table and no bot starters |
+| `test/view-facts.test.ts` | F273: the view's kept disk facts, dropped by Laki's own writes; doctor's cost of a view |
+| `test/git-lock.test.ts` | F280: a lock git left behind: left over, held, outside the git folder, a link (no daemon) |
+| `test/lan.test.ts` | M54: the local network's door on a loopback stand-in (`LAKI_LAN_IP`): no PIN, wrong ones, the right one, Host, Origin, plain http, Stop, a restart |
 | `test/fork-setup.test.ts` | S111: a fork's PR held through a restart, a trust, a restore, the trash, a workspace off it; Run setup…'s look and run; your own repository's as ever |
 | `test/branches.test.ts` | F279: the overview (one fetch, filters, an agent's own only), an update of many (merged, asked, skipped with why; none woken or pushed) |
 | `test/bot-auto.test.ts` | A184: a bot's question that answers itself: once, over a restart, not the user's turn; an answer, Wait for me, Pause all |

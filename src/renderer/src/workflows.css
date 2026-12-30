@@ -407,3 +407,6 @@ html:not(.opaque, .glass-full) .wf-hist-list > .edge-glass { margin-bottom: calc
 .wf-chip { border-radius: var(--r-pill); padding: 0 var(--sp-3); }
 .wf-chip.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .sched-row.hi { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-s); }
+/* W120: a run's PR or issue, and the runs' filter */
+.sched-run .wf-subject { flex: none; cursor: var(--cur-act); }
+.wf-filter { padding: var(--sp-2) 0 var(--sp-4); }

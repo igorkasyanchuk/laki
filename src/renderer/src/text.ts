@@ -2028,3 +2028,43 @@ export const toastsHold = <T extends ToastTime>(l: T[], now: number): T[] => l.m
 export const toastsGo = <T extends ToastTime>(l: T[], now: number): T[] => l.map(t => (t.left === undefined ? t : { ...t, ms: Math.max(TOAST_LEAST, t.left), from: now, left: undefined }))
 // those over, and how long till the next (none runs: undefined)
 export const toastsDue = (l: ToastTime[], now: number) => (run => ({ due: run.filter(t => (t.from ?? now) + t.ms! <= now).map(t => t.id), next: run.filter(t => (t.from ?? now) + t.ms! > now).reduce<number | undefined>((m, t) => Math.min(m ?? Infinity, (t.from ?? now) + t.ms! - now), undefined) }))(l.filter(t => t.ms !== undefined && t.left === undefined))
+
+// V111: what you typed in the Reader, its code apart from its words: ``` and ~~~ blocks and `code` in a line, nothing else (a #,
+// a * or a table stays as typed). A block never closed is text, one in a > quote too. ponytail: a fence indented past
+// three spaces is text, as in Markdown outside a list
+export type UserPart = { text: string } | { code: string; inline: true } | { code: string; lang: string }
+export function userParts(text: string): UserPart[] {
+  const out: UserPart[] = []
+  let words: string[] = []
+  const flush = () => {
+    const t = words.join('\n')
+    let at = 0
+    for (const m of t.matchAll(/(?<!`)`([^`\n]+)`(?!`)/g)) {
+      if (m.index > at) out.push({ text: t.slice(at, m.index) })
+      out.push({ code: m[1], inline: true })
+      at = m.index + m[0].length
+    }
+    if (at < t.length) out.push({ text: t.slice(at) })
+    words = []
+  }
+  const lines = text.split('\n')
+  const open: Record<string, number> = {} // a fence with no end below: none as long or longer has one either (a long log is read once)
+  for (let i = 0; i < lines.length; i++) {
+    const [, f, info] = /^ {0,3}(`{3,}|~{3,})([^`]*)$/.exec(lines[i]) ?? []
+    let end = -1
+    if (f && !(f.length >= open[f[0]])) {
+      const shut = new RegExp(`^ {0,3}\\${f[0]}{${f.length},}\\s*$`)
+      for (end = i + 1; end < lines.length && !shut.test(lines[end]); ) end++
+      if (end === lines.length) (end = -1), (open[f[0]] = f.length)
+    }
+    if (end < 0) {
+      words.push(lines[i])
+      continue
+    }
+    flush()
+    out.push({ code: lines.slice(i + 1, end).join('\n'), lang: info.trim().split(/\s/)[0] })
+    i = end
+  }
+  flush()
+  return out
+}

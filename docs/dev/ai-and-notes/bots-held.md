@@ -33,8 +33,9 @@ wake-up says the question is still open; its pick, after such a wake-up, goes wi
 
 **A turn that reaches the cap** (A332, botCapEnd.ts): cap.ts `botLeft` (the smaller of what's left of the day and the month) goes to claude as
 `--max-budget-usd` when its `--help` has it (agentCli.ts `claudeBudget`); its result's `error_max_budget_usd` is an end at the cap (`Run.capped`), no
-error. OpenRouter's loop compares after each round, then R74's summary round names the cap. Codex and the others say no price inside a turn: checked
-between turns. `cappedEnd` says so with *Add $n today and go on* (`capPick`: `botSet` `capAdd`, the user's; the same session goes on) and
+error. OpenRouter's loop compares after each round, then R74's summary round names the cap. A348 (`capWatch.ts`): codex exec (its rollout's token counts,
+`codexSoFar`) and a claude without the flag (`claudeSpent`) are looked at every 20 s (`LAKI_BOT_CAP_MS`) and ended there; Your endpoint's rounds of a bot
+with a cap count the cost they say, else the model's list price (`roundCost`, ~). An ACP agent says its use as the turn ends: checked then. `cappedEnd` says so with *Add $n today and go on* (`capPick`: `botSet` `capAdd`, the user's; the same session goes on) and
 *Leave it*; a turn Laki started that is kept (a wake-up's events, a routine's or a bot's ask) is thrown back with `capped`, and waits as anything past the cap.
 
 **Followed by** (V103): a workspace you gave to a bot says it in the status bar in the place of *Created by*

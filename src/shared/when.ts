@@ -443,3 +443,6 @@ export function describeHours(h: Hours) {
 // a scheduled run's new workspace: the task's name with the run's date; no name: the date, then the prompt's first
 // words, so each run's workspace is told apart in the sidebar (which cuts long names at their end)
 export const wsTitle = (s: { name?: string; prompt: string }, at: number) => stamp(s.name || `{{DD-MM HH:mm}} ${s.prompt.trim().split(/\s+/).slice(0, 4).join(' ')}`, at)
+
+// how long ago, short: 12 min, 3 h, 2 days
+export const ageOf = (ms: number) => (m => (m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`))(Math.round(ms / 60_000))

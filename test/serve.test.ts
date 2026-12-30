@@ -35,7 +35,7 @@ test('remote access through tailscale: the tailnet only, its token from its orig
   const rig = await fresh(t)
   const { port } = rig.info()
   await assert.rejects(rig.rpc('remoteStart', { hours: 1, via: 'tailscale' }), /tailscale isn't installed/)
-  await assert.rejects(rig.rpc('remoteStart', { hours: 1, via: 'ngrok' }), /through cloudflare or tailscale, not ngrok/)
+  await assert.rejects(rig.rpc('remoteStart', { hours: 1, via: 'ngrok' }), /through cloudflare, tailscale or lan, not ngrok/)
   fakeTailscale(rig)
   writeFileSync(join(rig.home, 'ts-state'), 'NeedsLogin')
   await assert.rejects(rig.rpc('remoteStart', { hours: 1, via: 'tailscale' }), /Tailscale isn't connected \(NeedsLogin\): tailscale up/)

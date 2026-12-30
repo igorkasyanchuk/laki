@@ -87,3 +87,8 @@ A command a restart cut (W115, `daemon/flowCmd.ts`, `test/workflow-blocks.test.t
 the block again: a marked command whose block has neither `retry:` nor `after a restart: again`, or whose process is alive still (a crash; `cmdAlive`: the pid with the same start time), makes the run `stuck` with `cut`, its
 ids: *Run it again* (alive: *End it and run again*), *It’s done, go on*, *Stop the run* (`cutAnswer`; in a parallel, done goes to `par` and the others go on, its agents in the chats they had: `resumed`, kept while it asks). The rest run again, said in the log. An SSH host's group is there: the
 question says it may still run. ponytail: a crash within `SAVE_MS` of a command's start leaves no mark.
+
+W120: `FlowRun.subject` (shared/flowSubject.ts): the PR (or merge request) or issue a run is about: `flowStart`'s `subject` (an address;
+Run again and Run from here give the old run's), else its `pr.*` or `issue.*` event's, else its workspace's PR, its `prUrl`, its issue
+(the workspace it runs in, or the event's), read from the address alone (`subjectOf`), its title cut to 200 characters. In the view with
+the run: WorkflowRuns.tsx' tag and filter (`subjectMatch`), the Issue tab's line (PanelApis.tsx `runsFor`: `sameSubject`).

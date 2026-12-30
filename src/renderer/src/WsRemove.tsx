@@ -8,8 +8,8 @@ import type { Dispatch, SetStateAction } from 'react'
 import { api, bridge } from './api'
 import { type AppBase, wsName } from './appCtx'
 import { ago, prState } from './Info'
-import { detachedSaid, forgeName, leftSaid, prNo, rmVerdict, shortPath } from './text'
-import { ask, askText, choose, type Fact, type MenuItem, type Verdict } from './ui'
+import { bulkRisk, detachedSaid, forgeName, leftSaid, prNo, rmVerdict, shortPath } from './text'
+import { chooseRows, ask, askText, choose, type Fact, type MenuItem, type Verdict } from './ui'
 import { wsRiskRow } from './wsRow'
 
 export type WsRemoveIn = Pick<AppBase, 'call' | 'closePage' | 'done' | 'isTerm' | 'restore' | 'setDialog' | 'toast'> & {
@@ -133,6 +133,46 @@ export function wsRemoveOf(r: WsRemoveIn) {
     // kept in the trash (wsTrash.ts): Undo makes it again, its files and commits back
     done(`Deleted ${wsName(w)}${w.kind === 'worktree' && w.branch ? `: its branch ${w.branch} stays` : ''}${detachedSaid([r.detached])}${leftSaid([r.left], r.trashed ? 'its files are in Deleted workspaces' : 'nothing of its own was in it')}`, r.trashed ? () => call('wsTrashRestore', { id: w.id }).then(() => done(`${wsName(w)} is back`)) : undefined)
   }
+  // U29: several archived or deleted at once: a row each (WsRemove's rmRow: its peek, 1.5 s at most, all at once),
+  // ticked, what they come to over them (bulkRisk) with Untick risky ones; Delete's Archive instead archives the ticked
+  const several = (ws_: WorkspaceView[]) => (ws_.length === 1 ? wsName(ws_[0]) : `${ws_.length} workspaces`)
+  const riskRows = async (ws_: WorkspaceView[], archive: boolean) => (rs => ({ rows: rs.map(r => r.row), risk: bulkRisk(rs.map(r => r.state), archive) }))(await Promise.all(ws_.map(w => rmRow(w, archive))))
+  // several deleted at once (the bar's trash, or Delete with them picked): their artifacts kept (C5, as one's own
+  // delete), unless the box is ticked; kept in Deleted workspaces, Undo brings them back (wsTrashRestore); one git
+  // couldn't keep there (TRASH_FAILED) is asked about once more, as rmWs does, and goes only on that Yes
+  // archive: what Archive instead does with the worktrees (none offered without it, nor for archived ones); went: once you said Delete
+  const rmSome = async (ws_: WorkspaceView[], o: { archive?: (ws_: WorkspaceView[]) => unknown; went?: () => void } = {}) => {
+    if (!ws_.length) return
+    const arts = ws_.reduce((n, w) => n + (w.artifacts ?? 0), 0)
+    const one = ws_.length === 1
+    const drop = arts && view?.settings?.keepStorage !== false ? { label: `Also delete ${one ? 'its' : 'their'} ${arts === 1 ? 'artifact' : `${arts} artifacts`}`, on: false } : undefined
+    const wts = !!o.archive && ws_.some(w => w.kind === 'worktree') // Archive instead: worktrees only
+    const { rows, risk } = await riskRows(ws_, false)
+    const { i, ids } = await chooseRows(`Delete ${several(ws_)}?`, { text: `${one ? 'Its' : 'Their'} tabs stop and the worktrees are removed (the branches stay).${drop ? ` ${one ? 'Its' : 'Their'} artifacts are kept unless you tick below.` : ''}`, verdict: risk, rows, risky: risk.risky.map(k => ws_[k].id), check: drop, buttons: [{ label: 'Cancel' }, ...(wts ? [{ label: 'Archive instead' }] : []), { label: 'Delete {n}', primary: true, danger: true }] })
+    const go = ws_.filter(w => ids.includes(w.id))
+    const plain = go.filter(w => w.kind !== 'worktree') // only a worktree archives: the rest left as they are, and said
+    if (wts && i === 1) return (plain.length && toast(`${plain.map(wsName).join(', ')} not archived: only a worktree workspace can be`), o.archive!(go.filter(w => w.kind === 'worktree')))
+    if (i !== (wts ? 2 : 1) || !go.length) return
+    o.went?.()
+    const rm = (w: WorkspaceView, allowLose?: true) => call<{ trashed?: boolean; detached?: DetachedKept; left?: string } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }), ...(allowLose && { allowLose }) }).then(x => x ?? {}, (e: Error) => (e?.message?.includes(TRASH_FAILED) ? ('trash' as const) : undefined))
+    const res = await busyWith(go.map(w => w.id), 'deleting', () => Promise.all(go.map(w => rm(w))))
+    const failed = go.filter((_, k) => res[k] === 'trash') // nothing of them deleted yet
+    if (failed.length && (await ask(`Delete ${several(failed)} without the trash?`, { text: `${failed.map(wsName).join(', ')} couldn't be kept in Deleted workspaces (the toast says why): deleted now, their uncommitted files and unpushed commits are gone for good.`, ok: 'Delete anyway', danger: true }))) {
+      const again = await busyWith(failed.map(w => w.id), 'deleting', () => Promise.all(failed.map(w => rm(w, true))))
+      failed.forEach((w, k) => (res[go.indexOf(w)] = again[k]))
+    }
+    const gone = go.filter((_, k) => res[k] && res[k] !== 'trash') // each failure said by call's toast
+    if (!gone.length) return
+    const trashed = gone.filter(w => (res[go.indexOf(w)] as { trashed?: boolean }).trashed)
+    const k = gone.length
+    const wt = gone.some(w => w.kind === 'worktree')
+    const undo = () => Promise.allSettled(trashed.map(w => call('wsTrashRestore', { id: w.id }).then(() => w))).then(b => {
+      const back = b.flatMap(x => (x.status === 'fulfilled' ? [x.value] : []))
+      if (back.length) done(`${several(back)} ${back.length === 1 ? 'is' : 'are'} back`)
+      else throw (b[0] as PromiseRejectedResult).reason // none: not undone, it may be tried again
+    })
+    done(`Deleted ${several(gone)}${drop?.on ? ` and ${k === 1 ? 'its' : 'their'} artifacts` : ''}${wt ? `: ${k === 1 ? 'its branch stays' : 'their branches stay'}` : ''}${detachedSaid(gone.map(w => (res[go.indexOf(w)] as { detached?: DetachedKept }).detached))}${leftSaid(gone.map(w => (res[go.indexOf(w)] as { left?: string }).left), 'files of their own are in Deleted workspaces')}`, trashed.length ? undo : undefined)
+  }
   // a terminal closes as a tab does: asked only while something runs in it (an agent, a command, a server) or it keeps artifacts
   const closeTerm = async (w: WorkspaceView) => {
     const busy = w.ports.length > 0 || (!!w.artifacts && view?.settings?.keepStorage === false) || (view?.tabs ?? []).some(t => t.workspace === w.id && t.status !== 'exited' && (t.kind === 'agent' || t.status === 'running' || !!t.runs))
@@ -200,5 +240,5 @@ export function wsRemoveOf(r: WsRemoveIn) {
     }
     done(`Archived ${wsName(w)}${detachedSaid([r?.detached])}${leftSaid([r?.left], 'Restore brings its files back once it is gone')}`, () => restore(w.id))
   }
-  return { archive, archiveLost: lost, behindMenu, busyWith, closeTerm, gated, gatesOn, loseAsk, peekFacts, peekWs, rmFacts, rmItem, rmRow, rmWs, stopAllAsk, updateWs }
+  return { archive, archiveLost: lost, behindMenu, busyWith, closeTerm, gated, gatesOn, loseAsk, peekFacts, peekWs, rmFacts, rmItem, rmRow, rmSome, rmWs, riskRows, several, stopAllAsk, updateWs }
 }

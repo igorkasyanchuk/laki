@@ -15,7 +15,6 @@ import type { Layout, SavedLayout } from './layout.ts'
 import { stamp } from './stamp.ts'
 import type { Rule } from './when.ts'
 import type { FlowRun, FlowStats, FlowView, PausedFlow } from './workflow.ts'
-import PRICE_TABLE from './prices.json' with { type: 'json' }
 
 // the coding agents Laki starts by name (a preset's agent; the command is the id), and what they're called
 export const AGENTS = ['claude', 'codex', 'gemini', 'grok', 'opencode', 'pi', 'cursor'] as const
@@ -222,162 +221,18 @@ export function sandboxStop(pl: { hook_event_name?: unknown; tool_name?: unknown
   return { cmd, why: line.trim().slice(0, 200), ...(host && NET_HOST.test(host) && { host }) }
 }
 export const sandboxOff = (agent?: string, perm?: string, args?: string) => bypassArgs(args) || /\bdanger-full-access\b/.test(args ?? '') || (!permInArgs(agent, args) && perm === 'bypassPermissions')
-// API list prices, USD per million tokens, by a transcript's exact model id (claude's message.model, codex's
-// turn_context): src/shared/prices.json (scripts/prices.ts, LiteLLM's table; dated), then PRICE_OWN over it, field by
-// field. Never a family guess: a model with no row is unpriced (costOf: undefined), its tokens counted, no dollars.
-// A row's rates: input, output, cache read, cache writes (5 minutes, 1 hour; none said: 1.25x and 2x input), a long
-// prompt's (long: past its above, a request's whole input, cache too, the request's every token at those) and fast mode
-// (fast: claude's usage.speed "fast", times every rate). Batch and priority tiers are left out (agents run neither).
+// a model's prices (prices.ts), USD per million tokens
 export type Rates = { in: number; out: number; rd?: number; w5?: number; w1?: number }
 export type Price = Rates & { long?: Partial<Rates> & { above: number }; fast?: number }
-export const pricesDate = (): string => PRICE_TABLE.date // read when asked: a top-level read would keep the table in the window's first load
-// Laki's own: what LiteLLM lacks (retired ids old chats name, a long prompt's rates it leaves out) or doesn't say
-// (fast mode: 2x on the models that have it, per the API's pricing). ponytail: by hand, 2026-12-25
-const SONNET4_LONG = { above: 200e3, in: 6, out: 22.5, w5: 7.5, w1: 12, rd: 0.6 }
-const OPUS4 = { in: 15, out: 75, w5: 18.75, w1: 30, rd: 1.5 }
-export const PRICE_OWN: Record<string, Partial<Price>> = {
-  'claude-opus-4-20250514': OPUS4,
-  'claude-opus-4-1-20250805': OPUS4,
-  'claude-sonnet-4-20250514': { in: 3, out: 15, w5: 3.75, w1: 6, rd: 0.3, long: SONNET4_LONG },
-  'claude-sonnet-4-5': { long: SONNET4_LONG },
-  'claude-sonnet-4-5-20250929': { long: SONNET4_LONG },
-  'claude-3-7-sonnet-20250219': { in: 3, out: 15, w5: 3.75, w1: 6, rd: 0.3 },
-  'claude-3-5-haiku-20241022': { in: 0.8, out: 4, w5: 1, w1: 1.6, rd: 0.08 },
-  'claude-opus-5-6': { fast: 2 }, // on Google Cloud (Claude Code 2.1.354); sonnet 5.6 and haiku 5.5 have none
-  'claude-opus-5-5': { fast: 2 },
-  'claude-opus-5': { fast: 2 },
-  'claude-opus-4-8': { fast: 2 },
-  'claude-fable-5-2': { fast: 2 },
-  'claude-mythos-5-2': { fast: 2 },
-}
 // settings.prices (Settings › Usage › Model prices, the Usage page's Set price): yours, USD per million, over PRICE_OWN and
 // prices.json; { as }: priced as another model is (one with no price of its own: a gateway's alias). The daemon's own
 // settings (core.ts sets yours.of); a kept day re-prices at once, its rows keeping parts
 export type OwnPrice = Rates | { as: string }
 export type QuotaSource = { id: string; name: string; url: string; token?: true } // token: one kept for it (the Keychain's quota-<id>)
 export const QUOTA_MAX = 8 // quota sources at most, and accounts a source and windows an account (usage.ts quotaRead)
-export const priceYours: { of?: () => Record<string, OwnPrice> | undefined } = {}
-// a price as Settings may keep it: rates 0 to 10,000 a million each, in and out given; or { as } another model
-export function ownPriceOk(model: string, v: unknown): OwnPrice {
-  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
-  if (typeof o.as === 'string') {
-    const as = o.as.trim()
-    if (!as || as === model || as.length > 200) throw new Error(`${model}: priced as which other model?`)
-    return { as }
-  }
-  const r: Partial<Rates> = {}
-  for (const k of ['in', 'out', 'rd', 'w5', 'w1'] as const) {
-    if (o[k] === undefined || o[k] === null || o[k] === '') continue
-    const n = Number(o[k])
-    if (!Number.isFinite(n) || n < 0 || n > 10_000) throw new Error(`${model}: ${k} is USD per million tokens, 0 to 10,000`)
-    r[k] = n
-  }
-  if (r.in === undefined || r.out === undefined) throw new Error(`${model}: its input and output prices, USD per million tokens`)
-  return r as Rates
-}
-export function priceOf(model: string | undefined, hops = 0): Price | undefined {
-  if (!model) return
-  const y = priceYours.of?.()
-  const mine = y && Object.hasOwn(y, model) ? y[model] : undefined
-  if (mine && 'as' in mine) return hops < 3 ? priceOf(mine.as, hops + 1) : undefined
-  if (mine && typeof mine.in === 'number' && typeof mine.out === 'number') return { ...mine }
-  return listPrice(model)
-}
-// Laki's own row of a model: the table's, PRICE_OWN over it
-function listPrice(model: string): Price | undefined {
-  const TABLE = PRICE_TABLE.models as Record<string, Price>
-  const row = Object.hasOwn(TABLE, model) ? TABLE[model] : undefined
-  const own = Object.hasOwn(PRICE_OWN, model) ? PRICE_OWN[model] : undefined
-  const p = { ...row, ...own }
-  return typeof p.in === 'number' && typeof p.out === 'number' ? (p as Price) : undefined
-}
-// A88: what a cap counts a model at: its price, or with none the dearest row of its family by name (else of the table), so
-// a cap never lets one through for free. Never a report's price: priceOf's undefined stays "no price"
-const FAMILY = /opus|sonnet|haiku|fable|gpt|grok|gemini/
-const dearest = new Map<string, Price>()
-export function guardPrice(model: string | undefined): Price {
-  const known = priceOf(model)
-  if (known) return known.fast ? known : { ...known, fast: 2 } // R166: a fast answer of a model not known to have it: 2x, what every one costs
-  const family = FAMILY.exec((model ?? '').toLowerCase())?.[0] ?? ''
-  const had = dearest.get(family)
-  if (had) return had
-  const rows = [...new Set([...Object.keys(PRICE_TABLE.models), ...Object.keys(PRICE_OWN)])].flatMap(id => (id.includes(family) && listPrice(id)) || [])
-  const p = rows.reduce((a, b) => (b.in + b.out > a.in + a.out ? b : a))
-  dearest.set(family, { ...p, fast: p.fast ?? 2 })
-  return dearest.get(family)!
-}
-// a model's tokens by how they're priced (usage-days.json keeps these, costOf prices them now): in (input not from the
-// cache), out, w5 and w1 (cache writes: 5 minutes, 1 hour), rd (cache reads); L: past its long line, F: fast mode
+// a model's tokens by how they're priced (prices.ts partsOf, costOf)
 export type Parts = Record<string, number>
-const PART = /^(in|out|w5|w1|rd)(L?)(F?)$/
-const rate = (p: Price, k: string, long: boolean) => {
-  const r = long && p.long ? p.long : undefined
-  const at = (x: Partial<Rates> | undefined, f: keyof Rates) => x?.[f]
-  const v = (f: keyof Rates) => at(r, f) ?? at(p, f)
-  return k === 'rd' ? (v('rd') ?? v('in')!) : k === 'w5' ? (v('w5') ?? 1.25 * v('in')!) : k === 'w1' ? (v('w1') ?? 2 * v('in')!) : v(k as keyof Rates)!
-}
-// one answer's tokens as parts: its prompt's whole size (input and cache; size: the request's own, said apart: codex's
-// last_token_usage) past the row's long line prices all of them long; F: a fast answer (R166: also where the row has no fast
-// rate yet, so the day is priced right once it does; costOf counts it at 1x till then)
-export function partsOf(model: string | undefined, n: { in?: number; out?: number; w5?: number; w1?: number; rd?: number }, fast = false, size = (n.in ?? 0) + (n.w5 ?? 0) + (n.w1 ?? 0) + (n.rd ?? 0)): Parts {
-  const p = priceOf(model)
-  const tag = `${p?.long && size > p.long.above ? 'L' : ''}${fast ? 'F' : ''}`
-  const out: Parts = {}
-  for (const k of ['in', 'out', 'w5', 'w1', 'rd'] as const) if (n[k]) out[k + tag] = n[k]!
-  return out
-}
-// usd: no tokens but what the agent itself said its answers cost (Pi's usage.cost): costOf takes it as it is, no price
-// needed. ponytail: a day's answers of one model with it and without it (an agent's update) cost what it said only
-export const partsTokens = (p: Parts) => Object.entries(p).reduce((a, [k, v]) => (k === 'usd' ? a : a + v), 0)
-export function partsAdd(to: Parts, p: Parts, by = 1) {
-  for (const [k, v] of Object.entries(p)) (to[k] = (to[k] ?? 0) + by * v), to[k] === 0 && delete to[k]
-  return to
-}
-// what tokens cost at those prices; undefined: a model with no row
-export function costOf(model: string | undefined, n: Parts, p = priceOf(model)): number | undefined {
-  if (n.usd !== undefined) return n.usd
-  if (!p) return
-  let usd = 0
-  for (const [k, v] of Object.entries(n)) {
-    const m = PART.exec(k)
-    if (m && v) usd += v * rate(p, m[1], !!m[2]) * (m[3] ? (p.fast ?? 1) : 1)
-  }
-  return usd / 1e6
-}
-
-// A4: codex exec says no dollars: its tokens at their API price (shared/prices.json by its model; none named, or one Laki
-// has no row for: CODEX_GUESS's, a dear one, so a bot's Spend a day isn't under-counted); no tokens said (an older codex,
-// a crash): what went in and came out at 4 characters a token, marked est. ponytail: CODEX_GUESS by hand, 2026-12
-const CODEX_GUESS = 'gpt-5.5'
-export function codexCost(n: { model?: string; in: number; out: number; cached?: number }, sent: number, got: number): { cost?: number; est?: true } {
-  const m = priceOf(n.model) ? n.model : CODEX_GUESS
-  const usd = (x: Parts) => costOf(m, x) ?? ((x.in ?? 0) * 5 + (x.rd ?? 0) * 0.5 + (x.out ?? 0) * 30) / 1e6 // the guess's own row gone from the table: its rates as of 2026-12
-  if (n.in || n.out) return { cost: usd({ in: Math.max(0, n.in - (n.cached ?? 0)), rd: n.cached ?? 0, out: n.out }) } // a turn's requests summed: no long-prompt rates
-  return sent ? { cost: usd({ in: Math.ceil(sent / 4), out: Math.ceil(got / 4) }), est: true } : {}
-}
-
-// Cache went cold (C4): a chat idle past its prompt cache's life with over COLD_MIN tokens in its context, so its next
-// message reads them all again: at a cache write's price (claude: it caches them again) or full input (codex), not a
-// cached read's. Its life: claude's 5 minutes, an hour when its last answer wrote the hour's cache (hour); codex's
-// (OpenAI's) 5 minutes at least. null: still warm, small, another agent or no answer time; cost: what that read costs
-// over a warm one (none: an unpriced model, tokens only). The window's line under the Reader's box, never in the way
 export type CtxLast = { at: number; model?: string; hour?: true; cached?: number /* C23: the share of its input read from the cache, 0 to 1; none: its usage didn't say */ } // a chat's last answer (meters.ts): the view's context.last
-export const COLD_MIN = 50_000
-const cacheLife = (l: CtxLast) => (l.hour ? 60 : 5) * 60e3
-export function coldCache(o: { agent?: string; used?: number; last?: CtxLast }, now: number): { tokens: number; cost?: number } | null {
-  const l = o.last
-  if ((o.agent !== 'claude' && o.agent !== 'codex') || !l?.at || !o.used || o.used <= COLD_MIN || now - l.at < cacheLife(l)) return null
-  const again = costOf(l.model, partsOf(l.model, o.agent === 'claude' ? { [l.hour ? 'w1' : 'w5']: o.used } : { in: o.used }))
-  const warm = costOf(l.model, partsOf(l.model, { rd: o.used }))
-  return { tokens: o.used, ...(again !== undefined && warm !== undefined && { cost: Math.max(0, again - warm) }) }
-}
-// F66: how long till it goes cold, in its last CACHE_SOON, and what a message after that costs more; null as coldCache's
-const CACHE_SOON = 10 * 60e3
-export function cacheLeft(o: { agent?: string; used?: number; last?: CtxLast }, now: number): { ms: number; cost?: number } | null {
-  const ends = o.last?.at ? o.last.at + cacheLife(o.last) : 0
-  const c = ends > now && ends - now <= CACHE_SOON ? coldCache(o, ends) : null
-  return c && { ms: ends - now, ...(c.cost !== undefined && { cost: c.cost }) }
-}
 
 // setup runs in a new worktree, teardown when one goes, run is the dev server, env goes to every tab;
 // each field overrides .laki.json's (env key by key)
@@ -672,6 +527,7 @@ export type Workspace = {
   prLinked?: boolean // prUrl isn't its branch's (a prompt's, one attached): no auto switches (fix and push)
   turnBranch?: string // #8: the branch its first agent turn ended on (pr.ts branchTurnEnd): branch other than it, the Branch changed card till Keep (this one from then) or Switch back
   prOff?: string // its branch's own PR, detached (prDetach): the scan leaves it out until it's attached again (a new one on the branch is its PR)
+  prNever?: true // U359: no PR here, ever (pr.ts prNever): the scan leaves it out, GitHub isn't asked, nothing attaches one, its PR switches rest
   prSaid?: boolean // prUrl a guess, a PR its prompt or its agent (prFromSaid) named, not one attached or asked for (--link): a worktree's branch's own PR, once pushed, replaces it
   related?: string[] // GitHub PRs and issues it's about, not its primary: its prompt's (a session an agent started), a primary its own PR replaced, one you moved off
   from?: string // the workspace whose agent started it (laki new ., /laki:new, MCP): its prompt's PRs are only related
@@ -838,7 +694,7 @@ export const ASK_SAID = 'waits for you' // an ask's text where it isn't given (m
 // X9: Slack in Socket Mode (daemon/slack.ts): its tokens in the Keychain, never here; users: who's paired (Slack ids)
 export type Slack = { keyed?: true; team?: string; botUser?: string; users?: { id: string; name: string; at: number }[]; progress?: true; off?: true; notice?: string }
 export type SlackView = { token: boolean; team?: string; users?: { id: string; name: string }[]; progress?: true; off?: true; notice?: string; connected?: true; pairing?: number /* until: its code is slackPair's caller's only */ }
-export type Telegram = { focus?: string /* where plain words go: a workspace's id (a card's 💬 Talk here, /talk) or '@ai', Laki AI (/ai); telegram.ts */; keyed?: boolean /* a token is kept (the key store's: read only to call Telegram) */; bot?: { id: number; username: string; name: string; topics?: boolean }; user?: { id: number; name: string; at: number }; level?: TgLevel; off?: boolean; pushOff?: boolean; waiting?: boolean; done?: boolean; detail?: PushDetail; topics?: boolean; threads?: Record<string, number>; notice?: string }
+export type Telegram = { seen?: { id: number; at: number } /* M53: the newest update taken, and when: never one twice, over a restart too */; focus?: string /* where plain words go: a workspace's id (a card's 💬 Talk here, /talk) or '@ai', Laki AI (/ai); telegram.ts */; keyed?: boolean /* a token is kept (the key store's: read only to call Telegram) */; bot?: { id: number; username: string; name: string; topics?: boolean }; user?: { id: number; name: string; at: number }; level?: TgLevel; off?: boolean; pushOff?: boolean; waiting?: boolean; done?: boolean; detail?: PushDetail; topics?: boolean; threads?: Record<string, number>; notice?: string }
 // the view's (no ids): token: one is kept; pairing: a code waits until then; polling: the long poll runs
 export type TelegramView = Omit<Telegram, 'user' | 'threads' | 'bot' | 'keyed'> & { bot?: { username: string; name: string; topics?: boolean }; user?: { name: string; at: number }; token: boolean; pairing?: number; polling?: boolean }
 // M38: a way pushes go that failed the last n in a row (phone.ts pushFails): why, no address or token in it; ok: the last that got there
@@ -1272,7 +1128,7 @@ export type Settings = {
   pushIdle?: number // #1: at the Mac: unlocked and input in the last these seconds (120)
   remoteWhen?: 'manual' | 'locked' // D9: remote access as you start it (unset), or on its own while the Mac is locked (remote.ts screenLock)
   remoteAwake?: 'ac' | 'always' | 'off' // D8: the Mac awake while remote access runs (core's caffeinate, reason remote): on AC power (unset), also on battery, or never
-  remoteAuth?: 'email' | 'pin' | 'tailscale' | 'domain' // how remote access lets you in: email (unset too), Cloudflare's code; pin, Laki's own PIN (no email); both at a quick tunnel's address; tailscale, your tailnet (tailscale serve); domain, My domain (D1: settings.tunnel's named tunnel, a PIN always)
+  remoteAuth?: 'email' | 'pin' | 'tailscale' | 'domain' | 'lan' // how remote access lets you in: email (unset too), Cloudflare's code; pin, Laki's own PIN (no email); both at a quick tunnel's address; tailscale, your tailnet (tailscale serve); domain, My domain (D1: settings.tunnel's named tunnel, a PIN always)
   remoteHost?: string // domain: the word under the named tunnel's domain (unset: laki)
   remoteTries?: number // pin: wrong PINs that stop remote access (unset: REMOTE_TRIES)
   remoteTsPin?: boolean // tailscale: a PIN as well
@@ -1684,6 +1540,10 @@ export type BotRoute = { to: 'here' | 'thread' | 'new' | 'bot'; thread?: string;
 // A107: what a bot's chat works on (shared/botFocus.ts): one target, and each thing asked for in it
 export type BotFocus = { kind: 'link' | 'file' | 'spec' | 'workspace' | 'pr'; ref: string; title: string; items: { id: string; text: string; state: 'open' | 'done' | 'missing'; at: number; proof?: string /* the words seen in the result */ }[]; at: number }
 export type BotThread = { stopped?: true /* A99: your Stop there: a message elsewhere doesn't follow its workspaces again */; focus?: BotFocus; id: string; title: string; at: number; from?: number; quote?: string; n?: number; archived?: number; lane?: true }
+// A337: a bot's texts whose earlier versions are kept (botTextHistory), one as it was till then
+export const BOT_TEXTS = ['about', 'instructions', 'goal'] as const
+export type BotText = (typeof BOT_TEXTS)[number]
+export type BotTextWas = { text: string; at: number }
 export const BOT_GOAL_MAX = 300 // A10: a bot's standing goal, at most
 // K4: a bot's Quick prompts: a chip over its box sends one (⌥-click: into the box first)
 export type BotPrompt = { label: string; text: string }
@@ -1770,7 +1630,7 @@ export const BOT_FALLBACKS = 3
 // R11: a bot's fresh chat: daily at a local HH:MM, after its chat's turns, at a % of its context (a 200k window);
 // summarize: its chat summed up into one learned memory line first
 export type BotRotate = { at?: string; turns?: number; context?: number; summarize?: true }
-export type BotWakeAt = { id: string; at: number; note: string; thread?: string /* A97: the thread it was set in: it wakes that one */; off?: true /* A135: due while its bot was off: told once it's on */; when?: import('./botWhen.ts').WakeWhen /* A188: as this is so, by `at` at the latest */; seen?: { at: number; now: string } /* what Laki last saw of it */ }
+export type BotWakeAt = { id: string; at: number; note: string; thread?: string /* A97: the thread it was set in: it wakes that one */; off?: true /* A135: due while its bot was off: told once it's on */; when?: import('./botWhen.ts').WakeWhen /* A188: as this is so, by `at` at the latest */; seen?: { at: number; now: string; blind?: number /* A346: looks can't since then; now: why */; known?: { at: number; now: string } /* the last that could */ } /* what Laki last saw of it */; blindTold?: true /* its bot was told so */ }
 // F11: pri: high first, low last (unset: normal); from: the bot it was given by (botWork.ts taskGive)
 export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; pri?: 'high' | 'low'; from?: string; ws?: string[]; at: number; doneAt?: number; waitAt?: number /* R12: when it began waiting */; checkedAt?: number /* R12: its one check-back after WAIT_CHECK */; toldAt?: number /* A196: when the user got it (stuckTask.ts) */; hushTill?: number /* its I'll wait: not told till then */; waitOn?: BotWaitOn /* U13: what it waits on (botsView guesses agent or ci for a waiting one without) */; waitNote?: string /* U13: 80 characters */; waitGuess?: true /* U13: the view's: waitOn guessed from its workspaces */; after?: string[] /* W6: its tasks it waits on (BOT_AFTER at most, no cycle): blocked till each is done */; spec?: { project: string; slug: string } /* A23: the spec its work is (a page copied in) */; specShown?: { title: string; steps?: [number, number] } /* A23: the view's: its title and ticked items */; gave?: { bot: string; task: string; name: string } /* A186: given to that bot, its row there: waits till that one is done (botGiven.ts) */ }
 export const BOT_AFTER = 5 // W6: a task's blockers at most
@@ -1848,25 +1708,6 @@ export const botsOn = (s?: { bots?: boolean; ai?: AiSettings }) => s?.bots === t
 export const WAKE_MAX = 40 // a bot's wake-ups a workspace (bots.ts), then one line and no more until your message
 export const IDLE_MAX = 6 // W31: and its idle ones in a row (nothing moved: its diff, PR, tasks), Bot.idleMax; the Work tab's '<n> wakes, <k> idle of <max>'
 export const AI_AT_ONCE = 4 // W31: Laki AI's chats at work at once, settings.ai.atOnce (1 to 8)
-// the New bot dialog's starters: a name, an icon, an About and Instructions to edit
-export const BOT_STARTERS: { name: string; icon: string; about: string; rules?: string; prompts?: BotPrompt[] }[] = [
-  { name: 'Maintainer', icon: '🛠', about: "I keep the projects I'm given in shape. Given a task, I start one workspace per project it touches, tell its agent exactly what to do, and follow it to a PR. I report a line per workspace: what was done, what's left, what needs you.", rules: 'Report each workspace in one line: its project, what changed, its PR. Never merge or ship: ask me first.', prompts: [{ label: 'Status', text: 'Where does each of my open tasks stand? One line each.' }, { label: 'Tidy up', text: 'Look for workspaces that are done or stuck and tell me what to archive or restart.' }] },
-  { name: 'Reviewer', icon: '🔍', about: "I review work before you do. Given a PR or a workspace, I read its diff, ask its agent to fix what's wrong, and tell you in short what I found and what's still open. I never merge.", rules: 'Never approve or merge a PR yourself. List what\'s wrong, the most serious first, one line each.', prompts: [{ label: 'Review open PRs', text: 'Review the open PRs in my projects that wait for a review, and tell me what you found in each.' }, { label: 'Last merged', text: 'Read what was merged today and tell me if anything looks risky.' }] },
-  { name: 'Release helper', icon: '🚀', about: 'I get releases ready. I look at what was merged since the last tag, start a workspace to write the release notes and bump the version, and list what still blocks the release. Shipping and tagging I leave to you.', rules: 'Never tag or publish a release: ask me first. List what still blocks it, one line each.', prompts: [{ label: 'What blocks it?', text: 'What still blocks the next release? A line each, with its PR or issue.' }, { label: 'Draft notes', text: 'Draft the release notes for what was merged since the last tag.' }] },
-  { name: 'Triage', icon: '🏷', about: 'I keep the issue list in order. I read new issues in my projects, label them, find the duplicates, ask for what is missing, and tell you which ones need you. I start work on an issue only when you say so.', rules: 'Never close an issue without asking. Comment only to ask for what is missing to reproduce it.', prompts: [{ label: 'New issues', text: 'Triage the issues opened since yesterday: label each, name the duplicates, and list the ones that need me.' }, { label: 'Stale', text: 'Which open issues had no answer for two weeks? A line each.' }] },
-  { name: 'CI fixer', icon: '🧯', about: "I get red builds green. When a PR or the main branch fails its checks, I read the failure, start a workspace to fix it, and follow it until the checks pass. I tell you what broke and why in a line.", rules: "Fix the cause, never skip or delete a failing test. A flaky test: say so, and retry once before changing anything.", prompts: [{ label: 'Red checks', text: 'Which PRs and branches in my projects have failing checks now? Fix the ones that are ours.' }, { label: 'Flaky tests', text: 'Which tests failed and then passed again this week? List them with how often.' }] },
-  { name: 'Docs writer', icon: '📝', about: 'I keep the docs true to the code. After a change is merged I check what the README and docs say about it, and start a workspace to fix what is out of date. I write short and plain.', rules: 'Change docs only, never code. One PR per topic.', prompts: [{ label: 'Out of date?', text: 'Check the docs against what was merged this week and fix what is out of date.' }, { label: 'README', text: 'Read the README as a newcomer and tell me what is missing or wrong.' }] },
-  { name: 'Test writer', icon: '🧪', about: 'I add the tests that are missing. Given a module or a PR, I find what is not covered, start a workspace to write the tests, and make sure they pass and fail for the right reason.', rules: 'Never change the code under test to make a test pass: say what looks wrong instead.', prompts: [{ label: 'Cover a PR', text: 'Add the tests the newest open PR is missing.' }, { label: 'Weak spots', text: 'Which parts of my projects have the fewest tests for how much they change? Top 5.' }] },
-  { name: 'Dependency watcher', icon: '📦', about: 'I keep dependencies up to date, a few at a time. I look for outdated and vulnerable packages, start a workspace to bump them, run the tests, and open a PR each.', rules: 'Security fixes first. A major version only when you say so. Never more than 3 packages in one PR.', prompts: [{ label: 'Vulnerable', text: 'Which dependencies in my projects have known vulnerabilities? Fix the ones with a patch release.' }, { label: 'Outdated', text: 'List the outdated dependencies, majors apart.' }] },
-]
-// F12: Start from a team (NewBot): a main bot and helpers under it, made at once (bots.ts botTeam); a helper's Done: goes
-// to its lead. The first of each is its lead
-const HELPS = ' I help a lead bot: I do what it gives me, and end with a line that starts with Done: and says what changed and where; that line goes to my lead, not to you. Questions I ask you myself.'
-export const BOT_TEAMS: { name: string; about: string; bots: { name: string; icon: string; about: string; rules?: string; helper?: true }[] }[] = [
-  { name: 'Release crew', about: 'A release lead, with a notes writer and a checker under it', bots: [{ ...BOT_STARTERS[2], name: 'Release lead' }, { name: 'Notes writer', icon: '📝', about: `I write release notes from what was merged since the last tag, a line per change the user would notice.${HELPS}` }, { name: 'Release checker', icon: '✅', about: `I check a release is ready: its CI green, its version bumped, nothing open that blocks it.${HELPS}`, rules: 'Never tag, ship or merge.' }].map((x, i) => (i ? { ...x, helper: true as const } : x)) },
-  { name: 'Maintenance', about: 'A maintainer, with a dependency bumper and a flaky-test hunter under it', bots: [BOT_STARTERS[0], { name: 'Dependency bumper', icon: '📦', about: `I bump outdated dependencies a few at a time, one workspace each, and follow each to a PR with green checks.${HELPS}` }, { name: 'Flaky test hunter', icon: '🧪', about: `I find tests that fail now and then, start a workspace to fix each one, and say what made it flaky.${HELPS}` }].map((x, i) => (i ? { ...x, helper: true as const } : x)) },
-  { name: 'Review desk', about: 'A lead reviewer, with a security reviewer and a docs reviewer under it', bots: [{ ...BOT_STARTERS[1], name: 'Lead reviewer' }, { name: 'Security reviewer', icon: '🛡', about: `I read a PR's diff for security: secrets, injection, unsafe input, new permissions.${HELPS}`, rules: 'Never approve or merge.' }, { name: 'Docs reviewer', icon: '📚', about: `I check a PR's docs and messages: what changed for the user is written down, plainly.${HELPS}`, rules: 'Never approve or merge.' }].map((x, i) => (i ? { ...x, helper: true as const } : x)) },
-]
 // Settings › AI › From Telegram (settings.tgAi): Laki AI's backend for an ask from the Telegram chat. Unset: the Mac's
 // when it's OpenRouter or Your endpoint (their tools go through the chat's gate), none with a CLI's (AI_CLIS: claude,
 // codex, grok, agy, opencode: their own tools and laki mcp act as you). mac: the Mac's own whatever it is, full access, turned on by a typed confirm (the user's:
@@ -2005,7 +1846,7 @@ export const deskCell = (t: DeskBox, dx: number, dy: number, col: number, row: n
 // open: no email (mail ''), anyone with the link; pin: Laki's PIN instead of an email (shown here, typed on the page),
 // tries: wrong ones left before it stops
 export type RemoteCheck = { ok: boolean; ms: number; at: number; what: string; why?: string } // D8: the self-check's last: what it reached (its public address; through Tailscale, tailscale status) and how long it took
-export type Remote = { page?: string /* the served page's fingerprint (shared/pins.ts pinPrint) */; check?: RemoteCheck; mail: string; level?: 'answer' | 'full'; /* D7: a remote page's own (its view only) */ open?: boolean; pin?: string; tries?: number; used?: boolean; until?: number; url?: string; link?: string; via?: 'tailscale'; funnel?: boolean; peers?: number; host?: string; down?: string; was?: string; locked?: number; wrong?: number; pairUntil?: number; idleOffAt?: number /* T10: when it turns itself off with no device's call meanwhile (settings.remoteIdleOff) */ } // via tailscale: tailscale serve, the tailnet's devices only; funnel: tailscale funnel, the internet (with a PIN); used: the link was opened (it works once); peers: the tailnet's other devices online as it started
+export type Remote = { page?: string /* the served page's fingerprint (shared/pins.ts pinPrint) */; check?: RemoteCheck; mail: string; level?: 'answer' | 'full'; /* D7: a remote page's own (its view only) */ open?: boolean; pin?: string; tries?: number; used?: boolean; until?: number; url?: string; link?: string; via?: 'tailscale' | 'lan'; lan?: { print: string; cert: string } /* M54: its certificate's SHA-256 and file */; funnel?: boolean; peers?: number; host?: string; down?: string; was?: string; locked?: number; wrong?: number; pairUntil?: number; idleOffAt?: number /* T10: when it turns itself off with no device's call meanwhile (settings.remoteIdleOff) */ } // via tailscale: tailscale serve, the tailnet's devices only; funnel: tailscale funnel, the internet (with a PIN); used: the link was opened (it works once); peers: the tailnet's other devices online as it started
 // host: My domain's (D1: a hostname of your named tunnel, a PIN always); down: why it's starting again (D2: no url
 // meanwhile); was: the address it had before it came back at a new one (a quick tunnel's: a new link)
 // state.json's (D2, remote.ts keepRemote): how remote access runs, until when, the page's token's hash once it has one,
@@ -2305,7 +2146,7 @@ export const skillNotes = (all: AgentSkill[]) => {
   const agents = new Set(all.map(s => s.agent))
   return (s: AgentSkill) => [s.bytes > SKILL_BIG && 'large', agents.size > 1 && all.every(x => x.name !== s.name || x.agent === s.agent) && `only ${AGENT_NAMES[s.agent as Agent] ?? s.agent}`].filter((x): x is string => !!x)
 }
-export type Doctor = { missed?: BeforeMissed /* R364 */; saves?: { text: string; slow?: true } /* E81: state.json's size and how long its last write took; slow: some held the daemon over 20 ms */; logs?: LogShape[] /* R9: daemon.log's 5 most repeated shapes of the last 24 hours (shared/logSummary.ts) */; bare?: string[] /* R5: projects whose repo says core.bare=true (gitFence.ts bareSet) */; keysLeft?: KeyLeft[] /* keychain.ts keySweep's */; path?: { from: 'shell' | 'kept' | 'bare' | 'start'; ms?: number; why?: string } /* where the daemon's PATH came from (core.ts adoptLoginPath) */; git: boolean; gh: 'missing' | 'out' | 'in'; ghCodespace?: boolean; cloudflared?: boolean; idb?: boolean; agents: { id: Agent; found: boolean; signedIn?: boolean; version?: string; untested?: string /* the version Laki was checked with, older than version (agentTested.ts) */ }[]; hooks?: { ok: boolean; why?: string }; hookFiles?: { ok: boolean; why?: string }; secrets?: { on: boolean; held: number }; backup?: { tm: boolean; spotlight: boolean; skipped?: string[] }; loose?: { project: string; loose: number }[]; starterEnv?: string[] } // starterEnv: the names this daemon's start left out of its environment (daemon/starterEnv.ts); loose (B8): projects whose git has over 20,000 loose objects; backup: worktrees out of Time Machine and Spotlight (backup.ts), skipped: why a folder wasn't marked; idb: laki screen's simulator hands; hooks: Laki's hook command runs (hook ping); hookFiles: the files that point agents at it are there and read
+export type Doctor = { views?: { n: number; perMin: number; median: number; p95: number } /* F273: how often the view is built, and its ms */; missed?: BeforeMissed /* R364 */; saves?: { text: string; slow?: true } /* E81: state.json's size and how long its last write took; slow: some held the daemon over 20 ms */; logs?: LogShape[] /* R9: daemon.log's 5 most repeated shapes of the last 24 hours (shared/logSummary.ts) */; bare?: string[] /* R5: projects whose repo says core.bare=true (gitFence.ts bareSet) */; keysLeft?: KeyLeft[] /* keychain.ts keySweep's */; path?: { from: 'shell' | 'kept' | 'bare' | 'start'; ms?: number; why?: string } /* where the daemon's PATH came from (core.ts adoptLoginPath) */; git: boolean; gh: 'missing' | 'out' | 'in'; ghCodespace?: boolean; cloudflared?: boolean; idb?: boolean; agents: { id: Agent; found: boolean; signedIn?: boolean; version?: string; untested?: string /* the version Laki was checked with, older than version (agentTested.ts) */ }[]; hooks?: { ok: boolean; why?: string }; hookFiles?: { ok: boolean; why?: string }; secrets?: { on: boolean; held: number }; backup?: { tm: boolean; spotlight: boolean; skipped?: string[] }; loose?: { project: string; loose: number }[]; starterEnv?: string[] } // starterEnv: the names this daemon's start left out of its environment (daemon/starterEnv.ts); loose (B8): projects whose git has over 20,000 loose objects; backup: worktrees out of Time Machine and Spotlight (backup.ts), skipped: why a folder wasn't marked; idb: laki screen's simulator hands; hooks: Laki's hook command runs (hook ping); hookFiles: the files that point agents at it are there and read
 // F63: a line of Settings' Needs attention (daemon/health.ts): what's wrong, where it's put right; id: what a dismissal keeps
 export type HealthRow = { id: string; what: string; section: string; spot?: string; path?: string /* R170: a file set aside, shown in Finder in place of Fix */ }
 // A9: the doctor as lines (laki doctor's, the diagnostics' too): ✓ fine, ● optional or worth a look, ✗ broken, a fix for each not fine
@@ -2326,6 +2167,7 @@ export function doctorRows(d: Doctor, mac = typeof process !== 'undefined' && pr
     ...(d.secrets?.held ? [d.secrets.on ? (['✓', `${d.secrets.held} secret-looking variable${d.secrets.held === 1 ? '' : 's'} kept from agents`] as [string, string]) : (['●', `${d.secrets.held} secret-looking variable${d.secrets.held === 1 ? '' : 's'} reach agents`, 'Settings › Agents & profiles: Hide secret-looking variables from agents'] as [string, string, string])] : []),
     ...(mac && d.backup ? [d.backup.tm ? (['✓', `worktrees kept out of Time Machine${d.backup.spotlight ? ' and Spotlight' : ''}`] as [string, string]) : (['●', 'worktrees are in Time Machine backups', 'Settings › General: Keep worktrees out of Time Machine'] as [string, string, string])] : []),
     ...(d.starterEnv?.length ? [['✓', `left out of Laki's environment, from where it started: ${d.starterEnv.join(', ')}`] as [string, string]] : []),
+    ...(d.views ? [['✓', `what the window shows is put together ${d.views.perMin} times a minute: ${d.views.median} ms each, 1 in 20 over ${d.views.p95} ms`] as [string, string]] : []),
     ...(d.saves ? [[d.saves.slow ? '●' : '✓', d.saves.text, ...(d.saves.slow ? ['Settings › Resources: archive or delete what is done, so there is less to write'] : [])] as [string, string, string?]] : []),
     ...(d.bare ?? []).map(n => ['✗', `${n}: its git says core.bare=true, which breaks every worktree`, 'laki doctor --fix (git config core.bare false)'] as [string, string, string]),
     ...(d.logs ?? []).filter(l => l.flagged).map(l => ['●', `daemon.log: “${l.shape}” ${l.count.toLocaleString('en-US')} times in 24 hours`, 'laki doctor --bundle: the log and its other repeats'] as [string, string, string]),
@@ -2364,7 +2206,7 @@ export type WidgetRuns = { runs: WidgetRun[]; env: Record<string, string>; fixtu
 // a stream's (widget.json's stream): running since, restarts so far, its last line, the next start after an exit
 export type WidgetStream = { running: boolean; since?: number; restarts: number; last?: string; next?: number; stopped?: boolean }
 // what an extension may answer (widget.json's on: { "<event>": "<action>" | "refresh" }; widgetEvents.ts widgetEvent)
-export const WIDGET_EVENTS = ['turn.done', 'turn.failed', 'turn.long', 'turn.waiting', 'script.done', 'pr.opened', 'pr.checks.failed', 'pr.checks.passed', 'pr.review', 'pr.merged', 'pr.closed', 'workspace.new', 'workspace.archived', 'workspace.restored', 'workspace.removed', 'schedule.ran', 'schedule.done', 'app.open', 'ship.done', 'flow.ended', 'limit.hit', 'tab.new', 'port.open', 'gate.held', 'tool.call', 'tool.result', 'issue.labeled', 'pr.labeled', 'pr.unlabeled', 'pr.review_requested', 'pr.new_commits', 'webhook', 'base.failed', 'base.fixed', 'artifact.new', 'suggest.new', 'bot.done', 'bot.asks', 'bot.task.done'] as const
+export const WIDGET_EVENTS = ['turn.start', 'turn.done', 'turn.failed', 'turn.long', 'turn.waiting', 'script.done', 'pr.opened', 'pr.checks.failed', 'pr.checks.passed', 'pr.review', 'pr.merged', 'pr.closed', 'workspace.new', 'workspace.archived', 'workspace.restored', 'workspace.removed', 'schedule.ran', 'schedule.done', 'app.open', 'ship.done', 'flow.ended', 'limit.hit', 'tab.new', 'port.open', 'gate.held', 'tool.call', 'tool.result', 'issue.labeled', 'pr.labeled', 'pr.unlabeled', 'pr.review_requested', 'pr.new_commits', 'webhook', 'base.failed', 'base.fixed', 'artifact.new', 'suggest.new', 'bot.done', 'bot.asks', 'bot.task.done'] as const
 // gates (an action's "gate"): the steps an extension can hold; a hold: who held it and why
 export const GATES = ['ship', 'merge', 'archive', 'tool'] as const // tool: each tool call claude makes (widgetEvents.ts toolGate), the others steps of core's gated
 export type Gate = (typeof GATES)[number]
@@ -2404,7 +2246,7 @@ export type EventSent = { at: number; event: string; ws?: string; from?: { widge
 export const WIDGET_SOURCES = ['fetch', 'static', 'file', 'url', 'ai'] as const
 // ai: an agent answers prompt with the user's own tools and MCP servers (claude: tools, the ones it may use unasked), its
 // last ```json block the data; profile: a claude or codex preset (unset: settings.widgetAgent, else claude)
-export type WidgetSource = { kind: (typeof WIDGET_SOURCES)[number]; text?: string; path?: string; url?: string; prompt?: string; tools?: string; profile?: string }
+export type WidgetSource = { kind: (typeof WIDGET_SOURCES)[number]; text?: string; path?: string; url?: string; prompt?: string; tools?: string; profile?: string; schema?: Schema /* F281: ai's: what its answer has to be, else the last data stays */ }
 export const AI_SOURCE_EVERY = 60 // minutes between an AI source's runs unless set; 15 at least: each one costs
 // what the user hid of an extension (its switches): its refresh buttons, when it was fetched
 // P2: when it shows, by the selected workspace: its project (id or name), branch (a glob), whether it has a PR, its agents
@@ -2416,7 +2258,7 @@ export type WidgetHide = { refresh?: boolean; at?: boolean; tip?: boolean } // t
 export const LOG_LEVELS = ['debug', 'info', 'warn', 'error'] as const
 export type LogLevel = (typeof LOG_LEVELS)[number]
 export type WidgetLogLine = { n: number; at: number; level: LogLevel; src: string; text: string; ws?: string }
-export type WidgetView = { spent?: { day: string; usd: number; runs: number; noCost?: number } /* F135: today, its agent's runs */; capUsd?: number; paused?: string /* past capUsd, till tomorrow */; id: string; key?: string; name: string; oneFile?: boolean; allowed?: string[]; source?: WidgetSource; ownFetch?: boolean; fixtures?: string[]; description?: string; dir: string; on: boolean; hidden?: boolean; size: [number, number]; fit?: boolean; every?: number; full: boolean; view: WidgetSize; place?: WidgetPlace; places?: WidgetPlace[]; net?: boolean; hide?: WidgetHide; js?: boolean; actions?: string[]; menus?: WidgetMenu[]; config: Record<string, string>; options: WidgetOption[]; missing?: string[]; when?: WidgetWhen; order?: number; needs?: string[]; needsEnv?: string[] /* F125: needs.env's names */; missingBins?: string[]; tooNew?: string; at?: number; error?: string; fail?: WidgetFail; running?: boolean; agent?: boolean; byAi?: boolean; sample?: boolean; dev?: boolean; devError?: string; mock?: string; rev: number; icons?: number; button?: boolean; icon?: string; label?: string; badge?: string; tip?: string; tipOff?: boolean; fx?: number; click?: string; clickAsk?: string; hours?: string; stream?: boolean; annotates?: true /* P6: widget.json says it puts notes on diff lines */; facts?: string[]; scope?: 'workspace'; inst?: Record<string, WidgetInst>; here?: string | null; tools?: WidgetTool[]; history?: number[]; log?: boolean; keepLog?: boolean; logErr?: number; gates?: Gate[]; project?: string; repo?: string; agentDev?: boolean; changed?: boolean } // icons: the daemon's icon look changed (icons.ts iconTurns), its kit HTML drawn again; tipOff: widget.json's "tip": false (hide.tip set with it); clickAsk: its click action's confirm, asked before a click runs it; hours: its own working hours over Settings'; facts: the workspace facts it reads (FACTS); hidden: its data says hidden: true, so the app shows it nowhere (its page and Settings still list it); fit: in a bar, as wide as it needs (Auto, not a JS page's); project: a repo's (its .laki/extensions), shown and run only in that project's workspaces, repo its name; agentDev: in a folder an agent linked, trusted the same way; changed: off since its files changed there; gates: the steps its actions can hold; keepLog: its own Keep a log; log: it keeps a log now (its own switch, Settings' for all, or dev-linked); logErr: its last error line's time; oneFile: <id>.<n><s|m|h>.<ext>, renamed in its tag; allowed: claude tools its agent may use unasked, allowed when it asked; history: the studio's Undo, when each kept version was taken (ms), oldest first
+export type WidgetView = { queued?: boolean /* F129: its fetch waits for its turn */; spent?: { day: string; usd: number; runs: number; noCost?: number } /* F135: today, its agent's runs */; capUsd?: number; paused?: string /* past capUsd, till tomorrow */; id: string; key?: string; name: string; oneFile?: boolean; allowed?: string[]; source?: WidgetSource; ownFetch?: boolean; fixtures?: string[]; description?: string; dir: string; on: boolean; hidden?: boolean; size: [number, number]; fit?: boolean; every?: number; full: boolean; view: WidgetSize; place?: WidgetPlace; places?: WidgetPlace[]; net?: import('./widgetNet.ts').WidgetNet; hide?: WidgetHide; js?: boolean; actions?: string[]; menus?: WidgetMenu[]; config: Record<string, string>; options: WidgetOption[]; missing?: string[]; when?: WidgetWhen; order?: number; needs?: string[]; needsEnv?: string[] /* F125: needs.env's names */; missingBins?: string[]; tooNew?: string; at?: number; error?: string; fail?: WidgetFail; running?: boolean; agent?: boolean; byAi?: boolean; sample?: boolean; dev?: boolean; devError?: string; mock?: string; rev: number; icons?: number; button?: boolean; icon?: string; label?: string; badge?: string; tip?: string; tipOff?: boolean; fx?: number; click?: string; clickAsk?: string; hours?: string; stream?: boolean; annotates?: true /* P6: widget.json says it puts notes on diff lines */; facts?: string[]; scope?: 'workspace'; inst?: Record<string, WidgetInst>; here?: string | null; tools?: WidgetTool[]; history?: number[]; log?: boolean; keepLog?: boolean; logErr?: number; gates?: Gate[]; project?: string; repo?: string; agentDev?: boolean; changed?: boolean } // icons: the daemon's icon look changed (icons.ts iconTurns), its kit HTML drawn again; tipOff: widget.json's "tip": false (hide.tip set with it); clickAsk: its click action's confirm, asked before a click runs it; hours: its own working hours over Settings'; facts: the workspace facts it reads (FACTS); hidden: its data says hidden: true, so the app shows it nowhere (its page and Settings still list it); fit: in a bar, as wide as it needs (Auto, not a JS page's); project: a repo's (its .laki/extensions), shown and run only in that project's workspaces, repo its name; agentDev: in a folder an agent linked, trusted the same way; changed: off since its files changed there; gates: the steps its actions can hold; keepLog: its own Keep a log; log: it keeps a log now (its own switch, Settings' for all, or dev-linked); logErr: its last error line's time; oneFile: <id>.<n><s|m|h>.<ext>, renamed in its tag; allowed: claude tools its agent may use unasked, allowed when it asked; history: the studio's Undo, when each kept version was taken (ms), oldest first
 // an action an agent may call (its tool): Always granted in these workspaces ('': calls from none, Laki AI's)
 export type WidgetTool = { action: string; description: string; ask: 'always' | 'first' | 'never'; grants: string[] }
 // an action offered where you work (widget.json's title, show, match, key, ask, confirm, insert, view: widgetSchema.ts actionMenu)
@@ -2427,7 +2269,7 @@ export type WidgetCtx = { ws?: string; tab?: string; file?: string; storage?: bo
 export type ActionFile = { path: string; image?: boolean; size: number }
 // here: the app's (Widgets.tsx inWs), the workspace whose instance a per-workspace one shows; null: none on screen
 // a scope workspace extension's instance in a workspace (WidgetView.inst, by its id): its last fetch and its button's words
-export type WidgetInst = { at?: number; error?: string; fail?: WidgetFail; running?: boolean; mock?: string; fx?: number; label?: string; badge?: string; tip?: string; tone?: 'good' | 'bad' | 'warn' | 'accent' | 'muted'; hidden?: boolean } // fx: when its workspace's facts last changed (drawn again); tone: its data's own (a row mark's color); hidden: its data's own hidden: true
+export type WidgetInst = { at?: number; error?: string; fail?: WidgetFail; running?: boolean; queued?: boolean /* F129 */; mock?: string; fx?: number; label?: string; badge?: string; tip?: string; tone?: 'good' | 'bad' | 'warn' | 'accent' | 'muted'; hidden?: boolean } // fx: when its workspace's facts last changed (drawn again); tone: its data's own (a row mark's color); hidden: its data's own hidden: true
 export type WidgetSize = 's' | 'm' | 'l'
 // where an extension shows: the sidebar's grid (the default), the top bar or the status bar (a line high, by the bar's
 // right end), the rail (a button among its icons; without the rail, the sidebar's foot), the sidebar's foot (a button
@@ -2584,7 +2426,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 503
+export const API = 511
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

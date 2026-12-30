@@ -28,7 +28,8 @@ import type { View } from '../shared/types.ts'
 import type { Overview } from '../shared/branches.ts'
 import { parseAt } from '../shared/when.ts'
 import { lastKept } from './reply.ts'
-import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askHoldsWs, askOpen, openAsks, plainAsk, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TASKS, BOT_TEAMS, BOT_WAIT_ON, BOT_AFTER, blockersOf, IDLE_MAX, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_CHATS, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { type Agent, type BotTool, AI_BACKENDS, AI_CONTEXT_MAX, askHolds, askHoldsWs, askOpen, openAsks, plainAsk, type BotFollow, BOT_GOAL_MAX, BOT_PROMPTS, hmOk, restTill, BOT_FALLBACKS, BOT_HOPS, BOT_TASKS, BOT_WAIT_ON, BOT_AFTER, blockersOf, IDLE_MAX, type BotFallback, BOT_ALERTS, type BotAlerts, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotThread, type MemoryFrom, MEMORY_TRASH_DAYS, type BotNext, type BotView, type BotWakeAt, EFFORTS, MEMORY_AUTO_LEN, MEMORY_CHATS, MEMORY_MAX, type Memory, RAIL_PINS, type Schedule, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { BOT_TEAMS } from '../shared/botTeams.ts'
 import { toolsNow, toolsOf } from './botTools.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import type { DoneWs } from '../shared/botDone.ts'
@@ -40,6 +41,7 @@ import { plainLine } from '../shared/island.ts'
 import { mailTaken } from './mailbox.ts'
 import { widgetEvent } from './widgetEvents.ts'
 import { phoneBotAsk, phoneBotDone, type Shown } from './botPhone.ts'
+import { textsKeep } from './botText.ts'
 import { batchHooks, botPhone, hearHooks, hidden as phoneHidden, unheld } from './phone.ts'
 import { tgWsGone } from './telegram.ts'
 import { type FollowEnd, type Follower, followHooks, followOn, followsOff, followsRead, followWhy } from './botFollow.ts'
@@ -607,7 +609,8 @@ export function botMemoryRestore(o: { id?: unknown; memory?: unknown }) {
   return done(line)
 }
 
-// effort, cap and folders: a bot's laki_bot_new at the user's Yes in the window (botWork.ts botNewMade), never main.ts' api
+// effort and folders: a bot's laki_bot_new at the user's Yes in the window (botWork.ts botNewMade), never main.ts' api; A338:
+// its projects and Spend a day come with it from New bot, so it's never without them for a moment
 export function botAdd(o: { name: string; about?: string; instructions?: string; goal?: string; icon?: string; color?: string; face?: boolean; group?: string; projects?: string[]; backend?: AiBackend; preset?: string; model?: string; wip?: number; level?: string; effort?: string; cap?: number; folders?: BotFolder[]; prompts?: BotPrompt[] }): Bot {
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
   const b: Bot = { id: randomUUID().replace(/-/g, '').slice(0, 8), name: '', about: '' }
@@ -642,6 +645,7 @@ export function botSet(o: { id: string; acts?: unknown; name?: string; about?: s
   if (o.tools !== undefined) next.tools = toolsOf(next, o.tools) // A13
   const out = o.projects === undefined ? [] : state.workspaces.filter(w => botIn(b, w.project) && !botIn(next, w.project))
   const kept = out.filter(w => ownerOf(w) === b)
+  textsKeep(b, next) // A337
   Object.assign(b, next)
   // S86: what's outside its projects now: taken back, what it was to hear of it dropped (fromBot stays: history), said once
   for (const w of out) {
@@ -1231,7 +1235,7 @@ export const quoteOf = (text?: string) => (t => t && `\n${fenced(t.length > QUOT
 // asks (W61): its turn ended with a question to the user, open in that chat: no answer yet (botPicked waits for it)
 export type BotSaid = { text?: string; cost?: number; asks?: { chat: string; id: string; text: string }; against?: string /* R179: what speaks against its Done: */; capped?: BotLeft /* A332: it stopped there, not done */ }
 export type BotFrom = { room?: string /* A113: a Room's group: what it starts in this turn is told there once done */; origin?: string; sender?: { bot: string; name: string; thread?: string /* U94: the sender's thread its answer goes back to */ }; hops?: number; files?: string[]; images?: string[] /* R163: the pictures among them, for its model */; yours?: true /* A98: the user's own act (a suggestion's Start, their room message): botHeard, as their message */; memo?: MemoryFrom /* F10: what a line it learns came from */; signal?: AbortSignal /* W10: whoever asked gave up (a workflow stopped, its block's timeout): botRun's */; took?: () => void /* R58: it's in a turn now */; again?: true | ((e: unknown) => boolean) /* R58: a failure leaves no trace in the chat, unless a tool ran: it's tried again */ }
-export type BotWake = { stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<BotSaid>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; end: (chat: string, why: string) => void; waits: (chat: string) => boolean /* A134 */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
+export type BotWake = { any: () => boolean /* R368: some chat's turn at work */; stop: (chat: string) => void /* W10: that chat's turn alone (aiStop's takes a main chat's threads too) */; ask: (chat: string, text: string, o?: BotFrom) => Promise<BotSaid>; busy: (chat: string) => boolean; full: () => boolean; say: (chat: string, text: string) => void; note: (chat: string, text: string, lane?: string) => void /* F16: Laki's line, no turn */; msgs: (chat: string) => AiMsg[]; turns: (id: string) => number /* F16: its chats at work */; end: (chat: string, why: string) => void; waits: (chat: string) => boolean /* A134 */; room: () => number /* free ones of AI_AT_ONCE */; active: (id: string) => string | undefined; memo: (chat: string) => MemoryFrom | undefined }
 let wake: BotWake | undefined
 // F9: the chat of a bot's at work now (its main one or a thread: one at a time, ai.ts aiAsk), else its main one: where its
 // tools' cards, asks and Activity lines go, and what a workspace it starts is from

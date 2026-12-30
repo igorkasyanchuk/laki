@@ -7,6 +7,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
+import { type AskAuto, autoPhone, WAIT, WAITS } from '../shared/askAuto.ts'
 import { readCapped, writeAtomic } from '../shared/conn.ts'
 import { esc, mdToTg, tgScreen } from '../shared/tgmd.ts'
 import { AI_BACKENDS, type ChatHit, type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, type Webhook, type Workspace, wsWords } from '../shared/types.ts'
@@ -14,7 +15,7 @@ import { FLOW_ASKS } from '../shared/island.ts'
 import type { FlowView } from '../shared/workflow.ts'
 import { LIMITS, limitsOf } from './clients.ts'
 import { type AskPicks, type AskQs, batchReply } from './askBatch.ts'
-import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, runningNow, runningSay, save, sessions, state, tracked } from './core.ts'
+import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, runningNow, runningSay, save, saveNow, sessions, state, tracked } from './core.ts'
 import { turnPrefix } from './turnModel.ts'
 import { dir } from './dir.ts'
 import { keyFiles, keyRead, keysLocked, keyUnread, keyWrite, keyWriteSafe, wrapping } from './keychain.ts'
@@ -113,9 +114,9 @@ const chat = () => T().user!.id
 const plainOf = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
 // main.ts' gate for what a message makes Laki do (TELEGRAM_OK at its level, remote access's answer-level checks), then the call
 type AiRpc = (method: string, params?: Record<string, unknown>) => Promise<any>
-type TgAsk = { id: string; text: string; options: string[]; questions?: AskQs /* U11: sent one after another (askNext) */ }
+type TgAsk = { chat?: string; auto?: AskAuto /* M55 */; id: string; text: string; options: string[]; questions?: AskQs /* U11: sent one after another (askNext) */ }
 // ai: main.ts' aiAsk; aiPick: its aiAnswer (a laki_ask button's tap); aiAsked: Laki AI's open plain question, if any
-export const tgHooks: { via?: (bot: string, thread?: number) => void /* M28 */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiPick?: (p: { id: string; n?: number; picks?: AskPicks; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => TgAsk | undefined; botsView?: () => { id: string; state: string; off?: boolean }[] } = {}
+export const tgHooks: { askNow?: (chat: string, id: string) => { options: string[]; auto?: AskAuto; picked?: string } | undefined /* M55 */; via?: (bot: string, thread?: number) => void /* M28 */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiPick?: (p: { id: string; n?: number; picks?: AskPicks; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => TgAsk | undefined; botsView?: () => { id: string; state: string; off?: boolean }[] } = {}
 // P3: trusted clients' limits (clients.ts LIMITS): messages and answers a sliding minute, workspaces a sliding hour
 const used: Record<'send' | 'ws', number[]> = { send: [], ws: [] }
 function spend(kind: 'send' | 'ws') {
@@ -257,7 +258,7 @@ export async function tgPush(p: Push): Promise<number | undefined> {
   if (!tgOn()) return
   p = shown(p)
   const taps = p.nonce && p.options?.length && tgAnswers() ? p.options : []
-  const markup = taps.length ? { inline_keyboard: taps.map(o => [{ text: cut(`${o.n}. ${o.label}`, 60), callback_data: `${p.nonce}:${o.n}` }]) } : p.url ? { inline_keyboard: [[{ text: 'Open it', url: p.url }]] } : undefined
+  const markup = taps.length ? { inline_keyboard: tapRows(p.nonce!, taps) } : p.url ? { inline_keyboard: [[{ text: 'Open it', url: p.url }]] } : undefined
   const msg = (thread?: number) => out<Msg>('sendMessage', { chat_id: chat(), text: tgHtml(p, !taps.length), parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...(thread && { message_thread_id: thread }), ...(p.event === 'done' && { disable_notification: true }), ...(markup && { reply_markup: markup }) })
   const thread = state.telegram?.detail === 'none' ? undefined : await threadOf(p.tab) // none: no topic, named for its workspace
   const m = await msg(thread).catch(async (e: Error) => {
@@ -298,10 +299,18 @@ export async function tgFile(f: PhoneFile) {
   })
   if (m?.message_id && (f.tab || f.bot)) remember(m.message_id, f.tab ?? f.ws)
 }
+// M55: a push said again in place (its time changed), its buttons with it
+export function tgAgain(msg: number, p: Push) {
+  if (!state.telegram?.user) return
+  p = shown(p)
+  const taps = p.nonce && tgAnswers() ? (p.options ?? []) : []
+  out('editMessageText', { chat_id: chat(), message_id: msg, text: tgHtml(p, !taps.length), parse_mode: 'HTML', reply_markup: { inline_keyboard: tapRows(p.nonce!, taps) } }).catch(e => log(`telegram: ${(e as Error).message}`))
+}
+const tapRows = (nonce: string, taps: NonNullable<Push['options']>) => taps.map(o => [{ text: cut(`${o.n}. ${o.label}`, 60), callback_data: `${nonce}:${o.n}` }])
 // an ask answered (said: what was picked) or gone: its message says so, its buttons gone (an empty keyboard)
 export function tgDone(msg: number, p: Push, said: string) {
   if (!state.telegram?.user) return
-  out('editMessageText', { chat_id: chat(), message_id: msg, text: `${tgHtml({ ...shown(p), note: undefined })}\n<i>${esc(said)}</i>`, parse_mode: 'HTML', reply_markup: { inline_keyboard: [] } }).catch(e => log(`telegram: ${(e as Error).message}`))
+  out('editMessageText', { chat_id: chat(), message_id: msg, text: `${tgHtml({ ...shown(p), note: undefined, by: undefined })}\n<i>${esc(said)}</i>`, parse_mode: 'HTML', reply_markup: { inline_keyboard: [] } }).catch(e => log(`telegram: ${(e as Error).message}`))
 }
 const say = (text: string, thread?: number) => out('sendMessage', { chat_id: chat(), text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...(thread && { message_thread_id: thread }) }).catch(e => log(`telegram: ${(e as Error).message}`))
 // an answer where the message was: its topic (P4), else the chat
@@ -382,7 +391,10 @@ type TgFile = { file_id: string; file_size?: number }
 type TgMessage = { message_id: number; from?: User; chat: Chat; date: number; text?: string; caption?: string; reply_to_message?: { message_id: number }; photo?: TgFile[]; document?: TgFile & { file_name?: string }; voice?: TgFile; audio?: TgFile; message_thread_id?: number }
 type Update = { update_id: number; message?: TgMessage; callback_query?: { id: string; from: User; message?: { message_id: number; chat: Chat }; data?: string } }
 let ctl: AbortController | undefined
-let offset = 0
+// M53: Telegram gives an update again until a poll asks past it: the newest one taken is kept in the state before it's acted
+// on, so one being handled as Laki dies is lost, never done twice (a merge, a prompt), nor able to bring it down in a circle.
+// Good for a day: Telegram keeps none longer, and after a week with no message its next number may be any, a lower one too
+export const pollFrom = (seen: { id: number; at: number } | undefined, now = Date.now()) => (seen && Math.abs(now - seen.at) < 864e5 ? seen.id + 1 : 0)
 let lastOk = 0 // a poll answered then: a tap waiting since before a gap may be from hours ago (a callback has no date)
 let ignored = 0 // updates from anyone else, since the last log line
 // it runs while a pairing code waits, or paired and on: at notify too (M16), to say there that nothing comes back
@@ -411,7 +423,7 @@ async function loop() {
     if (!wanted()) break // a pairing code ran out
     try {
       if (!lastOk || Date.now() - lastOk > STALE) behind = true
-      const ups = await tg<Update[]>('getUpdates', { offset, timeout: behind ? 0 : POLL_S, allowed_updates: ['message', 'callback_query'] }, { signal: AbortSignal.any([c.signal, AbortSignal.timeout((POLL_S + 15) * 1000)]) })
+      const ups = await tg<Update[]>('getUpdates', { offset: pollFrom(state.telegram?.seen), timeout: behind ? 0 : POLL_S, allowed_updates: ['message', 'callback_query'] }, { signal: AbortSignal.any([c.signal, AbortSignal.timeout((POLL_S + 15) * 1000)]) })
       const gap = behind // a long poll's answer came as you tapped: fresh
       if (ups.length < 100) behind = false // getUpdates gives 100 at most
       lastOk = Date.now()
@@ -420,7 +432,10 @@ async function loop() {
       if (!state.telegram?.bot) void named() // its name not known yet (offline as Laki started)
       for (const u of ups) {
         if (c.signal.aborted) break // a new loop reads the rest from this offset: never twice
-        offset = Math.max(offset, u.update_id + 1)
+        const t = T()
+        if (u.update_id < pollFrom(t.seen)) { log(`telegram: update ${u.update_id} came again: skipped`); continue }
+        t.seen = { id: u.update_id, at: Date.now() }
+        ;(u.callback_query?.from ?? u.message?.from)?.id === t.user?.id ? saveNow() : save() // on disk before it's done: yours alone (a stranger's does nothing)
         await take(u, gap).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
       }
     } catch (e) {
@@ -728,6 +743,14 @@ async function nav(q: Tap, gap: boolean) {
     return void say(AI_HELLO)
   }
   if (kind === 'q') {
+    if (c === 'w') {
+      // M55: Wait for me: its question stays, with no time (the same gate as Laki's own button)
+      const o = asksUp.get(a)
+      if (!o) return ans('That question moved on: ask again')
+      await act('botAskWait', { chat: o.chat, id: a })
+      ans('It waits for you')
+      return tgAsksLook()
+    }
     // a laki_ask button: its option goes back to Laki AI (aiAnswer), its next answer comes here; the question says what was picked
     const q = tgHooks.aiAsked?.(lastBot)
     const bot = lastBot ? state.bots?.find(b => b.id === lastBot) : undefined
@@ -744,6 +767,7 @@ async function nav(q: Tap, gap: boolean) {
     }
     if (!q || q.id !== a || q.options[Number(c)] === undefined) return void (ans('That question moved on: ask again'), q?.id !== a && edit('<i>That question moved on.</i>'))
     ans()
+    asksUp.delete(a)
     await edit(`🤖 ${mdToTg(redact(cut(q.text, 1500)))}\n<i>Picked: ${esc(cut(q.options[Number(c)], 80))}</i>`)
     return aiGo(q.options[Number(c)], [], undefined, { id: q.id, n: Number(c) }, bot && { id: bot.id, name: bot.name })
   }
@@ -886,7 +910,28 @@ function askOut(q: TgAsk, done: string, thread?: number) {
   const x = q.questions?.[done.length]
   const text = x ? `🤖 <i>${done.length + 1} of ${q.questions!.length}</i>\n${esc(redact(x.text))}` : `🤖 ${mdToTg(redact(cut(q.text, 1500)))}`
   const kb = [...(x ?? q).options.slice(0, 6).map((o, n) => [btn(o, `nav:q:${q.id}:${done}${n}`)]), ...(x ? [[btn('Skip', `nav:q:${q.id}:${done}s`)]] : [])]
-  void out('sendMessage', { chat_id: chat(), text, parse_mode: 'HTML', ...(thread && { message_thread_id: thread }), reply_markup: { inline_keyboard: kb } }).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
+  const by = q.auto && !x ? redact(autoPhone(q)) : ''
+  const at: TgOut | undefined = by && q.chat ? { chat: q.chat, id: q.id, text, kb, by, who: chat() } : undefined
+  void out<Msg>('sendMessage', { chat_id: chat(), text: at ? byText(at) : text, parse_mode: 'HTML', ...(thread && { message_thread_id: thread }), reply_markup: { inline_keyboard: at ? byKeys(at) : kb } }).then(m => at && m?.message_id && (asksUp.set(q.id, { ...at, msg: m.message_id }), tgAsksLook()), e => log(`telegram: ${scrub((e as Error).message)}`))
+}
+// M55: the questions asked here that go with a choice of theirs at a time: their messages kept in step (phone.ts prune, as
+// the view changes): Wait for me tapped here or in Laki, held, moved on by a nap; answered elsewhere, or gone with
+// ponytail: this run's; after a restart their buttons say to ask again, as every button of a question here does
+type TgOut = { chat: string; id: string; text: string; kb: ReturnType<typeof btn>[][]; by: string; who: number | undefined; msg?: number }
+const asksUp = new Map<string, TgOut>()
+const byText = (o: TgOut) => `${o.text}\n<i>${esc(o.by)}</i>`
+const byKeys = (o: TgOut) => (o.by === WAITS ? o.kb : [...o.kb, [btn(WAIT, `nav:q:${o.id}:w`)]])
+export function tgAsksLook() {
+  for (const o of asksUp.values()) {
+    if (o.who !== state.telegram?.user?.id) { asksUp.delete(o.id); continue } // another person's chat now
+    const a = tgHooks.askNow?.(o.chat, o.id)
+    const over = !a ? 'That question moved on.' : a.auto?.done ? autoPhone(a) : a.picked !== undefined ? `Answered in Laki: ${a.picked}` : undefined
+    const by = a && !over ? redact(autoPhone(a)) || WAITS : ''
+    if (!over && by === o.by) continue
+    if (over) asksUp.delete(o.id)
+    else o.by = by
+    out('editMessageText', { chat_id: chat(), message_id: o.msg, text: over ? `${o.text}\n<i>${esc(cut(redact(over), 200))}</i>` : byText(o), parse_mode: 'HTML', reply_markup: { inline_keyboard: over ? [] : byKeys(o) } }).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
+  }
 }
 function aiGo(text: string, images: string[], thread?: number, pick?: { id: string; n?: number; picks?: AskPicks }, bot?: { id: string; name: string }) {
   const who0 = bot ? bot.name : 'Laki AI'
@@ -1183,7 +1228,7 @@ export async function telegramSet(p: { token?: unknown; level?: unknown; off?: u
       const old = token()
       if (old && t.user) void tg('deleteMyCommands', { scope: { type: 'chat', chat_id: t.user.id } }, { tok: old }).catch(() => {}) // its menu, while the token is here
       keyWrite(KEY, keyFile(), '')
-      Object.assign(t, { keyed: undefined, bot: undefined, user: undefined, threads: undefined, notice: undefined, focus: undefined })
+      Object.assign(t, { keyed: undefined, bot: undefined, user: undefined, threads: undefined, notice: undefined, focus: undefined, seen: undefined })
       forget()
       pair = undefined
     } else {
@@ -1192,11 +1237,10 @@ export async function telegramSet(p: { token?: unknown; level?: unknown; off?: u
       if (!me.username) throw new Error('Telegram says that token is no bot')
       await keyWriteSafe(KEY, keyFile(), tok)
       t.keyed = true
-      if (t.bot?.id !== me.id) Object.assign(t, { user: undefined, threads: undefined, focus: undefined }), forget() // another bot: pair again
+      if (t.bot?.id !== me.id) Object.assign(t, { user: undefined, threads: undefined, focus: undefined, seen: undefined }), forget() // another bot: pair again; its updates count from their own
       Object.assign(t, { bot: { id: me.id, username: me.username, name: me.first_name ?? me.username, topics: !!me.has_topics_enabled }, notice: undefined, off: undefined })
       ctl?.abort() // a poll of the old token's: its updates' ids aren't this bot's
       ctl = undefined
-      offset = 0
     }
   }
   if (p.level !== undefined) {
@@ -1228,7 +1272,7 @@ export async function telegramTest() {
 export function tgView(): TelegramView | undefined {
   const t = state.telegram
   if (!t) return undefined
-  const { user, threads: _, bot, keyed, ...rest } = t
+  const { user, threads: _, seen: _s, bot, keyed, ...rest } = t
   return { ...rest, token: !!keyed, ...(bot && { bot: { username: bot.username, name: bot.name, topics: bot.topics } }), ...(user && { user: { name: user.name, at: user.at } }), ...(pair && pair.until > Date.now() && { pairing: pair.until }), ...(ctl && { polling: true }) }
 }
 

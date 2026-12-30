@@ -22,7 +22,8 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
-import { partsOf, type Tab } from '../shared/types.ts'
+import type { Tab } from '../shared/types.ts'
+import { partsOf } from '../shared/prices.ts'
 import { answerKey, dayOf, type UseRec } from './share.ts'
 
 const ID = /^[\w-]{1,80}$/

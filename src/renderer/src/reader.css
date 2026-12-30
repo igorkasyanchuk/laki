@@ -49,6 +49,10 @@
 .reader-col { max-width: calc(var(--rd-measure) + 40px); margin: 0 auto; padding: 44px 20px var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
 .reader-empty { text-align: center; padding: 40px 0; }
 .rd-you { align-self: flex-end; max-width: 80%; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-xl) var(--r-xl) var(--r-s) var(--r-xl); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rd-you code { font-family: var(--mono); font-size: 0.86em; padding: 0.15em 0.35em; border-radius: var(--r-s); background: var(--panel); } /* V111 */
+.rd-you pre code { padding: 0; background: none; font-size: inherit; }
+.rd-you > div > .rd-you-code { margin-block: var(--sp-2); padding: 0; white-space: normal; }
+.rd-you-code pre { margin-bottom: 0; }
 .rd-fold { max-height: 10lh; overflow: hidden; } /* Reader's long message, folded (Reader.tsx You: measured) */
 .rd-fold[data-over] { mask-image: linear-gradient(to bottom, #000 55%, transparent); } /* the fade only when it overflows */
 .rd-more { display: block; margin-top: 4px; font-size: var(--fs-2); }

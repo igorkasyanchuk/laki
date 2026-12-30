@@ -8,6 +8,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 |---|---|
 | `src/renderer/src/closedPages.ts` | the last 10 closed Browsers pages (App.tsx closePage), across restarts too (`keptLoad`; F77, the + menu's Kept): `closedPush`, `closedPop` (an Undo's own, else the newest for ⇧⌘T), each with its address, name, color, group and pin (`test/closed-pages.test.ts`) |
 | `src/renderer/src/clock.ts` | times, one hour style: `clock`, `dayClock`, `hc` (Settings › Appearance › Time over the Mac's 24-hour switch over the language's), `weekStart` (the Mac's first weekday), `clockPrefs` (main.tsx, App.tsx); text.ts re-exports them (`test/clock.test.ts`) |
+| `src/renderer/src/VersionNotes.tsx` | F275: Settings › Release notes: five versions, *Show older* for 20 more |
 | `src/renderer/src/releaseNotes.ts` | `releaseNotes()`: docs/release-notes.md's one import (`?raw`), its own chunk, for App.tsx' What's new card and Settings › Release notes (loaded as the section opens) |
 | `src/renderer/src/FullReview.tsx` | the full review (`settings.fullReview`, on unless false: Settings › Pull requests' *Review tab*; `scanStats` runs for it): the tab bar's Review tab over the panes, files with Viewed boxes under a filter (words or `globMatch`'s glob; Mark viewed takes its matches, `useGhViewed`'s `mark` one file after another), every file's diff (Collapse/Expand all, blame per file: `blame` old and new, DiffRows' `gutter`), the comments gathered (the daemon's `reviewNotesGet`/`reviewNotesSet`, `laki.reviewNotes` its cache; Viewed off a PR: `laki.reviewed`, by the file's diff), sent to an agent or posted as one review (`prReview`), and everyone's on GitHub (`prThreads` `all`, `prTalk`); its columns' widths `laki.reviewFilesW`, `laki.reviewNotesW`, the comments hidden `laki.reviewNotesOff`, their tab `laki.reviewSide` (yours, `pr`: the PR's description, `gh`); pinned files first in both lists `laki.reviewPins` (p); a hunk's arrows (`expander`) show `MORE` lines of the worktree's file around it (`text.ts` `gapsOf` from the @@ heads, `DiffLine.ctx`; not for `PR #n`, an image, A, D or untracked); a file's right click: blame, `fileWeb` (Diff.tsx `webItems`, Changes' too), Mark viewed by folder, PanelApi's `fileItems` (menus.ts' `fileMenu`), Revert |
 | `src/renderer/src/FolderGone.tsx` | the card of a project whose folder is gone (the view's `gone`): Change folder, Check again, Remove project (MainArea, the project's Settings); `BareRepo` and `GhOut` (gh isn't signed in: Sign in, Check again), bars beside it |
@@ -121,6 +122,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/Ship.tsx` | the Ship sheet (U5): the uncommitted files with boxes and their diffs, the commit's and the PR's words (`shipDraft`'s), base, reviewers, Draft, Merge when green, Send CI failures; Commit only, Push, Open PR (⌘↵) |
 | `src/renderer/src/ShipBase.tsx` | U188: the Ship sheet's Base: a menu of branches, and that one isn't on the remote |
 | `src/renderer/src/shipPick.ts` | U188: `baseState`, the reviewers to suggest (`suggestLeft`, the last asked in a project) |
+| `src/renderer/src/ShipMessage.tsx` | U189: the Ship sheet's commit message: a subject with its count, a body; the PR title's count |
 | `src/renderer/src/ShipSteps.tsx` | V106: the Ship sheet while its ship runs: its steps, its PR or what failed |
 | `src/renderer/src/ShipBody.tsx` | U150: the Ship sheet's PR description: Write or Preview, what a check box added shown |
 | `src/renderer/src/ExtCfg.tsx` | `extCfgOf(r)`: what Settings › Extensions and the Extension page call (`WidgetsApi`): each extension's settings, page, folder, logs, its repo's sheet; computed inline in App's render (`ExtCfgIn`) |
@@ -146,11 +148,16 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/SettingsServers.tsx` | X10: `ServersSection` (Settings › Remote access › Servers), out of the window's load |
 | `src/renderer/src/chatLeft.ts` | U172: a bot's chat as you left it: its scroll when not at the end, its box's caret (`chatLeft`, `chatBack`, `useCaretBack`) |
 | `src/renderer/src/EarlierChat.tsx` | A138, U80: a chat read only in a dialog (`ReadChat`: a bot's previous one from Search, what a chat dropped past 600 lines) and the line over a chat that opens it (`EarlierLine`: `aiEarlier`); `earlierChat.css` |
+| `src/renderer/src/BotTextHistory.tsx` | A337: History under a bot's About, Instructions and Goal |
 | `src/renderer/src/BotOlder.tsx` | A192: a bot's older tasks (closed threads past 30), listed and read only; lazy |
 | `src/renderer/src/ChatMedia.tsx` | V22: pictures, GIFs and videos an answer points at, from what its chat may show (aiMedia): `MediaRow`, `MediaBig` (Thumbs' big view too) |
 | `src/renderer/src/mediaStep.ts` | U194: `MediaBig`'s moves (`stepOf`) and the pictures that come meanwhile (`picsMore`) |
 | `src/renderer/src/readerPics.tsx` | U194: the Reader's big picture through all of its chat's (`useReaderPics`, in `MediaBig`) |
-| `src/renderer/src/UiBlock.tsx` | F15: a laki-ui block drawn with the UI kit in a shadow root: the Reader's, and Laki AI's and a bot's chat (`ChatUi`: send or fill) |
+| `src/renderer/src/Archived.tsx`, `archivedFilter.ts`, `archived.css` | U362: every archived workspace: search, Merged and Expiring soon, Restore and Delete, the ticked ones too (WsRemove.tsx `rmSome`) |
+| `src/renderer/src/GitLock.tsx` | F280: a git command that failed on a lock: who holds it, or Remove lock and try again (App's `call`, Ship's steps) |
+| `src/renderer/src/WidgetNet.tsx` | S114: an extension's Network access: Off, These sites, All https sites (its card, and where it's turned on) |
+| `src/renderer/src/uiblock.css` | U360: UiBlock's own: a button's prompt under its block, over whatever the block draws |
+| `src/renderer/src/UiBlock.tsx` | F15: a laki-ui block drawn with the UI kit in a shadow root: the Reader's, and Laki AI's and a bot's chat (`ChatUi`: send or fill); U360: a prompt that isn't its button's label shown whole under the block, Send and Edit, outside the shadow root |
 | `src/renderer/src/UserMsg.tsx` | U19: a message you sent, its bar on hover (`UserMsgActions`: Copy, Edit, Edit from here, Send again, Delete) and `chatActs` (a Laki AI chat's: Laki AI, a bot's, a spec's, the studio's; Edit from here and Delete through `aiRewind`, asked first when answers follow); the Reader's and Side chat's take Copy, Edit and Send again |
 | `src/renderer/src/Reader.tsx` | Reader view: an agent tab's chat as a conversation, its ask as buttons, a box that sends |
 | `src/renderer/src/Achievements.tsx` | Achievements' page (the status bar's trophy, ⌘K, Settings › Achievements, laki://achievements): the list by group, each with what to do and Show me (App's achGo), unlocked ones dated; a card's ✕ hides it, Hidden shows those again |
@@ -280,6 +287,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/SpecChecks.tsx` | A37: under a Spec's page, the script that proves each item and its args (`briefCheckSet`); `badgeCss`: verified, failed or the agent's word after an item in the page |
 | `src/renderer/src/SymbolPop.tsx` | F27: a name looked up from the Review tab: its card (Text search: shared/symbols.ts over `fileSearch`), `symbolUnder` (the name under the pointer) |
 | `src/renderer/src/WakeStrip.tsx` | A36: the strip over an agent that waits to be woken (`Tab.wakeOn`), its × |
+| `src/renderer/src/WorkflowRuns.tsx` | the Workflows page's Runs: a row each, its PR or issue, the filter |
 | `src/renderer/src/WorkflowsCall.tsx` | a run's call block on the canvas, opened: its workflow's steps, how each went, their breakpoints (W21) |
 | `src/renderer/src/ask-pop.css` | AskPop.tsx' card: what it asks scrolls between its head and its choices (the App chunk's, as ship.css) |
 | `src/renderer/src/diagramMove.ts` | V40: `lerpPositions`: a diagram's nodes between two layouts (Tidy, undo, redo: diagram.tsx' `glide`), pure |

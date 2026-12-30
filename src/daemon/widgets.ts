@@ -7,12 +7,14 @@
 import { capOk, capSays, type Spent, spentMore, spentOn } from './widgetSpend.ts'
 import { type ChildProcess } from 'node:child_process'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import * as fs from 'node:fs'
 import { accessSync, constants, existsSync, type FSWatcher, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { homedir, tmpdir } from 'node:os'
 import { getFollow, localUrl, refuseOwnPort } from './netAddr.ts'
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
-import { AI_SOURCE_EVERY, type AiCall, codexCost, type Annotation, type Annotations, BUTTON_PLACES, RETRY_KINDS, type LogLevel, type Preset, WIDGET_SOURCES, type WidgetSource, type Workspace, type WidgetOption, type WidgetTool, type WidgetRun, type WidgetPlace, type WidgetSize, type WidgetView, type WidgetHide, type WidgetCtx, type ActionFile, type WidgetFail, type WidgetWhen, WIDGET_PLACES } from '../shared/types.ts'
+import { AI_SOURCE_EVERY, type AiCall, type Annotation, type Annotations, BUTTON_PLACES, RETRY_KINDS, type LogLevel, type Preset, WIDGET_SOURCES, type WidgetSource, type Workspace, type WidgetOption, type WidgetTool, type WidgetRun, type WidgetPlace, type WidgetSize, type WidgetView, type WidgetHide, type WidgetCtx, type ActionFile, type WidgetFail, type WidgetWhen, WIDGET_PLACES } from '../shared/types.ts'
+import { codexCost } from '../shared/prices.ts'
 import { pageOf } from '../shared/widgetPage.ts'
 import { fill, hasFull, hasScript, openOk, render, sayOf, templateError, viewOf, type WidgetSay } from '../shared/widget.ts'
 import { termKey, termsOf, type Tone, TONES, uiHtml, uiTree } from '../shared/widgetUi.ts'
@@ -43,6 +45,9 @@ import { aiKey, allowedOf, allowOf, approve, cmdsOf, grantsOf, steering, TOOL_NA
 import { dirHash, eachHash, filesHash, notOpened, repoBad, repoFiles } from './widgetTrust.ts'
 import { historyOf, snapshot, statOf } from './widgetFiles.ts'
 import { safeOn, safeSeen } from './safe.ts'
+import { netCsp, netOf, type WidgetNet } from '../shared/widgetNet.ts'
+import { dataSchemaBad, type Schema, schemaAsk, schemaCheck } from '../shared/jsonSchema.ts'
+import { KV_BUSY, KV_TRIES, KV_TRY, kvFile } from '../shared/kvFile.ts'
 export * from './widgetLogs.ts'
 export * from './widgetEvents.ts'
 export * from './widgetTools.ts'
@@ -65,7 +70,7 @@ export type Manifest = { name?: string; timeout?: number; description?: string; 
 // (at: when it ran; error: why it failed); net: its page may reach https sites (the user's switch, never widget.json's)
 type Store = { spent?: Spent; capUsd?: number; fails?: number; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
   files?: Record<string, string>; changed?: boolean; source?: WidgetSource; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: string;
-  place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; data?: unknown; at?: number; error?: string; by?: 'ai';
+  place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; data?: unknown; at?: number; error?: string; by?: 'ai';
   aiMay?: number; mock?: string; told?: string; allow?: string[]; allowFor?: string } // hours: its own working hours over Settings' (always: none) // allowFor:
   // aiKey as allow was given // fit: in a bar, as wide as it needs (Auto) // trusted: a repo's extension's folder as it was when you turned it on (dirHash), files:
   // each of its files' (eachHash); changed: off because it changed since; log: keep a log (its Settings card's Keep a log, the user's only); allow: claude tools its
@@ -128,9 +133,10 @@ export function sourceOk(v: unknown): WidgetSource | undefined {
   if (!kind) return undefined
   if (kind === 'ai') {
     // an agent's prompt; claude's tools by name (mcp__slack, WebFetch, Bash(gh pr list:*)), never an option of its own
-    const { prompt = '', tools = '', profile = '' } = o
+    const { prompt = '', tools = '', profile = '', schema } = o
+    if (schema !== undefined && dataSchemaBad(schema)) return undefined
     if (typeof prompt !== 'string' || prompt.length > SOURCE_MAX.prompt || typeof tools !== 'string' || tools.length > SOURCE_MAX.tools || TOOLS_BAD.test(tools) || typeof profile !== 'string' || profile.length > 200) return undefined
-    return { kind, prompt, ...(tools.trim() && { tools: tools.trim() }), ...(profile.trim() && { profile: profile.trim() }) }
+    return { kind, prompt, ...(tools.trim() && { tools: tools.trim() }), ...(profile.trim() && { profile: profile.trim() }), ...(schema !== undefined && { schema: schema as Schema }) }
   }
   const key = kind === 'static' ? 'text' : kind === 'file' ? 'path' : kind === 'url' ? 'url' : ''
   const val = key ? (o[key] ?? '') : ''
@@ -270,13 +276,14 @@ export function wsEnv(w: Entry, x?: Workspace, gone?: WsInfo): Record<string, st
 // and kept (facts, by keyOf); factsTick (every 10 s while a window shows) reads them again for each instance on screen
 // and, when one it reads changed, fetches it again (reason facts), or draws it again (its instance's fx) when it has no
 // fetch. The git ones (changed_files, diff, commits) are read again only as the workspace's stat or HEAD moves
-type Facts = { v: Record<string, unknown>; text: string; at: number; key: string; fx?: number }
+type Facts = { v: Record<string, unknown>; text: string; at: number; key: string; fx?: number; git?: number /* when its git facts were last read, well */ }
 const facts = new Map<string, Facts>()
 const DIFF_MAX = 32 << 10
 export const factNames = (w: Entry): Fact[] => (scoped(w) && Array.isArray(w.m.facts) ? FACT_NAMES.filter(f => w.m.facts!.includes(f)) : [])
 export const factsIn = (w: Entry, ws: string) => facts.get(keyOf(w.id, ws))?.v
 const sampleFacts = (w: Entry) => Object.fromEntries(factNames(w).map(f => [f, SAMPLE_FACTS[f]]))
 const GIT_FACTS: Fact[] = ['changed_files', 'diff', 'commits']
+const GIT_AGE = Number(process.env.LAKI_FACTS_GIT_MS) || 60_000 // tests' shorter
 // one read at a time per instance: a render, a run and the tick asking at once share it
 const reading = new Map<string, Promise<{ now: Facts; was?: Facts }>>()
 function readFacts(w: Entry, x: Workspace) {
@@ -290,29 +297,34 @@ async function readNow(w: Entry, x: Workspace) {
   const was = facts.get(keyOf(w.id, x.id))
   const key = JSON.stringify([stats.get(x.id) ?? null, headOf(x.path) ?? ''])
   const v: Record<string, unknown> = {}
+  let git1 = was?.git // when git was last read well
   const p = prOf(x.id)
   if (names.includes('pr')) v.pr = p ? { number: p.number, url: p.url, title: p.title ?? '', description: (p.body ?? '').slice(0, 8000), author: p.author ?? '', state: p.state, draft: !!p.draft, checks: p.checks, review: p.review ?? '', approved: p.approved ?? [], changes: p.changes ?? [], conflict: !!p.conflict, base: p.base ?? '', additions: p.additions ?? 0, deletions: p.deletions ?? 0, labels: (p.labels ?? []).map(l => l.name) } : null
   if (names.includes('stat')) v.stat = stats.get(x.id) ?? null
   if (names.some(f => GIT_FACTS.includes(f))) {
-    // ponytail: without the stat scan (Review tab and Diff size both off), the git ones are read at every tick; with it,
-    // an edit that leaves the counts as they were isn't seen until the next one that changes them (or HEAD)
-    if (was && was.key === key && stats.has(x.id) && GIT_FACTS.every(f => !names.includes(f) || f in was.v)) for (const f of GIT_FACTS) f in was.v && (v[f] = was.v[f])
+    // without the stat scan (Review tab and Diff size both off), the git ones are read at every tick; with it, as the counts
+    // or HEAD move, and every GIT_AGE all the same (R371: a line replaced by another leaves both as they were)
+    if (was && was.key === key && was.git && Date.now() - was.git < GIT_AGE && stats.has(x.id) && GIT_FACTS.every(f => !names.includes(f) || f in was.v)) for (const f of GIT_FACTS) f in was.v && (v[f] = was.v[f])
     else {
+      git1 = Date.now()
       const d = names.includes('changed_files') || names.includes('diff') ? await diff(x.id).catch(() => null) : null
+      if (!d && (names.includes('changed_files') || names.includes('diff'))) git1 = undefined
       if (names.includes('changed_files')) v.changed_files = (d?.files ?? []).slice(0, 500)
       if (names.includes('diff')) v.diff = d ? (d.diff.length > DIFF_MAX ? `${d.diff.slice(0, DIFF_MAX)}\n… (cut)` : d.diff) : ''
       if (names.includes('commits'))
         v.commits = x.kind === 'worktree' && x.base
           ? await git(x, 'log', '-n', '50', '--format=%h%x09%an%x09%cI%x09%s', `${x.base}..HEAD`).then(
               out => out.split('\n').filter(Boolean).map(l => (([hash, author, at, ...s]) => ({ hash, subject: s.join('\t'), author, at }))(l.split('\t'))),
-              () => [],
+              () => ((git1 = undefined), []),
             )
           : []
+      // one that failed isn't a clean tree: what was read last stays, and it's read again at the next tick
+      if (!git1 && was) for (const f of GIT_FACTS) if (f in v && f in was.v) v[f] = was.v[f]
     }
   }
   if (names.includes('agents')) v.agents = state.tabs.filter(t => t.workspace === x.id && t.kind === 'agent').map(t => ({ tab: t.id, name: t.name ?? '', agent: t.preset ?? '', status: tabStatus(t.id), last: (rt.get(t.id)?.last ?? '').slice(0, 2000) }))
   if (names.includes('ports')) v.ports = Object.entries(procs.get(x.id) ?? {}).filter(([, p]) => !p.own).map(([port, p]) => ({ port: Number(port), command: p.cmd }))
-  const now: Facts = { v, text: JSON.stringify(v), at: Date.now(), key, fx: was?.fx }
+  const now: Facts = { v, text: JSON.stringify(v), at: Date.now(), key, fx: was?.fx, git: git1 }
   facts.set(keyOf(w.id, x.id), now)
   return { now, was }
 }
@@ -660,9 +672,9 @@ function watchDev(roots: string[]) {
         files.add(name)
         clearTimeout(timer)
         timer = setTimeout(() => {
-          const why = `${[...files].slice(0, 3).join(', ') || 'a file'} changed`
+          const all = [...files]
           files.clear()
-          devChanged(r, why)
+          devChanged(r, one ? [r] : all.map(f => (f ? join(r, f) : '')), `${all.filter(Boolean).slice(0, 3).join(', ') || 'a file'} changed`)
         }, 300)
       })
       w.on('error', () => (w.close(), watchers.delete(r))) // the folder went: linked still, watched again at the next scan
@@ -670,17 +682,25 @@ function watchDev(roots: string[]) {
     } catch {}
   }
 }
-function devChanged(root: string, why: string) {
+// files: all that changed ('': the system didn't say which). R372: only the ones they're in fetch again; one in none of
+// them (a file they share, a removed one's leftover) or unknown: every one under the root, as before
+function devChanged(root: string, files: string[], why: string) {
   if (!watchers.has(root)) return // unlinked meanwhile
+  const its = () => [...widgets.values()].filter(w => w.dev && under(pathOf(w), root))
+  const holds = (at: string) => (f: string) => !!f && under(f, at)
+  const was = its().map(pathOf) // a removed or renamed one's too
   scanWidgets()
-  for (const w of widgets.values()) {
-    if (!w.dev || !under(pathOf(w), root)) continue
+  const known = [...was, ...its().map(pathOf)]
+  const every = !files.length || files.some(f => !known.some(at => holds(at)(f)))
+  for (const w of its()) {
+    if (!every && !files.some(holds(pathOf(w)))) continue
     wLog(w, w.devError ? `${why}: last good version kept: ${w.devError}` : `${why}: reloaded`)
     if (!w.devError) refetch(w, 'dev', why)
   }
 }
 // at shutdown, and in tests
 export function widgetsStop() {
+  waiting.clear()
   for (const w of [...watchers.values(), ...[...repoWatchers.values()].map(x => x.w)]) w.close()
   watchers.clear()
   repoWatchers.clear()
@@ -704,7 +724,12 @@ export function faceOf(w: Entry, data: unknown, ws: string | undefined, meta: Om
 export function faceOf(w: Entry, data: unknown, ws?: string, meta: Omit<Inst, 'data'> = ws ? (w.inst.get(ws) ?? {}) : w.s, one?: string): Face | string | undefined {
   const x = ws ? state.workspaces.find(v => v.id === ws) : undefined
   data ??= typedData(w)
-  const ctx = { ...(data && typeof data === 'object' && !Array.isArray(data) ? data : {}), data, config: typedOf(w), at: meta.at, error: meta.error, workspace: x && wsInfo(x), ...(x && factNames(w).length && { facts: factsIn(w, x.id) ?? {} }) } // {{open}} as {{data.open}}
+  const f = faceIn(w, { data, config: typedOf(w), at: meta.at, error: meta.error, workspace: x && wsInfo(x), ...(x && factNames(w).length && { facts: factsIn(w, x.id) ?? {} }) }) // {{open}} as {{data.open}}
+  return one !== undefined ? f.fill(one, 300) : f.face() // one: a notify's text
+}
+// widget.json's words filled from a context: its data's own keys at hand beside data, config…
+function faceIn(w: Entry, c: { data: unknown; [k: string]: unknown }) {
+  const ctx: Record<string, unknown> = { ...(c.data && typeof c.data === 'object' && !Array.isArray(c.data) ? c.data : {}), ...c }
   const fill = (t: unknown, n: number) => {
     if (typeof t !== 'string' || !t.trim()) return undefined
     try {
@@ -713,9 +738,9 @@ export function faceOf(w: Entry, data: unknown, ws?: string, meta: Omit<Inst, 'd
       return undefined
     }
   }
-  if (one !== undefined) return fill(one, 300) // a notify's text
-  const { tone, hidden } = ctx as { tone?: unknown; hidden?: unknown }
-  return { label: fill(w.m.label, 40), badge: fill(w.m.badge, 6), tip: fill(w.m.tip, 300), ...((TONES as readonly unknown[]).includes(tone) && { tone: tone as Tone }), ...(hidden === true && { hidden }) }
+  const { tone, hidden } = ctx
+  const face = (): Face => ({ label: fill(w.m.label, 40), badge: fill(w.m.badge, 6), tip: fill(w.m.tip, 300), ...((TONES as readonly unknown[]).includes(tone) && { tone: tone as Tone }), ...(hidden === true && { hidden }) })
+  return { fill, face }
 }
 // an icon: a name of the app's (the renderer knows which), or a character or two (an emoji, 👨‍👩‍👧 one too)
 const graphemes = new Intl.Segmenter()
@@ -845,6 +870,7 @@ export const widgetsView = (): WidgetView[] =>
     missingBins: w.missingBins,
     tooNew: w.tooNew,
     running: running.has(w.id) || undefined,
+    queued: waiting.has(w.id) || undefined,
     agent: agents.has(w.id) || undefined,
     ...(scoped(w) && { scope: 'workspace' as const, inst: instView(w) }),
     ...((tools => tools.length && { tools })([
@@ -879,13 +905,14 @@ export const widgetsView = (): WidgetView[] =>
 // a scope workspace one's instances in the view: each live workspace's that has fetched (or fetches now), its last fetch
 // and its button's words
 function instView(w: Entry) {
-  const out: Record<string, { at?: number; error?: string; fail?: WidgetFail; running?: boolean; mock?: string; fx?: number } & Face> = {}
+  const out: Record<string, { at?: number; error?: string; fail?: WidgetFail; running?: boolean; queued?: boolean; mock?: string; fx?: number } & Face> = {}
   for (const x of state.workspaces) {
     const m = w.inst.get(x.id)
     const run = running.has(keyOf(w.id, x.id))
+    const queued = waiting.has(keyOf(w.id, x.id)) || undefined
     const fx = facts.get(keyOf(w.id, x.id))?.fx // its facts changed then: drawn again
-    if (!instOk(x) || !inProj(w, x) || (!m?.at && !run && !fx)) continue
-    out[x.id] = { at: m?.at, error: m?.error, fail: m?.error ? m.fail : undefined, running: run || undefined, mock: m?.mock, fx, ...m?.face }
+    if (!instOk(x) || !inProj(w, x) || (!m?.at && !run && !fx && !queued)) continue
+    out[x.id] = { at: m?.at, error: m?.error, fail: m?.error ? m.fail : undefined, running: run || undefined, queued, mock: m?.mock, fx, ...m?.face }
   }
   return out
 }
@@ -901,6 +928,26 @@ export function find(id: string) {
 // across, down, ½ a bar's line)
 // sample: with widget.json's made-up data (and sampleConfig over its settings), as it would look; sample in the context
 type RenderOf = { id: string; full?: boolean; vars?: Record<string, string>; sample?: boolean | string; cells?: [number, number]; ws?: string; turn?: { tab: string; at: number } }
+// a sample's context: widget.json's data, or a fixture's by its name (fixtures/<name>.json: busy, empty…), sampleConfig over
+// its settings, made-up facts; x: the workspace it's named for (none: a made-up one)
+function sampleCtx(w: Entry, sample: boolean | string, x?: Workspace) {
+  let made: unknown = w.m.sample
+  if (typeof sample === 'string') {
+    if (!fixturesOf(w).includes(sample)) throw new Error(`${w.m.name || w.id} has no fixtures/${sample}.json`)
+    try {
+      made = JSON.parse(readFileSync(join(w.dir, 'fixtures', `${sample}.json`), 'utf8'))
+    } catch (e) {
+      throw new Error(`fixtures/${sample}.json: ${(e as Error).message}`)
+    }
+  }
+  const sc = w.m.sampleConfig && typeof w.m.sampleConfig === 'object' && !Array.isArray(w.m.sampleConfig) ? w.m.sampleConfig : {}
+  return { data: made ?? typedData(w), config: { ...typedOf(w), ...sc }, at: Date.now() - 120_000, error: undefined, sample: true, workspace: x ? wsInfo(x) : scoped(w) ? SAMPLE_WS : undefined, ...(factNames(w).length && { facts: sampleFacts(w) }) }
+}
+// U361: a button's words over a sample, as its view is drawn from it (the studio's and the Desk's: nothing live in them)
+export function widgetFace(p: { id: string; sample?: boolean | string; ws?: string }): Face {
+  const w = find(p.id)
+  return faceIn(w, sampleCtx(w, p.sample || true, scoped(w) && !p.ws ? undefined : wsOf(w, p.ws))).face()
+}
 // what its view is drawn from: its context (a page's window.laki), its file or its ui
 function viewCtx(o: RenderOf) {
   const w = find(o.id)
@@ -909,16 +956,6 @@ function viewCtx(o: RenderOf) {
   if (o.turn && !mark) throw new Error(`that turn's data is gone: the last 20 turns are kept, until a restart`)
   if ((mark?.data as { _trimmed?: true } | undefined)?._trimmed) throw new Error(`that turn's data ran past 64 KB: only its chip was kept (R20, widgetEvents' markData)`)
   if (mark) o = { ...o, sample: undefined, ws: state.tabs.find(t => t.id === o.turn!.tab)?.workspace }
-  // sample: widget.json's, or a fixture's by its name (fixtures/<name>.json: busy, empty…)
-  let made: unknown = w.m.sample
-  if (typeof o.sample === 'string') {
-    if (!fixturesOf(w).includes(o.sample)) throw new Error(`${w.m.name || w.id} has no fixtures/${o.sample}.json`)
-    try {
-      made = JSON.parse(readFileSync(join(w.dir, 'fixtures', `${o.sample}.json`), 'utf8'))
-    } catch (e) {
-      throw new Error(`fixtures/${o.sample}.json: ${(e as Error).message}`)
-    }
-  }
   const x = o.sample && scoped(w) && !o.ws ? undefined : wsOf(w, o.ws) // a sample: a made-up workspace, unless one's named
   const file = w.file ? '' : htmlOf(w.dir)
   const own = file ? viewOf(file, !!o.full) : undefined // no widget.html: ui's, or no view
@@ -926,14 +963,13 @@ function viewCtx(o: RenderOf) {
   const fromUi = !!tree && !own?.trim()
   if (own === undefined && !fromUi) return null
   const s = dataOf(w, x?.id)
-  const sc = w.m.sampleConfig && typeof w.m.sampleConfig === 'object' && !Array.isArray(w.m.sampleConfig) ? w.m.sampleConfig : {}
   const workspace = x ? wsInfo(x) : scoped(w) ? SAMPLE_WS : undefined
   // its facts: a sample's made-up ones; an instance's as last read (none yet: read now, then drawn again by its fx)
   const known = x && factNames(w).length ? factsIn(w, x.id) : undefined
   if (x && factNames(w).length && !known && !o.sample) void readFacts(w, x).then(({ now }) => ((now.fx = now.at), changed()), () => {})
-  const fx = factNames(w).length ? { facts: o.sample || !x ? sampleFacts(w) : (known ?? {}) } : {}
+  const fx = factNames(w).length ? { facts: !x ? sampleFacts(w) : (known ?? {}) } : {}
   const ctx = o.sample
-    ? { data: made ?? typedData(w), config: { ...typedOf(w), ...sc }, at: Date.now() - 120_000, error: undefined, full: !!o.full, sample: true, workspace, ...fx }
+    ? { ...sampleCtx(w, o.sample, x), full: !!o.full }
     : mark
       ? { data: mark.data, config: typedOf(w), at: mark.at, error: undefined, full: !!o.full, workspace, ...fx }
       : { data: s.data ?? typedData(w), config: typedOf(w), at: s.at, error: s.error, full: !!o.full, workspace, ...fx }
@@ -957,8 +993,7 @@ export function widgetRender(p: RenderOf) {
 
 // GET /widget/<id>?key=…&full=1&theme=<JSON of CSS variables>: a JS widget's page, sandboxed by its CSP (an origin of
 // its own, no requests out, images only as data: URLs): its script sees its data, never the app, the daemon or the web.
-// With the user's Network access (net) it may fetch() and show images from https sites, still never the app or the daemon
-const netOf = (id: string) => !!widgets.get(id)?.s.net
+// With the user's Network access (net) it may fetch() and show images from https sites, or the ones on its list (S114), still never the app or the daemon
 export function widgetPage(id: string, query: URLSearchParams): { code: number; headers: Record<string, string>; body: string } {
   const bad = (code: number, body: string) => ({ code, headers: { 'content-type': 'text/plain' }, body })
   if (!urlKeyOk(query.get('key'), `widget:${id}`)) return bad(401, 'bad key')
@@ -979,7 +1014,7 @@ export function widgetPage(id: string, query: URLSearchParams): { code: number; 
     code: 200,
     headers: {
       'content-type': 'text/html; charset=utf-8',
-      'content-security-policy': `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; ${netOf(id) ? 'connect-src https:; img-src data: https:; font-src data: https:' : 'img-src data:; font-src data:'}`,
+      'content-security-policy': `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; ${netCsp(widgets.get(id)?.s.net)}`,
       'cache-control': 'no-store',
       'referrer-policy': 'no-referrer',
       'x-content-type-options': 'nosniff',
@@ -1039,7 +1074,15 @@ export async function widgetStore(o: { id: string; op: string; key?: unknown; va
   if (!onOf(w)) throw new Error(OFF(w))
   const x = scoped(w) ? wsOf(w, o.ws) : undefined
   const file = kvPath(w.id, x?.id)
-  let all = readJson<Record<string, unknown>>(file) ?? {}
+  const kv = kvFile(fs, file, KV_MAX)
+  const own = <T>(f: () => T): T => {
+    try {
+      return f()
+    } catch (e) {
+      throw new Error((e as Error).message.replace(/^its store/, () => `${w.m.name || w.id}'s store`))
+    }
+  }
+  const all = own(() => kv.read())
   if (o.op === 'keys') return { keys: Object.keys(all) }
   if (o.op === 'all') return { values: all, bytes: Buffer.byteLength(JSON.stringify(all)), max: KV_MAX }
   const key = typeof o.key === 'string' && o.key && o.key.length <= 200 && o.key !== '__proto__' ? o.key : undefined
@@ -1050,16 +1093,17 @@ export async function widgetStore(o: { id: string; op: string; key?: unknown; va
   if (agentCaller(o.from)) {
     const tab = state.tabs.find(t => t.id === o.from!.tab)
     await approve(w, `store ${o.op}`, { description: `Its store: ${o.op} ${key}`, ask: 'always', input: { key, ...(o.op === 'set' && { value: o.value }) }, ws: x?.id ?? tab?.workspace, tab: tab?.id, agent: tab?.name })
-    all = readJson<Record<string, unknown>>(file) ?? {} // read again: the click took seconds, other writes came meanwhile
   }
-  // ponytail: read, changed and written whole in one tick (the read above the approval's await is read again after
-  // it): the single-threaded daemon serializes two writes; a script writing the file itself at that moment still races
-  if (o.op === 'set') all[key] = o.value
-  else delete all[key]
-  const text = JSON.stringify(all)
-  if (Buffer.byteLength(text) > KV_MAX) throw new Error(`${w.m.name || w.id}'s store is full: 1 MB at most`)
-  mkdirSync(dirname(file), { recursive: true })
-  writeAtomic(file, text)
+  // R370: its script may write the file at this moment: one at a time (kvFile's lock), read again under it (an ask took seconds)
+  for (let i = 0; !kv.take(); i++) {
+    if (i >= KV_TRIES) throw new Error(KV_BUSY)
+    await new Promise(r => setTimeout(r, KV_TRY))
+  }
+  try {
+    own(() => kv.edit(x => void (o.op === 'set' ? (x[key] = o.value) : delete x[key])))
+  } finally {
+    kv.drop()
+  }
   return { ok: true }
 }
 
@@ -1110,11 +1154,12 @@ export function widgetsOff() {
 export const AI_MAY = 3600000 // ms: how long an ask in its page's chat lets Laki AI rewrite one of the user's
 // agent: an agent's change (MCP's laki_extension_set, Laki AI's too; laki widget set in an agent's tab): where it shows,
 // its size, every, view, hide and plain settings; never on, network access, its source or a secret: those are the user's
-export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none */; id: string; seen?: string; log?: boolean; source?: WidgetSource | null; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: boolean; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; name?: string; allow?: string[]; hours?: string; when?: unknown; order?: number | null; from?: { ws?: string; tab?: string }; agent?: boolean }) {
+export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none */; id: string; seen?: string; log?: boolean; source?: WidgetSource | null; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; name?: string; allow?: string[]; hours?: string; when?: unknown; order?: number | null; from?: { ws?: string; tab?: string }; agent?: boolean }) {
   const w = find(o.id)
+  const net = o.net === undefined ? undefined : netOf(o.net) // S114: checked before anything is set
   if (o.agent === true || agentCaller(o.from)) {
     if (o.on === true) throw new Error('only you can turn an extension on (Settings › Extensions)') // its code would run unlooked at
-    if (o.net === true || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined || o.capUsd !== undefined) throw new Error(`only you can change ${o.capUsd !== undefined ? 'its spend a day' : o.net === true ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
+    if ((o.net !== undefined && o.net !== false) || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined || o.capUsd !== undefined) throw new Error(`only you can change ${o.capUsd !== undefined ? 'its spend a day' : o.net !== undefined && o.net !== false ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
     const secret = Object.keys(o.config ?? {}).find(k => optionsOf(w).some(x => x.key === k && x.type === 'secret'))
     if (secret) throw new Error(`${secret} is a secret: only you set it (Settings › Extensions)`)
     const steers = Object.keys(o.config ?? {}).find(k => steering(w).has(k))
@@ -1155,12 +1200,14 @@ export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none *
   if (o.when !== undefined) s.when = o.when === null ? undefined : (whenOf(o.when) ?? null) // P2: {} (nothing set): always, over widget.json's (null kept); null: widget.json's again
   if (o.view !== undefined) s.view = isSize(o.view) ? o.view : undefined
   if (o.place !== undefined) s.place = (l => (l.length > 1 ? l : l[0]))(placeList(o.place)) // none: widget.json's again
-  if (o.net !== undefined) s.net = !!o.net || undefined
+  if (net !== undefined) s.net = net || undefined
   if (o.log !== undefined) s.log = !!o.log || undefined // off: its file stays until Clear
   const yes = (v: unknown, was?: boolean) => (v === undefined ? was : v === true) || undefined // only true hides
   if (o.hide) s.hide = (h => (h.refresh || h.at || h.tip ? h : undefined))({ refresh: yes(o.hide.refresh, s.hide?.refresh), at: yes(o.hide.at, s.hide?.at), tip: yes(o.hide.tip, s.hide?.tip) })
   if (o.source !== undefined) {
     // null: widget.json's again; a fetch of its own only when it has one
+    const bad = o.source?.schema !== undefined && dataSchemaBad(o.source.schema)
+    if (bad) throw new Error(`the answer’s JSON Schema: ${bad}`)
     const src = o.source === null ? undefined : sourceOk(o.source)
     if (o.source !== null && !src) throw new Error(`a source: { kind: ${WIDGET_SOURCES.join(' | ')}, text (64 KB at most) | path | url }`)
     if (src?.kind === 'fetch' && !ownFetch(w)) throw new Error(`${w.m.name || w.id} has no fetch of its own: pick static, file or url`)
@@ -1270,7 +1317,7 @@ export function envOf(w: Entry, extra: Record<string, string>) {
   return env
 }
 type Ran = { out: string; err: string; gh?: number } // gh: how many times it ran gh (ghShim)
-export type Failed = Error & { stderr?: string; stdout?: string; exit?: number; changed?: boolean; gh?: number; timedOut?: boolean; json?: boolean; held?: string[] /* F125: what Hide secrets kept that it names */ } // changed: a guarded one's files moved (trusted); timedOut: exec's timeout ended it; json: it printed no JSON
+export type Failed = Error & { stderr?: string; stdout?: string; exit?: number; changed?: boolean; gh?: number; timedOut?: boolean; json?: boolean; shape?: boolean; held?: string[] /* F125: what Hide secrets kept that it names */ } // changed: a guarded one's files moved (trusted); timedOut: exec's timeout ended it; json: it printed no JSON
 // R1: a failure's kind (FAIL_KINDS) from its error, stderr and exit code, a line that says what to do and, when a
 // command fixes it, that command (typed in a terminal, never run: the app's termType). Read off what the programs say
 // (sh, curl, gh, glab, node's fetch), in English: ponytail, another locale's words read as exit
@@ -1281,6 +1328,7 @@ const AUTH = /\b(gh|glab) auth login\b|HTTP 40[13]\b|\b40[13] (?:Unauthorized|Fo
 export function failOf(f: Failed): WidgetFail {
   const said = `${f.message}\n${f.stderr ?? ''}`
   if (f.timedOut || /timed out after|aborted due to timeout|TimeoutError/i.test(f.message)) return { kind: 'timeout', hint: 'It took too long: it tries again at its next fetch' }
+  if (f.shape) return { kind: 'bad-json', hint: 'Its agent answered in another shape: the last data stays' } // F281
   if (f.json) return { kind: 'bad-json', hint: 'It printed something that isn’t JSON: its data shows what' }
   const bin = (m => m?.[1] ?? m?.[2])(BIN.exec(said))
   if (f.exit === 127 || /command not found/i.test(said)) return { kind: 'missing-bin', hint: bin ? `${bin} isn’t installed, or not on the PATH its commands get` : 'A program it runs isn’t installed', ...(bin && /^[\w.+-]+$/.test(bin) && { cmd: `brew install ${bin}` }) } // ponytail: Homebrew's name for it, edited before Enter
@@ -1382,25 +1430,23 @@ export function ran(id: string, r: Run, stderr?: string) {
 // a script's default export gets { config, last, workspace } (a scope workspace one's) and returns the data (an async
 // generator: each yield a line, a stream's); one without prints it. What it throws is the
 // error, its message alone (node would print the stack, then its version)
-export const RUN_JS = `import { mkdirSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs'
-import { dirname } from 'node:path'
+export const RUN_JS = `import * as fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
-const kv = process.env.LAKI_WIDGET_KV
-const kvRead = () => { try { return JSON.parse(readFileSync(kv, 'utf8')) } catch { return {} } }
-const kvWrite = o => { const t = JSON.stringify(o); if (Buffer.byteLength(t) > ${KV_MAX}) throw new Error('its store is full: 1 MB at most'); mkdirSync(dirname(kv), { recursive: true }); writeFileSync(kv + '.' + process.pid, t); renameSync(kv + '.' + process.pid, kv) }
+const kv = (${kvFile.toString()})(fs, process.env.LAKI_WIDGET_KV, ${KV_MAX})
 const keyOk = k => { if (typeof k !== 'string' || !k || k.length > 200 || k === '__proto__') throw new Error('a store key: 1 to 200 characters'); return k }
-const store = { get: k => (o => (Object.hasOwn(o, keyOk(k)) ? o[k] : undefined))(kvRead()), set: (k, v) => { const o = kvRead(); o[keyOk(k)] = v; kvWrite(o) }, delete: k => { const o = kvRead(); delete o[keyOk(k)]; kvWrite(o) }, keys: () => Object.keys(kvRead()) }
+const kvEdit = f => { for (let i = 0; !kv.take(); i++) { if (i >= ${KV_TRIES}) throw new Error('${KV_BUSY}'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${KV_TRY}) } try { kv.edit(f) } finally { kv.drop() } }
+const store = { get: k => (o => (Object.hasOwn(o, keyOk(k)) ? o[k] : undefined))(kv.read()), set: (k, v) => { keyOk(k); kvEdit(o => { o[k] = v }) }, delete: k => { keyOk(k); kvEdit(o => { delete o[k] }) }, keys: () => Object.keys(kv.read()) }
 try {
   const m = await import(pathToFileURL(process.argv[1]).href)
   if (typeof m.default === 'function') {
     let last
-    try { last = JSON.parse(readFileSync(process.env.LAKI_WIDGET_FILE, 'utf8')).data } catch {}
+    try { last = JSON.parse(fs.readFileSync(process.env.LAKI_WIDGET_FILE, 'utf8')).data } catch {}
     const r = m.default({ config: JSON.parse(process.env.LAKI_WIDGET_CONFIG || '{}'), last, store, workspace: process.env.LAKI_WIDGET_WS ? JSON.parse(process.env.LAKI_WIDGET_WS) : undefined, facts: process.env.LAKI_FACTS ? JSON.parse(process.env.LAKI_FACTS) : undefined })
-    if (r && typeof r[Symbol.asyncIterator] === 'function') for await (const x of r) writeSync(1, JSON.stringify(x ?? null) + '\\n') // a stream: a line per yield
+    if (r && typeof r[Symbol.asyncIterator] === 'function') for await (const x of r) fs.writeSync(1, JSON.stringify(x ?? null) + '\\n') // a stream: a line per yield
     else process.stdout.write(JSON.stringify((await r) ?? null))
   }
 } catch (e) {
-  writeSync(2, String(e?.message ?? e) + '\\n') // at once: a pipe's write is async on macOS, exit wouldn't wait
+  fs.writeSync(2, String(e?.message ?? e) + '\\n') // at once: a pipe's write is async on macOS, exit wouldn't wait
   process.exit(1)
 }`
 
@@ -1448,6 +1494,7 @@ export async function widgetRun(o: { over?: boolean /* F135: past its spend a da
   if (x && [...running].filter(r => r.startsWith(`${w.id}@`)).length >= AT_ONCE) return { ok: false, error: `${AT_ONCE} of its workspaces fetch now: again in a moment` } // ponytail: the next tick's, no queue
   const script = w.m.script ? resolve(w.dir, w.m.script) : undefined
   if (script && !script.startsWith(w.dir + '/')) return { ok: false, error: `${w.m.script} isn't in the widget's folder` }
+  waiting.delete(k) // it was in the queue: this is its fetch
   running.add(k)
   changed()
   const t0 = Date.now()
@@ -1499,7 +1546,7 @@ export async function widgetRun(o: { over?: boolean /* F135: past its spend a da
   changed()
   if (!error && !gone && x && isObj(data) && 'annotations' in data) annotate(w, x, data.annotations)
   const cur = widgets.get(w.id)
-  if (again.delete(k) && cur && onOf(cur) && !gone) soon({ id: w.id, reason, ws: x?.id }) // with the settings as they are now
+  if (again.delete(k) && cur && onOf(cur) && !gone) void start({ id: w.id, reason, ws: x?.id }) // with the settings as they are now; never queued: somebody asked
   return error ? { ok: false, error } : { ok: true }
 }
 
@@ -1515,7 +1562,11 @@ async function sourceText(w: Entry, src: WidgetSource, x?: Workspace) {
     if (!prompt) throw new Error('no prompt: say what it should find')
     const preset = agentOf(src)
     const out = await agentRun(w.id, true, (signal, stop) => aiOnce({ preset, tools: allowedOf(w, src.tools), perm: w.id, prompt, system: aiSystem(w), ask: `extension ${w.id}: ${prompt}`, name: `Extension · ${w.m.name || w.id} (AI)`, stop, signal, onCall: aiLog(w, 'fetch', preset.name, prompt, x?.id) }))
-    return lastJson(out) // ponytail: no block, its words as { text }
+    if (!src.schema) return lastJson(out) // ponytail: no block, its words as { text }
+    // F281: checked before it's kept; one that doesn't fit says where, never what it answered, and isn't asked again: the last data stays
+    const got = schemaCheck(src.schema, out)
+    if (got.errors.length) throw Object.assign(new Error(`the agent’s answer doesn’t fit its schema: ${got.errors.slice(0, 5).join('; ').slice(0, 500)}`), { json: true, shape: true })
+    return JSON.stringify(got.value)
   }
   if (src.kind === 'file') {
     const f = at(src.path ?? '')
@@ -1609,7 +1660,9 @@ function aiSpent(id: string, cost?: number) {
 // what an AI source's agent is told: find, change nothing, end with the data in the shape its views read (the sample's)
 const aiSystem = (w: Entry) => {
   const sample = w.m.sample === undefined ? '' : JSON.stringify(w.m.sample).slice(0, 4000)
-  return `You make the data for "${w.m.name || w.id}", an extension (a small view) in Laki, the app the user runs coding agents in. Find what the user's prompt asks for with the tools you have (their MCP servers among them). Change nothing anywhere: read, search and fetch only. No one answers questions: decide yourself. End your answer with the data as one JSON object in a \`\`\`json block, ${sample ? `in the same shape as this sample (its keys; values of your own): ${sample}` : 'as { "text": "<what you found, in Markdown>" }'}.`
+  const schema = sourceOf(w).schema
+  const shape = schema && schemaAsk(schema)
+  return `You make the data for "${w.m.name || w.id}", an extension (a small view) in Laki, the app the user runs coding agents in. Find what the user's prompt asks for with the tools you have (their MCP servers among them). Change nothing anywhere: read, search and fetch only. No one answers questions: decide yourself. End your answer with the data ${shape ? `in a \`\`\`json block. ${shape}${sample ? `\nA sample (its keys; values of your own): ${sample}` : ''}` : `as one JSON object in a \`\`\`json block, ${sample ? `in the same shape as this sample (its keys; values of your own): ${sample}` : 'as { "text": "<what you found, in Markdown>" }'}.`}`
 }
 // what a source gave as data: JSON (an object or a list), else the words as { text }
 function parsed(out: string, kind: WidgetSource['kind']): { data?: unknown; error?: string } {
@@ -1733,8 +1786,8 @@ export async function widgetAction(o: { id: string; action: string; arg?: string
 // visible: closing the window only hides it) and within settings.widgetHours (9am-9pm weekdays; a line that doesn't
 // read: always): no API calls nobody sees. Fetch now and a change of settings still fetch
 // A scope workspace one fetches only its instances on screen (onScreen): every minutes each, and at once (select) as its
-// workspace is selected if it's older than that; one placed in row (a mark on each row) every live workspace's, AT_ONCE
-// at a time (the rest at the next ticks)
+// workspace is selected if it's older than that; one placed in row (a mark on each row) every live workspace's, in
+// the queue (soon)
 export function widgetTick(now = Date.now(), reason: 'schedule' | 'open' | 'select' = 'schedule') {
   if (safeOn()) return // safe mode (safe.ts)
   streamSync(now)
@@ -1753,7 +1806,39 @@ export function widgetTick(now = Date.now(), reason: 'schedule' | 'open' | 'sele
 export function refetch(w: Entry, reason: string, why?: string, gate: (w: Entry, ws?: string) => boolean = fetchable) {
   for (const ws of scoped(w) ? shownIn(w) : [undefined]) if (gate(w, ws)) soon({ id: w.id, reason, why, ws })
 }
-const soon = (o: { id: string; reason: string; why?: string; ws?: string }) => void widgetRun(o).catch(e => wLog(o, `not fetched: ${(e as Error).message}`)) // a workspace gone meanwhile
+// F129: what Laki fetches by itself (the window opened, Reload, their schedule) goes FETCH_AT_ONCE at a time, not twenty gh
+// at once as you come back; what you ask for, an event's or an action's goes at once. An agent's source isn't in it: its
+// run takes minutes. waiting: by its instance, so one waits once; the ones on screen first
+type Ask = { id: string; reason: string; why?: string; ws?: string }
+const FETCH_AT_ONCE = 4
+const SLOT_MS = Number(process.env.LAKI_FETCH_SLOT_MS ?? 10_000) // a slow one (a dead network, a long timeout) runs on, its place given to the next
+const QUEUED = new Set(['schedule', 'open', 'select', 'reload', 'facts'])
+const waiting = new Map<string, Ask>()
+let atWork = 0
+const start = (o: Ask) => widgetRun(o).catch(e => wLog(o, `not fetched: ${(e as Error).message}`)) // a workspace gone meanwhile
+function soon(o: Ask) {
+  const w = widgets.get(o.id)
+  if (!w || !QUEUED.has(o.reason) || sourceOf(w).kind === 'ai') return void start(o)
+  const k = keyOf(o.id, o.ws)
+  if (!waiting.has(k)) waiting.set(k, o)
+  queueNext()
+  if (waiting.has(k)) changed() // its tile says so
+}
+function queueNext() {
+  if (safeOn()) waiting.clear()
+  while (atWork < FETCH_AT_ONCE && waiting.size) {
+    const seen = new Set(onScreen())
+    const next = [...waiting].find(([, o]) => !o.ws || seen.has(o.ws)) ?? [...waiting][0]
+    waiting.delete(next[0])
+    const w = widgets.get(next[1].id)
+    if (!w || !onOf(w)) continue // off or gone since
+    atWork++
+    let held = true
+    const free = () => held && ((held = false), atWork--, queueNext())
+    void start(next[1]).finally(free)
+    setTimeout(free, SLOT_MS).unref()
+  }
+}
 export const shown = () => [...clients].some(c => c.view?.shown !== false) // a window shown (closing one only hides it)
 // the workspaces on screen: each shown window's selected one (its view's ws, else the workspace of its tab)
 // the workspaces a scope workspace one shows in: on screen, or every live one's row (while a window is shown)

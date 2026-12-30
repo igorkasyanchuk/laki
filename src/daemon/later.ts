@@ -7,7 +7,7 @@
 // happened. Laki AI's (its tab 'ai') stay in the window: App.tsx. In core's cycle: nothing here reads another module's
 // binding as it loads (test/load-order.test.ts).
 import { randomBytes } from 'node:crypto'
-import { stamp } from '../shared/when.ts'
+import { ageOf, stamp } from '../shared/when.ts'
 import type { Later, LaterWhen } from '../shared/types.ts'
 import { broadcast, changed, findWs, log, prOf, resolveTarget, rtOf, save, send, state, tabsOf, touched, tracked } from './core.ts'
 import { safeOn } from './safe.ts'
@@ -114,12 +114,15 @@ function kept(l: Later) {
   changed()
   return { ...l, ...(!list().includes(l) && { sent: true as const }) }
 }
-function deliver(l: Later) {
+// R369: a timed one found this late (the Mac slept, Laki was off) isn't typed into a branch that has moved on: it asks
+const LATE_MS = Number(process.env.LAKI_LATER_LATE_MS) || 3_600_000 // tests' shorter
+const SAY_LATE = 5 * 60_000 // the notice says how late from here on
+function deliver(l: Later, late = 0) {
   try {
     const r = send({ target: tabOf(l.tab).id, text: stamp(l.text, Date.now()), whenIdle: true, steer: true }) as { queued?: number }
     touched(l.tab) // A132: your message: its answer is yours to hear
     state.laters = list().filter(x => x !== l)
-    broadcast({ ev: 'later', tab: l.tab, text: l.text, ...(r?.queued && { queued: r.queued }) })
+    broadcast({ ev: 'later', tab: l.tab, text: l.text, ...(r?.queued && { queued: r.queued }), ...(late > SAY_LATE && { late }) })
   } catch (e) {
     not(l, /^no agent tab/.test((e as Error).message) ? 'its agent tab is gone' : (e as Error).message)
   }
@@ -130,7 +133,11 @@ export function laterTick(now = Date.now()) {
   waitScan(waits.flatMap(l => (!some.includes(l) && l.when!.pr !== undefined ? [{ ws: l.ws, since: l.when!.at }] : [])), now)
   const due = list().filter(l => !l.failed && !l.when && l.at <= now)
   if (!due.length && !some.length) return
-  for (const l of due) deliver(l)
+  for (const l of due) {
+    const late = now - l.at
+    if (late <= LATE_MS) deliver(l, l.at ? late : 0)
+    else (l.over = true), not(l, `${ageOf(late)} late: the Mac was asleep or Laki was off`) // asks: Send now, or drop it
+  }
   save()
   changed()
 }

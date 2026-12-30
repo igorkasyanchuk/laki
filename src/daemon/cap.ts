@@ -6,7 +6,7 @@
 // access at Answer only can't change it (wsSet's keys) nor pick a choice that raises it (alerts.ts' mac). A workflow's
 // own budget holds in its runs too: whichever ends first stops it. core.ts imports it; capTick runs after meterTick.
 // A closed tab's cost stays in the sum (Workspace.spentClosed, noneClosed: core.ts closeTab).
-// A88: a model with no price never counts as free: every cap here adds its guess (costGuess: types.ts guardPrice, the
+// A88: a model with no price never counts as free: every cap here adds its guess (costGuess: prices.ts guardPrice, the
 // dearest of its family), shown as ~, and one notice a model asks for its price (priceTick)
 // Settings.cap: the cap of a workspace with none of its own, its profile's or its project's. Settings.dayCap: today's
 // spend of every agent (meters.ts todayView) and of Laki's own calls (A333: aiDay.ts) past it marks each workspace with a turn running over (capDay) and holds

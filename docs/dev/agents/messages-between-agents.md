@@ -16,6 +16,9 @@ in `all` with `cancelled`, *Cancelled* in Team mail; moved, edited or merged it 
 would pass as the user's; a bot's set is *bot <name>*; one there from before is moved once, its *you* now *unknown*; read `O_NOFOLLOW`, 64 KB at most
 before it's parsed; core's `dropWs` removes it), list, get, set, rm; 64 keys, 64 KB; `version` moves with each change, a set or rm given an
 older one is refused (*stale*); each change a `shared` event, Info's *Shared facts* loads it again (`CAP_SINCE.shared`).
+A334: each fact keeps who wrote it (`tab`: the daemon's own word, never shown) and at which version (`v`); an agent's or a bot's set or rm
+over one it neither wrote nor read since (`reads`: its list, its get of that key, in memory) is refused, with who, when and the value,
+unless `replace` or `version` says it knows; yours never is. `ifFree` answers `taken` (`mine`, `gone`: its author's tab or bot is no more).
 W55: `scope: 'task'` is a bot task's board: `<data>/shared/~<bot>~<thread>.json` (`''` for the main chat; no workspace id
 starts with `~`), the same limits, versions and marks. `taskOf` says whose on every call: an agent's by its workspace's
 `fromBot` (none: refused; with `ws` or `task` said: refused), a bot's by the chat its turn is in (`byChat`, main.ts' word),

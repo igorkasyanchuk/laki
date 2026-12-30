@@ -28,7 +28,7 @@ import { still } from './motion'
 import { Modal } from './panels'
 import { useReaderPics } from './readerPics'
 import type { RunTo } from './links'
-import { FileRefs, GhRepo, linkify, Markdown, PinLink, RunCode, UiBlocks } from './MarkdownView'
+import { FileRefs, GhRepo, Markdown, PinLink, RunCode, UiBlocks, UserText } from './MarkdownView'
 import { api as daemon, bridge, daemonBase, openExternal } from './api'
 import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
 import { UiBlock } from './UiBlock'
@@ -43,7 +43,7 @@ import type { OpinionKept, OpinionResult } from './Opinion'
 import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
-import { coldCache } from '../../shared/types'
+import { coldCache } from '../../shared/prices'
 import { keepsEnd, lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, reusePrompt, saidTime, type ReaderKid, type ReaderLine, readerShown, type ReaderTools, readerTimes, replySource, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions, withPaths } from './text'
 import { sendIs } from '../../shared/keys'
 import { limitSaid, optLabel, ruleFrom } from '../../shared/ask'
@@ -559,7 +559,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     </div>
   )
   const repo = api.repo?.(tab.workspace)
-  const uiDraw = useMemo(() => (json: string) => <UiBlock json={json} onSend={text => void api.send(tab.id, text).catch(() => {})} trusted={repo ? ['github.com'] : undefined} />, [tab.id, !!repo])
+  const uiDraw = useMemo(() => (json: string) => <UiBlock json={json} onSend={text => void api.send(tab.id, text).catch(() => {})} onFill={stepPut} trusted={repo ? ['github.com'] : undefined} />, [tab.id, !!repo])
   // the chat's lines: what Tool calls in the Reader hides goes in runs, each one line (n steps hidden · Show)
   const running = tab.status === 'running'
   const fold = look.tools === 'fold'
@@ -1318,7 +1318,7 @@ function You({ i, text: sent, read, stopped, onEdit, onSource, width, children }
           <button type="button" className="grow" onClick={() => onSource(re)}>{plainLine(replySays(re), 160)}</button>
         </div>
       )}
-      <div ref={el} className={may && !open ? 'rd-fold' : undefined} data-over={long && !open ? '' : undefined}>{linkify(text)}</div>
+      <div ref={el} className={may && !open ? 'rd-fold' : undefined} data-over={long && !open ? '' : undefined}><UserText text={text} /></div>
       {long && (
         <button type="button" className="link rd-more" onClick={() => setOpen(o => !o)}>
           {open ? 'Show less' : 'Show more'}

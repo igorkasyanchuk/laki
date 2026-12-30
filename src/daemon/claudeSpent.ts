@@ -3,7 +3,8 @@
 // message's usage on each of its blocks), a subagent's too, at the meters' prices (share.ts), a model with none at the caps'
 // guess. est: shown with ~. ponytail: a message cut off halfway counts what it had said by then
 import { type ByModel, meterCost, partsMax, usageParts } from './share.ts'
-import { type AiCall, partsAdd, type Parts } from '../shared/types.ts'
+import type { AiCall, Parts } from '../shared/types.ts'
+import { partsAdd } from '../shared/prices.ts'
 
 type Line = { type?: string; message?: { id?: string; model?: string; usage?: Record<string, unknown> } }
 export type Spent = { cost: number; est: true; in: number; out: number }

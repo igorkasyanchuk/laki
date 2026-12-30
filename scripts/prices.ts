@@ -1,10 +1,10 @@
 // npm run prices: LiteLLM's model price table (model_prices_and_context_window.json) into src/shared/prices.json, the
-// rows Laki prices transcripts by (src/shared/types.ts costOf): claude-*, gpt-5* and later, grok-*, gemini-*, glm-*, kimi-* and
+// rows Laki prices transcripts by (src/shared/prices.ts costOf): claude-*, gpt-5* and later, grok-*, gemini-*, glm-*, kimi-* and
 // MiniMax-* chat models (a first party's own row, its provider's prefix dropped: xAI's "xai/", z.ai's "zai/", Moonshot's
 // "moonshot/", MiniMax's "minimax/": the ids their APIs say in a transcript's message.model, glm-5.1, kimi-k2.6, MiniMax-M2.5), each with its input, output, cache read, 5-minute and 1-hour cache write and a long prompt's
 // rates (above_200k, above_272k…: the first such line), USD per million tokens; sorted, with the date. The app never
 // fetches prices: this runs by hand before a release (docs/release.md; dmg.sh warns when the file is over 30 days old).
-// A model LiteLLM lacks or gets wrong goes in types.ts' PRICE_OWN, which wins. C3: models.dev's table (api.json) into
+// A model LiteLLM lacks or gets wrong goes in prices.ts' PRICE_OWN, which wins. C3: models.dev's table (api.json) into
 // src/shared/models.json as well: each kept model's context window, reasoning and tool calls, by the first parties' ids
 // (shared/ctxWindow.ts reads it before its name rules), dated. Run: npm run prices [-- <litellm.json> [<models.dev.json>]]
 import { readFileSync, writeFileSync } from 'node:fs'

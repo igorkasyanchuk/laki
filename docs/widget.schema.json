@@ -118,6 +118,7 @@
         "anyOf": [
           {
             "enum": [
+              "turn.start",
               "turn.done",
               "turn.failed",
               "turn.long",
@@ -559,6 +560,10 @@
         "profile": {
           "type": "string",
           "description": "With ai: a claude or codex profile of Settings › Agents & profiles (unset: Settings › Extensions’ agent)"
+        },
+        "schema": {
+          "type": "object",
+          "description": "With ai: a JSON Schema (an object or a list) its answer has to match. One that doesn’t: the last data stays, the error says where; it isn’t asked again. Unset: its last ```json block, else { \"text\" }"
         }
       },
       "description": "Where its data comes from at first: the user picks another on its card (Own script, Static, File, URL, AI)"

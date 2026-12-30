@@ -101,6 +101,10 @@ browser's scroll anchoring holds what you read; the opened hidden runs are kept 
 have *Wrap* (MarkdownView.tsx, one choice for all, `laki.codeWrap`), and its table is 70% of the pane at most
 (`.md-table.in-chat`, `cqb`: `.reader-scroll` is a size container) and scrolls under its header.
 
+**Your message** (V111): `You` draws it with `UserText` (MarkdownView.tsx): text.ts `userParts` takes fenced blocks and `inline` code
+out, the rest stays as typed (no headings, tables, pictures; a fence never closed is text); a block is the answers' `Code`, with no
+Run. Copy, Edit and Send again take the raw text. The bubble on its way and Laki AI's own are plain still.
+
 **A message on its way** (U132): the box's `send` draws it at the chat's end at once (`.rd-way`: *Sending…*, *Sent*, *<agent> reads it at its
 next step*), till a later line of yours in the transcript holds its words (readerTurns.ts `landed`, by places in the whole chat; without its pictures' paths, `words`: the agent takes those out);
 the render that has the real one leaves `.rd-live` off, so it takes the bubble's place with no entrance. Queued by Laki: the

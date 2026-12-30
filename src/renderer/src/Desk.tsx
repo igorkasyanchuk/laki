@@ -449,7 +449,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
                   {big === t.id ? <IconButton icon="x" title="Back to the Desk (Esc)" onClick={shrink} /> : <IconButton icon="expand" title={`Expand ${w.name}`} onClick={() => grow(t.id)} />}
                   {big !== t.id && <IconButton icon="more" title={w.name} onClick={e => tileMenu(e, w)} />}
                 </div>
-                <div className="desk-body">{w.button && !w.full ? <CellButton w={w} api={api} /> : <WidgetBody w={w} full={w.full} api={api} sample={!w.on && w.sample} />}</div>
+                <div className="desk-body">{w.button && !w.full ? <CellButton w={w} api={api} sample={!w.on && (w.sample ?? true)} /> : <WidgetBody w={w} full={w.full} api={api} sample={!w.on && w.sample} />}</div>
                 {!w.on && (
                   <div className="desk-off">
                     <Icon name="ai" size={12} />

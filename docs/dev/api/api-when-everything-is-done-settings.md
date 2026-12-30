@@ -11,7 +11,8 @@
   `uiReset`, nor `wsSet`'s `important`, nor `updateIdle` while `updateCheck` is off or `updateDelay` set; remote access can: Cancel). Tested with a `pmset`
   in the rig's `$HOME/bin` (`test/resources.test.ts`);
 - keep awake (`settings.keepAwake`, off unless true; Settings › General › *Power*): core.ts
-  `keepAwake` at each view (`changed()`): while a tab of an agent (`tracked`, or a shell's `runs`) is running or waiting,
+  `keepAwake` at each view (`changed()`): while Laki's own work runs (R368, `atWork.ts` `lakiBusy`: a chat's turn, a bot's
+  background command, a workflow run that computes: not one waiting for a time, a day's cap or your answer) or while a tab of an agent (`tracked`, or a shell's `runs`) is running or waiting,
   one `caffeinate -i -w <daemon pid>` (the screen may sleep; it ends with the daemon, a crash too); with
   `settings.keepScreenOn` (its *Keep the screen on*, drawn while `keepAwake` is on) `-di`: the display too, for the agents'
   reason only, never remote access's; none found (not a Mac): said once. Tested with `test/fakes/caffeinate` in `test/resources.test.ts`;
@@ -44,6 +45,9 @@
   `conflicts` (mergeCheck), PR, tabs, artifacts. A host's or a codespace's isn't read (`far`). An agent's: its own and its workers'; a
   bot kept to its projects: theirs (botReads). An update of many is a `wsUpdate { ws, bulk: true }` each (shared/branches.ts
   `bulkUpdate`, by the window, the CLI and MCP alike), so every gate of a single one holds; `bulk` refuses one at work or not committed.
+- `gitLock { ws, said }`, `gitUnlock { ws, said }` (F280, gitLock.ts; the user's, a phone's at Full): a git error's lock file:
+  left over (a minute old, no git in that repository: ps, and each one's folder) or whose; removed after a second look. The
+  window's `call` asks on any method that failed on one (GitLock.tsx), then tries it again.
 - `wsUpdate { ws, how?: 'rebase' | 'resolve' | 'continue' | 'abort' }` (F8): resolve, continue and abort act on a paused rebase, merge, cherry-pick or revert (the view's `gitOp`, pr.ts `gitOps`/`opOf`; none: refused): resolve tells its agent the conflicted files (fenced as data, `{ told }`), continue and abort run `git -c core.hooksPath=/dev/null <kind> --continue|--abort` with `GIT_EDITOR=true` (an editor in Laki's environment would wait; 2 min at most) (`{ continued }`, `{ aborted }`) after `gitGuard` and not under another agent's turn. Otherwise refused while another agent's turn is under way in it (git would move HEAD and files under it); a worktree's base merged into its branch when `git merge-tree --write-tree` says that's clean, or has no answer (an old git: a merge that then conflicts is aborted) (`{ merged }`), else its agent is told to merge it in and resolve the conflicts (`{ told }`, queued while it works); `rebase`: `git rebase <base>`, aborted and put back when it stops. No fetch, no push. `Stat` (the view's `stat`, `wsStat`) has `behind`, `ahead` and `clean` while the base (as this clone has it) is ahead: `rev-list --left-right --count base...HEAD`; not clean, `conflicts` too (#C1, files.ts `mergeCheck`: `merge-tree --write-tree -z --name-only` and its messages, NUL separated; each `{ path, places, kind }`, places the conflict markers in the tree it wrote (`cat-file -p <tree>:<path>`, one at least), kind by its CONFLICT message: rename, delete/modify, else content; 50 at most, `conflictsMore` past them; kept while HEAD and the base stay, no new timer). `prFix`'s conflict message and `wsUpdate`'s tell name them (pr.ts `conflictLines`, fenced as data, a control character shown as `\xNN`). An agent: its own workspace's only.
 - Brief (Labs, API 294; `docs/dev/ai-and-notes/brief.md`): `briefList { ws }`, `briefRead { ws, id }`, `briefSave { ws, id?, title, blocks, markdown }`,
   `briefSent { ws, id, tab }`, `briefUpload`, `briefFile`, `briefRm { ws, id }`, the user's alone

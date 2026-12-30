@@ -349,11 +349,11 @@ test('F126: laki.onData says live once and gets new data from the app alone; its
   const o = { id: 'a b', key: 'k', at: 1, rev: 3, theme: '{}' }
   const first = frameNext(undefined, 'http://x', o)
   assert.equal(first.src, frameSrc('http://x', o))
-  assert.match(first.src, /^http:\/\/x\/widget\/a%20b\?key=k&at=1&rev=3&h=&net=0&c=0&theme=%7B%7D$/)
+  assert.match(first.src, /^http:\/\/x\/widget\/a%20b\?key=k&at=1&rev=3&h=&net=&c=0&theme=%7B%7D$/)
   assert.notEqual(frameNext(first, 'http://x', { ...o, at: 2 }).src, first.src, 'not live: each fetch loads it')
   first.live = true
   assert.equal(frameNext(first, 'http://x', { ...o, at: 2 }), first, 'live: the same')
-  for (const more of [{ rev: 4 }, { net: true }, { theme: '{"a":1}' }, { size: '2x1' }, { sample: true }, { ws: 'w2' }, { cfg: 9 }]) assert.notEqual(frameNext(first, 'http://x', { ...o, ...more }), first, JSON.stringify(more))
+  for (const more of [{ rev: 4 }, { net: 'all' }, { theme: '{"a":1}' }, { size: '2x1' }, { sample: true }, { ws: 'w2' }, { cfg: 9 }]) assert.notEqual(frameNext(first, 'http://x', { ...o, ...more }), first, JSON.stringify(more))
 })
 
 test('F126: widgetContext is what its page has as window.laki, its own workspace alone; none for one drawn in the app', async t => {

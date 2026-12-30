@@ -136,11 +136,11 @@ import { elicitAnswer } from './elicit.ts'
 import { projectSkills, wsTools } from './wsTools.ts'
 import { gatedBrowse, gateLog } from './browserGate.ts'
 import { type Follower, followNew, followsOff } from './botFollow.ts'
-import { wakeOn, wakeTick } from './wakeOn.ts'; import { napTick } from './flowSleep.ts'
+import { wakeOn, wakeTick } from './wakeOn.ts'; import { napTick } from './flowSleep.ts'; import { gitLock, gitUnlock } from './worktreeOps.ts'; import { artifactBack, artifactRm } from './artRm.ts'; import { freshDrop } from './viewFacts.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { keptNames, secretsBack, secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { runPart, fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowSlept, flowPreAnswer, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
-import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetContext, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
+import { eventsWait, factsTick, widgetFace, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetContext, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, writerOf, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep } from './device.ts'
 import { cmdAsk, exposeAsk, fromTab, type Params, presetAsk, renameAsk, rmAsk, windowAsk, wsRmAsk } from './agentAsks.ts'
@@ -386,7 +386,7 @@ const api = {
   briefFile: (p: In<typeof briefsMod.briefFile>) => briefsMod.briefFile({ ws: p?.ws, id: p?.id, path: p?.path }),
   briefRm: (p: In<typeof briefsMod.briefRm>) => briefsMod.briefRm({ ws: p?.ws, id: p?.id }),
   devCapture: (p: { target?: unknown; state?: unknown; from?: unknown }) => devCapture(p), // laki dev capture: a screen fixture (from source only; devCapture.ts)
-  botAdd: (p: In<typeof botsMod.botAdd>) => botsMod.botAdd({ name: p?.name, about: p?.about, instructions: p?.instructions, group: p?.group, icon: p?.icon, color: p?.color, face: p?.face, projects: p?.projects, backend: p?.backend, preset: p?.preset, model: p?.model, level: p?.level, prompts: p?.prompts }), // Bots (Labs; bots.ts)
+  botAdd: (p: In<typeof botsMod.botAdd>) => botsMod.botAdd({ name: p?.name, about: p?.about, instructions: p?.instructions, group: p?.group, icon: p?.icon, color: p?.color, face: p?.face, projects: p?.projects, cap: p?.cap, backend: p?.backend, preset: p?.preset, model: p?.model, level: p?.level, prompts: p?.prompts }), // Bots (Labs; bots.ts)
   botSet: ({ from: _, ...p }: In<typeof botsMod.botSet>) => botsMod.botSet(p),
   botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), b.threads?.forEach(x => aiForget(botsMod.botChat(b.id, x.id))), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), botTrashList: () => botTrashList(), botRestore: ({ from: _, ...p }: In<typeof botRestore>) => botRestore(p), // its ask stopped, its chat forgotten, then its folder kept 30 days (A191)
   // an agent's (laki bot ask in its tab): its workspace's request, never the user's word (aiAsk's origin)
@@ -619,7 +619,7 @@ const api = {
   conflictApply: (p: In<typeof conflictApply>) => conflictApply(p),
   conflictReopen: (p: In<typeof conflictReopen>) => conflictReopen(p),
   conflictAsk: (p: In<typeof conflictAsk>) => conflictAsk(p),
-  wsUpdate: async (p: In<typeof prMod.wsUpdate> & { byBot?: unknown; byChat?: unknown }) => botWork.updateGiven(p) ?? prMod.wsUpdate(p), // F8 { ws, how?: 'rebase' | 'resolve' | 'continue' | 'abort' }: its base merged in (or its agent told to), or rebased onto; a paused rebase, merge, cherry-pick or revert to its agent, continued or aborted; an agent: its own workspace's only
+  gitLock: (p: In<typeof gitLock>) => gitLock(p), gitUnlock: (p: In<typeof gitUnlock>) => gitUnlock(p), wsUpdate: async (p: In<typeof prMod.wsUpdate> & { byBot?: unknown; byChat?: unknown }) => botWork.updateGiven(p) ?? prMod.wsUpdate(p), // F8 { ws, how?: 'rebase' | 'resolve' | 'continue' | 'abort' }: its base merged in (or its agent told to), or rebased onto; a paused rebase, merge, cherry-pick or revert to its agent, continued or aborted; an agent: its own workspace's only
   prLog: (p: In<typeof prMod.prLog>) => prMod.prLog(p), // { ws, job }: a failing check's log, its steps named (Info's Log)
   prArtifacts: (p: In<typeof prArtifacts>) => prArtifacts(p), // { ws }: its PR's head commit's reports on GitHub (side panel's Artifacts, laki pr --artifacts)
   logs: (p: In<typeof core.logs>) => core.logs(p), // development mode's: ws:<id> or widget:<id> (an agent's: its own workspace's, agentNo)
@@ -662,7 +662,7 @@ const api = {
   secretsTidy: (p: { now?: number }) => secretsTidy(p.now), // tests move the clock
   stateCopyTick: (p: { now?: number }) => backupToday(p.now), // tests'
   prAttach: (p: In<typeof prMod.prAttach>) => prMod.prAttach(p), // the app's Attach PR, related's Make primary: { ws, pr: a URL or number }
-  prDetach: (p: In<typeof prMod.prDetach>) => prMod.prDetach(p), // { ws }: its linked PR to related (not its own)
+  prNever: (p: In<typeof prMod.prNever>) => prMod.prNever(p), prDetach: (p: In<typeof prMod.prDetach>) => prMod.prDetach(p), // { ws }: its linked PR to related (not its own)
   phoneTick: () => phoneMod.phoneTick(), // answers from the phone now (tests: not every 5 s)
   prList: (p: In<typeof prMod.prList>) => prMod.prList(p), // Laki AI's laki_prs: a project's open PRs
   prRefresh: (p?: { ws?: string }) => (p?.ws ? prMod.prScanWs(String(p.ws)) : prMod.scanPRs(false, undefined, 'refresh')), // every PR again now (the status bar's Refresh): one scan at a time, so autoPR never sends twice; { ws }: the one you picked, now
@@ -774,7 +774,7 @@ const api = {
   imageRead: (p: In<typeof filesMod.imageRead>) => filesMod.imageRead(p), // a terminal link's picture anywhere on this Mac (its hover card)
   artifactList: (p: { ws: string }) => artifactsMod.artifactList(p.ws),
   artMark: (p: In<typeof artMarkMod.artMark>) => artMarkMod.artMark(p), botArtMark: (p: In<typeof artMarkMod.botArtMark>) => artMarkMod.botArtMark(p), artifactsFor: (p: In<typeof artifactsMod.artifactsFor>) => artifactsMod.artifactsFor(p), // F171: important or not; A24: laki_artifacts' list (an agent's, a bot's: no chats/, scratch/ or hidden one)
-  artifactRead: (p: In<typeof artifactsMod.artifactRead>) => artifactsMod.artifactRead(p), // A24: its text
+  artifactRm: (p: In<typeof artifactRm>) => artifactRm(p), artifactBack: (p: In<typeof artifactBack>) => artifactBack(p), artifactRead: (p: In<typeof artifactsMod.artifactRead>) => artifactsMod.artifactRead(p), // A24: its text
   botKeep: (p: In<typeof botWork.botKeep>) => botWork.botKeep(p), // A24: a bot's copy of a workspace's artifact
   linkPin: (p: In<typeof artifactsMod.linkPin>) => artifactsMod.linkPin(p), // a link pinned to a workspace's Links (the Reader's pin, its ⋯'s Pin a link…), or unpinned
   linkRm: (p: { ws: string; url?: string; from?: unknown }) => (notAgent(p, "take a kept link off (the user's, in the gallery)"), artifactsMod.linkRm(p.ws, String(p.url ?? ''))), // a kept link taken off (the gallery's right click)
@@ -988,7 +988,7 @@ const api = {
   csKeep: (p: In<typeof archiveMod.csKeep>) => archiveMod.csKeep(p), // Needs you: an archived codespace started and stopped, GitHub's retention over again
   shareTick: (p: { now?: number }) => remoteMod.shareTick(p.now),
   tunnelTick: (p: { now?: number }) => remoteMod.tunnelTick(p.now), // tests move the clock
-  widgetRender: (p: In<typeof widgetRender>) => widgetRender(p), widgetContext: (p: In<typeof widgetContext>) => widgetContext(p), // F126
+  widgetRender: (p: In<typeof widgetRender>) => widgetRender(p), widgetFace: (p: In<typeof widgetFace>) => widgetFace(p), widgetContext: (p: In<typeof widgetContext>) => widgetContext(p), // F126
   widgetSet: (p: In<typeof widgetSet>) => widgetSet(p),
   widgetLogs: (p: In<typeof widgetLogs>) => widgetLogs(p), // the Logs tab (every 2 s, from its cursor), laki widget logs, MCP's laki_extension_logs
   widgetLog: (p: In<typeof widgetLog>) => widgetLog(p), // laki widget log, a JS page's laki.log: nothing while its log is off
@@ -1008,7 +1008,7 @@ const api = {
   widgetReload: () => widgetReload(),
   widgetFiles: (p: In<typeof widgetFiles>) => widgetFiles(p),
   widgetFileSave: (p: In<typeof widgetFileSave>) => widgetFileSave(p),
-  widgetWrite: ({ from, by, chat, ...p }: In<typeof widgetWrite> & { by?: string; chat?: string }) => widgetWrite({ ...p, agent: by !== 'ai' || !!core.agentCaller(from), page: by === 'ai' && chat === `widget:${p.id}` }), // Laki AI's (aiRpc's by and chat) and MCP's: a new one saved off; agent: any other writer (an agent's tab, an MCP client outside Laki); page: Laki AI in its page's chat, the user's
+  widgetWrite: ({ from, by, chat, ...p }: In<typeof widgetWrite> & { by?: string; chat?: string }) => widgetWrite({ ...p, agent: by !== 'ai' || !!core.agentCaller(from), page: by === 'ai' && chat === `widget:${p.id}`, who: writerOf(by, chat, from) }), // Laki AI's (aiRpc's by and chat) and MCP's: a new one saved off; agent: any other writer (an agent's tab, an MCP client outside Laki); page: Laki AI in its page's chat, the user's
   widgetTick: (p: { now?: number }) => widgetTick(p.now), // tests move the clock
   factsTick: () => factsTick(), // tests: workspace facts read now
   widgetTrashTidy: (p: { now?: number }) => widgetTrashTidy(p.now), // tests move the clock
@@ -1115,7 +1115,7 @@ const api = {
       } catch (e) { log(`testReset ${t.id}: ${(e as Error).message}`) }
     for (const w of core.state.workspaces.filter(w => w.kind === 'worktree')) await core.wsRm(w.id).catch(e => log(`testReset ${w.id}: ${(e as Error).message}`))
     for (const k of Object.keys(core.state)) delete (core.state as Record<string, unknown>)[k]
-    Object.assign(core.state, structuredClone(BORN))
+    Object.assign(core.state, structuredClone(BORN)), freshDrop('')
     core.save()
     core.changed()
   },
@@ -1692,8 +1692,8 @@ scheduleMod.reportHooks.ai = (from, text) => {
 tgMod.tgHooks.ai = ({ bot, ...p }, rpc) => (tgRpcs.add(rpc), bot ? (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot) }, rpc)) : aiAsk(p, rpc)) // Laki AI from the chat: its tools through rpc, telegram.ts' act (this gate); its backend Settings › AI › From Telegram's
 tgMod.tgHooks.aiPick = ({ bot, ...p }, rpc) => (tgRpcs.add(rpc), aiAnswer({ ...p, ...(bot && { chat: botsMod.botChat(bot) }) }, rpc)) as Promise<{ text?: string }> // a tap on its laki_ask's button: a plain question's pick, its next answer
 // its open laki_ask: the AI page's chat's last message, a plain question not answered yet (one Laki acts on: the Mac's)
-tgMod.tgHooks.aiAsked = bot => (m => (m?.ask && m.ask.picked === undefined && !m.ask.act && !m.ask.perm ? { id: m.ask.id, text: m.text, options: m.ask.options, questions: m.ask.questions } : undefined))(aiState(bot ? { chat: botsMod.botChat(bot) } : {}).chat.at(-1))
-tgMod.tgHooks.botsView = () => botsMod.botsView() ?? []
+tgMod.tgHooks.aiAsked = bot => (m => (m?.ask && m.ask.picked === undefined && !m.ask.act && !m.ask.perm ? { ...(bot && { chat: botsMod.botChat(bot) }), auto: m.ask.auto, id: m.ask.id, text: m.text, options: m.ask.options, questions: m.ask.questions } : undefined))(aiState(bot ? { chat: botsMod.botChat(bot) } : {}).chat.at(-1))
+tgMod.tgHooks.askNow = (chat, id) => botAskNow(chat, id)?.ask; tgMod.tgHooks.botsView = () => botsMod.botsView() ?? []
 // what a Telegram call may say beyond its method: one tab's Stop, never every turn; prAct's merge, never another act or force
 const TG_SAYS: Record<string, (p: Params) => string> = {
   stopAll: p => ((typeof p?.tab === 'string' && p.tab) || typeof p?.count === 'number' ? '' : 'every turn at once (/stopall with how many run)'), // M20: every one only with its count typed back

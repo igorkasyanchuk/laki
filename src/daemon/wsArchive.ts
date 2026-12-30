@@ -10,6 +10,7 @@ import { alertShow } from './alerts.ts'
 import { branchGone } from './branchTidy.ts'
 import * as cs from './codespace.ts'
 import { allocPort, callerAgent, causeEv, causeRun, changed, childEnv, dropWs, excludeWs, exec, findProject, findWs, gated, type GateOpts, git, hasRef, lakiEnv, runHooks, log, projectConfig, prs, q, railTaken, save, scratchOf, sessions, setupMarker, shell, spawnTab, state, tabsOf, worktreeDo, wsLog } from './core.ts'
+import { freshDrop } from './viewFacts.ts'
 import { archiveBack, archivedHead, archivedRef, archiveHas, archiveHead, archiveKeep, brokenOf, gitWhy } from './files.ts'
 import { SAFE_GIT, worktreeLock } from './gitFence.ts'
 import { pruneSafe } from './gitTidy.ts'
@@ -141,7 +142,7 @@ async function teardown(ws: Workspace): Promise<{ detached?: DetachedKept; left?
     // after the dir is gone: drops the registration a failed remove left, which would block re-adding the branch
     if (proj) await pruneSafe(proj, ws).catch(() => {})
   }
-  rmSync(setupMarker(ws), { force: true })
+  rmSync(setupMarker(ws), { force: true }), freshDrop(`setup|${ws.id}`)
   if (ws.codespace !== undefined) {
     // its connection, nothing else's: the next use connects anew (and starts it: Restore)
     const h = hosts.get(ws.host!)

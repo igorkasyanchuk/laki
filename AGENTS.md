@@ -94,7 +94,7 @@ for the part you change, and keep it up to date with the change.
 
 - [docs/dev/api.md](docs/dev/api.md): the daemon's API (`src/daemon/main.ts` `api`): each method over `/rpc` and the
   WebSocket, its events and the view; `laki mcp`, the MCP server.
-- [docs/api-history.md](docs/api-history.md): what each `API` number added, 1 to 503. Bump `API` (`src/shared/types.ts`)
+- [docs/api-history.md](docs/api-history.md): what each `API` number added, 1 to 511. Bump `API` (`src/shared/types.ts`)
   when the renderer starts relying on a new method or daemon behavior (a setting needs no bump); the next one goes at its end.
 - [docs/dev/agents.md](docs/dev/agents.md): profiles and accounts, layouts, agent variables, turns, asks, sessions, sleep,
   terminal queries, agents and their hooks, projects and their trust, presets, interrupts, resume after a restart.
@@ -119,7 +119,8 @@ for the part you change, and keep it up to date with the change.
 ## Invariants
 
 - **The daemon only listens on 127.0.0.1**, behind the token and the Origin check: keep both on any new endpoint
-  (remote access's own token and origin: `docs/dev/remote.md`).
+  (remote access's own token and origin: `docs/dev/remote.md`). One exception, on purpose, only while you have it on:
+  remote access's *Local network* (M54, `lan.ts`): HTTPS alone, a PIN always.
 - **Never write** `~/.claude/settings.json`, `~/.codex/*` or `~/.pi`: agents get settings and notify through flags only.
 - **`laki hook` must never fail or block the agent.**
 - **No new dependencies**: node's stdlib and the ones already here (Conventions).
@@ -137,10 +138,7 @@ for the part you change, and keep it up to date with the change.
 - **Keep it small.** Use node's stdlib plus the existing deps (Electron, node-pty, xterm and its addons,
   React, mermaid and KaTeX: the user's call, loaded only for a diagram or a formula; BlockNote, Mantine, React Flow and html-to-image: the user's
   call, for specs, loaded only with the Specs page); no new dependencies. Fonts are bundled (`fonts/`: OFL, Hack MIT; each in `NOTICE.md`), never loaded from the web. Mark deliberate shortcuts with a `ponytail:` comment naming the limit; `npm run debt` lists them all by file (`--json` for tools, scripts/debt.ts; `--old`: by age, oldest first, the security files' marked, and `npm run dmg` prints the three oldest of those). Type holes are counted too: `test/docs.test.ts` (in test:fast) holds `: any` and `as any` in src to `test/any-baseline.txt`; remove the `any`, or raise the baseline on purpose in the same commit; so are the renderer's empty `.catch(() => {})` (`test/quiet-catch-baseline.txt`, both ways): toast a click's failure, say why for a background one. No line in src/daemon, src/main or src/renderer/src is over 1,000 characters (`test/docs.test.ts`): break one between items, or a string with a line continuation (a backslash and a newline), so the build stays the same.
-- **Never write** `~/.claude/settings.json` or `~/.codex/*`. Agents get settings and notify through
-  flags only.
-- **The daemon only listens on 127.0.0.1**, behind the token and the Origin check. Keep both on any new
-  endpoint. A refused WebSocket is logged once per address and Origin, then counted once a minute (`refusedWs`, L15). Remote access reaches it through cloudflared on this Mac, for one email (or, asked for with a typed
+- A refused WebSocket is logged once per address and Origin, then counted once a minute (`refusedWs`, L15). Remote access reaches it through cloudflared on this Mac, for one email (or, asked for with a typed
   confirm, anyone with the link), with a token and an origin of its own that end with it; only the page's static files skip the checks.
 - **Daemon calls are typed** (T14, `src/shared/api.ts`): new calls go through `rpc` (conn.ts) or the window's `call`
   by a name the typecheck knows (main.ts' api table, `export type Api`); a handler whose params are typed (`In<typeof

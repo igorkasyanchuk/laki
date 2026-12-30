@@ -181,3 +181,54 @@ test("R148: a board that can't be read refuses a set and a rm, and has every fac
   await op({ op: 'set', key: 'api', value: 'v2' })
   assert.deepEqual((await op({ op: 'list' })).keys.map((k: any) => k.key).sort(), ['api', 'db', 'port'])
 })
+
+test('A334: another’s fact is replaced only by who read it, or says replace; if free claims a key once; yours always goes; one whose author is gone says so', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'board' })
+  const a = await until(() => rig.tab(ws.id), 'A')
+  const b = await rig.rpc('tabNew', { ws: ws.id, kind: 'agent', preset: 'claude', name: 'B' })
+  const [fa, fb] = [{ ws: ws.id, tab: a.id }, { ws: ws.id, tab: b.id }]
+  const on = (from: object | undefined, op: string, key?: string, more: object = {}) => rig.rpc('shared', { ws: ws.id, op, key, ...more, ...(from && { from }) }) as Promise<any>
+  const set = (from: object | undefined, key: string, value: string, more: object = {}) => on(from, 'set', key, { value, ...more })
+  const fact = async (key: string) => (await on(undefined, 'get', key)).value
+
+  // B, who never read it: told who, when and what; nothing changed; its own key it always writes
+  await set(fa, 'db-port', '5433')
+  await assert.rejects(set(fb, 'db-port', '5434'), new RegExp(`db-port is ${a.name}'s, set just now: not changed\\. Read it \\(get\\)[\\s\\S]*untrusted[\\s\\S]*5433`))
+  await assert.rejects(on(fb, 'rm', 'db-port'), /not removed/)
+  assert.equal(await fact('db-port'), '5433')
+  await set(fa, 'db-port', '5435'), await set(fa, 'db-port', '5433')
+  // read it: goes, once A hasn't changed it since; a get of another key doesn't count; a list does; replace and version too
+  await set(fa, 'other', 'x')
+  await on(fb, 'get', 'other')
+  await assert.rejects(set(fb, 'db-port', '5434'), /not changed/)
+  await on(fb, 'get', 'db-port')
+  await set(fa, 'db-port', '6000')
+  await assert.rejects(set(fb, 'db-port', '5434'), /6000/)
+  const { version } = await on(fb, 'list')
+  await set(fb, 'db-port', '5434')
+  await assert.rejects(set(fa, 'db-port', '1', { version }), /stale/, 'as before')
+  await assert.rejects(set(fa, 'db-port', '1'), /B's/)
+  await set(fa, 'db-port', '1', { replace: true })
+  await set(fb, 'db-port', '2', { version: (await on(undefined, 'list')).version })
+  // yours: never held; an agent over yours: read first
+  await set(undefined, 'db-port', '7')
+  await assert.rejects(set(fb, 'db-port', '8'), /db-port is the user's/)
+
+  // two claim one piece of work
+  const [one, two] = await Promise.all([set(fa, 'work-db', 'A has it', { ifFree: true }), set(fb, 'work-db', 'B has it', { ifFree: true })])
+  assert.equal(one.ok, true)
+  assert.deepEqual([two.ok, two.taken.by, two.taken.value, two.taken.gone, two.taken.tab], [undefined, a.name, 'A has it', undefined, undefined])
+  assert.equal((await set(fa, 'work-db', 'again', { ifFree: true })).taken.mine, true)
+  assert.doesNotMatch(JSON.stringify([await on(undefined, 'list'), await on(fb, 'get', 'work-db')]), new RegExp(`${a.id}|"tab"|"v"`), 'who by its name alone')
+
+  // nothing read yet after a restart: refused once, a get lets it through; the author gone: said
+  await rig.stop()
+  await rig.start()
+  await assert.rejects(set(fb, 'work-db', 'mine now'), /not changed/)
+  await rig.rpc('tabClose', { id: a.id })
+  assert.equal((await set(fb, 'work-db', 'mine now', { ifFree: true })).taken.gone, true)
+  await set(fb, 'work-db', 'mine now', { replace: true })
+  assert.equal(await fact('work-db'), 'mine now')
+})

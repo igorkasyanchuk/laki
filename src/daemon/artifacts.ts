@@ -25,13 +25,15 @@ export const canvases = new Map<string, number>() // #8: its canvas's frames (.c
 // scanned yet since the daemon started; its next scan only fills it (what's there is no news)
 const known = new Map<string, Set<string> | null>()
 let primed = false // the first scan since the daemon started is over: a workspace unknown after it is a new one
+const back = new Set<string>() // U190: put back by Undo (<ws>/<path>): no news
+export const notNew = (ws: string, paths: string[]) => paths.forEach(p => back.add(`${ws}/${p}`))
 const NEWS = 20 // events a scan; the rest a line in the log
 function news(w: Workspace, all: string[], room: number) {
   if (!all.length && storageHas(w) === 'unknown') return known.has(w.id) || known.set(w.id, null), room // can't be read now (its disk away): what's back later is no news
   const now = new Set(all.filter(counted))
   const had = known.has(w.id) ? known.get(w.id) : primed ? new Set<string>() : null
   known.set(w.id, now)
-  const added = had ? [...now].filter(f => !had.has(f)) : []
+  const added = had ? [...now].filter(f => !had.has(f) && !back.delete(`${w.id}/${f}`)) : []
   for (const path of added.slice(0, room)) widgetEvent('artifact.new', { path, kind: extname(path).slice(1).toLowerCase() }, w.id)
   if (added.length > room) log(`artifact.new ${w.id}: ${added.length - room} more new files, no event for them (${NEWS} a scan)`)
   return Math.max(0, room - added.length)

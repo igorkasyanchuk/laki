@@ -1,11 +1,12 @@
 // PR feedback to the agent (by hand and automatic) and the side panel's review threads, against the fake gh.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, shared, sleep, until } from './helpers.ts'
 import { reviewMessage } from '../src/daemon/pr.ts'
+import { lockIn } from '../src/shared/gitLocked.ts'
 import { artifactDraft } from '../src/shared/fence.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -1821,4 +1822,63 @@ test('F89: an update names the lock file its base brought, merged or rebased; no
   commit(a.path, 'yarn.lock', 'mine\n')
   commit(rig.repo, 'yarn.lock', 'theirs\n')
   await assert.rejects(rig.rpc('wsUpdate', { ws: a.id, how: 'rebase' }), (e: Error) => /put back as it was/.test(e.message) && !/yarn\.lock changed/.test(e.message))
+})
+
+test('U359: Never attach a PR: its PR off, none found, linked or asked for, over a restart and an archive; Attach PRs again finds its own, its switches as they were', async t => {
+  const rig = await fresh(t)
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh, { recursive: true })
+  writeFileSync(join(gh, 'who'), '') // every gh call and where
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const [a, b] = [await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'none-here' }), await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'as-ever' })]
+  const pr = (w: { branch: string }, number: number) => writeFileSync(join(gh, `pr-${w.branch.replace(/\//g, '_')}.json`), JSON.stringify({ number, state: 'OPEN', url: `https://github.com/o/r/pull/${number}`, statusCheckRollup: [] }))
+  const wsOf = async (id: string) => (await rig.rpc('state')).workspaces.find((x: { id: string }) => x.id === id)
+  const asked = (w: { path: string }) => readFileSync(join(gh, 'who'), 'utf8').split('\n').filter(l => l.includes(`${w.path} gh pr`)).length
+  pr(a, 7), pr(b, 8)
+  await rig.rpc('prRefresh')
+  await until(async () => (await wsOf(a.id)).pr?.number === 7, 'its PR')
+  await rig.rpc('wsSet', { id: a.id, autoFix: true })
+  await rig.rpc('prNever', { ws: a.id, on: true })
+  let w = await wsOf(a.id)
+  assert.deepEqual([w.pr, w.prNever, w.related, w.autoFix], [undefined, true, undefined, true])
+  const was = asked(a)
+  pr(a, 9) // a new one on its branch
+  const quiet = async () => {
+    await rig.rpc('prRefresh')
+    await until(async () => (await wsOf(b.id)).pr?.number === 8, "the other's PR")
+    w = await wsOf(a.id)
+    assert.deepEqual([w.pr, w.prUrl, w.prNever, asked(a)], [undefined, undefined, true, was])
+  }
+  await quiet()
+  await assert.rejects(rig.rpc('prAttach', { ws: a.id, pr: '9' }), /never has a PR/)
+  assert.match((await rig.cli('pr', a.id, '9')).err, /never has a PR/)
+  await rig.rpc('wsArchive', { id: a.id })
+  await rig.rpc('wsRestore', { id: a.id })
+  await quiet()
+  await rig.stop()
+  await rig.start()
+  await quiet()
+  await rig.rpc('prNever', { ws: a.id, on: false })
+  await until(async () => (await wsOf(a.id)).pr?.number === 9, 'attached again')
+  assert.deepEqual([(await wsOf(a.id)).prNever, (await wsOf(a.id)).autoFix], [undefined, true])
+})
+
+test('F280: Update and Ship stopped by a lock git left: its words reach the window, the lock is left over, removed on your click, and they go on', async t => {
+  const rig = await fresh(t)
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const base = g(rig.repo, 'branch', '--show-current').trim()
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'locked', base })
+  writeFileSync(join(ws.path, 'mine.txt'), 'x\n'), g(ws.path, 'add', '.'), g(ws.path, 'commit', '-qm', 'mine')
+  writeFileSync(join(rig.repo, 'other.txt'), 'b\n'), g(rig.repo, 'add', '.'), g(rig.repo, 'commit', '-qm', 'other')
+  const lock = join(g(ws.path, 'rev-parse', '--absolute-git-dir').trim(), 'index.lock')
+  writeFileSync(lock, ''), utimesSync(lock, new Date(Date.now() - 3600e3), new Date(Date.now() - 3600e3))
+  const said = await rig.rpc('wsUpdate', { ws: ws.id }).then(() => '', (e: Error) => e.message)
+  assert.equal(realpathSync(dirname(lockIn(said)!)), realpathSync(dirname(lock)))
+  const l = await rig.rpc('gitLock', { ws: ws.id, said })
+  assert.equal(l.stale, true)
+  await rig.rpc('gitUnlock', { ws: ws.id, said })
+  assert.equal(existsSync(lock), false)
+  assert.equal(await rig.rpc('gitLock', { ws: ws.id, said }), null)
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: ws.id }), { merged: true })
 })

@@ -1,7 +1,7 @@
 // F15: a ```laki-ui block in an answer (an agent's in the Reader, Laki AI's and a bot's in their chat): UI kit JSON
 // drawn with the kit's own controls (renderer UiBlock.tsx). What may be drawn, the model's few lines about it, and the
 // words it becomes where a chat's text leaves the app (Telegram, a push, the Bots list)
-import { HIDDEN } from './types.ts'
+import { HIDDEN, showHidden } from './types.ts'
 
 export const UI_MAX = 16 << 10 // its JSON, as ai.ts LOOK_MAX
 export const UI_BLOCKS = 4 // a message's first ones drawn, the rest code
@@ -27,9 +27,11 @@ export function uiCap(text: string, max = UI_BLOCKS) {
   for (const f of fences(lines).slice(max)) lines[f.at] = lines[f.at].replace(/laki-ui/i, 'json')
   return lines.join('\n')
 }
-// a chat's button (do send): a prompt that is its label (trimmed, case aside) goes as your message; any other goes to the
-// box for you to read and send: an answer can't make you say words you didn't read
+// a chat's button (do send): a prompt that is its label (trimmed, case aside) goes as your message; any other is
+// shown to you first, to send or edit (U360): an answer can't make you say words you didn't read
 export const sendOrFill = (label: string, prompt: string): 'send' | 'fill' => (!!label.trim() && label.trim().toLowerCase() === prompt.trim().toLowerCase() ? 'send' : 'fill')
+// a hidden character in it: never at once
+export const sendsNow = (label: string, prompt: string) => sendOrFill(label, prompt) === 'send' && showHidden(prompt) === prompt
 // A45: a control that runs something (a form's submit, a select, a stepper). With a listener (a popup's, laki_show): its
 // argument as the value that goes back, a form's fields as an object; with none (a chat's answer): off, and says why
 export const uiValue = (arg: unknown): unknown => {
@@ -154,7 +156,7 @@ hasn't, or one over 16 KB shows as code: build it from an example below.
 
 ## Buttons
 \`{ "type": "button", "label": "Merge #412", "do": "send", "prompt": "Merge #412" }\`: when the label is the prompt, a click
-sends it at once; another prompt goes into the box for the user to read and send. Name each with its verb and its
+sends it at once; another prompt is shown to the user first, whole, with Send and Edit. Name each with its verb and its
 object, \`"style": "primary"\` on the likeliest. In a chat only \`do: "send"\`, \`copy\` and https links work: an \`action\`,
 \`select\`, \`bulk\` and a \`form\` are off there. For an answer with fields, \`laki_show\` (its ui or form; laki_guide show).
 

@@ -3,6 +3,7 @@
 // after a restart. One Markdown file per workflow, none to start with: yours (<data>/workflows/<id>.md) or a project's
 // (.laki/workflows/<id>.md in its repo). This file is the format both sides share: parse, toFile, check.
 
+import type { FlowSubject } from './flowSubject.ts'
 import { type Agent, eventOk, FAST, SUBAGENTS, SUBAGENTS_MAX, subagentsOk, isAgent, neverAsks, PERMS, type Preset, WIDGET_EVENTS } from './types.ts'
 import { fenced, plain, untrusted } from './fence.ts'
 import { hoursEdge, parseAt, zoneOf } from './when.ts'
@@ -1522,13 +1523,14 @@ export type FlowRun = {
   sim?: FlowSim // W7: simulated: nothing runs, each block's way given, replayed or picked
   task: string
   trigger: string
+  subject?: FlowSubject // W120: the PR or issue it's about
   fromBot?: { id: string; name: string; wakes?: number; thread?: string /* A97: the bot's thread it was started in */ } // W9: a bot started it (laki_workflow_run): its end and each question for the user wake it (daemon/workflow.ts toBot), WAKE_MAX at most
   by?: string // an agent started it (flowStart's by: 'agent') or its event did: whose; its flow.ended is that agent's too
   evWs?: string // the workspace the event that started it came from: one live run of the workflow per such workspace
   hops?: number // the event's hops (a chain of events): its flow.ended is one more
   cost?: number // what its AI calls, decisions and agents' turns cost (USD; a plan's: at API prices, as the cost meters)
   meter?: { block: string; tab: string; since: number; from?: number; fromAll?: number } // W2: the agent turn under way, its chat's cost as it began (from; none: its lines from before since, read once; fromAll: with its unpriced models' guess)
-  costGuess?: number // A88: what its turns' models with no price are counted at: its budget's, beside cost (types.ts guardPrice)
+  costGuess?: number // A88: what its turns' models with no price are counted at: its budget's, beside cost (prices.ts guardPrice)
   uncounted?: string[] // W2: agents whose turns had no cost to read (gemini…): left out of cost
   budget?: Budget // its own copy (the file's, or Run's): Give it more raises it, never the file
   spent?: number // its working time so far (ms): not while it waits for you, a usage limit or the queue

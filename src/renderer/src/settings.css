@@ -124,7 +124,7 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .update-foot > a { color: var(--accent-ink); white-space: nowrap; }
 /* Settings › Release notes: a card per version, Next (the coming one) in the accent */
 .release-notes > div > h2 { margin: 22px 0 8px; padding-top: var(--sp-6); border-top: 1px solid var(--line); font-size: var(--fs-4); }
-.release-notes > div > h2:first-child { margin-top: 4px; padding-top: 0; border-top: none; }
+.release-notes > div:first-child > h2:first-child { margin-top: 4px; padding-top: 0; border-top: none; }
 .release-notes li { margin: 3px 0; line-height: 1.5; }
 .sched-desc { overflow: hidden; text-overflow: ellipsis; } /* Settings › Extensions: what one shows, one line */
 .find-hit { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; color: var(--fg); }
@@ -461,3 +461,4 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-6); align-items: start; }
 .grid2 .checks { display: flex; flex-direction: column; gap: var(--sp-3); padding-top: var(--sp-2); }
 .narrow .grid2 { grid-template-columns: 1fr; }
+.notes-older { margin-top: var(--sp-5); } /* F275 */
