@@ -41,6 +41,7 @@ import { outcomesOf, statusLimits } from './meters.ts'
 import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardEdit, aiCardNow, aiWake } from './ai.ts'
 import { workEnds } from './botSteps.ts'
+import { cutMiddle } from './bothEnds.ts'
 import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStarts, botStepAsk, findBot, joinLook, setBatchesOf, turnChat } from './bots.ts'
 import { netView, netWaits } from './offline.ts'
 import { adopted, spawnTab, changed, checkEnds, checkHooks, checks, exec, findProject, firstLine, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
@@ -682,7 +683,7 @@ function finish(b: BotBatch, x: BotPlanStep, ok: boolean, why?: string, last?: s
   Object.assign(b, { status: ok ? 'done' : 'failed', end: Date.now() })
   save(b.bot)
   const left = mapsOf(b).filter(m => m.status !== 'done').length
-  botReport(b.bot, ok ? `Your batch "${b.title}" is done${left ? ` (${left} map step${left === 1 ? '' : 's'} left out)` : ''}. Its result: ${x.outputPath}` : `Your batch "${b.title}": its reduce failed (${why ?? 'its agent stopped'})`, ok ? (last ?? '').slice(0, 400) : undefined, b.thread, undefined, { id: `batch:${b.id}`, end: ok ? 'done' : 'bad' })
+  botReport(b.bot, ok ? `Your batch "${b.title}" is done${left ? ` (${left} map step${left === 1 ? '' : 's'} left out)` : ''}. Its result: ${x.outputPath}` : `Your batch "${b.title}": its reduce failed (${why ?? 'its agent stopped'})`, ok ? cutMiddle(last ?? '', 600) : undefined, b.thread, undefined, { id: `batch:${b.id}`, end: ok ? 'done' : 'bad' })
 }
 // A116: a batch as a wait of its bot's looks at it (bots.ts joinHooks)
 export function batchPart(id: string) {

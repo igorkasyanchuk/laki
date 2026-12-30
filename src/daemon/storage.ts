@@ -64,6 +64,7 @@ export function storageTidy(now = Date.now()) {
     if (!top && (old || n > had) && !readdirSafe(d).length) rmSync(d, { recursive: true, force: true }) // emptied now, or long empty: an empty one just made stays
   }
   for (const ws of state.workspaces) if (ws.storage && basename(ws.storage).includes(ws.id)) walk(ws.storage, true)
+  for (const b of state.bots ?? []) walk(join(dir, 'bots', b.id, 'artifacts', SCRATCH), false, now - SCRATCH_DAYS * 86400e3) // C56: a bot's long outputs
   if (n) log(`storage: ${n} old file${n === 1 ? '' : 's'} deleted (${days > 0 ? `${days} days` : 'scratch only'})`)
   return n
 }

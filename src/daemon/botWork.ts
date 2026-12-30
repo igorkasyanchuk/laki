@@ -4,6 +4,8 @@
 // Artifacts tab's botArtifacts). Each tool is its own chat's: call() gives its bot (main.ts), GATES keeps agents out.
 // Every path is realpath'd and must stay inside the bot's folder or one of its folders: no symlink gets out
 import { isPic } from './botAttach.ts'
+import { Kept } from './bothEnds.ts'
+import { SCRATCH } from '../shared/storage.ts'
 import type { ChildProcess } from 'node:child_process'
 import { execFile, spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
@@ -1317,14 +1319,28 @@ const RUN_OUT = 64 << 10
 // pid, cmd, cwd, at, ps' lstart): a daemon killed outright leaves them running, and the next one takes back each whose
 // pid still runs with the same start time (procsAdopt: Stop works, by its group; its earlier output is gone), the rest
 // dropped. ponytail: an adopted one's end is seen by its pid (procsView), not a close
+const FULL = 2 << 20 // C56: a foreground one's first and last, each: in its file whole up to both
+// a cut output whole, its secrets masked, in its bot's scratch/ (0600; gone with it after SCRATCH_DAYS, storage.ts)
+function outKept(b: Bot, pid: number, [out, err]: string[]) {
+  const d = join(artDir(b.id), SCRATCH), f = join(d, `run-${pid}-${randomBytes(2).toString('hex')}.log`)
+  try {
+    mkdirSync(d, { recursive: true, mode: 0o700 })
+    if (relative(realOf(botDir(b.id)), realpathSync(d)) !== join('artifacts', SCRATCH)) return // a link out: not written
+    writeFileSync(f, `${out}${err && `\n[stderr]\n${err}`}`, { mode: 0o600, flag: 'wx' })
+    return f
+  } catch (e) {
+    log(`bot ${b.id}: a command's output not kept`, e)
+  }
+}
 const PROCS_AT = 8
 const PROCS_KEPT = 10
 const FG_MS = Number(process.env.LAKI_BOT_FG_MS) || 280_000 // A193: a command its turn waits for, then a background one; from the call, Ask me's card in it, under the MCP call's 5 minutes (ai.ts PERM_WAIT)
 const FG_SAYS = '5 minutes'
 const atWorkOf = (bot: string) => (procs.get(bot) ?? []).filter(x => x.exit === undefined).length
-type Proc = { pid: number; cmd: string; cwd: string; at: number; out: string; exit?: number | string; end?: number; c?: ChildProcess; lstart?: string; adopted?: true; thread?: string /* A136: the thread it was started in: its end is told there */ }
+type Proc = { pid: number; cmd: string; cwd: string; at: number; out: Kept; exit?: number | string; end?: number; c?: ChildProcess; lstart?: string; adopted?: true; thread?: string /* A136: the thread it was started in: its end is told there */ }
 const procs = new Map<string, Proc[]>() // bot id → its background commands, oldest first
-const procOut = (x: Proc, n = 2048) => x.out.slice(-n)
+const PROC_HEAD = 8 << 10 // C56: and a background one's first, for its first error
+const procKept = () => new Kept(PROC_HEAD, RUN_OUT)
 const alive = (pid: number) => {
   try {
     return process.kill(pid, 0)
@@ -1354,7 +1370,7 @@ function procTold(bot: string, x: Proc) {
   const b = state.bots?.find(y => y.id === bot)
   if (!b) return
   const [shown, ms] = [(t: string) => redact(scrub(b, printed(t))), x.end! - x.at]
-  botReport(bot, `Your background command ended after ${ms < 90_000 ? `${Math.round(ms / 1000)} s` : ageOf(ms)}${x.adopted ? ' while Laki could not see its exit code' : ` with exit ${x.exit}`}: ${line(shown(x.cmd), 160)}`, procOut({ ...x, out: shown(x.out) }) || undefined, x.thread)
+  botReport(bot, `Your background command ended after ${ms < 90_000 ? `${Math.round(ms / 1000)} s` : ageOf(ms)}${x.adopted ? ' while Laki could not see its exit code' : ` with exit ${x.exit}`}: ${line(shown(x.cmd), 160)}`, x.out.text(2048, shown) || undefined, x.thread)
 }
 // an adopted one that ended (no close to hear): ended, its file without it
 function procsSeen(bot: string) {
@@ -1390,7 +1406,7 @@ export function botProcOut(o: { id?: string; pid?: unknown }): BotProcOut {
   const b = findBot(o.id)
   const x = procOf(b.id, o.pid)
   const shown = (t: string) => redact(scrub(b, printed(t)))
-  return { pid: x.pid, cmd: shown(x.cmd), cwd: x.cwd, at: x.at, ...(x.end && { end: x.end }), ...(x.exit !== undefined && { exit: x.exit }), ...(x.adopted && { adopted: true }), out: shown(x.out).slice(-PROC_LOG) }
+  return { pid: x.pid, cmd: shown(x.cmd), cwd: x.cwd, at: x.at, ...(x.end && { end: x.end }), ...(x.exit !== undefined && { exit: x.exit }), ...(x.adopted && { adopted: true }), out: x.out.text(PROC_LOG, shown) }
 }
 export const procsLive = () => [...procs.values()].some(l => l.some(x => x.exit === undefined))
 Object.assign(workHooks, { ai: () => aiWake.any(), procs: procsLive }) // R368
@@ -1415,7 +1431,7 @@ export async function procsAdopt() {
     const back: Proc[] = []
     for (const k of Array.isArray(kept) ? (kept as Partial<Proc>[]) : [])
       if (Number.isInteger(k.pid) && k.pid! > 1 && typeof k.lstart === 'string' && k.lstart && alive(k.pid!) && (await lstartOf(k.pid!)) === k.lstart)
-        back.push({ pid: k.pid!, cmd: String(k.cmd ?? ''), cwd: String(k.cwd ?? ''), at: Number(k.at) || Date.now(), out: '', lstart: k.lstart, adopted: true, ...(typeof k.thread === 'string' && { thread: k.thread }) })
+        back.push({ pid: k.pid!, cmd: String(k.cmd ?? ''), cwd: String(k.cwd ?? ''), at: Number(k.at) || Date.now(), out: procKept(), lstart: k.lstart, adopted: true, ...(typeof k.thread === 'string' && { thread: k.thread }) })
     if (back.length) procs.set(b.id, [...(procs.get(b.id) ?? []), ...back])
     procsSave(b.id)
   }
@@ -1443,7 +1459,7 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
   const t0 = Date.now()
   const b = mine(o.bot)
   procsSeen(b.id)
-  if (o.ps) return { procs: (procs.get(b.id) ?? []).map(x => ({ pid: x.pid, cmd: x.cmd, cwd: x.cwd, started: new Date(x.at).toISOString(), ...(x.exit === undefined ? { running: true } : { exit: x.exit }), out: x.adopted ? '(started before Laki restarted: its output then is gone)' : procOut(x) })) }
+  if (o.ps) return { procs: (procs.get(b.id) ?? []).map(x => ({ pid: x.pid, cmd: x.cmd, cwd: x.cwd, started: new Date(x.at).toISOString(), ...(x.exit === undefined ? { running: true } : { exit: x.exit }), out: x.adopted ? '(started before Laki restarted: its output then is gone)' : x.out.text(2048, t => scrub(b, t)) })) }
   if (o.stop != null && o.stop !== false && o.stop !== 0 && o.stop !== '') return (r => (changed(), r))(procStop(b.id, o.stop)) // a model's every field filled (stop: null, 0): none
   if (!b.level) throw new Error("it's set to Laki only: the user can let it run commands in its Settings › Permissions (Ask me or Full)")
   const cmd = String(o.cmd ?? '').trim()
@@ -1463,16 +1479,12 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
   const c = spawn(run.cmd, run.args, { cwd, env: { ...(free ? { PATH: SYSTEM, HOME: homedir(), LANG: 'en_US.UTF-8' } : keptEnv(process.env)), ...box.env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
   if (!c.pid) return run.done(), await new Promise((_, no) => c.once('error', no))
   const thread = botThreadOf(turnChat(b.id, o.botChat))
-  const x: Proc = { pid: c.pid, cmd, cwd, at: Date.now(), out: '', c, ...(thread && { thread }) }
-  // what a foreground one answers with, each kept to its last part; x.out: both as they came, a background one's
-  const said = { out: '', err: '', cut: false }
+  const x: Proc = { pid: c.pid, cmd, cwd, at: Date.now(), out: procKept(), c, ...(thread && { thread }) }
+  // what a foreground one answers with, each kept to FULL at both ends; x.out: both as they came, a background one's
+  const said = { out: new Kept(FULL, FULL), err: new Kept(FULL, FULL) }
   for (const [k, r] of [['out', c.stdout!], ['err', c.stderr!]] as const)
     r.setEncoding('utf8'), // a character split across chunks kept whole
-      r.on('data', (d: string) => {
-        const max = k === 'out' ? RUN_OUT : 8192
-        said.cut ||= said[k].length + d.length > max
-        ;(said[k] = (said[k] + d).slice(-max)), (x.out = (x.out + d).slice(-RUN_OUT))
-      })
+      r.on('data', (d: string) => (said[k].add(d), x.out.add(d)))
   let back = false // one of its background commands: its end told by itself
   const keep = () => {
     back = true
@@ -1514,9 +1526,13 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
   const on = await Promise.race([moved, ended.then(() => false as const)])
   clearTimeout(timer)
   turn.signal?.removeEventListener('abort', stop)
-  const shown = free ? redact : (s: string) => s
+  const shown = (s: string) => (free ? redact : String)(scrub(b, s))
   if (free) botAct(b.id, { kind: 'run', label: redact(cmd), origin: turn.own ? 'your message' : 'Laki', auto: true }) // A355: each one, on your own message too
-  const tail = { out: shown(said.out), ...(said.err && { err: shown(said.err) }), ...(said.cut && { cut: true }) }
+  // C56: both ends of each, 9,000 characters in all (tools.ts runTail's, under the tool's answer); all of it in a file
+  const errMax = Math.min(said.err.size, 2500), outMax = 9000 - errMax
+  const cut = said.out.size > outMax || said.err.size > 2500
+  const all = cut ? outKept(b, x.pid, [said.out.text(Infinity, s => redact(scrub(b, s))), said.err.text(Infinity, s => redact(scrub(b, s)))]) : undefined
+  const tail = { out: said.out.text(outMax, shown, all), ...(said.err.size && { err: said.err.text(2500, shown, all) }), ...(cut && { cut: true }) }
   if (!on) return { exit: x.exit, ...tail }
   botAct(b.id, { kind: 'run', label: cmd, origin: turn.own ? 'your message' : 'Laki' }) // on your own message too: it goes on without its turn
   return { running: true, pid: x.pid, ...tail, note: `It passed ${FG_SAYS} and goes on in the background: end your turn, you are told as it ends` }

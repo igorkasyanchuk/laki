@@ -3491,7 +3491,8 @@ running after the reply: that is allowed apart. Settings › Permissions lists t
 me and Full it runs in Laki's sandbox (macOS): it writes only its work folder and its Read & write folders, reads your
 projects, reaches the sites you list (none: all). On OpenRouter or Your endpoint its shell is `laki_bot_run`: a
 command it waits for (past 5 minutes it goes on in the background, and the bot is told as it ends), or one in the background (a server, a long job), its pid back at once, so
-several run at the same time; it lists and stops its own by pid. Its Activity shows them under *Commands*, each with
+several run at the same time; it lists and stops its own by pid. A long output comes to it as its start and its end with
+what's left out between them; all of it is in a file in the bot's `scratch/`, its vault's values masked, for a week. Its Activity shows them under *Commands*, each with
 its pid, *Log* (the last of what it printed, live, with *Copy*) and *Stop*; quitting Laki stops them. A write outside its folders is refused without asking. The sandbox hides your Keychain, where claude keeps its sign-in, so a
 bot on claude at Ask me or Full signs in with a token of its own: run `claude setup-token` in a terminal (a year, on
 your plan) and paste what it prints where its chat, Runs with or Permissions asks for it (kept as Laki AI's key is; a
