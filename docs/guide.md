@@ -5108,7 +5108,7 @@ laki widget logs <id> [-n 100] [-f] [--level error]     # its log (when it keeps
 laki widget emit <name> [json | -] [--ws <ws>]          # an event of your own (custom.<name>): extensions and workflows on it run
 laki widget events                                      # the last 50 events, and what each reached
 laki widget log <id> [--level warn] <text>              # a line in its log, from a script or a hook
-laki widget tools [--json]                              # the extensions' tools for agents, their input and when to use them
+laki widget tools [--ws <ws>] [--json]                  # the extensions' tools for agents, their input and when to use them (a repo's: in its project's workspaces)
 laki widget tool <id> <action> [json] [--ws <ws>]       # call one (asked first unless the tool says never)
 laki ai "what are my agents doing?"                     # ask Laki AI (Settings › AI): it acts, then answers
 laki ai --image prs.png "review each of these PRs"      # with a screenshot

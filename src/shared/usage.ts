@@ -238,7 +238,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki widget new <name> [--kind <k>] [--dir <folder>]  a starter (number, list, table, chart, note, launcher, button, form, panel, workspace, turn, background, stream, tool, pullmain, context, onefile), on
   laki widget push <id> [json | -] [--ws <ws>] [--merge]  its data from a cron job, a git hook, CI: no fetch (stdin with -)
   laki widget store get|rm <key> | set <key> [json | -] | keys [--widget <id>]  its own store, from its commands ($LAKI_WIDGET): JSON values, 1 MB
-  laki widget tools [--json]                  the extensions' tools for agents: each one's input and when to use it
+  laki widget tools [--ws <ws>] [--json]      the extensions' tools for agents: each one's input and when to use it
   laki widget tool <id> <action> [json] [--ws <ws>]  call one: Laki asks you first, unless it says never; its output back
   laki widget check [id|folder] [--no-run] [--ws <ws>]  what's wrong with one: widget.json, its ui against its data, its fetch once
   laki widget remix <id> [new-id]            a copy of one (a repo's too) to change: yours, off
@@ -931,7 +931,8 @@ Claude Code tabs).
   laki widget set prs --place desk --size 3x2      a tile on My Desk, 3 cells across, 2 down
   laki widget set prs --every 10 repo=acme/api      fetch every 10 minutes, its repo setting
   laki widget tools                             what the user's extensions let you do, each tool's input
-  laki widget tool <id> <action> '{"query":"…"}'   in a tab, for its workspace; Laki may ask the user first
+  laki widget tool <id> <action> '{"query":"…"}'   in a tab, for its workspace (elsewhere: --ws <ws>, as widget tools); Laki may ask the user first
+                                                a listed p1.audit.check (a repo's: p1 is its project) is laki widget tool p1.audit check
   laki widget check <id>`,
   bot: `Your bots (Labs: Settings › General › Pages, with Laki AI on): named assistants you give tasks to. Each runs on a
 backend of Laki AI's (laki backends), starts workspaces and follows the work. A message from an agent's tab is that

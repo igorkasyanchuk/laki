@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { extCall } from '../src/shared/tools.ts'
 import { fresh, until, sleep, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -126,6 +127,27 @@ test("a repo's extension: <project>.x, off; on after a look; a change there turn
   await rig.rpc('projectRm', { id: p.id })
   assert.ok(!(await rig.rpc('state')).widgets.some((x: any) => x.project === p.id))
   assert.ok(existsSync(join(rig.data, 'widget-data', `${id}.json`)), 'its store stays')
+})
+
+test("F221: laki widget tools --ws lists what laki widget tool runs there: a repo's for its project's workspaces; an unknown one is an error; laki_extension_call takes the id whole", async t => {
+  const rig = await world(t)
+  ext(rig.repo, 'audit', { name: 'Audit', actions: { check: { run: 'echo checked', tool: { description: 'Checks it', ask: 'never' } } } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const q = await rig.rpc('projectAdd', { path: gitRepo(rig, 'other') })
+  const id = `${p.id}.audit`
+  const seen = (await rig.rpc('widgetWhat', { id })).hash
+  await rig.rpc('widgetSet', { id, on: true, seen })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'mine here' })
+  const b = await rig.rpc('wsNew', { project: q.id, preset: 'none', name: 'theirs' })
+  const list = async (...ws: string[]) => (await rig.cli('widget', 'tools', ...ws)).out
+  assert.match(await list('--ws', a.id), new RegExp(`${id}\\.check  Checks it`))
+  assert.match(await list('--ws', 'mine here'), /Checks it/, 'by its name')
+  assert.doesNotMatch(await list('--ws', b.id), /Checks it/, "another project's")
+  assert.doesNotMatch(await list(), /Checks it/, 'none given, outside a tab: as before')
+  const none = await rig.cli('widget', 'tools', '--ws', 'nope')
+  assert.deepEqual([none.code, /no workspace nope/.test(none.err)], [1, true])
+  assert.equal((await rig.cli('widget', 'tool', id, 'check', '--ws', 'mine here')).out.trim(), 'checked')
+  assert.equal((await extCall((m, x) => rig.rpc(m, x), `${id}.check`, {}, a.id)).trim(), 'checked')
 })
 
 test("a host's project: its .laki/extensions isn't read", async t => {

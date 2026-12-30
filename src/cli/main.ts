@@ -2035,6 +2035,14 @@ async function main() {
     case 'widgets': {
       const [sub = 'ls', id, action, ...arg] = rest
       const ws = typeof flags.ws === 'string' ? flags.ws : undefined // a per-workspace one's instance
+      // F221: --ws as widget tools and widget tool both take it: a workspace's id (or its start), or its name
+      const wsGiven = async () => {
+        if (!ws) return
+        const all = (await rpc<View>('state')).workspaces
+        const some = [all.filter(w => w.id === ws), all.filter(w => w.name === ws), all.filter(w => w.id.startsWith(ws))].find(l => l.length) ?? []
+        if (some.length !== 1) throw new Error(some.length ? `${ws} matches ${some.length} workspaces` : `no workspace ${ws}`)
+        return some[0].id
+      }
       if (sub === 'ls') {
         const list: WidgetView[] = (await rpc('state')).widgets ?? []
         const line = (w: WidgetView) => `${w.id}  ${w.on ? 'on ' : 'off'}  ${w.size.join('×')}  ${w.every ? `every ${w.every}m` : 'no fetch'}${w.scope ? '  per workspace' : ''}${w.project ? `  from ${w.project}${w.changed ? ' (changed: off until you look)' : ''}` : ''}  ${w.error ? `✗ ${w.error}` : w.at ? '✓' : ''}  ${w.dir}`
@@ -2091,7 +2099,7 @@ async function main() {
       if (sub === 'tools') {
         // what agents may call: each extension's actions with a tool, and its AGENTS.md
         type T = { tool: string; name: string; description: string; ask: string; scope?: string; agents?: string; input: { properties: Record<string, { type: string; enum?: unknown[]; description?: string }>; required: string[] } }
-        const list: T[] = await rpc('widgetTools', { ws: process.env.LAKI_WORKSPACE })
+        const list: T[] = await rpc('widgetTools', { ws: (await wsGiven()) ?? process.env.LAKI_WORKSPACE })
         const field = (t: T, k: string, f: T['input']['properties'][string]) => `  ${k}: ${f.type === 'array' ? 'string[]' : f.type}${f.enum ? ` (${f.enum.join('|')})` : ''}${t.input.required.includes(k) ? ', required' : ''}${f.description ? ` · ${f.description}` : ''}`
         return out(list, list.map(t => [`${t.tool}  ${t.description}  (${t.name}${t.scope ? ', per workspace' : ''}, asks ${t.ask === 'always' ? 'every time' : t.ask})`, ...Object.entries(t.input.properties).map(([k, f]) => field(t, k, f)), ...(t.agents ? t.agents.split('\n').map(l => `  │ ${l}`) : [])].join('\n')).join('\n\n') || 'no tools: an extension that is on with an action that has a "tool"')
       }
@@ -2104,7 +2112,7 @@ async function main() {
         } catch {
           throw new Error(`not JSON: ${arg.join(' ').slice(0, 80)}`)
         }
-        const r: { ok: boolean; output: string; error?: string; note?: string } = await rpc('widgetToolCall', { id, action, input, from: { ws: ws ?? process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }, ACTION_MS)
+        const r: { ok: boolean; output: string; error?: string; note?: string } = await rpc('widgetToolCall', { id, action, input, from: { ws: (await wsGiven()) ?? process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }, ACTION_MS)
         if (json) return out(r)
         process.stdout.write(r.output)
         if (r.note) console.error(r.note)

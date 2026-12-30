@@ -2120,7 +2120,9 @@ export const skillTools = (rpc: Rpc): Tool[] => [
 // an extension's tool (id.action), from this agent's workspace and tab (Laki AI: none, by its name): its output, or an
 // error with what it printed and why it failed; refused (bad input, denied, no answer) as the daemon says
 export async function extCall(rpc: Rpc, tool: string, input: unknown, from?: string, who?: string) {
-  const at = tool.indexOf('.')
+  // a repo's has its project in front (p1.audit.check): which part is the action, the list says (F221)
+  const known = tool.split('.').length > 2 ? (await rpc<{ tool: string; action: string }[]>('widgetTools', { ws: from })).find(t => t.tool === tool) : undefined
+  const at = known ? tool.length - known.action.length - 1 : tool.indexOf('.')
   if (at < 1) throw new Error('tool: id.action, from laki_extension_tools')
   const r: { ok: boolean; output: string; error?: string; note?: string } = await rpc('widgetToolCall', { id: tool.slice(0, at), action: tool.slice(at + 1), input: typeof input === 'string' ? JSON.parse(input) : input, from: { ws: from, tab: from ? process.env.LAKI_TAB : undefined, agent: who } }, 33 * 60_000) // F127: 2 minutes for your yes, 30 for the action
   if (!r.ok) throw new Error(`${r.output}${r.output && !r.output.endsWith('\n') ? '\n' : ''}✗ ${r.error}`)

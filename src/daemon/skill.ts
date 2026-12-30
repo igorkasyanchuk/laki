@@ -491,7 +491,9 @@ ${run} Below, \`laki\` stands for it.
     laki widget push <id> '<json>'   # its data from outside (a hook, a cron job): no fetch; --merge over it, --ws <id> per workspace
     laki widget tools                # its actions that are tools for agents; laki widget tool <id> <action> '<json>' calls one
 
-An agent uses an extension's tools: \`laki widget tools\`, then \`laki widget tool\` (the user approves as the tool says).
+An agent uses an extension's tools: \`laki widget tools\`, then \`laki widget tool\` (the user approves as the tool says; both take
+\`--ws <ws>\`, a tab's own workspace unless given). The last word of a listed id is the action: \`p1.audit.check\` (a repo's:
+its project first) is \`laki widget tool p1.audit check\`, or MCP's laki_extension_call with \`p1.audit.check\` whole.
 \`laki widget action\` from an agent asks the user each time; \`laki widget on\` from an agent is refused (only the user
 turns an extension on), and \`laki widget dev\` from one links the folder but leaves its extensions off.
 
