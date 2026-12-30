@@ -289,7 +289,7 @@ export type Proof = { turn: number; tab: string; checks: ProofCheck[]; shots: { 
 export type ArtPick = { path: string; name: string; size: number; at: number; from: string; where: 'here' | 'other' | 'deleted'; important?: true /* F171 */ }
 export type BotShelf = { name: string; path?: string /* on this Mac */; rel?: string /* in its artifacts, or its workspace's */; url?: string; ws?: string; at: number } // U312: an important artifact of a bot's or of its workspaces', over its chat (artMark.ts)
 export const CHECK_TRIES = 3 // a Done check's failures in a row sent back to the agent, then it's over to you (verify.ts)
-export type CheckRun = { quiet?: true /* F91: laki check's: its agent isn't told, no try counted */; tab: string; line?: number /* R304: it waits its turn, nth in line */; status: 'checking' | 'passed' | 'failed' | 'over' | 'unchecked' /* R182: it couldn't run (its reviewer failed twice, Laki's own error), never a pass; why */; why?: string; steps: CheckStep[]; review?: { agent: string; model?: string; state: 'wait' | 'run' | 'pass' | 'note' | 'fail'; note?: string; read?: import('./reviewParts.ts').PartsRead /* R301: some of the diff wasn't read */ }; asked?: { agent: string; state: 'run' | 'done' | 'fail'; items?: import('./reviewParts.ts').AskedItem[]; note?: string } /* A55: the turn's first ask against the diff (verify.ts askedCheck) */; tries: number; at: number }
+export type CheckRun = { quiet?: true /* F91: laki check's: its agent isn't told, no try counted */; tab: string; line?: number /* R304: it waits its turn, nth in line */; status: 'checking' | 'passed' | 'failed' | 'over' | 'unchecked' /* R182: it couldn't run (its reviewer failed twice, Laki's own error), never a pass; why */; why?: string; steps: CheckStep[]; review?: { agent: string; model?: string; state: 'wait' | 'run' | 'pass' | 'note' | 'fail'; note?: string; read?: import('./reviewParts.ts').PartsRead /* R301: some of the diff wasn't read */ }; asked?: { agent: string; state: 'run' | 'done' | 'fail'; items?: import('./reviewParts.ts').AskedItem[]; note?: string } /* A55: the turn's first ask against the diff (verify.ts askedCheck) */; tries: number; at: number; stronger?: { label: string; fresh?: boolean } /* A231: while over, one turn on that model or effort (fresh: that agent, a new tab) */ }
 // a project's skills for its new workspaces (its Settings', and its trusted .laki.json's): deny's off, allow's never
 // (allow wins); a workspace's own list (Tools…, laki new --no-skill, its lead's) wins over both (daemon/wsTools.ts)
 export type SkillProfile = { allow?: string[]; deny?: string[] }
@@ -2435,7 +2435,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 518
+export const API = 519
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

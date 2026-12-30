@@ -236,6 +236,7 @@ export const GATES: Record<string, Gate> = {
   checkAgain: { who: 'from', agent: { no: 'run the Done check (its scripts run as the user)' }, remote: 'full' },
   secondOpinion: { who: 'from', agent: { no: "ask another agent to review a workspace's diff (the user does: the Review tab, the Reader)" }, remote: 'full' },
   opinionLast: { who: 'from', agent: { no: "read a workspace's last Second opinion (the user's: the Review tab, the Reader)" }, remote: 'full' },
+  tryStronger: { who: 'from', agent: { no: 'give its own failed check to a stronger model (the user does)' }, remote: 'full' }, // A231
   checkOne: { who: 'from', agent: { no: "run a check's test (it runs as the user)" }, remote: 'full' }, // F122
   testProve: { who: 'from', agent: { no: "run a branch's tests on the code before it (they run as the user)" }, remote: 'full' }, // F112
   checkStop: { who: 'from', agent: { no: 'stop the Done check' }, remote: 'full' },

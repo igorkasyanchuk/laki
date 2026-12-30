@@ -25,7 +25,7 @@ import type { Deck } from '../../daemon/slides'
 import type { PdfDoc } from '../../daemon/pdf'
 import type { Coverage } from '../../shared/lcov'
 import { useCoverage } from './Covered'
-import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
+import { ago, type AutoKey, type Check, type FixAsk, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
 import { type actionsFor, COMPARE, csvSep, type Fitted, fitSizes, jsonOf, fileTree, forgeName, headOpen, prName, findFiles, searchFiles, pageAsks, sealed, viewModes, parseCsv, parseSize, type Moved, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
 import { slideAgain } from './slide'
 import { navTry } from './pageNav'
@@ -742,7 +742,7 @@ function CommitView({ api, c, onBack }: { api: PanelApi; c: Commit; onBack: () =
   )
 }
 
-function ReviewTab(p: { w: WsInfo; api: PanelApi; onOpen: (url: string) => void; onToggle: (k: AutoKey, v: boolean) => void; onFix: (what: FixWhat) => void; onLog?: (c: Check) => void; onAct: (act: PRAct, method?: MergeMethod, check?: string) => void; onLabel?: LabelApi }) {
+function ReviewTab(p: { w: WsInfo; api: PanelApi; onOpen: (url: string) => void; onToggle: (k: AutoKey, v: boolean) => void; onFix: (what: FixAsk) => void; onLog?: (c: Check) => void; onAct: (act: PRAct, method?: MergeMethod, check?: string) => void; onLabel?: LabelApi }) {
   const pr = p.w.pr
   const [threads, err, reload] = useLoad(p.api.threads, `${p.w.id}#${pr?.number ?? ''}`, 60000)
   const said = (threads ?? []).filter(t => t.comments.length)
@@ -794,7 +794,7 @@ export function SidePanel(p: {
   onClose: () => void
   onOpen: (url: string) => void
   onToggle: (k: AutoKey, v: boolean) => void
-  onFix: (what: FixWhat) => void
+  onFix: (what: FixAsk) => void
   onLog?: (c: Check) => void // a failing check's log (Review's PR section)
   onAct: (act: PRAct, method?: MergeMethod, check?: string) => void
   onLabel?: LabelApi // the PR's labels (Review's PR section)

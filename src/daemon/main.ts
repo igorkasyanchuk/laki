@@ -119,7 +119,7 @@ import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo, popupAnswer,
 import { popupFile, showAgain, showsRecent } from './showWhat.ts'
 import { phoneSend } from './phoneFile.ts'
 import { guardAdd, guardRm } from './tempGuards.ts'
-import { handoff, limitGoOn, limitPair } from './handoff.ts'
+import { handoff, limitGoOn, limitPair } from './handoff.ts'; import { tryStronger } from './stronger.ts'
 import * as reviewsMod from './reviewsFor.ts'; import { issueClaim } from './issueTaken.ts'; import { landApi, landWire } from './landWatch.ts'; import { SILENT_TICK, silentTick, silentWire } from './botSilent.ts'
 import { stuckHooks } from './stuck.ts'
 import { prArtifacts } from './prArtifacts.ts'
@@ -1077,7 +1077,7 @@ const api = {
   viewTick: (p: { after?: number; wait?: number; on?: string }) => core.viewWait(Number.isInteger(p?.after) ? p.after! : -1, Math.max(0, Math.min(25, Number(p?.wait) || 0)) * 1000, p?.on === 'tools' ? 'tools' : 'view'),
   mcpAppCall: (p: In<typeof mcpAppCall>) => mcpAppCall(p), // an MCP App's own tool call, once you allowed it
   chatStep: (p: In<typeof metersMod.chatStep>) => metersMod.chatStep(p), bgOutput: (p: In<typeof metersMod.bgOutput>) => metersMod.bgOutput(p), // the Reader's chips: a background task's output
-  checkAgain: (p: In<typeof checkAgain>) => checkAgain(p), // Done means checked: verify.ts
+  checkAgain: (p: In<typeof checkAgain>) => checkAgain(p), tryStronger: (p: In<typeof tryStronger>) => tryStronger(p), // Done means checked: verify.ts; A231
   secondOpinion: (p: In<typeof runSecondOpinion>) => runSecondOpinion(p), // another agent's read-only review of a diff: verify.ts
   opinionLast: (p: In<typeof opinionLast>) => opinionLast(p), // the workspace's last one, kept, and whether its diff changed since; sent: mark findings sent
   goalSet: ({ from: _, ...p }: In<typeof goalSet>) => goalSet(p), // A1b: a goal Laki runs for an agent with no /goal (verify.ts); the user's

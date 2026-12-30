@@ -1369,19 +1369,20 @@ export async function conflictLines(ws: Workspace) {
 }
 // merge conflicts to the workspace's agent; job: only that check's (a check's Log › Send to the agent)
 // auto: a switch's own round (autoPR), never an RPC's: it waits for the turn's end
-export async function prFix(o: { ws: string; what: FixWhat; job?: string }, auto = false) {
+// tell: who gets the words (the agent; A231: a stronger go's, stronger.ts)
+export async function prFix(o: { ws: string; what: FixWhat; job?: string }, auto = false, tell: (ws: Workspace, text: string, auto?: boolean) => unknown = tellAgent) {
   const ws = findWs(o.ws)
   const pr = prs.get(ws.id)
   if (!pr) throw new Error(`${ws.id} has no PR`)
   if (o.what === 'conflict') {
     if (!pr.conflict) throw new Error(`PR #${pr.number} has no merge conflicts`)
-    return tellAgent(ws, prPrompt('conflict', pr) + (await conflictLines(ws)), auto)
+    return tell(ws, prPrompt('conflict', pr) + (await conflictLines(ws)), auto)
   }
   if (o.what === 'review') {
     const { threads, notes } = await reviewThreads(ws, pr.number)
     const msg = reviewMessage(pr, threads, notes, ws.issue)
     if (!msg) throw new Error(`no open review comments on PR #${pr.number}`)
-    return tellAgent(ws, msg, auto)
+    return tell(ws, msg, auto)
   }
   if (isLab(pr)) {
     // an MR: its failing jobs as glabPR read them, each one's log through glab
@@ -1389,7 +1390,7 @@ export async function prFix(o: { ws: string; what: FixWhat; job?: string }, auto
     if (!failing.length) throw new Error(o.job ? `that job isn't failing on MR !${pr.number} now` : `no failing jobs on MR !${pr.number}`)
     wsLog(ws, `fix CI: ${failing.length} failing job${failing.length === 1 ? '' : 's'}: ${failing.map(c => c.name).join(', ')}`)
     const body = (await labCiLogs(ws, failing, (name, e) => wsLog(ws, `fix CI: ${name}'s log: ${e.message}`))).text
-    return tellAgent(ws, `${prPrompt('ci', pr)}\n${body}`, auto)
+    return tell(ws, `${prPrompt('ci', pr)}\n${body}`, auto)
   }
   // gh exits non-zero while checks fail
   const { stdout } = await exec(ws, 'gh', ['pr', 'checks', String(pr.number), '--json', 'name,bucket,link'], { timeout: 20000 }).catch(e => ({ stdout: String(e.stdout ?? '') }))
@@ -1398,7 +1399,7 @@ export async function prFix(o: { ws: string; what: FixWhat; job?: string }, auto
   wsLog(ws, `fix CI: gh pr checks: ${failing.length} failing: ${failing.map(c => c.name).join(', ')}`)
   const red = redThere(failing.map(c => c.name), await baseFails(ws, pr)) // F81
   const body = `${red.length ? `\nAlready failing on ${pr.base}, so maybe not from this branch: ${red.map(pathShown).join(', ')}.\n` : ''}${(await ciLogs(ws, failing)).text}`
-  return tellAgent(ws, `${prPrompt('ci', pr)}\n${body}`, auto)
+  return tell(ws, `${prPrompt('ci', pr)}\n${body}`, auto)
 }
 
 // failing checks as an agent reads them: each one's name and link, and what the GitHub Actions logs (a job's: jobOf) say

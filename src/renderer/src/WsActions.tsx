@@ -1,7 +1,7 @@
 // a workspace's actions and their menus' items: a delayed start's, Detach, Move to a group, its workflows, its PR
 // (info, labels, facts, the merge's verdict, Merge, Close, Draft, the PR menu), a worker's asks; computed inline in
 // App's render (r: App's values this render), as they were in App
-import { ago, AUTO_LABEL, AUTO_SAYS, type AutoKey, type Check, ciText, type FixWhat, type LabelApi, MERGE_WORDS, type PRAct, REVIEW, type WsInfo } from './Info'
+import { ago, AUTO_LABEL, AUTO_SAYS, type AutoKey, type Check, ciText, type FixAsk, type LabelApi, MERGE_WORDS, type PRAct, REVIEW, type WsInfo } from './Info'
 import { ask, askText, choose, type Fact, type MenuItem, moveIds, type Verdict } from './ui'
 import { creatorOf, FOLD_AFTER, type Gate, jobOf, madeBy, type MergeMethod, newGroupRows, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, prefixOk, type PRLabel, rowsOf, type Settings, type TabView, type View, type WorkspaceView } from '../../shared/types'
 import type { WorkflowItem } from '../../shared/workflow'
@@ -137,7 +137,7 @@ export function wsActionsOf(r: WsActionsIn) {
     call('wsSet', { id: w.id, [k]: v }).catch(() => {})
   }
   // job: only that check's (its Log's Send to the agent); whether it went
-  const prFix = (w: WorkspaceView, what: FixWhat, job?: string) => call('prFix', { ws: w.id, what, job }).then(() => (toast('Sent to the agent'), true), () => false)
+  const prFix = (w: WorkspaceView, what: FixAsk, job?: string) => what === 'stronger' ? call('tryStronger', { ws: w.id, what: 'ci' }).then(r => (toast(r.fresh ? `${r.label}: a new tab, the text a draft` : `One turn on ${r.label}`), true), () => false) : call('prFix', { ws: w.id, what, job }).then(() => (toast('Sent to the agent'), true), () => false)
   const ciLog = (w: WorkspaceView, c: Check) => (job => (job ? setDialog({ ciLog: w.id, job, name: c.name, url: c.url }) : c.url && openExternal(c.url)))(jobOf(c.url)) // other CI: its page
   // GitHub asked again now, not at the next scan (every settings.prScan minutes)
   const refreshPR = () => call('prRefresh').then(() => done('PR status: fresh from GitHub'), () => {})

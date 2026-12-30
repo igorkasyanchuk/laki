@@ -3189,7 +3189,9 @@ you'd run the agent's changes yourself.
 
 A strip under the agent's terminal shows each step as it runs. A failing script goes back to the agent with its output,
 and its fix is checked again, 3 times in a row; then it's *over to you* (a notification, and a phone push if you have
-one, a bot's workspace too unless you muted it; its bot's *Done:* isn't taken till the check passes), with *Send to the agent* and *Check again*. From a terminal of yours, `laki check <ws> --wait` runs it and prints each step (exit 0 passed, 1 failed): its agent isn't told of a failure unless you add `--tell`. The reviewer's notes show in the strip; *Send to the agent* sends them
+one, a bot's workspace too unless you muted it; its bot's *Done:* isn't taken till the check passes), with *Send to the agent* and *Check again*. *Try with Opus · high* there gives it one turn on
+the next model up (or more effort) with what failed, then puts back the model it had; an agent that can't switch, or with nothing stronger, has
+*Fresh eyes*: another agent in a tab here, the same text a draft. *Fix failing CI* that gave up has *Try a stronger model*. From a terminal of yours, `laki check <ws> --wait` runs it and prints each step (exit 0 passed, 1 failed): its agent isn't told of a failure unless you add `--tell`. The reviewer's notes show in the strip; *Send to the agent* sends them
 (never on their own). The turn's notification waits for the check: *done and checked*, or the plain *done* when nothing
 changed. A turn that changed nothing since the last check that passed isn't checked again. Checks that come together take turns, two
 workspaces' scripts at a time (Settings › *Done checks at once*; an SSH host's run there, in no line): the strip says *waits its turn: number 2 in line*,

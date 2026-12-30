@@ -527,3 +527,4 @@ needs no bump: `settingsSet` keeps any field.
 516: `widgetToolAnswer` takes `project` (the window's: a tool's Always in every workspace of its project), kept and listed in `grants` as `project:<id>` (U242)
 517: `widgetSet`'s `hide` takes `say` (`toast`, `off`; yours, never an agent's): an extension's notify and alert as a toast in Laki alone, or none; `widget-say` has `toastOnly` (U344)
 518: `widgetSet` takes `awake` (yours, never an agent's): an extension fetched with no window shown; the view's `awake` (unset: it can't be) (F130)
+519: `tryStronger` { ws, what?: `ci` } (yours, never an agent's): a Done check or Fix CI that gave up gets one turn on the next model up or more effort, else another agent with the text a draft; `CheckRun.stronger` its words while over (A231)

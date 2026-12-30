@@ -26,7 +26,7 @@ import type { NewWsParams, Shot } from './panels'
 import type { Collision } from '../../shared/overlap'
 import type { Notice } from './Shown'
 import type { Shows } from '../../shared/showQueue'
-import type { AutoKey, Check, FixWhat, LabelApi, PRAct, WsInfo } from './Info'
+import type { AutoKey, Check, FixAsk, LabelApi, PRAct, WsInfo } from './Info'
 import type { WidgetApi } from './Widgets'
 import type { menusOf } from './menus'
 import type { layoutOf } from './TabBar'
@@ -311,7 +311,7 @@ export type AppBase = {
   prAct: (w: WorkspaceView, act: PRAct, method?: MergeMethod, check?: string) => Promise<void | false>
   setAuto: (w: WorkspaceView, k: AutoKey, v: boolean) => Promise<void>
   previewed: Opened | null
-  prFix: (w: WorkspaceView, what: FixWhat, job?: string) => Promise<boolean>
+  prFix: (w: WorkspaceView, what: FixAsk, job?: string) => Promise<boolean>
   pullWs: (w: WorkspaceView) => Promise<unknown> // F100
   gitOpAct: (w: WorkspaceView, how: 'resolve' | 'continue' | 'abort') => Promise<void> // a paused rebase's (WsActions)
   stuckItems: (w: WorkspaceView) => MenuItem[] // #3: a stuck PR's Nudge reviewers or Open the slow check

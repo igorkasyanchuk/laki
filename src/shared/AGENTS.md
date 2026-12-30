@@ -17,6 +17,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/hold.ts` | Q15's push to talk, pure: `flagsOf` (a flagsChanged mask as 1 Fn, 2 Right Option alone; floater.ts' JXA watch is built from its masks), `holdStep` (arm, open, send, close or nothing), `HOLD_MS` (`test/hold.test.ts`) |
 | `src/shared/stopsWhat.ts` | R186: what stopping the daemon cuts off, off its view: `stopsWhat` (agents, commands by their program's name, scripts, bots, workflows; private ones unnamed in Recording mode), `stopLines`, and Quit Completely's question (`quitAsk`) |
 | `src/shared/stamp.ts` | `stamp`: `{{DD-MM-YY}}` dates in names, prompts, templates and actions (apart from when.ts, which the window loads later) |
+| `src/shared/stronger.ts` | A231, pure: the next model up, or more effort, for what three tries didn't fix |
 | `src/shared/voiceModels.ts` | Settings › Voice's speech-to-text models with OpenRouter's pricing as of `PRICED`: the page's till the live list loads, the daemon's for a recording's cost; `audioMs`, a recording's length |
 | `src/shared/vocab.ts` | #V1: speech-to-text's project words: `vocabOf` (the terms, the focused workspace's first, none Recording mode hides), `spokenOf`, `vocabFix` (whole spoken runs into the term, its `swaps`) |
 | `src/shared/elicit.ts` | #1: an MCP server's form or link as a card: `elicitOf` (the hook's payload to fields), `elicitContent` (the values checked and typed), `elicitOut` (claude's JSON) |
