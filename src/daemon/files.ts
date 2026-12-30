@@ -838,7 +838,7 @@ export async function splitPlan(o: { ws: string }) {
     } catch {} // deleted: its lines count, it imports nothing
   }
   const note = w.host ? "On an SSH host: its files aren't read, so the layers are by kind only" : files.length > SPLIT_FILES ? `Over ${SPLIT_FILES} files: imports read for the first ${SPLIT_FILES}` : undefined
-  return { ws: w.id, name: w.name ?? w.id, base: w.kind === 'worktree' ? w.base : 'HEAD', layers: planOf(files), ...(note && { note }) }
+  return { ws: w.id, name: w.name ?? w.id, base: w.kind === 'worktree' ? await baseRef(w) : 'HEAD', layers: planOf(files), ...(note && { note }) }
 }
 // a window's workspace for the Review tab: its view's ws, else (none, or null: a page over it, an SSH host's) its tab's
 export const viewWs = (v: Conn['view']) => v && (v.ws ?? state.tabs.find(t => t.id === v.tab)?.workspace)

@@ -1501,7 +1501,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
               <label className="nw-line">
                 <span>Spend cap</span>
                 <input value={p.cap ?? ''} spellCheck={false} placeholder="none: $5, or 2M tokens" onChange={e => set({ cap: e.target.value || undefined })} />
-                <span className="muted small">past it Laki stops its agents and asks; only you raise it</span>
+                <span className="muted small">past it what its agents get next waits, and Laki asks; only you raise it</span>
               </label>
             )}
             {modelRow && (

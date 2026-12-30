@@ -93,7 +93,7 @@ export function glancePut(p: From & { key?: unknown; title?: unknown; project?: 
   const body = { title, ...(project && { project }), ...(md && { md }), ...(ui && { ui }), ...(links.length && { links }) }
   const was = (t: string) => had?.checks?.find(c => c.text === t)?.on
   const c: GlanceCard = { id: had?.id ?? `g${randomBytes(4).toString('hex')}`, key, by: who.by, byName: who.byName, ...(who.ws && { ws: who.ws }), ...body, ...(checks.length && { checks: checks.map(t => (o => ({ text: t, ...(o && { on: o }) }))(was(t))) }), made: had?.made ?? now, at: now, ...(had?.seen && { seen: had.seen }), ...(had?.pin && { pin: true as const }) }
-  const words = ({ at: _, made: _m, byName: _n, ...x }: GlanceCard) => JSON.stringify(x)
+  const words = (x: GlanceCard) => JSON.stringify([x.title, x.project, x.md, x.ui, x.links, x.checks?.map(k => k.text)]) // the author's alone: your ticks, pin and look change nothing here
   if (had && words(had) === words(c)) return { ok: true, id: c.id, key, same: true as const }
   if (!had && cards().filter(x => x.by === who.by).length >= GLANCE_MAX.own) throw new Error(`${GLANCE_MAX.own} cards of yours at most: update one (its key) or remove one`)
   if (!had && cards().length >= GLANCE_MAX.cards) throw new Error(`Glance is full: ${GLANCE_MAX.cards} cards at most (the user removes some)`)

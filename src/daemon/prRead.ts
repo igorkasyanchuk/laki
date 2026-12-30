@@ -32,7 +32,7 @@ export async function prRead(o: { project: string; number: number }) {
   const by = (s: string) => checks.filter(c => c.state === s).map(c => c.name)
   const files = j.files ?? []
   return redactDeep({
-    number: n, title: j.title, state: j.isDraft ? 'DRAFT' : j.state, url: j.url, author: j.author?.login, branch: j.headRefName, base: j.baseRefName, review: j.reviewDecision || undefined,
+    number: n, title: j.title, state: j.isDraft && j.state === 'OPEN' ? 'DRAFT' : j.state, url: j.url, author: j.author?.login, branch: j.headRefName, base: j.baseRefName, review: j.reviewDecision || undefined,
     conflict: j.mergeable === 'CONFLICTING' || undefined, mergeState: j.mergeStateStatus, updated: j.updatedAt, mergedAt: j.mergedAt || undefined,
     checks: { failed: by('fail'), pending: by('pending'), cancelled: by('cancelled'), passed: by('pass').length },
     baseChecks: base,

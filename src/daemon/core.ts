@@ -108,7 +108,7 @@ import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
 import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
-import { burnParse, burnView, capHold, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, dayView, promptWaits, wsCost } from './cap.ts'
+import { burnParse, burnView, capHold, capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, dayView, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
 import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
@@ -3927,7 +3927,7 @@ function goalHold(tab: Tab, r: Runtime, p: Parameters<typeof turn>[0]) {
   if (typeof id === 'string' && id && id !== tab.resumeId) ((tab.resumeId = id), save())
   if (tab.goalRun || goalOf(tab)?.state !== 'working') return false // A1b: Laki's own goal holds nothing: it checks each end
   goalHeld.set(tab.id, p)
-  r.status = 'running'
+  if (capOver(tab.workspace)) r.runAt = r.turnFrom = Date.now(); r.status = 'running' // A354: over a cap, its next turn is one begun past it: stopped (cap.ts cuts), or a goal would spend on for good
   r.done = false
   goalTimer ??= setInterval(goalTick, Number(process.env.LAKI_GOAL_MS) || 2000)
   changed()

@@ -55,3 +55,22 @@ test('A354: over a cap during a turn: no stop, the next message waits, Raise the
   assert.equal((await a.stopped('stopped: it began past the cap')).cap?.of, 'ws')
   assert.equal((await a.now() as TabView).capHold, undefined, 'its stopped strip instead')
 })
+
+test('A354: a restart leaves a turn at work past its cap alone; a goal past its cap is stopped as its next turn begins', async t => {
+  const { rig, agent } = await world(t)
+  await rig.rpc('settingsSet', { ptyHost: true })
+  const a = await agent('checkout')
+  await a.work()
+  await rig.rpc('wsSet', { id: a.ws, cap: '$1' })
+  a.spend(5)
+  await until(async () => (await a.now()).capHold, 'held')
+  process.kill(rig.info().pid, 'SIGKILL') // its terminals live on in the pty host (rig.stop ends them too)
+  await rig.start()
+  await until(async () => (await a.now())?.capHold, 'held after the restart')
+  await new Promise(r => setTimeout(r, 1500)) // some meter ticks
+  assert.deepEqual([(await a.now()).status, (await a.now()).stopped], ['running', undefined], 'its turn goes on')
+  a.say({ type: 'attachment', timestamp: new Date().toISOString(), attachment: { type: 'goal_status', met: false, sentinel: true, condition: 'all tests pass' } })
+  await until(async () => (await a.now()).goal?.state === 'working', 'its goal')
+  await rig.rpc('hook', { tab: a.tab, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'one fixed' } })
+  assert.equal((await a.stopped('its goal stopped')).cap?.of, 'ws')
+})

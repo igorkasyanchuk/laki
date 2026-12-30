@@ -331,6 +331,6 @@ user's alone) is its Continue (`capMore`: as much again, past what's spent, then
 clears the setting by its own call first. A month's cap of a bot has no Continue: today's raise wouldn't lift it.
 
 A354, a cap holds and doesn't cut: past a cap `stopTurns` and `capToolEnd` stop a turn only when `cuts` says so: `settings.capStop` (off unless true), a bot's Spend a day or
-month (`capBot`: as its own turns, A348), or a turn begun after `capOver` (`runAt`: typed in a terminal). Any other ends first; sends wait as before (`capOver()`), and go as the
+month (`capBot`: as its own turns, A348), or a turn begun after `capOver` (`runAt`, or the kept `turnFrom` after a restart: typed in a terminal; a `/goal`'s next turn, `goalHold`). Any other ends first; sends wait as before (`capOver()`), and go as the
 cap lifts (`unburn`, `dayEnd`, `capSet`: `queueResume`). `capHold(t)` (the view's `TabView.capHold`, API 513): the cap that holds a tab at work or with a queue, `capHit`'s words;
 `StopStrip.tsx` `HoldStrip` draws it, *Raise the limit* is `stopGo { go }` with nothing sent. Tested in `test/cap-hold.test.ts`. ponytail: one long turn may go well past a cap.

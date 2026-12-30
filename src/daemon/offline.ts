@@ -37,9 +37,12 @@ async function reach(): Promise<boolean> {
   if (inRig()) return !FILE || !existsSync(FILE)
   if (!wired()) return false
   const via = state.settings?.outProxy || process.env.HTTPS_PROXY || process.env.https_proxy || '' // names may resolve on the proxy alone
-  if (URL.canParse(via)) return (u => dial(u.hostname, Number(u.port) || (u.protocol === 'https:' ? 443 : 80)))(new URL(via))
+  const proxy = (at: string) => (u => dial(u.hostname, Number(u.port) || (u.protocol === 'https:' ? 443 : 80)))(new URL(at))
+  if (URL.canParse(via)) return proxy(via)
+  // or one the agents alone go through (Settings' env, a profile's): it answers, or a name resolves
+  const theirs = [state.settings?.env, ...(state.settings?.presets ?? []).map(p => p.env)].flatMap(e => [e?.HTTPS_PROXY, e?.https_proxy]).filter((u): u is string => !!u && URL.canParse(u))
   const late = new Promise<false>(no => setTimeout(() => no(false), 5000).unref())
-  return Promise.race([Promise.any(HOSTS.map(h => lookup(h))).then(() => true, () => false), late])
+  return Promise.race([Promise.any([...HOSTS.map(h => lookup(h)), ...theirs.map(u => proxy(u).then(ok => ok || Promise.reject(new Error('no answer'))))]).then(() => true, () => false), late])
 }
 export function look(): Promise<boolean> {
   return (looking ??= reach().then(ok => (ok ? back() : gone(), ok)).finally(() => (looking = undefined)))

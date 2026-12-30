@@ -24,6 +24,7 @@ export async function world(t: TestContext) {
     const now = async () => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === tab.id) as View['tabs'][number]
     return {
       ws: ws.id as string, tab: tab.id as string, now,
+      say: (o: object) => appendFileSync(file, `${JSON.stringify(o)}\n`),
       spend: (usd: number) => appendFileSync(file, usage(`${chat}-${Math.random()}`, usd * 40_000)),
       work: async (text = 'slow work') => (await rig.rpc('send', { target: tab.id, text }), await until(async () => /esc to interrupt/.test(await rig.screen(tab.id)) && (await now()).status === 'running', 'its turn'), await new Promise(r => setTimeout(r, 250))), // its keys read (raw mode)
       stopped: async (what = 'stopped, and why') => (await until(async () => (x => x.status === 'idle' && x.stopped)(await now()), what)) as TabStop,

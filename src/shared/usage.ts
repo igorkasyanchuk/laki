@@ -29,7 +29,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                     from an agent's tab, no --perm: the agent's own mode now (never one that never asks)
             [--subagents <n>]       the most subagents it runs at once (claude, codex), over its profile's and Settings'
             [--sandbox|--no-sandbox]  the agent's own sandbox on or off over its profile's (claude, codex)
-            [--cap 5|"2M tokens"]  its spend cap: past it Laki stops its agents and asks (80%: a notice); only you raise it
+            [--cap 5|"2M tokens"]  its spend cap: past it what comes next waits and Laki asks (80%: a notice); only you raise it
             [--template <name>]     the prompt through one of your prompt templates
             [--action <name>]       an agent action of yours (Run ▾) as its prompt, the prompt after it
             [--group <name>]        under that group of the project in the sidebar (its template, agent, where, model, effort and mode too)

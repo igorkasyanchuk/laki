@@ -35,6 +35,24 @@ test("R373: three network failures in a row go on by themselves, the fourth is y
   assert.equal(netFailed({ ...tab, id: 't3' }, 'ENOTFOUND', 'line'), false)
 })
 
+const ONE = `# One
+
+runs in: worktree · session: new
+
+## start
+input: task
+next: build
+
+## build
+agent: claude
+timeout: 1
+> build it
+next: done
+
+## done
+end: success
+`
+
 test('R373: offline: a prompt waits, a failed turn gets one continue as the network is back, and its batch step goes on', async t => {
   const file = join(tmp(t, 'offline'), 'off')
   const rig = await fresh(t, { env: { LAKI_OFFLINE_FILE: file, LAKI_OFFLINE_MS: '200', LAKI_BATCH_SWEEP_MS: '100', LAKI_BATCH_GOES_ON_MS: '500' } })
@@ -69,6 +87,13 @@ test('R373: offline: a prompt waits, a failed turn gets one continue as the netw
   assert.deepEqual([r.offline, r.queued], [true, 1])
   await sleep(500)
   assert.ok(!(await rig.screen(b.tab)).includes('answer: hello there'), 'it waits')
+  // a workflow's new agent: its prompt waits too, and its minutes don't count meanwhile
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'one', text: ONE })
+  const run = await rig.rpc('flowStart', { workflow: 'one', project: p.id, task: 'x' })
+  await until(async () => (await rig.rpc('flowGet', { id: run.id })).wait?.queued, 'its prompt waits')
+  await rig.rpc('flowTick', { now: Date.now() + 61_000 })
+  assert.equal((await rig.rpc('flowGet', { id: run.id })).status, 'running')
   rmSync(file)
   await until(async () => (await rig.screen(b.tab)).includes('answer: hello there'), 'it goes by itself')
   await until(async () => (await said(a.tab)) === 1, 'one continue')

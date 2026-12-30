@@ -411,7 +411,8 @@ function priceTick() {
 
 // A354: whether a turn at work there is stopped for the cap it's over; else it ends first
 const hard = (w?: Workspace) => state.settings?.capStop === true || !!w?.capBot
-const cuts = (w: Workspace, r: { runAt?: number }) => hard(w) || (r.runAt ?? 0) > w.capOver!
+// (the earlier of the two: a restart starts runAt anew for a turn still at work, turnFrom is kept)
+const cuts = (w: Workspace, r: { runAt?: number; turnFrom?: number }) => hard(w) || Math.min(r.runAt ?? 0, r.turnFrom ?? Infinity) > w.capOver!
 const FIRST = 'a turn at work ends first'
 const stopped = new Map<string, number>() // tab → the capOver its Esc was for: once each
 function stopTurns(w: Workspace, now = Date.now()) {
@@ -553,7 +554,7 @@ function dayTick() {
     changed()
     log(`today's spend ${about(usd, guess)}: over the daily cap ($${at})`)
     const add = `Add $${cap} today`
-    const text = parts.agents === usd ? `Agents spent ${about(usd, guess)} today, your daily cap of $${at}: ${hard() ? 'their turns are stopped' : FIRST}, and what you send waits.` : `Laki spent ${about(usd, guess)} today${partsIn(parts)}, your daily cap of $${at}: agents' turns are stopped, and what you send them and what Laki starts by itself wait.`
+    const text = parts.agents === usd ? `Agents spent ${about(usd, guess)} today, your daily cap of $${at}: ${hard() ? 'their turns are stopped' : FIRST}, and what you send waits.` : `Laki spent ${about(usd, guess)} today${partsIn(parts)}, your daily cap of $${at}: ${hard() ? "agents' turns are stopped" : FIRST}, and what you send agents and what Laki starts by itself wait.`
     flowPhone('Laki', undefined, 'is over its daily cap', text, 'Workspace')
     void Promise.resolve(alertShow({ text, choices: [add, LEAVE] }, 'notice', 'Laki', undefined, [add]))
       .then(a => a && 'choice' in a && a.choice === add && dayOver() && dayRaise(cap))

@@ -80,7 +80,12 @@ test('F283: laki glance: put from the CLI, list with ticks, rm; the limits and w
   ] as const) await assert.rejects(put(o), why)
   for (let i = 0; i < 30; i++) await put({ key: `k${i}` })
   await assert.rejects(put({ key: 'one more' }), /30 cards of yours at most/)
-  assert.equal((await put({ key: 'k3', title: 'New' })).updated, true)
+  const { id, updated } = await put({ key: 'k3', title: 'New' })
+  assert.equal(updated, true)
+  // pinned, then opened: the same words still change nothing (it isn't new again)
+  await rig.rpc('glanceMark', { id, pin: true })
+  await rig.rpc('glanceMark', { id, seen: true })
+  assert.equal((await put({ key: 'k3', title: 'New' })).same, true)
 })
 
 test("F283: a bot's cards are its own: listed and removed by it alone, one kept to a project can't name another", async t => {

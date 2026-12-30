@@ -19,6 +19,7 @@ test('U363: a stale local main counts nothing of origin/main as yours; an open P
   const lone = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'lone' })
   commit(lone.path, 'mine.txt')
   assert.deepEqual(await files(lone.id), ['mine.txt'])
+  const cut = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'cut' })
   // origin's main two commits on, the local one where it was
   const far = tmp(t, 'origin')
   execFileSync('git', ['init', '-q', '--bare', far])
@@ -39,6 +40,12 @@ test('U363: a stale local main counts nothing of origin/main as yours; an open P
   const c = await rig.rpc('commits', { ws: lone.id })
   assert.deepEqual([c.base, c.commits.length], [`origin/${main}`, 1])
   assert.equal((await rig.rpc('shipDraft', { ws: lone.id })).ahead, 1)
+  // a split counts from there too: a workspace a layer, none of origin's commits in the first
+  execFileSync('git', ['-C', cut.path, 'reset', '-q', '--hard', `origin/${main}`])
+  commit(cut.path, 'a.txt')
+  commit(cut.path, 'b.txt')
+  const split = await rig.rpc('wsSplitApply', { ws: cut.id, layers: [['a.txt'], ['b.txt']] })
+  assert.deepEqual(await Promise.all(split.made.map((m: { ws: string }) => files(m.ws))), [['a.txt'], ['b.txt']])
   // its PR goes into release: counted from there, until you pick a base yourself
   execFileSync('git', ['-C', lone.path, 'reset', '-q', '--hard', 'origin/release'])
   commit(lone.path, 'mine.txt')

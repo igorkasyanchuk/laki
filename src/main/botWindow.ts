@@ -2,7 +2,7 @@
 // NewWindow.tsx BotWindow) in a panel over every app and Space, one per bot. Where each was and whether it was out at quit
 // in bot-windows.json (userData); hidden while an app window in front shows that bot's chat (shared/botWindow.ts). Every
 // handler checks its sender: an app window's, or that bot window's own (Open in Laki)
-import { app, type BrowserWindow, ipcMain, screen } from 'electron'
+import { app, autoUpdater, type BrowserWindow, ipcMain, screen } from 'electron'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
@@ -14,6 +14,7 @@ const wins = new Map<string, BrowserWindow>()
 const seen = new Map<number, string>() // an app window's webContents → the bot whose chat it shows
 let quitting = false
 app.on('before-quit', () => void (quitting = true))
+autoUpdater.on('before-quit-for-update', () => void (quitting = true)) // an update closes the windows before app's before-quit (index.ts)
 export const botWins = () => [...wins.values()]
 
 const file = () => join(app.getPath('userData'), 'bot-windows.json')
@@ -41,7 +42,7 @@ function sync() {
     if (w.isDestroyed() || !ready.has(w)) continue
     const hide = botHides(bot, now)
     if (hide && w.isVisible()) w.hide()
-    else if (!hide && !w.isVisible()) w.showInactive()
+    else if (!hide && !w.isVisible() && !app.isHidden?.()) w.showInactive() // ⌘H (macOS's alone): away with the rest of Laki
   }
 }
 const ready = new WeakSet<BrowserWindow>()

@@ -219,6 +219,7 @@ export function App() {
   useEffect(() => void (bridge?.onFloating?.(setFloated), bridge?.floating?.().then(setFloated)), [])
   const [simFloated, setSimFloated] = useState<string[]>([]) // simulators in windows of their own: the panel shows them no more
   useEffect(() => void (bridge?.onSimFloating?.(setSimFloated), bridge?.simFloating?.().then(setSimFloated)), [])
+  useEffect(() => void bridge?.botsOut?.(), []) // B40: main opens the bots' windows that were out at quit, whatever page this is
   // tabs (of panes) per workspace: the daemon's (view.layouts, API 60: every window, the phone, Laki AI see one), kept
   // here too for the first paint and an older daemon
   const [stored, setStored] = useState<Record<string, Layout[]>>(() => load('laki.groups', {}))

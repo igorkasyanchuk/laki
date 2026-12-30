@@ -35,6 +35,9 @@ test('A353: a bot reads a PR by its number: state, checks, threads, its base’s
   assert.deepEqual([j.diff.files, j.diff.additions, j.diff.list], [1, 40, ['src/cart.ts +40 -2']])
   assert.deepEqual(j.threads.map((x: { path: string; comments: { author: string }[] }) => [x.path, x.comments[0].author]), [['src/cart.ts', 'bo']], 'open ones alone')
   assert.ok(!said.includes(FAKE), 'a token in a comment is masked')
+  // a draft that was closed: closed, not a draft at work
+  writeFileSync(join(gh, 'pr.json'), readFileSync(join(gh, 'pr.json'), 'utf8').replace('"state":"OPEN","isDraft":false', '"state":"CLOSED","isDraft":true'))
+  assert.match(await run({ project: p.id, number: 12 }), /"state":"CLOSED"/)
   await assert.rejects(run({ project: q.id, number: 12 }), /Scout works in .* only/)
   await assert.rejects(run({ number: 12 }), /which project/)
   await assert.rejects(run({ project: p.id, number: 'x' }), /number: a pull request/)

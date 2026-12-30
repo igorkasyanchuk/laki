@@ -1728,7 +1728,7 @@ type SetOpened = (m: Opened | null | ((was: Opened | null) => Opened | null)) =>
 function MenuSlot({ to, said }: { to: { current: SetOpened }; said: { current?: (on: boolean) => void } }) {
   const [m, setM] = useState<Opened | null>(null)
   to.current = setM
-  useEffect(() => said.current?.(!!m), [!!m])
+  useEffect(() => void said.current?.(!!m), [!!m]) // void: what it answers is no cleanup
   return m && <Menu {...m} onClose={() => setM(null)} />
 }
 // its third: new items for the menu while it's open, where it is, its filter kept (U17: a model menu as its list comes)

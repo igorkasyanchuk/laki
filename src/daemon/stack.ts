@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Workspace } from '../shared/types.ts'
 import { changed, exec, findProject, findWs, firstLine, git, gitGuard, hasRef, prs, SAFE_GIT, save, send, state, tabsOf, tracked, wsArchive, wsLog, wsRm } from './core.ts'
-import { scanStats, splitPlan, treeOf, turnIndex } from './files.ts'
+import { baseRef, scanStats, splitPlan, treeOf, turnIndex } from './files.ts'
 import { atWork, noneOpen, putBack, scanPRs } from './pr.ts'
 import { hooksOf, hooksSnap, shipSecrets } from './ship.ts'
 
@@ -202,7 +202,8 @@ export async function wsSplitApply(o: { ws: string; layers?: unknown }, make: (p
   if (layers.length < 2) throw new Error(`${w.name ?? w.id}'s diff is one layer: nothing to split`)
   const titles = layers.map((l, i) => plan.layers.find(x => x.files.length === l.length && x.files.every(f => l.includes(f.path)))?.title ?? `Part ${i + 1}`)
   const head = await git(w, ...SAFE_GIT, 'rev-parse', 'HEAD')
-  let prev = await git(w, ...SAFE_GIT, 'merge-base', w.base, 'HEAD')
+  const base = await baseRef(w) // U363: what splitPlan's files count from
+  let prev = await git(w, ...SAFE_GIT, 'merge-base', base, 'HEAD')
   const index = join(tmpdir(), `laki-split-${randomUUID()}`)
   const g = (args: string[], input?: string) =>
     new Promise<string>((ok, no) => {
@@ -229,7 +230,7 @@ export async function wsSplitApply(o: { ws: string; layers?: unknown }, make: (p
   const made: Workspace[] = []
   try {
     for (const [i, c] of commits.entries()) {
-      const ws = await make({ project: w.project, ...(i ? { on: made[i - 1].id } : { base: w.base }), name: `${w.name ?? w.id} ${i + 1} of ${commits.length}`, preset: 'none', noSetup: true, forkHeld: w.forkHeld })
+      const ws = await make({ project: w.project, ...(i ? { on: made[i - 1].id } : { base }), name: `${w.name ?? w.id} ${i + 1} of ${commits.length}`, preset: 'none', noSetup: true, forkHeld: w.forkHeld })
       made.push(ws)
       await git(ws, ...SAFE_GIT, 'reset', '--hard', '-q', c) // the one below already moved: stackNew's parentTip is its commit
     }

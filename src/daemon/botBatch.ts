@@ -42,7 +42,7 @@ import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardEdit, aiCardNow, aiWake } from './ai.ts'
 import { workEnds } from './botSteps.ts'
 import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStarts, botStepAsk, findBot, joinLook, setBatchesOf, turnChat } from './bots.ts'
-import { netWaits } from './offline.ts'
+import { netView, netWaits } from './offline.ts'
 import { adopted, spawnTab, changed, checkEnds, checkHooks, checks, exec, findProject, firstLine, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
 import { stopTurn } from './stopWhy.ts'
 import { sleptIn } from './flowSleep.ts'
@@ -710,7 +710,8 @@ export function limitMark(x: BotPlanStep, limit: boolean, now: number) {
   delete x.limitAt
   return true
 }
-const atLimit = (x: BotPlanStep) => !!x.tabId && (!!rtOf(x.tabId).limit || capOver(x.workspaceId)) // W58: over a spend cap: it goes on once that's raised
+const offline = (x: BotPlanStep) => (t => !!t && netView(t).offline !== undefined)(state.tabs.find(t => t.id === x.tabId))
+const atLimit = (x: BotPlanStep) => !!x.tabId && (!!rtOf(x.tabId).limit || capOver(x.workspaceId) || offline(x)) // W58: over a spend cap: it goes on once that's raised; R373: this Mac offline: as it's back
 const overWhy = (b: BotBatch, x: BotPlanStep) => (n => x.status === 'running' && x.tabId && stepOver(n, x, Date.now(), atLimit(x)) && `it ran past ${n} minutes`)(b.maxMinutes ?? MAX_MIN)
 // how long the Mac slept between two sweeps: Laki's continue waited too, so a step's goesOnBy moves on by it
 export const sweptGap = (last: number, now: number) => (last && now - last > 60_000 ? now - last : 0)
