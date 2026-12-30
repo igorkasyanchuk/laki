@@ -25,6 +25,7 @@ import { followWhy } from './botFollow.ts'
 import { broadcast, changed, findWs, log, presetOf, queueResume, rtOf, save, send, sessions, state, wsLog } from './core.ts'
 import { botToday, meterRead, meterView, todayView } from './meters.ts'
 import { dayOf, meterCost } from './share.ts'
+import { netHolds } from './offline.ts'
 import { batchHooks, flowPhone, hidden } from './phone.ts'
 import { stopTurn } from './stopWhy.ts'
 
@@ -289,10 +290,11 @@ function burnLift(key: string, forget = false) {
 // rule); typed in as the cap is raised, removed or the day ends (capSet, dayEnd: queueResume).
 // ponytail: typed as the cap lifts whether or not an agent with no hooks is ready (deliver's rule for any queue)
 export function promptWaits(tab: Tab, prompt: string) {
-  if (!capOver(tab.workspace)) return false
+  const over = capOver(tab.workspace)
+  if (!over && !netHolds(tab)) return false // R373: or offline
   tab.queue = [prompt, ...(tab.queue ?? [])]
   save()
-  wsLog({ id: tab.workspace }, `${tab.name}: its first prompt waits: over ${dayOver() ? "today's spend cap" : 'its spend cap'}`)
+  wsLog({ id: tab.workspace }, `${tab.name}: its first prompt waits: ${!over ? 'this Mac is offline' : `over ${dayOver() ? "today's spend cap" : 'its spend cap'}`}`)
   return true
 }
 

@@ -522,3 +522,4 @@ needs no bump: `settingsSet` keeps any field.
 511: `artifactRm({ ws, paths })` deletes artifacts of a workspace (all or none; to scratch/.deleted for a week), `artifactBack({ ws, id })` puts them back (U190)
 512: Glance (Labs, `settings.glance`): `glancePut`, `glanceList`, `glanceRemove` (a bot's or an agent's own cards; yours, all), `glanceMark({ id, tick, pin, seen, back })` (the user's), `glance` in the view (F283)
 513: a tab's `capHold` in the view (a spend cap holds its next turn: which, how much), `stopGo({ tab, go })` on such a tab raises that cap; the setting `capStop` (A354)
+514: a tab's `offline` in the view (this Mac is offline since then: what waits there goes, or its failed turn goes on, as the network is back); `send` answers `offline` for one that waits so (R373)

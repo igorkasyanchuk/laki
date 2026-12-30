@@ -4,6 +4,7 @@
 // with the user's config. Only a list of them stays in memory: the page and the data are read when the app shows one.
 // Its logs, events (gates, streams), tools, trust, files and dev parts are widgetLogs.ts, widgetEvents.ts,
 // widgetTools.ts, widgetTrust.ts, widgetFiles.ts and widgetDev.ts, which it re-exports.
+import { offlineSaid } from '../shared/netFail.ts'
 import { capOk, capSays, type Spent, spentMore, spentOn } from './widgetSpend.ts'
 import { type ChildProcess } from 'node:child_process'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
@@ -1322,7 +1323,6 @@ export type Failed = Error & { stderr?: string; stdout?: string; exit?: number; 
 // command fixes it, that command (typed in a terminal, never run: the app's termType). Read off what the programs say
 // (sh, curl, gh, glab, node's fetch), in English: ponytail, another locale's words read as exit
 const BIN = /([\w.+-]+): (?:command not found|not found)\b|env: ([\w.+-]+): No such file or directory/
-const OFFLINE = /ENOTFOUND|EAI_AGAIN|getaddrinfo|Could not resolve host|could not resolve|no route to host|network is unreachable|ENETUNREACH|EHOSTUNREACH|error connecting to|check your internet connection|not connected to the internet|offline/i
 const RATE = /rate.limit|HTTP 429|too many requests/i
 const AUTH = /\b(gh|glab) auth login\b|HTTP 40[13]\b|\b40[13] (?:Unauthorized|Forbidden)\b|Bad credentials|authentication (?:required|failed)|requires authentication|not logged in|not authenticated|unauthorized/i
 export function failOf(f: Failed): WidgetFail {
@@ -1333,7 +1333,7 @@ export function failOf(f: Failed): WidgetFail {
   const bin = (m => m?.[1] ?? m?.[2])(BIN.exec(said))
   if (f.exit === 127 || /command not found/i.test(said)) return { kind: 'missing-bin', hint: bin ? `${bin} isn’t installed, or not on the PATH its commands get` : 'A program it runs isn’t installed', ...(bin && /^[\w.+-]+$/.test(bin) && { cmd: `brew install ${bin}` }) } // ponytail: Homebrew's name for it, edited before Enter
   if (RATE.test(said)) return { kind: 'rate-limit', hint: /\bgh\b|github/i.test(said) || f.gh ? 'GitHub’s rate limit: it tries again later' : 'Rate limited: it tries again later' }
-  if (OFFLINE.test(said)) return { kind: 'offline', hint: 'Offline: it shows its last data and tries again' }
+  if (offlineSaid(said)) return { kind: 'offline', hint: 'Offline: it shows its last data and tries again' }
   if (f.held?.length) return { kind: 'auth', hint: heldSays(f.held) }
   const who = /\bglab\b/.test(said) ? 'glab' : /\bgh\b/.test(said) ? 'gh' : undefined
   if (AUTH.test(said)) return { kind: 'auth', hint: who ? `${who} isn’t signed in` : 'Not signed in, or not allowed', ...(who && { cmd: `${who} auth login` }) }

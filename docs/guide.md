@@ -128,6 +128,8 @@ changing it: [AGENTS.md](../AGENTS.md).
 - **Stop all agents**: ⌘K › *Stop all agents* (File menu too; give it a key in Settings › Keys) names the turns under
   way, asks once and interrupts each (Esc; nothing is closed). A queue it held shows *Resume queue*. So does one
   behind a turn that failed (an API error): what you wrote waits, till you resume it or a turn ends well.
+- **This Mac offline**: what you send waits in the tab's queue and a turn the outage broke goes on by itself as the network is
+  back; the tab says so. *Send now* in the queue goes anyway. An agent on a model of this Mac's own, or on an SSH host, isn't held.
 - **⌘Z** outside a text field, a terminal and a canvas takes back the last thing Laki did for you (an archive, a delete, a card put
   away) for two minutes, as its toast's *Undo* does. A toast stays while the pointer or the keyboard is on it, and while Laki's window is hidden.
 - **Recent actions**: ⌘K › *Recent actions* has the last half hour's *Undo* (an archive, a revert, a removed template) and

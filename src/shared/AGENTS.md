@@ -93,6 +93,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/omniSays.ts` | F116: what a chat search left out, in a line (`skipSays`: Search's window, `laki search`) |
 | `src/shared/osc133.ts` | U43: a shell's marks (OSC 133, shell integration): `osc133` reads one, `CmdMarks` keeps the commands run (the prompt, the output's start and end, the exit code) for the daemon's mirror and the window's terminal, `cmdText` what one printed |
 | `src/shared/osc52.ts` | OSC 52, a program's copy: `osc52` parses `<targets>;<base64>` into the text for the clipboard, or none (a read, too big, bad base64) |
+| `src/shared/netFail.ts` | R373: what a program says when the network failed: `offlineSaid` (nothing reachable), `netFail` (that, or a connection that broke) |
 | `src/shared/nextStep.ts` | One next step: what a workspace needs from you now, from its tabs, check and PR |
 | `src/shared/todos.ts` | the agent's plan, live: a tab's to-do list from its tools' calls, `planCount`, `planNow`; the nudge's words and what isn't nudged (`nudgeText`, `planWaits`, `asksYou`, `nudgeSaid`) |
 | `src/shared/shipTests.ts` | U3: tests a branch weakened, from a -U0 diff (`findWeakenedTests`: a deleted test file, a skip or only added, assertions gone not moved): Ship's sheet warns, the Proof card counts them |

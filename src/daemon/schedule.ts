@@ -1,5 +1,6 @@
 // prompts for later: the board's to-dos, the calendar's reminders and scheduled tasks. core.ts imports it, and its users import it directly.
 
+import { netFail } from '../shared/netFail.ts'
 import { againstErr } from '../shared/botDone.ts'
 import { providerDown } from './aiRetry.ts'
 import { skipEnded, startBegan, startSent, startTick, startWire } from './runCheck.ts'
@@ -1222,7 +1223,7 @@ const sameMaking = new Set<string>()
 // Run now) turn the task off at FAILS_OFF, told once (a notification, a phone push); the page shows it on top, with Fix
 const RETRY_MS = 5 * 60e3
 const FAILS_OFF = 3
-const TRANSIENT = /network|unable to access|could not read from remote|could not resolve host|timed? ?out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|\.lock'?: File exists|is locked|\bbusy\b|try again/i
+const TRANSIENT = /\.lock'?: File exists|is locked|\bbusy\b|try again/i // or the network's (netFail)
 // the form's field to fix (Fix on the page)
 const fieldOf = (why: string) => (/\bbase\b/i.test(why) ? 'base' : /extension/i.test(why) ? 'widget' : /workflow/i.test(why) ? 'workflow' : /preset|pick an agent/i.test(why) ? 'preset' : /workspace|is archived|isn't in/i.test(why) ? 'ws' : undefined)
 const live = (s: Schedule) => state.schedules?.find(x => x.id === s.id)
@@ -1314,7 +1315,7 @@ function settle(s: Schedule, r: ScheduleRun, o: { asked?: boolean; again?: boole
   if (r.ok) return void (r.state === 'done' && goodRun(s))
   if (r.what.startsWith('skipped:')) return
   const cur = live(s)
-  if (cur && going(cur) && !o.again && TRANSIENT.test(r.what)) {
+  if (cur && going(cur) && !o.again && (TRANSIENT.test(r.what) || netFail(r.what))) {
     if (defer(cur, r, { at: now + RETRY_MS, why: 'retry' }, o)) r.what += ` (it tries again at ${hhmm((r.retry = now + RETRY_MS))})`
     return
   }

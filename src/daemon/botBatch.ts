@@ -42,6 +42,7 @@ import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardEdit, aiCardNow, aiWake } from './ai.ts'
 import { workEnds } from './botSteps.ts'
 import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStarts, botStepAsk, findBot, joinLook, setBatchesOf, turnChat } from './bots.ts'
+import { netWaits } from './offline.ts'
 import { adopted, spawnTab, changed, checkEnds, checkHooks, checks, exec, findProject, firstLine, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
 import { stopTurn } from './stopWhy.ts'
 import { sleptIn } from './flowSleep.ts'
@@ -724,6 +725,7 @@ function sweep() {
     for (const b of list) {
       if (b.status !== 'running' && b.status !== 'reducing') continue
       if (gap) for (const x of b.steps) if (x.goesOnBy) x.goesOnBy += gap
+      for (const x of b.steps) if (x.goesOnBy && netWaits(x.tabId)) x.goesOnBy = Math.max(x.goesOnBy, Date.now() + GOES_ON_MS) // R373: the Mac offline: from as it's back
       let gone = false
       let marked = false
       for (const x of b.steps) {

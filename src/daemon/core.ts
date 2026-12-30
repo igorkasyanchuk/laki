@@ -66,8 +66,7 @@ import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { permSecrets, redact, transcriptOf } from './share.ts'
-import { glanceView } from './glance.ts'
-import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
+import { glanceView } from './glance.ts'; import { netFailed, netOk, netView } from './offline.ts'; import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { busyLoad, worked } from './worked.ts'
@@ -796,7 +795,7 @@ export function tabView(t: Tab, status: Status): TabView {
     ...(rt.get(t.id)?.ended && { ended: true as const }), // F117
     ...(state.settings?.sayTools === 'on' && rtOf(t.id).status === 'running' && rtOf(t.id).inTool && rtOf(t.id).tool && { tool: rtOf(t.id).tool }), // C41
     ...(tracked(t) && half.has(t.id) && { typing: halfTyped(t.id) }), ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
-    ...(c => c && { capHold: c })(capHold(t)), ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }), ...(r.askedFiles && { askedFiles: r.askedFiles }),
+    ...(c => c && { capHold: c })(capHold(t)), ...netView(t), ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }), ...(r.askedFiles && { askedFiles: r.askedFiles }),
     ...(looping && { loop: looping }),
     ...(r.boxed && (waiting || idle) && { boxed: r.boxed }), ...(r.aliasPerm && status !== 'exited' && { aliasPerm: r.aliasPerm }),
     // claude's permission mode, while it runs
@@ -3663,19 +3662,21 @@ const CONTINUE_MS = Number(process.env.LAKI_CONTINUE_MS ?? 60_000)
 function continueLater(tab: Tab, r: Runtime) {
   if (!state.settings?.continueOnError || r.autoContinued || tab.flow) return // a workflow's: its engine decides
   r.autoContinued = true
-  const said = r.failed
-  setTimeout(() => {
-    // S11: nor over what you're typing there (a draft, keys in the last minute): its Enter would send your half line
-    if (r.failed !== said || r.status !== 'idle' || (tab.queue?.length && tab.heldWhy !== 'failed') || !state.tabs.includes(tab) || tab.draft || Date.now() - (keysAt.get(tab.id) ?? 0) < 60000) return
-    r.contSent = true
-    try {
-      send({ target: tab.id, text: 'continue' })
-      wsLog({ id: tab.workspace }, `continued after: ${said}`)
-    } catch (e) {
-      r.contSent = false
-      log(`continue ${tab.id}: ${(e as Error).message}`)
-    }
-  }, CONTINUE_MS).unref()
+  const said = r.failed!
+  setTimeout(() => sayContinue(tab, said), CONTINUE_MS).unref()
+}
+// said once more to a turn that failed so (said), unless it was answered, dismissed or something's queued; offline.ts' too (R373)
+export function sayContinue(tab: Tab, said: string) {
+  const r = rtOf(tab.id)
+  // S11: nor over what you're typing there (a draft, keys in the last minute): its Enter would send your half line
+  if (r.failed !== said || r.status !== 'idle' || (tab.queue?.length && tab.heldWhy !== 'failed') || !state.tabs.includes(tab) || tab.draft || Date.now() - (keysAt.get(tab.id) ?? 0) < 60000) return false
+  r.contSent = true
+  try {
+    send({ target: tab.id, text: 'continue' })
+    return wsLog({ id: tab.workspace }, `continued after: ${said}`), true
+  } catch (e) {
+    return (r.contSent = false), log(`continue ${tab.id}: ${(e as Error).message}`), false
+  }
 }
 export function failDismiss(p: { tab?: unknown; from?: unknown }) {
   const r = rtOf(findTab(String(p.tab ?? '')).id)
@@ -3873,10 +3874,11 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       const out = !r.limit && !refused && (p.state === 'failed' || (tab.preset === 'claude' && said.length < 300) || (tab.preset === 'codex' && !last)) && turnSignedOut(tab, tab.preset === 'codex' ? `${said}\n${sessions.get(tab.id)?.screenText(6) ?? ''}` : said, p.state !== 'failed' && tab.preset === 'claude')
       // an API error's end (overloaded, a 500, the connection): not a limit, a refused model, signed out or your Esc
       r.failed = p.state === 'failed' && !r.limit && !refused && !out && !r.escAt ? failLine(err, last) : undefined
-      const goesOn = !!state.settings?.continueOnError && !r.autoContinued && !tab.flow // continueLater's: Laki sends continue itself
+      const net = !!r.failed && netFailed(tab, `${r.failed}\n${said.slice(0, 2000)}`, r.failed) // R373
+      const goesOn = net || (!!state.settings?.continueOnError && !r.autoContinued && !tab.flow) // continueLater's: Laki sends continue itself
       if (r.failed || (p.state !== 'failed' && !r.limit && !out)) failHold(tab, !!r.failed) // C46
-      if (r.failed) continueLater(tab, r)
-      else if (p.state !== 'failed' && !out) r.autoContinued = false // a clean end: an agent with no prompt hook (opencode) has only this
+      if (r.failed) net || continueLater(tab, r)
+      else if (p.state !== 'failed' && !out) (r.autoContinued = false), netOk(tab.id) // a clean end: an agent with no prompt hook (opencode) has only this
       r.endAt = now
       if (r.limit) stuck(tab, 'limit', { reset: r.limit }) // #3: its lead told (a worker's)
       else if ((out && r.signedOut) || (r.failed && !goesOn)) stuck(tab, out ? 'signedout' : 'failed', { failed: r.failed }) // C50

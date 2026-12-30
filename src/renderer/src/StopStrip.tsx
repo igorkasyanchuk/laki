@@ -28,6 +28,15 @@ function HoldStrip({ tab, may, onChange }: { tab: TabView; may: boolean; onChang
 }
 export function StopStrip({ tab, may, onChange }: { tab: TabView; may: boolean /* not a phone that only answers */; onChange: () => void }) {
   const [busy, setBusy] = useState(false)
+  if (!stopShown(tab) && tab.offline) // R373
+    return (
+      <div className="queue-strip show-strip stop-strip" data-dock="bottom" role="status">
+        <div className="queue-head">
+          <Icon name="wifiOff" size={13} />
+          <span className="queue-what" data-tip={`Since ${clock(tab.offline)}`}>This Mac is offline. {tab.queue?.length ? 'What you sent goes' : 'Its turn goes on'} by itself as the network is back.</span>
+        </div>
+      </div>
+    )
   if (!stopShown(tab)) return tab.capHold ? <HoldStrip tab={tab} may={may} onChange={onChange} /> : null
   const { why, at, sent, cap } = tab.stopped!
   const run = (p: Promise<unknown>, bad: string) => (setBusy(true), void said(p, bad).finally(() => setBusy(false)))
