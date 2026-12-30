@@ -1,5 +1,6 @@
 // Extensions' actions as tools for agents (an action's tool): listed, called, asked first, per workspace
 import { strict as assert } from 'node:assert'
+import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -389,4 +390,37 @@ test('F128: a long output comes back cut at a line, its last line naming a file 
   const far = /the whole output: (.+)$/.exec((await call('long', {})).output)![1]
   t.after(() => rmSync(far, { force: true }))
   assert.match(far, /laki-tool-out-\d+\/big-\d+\.json$/)
+})
+
+test('U242: Always for a project: its other workspaces run the tool unasked, another project asks; an edited command asks again; only the window gives it', async t => {
+  const rig = await fresh(t, { env: { LAKI_TOOL_WAIT: '5000' } })
+  tools(rig)
+  await on(rig, 'dep')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const repo2 = join(rig.home, 'other')
+  execFileSync('git', ['clone', '-q', rig.repo, repo2], { env: rig.env })
+  const other = await rig.rpc('projectAdd', { path: repo2 })
+  const [a, b, c] = [await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' }), await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'two' }), await rig.rpc('wsNew', { project: other.id, preset: 'none', name: 'three' })]
+  const app = await rig.connect()
+  t.after(() => app.ws.close())
+  const ask = asks(app)
+  const call = (ws: string) => rig.rpc('widgetToolCall', { id: 'dep', action: 'preview', input: { service: 'web' }, from: { ws } })
+  const grants = async () => (await rig.rpc('state')).widgets.find((w: { id: string }) => w.id === 'dep').tools[0].grants as string[]
+  let going = call(a.id)
+  const q = await ask(0)
+  const { port, token } = rig.info()
+  const plain = (await fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method: 'widgetToolAnswer', params: { req: q.req, allow: 'project' } }) }).then(x => x.json())) as { error?: string }
+  assert.match(String(plain.error), /only Laki's window allows a tool for a whole project/)
+  await rig.rpc('widgetToolAnswer', { req: q.req, allow: 'project' })
+  assert.equal((await going).output, `deployed web to ${a.branch}`)
+  assert.equal((await call(b.id)).output, `deployed web to ${b.branch}`, 'another workspace of it: unasked')
+  assert.deepEqual(await grants(), [`project:${p.id}`])
+  going = call(c.id)
+  await rig.rpc('widgetToolAnswer', { req: (await ask(1)).req, allow: 'deny' })
+  await assert.rejects(going, /denied/, "another project's asks")
+  await rig.rpc('widgetGrantRm', { id: 'dep', action: 'preview', ws: `project:${p.id}` })
+  assert.deepEqual(await grants(), [], 'Revoke')
+  going = call(b.id)
+  await rig.rpc('widgetToolAnswer', { req: (await ask(2)).req, allow: 'deny' })
+  await assert.rejects(going, /denied/)
 })

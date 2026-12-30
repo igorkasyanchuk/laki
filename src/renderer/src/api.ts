@@ -20,7 +20,7 @@ import { nextTry, onResume, PROBE_MS } from './reconnect'
 import { keepClick } from './noteClicks'
 
 // a notification's button: a waiting agent's choice (n, and its words: refused if the menu changed), or a pick
-export type NotifyAction = { text: string; scope?: string /* a standing permission's choice in full (shared/ask.ts askScope): the on-screen card draws its rule */; reply?: boolean /* U15: a free-text question's Reply field (macOS), not a button */; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; tool?: { req: string; allow: 'once' | 'always' | 'deny' }; alert?: { id: string; choice: string } } // tool: an extension's tool call's answer (widgetToolAnswer)
+export type NotifyAction = { text: string; scope?: string /* a standing permission's choice in full (shared/ask.ts askScope): the on-screen card draws its rule */; reply?: boolean /* U15: a free-text question's Reply field (macOS), not a button */; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; tool?: { req: string; allow: 'once' | 'always' | 'project' | 'deny' }; alert?: { id: string; choice: string } } // tool: an extension's tool call's answer (widgetToolAnswer)
 export type AgentFrame = { ws: string; op?: string; failed?: boolean; url?: string; at?: number; jpeg?: string; held?: false; rec?: number; flow?: FlowStep[] } // held: false, its window closed while yours (flow: a recording's, A7); rec: Record's steps so far
 type Bridge = {
   title?: (text: string, hide?: string[], doc?: { path?: string; dirty?: boolean }) => void // this window's title (main: win-title, shared/title.ts); doc: winTitle.ts'

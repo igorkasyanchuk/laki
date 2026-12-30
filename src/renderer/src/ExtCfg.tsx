@@ -98,7 +98,7 @@ export function extCfgOf(r: ExtCfgIn) {
     make: bridge && (kind => api.call<{ id: string }>('widgetNew', { kind, name: kind === 'pullmain' ? 'Pull main' : `My ${kind === 'onefile' ? 'script' : kind}` }).then(r => setDialog({ extension: r.id, back: dialog === 'starters' ? null : dialog }), e => toast(String(e?.message ?? e), undefined, undefined, false, true))), // ⌘K's picker: its page, then nothing behind it
     check: bridge && ((id, run, ws) => api.call<{ problems: UiProblem[] }>('widgetCheck', { id, run, ws })),
     revoke: (id, action, ws) => api.call('widgetGrantRm', { id, action, ws }),
-    wsName: ws => (ws ? (view?.workspaces.find(w => w.id === ws)?.name ?? ws) : 'no workspace'),
+    wsName: ws => (ws.startsWith('project:') ? `project ${view?.projects.find(p => `project:${p.id}` === ws)?.name ?? ws.slice(8)}` : ws ? (view?.workspaces.find(w => w.id === ws)?.name ?? ws) : 'no workspace'),
   }
   return { extCfg } as const
 }

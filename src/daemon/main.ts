@@ -1954,7 +1954,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (remote && remoteNo(method, params)) throw new Error(`not over remote access: do that on the Mac itself (${method})`)
   if (remote && remoteMod.levelOf(c?.device) === 'answer') answerNo(method, params) // D7
   if ((method === 'termAnswer' || method === 'termList' || method === 'termRevoke') && !app) throw new Error("only Laki's window allows a terminal") // before whoCalls: an unapproved terminal's would ask about itself
-  if (method === 'clientAnswer' && !app) throw new Error("only Laki's window allows a trusted client") // T1: as termAnswer's
+  if (method === 'widgetToolAnswer' && (params as { allow?: unknown } | undefined)?.allow === 'project' && !app) throw new Error("only Laki's window allows a tool for a whole project"); if (method === 'clientAnswer' && !app) throw new Error("only Laki's window allows a trusted client") // T1: as termAnswer's
   if (method === 'remoteQuickAnswer' && !app) throw new Error("only Laki's window allows a remote access page") // quickAsk
   if ((method === 'kcWrapper' || method === 'kcWrapped') && !app) throw new Error("only Laki's window wraps the Keychain's values") // its token only
   if (method === 'botSet' && !app && params && typeof params === 'object' && (['level', 'readOnly', 'folders', 'allow', 'never', 'acts', 'allowTools', 'net', 'inbox', 'alerts', 'tools'].some(k => k in params) || (params as { queue?: unknown }).queue === true)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox, alerts, tools, its task queue, Never ask and what it merges, ships and archives: its Settings")

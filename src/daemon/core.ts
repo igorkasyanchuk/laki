@@ -1842,7 +1842,7 @@ export function projectRm(ref: string) {
   const live = state.workspaces.filter(w => w.project === p.id && (w.kind === 'worktree' || w.schedule) && !w.archived)
   if (live.length) throw new Error(`${p.name} has workspaces: delete them first (${live.map(w => w.id).join(', ')})`)
   for (const w of state.workspaces.filter(w => w.project === p.id)) dropWs(w), rmStorage(w) // their storage folders too
-  void spareDrop(p) // F7: its spare worktree
+  void spareDrop(p), delete state.widgetGrants?.[`project:${p.id}`] // F7: its spare worktree; U242: its tools' Always
   state.projects = state.projects.filter(x => x !== p)
   state.schedules = state.schedules?.filter(s => s.project !== p.id) // its tasks go with it
   state.todos = state.todos?.filter(t => t.project !== p.id) // and its board's to-dos

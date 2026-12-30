@@ -1,6 +1,6 @@
 // Q1, U187: where the quick bar can send (NewWindow.tsx QuickWindow): a new workspace in each project (the one you last
 // made one in first), the agents that wait, then the idle ones, Laki AI last
-import { aiOn, type View } from '../../shared/types'
+import { aiOn, type View } from '../../shared/types.ts'
 
 export type Target = { kind: 'new'; project: string; name: string; label: string } | { kind: 'send'; tab: string; name: string; label: string; waiting?: boolean } | { kind: 'ai'; name: string; label: string }
 // a target by what it is, not where it is in the list: one picked stays picked as the list changes

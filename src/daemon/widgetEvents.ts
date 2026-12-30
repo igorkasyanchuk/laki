@@ -19,7 +19,7 @@ import { killGroup, own } from './resources.ts'
 import { heldNamed, heldSays, scriptText } from './widgetEnv.ts'
 import { filesHash } from './widgetTrust.ts'
 import { dir } from './dir.ts'
-import { approve, grant, grantKey } from './widgetTools.ts'
+import { approve, granted, grantKey, keepGrant } from './widgetTools.ts'
 import { LOG_RUN, xlog } from './widgetLogs.ts'
 import { safeOn, safeSeen } from './safe.ts'
 
@@ -387,13 +387,13 @@ async function handle(id: string, j: Job) {
   if (j.agent && j.h !== 'refresh') {
     const ws = j.of ?? ''
     const key = grantKey(w, j.h, true)
-    if (!state.widgetGrants?.[ws]?.includes(key)) {
+    if (!granted(key, ws)) {
       const how = await approve(w, j.h, { description: `Its "${j.h}" action, on ${j.name}: an event ${j.agent} sent`, ask: 'first', ws: ws || undefined, agent: j.agent }).catch((e: Error) => {
         wLog(w, `event ${j.name} from ${j.agent}: action ${j.h} not run: ${e.message}`, 'warn')
         ;(j.rec.refused ??= []).push(`${id}: ${j.h} not run: ${e.message}`)
       })
       if (!how) return
-      if (how === 'always') grant(w, j.h, ws, key)
+      keepGrant(w, j.h, ws, key, how)
     }
   }
   const file = join(tmpdir(), `laki-event-${randomBytes(8).toString('hex')}.json`)
