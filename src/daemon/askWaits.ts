@@ -3,7 +3,7 @@
 // target tab, till its end or its minutes), so a question that would close a cycle (B asks A while A waits on B) is
 // refused: neither turn could start
 import { randomUUID } from 'node:crypto'
-import { agentCaller, agentTab, resolveTarget, save, state, statusOf, tabView } from './core.ts'
+import { agentCaller, agentTab, resolveTarget, rtOf, save, state, statusOf, tabView } from './core.ts'
 import { hiddenNo } from './rpcGates.ts'
 import { askKey, wentIn } from './queue.ts'
 import { agentSaid } from '../shared/fence.ts'
@@ -61,5 +61,6 @@ export function askNow(p: { tab?: unknown; from?: unknown; text?: unknown; after
   if (me) hiddenNo(me, state.workspaces.find(w => w.id === t.workspace), t.id) // Recording mode: a private workspace's words are none to another's agent
   const v = tabView(t, statusOf(t))
   const sent = typeof p.text === 'string' ? wentIn(t, q => q === p.text || agentSaid(q)?.text === p.text, Number(p.after) || 0) ?? (t.asked && t.asked.until > Date.now() ? t.asked.went?.findLast(x => x.at >= (Number(p.after) || 0) && x.k === askKey(p.text as string)) : undefined) : undefined // R183: typed in by the daemon before this one
-  return { status: v.status, last: v.last, queue: p.byClient ? v.queue?.filter(q => q === p.text || agentSaid(q)?.text === p.text) : v.queue, limit: v.limit, ...(typeof p.text === 'string' && { went: sent ? { last: sent.last } : null }), ...(v.ask?.question && { ask: v.ask.question.slice(0, 300) }) }
+  return { status: v.status, last: v.last, queue: p.byClient ? v.queue?.filter(q => q === p.text || agentSaid(q)?.text === p.text) : v.queue, limit: v.limit, ...(typeof p.text === 'string' && { went: sent ? { last: sent.last } : null }), ...(sent && (rtOf(t.id).lastAt ?? 0) > sent.at && { fresh: true as const }), // A286: a turn ended with words of its own since it was typed in. ponytail: a Stop hook that comes only after the next message was typed in counts as that one's
+    ...(v.ask?.question && { ask: v.ask.question.slice(0, 300) }) }
 }

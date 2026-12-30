@@ -66,7 +66,7 @@ import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { permSecrets, redact, transcriptOf } from './share.ts'
-import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
+import { glanceView } from './glance.ts'; import { netFailed, netOk, netView } from './offline.ts'; import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { busyLoad, worked } from './worked.ts'
@@ -108,7 +108,7 @@ import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
 import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
-import { burnParse, burnView, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, dayView, promptWaits, wsCost } from './cap.ts'
+import { burnParse, burnView, capHold, capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, dayView, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
 import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
@@ -264,7 +264,7 @@ export type Runtime = {
   tool?: string // C41: the tool its agent runs, for screen readers
   staleSecrets?: true /* started before the Keychain gave a secret its env has (envAgain): Restart tab */; stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; bgHold?: { at: number; tell: () => void } /* a done held for its background work (bgHold.ts) */; nudged?: number /* sent its open to-dos (nudge.ts), when */; nudgeTaken?: boolean; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
   stopped, for its held turn end's words (goalTick) */; signedOut?: SignedOut /* A2, C6: signin.ts */; mcpAuth?: McpAuth /* an MCP server that needs a sign-in (mcpAuth.ts) */; boxed?: Boxed /* a command its sandbox stopped this turn
-  (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; turnFrom?: number; waitFrom?: number; aliasPerm?: string /* aliasPermOf's, as it started */; askedFiles?: string[] /* C12: its turn's prompt's files (pasted.ts) */;
+  (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; lastAt?: number; turnFrom?: number; waitFrom?: number; aliasPerm?: string /* aliasPermOf's, as it started */; askedFiles?: string[] /* C12: its turn's prompt's files (pasted.ts) */;
   waited?: number /* the turn's working time, by its hooks' at (turnTook) */; allowed?: { at: number; tool: string; what: string; rule: string }[] /* F14: asks a
   project rule answered */; failed?: string; unresumed?: string /* why it didn't come back after a restart (unresumedTell) */; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
@@ -795,7 +795,7 @@ export function tabView(t: Tab, status: Status): TabView {
     ...(rt.get(t.id)?.ended && { ended: true as const }), // F117
     ...(state.settings?.sayTools === 'on' && rtOf(t.id).status === 'running' && rtOf(t.id).inTool && rtOf(t.id).tool && { tool: rtOf(t.id).tool }), // C41
     ...(tracked(t) && half.has(t.id) && { typing: halfTyped(t.id) }), ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
-    ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }), ...(r.askedFiles && { askedFiles: r.askedFiles }),
+    ...(c => c && { capHold: c })(capHold(t)), ...netView(t), ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }), ...(r.askedFiles && { askedFiles: r.askedFiles }),
     ...(looping && { loop: looping }),
     ...(r.boxed && (waiting || idle) && { boxed: r.boxed }), ...(r.aliasPerm && status !== 'exited' && { aliasPerm: r.aliasPerm }),
     // claude's permission mode, while it runs
@@ -933,7 +933,7 @@ export function view(): View {
         workspaces: state.workspaces.filter(w => w.project === p.id && !w.archived).length,
       })),
     }),
-    ...(l => l && { leftovers: l })(leftoversView()), // U168
+    ...glanceView(), ...(l => l && { leftovers: l })(leftoversView()), // F283, U168
     ...(l => l && { reviews: l })(reviewsView()), ...(l => l && { landRed: l })(landView()), // F103, F174
     workspaces: state.workspaces.filter(w => !hidden.has(w.id)).map(w => wsView(w, cfgOf(w.project), projById.get(w.project), tabsByWs.get(w.id) ?? [])),
     tabs: hidden.size ? tabs.filter(t => !hidden.has(t.workspace)) : tabs,
@@ -1842,7 +1842,7 @@ export function projectRm(ref: string) {
   const live = state.workspaces.filter(w => w.project === p.id && (w.kind === 'worktree' || w.schedule) && !w.archived)
   if (live.length) throw new Error(`${p.name} has workspaces: delete them first (${live.map(w => w.id).join(', ')})`)
   for (const w of state.workspaces.filter(w => w.project === p.id)) dropWs(w), rmStorage(w) // their storage folders too
-  void spareDrop(p) // F7: its spare worktree
+  void spareDrop(p), delete state.widgetGrants?.[`project:${p.id}`] // F7: its spare worktree; U242: its tools' Always
   state.projects = state.projects.filter(x => x !== p)
   state.schedules = state.schedules?.filter(s => s.project !== p.id) // its tasks go with it
   state.todos = state.todos?.filter(t => t.project !== p.id) // and its board's to-dos
@@ -3662,19 +3662,21 @@ const CONTINUE_MS = Number(process.env.LAKI_CONTINUE_MS ?? 60_000)
 function continueLater(tab: Tab, r: Runtime) {
   if (!state.settings?.continueOnError || r.autoContinued || tab.flow) return // a workflow's: its engine decides
   r.autoContinued = true
-  const said = r.failed
-  setTimeout(() => {
-    // S11: nor over what you're typing there (a draft, keys in the last minute): its Enter would send your half line
-    if (r.failed !== said || r.status !== 'idle' || (tab.queue?.length && tab.heldWhy !== 'failed') || !state.tabs.includes(tab) || tab.draft || Date.now() - (keysAt.get(tab.id) ?? 0) < 60000) return
-    r.contSent = true
-    try {
-      send({ target: tab.id, text: 'continue' })
-      wsLog({ id: tab.workspace }, `continued after: ${said}`)
-    } catch (e) {
-      r.contSent = false
-      log(`continue ${tab.id}: ${(e as Error).message}`)
-    }
-  }, CONTINUE_MS).unref()
+  const said = r.failed!
+  setTimeout(() => sayContinue(tab, said), CONTINUE_MS).unref()
+}
+// said once more to a turn that failed so (said), unless it was answered, dismissed or something's queued; offline.ts' too (R373)
+export function sayContinue(tab: Tab, said: string) {
+  const r = rtOf(tab.id)
+  // S11: nor over what you're typing there (a draft, keys in the last minute): its Enter would send your half line
+  if (r.failed !== said || r.status !== 'idle' || (tab.queue?.length && tab.heldWhy !== 'failed') || !state.tabs.includes(tab) || tab.draft || Date.now() - (keysAt.get(tab.id) ?? 0) < 60000) return false
+  r.contSent = true
+  try {
+    send({ target: tab.id, text: 'continue' })
+    return wsLog({ id: tab.workspace }, `continued after: ${said}`), true
+  } catch (e) {
+    return (r.contSent = false), log(`continue ${tab.id}: ${(e as Error).message}`), false
+  }
 }
 export function failDismiss(p: { tab?: unknown; from?: unknown }) {
   const r = rtOf(findTab(String(p.tab ?? '')).id)
@@ -3860,7 +3862,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
         save()
       }
       const last = pl.last_assistant_message ?? pl['last-assistant-message'] // claude's, codex's
-      if (last) lastKeep(tab.id, (r.last = String(last)))
+      if (last) (r.lastAt = Date.now()), lastKeep(tab.id, (r.last = String(last))) // lastAt: its hook's own words, and when (A286)
       const err = pl.error_details ?? pl.error ?? '' // a message as it is: quoted, a limit notice isn't read
       if (p.state === 'failed' || tab.preset !== 'claude') checkLimit(tab, p.state === 'failed' ? `${last ?? ''}\n${typeof err === 'string' ? err : JSON.stringify(err)}` : '', Date.now() - now)
       // a model the installed claude is too old for (the API's claude_code_version_too_old): kept, said in words
@@ -3872,10 +3874,11 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       const out = !r.limit && !refused && (p.state === 'failed' || (tab.preset === 'claude' && said.length < 300) || (tab.preset === 'codex' && !last)) && turnSignedOut(tab, tab.preset === 'codex' ? `${said}\n${sessions.get(tab.id)?.screenText(6) ?? ''}` : said, p.state !== 'failed' && tab.preset === 'claude')
       // an API error's end (overloaded, a 500, the connection): not a limit, a refused model, signed out or your Esc
       r.failed = p.state === 'failed' && !r.limit && !refused && !out && !r.escAt ? failLine(err, last) : undefined
-      const goesOn = !!state.settings?.continueOnError && !r.autoContinued && !tab.flow // continueLater's: Laki sends continue itself
+      const net = !!r.failed && netFailed(tab, `${r.failed}\n${said.slice(0, 2000)}`, r.failed) // R373
+      const goesOn = net || (!!state.settings?.continueOnError && !r.autoContinued && !tab.flow) // continueLater's: Laki sends continue itself
       if (r.failed || (p.state !== 'failed' && !r.limit && !out)) failHold(tab, !!r.failed) // C46
-      if (r.failed) continueLater(tab, r)
-      else if (p.state !== 'failed' && !out) r.autoContinued = false // a clean end: an agent with no prompt hook (opencode) has only this
+      if (r.failed) net || continueLater(tab, r)
+      else if (p.state !== 'failed' && !out) (r.autoContinued = false), netOk(tab.id) // a clean end: an agent with no prompt hook (opencode) has only this
       r.endAt = now
       if (r.limit) stuck(tab, 'limit', { reset: r.limit }) // #3: its lead told (a worker's)
       else if ((out && r.signedOut) || (r.failed && !goesOn)) stuck(tab, out ? 'signedout' : 'failed', { failed: r.failed }) // C50
@@ -3924,7 +3927,7 @@ function goalHold(tab: Tab, r: Runtime, p: Parameters<typeof turn>[0]) {
   if (typeof id === 'string' && id && id !== tab.resumeId) ((tab.resumeId = id), save())
   if (tab.goalRun || goalOf(tab)?.state !== 'working') return false // A1b: Laki's own goal holds nothing: it checks each end
   goalHeld.set(tab.id, p)
-  r.status = 'running'
+  if (capOver(tab.workspace)) r.runAt = r.turnFrom = Date.now(); r.status = 'running' // A354: over a cap, its next turn is one begun past it: stopped (cap.ts cuts), or a goal would spend on for good
   r.done = false
   goalTimer ??= setInterval(goalTick, Number(process.env.LAKI_GOAL_MS) || 2000)
   changed()

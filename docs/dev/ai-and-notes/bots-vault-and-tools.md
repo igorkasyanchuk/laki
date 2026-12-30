@@ -186,3 +186,13 @@ fenced as data, "say so and stop"; a PR only that names isn't guessed as its wor
 (`checkFor`, in memory: after a restart any check ends the step) leave one alone when a newer turn of that tab ended meanwhile (its own
 check, queued by verify.ts' `again`, tells it: as the one before ended, passed or over, when that turn changed nothing (`ends`), and at once when the
 project has no check any more). A failed one is told as it was: the newer turn's check isn't run then.
+
+**A PR by its number** (A353, `prRead.ts`, `laki_prs`' `number` with `project`): a bot's commands can't use `gh`: the sandbox hides `~/.config/gh` and the
+Keychain (`shared/wrap.ts`), on purpose. The daemon asks instead, with two reads (`gh pr view`, the threads' GraphQL query) and the base branch's check runs (`checkRuns`), so no
+token reaches the bot. `botScope` keeps it to the bot's projects by `project`; the answer is redacted and fenced. Comment, label and rerun stay `laki_pr`'s, which ask first. Tested in `test/bot-gh.test.ts`.
+
+**Read-only commands without asking** (A355, `Bot.readOnly`, off by default, set in Laki's window alone; Settings › Permissions at Ask me): `botShell` skips Ask me's card for a command `shared/readOnlyCmd.ts` knows in
+full: words of plain characters or whole quotes, `|` between commands of its list, each flag by name; anything else is a no and gets the card. `readsOnly` then takes each path's real one: inside the bot's folders and
+projects, no `.env`, git's folder or secret's file (`secretPath`, `showDenied`). It runs in the same sandbox with the system's `PATH` and a bare environment, never in the background, its output through `redact`, a line in
+Activity each time. A program is added there only when it can't write, run another one, print the environment or wait for ever (so no git, find, awk, sed). A CLI's own Bash tool (claude's) asks as before.
+`resources` has `top`, the Mac's busiest processes by name (`laki_health`'s `mac`). Tested in `test/bot-readonly.test.ts`.

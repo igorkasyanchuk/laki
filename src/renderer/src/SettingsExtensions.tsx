@@ -21,7 +21,7 @@ import { WidgetNetPick } from './WidgetNet'
 export type WidgetsApi = {
   list: WidgetView[]
   home?: string // Laki's own widgets folder
-  set: (id: string, p: { capUsd?: number | null; on?: boolean; seen?: string; log?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; source?: WidgetSource | null; name?: string; allow?: string[]; hours?: string; when?: WidgetWhen | null; order?: number | null }) => Promise<unknown> // when (P2): {} always, null widget.json's again; hours: its own working hours ('': Settings'); seen: the files hash of what the user was shown (on only while it's that); ai: Laki AI may rewrite it (an hour); source: where its data comes from; name: widget.json's; allow: the tools its agent may use unasked
+  set: (id: string, p: { awake?: boolean; capUsd?: number | null; on?: boolean; seen?: string; log?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; source?: WidgetSource | null; name?: string; allow?: string[]; hours?: string; when?: WidgetWhen | null; order?: number | null }) => Promise<unknown> // when (P2): {} always, null widget.json's again; hours: its own working hours ('': Settings'); seen: the files hash of what the user was shown (on only while it's that); ai: Laki AI may rewrite it (an hour); source: where its data comes from; name: widget.json's; allow: the tools its agent may use unasked
   desk?: boolean // Desk is on: a place too
   nowhere?: boolean // the daemon takes the none place (widget.none)
   ungated?: number // S8: claude tabs started before a tool gate was on
@@ -51,6 +51,7 @@ export type WidgetsApi = {
   make?: (kind: StarterKind) => Promise<unknown> // New ▾'s starters (widgetNew): yours, on, its page opened
   storeDel?: (id: string, key: string, ws?: string) => Promise<unknown> // U353: one key of it
   check?: (id: string, run: boolean, ws?: string) => Promise<{ problems: UiProblem[] }> // the inspector's Check (run: its fetch once)
+  mayMute?: boolean // U344: this daemon keeps its notifications' switch
   revoke?: (id: string, action: string, ws: string) => Promise<unknown> // a tool's Always in a workspace taken back (widgetGrantRm)
   remix?: (id: string) => Promise<unknown> // a copy of any one, yours, opened on its page
   undo?: (id: string, after?: number) => Promise<unknown> // its page's Undo (after: a chat turn's Undo to here)
@@ -415,6 +416,17 @@ export function WidgetCard({ w, api }: { w: WidgetView; api: WidgetsApi }) {
         <Switch className="switch-row" on={!w.hide?.tip} disabled={w.tipOff} onChange={on => void api.set(w.id, { hide: { tip: !on } })}>
           <Says title="Show a tooltip" hint={w.tipOff ? 'Its widget.json says none ("tip": false)' : `What its name says on hover${w.tip ? ` ("${w.tip}")` : ''} and when it was fetched. Off: nothing shows as you hover it`} />
         </Switch>
+        {api.mayMute && (
+          <WcRow title="Its notifications" hint="What it says by itself (its notify and alert). Toast only: in Laki's window, nothing over other apps">
+            <div className="seg" role="radiogroup" aria-label="Its notifications">
+              {([['', 'On'], ['toast', 'Toast only'], ['off', 'Off']] as const).map(([k, n]) => (
+                <button key={k} type="button" role="radio" aria-checked={(w.hide?.say ?? '') === k} className={(w.hide?.say ?? '') === k ? 'on' : ''} onClick={() => void api.set(w.id, { hide: { say: k as 'toast' } })}>
+                  {n}
+                </button>
+              ))}
+            </div>
+          </WcRow>
+        )}
       </WcSec>
       {
         <WcSec title="Updates">
@@ -438,6 +450,11 @@ export function WidgetCard({ w, api }: { w: WidgetView; api: WidgetsApi }) {
                 <span className="muted small">minutes</span>
               </label>
             </WcRow>
+          )}
+          {w.awake !== undefined && (
+            <Switch className="switch-row" on={w.awake} onChange={on => void api.set(w.id, { awake: on })}>
+              <Says title="Always on" hint="It fetches with Laki's window closed too, every 5 minutes at most, within its hours, and its notifications still come. Off: only while the window is open" />
+            </Switch>
           )}
           {w.spent && (
             <WcRow title="Spend a day" hint={`What its agent's runs cost: past it they wait for tomorrow. Empty: no limit. ${spentSays(w.spent)}${w.capUsd && w.spent.usd >= w.capUsd ? ' · paused till tomorrow' : ''}`}>
@@ -582,8 +599,10 @@ export function StudioSessions({ api, skip }: { api: WidgetsApi; skip?: string }
 
 // what needs a look: its dev copy broke, or one that's on failed its fetch, misses a setting it needs or logged an error in
 // the last hour (Settings' rows: first in their group, a red dot)
-const failing = (w: WidgetView) => !!w.devError || !!w.tooNew || (w.on && ((!!w.error && w.fail?.kind !== 'offline') || !!w.missing?.length || (!!w.logErr && Date.now() - w.logErr < 3600e3)))
-const failWhy = (w: WidgetView) => w.devError ? `Last good version kept: ${w.devError}` : w.tooNew ? `It ${w.tooNew}` : w.error ? `Its last fetch failed: ${w.fail?.hint ?? w.error}` : w.missing?.length ? `A setting it needs is empty: ${w.missing.join(', ')}` : 'An error in its log in the last hour'
+const failing = (w: WidgetView) => !!w.devError || !!w.tooNew || (w.on && ((!!w.error && w.fail?.kind !== 'offline') || !!w.missing?.length || (!!w.logErr && Date.now() - w.logErr < 3600e3) || !!w.dropped))
+const failWhy = (w: WidgetView) => w.devError ? `Last good version kept: ${w.devError}` : w.tooNew ? `It ${w.tooNew}` : w.error ? `Its last fetch failed: ${w.fail?.hint ?? w.error}` : w.missing?.length ? `A setting it needs is empty: ${w.missing.join(', ')}` : w.logErr && Date.now() - w.logErr < 3600e3 ? 'An error in its log in the last hour' : droppedSays(w.dropped)
+export const droppedSays = (n = 0) => `${n} event${n === 1 ? '' : 's'} dropped today: 20 waited already. A quicker handler, or a refresh (one fetch for a burst), keeps up`
+export const DroppedChip = ({ n }: { n?: number }) => (n ? <span className="tag bad" data-tip={droppedSays(n)}>{n} event{n === 1 ? '' : 's'} dropped today</span> : null)
 
 // the widgets as Scheduled tasks' rows: name, what it is, how it's set, its switch; a click opens its page. A search
 // (its name, id, places, project) and the ones failing first
@@ -651,6 +670,9 @@ function WidgetList({ api }: { api: WidgetsApi }) {
               <span className="sched-tags">
                 {w.changed && !w.on && <span className="tag tag-closed" data-tip={`Its files changed ${w.repo ? 'in the repo' : 'in the folder an agent linked'}: off until you look`}>changed</span>}
                 {w.dev && <span className={`tag ${w.devError ? 'bad' : ''}`} data-tip={w.devError ? `Last good version kept: ${w.devError}` : 'Linked by laki widget dev: your folder, watched'}>dev</span>}
+                {w.awake && w.on && <span className="tag" data-tip="It fetches with Laki's window closed too">always on</span>}
+                <DroppedChip n={w.dropped} />
+                {w.hide?.say && <span className="tag" data-tip={w.hide.say === 'off' ? 'Its notifications are off' : 'Its notifications are a toast in Laki alone'}><Icon name="bellOff" size={11} /></span>}
                 {w.mock && <span className="tag" data-tip="Its inspector put sample data there: Live fetches again">sample data</span>}
                 {(ps => (ps.length > 1 || ps[0] !== 'side') && <span className="tag">{ps.map(p => PLACES.find(x => x[0] === p)?.[1] ?? p).join(' · ')}</span>)(placesOf(w))}
                 {netSays(w.net) && <span className="tag" data-tip={netSays(w.net)}>network</span>}

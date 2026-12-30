@@ -7,6 +7,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | file | what |
 |---|---|
 | `src/shared/actMay.ts` | A189: `actGate`: what a bot merges, ships and archives by itself, asks or never does; `actsSay`: its prompt's words |
+| `src/shared/firstTasks.ts` | U343, pure: New workspace's three first tasks and when they show |
 | `src/shared/flowSubject.ts` | W120: the PR or issue a workflow run is about, from its address; the runs' search by it |
 | `src/shared/flowWords.ts` | a workflow's block kinds, exits, whole-line keys and run statuses: what the window needs before the Workflows page (highlight.ts, the status bar); workflow.ts gives them too |
 | `src/shared/ciLog.ts` | R305: `ciExcerpt`, `ciTexts`: what an agent reads of failed CI jobs' logs: the failed tests, the first error, the end; alike ones as one |
@@ -16,11 +17,13 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/hold.ts` | Q15's push to talk, pure: `flagsOf` (a flagsChanged mask as 1 Fn, 2 Right Option alone; floater.ts' JXA watch is built from its masks), `holdStep` (arm, open, send, close or nothing), `HOLD_MS` (`test/hold.test.ts`) |
 | `src/shared/stopsWhat.ts` | R186: what stopping the daemon cuts off, off its view: `stopsWhat` (agents, commands by their program's name, scripts, bots, workflows; private ones unnamed in Recording mode), `stopLines`, and Quit Completely's question (`quitAsk`) |
 | `src/shared/stamp.ts` | `stamp`: `{{DD-MM-YY}}` dates in names, prompts, templates and actions (apart from when.ts, which the window loads later) |
+| `src/shared/stronger.ts` | A231, pure: the next model up, or more effort, for what three tries didn't fix |
 | `src/shared/voiceModels.ts` | Settings › Voice's speech-to-text models with OpenRouter's pricing as of `PRICED`: the page's till the live list loads, the daemon's for a recording's cost; `audioMs`, a recording's length |
 | `src/shared/vocab.ts` | #V1: speech-to-text's project words: `vocabOf` (the terms, the focused workspace's first, none Recording mode hides), `spokenOf`, `vocabFix` (whole spoken runs into the term, its `swaps`) |
 | `src/shared/elicit.ts` | #1: an MCP server's form or link as a card: `elicitOf` (the hook's payload to fields), `elicitContent` (the values checked and typed), `elicitOut` (claude's JSON) |
 | `src/shared/batchPrompt.ts` | U6: `parseBatchTasks` (a prompt that is only a checklist, bullets or a numbered list, 2 to 10 items: New workspace's *Create N workspaces*; anything else, a code block or a lead line, none) and `quickNew` (⌘K's `new <project> <prompt>`); pure (`test/batch-prompt.test.ts`) |
 | `src/shared/botFocus.ts` | A107: a bot's working target, pure: `cleanLink`, `followUp`, `namesFocus`, `quotedIn`, `focusFact`, `focusBrief`, `focusSays` (its prompt's part) |
+| `src/shared/botWindow.ts` | B40, pure: when a detached bot's window hides (`botHides`) and where it opens (`botPlace`) |
 | `src/shared/botDone.ts` | R10: a bot's Done: line that says what changed and where (`doneOk`, a rule: 6 words past filler, not refs alone, not the task again); `DONE_ASK`, Laki's one follow-up (bots.ts botsWake) |
 | `src/shared/botSlash.ts` | F75: a bot's chat's slash commands, pure: `SLASH`, `parseSlash`, `slashNo`, `snoozeOf` (the Bots page and botWork.ts `botSlash`) |
 | `src/shared/botDoing.ts` | U167: what a bot does now, in words: `doingKey` (a tool call's key, from a closed list), `botLine` (the one place that picks what its row says), `waitingLine`, `doingTip` |
@@ -93,6 +96,8 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/omniSays.ts` | F116: what a chat search left out, in a line (`skipSays`: Search's window, `laki search`) |
 | `src/shared/osc133.ts` | U43: a shell's marks (OSC 133, shell integration): `osc133` reads one, `CmdMarks` keeps the commands run (the prompt, the output's start and end, the exit code) for the daemon's mirror and the window's terminal, `cmdText` what one printed |
 | `src/shared/osc52.ts` | OSC 52, a program's copy: `osc52` parses `<targets>;<base64>` into the text for the clipboard, or none (a read, too big, bad base64) |
+| `src/shared/readOnlyCmd.ts` | A355: `readOnlyCmd`: a command that only reads, by an explicit list of programs and flags and a full parse that fails closed; its paths for the caller to check |
+| `src/shared/netFail.ts` | R373: what a program says when the network failed: `offlineSaid` (nothing reachable), `netFail` (that, or a connection that broke) |
 | `src/shared/nextStep.ts` | One next step: what a workspace needs from you now, from its tabs, check and PR |
 | `src/shared/todos.ts` | the agent's plan, live: a tab's to-do list from its tools' calls, `planCount`, `planNow`; the nudge's words and what isn't nudged (`nudgeText`, `planWaits`, `asksYou`, `nudgeSaid`) |
 | `src/shared/shipTests.ts` | U3: tests a branch weakened, from a -U0 diff (`findWeakenedTests`: a deleted test file, a skip or only added, assertions gone not moved): Ship's sheet warns, the Proof card counts them |

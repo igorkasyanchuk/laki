@@ -307,7 +307,11 @@ export async function resources(): Promise<Resources> {
   const me = rows.find(r => r.pid === process.pid)
   const mem = process.memoryUsage()
   const kb = (b: number) => Math.round(b / 1024)
-  return { liveMax: liveMax(), app, daemon: { ...(me ? use(me) : { pid: process.pid, rss: kb(mem.rss), cpu: 0, cmd: process.argv.join(' ') }), heap: kb(mem.heapUsed) }, tabs, others }
+  // A355: the Mac's busiest processes, by CPU and by memory: each one's name alone, never its arguments (a key may be in them)
+  const most = (k: 'cpu' | 'rss') => [...rows].sort((a, b) => b[k] - a[k]).slice(0, 10)
+  const nameOf = (cmd: string) => /\/([^/]+)\.app\//.exec(cmd)?.[1] ?? basename(cmd.split(' ')[0])
+  const top = [...new Set([...most('cpu'), ...most('rss')])].map(r => ({ pid: r.pid, name: nameOf(r.cmd), cpu: r.cpu, rss: r.rss }))
+  return { liveMax: liveMax(), top, app, daemon: { ...(me ? use(me) : { pid: process.pid, rss: kb(mem.rss), cpu: 0, cmd: process.argv.join(' ') }), heap: kb(mem.heapUsed) }, tabs, others }
 }
 
 // An idle agent nobody looks at (claude, codex, grok, opencode, pi, cursor, agy, an ACP one: resumable), quiet for settings.sleepAfter minutes, is put to sleep: its process ends

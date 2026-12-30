@@ -23,3 +23,15 @@ keep that `at` (a ref, moved on by each save's answer; an event while their own 
 change loads at once when nothing of theirs waits, else `StaleBar` (TodoList.tsx, `stale.css`) asks *Reload latest*
 (theirs dropped) or *Keep my edits* (saved without `expectedAt`); the same on a refused save. The Notes list reads again
 on any other note's event, the note shown as the first kept open. Tested in `test/notes.test.ts`.
+
+### Glance (F283)
+
+Labs, `settings.glance`, off unless true: off, no `glance` in the view (so no rail button, ⌘K item or page) and each `glance*`
+method throws *Glance is off*. `daemon/glance.ts`: `GlanceCard[]` in `<data>/glance.json` (0600; DATA_SECRETS and BACKUP_KEEP), written
+before it's kept in memory. A card is its author's by key: `by` is `bot:<id>`, `ws:<id>` (an agent's workspace, so the next agent there goes on
+with it), `ai` or `you`, from the call's own `from` and main.ts' `byBot`, `byAi`, never the caller's word. `glancePut` replaces the card whole but for its id, pin and
+the ticks of steps with the same words; the same content changes nothing. Checked: `GLANCE_MAX`, links only http(s) or `laki://ws/…`,
+a laki-ui block by `specOf`; every text through `redact` before it's cut. `glanceList` and `glanceRemove`: an author's own alone, yours all.
+`glanceMark` is the user's (gates: agents refused; no tool has it). The view has counts and `at` (moved by each save): `Glance.tsx` reads
+the list again as it moves. The page draws a card's words with `Markdown` and `UiBlock` as chats do, with no handlers: a block's send and run
+buttons do nothing. Undo's removed cards are in memory, the last 20. Tested in `test/glance.test.ts`, the walk's `glance`.

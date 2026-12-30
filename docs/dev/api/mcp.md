@@ -15,7 +15,7 @@ cut at `TOOL_TEXT`) gives a line a workspace with its tabs inline (name, id, age
 characters, fenced), the newest at work first, as many as fit `STATE_FIT` (3,800), then *shown n of m*; `full: true`
 the JSON, its `max` 20,000 so it isn't cut at 4,000.
 `tools/call` (`toolCall`): a read tool's object answer (`laki_state`, `laki_wait`) is `structuredContent` too, beside
-the same JSON as text (a text answer, `laki_diff`'s, text only); `laki_wait`, `laki_browser`, `laki_ask` and (A74, `SLOW`, an old name by `toolNow`'s) `laki_ask_agent`,
+the same JSON as text (a text answer, `laki_diff`'s, text only); `laki_wait`, `laki_browser`, `laki_ask` and (A74, `SLOW`, an old name by `toolNow`'s) `laki_ask_agent`, `laki_ask_bot` (A291: `botAsk` with the CLI's rules, listed in an agent's tab alone, `tabOnly`; its answer fenced),
 `laki_consult`, `laki_alert`, `laki_show` and `laki_secret` called with `_meta.progressToken` send `notifications/progress` (that token, progress 1, 2, …) every `PROGRESS_MS` (5 s;
 `LAKI_MCP_PROGRESS_MS` tests') until the answer, never after it (test/mcp.test.ts).
 Elicitation (`elicit`): a client whose `initialize` declares `capabilities.elicitation`, outside a Laki tab (no

@@ -335,6 +335,34 @@ test('R152: a check failed past its tries: one alert on Telegram, nothing to tap
   assert.equal(alerts().length, 1, 'muted')
 })
 
+// A231: over to you: your click gives it one turn on a stronger model, then what it had; an agent never
+test('A231: a check over to you: one turn on a stronger model with what failed, put back after it, its end checked as yours again; an agent is refused', async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '150', LAKI_MODEL_WAIT_MS: '4000' } })
+  mkdirSync(join(rig.home, '.claude'), { recursive: true })
+  writeFileSync(join(rig.home, '.claude', 'settings.json'), JSON.stringify({ model: 'sonnet', effortLevel: 'medium' }))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'echo the-output; test -f ok.txt', check: { steps: ['test'] } } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', model: 'sonnet', effort: 'medium', prompt: 'run echo hi > a.txt' })
+  type Check = { status: string; tries: number; at: number; tab: string; stronger?: { label: string; fresh?: boolean } }
+  const check = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id).check as Check | undefined
+  const over = await until(async () => (c => (c?.status === 'over' ? c : undefined))(await check()), 'over to you', 30000) as Check
+  assert.ok(over.stronger && !over.stronger.fresh, JSON.stringify(over.stronger))
+  await assert.rejects(rig.rpc('tryStronger', { ws: ws.id, from: { tab: over.tab } }), /give its own failed check to a stronger model/)
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle')
+  writeFileSync(join(ws.path, 'b.txt'), 'a try\n') // something changed since: checked again as its turn ends
+  const r = await rig.rpc('tryStronger', { ws: ws.id })
+  assert.deepEqual([r.tab, r.label, r.fresh], [over.tab, over.stronger.label, undefined])
+  await until(async () => /did not fix it\. Do not weaken/.test((await rig.screen(over.tab)).replace(/\s+/g, ' ')), 'told what failed')
+  const again = await until(async () => (c => (c?.status === 'over' && c.at !== over.at ? c : undefined))(await check()), 'its turn over, checked: yours again', 30000) as Check
+  assert.equal(again.tries, 4, 'one turn, never sent back to it by itself')
+  await until(async () => !(await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === over.tab).turnOnly, 'what it had is back')
+  // passed: nothing to try
+  writeFileSync(join(ws.path, 'ok.txt'), 'fixed\n')
+  await rig.rpc('checkAgain', { ws: ws.id })
+  await until(async () => (await check())?.status === 'passed', 'passed')
+  await assert.rejects(rig.rpc('tryStronger', { ws: ws.id }), /not over to you/)
+})
+
 // R151: two agents in one workspace: a turn that ends while the other's check runs is told of by itself
 test("R151: a second tab's turn that ends during the first one's check is told once, as its own", async t => {
   const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })

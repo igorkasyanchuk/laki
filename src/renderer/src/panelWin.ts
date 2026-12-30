@@ -7,7 +7,7 @@
 // asked of the app window too). Closed: the panel is back in the app window as it was
 import { useEffect, useRef, useState } from 'react'
 import type { MergeMethod } from '../../shared/types'
-import type { AutoKey, Check, FixWhat, PRAct, WsInfo } from './Info'
+import type { AutoKey, Check, FixAsk, PRAct, WsInfo } from './Info'
 import type { PanelTab } from './SidePanel'
 import type { UiDo } from '../../shared/widgetUi'
 import { bridge } from './api'
@@ -17,7 +17,7 @@ export const PANEL_WIN = new URLSearchParams(location.search).get('window') === 
 export type PanelSays = { ws: string | null; info?: WsInfo; git?: boolean; sim?: boolean; turn?: boolean; agents?: { id: string; name: string }[]; active?: string } // active: the app window's agent tab on screen (a pick's and a screenshot's go there)
 export type PanelDo =
   | { op: 'act'; ws: string; act: PRAct; method?: MergeMethod; check?: string }
-  | { op: 'fix'; ws: string; what: FixWhat }
+  | { op: 'fix'; ws: string; what: FixAsk }
   | { op: 'log'; ws: string; check: Check }
   | { op: 'auto'; ws: string; k: AutoKey; v: boolean }
   | { op: 'rename' | 'attach'; ws: string }

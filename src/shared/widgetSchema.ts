@@ -152,6 +152,7 @@ export const MANIFEST: Record<string, J> = {
             ...MENU,
             gate: { type: 'array', items: { enum: [...GATES] }, description: 'Steps it can hold: before Laki ships, merges or archives a workspace it runs, the step’s facts as JSON on stdin; { "ok": false, "why", "fix" } holds it (the user may do it anyway). tool: each tool call Claude makes ({ gate, ws, tab, tool, input }): { "ok": false, "why" } refuses it, { "input": {…} } changes it (Claude asks the user); 3 s for all. Command actions only' },
             timeout: { type: 'integer', minimum: 1, maximum: TIMEOUTS.action, description: 'Seconds it may take: 120 by default; a gate before a ship, a merge or an archive 30, 900 at most (a tool gate stays short)' },
+            lock: { anyOf: [{ type: 'boolean' }, { type: 'string', pattern: '^[\\w-]{1,40}$' }], description: 'One at a time: true, or a name the extension’s actions share. A second call waits (5 at most, then it’s told who runs), across workspaces: a deploy, a push' },
             failClosed: { type: 'boolean', description: 'A tool gate that must hold: its error, no time left, or Laki not answering (restarting) denies the call (Claude may try again) instead of letting it go' },
             tool: {
               type: 'object',
@@ -324,6 +325,8 @@ function menuCheck(where: string, c: Record<string, unknown>, say: (level: UiPro
   if (c.view === true && !(Array.isArray(c.show) || c.key !== undefined)) say('warn', `${where}.view`, 'it opens the full view after a run from a menu: give it show or a key')
 }
 // a command that reaches past this Mac: a tool that never asks gets check's warning
+const ONCE = /\bgit\s+push\b|\bgh\s+pr\s+merge\b|\bdeploy\b|\bnpm\s+publish\b|\bkubectl\s+(apply|delete)\b/i // F132
+const LOCK = /^[\w-]{1,40}$/
 const OUTWARD = /\bgit\s+push\b|\bgh\s+(pr|release|issue|api)\b|\bcurl\b[^|;&]*-X\s*(POST|PUT|PATCH|DELETE)|\bdeploy|\bnpm\s+publish\b|\bkubectl\s+(apply|delete)\b/i
 const KEY = /^[A-Za-z_][A-Za-z0-9_]*$/
 // P2: a when as given (widget.json's, the store's), its known keys of the right kind only; none left: undefined
@@ -445,7 +448,7 @@ export function manifestCheck(m: Record<string, unknown>, repo = false): UiProbl
       say('error', where, `a command (text), { "run": a command, "tool": … } or { "ai": a prompt }, not ${isObj(c) ? 'an object without run' : kindOf(c)}`)
       continue
     }
-    for (const k of Object.keys(c)) if (![...['run', 'tool', 'gate', 'failClosed', 'timeout'], ...MENU_KEYS].includes(k)) say('warn', where, `no key ${k}${(x => (x ? ` (did you mean ${x}?)` : ''))(near(k, [...['run', 'tool', 'gate', 'failClosed', 'timeout'], ...MENU_KEYS]))}`)
+    for (const k of Object.keys(c)) if (![...['run', 'tool', 'gate', 'failClosed', 'timeout', 'lock'], ...MENU_KEYS].includes(k)) say('warn', where, `no key ${k}${(x => (x ? ` (did you mean ${x}?)` : ''))(near(k, [...['run', 'tool', 'gate', 'failClosed', 'timeout', 'lock'], ...MENU_KEYS]))}`)
     if (c.failClosed !== undefined && (c.failClosed !== true && c.failClosed !== false)) say('error', `${where}.failClosed`, 'true or false')
     else if (c.failClosed === true && !(Array.isArray(c.gate) && c.gate.includes('tool'))) say('warn', `${where}.failClosed`, 'only a tool gate fails closed: add "tool" to its gate')
     menuCheck(where, c, say)
@@ -454,6 +457,7 @@ export function manifestCheck(m: Record<string, unknown>, repo = false): UiProbl
     const steps = Array.isArray(c.gate) && c.gate.some(g => g !== 'tool')
     timeoutCheck(`${where}.timeout`, c.timeout, steps ? TIMEOUTS.gate : TIMEOUTS.action, say)
     if (steps && c.timeout === undefined && SLOW.test(c.run)) say('warn', `${where}.timeout`, 'a gate has 30 s: tests or a build may need more ({ "timeout": 300 })')
+    if (c.lock !== undefined && typeof c.lock !== 'boolean' && !(typeof c.lock === 'string' && LOCK.test(c.lock))) say('error', `${where}.lock`, 'true, or a name: letters, digits, - and _ (40 at most)')
     if (c.tool === undefined) continue
     const t = c.tool
     if (!isObj(t)) {
@@ -472,6 +476,7 @@ export function manifestCheck(m: Record<string, unknown>, repo = false): UiProbl
     if (t.required !== undefined && !(Array.isArray(t.required) && t.required.every(r => typeof r === 'string'))) say('error', `${where}.tool.required`, 'a list of its input’s names')
     else for (const r of (t.required ?? []) as string[]) if (!isObj(t.input) || !Object.hasOwn(t.input, r)) say('error', `${where}.tool.required`, `${r} isn't one of its input`)
     if (t.ask !== undefined && !(TOOL_ASKS as readonly unknown[]).includes(t.ask)) say('error', `${where}.tool.ask`, `always, first or never, not ${JSON.stringify(t.ask)}`)
+    if (c.lock === undefined && ONCE.test(c.run)) say('warn', `${where}.lock`, 'two agents may call it at once, and it pushes, merges or deploys: "lock": true runs one at a time')
     if (t.ask === 'never' && OUTWARD.test(c.run)) say('warn', `${where}.tool`, 'ask never, but its command looks outward (a push, a PR, a POST, a deploy): "ask": "first"?')
   }
   const on = m.on
@@ -522,6 +527,8 @@ export type ToolSpec = { description: string; input: Record<string, ToolField>; 
 export const actionCmd = (a: unknown) => (typeof a === 'string' ? a : isObj(a) && typeof a.run === 'string' ? a.run : undefined)
 // an action an agent answers: { "ai": a prompt, "tools", "profile" } (an AI source's agent, Settings › Extensions')
 // the steps a command action can hold (its gate)
+// F132: whose turn it is: its own name's, or the one it shares; none: as many at once as are asked
+export const lockOf = (name: string, a: unknown) => (isObj(a) && typeof a.run === 'string' ? (a.lock === true ? name : typeof a.lock === 'string' && LOCK.test(a.lock) ? a.lock : undefined) : undefined)
 export const gateOf = (a: unknown): Gate[] => (isObj(a) && typeof a.run === 'string' && Array.isArray(a.gate) ? (GATES as readonly Gate[]).filter(g => (a.gate as unknown[]).includes(g)) : [])
 export const aiActOf = (a: unknown) => (isObj(a) && typeof a.ai === 'string' && typeof a.run !== 'string' ? { prompt: a.ai, ...(typeof a.tools === 'string' && { tools: a.tools }), ...(typeof a.profile === 'string' && { profile: a.profile }) } : undefined)
 // an action's tool as the daemon takes it (what check flags left out); none: not one

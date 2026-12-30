@@ -50,3 +50,67 @@ test('none: shows nowhere; an event handler notifies and alerts, the alert namin
   const check = await rig.cli('widget', 'check', 'my-bg')
   assert.doesNotMatch(check.out, /✗|no sample/, check.out)
 })
+
+test("U344: an extension's words: all of them, a toast alone, or none; back on, nothing old comes; an agent can't set it", async t => {
+  const rig = await fresh(t)
+  mkdirSync(join(rig.data, 'widgets', 'news'), { recursive: true })
+  writeFileSync(join(rig.data, 'widgets', 'news', 'widget.json'), JSON.stringify({ name: 'News', fetch: `cat "${join(rig.data, 'widgets', 'news', 'words.json')}"`, notify: '{{n}}', actions: { shout: `printf '{"notify": "shouted", "alert": "loud"}'` } }))
+  const fetched = async (n: string) => (writeFileSync(join(rig.data, 'widgets', 'news', 'words.json'), JSON.stringify({ n })), await rig.rpc('widgetRun', { id: 'news' }))
+  await rig.rpc('widgetReload')
+  const app = await rig.connect()
+  t.after(() => app.ws.close())
+  await fetched('zero')
+  await rig.rpc('widgetSet', { id: 'news', on: true })
+  type Say = { ev: string; widget?: string; notify?: string; toastOnly?: boolean; text?: string }
+  const says = () => (app.events as Say[]).filter(e => e.ev === 'widget-say' && e.widget === 'news').map(e => [e.notify, !!e.toastOnly])
+  await fetched('one')
+  await until(() => says().some(x => x[0] === 'one' && !x[1]), 'on: all of them')
+  await rig.rpc('widgetSet', { id: 'news', hide: { say: 'toast' } })
+  await fetched('two')
+  await until(() => says().some(x => x[0] === 'two' && x[1]), 'a toast alone')
+  await rig.rpc('widgetAction', { id: 'news', action: 'shout' })
+  await until(() => says().some(x => x[0] === 'shouted' && x[1]), "an action's too")
+  assert.ok(!(app.events as Say[]).some(e => e.ev === 'alert' && e.text === 'loud'), 'no card')
+  await rig.rpc('widgetSet', { id: 'news', hide: { say: 'off', tip: true } })
+  await fetched('three')
+  await rig.rpc('widgetSet', { id: 'news', hide: { say: '' } })
+  assert.deepEqual((await rig.rpc('state')).widgets.find((x: { id: string }) => x.id === 'news').hide, { tip: true }, 'the rest of it stays')
+  await fetched('three')
+  await fetched('four')
+  await until(() => says().some(x => x[0] === 'four' && !x[1]), 'on again')
+  assert.ok(!says().some(x => x[0] === 'three'), 'nothing old')
+  await assert.rejects(rig.rpc('widgetSet', { id: 'news', hide: { say: 'off' }, agent: true }), /only you can change whether it notifies you/)
+  await rig.rpc('widgetSet', { id: 'news', hide: { tip: false }, agent: true })
+  await assert.rejects(rig.rpc('widgetSet', { id: 'news', hide: { say: 'loud' } }), /its notifications: toast/)
+})
+
+test("F130: always on: with every window hidden it fetches, every 5 minutes at most, and its notify comes; a plain one waits; an agent can't set it", async t => {
+  const rig = await fresh(t)
+  const make = (id: string, m: object) => (mkdirSync(join(rig.data, 'widgets', id), { recursive: true }), writeFileSync(join(rig.data, 'widgets', id, 'widget.json'), JSON.stringify(m)))
+  const fetch = `printf '{"n": "%s"}' "$(date +%s%N)"`
+  make('awake', { name: 'Awake', place: 'none', every: 1, notify: '{{n}}', fetch })
+  make('plain', { name: 'Plain', place: 'none', every: 1, notify: '{{n}}', fetch })
+  make('mine', { name: 'Mine', scope: 'workspace', notify: '{{n}}', fetch })
+  await rig.rpc('widgetReload')
+  const app = await rig.connect()
+  t.after(() => app.ws.close())
+  for (const id of ['awake', 'plain']) await rig.rpc('widgetSet', { id, on: true })
+  type W = { id: string; at?: number; awake?: boolean }
+  const of = async (id: string) => ((await rig.rpc('state')).widgets as W[]).find(x => x.id === id)!
+  await until(async () => (await of('awake')).at && (await of('plain')).at, 'both fetched, the window shown')
+  assert.deepEqual([(await of('awake')).awake, (await of('mine')).awake], [false, undefined], "off; a per-workspace one can't")
+  await assert.rejects(rig.rpc('widgetSet', { id: 'awake', awake: true, agent: true }), /only you can change whether it's always on/)
+  await assert.rejects(rig.rpc('widgetSet', { id: 'mine', awake: true }), /can't be always on/)
+  await rig.rpc('widgetSet', { id: 'awake', awake: true })
+  await app.call('view', { tab: null, shown: false, focused: false })
+  const was = [(await of('awake')).at!, (await of('plain')).at!]
+  type Say = { ev: string; widget?: string; notify?: string }
+  const said = (id: string) => (app.events as Say[]).filter(e => e.ev === 'widget-say' && e.widget === id && e.notify).length
+  const [a0, p0] = [said('awake'), said('plain')]
+  await rig.rpc('widgetTick', { now: was[0] + 3 * 60_000 })
+  assert.equal((await of('awake')).at, was[0], 'due by its own minute, not by 5')
+  await rig.rpc('widgetTick', { now: was[0] + 6 * 60_000 })
+  await until(async () => (await of('awake')).at !== was[0], 'fetched with no window shown')
+  await until(() => said('awake') === a0 + 1, 'and said')
+  assert.deepEqual([(await of('plain')).at, said('plain')], [was[1], p0], 'a plain one waits')
+})

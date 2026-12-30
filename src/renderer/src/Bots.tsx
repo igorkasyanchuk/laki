@@ -10,7 +10,7 @@ import { EarlierLine } from './EarlierChat'
 import { plainLine } from '../../shared/island'
 import { boardsOf, botLiveWork, botWorkspacesOf, type BotWhy, type LiveItem } from '../../shared/botLive'
 import { chatBack, chatLast, chatLeft, useCaretBack } from './chatLeft'
-import { Fragment, type KeyboardEvent, lazy, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type DragEvent as ReactDragEvent, Fragment, type KeyboardEvent, lazy, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { still } from './motion'
 import { usePageSlot } from './StatusBar'
@@ -115,6 +115,41 @@ const saveBot = (name: string, f: unknown, md?: true) => {
 }
 
 type Gone = { days: number; bots: { key: string; name: string; at: number }[] }
+// B40: the bots in windows of their own; which one's chat this window shows, said to main (its own window hides meanwhile)
+function useBotsOut(at: string | undefined, tab: Tab) {
+  const [out, setOut] = useState<string[]>([])
+  useEffect(() => (void bridge?.botsOut?.().then(setOut, () => {}), bridge?.onBotsOut?.(setOut)), [])
+  useEffect(() => {
+    bridge?.botSeen?.(tab === 'chat' && at ? at : null)
+    return () => bridge?.botSeen?.(null)
+  }, [at, tab])
+  return out
+}
+// a bot's row let go outside Laki's window: detached there. ponytail: Esc out there says the same as a drop
+function dragOut(e: ReactDragEvent) {
+  const id = (e.target as Element).closest('[data-bot]')?.getAttribute('data-bot') ?? (e.target as Element).querySelector('[data-bot]')?.getAttribute('data-bot')
+  const { screenX: x, screenY: y } = e
+  if (id && (x || y) && e.dataTransfer.dropEffect === 'none' && (x < window.screenX || y < window.screenY || x > window.screenX + outerWidth || y > window.screenY + outerHeight)) bridge?.floatBot?.(id, true, { x, y })
+}
+// B40: its window's page (NewWindow.tsx BotWindow): the head, its chat with its cards, box and threads
+export function BotAlone({ b, view, inserts }: { b: BotView; view: View; inserts?: Inserts }) {
+  const [thread, setThread] = useState<string>()
+  return (
+    <>
+      <div className="tab-win-head">
+        <Glyph s={markOf(b)} />
+        <BotIcon b={b} size={13} />
+        <b>{b.name}</b>
+        <span className="grow" />
+        <IconButton icon="popIn" title="Open in Laki" onClick={() => bridge?.botBack?.()} />
+        <IconButton icon="x" title="Close" onClick={() => window.close()} />
+      </div>
+      <div className="bot-window-body">
+        <BotChats b={b} view={view} inserts={inserts} open={thread} setOpen={setThread} onVault={() => bridge?.botBack?.('settings')} onPage={() => bridge?.botBack?.('arts')} onTasks={() => bridge?.botBack?.('tasks')} />
+      </div>
+    </>
+  )
+}
 export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab, view, onClose, onPick, onBoard, onSpec, inserts, undo }: { at: string; board: boolean; thread?: string; tab?: Tab; place: unknown /* App's dialog: a new one each time you're sent here */; onTab: (tab: Tab) => void; view: View; onClose: () => void; onPick: (id: string, tab?: Tab, thread?: string) => void; onBoard: (on: boolean) => void; onSpec?: (project: string, slug: string, kind?: PlanKind) => void /* A23: a spec in Specs */; inserts?: (project?: string) => Inserts /* U347 */; undo?: (text: string, back: () => void) => void /* the window's toast with Undo */ }) {
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
@@ -127,6 +162,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
   const [tab, showTab] = useState<Tab>(placeTab)
   useEffect(() => showTab(placeTab), [at, placeTab, place]) // place: a link to where you are already, after a click on another tab
   const setTab = (t: Tab) => (showTab(t), onTab(t))
+  const out = useBotsOut(b?.id, tab)
   const [pageAt, setPageAt] = useState<string>() // A22: the page open in Pages (its slug, or a chip's title)
   const [room, setRoom] = useState<string>() // X11: a group's Room, open over the page
   const [thread, setThread] = useState<string>() // F9: the thread open beside its chat (BotChats)
@@ -200,6 +236,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
   const teamItems = (x: BotView): MenuItem[] => (x.under ? [{ label: 'Move out', icon: 'logOut', run: () => void set(x.id, { under: null }) }] : !helpersOf(x).length && leads(x).length ? [{ label: 'Move under', icon: 'users', items: leads(x).map(l => ({ label: l.name, icon: 'users', run: () => void set(x.id, { under: l.id }) }) as MenuItem) }] : [])
   // its ⋯, and a row's right click
   const botMenu = (x: BotView, move = groupItems(x)): MenuItem[] => [
+    ...(bridge?.floatBot ? [{ label: out.includes(x.id) ? 'Bring back into Laki' : 'Detach', icon: out.includes(x.id) ? 'popIn' : 'popOut', run: () => bridge!.floatBot!(x.id, !out.includes(x.id)) } as MenuItem] : []), // B40
     { label: 'Move to group', icon: 'folder', items: move },
     ...teamItems(x),
     { label: x.pinned ? 'Unpin from the top' : 'Pin to the top', icon: 'pin', run: () => void set(x.id, { pinned: !x.pinned || null }) },
@@ -232,7 +269,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
   const wordsOf = (x: BotView) => [x.name, (leadOf(x) ?? x).group, x.state === 'asks' ? 'asks needs you' : x.state, x.off && 'off', x.failed && 'failed', ...(x.projects ?? []).map(p => view.projects.find(y => y.id === p)?.name)]
   const row = (x: BotView) => (
     <>
-    <button key={x.id} className={`bot-row${x.id === b?.id ? ' on' : ''}${x.off ? ' off' : ''}${x.under ? ' helper' : ''}${q && x.id === hiId ? ' hi' : ''}`} aria-current={x.id === b?.id || undefined} onClick={() => onPick(x.id)}>
+    <button key={x.id} data-bot={x.id} className={`bot-row${x.id === b?.id ? ' on' : ''}${x.off ? ' off' : ''}${x.under ? ' helper' : ''}${q && x.id === hiId ? ' hi' : ''}`} aria-current={x.id === b?.id || undefined} onClick={() => onPick(x.id)}>
       <Glyph s={markOf(x)} />
       <BotIcon b={x} size={12} />
       <span className="bot-text">
@@ -345,7 +382,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
         <BotsBoard bots={bots} view={view} onOpen={openBot} />
       ) : (
       <div className="ai-page ai-split bots-page">
-        <aside className="ai-chats bots-list" aria-label="Bots" style={{ width: listWidth }}>
+        <aside className="ai-chats bots-list" aria-label="Bots" onDragEnd={bridge?.floatBot && dragOut} style={{ width: listWidth }}>
           <div className="bots-scroll">
           <ScrollEdge glass />
           {paused && (
@@ -367,7 +404,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                 <span className="grp-name">Pinned</span>
               </div>
               {pinned.map(x => (
-                <div key={x.id} onContextMenu={e => (e.preventDefault(), openMenu(e, botMenu(x)))}>
+                <div key={x.id} draggable={!!bridge?.floatBot} onContextMenu={e => (e.preventDefault(), openMenu(e, botMenu(x)))}>
                   {row(x)}
                 </div>
               ))}

@@ -6,6 +6,10 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 
 | file | what |
 |---|---|
+| `src/daemon/askBack.ts` | R374: `answerBack`: a pressed answer whose turn never began goes back: the card open again, the chat says why (ai.ts `aiAnswer`) |
+| `src/daemon/offline.ts` | R373: this Mac offline: `netHolds` (a prompt waits: send, deliver, a new chat's first), `netFailed` (a turn that failed with nothing reachable goes on as it's back, 3 in a row at most), `look` (every 10 s while offline only), `netWaits`, `netView` |
+| `src/daemon/prRead.ts` | A353: `prRead`: a project's PR by its number, read only, by Laki's gh (laki_prs' `number`): state, checks, open threads, its diff's sizes, its base's CI |
+| `src/daemon/glance.ts` | F283: Glance's cards (Labs, `settings.glance`), `<data>/glance.json`: `glancePut` (by its author and key; your ticks and pin kept), `glanceList`, `glanceRemove`, `glanceMark` (yours: tick, pin, opened, Undo), `glanceView` (the view's counts), `GLANCE_MAX` |
 | `src/daemon/handoff.ts` | X40: a second agent tab you open where another's work isn't committed: a draft in its box of what the one before believed (`handoff`; shared/fence.ts `handoffDraft`), never sent |
 | `src/daemon/contextParts.ts` | What fills a claude tab's context (the context meter's What fills it): /context's own figures when the chat ran it since its last compact, else estimates from its transcript (the first answer's input, skills, pictures, the conversation) scaled to the tokens in use (`contextParts`, `partsOf`) |
 | `src/daemon/atWork.ts` | R368: `lakiBusy`: Laki's own work with no tab (a bot's turn, its background command, a workflow run that computes), for `keepAwake` and When everything is done |
@@ -14,6 +18,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/lan.ts` | M54: remote access on the local network: `lanServe` (an HTTPS door on this Mac's address in front of the daemon, only while it runs), `lanNo` (what passes before and after the PIN), `lanCert` (openssl's self-signed certificate, good for that one address), `lanIp` |
 | `src/daemon/main.ts` | HTTP + WebSocket server, auth (token, Origin), the `api` table, `GET /artifact/…` (the artifacts viewer), shutdown |
 | `src/daemon/agentAsks.ts` | an agent's asks of you before its call runs, out of main.ts: `presetAsk`, `rmAsk`, `exposeAsk`, `renameAsk`, `wsRmAsk`, `windowAsk` (the window's id handed to the shot), `cmdAsk`; `Params`, `fromTab` |
+| `src/daemon/stronger.ts` | A231: a Done check or Fix CI that gave up: one turn on a stronger model (`tryStronger`), else the paired agent with the text a draft |
 | `src/daemon/wsGuard.ts` | the sockets' and sealed calls' guards, out of main.ts: a sealed /rpc's salt once (`saltOf`, `saltKeep`, e2e-salts.json: a line appended a call, `saltsCompact`), an address's failed ones (`sealedFailed`), `refusedWs` (L15), paired devices' sockets and a passkey device's lock (D6), `farSocks` |
 | `src/daemon/gates.ts` | data only: `GATES`, a row per method of api (who, agent, remote, read, telegram, client: docs/dev/api.md), and every set the gates read made from it (`FROM`, `CALLER`, `OPEN`, `AGENT_*`, `REMOTE_*`, `ANSWER_OK`/`ANSWER_NO`, `READS`, `TELEGRAM_OK`, `CLIENT_*`; `test/gates-snapshot.test.ts` pins them); the settings an agent or a phone may change; main.ts throws at load on a method left out |
 | `src/daemon/rpcGates.ts` | the RPC gates out of main.ts (E3): `agentNo` and `boxNo` (an agent's or a sandboxed agent's call, by method and what it says), `remoteNo` and `ANSWER_SAYS` (remote access), `hiddenNo`, `turnsSeen` and `takesFrom` (Recording mode), `notAgent`, `bangNo`, `ownWs`, `agentSend`, `typed`, `yours`, `wsRef`, `stringOnly`; main.ts' call() runs them, its load-time `classed` checks stay there (they need api) |
@@ -157,6 +162,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/accounts.ts` | claude's and codex's accounts: folders with the agent's own linked in, a tab's account, who signs in |
 | `src/daemon/skill.ts` | the agent skills: SKILL.md and a CLI launcher in each agent's `skills/laki` and `skills/laki-widget` (`~/.claude`, `~/.codex`, `~/.gemini/config` (agy's), `~/.grok`, `~/.config/opencode`; `skills`, `skillSet`); `src/shared/usage.ts` is the CLI help it quotes |
 | `src/daemon/widgets.ts` | widgets: folders, storage, fetch on schedule, actions, a JS widget's page; it re-exports the six below, so `widgets.X` reaches them |
+| `src/daemon/widgetLock.ts` | F132: an extension's action's `lock`: one at a time, 5 waiting, then busy |
 | `src/daemon/widgetLogs.ts` | an extension's log file: its runs' stderr, Laki's lines, `laki widget log` |
 | `src/daemon/widgetEvents.ts` | events and their handlers, gates before a ship, merge or archive, streams |
 | `src/daemon/toolOut.ts` | F128: an extension tool's output for an agent: its start, and all of a long one in a file |

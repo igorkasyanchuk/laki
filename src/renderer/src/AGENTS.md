@@ -6,8 +6,12 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 
 | file | what |
 |---|---|
+| `src/renderer/src/deskUndo.ts` | U349, pure: a step of My Desk's layout taken back, fitted to what's on it now |
+| `src/renderer/src/FirstTasks.tsx` | U343: three first tasks under New workspace's empty box, lazy |
+| `src/renderer/src/Glance.tsx` | F283: Glance (Labs, `settings.glance`, laki://glance, lazy, glance.css): the cards bots and agents keep, by project; read again as the view's `glance.at` moves; ticks, pin, new, Remove with Undo (`glanceMark`, `glanceRemove`) |
 | `src/renderer/src/closedPages.ts` | the last 10 closed Browsers pages (App.tsx closePage), across restarts too (`keptLoad`; F77, the + menu's Kept): `closedPush`, `closedPop` (an Undo's own, else the newest for ⇧⌘T), each with its address, name, color, group and pin (`test/closed-pages.test.ts`) |
 | `src/renderer/src/clock.ts` | times, one hour style: `clock`, `dayClock`, `hc` (Settings › Appearance › Time over the Mac's 24-hour switch over the language's), `weekStart` (the Mac's first weekday), `clockPrefs` (main.tsx, App.tsx); text.ts re-exports them (`test/clock.test.ts`) |
+| `src/renderer/src/quickTargets.ts` | U187, pure: where the quick bar sends: its list, Tab's turn, `@word` |
 | `src/renderer/src/VersionNotes.tsx` | F275: Settings › Release notes: five versions, *Show older* for 20 more |
 | `src/renderer/src/releaseNotes.ts` | `releaseNotes()`: docs/release-notes.md's one import (`?raw`), its own chunk, for App.tsx' What's new card and Settings › Release notes (loaded as the section opens) |
 | `src/renderer/src/FullReview.tsx` | the full review (`settings.fullReview`, on unless false: Settings › Pull requests' *Review tab*; `scanStats` runs for it): the tab bar's Review tab over the panes, files with Viewed boxes under a filter (words or `globMatch`'s glob; Mark viewed takes its matches, `useGhViewed`'s `mark` one file after another), every file's diff (Collapse/Expand all, blame per file: `blame` old and new, DiffRows' `gutter`), the comments gathered (the daemon's `reviewNotesGet`/`reviewNotesSet`, `laki.reviewNotes` its cache; Viewed off a PR: `laki.reviewed`, by the file's diff), sent to an agent or posted as one review (`prReview`), and everyone's on GitHub (`prThreads` `all`, `prTalk`); its columns' widths `laki.reviewFilesW`, `laki.reviewNotesW`, the comments hidden `laki.reviewNotesOff`, their tab `laki.reviewSide` (yours, `pr`: the PR's description, `gh`); pinned files first in both lists `laki.reviewPins` (p); a hunk's arrows (`expander`) show `MORE` lines of the worktree's file around it (`text.ts` `gapsOf` from the @@ heads, `DiffLine.ctx`; not for `PR #n`, an image, A, D or untracked); a file's right click: blame, `fileWeb` (Diff.tsx `webItems`, Changes' too), Mark viewed by folder, PanelApi's `fileItems` (menus.ts' `fileMenu`), Revert |
@@ -316,5 +320,5 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/AutoPages.tsx` | U128: `AutoPages` (a list whose previews run by themselves), `useAutoPage` (a card of it), `AutoThumb` (an artifact's thumb), `autoPages` (not on a phone or with reduced data) |
 | `src/renderer/src/ForkStrip.tsx` | S111: over the box of a fork's pull request: what wasn't brought in, Run setup… (a look, then it) |
 | `src/renderer/src/Branches.tsx` | F279: Branches behind their base: the rows to tick, Update all, what came of each |
-| `src/renderer/src/StopStrip.tsx` | R367: a stopped turn's strip in its tab: who, why, how much; Continue, Remove limit, Change |
+| `src/renderer/src/StopStrip.tsx` | R367: a stopped turn's strip in its tab: who, why, how much; A354: `HoldStrip`, a cap that holds its next turn (Raise the limit); Continue, Remove limit, Change |
 | `src/renderer/src/WhenReads.tsx` | A336: how a typed time was read and its next runs, or its error: a task's When and a routine's |

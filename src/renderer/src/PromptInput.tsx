@@ -40,7 +40,7 @@ export type Img = { path: string; url?: string; size?: number; text?: string; fa
 // a Laki AI composer's unsent text and pasted images, per chat (laki.aiDrafts, by key; images as their paths, shown again
 // through aiImage, one no longer kept left out): back as the chat opens again, after a restart too, until sent or emptied
 type Draft = ChatDraft
-type Held = { key: string; text: string; images: Img[]; ready: boolean } // ready: its images are back (nothing written till then)
+type Held = { key: string; text: string; images: Img[]; ready: boolean; kept?: true } // ready: its images are back (nothing written till then)
 const DRAFTS = 'laki.aiDrafts'
 const stored = (key: string): Draft => chatDrafts()[key] ?? { text: '' }
 // ⌘K's Drafts (DraftsSheet.tsx): all of them, and one deleted there, its box emptied too if it's drawn
@@ -53,13 +53,19 @@ export function chatDraftSet(key: string, d?: Draft) {
   keep(DRAFTS, Object.keys(all).length ? all : undefined)
   dispatchEvent(new CustomEvent(CHANGED, { detail: key }))
 }
+// a key's draft in the stored ones (a storage event's value)
+const draftIn = (all: string | null, key: string) => {
+  try {
+    return JSON.stringify(JSON.parse(all ?? '{}')[key])
+  } catch {}
+}
 const held = (key: string): Held => (d => ({ key, text: d.text ?? '', images: [], ready: !d.images?.length }))(stored(key))
 export function useDraft(key: string) {
   const [h, setH] = useState(() => held(key))
   const cur = h.key === key ? h : held(key) // another chat in the same box: its own draft
   const [seen, setSeen] = useState(0) // changed from outside (chatDraftSet): read again
   useEffect(() => {
-    if (h.key !== key || seen) setH(held(key))
+    if (h.key !== key || seen) setH({ ...held(key), kept: true })
     const paths = stored(key).images ?? []
     if (!paths.length) return
     let on = true
@@ -69,7 +75,7 @@ export function useDraft(key: string) {
     return () => void (on = false)
   }, [key, seen])
   useEffect(() => {
-    if (h.key !== key || !h.ready) return
+    if (h.key !== key || !h.ready || h.kept) return // kept: as another window left it, never written back over what's typed there
     const all = chatDrafts()
     if (h.text.trim() || h.images.length) all[key] = { text: maskSecrets(h.text), ...(h.images.length && { images: h.images.map(i => i.path) }) } // a pasted secret kept masked (secretHint)
     else delete all[key]
@@ -77,12 +83,14 @@ export function useDraft(key: string) {
   }, [h])
   useEffect(() => {
     const on = (e: Event) => (e as CustomEvent<string>).detail === key && setSeen(n => n + 1)
+    const other = (e: StorageEvent) => e.key === DRAFTS && draftIn(e.oldValue, key) !== draftIn(e.newValue, key) && setSeen(n => n + 1) // B40: typed in another window (a detached bot's)
     addEventListener(CHANGED, on)
-    return () => removeEventListener(CHANGED, on)
+    addEventListener('storage', other)
+    return () => (removeEventListener(CHANGED, on), removeEventListener('storage', other))
   }, [key])
   const mine = (x: Held) => (x.key === key ? x : held(key))
-  const setText = (text: string | ((had: string) => string)) => setH(x => (y => ({ ...y, text: typeof text === 'function' ? text(y.text) : text }))(mine(x)))
-  const setImages = (f: Img[] | ((imgs: Img[]) => Img[])) => setH(x => (y => ({ ...y, images: typeof f === 'function' ? f(y.images) : f, ready: true }))(mine(x)))
+  const setText = (text: string | ((had: string) => string)) => setH(x => (y => ({ ...y, kept: undefined, text: typeof text === 'function' ? text(y.text) : text }))(mine(x)))
+  const setImages = (f: Img[] | ((imgs: Img[]) => Img[])) => setH(x => (y => ({ ...y, kept: undefined, images: typeof f === 'function' ? f(y.images) : f, ready: true }))(mine(x)))
   return [cur.text, setText, cur.images, setImages] as const
 }
 
@@ -368,7 +376,7 @@ export const aiCompleteOf = (view: View | null, project?: string): Complete => (
 // laki-history to a [data-history] box), a menu to search them; a pick replaces the box's text, for you to edit and
 // send. U18: scope, where the box is: its strip's here (This chat, This bot…: its own, with recent's messages the file
 // doesn't have yet), Project and All (where each went); it opens on the first that has any. Short, above the box.
-// ponytail: the filter reads a prompt's first 120 characters (the menu's label) and where and when it went
+// The filter reads every prompt whole (20,000 characters of each), then draws 300 (U307)
 export type HistScope = PromptScope & { here?: string; recent?: () => { text: string; at: number }[] }
 export function usePromptHistory(box: RefObject<HTMLTextAreaElement | null>, pick: (text: string) => void, scope: HistScope = {}): [ReactNode, () => void] {
   const [menu, openMenu] = useMenu()
@@ -385,9 +393,9 @@ export function usePromptHistory(box: RefObject<HTMLTextAreaElement | null>, pic
       const show = (m: PromptMode) => {
         const list = of(m)
         openMenu(at, [
-          { filter: list.length ? `Search ${list.length} prompt${list.length === 1 ? '' : 's'}…` : 'No prompts yet', cap: true },
+          { filter: list.length ? `Search ${list.length} prompt${list.length === 1 ? '' : 's'}…` : 'No prompts yet', cap: true, max: 300 },
           ...(modes.length > 1 ? [{ seg: modes.map(x => ({ label: names[x], on: x === m, run: () => show(x) })), ...(m === first && first !== modes[0] && { note: `None from ${names[modes[0]].toLowerCase()} yet` }) }] : []),
-          ...list.slice(0, 300).map(x => ({ label: x.text.replace(/\s+/g, ' ').slice(0, 120), sub: [m !== 'here' && (x as { where?: string }).where, ago(x.at)].filter(Boolean).join(' · '), tip: x.text.length > 120 ? x.text.slice(0, 600) : undefined, run: () => (pick(x.text), requestAnimationFrame(() => (el.focus(), el.setSelectionRange(x.text.length, x.text.length)))) }) as MenuItem),
+          ...list.map(x => ({ label: x.text.replace(/\s+/g, ' ').slice(0, 120), find: x.text.length > 120 ? x.text.slice(0, 20000).replace(/\s+/g, ' ').toLowerCase() : undefined, sub: [m !== 'here' && (x as { where?: string }).where, ago(x.at)].filter(Boolean).join(' · '), tip: x.text.length > 120 ? x.text.slice(0, 600) : undefined, run: () => (pick(x.text), requestAnimationFrame(() => (el.focus(), el.setSelectionRange(x.text.length, x.text.length)))) }) as MenuItem),
         ])
       }
       show(first)

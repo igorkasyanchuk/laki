@@ -30,7 +30,7 @@ import { popupShow } from './alerts.ts'
 import { CALL_TIMEOUT, decideSend, type Got, hookSend, llmSend, type Send, why } from './flowSend.ts'
 import { subjectFrom, subjectOf } from '../shared/flowSubject.ts'
 import { SCHEMA_KINDS, answerAsk, carryFromRun, filesOf, jsonOf, nextAsk, quickWait, simWay, eventVars, FIXTURE_DIR, fixtureVars, simPath, type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, exitsOf, fill, FLOW_ENDED, ID, inputVals, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
-import { capOver, dayOver } from './cap.ts'; import { BUSY, busyPhase } from '../shared/screens.ts'
+import { capOver, dayOver } from './cap.ts'; import { netHolds } from './offline.ts'; import { BUSY, busyPhase } from '../shared/screens.ts'
 import { awake, napAdd, napsGet, napsSet, napTick, wokeAt } from './flowSleep.ts'; import { DAY_WAITS, dayClock, dayHolds, dayKid, dayStill } from './flowDay.ts'
 import { addTab, clients, rtOf, answer as coreAnswer, broadcast, changed, findProject, findWs, modelCheck, modelKnown, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { stopTurn } from './stopWhy.ts'
@@ -1250,8 +1250,8 @@ function agent(r: FlowRun, b: Block) {
     const mode = permWords(perm ?? profileOf(preset)?.perm, fast ?? profileOf(preset)?.fast, ag)
     // R8: over a spend cap its prompt waits in the new tab's queue (core's spawnTab), as one sent to a busy tab does
     // (the block's timeout starts once it's typed in: agentTick)
-    queued = capOver(ws.id) && !!tab.queue?.includes(prompt) // not promptTyped's own moment in the queue
-    say(r, `${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${forkOf ? ' (the last run’s chat, forked)' : ''}${action ? ` · ${action.name}` : ''}${queued ? ' (its prompt waits: over the spend cap)' : ''}`, prompt)
+    queued = (capOver(ws.id) || netHolds(tab)) && !!tab.queue?.includes(prompt) // not promptTyped's own moment in the queue; R373: or this Mac offline
+    say(r, `${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${forkOf ? ' (the last run’s chat, forked)' : ''}${action ? ` · ${action.name}` : ''}${queued ? ` (its prompt waits: ${capOver(ws.id) ? 'over the spend cap' : 'this Mac is offline'})` : ''}`, prompt)
   }
   if (made) metered(r, b, tab, !forkOf) // a new chat costs nothing yet; a fork's copied lines aren't this turn's
   r.tabs[b.id] = tab.id
@@ -1645,8 +1645,8 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
       } else {
         if (chat !== undefined) say(`${blockName(b)}: its tab is gone after the restart: a new one`)
         const mode = permWords(perm ?? profileOf(preset)?.perm, b.fast || profileOf(preset)?.fast, ag)
-        if (capOver(ws.id) && tab.queue?.includes(prompt)) queued = prompt // R8: not promptTyped's own moment in the queue
-        say(`${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${queued ? ' (its prompt waits: over the spend cap)' : ''}`, prompt)
+        if ((capOver(ws.id) || netHolds(tab)) && tab.queue?.includes(prompt)) queued = prompt // R8: not promptTyped's own moment in the queue; R373: or this Mac offline
+        say(`${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${queued ? ` (its prompt waits: ${capOver(ws.id) ? 'over the spend cap' : 'this Mac is offline'})` : ''}`, prompt)
         go()
       }
       let ending = false // its end taken: done once core's deliver is past

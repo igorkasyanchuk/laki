@@ -23,6 +23,7 @@ export type Link =
   | { to: 'onboard' }
   | { to: 'desk' }
   | { to: 'uikit'; icons?: boolean; can?: boolean } // laki://uikit[/icons|/can]: the UI kit's page, its icon gallery, or What it can do
+  | { to: 'glance' } // laki://glance (F283)
   | { to: 'toolbar' } // laki://toolbar: Customize toolbar (View › Customize Toolbar…)
   | { to: 'usage'; range?: 'today' } // laki://usage: the Usage page (the menu bar Inbox's Today line); ?range=today: its Today (U90)
   | { to: 'workflows'; id: string; source: 'yours' | 'project'; project?: string; run?: boolean; open?: string } // laki://workflows/<id>?source=yours|project[&project=<id>][&run=1]: Workflows on it, its Run sheet with run (the talk pill's Run <workflow>); &open=<run id>: that run's page (a card's Open its run)
@@ -81,6 +82,8 @@ export function parseLink(url: string): Link | null {
       return { to: 'onboard' }
     case 'desk':
       return { to: 'desk' }
+    case 'glance':
+      return { to: 'glance' }
     case 'uikit':
       return { to: 'uikit', ...(arg === 'icons' && { icons: true }), ...(arg === 'can' && { can: true }) }
     case 'starters':

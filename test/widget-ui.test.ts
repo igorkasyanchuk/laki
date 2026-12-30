@@ -115,10 +115,10 @@ test('UI kit: diff, log, steps, board, tree, json, meter, countdown, toggle and 
   assert.doesNotMatch(mt, />c</, 'zero: no part')
   // a countdown: in, soon (warn), past (ago, or its words)
   const cd = (to: number, extra = {}) => draw({ type: 'countdown', to: '{{t}}', label: 'go', ...extra }, { t: to })
-  assert.match(cd(Date.now() + 3 * 86_400_000 + 7_230_000), /class="k-cd"[^>]*><b>in 3d 2h<\/b><span>go/)
-  assert.match(cd(Date.now() + 90 * 60_000 + 30_000), /class="k-cd t-warn"[^>]*><b>in 1h 3\dm/)
-  assert.match(cd(Date.now() - 3 * 3_600_000), /class="k-cd t-muted"[^>]*><b>3 hours ago/)
-  assert.match(cd(Date.now() - 1000, { past: 'Frozen' }), /<b>Frozen<\/b>/)
+  assert.match(cd(Date.now() + 3 * 86_400_000 + 7_230_000), /class="k-cd"[^>]*><b[^>]*>in 3d 2h<\/b><span>go/)
+  assert.match(cd(Date.now() + 90 * 60_000 + 30_000), /class="k-cd t-warn"[^>]*><b[^>]*>in 1h 3\dm/)
+  assert.match(cd(Date.now() - 3 * 3_600_000), /class="k-cd t-muted"[^>]*><b[^>]*>3 hours ago/)
+  assert.match(cd(Date.now() - 1000, { past: 'Frozen' }), /<b[^>]*data-past="Frozen"[^>]*>Frozen<\/b>/)
   assert.match(draw({ type: 'countdown', to: 'nope' }, {}), /<b>–<\/b>/)
   // a toggle: runs its action with what it's turned to; checked as a run
   assert.match(draw({ type: 'toggle', label: 'Flag', on: 'f', run: 'flag' }, { f: true }), /role="switch" aria-checked="true" class="k-toggle on"[^>]* data-run="flag" data-arg="off"/)
@@ -874,4 +874,32 @@ test('UI kit: a palette’s “Nothing matches” as a search leaves no row', ()
   assert.deepEqual([rows.map(r => r.hidden), none.hidden], [[true, true], false], 'a key’s letter isn’t a row’s word')
   type('')
   assert.deepEqual([rows.map(r => r.hidden), none.hidden], [[false, false], true])
+})
+
+test("U348: relative times stay true between fetches: the kit's HTML has each moment, the tick says it anew, writing only what changed", t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1_800_000_000_000 })
+  const now = Date.now()
+  const draw = (spec: object, data: object) => uiHtml(spec, { data, config: {}, at: now }, { full: true })
+  assert.match(draw({ type: 'list', each: 'l', title: '{{n}}', accessories: [{ ago: '{{t}}' }] }, { l: [{ n: 'a', t: new Date(now - 120_000).toISOString() }] }), new RegExp(`data-ago="${now - 120_000}"[^>]*>2 minutes ago<`))
+  assert.match(draw({ type: 'countdown', to: '{{t}}', soon: 2, past: 'Out' }, { t: now + 3_600_000 }), new RegExp(`class="k-cd t-warn"[^>]*><b data-until="${now + 3_600_000}" data-past="Out" data-soon="2">in 1h 0m<`))
+  // a tiny DOM: what the tick reads and writes, each write counted
+  const wrote: string[] = []
+  const el = (attrs: Record<string, string>, text: string, box?: { on: Set<string> }) => ({
+    get textContent() { return text },
+    set textContent(v: string) { wrote.push(v), (text = v) },
+    getAttribute: (k: string) => attrs[k] ?? null,
+    closest: () => box && { classList: { toggle: (c: string, on: boolean) => void (on ? box.on.add(c) : box.on.delete(c)) } },
+  })
+  const box = { on: new Set(['t-warn']) }
+  const a = el({ 'data-ago': String(now - 120_000) }, '2 minutes ago')
+  const iso = el({ 'data-ago': new Date(now - 86_400_000).toISOString() }, '1 day ago')
+  const bad = el({ 'data-ago': 'soon' }, 'whenever')
+  const cd = el({ 'data-until': String(now + 3_600_000), 'data-past': 'Out', 'data-soon': '2' }, 'in 1h 0m', box)
+  const root = { addEventListener: () => {}, removeEventListener: () => {}, querySelectorAll: (q: string) => (q === '[data-ago]' ? [a, iso, bad] : q === '[data-until]' ? [cd] : []) }
+  const off = uiBehave(root as never, () => {})
+  assert.deepEqual(wrote, [], 'true already: nothing written')
+  t.mock.timers.tick(3_600_000)
+  assert.deepEqual([a.textContent, iso.textContent, bad.textContent, cd.textContent], ['1 hour ago', '1 day ago', 'whenever', 'Out'])
+  assert.deepEqual([...box.on], ['t-muted'])
+  off()
 })

@@ -74,3 +74,8 @@ U92: the bot page card (bots.css `.bot-page-card`) and the Canvas (canvas.css `.
 V70: Conflicts' file tabs (`.cf-files`), Artifacts' kind chips (`.art-chips`) and the Board's project filter (`.board-filter`) are slide.ts groups too (FROSTED_ONLY: they slide in Frosted, their own fills stand elsewhere); each sheet draws its `.slid::before` glass capsule on the spring, as My Desk's tabs.
 
 V71: in Frosted the flat cards beside glass take its tokens (`--f-fill`, `--f-hi`, `--f-edge`): a bot's batch and plan (`.bot-batch`), the Reader's shown card and extension chips (`.rd-shown`, `.rd-ext-item`), a window's answer box (`.shown-answer`, its edge the accent) and Ship's blocks (`.ship-check`, `.ship-split`).
+
+A bot's own window (B40, `src/main/botWindow.ts`, `?window=bot&bot=<id>`): `panelWin`, as a floated tab's, one per bot; its page is `BotAlone` (Bots.tsx, loaded lazily by NewWindow.tsx): the Bots page's `BotChats` alone, so its
+cards, steps, threads and box are the same code. An app window says whose chat it shows (`botSeen`); `botHides` (`shared/botWindow.ts`) hides the bot's window while that one is in front. Its bounds and whether it was out at quit:
+`bot-windows.json` (userData), opened again as the first app window asks `botsOut`. The draft is one (`useDraft` hears the other window's `storage` event, and never writes back what it only heard). Tested in
+`test/bot-window.test.ts` and test:ui's `bots-detach`.

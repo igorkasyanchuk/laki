@@ -1,0 +1,19 @@
+/* F283: Glance (Glance.tsx): cards by project; an open one as wide as the page */
+.glance { display: flex; flex-direction: column; gap: var(--sp-6); }
+.page-body > .glance { margin: 0 auto; } /* from the top, few cards too */
+.glance h3 { margin: 0 0 var(--sp-4); font-size: var(--fs-3); color: var(--muted); }
+.gl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--sp-5); align-items: start; }
+.gl-card { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); overflow-wrap: anywhere; }
+.gl-card.open { grid-column: 1 / -1; }
+.gl-card > header { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.gl-title { flex: 1; min-width: 0; text-align: left; white-space: normal; font-weight: 600; color: var(--fg); }
+.gl-new { flex: none; padding: 0 var(--sp-3); border-radius: var(--r-pill); background: var(--accent); color: var(--accent-fg); font-size: var(--fs-1); }
+.gl-card .md { padding: 0; } /* in line with the card's title */
+.gl-start { max-height: 96px; overflow: hidden; mask-image: linear-gradient(#000 60%, transparent); }
+.gl-start > .md > :first-child { margin-top: 0; }
+.gl-checks { display: flex; flex-direction: column; gap: var(--sp-2); }
+.gl-checks label { display: flex; align-items: flex-start; gap: var(--sp-3); cursor: var(--cur-act); }
+.gl-checks label:hover span { color: var(--accent); }
+.gl-checks input { width: auto; margin: 2px 0 0; }
+.gl-checks .done { color: var(--muted); text-decoration: line-through; }
+.gl-link { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; text-align: left; white-space: normal; }

@@ -44,7 +44,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/prices'
-import { keepsEnd, lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, reusePrompt, saidTime, type ReaderKid, type ReaderLine, readerShown, type ReaderTools, readerTimes, replySource, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions, withPaths } from './text'
+import { jumpStep, keepsEnd, lastStep, latestSays, type LeftAt, leftAt, type Mention, pathText, picsIn, promptsOf, reusePrompt, saidTime, type ReaderKid, type ReaderLine, READ_MAX, readerShown, type ReaderTools, readerTimes, replySource, replyTo, retrying, retryText, saidAt, sendsToEnd, silentFor, toolSummary, quoteOf, unsentInto, withMentions, withPaths } from './text'
 import { sendIs } from '../../shared/keys'
 import { limitSaid, optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies, selReplies } from '../../shared/nextStep'
@@ -350,10 +350,10 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     return () => clearTimeout(t)
   }, [said, tab.status, paneW])
   const latest = latestSays(away, said ?? [], (said?.length ?? 0) + earlier)
-  const more = () => {
+  const more = (n = (said?.length ?? 0) + 200) => {
     const s = scroll.current
     if (s) anchor.current = s.scrollHeight - s.scrollTop
-    setWider({ tab: tab.id, n: (said?.length ?? 0) + 200 })
+    setWider({ tab: tab.id, n })
   }
   const askBox = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -572,20 +572,35 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
     const went = fold && was.fold && was.tab === tab.id && !pinned.current ? shown.flatMap((s, i) => (!s && was.shown[earlier + i - was.earlier] ? [earlier + i] : [])) : []
     if (went.length) openAll(went)
   }
-  // a jump: its message found, its hidden run shown, scrolled to the middle and lit a moment. Not among them yet: the
-  // next read (ponytail: one older than the Reader's last 400 messages never is)
+  // a jump: its message found, its hidden run shown, scrolled to the middle and lit a moment. Not among them yet: more of
+  // the chat read, once per answered read (U303, jumpStep), a line at the top meanwhile
+  const askedAt = useRef<Said[]>(undefined)
+  const [lost, setLost] = useState(false)
   useEffect(() => {
-    if (!jump || !said) return
+    if (!lost) return
+    const t = setTimeout(() => setLost(false), 8000)
+    return () => clearTimeout(t)
+  }, [lost])
+  useEffect(() => {
+    if (!jump || !said || askedAt.current === said) return
     const i = saidAt(said, jump)
-    if (i < 0) return
+    const to = jumpStep({ i, read: said.length, earlier, at: jump.at, from: said.find(s => s.at)?.at })
+    if (typeof to === 'object') return void ((askedAt.current = said), more(to.widen))
     setJump(undefined)
+    if (to === 'gone') return setLost(true)
+    setLost(false)
     toMsg(i)
   }, [jump, said, shown])
+  // Search earlier (the find bar's): the same words in twice as much of the chat, what's folded there opened too
+  const finding = useRef('')
+  const deeper = useRef(false)
+  useEffect(() => void (deeper.current && finding.current && ((deeper.current = false), findIn(finding.current))), [said])
   // ⌘F's words in what's folded: opened, so they're found
   const findIn = (word: string) => {
     const at = (said ?? NONE).flatMap((x, i) => (!shown[i] && x.text.toLowerCase().includes(word) ? [earlier + i] : []))
     if (at.length) pin(false), openAll(at)
   }
+  const deep = earlier > 0 && (said?.length ?? 0) < READ_MAX
   const toMsg = (i: number, steps = false /* its run's steps too */) => {
     if (i < 0) return
     let f = i // its hidden run's first line (flush's key)
@@ -678,7 +693,7 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
         delete s.dataset.jumped
       }}>
         <ScrollEdge glass />
-        <DiffFind at={scroll} what="the chat" unfold={findIn} /> {/* ⌘F: the chat's words, as a diff's (Diff.tsx), from the selection */}
+        <DiffFind at={scroll} what="the chat" unfold={findIn} onWord={w => void (finding.current = w)} older={deep ? { says: `in the newest ${said?.length.toLocaleString()}`, run: () => ((deeper.current = true), more(Math.min(READ_MAX, (said?.length ?? 0) * 2))) } : undefined} /> {/* ⌘F: the chat's words, as a diff's (Diff.tsx), from the selection */}
         {/* a picture in a message opens large (one in a link stays the link's), zooming from where it was */}
         <div
           className="reader-col"
@@ -689,8 +704,9 @@ export function Reader({ tab, project, api, active, look = {}, pulse, onReply, o
             if (img) openPic(img)
           }}
         >
-          {earlier > 0 && (said?.length ?? 0) < 4000 /* the daemon's most (meters.ts READ_MAX) */ && (
-            <button type="button" className="reader-earlier" onClick={more}>
+          {(jump || lost) && <div className="reader-going small muted" role="status">{lost ? `That message isn't in ${deep ? 'the part' : 'what'} the Reader can read` : `Going to ${jump?.at ? new Date(jump.at).toLocaleDateString([], { day: 'numeric', month: 'short' }) : 'the message'}…`}</div>}
+          {deep && (
+            <button type="button" className="reader-earlier" onClick={() => more()}>
               Load earlier messages ({earlier} more)
             </button>
           )}

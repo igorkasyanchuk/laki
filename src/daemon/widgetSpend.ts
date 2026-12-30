@@ -7,6 +7,8 @@ type Has = { spent?: Spent; capUsd?: number }
 export const CAP = { min: 0.05, max: 100 } as const
 export const spentOn = (s: Has, now = Date.now()): Spent => (d => (s.spent?.day === d ? s.spent : { day: d, usd: 0, runs: 0 }))(dayKey(new Date(now)))
 export const spentMore = (s: Has, cost: number | undefined, now = Date.now()): Spent => (x => ({ ...x, usd: x.usd + (cost ?? 0), runs: x.runs + 1, ...(cost === undefined && { noCost: (x.noCost ?? 0) + 1 }) }))(spentOn(s, now))
+// U244: the events its full queue dropped today
+export const droppedOn = (s: { dropped?: { day: string; n: number } }, now = Date.now()) => (s.dropped?.day === dayKey(new Date(now)) ? s.dropped.n : 0)
 const usd = (n: number) => `$${n.toFixed(2)}`
 export const capSays = (s: Has, now = Date.now()): string | undefined => (x => (s.capUsd && x.usd >= s.capUsd ? `paused: ${usd(x.usd)} of ${usd(s.capUsd)} a day: runs again tomorrow` : undefined))(spentOn(s, now))
 // as typed: '' or null none

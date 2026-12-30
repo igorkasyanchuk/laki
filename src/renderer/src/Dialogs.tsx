@@ -92,6 +92,7 @@ export const PRELOAD = {
   board: () => import('./Board'),
   schedules: () => import('./Schedules'),
   calendar: () => import('./Calendar'),
+  glance: () => import('./Glance'),
   watch: () => import('./Watch'),
   usage: () => import('./UsagePage'),
 }
@@ -126,6 +127,7 @@ const BotsPage = lazyPage(() => PRELOAD.bots().then(m => m.BotsPage), 'Bots')
 const BoardPage = lazyPage(() => PRELOAD.board().then(m => m.BoardPage), 'Board')
 const SchedulesPage = lazyPage(() => PRELOAD.schedules().then(m => m.SchedulesPage), 'Scheduled')
 const CalendarPage = lazyPage(() => PRELOAD.calendar().then(m => m.CalendarPage), 'Calendar')
+const GlancePage = lazyPage(() => PRELOAD.glance().then(m => m.GlancePage), 'Glance')
 const WatchPage = lazyPage(() => PRELOAD.watch().then(m => m.WatchPage), 'Watch')
 const UsagePage = lazyPage(() => PRELOAD.usage().then(m => m.UsagePage), 'Usage')
 const StarterLazy = lazy(() => PRELOAD.uikit().then(m => ({ default: m.StarterPicker })))
@@ -478,6 +480,7 @@ export function Pages({ app }: { app: AppCtx }) {
             place: (id, place, on) => (on ? extCfg.set(id, { place, on }) : call('widgetSet', { id, place, ...(on !== undefined && { on }) })), // on: a repo's sheet first
             build: aiOn(settings) ? start => setDialog({ extension: '', back: 'desk', start }) : undefined, // a new extension's page, its first ask Build with AI's: it writes one placed on the Desk
             save: o => api.call('settingsSet', { ...(o.tiles && { deskTiles: o.tiles }), ...(o.tabs && { deskTabs: o.tabs }) }),
+            undo: (text, back) => toast(text, back),
             failed: (e, again) => toast(`My Desk wasn't saved: ${e.message}`, again, 'Try again', false, true),
           }}
           onClose={() => setDialog(null)}
@@ -503,6 +506,7 @@ export function Pages({ app }: { app: AppCtx }) {
           <TodoListPage api={{ call: api.call.bind(api) as Call, on: api.on.bind(api) }} onClose={() => setDialog(null)} />
         </Lazy>
       )}
+      {dialog === 'glance' && view.glance && <GlancePage api={api} at={view.glance.at} projects={view.projects} undo={(text, back) => toast(text, back)} onClose={() => setDialog(null)} />}
       {dialog === 'calendar' && calOn && (
         <CalendarPage
           schedules={view.schedules?.filter(s => !s.archived) ?? []}

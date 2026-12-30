@@ -57,7 +57,7 @@ export function widgetTools(o: { ws?: unknown } = {}) {
   const x = typeof o.ws === 'string' ? state.workspaces.find(v => v.id === o.ws) : undefined // a repo's only in its project's workspaces
   return [...widgets.values()].filter(w => onOf(w) && inProj(w, x)).flatMap(w => toolsOf(w).map(([action, t]) => ({ tool: `${w.id}.${action}`, id: w.id, action, name: w.m.name || w.id, description: t.description, input: toolSchema(t), ask: t.ask, ...(scoped(w) && { scope: 'workspace' }), ...(a => a && { agents: a })(agentsOf(w)) })))
 }
-export async function widgetToolCall(o: { id: string; action: string; input?: unknown; from?: { ws?: string; tab?: string; agent?: string } }): Promise<{ ok: boolean; output: string; error?: string }> {
+export async function widgetToolCall(o: { id: string; action: string; input?: unknown; from?: { ws?: string; tab?: string; agent?: string } }): Promise<{ ok: boolean; output: string; error?: string; note?: string /* F132: how long it waited */ }> {
   const w = find(String(o.id))
   if (!onOf(w)) throw new Error(OFF(w))
   const a = w.m.actions && Object.hasOwn(w.m.actions, o.action) ? w.m.actions[o.action] : undefined
@@ -71,9 +71,9 @@ export async function widgetToolCall(o: { id: string; action: string; input?: un
   const tab = from.tab ? state.tabs.find(v => v.id === from.tab) : undefined
   const key = grantKey(w, o.action, true) // before the ask: approve refuses a change since, so Always is for what was shown
   let how = t.ask === 'never' ? 'never' : 'always' // 'always': granted before
-  if (t.ask === 'always' || (t.ask === 'first' && !state.widgetGrants?.[ws]?.includes(key))) {
+  if (t.ask === 'always' || (t.ask === 'first' && !granted(key, ws))) {
     how = await approve(w, o.action, { description: t.description, ask: t.ask, input, ws, tab: tab?.id ?? from.tab, agent: from.agent ?? tab?.name })
-    if (how === 'always' && t.ask === 'first') grant(w, o.action, ws, key)
+    if (t.ask === 'first') keepGrant(w, o.action, ws, key, how)
   }
   const env = Object.fromEntries(Object.entries(input).map(([k, v]) => [`WIDGET_INPUT_${k.toUpperCase()}`, Array.isArray(v) ? v.join(',') : typeof v === 'boolean' ? (v ? '1' : '') : String(v ?? '')]))
   const why = `${ws || 'no workspace'}${from.tab ? `/${from.tab}` : ''}${from.agent ? ` (${from.agent})` : ''}, allowed ${how}`
@@ -82,8 +82,12 @@ export async function widgetToolCall(o: { id: string; action: string; input?: un
   if (r.ok && (r.toast || r.modal || r.close)) broadcast({ ev: 'widget-say', widget: w.id, ws: x?.id, toast: r.toast, modal: r.modal, close: r.close })
   const { output, cut } = toolOutput(w.id, r.stdout ?? '', masker(w), state.workspaces.find(v => v.id === ws)) // F128
   if (cut) wLog(w, `tool ${o.action}: its output is long: ${cut}. Print less, or a way to ask for a part`, 'warn')
-  return r.ok ? { ok: true, output } : { ok: false, output, error: r.error }
+  return { ...(r.ok ? { ok: true, output } : { ok: false, output, error: r.error }), ...(r.note && { note: r.note }) }
 }
+// U242: an Always in its workspace, or in its whole project (`project:<id>`)
+const projKey = (ws: string) => (p => p && `project:${p}`)(state.workspaces.find(v => v.id === ws)?.project)
+export const granted = (key: string, ws: string) => [ws, projKey(ws)].some(k => k !== undefined && state.widgetGrants?.[k]?.includes(key))
+export const keepGrant = (w: Entry, action: string, ws: string, key: string, how: string) => (at => at !== undefined && grant(w, action, at, key))(how === 'always' ? ws : how === 'project' ? projKey(ws) : undefined)
 // the workspaces with an Always for it (none given: no hash made)
 export const grantsOf = (w: Entry, action: string) => !Object.values(state.widgetGrants ?? {}).some(l => l.some(k => k.startsWith(`${w.id}.${action}#`))) ? [] : (k => Object.keys(state.widgetGrants ?? {}).filter(ws => state.widgetGrants![ws].includes(k)))(grantKey(w, action))
 // an Always: that action as it is (key: grantKey) in that workspace ('' none); one made for its older files goes
@@ -175,10 +179,10 @@ export function allowOf(w: Entry) {
   w.s = { ...w.s, allow: undefined, allowFor: undefined }
   wLog(w, 'its prompts changed: the tools its agent was allowed go (asked again)', 'warn')
 }
-// the app's answer (its dialog, a notification's button): once, always, or deny
+// the app's answer (its dialog, a notification's button): once, always, project (U242) or deny
 export function widgetToolAnswer(o: { req: string; allow: string }) {
   const f = asking.get(String(o.req))
   if (!f) return { ok: false } // answered elsewhere, or timed out
-  f(['once', 'always', 'deny'].includes(o.allow) ? o.allow : 'deny')
+  f(['once', 'always', 'project', 'deny'].includes(o.allow) ? o.allow : 'deny') // project: from the window alone (main.ts)
   return { ok: true }
 }

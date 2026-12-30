@@ -4,7 +4,8 @@
 // with the user's config. Only a list of them stays in memory: the page and the data are read when the app shows one.
 // Its logs, events (gates, streams), tools, trust, files and dev parts are widgetLogs.ts, widgetEvents.ts,
 // widgetTools.ts, widgetTrust.ts, widgetFiles.ts and widgetDev.ts, which it re-exports.
-import { capOk, capSays, type Spent, spentMore, spentOn } from './widgetSpend.ts'
+import { offlineSaid } from '../shared/netFail.ts'
+import { capOk, capSays, droppedOn, type Spent, spentMore, spentOn } from './widgetSpend.ts'
 import { type ChildProcess } from 'node:child_process'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import * as fs from 'node:fs'
@@ -18,7 +19,7 @@ import { codexCost } from '../shared/prices.ts'
 import { pageOf } from '../shared/widgetPage.ts'
 import { fill, hasFull, hasScript, openOk, render, sayOf, templateError, viewOf, type WidgetSay } from '../shared/widget.ts'
 import { termKey, termsOf, type Tone, TONES, uiHtml, uiTree } from '../shared/widgetUi.ts'
-import { actionCmd, actionMenu, aiActOf, type Fact, FACT_NAMES, gateOf, needsOf, SAMPLE_FACTS, SIZES_ACROSS, TIMEOUTS, timeoutOf, toolOf, whenOf } from '../shared/widgetSchema.ts'
+import { actionCmd, actionMenu, aiActOf, type Fact, FACT_NAMES, gateOf, lockOf, needsOf, SAMPLE_FACTS, SIZES_ACROSS, TIMEOUTS, timeoutOf, toolOf, whenOf } from '../shared/widgetSchema.ts'
 import { newer } from '../shared/update.ts'
 import { VERSION } from '../shared/version.ts'
 import { describeHours, inHours, parseHours } from '../shared/when.ts'
@@ -41,6 +42,7 @@ import { errAt, flushLogs, LOG_RUN, logOn, masker, masks, xlog } from './widgetL
 import { gatesOf, gatesStop, stopStream, streaming, streams, streamSync, toolGateFlag } from './widgetEvents.ts'
 export { toolGateOn } from './widgetEvents.ts'
 import { fixtureNames, fixturesOf } from './widgetDev.ts'
+import { lockTake } from './widgetLock.ts'
 import { aiKey, allowedOf, allowOf, approve, cmdsOf, grantsOf, steering, TOOL_NAME, toolsOf, ungrant, widgetToolCall } from './widgetTools.ts'
 import { dirHash, eachHash, filesHash, notOpened, repoBad, repoFiles } from './widgetTrust.ts'
 import { historyOf, snapshot, statOf } from './widgetFiles.ts'
@@ -68,7 +70,7 @@ export type Manifest = { name?: string; timeout?: number; description?: string; 
 // sample: made-up data in the shape its fetch prints (sampleConfig: settings for it), for a preview before it runs (widgetRender sample)
 // what's stored per widget: the user's choices over the manifest's (config: each setting as text), and the last fetch
 // (at: when it ran; error: why it failed); net: its page may reach https sites (the user's switch, never widget.json's)
-type Store = { spent?: Spent; capUsd?: number; fails?: number; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
+type Store = { awake?: true /* F130: fetched with no window shown too, yours to set */; spent?: Spent; dropped?: { day: string; n: number } /* U244 */; capUsd?: number; fails?: number; fail?: WidgetFail; when?: WidgetWhen | null; order?: number; log?: boolean; hours?: string; trusted?: string;
   files?: Record<string, string>; changed?: boolean; source?: WidgetSource; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: string;
   place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; data?: unknown; at?: number; error?: string; by?: 'ai';
   aiMay?: number; mock?: string; told?: string; allow?: string[]; allowFor?: string } // hours: its own working hours over Settings' (always: none) // allowFor:
@@ -161,6 +163,12 @@ export function wLog(w: { id: string }, text: string | (() => string), level: Lo
 export const fetchable = (w: Entry, ws?: string) => onOf(w) && fetches(w) && !running.has(keyOf(w.id, ws)) && !metaOf(w, ws).mock // on, with a fetch, not fetching now, not showing data put there by hand
 // and its every minutes since the last try, twice that after a failure, 4 times after two, 8 after three or more in a row
 const due = (w: Entry, now: number, ws?: string) => !streaming(w) && sourceOf(w).kind !== 'static' && fetchable(w, ws) && (m => now - (m.at ?? 0) >= everyOf(w) * 60_000 * 2 ** Math.min(m.fails ?? 0, 3))(metaOf(w, ws))
+
+// F130: one that may be fetched with Laki's window closed: it speaks (notify) or only runs in the background, a fetch of
+// its own, not one per workspace nor a stream
+const AWAKE_MIN = 5
+export const mayAwake = (w: Entry) => !scoped(w) && !streaming(w) && fetches(w) && sourceOf(w).kind !== 'static' && (!!w.m.notify || placesOf(w).every(p => p === 'none'))
+export const awakeOn = (w: Entry) => w.s.awake === true && mayAwake(w)
 
 export const storePath = (id: string) => join(dir, 'widget-data', `${id}.json`)
 export const home = (p: string) => (p.startsWith('~/') ? join(homedir(), p.slice(2)) : p)
@@ -382,6 +390,12 @@ function ctxOf(w: Entry, c: unknown, x?: Workspace) {
 // an instance's (or a global one's) data, and its last fetch kept; the in-memory copy follows (a rescan's entry too)
 export const dataOf = (w: Entry, ws?: string): Inst => (ws ? readInst(w.id, ws) : (st => (st?.data !== undefined ? { ...readStore(w.id), data: st.data, at: w.s.at, error: undefined } : readStore(w.id)))(streams.get(w.id))) // a stream's last line, kept every 5 s
 export const metaOf = (w: Entry, ws?: string): Omit<Inst, 'data'> => (ws ? (w.inst.get(ws) ?? {}) : w.s)
+// its words out, as you set it (U344, hide.say): a notification and a toast, a toast alone, or nothing (its log says so)
+function says(w: Entry, notify: string, ws?: string) {
+  const how = (widgets.get(w.id) ?? w).s.hide?.say
+  if (how === 'off') return void wLog(w, 'notify: muted')
+  broadcast({ ev: 'widget-say', widget: w.id, ws, notify, ...(how === 'toast' && { toastOnly: true }) })
+}
 export function keep(w: Entry, ws: string | undefined, f: (s: Inst) => void) {
   const s = ws ? readInst(w.id, ws) : readStore(w.id) // its settings may have changed meanwhile
   const at = s.at
@@ -391,9 +405,9 @@ export function keep(w: Entry, ws: string | undefined, f: (s: Inst) => void) {
   if (!s.error) delete s.fails, delete s.fail
   const said = s.mock || !w.m.notify ? undefined : faceOf(w, s.data, ws, s, w.m.notify)
   if (said !== s.told && !s.mock && s.at !== at) {
-    // told only once someone saw it: on, a window open (else said at its next fetch that has one); empty clears it
+    // told only once someone saw it: on, a window open or, for one kept awake, hidden: its connection posts the notification (else said at its next fetch that has one); empty clears it
     if (!said) s.told = undefined
-    else if (onOf(widgets.get(w.id) ?? w) && shown()) broadcast({ ev: 'widget-say', widget: w.id, ws, notify: said }), (s.told = said)
+    else if (onOf(widgets.get(w.id) ?? w) && (shown() || (awakeOn(w) && clients.size > 0))) says(w, said, ws), (s.told = said)
   }
   if (ws) writeInst(w.id, ws, s)
   else writeStore(w.id, s as Store)
@@ -881,7 +895,9 @@ export const widgetsView = (): WidgetView[] =>
     byAi: w.s.by === 'ai' || undefined,
     log: logOn(w) || undefined,
     keepLog: w.s.log || undefined,
+    awake: mayAwake(w) ? awakeOn(w) : undefined,
     logErr: errAt.get(w.id),
+    dropped: droppedOn(w.s) || undefined,
     gates: (g => (g.length ? g : undefined))([...new Set(gatesOf(w).flatMap(([, x]) => gateOf(x)))]),
     project: w.project,
     repo: w.project && projName(w),
@@ -1154,12 +1170,12 @@ export function widgetsOff() {
 export const AI_MAY = 3600000 // ms: how long an ask in its page's chat lets Laki AI rewrite one of the user's
 // agent: an agent's change (MCP's laki_extension_set, Laki AI's too; laki widget set in an agent's tab): where it shows,
 // its size, every, view, hide and plain settings; never on, network access, its source or a secret: those are the user's
-export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none */; id: string; seen?: string; log?: boolean; source?: WidgetSource | null; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; name?: string; allow?: string[]; hours?: string; when?: unknown; order?: number | null; from?: { ws?: string; tab?: string }; agent?: boolean }) {
+export function widgetSet(o: { awake?: boolean /* F130 */; capUsd?: number | null /* F135: '' or null none */; id: string; seen?: string; log?: boolean; source?: WidgetSource | null; on?: boolean; size?: [number, number]; fit?: boolean; every?: number; view?: WidgetSize; place?: WidgetPlace | WidgetPlace[]; net?: WidgetNet; hide?: WidgetHide; config?: Record<string, string>; ai?: boolean; name?: string; allow?: string[]; hours?: string; when?: unknown; order?: number | null; from?: { ws?: string; tab?: string }; agent?: boolean }) {
   const w = find(o.id)
   const net = o.net === undefined ? undefined : netOf(o.net) // S114: checked before anything is set
   if (o.agent === true || agentCaller(o.from)) {
     if (o.on === true) throw new Error('only you can turn an extension on (Settings › Extensions)') // its code would run unlooked at
-    if ((o.net !== undefined && o.net !== false) || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined || o.capUsd !== undefined) throw new Error(`only you can change ${o.capUsd !== undefined ? 'its spend a day' : o.net !== undefined && o.net !== false ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
+    if ((o.net !== undefined && o.net !== false) || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined || o.capUsd !== undefined || o.hide?.say !== undefined || o.awake !== undefined) throw new Error(`only you can change ${o.awake !== undefined ? "whether it's always on" : o.hide?.say !== undefined ? 'whether it notifies you' : o.capUsd !== undefined ? 'its spend a day' : o.net !== undefined && o.net !== false ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
     const secret = Object.keys(o.config ?? {}).find(k => optionsOf(w).some(x => x.key === k && x.type === 'secret'))
     if (secret) throw new Error(`${secret} is a secret: only you set it (Settings › Extensions)`)
     const steers = Object.keys(o.config ?? {}).find(k => steering(w).has(k))
@@ -1201,9 +1217,12 @@ export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none *
   if (o.view !== undefined) s.view = isSize(o.view) ? o.view : undefined
   if (o.place !== undefined) s.place = (l => (l.length > 1 ? l : l[0]))(placeList(o.place)) // none: widget.json's again
   if (net !== undefined) s.net = net || undefined
+  if (o.awake === true && !mayAwake(w)) throw new Error(`${w.m.name || w.id} can't be always on: one that shows nowhere or has notifications, with a fetch of its own`)
+  if (o.awake !== undefined) s.awake = o.awake === true || undefined
   if (o.log !== undefined) s.log = !!o.log || undefined // off: its file stays until Clear
   const yes = (v: unknown, was?: boolean) => (v === undefined ? was : v === true) || undefined // only true hides
-  if (o.hide) s.hide = (h => (h.refresh || h.at || h.tip ? h : undefined))({ refresh: yes(o.hide.refresh, s.hide?.refresh), at: yes(o.hide.at, s.hide?.at), tip: yes(o.hide.tip, s.hide?.tip) })
+  if (o.hide?.say !== undefined && ![null, '', 'toast', 'off'].includes(o.hide.say as string | null)) throw new Error('its notifications: toast (in Laki alone), off, or empty for all of them')
+  if (o.hide) s.hide = (h => (h.refresh || h.at || h.tip || h.say ? h : undefined))({ say: o.hide.say === undefined ? s.hide?.say : o.hide.say || undefined, refresh: yes(o.hide.refresh, s.hide?.refresh), at: yes(o.hide.at, s.hide?.at), tip: yes(o.hide.tip, s.hide?.tip) })
   if (o.source !== undefined) {
     // null: widget.json's again; a fetch of its own only when it has one
     const bad = o.source?.schema !== undefined && dataSchemaBad(o.source.schema)
@@ -1322,7 +1341,6 @@ export type Failed = Error & { stderr?: string; stdout?: string; exit?: number; 
 // command fixes it, that command (typed in a terminal, never run: the app's termType). Read off what the programs say
 // (sh, curl, gh, glab, node's fetch), in English: ponytail, another locale's words read as exit
 const BIN = /([\w.+-]+): (?:command not found|not found)\b|env: ([\w.+-]+): No such file or directory/
-const OFFLINE = /ENOTFOUND|EAI_AGAIN|getaddrinfo|Could not resolve host|could not resolve|no route to host|network is unreachable|ENETUNREACH|EHOSTUNREACH|error connecting to|check your internet connection|not connected to the internet|offline/i
 const RATE = /rate.limit|HTTP 429|too many requests/i
 const AUTH = /\b(gh|glab) auth login\b|HTTP 40[13]\b|\b40[13] (?:Unauthorized|Forbidden)\b|Bad credentials|authentication (?:required|failed)|requires authentication|not logged in|not authenticated|unauthorized/i
 export function failOf(f: Failed): WidgetFail {
@@ -1333,7 +1351,7 @@ export function failOf(f: Failed): WidgetFail {
   const bin = (m => m?.[1] ?? m?.[2])(BIN.exec(said))
   if (f.exit === 127 || /command not found/i.test(said)) return { kind: 'missing-bin', hint: bin ? `${bin} isn’t installed, or not on the PATH its commands get` : 'A program it runs isn’t installed', ...(bin && /^[\w.+-]+$/.test(bin) && { cmd: `brew install ${bin}` }) } // ponytail: Homebrew's name for it, edited before Enter
   if (RATE.test(said)) return { kind: 'rate-limit', hint: /\bgh\b|github/i.test(said) || f.gh ? 'GitHub’s rate limit: it tries again later' : 'Rate limited: it tries again later' }
-  if (OFFLINE.test(said)) return { kind: 'offline', hint: 'Offline: it shows its last data and tries again' }
+  if (offlineSaid(said)) return { kind: 'offline', hint: 'Offline: it shows its last data and tries again' }
   if (f.held?.length) return { kind: 'auth', hint: heldSays(f.held) }
   const who = /\bglab\b/.test(said) ? 'glab' : /\bgh\b/.test(said) ? 'gh' : undefined
   if (AUTH.test(said)) return { kind: 'auth', hint: who ? `${who} isn’t signed in` : 'Not signed in, or not allowed', ...(who && { cmd: `${who} auth login` }) }
@@ -1405,7 +1423,7 @@ export function exec(w: Entry, cmd: string, args: string[], extra: Record<string
       no(Object.assign(new Error(mask(late ?? (lastLine(stderr) || lastLine(stdout) || e.message))), { stderr: held.length ? `${mask(stderr).trimEnd()}\n[Laki] ${heldSays(held)}` : mask(stderr), ...(held.length && { held }), stdout: mask(stdout), exit: typeof e.code === 'number' ? e.code : undefined, timedOut: !!e.killed && e.message !== 'maxBuffer exceeded', ...gh }))
     })
     execs.add(p)
-    own(p, `Extension · ${w.m.name || w.id}`)
+    own(p, `Extension · ${w.m.name || w.id}${awakeOn(w) ? ' (always on)' : ''}`)
   })
 }
 
@@ -1706,7 +1724,7 @@ function filesOut(w: Entry, raw: unknown, ws: Workspace | undefined, action: str
   if (bad.length) wLog(w, `action ${action}: files refused (${FILES_OUT} at most, each a file inside its workspace, its storage or the extension's folder): ${bad.map(b => String(b).slice(0, 200)).join(', ')}`, 'warn')
   return out
 }
-export async function widgetAction(o: { id: string; action: string; arg?: string; ws?: string; from?: { ws?: string; tab?: string }; ctx?: WidgetCtx }, why?: string, ev?: Ev): Promise<{ ok: boolean; out?: string; error?: string; fail?: WidgetFail; stdout?: string; insert?: string; open?: string; files?: ActionFile[] } & WidgetSay> {
+export async function widgetAction(o: { id: string; action: string; arg?: string; ws?: string; from?: { ws?: string; tab?: string }; ctx?: WidgetCtx }, why?: string, ev?: Ev): Promise<{ ok: boolean; note?: string; out?: string; error?: string; fail?: WidgetFail; stdout?: string; insert?: string; open?: string; files?: ActionFile[] } & WidgetSay> {
   const w = find(o.id)
   const gone = scoped(w) ? ev?.gone : undefined
   const x = gone ? undefined : wsOf(w, o.ws) // a scope workspace one's: the workspace it was clicked in
@@ -1739,13 +1757,21 @@ export async function widgetAction(o: { id: string; action: string; arg?: string
       return { ok: false, error: (e as Error).message }
     }
   }
-  wLog(w, `action ${o.action}${o.arg ? ` (${String(o.arg).slice(0, 200)})` : ''}`)
-  if (!gone) await factsFor(w, x)
+  // F132: its lock: one at a time; what waited runs only as it was when it was asked for
+  const lock = lockOf(o.action, def)
+  const was = lock ? filesHash(w, true) : ''
+  const held = lock ? await lockTake(`${w.id}:${lock}`, o.action, x?.name ?? x?.id) : undefined
+  if (held && 'busy' in held) return { ok: false, error: held.busy }
+  const now = held?.waited ? widgets.get(w.id) : w
+  if (!now || !onOf(now) || (held?.waited && filesHash(now, true) !== was)) return held?.free(), { ok: false, error: `${w.m.name || w.id} ${o.action}: ${now && onOf(now) ? 'its files changed' : 'it went off'} while it waited: not run` }
+  const waited = held && held.waited > 2000 ? `waited ${Math.round(held.waited / 1000)} s for its lock` : undefined
+  wLog(w, `action ${o.action}${o.arg ? ` (${String(o.arg).slice(0, 200)})` : ''}${waited ? `: ${waited}` : ''}`)
+  if (!gone) await factsFor(w, x).catch((e: Error) => (held?.free(), Promise.reject(e)))
   const reason = why ?? `action:${o.action}`
   const t0 = Date.now()
   try {
     const { out, err, gh }: Ran = ai ? { out: await aiAnswer(w, o.action, ai, String(o.arg ?? ''), x, ctx?.info), err: '' } : await exec(w, '/bin/sh', ['-c', cmd!], { WIDGET_ARG: String(o.arg ?? ''), LAKI_REFRESH_REASON: reason, ...wsEnv(w, x, gone), ...ctx?.env, ...ev?.env }, ev?.stdin, timeout(isObj(def) ? def.timeout : undefined, TIMEOUTS.action))
-    ran(k, { at: t0, ms: Date.now() - t0, reason, why: ev?.why, action: o.action, ok: true, bytes: Buffer.byteLength(out), stderr: tail(err), exit: 0, gh }, err)
+    ran(k, { at: t0, ms: Date.now() - t0, reason, why: [ev?.why, waited].filter(Boolean).join(', ') || undefined, action: o.action, ok: true, bytes: Buffer.byteLength(out), stderr: tail(err), exit: 0, gh }, err)
     wLog(w, `action ${o.action} done: ${lastLine(out) ?? 'printed nothing'}`)
     let j: Record<string, unknown> | undefined
     for (const s of ai ? [lastJson(out)] : [out, lastLine(out)]) // all of it, or its last line after some log lines; an agent's json block
@@ -1771,13 +1797,15 @@ export async function widgetAction(o: { id: string; action: string; arg?: string
     if (open !== undefined && !openOk(open)) wLog(w, `action ${o.action}: open refused, not an http(s), mailto or laki:// link: ${String(open).slice(0, 200)}`, 'warn')
     const files = j && 'files' in j && !ev ? filesOut(w, j.files, x ?? state.workspaces.find(v => v.id === ctx?.info.ws?.id), o.action) : undefined
     const told = j ? tell(w, x ?? state.workspaces.find(v => v.id === ev?.of), j, ev?.hid) : undefined
-    return { ok: true, ...(say ?? { out: told ?? lastLine(out) }), ...(ev?.full && { stdout: out }), ...(insert !== undefined && { insert: insert.slice(0, INSERT_MAX) }), ...(openOk(open) && !ev && { open }), ...(files?.length && { files }), ...(typeof j?.send === 'string' && j.send.trim() && !ev && { send: j.send.trim().slice(0, INSERT_MAX) }) } // send: to the workspace's agent, the app asks first (widgetDo's send)
+    return { ok: true, ...(waited && { note: waited }), ...(say ?? { out: told ?? lastLine(out) }), ...(ev?.full && { stdout: out }), ...(insert !== undefined && { insert: insert.slice(0, INSERT_MAX) }), ...(openOk(open) && !ev && { open }), ...(files?.length && { files }), ...(typeof j?.send === 'string' && j.send.trim() && !ev && { send: j.send.trim().slice(0, INSERT_MAX) }) } // send: to the workspace's agent, the app asks first (widgetDo's send)
   } catch (e) {
     const f = e as Failed
     const kind = f.changed ? undefined : failOf(f)
-    ran(k, { at: t0, ms: Date.now() - t0, reason, why: ev?.why, action: o.action, ok: false, bytes: 0, error: f.message, stderr: tail(f.stderr), exit: f.exit, gh: f.gh, ...(kind && { kind: kind.kind, hint: kind.hint }) }, f.stderr)
+    ran(k, { at: t0, ms: Date.now() - t0, reason, why: [ev?.why, waited].filter(Boolean).join(', ') || undefined, action: o.action, ok: false, bytes: 0, error: f.message, stderr: tail(f.stderr), exit: f.exit, gh: f.gh, ...(kind && { kind: kind.kind, hint: kind.hint }) }, f.stderr)
     wLog(w, `action ${o.action} failed: ${f.message}`, kind?.kind === 'offline' ? 'warn' : 'error')
-    return { ok: false, error: f.message, ...(kind && kind.kind !== 'exit' && { fail: kind }), ...(ev?.full && { stdout: f.stdout ?? '' }) } // fail: the app's toast says its hint
+    return { ok: false, error: f.message, ...(waited && { note: waited }), ...(kind && kind.kind !== 'exit' && { fail: kind }), ...(ev?.full && { stdout: f.stdout ?? '' }) } // fail: the app's toast says its hint
+  } finally {
+    held?.free()
   }
 }
 
@@ -1786,14 +1814,16 @@ export async function widgetAction(o: { id: string; action: string; arg?: string
 // visible: closing the window only hides it) and within settings.widgetHours (9am-9pm weekdays; a line that doesn't
 // read: always): no API calls nobody sees. Fetch now and a change of settings still fetch
 // A scope workspace one fetches only its instances on screen (onScreen): every minutes each, and at once (select) as its
-// workspace is selected if it's older than that; one placed in row (a mark on each row) every live workspace's, in
+// workspace is selected if it's older than that. With no window shown: the ones you keep awake alone (F130), every
+// AWAKE_MIN minutes at most, within their hours; one placed in row (a mark on each row) every live workspace's, in
 // the queue (soon)
 export function widgetTick(now = Date.now(), reason: 'schedule' | 'open' | 'select' = 'schedule') {
   if (safeOn()) return // safe mode (safe.ts)
   streamSync(now)
   termTick(now)
-  if (!shown()) return
+  const seen = shown()
   for (const w of widgets.values()) {
+    if (!seen && !(awakeOn(w) && now - (w.s.at ?? 0) >= AWAKE_MIN * 60_000)) continue
     if (outside(w, now)) {
       if (scoped(w) ? shownIn(w).some(ws => due(w, now, ws)) : due(w, now)) wLog(w, () => `not fetched: outside the working hours (${(h => (h && !('error' in h) ? describeHours(h) : ''))(hoursOf(w))})`)
       continue
@@ -1933,11 +1963,12 @@ function tell(w: Entry, x: Workspace | undefined, j: Record<string, unknown>, hi
   const name = w.m.name || w.id
   if (hid || hidden(x)) return void wLog(w, 'notify and alert: not shown, Recording mode hides its workspace')
   const n = typeof j.notify === 'string' ? j.notify.trim().slice(0, 300) : ''
-  if (n) broadcast({ ev: 'widget-say', widget: w.id, ws: x?.id, notify: n })
+  if (n) says(w, n, x?.id)
   const a = typeof j.alert === 'string' ? { text: j.alert } : isObj(j.alert) ? j.alert : undefined
   const said = (v: unknown) => ((typeof v === 'string' || typeof v === 'number') && String(v).trim() ? String(v) : undefined)
   const text = a && (said(a.text) ?? said(a.title))
-  if (a)
+  if (a && w.s.hide?.say) wLog(w, 'alert: muted') // U344: no card over every app when its words are a toast alone, or off
+  else if (a)
     try {
       // a title alone: its words, under the extension's name
       alertShow({ title: said(a.text) ? (said(a.title) ?? name) : name, text }, 'alert', `the extension ${name}`, `widget:${w.id}`)

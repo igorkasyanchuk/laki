@@ -7,6 +7,7 @@
 // live says what will, then runs it once (widgetRun once); Turn on shows the same, then turns it on. Undo (and a turn's
 // Undo to here) puts a version back. start: the Desk's Build with AI, the first ask, sent as it opens. Closing goes
 // back where it was opened from. App.tsx passes the Settings' WidgetsApi and the widgets' WidgetApi.
+import { DroppedChip } from './SettingsExtensions'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type AiMsg, type AiSettings, BUTTON_PLACES, LOG_LEVELS, nowhere, placesOf, type WidgetLogLine, type WidgetRuns, type WidgetView } from '../../shared/types'
@@ -181,6 +182,7 @@ export function ExtensionPage({ id, tab: first, edit, start, widgets, cfg, api, 
               <i /> {w.on ? 'On' : 'Off'}
             </button>
           )}
+          <DroppedChip n={w?.dropped} />
           {errors > 0 && (
             <button className="tag tag-closed ext-problems" onClick={() => setTab('check')}>
               {errors} {errors === 1 ? 'problem' : 'problems'}

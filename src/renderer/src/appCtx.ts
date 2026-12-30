@@ -26,7 +26,7 @@ import type { NewWsParams, Shot } from './panels'
 import type { Collision } from '../../shared/overlap'
 import type { Notice } from './Shown'
 import type { Shows } from '../../shared/showQueue'
-import type { AutoKey, Check, FixWhat, LabelApi, PRAct, WsInfo } from './Info'
+import type { AutoKey, Check, FixAsk, LabelApi, PRAct, WsInfo } from './Info'
 import type { WidgetApi } from './Widgets'
 import type { menusOf } from './menus'
 import type { layoutOf } from './TabBar'
@@ -46,7 +46,7 @@ import type { Drag } from './Panes'
 
 // the page or dialog over the workspace, App's `dialog`
 export type Dialog = null | 'toolbar' | 'drafts' | 'recent' | 'branches' /* F279 */ | 'archived' /* U362 */ | 'shown' | { shown: string /* a tab: what it showed */ } | 'chats' | 'scriptLogs' | { scriptLogs: number /* R366: that run's time, unfolded */ } | 'new' | 'project' | 'clone' | 'newProject' | 'palette' | 'starters' | 'onboard' | 'files' | 'search' | 'ship' |
-  'custom' | 'settings' | 'help' | 'about' | 'board' | 'watch' | 'achievements' | 'bird' | 'ai' | 'usage' | 'calendar' | 'desk' | 'todos' | 'schedules' | 'fun' | 'video' |
+  'custom' | 'settings' | 'help' | 'about' | 'board' | 'watch' | 'achievements' | 'bird' | 'ai' | 'usage' | 'calendar' | 'desk' | 'todos' | 'glance' | 'schedules' | 'fun' | 'video' |
   'timer' | 'importantTimer' | { timer: string } | { timerNote: string } | { remind: string } | { message: string[] /* Message N workspaces: the sidebar's picked */ } | { sendLater: string; edit?: string; to?: string; text?: string;
   back?: 'ai' } | { conflicts: string /* F17: a paused merge's, by hand: that workspace's */ } | { timerCmd: string } | { schedules: string; make?: true /* opened on a new task's form (a project page's New task) */; edit?: string /* on that task's form (a tab's scheduled tasks' Edit) */ } | { compare: string } | { widget: string; back?: Dialog; turn?: { tab: string; at: number } /* P5:
   a turn chip's: that turn's data */ } | { extension: string; back?: Dialog; tab?: ExtTab; edit?: string; start?: DeskAsk; key?: string } | { uikit: true;
@@ -100,7 +100,7 @@ export const EDITOR_IDS = ['cursor', 'zed', 'vscode', 'windsurf', 'antigravity',
 
 export const appIcon = (id: string): IconName => (id === 'finder' ? 'folder' : EDITOR_IDS.includes(id) ? 'code' : 'terminal')
 
-export const tabGlyph = (t: TabView) => (t.limit ? 'limit' : t.done && t.status === 'idle' ? 'done' : t.status === 'exited' && t.code === 0 ? 'ok' : shownStatus(t))
+export const tabGlyph = (t: TabView) => (t.limit ? 'limit' : t.done && shownStatus(t) === 'idle' ? 'done' : t.status === 'exited' && t.code === 0 ? 'ok' : shownStatus(t))
 
 // its PR as #n (the scan's, else the linked URL's): ⌘K and the sidebar's filter find a workspace by its PR's number
 export const prNum = (w: WorkspaceView) => (n => (n ? `#${n}` : undefined))(w.pr?.number ?? /\/pull\/(\d+)/.exec(w.prUrl ?? '')?.[1])
@@ -131,7 +131,7 @@ export const extOf = (d: Dialog) => (d && typeof d === 'object' && 'extension' i
 const extKeys = new WeakMap<object, string>()
 export const extKey = (e: { extension: string; key?: string }) => e.key ?? (e.extension || extKeys.get(e) || (k => (extKeys.set(e, k), k))(`new-${Math.random().toString(36).slice(2)}`))
 // the Extension page's way back, in words
-export const PAGE_WORDS: Record<string, string> = { ai: 'AI', desk: 'My Desk', todos: 'To-dos', calendar: 'Calendar', board: 'Board', achievements: 'Achievements', bird: 'Bird view', schedules: 'Schedule', help: 'Help', usage: 'Usage' }
+export const PAGE_WORDS: Record<string, string> = { ai: 'AI', desk: 'My Desk', todos: 'To-dos', glance: 'Glance', calendar: 'Calendar', board: 'Board', achievements: 'Achievements', bird: 'Bird view', schedules: 'Schedule', help: 'Help', usage: 'Usage' }
 export const backWord = (d: Dialog | undefined) => (d && typeof d === 'object' && 'section' in d && d.section === 'widgets' ? 'Extensions' : settingsOf(d ?? null) ? 'Settings' : (typeof d === 'string' && PAGE_WORDS[d]) || 'Back')
 
 export type AppBase = {
@@ -311,7 +311,7 @@ export type AppBase = {
   prAct: (w: WorkspaceView, act: PRAct, method?: MergeMethod, check?: string) => Promise<void | false>
   setAuto: (w: WorkspaceView, k: AutoKey, v: boolean) => Promise<void>
   previewed: Opened | null
-  prFix: (w: WorkspaceView, what: FixWhat, job?: string) => Promise<boolean>
+  prFix: (w: WorkspaceView, what: FixAsk, job?: string) => Promise<boolean>
   pullWs: (w: WorkspaceView) => Promise<unknown> // F100
   gitOpAct: (w: WorkspaceView, how: 'resolve' | 'continue' | 'abort') => Promise<void> // a paused rebase's (WsActions)
   stuckItems: (w: WorkspaceView) => MenuItem[] // #3: a stuck PR's Nudge reviewers or Open the slow check

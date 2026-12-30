@@ -1,5 +1,6 @@
 // Extensions' actions as tools for agents (an action's tool): listed, called, asked first, per workspace
 import { strict as assert } from 'node:assert'
+import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -389,4 +390,71 @@ test('F128: a long output comes back cut at a line, its last line naming a file 
   const far = /the whole output: (.+)$/.exec((await call('long', {})).output)![1]
   t.after(() => rmSync(far, { force: true }))
   assert.match(far, /laki-tool-out-\d+\/big-\d+\.json$/)
+})
+
+test('U242: Always for a project: its other workspaces run the tool unasked, another project asks; an edited command asks again; only the window gives it', async t => {
+  const rig = await fresh(t, { env: { LAKI_TOOL_WAIT: '5000' } })
+  tools(rig)
+  await on(rig, 'dep')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const repo2 = join(rig.home, 'other')
+  execFileSync('git', ['clone', '-q', rig.repo, repo2], { env: rig.env })
+  const other = await rig.rpc('projectAdd', { path: repo2 })
+  const [a, b, c] = [await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' }), await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'two' }), await rig.rpc('wsNew', { project: other.id, preset: 'none', name: 'three' })]
+  const app = await rig.connect()
+  t.after(() => app.ws.close())
+  const ask = asks(app)
+  const call = (ws: string) => rig.rpc('widgetToolCall', { id: 'dep', action: 'preview', input: { service: 'web' }, from: { ws } })
+  const grants = async () => (await rig.rpc('state')).widgets.find((w: { id: string }) => w.id === 'dep').tools[0].grants as string[]
+  let going = call(a.id)
+  const q = await ask(0)
+  const { port, token } = rig.info()
+  const plain = (await fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method: 'widgetToolAnswer', params: { req: q.req, allow: 'project' } }) }).then(x => x.json())) as { error?: string }
+  assert.match(String(plain.error), /only Laki's window allows a tool for a whole project/)
+  await rig.rpc('widgetToolAnswer', { req: q.req, allow: 'project' })
+  assert.equal((await going).output, `deployed web to ${a.branch}`)
+  assert.equal((await call(b.id)).output, `deployed web to ${b.branch}`, 'another workspace of it: unasked')
+  assert.deepEqual(await grants(), [`project:${p.id}`])
+  going = call(c.id)
+  await rig.rpc('widgetToolAnswer', { req: (await ask(1)).req, allow: 'deny' })
+  await assert.rejects(going, /denied/, "another project's asks")
+  await rig.rpc('widgetGrantRm', { id: 'dep', action: 'preview', ws: `project:${p.id}` })
+  assert.deepEqual(await grants(), [], 'Revoke')
+  going = call(b.id)
+  await rig.rpc('widgetToolAnswer', { req: (await ask(2)).req, allow: 'deny' })
+  await assert.rejects(going, /denied/)
+})
+
+test('F132: an action with a lock runs one at a time, in order; 5 wait, the next is told who runs; a failed one lets the next go; a plain one runs at once', async t => {
+  const rig = await fresh(t)
+  const log = join(rig.home, 'lock.log')
+  const go = join(rig.home, 'go')
+  const say = (n: string, wait: string) => `echo "start $WIDGET_INPUT_N" >> "${log}"; ${wait}; echo "end $WIDGET_INPUT_N" >> "${log}"; echo ${n}`
+  const tool = { description: 'x', input: { n: 'string' }, ask: 'never' }
+  const held = `i=0; while [ ! -f "${go}" ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done`
+  make(rig, 'lk', { name: 'Lock', actions: {
+    one: { run: `${say('one', held)}; [ "$WIDGET_INPUT_N" != 1 ]`, tool, lock: 'ship' }, // the first fails
+    two: { run: say('two', 'sleep 0.05'), tool, lock: 'ship' },
+    plain: { run: say('plain', held), tool },
+  } })
+  await on(rig, 'lk')
+  const call = (action: string, n: number) => rig.rpc('widgetToolCall', { id: 'lk', action, input: { n: String(n) } })
+  const lines = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [])
+  const calls = [call('one', 1)]
+  await until(() => lines().length === 1, 'the first at work')
+  for (let n = 2; n <= 6; n++) (calls.push(call(n % 2 ? 'one' : 'two', n)), await sleep(60)) // in this order
+  const seventh = await call('two', 7)
+  assert.equal(seventh.ok, false)
+  assert.match(seventh.error, /^busy: one runs since \d\d:\d\d, 5 more wait: try again$/)
+  assert.deepEqual(lines(), ['start 1'])
+  writeFileSync(go, '')
+  assert.deepEqual((await Promise.all(calls)).map((r: { ok: boolean }) => r.ok), [false, true, true, true, true, true])
+  assert.deepEqual(lines(), [1, 2, 3, 4, 5, 6].flatMap(n => [`start ${n}`, `end ${n}`]), 'never two at once')
+  // no lock: both at once
+  rmSync(go), rmSync(log)
+  const both = [call('plain', 1), call('plain', 2)]
+  await until(() => lines().length === 2, 'two at once')
+  assert.deepEqual(lines().toSorted(), ['start 1', 'start 2'])
+  writeFileSync(go, '')
+  await Promise.all(both)
 })

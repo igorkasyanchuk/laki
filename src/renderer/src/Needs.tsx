@@ -879,7 +879,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           {api.turnChips?.(t)}
           {t.boxed && api.unbox && <Boxed t={t} unbox={api.unbox} netAllow={api.netAllow} once={api.boxOnce} />}
           {useReset && <div className="need-q">At its plan limit{t.limit! > 1 ? ` until ${clock(t.limit!)}` : ''}: its account has {t.resets} reset{t.resets === 1 ? '' : 's'}</div>}
-          {raise && <div className="need-q">{w.capDay ? "Over today's spend cap" : `Over its spend cap${w.spend ? ` (${capSpent(w.spend)} of ${capText(w.spend.cap)})` : ''}`}: its turns are stopped</div>}
+          {raise && <div className="need-q">{w.capDay ? "Over today's spend cap" : `Over its spend cap${w.spend ? ` (${capSpent(w.spend)} of ${capText(w.spend.cap)})` : ''}`}: what you send waits</div>}
           <div className="need-acts" onClick={stop}>
             {stat && (
               <span className="ws-stat">

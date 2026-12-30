@@ -376,6 +376,14 @@ test('laki mcp: the core tools and laki_more; a group on ask, with list_changed;
   const every = (m: any) => assert.ok(names(m).includes('laki_workflow_run') && !names(m).includes('laki_more'))
   const listedAll = (await mcp(rig, [list(1)], '--all')).by[1]
   every(listedAll)
+  // A291: laki_ask_bot in an agent's tab alone: not outside one, nor for Laki AI and its bots
+  assert.ok(!names(listedAll).includes('laki_ask_bot'))
+  Object.assign(rig.env, { LAKI_TAB: 'some-tab' })
+  assert.ok(names((await mcp(rig, [list(1)], '--all')).by[1]).includes('laki_ask_bot'))
+  Object.assign(rig.env, { LAKI_AI: '1' })
+  assert.ok(!names((await mcp(rig, [list(1)], '--all')).by[1]).includes('laki_ask_bot'))
+  delete rig.env.LAKI_TAB
+  delete rig.env.LAKI_AI
   // MCP's annotations on each: a title, and read only, destructive and open world said, never left to the client's default
   for (const x of listedAll.result.tools) {
     const a = x.annotations ?? {}
@@ -393,11 +401,11 @@ test('laki mcp: the core tools and laki_more; a group on ask, with list_changed;
   assert.ok(GROUPS.core.tools.filter(n => n !== 'laki_ask').every(n => e.by[2].result.tools.some((x: any) => x.name === n && x._meta)))
   const size = [...tools(any), ...skillTools(any)].filter(x => ALWAYS_LOAD.has(x.name)).reduce((n, x) => n + JSON.stringify({ name: x.name, description: x.description, inputSchema: x.inputSchema }).length, 0)
   assert.ok(size <= 24 << 10, `ALWAYS_LOAD's schemas: ${size} bytes, over 24 KB`)
-  // A21: each tool's schema 2 KB at most (a format is laki_guide's), all of them under 76 KB
+  // A21: each tool's schema 2 KB at most (a format is laki_guide's), all of them under 77 KB (76 before F283's laki_glance)
   const one = new Map([...tools(any), ...skillTools(any)].map(x => [x.name, Buffer.byteLength(JSON.stringify({ name: x.name, description: x.description, inputSchema: x.inputSchema }), 'utf8')]))
   for (const [name, n] of one) assert.ok(n <= 2048, `${name}: ${n} bytes, over 2 KB: its manual goes to laki_guide`)
   const total = [...one.values()].reduce((a, b) => a + b, 0)
-  assert.ok(total < 76 << 10, `every tool's schema: ${total} bytes, over 76 KB`)
+  assert.ok(total < 77 << 10, `every tool's schema: ${total} bytes, over 77 KB`)
   assert.deepEqual(e.by[1].result.capabilities.tools, { listChanged: true }, "the extensions' tools still change (test/mcp.test.ts)")
   delete rig.env.LAKI_MCP_ALL
   // every tool has a group

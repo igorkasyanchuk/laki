@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { askJson, type Schema } from '../src/shared/jsonSchema.ts'
-import { askAgent, askFor, waitSaid, waitTabs } from '../src/shared/tools.ts'
+import { askAgent, askFor, tools, waitSaid, waitTabs } from '../src/shared/tools.ts'
 import { fresh, until } from './helpers.ts'
 
 test('laki ask: a target waiting for a permission answers within 3 s with its question; A asks B while B asks A: a cycle', async t => {
@@ -116,6 +116,30 @@ test("laki ask: a question taken out of its target's queue, or changed there, en
   assert.match(b, /is it 10 MB\?/)
 })
 
+test('A286: the same words as the answer before are an answer: known by when its turn ended, however quick; with no such time, never the old answer', async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '20' } }) // a turn quicker than a look
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'same' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await until(async () => (await rig.tab(ws.id)).status === 'idle' && /> $/m.test(await rig.screen(tab.id)), 'up')
+  const ask = () => askFor(rig.rpc as never, tab.id, 'are the tests green?', undefined, 1)
+  const one = await ask()
+  assert.ok(one.said && !one.state, JSON.stringify(one))
+  const t0 = Date.now()
+  assert.deepEqual(await ask(), one, 'the same words, an answer again')
+  assert.ok(Date.now() - t0 < 30_000, 'at once, not at its time limit')
+  // the end of a turn under way before the question is typed in isn't its answer
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'mine' } })
+  const late = ask()
+  await until(async () => (await rig.tab(ws.id)).queue?.length === 1, 'queued behind it')
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { hook_event_name: 'Stop', last_assistant_message: 'theirs' } })
+  assert.equal((await late).said, one.said, 'its own, not the one under way')
+  // an agent whose turns end with no words of their own: an unchanged last answer is never handed back
+  let look = 0
+  const rpc = (async (m: string) => (m === 'state' ? { tabs: [{ id: 'b', kind: 'agent', name: 'grok', workspace: 'w', last: 'old' }], workspaces: [{ id: 'w' }] } : m === 'send' ? { tab: 'b', sent: true } : m === 'viewTick' ? { seq: 1 } : m === 'askNow' ? { status: look++ ? 'idle' : 'running', last: 'old', went: { last: 'old' } } : null)) as never
+  assert.deepEqual(await askFor(rpc, 'b', 'and now?', undefined, 1), { said: '(no reply text came back: laki screen b shows it)', state: 'silent' })
+})
+
 test("R183: a question typed in before a restart is known to have gone after it, not taken for one taken out of the queue", async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -199,4 +223,15 @@ test('A287: one that asks the user ends laki wait whatever is queued behind it; 
   assert.deepEqual(await run(stuck), [false, [['stuck', undefined]], 'w/c is stuck: its line says why'])
   assert.deepEqual((await run(stuck, asks))[2], 'w/a waits for the user; w/c is stuck')
   assert.equal((await run(tab('d', {})))[2], 'all idle')
+})
+
+test('A291: laki_ask_bot: a busy bot says queued, one that takes too long goes on, and neither is to be asked again', async () => {
+  let asks = 0
+  const run = (answer: () => Promise<unknown>) => tools((async (m: string) => (m === 'state' ? { bots: [{ id: 'b1', name: 'Planner' }] } : m === 'botAsk' ? (asks++, answer()) : null)) as never, 'w').find(x => x.name === 'laki_ask_bot')!.run
+  const said = await run(async () => ({ queued: 2 }))({ bot: 'planner', question: 'is it done?' })
+  assert.match(String(said), /^Queued in Planner's chat \(2 waiting\).*Do not ask again: .*laki bot chat "Planner"/)
+  const late = await run(() => new Promise(() => {}))({ bot: 'b1', question: 'and now?', wait_minutes: 0.1 })
+  assert.match(String(late), /^Planner has not answered in 0\.1 minutes and goes on\. Do not ask again/)
+  assert.equal(asks, 2)
+  await assert.rejects(run(async () => ({ text: 'x' }))({ bot: 'Planner', question: ' ' }), /what to ask it/)
 })

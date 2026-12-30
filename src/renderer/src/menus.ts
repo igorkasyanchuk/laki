@@ -51,7 +51,7 @@ export function menusOf(app: AppBase) {
   // its spend cap (the daemon's cap.ts): $5, 2M tokens; empty: none
   const capAsk = async (w: WorkspaceView) => {
     const now = w.spend ? capText(w.spend.cap) : ''
-    const v = await askText(`Spend cap · ${w.name || w.id}`, { text: `Past it, Laki stops its agents and asks; at 80% it tells you.${w.spend ? ` Spent: ${capSpent(w.spend)}.` : ''} Dollars ($5) or tokens (2M tokens); empty: none.${w.spend?.cap.usd && w.spend.cap.tokens ? ` It holds both now (${now}): what you set here takes their place.` : ''}`, value: now === 'none' ? '' : now.split(' or ')[0], placeholder: '$5', ok: 'Set' })
+    const v = await askText(`Spend cap · ${w.name || w.id}`, { text: `Past it, what its agents get next waits, and Laki asks; at 80% it tells you.${w.spend ? ` Spent: ${capSpent(w.spend)}.` : ''} Dollars ($5) or tokens (2M tokens); empty: none.${w.spend?.cap.usd && w.spend.cap.tokens ? ` It holds both now (${now}): what you set here takes their place.` : ''}`, value: now === 'none' ? '' : now.split(' or ')[0], placeholder: '$5', ok: 'Set' })
     if (v === null) return
     call('wsSet', { id: w.id, cap: v.trim() || null }).then(() => done(v.trim() ? `Spend cap: ${v.trim()}` : 'No spend cap'), fail)
   }
@@ -76,7 +76,7 @@ export function menusOf(app: AppBase) {
       ...[[1, 'For an hour'], [4, 'For 4 hours'], [12, 'For 12 hours']].map(([h, label]) => ({ label: label as string, run: () => void call('wsHide', { ws: w.id, hours: h }).catch(fail) }) as MenuItem),
       { label: 'Until it asks', tip: 'Back as soon as one of its agents asks you something', run: () => void call('wsHide', { ws: w.id, untilAsk: true }).catch(fail) },
     ] } as MenuItem]),
-    ...(w.browser === undefined && !isTerm(w) ? [{ label: 'Spend cap…', icon: 'alertCircle', hint: w.spend ? `${capSpent(w.spend)} of ${capText(w.spend.cap)}` : undefined, sub: w.capOver ? 'Over it: its agents are stopped' : undefined, tip: 'Past it, Laki stops its agents and asks (80%: a notice). Dollars ($5) or tokens (2M tokens)', run: () => capAsk(w) } as MenuItem] : []),
+    ...(w.browser === undefined && !isTerm(w) ? [{ label: 'Spend cap…', icon: 'alertCircle', hint: w.spend ? `${capSpent(w.spend)} of ${capText(w.spend.cap)}` : undefined, sub: w.capOver ? 'Over it: what you send waits' : undefined, tip: 'Past it, what its agents get next waits, and Laki asks (80%: a notice). Dollars ($5) or tokens (2M tokens)', run: () => capAsk(w) } as MenuItem] : []),
     { label: 'Private', icon: 'lock', hint: w.private ? ON : undefined, tip: w.private ? 'Recording mode shows it again' : "Recording mode (⌘K, the menu bar) hides it: from the sidebar, the Board, bubbles, counts, notifications and phone pushes; it keeps running", run: () => call('wsSet', { id: w.id, private: !w.private }) },
     ...(agentTab(w.id) ? [{ label: 'Mark as unread', icon: 'unread', key: 'u', tip: 'Its ● again, so it stays in Needs you until you look', run: () => markUnread(agentTab(w.id)!.id) } as MenuItem] : []),
     { label: w.pinned ? 'Unpin' : 'Pin to top', icon: 'pin', key: 'p', tip: w.pinned ? 'Back under its project' : 'In the sidebar\'s Pinned, above every project', run: () => call('wsSet', { id: w.id, pinned: !w.pinned }) },

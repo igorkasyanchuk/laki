@@ -923,6 +923,12 @@ export function BotPermissions({ b, permMax }: { b: BotView; permMax?: string })
       ))}
       {sandbox && <p className="muted small">{sandbox}</p>}
       {b.backend === 'codex' && level !== 'laki' && <p className="muted small">Codex can't ask per action: Ask me works as Full, inside the same sandbox.</p>}
+      {level === 'ask' && (
+        <label className="row small" data-tip={'ls, cat, grep, wc, du, df, ps, lsof…: the whole command is checked, its paths inside the bot\'s folders and projects, never a secret\'s file. Anything else (;, &&, >, $(…), a program Laki doesn\'t list) still asks. Each one is in its Activity'}>
+          <input type="checkbox" checked={!!b.readOnly} disabled={!bridge} onChange={e => void set(b, { readOnly: e.target.checked }, setErr)} />
+          <span className="grow">Read-only commands without asking</span>
+        </label>
+      )}
       <h4 className="muted small">On its own work</h4>{/* A189 */}
       {BOT_ACTS.map(k => (
         <label key={k} className="row small">
@@ -1057,13 +1063,13 @@ function BatchSteps({ bot, x, onRetry }: { bot: string; x: BotBatchView; onRetry
           <span className="bot-plan-step">
             <span className="bot-batch-pills" aria-hidden="true"><i className={st.status === 'done' ? 'done' : st.status === 'running' ? 'run' : st.status === 'failed' ? 'fail' : ''} /></span>
             <span className="bot-plan-title">{st.phase === 'reduce' ? 'Reduce: ' : ''}{st.title}</span>
-            <span className="muted small">{st.checking ? 'Its Done check runs' : (STEP_SAID[st.status ?? ''] ?? st.status)}</span>
+            <span className="muted small">{st.checking ? 'Its Done check runs' : (STEP_SAID[st.status ?? ''] ?? st.status)}{st.tab === 'waiting' ? ' · its agent asks you' : st.tab === 'running' && st.status !== 'running' ? ' · its agent works' : st.tab === 'exited' ? ' · its agent ended' : ''}</span>
             {st.workspaceId && <button type="button" className="link small" onClick={() => openExternal(wsLink(st.workspaceId!))}>Workspace</button>}
             {st.lastTry && st.lastTry !== st.workspaceId && <button type="button" className="link small" data-tip="The try before this one, which failed" onClick={() => openExternal(wsLink(st.lastTry!))}>Last try</button>}
             {st.result && <button type="button" className="link small" aria-expanded={open?.id === st.id} onClick={() => read(st)}>Result</button>}
             {st.status === 'failed' && onRetry && <button type="button" className="btn" onClick={() => onRetry(st.id)}>Retry</button>}
           </span>
-          {st.why && <span className={`small ${st.status === 'failed' ? 'error' : 'muted'}`}>{st.why}</span>}
+          {(st.why || st.late) && <span className={`small ${st.status === 'failed' ? 'error' : 'muted'}`}>{st.why || `Went on after: ${st.late}`}</span>}
           {open?.id === st.id && (open.text === undefined ? <p className="muted small">{open.err ?? 'Reading…'}</p> : <div className="bot-batch-result"><Markdown src={open.text} /></div>)}
         </li>
       ))}

@@ -496,7 +496,7 @@ export function BarChoices({ tab, answer }: { tab: TabView; answer: (n: number, 
 }
 
 // an extension tool's asks: one dialog at a time, the others in line (tagged by req); toolOn: the one on screen
-export type ToolAsk = { req: string; title: string; text: string; picks: { label: string; allow: 'once' | 'always' | 'bind' | 'deny' }[]; answer: (allow: string) => void }
+export type ToolAsk = { req: string; title: string; text: string; picks: { label: string; allow: 'once' | 'always' | 'project' | 'bind' | 'deny' }[]; answer: (allow: string) => void }
 export const toolLine = new Line<ToolAsk>()
 export let toolOn: string | undefined
 export const AWAY = -2 // #18: a page or dialog opened over the ask on screen: it waits, first in line, and comes back as that closes
@@ -569,7 +569,7 @@ export function useToasts(open?: (to: { section: string; spot?: string }) => voi
 // answer counts (widgetToolAnswer), Esc denies. Always: in this workspace from now on, for a tool that asks first
 export function askTool(m: Msg, view: View | null, settings: Settings) {
   if (toolLine.has(m.req)) return // sent again as the socket came back (widgetAsks)
-  type Pick = { label: string; allow: 'once' | 'always' | 'deny' }
+  type Pick = { label: string; allow: 'once' | 'always' | 'project' | 'deny' }
   const answer = (allow: string) => void said(api.call('widgetToolAnswer', { req: m.req, allow }), 'Not answered')
   if (m.ev === 'termAsk') {
     // S1: a laki command from a terminal Laki hasn't seen (main.ts' termAsk): yours once you allow it, once per terminal
@@ -675,7 +675,8 @@ export function askTool(m: Msg, view: View | null, settings: Settings) {
   const where = m.ws ? (view?.workspaces.find(w => w.id === m.ws)?.name ?? m.ws) : ''
   const title = `${m.agent || 'An agent'} wants to run ${m.name}: ${m.action}`
   const input = m.input && Object.keys(m.input).length ? `\n\nInput: ${JSON.stringify(m.input)}` : ''
-  const picks: Pick[] = [{ label: 'Allow once', allow: 'once' }, ...(m.ask === 'first' ? [{ label: where ? `Always in ${where}` : 'Always', allow: 'always' } as Pick] : []), { label: 'Deny', allow: 'deny' }]
+  const proj = m.ask === 'first' && !m.perm && bridge ? view?.projects.find(p => p.id === view.workspaces.find(w => w.id === m.ws)?.project)?.name : undefined // U242: Laki's window alone
+  const picks: Pick[] = [{ label: 'Allow once', allow: 'once' }, ...(m.ask === 'first' ? [{ label: where ? `Always in ${where}` : 'Always', allow: 'always' } as Pick] : []), ...(proj ? [{ label: `Always in project ${proj}`, allow: 'project' } as Pick] : []), { label: 'Deny', allow: 'deny' }]
   // its click: the window, this ask on screen (the one there back in line)
   notify(title, `${m.description}${where ? ` · ${where}` : ''}`, m.tab ?? '', () => toolLine.front(m.req) && toolShow(), settings.notifySound, picks.map(p => ({ text: p.label, tool: { req: m.req, allow: p.allow } })))
   toolLine.add({ req: m.req, title, text: `${m.description}\n\n$ ${m.command}${input}${where ? `\n\nIn ${where}` : ''}`, picks, answer })
@@ -694,7 +695,7 @@ export const newerDaemon = (v: { built?: string }) => typeof __BUILT__ === 'stri
 // the Scheduled tasks page: closed (undefined), all projects (''), or a project's (its ⋯ menu)
 export const schedulesOf = (d: Dialog) => (d === 'schedules' ? '' : d && typeof d === 'object' && 'schedules' in d ? d.schedules : undefined)
 // a place for back and forward (App's history): a page, or none (the workspace view)
-export const PAGES = new Set(['settings', 'help', 'board', 'achievements', 'bird', 'ai', 'calendar', 'desk', 'todos', 'schedules', 'usage'])
+export const PAGES = new Set(['settings', 'help', 'board', 'achievements', 'bird', 'ai', 'calendar', 'desk', 'todos', 'glance', 'schedules', 'usage'])
 export const PAGE_KEYS = ['schedules', 'compare', 'extension', 'uikit', 'settings', 'section', 'project', 'specs', 'workflows', 'note', 'bots']
 export const isPlace = (d: Dialog) => d === null || (typeof d === 'string' ? PAGES.has(d) : PAGE_KEYS.some(k => k in d))
 // U139: a page over the tabs, none of them in sight: a place's, and the ones back and forward skip (New workspace, Watch, a brief)

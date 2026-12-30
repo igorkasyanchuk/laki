@@ -36,7 +36,7 @@ import { keep, move, resize, tabsOf, type Layout } from '../src/shared/layout.ts
 import { parseLink, wsLink } from '../src/renderer/src/links.ts'
 import { inline, markdown } from '../src/shared/markdown.ts'
 import { ciBreak, ciShort, draftNewest, draftPut, draftsOf, DRAFTS_MAX } from '../src/renderer/src/text.ts'
-import { actionsFor, exportable, fileTree, importable, isStale, Line, needsSorted, NOTE_MAX, noteCut, noteWhole, saidAt, seedOf, snap, splitRows, tipDelay, tipName, tipParts, toCsv, youtubeEmbed } from '../src/renderer/src/text.ts'
+import { actionsFor, exportable, fileTree, importable, isStale, Line, needsSorted, NOTE_MAX, noteCut, noteWhole, saidAt, jumpStep, menuFind, seedOf, snap, splitRows, tipDelay, tipName, tipParts, toCsv, youtubeEmbed } from '../src/renderer/src/text.ts'
 import { type Check, type TabView, aiFromOf, tallyOf, forgeLabel, forgeRefsIn, parseForgeUrl, latin, nonLatin, browseSays, fillTemplate, keyEvent, isAgent, newReview, pageChanges, placesOf, prAllows, rowsOf, taskTitle, VOICE_FIXES, voiceFillers, voiceFix } from '../src/shared/types.ts'
 import { planRef } from '../src/shared/plans.ts'
 import { snap as lineUp } from '../src/renderer/src/snap.ts'
@@ -1091,6 +1091,29 @@ test('snap: the nearest point within the threshold, a fraction of the room or px
   assert.equal(snap(305, 900, []), 305)
 })
 
+test("U307: a menu's filter reads a whole prompt: a word far in it matches, the line under shows the piece around it", () => {
+  const long = `${'fix the cart and its totals '.repeat(40)}then rename Quokka everywhere ${'and test it '.repeat(40)}`.toLowerCase()
+  const it = { label: long.slice(0, 120), sub: '2 h ago', find: long }
+  assert.ok(long.indexOf('quokka') > 900)
+  assert.deepEqual(menuFind(it, ['cart']), { sub: '2 h ago' }, 'in its line: as it was')
+  const hit = menuFind(it, ['cart', 'quokka'])
+  assert.match(hit?.sub ?? '', /^….*quokka.*… · 2 h ago$/)
+  assert.ok((hit?.sub ?? '').length < 100)
+  assert.equal(menuFind(it, ['quokka', 'wombat']), undefined)
+  assert.equal(menuFind({ label: 'Rename' }, ['quokka']), undefined)
+  assert.match(menuFind({ label: 'a', find: 'the word quokka' }, ['quokka'])?.sub ?? '', /^the word quokka$/)
+})
+test('U303: jumpStep: found, read twice as much each time, gone past the most it reads or with nothing above', () => {
+  assert.equal(jumpStep({ i: 3, read: 400, earlier: 600 }), 'go')
+  assert.deepEqual(jumpStep({ i: -1, read: 400, earlier: 5000 }), { widen: 800 })
+  assert.deepEqual(jumpStep({ i: -1, read: 800, earlier: 4600 }), { widen: 1600 })
+  assert.deepEqual(jumpStep({ i: -1, read: 3200, earlier: 2200 }), { widen: 4000 })
+  assert.equal(jumpStep({ i: -1, read: 4000, earlier: 1400 }), 'gone')
+  assert.equal(jumpStep({ i: -1, read: 120, earlier: 0 }), 'gone')
+  // the same words again below, the message itself sent before the first line read: further back
+  assert.deepEqual(jumpStep({ i: 9, read: 400, earlier: 600, at: 1000, from: 2000 }), { widen: 800 })
+  assert.equal(jumpStep({ i: 9, read: 400, earlier: 600, at: 3000, from: 2000 }), 'go')
+})
 test("saidAt: a chat search's hit among the Reader's messages, by who, time span and words; else by words; else -1", () => {
   const said = [
     { who: 'you', text: 'Fix the total', at: 1000 },
@@ -2607,7 +2630,7 @@ test('railPage (U23): a rail page on already stays as it is; Projects leaves; pa
   assert.equal(railPage({ bots: 'b1' }, 'board'), 'board') // another page: that one
   assert.deepEqual(railPage('board', 'specs'), { specs: '' })
   assert.equal(railPage(null, 'settings'), 'settings')
-  assert.equal(Object.keys(PAGES).length, 11)
+  assert.equal(Object.keys(PAGES).length, 12)
 })
 
 test("prompt history (U18): the same words once, the newest text and where; acks never; a box's scope; an old file as it was", () => {

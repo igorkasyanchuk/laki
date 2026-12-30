@@ -4,6 +4,8 @@
 // tab: to that tab), its corner to resize it; the cells, sizes and tabs are settings.deskTiles and deskTabs (none: one tab, Desk; laki.deskTab: the one shown). Build with AI's dialog
 // (DeskBuild: what it should show, screenshots, files) opens a new extension's page on it: Laki AI asks, then writes one
 // placed here, a tile with its sample data, off until you turn it on. App.tsx passes a DeskApi.
+import { deskBack, deskSame, type DeskState } from './deskUndo'
+import { undoBack, undoNew, undoPush, undoRedo } from './undoStack'
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { emojiOf, iconLook } from '../../shared/icons'
 import { DESK_STEPS, type DeskStep, deskStep } from './arrange'
@@ -28,6 +30,7 @@ export type DeskApi = WidgetApi & {
   place(id: string, places: WidgetPlace[], on?: boolean): Promise<unknown> // its places (and on: turned on with it)
   save(o: { tiles?: DeskTile[]; tabs?: DeskTab[] }): Promise<unknown> // the tiles' order, sizes and tabs, the tabs: saved at once
   failed(e: Error, again: () => void): void // a save that didn't go: said, with Try again
+  undo?: (text: string, back: () => unknown) => void // done, with Undo
   build?: (a: DeskAsk) => void // Build with AI: a new extension's page, its first ask this (unset: Laki AI is off)
 }
 export type DeskAsk = { want: string; text: string; images: Img[] } // what's wanted (its id's words), the ask, its screenshots
@@ -76,7 +79,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
   const shown = tiles.filter(t => tabOf(t) === tab)
   // one placed here since (Settings, Laki AI's Build): kept on the tab shown, where you'd look for it
   const fresh = here.filter(w => !mine.some(t => t.id === w.id)).map(w => w.id)
-  useEffect(() => void (fresh.length && save(tiles.map(t => (fresh.includes(t.id) ? { ...t, tab } : t)))), [fresh.join()])
+  useEffect(() => void (fresh.length && put({ tiles: tidy(tiles.map(t => (fresh.includes(t.id) ? { ...t, tab } : t))) }, false)), [fresh.join()])
   const tidy = (t: DeskTile[]) => [...t, ...mine.filter(s => !t.some(x => x.id === s.id))].map(({ id, w, h, tab, x, y }) => ({ id, w, h, ...(tab && { tab }), ...(x !== undefined && y !== undefined && { x, y }) })) // one off for now keeps its size, cell and tab
   const save = (t: DeskTile[], tabs?: DeskTab[]) => {
     put({ tiles: tidy(t), ...(tabs && { tabs }) })
@@ -84,13 +87,42 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
   const saveTabs = (tabs: DeskTab[]) => put({ tabs })
   // one that fails goes back to the settings' at once, with Try again
   const puts = useRef(0)
-  const put = (o: { tiles?: DeskTile[]; tabs?: DeskTab[] }) => {
+  // U349: each change of yours is a step ⌘Z takes back (step: not the automatic save of one placed since, nor an undo's own);
+  // one that isn't saved leaves none
+  const steps = useRef(undoNew<DeskState>())
+  const [, stepped] = useState(0)
+  const put = (o: { tiles?: DeskTile[]; tabs?: DeskTab[] }, step = true) => {
+    const was: DeskState = { tiles: mine, tabs: myTabs }
+    const mark = step && !deskSame(was, { ...was, ...o })
+    if (mark) (steps.current = undoPush(steps.current, was)), stepped(n => n + 1)
     const save = api.save(o)
     const n = ++puts.current
     if (o.tiles) holdTiles(o.tiles, save)
     if (o.tabs) holdTabs(o.tabs, save)
+    if (mark) save.catch(() => ((steps.current = { ...steps.current, past: steps.current.past.filter(x => x !== was) }), stepped(n => n + 1)))
     save.catch((e: Error) => api.failed(e, () => n === puts.current && put(o))) // changed since: the newer one stands
   }
+  const undo = (redo = false) => {
+    const now: DeskState = { tiles: mine, tabs: myTabs }
+    const r = (redo ? undoRedo : undoBack)(steps.current, now)
+    if (!r) return
+    steps.current = r[0]
+    stepped(n => n + 1)
+    put(deskBack(r[1], now, here.map(w => w.id)), false)
+    setSaid(redo ? 'Redone' : 'Undone')
+  }
+  const undoRef = useRef(undo)
+  undoRef.current = undo
+  const busy = useRef(false) // a tile held, a name typed: ⌘Z is theirs, or waits
+  busy.current = !!drag || !!live || !!naming
+  useEffect(() => {
+    const on = (e: globalThis.KeyboardEvent) => {
+      const field = (e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable], .xterm')
+      if (e.metaKey && !e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'z' && !field && !busy.current && !document.querySelector('.ask-overlay, dialog[open]')) e.preventDefault(), undoRef.current(e.shiftKey)
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [])
   const newTab = () => {
     const taken = new Set(tabList.map(t => t.name))
     let k = tabList.length + 1
@@ -330,6 +362,14 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
   }
   const ARRANGE: Record<DeskStep, string> = { left: 'Move left', right: 'Move right', up: 'Move up', down: 'Move down', wider: 'Wider', narrower: 'Narrower', taller: 'Taller', shorter: 'Shorter' }
   const arrangeItems = (w: WidgetView): MenuItem[] => (t => (Object.keys(DESK_STEPS) as DeskStep[]).map(s => ({ label: ARRANGE[s], off: !t || !deskStep(t, s), run: () => arrange(w, s) })))(laid.find(x => x.id === w.id))
+  // its places as they were, and on again if this turned it off (a repo's that changed asks first, as ever); its cell is kept
+  const takeOff = (w: WidgetView) => {
+    const places = placesOf(w)
+    void (places.length > 1 ? api.place(w.id, places.filter(p => p !== 'desk')) : api.place(w.id, ['side'], false)).then(
+      () => api.undo?.(`${w.name} is off My Desk`, () => api.place(w.id, places, places.length === 1 && w.on ? true : undefined)),
+      () => {},
+    )
+  }
   // its own items, then what every extension's right click has (api.items: Fetch now and Edit among them)
   const tileMenu = (e: React.MouseEvent, w: WidgetView) =>
     openMenu(e, [
@@ -346,7 +386,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
       },
       null,
       // its only place: off, and the sidebar's when it's on again (one Laki AI made shows here while it's off)
-      { label: 'Take it off My Desk', icon: 'x', run: () => void (placesOf(w).length > 1 ? api.place(w.id, placesOf(w).filter(p => p !== 'desk')) : api.place(w.id, ['side'], false)).catch(() => {}) },
+      { label: 'Take it off My Desk', icon: 'x', run: () => takeOff(w) },
       ...(api.items ? [null, ...api.items(w)] : []),
     ])
   return (
@@ -358,6 +398,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
       onClose={onClose}
       tools={
         <>
+          {steps.current.past.length > 0 && <IconButton icon="undo" title="Undo the last change of the layout (⌘Z)" onClick={() => undo()} />}
           {(ws => ws.length > 0 && <IconButton icon="refresh" title="Fetch this tab's now" onClick={() => ws.forEach(w => void api.run(w.id, w.here ?? undefined).catch(() => {}))} />)(here.filter(w => shown.some(t => t.id === w.id) && w.on && w.every !== undefined && w.here !== null))}
           {api.build && (
             <button type="button" onClick={() => setBuilding(true)}>
@@ -371,7 +412,7 @@ export function DeskPage({ widgets, wsName, tiles: saved = [], tabs: savedTabs =
       }
     >
       {menu}
-      <span className="num-sr" aria-live="polite">{said}</span>
+      <span className="num-sr" aria-live="polite" data-own-undo={steps.current.past.length || steps.current.future.length ? '' : undefined /* its ⌘Z, above: never keydown.ts' */}>{said}</span>
       {building && api.build && <DeskBuild onBuild={a => (setBuilding(false), api.build!(a))} onClose={() => setBuilding(false)} />}
       {(here.length > 0 || savedTabs.length > 0) && (
         <div className="desk-tabs" role="tablist" aria-label="Desk tabs" onKeyDown={e => naming || tabKeys.onKeyDown(e)}>

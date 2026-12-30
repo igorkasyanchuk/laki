@@ -744,7 +744,10 @@ export function wavOf(samples: Float32Array, rate: number) {
 export const SHELL_SPIN = 5000
 const shellish = (t: TabView) => (t.kind === 'shell' || t.kind === 'dev') && !t.runs // a terminal or the run tab; not one running an agent
 const quiet = (t: TabView, now: number) => t.status === 'running' && shellish(t) && !!t.runAt && now - t.runAt >= SHELL_SPIN
-export const shownStatus = (t: TabView, now = Date.now()) => (quiet(t, now) ? 'idle' : t.status === 'idle' && t.bgHold ? 'running' : t.status) // bgHold: its done held for its background work: still at work
+// U364: its turn over, its background tasks (the meters': claude's alone say them) not: at work, whatever settings.bgHold
+// is (that holds the done telling only, bgHold.ts) and however long they run
+export const bgNow = (t: TabView) => t.status === 'idle' && !t.asleep && !!(t.bgHold || t.background?.now.length)
+export const shownStatus = (t: TabView, now = Date.now()) => (quiet(t, now) ? 'idle' : bgNow(t) ? 'running' : t.status)
 export const spins = (t: TabView, now = Date.now()) => shownStatus(t, now) === 'running'
 // when the next shell stops spinning (ms from now), or undefined: none will
 export function spinsUntil(tabs: TabView[], now = Date.now()) {
@@ -857,7 +860,7 @@ export function rowFact(w: { branch?: string; base?: string; pr?: PR; stat?: Sta
     const p = working.progress
     return { kind: 'working', text: ROW_WORDS.working, tone: 'running', since: working.runAt, ...(p && { note: p.note || `${p.pct}%` }) }
   }
-  const bg = agents.find(t => t.bgHold && t.status === 'idle')
+  const bg = agents.find(bgNow)
   if (bg) return { kind: 'working', text: ROW_WORDS.background, tone: 'running', since: bg.bgHold }
   if (agents.some(t => t.done && t.status === 'idle')) {
     const stat = w.stat && (w.stat.add || w.stat.del) ? `+${w.stat.add} −${w.stat.del}` : ''
@@ -1519,6 +1522,28 @@ export function saidAt(said: { who: string; text: string; at?: number; end?: num
   return i >= 0 ? i : said.findLastIndex(s => s.who === hit.who && has(s))
 }
 
+// U303: a jump to a message the Reader hasn't read yet: twice as many lines each time, up to READ_MAX (the daemon's most,
+// meters.ts), then it's gone. i: where it is among them (saidAt); one sent before the first line read is above, whatever
+// has its words below
+export const READ_MAX = 4000
+export function jumpStep(o: { i: number; read: number; earlier: number; at?: number; from?: number }): 'go' | 'gone' | { widen: number } {
+  const above = !!o.at && !!o.from && o.at < o.from
+  if (o.i >= 0 && !(above && o.earlier > 0 && o.read < READ_MAX)) return 'go'
+  return o.earlier > 0 && o.read < READ_MAX ? { widen: Math.min(READ_MAX, Math.max(800, o.read * 2)) } : 'gone'
+}
+
+// U307: a menu's filter: every word in the item's line, or in all of what it stands for (find: a whole prompt, lower case).
+// One only there: the line under it starts with the piece around it. undefined: no match
+export function menuFind(it: { label: string; sub?: string; find?: string }, words: string[]): { sub?: string } | undefined {
+  const line = `${it.label} ${it.sub ?? ''}`.toLowerCase()
+  const past = words.find(w => !line.includes(w))
+  if (past === undefined) return { sub: it.sub }
+  if (!it.find || !words.every(w => line.includes(w) || it.find!.includes(w))) return
+  const i = it.find.indexOf(past)
+  const from = Math.max(0, i - 30)
+  return { sub: [`${from ? '…' : ''}${it.find.slice(from, from + 80).trim()}${from + 80 < it.find.length ? '…' : ''}`, it.sub].filter(Boolean).join(' · ') }
+}
+
 // a resize edge's soft snap points (Panes.tsx' handles, ui.tsx Edge): the nearest point within threshold px, else px.
 // A point of 1 or less is that part of total (1/3, 1/2, 2/3 of the room), else px; ⌥ for none is the caller's
 export function snap(px: number, total: number, points: number[], threshold = 8): number {
@@ -1857,7 +1882,7 @@ export const faceOf = (b: Face) => (b.off ? 'idle' : b.state === 'working' ? 'wo
 // U23: a page's button on the rail (its More, a phone's bottom bar): its page, or, on it already, the page as it is
 // (the bot, spec, note or section open), never back to Projects (Projects' own button, Esc or Close do that). With
 // the rail off, its foot buttons and ⌘, have no Projects beside them: they still toggle (pageToggle)
-export type PageKey = 'board' | 'schedules' | 'specs' | 'workflows' | 'desk' | 'notes' | 'todos' | 'calendar' | 'bots' | 'ai' | 'settings'
+export type PageKey = 'board' | 'schedules' | 'specs' | 'workflows' | 'desk' | 'notes' | 'todos' | 'glance' | 'calendar' | 'bots' | 'ai' | 'settings'
 const holds = (d: Dialog, k: string) => !!d && typeof d === 'object' && k in d
 export const PAGES: Record<PageKey, [on: (d: Dialog) => boolean, open: Dialog]> = {
   board: [d => d === 'board', 'board'],
@@ -1867,6 +1892,7 @@ export const PAGES: Record<PageKey, [on: (d: Dialog) => boolean, open: Dialog]> 
   desk: [d => d === 'desk', 'desk'],
   notes: [d => holds(d, 'note'), { note: '' }],
   todos: [d => d === 'todos', 'todos'],
+  glance: [d => d === 'glance', 'glance'],
   calendar: [d => d === 'calendar', 'calendar'],
   bots: [d => holds(d, 'bots'), { bots: '' }],
   ai: [d => d === 'ai', 'ai'],

@@ -16,7 +16,7 @@ import { HOOKED, saveFlush, changed, halfBack, halfDone, halfTyped, checkHooks, 
 import { titleFrom } from './naming.ts'
 import { accountFor, accountIds, accounts } from './accounts.ts'
 import { asleep, wake } from './resources.ts'
-import { capOver } from './cap.ts'
+import { capOver } from './cap.ts'; import { netHolds } from './offline.ts'
 import { dir } from './dir.ts'
 import { hhmm } from './schedule.ts'
 import { hostUp, toHost } from './hosts.ts'
@@ -143,13 +143,14 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
     if (r.status === 'waiting') throw new Error(`${tab.name} is asking you something: answer it first`) // the text would be keys to its question
     return typeInto(s!, textFor(tab, p.text), false), { tab: tab.id, sent: true } // never asleep here (above)
   }
-  if (tracked(tab) && capOver(tab.workspace)) {
+  const off = !capOver(tab.workspace) && r.status === 'idle' && netHolds(tab) // R373
+  if (tracked(tab) && (off || capOver(tab.workspace))) {
     // over its workspace's spend cap (cap.ts): it waits in the queue until you add to the cap or remove it
     queueIn(tab, p.text, p.steer ? 'mine' : p.soon && 'soon')
     followOn(tab, p.follow, p.text, woke)
     save()
     changed()
-    return { tab: tab.id, queued: tab.queue!.length, over: true }
+    return { tab: tab.id, queued: tab.queue!.length, over: !off, offline: off }
   }
   const typing = tracked(tab) && !!halfTyped(tab.id) && r.status !== 'waiting' // R184: half a line of yours in its box: never joined
   const words = p.words && p.steer && r.status === 'waiting' && !r.perm && !s?.ask() // B31: nothing on screen a key would pick
@@ -359,7 +360,7 @@ export function deliver(id: string, now = false) {
   const tab = state.tabs.find(t => t.id === id)
   const s = sessions.get(id)
   const r = rt.get(id)
-  if (!tab?.queue?.length || tab.queueHeld || !s || s.exited || r?.status !== 'idle' || r.limit || (!now && halfTyped(id)) || capOver(tab.workspace) || inFlight.has(id) || riskGate.held?.(id)) return false // held: Risk Hold's Keep delivers (turns.ts)
+  if (!tab?.queue?.length || tab.queueHeld || !s || s.exited || r?.status !== 'idle' || r.limit || (!now && halfTyped(id)) || capOver(tab.workspace) || inFlight.has(id) || riskGate.held?.(id) || (!now && netHolds(tab))) return false // held: Risk Hold's Keep delivers (turns.ts)
   const msg = tab.queue.shift()!
   if (!tab.queue.length) delete tab.queue
   wsLog({ id: tab.workspace }, `to ${tab.name}: a queued message typed in${tab.queue?.length ? ` (${tab.queue.length} more waiting)` : ''}: ${msg.split('\n')[0].slice(0, 120)}`)

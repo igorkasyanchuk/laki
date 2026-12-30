@@ -82,7 +82,7 @@ wherever that is, by a follow (below), no `wakes` counted; its agent's tells cap
 (`laki bot tell <text>`, `botTell`: its own tab by `from`; none works with it: refused), a line of the same queue: an event
 line (the workspace's name in quotes, a line: an agent may rename it; the project by name; the tab by its agent (`agentOf`: its title is the agent's words), what
 happened, the agent's words, a check's output and its CI's check names fenced as `shared/fence.ts` `fenced`, up to
-400 characters) queued for the bot (`EVENTS_MAX` 20, the oldest go, and one line first says how many: `cut`, R75), then `botsWake`: a bot whose chat is free, with no question of its
+400 characters) queued for the bot (A352: the same words about the same workspace, not gone out yet, in the earlier one's place; `EVENTS_MAX` 20, the oldest go, and one line first says how many: `cut`, R75), then `botsWake`: a bot whose chat is free, with no question of its
 open (`asksYou`: Laki's message would pass it by; your answer's turn ends and wakes it) and with a free one of
 `AI_AT_ONCE` gets one turn (`aiAsk` with `laki`, on the Mac's rpc: its tools kept to its projects as
 always) with them all as one message, `[Laki] …` and `untrusted('Quoted text')` first; several while it worked: one.
@@ -199,7 +199,7 @@ user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask
 `wait` the answer comes back as Laki's line "From <name>:", with it the call returns it (10 minutes at most).
 A109: a workspace that turn starts or messages (`botCalled`, the turn's sender: `aiTurn`'s `by`) is kept as owed to the asker and
 its thread (`Bot.owes`, state.json): its accepted Done: is told there once (`doneUp`, not twice to a lead), or that nothing more comes
-(`owesTick`: archived, off, followed no more; `botRm`); the first answer says the work goes on.
+(`owesTick`: archived, off, followed no more; `botRm`; A351: once a reason to each that asked, `Bot.owedSaid`, however often it's asked again; its asker puts it off with `laki_bot_wake`'s `quiet`, `Bot.owedQuiet`); the first answer says the work goes on.
 A139: one whose provider failed (`aiRetry.ts` `providerDown`: a 5xx, a 429 with no plan behind it, the network) before any tool ran
 is first in line again after `RETRY`'s 1, 5 and 15 minutes (`tries`, `next` in asks.json; `askLater`), its chat with no trace of the
 failure till the last try; a routine's row says *waits: …, tries again at …* (`botRunWaits`), and such a failure never counts to

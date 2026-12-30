@@ -784,6 +784,7 @@ test('an Esc before the turn it ends had begun (its first hook comes after it): 
 test('A103: a spend cap that stops an agent is named to its bot, the wait stands; your own Esc keeps its words', async t => {
   const { rig, as, agent, send, heard, waits, turn } = await world(t, { LAKI_METER_MS: '200' })
   const { ws, tab } = await agent('claude', 'capped')
+  await rig.rpc('settingsSet', { capStop: true }) // A354: off, its turn ends first
   await rig.rpc('wsSet', { id: ws, cap: '$1' })
   const dir = join(rig.home, '.claude/projects/-tmp-repo')
   mkdirSync(dir, { recursive: true })
@@ -1100,6 +1101,17 @@ test("S87: a file told goes to the bot that waits on that tab, not to the worksp
   await assert.rejects(rig.rpc('botTell', { text: 'PLAN-3', files: ['plan.md'], from: { tab: t2 } }), /wait on you: files can go to one bot alone/)
   assert.deepEqual([box(bot.id), box(other.id)], [0, 2])
   assert.match((await rig.rpc('botTell', { text: 'PLAN-4', from: { tab: t2 } })).told, /Second/)
+  // A288: named, it's that one's alone, a file too; a bot that waits on nothing here, one off or nobody: refused, nothing copied
+  const first = (await rig.rpc('state')).bots.find((b: { id: string }) => b.id === bot.id).name as string
+  const only = await rig.rpc('botTell', { text: 'PLAN-6 for you alone', files: ['plan.md'], to: 'second', from: { tab: t2 } })
+  assert.deepEqual([only.told, only.inbox, box(bot.id), box(other.id)], ['Second', 'Second', 0, 3])
+  await until(async () => /PLAN-6 for you alone/.test(await lakisOf(other.id)), 'Second hears it')
+  assert.doesNotMatch(await lakisOf(bot.id), /PLAN-6/)
+  assert.equal((await rig.rpc('botTell', { text: 'PLAN-7', to: bot.id, from: { tab: t2 } })).told, first, 'by its id')
+  const third = await rig.rpc('botAdd', { name: 'Third' })
+  await rig.rpc('botSet', { id: third.id, inbox: true })
+  for (const to of ['Third', 'Nobody']) await assert.rejects(rig.rpc('botTell', { text: 'PLAN-8', files: ['plan.md'], to, from: { tab: t2 } }), new RegExp(`no bot ${to} waits on you: .*Second`))
+  assert.deepEqual([box(bot.id), box(other.id), box(third.id)], [0, 3, 0])
   // given to a bot: that one's, whoever waits on the tab
   await rig.rpc('botKeepWs', { id: bot.id, ws })
   assert.equal((await rig.rpc('botTell', { text: 'PLAN-5', files: ['plan.md'], from: { tab: t2 } })).inbox, (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).name)

@@ -16,7 +16,7 @@ import { fenced, oneLine, untrusted } from '../shared/fence.ts'
 import { type Collision, overlapLines } from '../shared/overlap.ts'
 import { statText } from '../shared/diffText.ts'
 import { untestedText } from '../shared/lcov.ts'
-import { FORK_HELD, type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
+import { FORK_HELD, type GlanceCard, type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { stopCount, stopLines, stopsWhat } from '../shared/stopsWhat.ts'
 import { skipSays } from '../shared/omniSays.ts'
@@ -59,6 +59,7 @@ const fieldArgs: string[] = [] // laki secret's --field name[:plain], again and 
 const shipFiles: string[] = [] // laki ship's --files a,b (again and again): only those committed
 const steps: string[] = [] // F46: laki progress's --step state:title, again and again
 const edgeArgs: string[] = [] // F50: laki canvas put's --edge from:to[:label], again and again
+const cardChecks: string[] = [], cardLinks: string[] = [] // F283: laki glance put's --check and --link, again and again
 const tellFiles: string[] = [] // A25: laki bot tell's --file (again and again): to its bot's inbox
 const wsRefs: string[] = [] // laki events' --ws, again and again
 // --subagents n: the most subagents the agent runs at once (claude, codex); the daemon checks the number
@@ -114,12 +115,14 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'browser' && ['--text', '--url', '--for', '--status', '--body', '--clear', '--full', '--theme'].includes(a)) flags[k] = a === '--clear' || a === '--full' ? true : (argv[++i] ?? '') // A71: wait's and mock's
   else if (!textOnly && args[0] === 'browser' && (a === '--leave' || a === '--ref')) a === '--ref' ? (flags.ref = argv[++i] ?? '') : (flags.leave = true) // laki browser's: past a page that asks to stay; A6: an element by snapshot's ref
   else if (!textOnly && args[0] === 'ship' && ['--title', '--body', '--files', '--draft'].includes(a)) a === '--draft' ? (flags.draft = true) : a === '--files' ? shipFiles.push(...(argv[++i] ?? '').split(',').filter(Boolean)) : (flags[k] = argv[++i] ?? '') // laki ship's only
+  else if (!textOnly && args[0] === 'glance' && ['--title', '--ui', '--check', '--link'].includes(a)) (a === '--check' ? (v: string) => cardChecks.push(v) : a === '--link' ? (v: string) => cardLinks.push(v) : (v: string) => (flags[k] = v))(argv[++i] ?? '') // F283
   else if (!textOnly && args[0] === 'progress' && a === '--step') steps.push(argv[++i] ?? '') // F46: laki progress's
   else if (!textOnly && args[0] === 'bot' && args[1] === 'tell' && a === '--file') tellFiles.push(argv[++i] ?? '') // A25: laki bot tell's, each one
   else if (!textOnly && args[0] === 'shared' && a === '--task') flags.task = true // W55
   else if (!textOnly && args[0] === 'shared' && (a === '--replace' || a === '--if-free')) flags[a.slice(2)] = true // A334
   else if (!textOnly && args[0] === 'shared' && a === '--version') flags.version = argv[++i] ?? '' // F76
   else if (!textOnly && args[0] === 'inbox' && args.length === 1 && a === '--all') flags.all = true // F76
+  else if (!textOnly && args[0] === 'inbox' && args.length === 1 && a === '--before') flags.before = argv[++i] ?? '' // A289
   else if (!textOnly && args[0] === 'limits' && a === '--agent') flags.agent = argv[++i] ?? '' // laki limits' only
   else if (!textOnly && args[0] === 'limits' && a === '--use-reset') flags['use-reset'] = argv[i + 1] && !argv[i + 1].startsWith('-') ? argv[++i] : true // its account, else the default
   else if (!textOnly && args[0] === 'watch' && a === '--events') flags.events = argv[++i] ?? '' // laki watch's kinds
@@ -128,7 +131,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'wait-on' && (a === '--done' || a === '--until')) a === '--done' ? (flags.done = true) : (flags.until = argv[++i] ?? '') // laki wait-on's only
   else if (!textOnly && ['alert', 'notice'].includes(args[0]) && (a === '--choice' || a === '--title')) a === '--choice' ? choices.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki alert's and notice's only
   else if (!textOnly && args[0] === 'alert' && ['--image', '--progress', '--note'].includes(a)) flags[k] = a === '--note' ? true : (argv[++i] ?? '') // U57: laki alert's only
-  else if (!textOnly && (args[0] === 'notice' || args[0] === 'send') && a === '--to') flags.to = argv[++i] ?? '' // laki notice's, and laki send's workspaces
+  else if (!textOnly && (args[0] === 'notice' || args[0] === 'send' || (args[0] === 'bot' && args[1] === 'tell' /* A288 */)) && a === '--to') flags.to = argv[++i] ?? '' // laki notice's, and laki send's workspaces
   else if (!textOnly && args[0] === 'send' && a === '--when') flags.when = argv[++i] ?? '' // F106
   else if (!textOnly && args[0] === 'send' && args.length === 1 && (a === '--later' || a === '--cancel')) flags[k] = a === '--later' ? true : (argv[++i] ?? '') // F92: with no target: later on they're words
   else if (!textOnly && (args[0] === 'backup' || args[0] === 'restore') && a === '--work') flags.work = true // R189
@@ -391,6 +394,8 @@ function held(cmd: 'ship' | 'archive', r: { held: GateHeld[] }): never {
   out(r, [`Not ${cmd === 'ship' ? 'shipped' : 'archived'}:`, ...r.held.map(h => `  ${h.name}: ${h.why}${h.fix ? `\n    fix: ${h.fix.split('\n')[0]}` : ''}`), `laki ${cmd} --force does it anyway (you, not an agent)`].join('\n'))
   process.exit(1)
 }
+// a line of what the checker found (laki widget check's, and widget dev's as they come)
+const problemLine = (p: UiProblem) => `${{ ok: '✓', warn: '!', error: '✗' }[p.level]} ${p.where}: ${p.text}`
 async function dev(folder?: string) {
   type Link = { folder: string; widgets: { id: string; name: string; on: boolean; devError?: string }[] }
   if (flags.list) {
@@ -405,11 +410,11 @@ async function dev(folder?: string) {
   for (const b of r.broken) console.log(`✗ ${b}`)
   for (const w of r.widgets) if (w.devError) console.log(`✗ ${w.id}: ${w.devError}`)
   console.log(`Watching ${r.folder} · open Settings › Extensions › ${r.widgets.map(w => w.name).join(', ') || '…'} › Inspect`)
-  const seen = new Map(r.widgets.map(w => [w.id, { at: t0 - 1, err: w.devError }]))
+  const seen = new Map(r.widgets.map(w => [w.id, { at: t0 - 1, err: w.devError, bad: [] as string[] }]))
   const hm = (ms: number) => new Date(ms).toTimeString().slice(0, 8)
   const size = (b: number) => (b < 1024 ? `${b} B` : `${(b / 1024).toFixed(1)} KB`)
   const many = seen.size > 1
-  for (;;) {
+  for (let pass = 0; ; pass++) {
     for (const [id, s] of seen) {
       const x = (await rpc('widgetRuns', { id }).catch(() => null)) as WidgetRuns | null
       if (!x) continue
@@ -420,6 +425,15 @@ async function dev(folder?: string) {
         console.log(`${hm(run.at)} ${who}${what} ${run.ok ? `ok ${run.ms} ms ${size(run.bytes)}` : `failed ${run.ms} ms: ${run.error}`}${run.gh ? `, gh ${run.gh}×` : ''} (${run.reason}${run.why ? `: ${run.why}` : ''})`)
         s.at = run.at
       }
+      // F262: every 2 s what the checker finds, no fetch run: a new problem, and when there are none left. Broken JSON is
+      // said above already
+      if (pass % 4 || s.err) continue
+      const c = (await rpc('widgetCheck', { id, from: caller() }).catch(() => null)) as { problems: UiProblem[] } | null
+      if (!c) continue
+      const bad = c.problems.filter(p => p.level !== 'ok').map(problemLine)
+      for (const l of new Set(bad)) if (!s.bad.includes(l)) console.log(`${hm(Date.now())} ${who}${l}`)
+      if (s.bad.length && !bad.length) console.log(`${hm(Date.now())} ${who}✓ checks out`)
+      s.bad = bad
     }
     await new Promise(ok => setTimeout(ok, 500))
   }
@@ -1470,9 +1484,25 @@ async function main() {
         const r = await rpc('send', { target: m.msg.from, text, re: id, whenIdle: true, soon: true, agent: true, from: caller() }, 150000)
         return out(r, sentLine(r))
       }
-      if (sub) unknown('inbox', sub)
-      const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string; cancelled?: string }[]; total: number }>('inbox', { all: !!flags.all, from: caller() }))
-      return out(r, r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}${m.cancelled ? '  cancelled before it was sent' : ''}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`)
+      if (sub && sub !== 'show') unknown('inbox', sub)
+      if (sub && !id) throw new Error('usage: laki inbox show <id>')
+      const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string; cancelled?: string }[]; total: number; more?: number }>('inbox', { ...(sub ? { show: id } : { all: !!flags.all, ...(typeof flags.before === 'string' && { before: flags.before }) }), from: caller() }))
+      const more = r.more ? `\n\n${r.more} more: laki inbox${flags.all || flags.before ? ` --all --before ${r.messages[0].id}` : ' again'}` : ''
+      return out(r, (r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}${m.cancelled ? '  cancelled before it was sent' : ''}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`) + more)
+    }
+    case 'glance': { // F283
+      const [op = 'list', key, ...words] = rest
+      if (op === 'list') {
+        const r = await rpc<{ cards: GlanceCard[] }>('glanceList', { from: caller() })
+        return out(r, r.cards.map(c => `${c.key}  ${c.title}  (${c.byName}, ${new Date(c.at).toLocaleString()}${c.pin ? ', pinned' : ''})${(c.checks ?? []).map(k => `\n  [${k.on ? 'x' : ' '}] ${k.text}`).join('')}`).join('\n') || 'no cards yet')
+      }
+      if (op !== 'put' && op !== 'rm') unknown('glance', op)
+      if (!key) throw new Error(`which card? laki glance ${op} <key>${op === 'put' ? ' --title "<title>" <markdown|->' : ''}`)
+      if (op === 'rm') return out(await rpc('glanceRemove', { key, from: caller() }), `removed ${key}`)
+      if (typeof flags.title !== 'string' || !flags.title.trim()) throw new Error(`what is it about? laki glance put ${key} --title "<title>"`)
+      const md = words.length === 1 && words[0] === '-' ? await dashText(`laki glance put ${key}`, 'nothing to put') : words.join(' ')
+      const r = await rpc<{ id: string; updated?: true; same?: true }>('glancePut', { key, title: flags.title, md, ...(typeof flags.project === 'string' && { project: flags.project }), ...(typeof flags.ui === 'string' && { ui: readFileSync(flags.ui, 'utf8') }), ...(cardChecks.length && { checks: cardChecks }), ...(cardLinks.length && { links: cardLinks }), from: caller() })
+      return out(r, `${key}: ${r.same ? 'as it was' : r.updated ? 'updated' : 'on Glance'}`)
     }
     case 'history': { // F110
       const q = rest.join(' ').trim()
@@ -2019,6 +2049,14 @@ async function main() {
     case 'widgets': {
       const [sub = 'ls', id, action, ...arg] = rest
       const ws = typeof flags.ws === 'string' ? flags.ws : undefined // a per-workspace one's instance
+      // F221: --ws as widget tools and widget tool both take it: a workspace's id (or its start), or its name
+      const wsGiven = async () => {
+        if (!ws) return
+        const all = (await rpc<View>('state')).workspaces
+        const some = [all.filter(w => w.id === ws), all.filter(w => w.name === ws), all.filter(w => w.id.startsWith(ws))].find(l => l.length) ?? []
+        if (some.length !== 1) throw new Error(some.length ? `${ws} matches ${some.length} workspaces` : `no workspace ${ws}`)
+        return some[0].id
+      }
       if (sub === 'ls') {
         const list: WidgetView[] = (await rpc('state')).widgets ?? []
         const line = (w: WidgetView) => `${w.id}  ${w.on ? 'on ' : 'off'}  ${w.size.join('×')}  ${w.every ? `every ${w.every}m` : 'no fetch'}${w.scope ? '  per workspace' : ''}${w.project ? `  from ${w.project}${w.changed ? ' (changed: off until you look)' : ''}` : ''}  ${w.error ? `✗ ${w.error}` : w.at ? '✓' : ''}  ${w.dir}`
@@ -2037,7 +2075,7 @@ async function main() {
         const at = id === undefined ? resolve('.') : existsSync(id) ? resolve(id) : undefined
         const r: { id?: string; problems: UiProblem[] } = await rpc('widgetCheck', { ...(at ? { dir: at } : { id }), run: !flags['no-run'], ws, from: caller() }, FETCH_MS)
         const bad = r.problems.some(p => p.level === 'error')
-        out(r, r.problems.map(p => `${{ ok: '✓', warn: '!', error: '✗' }[p.level]} ${p.where}: ${p.text}`).join('\n') || 'nothing to check')
+        out(r, r.problems.map(problemLine).join('\n') || 'nothing to check')
         if (bad) process.exitCode = 1
         return
       }
@@ -2075,7 +2113,7 @@ async function main() {
       if (sub === 'tools') {
         // what agents may call: each extension's actions with a tool, and its AGENTS.md
         type T = { tool: string; name: string; description: string; ask: string; scope?: string; agents?: string; input: { properties: Record<string, { type: string; enum?: unknown[]; description?: string }>; required: string[] } }
-        const list: T[] = await rpc('widgetTools', { ws: process.env.LAKI_WORKSPACE })
+        const list: T[] = await rpc('widgetTools', { ws: (await wsGiven()) ?? process.env.LAKI_WORKSPACE })
         const field = (t: T, k: string, f: T['input']['properties'][string]) => `  ${k}: ${f.type === 'array' ? 'string[]' : f.type}${f.enum ? ` (${f.enum.join('|')})` : ''}${t.input.required.includes(k) ? ', required' : ''}${f.description ? ` · ${f.description}` : ''}`
         return out(list, list.map(t => [`${t.tool}  ${t.description}  (${t.name}${t.scope ? ', per workspace' : ''}, asks ${t.ask === 'always' ? 'every time' : t.ask})`, ...Object.entries(t.input.properties).map(([k, f]) => field(t, k, f)), ...(t.agents ? t.agents.split('\n').map(l => `  │ ${l}`) : [])].join('\n')).join('\n\n') || 'no tools: an extension that is on with an action that has a "tool"')
       }
@@ -2088,9 +2126,10 @@ async function main() {
         } catch {
           throw new Error(`not JSON: ${arg.join(' ').slice(0, 80)}`)
         }
-        const r: { ok: boolean; output: string; error?: string } = await rpc('widgetToolCall', { id, action, input, from: { ws: ws ?? process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }, ACTION_MS)
+        const r: { ok: boolean; output: string; error?: string; note?: string } = await rpc('widgetToolCall', { id, action, input, from: { ws: (await wsGiven()) ?? process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }, ACTION_MS)
         if (json) return out(r)
         process.stdout.write(r.output)
+        if (r.note) console.error(r.note)
         if (!r.ok) (console.error(`✗ ${r.error}`), (process.exitCode = 1))
         return
       }
@@ -2140,7 +2179,7 @@ async function main() {
       }
       if (sub === 'events') {
         const r = (await rpc('widgetEvents', {})) as EventSent[]
-        const line = (e: EventSent) => [new Date(e.at).toLocaleTimeString(), e.event, e.ws && `ws ${e.ws}`, e.from?.widget && `from ${e.from.widget}`, e.from?.agent && `by ${e.from.agent}`, e.hops && `${e.hops} hops`, `→ ${[...e.widgets, ...e.flows.map(f => `workflow ${f}`)].join(', ') || 'nothing'}`, ...(e.refused ?? []).map(x => `✗ ${x}`)].filter(Boolean).join('  ')
+        const line = (e: EventSent) => [new Date(e.at).toLocaleTimeString(), e.event, e.ws && `ws ${e.ws}`, e.from?.widget && `from ${e.from.widget}`, e.from?.agent && `by ${e.from.agent}`, e.hops && `${e.hops} hops`, `→ ${[...e.widgets, ...e.flows.map(f => `workflow ${f}`)].join(', ') || 'nothing'}`, ...(e.refused ?? []).map(x => `✗ ${x}`), ...(e.dropped ?? []).map(x => `✗ dropped by ${x} (queue full)`)].filter(Boolean).join('  ')
         return out(r, r.map(line).join('\n') || 'no events yet')
       }
       if (sub === 'store') {
@@ -2220,7 +2259,7 @@ async function main() {
         return out(await rpc<unknown>('botKeepOff', { ws: name, from: caller() }), `took ${name} back`)
       }
       if (sub === 'owner') return (r => out(r, r.path))(await rpc<{ text: string; path: string }>('botOwner')) // A11: About you's file (--json: its text too)
-      if (sub === 'tell') return (r => out(r, `told ${r.told}${r.sent ? `, ${r.sent.length} file(s) to ${r.inbox ?? 'its'}${r.inbox ? "'s" : ''} inbox` : ''}`))(await rpc<{ told: string; sent?: string[]; inbox?: string }>('botTell', { text: [name, ...words].join(' '), from: caller(), ...(tellFiles.length && { files: tellFiles }) })) // its workspace's bot: an agent's tab's
+      if (sub === 'tell') return (r => out(r, `told ${r.told}${r.sent ? `, ${r.sent.length} file(s) to ${r.inbox ?? 'its'}${r.inbox ? "'s" : ''} inbox` : ''}`))(await rpc<{ told: string; sent?: string[]; inbox?: string }>('botTell', { text: [name, ...words].join(' '), from: caller(), ...(typeof flags.to === 'string' && { to: flags.to }), ...(tellFiles.length && { files: tellFiles }) })) // its workspace's bot: an agent's tab's
       if (sub === 'ls') {
         const bots = (await view()).bots ?? []
         return out(bots, bots.map((b: BotView) => `${{ working: '●', asks: '?', idle: ' ' }[b.state]} ${b.name}${b.off ? ' (off)' : ''}${b.over ? ` (over its spend a ${b.capMonthNow?.over ? 'month' : 'day'})` : ''}  ${AI_BACKENDS[b.backend ?? 'openrouter']}${b.goal ? `  goal: ${b.goal}` : ''}${b.last ? `  ${b.last}` : ''}`).join('\n') || 'no bots yet: laki bot new <name> (Bots: Settings › General › Pages)')

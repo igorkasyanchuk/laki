@@ -229,7 +229,8 @@ sees every project's; a repo's own (`.laki/extensions`) only its project's. Turn
 that action, or fetches again (`refresh`). The handler gets `$LAKI_EVENT` (its name), the event as JSON on stdin and in
 `$LAKI_EVENT_FILE` (deleted after), and `$LAKI_REFRESH_REASON` `event:<name>`. A per-workspace one gets its own
 workspace's events only, in that instance; a global one gets every event once. One handler runs at a time per
-extension, 20 wait at most (past that the oldest is dropped); each is a run in its inspector.
+extension, 20 wait at most (past that the oldest is dropped: `laki widget events` says *dropped by <id> (queue full)*, and its page
+how many today: a quicker handler, or a `refresh`, keeps up); each is a run in its inspector.
 
 ```json
 { "on": { "turn.done": "note", "pr.checks.failed": "refresh" },
@@ -459,8 +460,11 @@ its input; `run` is its command, as a plain action's string is:
 - `input`: each field `string`, `number`, `boolean` or `string[]` (or `{ "type", "description", "enum" }`); checked
   before anything runs, then given as `$WIDGET_INPUT_<NAME>` (a list joined by commas, `true` or empty) and all of it
   as JSON on stdin. What the command prints goes back to the agent; a failure gives its output and stderr's last line.
-- `ask`: `first` (the default) asks you once per workspace (*Always in …* in the dialog; Settings › Extensions lists
-  each grant with *Revoke*), `always` every call, `never` not at all (the checker warns when its command looks outward:
+- `lock` (beside `run` and `tool`): one at a time, across workspaces: `true`, or a name the extension's actions share (`"lock": "release"`).
+  A second call waits its turn, 5 at most, then the next is told *busy: deploy runs since 14:02 (fix-cart): try again*. For what must not
+  happen twice at once (a push, a merge, a deploy: the checker says so). Events, clicks and schedules take it too; a gate doesn't.
+- `ask`: `first` (the default) asks you once per workspace (*Always in …* in the dialog, or *Always in project …* for all
+  of the project's workspaces, in Laki's window alone; Settings › Extensions lists each grant with *Revoke*), `always` every call, `never` not at all (the checker warns when its command looks outward:
   a push, a merge, a deploy). Laki's window asks, and your phone when its answers come back to Laki
   (*Answer from the phone*, Telegram, Slack: *Allow once* or *Deny*; *Deny* alone when a secret in it is hidden there, it's cut short or it's risky); neither there, or no answer in 2 minutes: refused. *Always* is for
   that command and the extension's files as they are: an edit (even while Laki is closed) asks again. A file changed
@@ -600,7 +604,9 @@ A JS page gets the kit too: `await laki.ui(spec, data)` gives its HTML, `await l
 
 `{{a.b}}` (escaped), `{{#each list}}…{{else}}…{{/each}}`, `{{#if x}}…{{/if}}`, `{{#unless x}}…{{/unless}}`, `{{date x}}`,
 `{{ago x}}`, `{{num x}}` (1.2k), `{{pct x}}` (42%), `{{bytes x}}`, `{{dur ms}}` (2m 3s), `{{upper x}}`, `{{lower x}}`,
-`{{spark list}}` (a line chart); `ui`'s strings take them too. Ready-made classes follow the app's theme: `tile`, `num`, `label`, `muted`,
+`{{spark list}}` (a line chart); `ui`'s strings take them too. The kit's own times (a row's `time`, an `ago` accessory, a countdown) stay
+true between fetches; in a `widget.html` write `<span data-ago="{{x}}">{{ago x}}</span>` (ms or an ISO date) for the same. A string with `{{ago x}}` among other
+words stays as it was drawn. Ready-made classes follow the app's theme: `tile`, `num`, `label`, `muted`,
 `tag`, `badge`, `row`, `list`, `linkbar`, `primary`… and the theme's colors as `var(--accent)`, `var(--error)`, `var(--done)`.
 
 ### Buttons and actions
@@ -661,7 +667,8 @@ app shows the words and asks first, then types them once the agent is idle.
 `"notify": "{{#if mentions}}{{mentions}} new mentions in Slack{{/if}}"`: a template over the data. After each fetch (a
 push, an action's data), when it reads as something new, not empty and not what it last said, Laki posts it as a
 notification (a click opens the extension) and a toast. The same words again say nothing; empty, then words again,
-say them again. Sample data never does.
+say them again. Sample data never does. In its settings (*Its notifications*) you can make them a toast in Laki alone, or turn them
+off, an action's `alert` with them; an agent can't.
 
 ### JS pages (`window.laki`)
 
@@ -735,6 +742,9 @@ selects it). Hovering a row shows its marks in the workspace's card too. A `pane
 the panel is for.
 
 ### In the background (`"place": "none"`)
+
+*Always on* in its settings (*Updates*; off until you turn it on, never by an agent) keeps one that shows nowhere, or has a `notify`, fetching
+with Laki's window closed: every 5 minutes at most, within its hours, its notifications still shown. Not for a per-workspace one or a stream.
 
 An extension needs no look: `"place": "none"` shows it nowhere, no `ui`, `widget.html` or `sample` needed. It still runs
 as any other that's on: its fetch every `every` minutes while the app is open (its `notify` template says what's new),
@@ -981,7 +991,7 @@ its id (its settings stay under the old one: *Check* says so).
 ## Dev mode
 
 ```sh
-cd ~/code/deploys && laki widget dev      # link it: on, watched; then a line per run until Ctrl-C (the link stays)
+cd ~/code/deploys && laki widget dev      # link it: on, watched; then a line per run, and per problem the checker finds, until Ctrl-C (the link stays)
 laki widget dev --list                    # the linked folders
 laki widget dev --off deploys             # unlink it (by its id or its folder)
 ```

@@ -193,7 +193,7 @@ export function prSoon(ws: string) {
 // GitHub holds it for a maintainer's approval (a fork's PR): waiting, not failed (the PR's held, Approve and run)
 // a statusCheckRollup item as gh sends it
 type Rollup = { conclusion?: string; state?: string; status?: string; name?: string; context?: string; workflowName?: string; detailsUrl?: string; targetUrl?: string; startedAt?: string; completedAt?: string }
-function checkOf(c: Rollup): Check {
+export function checkOf(c: Rollup): Check {
   const s = String(c.conclusion || c.state || '').toUpperCase()
   const state: Check['state'] = s === 'CANCELLED'
     ? 'cancelled'
@@ -216,7 +216,7 @@ const checkTime = (t: unknown) => (typeof t === 'string' && !t.startsWith('0001'
 // fixed check would read as failing; one not finished and not started yet (no time, or Go's zero time) is the newest. A
 // finished one goes by when it really ran (its start, else its end, else the oldest): cancelled before it started, it
 // never beats the run that replaced it
-function newest(rollup: Rollup[]): Rollup[] {
+export function newest(rollup: Rollup[]): Rollup[] {
   const at = (c: Rollup) => (c.status === 'COMPLETED' ? checkTime(c.startedAt) || checkTime(c.completedAt) || 0 : checkTime(c.startedAt) || Infinity)
   const by = new Map<string, Rollup>()
   for (const c of rollup) {
@@ -1369,19 +1369,20 @@ export async function conflictLines(ws: Workspace) {
 }
 // merge conflicts to the workspace's agent; job: only that check's (a check's Log › Send to the agent)
 // auto: a switch's own round (autoPR), never an RPC's: it waits for the turn's end
-export async function prFix(o: { ws: string; what: FixWhat; job?: string }, auto = false) {
+// tell: who gets the words (the agent; A231: a stronger go's, stronger.ts)
+export async function prFix(o: { ws: string; what: FixWhat; job?: string }, auto = false, tell: (ws: Workspace, text: string, auto?: boolean) => unknown = tellAgent) {
   const ws = findWs(o.ws)
   const pr = prs.get(ws.id)
   if (!pr) throw new Error(`${ws.id} has no PR`)
   if (o.what === 'conflict') {
     if (!pr.conflict) throw new Error(`PR #${pr.number} has no merge conflicts`)
-    return tellAgent(ws, prPrompt('conflict', pr) + (await conflictLines(ws)), auto)
+    return tell(ws, prPrompt('conflict', pr) + (await conflictLines(ws)), auto)
   }
   if (o.what === 'review') {
     const { threads, notes } = await reviewThreads(ws, pr.number)
     const msg = reviewMessage(pr, threads, notes, ws.issue)
     if (!msg) throw new Error(`no open review comments on PR #${pr.number}`)
-    return tellAgent(ws, msg, auto)
+    return tell(ws, msg, auto)
   }
   if (isLab(pr)) {
     // an MR: its failing jobs as glabPR read them, each one's log through glab
@@ -1389,7 +1390,7 @@ export async function prFix(o: { ws: string; what: FixWhat; job?: string }, auto
     if (!failing.length) throw new Error(o.job ? `that job isn't failing on MR !${pr.number} now` : `no failing jobs on MR !${pr.number}`)
     wsLog(ws, `fix CI: ${failing.length} failing job${failing.length === 1 ? '' : 's'}: ${failing.map(c => c.name).join(', ')}`)
     const body = (await labCiLogs(ws, failing, (name, e) => wsLog(ws, `fix CI: ${name}'s log: ${e.message}`))).text
-    return tellAgent(ws, `${prPrompt('ci', pr)}\n${body}`, auto)
+    return tell(ws, `${prPrompt('ci', pr)}\n${body}`, auto)
   }
   // gh exits non-zero while checks fail
   const { stdout } = await exec(ws, 'gh', ['pr', 'checks', String(pr.number), '--json', 'name,bucket,link'], { timeout: 20000 }).catch(e => ({ stdout: String(e.stdout ?? '') }))
@@ -1398,7 +1399,7 @@ export async function prFix(o: { ws: string; what: FixWhat; job?: string }, auto
   wsLog(ws, `fix CI: gh pr checks: ${failing.length} failing: ${failing.map(c => c.name).join(', ')}`)
   const red = redThere(failing.map(c => c.name), await baseFails(ws, pr)) // F81
   const body = `${red.length ? `\nAlready failing on ${pr.base}, so maybe not from this branch: ${red.map(pathShown).join(', ')}.\n` : ''}${(await ciLogs(ws, failing)).text}`
-  return tellAgent(ws, `${prPrompt('ci', pr)}\n${body}`, auto)
+  return tell(ws, `${prPrompt('ci', pr)}\n${body}`, auto)
 }
 
 // failing checks as an agent reads them: each one's name and link, and what the GitHub Actions logs (a job's: jobOf) say
@@ -1437,7 +1438,7 @@ const REVIEW_QUERY = `query($owner: String!, $repo: String!, $pr: Int!) {
 // a PR's review threads, and who you are on GitHub; all: everyone's comments (the full review's, for you to read), else
 // only what an agent may act on. Hidden on GitHub (spam, off-topic, outdated, resolved): out for every reader, hidden says how many
 // notes: its review summaries (CHANGES_REQUESTED or COMMENTED, with words) and plain comments, by the same rule
-async function reviewThreads(at: At, pr: number, all = false): Promise<{ threads: Thread[]; notes: Note[]; me: string; dropped: number; hidden: number }> {
+export async function reviewThreads(at: At, pr: number, all = false): Promise<{ threads: Thread[]; notes: Note[]; me: string; dropped: number; hidden: number }> {
   const { stdout } = await exec(at, 'gh', ['api', 'graphql', '-F', 'owner={owner}', '-F', 'repo={repo}', '-F', `pr=${pr}`, '-f', `query=${REVIEW_QUERY}`], { timeout: 20000 }).catch(e => {
     throw new Error(`gh couldn't read the review comments: ${String(e.stderr || '').trim().split('\n')[0] || 'it failed'}`)
   })

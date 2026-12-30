@@ -92,7 +92,7 @@ import * as botWork from './botWork.ts'; import { giveUpCard } from './botGiveUp
 import { botTurn, botTurns } from './botTurns.ts'
 import { reviewAgentNotes, reviewNote, reviewNoteHide } from './reviewNotes.ts'; import * as threadMod from './threadDrafts.ts'
 import { askNow, askWait, clientAsked, clientAskNo } from './askWaits.ts'
-import { inbox, mailList, mailPut, shared } from './mailbox.ts'
+import { inbox, mailList, mailPut, shared } from './mailbox.ts'; import { prRead } from './prRead.ts'; import { glanceList, glanceMark, glancePut, glanceRemove } from './glance.ts'
 import { botAgentAnswer } from './botAnswer.ts'
 import * as botKit from './botKit.ts'
 import * as vaultMod from './botVault.ts'; import { leftoverApi } from './leftovers.ts'
@@ -119,7 +119,7 @@ import { alertAnswer, alertShow, alertsLoad, alertsSeen, noticesTo, popupAnswer,
 import { popupFile, showAgain, showsRecent } from './showWhat.ts'
 import { phoneSend } from './phoneFile.ts'
 import { guardAdd, guardRm } from './tempGuards.ts'
-import { handoff, limitGoOn, limitPair } from './handoff.ts'
+import { handoff, limitGoOn, limitPair } from './handoff.ts'; import { tryStronger } from './stronger.ts'
 import * as reviewsMod from './reviewsFor.ts'; import { issueClaim } from './issueTaken.ts'; import { landApi, landWire } from './landWatch.ts'; import { SILENT_TICK, silentTick, silentWire } from './botSilent.ts'
 import { stuckHooks } from './stuck.ts'
 import { prArtifacts } from './prArtifacts.ts'
@@ -627,7 +627,7 @@ const api = {
   progress: (p: In<typeof core.progress>) => core.progress(p),
   botAgentAnswer: (p: In<typeof botAgentAnswer>) => botAgentAnswer(p), // A67: a bot's laki_answer
   permCeiling: (p: In<typeof agentWaits.permCeiling>) => agentWaits.permCeiling(p), // A85: the window's (main.ts' !app refusal)
-  historyFind: (p: In<typeof historyFind>) => historyFind(p), inbox: (p: In<typeof inbox>) => inbox(p), shared: (p: In<typeof shared>) => shared(p), mailList: (p: In<typeof mailList>) => mailList(p), // A78: Info's Team mail // A66: an agent's mail, a workspace's shared facts (mailbox.ts)
+  glancePut: (p: In<typeof glancePut>) => glancePut(p), glanceList: (p: In<typeof glanceList>) => glanceList(p), glanceRemove: (p: In<typeof glanceRemove>) => glanceRemove(p), glanceMark: (p: In<typeof glanceMark>) => glanceMark(p), historyFind: (p: In<typeof historyFind>) => historyFind(p), inbox: (p: In<typeof inbox>) => inbox(p), shared: (p: In<typeof shared>) => shared(p), mailList: (p: In<typeof mailList>) => mailList(p), // A78: Info's Team mail // A66: an agent's mail, a workspace's shared facts (mailbox.ts)
   askWait: (p: In<typeof askWait>) => askWait(p), askNow: (p: In<typeof askNow>) => askNow(p), // A65: laki ask's who-waits-on-whom and its one-tab look
   threadDraft: (p: In<typeof threadMod.threadDraft>) => threadMod.threadDraft(p), threadDrafts: (p: In<typeof threadMod.threadDrafts>) => threadMod.threadDrafts(p), threadDraftSet: (p: In<typeof threadMod.threadDraftSet>) => threadMod.threadDraftSet(p), threadDraftsSend: (p: In<typeof threadMod.threadDraftsSend>) => threadMod.threadDraftsSend(p), reviewNote: (p: In<typeof reviewNote>) => reviewNote(p), reviewAgentNotes: (p: In<typeof reviewAgentNotes>) => reviewAgentNotes(p), reviewNoteHide: (p: In<typeof reviewNoteHide>) => reviewNoteHide(p), // F47: an agent's notes on its diff's lines
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code
@@ -664,7 +664,7 @@ const api = {
   prAttach: (p: In<typeof prMod.prAttach>) => prMod.prAttach(p), // the app's Attach PR, related's Make primary: { ws, pr: a URL or number }
   prNever: (p: In<typeof prMod.prNever>) => prMod.prNever(p), prDetach: (p: In<typeof prMod.prDetach>) => prMod.prDetach(p), // { ws }: its linked PR to related (not its own)
   phoneTick: () => phoneMod.phoneTick(), // answers from the phone now (tests: not every 5 s)
-  prList: (p: In<typeof prMod.prList>) => prMod.prList(p), // Laki AI's laki_prs: a project's open PRs
+  prList: (p: In<typeof prMod.prList>) => prMod.prList(p), prRead: (p: In<typeof prRead>) => prRead(p), /* A353 */ // Laki AI's laki_prs: a project's open PRs
   prRefresh: (p?: { ws?: string }) => (p?.ws ? prMod.prScanWs(String(p.ws)) : prMod.scanPRs(false, undefined, 'refresh')), // every PR again now (the status bar's Refresh): one scan at a time, so autoPR never sends twice; { ws }: the one you picked, now
   webhookTest: ({ from: _, ...p }: In<typeof phoneMod.webhookTest>) => (webhookOk(p.url), phoneMod.webhookTest(p)), // S5: yours only (AGENT_NO), and not your network's
   telegramSet: ({ from: _, ...p }: In<typeof tgMod.telegramSet>) => tgMod.telegramSet(p), // Settings › Telegram: the bot's token (getMe), its level and switches, Unpair; yours only (AGENT_NO, REMOTE_NO, no client's)
@@ -1077,7 +1077,7 @@ const api = {
   viewTick: (p: { after?: number; wait?: number; on?: string }) => core.viewWait(Number.isInteger(p?.after) ? p.after! : -1, Math.max(0, Math.min(25, Number(p?.wait) || 0)) * 1000, p?.on === 'tools' ? 'tools' : 'view'),
   mcpAppCall: (p: In<typeof mcpAppCall>) => mcpAppCall(p), // an MCP App's own tool call, once you allowed it
   chatStep: (p: In<typeof metersMod.chatStep>) => metersMod.chatStep(p), bgOutput: (p: In<typeof metersMod.bgOutput>) => metersMod.bgOutput(p), // the Reader's chips: a background task's output
-  checkAgain: (p: In<typeof checkAgain>) => checkAgain(p), // Done means checked: verify.ts
+  checkAgain: (p: In<typeof checkAgain>) => checkAgain(p), tryStronger: (p: In<typeof tryStronger>) => tryStronger(p), // Done means checked: verify.ts; A231
   secondOpinion: (p: In<typeof runSecondOpinion>) => runSecondOpinion(p), // another agent's read-only review of a diff: verify.ts
   opinionLast: (p: In<typeof opinionLast>) => opinionLast(p), // the workspace's last one, kept, and whether its diff changed since; sent: mark findings sent
   goalSet: ({ from: _, ...p }: In<typeof goalSet>) => goalSet(p), // A1b: a goal Laki runs for an agent with no /goal (verify.ts); the user's
@@ -1954,10 +1954,10 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (remote && remoteNo(method, params)) throw new Error(`not over remote access: do that on the Mac itself (${method})`)
   if (remote && remoteMod.levelOf(c?.device) === 'answer') answerNo(method, params) // D7
   if ((method === 'termAnswer' || method === 'termList' || method === 'termRevoke') && !app) throw new Error("only Laki's window allows a terminal") // before whoCalls: an unapproved terminal's would ask about itself
-  if (method === 'clientAnswer' && !app) throw new Error("only Laki's window allows a trusted client") // T1: as termAnswer's
+  if (method === 'widgetToolAnswer' && (params as { allow?: unknown } | undefined)?.allow === 'project' && !app) throw new Error("only Laki's window allows a tool for a whole project"); if (method === 'clientAnswer' && !app) throw new Error("only Laki's window allows a trusted client") // T1: as termAnswer's
   if (method === 'remoteQuickAnswer' && !app) throw new Error("only Laki's window allows a remote access page") // quickAsk
   if ((method === 'kcWrapper' || method === 'kcWrapped') && !app) throw new Error("only Laki's window wraps the Keychain's values") // its token only
-  if (method === 'botSet' && !app && params && typeof params === 'object' && (['level', 'folders', 'allow', 'never', 'acts', 'allowTools', 'net', 'inbox', 'alerts', 'tools'].some(k => k in params) || (params as { queue?: unknown }).queue === true)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox, alerts, tools, its task queue, Never ask and what it merges, ships and archives: its Settings")
+  if (method === 'botSet' && !app && params && typeof params === 'object' && (['level', 'readOnly', 'folders', 'allow', 'never', 'acts', 'allowTools', 'net', 'inbox', 'alerts', 'tools'].some(k => k in params) || (params as { queue?: unknown }).queue === true)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox, alerts, tools, its task queue, Never ask and what it merges, ships and archives: its Settings")
   if (method === 'aiAnswer' && params && typeof params === 'object') params = { ...params, window: app } // laki_bot_new's card: made at the window's Yes only (ai.ts)
   if ((method === 'botProcOut' || method === 'botToolTest') && !app) throw new Error(`only Laki's window ${method === 'botProcOut' ? "reads a bot's command's output: its Activity" : "tests a bot's tools: its Settings › Tools"}`)
   if (method === 'preShip' && !app) throw new Error("only Laki's window runs Ship's Quick check")
@@ -1995,7 +1995,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if ((method === 'tabNew' || method === 'send' || method === 'stopAll' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
-    if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it
+    if (/^glance(Put|List|Remove)$/.test(method)) params = { ...params, byBot: bot, byAi: ai && !bot } /* F283: whose card, main's own word */; else if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it
     if (method === 'send' && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { text: `${params.text ?? ''}${botWork.botSendFiles(bot, params.target, params.files)}` }) } // a bot's files, copied where an agent reads them; anyone else's: dropped
     if ((bot || ai) && method === 'scheduleSet' && params?.check !== undefined) throw new Error("only the user sets or drops a scheduled task's check: its script runs as them") // W18
     if ((bot || ai || client) && method === 'wsArchive' && params?.allowLose) throw new Error("only the user archives a workspace whose uncommitted files git can't keep (its menu in the sidebar)") // R109

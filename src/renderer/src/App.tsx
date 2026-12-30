@@ -219,6 +219,7 @@ export function App() {
   useEffect(() => void (bridge?.onFloating?.(setFloated), bridge?.floating?.().then(setFloated)), [])
   const [simFloated, setSimFloated] = useState<string[]>([]) // simulators in windows of their own: the panel shows them no more
   useEffect(() => void (bridge?.onSimFloating?.(setSimFloated), bridge?.simFloating?.().then(setSimFloated)), [])
+  useEffect(() => void bridge?.botsOut?.(), []) // B40: main opens the bots' windows that were out at quit, whatever page this is
   // tabs (of panes) per workspace: the daemon's (view.layouts, API 60: every window, the phone, Laki AI see one), kept
   // here too for the first paint and an older daemon
   const [stored, setStored] = useState<Record<string, Layout[]>>(() => load('laki.groups', {}))
@@ -478,7 +479,7 @@ export function App() {
   }, [hereKey, historyOn])
   const placeGone = (p: Place) => {
     const s = view?.settings ?? {}
-    const off = (d: Dialog) => (d === 'desk' && s.desk === false) || (d === 'calendar' && s.calendar === false) || (d === 'bird' && s.birdView === false) || (d === 'ai' && !aiOn(s)) || (!!notesOf(d) && s.notes === false) || (d === 'todos' && s.todoList === false) || (!!specsOf(d) && !specsOnIn(s)) || (!!flowsOf(d) && !flowsOnIn(s)) || (!!botsOf(d) && !botsOn(s))
+    const off = (d: Dialog) => (d === 'desk' && s.desk === false) || (d === 'calendar' && s.calendar === false) || (d === 'bird' && s.birdView === false) || (d === 'ai' && !aiOn(s)) || (!!notesOf(d) && s.notes === false) || (d === 'todos' && s.todoList === false) || (d === 'glance' && s.glance !== true) || (!!specsOf(d) && !specsOnIn(s)) || (!!flowsOf(d) && !flowsOnIn(s)) || (!!botsOf(d) && !botsOn(s))
     const noBot = (id?: string) => !!id && id !== 'new' && !view?.bots?.some(b => b.id === id)
     return off(p.d) || noBot(botsOf(p.d)?.bots) || (p.d === null && !!p.ws && !live.some(w => w.id === p.ws))
   }

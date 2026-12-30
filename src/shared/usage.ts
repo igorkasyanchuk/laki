@@ -29,7 +29,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                     from an agent's tab, no --perm: the agent's own mode now (never one that never asks)
             [--subagents <n>]       the most subagents it runs at once (claude, codex), over its profile's and Settings'
             [--sandbox|--no-sandbox]  the agent's own sandbox on or off over its profile's (claude, codex)
-            [--cap 5|"2M tokens"]  its spend cap: past it Laki stops its agents and asks (80%: a notice); only you raise it
+            [--cap 5|"2M tokens"]  its spend cap: past it what comes next waits and Laki asks (80%: a notice); only you raise it
             [--template <name>]     the prompt through one of your prompt templates
             [--action <name>]       an agent action of yours (Run ▾) as its prompt, the prompt after it
             [--group <name>]        under that group of the project in the sidebar (its template, agent, where, model, effort and mode too)
@@ -104,9 +104,12 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                     --schema: its answer as JSON that matches that JSON Schema, one follow-up naming what
                                     was wrong, exit 1 if it still doesn't (laki consult too); --quiet: the JSON alone;
                                     no answer yet (it asks its user, say): exit 2, why on stderr, --json its state
-  laki inbox [--all] | reply <id> <text|->    in an agent's tab: other agents' messages to it (unread; --all: the 20 newest) |
-                                              answer one, sent as its sender's turn ends
+  laki inbox [--all [--before <id>]] | show <id> | reply <id> <text|->    in an agent's tab: other agents' messages to it (the unread,
+                                              20 at a time; --all: the newest) | one of them | answer one, sent as its sender's turn ends
   laki history "<words>"                      in an agent's tab: its project's past chats, when the project allows it
+  laki glance [list] | put <key> --title <t> [--project <p>] [--check <step>]… [--link <url>]… [--ui <file>] [<markdown|->] | rm <key>
+                                              cards on the user's Glance page (Labs): the same key updates one, whole; list
+                                              shows the steps they ticked; an agent sees and removes its own
   laki shared [list] | get <key> | set <key> <value|-> [--version n] [--replace] [--if-free] | rm <key> [--version n] [--replace]   [--ws <ws>|--task]
                                               the facts a workspace's agents share (a port, a decision); --version: refused
                                               when the board has moved past it; --task: the board every workspace of your
@@ -235,7 +238,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki widget new <name> [--kind <k>] [--dir <folder>]  a starter (number, list, table, chart, note, launcher, button, form, panel, workspace, turn, background, stream, tool, pullmain, context, onefile), on
   laki widget push <id> [json | -] [--ws <ws>] [--merge]  its data from a cron job, a git hook, CI: no fetch (stdin with -)
   laki widget store get|rm <key> | set <key> [json | -] | keys [--widget <id>]  its own store, from its commands ($LAKI_WIDGET): JSON values, 1 MB
-  laki widget tools [--json]                  the extensions' tools for agents: each one's input and when to use it
+  laki widget tools [--ws <ws>] [--json]      the extensions' tools for agents: each one's input and when to use it
   laki widget tool <id> <action> [json] [--ws <ws>]  call one: Laki asks you first, unless it says never; its output back
   laki widget check [id|folder] [--no-run] [--ws <ws>]  what's wrong with one: widget.json, its ui against its data, its fetch once
   laki widget remix <id> [new-id]            a copy of one (a repo's too) to change: yours, off
@@ -258,6 +261,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               thread of its (yours only); --no-wait: back once it's in its chat
   laki bot tell <text>                        from an agent's tab: tell the bot that works with its workspace (it
                                               started it, or sent its task): done, blocked, a question
+    [--to <bot>]                              one of the bots that wait on you, by name: the others hear nothing
     [--file <path>]…                          up to 5 files of $LAKI_STORAGE_FOLDER to its inbox (a bot that takes them)
   laki bot tasks|routines|artifacts|workspaces|vault <name>   its task list | routines | files | workspaces | vault's
                                               names and sites (a value: typed in the app only)
@@ -928,7 +932,8 @@ Claude Code tabs).
   laki widget set prs --place desk --size 3x2      a tile on My Desk, 3 cells across, 2 down
   laki widget set prs --every 10 repo=acme/api      fetch every 10 minutes, its repo setting
   laki widget tools                             what the user's extensions let you do, each tool's input
-  laki widget tool <id> <action> '{"query":"…"}'   in a tab, for its workspace; Laki may ask the user first
+  laki widget tool <id> <action> '{"query":"…"}'   in a tab, for its workspace (elsewhere: --ws <ws>, as widget tools); Laki may ask the user first
+                                                a listed p1.audit.check (a repo's: p1 is its project) is laki widget tool p1.audit check
   laki widget check <id>`,
   bot: `Your bots (Labs: Settings › General › Pages, with Laki AI on): named assistants you give tasks to. Each runs on a
 backend of Laki AI's (laki backends), starts workspaces and follows the work. A message from an agent's tab is that

@@ -96,7 +96,7 @@ const page: Promise<ReactNode> = (async () => {
   if (w === 'new') return <m.NewWindow />
   if (w === 'quick') return <m.QuickWindow />
   const { FloatNotices } = await import('./Shown')
-  return w === 'ai' ? <><m.AiWindow /><FloatNotices /></> : w === 'tab' ? <><m.TabWindow /><FloatNotices /></> : w === 'sim' ? <><m.SimWindow /><FloatNotices /></> : w === 'panel' ? <><m.PanelWindow /><FloatNotices /></> : null
+  return w === 'ai' ? <><m.AiWindow /><FloatNotices /></> : w === 'bot' ? <><m.BotWindow /><FloatNotices /></> : w === 'tab' ? <><m.TabWindow /><FloatNotices /></> : w === 'sim' ? <><m.SimWindow /><FloatNotices /></> : w === 'panel' ? <><m.PanelWindow /><FloatNotices /></> : null
 })()
 Promise.all([...['13px "JetBrains Mono"', 'bold 13px "JetBrains Mono"', '13px Inter'].map(f => document.fonts.load(f, 'aĀЖ')), lookStart()])
   .catch(() => {})

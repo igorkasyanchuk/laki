@@ -42,6 +42,7 @@ import { usage } from './usage.ts'
 import { aiCard, aiCardDone, aiCardEdit, aiCardNow, aiWake } from './ai.ts'
 import { workEnds } from './botSteps.ts'
 import { botChat, botDir, botMade, botReport, botThreadOf, chatFor, botStarts, botStepAsk, findBot, joinLook, setBatchesOf, turnChat } from './bots.ts'
+import { netView, netWaits } from './offline.ts'
 import { adopted, spawnTab, changed, checkEnds, checkHooks, checks, exec, findProject, firstLine, log, modelCheck, presetNamed, presets, rtOf, send, sessions, settingUp, startsAskless, state, turnEnds, turnStarts, turnWaits, wsNew } from './core.ts'
 import { stopTurn } from './stopWhy.ts'
 import { sleptIn } from './flowSleep.ts'
@@ -336,7 +337,7 @@ export function botBatchCancel(p: { id?: string; batch?: string; quiet?: boolean
 // a step tried again: as before its first try, its plan, schema, preset, model and effort kept. R98: its time limit's
 // pauses (paused, limitAt) and its typed-again mark (began) too, so its limit counts from its new start and a restart
 // types its prompt again as on a first try
-export const retryReset = (): Partial<BotPlanStep> => ({ status: 'waiting', snap: undefined, snapBase: undefined, why: undefined, fixed: undefined, said: undefined, outside: undefined, allowed: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined, paused: undefined, limitAt: undefined, began: undefined, goesOnBy: undefined, goesOnWhy: undefined, checkingAt: undefined, last: undefined })
+export const retryReset = (): Partial<BotPlanStep> => ({ status: 'waiting', snap: undefined, snapBase: undefined, why: undefined, fixed: undefined, said: undefined, outside: undefined, allowed: undefined, was: undefined, workspaceId: undefined, tabId: undefined, at: undefined, end: undefined, late: undefined, paused: undefined, limitAt: undefined, began: undefined, goesOnBy: undefined, goesOnWhy: undefined, checkingAt: undefined, last: undefined })
 // step (A76): that failed one alone, the other failed ones as they are (the batch held for them again as it ends)
 export function botBatchRetry(p: { id?: string; batch?: string; reduce?: boolean; allow?: boolean; step?: string }) {
   const b = batchOf(p.id, p.batch)
@@ -709,7 +710,8 @@ export function limitMark(x: BotPlanStep, limit: boolean, now: number) {
   delete x.limitAt
   return true
 }
-const atLimit = (x: BotPlanStep) => !!x.tabId && (!!rtOf(x.tabId).limit || capOver(x.workspaceId)) // W58: over a spend cap: it goes on once that's raised
+const offline = (x: BotPlanStep) => (t => !!t && netView(t).offline !== undefined)(state.tabs.find(t => t.id === x.tabId))
+const atLimit = (x: BotPlanStep) => !!x.tabId && (!!rtOf(x.tabId).limit || capOver(x.workspaceId) || offline(x)) // W58: over a spend cap: it goes on once that's raised; R373: this Mac offline: as it's back
 const overWhy = (b: BotBatch, x: BotPlanStep) => (n => x.status === 'running' && x.tabId && stepOver(n, x, Date.now(), atLimit(x)) && `it ran past ${n} minutes`)(b.maxMinutes ?? MAX_MIN)
 // how long the Mac slept between two sweeps: Laki's continue waited too, so a step's goesOnBy moves on by it
 export const sweptGap = (last: number, now: number) => (last && now - last > 60_000 ? now - last : 0)
@@ -717,10 +719,14 @@ let swept = 0
 function sweep() {
   const gap = sweptGap(swept, Date.now())
   swept = Date.now()
+  // R375: one whose turn's start went unheard (a restart): by its tab as it is
+  for (const b of [...all.values()].flat())
+    for (const x of b.steps) if (x.status === 'failed' && x.workspaceId && x.end) for (const t of state.tabs) if (t.workspace === x.workspaceId && (r => r.status === 'running' && !!r.runAt && r.runAt > x.end!)(rtOf(t.id))) stepLate(t)
   for (const list of all.values())
     for (const b of list) {
       if (b.status !== 'running' && b.status !== 'reducing') continue
       if (gap) for (const x of b.steps) if (x.goesOnBy) x.goesOnBy += gap
+      for (const x of b.steps) if (x.goesOnBy && netWaits(x.tabId)) x.goesOnBy = Math.max(x.goesOnBy, Date.now() + GOES_ON_MS) // R373: the Mac offline: from as it's back
       let gone = false
       let marked = false
       for (const x of b.steps) {
@@ -729,6 +735,8 @@ function sweep() {
         if (x.status === 'running' && x.tabId) marked = limitMark(x, atLimit(x), Date.now()) || marked
         const over = overWhy(b, x)
         if (over) stopTab(b, x.tabId!, over), ended1(b, x, false, over)
+        const next = !over && x.status === 'running' && x.tabId && !state.tabs.some(t => t.id === x.tabId) ? heir(x) : undefined
+        if (next) (x.tabId = next.id), (marked = true) // R375: its tab closed, another took over there
         const why = !over && goneWhy(x)
         const late = !over && !why && goesOnLate(x)
         if (late) ended1(b, x, false, late)
@@ -740,6 +748,28 @@ function sweep() {
       else if (b.status === 'running' && !marked) pump(b, true)
       else if (marked) save(b.bot)
     }
+}
+// R375: another session of a step's worker, once its own tab is gone: the newest agent tab of its workspace no agent or bot
+// opened there (a helper's end isn't the step's)
+const heir = (x: BotPlanStep) => state.tabs.findLast(t => t.workspace === x.workspaceId && t.kind === 'agent' && t.id !== x.tabId && !t.byBot && !t.helper)
+// a failed step's agent begins a turn after all (it started late, you told it to go on, another tab took it over): the
+// step runs again on that tab, its end judged like the rest; its batch no longer held, its card closed. Never one you retried or
+// reduced without (its tab, or its status, isn't this any more), nor one whose changes its plan doesn't allow. No new
+// worker: pump starts only waiting steps
+function stepLate(tab: Tab) {
+  for (const b of [...all.values()].flat()) {
+    const live = b.status === 'running' || b.status === 'held' || b.status === 'failed' // failed: its reduce was
+    const x = live && tab.kind === 'agent' ? b.steps.find(y => y.status === 'failed' && !y.outside?.length && (y.tabId === tab.id || (!!y.workspaceId && !state.tabs.some(t => t.id === y.tabId) && heir(y)?.id === tab.id))) : undefined
+    if (!x || (b.status === 'failed') !== (x.phase === 'reduce')) continue
+    log(`batch ${b.id} ${x.id}: its agent works after all (${x.why ?? 'failed'})`)
+    Object.assign(x, { status: 'running', late: x.why ?? 'failed', tabId: tab.id, began: true, at: Date.now(), end: undefined, why: undefined, fixed: undefined, paused: undefined, limitAt: undefined, goesOnBy: undefined, goesOnWhy: undefined, checkingAt: undefined, last: undefined })
+    cardDone(b)
+    b.status = x.phase === 'reduce' ? 'reducing' : 'running'
+    delete b.end
+    save(b.bot)
+    changed()
+    return
+  }
 }
 // a batch's running step on this tab
 function stepAt(tab: Tab) {
@@ -839,7 +869,7 @@ function view(b: BotBatch): BotBatchView {
   const maps = mapsOf(b)
   const n = (st: BotPlanStep['status']) => maps.filter(x => x.status === st).length
   return { id: b.id, title: b.title, status: b.status, ...(b.thread && { thread: b.thread }), ...(b.status === 'running' && b.waits && { waits: b.waits }), steps: b.steps.map(x => ({ id: x.id, phase: x.phase, title: x.title, ...(b.status === 'proposed' ? { preset: x.preset, model: x.model, effort: x.effort, rec: x.rec, prompt: x.prompt, ...(x.edited && { edited: true as const }), ...(x.out && { out: true as const }), ...(x.alone && { alone: true as const }), ...(l => l.length && { lacks: l.map(y => y.title) })(lacks(b, x)) } : {
-     status: x.status, why: x.status === 'running' && x.goesOnBy ? `continues after an API error (${x.goesOnWhy})` : x.why, ...((x.status === 'done' || !!x.outside?.length) && { result: true as const }), ...(x.status === 'running' && x.checkingAt && { checking: true as const }), ...(state.workspaces.some(w => w.id === x.workspaceId) && { workspaceId: x.workspaceId }), ...(state.workspaces.some(w => w.id === x.tried?.workspaceId) && { lastTry: x.tried!.workspaceId }) }) })),
+     status: x.status, why: x.status === 'running' && x.goesOnBy ? `continues after an API error (${x.goesOnWhy})` : x.why, ...(x.late && { late: x.late }), ...((t => t && { tab: rtOf(t.id).status })(x.status === 'waiting' ? undefined : state.tabs.find(t => t.id === x.tabId))), ...((x.status === 'done' || !!x.outside?.length) && { result: true as const }), ...(x.status === 'running' && x.checkingAt && { checking: true as const }), ...(state.workspaces.some(w => w.id === x.workspaceId) && { workspaceId: x.workspaceId }), ...(state.workspaces.some(w => w.id === x.tried?.workspaceId) && { lastTry: x.tried!.workspaceId }) }) })),
     map: { n: keptOf(b).length, done: n('done'), running: n('running'), failed: n('failed'), ...(maps.some(x => x.limitAt) && { paused: maps.filter(x => x.status === 'running' && x.limitAt).length }), ...(k => k && { goesOn: k })(maps.filter(x => x.status === 'running' && x.goesOnBy).length) }, reduce: reduceOf(b).status, scopes: [...new Set(maps.flatMap(x => (x.writeScope ? [x.writeScope] : [])))], ...(b.status === 'held' && (n => n && { outside: n })(b.steps.reduce((n, x) => n + (x.status === 'failed' ? (x.outside?.length ?? 0) : 0), 0))), ...(b.status === 'done' && { result: reduceOf(b).outputPath }) }
 }
 const SHOWN = 3600e3
@@ -898,6 +928,7 @@ export function batchesWire() {
   batchHooks.runs = ws => [...all.values()].some(l => l.some(b => !ended(b) && b.steps.some(x => x.workspaceId === ws))) // phone.ts botQuiet: muted for you while it runs
   turnEnds.add((tab, o) => (turn => unheld(tab, !o.failed && !o.limit, () => onTurnEnd(tab, o, turn)))(checkTurn(tab))) // a held one's once it's kept (Risk Hold)
   turnStarts.add(tab => (at => at && (!at.x.began || at.x.goesOnBy) && (Object.assign(at.x, { began: true, goesOnBy: undefined, goesOnWhy: undefined }), save(at.b.bot)))(stepAt(tab)))
+  turnStarts.add(stepLate) // R375: before the ones below, which look for its running step
   // it works again (you typed there, its check sent it back): that turn's end tells
   turnStarts.add(tab => (at => at?.x.checkingAt && (Object.assign(at.x, { checkingAt: undefined, last: undefined }), save(at.b.bot)))(stepAt(tab)))
   // a tick later: a check said at once is said inside verify's turnEnds listener, before this one's mark

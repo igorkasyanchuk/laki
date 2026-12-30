@@ -20,7 +20,7 @@ import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
 import { widgetFormat } from './widgetGuide.ts'
 import { UI_GUIDE } from './uiBlock.ts'
 import { agentSaid, fenced, oneLine, untrusted } from './fence.ts'
-import type { TabView, DiskUsage, Resources, TurnKept } from './types.ts'
+import type { GlanceCard, TabView, DiskUsage, Resources, TurnKept } from './types.ts'
 
 // max: what Laki AI's model may read of its result (TOOL_TEXT). title, does and world: MCP's annotations in tools/list
 // (mcpHints), so a client runs the read ones unasked and warns before the rest. does: read (Laki's state only, nothing
@@ -41,7 +41,7 @@ export const LAKI_TOOLS = ['laki_usage', 'laki_health', 'laki_git', 'laki_issues
 // own backends list them all. Every tool has one (test/cli-more.test.ts)
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot, the guides', tools: ['laki_guide', 'laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
-  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_inbox', 'laki_shared', 'laki_history', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
+  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_inbox', 'laki_ask_bot', 'laki_shared', 'laki_glance', 'laki_history', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
   prs: { words: "pull requests: a workspace's PR, its draft, your reply to a review, the PR list, be woken by its checks, merge or review; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_branches', 'laki_update_branch', 'laki_prs', 'laki_wait_on', 'laki_pr_merge', 'laki_ship', 'laki_relay', 'laki_review_reply'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
@@ -60,6 +60,8 @@ export const ALWAYS_LOAD = new Set([...GROUPS.core.tools, 'laki_new_tab', 'laki_
 // a bot's chat's only (its group), and Laki AI's (a bot's too): laki mcp and ai.ts list them there alone
 export const botOnly = (name: string) => GROUPS.bot.tools.includes(name)
 export const aiOnly = (name: string) => name === 'laki_pr_merge' || name === 'laki_ship' || name === 'laki_relay' || LAKI_TOOLS.includes(name)
+// A291: an agent's tab's alone: never listed for a bot, Laki AI or a client outside Laki
+export const tabOnly = (name: string) => name === 'laki_ask_bot'
 // F34: a tool's name of before, still answered, listed nowhere: gone in the release after 0.100
 export const toolNow = (name: string) => (name === 'laki_popup' ? 'laki_show' : name === 'laki_notice' ? 'laki_alert' : name)
 // A70: an old name's arguments as its new tool takes them (laki_notice: laki_alert's where window)
@@ -103,6 +105,8 @@ export const factsSaid = ({ toAgent: _, ...r }: Facts) => {
   const said = <V extends { value?: unknown; by?: string; ws?: string }>(v: V) => (typeof v.value === 'string' ? { ...v, value: outside(`A shared fact${v.by === 'you' ? ' the user set' : `, set by an agent${v.ws ? ` of workspace ${v.ws}` : ''}`}`, v.value) } : v)
   return r.taken ? { ...r, taken: said(r.taken) } : r.keys ? { ...r, keys: r.keys.map(said) } : said(r)
 }
+// F283: its cards as an agent reads them: each step ticked by the user or not
+export const glanceSaid = (r: { cards: GlanceCard[] }) => ({ cards: r.cards.map(c => ({ key: c.key, title: c.title, updated: when(c.at), ...(c.project && { project: c.project }), ...(c.checks && { checks: c.checks.map(k => ({ text: k.text, ticked: !!k.on })) }), ...(c.pin && { pinned: true }), opened: !!c.seen && c.seen >= c.at })) })
 // A37: what came of an item's check (laki spec done, laki_spec_done)
 export const specRan = (r: { item: string; done: number; total: number; ran: { label: string; ok: boolean; code: number; out: string } }) =>
   r.ran.ok ? `${r.item}: done (${r.done}/${r.total}), ${r.ran.label} passed` : `${r.item}: not done, ${r.ran.label} exited with ${r.ran.code}.\n${untrusted('The end of its output')}\n${fenced(r.ran.out || '(none)')}`
@@ -134,7 +138,8 @@ export function spendOf(u: { rows: UseRow[]; ai?: AiUse[] }, v: Pick<View, 'work
 // #4: what a send did, in words (laki send, laki_send)
 // A66: an agent's message names its id, which a reply's re names (laki_inbox)
 export const sentLine = (r: Parameters<typeof sentSaid>[0] & { id?: string }) => (w => (r.id ? `${w} (message ${r.id})` : w))(sentSaid(r))
-function sentSaid(r: { sent?: boolean; steered?: boolean; interrupted?: boolean; queued?: number; over?: boolean; why?: string }) {
+function sentSaid(r: { sent?: boolean; steered?: boolean; interrupted?: boolean; queued?: number; over?: boolean; offline?: boolean; why?: string }) {
+  if (r.offline) return `queued (${r.queued} waiting): this Mac is offline, so it goes as the network is back`
   if (r.over) return `queued (${r.queued} waiting): its workspace is over its spend cap, so it waits till you raise or remove it`
   if (r.interrupted) return r.sent ? 'interrupted its turn, then sent' : `interrupted its turn; queued (${r.queued} waiting): sent as its turn's end is seen`
   if (r.steered) return 'joined its running turn'
@@ -264,13 +269,14 @@ export async function askFor(rpc: Rpc, target: string, question: string, me = pr
     let ran = false
     let seq = (await rpc<{ seq: number }>('viewTick', { after: -1 })).seq
     for (const end = Date.now() + waitMs; Date.now() < end; seq = (await rpc<{ seq: number }>('viewTick', { after: seq, wait: Math.max(1, Math.min(10, Math.ceil((end - Date.now()) / 1000))) }, 30000)).seq) {
-      const t = await rpc<{ gone?: true; status?: string; last?: string; queue?: string[]; limit?: number; ask?: string; went?: { last?: string } | null }>('askNow', { tab: r.tab, text, after })
+      const t = await rpc<{ gone?: true; status?: string; last?: string; queue?: string[]; limit?: number; ask?: string; fresh?: true /* A286: it ended a turn with words of its own since the question was typed in */; went?: { last?: string } | null }>('askNow', { tab: r.tab, text, after })
       if (t.gone) throw new Error(`${target} closed before it answered`)
       const queued = t.queue?.some(q => q === text || agentSaid(q)?.text === text) // still waiting for its turn (an agent's: signed, S63)
       // A65: not an answer, and none soon. A73: one it took up already is never asked again (a second copy would queue)
       // R155: out of its queue and never typed in: nobody answers it, least of all the turn under way (an older daemon: went unsaid)
       if (!queued && t.went === null) throw new Error(`your question to ${target} was taken out of its queue, or changed there, before its agent got it: no answer comes`)
       if (t.went) was = t.went.last // its answer is the one after this
+      if (t.fresh && !queued && t.last) return t.limit ? { state: 'limit', said: `(${target} hit its usage limit) ${t.last}`.trim() } : { said: t.last } // the same words as before too
       if (t.status === 'waiting') return queued ? { state: 'queued', said: `(${target} is waiting for the user${t.ask ? `: ${t.ask}` : ''}; your question is queued, not started: laki screen ${target})` } : { state: 'started', said: `(${target} started on your question and now waits for the user${t.ask ? `: ${t.ask}` : ''}; do not ask again: laki screen ${target})` }
       if (queued) was = t.last
       else if (t.status === 'running') ran = true
@@ -562,9 +568,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         app: str("an app's name (e.g. Safari); none: the iOS Simulator"),
         window: { type: 'number', description: "click, keys: the window's id" },
         x: { type: 'number', description: 'tap, swipe, click: where, in points' },
-        y: { type: 'number', description: 'as x' },
+        y: { type: 'number' },
         x2: { type: 'number', description: "swipe: where it ends" },
-        y2: { type: 'number', description: 'as x2' },
+        y2: { type: 'number' },
         text: str('type, keys: what to type'),
         key: { type: 'string', enum: Object.keys(HAND_KEYS), description: 'keys: one key instead of text' },
       },
@@ -616,7 +622,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Ask another agent',
     does: 'write', world: true,
     description: "Ask another agent something and wait for its answer: the question goes in when its turn ends (saying who asks), and its reply comes back as this tool's result. target: @name (laki_name), <ws>/<tab> or a workspace id. Another workspace's agent: the user is asked first. A call that times out sooner (codex's: 60 s): run `laki ask <target> \"<question>\"` in a shell.",
-    inputSchema: obj({ target: str('@name, <ws>/<tab> or a workspace id'), question: str('what you want to know or want it to do'), wait_minutes: { type: 'number', description: 'how long to wait for the answer (default 15)' } }, ['target', 'question']),
+    inputSchema: obj({ target: TEXT, question: TEXT, wait_minutes: { type: 'number', description: 'default 15' } }, ['target', 'question']),
     run: a => askAgent(rpc, String(a.target), String(a.question), process.env.LAKI_TAB, a.wait_minutes, who),
   },
   {
@@ -676,10 +682,10 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_inbox',
     title: 'Your messages',
     does: 'write',
-    description: "Other agents' messages to you, unread first (all: the 20 newest), each its id, sender and re (what it answers). re and text: reply to one.",
-    inputSchema: obj({ all: { type: 'boolean' }, re: { type: 'string' }, text: { type: 'string' } }),
+    description: "Other agents' messages to you: the unread, 20 at most (more: call again); all: the newest (before: an id, older ones); id: one. Each its id, sender and re (what it answers). re and text: reply.",
+    inputSchema: obj({ id: { type: 'string' }, all: { type: 'boolean' }, before: { type: 'string' }, re: { type: 'string' }, text: { type: 'string' } }),
     run: async a => {
-      if (a.re === undefined) return mailSaid(await rpc<{ messages: { fromName: string; text: string }[]; total: number }>('inbox', { all: a.all === true }))
+      if (a.re === undefined) return mailSaid(await rpc<{ messages: { fromName: string; text: string }[]; total: number }>('inbox', a.id !== undefined ? { show: a.id } : { all: a.all === true, ...(a.before !== undefined && { before: a.before }) }))
       const m = await rpc<{ msg: { from: string } }>('inbox', { id: a.re })
       return rpc('send', { target: m.msg.from, text: a.text, re: a.re, whenIdle: true, soon: true, agent: true }, 150000)
     },
@@ -701,6 +707,19 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     run: async a => factsSaid(await rpc<Facts>('shared', { ws: a.ws ?? (a.scope === 'task' ? undefined : from), scope: a.scope, op: a.op, key: a.key, value: a.value, version: a.version, replace: a.replace, ifFree: a.ifFree })),
   },
   {
+    name: 'laki_glance',
+    title: 'Glance cards',
+    does: 'write',
+    description: "Your cards on the user's Glance page: what's new, how work stands. put: one a topic, its key replaces it (checks: steps the user ticks; ui: a laki-ui block). list: yours, their ticks.",
+    inputSchema: obj({ op: { enum: ['put', 'list', 'remove'] }, key: TEXT, title: TEXT, project: TEXT, md: TEXT, ui: { type: 'object' }, checks: { type: 'array', items: TEXT }, links: { type: 'array', items: str('https or laki://ws/<id>') } }, ['op']),
+    run: async a => {
+      if (a.op === 'list') return glanceSaid(await rpc<{ cards: GlanceCard[] }>('glanceList', {}))
+      if (a.op === 'remove') return rpc('glanceRemove', { key: a.key })
+      if (a.op !== 'put') throw new Error('op: put, list or remove')
+      return rpc('glancePut', { key: a.key, title: a.title, project: a.project, md: a.md, ui: a.ui, checks: a.checks, links: a.links })
+    },
+  },
+  {
     name: 'laki_review_note',
     title: 'Note on a diff line',
     does: 'write',
@@ -717,12 +736,38 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     run: a => rpc('threadDraft', { thread: a.thread, text: a.text, state: a.state, commit: a.commit }),
   },
   {
+    // A291: only an agent's tab has it (tabOnly): a bot has laki_bot_message, Laki AI is asked by the user. The daemon says
+    // who asks and keeps its rules (botAsk): never a thread the agent names, never as the user
+    name: 'laki_ask_bot',
+    title: 'Ask a bot',
+    does: 'write', world: true,
+    description: "Ask one of the user's bots and wait for its answer (10 minutes at most). News alone: laki_tell_bot.",
+    inputSchema: obj({ bot: str('its name or id'), question: TEXT, wait_minutes: { type: 'number' } }, ['bot', 'question']),
+    run: async a => {
+      const bots = (await rpc<View>('state')).bots ?? []
+      const ref = String(a.bot ?? '').trim()
+      const b = bots.find(x => x.id === ref) ?? bots.find(x => x.name.toLowerCase() === ref.toLowerCase())
+      if (!b) throw new Error(`no bot ${ref.slice(0, 60)}${bots.length ? `: ${bots.map(x => x.name).join(', ')}` : ': the user has none (Bots, in Laki)'}`)
+      if (!String(a.question ?? '').trim()) throw new Error('question: what to ask it')
+      const ms = Math.min(Math.max(Number(a.wait_minutes) || 10, 0.1), 10) * 60_000
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const late = new Promise<{ late: true }>(ok => (timer = setTimeout(() => ok({ late: true }), ms)))
+      const asked = rpc<{ text?: string; queued?: number; asked?: true }>('botAsk', { id: b.id, text: String(a.question) }, ms + 10_000)
+      const r: { text?: string; queued?: number; asked?: true; late?: true } = await Promise.race([asked, late]).finally(() => clearTimeout(timer))
+      const there = `Do not ask again: its answer comes in its chat (laki bot chat ${JSON.stringify(b.name)})`
+      if (r.late) return asked.catch(() => {}), `${b.name} has not answered in ${Math.round(ms / 6000) / 10} minutes and goes on. ${there}`
+      if (r.queued) return `Queued in ${b.name}'s chat (${r.queued} waiting): it answers something else now. ${there}`
+      if (r.asked) return `Asked. ${there}`
+      return outside(`The bot ${b.name}'s answer`, r.text || '(it said nothing)')
+    },
+  },
+  {
     name: 'laki_tell_bot',
     title: 'Tell its bot',
     does: 'write',
-    description: "Tell the Laki bot that works with your workspace (it started it, or sent you your task) something now: done, blocked, a question for it. It wakes with your words. Your turn's end it hears anyway.",
-    inputSchema: obj({ text: str('what to tell it, a few lines'), files: { type: 'array', items: { type: 'string' }, description: 'up to 5 storage files, to its inbox' } }, ['text']),
-    run: a => rpc('botTell', { text: a.text, ...(Array.isArray(a.files) && { files: a.files }) }),
+    description: "Tell the Laki bot that works with your workspace (it started it, or sent your task) something now: done, blocked, a question. It wakes with your words; your turn's end it hears anyway.",
+    inputSchema: obj({ text: str('a few lines'), files: { type: 'array', items: { type: 'string' }, description: '5 storage files at most' }, to: str('one bot, if several wait') }, ['text']),
+    run: a => rpc('botTell', { text: a.text, ...(a.to !== undefined && { to: a.to }), ...(Array.isArray(a.files) && { files: a.files }) }),
   },
   {
     name: 'laki_limits',
@@ -868,7 +913,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_health',
     title: "Laki's health (Laki AI)",
     does: 'write', world: true,
-    description: "Laki on this Mac. doctor (default): git, gh, agents' CLIs and sign-ins, hooks, top log lines. resources: memory and CPU, heaviest tabs first, stoppable ones with a key. disk: by project. stop (key), port (kill what holds a workspace's port): asks the user first.",
+    description: "Laki on this Mac. doctor (default): git, gh, agents' CLIs and sign-ins, hooks, top log lines. resources: memory and CPU, heaviest tabs first, stoppable ones with a key; mac: its busiest processes. disk: by project. stop (key), port (kill what holds a workspace's port): asks the user first.",
     inputSchema: obj({ op: { type: 'string', enum: ['doctor', 'resources', 'disk', 'stop', 'port'] }, key: { type: 'string' }, ws: { type: 'string' }, port: { type: 'number' } }),
     max: 6000,
     run: async a => {
@@ -891,6 +936,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         return {
           laki: { daemonMb: mb(r.daemon.rss), appMb: mb(r.app.reduce((n, x) => n + x.rss, 0)) },
           tabs: [...r.tabs].sort((x, y) => y.rss - x.rss).slice(0, 12).map(t => ({ tab: t.tab, name: tab(t.tab)?.name, ws: (w => w && (w.name || w.id))(v.workspaces.find(w => w.id === tab(t.tab)?.workspace)), mb: mb(t.rss), cpu: t.cpu })),
+          mac: (r.top ?? []).map(p => ({ pid: p.pid, name: p.name, mb: mb(p.rss), cpu: p.cpu })), // A355
           others: (r.others ?? []).map(o => ({ name: o.name, mb: mb(o.rss), cpu: o.cpu, ...(o.stop && { key: o.stop }) })),
         }
       }
@@ -993,8 +1039,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'A check-in (a bot)',
     does: 'write',
     description: `Bots only: a check-in later, into your chat as Laki's line with your note. ${BOT_WAKES} at most; none given: the list. Or when: as it's so (Laki looks). Or tabs: one wake-up once all of these end (an error or a question at once).`,
-    inputSchema: obj({ in: str('30m, 2h, 3d'), at: str('or: tomorrow at 9am'), note: str('what to look at then'), cancel: str('an id'), tabs: { type: 'array', items: { type: 'string' }, maxItems: 8, description: 'workspace ids, <ws>/<tab>, bot:<name> you asked, your batch:<id>, run:<id>' }, when: str('pr <url> merged, issue <url> closed, release 1.2.0 out, workspace <id> done'), by: str('wake by then anyway: 2h') }),
-    run: a => rpc('botWake', { in: a.in, at: a.at, note: a.note, cancel: a.cancel, tabs: a.tabs, by: a.by, when: a.when }),
+    inputSchema: obj({ in: str('30m, 2h, 3d'), at: str('or: tomorrow at 9am'), note: str('what to look at then'), cancel: str('an id'), tabs: { type: 'array', items: { type: 'string' }, maxItems: 8, description: 'workspace ids, <ws>/<tab>, bot:<name> you asked, your batch:<id>, run:<id>' }, when: str('pr <url> merged, issue <url> closed, release 1.2.0 out, workspace <id> done'), by: str('wake by then anyway: 2h'), quiet: str("a workspace: its “isn't done” line waits till then") }),
+    run: a => rpc('botWake', { quiet: a.quiet, in: a.in, at: a.at, note: a.note, cancel: a.cancel, tabs: a.tabs, by: a.by, when: a.when }),
   },
   {
     name: 'laki_answer',
@@ -1256,7 +1302,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         size: str('cells across x down, e.g. 2x1: across 1-4, down 0.5-4 (halves)'),
         every: { type: 'number', description: 'minutes between fetches, 1-1440' },
         view: { type: 'string', enum: ['s', 'm', 'l'], description: 'its full view: small, medium or large' },
-        hide: { type: 'object', properties: { refresh: { type: 'boolean' }, at: { type: 'boolean' } }, description: 'true hides its refresh button (refresh) or when it was fetched (at); false shows it again' },
+        hide: { type: 'object', properties: { refresh: { type: 'boolean' }, at: { type: 'boolean' } }, description: 'true hides its refresh button, or when it was fetched' },
         settings: { type: 'object', additionalProperties: { type: 'string' }, description: "each setting's key and its new value as text (a bool: 1 or empty; a list: comma-separated)" },
       },
       ['id'],
@@ -1837,10 +1883,12 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_prs',
     title: 'Pull requests',
     does: 'read', world: true,
-    description: "Open pull requests on GitHub in a project's repo (gh pr list), or in every project's: who: mine (the user's), others (everyone else's: to review), all. Each with its author, branch, review state, and the workspace that has it, if one does.",
-    inputSchema: obj({ project: str('a project id (default: every git project)'), who: { type: 'string', enum: ['mine', 'others', 'all'] } }),
+    description: "Open pull requests on GitHub in a project's repo, or in every project's: who: mine (the user's), others (to review), all. Each with its author, branch, review state and workspace, if one has it. number (with project): that PR alone: checks, open threads, sizes, its base's CI.",
+    inputSchema: obj({ number: { type: 'number' }, project: str('a project id (default: every git project)'), who: { type: 'string', enum: ['mine', 'others', 'all'] } }),
     max: 12000,
     run: async a => {
+      if (a.number !== undefined && !a.project) throw new Error('number: which project’s? (project)')
+      if (a.number !== undefined) return outside('A pull request’s words', await rpc('prRead', { project: a.project, number: a.number }, 60000)) // A353
       const v: View = await rpc('state')
       const ps = v.projects.filter(p => p.git !== false && !p.kind && (!a.project || p.id === a.project || p.name === a.project))
       if (!ps.length) throw new Error(a.project ? `no git project ${a.project}` : 'no git projects')
@@ -2101,11 +2149,13 @@ export const skillTools = (rpc: Rpc): Tool[] => [
 // an extension's tool (id.action), from this agent's workspace and tab (Laki AI: none, by its name): its output, or an
 // error with what it printed and why it failed; refused (bad input, denied, no answer) as the daemon says
 export async function extCall(rpc: Rpc, tool: string, input: unknown, from?: string, who?: string) {
-  const at = tool.indexOf('.')
+  // a repo's has its project in front (p1.audit.check): which part is the action, the list says (F221)
+  const known = tool.split('.').length > 2 ? (await rpc<{ tool: string; action: string }[]>('widgetTools', { ws: from })).find(t => t.tool === tool) : undefined
+  const at = known ? tool.length - known.action.length - 1 : tool.indexOf('.')
   if (at < 1) throw new Error('tool: id.action, from laki_extension_tools')
-  const r: { ok: boolean; output: string; error?: string } = await rpc('widgetToolCall', { id: tool.slice(0, at), action: tool.slice(at + 1), input: typeof input === 'string' ? JSON.parse(input) : input, from: { ws: from, tab: from ? process.env.LAKI_TAB : undefined, agent: who } }, 33 * 60_000) // F127: 2 minutes for your yes, 30 for the action
+  const r: { ok: boolean; output: string; error?: string; note?: string } = await rpc('widgetToolCall', { id: tool.slice(0, at), action: tool.slice(at + 1), input: typeof input === 'string' ? JSON.parse(input) : input, from: { ws: from, tab: from ? process.env.LAKI_TAB : undefined, agent: who } }, 33 * 60_000) // F127: 2 minutes for your yes, 30 for the action
   if (!r.ok) throw new Error(`${r.output}${r.output && !r.output.endsWith('\n') ? '\n' : ''}✗ ${r.error}`)
-  return r.output || '(it printed nothing)'
+  return `${r.output || '(it printed nothing)'}${r.note ? `\n(${r.note})` : ''}`
 }
 
 // Laki AI's looks at what the user sees (a tab's screen, the agent browser): said as its own (by: 'ai'), so the app can

@@ -74,6 +74,8 @@ export function ago(v: unknown, now = Date.now()) {
   const [n, unit] = s < 60 ? [0, ''] : s < 3600 ? [s / 60, 'minute'] : s < 86400 ? [s / 3600, 'hour'] : s < 86400 * 30 ? [s / 86400, 'day'] : s < 86400 * 365 ? [s / 86400 / 30, 'month'] : [s / 86400 / 365, 'year']
   return unit ? `${Math.floor(n)} ${unit}${Math.floor(n) === 1 ? '' : 's'} ago` : 'just now'
 }
+// how long, to the minute (a countdown's)
+export const howLong = (ms: number) => (m => (d => (d ? `${d}d ${Math.floor((m % 1440) / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : m ? `${m}m` : 'under a minute'))(Math.floor(m / 1440)))(Math.floor(ms / 60_000))
 // numbers (or objects' .value) as a line across a 100×30 box, stretched to the width it's given
 export function spark(v: unknown) {
   const ns = (Array.isArray(v) ? v : []).map(x => Number(x && typeof x === 'object' ? ('value' in x ? x.value : undefined) : x)).filter(Number.isFinite)
@@ -225,7 +227,8 @@ export function sayOf(x: unknown): WidgetSay | null {
 // knows whether there is one)
 // root: a shadow root, or a JS page's window (its document's elements)
 type Root = { addEventListener: (t: string, f: (e: Event) => void, c?: boolean) => void; removeEventListener: (t: string, f: (e: Event) => void, c?: boolean) => void; querySelectorAll?: ParentNode['querySelectorAll']; document?: Document }
-export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unknown) {
+// words: what the tick says times with (U348): the functions above, given to a page as text too (pageOf)
+export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unknown, words: { ago: (v: unknown) => string; howLong: (ms: number) => string } = { ago, howLong }) {
   const said = (x: globalThis.Node): string => [...x.childNodes].map(c => (c.nodeType === 3 ? (c as Text).data : c.nodeType === 1 && (c as Element).localName !== 'button' && (c as Element).localName !== 'kbd' ? said(c) : '')).join('') // a row's words, not its buttons'
   // an event's element (none: a text node's, a window's); what send gave back when it's a promise
   const elOf = <E extends Element = HTMLElement>(x: EventTarget | null | undefined) => (x && typeof (x as Element).closest === 'function' ? (x as E) : null)
@@ -311,7 +314,7 @@ export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unkno
     now.querySelectorAll<HTMLInputElement>(FIELDS).forEach(f => (f.type === 'checkbox' ? (f.checked = f.defaultChecked) : isSelect(f) ? [...(f as unknown as HTMLSelectElement).options].forEach(o => (o.selected = o.defaultSelected)) : (f.value = f.defaultValue)))
   }
   const target = (r => (r.nodeType ? r : typeof document !== 'undefined' ? document : null))(root as unknown as globalThis.Node) // a shadow root's, a page's (its window: the document)
-  const mo = target && typeof MutationObserver !== 'undefined' ? new MutationObserver(drawn) : null
+  const mo = target && typeof MutationObserver !== 'undefined' ? new MutationObserver(() => (drawn(), times())) : null
   if (target) mo?.observe(target, { childList: true, subtree: true })
   const click = (e: Event) => {
     const t = elOf(e.target)
@@ -528,7 +531,29 @@ export function uiBehave(root: Root, send: (m: Record<string, unknown>) => unkno
         c.textContent = new Intl.DateTimeFormat('en-US', { timeZone: c.getAttribute('data-clock') || undefined, hour: h12 ? 'numeric' : '2-digit', minute: '2-digit', hourCycle: h12 ? 'h12' : 'h23' }).format(new Date())
       } catch {}
     })
-  const clock = setInterval(tick, 15_000)
+  // U348: relative times stay true between fetches: [data-ago] (ms or an ISO date; one that isn't a time stays as it is), and
+  // a countdown's [data-until] with its past words and, with no tone of its own, its colors. Only words that differ are
+  // written: each write wakes the observers
+  const times = () => {
+    const put = (el: Element, t: string) => el.textContent !== t && (el.textContent = t)
+    all('[data-ago]').forEach(el => {
+      const v = (el.getAttribute('data-ago') ?? '').trim()
+      const t = v ? words.ago(/^\d+$/.test(v) ? Number(v) : v) : ''
+      if (t) put(el, t)
+    })
+    all('[data-until]').forEach(el => {
+      const ms = Number(el.getAttribute('data-until'))
+      if (!ms) return
+      const left = ms - Date.now()
+      put(el, left > 0 ? `in ${words.howLong(left)}` : (el.getAttribute('data-past') ?? words.ago(ms)))
+      const soon = el.getAttribute('data-soon')
+      const box = soon === null ? null : el.closest('.k-cd')
+      box?.classList.toggle('t-muted', left <= 0)
+      box?.classList.toggle('t-warn', left > 0 && left < Number(soon) * 3_600_000)
+    })
+  }
+  const clock = setInterval(() => (tick(), times()), 15_000)
+  times()
   clock?.unref?.() // node's (the tests'): it never holds the process
   // a full view's dropdown opened near its bottom: its menu scrolled into sight (toggle doesn't bubble: caught on the way down)
   const toggle = (e: Event) => {

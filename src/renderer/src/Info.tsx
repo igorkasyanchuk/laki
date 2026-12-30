@@ -95,6 +95,7 @@ export type WsInfo = {
 }
 export type AutoKey = 'autoFix' | 'autoReview' | 'autoMerge' | 'autoLand'
 export type FixWhat = 'ci' | 'review' | 'conflict' // what prFix sends
+export type FixAsk = FixWhat | 'stronger' // A231: the failing CI again, one turn on a stronger model (tryStronger)
 export type PRAct = 'approve' | 'close' | 'merge' | 'draft' | 'revert' | 'ci' | 'rerun' | 'again' // again: F101, the reviewers asked again; rerun: prRerun, a check's (onAct's check) or every failed one; prAct: gh as you, after a confirm (draft: Convert to draft / Ready for review, none; ci: a fork's held runs, Approve and run)
 // the PR's labels: the repo's (prLabels), and one put on or taken off (prLabel)
 export type LabelApi = { list: () => Promise<PRLabel[]>; set: (name: string, on: boolean) => void }
@@ -463,7 +464,7 @@ const SEND: Record<FixWhat, [string, string]> = {
 
 // the PR: title, state, actions, its description, checks, and what the agent fixes (info panel, side panel)
 // threads: its open review threads (the side panel's), unknown in the info panel: Send review comments shows then
-export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, onAttach, onDetach, onLabel }: { w: WsInfo; threads?: number; onOpen: (url: string) => void; onToggle: (k: AutoKey, v: boolean) => void; onFix: (what: FixWhat) => void; onLog?: (c: Check) => void; onAct: (act: PRAct, method?: MergeMethod, check?: string) => void; onAttach?: () => void; onDetach?: () => void; onLabel?: LabelApi }) {
+export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, onAttach, onDetach, onLabel }: { w: WsInfo; threads?: number; onOpen: (url: string) => void; onToggle: (k: AutoKey, v: boolean) => void; onFix: (what: FixAsk) => void; onLog?: (c: Check) => void; onAct: (act: PRAct, method?: MergeMethod, check?: string) => void; onAttach?: () => void; onDetach?: () => void; onLabel?: LabelApi }) {
   const pr = w.pr
   const open = pr?.state === 'OPEN'
   const can = (k: PRPerm) => w.allow?.[k] ?? k !== 'land'
@@ -627,7 +628,7 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
               <h4>Let the agent fix</h4>
               <AutoToggles w={w} onToggle={onToggle} names={['failing CI', 'review comments', 'conflicts']} row={k => send(FIX[k]!)} keys={pr.forge === 'gitlab' ? LAB_FIXES : FIXES} />
               {w.prLinked && <div className="pr-sends">{(pr.forge === 'gitlab' ? (['ci'] as const) : (['ci', 'review', 'conflict'] as const)).map(what => send(what, true))}</div>}
-              {w.autoFix && (w.fixTries ?? 0) > w.prTries && <span className="warn small">Gave up after {w.prTries} fixes; turn failing CI off and on to try again.{w.fixSaved?.length ? ` Each try's diff is in its Artifacts: ${w.fixSaved.join(', ')}` : ''}</span>}
+              {w.autoFix && (w.fixTries ?? 0) > w.prTries && <span className="warn small">Gave up after {w.prTries} fixes; turn failing CI off and on to try again.{w.fixSaved?.length ? ` Each try's diff is in its Artifacts: ${w.fixSaved.join(', ')}` : ''}{pr.checks === 'fail' && <> <button type="button" className="link" data-tip="One turn on the next model up (or more effort) with the failing checks; none: another agent, the text a draft" onClick={() => onFix('stronger')}>Try a stronger model</button></>}</span>}
               {w.autoMerge && (w.mergeTries ?? 0) > w.prTries && <span className="warn small">Gave up on the conflicts after {w.prTries} tries; turn conflicts off and on to try again.</span>}
             </div>
           )}
@@ -649,7 +650,7 @@ export function InfoTab(p: {
   w: WsInfo
   onOpen: (url: string) => void
   onToggle: (k: AutoKey, v: boolean) => void
-  onFix: (what: FixWhat) => void
+  onFix: (what: FixAsk) => void
   onLog?: (c: Check) => void // a failing check's log
   onAct: (act: PRAct, method?: MergeMethod, check?: string) => void
   onRename: () => void

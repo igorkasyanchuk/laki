@@ -169,7 +169,7 @@ ipcMain.handle('capture-rect', async (e, r: { x: unknown; y: unknown; width: unk
 // with a prompt box (the window, New workspace's, Laki AI's, a tab's own, the side panel's): the editor on it, the drawn PNG back at
 // Done and that page's window in front again, null when it closes without
 ipcMain.handle('annotate-edit', (e, png: unknown) => {
-  if (!from(e, 'new', 'ai', 'tab', 'panel') || typeof png !== 'string' || png.length > 30e6) return null
+  if (!from(e, 'new', 'ai', 'bot', 'tab', 'panel') || typeof png !== 'string' || png.length > 30e6) return null
   const asker = BrowserWindow.fromWebContents(e.sender)
   return new Promise<string | null>(done => annotate(png, 'edit', p => (done(p), p && asker && !asker.isDestroyed() && (asker.show(), asker.focus()))))
 })

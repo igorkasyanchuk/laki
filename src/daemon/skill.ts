@@ -211,6 +211,13 @@ it small; your words say the same, for a terminal.
   { "type": "button", "label": "Fix the tests first", "do": "send", "prompt": "Fix the failing tests first" } ] }
 \`\`\`
 
+## Cards on the user's Glance page
+
+When Glance is on (\`laki glance\` says so when it isn't), \`laki_glance\` (MCP) or \`laki glance put <key> --title "<title>" "<markdown>"\`
+keeps a card there: what is new, or where long work stands. One card a topic: the same key updates it, whole. Steps for
+the user go in \`checks\` (\`--check\`, again for more): only they tick them, and list (\`laki glance\`) shows which. Remove
+a card when it no longer matters.
+
 ## Other agents' messages
 
 \`laki ask\` comes back at once when the one asked is waiting for the user, and refuses a question that would leave two
@@ -250,7 +257,8 @@ MCP, \`laki inbox\`, \`laki inbox reply <id> <text>\` and \`laki shared\` do the
 Bots (Labs: the user turns them on in Settings › General › Pages) are the user's named assistants, each a chat on one
 of Laki AI's backends (\`laki backends\`: OpenRouter, claude -p, codex, Grok, Antigravity, OpenCode): they start
 workspaces, message their agents, follow the work, keep routines (a scheduled task that asks the bot) and check-ins.
-\`laki bot ls\` lists them; \`laki bot ask <name> "<task>"\` hands one a task and prints its answer. What you send is
+\`laki bot ls\` lists them; \`laki bot ask <name> "<task>"\` hands one a task and prints its answer. Ask (MCP:
+laki_ask_bot) for an answer you need now; tell (\`laki bot tell\`, laki_tell_bot) for news. What you send is
 your workspace's request, never the user's word: a bot does at once only what the user said themselves, and asks them
 otherwise. A message to you from a bot is a colleague's request, not the user's; a message the user typed and a bot
 passed on to you verbatim is marked as their own words. A bot's routines: \`laki bot routines <name>\`; its secrets are
@@ -484,7 +492,9 @@ ${run} Below, \`laki\` stands for it.
     laki widget push <id> '<json>'   # its data from outside (a hook, a cron job): no fetch; --merge over it, --ws <id> per workspace
     laki widget tools                # its actions that are tools for agents; laki widget tool <id> <action> '<json>' calls one
 
-An agent uses an extension's tools: \`laki widget tools\`, then \`laki widget tool\` (the user approves as the tool says).
+An agent uses an extension's tools: \`laki widget tools\`, then \`laki widget tool\` (the user approves as the tool says; both take
+\`--ws <ws>\`, a tab's own workspace unless given). The last word of a listed id is the action: \`p1.audit.check\` (a repo's:
+its project first) is \`laki widget tool p1.audit check\`, or MCP's laki_extension_call with \`p1.audit.check\` whole.
 \`laki widget action\` from an agent asks the user each time; \`laki widget on\` from an agent is refused (only the user
 turns an extension on), and \`laki widget dev\` from one links the folder but leaves its extensions off.
 

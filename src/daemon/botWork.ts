@@ -28,6 +28,8 @@ import { checkSays, doneFacts } from '../shared/botDone.ts'
 import { printed } from '../shared/modelParse.ts'
 import { themedPage } from '../shared/pageTheme.ts'
 import { scrub } from './botVault.ts'
+import { readOnlyCmd } from '../shared/readOnlyCmd.ts'
+import { secretPath, showDenied } from './showFile.ts'
 import { redact } from './share.ts'
 import { applyTidyPlan, validateTidyPlan } from '../shared/memoryTidy.ts'
 import { aiUsage, NOT_MINE, refuseMine, aiBotDid, aiCard, aiChatNow, aiOnce, aiPermission, aiRotate, aiStop, aiTurn, aiWake } from './ai.ts'
@@ -103,8 +105,17 @@ function mine(bot: unknown): Bot {
 
 // ---------- check-ins: a one-off wake-up at its time, into its chat as Laki's line (bots.ts botReport, as a workspace's
 // event is); BOT_WAKES at most. Listed in the Tasks tab with Cancel (botSet wakes)
-export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: string; note?: string; cancel?: string; tabs?: unknown; by?: unknown; when?: unknown }) {
+export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: string; note?: string; cancel?: string; tabs?: unknown; by?: unknown; when?: unknown; quiet?: unknown }) {
   const b = mine(o.bot)
+  if (o.quiet !== undefined && o.quiet !== '') { // A351
+    const ws = findWs(String(o.quiet)).id
+    const until = parseAt(o.at ?? `in ${String(o.in ?? '').replace(/^in /, '')}`, now())
+    const why = line(o.note, 300)
+    if (typeof until !== 'number' || until <= now()) throw new Error('till when (in or at): a time to come')
+    if (!why) throw new Error('why it can wait (note)')
+    b.owedQuiet = [...(b.owedQuiet ?? []).filter(x => x.ws !== ws && x.until > now()), { ws, until, why }].slice(-20)
+    return done({ quiet: ws, until: new Date(until).toISOString() })
+  }
   if (o.when !== undefined && o.when !== '') return whenSet(b, { when: o.when, by: o.by, note: line(o.note, 300), chat: o.botChat }) // A188
   if (o.tabs !== undefined) return joinSet(b, { tabs: o.tabs, by: o.by, note: line(o.note, 200), chat: o.botChat }) // A42
   if (o.cancel) {
@@ -113,7 +124,7 @@ export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: s
     if (!b.wakes?.length) delete b.wakes
     return done({ wakes: b.wakes ?? [] })
   }
-  if (o.in === undefined && o.at === undefined) return { wakes: b.wakes ?? [], joins: b.joins ?? [] }
+  if (o.in === undefined && o.at === undefined) return { wakes: b.wakes ?? [], joins: b.joins ?? [], ...(b.owedQuiet && { quiet: b.owedQuiet }) }
   return wakeAdd(b, o.at ?? `in ${String(o.in).replace(/^in /, '')}`, o.note, botThreadOf(turnChat(b.id, o.botChat))) // A97
 }
 function wakeAdd(b: Bot, said: string, what: unknown, thread?: string) {
@@ -1412,6 +1423,22 @@ export async function procsAdopt() {
 }
 // a bot deleted (bots.ts botRm): its commands stopped, forgotten
 export const procsDrop = (bot: string) => void (procs.get(bot)?.forEach(x => x.exit === undefined && stopOne(x)), procs.delete(bot), procsSave(bot))
+// A355: a command that only reads (readOnlyCmd), each path of it a real one inside its folders and projects, no secret's
+// file, .env or git's folder: it runs without Ask me's card, by the system's own programs alone (SYSTEM), its output masked
+const SYSTEM = '/usr/bin:/bin:/usr/sbin:/sbin'
+function readsOnly(cmd: string, cwd: string, roots: string[]) {
+  const paths = readOnlyCmd(cmd)
+  return !!paths && paths.every(p => {
+    if (p.split('/').includes('..')) return false // link/../x: the shell goes through the link first, resolve() doesn't
+    try {
+      const at = realpathSync(resolve(cwd, p))
+      const root = roots.map(realOf).find(d => within(d, at))
+      return !!root && !secretPath(at, root) && !showDenied(relative(root, at), false)
+    } catch {
+      return false // not there: the card, as before
+    }
+  })
+}
 export async function botShell(o: { bot?: string; botChat?: string; cmd?: string; cwd?: string; background?: unknown; ps?: unknown; stop?: unknown }) {
   const t0 = Date.now()
   const b = mine(o.bot)
@@ -1426,13 +1453,14 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
   if (!existsSync(cwd) || ![box.work, ...box.writes, ...box.reads].some(d => within(realOf(d), cwd))) throw new Error(`${o.cwd}: its work folder, one of its folders or a project's`)
   const turn = aiTurn(turnChat(b.id, o.botChat))
   if (o.background && atWorkOf(b.id) >= PROCS_AT) throw new Error(`${PROCS_AT} of its commands at work already: stop one first (laki_bot_run stop with its pid)`) // before Ask me's card
-  if (b.level === 'ask') {
+  const free = b.level === 'ask' && b.readOnly === true && !o.background && readsOnly(cmd, cwd, [box.work, ...box.writes, ...box.reads]) // A355
+  if (b.level === 'ask' && !free) {
     const home = realOf(homedir())
     const r = await aiPermission({ tool: 'Bash', input: { command: cmd, cwd: within(home, cwd) ? `~${cwd.slice(home.length)}` : cwd, ...(o.background ? { background: true } : { movesOn: FG_SAYS }) }, chat: turnChat(b.id, o.botChat) })
     if (!r.allow) throw new Error(r.message ?? 'The user said no.')
   }
   const run = box.wrap('/bin/sh', ['-c', cmd])
-  const c = spawn(run.cmd, run.args, { cwd, env: { ...keptEnv(process.env), ...box.env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  const c = spawn(run.cmd, run.args, { cwd, env: { ...(free ? { PATH: SYSTEM, HOME: homedir(), LANG: 'en_US.UTF-8' } : keptEnv(process.env)), ...box.env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
   if (!c.pid) return run.done(), await new Promise((_, no) => c.once('error', no))
   const thread = botThreadOf(turnChat(b.id, o.botChat))
   const x: Proc = { pid: c.pid, cmd, cwd, at: Date.now(), out: '', c, ...(thread && { thread }) }
@@ -1478,6 +1506,7 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
   const moved = new Promise<true>(ok => {
     timer = setTimeout(() => {
       if (x.exit !== undefined) return
+      if (free) return end(`over ${FG_SAYS}: stopped`)
       if (atWorkOf(b.id) >= PROCS_AT) return end(`over ${FG_SAYS}, and ${PROCS_AT} of its commands are at work in the background already: stopped`)
       keep(), ok(true)
     }, Math.max(0, t0 + FG_MS - Date.now()))
@@ -1485,7 +1514,9 @@ export async function botShell(o: { bot?: string; botChat?: string; cmd?: string
   const on = await Promise.race([moved, ended.then(() => false as const)])
   clearTimeout(timer)
   turn.signal?.removeEventListener('abort', stop)
-  const tail = { out: said.out, ...(said.err && { err: said.err }), ...(said.cut && { cut: true }) }
+  const shown = free ? redact : (s: string) => s
+  if (free) botAct(b.id, { kind: 'run', label: redact(cmd), origin: turn.own ? 'your message' : 'Laki', auto: true }) // A355: each one, on your own message too
+  const tail = { out: shown(said.out), ...(said.err && { err: shown(said.err) }), ...(said.cut && { cut: true }) }
   if (!on) return { exit: x.exit, ...tail }
   botAct(b.id, { kind: 'run', label: cmd, origin: turn.own ? 'your message' : 'Laki' }) // on your own message too: it goes on without its turn
   return { running: true, pid: x.pid, ...tail, note: `It passed ${FG_SAYS} and goes on in the background: end your turn, you are told as it ends` }

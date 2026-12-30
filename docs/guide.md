@@ -89,26 +89,28 @@ changing it: [AGENTS.md](../AGENTS.md).
   a row per part with its tokens and share: Claude's own `/context` figures when the chat ran it since its last
   compact, else an estimate (marked) from its chat: the system prompt and tools, skills, attachments, the
   conversation, and what's free.
-- **No spend cap is on until you set one** (a workspace's, a project's, a profile's, a bot's, 10 minutes', the day's). A turn one
-  stops says so in its tab: *Stopped by your daily spend cap: $31.20 of $30 spent*, with *Continue* (as much again is added
+- **No spend cap is on until you set one** (a workspace's, a project's, a profile's, a bot's, 10 minutes', the day's). Past one, a
+  turn at work ends first and what comes next waits; its tab says which cap, how much was spent, and *Raise the limit*
+  (as much again, and what waits goes) or *Change*. Settings › Notifications › *Stop a turn at its cap* cuts it instead, as a
+  bot's Spend a day and month always do; so is a turn begun past the cap (typed in its terminal). One that is cut says so in its tab: *Stopped by your daily spend cap: $31.20 of $30 spent*, with *Continue* (as much again is added
   to it, and the agent goes on), *Remove limit* (it's taken away, and the agent goes on) and *Change* (its setting). Any other
   turn Laki stops says who and why there too: a scheduled task's time limit, a workflow, a bot, Laki AI, another agent's
   message, your *Stop all agents*. Your own Esc in the terminal is only yours. It goes as the next turn begins.
 - **Spend cap**: a workspace's menu › *Spend cap…* (or New workspace › More, `laki new --cap 5`; a project's or a
   profile's for every new one): dollars ($5), or tokens (2M tokens) for an agent Laki can't price. At 80% Laki tells
-  you; past it, it stops the workspace's agents as their tool call ends, marks the workspace, and asks: *Add $5 again*,
+  you; past it, a turn at work ends first, the next one waits, and Laki marks the workspace and asks: *Add $5 again*,
   *Leave it stopped* or *Remove the cap*. What you send meanwhile waits in the queue. Agents can lower a cap, never raise
   it; a workflow's own budget holds too, whichever comes first. With no meter for its agents the cap says *not measured*.
   A tab you close keeps counting: what its chat cost stays in the workspace's spend.
 - **Global spend cap** (all agents paused): Settings › Notifications › *Spend cap for 10 minutes* (off until you set one). It counts
   what every agent on this Mac spent in the last 10 minutes, all workspaces together, at API prices. Past it, new turns
-  are paused everywhere, running ones stop as their tool call ends, what you send waits, and one notice says who spent
+  wait everywhere, the ones at work end first, what you send waits, and one notice says who spent
   most: *Go on* lets them run (the 10 minutes count from zero), *Change the cap* opens the setting. A long turn that
   still runs pauses the rest only at twice the cap. It lifts by itself as the last 10 minutes come under it. A project
   (Settings › its name › *Spend cap for 10 minutes*) or a bot (its Settings › Limits) can have its own: then its agents
   count apart, and past it only they stop. *Daily spend cap*, beside it, holds everyone till tomorrow:
-  it counts agents, bots, Laki AI and workflows' AI calls together (the line under it says each one's part). Past it agents' turns
-  stop, and what Laki starts by itself waits without failing: a bot's wake-ups and routines, a workflow's AI, decision, Bot and
+  it counts agents, bots, Laki AI and workflows' AI calls together (the line under it says each one's part). Past it agents' next turns
+  wait, and what Laki starts by itself waits without failing: a bot's wake-ups and routines, a workflow's AI, decision, Bot and
   consult blocks. Your own message to a bot or Laki AI is refused with why, and *Add $20 today* beside it. Only you set these.
 - **Cost warning**: Settings › Notifications › *A workspace costs over $5, then $20* (off until you turn it on; the
   amounts are yours). A workspace whose agents' chats pass the first amount (at API prices, its tabs together) shows its
@@ -126,6 +128,8 @@ changing it: [AGENTS.md](../AGENTS.md).
 - **Stop all agents**: ⌘K › *Stop all agents* (File menu too; give it a key in Settings › Keys) names the turns under
   way, asks once and interrupts each (Esc; nothing is closed). A queue it held shows *Resume queue*. So does one
   behind a turn that failed (an API error): what you wrote waits, till you resume it or a turn ends well.
+- **This Mac offline**: what you send waits in the tab's queue and a turn the outage broke goes on by itself as the network is
+  back; the tab says so. *Send now* in the queue goes anyway. An agent on a model of this Mac's own, or on an SSH host, isn't held.
 - **⌘Z** outside a text field, a terminal and a canvas takes back the last thing Laki did for you (an archive, a delete, a card put
   away) for two minutes, as its toast's *Undo* does. A toast stays while the pointer or the keyboard is on it, and while Laki's window is hidden.
 - **Recent actions**: ⌘K › *Recent actions* has the last half hour's *Undo* (an archive, a revert, a removed template) and
@@ -263,6 +267,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   ([headless.md](headless.md)).
 - **A tab in its own window**: a tab's right click › *Float in its own window* (⌘K too): its terminal, live, in a small
   window over every app, as big as you drag it; its ✕ puts it back.
+- **A bot in its own window**: its ⋯ or right click › *Detach*, or its row dragged out of Laki: its chat, with its cards and box, in a small window over every
+  app and Space. It hides while Laki in front shows that chat, comes back where you left it after a restart, and *Open in Laki* or ✕ puts it back.
 - **The side panel in its own window**: the window button in the panel's head (or ⌘K's *Move the side panel to its own
   window*): Changes, Files, Review, Preview, the Simulator, Info and your extensions' panel tabs in a window of their own, say the diff on the big
   screen while the agents stay on the laptop. It follows the workspace Laki's window shows; a comment on a line goes
@@ -280,7 +286,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   to do, then send.
 - **Quick bar** (off until you turn it on: Settings › General or Keys › Global hotkey, ⌥Space suggested): from any
   app, a one-line bar near the top of the screen. Its chip says where the line goes: a new workspace in the project you
-  last made one in, an agent tab that waits or is idle, or Laki AI; Tab (⇧Tab) changes it, or start with `@name `.
+  last made one in, an agent tab that waits or is idle, or Laki AI; Tab (⇧Tab) changes it, or start with `@name ` (an agent's or a project's). A click on it, or ↓
+  in the empty box, lists them all: a new workspace in any project, your agents (the ones that wait first), Laki AI; type to filter.
   ⏎ sends and closes it, and you're back in the app you were in; Esc closes it; if the send fails, your text stays.
   The mic (⌘⇧M) and a screenshot of a part of the screen (⌘⇧S) are on it; *More…* opens the whole new-workspace page
   with the text (project, agent, template). The menu bar's and the bubbles' *New task* open it too.
@@ -2087,6 +2094,8 @@ workspace is never hidden: a folded project or group holding it, or the one you 
   A setup script that fails doesn't stop the agent; its tab says so (*Setup ended with code 1*, with its last lines) and the row
   has a mark, till *Run setup again* works or you *Dismiss* it; *Tell the agent* sends it the code and those lines. Whoever
   started the workspace hears of it too, once each time: its bot, the agent that leads it, or you (a notification, your phone).
+A project nobody has made a workspace in yet offers three first tasks under the empty box (*Explain this project*, *Fix one small thing*,
+*Add one test*): a click puts it in the box, for you to edit and send.
 
 **A screenshot to an agent**: Laki's mark in the menu bar has *Screenshot Area…* (drag over what you
 want, or Space and a click for a window; Esc cancels) and *Screenshot Screen* (with more than one screen, a submenu
@@ -2840,7 +2849,8 @@ laki flow pause <run> | flow resume <run>      # pause after the block it's on |
 **Search chats** (⌥⌘F, ⌘K's *Search chats*, Edit › *Search Chats…*) finds words in what you and your Claude Code and
 Codex agents said, in every workspace's chats (archived ones and closed tabs' too), newest first: the 50 newest, or what
 3 seconds found, then *More…*. Each hit shows its words, its tab and when, under its workspace; Enter opens that tab's
-Reader at that message. An archived workspace's opens only from its *Restore*. Tool output isn't searched. Agents can't
+Reader at that message; one further up than the Reader has read, it reads back to (4,000 lines at most; its own ⌘F has *Search earlier*).
+An archived workspace's opens only from its *Restore*. Tool output isn't searched. Agents can't
 search (`laki screen` reads one tab); in Recording mode, private workspaces' chats are left out. Change its key in
 Settings › Keys.
 Pi's chats are searched too. Antigravity, Grok, OpenCode and Cursor keep theirs where Laki can't read them: their last answer is
@@ -2945,7 +2955,8 @@ greyed out, what you'd likely send next, guessed from your last message and the 
 
 ↑ in an empty prompt box (the Reader's, the new-workspace page's, Laki AI's…) or ⌥↑ anywhere in one (Settings › Keys ›
 *Prompt history*) searches the prompts you've sent: through Laki's boxes, a new workspace's, Laki AI's, and what you
-typed into Claude Code's terminal yourself, the newest first, never an agent's or Laki's own. A pick fills the box to
+typed into Claude Code's terminal yourself, the newest first, never an agent's or Laki's own. Its filter reads every prompt whole; one that has
+your words far in shows the piece around them. A pick fills the box to
 edit; nothing is sent until you send it. It opens on the box's own (*This chat*, *This bot*, *This workspace*…), with
 *Project* and *All* a click away (where each went beside it), and falls back to the next when that's empty; the same
 words are kept once (the newest), and a bare *ok*, *yes* or *так* never. Short, over the box; the keys' highlight is the
@@ -3178,7 +3189,9 @@ you'd run the agent's changes yourself.
 
 A strip under the agent's terminal shows each step as it runs. A failing script goes back to the agent with its output,
 and its fix is checked again, 3 times in a row; then it's *over to you* (a notification, and a phone push if you have
-one, a bot's workspace too unless you muted it; its bot's *Done:* isn't taken till the check passes), with *Send to the agent* and *Check again*. From a terminal of yours, `laki check <ws> --wait` runs it and prints each step (exit 0 passed, 1 failed): its agent isn't told of a failure unless you add `--tell`. The reviewer's notes show in the strip; *Send to the agent* sends them
+one, a bot's workspace too unless you muted it; its bot's *Done:* isn't taken till the check passes), with *Send to the agent* and *Check again*. *Try with Opus · high* there gives it one turn on
+the next model up (or more effort) with what failed, then puts back the model it had; an agent that can't switch, or with nothing stronger, has
+*Fresh eyes*: another agent in a tab here, the same text a draft. *Fix failing CI* that gave up has *Try a stronger model*. From a terminal of yours, `laki check <ws> --wait` runs it and prints each step (exit 0 passed, 1 failed): its agent isn't told of a failure unless you add `--tell`. The reviewer's notes show in the strip; *Send to the agent* sends them
 (never on their own). The turn's notification waits for the check: *done and checked*, or the plain *done* when nothing
 changed. A turn that changed nothing since the last check that passed isn't checked again. Checks that come together take turns, two
 workspaces' scripts at a time (Settings › *Done checks at once*; an SSH host's run there, in no line): the strip says *waits its turn: number 2 in line*,
@@ -3297,6 +3310,7 @@ page to stay on.
 right click moves or removes it (its tiles go to the first tab, under the tiles there), gives it an icon (*Icon…*:
 type to find one, or type or paste an emoji; *Emoji…*: pick one from a grid; *No icon*) or a color (its icon in it, else a dot before its name). Drag a tile's head onto a tab, or pick a tile's ⋯ › *Move to tab*, to move it
 there; *Add* puts an extension on the tab you're on. A tile's ⋯ › *Arrange* moves or resizes it a cell at a time, without a drag.
+⌘Z takes back the last change of the layout (a move, a size, a tab added, renamed, colored or removed), ⇧⌘Z does it again; the page's ↶ too. *Take it off My Desk* has its own *Undo*.
 
 **Build with AI** (with Laki AI on) opens a dialog: say what it should show, add screenshots (paste, drop, + or the
 crop button: a part of the screen) and text files, then *Build it*: a new extension's page opens and Laki AI writes the
@@ -3404,9 +3418,9 @@ Projects before you pick it, and puts in a readable handle (`@dashcraft-maintain
 `@twin-e5f6`); a chip over the box, amber when it's outside the bot's Projects. The message ends with a *Mentioned:*
 list of them by their exact ids, so it acts on that one and never one of a like name, and a bot named there isn't
 messaged. A bot's question shows in Needs you, with its answers to press right there (1 to 9 with its row in focus; a secret or a long one: its chat), and as a notification. Agents can't make or change a bot, nor make a task that
-asks one or reports to one; an agent may hand one a task (`laki bot ask`), and the bot hears it as that workspace's
+asks one or reports to one; an agent may hand one a task (`laki bot ask`, or its MCP tool `laki_ask_bot`, which gives it the bot's answer), and the bot hears it as that workspace's
 request, never yours. A bot that sends a task to a workspace it didn't start hears when that agent's turn ends (once,
-no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its MCP tool, `laki_tell_bot`). Off, the rail's Bots goes and every ask is refused; the bots are kept.
+no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its MCP tool, `laki_tell_bot`); when several bots wait on it, `--to <bot>` names one, and the others hear nothing. Off, the rail's Bots goes and every ask is refused; the bots are kept.
 *About*, *Instructions* and *Goal* save as you click away, with *Undo* in the toast; *History* under each keeps the last 10 it was
 before, with *Restore*. They go with the bot when it's deleted (30 days in Deleted, as all of it), and an export has none of them.
 
@@ -3733,6 +3747,22 @@ under the one above (⇧Tab back out), and the handle (⋮⋮, on hover) drags o
 has the other blocks. A click on a box ticks it off; the head says how many are done. It saves as you type, in
 Laki's data folder (`todo-list.json`). Like any rail button, a right click on it moves it into ⋯ More (Settings ›
 Appearance › Rail sets the order).
+
+### Glance
+
+Off until you turn it on (Settings › General › *Pages*). The rail's Glance (⌘K, `laki://glance`) is one page of cards your bots and
+agents keep: what is new, how a release stands, what a check found. They write one with `laki_glance` (MCP) or `laki glance put`;
+the same key updates that card, so a topic stays one card. Cards stand by project, the newest first, and a changed one says
+*new* until you open it (a click on its title). A card may have steps: only you tick them, and its author sees the ticks. The
+pin keeps a card on top; × removes it, with *Undo* in the toast. A card's text is drawn as in a chat: no scripts, nothing loaded
+from the web until you click it. Each bot, and the agents of each workspace, see, change and remove only their own cards. 200
+cards at most, 30 of one author, 16 KB of text each; keys and tokens in them are masked. In Recording mode a private project's cards are hidden.
+
+```bash
+laki glance put release-0.9 --title "Release 0.9" --check "Read the notes" --link https://example.com/pr/12 "3 of 5 steps done"
+laki glance                                             # your cards (in an agent's tab: its own), with what's ticked
+laki glance rm release-0.9
+```
 
 ### Back and forward
 
@@ -4692,7 +4722,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   `laki name <name>` in one's tab makes it `@<name>` for the others (`laki agents` lists them), `laki ask @<name>
   "<question>"` asks it and prints its reply, `laki send @<name>` tells it something; MCP's `laki_name` and
   `laki_ask_agent` do the same. Each message has an id; `laki inbox` (MCP's `laki_inbox`) lists the ones an agent hasn't
-  read (not one you took out of its queue before it was sent: `--all` shows it as cancelled), `laki inbox reply <id> <text>` answers one, and `laki shared` (`laki_shared`) keeps a workspace's facts its agents
+  read (not one you took out of its queue before it was sent: `--all` shows it as cancelled), up to 20 and 32 KB at a time (the rest stay unread: it says how many), `laki inbox show <id>` reads one again, `--all --before <id>` older ones, `laki inbox reply <id> <text>` answers one, and `laki shared` (`laki_shared`) keeps a workspace's facts its agents
   share: `list`, `get <key>`, `set <key> <value>`, `rm <key>` (a port, a decision; Info › Shared facts shows them). An agent can't write over a fact of another's, or yours, that it hasn't read: it's told who set what and when (`--replace` does it anyway). `--if-free` sets only a key nobody has, so of two that claim one piece of work, one gets it and the other reads *taken: by codex* (exit 1). The workspaces a bot starts for one task (from one of its chats) share a board of their own too: `laki shared --task` (`laki_shared` with scope *task*); a workspace outside that task can't read it, and the bot's Workspaces tab shows it, with Delete. `laki ask` comes back at once when the one asked is waiting for you. `laki sleep <tab>` puts a tab's agent to sleep (its chat kept, a message wakes it); an
   agent may do it only to the helper tabs it opened (`laki tab --reuse` sends a new task to an idle or asleep one of them
   instead of a new tab; past 3 idle ones, the oldest you never typed in sleeps on its own). A helper (a tab an agent opens
@@ -5080,7 +5110,7 @@ laki widget logs <id> [-n 100] [-f] [--level error]     # its log (when it keeps
 laki widget emit <name> [json | -] [--ws <ws>]          # an event of your own (custom.<name>): extensions and workflows on it run
 laki widget events                                      # the last 50 events, and what each reached
 laki widget log <id> [--level warn] <text>              # a line in its log, from a script or a hook
-laki widget tools [--json]                              # the extensions' tools for agents, their input and when to use them
+laki widget tools [--ws <ws>] [--json]                  # the extensions' tools for agents, their input and when to use them (a repo's: in its project's workspaces)
 laki widget tool <id> <action> [json] [--ws <ws>]       # call one (asked first unless the tool says never)
 laki ai "what are my agents doing?"                     # ask Laki AI (Settings › AI): it acts, then answers
 laki ai --image prs.png "review each of these PRs"      # with a screenshot

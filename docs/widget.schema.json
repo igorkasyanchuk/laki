@@ -350,6 +350,18 @@
                 "maximum": 1800,
                 "description": "Seconds it may take: 120 by default; a gate before a ship, a merge or an archive 30, 900 at most (a tool gate stays short)"
               },
+              "lock": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[\\w-]{1,40}$"
+                  }
+                ],
+                "description": "One at a time: true, or a name the extension’s actions share. A second call waits (5 at most, then it’s told who runs), across workspaces: a deploy, a push"
+              },
               "failClosed": {
                 "type": "boolean",
                 "description": "A tool gate that must hold: its error, no time left, or Laki not answering (restarting) denies the call (Claude may try again) instead of letting it go"

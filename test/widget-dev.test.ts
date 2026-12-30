@@ -302,3 +302,30 @@ test('R372: two extensions under one linked folder: an edit of one runs it alone
   assert.deepEqual(await after(() => writeFileSync(join(code, 'shared.js'), 'x'), 2), ['one', 'two'], 'one they share')
   assert.deepEqual(await after(() => (write('off', 'widget.html', '<p>2</p>'), write('two', 'widget.html', '<p>3</p>')), 1), ['two'])
 })
+
+test('F262: laki widget dev prints what the checker finds as it comes, once, and checks out when it is gone; no fetch run for it; two extensions, each by its id', async t => {
+  const rig = await world(t)
+  const code = join(rig.env.HOME, 'both')
+  const count = join(rig.env.HOME, 'fetches')
+  const write = (id: string, m: object) => (mkdirSync(join(code, id), { recursive: true }), writeFileSync(join(code, id, 'widget.json'), JSON.stringify({ name: id, every: 60, fetch: `echo x >> "${count}"; echo '{}'`, sample: { a: 1 }, ui: { type: 'text', value: 'hi' }, ...m })))
+  write('one', { evry: 5 })
+  write('two', {})
+  const p = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', join(root, 'src/cli/main.ts'), 'widget', 'dev'], { cwd: code, env: { ...rig.env, LAKI_APP_TOKEN: rig.app } })
+  t.after(() => p.kill())
+  let out = ''
+  p.stdout.on('data', d => (out += d))
+  p.stderr.on('data', d => (out += d))
+  const times = (re: RegExp) => out.split('\n').filter(l => re.test(l)).length
+  await until(() => times(/ one ! .*no key evry/) === 1, `the typo, named (${out})`)
+  const fetches = () => (existsSync(count) ? readFileSync(count, 'utf8').trim().split('\n').length : 0)
+  await until(() => fetches() >= 2, 'both fetched as linked')
+  const had = fetches()
+  await sleep(4500) // two more looks
+  assert.equal(times(/no key evry/), 1, 'said once')
+  assert.equal(fetches(), had, 'a look runs no fetch')
+  assert.equal(times(/ two [!✗]/), 0, out)
+  write('one', {})
+  await until(() => times(/ one ✓ checks out/) === 1, `gone (${out})`)
+  await sleep(2500)
+  assert.equal(times(/checks out/), 1)
+})
