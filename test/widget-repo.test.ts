@@ -138,6 +138,7 @@ test("F221: laki widget tools --ws lists what laki widget tool runs there: a rep
   const seen = (await rig.rpc('widgetWhat', { id })).hash
   await rig.rpc('widgetSet', { id, on: true, seen })
   const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'mine here' })
+  await rig.rpc('wsSet', { id: a.id, name: 'mine here' })
   const b = await rig.rpc('wsNew', { project: q.id, preset: 'none', name: 'theirs' })
   const list = async (...ws: string[]) => (await rig.cli('widget', 'tools', ...ws)).out
   assert.match(await list('--ws', a.id), new RegExp(`${id}\\.check  Checks it`))
