@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { rowsOf, type TabView, type View } from '../../shared/types'
 import { Glyph, rollup, rowGlyph } from './Glyph'
-import { wsShown } from './text'
+import { bgNow, wsShown } from './text'
 import { colorVar, Icon, Page, TAB_COLORS } from './ui'
 
 export type BirdApi = {
@@ -29,7 +29,7 @@ export function BirdPage({ view, api, onClose }: { view: View; api: BirdApi; onC
   const browsers = new Set(view.projects.filter(p => p.kind === 'browsers').map(p => p.id)) // a page, no session
   const project = (id: string) => view.projects.find(p => p.id === id)?.name ?? ''
   const live = view.tabs.filter(t => t.status !== 'exited')
-  const test = (s: Show, t: TabView) => (s === 'needs' ? api.needs(t) : s === 'working' ? t.status === 'running' : true) // a shell runs while a command does
+  const test = (s: Show, t: TabView) => (s === 'needs' ? api.needs(t) : s === 'working' ? t.status === 'running' || bgNow(t) : true) // a shell runs while a command does
   // each tile tinted by its group: the workspace's own color, else its sidebar group's, else one per project
   const tint = new Map<string, string>()
   view.projects.forEach((p, i) => {

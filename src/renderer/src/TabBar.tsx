@@ -13,7 +13,7 @@ import { type TabView, GOAL_SAYS, HOME_ACCOUNT, PERMS } from '../../shared/types
 import { ctxPct, ctxText, usageText, level, levelWord, Ring } from './Usage'
 import { colorOf, tabGlyph } from './appCtx'
 import { timeLeft } from './Tunnel'
-import { retrying, retryText, tipName } from './text'
+import { bgNow, retrying, retryText, tipName } from './text'
 import { Glyph, rollup } from './Glyph'
 import { type CSSProperties, Fragment, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { capsulesOf, collapseOf, fitTabs, foldHelpers, groupTabs, keyTabs, TOOLBAR_GROUPS, TOOLBAR_ITEMS, toolbarOf, type ToolbarItem } from './toolbar'
@@ -111,7 +111,7 @@ export function tabTip(ts: TabView[], o: TabTipOf) {
 }
 
 // U24: a tab's state in words (the +N ▾ switcher's line under its name)
-const tabSays = (t: TabView) => (t.asleep ? 'asleep' : t.status === 'waiting' ? 'waiting' : t.status === 'running' ? 'running' : t.status === 'exited' ? 'ended' : t.done ? 'done' : 'idle')
+const tabSays = (t: TabView) => (t.asleep ? 'asleep' : t.status === 'waiting' ? 'waiting' : t.status === 'running' || bgNow(t) ? 'running' : t.status === 'exited' ? 'ended' : t.done ? 'done' : 'idle')
 export function TabList({ app }: { app: AppCtx }) {
   const { accountsOf, byId, call, closeTabs, costsOn, toast, ctxLook, ctxOn, group, groups, kt, narrow, newTabActions, openMenu, openReview, quickNew, reviewOn, reviewSeen, reviewTab, selectGroup, settings, statKey, ws } = app
   const reviewDot = reviewTab && !reviewOn && reviewSeen[ws!.id] !== undefined && reviewSeen[ws!.id] !== statKey

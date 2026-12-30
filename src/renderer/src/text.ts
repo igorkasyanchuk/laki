@@ -744,7 +744,10 @@ export function wavOf(samples: Float32Array, rate: number) {
 export const SHELL_SPIN = 5000
 const shellish = (t: TabView) => (t.kind === 'shell' || t.kind === 'dev') && !t.runs // a terminal or the run tab; not one running an agent
 const quiet = (t: TabView, now: number) => t.status === 'running' && shellish(t) && !!t.runAt && now - t.runAt >= SHELL_SPIN
-export const shownStatus = (t: TabView, now = Date.now()) => (quiet(t, now) ? 'idle' : t.status === 'idle' && t.bgHold ? 'running' : t.status) // bgHold: its done held for its background work: still at work
+// U364: its turn over, its background tasks (the meters': claude's alone say them) not: at work, whatever settings.bgHold
+// is (that holds the done telling only, bgHold.ts) and however long they run
+export const bgNow = (t: TabView) => t.status === 'idle' && !t.asleep && !!(t.bgHold || t.background?.now.length)
+export const shownStatus = (t: TabView, now = Date.now()) => (quiet(t, now) ? 'idle' : bgNow(t) ? 'running' : t.status)
 export const spins = (t: TabView, now = Date.now()) => shownStatus(t, now) === 'running'
 // when the next shell stops spinning (ms from now), or undefined: none will
 export function spinsUntil(tabs: TabView[], now = Date.now()) {
@@ -857,7 +860,7 @@ export function rowFact(w: { branch?: string; base?: string; pr?: PR; stat?: Sta
     const p = working.progress
     return { kind: 'working', text: ROW_WORDS.working, tone: 'running', since: working.runAt, ...(p && { note: p.note || `${p.pct}%` }) }
   }
-  const bg = agents.find(t => t.bgHold && t.status === 'idle')
+  const bg = agents.find(bgNow)
   if (bg) return { kind: 'working', text: ROW_WORDS.background, tone: 'running', since: bg.bgHold }
   if (agents.some(t => t.done && t.status === 'idle')) {
     const stat = w.stat && (w.stat.add || w.stat.del) ? `+${w.stat.add} −${w.stat.del}` : ''
