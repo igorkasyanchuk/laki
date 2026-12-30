@@ -1275,10 +1275,13 @@ export const wsEvents = (id: string, ws: string) => !!pending.get(id)?.some(e =>
 const evSet = (id: string, list: Ev[]) => void (list.length ? pending.set(id, list) : pending.delete(id), evSave(id))
 // past EVENTS_MAX the oldest go, and one line first says how many (R75: never silently)
 const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
-function evAdd(id: string, e: Omit<Ev, 'id' | 'at'>) {
+export function evAdd(id: string, e: Omit<Ev, 'id' | 'at'>) {
   const was = pending.get(id) ?? []
   const note = was.find(x => x.cut && !x.out)
-  const all = [...was.filter(x => x !== note), { ...e, id: randomUUID().slice(0, 8), at: Date.now() }]
+  // A352: the same words about the same workspace, not gone out yet: this one in its place, the waits it ended too
+  const twin = was.find(x => !x.out && !x.cut && !x.lost && x.ws === e.ws && x.text === e.text && x.thread === e.thread && x.to === e.to && x.hold === e.hold && x.gave === e.gave)
+  const follow = [...new Set([...(twin?.follow ?? []), ...(e.follow ?? [])])]
+  const all = [...was.filter(x => x !== note && x !== twin), { ...e, ...(follow.length && { follow }), id: randomUUID().slice(0, 8), at: Date.now() }]
   const left = all.slice(-EVENTS_MAX)
   const gone = all.slice(0, all.length - left.length)
   const n = (note?.cut ?? 0) + gone.reduce((s, x) => s + (x.cut ?? x.lost ?? 1), 0)
