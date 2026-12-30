@@ -291,6 +291,7 @@ function patch(b: Bot, o: Record<string, unknown>) {
     if (l === 'full' && b.level !== 'full' && o.confirm !== 'FULL') throw new Error('Full: type FULL to turn it on') // as Telegram's Full access: typed, after reading what it allows
     b.level = l === 'laki' ? undefined : (l as BotLevel)
   }
+  if (o.readOnly !== undefined) b.readOnly = o.readOnly === true || undefined // A355: the window's alone (main.ts)
   if (o.allowTools !== undefined) b.allowTools = (k => (k?.length ? k : undefined))(Array.isArray(o.allowTools) ? b.allowTools?.filter(x => (o.allowTools as unknown[]).includes(x)) : undefined) // × only: Always for this bot adds (aiPermission)
   if (o.net !== undefined) {
     const list = Array.isArray(o.net) ? [...new Set(o.net.map(x => String(x).trim().toLowerCase()).filter(Boolean))] : []
@@ -1096,7 +1097,7 @@ export function botSystem(b: Bot, chat = botChat(b.id)) {
   const quietWs = b.muteWs === false ? '' : " The user doesn't hear the agents of the workspaces you start (muted for them while you follow them; what you can't answer, a permission or a plan, still reaches them): what they need to know of that work comes from you." // phone.ts botQuiet
   const lanes = b.router ? '\nYour main chat is where tasks come in: start the work and answer in one line.\nFollow each task in its own thread, where Laki tells you what happened.' : '' // F16
   const mem = `${lanes}${owner && `\nAbout your owner (the user's own words, every bot's):\n${owner}`}${b.memory?.length ? `\nWhat you keep in mind (your memory, oldest first):\n${b.memory.map(m => `- ${m.text}`).join('\n')}` : ''}`
-  return `You are ${b.name}, one of the user's bots in Laki: an assistant they give tasks to by name. You work through Laki's tools (workspaces and their agents) and never edit a repo yourself.${where}${team}${state.settings?.glance === true ? '\nThe user has a Glance page: for work that runs long, or a result worth finding again, keep a card there (laki_glance; the same key updates it).' : ''}
+  return `You are ${b.name}, one of the user's bots in Laki: an assistant they give tasks to by name. You work through Laki's tools (workspaces and their agents) and never edit a repo yourself.${where}${team}${b.level === 'ask' && b.readOnly ? "\nWith laki_bot_run, a command that only reads runs without asking the user: ls, cat, head, tail, grep (no -r), wc, sort, cut, du, df, stat, lsof -i, top -l 1, ps with -o columns (pid,pcpu,rss,comm); plain words and pipes only, paths inside your folders and projects. Any other asks." : ''}${state.settings?.glance === true ? '\nThe user has a Glance page: for work that runs long, or a result worth finding again, keep a card there (laki_glance; the same key updates it).' : ''}
 Workspaces you start for one task share a board of facts: laki_shared with scope "task" (a port, an API, a decision they all need), instead of telling each one.
 For a task that names a project, find it with laki_state; when two fit or none does, ask with laki_ask. For several projects, start one workspace in each and report each by name, one line each.
 A small question that is easy to change back may say what you do with no answer (laki_ask's default and by): Laki tells you when to go on with it. Never about a merge, a delete, money, a secret or a permission.

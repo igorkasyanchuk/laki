@@ -1599,6 +1599,7 @@ export type Bot = { important?: { path?: string; url?: string; title?: string; a
   talk?: { closed?: true; to?: string[] } // closed: other bots may not message it; to: the bots it may message (none: every one)
   sent?: { day: string; n: number } // its messages to other bots today (BOT_SENDS a day)
   level?: BotLevel // what it may do itself (Laki only unless set): its CLI's own tools, asked or not, in Laki's sandbox
+  readOnly?: true // A355: at Ask me, laki_bot_run's commands that only read run without its card (shared/readOnlyCmd.ts); off unless true
   allowTools?: string[] // Always for this bot: a tool, or a command's first words (Bash(gh pr:*))
   net?: string[] // Ask me and Full: the sites its sandbox reaches (none: all)
   vault?: { name: string; note?: string; sites: string[]; at: number; body?: true }[] // its secrets' names (botVault.ts): never a value; body: it may go in a request's body too (the user's tick, in the window only), else headers only
@@ -2098,7 +2099,7 @@ export type TabView = Tab & { offline?: number /* R373: this Mac offline since: 
 // daemon: this one, heap: its JS heap (KB); tabs: each running tab's process tree, the program first
 export type ProcUse = { pid: number; rss: number; cpu: number; cmd: string }
 // others: what the daemon runs besides tabs (Laki AI's agent, tunnels, remote access, SSH, widgets' fetches); stop: resourceStop's key
-export type Resources = { liveMax?: number /* F277: agents up at once in Low memory mode, on this Mac */; app: (ProcUse & { kind: string })[]; daemon: ProcUse & { heap: number }; tabs: { tab: string; rss: number; cpu: number; procs: ProcUse[] }[]; others?: { name: string; stop?: string; rss: number; cpu: number; procs: ProcUse[] }[] }
+export type Resources = { top?: { pid: number; name: string; cpu: number; rss: number }[] /* A355: the Mac's busiest by CPU and by memory, names alone */; liveMax?: number /* F277: agents up at once in Low memory mode, on this Mac */; app: (ProcUse & { kind: string })[]; daemon: ProcUse & { heap: number }; tabs: { tab: string; rss: number; cpu: number; procs: ProcUse[] }[]; others?: { name: string; stop?: string; rss: number; cpu: number; procs: ProcUse[] }[] }
 
 // a port exposed at a trycloudflare.com URL (no url yet: starting); mails: who can open it (none: anyone)
 export type Tunnel = { port: number; url?: string; mails?: string[]; until?: number; host?: string; down?: string } // until: when it stops (ms; none: when you stop it); host: a permanent one's (settings.tunnel's named tunnel); down: why it's reconnecting (no url meanwhile, a quick one's comes back new)
@@ -2434,7 +2435,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 514
+export const API = 515
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

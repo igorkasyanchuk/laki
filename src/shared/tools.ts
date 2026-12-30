@@ -884,7 +884,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_health',
     title: "Laki's health (Laki AI)",
     does: 'write', world: true,
-    description: "Laki on this Mac. doctor (default): git, gh, agents' CLIs and sign-ins, hooks, top log lines. resources: memory and CPU, heaviest tabs first, stoppable ones with a key. disk: by project. stop (key), port (kill what holds a workspace's port): asks the user first.",
+    description: "Laki on this Mac. doctor (default): git, gh, agents' CLIs and sign-ins, hooks, top log lines. resources: memory and CPU, heaviest tabs first, stoppable ones with a key; mac: this Mac's busiest processes. disk: by project. stop (key), port (kill what holds a workspace's port): asks the user first.",
     inputSchema: obj({ op: { type: 'string', enum: ['doctor', 'resources', 'disk', 'stop', 'port'] }, key: { type: 'string' }, ws: { type: 'string' }, port: { type: 'number' } }),
     max: 6000,
     run: async a => {
@@ -907,6 +907,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         return {
           laki: { daemonMb: mb(r.daemon.rss), appMb: mb(r.app.reduce((n, x) => n + x.rss, 0)) },
           tabs: [...r.tabs].sort((x, y) => y.rss - x.rss).slice(0, 12).map(t => ({ tab: t.tab, name: tab(t.tab)?.name, ws: (w => w && (w.name || w.id))(v.workspaces.find(w => w.id === tab(t.tab)?.workspace)), mb: mb(t.rss), cpu: t.cpu })),
+          mac: (r.top ?? []).map(p => ({ pid: p.pid, name: p.name, mb: mb(p.rss), cpu: p.cpu })), // A355
           others: (r.others ?? []).map(o => ({ name: o.name, mb: mb(o.rss), cpu: o.cpu, ...(o.stop && { key: o.stop }) })),
         }
       }
