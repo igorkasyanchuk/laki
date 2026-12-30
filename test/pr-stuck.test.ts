@@ -100,6 +100,8 @@ test('F101: a reviewer whose changes are pushed: Ask again (added, never taken o
   assert.deepEqual((await prOf()).again, ['ana'])
   const other = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'agent' })
   await assert.rejects(rig.rpc('prAct', { ws: ws.id, act: 'nudge', who: 'again', from: { ws: other.id, tab: (await rig.tab(other.id)).id } }), /ask reviewers again as you/)
+  // no PR on its branch: the fake gh's PR is every branch's, and its workspace would ask too (4 edits for 3 below)
+  writeFileSync(join(gh, `pr-${other.branch.replaceAll('/', '_')}.json`), 'no pull requests found')
   assert.deepEqual(await rig.rpc('prAct', { ws: ws.id, act: 'nudge', who: 'again' }), { asked: ['ana'] })
   assert.deepEqual(edits(), [`gh pr edit ${url} --add-reviewer ana`])
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr.again, undefined)
