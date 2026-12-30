@@ -478,7 +478,7 @@ export function App() {
   }, [hereKey, historyOn])
   const placeGone = (p: Place) => {
     const s = view?.settings ?? {}
-    const off = (d: Dialog) => (d === 'desk' && s.desk === false) || (d === 'calendar' && s.calendar === false) || (d === 'bird' && s.birdView === false) || (d === 'ai' && !aiOn(s)) || (!!notesOf(d) && s.notes === false) || (d === 'todos' && s.todoList === false) || (!!specsOf(d) && !specsOnIn(s)) || (!!flowsOf(d) && !flowsOnIn(s)) || (!!botsOf(d) && !botsOn(s))
+    const off = (d: Dialog) => (d === 'desk' && s.desk === false) || (d === 'calendar' && s.calendar === false) || (d === 'bird' && s.birdView === false) || (d === 'ai' && !aiOn(s)) || (!!notesOf(d) && s.notes === false) || (d === 'todos' && s.todoList === false) || (d === 'glance' && s.glance !== true) || (!!specsOf(d) && !specsOnIn(s)) || (!!flowsOf(d) && !flowsOnIn(s)) || (!!botsOf(d) && !botsOn(s))
     const noBot = (id?: string) => !!id && id !== 'new' && !view?.bots?.some(b => b.id === id)
     return off(p.d) || noBot(botsOf(p.d)?.bots) || (p.d === null && !!p.ws && !live.some(w => w.id === p.ws))
   }

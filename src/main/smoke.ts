@@ -1084,6 +1084,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['desk-off', () => rpc('settingsSet', { widgetDirs: [] }), async () => !(await has('.desk-tile'))],
     // Usage: the demo's chat outside Laki (scripts/demo.ts) by model, its scan asked first
     ['usage', async () => (await key('Escape')(), calWas === false && (await rpc('settingsSet', { calendar: false })), await rpc('usageDays'), await link('laki://usage')()), '.usage-table'],
+    // F283: Glance, on for this step: a card opened, its new mark gone
+    ['glance', async () => (await key('Escape')(), await rpc('settingsSet', { glance: true }), await rpc('glancePut', { key: 'walk', title: 'Release 0.9', md: '3 of 5 steps done', checks: ['Read the notes'], links: ['https://example.com/pr/12'] }), await link('laki://glance')(), await waitFor(() => has('.gl-new'), 'the new mark'), await click('.gl-title')()), async () => (await has('.gl-card.open .gl-link')) && !(await has('.gl-new'))],
+    ['glance-off', () => rpc('settingsSet', { glance: false }), async () => !(await has('.glance'))],
     ['ai', link('laki://ai'), '.ai-page'],
     // Bots' Work tab: a bot's workspace listed under its project (Bots on for this step, off after)
     ['bots-work', async () => {

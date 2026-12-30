@@ -6,6 +6,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 
 | file | what |
 |---|---|
+| `src/renderer/src/Glance.tsx` | F283: Glance (Labs, `settings.glance`, laki://glance, lazy, glance.css): the cards bots and agents keep, by project; read again as the view's `glance.at` moves; ticks, pin, new, Remove with Undo (`glanceMark`, `glanceRemove`) |
 | `src/renderer/src/closedPages.ts` | the last 10 closed Browsers pages (App.tsx closePage), across restarts too (`keptLoad`; F77, the + menu's Kept): `closedPush`, `closedPop` (an Undo's own, else the newest for ⇧⌘T), each with its address, name, color, group and pin (`test/closed-pages.test.ts`) |
 | `src/renderer/src/clock.ts` | times, one hour style: `clock`, `dayClock`, `hc` (Settings › Appearance › Time over the Mac's 24-hour switch over the language's), `weekStart` (the Mac's first weekday), `clockPrefs` (main.tsx, App.tsx); text.ts re-exports them (`test/clock.test.ts`) |
 | `src/renderer/src/VersionNotes.tsx` | F275: Settings › Release notes: five versions, *Show older* for 20 more |

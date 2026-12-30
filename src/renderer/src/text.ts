@@ -1857,7 +1857,7 @@ export const faceOf = (b: Face) => (b.off ? 'idle' : b.state === 'working' ? 'wo
 // U23: a page's button on the rail (its More, a phone's bottom bar): its page, or, on it already, the page as it is
 // (the bot, spec, note or section open), never back to Projects (Projects' own button, Esc or Close do that). With
 // the rail off, its foot buttons and ⌘, have no Projects beside them: they still toggle (pageToggle)
-export type PageKey = 'board' | 'schedules' | 'specs' | 'workflows' | 'desk' | 'notes' | 'todos' | 'calendar' | 'bots' | 'ai' | 'settings'
+export type PageKey = 'board' | 'schedules' | 'specs' | 'workflows' | 'desk' | 'notes' | 'todos' | 'glance' | 'calendar' | 'bots' | 'ai' | 'settings'
 const holds = (d: Dialog, k: string) => !!d && typeof d === 'object' && k in d
 export const PAGES: Record<PageKey, [on: (d: Dialog) => boolean, open: Dialog]> = {
   board: [d => d === 'board', 'board'],
@@ -1867,6 +1867,7 @@ export const PAGES: Record<PageKey, [on: (d: Dialog) => boolean, open: Dialog]> 
   desk: [d => d === 'desk', 'desk'],
   notes: [d => holds(d, 'note'), { note: '' }],
   todos: [d => d === 'todos', 'todos'],
+  glance: [d => d === 'glance', 'glance'],
   calendar: [d => d === 'calendar', 'calendar'],
   bots: [d => holds(d, 'bots'), { bots: '' }],
   ai: [d => d === 'ai', 'ai'],

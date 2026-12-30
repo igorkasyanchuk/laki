@@ -11,7 +11,7 @@ export const DEFAULTS: Record<string, [title: string, key: string, def: Value][]
   general: [
     ['Menu bar icon', 'menuBar', true], ['Show state', 'trayState', true], ['Continue after an API error by itself', 'continueOnError', false],
     ["Keep a deleted workspace's artifacts", 'keepStorage', true], ['Development mode', 'devMode', false], ['My Desk', 'desk', true], ['Bird view', 'birdView', true],
-    ['Notes', 'notes', true], ['New Window', 'newWindow', false], ['Bots', 'bots', false], ['Desktops', 'desktops', false],
+    ['Notes', 'notes', true], ['New Window', 'newWindow', false], ['Bots', 'bots', false], ['Desktops', 'desktops', false], ['Glance', 'glance', false],
     ['Cloud workspaces (GitHub Codespaces)', 'cloud', true], ['HDR glow (Labs)', 'hdrGlow', false], ['Delete files after', 'storageDays', STORAGE_DAYS],
     ['Keep deleted workspaces', 'wsTrashDays', WS_TRASH_DAYS], ['Keep Claude Code chats', 'chatKeepDays', CHAT_KEEP_DAYS],
     ['Open HTML and Markdown artifacts', 'artifactsIn', 'app'], ['Menu bar click', 'menuBarClick', 'menu'], ['Keep the Mac awake while agents work', 'keepAwake', false],

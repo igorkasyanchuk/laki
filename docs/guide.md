@@ -3734,6 +3734,22 @@ has the other blocks. A click on a box ticks it off; the head says how many are 
 Laki's data folder (`todo-list.json`). Like any rail button, a right click on it moves it into ⋯ More (Settings ›
 Appearance › Rail sets the order).
 
+### Glance
+
+Off until you turn it on (Settings › General › *Pages*). The rail's Glance (⌘K, `laki://glance`) is one page of cards your bots and
+agents keep: what is new, how a release stands, what a check found. They write one with `laki_glance` (MCP) or `laki glance put`;
+the same key updates that card, so a topic stays one card. Cards stand by project, the newest first, and a changed one says
+*new* until you open it (a click on its title). A card may have steps: only you tick them, and its author sees the ticks. The
+pin keeps a card on top; × removes it, with *Undo* in the toast. A card's text is drawn as in a chat: no scripts, nothing loaded
+from the web until you click it. Each bot, and the agents of each workspace, see, change and remove only their own cards. 200
+cards at most, 30 of one author, 16 KB of text each; keys and tokens in them are masked. In Recording mode a private project's cards are hidden.
+
+```bash
+laki glance put release-0.9 --title "Release 0.9" --check "Read the notes" --link https://example.com/pr/12 "3 of 5 steps done"
+laki glance                                             # your cards (in an agent's tab: its own), with what's ticked
+laki glance rm release-0.9
+```
+
 ### Back and forward
 
 ‹ › at the rail's top (without the rail: after the sidebar head's

@@ -82,7 +82,7 @@ export const isSection = (id: string) => SECTIONS.some(x => x.id === id)
 
 // the rail's buttons after Projects (Settings › Appearance › Rail, Slack's way: which show, in what order; the rest
 // go into its ⋯ More): key, words, icon; when: what has it there at all. AI stays at the rail's foot
-export type RailHas = { specs?: boolean; workflows?: boolean; desk?: boolean; notes?: boolean; todoList?: boolean; calendar?: boolean; railShells?: boolean; railBrowsers?: boolean; ai?: { on?: boolean }; bots?: boolean }
+export type RailHas = { specs?: boolean; workflows?: boolean; desk?: boolean; notes?: boolean; todoList?: boolean; glance?: boolean; calendar?: boolean; railShells?: boolean; railBrowsers?: boolean; ai?: { on?: boolean }; bots?: boolean }
 export const RAIL_ITEMS: { key: string; label: string; icon: IconName; when?: (s: RailHas) => boolean }[] = [
   { key: 'board', label: 'Board', icon: 'board' },
   { key: 'schedules', label: 'Schedule', icon: 'clock' },
@@ -91,6 +91,7 @@ export const RAIL_ITEMS: { key: string; label: string; icon: IconName; when?: (s
   { key: 'desk', label: 'My Desk', icon: 'desk', when: s => s.desk !== false },
   { key: 'notes', label: 'Notes', icon: 'note', when: s => s.notes !== false },
   { key: 'todos', label: 'To-dos', icon: 'listChecks', when: s => s.todoList !== false },
+  { key: 'glance', label: 'Glance', icon: 'grid', when: s => s.glance === true },
   { key: 'calendar', label: 'Calendar', icon: 'calendar', when: s => s.calendar !== false },
   { key: 'shells', label: 'Terminal', icon: 'terminal', when: s => s.railShells !== false },
   { key: 'browsers', label: 'Browser', icon: 'globe', when: s => s.railBrowsers !== false },

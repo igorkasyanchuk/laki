@@ -46,7 +46,7 @@ import type { Drag } from './Panes'
 
 // the page or dialog over the workspace, App's `dialog`
 export type Dialog = null | 'toolbar' | 'drafts' | 'recent' | 'branches' /* F279 */ | 'archived' /* U362 */ | 'shown' | { shown: string /* a tab: what it showed */ } | 'chats' | 'scriptLogs' | { scriptLogs: number /* R366: that run's time, unfolded */ } | 'new' | 'project' | 'clone' | 'newProject' | 'palette' | 'starters' | 'onboard' | 'files' | 'search' | 'ship' |
-  'custom' | 'settings' | 'help' | 'about' | 'board' | 'watch' | 'achievements' | 'bird' | 'ai' | 'usage' | 'calendar' | 'desk' | 'todos' | 'schedules' | 'fun' | 'video' |
+  'custom' | 'settings' | 'help' | 'about' | 'board' | 'watch' | 'achievements' | 'bird' | 'ai' | 'usage' | 'calendar' | 'desk' | 'todos' | 'glance' | 'schedules' | 'fun' | 'video' |
   'timer' | 'importantTimer' | { timer: string } | { timerNote: string } | { remind: string } | { message: string[] /* Message N workspaces: the sidebar's picked */ } | { sendLater: string; edit?: string; to?: string; text?: string;
   back?: 'ai' } | { conflicts: string /* F17: a paused merge's, by hand: that workspace's */ } | { timerCmd: string } | { schedules: string; make?: true /* opened on a new task's form (a project page's New task) */; edit?: string /* on that task's form (a tab's scheduled tasks' Edit) */ } | { compare: string } | { widget: string; back?: Dialog; turn?: { tab: string; at: number } /* P5:
   a turn chip's: that turn's data */ } | { extension: string; back?: Dialog; tab?: ExtTab; edit?: string; start?: DeskAsk; key?: string } | { uikit: true;
@@ -131,7 +131,7 @@ export const extOf = (d: Dialog) => (d && typeof d === 'object' && 'extension' i
 const extKeys = new WeakMap<object, string>()
 export const extKey = (e: { extension: string; key?: string }) => e.key ?? (e.extension || extKeys.get(e) || (k => (extKeys.set(e, k), k))(`new-${Math.random().toString(36).slice(2)}`))
 // the Extension page's way back, in words
-export const PAGE_WORDS: Record<string, string> = { ai: 'AI', desk: 'My Desk', todos: 'To-dos', calendar: 'Calendar', board: 'Board', achievements: 'Achievements', bird: 'Bird view', schedules: 'Schedule', help: 'Help', usage: 'Usage' }
+export const PAGE_WORDS: Record<string, string> = { ai: 'AI', desk: 'My Desk', todos: 'To-dos', glance: 'Glance', calendar: 'Calendar', board: 'Board', achievements: 'Achievements', bird: 'Bird view', schedules: 'Schedule', help: 'Help', usage: 'Usage' }
 export const backWord = (d: Dialog | undefined) => (d && typeof d === 'object' && 'section' in d && d.section === 'widgets' ? 'Extensions' : settingsOf(d ?? null) ? 'Settings' : (typeof d === 'string' && PAGE_WORDS[d]) || 'Back')
 
 export type AppBase = {

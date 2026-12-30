@@ -353,6 +353,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   if (settings.calendar !== false) a({ id: 'calendar', label: 'Calendar: scheduled tasks and reminders by week or month', icon: 'calendar', run: () => setDialog('calendar') })
   if (settings.desk !== false) a({ id: 'desk', label: 'My Desk: your extensions as tiles, an overview of what is going on', icon: 'desk', run: () => setDialog('desk') })
   if (settings.notes !== false) a({ id: 'notes', label: 'Notes: your own, for any project', icon: 'note', run: () => setDialog({ note: '' }) })
+  if (view?.glance) a({ id: 'glance', label: 'Glance: cards your bots and agents keep', icon: 'grid', run: () => setDialog('glance') })
   if (settings.todoList !== false) a({ id: 'todos', label: 'To-dos: your checklist', icon: 'listChecks', run: () => setDialog('todos') })
   // a Labs page that's off (a new install's): found here still, turned on from here
   for (const [k, label, icon] of LAB_PAGES) if (settings[k] === false) a({ label: `Turn on ${label} (Labs)`, icon, hint: 'Settings › General › Pages', run: () => void call('settingsSet', { [k]: true }).catch(() => {}) })

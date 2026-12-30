@@ -2607,7 +2607,7 @@ test('railPage (U23): a rail page on already stays as it is; Projects leaves; pa
   assert.equal(railPage({ bots: 'b1' }, 'board'), 'board') // another page: that one
   assert.deepEqual(railPage('board', 'specs'), { specs: '' })
   assert.equal(railPage(null, 'settings'), 'settings')
-  assert.equal(Object.keys(PAGES).length, 11)
+  assert.equal(Object.keys(PAGES).length, 12)
 })
 
 test("prompt history (U18): the same words once, the newest text and where; acks never; a box's scope; an old file as it was", () => {

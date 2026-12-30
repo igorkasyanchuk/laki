@@ -325,6 +325,7 @@ export const FIND: [string, string, string?][] = [
   ['general', "Keep a deleted workspace's artifacts", 'artifacts storage kept files deleted removed workspace'],
   ['general', 'New Window', 'page new window tasks labs'],
   ['general', 'Bots', 'bots assistants page labs named helper'],
+  ['general', 'Glance', 'glance cards page whats new digest labs'],
   ['general', 'Desktops', 'desktops spaces groups of projects labs'],
   ['general', 'HDR glow (Labs)', 'hdr glow bright xdr screen labs'],
   ['notifications', 'While sharing the screen', 'recording broadcast quiet zoom share record screen automatic'],

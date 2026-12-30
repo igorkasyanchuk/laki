@@ -60,6 +60,7 @@ export function routeLink(link: string, view: View, o: LinkTo) {
   else if (l?.to === 'about') setDialog('about')
   else if (l?.to === 'onboard') (setOnboard(o => ({ ...o, off: false })), setDialog('onboard'))
   else if (l?.to === 'desk') o.desk ? setDialog('desk') : toast('My Desk is off: Settings › General › Pages')
+  else if (l?.to === 'glance') view.glance ? setDialog('glance') : toast('Glance is off: Settings › General › Pages')
   else if (l?.to === 'uikit') setDialog({ uikit: true, ...(l.icons && { icons: true }), ...(l.can && { can: true }) })
   else if (l?.to === 'starters') setDialog('starters')
   else if (l?.to === 'toolbar') setDialog('toolbar')

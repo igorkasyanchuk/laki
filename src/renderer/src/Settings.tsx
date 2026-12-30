@@ -386,7 +386,7 @@ export type AppSettings = Paint & {
   calendar?: boolean // Calendar (Calendar.tsx), scheduled tasks and reminders by week or month, on unless false
   desk?: boolean // My Desk (Desk.tsx), extensions on a page of their own, resized there, on unless false
   notes?: boolean // Notes (Notes.tsx), your own notes, the rail's Notes, on unless false
-  todoList?: boolean // To-dos (TodoList.tsx), one checklist of your own, the rail's To-dos, on unless false
+  glance?: boolean /* Labs: Glance (Glance.tsx), cards bots and agents keep; off unless true */; todoList?: boolean // To-dos (TodoList.tsx), one checklist of your own, the rail's To-dos, on unless false
   fullReview?: boolean // the tab bar's Review tab (FullReview.tsx), Settings › Pull requests, on unless false
   cloud?: boolean // Cloud workspaces: a workspace in a GitHub Codespace (the new-workspace page's In a codespace), on unless false
   simulator?: boolean // Simulators: the side panel's Simulator tab, off unless true
@@ -1593,8 +1593,8 @@ export function SettingsPage(p: {
                   <Says title={`${BRIEF} in the tab bar`} hint="Send an agent a page instead of plain text: checklists, tables, pictures, diagrams. Kept in the workspace's storage folder" />
                 </Switch>
                 <Switch className="switch-row" on={s.desktops === true} onChange={v => set({ desktops: v })}>
-                  <Says title="Desktops" hint="Group projects into desktops (Personal, Work) and switch between them from the sidebar's top" />
-                </Switch>
+                  <Says title="Desktops" hint="Group projects into desktops (Personal, Work) and switch between them from the sidebar's top" /></Switch>
+                <Switch className="switch-row" on={s.glance === true} onChange={v => set({ glance: v })}><Says title="Glance" hint="One page of cards your bots and agents keep: what is new, where long work stands, steps for you to tick. Shows the rail's Glance and ⌘K" /></Switch>
                 <Switch className="switch-row" on={s.todoList !== false} onChange={v => set({ todoList: v })}>
                   <Says title="To-dos" hint="One checklist of your own, written like a Notion page: Enter for the next to-do, headings, ones nested under others, dragged into order. Shows the rail's To-dos (or in its ⋯ More: Appearance › Rail) and ⌘K" />
                 </Switch>
