@@ -1429,6 +1429,7 @@ const SYSTEM = '/usr/bin:/bin:/usr/sbin:/sbin'
 function readsOnly(cmd: string, cwd: string, roots: string[]) {
   const paths = readOnlyCmd(cmd)
   return !!paths && paths.every(p => {
+    if (p.split('/').includes('..')) return false // link/../x: the shell goes through the link first, resolve() doesn't
     try {
       const at = realpathSync(resolve(cwd, p))
       const root = roots.map(realOf).find(d => within(d, at))

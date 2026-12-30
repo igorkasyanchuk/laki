@@ -784,6 +784,7 @@ test('an Esc before the turn it ends had begun (its first hook comes after it): 
 test('A103: a spend cap that stops an agent is named to its bot, the wait stands; your own Esc keeps its words', async t => {
   const { rig, as, agent, send, heard, waits, turn } = await world(t, { LAKI_METER_MS: '200' })
   const { ws, tab } = await agent('claude', 'capped')
+  await rig.rpc('settingsSet', { capStop: true }) // A354: off, its turn ends first
   await rig.rpc('wsSet', { id: ws, cap: '$1' })
   const dir = join(rig.home, '.claude/projects/-tmp-repo')
   mkdirSync(dir, { recursive: true })

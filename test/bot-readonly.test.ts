@@ -2,7 +2,7 @@
 // no card, logged in its Activity, its output masked; each trick, a path outside its folders or a secret's file: the card.
 // Off by default. laki_health's resources: the Mac's busiest processes, names alone
 import assert from 'node:assert/strict'
-import { symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { AiMsg } from '../src/shared/types.ts'
@@ -37,6 +37,10 @@ test("A355: at Ask me with the switch on, a command that only reads runs with no
   writeFileSync(join(rig.repo, '.env'), 'X=1\n')
   writeFileSync(join(rig.home, 'outside.txt'), 'not yours')
   symlinkSync(join(rig.home, 'outside.txt'), join(rig.repo, 'link.txt'))
+  // a linked folder: out/../a.txt is its parent's to the shell, never the repo's own a.txt
+  mkdirSync(join(rig.home, 'else', 'in'), { recursive: true })
+  writeFileSync(join(rig.home, 'else', 'a.txt'), 'not yours either')
+  symlinkSync(join(rig.home, 'else', 'in'), join(rig.repo, 'out'))
   const b = await rig.rpc('botAdd', { name: 'Reader', projects: [p.id], level: 'ask' })
   const chat = `bot:${b.id}`
   const open = async () => ((await rig.rpc('aiState', { chat })).chat as AiMsg[]).findLast(m => m.ask?.perm && m.ask.picked === undefined)
@@ -62,7 +66,7 @@ test("A355: at Ask me with the switch on, a command that only reads runs with no
   assert.match(got.out, /^line one\n/)
   assert.ok(!answers().includes(fake), 'masked')
   assert.equal(await run('cat a.txt | wc -l'), 'ran')
-  for (const cmd of ['cat .env', 'cat link.txt', `cat ${join(rig.home, 'outside.txt')}`, 'cat ../outside.txt', 'cat nothere', 'cat a.txt; id', 'cat a.txt > b.txt', 'git status', 'ps e']) assert.equal(await run(cmd), 'asked', cmd)
+  for (const cmd of ['cat .env', 'cat link.txt', `cat ${join(rig.home, 'outside.txt')}`, 'cat ../outside.txt', 'cat out/../a.txt', 'cat nothere', 'cat a.txt; id', 'cat a.txt > b.txt', 'git status', 'ps e']) assert.equal(await run(cmd), 'asked', cmd)
   const acts = (await rig.rpc('botActs', { id: b.id })).acts as { kind: string; label: string }[]
   const ran = acts.filter(x => x.kind === 'run').map(x => x.label)
   assert.deepEqual(ran.toSorted(), ['cat a.txt', 'cat a.txt | wc -l'])
