@@ -9,7 +9,6 @@ import { type AgentDid, type Doctor, placesOf, prAllows, type TabView, type Work
 import { clipHash, pasteAsks } from '../../shared/osc52'
 import type { Clipped } from '../../shared/osc52'
 import { Backdrop } from './Backdrop'
-import { BrowserPane } from './Browser'
 import { AgentLive } from './AgentLive'
 import { WakeStrip } from './WakeStrip'
 import { BranchStrip, CheckStrip, FollowupStrip, GitOpStrip, PullStrip, GoalStrip, HookStrip, InstallStrip, LaterStrip, McpStrip, SchedStrip, wsTasks, PlanStrip, QueueStrip, Ready, SecretStrip, SetupStrip, ShowStrip, SignInStrip, SuggestStrip, StarLaki, Welcome, WorkersDock } from './panels'
@@ -26,7 +25,6 @@ import { PANEL_H, PanelHandle, Panes } from './Panes'
 import { Reader } from './Reader'
 import { ReaderPulse } from './WorkspacePulse'
 import { workspacePulse } from '../../shared/botLive'
-import { SideChat } from './SideChat'
 import type { Heavy, SpendView } from './Spend'
 import { type CSSProperties, Suspense } from 'react'
 import { TabStrip } from './TabBar'
@@ -49,6 +47,8 @@ import { fileKey } from './AppParts'
 import { lazy } from 'react'
 
 // E8: loaded as it first shows (the Review tab): not in the window's first load
+const BrowserPane = lazy(() => import('./Browser').then(m => ({ default: m.BrowserPane })))
+const SideChat = lazy(() => import('./SideChat').then(m => ({ default: m.SideChat })))
 const EnvStrip = lazy(() => import('./EnvStrip').then(m => ({ default: m.EnvStrip }))) // F119: seldom there
 const StopStrip = lazy(() => import('./StopStrip').then(m => ({ default: m.StopStrip }))) // LIMITS
 const ForkStrip = lazy(() => import('./ForkStrip').then(m => ({ default: m.ForkStrip }))) // S111
@@ -324,7 +324,7 @@ export function bodyOf(app: AppCtx) {
             )}
             {browsed.flatMap(id => {
               const w = live.find(x => x.id === id)
-              return w?.browser !== undefined ? [<BrowserPane key={id} lend={lendOf(id)} onErr={m => toast(m)} servers={/^(about:blank)?$/.test(w.browser) ? devServers(live, pid => view.projects.find(p => p.id === pid)?.name ?? '', wsName) : undefined} onGuest={g => (g ? guests.current.set(id, g) : guests.current.delete(id))} url={w.browser} hidden={id !== ws?.id || !!dialog} onPage={(url, title) => pageSeen(id, url, title)} onOpen={openExternal} onShot={r => (r.error ? toast(`No screenshot: ${r.error}`) : r.path ? shotSaved(r.path) : done('Screenshot copied'))} />] : []
+              return w?.browser !== undefined ? [<Suspense key={id} fallback={null}><BrowserPane key={id} lend={lendOf(id)} onErr={m => toast(m)} servers={/^(about:blank)?$/.test(w.browser) ? devServers(live, pid => view.projects.find(p => p.id === pid)?.name ?? '', wsName) : undefined} onGuest={g => (g ? guests.current.set(id, g) : guests.current.delete(id))} url={w.browser} hidden={id !== ws?.id || !!dialog} onPage={(url, title) => pageSeen(id, url, title)} onOpen={openExternal} onShot={r => (r.error ? toast(`No screenshot: ${r.error}`) : r.path ? shotSaved(r.path) : done('Screenshot copied'))} /></Suspense>] : []
             })}
             {reviewOn && ws && <Suspense fallback={null}><FullReview key={ws.id} ws={ws.id} unpushed={{ commits: ws.stat?.toPr ?? 0, dirty: ws.stat?.dirty ?? 0 }} conflicts={conflictsOf(ws)} project={ws.project} base={ws.base} branch={ws.branch} pr={ws.pr} linked={ws.prLinked} empty={!ws.stat?.files} worktree={ws.kind === 'worktree'} api={reviewApi(ws)} stat={statKey} notesAt={ws.notesAt} caps={!settings.design || settings.design === 'classic' || settings.design === 'frosted'} onOpen={openExternal} onTight={() => setReviewTight(true)} next={() => (q => q[0] && { name: wsName(q[0]), files: q[0].stat?.files, pr: q[0].pr?.state === 'OPEN' ? `${prNo(q[0].pr)} ${q[0].pr.checks === 'pass' ? 'checks pass' : q[0].pr.checks === 'fail' ? 'checks fail' : 'in review'}` : 'no PR', more: q.length - 1, key: kh('reviewNext'), go: () => reviewGo(q[0]) })(reviewQueue(view, ws.id))} primary={() => reviewPrimary(ws)}
               agents={view?.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent')} onAnswer={(tab, n) => call('answer', { tab, n })} phone={(at => at ? () => setDialog({ phoneAt: at, name: wsName(ws) }) : undefined)(phoneAt(ws.id, 'changes'))} /></Suspense>}
@@ -424,7 +424,7 @@ export function bodyOf(app: AppCtx) {
               root={artsIn === ws.id ? 'artifacts' : 'ws'}
               onRoot={(r: FilesRoot) => setArtsIn(r === 'artifacts' ? ws.id : null)}
               ext={ownWidgets.filter(w => w.on && placesOf(w).includes('panel')).map(w => ({ id: `ext:${w.id}` as const, label: w.name, icon: <ExtGlyph w={w} size={14} />, body: <WidgetPanel w={w} api={widgetApi} /> }))}
-              side={(t => t && <SideChat key={t.id} tab={t} project={ws.project} onSent={done} complete={completeOf(view, { ws: t.workspace, files: true })} />)(tab?.kind === 'agent' && tab.workspace === ws.id ? tab : view.tabs.find(t => t.workspace === ws.id && t.kind === 'agent'))}
+              side={(t => t && <Suspense fallback={null}><SideChat key={t.id} tab={t} project={ws.project} onSent={done} complete={completeOf(view, { ws: t.workspace, files: true })} /></Suspense>)(tab?.kind === 'agent' && tab.workspace === ws.id ? tab : view.tabs.find(t => t.workspace === ws.id && t.kind === 'agent'))}
               info={
                 <InfoTab
                 w={infoOf(ws)}
