@@ -38,7 +38,7 @@ test('widget templates: values escaped, each, if, unless, helpers, views', () =>
   assert.equal(render('{{#if data.none}}y{{else}}n{{/if}}{{#unless data.prs}}u{{/unless}}{{#if at}}a{{/if}}', ctx), 'n')
   assert.equal(render('{{#each data.prs}}{{#if n}}{{this.n}}{{/if}}{{/each}}', ctx), '12')
   assert.equal(render('{{missing.deep.path}}|{{constructor}}|{{data.prs.toString}}', ctx), '||', 'only own fields')
-  assert.equal(render('{{date d}}', { d: '2026-09-02T10:00:00Z' }), 'Sep 2, 2026')
+  assert.equal(render('{{date d}}', { d: '2026-09-02T12:00:00Z' }), 'Sep 2, 2026')
   assert.equal(ago(Date.now() - 3 * 3600_000), '3 hours ago')
   assert.match(render('{{spark h}}', { h: [3, 5, 4] }), /^<svg class="spark".*points="0.0,28.0 50.0,2.0 100.0,15.0"/)
   assert.equal(spark(['x']), '')
@@ -302,7 +302,7 @@ test('widget fixtures: My PRs, Links', async t => {
     title: `PR ${number}`,
     url: `https://github.com/o/r/pull/${number}`,
     author: { login },
-    createdAt: '2026-09-02T10:00:00Z',
+    createdAt: '2026-09-02T12:00:00Z',
     isDraft: false,
     labels: [{ name: 'bug', color: 'd73a4a', id: 'x' }],
     reviewDecision: 'REVIEW_REQUIRED',
@@ -337,7 +337,7 @@ test('widget fixtures: My PRs, Links', async t => {
   // the counts, and each PR in the group of what it needs most
   assert.deepEqual(my.stats, { open: 3, drafts: 1, conflicts: 1 })
   assert.deepEqual(my.groups, [['Conflicts', [1]], ['In review', [2]], ['Drafts', [3]]])
-  assert.deepEqual(my.d.groups[0].prs[0], { number: 1, title: 'PR 1', url: 'https://github.com/o/r/pull/1', createdAt: '2026-09-02T10:00:00Z', draft: false, author: 'alice', labels: [{ name: 'bug', color: 'd73a4a' }], ci: 'failing', approved: true, changes: false, conflict: true, group: 'conflict' })
+  assert.deepEqual(my.d.groups[0].prs[0], { number: 1, title: 'PR 1', url: 'https://github.com/o/r/pull/1', createdAt: '2026-09-02T12:00:00Z', draft: false, author: 'alice', labels: [{ name: 'bug', color: 'd73a4a' }], ci: 'failing', approved: true, changes: false, conflict: true, group: 'conflict' })
   const tile = await rig.rpc('widgetRender', { id: 'my-prs' })
   assert.match(tile, /<div class="k-stat" title="3 open"><div class="k-v">3<\/div><div class="k-l">open<\/div>/)
   assert.match(tile, /<div class="k-stat t-bad" title="1 conflicts"><div class="k-v">1<\/div><div class="k-l">conflicts<\/div>/)
