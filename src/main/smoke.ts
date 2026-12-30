@@ -349,7 +349,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(async () => (await tab()).status === 'running', 'its turn')
       await nap(400) // its keys read
       await rpc('wsSet', { id: w.id, cap: '$3' })
-      await waitFor(() => hasText('.stop-strip', "Stopped by this workspace's spend cap: "), 'the strip')
+      await waitFor(() => hasText('.stop-strip', "Stopped by this workspace's spend cap: "), 'the strip', 15000) // the meters are read every 10 s
       await pic('stop-strip')
       await clickText('.stop-strip button', 'Remove limit')
       await waitFor(async () => !(await has('.stop-strip')), 'the strip gone')
@@ -1001,9 +1001,11 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await rpc('widgetReload')
       const { hash } = await rpc<{ hash: string }>('widgetWhat', { id: 'smoke-tile' })
       await rpc('widgetSet', { id: 'smoke-tile', on: true, seen: hash })
-      const page = <T>(code: string) => (w.webContents.mainFrame.framesInSubtree.find(f => f.url.includes('/widget/smoke-tile'))?.executeJavaScript(code) as Promise<T> | undefined)?.catch(() => undefined)
+      // a frame loading its page again may never answer: asked again then
+      const page = <T>(code: string) => Promise.race([(w.webContents.mainFrame.framesInSubtree.find(f => f.url.includes('/widget/smoke-tile'))?.executeJavaScript(code) as Promise<T> | undefined)?.catch(() => undefined), nap(2000).then(() => undefined)])
       await waitFor(async () => ((await page<number>("typeof q === 'object' ? Number(n.textContent) : 0")) ?? 0) > 0, 'its page, fetched')
-      const was = await page<number>("(q.value = 'login', scrollTo(0, 400), window.__stay = 1, Number(n.textContent))")
+      await waitFor(async () => (await page<number>('(scrollTo(0, 400), scrollY)')) === 400, 'its page laid out') // now and then it stays blank, with no layout at all: not a page loaded again
+      const was = await page<number>("(q.value = 'login', window.__stay = 1, Number(n.textContent))")
       for (let i = 0; i < 2; i++) await nap(1100), await rpc('widgetRun', { id: 'smoke-tile' })
       await waitFor(async () => ((await page<number>('Number(n.textContent)')) ?? 0) >= was! + 2, 'the new number')
       const now = await page<unknown[]>('[q.value, scrollY, window.__stay]')
@@ -2359,7 +2361,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (let i = 0; i < 8; i++) await rpc('tabNew', { ws: w.id, preset: 'shell' })
       await link(`laki://ws/${w.id}`)()
       await size(1000, 800)
-    }, async () => (await has('.tab-list > .tab-more')) && (await has('.tab-list > .tab.sel')) && (await js<boolean>("[...document.querySelectorAll('.tab-list > .tab:not(.review-tab)')].every(t => (t.offsetWidth >= 140 || t.scrollWidth <= t.clientWidth) && t.offsetWidth <= 240) && document.querySelector('.tab-list > .review-tab').offsetWidth < 80"))], // the Review tab: its icon's width
+    }, async () => (await has('.tab-list > .tab-more')) && (await has('.tab-list > .tab.sel')) && (await js<boolean>("[...document.querySelectorAll('.tab-list > .tab:not(.review-tab)')].every(t => (t.offsetWidth >= 140 || t.scrollWidth <= t.clientWidth) && t.offsetWidth <= 240) && document.querySelector('.tab-list > .review-tab')?.offsetWidth < 80"))], // the Review tab: its icon's width
     // U24: +N ▾ lists every tab, the hidden ones first, each with its state and an × to close it
     ['tab-overflow-menu', () => click('.tab-list > .tab-more')(), async () => (await hasText('.menu', 'Hidden (')) && (await hasText('.menu', 'Shown')) && (await js<boolean>("document.querySelectorAll('.menu .menu-x').length > 2"))],
     ['tab-overflow-off', async () => (await key('Escape')(), await size(1440, 900)), '.tab-list'],
