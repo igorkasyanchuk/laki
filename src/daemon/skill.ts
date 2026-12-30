@@ -211,6 +211,13 @@ it small; your words say the same, for a terminal.
   { "type": "button", "label": "Fix the tests first", "do": "send", "prompt": "Fix the failing tests first" } ] }
 \`\`\`
 
+## Cards on the user's Glance page
+
+When Glance is on (\`laki glance\` says so when it isn't), \`laki_glance\` (MCP) or \`laki glance put <key> --title "<title>" "<markdown>"\`
+keeps a card there: what is new, or where long work stands. One card a topic: the same key updates it, whole. Steps for
+the user go in \`checks\` (\`--check\`, again for more): only they tick them, and list (\`laki glance\`) shows which. Remove
+a card when it no longer matters.
+
 ## Other agents' messages
 
 \`laki ask\` comes back at once when the one asked is waiting for the user, and refuses a question that would leave two

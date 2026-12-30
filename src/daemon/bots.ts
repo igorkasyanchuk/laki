@@ -774,7 +774,7 @@ export const BOT_WHERE: Record<string, Where> = {
 // timer of no workspace; its backend's permission ask (the tool's own call is checked as it runs), and reads GATES
 // doesn't mark (a screenshot, Laki's guide, an extension's check)
 // botTell: an agent's tab's own (agentTab), never a bot's chat: refused there by itself
-export const BOT_ANY = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botFocus', 'botSuggest', 'botMessage', 'botRoutine', 'botNew', 'botFiles', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp', 'alertShow', 'noticeShow', 'popupShow', 'phoneSend', 'aiPermission', 'aiShot', 'aiHelp', 'widgetCheck', 'botTell'])
+export const BOT_ANY = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botFocus', 'botSuggest', 'botMessage', 'botRoutine', 'botNew', 'botFiles', 'botWrite', 'botArtifact', 'botShell', 'botVault', 'botVaultAsk', 'botHttp', 'alertShow', 'noticeShow', 'popupShow', 'phoneSend', 'aiPermission', 'aiShot', 'aiHelp', 'widgetCheck', 'botTell', 'glancePut', 'glanceList', 'glanceRemove' /* F283: its own cards; a project it names is checked */])
 // A75: what a bot reads naming no project, cut to what it may see: state without Recording mode's private ones
 // (recorded), and for one kept to its projects only theirs (onlyProjects; scoped says so to laki_state); a workflow list
 // its projects' and the built-in ones. What names a project is botScope's (KEYS)
@@ -1081,7 +1081,7 @@ export function botSystem(b: Bot, chat = botChat(b.id)) {
   const quietWs = b.muteWs === false ? '' : " The user doesn't hear the agents of the workspaces you start (muted for them while you follow them; what you can't answer, a permission or a plan, still reaches them): what they need to know of that work comes from you." // phone.ts botQuiet
   const lanes = b.router ? '\nYour main chat is where tasks come in: start the work and answer in one line.\nFollow each task in its own thread, where Laki tells you what happened.' : '' // F16
   const mem = `${lanes}${owner && `\nAbout your owner (the user's own words, every bot's):\n${owner}`}${b.memory?.length ? `\nWhat you keep in mind (your memory, oldest first):\n${b.memory.map(m => `- ${m.text}`).join('\n')}` : ''}`
-  return `You are ${b.name}, one of the user's bots in Laki: an assistant they give tasks to by name. You work through Laki's tools (workspaces and their agents) and never edit a repo yourself.${where}${team}
+  return `You are ${b.name}, one of the user's bots in Laki: an assistant they give tasks to by name. You work through Laki's tools (workspaces and their agents) and never edit a repo yourself.${where}${team}${state.settings?.glance === true ? '\nThe user has a Glance page: for work that runs long, or a result worth finding again, keep a card there (laki_glance; the same key updates it).' : ''}
 Workspaces you start for one task share a board of facts: laki_shared with scope "task" (a port, an API, a decision they all need), instead of telling each one.
 For a task that names a project, find it with laki_state; when two fit or none does, ask with laki_ask. For several projects, start one workspace in each and report each by name, one line each.
 A small question that is easy to change back may say what you do with no answer (laki_ask's default and by): Laki tells you when to go on with it. Never about a merge, a delete, money, a secret or a permission.

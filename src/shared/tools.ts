@@ -20,7 +20,7 @@ import { boolTests, parse as parseFlow, WORKFLOW_FORMAT } from './workflow.ts'
 import { widgetFormat } from './widgetGuide.ts'
 import { UI_GUIDE } from './uiBlock.ts'
 import { agentSaid, fenced, oneLine, untrusted } from './fence.ts'
-import type { TabView, DiskUsage, Resources, TurnKept } from './types.ts'
+import type { GlanceCard, TabView, DiskUsage, Resources, TurnKept } from './types.ts'
 
 // max: what Laki AI's model may read of its result (TOOL_TEXT). title, does and world: MCP's annotations in tools/list
 // (mcpHints), so a client runs the read ones unasked and warns before the rest. does: read (Laki's state only, nothing
@@ -41,7 +41,7 @@ export const LAKI_TOOLS = ['laki_usage', 'laki_health', 'laki_git', 'laki_issues
 // own backends list them all. Every tool has one (test/cli-more.test.ts)
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot, the guides', tools: ['laki_guide', 'laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
-  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_inbox', 'laki_shared', 'laki_history', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
+  sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, consult an agent, model stats, notices, showing the user files, pages and forms', tools: ['laki_consult', 'laki_review_note', 'laki_inbox', 'laki_shared', 'laki_glance', 'laki_history', 'laki_model_stats', 'laki_artifacts', 'laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_show', 'laki_ui', 'laki_script', 'laki_restore'] },
   prs: { words: "pull requests: a workspace's PR, its draft, your reply to a review, the PR list, be woken by its checks, merge or review; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_branches', 'laki_update_branch', 'laki_prs', 'laki_wait_on', 'laki_pr_merge', 'laki_ship', 'laki_relay', 'laki_review_reply'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
@@ -103,6 +103,8 @@ export const factsSaid = ({ toAgent: _, ...r }: Facts) => {
   const said = <V extends { value?: unknown; by?: string; ws?: string }>(v: V) => (typeof v.value === 'string' ? { ...v, value: outside(`A shared fact${v.by === 'you' ? ' the user set' : `, set by an agent${v.ws ? ` of workspace ${v.ws}` : ''}`}`, v.value) } : v)
   return r.taken ? { ...r, taken: said(r.taken) } : r.keys ? { ...r, keys: r.keys.map(said) } : said(r)
 }
+// F283: its cards as an agent reads them: each step ticked by the user or not
+export const glanceSaid = (r: { cards: GlanceCard[] }) => ({ cards: r.cards.map(c => ({ key: c.key, title: c.title, updated: when(c.at), ...(c.project && { project: c.project }), ...(c.checks && { checks: c.checks.map(k => ({ text: k.text, ticked: !!k.on })) }), ...(c.pin && { pinned: true }), opened: !!c.seen && c.seen >= c.at })) })
 // A37: what came of an item's check (laki spec done, laki_spec_done)
 export const specRan = (r: { item: string; done: number; total: number; ran: { label: string; ok: boolean; code: number; out: string } }) =>
   r.ran.ok ? `${r.item}: done (${r.done}/${r.total}), ${r.ran.label} passed` : `${r.item}: not done, ${r.ran.label} exited with ${r.ran.code}.\n${untrusted('The end of its output')}\n${fenced(r.ran.out || '(none)')}`
@@ -699,6 +701,19 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "A workspace's shared facts. scope task: your bot task's (no ws). Refused: an old version; another's unread fact (replace forces). ifFree claims a free key, else taken.",
     inputSchema: obj({ op: { enum: ['list', 'get', 'set', 'rm'] }, key: { type: 'string' }, value: { type: 'string' }, version: { type: 'number' }, replace: { type: 'boolean' }, ifFree: { type: 'boolean' }, scope: { enum: ['ws', 'task'] }, ws: { type: 'string' } }, ['op']),
     run: async a => factsSaid(await rpc<Facts>('shared', { ws: a.ws ?? (a.scope === 'task' ? undefined : from), scope: a.scope, op: a.op, key: a.key, value: a.value, version: a.version, replace: a.replace, ifFree: a.ifFree })),
+  },
+  {
+    name: 'laki_glance',
+    title: 'Glance cards',
+    does: 'write',
+    description: "Your cards on the user's Glance page: what's new, how long work stands. put: one a topic, the same key replaces it (checks: steps the user ticks; ui: a laki-ui block). list: yours, their ticks.",
+    inputSchema: obj({ op: { enum: ['put', 'list', 'remove'] }, key: TEXT, title: TEXT, project: TEXT, md: TEXT, ui: { type: 'object' }, checks: { type: 'array', items: TEXT }, links: { type: 'array', items: str('https or laki://ws/<id>') } }, ['op']),
+    run: async a => {
+      if (a.op === 'list') return glanceSaid(await rpc<{ cards: GlanceCard[] }>('glanceList', {}))
+      if (a.op === 'remove') return rpc('glanceRemove', { key: a.key })
+      if (a.op !== 'put') throw new Error('op: put, list or remove')
+      return rpc('glancePut', { key: a.key, title: a.title, project: a.project, md: a.md, ui: a.ui, checks: a.checks, links: a.links })
+    },
   },
   {
     name: 'laki_review_note',

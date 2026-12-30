@@ -66,6 +66,7 @@ import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { permSecrets, redact, transcriptOf } from './share.ts'
+import { glanceView } from './glance.ts'
 import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
@@ -933,7 +934,7 @@ export function view(): View {
         workspaces: state.workspaces.filter(w => w.project === p.id && !w.archived).length,
       })),
     }),
-    ...(l => l && { leftovers: l })(leftoversView()), // U168
+    ...glanceView(), ...(l => l && { leftovers: l })(leftoversView()), // F283, U168
     ...(l => l && { reviews: l })(reviewsView()), ...(l => l && { landRed: l })(landView()), // F103, F174
     workspaces: state.workspaces.filter(w => !hidden.has(w.id)).map(w => wsView(w, cfgOf(w.project), projById.get(w.project), tabsByWs.get(w.id) ?? [])),
     tabs: hidden.size ? tabs.filter(t => !hidden.has(t.workspace)) : tabs,

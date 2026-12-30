@@ -16,7 +16,7 @@ import { fenced, oneLine, untrusted } from '../shared/fence.ts'
 import { type Collision, overlapLines } from '../shared/overlap.ts'
 import { statText } from '../shared/diffText.ts'
 import { untestedText } from '../shared/lcov.ts'
-import { FORK_HELD, type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
+import { FORK_HELD, type GlanceCard, type Later, laterWords, AI_BACKENDS, type BotTask, type BotView, type PrArtifact, jobOf, tallyOf, WS_TRASH_DAYS, type WsTrashed } from '../shared/types.ts'
 import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, handOp, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { stopCount, stopLines, stopsWhat } from '../shared/stopsWhat.ts'
 import { skipSays } from '../shared/omniSays.ts'
@@ -59,6 +59,7 @@ const fieldArgs: string[] = [] // laki secret's --field name[:plain], again and 
 const shipFiles: string[] = [] // laki ship's --files a,b (again and again): only those committed
 const steps: string[] = [] // F46: laki progress's --step state:title, again and again
 const edgeArgs: string[] = [] // F50: laki canvas put's --edge from:to[:label], again and again
+const cardChecks: string[] = [], cardLinks: string[] = [] // F283: laki glance put's --check and --link, again and again
 const tellFiles: string[] = [] // A25: laki bot tell's --file (again and again): to its bot's inbox
 const wsRefs: string[] = [] // laki events' --ws, again and again
 // --subagents n: the most subagents the agent runs at once (claude, codex); the daemon checks the number
@@ -114,6 +115,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'browser' && ['--text', '--url', '--for', '--status', '--body', '--clear', '--full', '--theme'].includes(a)) flags[k] = a === '--clear' || a === '--full' ? true : (argv[++i] ?? '') // A71: wait's and mock's
   else if (!textOnly && args[0] === 'browser' && (a === '--leave' || a === '--ref')) a === '--ref' ? (flags.ref = argv[++i] ?? '') : (flags.leave = true) // laki browser's: past a page that asks to stay; A6: an element by snapshot's ref
   else if (!textOnly && args[0] === 'ship' && ['--title', '--body', '--files', '--draft'].includes(a)) a === '--draft' ? (flags.draft = true) : a === '--files' ? shipFiles.push(...(argv[++i] ?? '').split(',').filter(Boolean)) : (flags[k] = argv[++i] ?? '') // laki ship's only
+  else if (!textOnly && args[0] === 'glance' && ['--title', '--ui', '--check', '--link'].includes(a)) (a === '--check' ? (v: string) => cardChecks.push(v) : a === '--link' ? (v: string) => cardLinks.push(v) : (v: string) => (flags[k] = v))(argv[++i] ?? '') // F283
   else if (!textOnly && args[0] === 'progress' && a === '--step') steps.push(argv[++i] ?? '') // F46: laki progress's
   else if (!textOnly && args[0] === 'bot' && args[1] === 'tell' && a === '--file') tellFiles.push(argv[++i] ?? '') // A25: laki bot tell's, each one
   else if (!textOnly && args[0] === 'shared' && a === '--task') flags.task = true // W55
@@ -1473,6 +1475,20 @@ async function main() {
       if (sub) unknown('inbox', sub)
       const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string; cancelled?: string }[]; total: number }>('inbox', { all: !!flags.all, from: caller() }))
       return out(r, r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}${m.cancelled ? '  cancelled before it was sent' : ''}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`)
+    }
+    case 'glance': { // F283
+      const [op = 'list', key, ...words] = rest
+      if (op === 'list') {
+        const r = await rpc<{ cards: GlanceCard[] }>('glanceList', { from: caller() })
+        return out(r, r.cards.map(c => `${c.key}  ${c.title}  (${c.byName}, ${new Date(c.at).toLocaleString()}${c.pin ? ', pinned' : ''})${(c.checks ?? []).map(k => `\n  [${k.on ? 'x' : ' '}] ${k.text}`).join('')}`).join('\n') || 'no cards yet')
+      }
+      if (op !== 'put' && op !== 'rm') unknown('glance', op)
+      if (!key) throw new Error(`which card? laki glance ${op} <key>${op === 'put' ? ' --title "<title>" <markdown|->' : ''}`)
+      if (op === 'rm') return out(await rpc('glanceRemove', { key, from: caller() }), `removed ${key}`)
+      if (typeof flags.title !== 'string' || !flags.title.trim()) throw new Error(`what is it about? laki glance put ${key} --title "<title>"`)
+      const md = words.length === 1 && words[0] === '-' ? await dashText(`laki glance put ${key}`, 'nothing to put') : words.join(' ')
+      const r = await rpc<{ id: string; updated?: true; same?: true }>('glancePut', { key, title: flags.title, md, ...(typeof flags.project === 'string' && { project: flags.project }), ...(typeof flags.ui === 'string' && { ui: readFileSync(flags.ui, 'utf8') }), ...(cardChecks.length && { checks: cardChecks }), ...(cardLinks.length && { links: cardLinks }), from: caller() })
+      return out(r, `${key}: ${r.same ? 'as it was' : r.updated ? 'updated' : 'on Glance'}`)
     }
     case 'history': { // F110
       const q = rest.join(' ').trim()

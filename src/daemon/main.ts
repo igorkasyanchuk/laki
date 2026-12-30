@@ -92,7 +92,7 @@ import * as botWork from './botWork.ts'; import { giveUpCard } from './botGiveUp
 import { botTurn, botTurns } from './botTurns.ts'
 import { reviewAgentNotes, reviewNote, reviewNoteHide } from './reviewNotes.ts'; import * as threadMod from './threadDrafts.ts'
 import { askNow, askWait, clientAsked, clientAskNo } from './askWaits.ts'
-import { inbox, mailList, mailPut, shared } from './mailbox.ts'
+import { inbox, mailList, mailPut, shared } from './mailbox.ts'; import { glanceList, glanceMark, glancePut, glanceRemove } from './glance.ts'
 import { botAgentAnswer } from './botAnswer.ts'
 import * as botKit from './botKit.ts'
 import * as vaultMod from './botVault.ts'; import { leftoverApi } from './leftovers.ts'
@@ -627,7 +627,7 @@ const api = {
   progress: (p: In<typeof core.progress>) => core.progress(p),
   botAgentAnswer: (p: In<typeof botAgentAnswer>) => botAgentAnswer(p), // A67: a bot's laki_answer
   permCeiling: (p: In<typeof agentWaits.permCeiling>) => agentWaits.permCeiling(p), // A85: the window's (main.ts' !app refusal)
-  historyFind: (p: In<typeof historyFind>) => historyFind(p), inbox: (p: In<typeof inbox>) => inbox(p), shared: (p: In<typeof shared>) => shared(p), mailList: (p: In<typeof mailList>) => mailList(p), // A78: Info's Team mail // A66: an agent's mail, a workspace's shared facts (mailbox.ts)
+  glancePut: (p: In<typeof glancePut>) => glancePut(p), glanceList: (p: In<typeof glanceList>) => glanceList(p), glanceRemove: (p: In<typeof glanceRemove>) => glanceRemove(p), glanceMark: (p: In<typeof glanceMark>) => glanceMark(p), /* F283 */ historyFind: (p: In<typeof historyFind>) => historyFind(p), inbox: (p: In<typeof inbox>) => inbox(p), shared: (p: In<typeof shared>) => shared(p), mailList: (p: In<typeof mailList>) => mailList(p), // A78: Info's Team mail // A66: an agent's mail, a workspace's shared facts (mailbox.ts)
   askWait: (p: In<typeof askWait>) => askWait(p), askNow: (p: In<typeof askNow>) => askNow(p), // A65: laki ask's who-waits-on-whom and its one-tab look
   threadDraft: (p: In<typeof threadMod.threadDraft>) => threadMod.threadDraft(p), threadDrafts: (p: In<typeof threadMod.threadDrafts>) => threadMod.threadDrafts(p), threadDraftSet: (p: In<typeof threadMod.threadDraftSet>) => threadMod.threadDraftSet(p), threadDraftsSend: (p: In<typeof threadMod.threadDraftsSend>) => threadMod.threadDraftsSend(p), reviewNote: (p: In<typeof reviewNote>) => reviewNote(p), reviewAgentNotes: (p: In<typeof reviewAgentNotes>) => reviewAgentNotes(p), reviewNoteHide: (p: In<typeof reviewNoteHide>) => reviewNoteHide(p), // F47: an agent's notes on its diff's lines
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code
@@ -1995,7 +1995,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if ((method === 'tabNew' || method === 'send' || method === 'stopAll' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
-    if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it
+    if (/^glance(Put|List|Remove)$/.test(method)) params = { ...params, byBot: bot, byAi: ai && !bot } /* F283: whose card, main's own word */; else if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it
     if (method === 'send' && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { text: `${params.text ?? ''}${botWork.botSendFiles(bot, params.target, params.files)}` }) } // a bot's files, copied where an agent reads them; anyone else's: dropped
     if ((bot || ai) && method === 'scheduleSet' && params?.check !== undefined) throw new Error("only the user sets or drops a scheduled task's check: its script runs as them") // W18
     if ((bot || ai || client) && method === 'wsArchive' && params?.allowLose) throw new Error("only the user archives a workspace whose uncommitted files git can't keep (its menu in the sidebar)") // R109

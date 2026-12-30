@@ -461,6 +461,10 @@ export const GATES: Record<string, Gate> = {
   presence: { who: 'from', agent: { no: 'say whether the user is at the Mac (phone pushes follow it)' }, remote: 'no' },
   presetSave: { who: 'from', agent: 'ok', remote: 'no' }, // remote no: a profile's args and env, as REMOTE_KEYS' presets
   progress: { who: 'from', agent: 'own', remote: 'no' }, // S64: its own tab's plan only (agentNo); it writes the plan the to-do nudge sends and the workspace's log
+  glancePut: { who: 'from', agent: 'ok', remote: 'no' }, // F283: its own card
+  glanceList: { who: 'from', agent: 'ok', remote: 'full' }, // its own alone, the window's all
+  glanceRemove: { who: 'from', agent: 'ok', remote: 'full' }, // its own alone
+  glanceMark: { who: 'from', agent: { no: 'tick, pin or open a Glance card' }, remote: 'full' },
   historyFind: { who: 'from', agent: 'ok', remote: 'answer', read: true }, // F110: its own project's, by the project's switch
   inbox: { who: 'from', agent: 'ok', remote: 'no' }, // A66: the caller tab's own mail
   shared: { who: 'from', agent: 'own', remote: 'full' }, // A66: its own workspace's board, or a worker's
@@ -789,7 +793,7 @@ screenReader sayTools themeLight themeDark fontSize scrollback fontFamily uiFont
 // the user's (each a reason: what runs, as whom and where; what's kept or deleted; what reaches a model, the network or
 // the user's attention; keys and answers; secrets): Global memory, workflows' variables, the storage and worktree
 // folders, notifications among them
-export const AGENT_SETTINGS_NO = new Set('subagents codexCompact thinking webPics codexAgentPerm waitCardAfter agentPermMax \
+export const AGENT_SETTINGS_NO = new Set('glance subagents codexCompact thinking webPics codexAgentPerm waitCardAfter agentPermMax \
 agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browserGate agentLive browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupWork backupWorkOffered backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
 accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
 remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar reviewsFor reviewsCount fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake keepScreenOn turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \

@@ -6,6 +6,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 
 | file | what |
 |---|---|
+| `src/daemon/glance.ts` | F283: Glance's cards (Labs, `settings.glance`), `<data>/glance.json`: `glancePut` (by its author and key; your ticks and pin kept), `glanceList`, `glanceRemove`, `glanceMark` (yours: tick, pin, opened, Undo), `glanceView` (the view's counts), `GLANCE_MAX` |
 | `src/daemon/handoff.ts` | X40: a second agent tab you open where another's work isn't committed: a draft in its box of what the one before believed (`handoff`; shared/fence.ts `handoffDraft`), never sent |
 | `src/daemon/contextParts.ts` | What fills a claude tab's context (the context meter's What fills it): /context's own figures when the chat ran it since its last compact, else estimates from its transcript (the first answer's input, skills, pictures, the conversation) scaled to the tokens in use (`contextParts`, `partsOf`) |
 | `src/daemon/atWork.ts` | R368: `lakiBusy`: Laki's own work with no tab (a bot's turn, its background command, a workflow run that computes), for `keepAwake` and When everything is done |
