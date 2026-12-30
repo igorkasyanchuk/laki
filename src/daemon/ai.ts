@@ -61,7 +61,7 @@ import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { inBatches } from '../shared/batch.ts'
 import { retried } from './aiRetry.ts'
-import { redact } from './share.ts'
+import { redact } from './share.ts'; import { notTwice, ranIn } from './runTwice.ts'
 import { explainWhat } from '../shared/ask.ts'
 import { acting, botLimited, botUnlimited, botKeyDrop, asksAbout, botTurnEnd, botChat, findBot, turnMay, type BoxRun, botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botThreadOf, botThreadSaid, botsWake, type BotFrom } from './bots.ts'
 import type { BotWake } from './bots.ts'
@@ -1930,7 +1930,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   const questions = p.questions === undefined ? undefined : batchOf(p.questions, p.act)
   const ids = p.act?.kind === 'run' && Array.isArray(p.act.ids) ? [...new Set(p.act.ids.filter((x): x is string => typeof x === 'string' && !!x))].slice(0, 12) : [] // Q13: one command in several shells
   const act: AiAct | undefined = p.act && (AI_ACTS as readonly string[]).includes(p.act.kind) && typeof p.act.id === 'string' && p.act.id ? { kind: p.act.kind, id: p.act.id, project: typeof p.act.project === 'string' ? p.act.project : undefined, label: '', ...(ids.length > 1 && { ids }), ...(p.act.kind === 'run' && { text: String(p.act.text ?? '').slice(0, RUN_MAX) }), ...(p.act.kind === 'profile' && { text: JSON.stringify(profilesOf(p.act.text)) }), ...(p.act.kind === 'delete' && { text: loseText(p.act.text) }) } : undefined
-  if (act?.kind === 'run' && !act.text?.trim()) throw new Error('what to run? the command is empty')
+  if (act?.kind === 'run' && !act.text?.trim()) throw new Error('what to run? the command is empty'); else if (act?.kind === 'run') await notTwice(act.text!) // U365
   if (neverAsks(t) && !act) throw new Error(NEVER_Q)
   const none = (a: { kind: AiAct['kind']; id: string }) => new Error(`no ${a.kind === 'widget' ? 'extension' : a.kind === 'archive' ? 'workspace (not archived)' : a.kind === 'delete' ? 'workspace' : a.kind} ${a.id}${a.kind === 'memory' ? ' in that project' : ''}`)
   // several of one kind in one question (Q14): each named from Laki's own state, the same one once
@@ -2289,7 +2289,7 @@ function runIn(a: AiAct) {
 // the user's Yes: the shell checked again (still at its prompt), the line cleared (⌃E ⌃U), the command and Enter
 // several (Q13): each as one, those that can't said (all can't: the first's why)
 async function runAct(a: AiAct, rpc: Rpc): Promise<string[]> {
-  const v = await rpc<View>('state')
+  const v = await rpc<View>('state'); await notTwice(a.text ?? '') // U365: still running in another shell
   const fails: string[] = []
   for (const id of a.ids ?? [a.id]) {
     const t = v.tabs.find(x => x.id === id)
@@ -2299,7 +2299,7 @@ async function runAct(a: AiAct, rpc: Rpc): Promise<string[]> {
       fails.push(why)
       continue
     }
-    await rpc('input', { tab: id, data: '\x05\x15' })
+    ranIn(id, a.text ?? ''), await rpc('input', { tab: id, data: '\x05\x15' })
     await rpc('send', { target: id, text: a.text })
   }
   if (a.ids && fails.length === a.ids.length) throw new Error(fails[0])

@@ -14,7 +14,7 @@ import { followChat } from './aiChat'
 import { PART0, partClear, partNext, type Part, type PartEv } from '../../shared/aiPartial'
 import { ago } from './Info'
 import { linkWorkspaces, wsLink } from './links'
-import { ChatMedia, FileRefs, Markdown, UiBlocks } from './MarkdownView'
+import { ChatMedia, FileRefs, Markdown, RunCode, UiBlocks } from './MarkdownView'
 import { markdown, mediaNamed } from '../../shared/markdown'
 import { MediaBig, MediaRow } from './ChatMedia'
 import { EarlierLine } from './EarlierChat'
@@ -783,6 +783,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
   // lose from the daemon's count) and their sum over them; one no longer in the view, or an older daemon: its line
   const view = useContext(AiView)
   const kind = m.ask?.act?.kind
+  const runCode = useContext(RunCode)
   const rows = useMemo(() => (items && view && (view.api ?? 0) >= 355 && (kind === 'archive' || kind === 'delete') ? items.map(i => (w => (w && i.ws ? wsRiskRow(w, view, kind === 'archive', i.lose) : undefined))(view.workspaces.find(x => x.id === i.ws))) : undefined), [items, view, kind])
   const risk = useMemo(() => (r => (r.length > 1 ? { ...bulkRisk(r.map(x => x.state), kind === 'archive'), ids: r.map(x => x.row.id) } : undefined))(rows?.filter(x => !!x) ?? []), [rows, kind])
   // a bot's laki_bot_vault_ask: its value typed here, masked, straight to botVaultSet (the window's); then Save answers
@@ -837,7 +838,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
         <UiBlocks.Provider value={draw}>
           <ChatMedia.Provider value={media}>
             <FileRefs.Provider value={PATHS}>
-              {m.ask?.questions ? <AskMany ask={m.ask} busy={busy} onSend={picks => onPick(m.ask!.id, 0, undefined, picks)} /> : <Markdown src={src} chat />}
+              {m.ask?.questions ? <AskMany ask={m.ask} busy={busy} onSend={picks => onPick(m.ask!.id, 0, undefined, picks)} /> : <RunCode.Provider value={kind === 'run' ? undefined : runCode /* U365: its Yes runs it, in the tab it names */}><Markdown src={src} chat /></RunCode.Provider>}
             </FileRefs.Provider>
           </ChatMedia.Provider>
         </UiBlocks.Provider>

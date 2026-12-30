@@ -1333,6 +1333,24 @@ test("ai: a command for a shell (laki_run, laki_shell's run) asks first; Laki ru
   assert.doesNotMatch(await rig.rpc('screen', { target: tab, lines: 10 }), /new-2/)
   assert.deepEqual(await rig.rpc('aiAnswer', { id: q.ask.id, n: 0 }), { ran: true })
   await until(() => rig.rpc('screen', { target: tab, lines: 10 }).then((x: string) => x.includes('\nnew-2')), 'run in the new shell')
+
+  // U365: the same command while the first still runs in another shell: refused, with where; another one goes, and it
+  // runs again once the first is over
+  const text = 'sleep 300; echo slept-$((40+3))'
+  const yes = async () => rig.rpc('aiAnswer', { id: (await rig.rpc('aiState')).chat.at(-1).ask.id, n: 0 })
+  const ask = async (id: string, args: object, ...then: object[]) => (or.answers.push(call(id, 'laki_run', args), ...then), rig.rpc('aiAsk', { text: `do ${id}` }))
+  await ask('c4', { tab: sh, text })
+  assert.deepEqual(await yes(), { ran: true })
+  await sleep(2000) // past the moment a just typed command counts as running by itself
+  await ask('c5', { tab, text }, reply({ content: 'It runs already.' }))
+  assert.match(JSON.stringify(or.hits.at(-1)), /already running in shell \(repo\): not run a second time/, 'the model is told where')
+  assert.equal((await rig.rpc('aiState')).chat.at(-1).text, 'It runs already.', 'no card')
+  await ask('c6', { tab, text: 'echo other-$((3+3))' })
+  assert.deepEqual(await yes(), { ran: true })
+  await rig.rpc('input', { tab: sh, data: '\x03' })
+  await until(async () => /\$\s*$/.test((await screen()).trimEnd()), 'back at its prompt')
+  await ask('c7', { tab, text })
+  assert.deepEqual(await yes(), { ran: true })
 })
 
 test('nextPrompt: as a claude turn ends, the next message guessed from it shows on the tab until a turn starts', async t => {

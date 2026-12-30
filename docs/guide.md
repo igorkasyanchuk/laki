@@ -2889,6 +2889,8 @@ Laki AI's and a bot's chats have *▷ Run* as well: the shell tab opens in the w
 show it. When the message links to a workspace or a tab before the block, it goes there instead, and the button says so
 (*▷ Run in fix-login*): into that tab while it's a shell at its prompt, else a new shell in that workspace. One that's gone
 or archived: nothing is typed.
+A card that asks *Run this in …?* has no *▷ Run* on its command: *Yes, run it* runs it, in the tab it names. While that
+command still runs there, the same one is refused in another shell (*already running in …*); once it's over, it goes.
 A table (in Reader, an answer or any rendered Markdown) has a copy button on hover: *Copy as Markdown*, *Copy as CSV*
 (straight into Numbers or a sheet) or *Copy as HTML* (pastes as a real table in Mail, Docs, Notion or Word).
 The Reader keeps prose to about 74 characters a line; a code block, a table, a diagram or a formula wider than that grows
