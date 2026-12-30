@@ -1,4 +1,5 @@
-import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { showFirstTasks } from '../../shared/firstTasks'
+import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { createPortal } from 'react-dom'
 import { keyFor, keyMap, keyShow } from '../../shared/keys'
 import { followupOf, redBefore, NO_PROJECT, profileOn, aiOn as aiOnOf } from '../../shared/types'
@@ -28,6 +29,7 @@ import { aheadWords, hc, dayClock, clock, leftClock, said as sayFail, setupSaid,
 import { runsLabel } from '../../shared/modelLabel'
 import { ModelPicker, useAgentModels, useModelMenu } from './ModelPicker'
 import { AcctBadge, AGENT_COLORS, ask, colorVar, copyImage, escapes, layerMoved, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, Page, ProjectMark, Switch, useMenu, act } from './ui'
+const FirstTasks = lazy(() => import('./FirstTasks')) // U343: only on a project's first page
 
 // a click outside closes it, unless something was typed in it: then it nods instead (Esc or its buttons close it);
 // loose: closed by a click outside whatever was typed (a search; notes, whose close saves)
@@ -1473,6 +1475,11 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
           )}
         </Composer>
         </div>
+        {prompting && !images.length && showFirstTasks(view, p.project, p.prompt) && (
+          <Suspense fallback={null}>
+            <FirstTasks onPick={text => (set({ prompt: text }), requestAnimationFrame(() => promptBox.current?.querySelector('textarea')?.focus()))} />
+          </Suspense>
+        )}
         {strayLine}
         {branchLine}
         {ag === 'claude' &&
