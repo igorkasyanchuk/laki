@@ -6,6 +6,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 
 | file | what |
 |---|---|
+| `src/renderer/src/botRefs.ts` | C61: # in a bot's box: its projects' issues and PRs (`botRefs`) |
 | `src/renderer/src/deskUndo.ts` | U349, pure: a step of My Desk's layout taken back, fitted to what's on it now |
 | `src/renderer/src/FirstTasks.tsx` | U343: three first tasks under New workspace's empty box, lazy |
 | `src/renderer/src/forward.ts` | C60: Forward's menu: an answer or a selection into another agent's box or a bot's (lazy, from App.tsx) |

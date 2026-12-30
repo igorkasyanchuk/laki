@@ -3,7 +3,7 @@
 import { type AppBase, colorOf, WEB, wsName } from './appCtx'
 import { profileOn, type TabView, type WorkspaceView, againOnEnter, capSpent, capText, FOLD_AFTER, HOME_ACCOUNT, type Project } from '../../shared/types'
 import { AcctBadge, ask, type MenuItem, markOf, ON, iconItems, TAB_COLORS, askText, type IconName, lettersOf } from './ui'
-import { autoColor, isPage, pendingWords, shortPath } from './text'
+import { autoColor, botsFor, isPage, pendingWords, shortPath } from './text'
 import { isIconName } from '../../shared/icons'
 import { tabsOf, move } from '../../shared/layout'
 import { modeItems, readable } from './Reader'
@@ -91,7 +91,7 @@ export function menusOf(app: AppBase) {
     if (!settings.bots || !hasCap(view, 'bot.keep') || w.browser !== undefined || isTerm(w)) return []
     if (w.keptBy) return [{ label: `Take back from ${w.keptBy.name}`, icon: 'robot', run: () => void call('botKeepOff', { ws: w.id }).then(() => done(`${wsName(w)}: yours alone again`), fail) }]
     const its = w.fromBot && !w.fromBot.stopped && !w.fromBot.unfollowed && view?.bots?.some(b => b.id === w.fromBot!.id && !b.off) // off or deleted: it follows nothing
-    const bots = its ? [] : (view?.bots ?? []).filter(b => !b.off && (!b.projects?.length || b.projects.includes(w.project)))
+    const bots = its ? [] : botsFor(view, w.project)
     const give = async (id: string, name: string) => {
       const note = await askText(`Give ${wsName(w)} to ${name}?`, { text: 'It hears its turns, its Done check and its PR, and asks you before it merges, ships or archives.', placeholder: 'What to do with it, if you like', ok: 'Give', multi: true })
       if (note !== null) call('botKeepWs', { id, ws: w.id, note }).then(() => done(`${name} looks after ${wsName(w)}`), fail)

@@ -50,7 +50,8 @@ import { type BotTab as Tab, linkWorkspaces, specLink, wsLink } from './links'
 import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, type DigestHid, digestRows, doneKey, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
-import { Composer, type Inserts, PromptInput, useDraft } from './PromptInput'
+import { botRefs } from './botRefs'
+import { completeOf, Composer, type Inserts, PromptInput, useDraft } from './PromptInput'
 import { Stash } from './Stash'
 import { Folded, LoneRefs, Markdown } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
@@ -1626,7 +1627,7 @@ function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage,
           <Stash k={`bot:${b.id}`} rows={view.stash?.[`bot:${b.id}`]} text={text} images={images} put={(t, l) => (setText(t), setImages(l))} />
           <PromptInput
             history={{ chat, bot: b.id, project: b.projects?.[0], here: thread ? 'This thread' : 'This bot', recent: () => yourMsgs(d?.chat) }}
-            complete={{ key: chat, mentions: () => mentions, templates: () => view.settings?.templates ?? [], ...(hasCap(view, 'bot.slash') && { commands: () => Promise.resolve(SLASH.filter(s => (!thread || s.name !== 'fresh') && (!slashNew(s.name) || hasCap(view, 'bot.slash2'))).map(s => ({ name: s.name, sub: `${'arg' in s ? `${s.arg} · ` : ''}${s.hint}` }))) }) }}
+            complete={{ key: `${chat} ${b.projects?.join() ?? ''}`, ...botRefs(view, b, project => completeOf(view, { project })), mentions: () => mentions, templates: () => view.settings?.templates ?? [], ...(hasCap(view, 'bot.slash') && { commands: () => Promise.resolve(SLASH.filter(s => (!thread || s.name !== 'fresh') && (!slashNew(s.name) || hasCap(view, 'bot.slash2'))).map(s => ({ name: s.name, sub: `${'arg' in s ? `${s.arg} · ` : ''}${s.hint}` }))) }) }}
             value={text}
             onChange={setText}
             images={images}

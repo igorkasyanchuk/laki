@@ -53,6 +53,8 @@ export function chatDraftSet(key: string, d?: Draft) {
   keep(DRAFTS, Object.keys(all).length ? all : undefined)
   dispatchEvent(new CustomEvent(CHANGED, { detail: key }))
 }
+// text into a chat's box, after what it has (C60, C61)
+export const chatDraftAdd = (key: string, text: string) => (d => chatDraftSet(key, { ...d, text: d?.text.trim() ? `${d.text.trimEnd()}\n\n${text}` : text }))(chatDrafts()[key])
 // a key's draft in the stored ones (a storage event's value)
 const draftIn = (all: string | null, key: string) => {
   try {

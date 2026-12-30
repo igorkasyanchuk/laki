@@ -5,7 +5,7 @@ import { plainLine, tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
 import { replySays, typedOf } from '../../shared/promptHistory.ts'
-import { type BotAct, type BotDigestDone, type BotView, type CheckTally, type SetupFail, COST_WARN, type CostWarn, FILE_MAX, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { botsOn, type BotAct, type BotDigestDone, type BotView, type CheckTally, type SetupFail, COST_WARN, type CostWarn, FILE_MAX, type Found, type SaidShow, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type Suggestion as SuggestedTask, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -1104,6 +1104,8 @@ export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' |
 export type Ref = { closed?: true; n: number; title: string; url: string; kind: 'PR' | 'issue'; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number; in?: string /* A195: the workspace started from it */ } // repo: owner/name, when the project has several GitHub remotes; blocked: the open issues it waits on
 // an issue's row: its repo (several remotes: upstream's #42 isn't origin's), who has it and the PRs that close it (#12
 // draft), so you don't start what someone already does
+// the bots that may work in a project: on, with every project or this one (Give to bot…, C61's Send to bot)
+export const botsFor = (view: Pick<View, 'bots' | 'settings'> | null, project: string) => (view && botsOn(view.settings) ? (view.bots ?? []).filter(b => !b.off && (!b.projects?.length || b.projects.includes(project))) : [])
 const refSub = (r: Ref) => [r.repo, r.kind, r.closed && 'closed', r.in && `in ${r.in}`, r.assignees?.length ? r.assignees.map(a => `@${a}`).join(', ') : '', r.prs?.length ? r.prs.map(q => `#${q.number} ${q.state}`).join(', ') : ''].filter(Boolean).join(' · ')
 // the rows a trigger offers, 8 at most: files (changed ones first when nothing is typed), refs by number or title words,
 // templates by name

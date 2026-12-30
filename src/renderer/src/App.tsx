@@ -22,7 +22,7 @@ import { type PeekText, peekText } from './peek'
 import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
 import { PICKER_KEY } from './text'
 import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey, unshift } from '../../shared/keys'
-import { aiCompleteOf, chatDrafts, chatDraftSet, completeOf, keepFile, VoiceBar } from './PromptInput'
+import { aiCompleteOf, chatDraftAdd, completeOf, keepFile, VoiceBar } from './PromptInput'
 import { ACHIEVEMENTS, earnedBy, pageEarns, upsOf, wentUp } from '../../shared/achievements'
 import { hasCap } from '../../shared/caps'
 import { opinionAgent } from '../../shared/opinion'
@@ -1325,7 +1325,7 @@ export function App() {
   // through the daemon; a browser has no Finder
   // C60: Forward: an answer's or a selection's words to another agent's box or a bot's
   const pillAt = () => document.querySelector('.term-reply')?.getBoundingClientRect() ?? new DOMRect(innerWidth / 2, innerHeight / 2, 0, 0)
-  const forward = (id: string, text: string, at: DOMRect) => void import('./forward').then(m => view && showMenu(at, m.forwardItems(view, id, text, { call: api.call, reader: inReader, tab: t => (x => x && selectTab({ id: t, workspace: x.workspace }))(byId(t)), bot: b => setDialog({ bots: b }), chat: { get: k => chatDrafts()[k], set: chatDraftSet }, toast })), fail)
+  const forward = (id: string, text: string, at: DOMRect) => void import('./forward').then(m => view && showMenu(at, m.forwardItems(view, id, text, { call: api.call, reader: inReader, tab: t => (x => x && selectTab({ id: t, workspace: x.workspace }))(byId(t)), bot: b => setDialog({ bots: b }), chat: chatDraftAdd, toast })), fail)
   // Reply's targets for a tab's selected text: the tab when an agent runs in it, else its workspace's live agents
   // ⌥ by Reply: the selection as a new workspace's prompt (the page filled in), a new agent tab's here, or Laki AI's question
   const selectionTo = (id: string) => (text: string, how: SelectionUse) => {

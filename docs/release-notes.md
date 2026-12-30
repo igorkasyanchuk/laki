@@ -41,6 +41,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Several keys pasted into a prompt box are looked at one by one: a chip each, its value masked; a click or Delete on one leaves it in the prompt (an example from a doc), and *Pass 2 as secrets* takes the rest.
 - ⌥⌘S puts what's in the Reader's box or a bot's aside (its words, quote and pictures), so you can ask something short first; the chip over the box, or ⌥⌘S in the empty box, takes it back. The last ten per workspace and bot are kept, over a restart too.
 - *Forward* on an answer in the Reader (or *Another agent or bot…* on a selection, ⌥ held) puts it in another agent's box or a bot's, signed with where it's from and marked as another's words; ⌥-click sends it at once.
+- `#` in a bot's box finds the issues and pull requests of its projects, and the Issue tab has *Send to bot ›*: the bot's chat opens with the title and link in its box.
 
 ## 0.118.0 · Dec 30, 2026
 

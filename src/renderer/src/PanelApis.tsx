@@ -18,7 +18,8 @@ import type { AppBase, AppCtx } from './appCtx'
 import type { ReviewApi, Talk } from './FullReview'
 import { VIEWED } from './panels'
 import { type Changes, type Commits, type FileContent, type FileList, ghIssueOf, type IssueView, type PanelApi, type PRFiles, type TextFound, type Thread } from './SidePanel'
-import { applySuggestions, forgeName, prNo } from './text'
+import { applySuggestions, botsFor, forgeName, prNo } from './text'
+import { chatDraftAdd } from './PromptInput'
 import { ask, type MenuItem } from './ui'
 import { draftAppend } from './drafts'
 
@@ -84,7 +85,7 @@ export function panelApisOf(r: PanelApisIn) {
     ...(w.kind === 'worktree' && { bases: () => api.call('baseBranches', { ws: w.id }), setBase: (base: string) => api.call('wsBase', { ws: w.id, base }) }),
     commits: () => api.call<Commits>('commits', { ws: w.id }),
     ...(!!w.canvas && { canvas: { read: () => api.call('canvasRead', { ws: w.id }), url: (name: string) => artPage(w, `.canvas/${name}.html`), move: (name: string, x: number, y: number, size?: string) => api.call('canvasMove', { ws: w.id, name, x, y, ...(size && { size }) }), keep: (name: string) => api.call('canvasKeep', { ws: w.id, name }), open: (name: string) => openArt(w, `.canvas/${name}.html`), ...(hasCap(view, 'canvas.live') && { live: (path: string) => `http://localhost:${w.port}${path}`, comments: () => api.call('canvasComments', { ws: w.id }), pins: (pins: CanvasPin[]) => api.call('canvasPins', { ws: w.id, pins }), toAgent: (text: string) => api.call('send', { target: w.id, text, whenIdle: true, steer: true }).then(() => toast('Sent to the agent')) }) } }), // #8: its canvas; F48: live routes, pins, picks
-    ...(hasCap(view, 'issue.view') && !!ghIssueOf(w) && { issue: { runs: runsFor(view, w), openRun: (id: string) => setDialog({ workflows: '', run: id }), view: () => api.call<IssueView>('issueView', { ws: w.id }), comment: (body: string) => api.call('issueComment', { ws: w.id, body }) } }), // #1: the issue (or PR) it was started from
+    ...(hasCap(view, 'issue.view') && !!ghIssueOf(w) && { issue: { bots: botsFor(view, w.project), toBot: (id: string, text: string) => (chatDraftAdd(`bot:${id}`, text), setDialog({ bots: id })), runs: runsFor(view, w), openRun: (id: string) => setDialog({ workflows: '', run: id }), view: () => api.call<IssueView>('issueView', { ws: w.id }), comment: (body: string) => api.call('issueComment', { ws: w.id, body }) } }), // #1: the issue (or PR) it was started from
     commitDiff: sha => api.call<Changes>('commitDiff', { ws: w.id, sha }),
     prFiles: () => api.call<PRFiles>('prFiles', { ws: w.id }),
     setViewed: (path, viewed, id) => api.call('prViewed', { ws: w.id, path, viewed, id }),

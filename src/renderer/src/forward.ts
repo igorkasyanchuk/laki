@@ -5,13 +5,13 @@ import { botsOn, type View, wsShown } from '../../shared/types.ts'
 import { forwarded } from '../../shared/fence.ts'
 import { secretsIn } from '../../shared/secrets.ts'
 import type { Call } from '../../shared/api.ts'
-import { type ChatDraft, insertInto } from './drafts.ts'
+import { insertInto } from './drafts.ts'
 import type { MenuItem } from './ui'
 
 const FILTER_AT = 10
 
 // me: the tab it's from
-export function forwardItems(view: View, me: string, text: string, o: { call: Call; reader: (tab: string) => boolean; tab: (id: string) => void; bot: (id: string) => void; chat: { get: (key: string) => ChatDraft | undefined; set: (key: string, d: ChatDraft) => void }; toast: (t: string) => void }): MenuItem[] {
+export function forwardItems(view: View, me: string, text: string, o: { call: Call; reader: (tab: string) => boolean; tab: (id: string) => void; bot: (id: string) => void; chat: (key: string, text: string) => void; toast: (t: string) => void }): MenuItem[] {
   const at = (id: string) => view.workspaces.find(w => w.id === view.tabs.find(t => t.id === id)?.workspace)
   const label = (id: string) => (w => `${w ? wsShown(w) : '?'} · ${view.tabs.find(t => t.id === id)?.name ?? '?'}`)(at(id))
   const msg = forwarded(label(me), text)
@@ -37,9 +37,7 @@ export function forwardItems(view: View, me: string, text: string, o: { call: Ca
       run: go(b.name, async send => {
         if (secretsIn(msg).length) throw new Error('a secret in it never goes to a bot')
         if (send) return o.call('botAsk', { id: b.id, text: msg.trimEnd(), queue: true })
-        const key = `bot:${b.id}`
-        const had = o.chat.get(key)
-        o.chat.set(key, { ...had, text: had?.text.trim() ? `${had.text.trimEnd()}\n\n${msg}` : msg })
+        o.chat(`bot:${b.id}`, msg)
         o.bot(b.id)
       }),
     })),

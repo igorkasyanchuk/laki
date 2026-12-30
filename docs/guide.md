@@ -1718,7 +1718,8 @@ line, after the tab restarts.
   previews (a click: full size; Esc closes it), read again every minute while it shows. *Comment* posts what you write
   on GitHub as you (⌘⏎ too), only when you click it; an agent can't. *Send to the agent* puts the whole thread, or one
   comment (its own *Send to the agent*), into the agent's prompt, marked as outside text (anyone can write on an
-  issue), for you to say what to do with it. *On GitHub* opens it there.
+  issue), for you to say what to do with it. *Send to bot ›* puts its title and link in the chat of a bot that may work in
+  this project, for you to finish. *On GitHub* opens it there.
   The workflow runs about it, or about the workspace's pull request, are a line under its title (a click opens the run); Workflows'
   *Runs* shows each run's *PR #412* or *Issue #88*, and its filter finds *#412*, *acme/web#412* or words of the title.
 - *Canvas*: screens an agent drew for you to review at once, each an HTML page at its real size (a 390×844 phone
@@ -3429,7 +3430,8 @@ Its Settings › General list its scheduled tasks with their next run (`laki sch
 In its chat (and in Laki AI's box), `@` picks another bot, a project or a workspace: the list is grouped (Bots, Projects,
 Workspaces), keeps going past a space while the words match a name (`@Dashcraft M`), marks one outside the bot's
 Projects before you pick it, and puts in a readable handle (`@dashcraft-maintainer`, `@шеф-кухні`; two of one name:
-`@twin-e5f6`); a chip over the box, amber when it's outside the bot's Projects. The message ends with a *Mentioned:*
+`@twin-e5f6`); a chip over the box, amber when it's outside the bot's Projects. `#` finds the issues and PRs of its
+Projects (with several, each says its repository) and puts in the link. The message ends with a *Mentioned:*
 list of them by their exact ids, so it acts on that one and never one of a like name, and a bot named there isn't
 messaged. A bot's question shows in Needs you, with its answers to press right there (1 to 9 with its row in focus; a secret or a long one: its chat), and as a notification. Agents can't make or change a bot, nor make a task that
 asks one or reports to one; an agent may hand one a task (`laki bot ask`, or its MCP tool `laki_ask_bot`, which gives it the bot's answer), and the bot hears it as that workspace's

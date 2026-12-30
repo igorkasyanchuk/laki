@@ -100,7 +100,7 @@ export type PanelApi = {
   agents: { id: string; name: string }[] // the workspace's live agent tabs, the one to send to first
   threads: () => Promise<Thread[]>
   canvas?: CanvasApi // #8: its canvas's frames (the daemon's canvas.ts), while it has some
-  issue?: { runs?: FlowView[] /* W120: the workflow runs for it, or for its pull request, the newest first */; openRun?: (id: string) => void; view: () => Promise<IssueView>; comment: (body: string) => Promise<unknown> } // #1: the issue (or PR) it was started from (the daemon's pr.ts issueView), a comment as you
+  issue?: { bots?: { id: string; name: string }[]; toBot?: (id: string, text: string) => void /* C61 */; runs?: FlowView[] /* W120: the workflow runs for it, or for its pull request, the newest first */; openRun?: (id: string) => void; view: () => Promise<IssueView>; comment: (body: string) => Promise<unknown> } // #1: the issue (or PR) it was started from (the daemon's pr.ts issueView), a comment as you
   drafts?: DraftsAt // F102: its agent's drafts of replies (ThreadDrafts.tsx)
   threadReply?: (thread: string, body: string) => Promise<unknown> // a reply on a review thread, as you (prThreadReply)
   threadResolve?: (thread: string, resolved: boolean, body?: string) => Promise<unknown> // resolve or unresolve one, a reply first when given
