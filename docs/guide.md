@@ -2953,7 +2953,8 @@ greyed out, what you'd likely send next, guessed from your last message and the 
 
 ↑ in an empty prompt box (the Reader's, the new-workspace page's, Laki AI's…) or ⌥↑ anywhere in one (Settings › Keys ›
 *Prompt history*) searches the prompts you've sent: through Laki's boxes, a new workspace's, Laki AI's, and what you
-typed into Claude Code's terminal yourself, the newest first, never an agent's or Laki's own. A pick fills the box to
+typed into Claude Code's terminal yourself, the newest first, never an agent's or Laki's own. Its filter reads every prompt whole; one that has
+your words far in shows the piece around them. A pick fills the box to
 edit; nothing is sent until you send it. It opens on the box's own (*This chat*, *This bot*, *This workspace*…), with
 *Project* and *All* a click away (where each went beside it), and falls back to the next when that's empty; the same
 words are kept once (the newest), and a bare *ok*, *yes* or *так* never. Short, over the box; the keys' highlight is the

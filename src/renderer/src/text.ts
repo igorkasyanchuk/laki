@@ -1532,6 +1532,18 @@ export function jumpStep(o: { i: number; read: number; earlier: number; at?: num
   return o.earlier > 0 && o.read < READ_MAX ? { widen: Math.min(READ_MAX, Math.max(800, o.read * 2)) } : 'gone'
 }
 
+// U307: a menu's filter: every word in the item's line, or in all of what it stands for (find: a whole prompt, lower case).
+// One only there: the line under it starts with the piece around it. undefined: no match
+export function menuFind(it: { label: string; sub?: string; find?: string }, words: string[]): { sub?: string } | undefined {
+  const line = `${it.label} ${it.sub ?? ''}`.toLowerCase()
+  const past = words.find(w => !line.includes(w))
+  if (past === undefined) return { sub: it.sub }
+  if (!it.find || !words.every(w => line.includes(w) || it.find!.includes(w))) return
+  const i = it.find.indexOf(past)
+  const from = Math.max(0, i - 30)
+  return { sub: [`${from ? '…' : ''}${it.find.slice(from, from + 80).trim()}${from + 80 < it.find.length ? '…' : ''}`, it.sub].filter(Boolean).join(' · ') }
+}
+
 // a resize edge's soft snap points (Panes.tsx' handles, ui.tsx Edge): the nearest point within threshold px, else px.
 // A point of 1 or less is that part of total (1/3, 1/2, 2/3 of the room), else px; ⌥ for none is the caller's
 export function snap(px: number, total: number, points: number[], threshold = 8): number {

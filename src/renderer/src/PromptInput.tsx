@@ -376,7 +376,7 @@ export const aiCompleteOf = (view: View | null, project?: string): Complete => (
 // laki-history to a [data-history] box), a menu to search them; a pick replaces the box's text, for you to edit and
 // send. U18: scope, where the box is: its strip's here (This chat, This bot…: its own, with recent's messages the file
 // doesn't have yet), Project and All (where each went); it opens on the first that has any. Short, above the box.
-// ponytail: the filter reads a prompt's first 120 characters (the menu's label) and where and when it went
+// The filter reads every prompt whole (20,000 characters of each), then draws 300 (U307)
 export type HistScope = PromptScope & { here?: string; recent?: () => { text: string; at: number }[] }
 export function usePromptHistory(box: RefObject<HTMLTextAreaElement | null>, pick: (text: string) => void, scope: HistScope = {}): [ReactNode, () => void] {
   const [menu, openMenu] = useMenu()
@@ -393,9 +393,9 @@ export function usePromptHistory(box: RefObject<HTMLTextAreaElement | null>, pic
       const show = (m: PromptMode) => {
         const list = of(m)
         openMenu(at, [
-          { filter: list.length ? `Search ${list.length} prompt${list.length === 1 ? '' : 's'}…` : 'No prompts yet', cap: true },
+          { filter: list.length ? `Search ${list.length} prompt${list.length === 1 ? '' : 's'}…` : 'No prompts yet', cap: true, max: 300 },
           ...(modes.length > 1 ? [{ seg: modes.map(x => ({ label: names[x], on: x === m, run: () => show(x) })), ...(m === first && first !== modes[0] && { note: `None from ${names[modes[0]].toLowerCase()} yet` }) }] : []),
-          ...list.slice(0, 300).map(x => ({ label: x.text.replace(/\s+/g, ' ').slice(0, 120), sub: [m !== 'here' && (x as { where?: string }).where, ago(x.at)].filter(Boolean).join(' · '), tip: x.text.length > 120 ? x.text.slice(0, 600) : undefined, run: () => (pick(x.text), requestAnimationFrame(() => (el.focus(), el.setSelectionRange(x.text.length, x.text.length)))) }) as MenuItem),
+          ...list.map(x => ({ label: x.text.replace(/\s+/g, ' ').slice(0, 120), find: x.text.length > 120 ? x.text.slice(0, 20000).replace(/\s+/g, ' ').toLowerCase() : undefined, sub: [m !== 'here' && (x as { where?: string }).where, ago(x.at)].filter(Boolean).join(' · '), tip: x.text.length > 120 ? x.text.slice(0, 600) : undefined, run: () => (pick(x.text), requestAnimationFrame(() => (el.focus(), el.setSelectionRange(x.text.length, x.text.length)))) }) as MenuItem),
         ])
       }
       show(first)

@@ -9,7 +9,7 @@ import { EMOJIS, emojiOf, ICONS, iconLook, type IconLook, type IconName, iconOf,
 import { type Account, accountMark, HOME_ACCOUNT, TAB_COLORS } from '../../shared/types'
 import { createPortal, flushSync } from 'react-dom'
 import { UNDO_MS } from './recent'
-import { autoColor, badgeLetters, faceOf, type Face, inAim, liftAt, menuKeys, midCut, rollCols, snap, stackOrder, tipDelay, tipParts } from './text'
+import { autoColor, badgeLetters, faceOf, type Face, inAim, liftAt, menuFind, menuKeys, midCut, rollCols, snap, stackOrder, tipDelay, tipParts } from './text'
 import { keyShow, type KeyId } from '../../shared/keys'
 import { overUsual } from '../../shared/nextStep'
 import { fullZoom, wheelZooms, zoomPercent } from './zoom'
@@ -1330,12 +1330,12 @@ export async function copyImage(img: HTMLImageElement) {
   const png = new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error("couldn't copy it"))), 'image/png'))
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
 }
-type ItemBase = { toggle?: boolean /* on or off: a switch at its end (a menuitemcheckbox) */; off?: boolean; label: string; icon?: IconName; mark?: ReactNode; hint?: string; key?: string; danger?: boolean; good?: boolean; indent?: boolean; sub?: string; pill?: string; tone?: 'good' | 'warn'; note?: string /* after its label, muted: New workspace's plan left */; noteTone?: 'warn'; star?: { on: boolean; set: (on: boolean) => void } /* a star at its end: a favorite, set without closing the menu */; close?: { label: string; run: () => void } /* U24: an × at its end on hover (the tab switcher's Close tab): it runs and the menu closes */; mono?: boolean; foot?: boolean; tip?: string; font?: string } // font: its label drawn in it (a CSS font-family: the font pickers')
+type ItemBase = { find?: string /* what the filter reads besides its line, lower case (menuFind) */; toggle?: boolean /* on or off: a switch at its end (a menuitemcheckbox) */; off?: boolean; label: string; icon?: IconName; mark?: ReactNode; hint?: string; key?: string; danger?: boolean; good?: boolean; indent?: boolean; sub?: string; pill?: string; tone?: 'good' | 'warn'; note?: string /* after its label, muted: New workspace's plan left */; noteTone?: 'warn'; star?: { on: boolean; set: (on: boolean) => void } /* a star at its end: a favorite, set without closing the menu */; close?: { label: string; run: () => void } /* U24: an × at its end on hover (the tab switcher's Close tab): it runs and the menu closes */; mono?: boolean; foot?: boolean; tip?: string; font?: string } // font: its label drawn in it (a CSS font-family: the font pickers')
 export type MenuItem =
   | (ItemBase & { run: () => void; cmd?: () => void; items?: never }) // cmd: what a ⌘-click or ⌘⏎ does instead (the + menu's: a tab of its own)
   | (ItemBase & { items: MenuItem[]; run?: never }) // a submenu: hover, a click, → or ⏎ opens it beside
   | { head: string }
-  | { filter: string; typed?: (q: string) => MenuItem; cap?: true } // typed: an item for what's typed itself, first (a Desk tab's emoji); null: none; cap: short (360px at most), above its anchor when there's room (U18: prompt history's)
+  | { filter: string; max?: number /* matches drawn at most */; typed?: (q: string) => MenuItem; cap?: true } // typed: an item for what's typed itself, first (a Desk tab's emoji); null: none; cap: short (360px at most), above its anchor when there's room (U18: prompt history's)
   | { seg: { label: string; on: boolean; run: () => void }[]; note?: string } // U18: a segmented strip under the filter (prompt history's This chat · Project · All), a note under it
   | { colors: string[]; value?: string; pick: (c: string) => void }
   | { emojis: [string, string][]; value?: string; pick: (e: string) => void } // a grid of them, each with the words a filter matches
@@ -1378,7 +1378,15 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
   const typed = (q.trim() && filter?.typed?.(q.trim())) || null
   const grid = all.find(it => !!it && 'emojis' in it) as Extract<MenuItem, { emojis: unknown }> | undefined
   const gridShown = grid ? grid.emojis.filter(([, w]) => words.every(x => w.includes(x))) : []
-  const shown = [...(typed ? [typed] : []), ...all.filter(it => it !== filter && it !== segs && (it === grid || !words.length || (isAct(it) && (it.foot || words.every(w => `${it.label} ${it.sub ?? ''}`.toLowerCase().includes(w))))))]
+  let room = filter?.max ?? Infinity
+  const kept = (it: MenuItem): MenuItem[] => {
+    if (it === filter || it === segs) return []
+    if (!isAct(it)) return it === grid || !words.length ? [it] : []
+    if (it.foot) return [it]
+    const hit = words.length ? menuFind(it, words) : it
+    return hit && room-- > 0 ? [hit.sub === it.sub ? it : { ...it, sub: hit.sub }] : []
+  }
+  const shown = [...(typed ? [typed] : []), ...all.flatMap(kept)]
   const items = shown.filter(it => !isAct(it) || !it.foot)
   const foot = shown.filter((it): it is Act => isAct(it) && !!it.foot)
   const main = items.filter(isAct)

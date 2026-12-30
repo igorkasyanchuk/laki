@@ -36,7 +36,7 @@ import { keep, move, resize, tabsOf, type Layout } from '../src/shared/layout.ts
 import { parseLink, wsLink } from '../src/renderer/src/links.ts'
 import { inline, markdown } from '../src/shared/markdown.ts'
 import { ciBreak, ciShort, draftNewest, draftPut, draftsOf, DRAFTS_MAX } from '../src/renderer/src/text.ts'
-import { actionsFor, exportable, fileTree, importable, isStale, Line, needsSorted, NOTE_MAX, noteCut, noteWhole, saidAt, jumpStep, seedOf, snap, splitRows, tipDelay, tipName, tipParts, toCsv, youtubeEmbed } from '../src/renderer/src/text.ts'
+import { actionsFor, exportable, fileTree, importable, isStale, Line, needsSorted, NOTE_MAX, noteCut, noteWhole, saidAt, jumpStep, menuFind, seedOf, snap, splitRows, tipDelay, tipName, tipParts, toCsv, youtubeEmbed } from '../src/renderer/src/text.ts'
 import { type Check, type TabView, aiFromOf, tallyOf, forgeLabel, forgeRefsIn, parseForgeUrl, latin, nonLatin, browseSays, fillTemplate, keyEvent, isAgent, newReview, pageChanges, placesOf, prAllows, rowsOf, taskTitle, VOICE_FIXES, voiceFillers, voiceFix } from '../src/shared/types.ts'
 import { planRef } from '../src/shared/plans.ts'
 import { snap as lineUp } from '../src/renderer/src/snap.ts'
@@ -1091,6 +1091,18 @@ test('snap: the nearest point within the threshold, a fraction of the room or px
   assert.equal(snap(305, 900, []), 305)
 })
 
+test("U307: a menu's filter reads a whole prompt: a word far in it matches, the line under shows the piece around it", () => {
+  const long = `${'fix the cart and its totals '.repeat(40)}then rename Quokka everywhere ${'and test it '.repeat(40)}`.toLowerCase()
+  const it = { label: long.slice(0, 120), sub: '2 h ago', find: long }
+  assert.ok(long.indexOf('quokka') > 900)
+  assert.deepEqual(menuFind(it, ['cart']), { sub: '2 h ago' }, 'in its line: as it was')
+  const hit = menuFind(it, ['cart', 'quokka'])
+  assert.match(hit?.sub ?? '', /^….*quokka.*… · 2 h ago$/)
+  assert.ok((hit?.sub ?? '').length < 100)
+  assert.equal(menuFind(it, ['quokka', 'wombat']), undefined)
+  assert.equal(menuFind({ label: 'Rename' }, ['quokka']), undefined)
+  assert.match(menuFind({ label: 'a', find: 'the word quokka' }, ['quokka'])?.sub ?? '', /^the word quokka$/)
+})
 test('U303: jumpStep: found, read twice as much each time, gone past the most it reads or with nothing above', () => {
   assert.equal(jumpStep({ i: 3, read: 400, earlier: 600 }), 'go')
   assert.deepEqual(jumpStep({ i: -1, read: 400, earlier: 5000 }), { widen: 800 })
