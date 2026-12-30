@@ -103,6 +103,43 @@ test('S67: inbox, shared and learned memory fenced; a forged by: you on a storag
   assert.equal((await rig.rpc('shared', { ws: w2.id, op: 'list' })).version, 0)
 })
 
+// A289: a long unread list comes in parts, only what came is marked read; any one again by its id; all the way back with before
+test('A289: 27 unread: 20, then the rest and one that came in between, each once; two of 30 KB one a call; one by its id; all pages back without repeats', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mail' })
+  const a = await until(() => rig.tab(ws.id), 'A')
+  const b = await rig.rpc('tabNew', { ws: ws.id, kind: 'agent', preset: 'claude', name: 'B' })
+  const [fa, fb] = [{ ws: ws.id, tab: a.id }, { ws: ws.id, tab: b.id }]
+  await rig.rpc('hook', { tab: b.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } }) // at work: they queue
+  type Mail = { messages: { id: string; text: string }[]; total: number; more?: number }
+  const send = (text: string) => rig.rpc('send', { target: b.id, text, whenIdle: true, agent: true, from: fa })
+  const box = (o: object = {}): Promise<Mail> => rig.rpc('inbox', { ...o, from: fb })
+  const nums = (m: Mail) => m.messages.map(x => Number(/message (\d+)/.exec(x.text)?.[1]))
+  const to = (n: number, from = 1) => Array.from({ length: n - from + 1 }, (_, i) => from + i)
+  for (const n of to(27)) await send(`message ${n}`)
+  const one = await box()
+  assert.deepEqual([nums(one), one.more, one.total], [to(20), 7, 27])
+  await send('message 28')
+  const two = await box()
+  assert.deepEqual([nums(two), two.more], [to(28, 21), undefined])
+  assert.deepEqual((await box()).messages, [], 'none left, none lost')
+  // one by its id, the oldest too; nobody else's; nothing sent
+  const show = (id: string, from: object = fb): Promise<Mail> => rig.rpc('inbox', { show: id, from })
+  assert.deepEqual(nums(await show(one.messages[0].id)), [1])
+  await assert.rejects(show(one.messages[0].id, fa), /no message .* of yours/)
+  assert.match((await rig.rpc('inbox', { id: one.messages[0].id, from: fb })).msg.from, new RegExp(a.id), "a reply's sender as before")
+  // all, back to the first with before
+  const p1 = await box({ all: true })
+  const p2 = await box({ all: true, before: p1.messages[0].id })
+  assert.deepEqual([nums(p1), p1.more, nums(p2), p2.more], [to(28, 9), 8, to(8), undefined])
+  // two big ones: one a call
+  for (const n of [29, 30]) await send(`message ${n} ${'y'.repeat(30 << 10)}`)
+  const big = await box()
+  assert.deepEqual([nums(big), big.more], [[29], 1])
+  assert.deepEqual(nums(await box()), [30])
+})
+
 // A78: mail kept in <data>/mail.json (0600): a reply by re works after a restart, the window's mailList shows it, a
 // secret in it is masked, and a removed workspace leaves none
 test('A78: mail over a restart: a reply by re still works; mailList; a removed workspace leaves no mail', async t => {

@@ -104,8 +104,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                     --schema: its answer as JSON that matches that JSON Schema, one follow-up naming what
                                     was wrong, exit 1 if it still doesn't (laki consult too); --quiet: the JSON alone;
                                     no answer yet (it asks its user, say): exit 2, why on stderr, --json its state
-  laki inbox [--all] | reply <id> <text|->    in an agent's tab: other agents' messages to it (unread; --all: the 20 newest) |
-                                              answer one, sent as its sender's turn ends
+  laki inbox [--all [--before <id>]] | show <id> | reply <id> <text|->    in an agent's tab: other agents' messages to it (the unread,
+                                              20 at a time; --all: the newest) | one of them | answer one, sent as its sender's turn ends
   laki history "<words>"                      in an agent's tab: its project's past chats, when the project allows it
   laki glance [list] | put <key> --title <t> [--project <p>] [--check <step>]… [--link <url>]… [--ui <file>] [<markdown|->] | rm <key>
                                               cards on the user's Glance page (Labs): the same key updates one, whole; list

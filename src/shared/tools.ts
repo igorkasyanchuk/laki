@@ -680,10 +680,10 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_inbox',
     title: 'Your messages',
     does: 'write',
-    description: "Other agents' messages to you, unread first (all: the 20 newest), each its id, sender and re (what it answers). re and text: reply to one.",
-    inputSchema: obj({ all: { type: 'boolean' }, re: { type: 'string' }, text: { type: 'string' } }),
+    description: "Other agents' messages to you: the unread, 20 at most (more: call again); all: the newest (before: an id, older ones); id: one. Each its id, sender and re (what it answers). re and text: reply.",
+    inputSchema: obj({ id: { type: 'string' }, all: { type: 'boolean' }, before: { type: 'string' }, re: { type: 'string' }, text: { type: 'string' } }),
     run: async a => {
-      if (a.re === undefined) return mailSaid(await rpc<{ messages: { fromName: string; text: string }[]; total: number }>('inbox', { all: a.all === true }))
+      if (a.re === undefined) return mailSaid(await rpc<{ messages: { fromName: string; text: string }[]; total: number }>('inbox', a.id !== undefined ? { show: a.id } : { all: a.all === true, ...(a.before !== undefined && { before: a.before }) }))
       const m = await rpc<{ msg: { from: string } }>('inbox', { id: a.re })
       return rpc('send', { target: m.msg.from, text: a.text, re: a.re, whenIdle: true, soon: true, agent: true }, 150000)
     },

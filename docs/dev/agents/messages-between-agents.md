@@ -7,7 +7,7 @@ and sender's workspace, so a reply by `re` works after a restart; core's `dropWs
 the window's Info › *Team mail* reads `mailList {ws}` (API 392, cap `mail.list`; agents refused; Recording mode: a
 private workspace's none), loaded again on the `mail` event), named in its signed head (fence.ts `fromAgent`: *(message <id>, re
 <id>)*, `agentSaid` reads both: the Reader's *answers <id>*) and in `send`'s result (`sentLine`: *sent (message <id>)*).
-`send`'s `re` answers one the sender got, else it's refused. `inbox` (laki_inbox): the caller tab's unread, marked read
+`send`'s `re` answers one the sender got, else it's refused. A289: `inbox` gives the unread 20 and 32 KB at a time (`more`), marking only those read; `show` one by its id, `before` an older page of `all`. `inbox` (laki_inbox): the caller tab's unread, marked read
 as listed (`all`: its 20 newest; `id`: one, for a reply's sender). R342: one the user takes out of the tab's queue before it's typed in
 (`clearQueue`, `queueSet`: `followQueue`'s `followHooks.taken`, by the ids in the signed heads, `saidIds`) is `gone` (`mailTaken`): not unread,
 in `all` with `cancelled`, *Cancelled* in Team mail; moved, edited or merged it stays, put back (Undo) it's mail again; laki_inbox's `re` and `text` send the reply. `shared`

@@ -68,16 +68,32 @@ export function mailList(p: { ws?: unknown }) {
   const name = (id?: string) => state.tabs.find(t => t.id === id)?.name
   return { messages: mail().filter(m => m.ws === w.id || m.fromWs === w.id).slice(-100).reverse().map(({ read: _, ...m }) => ({ ...m, toName: name(m.to) ?? 'a closed tab' })) }
 }
-// laki_inbox: the caller tab's mail, unread first (marked read), or all its 20 newest (one cancelled in its queue only there, saying so: R342); id: one it got (a reply's sender)
-export function inbox(p: { from?: unknown; id?: unknown; all?: unknown }) {
+// laki_inbox: the caller tab's mail. The unread, oldest first, PAGE of them and PAGE_TEXT at most (one at least), and only
+// those marked read, so nothing is lost to a long answer: more says how many wait (A289). all: the PAGE newest, before: the
+// ones older than that message (one cancelled in its queue only there, and by show, saying so: R342). show: one it got,
+// marked read; id: the same for a reply, its sender
+const PAGE = 20
+const PAGE_TEXT = 32 << 10
+export function inbox(p: { from?: unknown; id?: unknown; show?: unknown; all?: unknown; before?: unknown }) {
   const me = agentTab(p.from)
   if (!me) throw new Error('an inbox is an agent tab’s: call it from one')
   const mine = mail().filter(m => m.to === me.id)
-  if (p.id !== undefined) return (m => (m ? { msg: m } : (() => { throw new Error(`no message ${String(p.id)} of yours`) })()))(mine.find(m => m.id === p.id))
-  const list = p.all === true ? mine.slice(-20) : mine.filter(m => !m.read && !m.gone)
+  const at = (id: unknown) => (i => (i < 0 ? (() => { throw new Error(`no message ${String(id)} of yours`) })() : i))(mine.findIndex(m => m.id === id))
+  if (p.id !== undefined) return { msg: mine[at(p.id)] }
+  const end = p.before === undefined ? mine.length : at(p.before)
+  const all = p.show !== undefined ? [mine[at(p.show)]] : p.all === true ? mine.slice(0, end) : mine.filter(m => !m.read && !m.gone)
+  const list: Msg[] = []
+  let size = 0
+  for (const m of p.all === true ? all.toReversed() : all) {
+    size += Buffer.byteLength(m.text)
+    if (list.length && (list.length >= PAGE || size > PAGE_TEXT)) break
+    list.push(m)
+  }
+  if (p.all === true) list.reverse()
   for (const m of list) m.read = true
   if (list.length) mailSave()
-  return { messages: list.map(({ read: _, gone, ...m }) => ({ ...m, ...(gone && { cancelled: 'taken out of your queue before it was sent: not to be done' }) })), total: mine.length }
+  const more = all.length - list.length
+  return { messages: list.map(({ read: _, gone, ...m }) => ({ ...m, ...(gone && { cancelled: 'taken out of your queue before it was sent: not to be done' }) })), total: mine.length, ...(more && { more }) }
 }
 
 const KEYS = 64

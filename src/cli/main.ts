@@ -122,6 +122,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'shared' && (a === '--replace' || a === '--if-free')) flags[a.slice(2)] = true // A334
   else if (!textOnly && args[0] === 'shared' && a === '--version') flags.version = argv[++i] ?? '' // F76
   else if (!textOnly && args[0] === 'inbox' && args.length === 1 && a === '--all') flags.all = true // F76
+  else if (!textOnly && args[0] === 'inbox' && args.length === 1 && a === '--before') flags.before = argv[++i] ?? '' // A289
   else if (!textOnly && args[0] === 'limits' && a === '--agent') flags.agent = argv[++i] ?? '' // laki limits' only
   else if (!textOnly && args[0] === 'limits' && a === '--use-reset') flags['use-reset'] = argv[i + 1] && !argv[i + 1].startsWith('-') ? argv[++i] : true // its account, else the default
   else if (!textOnly && args[0] === 'watch' && a === '--events') flags.events = argv[++i] ?? '' // laki watch's kinds
@@ -1483,9 +1484,11 @@ async function main() {
         const r = await rpc('send', { target: m.msg.from, text, re: id, whenIdle: true, soon: true, agent: true, from: caller() }, 150000)
         return out(r, sentLine(r))
       }
-      if (sub) unknown('inbox', sub)
-      const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string; cancelled?: string }[]; total: number }>('inbox', { all: !!flags.all, from: caller() }))
-      return out(r, r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}${m.cancelled ? '  cancelled before it was sent' : ''}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`)
+      if (sub && sub !== 'show') unknown('inbox', sub)
+      if (sub && !id) throw new Error('usage: laki inbox show <id>')
+      const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string; cancelled?: string }[]; total: number; more?: number }>('inbox', { ...(sub ? { show: id } : { all: !!flags.all, ...(typeof flags.before === 'string' && { before: flags.before }) }), from: caller() }))
+      const more = r.more ? `\n\n${r.more} more: laki inbox${flags.all ? ` --all --before ${r.messages[0].id}` : ' again'}` : ''
+      return out(r, (r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}${m.cancelled ? '  cancelled before it was sent' : ''}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`) + more)
     }
     case 'glance': { // F283
       const [op = 'list', key, ...words] = rest
