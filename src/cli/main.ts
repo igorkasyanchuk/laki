@@ -1487,7 +1487,7 @@ async function main() {
       if (sub && sub !== 'show') unknown('inbox', sub)
       if (sub && !id) throw new Error('usage: laki inbox show <id>')
       const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string; cancelled?: string }[]; total: number; more?: number }>('inbox', { ...(sub ? { show: id } : { all: !!flags.all, ...(typeof flags.before === 'string' && { before: flags.before }) }), from: caller() }))
-      const more = r.more ? `\n\n${r.more} more: laki inbox${flags.all ? ` --all --before ${r.messages[0].id}` : ' again'}` : ''
+      const more = r.more ? `\n\n${r.more} more: laki inbox${flags.all || flags.before ? ` --all --before ${r.messages[0].id}` : ' again'}` : ''
       return out(r, (r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}${m.cancelled ? '  cancelled before it was sent' : ''}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`) + more)
     }
     case 'glance': { // F283

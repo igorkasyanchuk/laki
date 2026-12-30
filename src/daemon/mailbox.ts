@@ -81,15 +81,16 @@ export function inbox(p: { from?: unknown; id?: unknown; show?: unknown; all?: u
   const at = (id: unknown) => (i => (i < 0 ? (() => { throw new Error(`no message ${String(id)} of yours`) })() : i))(mine.findIndex(m => m.id === id))
   if (p.id !== undefined) return { msg: mine[at(p.id)] }
   const end = p.before === undefined ? mine.length : at(p.before)
-  const all = p.show !== undefined ? [mine[at(p.show)]] : p.all === true ? mine.slice(0, end) : mine.filter(m => !m.read && !m.gone)
+  const back = p.show === undefined && (p.all === true || p.before !== undefined)
+  const all = p.show !== undefined ? [mine[at(p.show)]] : back ? mine.slice(0, end) : mine.filter(m => !m.read && !m.gone)
   const list: Msg[] = []
   let size = 0
-  for (const m of p.all === true ? all.toReversed() : all) {
+  for (const m of back ? all.toReversed() : all) {
     size += Buffer.byteLength(m.text)
     if (list.length && (list.length >= PAGE || size > PAGE_TEXT)) break
     list.push(m)
   }
-  if (p.all === true) list.reverse()
+  if (back) list.reverse()
   for (const m of list) m.read = true
   if (list.length) mailSave()
   const more = all.length - list.length

@@ -349,6 +349,7 @@ test('A231: a check over to you: one turn on a stronger model with what failed, 
   assert.ok(over.stronger && !over.stronger.fresh, JSON.stringify(over.stronger))
   await assert.rejects(rig.rpc('tryStronger', { ws: ws.id, from: { tab: over.tab } }), /give its own failed check to a stronger model/)
   await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle')
+  writeFileSync(join(ws.path, 'b.txt'), 'a try\n') // something changed since: checked again as its turn ends
   const r = await rig.rpc('tryStronger', { ws: ws.id })
   assert.deepEqual([r.tab, r.label, r.fresh], [over.tab, over.stronger.label, undefined])
   await until(async () => /did not fix it\. Do not weaken/.test((await rig.screen(over.tab)).replace(/\s+/g, ' ')), 'told what failed')

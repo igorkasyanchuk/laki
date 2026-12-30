@@ -131,7 +131,7 @@ test('A289: 27 unread: 20, then the rest and one that came in between, each once
   assert.match((await rig.rpc('inbox', { id: one.messages[0].id, from: fb })).msg.from, new RegExp(a.id), "a reply's sender as before")
   // all, back to the first with before
   const p1 = await box({ all: true })
-  const p2 = await box({ all: true, before: p1.messages[0].id })
+  const p2 = await box({ before: p1.messages[0].id }) // before says all by itself
   assert.deepEqual([nums(p1), p1.more, nums(p2), p2.more], [to(28, 9), 8, to(8), undefined])
   // two big ones: one a call
   for (const n of [29, 30]) await send(`message ${n} ${'y'.repeat(30 << 10)}`)
