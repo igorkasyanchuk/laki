@@ -424,3 +424,37 @@ test('U242: Always for a project: its other workspaces run the tool unasked, ano
   await rig.rpc('widgetToolAnswer', { req: (await ask(2)).req, allow: 'deny' })
   await assert.rejects(going, /denied/)
 })
+
+test('F132: an action with a lock runs one at a time, in order; 5 wait, the next is told who runs; a failed one lets the next go; a plain one runs at once', async t => {
+  const rig = await fresh(t)
+  const log = join(rig.home, 'lock.log')
+  const go = join(rig.home, 'go')
+  const say = (n: string, wait: string) => `echo "start $WIDGET_INPUT_N" >> "${log}"; ${wait}; echo "end $WIDGET_INPUT_N" >> "${log}"; echo ${n}`
+  const tool = { description: 'x', input: { n: 'string' }, ask: 'never' }
+  const held = `i=0; while [ ! -f "${go}" ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done`
+  make(rig, 'lk', { name: 'Lock', actions: {
+    one: { run: `${say('one', held)}; [ "$WIDGET_INPUT_N" != 1 ]`, tool, lock: 'ship' }, // the first fails
+    two: { run: say('two', 'sleep 0.05'), tool, lock: 'ship' },
+    plain: { run: say('plain', held), tool },
+  } })
+  await on(rig, 'lk')
+  const call = (action: string, n: number) => rig.rpc('widgetToolCall', { id: 'lk', action, input: { n: String(n) } })
+  const lines = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [])
+  const calls = [call('one', 1)]
+  await until(() => lines().length === 1, 'the first at work')
+  for (let n = 2; n <= 6; n++) (calls.push(call(n % 2 ? 'one' : 'two', n)), await sleep(60)) // in this order
+  const seventh = await call('two', 7)
+  assert.equal(seventh.ok, false)
+  assert.match(seventh.error, /^busy: one runs since \d\d:\d\d, 5 more wait: try again$/)
+  assert.deepEqual(lines(), ['start 1'])
+  writeFileSync(go, '')
+  assert.deepEqual((await Promise.all(calls)).map((r: { ok: boolean }) => r.ok), [false, true, true, true, true, true])
+  assert.deepEqual(lines(), [1, 2, 3, 4, 5, 6].flatMap(n => [`start ${n}`, `end ${n}`]), 'never two at once')
+  // no lock: both at once
+  rmSync(go), rmSync(log)
+  const both = [call('plain', 1), call('plain', 2)]
+  await until(() => lines().length === 2, 'two at once')
+  assert.deepEqual(lines().toSorted(), ['start 1', 'start 2'])
+  writeFileSync(go, '')
+  await Promise.all(both)
+})

@@ -460,6 +460,9 @@ its input; `run` is its command, as a plain action's string is:
 - `input`: each field `string`, `number`, `boolean` or `string[]` (or `{ "type", "description", "enum" }`); checked
   before anything runs, then given as `$WIDGET_INPUT_<NAME>` (a list joined by commas, `true` or empty) and all of it
   as JSON on stdin. What the command prints goes back to the agent; a failure gives its output and stderr's last line.
+- `lock` (beside `run` and `tool`): one at a time, across workspaces: `true`, or a name the extension's actions share (`"lock": "release"`).
+  A second call waits its turn, 5 at most, then the next is told *busy: deploy runs since 14:02 (fix-cart): try again*. For what must not
+  happen twice at once (a push, a merge, a deploy: the checker says so). Events, clicks and schedules take it too; a gate doesn't.
 - `ask`: `first` (the default) asks you once per workspace (*Always in …* in the dialog, or *Always in project …* for all
   of the project's workspaces, in Laki's window alone; Settings › Extensions lists each grant with *Revoke*), `always` every call, `never` not at all (the checker warns when its command looks outward:
   a push, a merge, a deploy). Laki's window asks, and your phone when its answers come back to Laki

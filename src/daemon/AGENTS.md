@@ -161,6 +161,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/accounts.ts` | claude's and codex's accounts: folders with the agent's own linked in, a tab's account, who signs in |
 | `src/daemon/skill.ts` | the agent skills: SKILL.md and a CLI launcher in each agent's `skills/laki` and `skills/laki-widget` (`~/.claude`, `~/.codex`, `~/.gemini/config` (agy's), `~/.grok`, `~/.config/opencode`; `skills`, `skillSet`); `src/shared/usage.ts` is the CLI help it quotes |
 | `src/daemon/widgets.ts` | widgets: folders, storage, fetch on schedule, actions, a JS widget's page; it re-exports the six below, so `widgets.X` reaches them |
+| `src/daemon/widgetLock.ts` | F132: an extension's action's `lock`: one at a time, 5 waiting, then busy |
 | `src/daemon/widgetLogs.ts` | an extension's log file: its runs' stderr, Laki's lines, `laki widget log` |
 | `src/daemon/widgetEvents.ts` | events and their handlers, gates before a ship, merge or archive, streams |
 | `src/daemon/toolOut.ts` | F128: an extension tool's output for an agent: its start, and all of a long one in a file |

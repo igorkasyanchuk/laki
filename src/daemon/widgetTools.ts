@@ -57,7 +57,7 @@ export function widgetTools(o: { ws?: unknown } = {}) {
   const x = typeof o.ws === 'string' ? state.workspaces.find(v => v.id === o.ws) : undefined // a repo's only in its project's workspaces
   return [...widgets.values()].filter(w => onOf(w) && inProj(w, x)).flatMap(w => toolsOf(w).map(([action, t]) => ({ tool: `${w.id}.${action}`, id: w.id, action, name: w.m.name || w.id, description: t.description, input: toolSchema(t), ask: t.ask, ...(scoped(w) && { scope: 'workspace' }), ...(a => a && { agents: a })(agentsOf(w)) })))
 }
-export async function widgetToolCall(o: { id: string; action: string; input?: unknown; from?: { ws?: string; tab?: string; agent?: string } }): Promise<{ ok: boolean; output: string; error?: string }> {
+export async function widgetToolCall(o: { id: string; action: string; input?: unknown; from?: { ws?: string; tab?: string; agent?: string } }): Promise<{ ok: boolean; output: string; error?: string; note?: string /* F132: how long it waited */ }> {
   const w = find(String(o.id))
   if (!onOf(w)) throw new Error(OFF(w))
   const a = w.m.actions && Object.hasOwn(w.m.actions, o.action) ? w.m.actions[o.action] : undefined
@@ -82,7 +82,7 @@ export async function widgetToolCall(o: { id: string; action: string; input?: un
   if (r.ok && (r.toast || r.modal || r.close)) broadcast({ ev: 'widget-say', widget: w.id, ws: x?.id, toast: r.toast, modal: r.modal, close: r.close })
   const { output, cut } = toolOutput(w.id, r.stdout ?? '', masker(w), state.workspaces.find(v => v.id === ws)) // F128
   if (cut) wLog(w, `tool ${o.action}: its output is long: ${cut}. Print less, or a way to ask for a part`, 'warn')
-  return r.ok ? { ok: true, output } : { ok: false, output, error: r.error }
+  return { ...(r.ok ? { ok: true, output } : { ok: false, output, error: r.error }), ...(r.note && { note: r.note }) }
 }
 // U242: an Always in its workspace, or in its whole project (`project:<id>`)
 const projKey = (ws: string) => (p => p && `project:${p}`)(state.workspaces.find(v => v.id === ws)?.project)

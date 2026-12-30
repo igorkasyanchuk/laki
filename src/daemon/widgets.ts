@@ -19,7 +19,7 @@ import { codexCost } from '../shared/prices.ts'
 import { pageOf } from '../shared/widgetPage.ts'
 import { fill, hasFull, hasScript, openOk, render, sayOf, templateError, viewOf, type WidgetSay } from '../shared/widget.ts'
 import { termKey, termsOf, type Tone, TONES, uiHtml, uiTree } from '../shared/widgetUi.ts'
-import { actionCmd, actionMenu, aiActOf, type Fact, FACT_NAMES, gateOf, needsOf, SAMPLE_FACTS, SIZES_ACROSS, TIMEOUTS, timeoutOf, toolOf, whenOf } from '../shared/widgetSchema.ts'
+import { actionCmd, actionMenu, aiActOf, type Fact, FACT_NAMES, gateOf, lockOf, needsOf, SAMPLE_FACTS, SIZES_ACROSS, TIMEOUTS, timeoutOf, toolOf, whenOf } from '../shared/widgetSchema.ts'
 import { newer } from '../shared/update.ts'
 import { VERSION } from '../shared/version.ts'
 import { describeHours, inHours, parseHours } from '../shared/when.ts'
@@ -42,6 +42,7 @@ import { errAt, flushLogs, LOG_RUN, logOn, masker, masks, xlog } from './widgetL
 import { gatesOf, gatesStop, stopStream, streaming, streams, streamSync, toolGateFlag } from './widgetEvents.ts'
 export { toolGateOn } from './widgetEvents.ts'
 import { fixtureNames, fixturesOf } from './widgetDev.ts'
+import { lockTake } from './widgetLock.ts'
 import { aiKey, allowedOf, allowOf, approve, cmdsOf, grantsOf, steering, TOOL_NAME, toolsOf, ungrant, widgetToolCall } from './widgetTools.ts'
 import { dirHash, eachHash, filesHash, notOpened, repoBad, repoFiles } from './widgetTrust.ts'
 import { historyOf, snapshot, statOf } from './widgetFiles.ts'
@@ -1723,7 +1724,7 @@ function filesOut(w: Entry, raw: unknown, ws: Workspace | undefined, action: str
   if (bad.length) wLog(w, `action ${action}: files refused (${FILES_OUT} at most, each a file inside its workspace, its storage or the extension's folder): ${bad.map(b => String(b).slice(0, 200)).join(', ')}`, 'warn')
   return out
 }
-export async function widgetAction(o: { id: string; action: string; arg?: string; ws?: string; from?: { ws?: string; tab?: string }; ctx?: WidgetCtx }, why?: string, ev?: Ev): Promise<{ ok: boolean; out?: string; error?: string; fail?: WidgetFail; stdout?: string; insert?: string; open?: string; files?: ActionFile[] } & WidgetSay> {
+export async function widgetAction(o: { id: string; action: string; arg?: string; ws?: string; from?: { ws?: string; tab?: string }; ctx?: WidgetCtx }, why?: string, ev?: Ev): Promise<{ ok: boolean; note?: string; out?: string; error?: string; fail?: WidgetFail; stdout?: string; insert?: string; open?: string; files?: ActionFile[] } & WidgetSay> {
   const w = find(o.id)
   const gone = scoped(w) ? ev?.gone : undefined
   const x = gone ? undefined : wsOf(w, o.ws) // a scope workspace one's: the workspace it was clicked in
@@ -1756,13 +1757,21 @@ export async function widgetAction(o: { id: string; action: string; arg?: string
       return { ok: false, error: (e as Error).message }
     }
   }
-  wLog(w, `action ${o.action}${o.arg ? ` (${String(o.arg).slice(0, 200)})` : ''}`)
-  if (!gone) await factsFor(w, x)
+  // F132: its lock: one at a time; what waited runs only as it was when it was asked for
+  const lock = lockOf(o.action, def)
+  const was = lock ? filesHash(w, true) : ''
+  const held = lock ? await lockTake(`${w.id}:${lock}`, o.action, x?.name ?? x?.id) : undefined
+  if (held && 'busy' in held) return { ok: false, error: held.busy }
+  const now = held?.waited ? widgets.get(w.id) : w
+  if (!now || !onOf(now) || (held?.waited && filesHash(now, true) !== was)) return held?.free(), { ok: false, error: `${w.m.name || w.id} ${o.action}: ${now && onOf(now) ? 'its files changed' : 'it went off'} while it waited: not run` }
+  const waited = held && held.waited > 2000 ? `waited ${Math.round(held.waited / 1000)} s for its lock` : undefined
+  wLog(w, `action ${o.action}${o.arg ? ` (${String(o.arg).slice(0, 200)})` : ''}${waited ? `: ${waited}` : ''}`)
+  if (!gone) await factsFor(w, x).catch((e: Error) => (held?.free(), Promise.reject(e)))
   const reason = why ?? `action:${o.action}`
   const t0 = Date.now()
   try {
     const { out, err, gh }: Ran = ai ? { out: await aiAnswer(w, o.action, ai, String(o.arg ?? ''), x, ctx?.info), err: '' } : await exec(w, '/bin/sh', ['-c', cmd!], { WIDGET_ARG: String(o.arg ?? ''), LAKI_REFRESH_REASON: reason, ...wsEnv(w, x, gone), ...ctx?.env, ...ev?.env }, ev?.stdin, timeout(isObj(def) ? def.timeout : undefined, TIMEOUTS.action))
-    ran(k, { at: t0, ms: Date.now() - t0, reason, why: ev?.why, action: o.action, ok: true, bytes: Buffer.byteLength(out), stderr: tail(err), exit: 0, gh }, err)
+    ran(k, { at: t0, ms: Date.now() - t0, reason, why: [ev?.why, waited].filter(Boolean).join(', ') || undefined, action: o.action, ok: true, bytes: Buffer.byteLength(out), stderr: tail(err), exit: 0, gh }, err)
     wLog(w, `action ${o.action} done: ${lastLine(out) ?? 'printed nothing'}`)
     let j: Record<string, unknown> | undefined
     for (const s of ai ? [lastJson(out)] : [out, lastLine(out)]) // all of it, or its last line after some log lines; an agent's json block
@@ -1788,13 +1797,15 @@ export async function widgetAction(o: { id: string; action: string; arg?: string
     if (open !== undefined && !openOk(open)) wLog(w, `action ${o.action}: open refused, not an http(s), mailto or laki:// link: ${String(open).slice(0, 200)}`, 'warn')
     const files = j && 'files' in j && !ev ? filesOut(w, j.files, x ?? state.workspaces.find(v => v.id === ctx?.info.ws?.id), o.action) : undefined
     const told = j ? tell(w, x ?? state.workspaces.find(v => v.id === ev?.of), j, ev?.hid) : undefined
-    return { ok: true, ...(say ?? { out: told ?? lastLine(out) }), ...(ev?.full && { stdout: out }), ...(insert !== undefined && { insert: insert.slice(0, INSERT_MAX) }), ...(openOk(open) && !ev && { open }), ...(files?.length && { files }), ...(typeof j?.send === 'string' && j.send.trim() && !ev && { send: j.send.trim().slice(0, INSERT_MAX) }) } // send: to the workspace's agent, the app asks first (widgetDo's send)
+    return { ok: true, ...(waited && { note: waited }), ...(say ?? { out: told ?? lastLine(out) }), ...(ev?.full && { stdout: out }), ...(insert !== undefined && { insert: insert.slice(0, INSERT_MAX) }), ...(openOk(open) && !ev && { open }), ...(files?.length && { files }), ...(typeof j?.send === 'string' && j.send.trim() && !ev && { send: j.send.trim().slice(0, INSERT_MAX) }) } // send: to the workspace's agent, the app asks first (widgetDo's send)
   } catch (e) {
     const f = e as Failed
     const kind = f.changed ? undefined : failOf(f)
-    ran(k, { at: t0, ms: Date.now() - t0, reason, why: ev?.why, action: o.action, ok: false, bytes: 0, error: f.message, stderr: tail(f.stderr), exit: f.exit, gh: f.gh, ...(kind && { kind: kind.kind, hint: kind.hint }) }, f.stderr)
+    ran(k, { at: t0, ms: Date.now() - t0, reason, why: [ev?.why, waited].filter(Boolean).join(', ') || undefined, action: o.action, ok: false, bytes: 0, error: f.message, stderr: tail(f.stderr), exit: f.exit, gh: f.gh, ...(kind && { kind: kind.kind, hint: kind.hint }) }, f.stderr)
     wLog(w, `action ${o.action} failed: ${f.message}`, kind?.kind === 'offline' ? 'warn' : 'error')
-    return { ok: false, error: f.message, ...(kind && kind.kind !== 'exit' && { fail: kind }), ...(ev?.full && { stdout: f.stdout ?? '' }) } // fail: the app's toast says its hint
+    return { ok: false, error: f.message, ...(waited && { note: waited }), ...(kind && kind.kind !== 'exit' && { fail: kind }), ...(ev?.full && { stdout: f.stdout ?? '' }) } // fail: the app's toast says its hint
+  } finally {
+    held?.free()
   }
 }
 

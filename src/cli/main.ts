@@ -2104,9 +2104,10 @@ async function main() {
         } catch {
           throw new Error(`not JSON: ${arg.join(' ').slice(0, 80)}`)
         }
-        const r: { ok: boolean; output: string; error?: string } = await rpc('widgetToolCall', { id, action, input, from: { ws: ws ?? process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }, ACTION_MS)
+        const r: { ok: boolean; output: string; error?: string; note?: string } = await rpc('widgetToolCall', { id, action, input, from: { ws: ws ?? process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB } }, ACTION_MS)
         if (json) return out(r)
         process.stdout.write(r.output)
+        if (r.note) console.error(r.note)
         if (!r.ok) (console.error(`✗ ${r.error}`), (process.exitCode = 1))
         return
       }
