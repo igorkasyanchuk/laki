@@ -267,6 +267,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   ([headless.md](headless.md)).
 - **A tab in its own window**: a tab's right click › *Float in its own window* (⌘K too): its terminal, live, in a small
   window over every app, as big as you drag it; its ✕ puts it back.
+- **A bot in its own window**: its ⋯ or right click › *Detach*, or its row dragged out of Laki: its chat, with its cards and box, in a small window over every
+  app and Space. It hides while Laki in front shows that chat, comes back where you left it after a restart, and *Open in Laki* or ✕ puts it back.
 - **The side panel in its own window**: the window button in the panel's head (or ⌘K's *Move the side panel to its own
   window*): Changes, Files, Review, Preview, the Simulator, Info and your extensions' panel tabs in a window of their own, say the diff on the big
   screen while the agents stay on the laptop. It follows the workspace Laki's window shows; a comment on a line goes

@@ -1089,7 +1089,7 @@ ipcMain.handle('talk-listen', async (e, tab: unknown) => {
 // start: in locale, wav: keep the recording for the exact text after ({ none }: not in this build); stop: what it heard
 // (keep), else dropped; id: the window's count of them (speech.ts liveStart). Its window closed, reloaded or gone: stopped,
 // the mic never left on
-const fromVoice = (e: Electron.IpcMainInvokeEvent) => from(e, 'new', 'ai', 'quick')
+const fromVoice = (e: Electron.IpcMainInvokeEvent) => from(e, 'new', 'ai', 'bot', 'quick')
 ipcMain.handle('voice-live-can', e => fromVoice(e) && !!speechBin())
 ipcMain.handle('voice-live-start', async (e, locale: unknown, wav: unknown, id: unknown) => {
   if (!fromVoice(e)) return { error: "not Laki's window" }
@@ -1271,7 +1271,7 @@ app.on('will-quit', () => fnProc?.kill()) // Hold Right Option keeps it on with 
 const MODS = new Set(['Alt', 'AltGraph', 'Shift', 'Control', 'Meta', 'CapsLock', 'Fn', 'FnLock', 'Hyper', 'Super', 'OS'])
 export const holdKey = (i: Electron.Input) => void (i.type === 'keyDown' && hold.downAt !== undefined && !MODS.has(i.key) && holdFlag(true, undefined, true))
 ipcMain.on('fn-watch', (e, on: unknown) => {
-  if (!from(e, 'new', 'ai')) return
+  if (!from(e, 'new', 'ai', 'bot')) return
   const wc = e.sender
   if (on === true && !fnWant.has(wc)) (fnWant.add(wc), wc.once('destroyed', () => (fnWant.delete(wc), fnWatch())))
   else if (on !== true) fnWant.delete(wc)

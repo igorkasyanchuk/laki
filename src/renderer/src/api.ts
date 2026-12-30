@@ -115,6 +115,11 @@ type Bridge = {
   onUpdate?(cb: (s: UpdateState) => void): () => void // its state as it changes; the function stops listening
   onAiShot?(cb: (png: string) => void): void // the AI window's: that screenshot (a PNG, base64)
   floatTab?(tab: string, on?: boolean): void // a tab in a window of its own over every app (main's tabWin), or back (on false)
+  floatBot?(bot: string, on?: boolean, at?: { x: number; y: number }): void // B40: a bot's chat in a window of its own (main/botWindow.ts), or back
+  botsOut?(): Promise<string[]>
+  onBotsOut?(cb: (bots: string[]) => void): () => void
+  botSeen?(bot: string | null): void
+  botBack?(tab?: string): void
   floating?(): Promise<string[]> // the tabs floated out
   floatSim?(device: string, ws?: string, on?: boolean): void // the side panel's simulator in a window of its own over every app (main's simWins), or back (false)
   simFloating?(): Promise<string[]> // the devices in windows of their own

@@ -40,7 +40,7 @@ export type Img = { path: string; url?: string; size?: number; text?: string; fa
 // a Laki AI composer's unsent text and pasted images, per chat (laki.aiDrafts, by key; images as their paths, shown again
 // through aiImage, one no longer kept left out): back as the chat opens again, after a restart too, until sent or emptied
 type Draft = ChatDraft
-type Held = { key: string; text: string; images: Img[]; ready: boolean } // ready: its images are back (nothing written till then)
+type Held = { key: string; text: string; images: Img[]; ready: boolean; kept?: true } // ready: its images are back (nothing written till then)
 const DRAFTS = 'laki.aiDrafts'
 const stored = (key: string): Draft => chatDrafts()[key] ?? { text: '' }
 // ⌘K's Drafts (DraftsSheet.tsx): all of them, and one deleted there, its box emptied too if it's drawn
@@ -53,13 +53,19 @@ export function chatDraftSet(key: string, d?: Draft) {
   keep(DRAFTS, Object.keys(all).length ? all : undefined)
   dispatchEvent(new CustomEvent(CHANGED, { detail: key }))
 }
+// a key's draft in the stored ones (a storage event's value)
+const draftIn = (all: string | null, key: string) => {
+  try {
+    return JSON.stringify(JSON.parse(all ?? '{}')[key])
+  } catch {}
+}
 const held = (key: string): Held => (d => ({ key, text: d.text ?? '', images: [], ready: !d.images?.length }))(stored(key))
 export function useDraft(key: string) {
   const [h, setH] = useState(() => held(key))
   const cur = h.key === key ? h : held(key) // another chat in the same box: its own draft
   const [seen, setSeen] = useState(0) // changed from outside (chatDraftSet): read again
   useEffect(() => {
-    if (h.key !== key || seen) setH(held(key))
+    if (h.key !== key || seen) setH({ ...held(key), kept: true })
     const paths = stored(key).images ?? []
     if (!paths.length) return
     let on = true
@@ -69,7 +75,7 @@ export function useDraft(key: string) {
     return () => void (on = false)
   }, [key, seen])
   useEffect(() => {
-    if (h.key !== key || !h.ready) return
+    if (h.key !== key || !h.ready || h.kept) return // kept: as another window left it, never written back over what's typed there
     const all = chatDrafts()
     if (h.text.trim() || h.images.length) all[key] = { text: maskSecrets(h.text), ...(h.images.length && { images: h.images.map(i => i.path) }) } // a pasted secret kept masked (secretHint)
     else delete all[key]
@@ -77,12 +83,14 @@ export function useDraft(key: string) {
   }, [h])
   useEffect(() => {
     const on = (e: Event) => (e as CustomEvent<string>).detail === key && setSeen(n => n + 1)
+    const other = (e: StorageEvent) => e.key === DRAFTS && draftIn(e.oldValue, key) !== draftIn(e.newValue, key) && setSeen(n => n + 1) // B40: typed in another window (a detached bot's)
     addEventListener(CHANGED, on)
-    return () => removeEventListener(CHANGED, on)
+    addEventListener('storage', other)
+    return () => (removeEventListener(CHANGED, on), removeEventListener('storage', other))
   }, [key])
   const mine = (x: Held) => (x.key === key ? x : held(key))
-  const setText = (text: string | ((had: string) => string)) => setH(x => (y => ({ ...y, text: typeof text === 'function' ? text(y.text) : text }))(mine(x)))
-  const setImages = (f: Img[] | ((imgs: Img[]) => Img[])) => setH(x => (y => ({ ...y, images: typeof f === 'function' ? f(y.images) : f, ready: true }))(mine(x)))
+  const setText = (text: string | ((had: string) => string)) => setH(x => (y => ({ ...y, kept: undefined, text: typeof text === 'function' ? text(y.text) : text }))(mine(x)))
+  const setImages = (f: Img[] | ((imgs: Img[]) => Img[])) => setH(x => (y => ({ ...y, kept: undefined, images: typeof f === 'function' ? f(y.images) : f, ready: true }))(mine(x)))
   return [cur.text, setText, cur.images, setImages] as const
 }
 

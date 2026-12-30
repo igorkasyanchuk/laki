@@ -11,6 +11,7 @@ import { daemonInfo, dataDir, rpc } from '../shared/conn.ts'
 import { spawnSync } from 'node:child_process'
 import type { View } from '../shared/types.ts'
 import { addCard, cards, cardWin, dropCards } from './cards.ts'
+import { botWins } from './botWindow.ts'
 import { moreWin, openLink, panelW, quickW, RENDERER, tellWith } from './index.ts'
 import { PREVIEW } from './guards.ts'
 import { REF_ATTR, refSel, SNAP, SNAP_MAX, type Snap, snapText } from '../shared/browserSnap.ts'
@@ -345,6 +346,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       if (!t.resumeId) throw new Error('its chat has no id')
       await waitFor(async () => /shows as 0\.30/.test(await rpc<string>('screen', { target: t.id })) && (await tab()).status === 'idle', 'its first answer', 15000)
       writeFileSync(join(process.env.HOME ?? '', '.claude/projects/-Users-demo-code-shop', `${t.resumeId}.jsonl`), `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'spent', model: 'claude-opus-4-6', usage: { input_tokens: 0, output_tokens: 125000 } } })}\n`) // $3.13
+      await rpc('settingsSet', { capStop: true }) // A354: a cap holds the next turn, unless it's to stop the one at work
       await rpc('send', { target: t.id, text: 'slow work' })
       await waitFor(async () => (await tab()).status === 'running', 'its turn')
       await nap(400) // its keys read
@@ -354,6 +356,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.stop-strip button', 'Remove limit')
       await waitFor(async () => !(await has('.stop-strip')), 'the strip gone')
       await waitFor(async () => (await tab()).status === 'idle' && !(await named('fix-cart-total')).capOver, 'it went on')
+      await rpc('settingsSet', { capStop: null })
     }, async () => !(await named('fix-cart-total')).spend],
     // S111: that PR is a fork's: Review brings none of yours in; the strip over its terminal, Run setup…'s look, then it
     ['fork-held', async () => {
@@ -1137,6 +1140,27 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await clickText('.bots-page .seg button', 'Chat')
       await waitFor(() => has('.ai-composer .ai-send'), 'its Send')
     }, () => js<boolean>("(() => { const t = document.createElement('div'); t.className = 'toasts'; t.innerHTML = '<div class=\"toast\">A toast over the chat, long enough to reach across</div>'; document.body.append(t); const a = t.firstElementChild.getBoundingClientRect(), b = document.querySelector('.ai-composer .ai-send').getBoundingClientRect(); t.remove(); return a.height > 0 && b.height > 0 && (a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right) })()")],
+    // B40: detached: its chat in a window of its own; what's sent there shows in the app window's chat too
+    ['bots-detach', async () => {
+      if (!helper) throw new Error('bots-work made no bot')
+      const item = async (words: string) => {
+        await click('.bots-page [aria-label="Group, pins, duplicate, export, delete"]')()
+        await waitFor(() => hasText('.menu-item', words), `${words} in its menu`)
+        await clickText('.menu-item', words)
+      }
+      await item('Detach')
+      await waitFor(async () => botWins().length === 1 && botWins()[0].isVisible(), 'its window')
+      const there = <T>(code: string) => botWins()[0].webContents.executeJavaScript(code, true) as Promise<T>
+      await waitFor(() => there<boolean>("!!document.querySelector('.bot-window .ai-composer .ai-send')"), 'its chat there')
+      await there("document.querySelector('.bot-window .ai-composer [contenteditable], .bot-window .ai-composer textarea')?.focus()")
+      await botWins()[0].webContents.insertText('said in its own window')
+      await waitFor(() => there<boolean>("!document.querySelector('.bot-window .ai-composer .ai-send').disabled"), 'its Send on')
+      await there("document.querySelector('.bot-window .ai-composer .ai-send').click()")
+      await waitFor(() => hasText('.bots-page .ai-thread', 'said in its own window'), 'the app window has it')
+      writeFileSync(join(dir, 'bots-detach-window.png'), (await botWins()[0].webContents.capturePage()).toPNG())
+      await item('Bring back into Laki')
+      await waitFor(async () => !botWins().length, 'its window gone')
+    }, () => hasText('.bots-page .ai-thread', 'said in its own window')],
     // U169: its turn's steps, one line once over; Enter opens it: each step, the workspace it started under its own
     ['bots-steps', async () => {
       await clickText('.bots-page .seg button', 'Chat')

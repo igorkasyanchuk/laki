@@ -21,6 +21,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/elicit.ts` | #1: an MCP server's form or link as a card: `elicitOf` (the hook's payload to fields), `elicitContent` (the values checked and typed), `elicitOut` (claude's JSON) |
 | `src/shared/batchPrompt.ts` | U6: `parseBatchTasks` (a prompt that is only a checklist, bullets or a numbered list, 2 to 10 items: New workspace's *Create N workspaces*; anything else, a code block or a lead line, none) and `quickNew` (⌘K's `new <project> <prompt>`); pure (`test/batch-prompt.test.ts`) |
 | `src/shared/botFocus.ts` | A107: a bot's working target, pure: `cleanLink`, `followUp`, `namesFocus`, `quotedIn`, `focusFact`, `focusBrief`, `focusSays` (its prompt's part) |
+| `src/shared/botWindow.ts` | B40, pure: when a detached bot's window hides (`botHides`) and where it opens (`botPlace`) |
 | `src/shared/botDone.ts` | R10: a bot's Done: line that says what changed and where (`doneOk`, a rule: 6 words past filler, not refs alone, not the task again); `DONE_ASK`, Laki's one follow-up (bots.ts botsWake) |
 | `src/shared/botSlash.ts` | F75: a bot's chat's slash commands, pure: `SLASH`, `parseSlash`, `slashNo`, `snoozeOf` (the Bots page and botWork.ts `botSlash`) |
 | `src/shared/botDoing.ts` | U167: what a bot does now, in words: `doingKey` (a tool call's key, from a closed list), `botLine` (the one place that picks what its row says), `waitingLine`, `doingTip` |

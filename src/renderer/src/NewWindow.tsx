@@ -3,7 +3,7 @@
 // workspace made, or Esc: it closes; the app's sidebar shows the new one. Its Ask Laki AI: the AI page, compact, in one
 // too (aiWin, ?window=ai). A tab floated out of the app (a tab's right click › Float): its terminal alone, live, in a
 // window over every app (tabWin, ?window=tab&tab=<id>); its ✕ puts it back in the app.
-import { type KeyboardEvent, type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent as ReactMouseEvent, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { Coverage } from '../../shared/lcov'
 import { type ActionFile, aiOn, type ArtPick, veiled, type View, type WorkspaceView } from '../../shared/types'
 import { api, bridge, daemonBase, openExternal, reportView } from './api'
@@ -43,14 +43,14 @@ const PANEL_NAME: Record<string, string> = { info: 'Info', files: 'Files', chang
 const paint = (p: Paint) => applyTheme(p, true)
 // only in those windows: main.tsx imports this module in the app's too
 const which = new URLSearchParams(location.search).get('window')
-if (which === 'new' || which === 'ai' || which === 'tab' || which === 'sim' || which === 'quick' || which === 'panel') {
+if (which === 'new' || which === 'ai' || which === 'bot' || which === 'tab' || which === 'sim' || which === 'quick' || which === 'panel') {
   const last = load<string | Paint>('laki.theme', '') // the app's, until the daemon's settings arrive
   paint(typeof last === 'string' ? { theme: last } : last)
   if (which === 'new') document.documentElement.classList.add('new-window') // compact: styles.css' .new-window rules
   if (which === 'quick') document.documentElement.classList.add('quick-window') // the quick bar's: .quick-* rules
   // main gives these macOS's popover material (panelWin; the side panel's: the sidebar's, T16) but under Reduce
   // transparency: a tint over it
-  if (['quick', 'new', 'ai', 'tab', 'sim', 'panel'].includes(which ?? '') && macApp() && !matchMedia(LESS_CLEAR).matches) document.documentElement.classList.add('panel-glass')
+  if (['quick', 'new', 'ai', 'bot', 'tab', 'sim', 'panel'].includes(which ?? '') && macApp() && !matchMedia(LESS_CLEAR).matches) document.documentElement.classList.add('panel-glass')
 }
 
 // the state, and the theme as it changes; an extension's or Laki AI's https pictures through the daemon's /img, as the
@@ -160,6 +160,28 @@ export function AiWindow() {
       <VoiceBar />
       <Tips />
     </>
+  )
+}
+
+// B40: a bot's chat detached (main/botWindow.ts, ?window=bot&bot=<id>): the Bots page's own, alone
+const BotAlone = lazy(() => import('./Bots').then(m => ({ default: m.BotAlone })))
+export function BotWindow() {
+  const view = useView()
+  const id = new URLSearchParams(location.search).get('bot')
+  const b = view?.settings.bots === true ? view.bots?.find(x => x.id === id) : undefined
+  useEffect(() => void (view && !b && window.close()), [view, b]) // deleted, or Bots off
+  useWinTitle(b ? b.name : 'Laki', hiddenNames(view))
+  if (!view || !b) return null
+  return (
+    <div className="tab-window bot-window">
+      <Suspense fallback={null}>
+        <BotAlone b={b} view={view} inserts={windowInserts(view, b.projects?.length === 1 ? b.projects[0] : undefined)} />
+      </Suspense>
+      <SayRegion quiet={!!view.dnd || !!view.settings.recording} />
+      <AskHost />
+      <VoiceBar />
+      <Tips />
+    </div>
   )
 }
 

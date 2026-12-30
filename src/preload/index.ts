@@ -116,6 +116,15 @@ contextBridge.exposeInMainWorld('laki', {
     ipcRenderer.send('ai-shot-ready') // then main sends one taken before
   },
   floatTab: (tab: string, on = true) => ipcRenderer.send('tab-float', tab, on), // a tab in a window of its own over every app, or back
+  floatBot: (bot: string, on = true, at?: { x: number; y: number }) => ipcRenderer.send('bot-float', bot, on, at), // B40: a bot's chat in a window of its own over every app, or back
+  botsOut: (): Promise<string[]> => ipcRenderer.invoke('bot-floating'),
+  onBotsOut: (cb: (bots: string[]) => void) => {
+    const on = (_e: unknown, bots: string[]) => cb(bots)
+    ipcRenderer.on('bot-floating', on)
+    return () => void ipcRenderer.removeListener('bot-floating', on)
+  },
+  botSeen: (bot: string | null) => ipcRenderer.send('bot-seen', bot), // the bot whose chat this window shows: its own window hides meanwhile
+  botBack: (tab?: string) => ipcRenderer.send('bot-back', tab), // a bot window's own: the app, at that bot
   floating: (): Promise<string[]> => ipcRenderer.invoke('floating'), // the tabs in windows of their own
   floatSim: (device: string, ws?: string, on = true) => ipcRenderer.send('sim-float', device, ws ?? '', on), // a simulator in a window of its own, or back
   simFloating: (): Promise<string[]> => ipcRenderer.invoke('sim-floating'),

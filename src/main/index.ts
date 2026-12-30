@@ -27,6 +27,7 @@ import { signed, updater } from './update.ts'
 import { backTidy } from './back.ts'
 import { certRefused } from './agentBrowser.ts' // its IPC (browse): registered as it loads
 import { browsersFound, cookiesOf, electronCookie } from './cookies.ts'
+import { botWins } from './botWindow.ts'
 import { fnCut, guardFloat, holdKey, pin, talk, voice } from './floater.ts'
 import { annotate, screenshot } from './shots.ts'
 import { speechSweep } from './speech.ts'
@@ -63,7 +64,7 @@ export const RENDERER = fileURLToPath(new URL('../renderer/', import.meta.url))
 export const pageURL = (file: string, more = '') => (dev ? `${new URL(file === 'index.html' ? '' : file, `${process.env.ELECTRON_RENDERER_URL}/`).href}${more}` : `${APP_ORIGIN}/${file}${more}`)
 // from the app window, or one of the app's other pages by name: new (the new-workspace window), ai, tab (a floated
 // tab: ?window=), voice (the bubbles' Say it); nothing else (a site in a webview, a frame, another window)
-type Page = 'new' | 'ai' | 'tab' | 'voice' | 'quick' | 'inbox' | 'panel' // quick: the quick bar (Q1); inbox: the menu bar's Inbox (ask.html); panel: the side panel's window
+type Page = 'new' | 'ai' | 'bot' /* B40: a detached bot's chat */ | 'tab' | 'voice' | 'quick' | 'inbox' | 'panel' // quick: the quick bar (Q1); inbox: the menu bar's Inbox (ask.html); panel: the side panel's window
 export const from = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, ...pages: Page[]) =>
   fromApp(e) && ((!!win && e.sender === win.webContents) || isMore(e.sender) || pages.some(p => (p === 'voice' ? !!voice && e.sender === voice.webContents : pageIs(e.senderFrame?.url, p))))
 // scripts/pack-smoke.sh's: a screenshot of the window 3s after load, the notifications as posted. Switches, not env:
@@ -987,8 +988,8 @@ ipcMain.handle('pick-folder', async e => {
   return r.canceled ? null : r.filePaths[0]
 })
 // macOS dictation, as Edit › Start Dictation does; its language and microphone are in System Settings
-ipcMain.on('dictate', e => from(e, 'new', 'ai', 'voice') && Menu.sendActionToFirstResponder('startDictation:'))
-ipcMain.on('dictation-settings', e => from(e, 'new', 'ai') && shell.openExternal('x-apple.systempreferences:com.apple.Keyboard-Settings.extension'))
+ipcMain.on('dictate', e => from(e, 'new', 'ai', 'bot', 'voice') && Menu.sendActionToFirstResponder('startDictation:'))
+ipcMain.on('dictation-settings', e => from(e, 'new', 'ai', 'bot') && shell.openExternal('x-apple.systempreferences:com.apple.Keyboard-Settings.extension'))
 // Full screen (⌘⇧⏎, the tab bar's ⤢): the tab's content alone in the window, the window full screen too; off: full
 // screen only if it was before. focusFull: that, while it's on (what the window's saved state keeps)
 let focusFull: boolean | null = null
@@ -1090,7 +1091,7 @@ ipcMain.on('glass', (e, on: boolean, light?: boolean | null, frosted?: boolean, 
 // V9: macOS's accent color (System Settings › Appearance) for Settings › Appearance › Accent color: System; none off a
 // Mac (the option is hidden there). A change goes to the app's own windows ('accent'); themes.ts paints them again
 const sysAccent = () => (mac ? `#${systemPreferences.getAccentColor().slice(0, 6)}` : null)
-ipcMain.handle('accent', e => (from(e, 'new', 'ai', 'tab', 'quick', 'panel') ? sysAccent() : null))
+ipcMain.handle('accent', e => (from(e, 'new', 'ai', 'bot', 'tab', 'quick', 'panel') ? sysAccent() : null))
 const accentNow = () => {
   const c = sysAccent()
   for (const w of BrowserWindow.getAllWindows()) if (appPage(w.webContents.getURL())) w.webContents.send('accent', c)
@@ -1101,7 +1102,7 @@ systemPreferences.on('accent-color-changed', accentNow)
 // macOS's Show scroll bars (System Settings › Appearance): 'overlay' (a thumb only while scrolling, hovered or focused:
 // styles.css html[data-scrollbars]) unless Always; off a Mac always. A change goes to the app's windows
 const sysScroll = () => (mac && systemPreferences.getUserDefault('AppleShowScrollBars', 'string') !== 'Always' ? 'overlay' : 'always')
-ipcMain.handle('scrollbars', e => (from(e, 'new', 'ai', 'tab', 'quick', 'panel') ? sysScroll() : 'always')) // the app's pages only, as accent
+ipcMain.handle('scrollbars', e => (from(e, 'new', 'ai', 'bot', 'tab', 'quick', 'panel') ? sysScroll() : 'always')) // the app's pages only, as accent
 // the Mac's clock for Settings › Appearance › Time's As the system: System Settings' 24-hour time
 // (AppleICUForce24HourTime, or AppleICUForce12HourTime: an hour cycle; neither: the language's) and the week's first day
 // (AppleFirstWeekday's gregorian, 1 Sunday … 7 Saturday). Read again as the app becomes active; off a Mac: nothing
@@ -1111,7 +1112,7 @@ const sysClock = () => {
   const days = systemPreferences.getUserDefault('AppleFirstWeekday', 'dictionary') as { gregorian?: unknown } | null
   return { cycle: pick('AppleICUForce24HourTime') ? 'h23' : pick('AppleICUForce12HourTime') ? 'h12' : undefined, week: typeof days?.gregorian === 'number' ? days.gregorian : undefined }
 }
-ipcMain.handle('clock', e => (from(e, 'new', 'ai', 'tab', 'quick', 'panel') ? sysClock() : {})) // the app's pages only, as accent
+ipcMain.handle('clock', e => (from(e, 'new', 'ai', 'bot', 'tab', 'quick', 'panel') ? sysClock() : {})) // the app's pages only, as accent
 if (mac) app.on('did-become-active', () => { const c = sysClock(); for (const w of BrowserWindow.getAllWindows()) if (appPage(w.webContents.getURL())) w.webContents.send('clock', c) })
 if (mac) systemPreferences.subscribeNotification('AppleShowScrollBarsSettingChanged', () => { for (const w of BrowserWindow.getAllWindows()) if (appPage(w.webContents.getURL())) w.webContents.send('scrollbars', sysScroll()) })
 // Settings › General › Start Laki at login (macOS): a login item; opened by it, the window is made, not shown
@@ -1238,7 +1239,7 @@ export function privacySay(which: keyof typeof PANES) {
   n.on('click', () => paneOpen(which))
   n.show()
 }
-ipcMain.on('privacy-pane', (e, which: unknown) => from(e, 'quick', 'new', 'ai') && (which === 'microphone' || which === 'screen') && paneOpen(which))
+ipcMain.on('privacy-pane', (e, which: unknown) => from(e, 'quick', 'new', 'ai', 'bot') && (which === 'microphone' || which === 'screen') && paneOpen(which))
 // its E: the picture in the editor (the bar hidden meanwhile), the drawing back to it (annotate's to)
 ipcMain.on('quick-annotate', (e, png: unknown) => {
   if (!quickW || e.sender !== quickW.webContents || !from(e, 'quick') || typeof png !== 'string' || png.length > 40e6) return
@@ -1393,10 +1394,10 @@ ipcMain.on('panel-float', (e, on: unknown) => {
 
 // a page of the renderer alone in a panel over every app, Space and full-screen app, in the middle of the screen the
 // mouse is on, a third down (down: how far, of the room left)
-function panelWin(query: Record<string, string>, width: number, height: number, more: BrowserWindowConstructorOptions, down = 1 / 3) {
+export function panelWin(query: Record<string, string>, width: number, height: number, more: BrowserWindowConstructorOptions, down = 1 / 3) {
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
   ;[width, height] = [Math.min(width, d.width - 40), Math.min(height, d.height - 40)]
-  const glassy = mac && ['quick', 'new', 'ai', 'tab', 'sim'].includes(query.window)
+  const glassy = mac && ['quick', 'new', 'ai', 'bot', 'tab', 'sim'].includes(query.window)
   const w = new BrowserWindow({
     x: Math.round(d.x + (d.width - width) / 2),
     y: Math.round(d.y + (d.height - height) * down),
@@ -1437,7 +1438,7 @@ ipcMain.on('new-fit', (e, h: unknown) => {
 
 
 ipcMain.on('open-external', (e, url: string) => {
-  if (!from(e, 'new', 'ai', 'tab', 'panel')) return
+  if (!from(e, 'new', 'ai', 'bot', 'tab', 'panel')) return
   const to = externalOf(url)
   if (to === 'web') shell.openExternal(url)
   else if (to === 'laki') openLink(url) // the AI window's link to a tab: the app window, there
@@ -1452,7 +1453,7 @@ const BUNDLE = /\.(app|bundle|framework|plugin|kext|pkg|mpkg|prefpane|workflow|a
 // a file shown in its folder in Finder (a terminal's recent picture's Reveal in Finder): the app's window or a floated
 // tab's, an absolute path that's there; it opens nothing
 ipcMain.handle('reveal', async (e, path: unknown) => {
-  const from = (win && e.sender === win.webContents) || isMore(e.sender) || [...tabWins.values(), panelW].some(w => !!w && !w.isDestroyed() && w.webContents === e.sender)
+  const from = (win && e.sender === win.webContents) || isMore(e.sender) || [...tabWins.values(), ...botWins(), panelW].some(w => !!w && !w.isDestroyed() && w.webContents === e.sender)
   if (!from || typeof path !== 'string' || !path.startsWith('/')) return false
   const real = await realpath(path).catch(() => '')
   if (!real) return false
@@ -1460,7 +1461,7 @@ ipcMain.handle('reveal', async (e, path: unknown) => {
   return true
 })
 ipcMain.handle('open-path', async (e, path: unknown, root: unknown) => {
-  const from = (win && e.sender === win.webContents) || isMore(e.sender) || [...tabWins.values(), panelW].some(w => !!w && !w.isDestroyed() && w.webContents === e.sender) // the app's window, or a floated tab's
+  const from = (win && e.sender === win.webContents) || isMore(e.sender) || [...tabWins.values(), ...botWins(), panelW].some(w => !!w && !w.isDestroyed() && w.webContents === e.sender) // the app's window, or a floated tab's
   if (!from || typeof path !== 'string' || !path.startsWith('/')) return 'missing'
   const real = await realpath(path).catch(() => '')
   const st = real && (await stat(real).catch(() => null))
