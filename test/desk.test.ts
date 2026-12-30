@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { DESK_COLS, deskCell, deskLayout } from '../src/shared/types.ts'
 import { DESK_H, DESK_STEPS, type DeskStep, deskStep, nudge } from '../src/renderer/src/arrange.ts'
+import { deskBack, deskSame, type DeskState } from '../src/renderer/src/deskUndo.ts'
+import { undoBack, undoNew, undoPush, undoRedo } from '../src/renderer/src/undoStack.ts'
 import { type Held, heldFailed, heldSaved, heldSeen } from '../src/renderer/src/held.ts'
 import { fixtureWidgets, fresh } from './helpers.ts'
 
@@ -58,6 +60,26 @@ test("R53: a change of My Desk's shows until it's saved, goes back when it fails
   assert.equal(heldSaved(h, 1, 'theirs'), h)
 })
 
+test("U349: a step of My Desk's layout back and on: fitted to what's there now", () => {
+  const a = { id: 'a', w: 4, h: 6, x: 0, y: 0 }
+  const b = { id: 'b', w: 4, h: 3, tab: 't2', x: 4, y: 2 }
+  const tabs = [{ id: 't1', name: 'One' }, { id: 't2', name: 'Two' }]
+  const was = { tiles: [a, b], tabs }
+  // moved, then undone and redone: the same layout both ways
+  const now = { tiles: [{ ...a, x: 8 }, b], tabs }
+  const back = undoBack(undoPush(undoNew<DeskState>(), was), now)!
+  assert.deepEqual(deskBack(back[1], now, ['a', 'b']), was)
+  assert.deepEqual(deskBack(undoRedo(back[0], was)![1], was, ['a', 'b']), now)
+  // a tab removed, its tiles sent to the first: undone, it's back with its tiles in their cells
+  assert.deepEqual(deskBack(was, { tiles: [a, { id: 'b', w: 4, h: 3, tab: 't1' }], tabs: [tabs[0]] }, ['a', 'b']), was)
+  // an extension that left since: as it's kept now, never put back; one placed since: stays where it is
+  const c = { id: 'c', w: 2, h: 2, tab: 't1', x: 9, y: 9 }
+  assert.deepEqual(deskBack(was, { tiles: [{ ...a, x: 8 }, c], tabs }, ['a', 'c']).tiles, [a, c])
+  // one placed in a tab made since (undone, it's gone): the first tab, its cell let go
+  assert.deepEqual(deskBack(was, { tiles: [a, b, { ...c, tab: 'new' }], tabs: [...tabs, { id: 'new', name: 'New' }] }, ['a', 'b', 'c']).tiles[2], { id: 'c', w: 2, h: 2, tab: 't1' })
+  assert.equal(deskSame(was, { tiles: [{ ...a }, { ...b }], tabs: [...tabs] }), true)
+  assert.equal(deskSame(was, now), false)
+})
 test('extensions: in several places at once (desk among them)', async t => {
   const rig = await fresh(t)
   await fixtureWidgets(rig)

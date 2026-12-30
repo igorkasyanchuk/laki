@@ -24,6 +24,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - New workspace: a project with no workspace yet offers three safe first tasks (*Explain this project*, *Fix one small thing*, *Add one test*); a click only fills the box.
 - Extensions: one that talks too much can be quieted: *Its notifications* in its settings, On, Toast only (in Laki's window, nothing over other apps) or Off. An agent can't change it.
 - Extensions: *2 minutes ago*, a deploy's or a row's time and a countdown stay true between fetches; a `widget.html` gets the same with `data-ago`.
+- My Desk: ⌘Z takes back the last change of its layout (a tile moved or resized, a tab removed with its tiles in their cells), ⇧⌘Z does it again; *Take it off My Desk* has *Undo*.
 - A workspace that needs no pull request: *Never attach a PR* in its ⋯ and right-click menus (Pull request ›). Its PR goes, none comes back by a push, `laki pr` or its agent's words, and GitHub isn't asked about it; *Attach PRs again* undoes it, its PR switches as they were.
 - A button in a chat whose words aren't its label shows the whole message right under it, hidden characters too, with *Send* and *Edit*: before, a click only put it in the box below. The Reader's buttons do the same instead of sending at once.
 - Laki on your phone or another computer over your own Wi-Fi, with no tunnel and no internet: Settings › Remote access › *Local network* shows an address, a QR and a PIN, new each start, over HTTPS only. Off until you start it; *Stop*, a restart or leaving the network closes it.

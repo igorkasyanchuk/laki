@@ -480,6 +480,7 @@ export function Pages({ app }: { app: AppCtx }) {
             place: (id, place, on) => (on ? extCfg.set(id, { place, on }) : call('widgetSet', { id, place, ...(on !== undefined && { on }) })), // on: a repo's sheet first
             build: aiOn(settings) ? start => setDialog({ extension: '', back: 'desk', start }) : undefined, // a new extension's page, its first ask Build with AI's: it writes one placed on the Desk
             save: o => api.call('settingsSet', { ...(o.tiles && { deskTiles: o.tiles }), ...(o.tabs && { deskTabs: o.tabs }) }),
+            undo: (text, back) => toast(text, back),
             failed: (e, again) => toast(`My Desk wasn't saved: ${e.message}`, again, 'Try again', false, true),
           }}
           onClose={() => setDialog(null)}

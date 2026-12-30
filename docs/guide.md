@@ -3308,6 +3308,7 @@ page to stay on.
 right click moves or removes it (its tiles go to the first tab, under the tiles there), gives it an icon (*Icon…*:
 type to find one, or type or paste an emoji; *Emoji…*: pick one from a grid; *No icon*) or a color (its icon in it, else a dot before its name). Drag a tile's head onto a tab, or pick a tile's ⋯ › *Move to tab*, to move it
 there; *Add* puts an extension on the tab you're on. A tile's ⋯ › *Arrange* moves or resizes it a cell at a time, without a drag.
+⌘Z takes back the last change of the layout (a move, a size, a tab added, renamed, colored or removed), ⇧⌘Z does it again; the page's ↶ too. *Take it off My Desk* has its own *Undo*.
 
 **Build with AI** (with Laki AI on) opens a dialog: say what it should show, add screenshots (paste, drop, + or the
 crop button: a part of the screen) and text files, then *Build it*: a new extension's page opens and Laki AI writes the
