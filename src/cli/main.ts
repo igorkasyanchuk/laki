@@ -393,6 +393,8 @@ function held(cmd: 'ship' | 'archive', r: { held: GateHeld[] }): never {
   out(r, [`Not ${cmd === 'ship' ? 'shipped' : 'archived'}:`, ...r.held.map(h => `  ${h.name}: ${h.why}${h.fix ? `\n    fix: ${h.fix.split('\n')[0]}` : ''}`), `laki ${cmd} --force does it anyway (you, not an agent)`].join('\n'))
   process.exit(1)
 }
+// a line of what the checker found (laki widget check's, and widget dev's as they come)
+const problemLine = (p: UiProblem) => `${{ ok: '✓', warn: '!', error: '✗' }[p.level]} ${p.where}: ${p.text}`
 async function dev(folder?: string) {
   type Link = { folder: string; widgets: { id: string; name: string; on: boolean; devError?: string }[] }
   if (flags.list) {
@@ -407,11 +409,11 @@ async function dev(folder?: string) {
   for (const b of r.broken) console.log(`✗ ${b}`)
   for (const w of r.widgets) if (w.devError) console.log(`✗ ${w.id}: ${w.devError}`)
   console.log(`Watching ${r.folder} · open Settings › Extensions › ${r.widgets.map(w => w.name).join(', ') || '…'} › Inspect`)
-  const seen = new Map(r.widgets.map(w => [w.id, { at: t0 - 1, err: w.devError }]))
+  const seen = new Map(r.widgets.map(w => [w.id, { at: t0 - 1, err: w.devError, bad: [] as string[] }]))
   const hm = (ms: number) => new Date(ms).toTimeString().slice(0, 8)
   const size = (b: number) => (b < 1024 ? `${b} B` : `${(b / 1024).toFixed(1)} KB`)
   const many = seen.size > 1
-  for (;;) {
+  for (let pass = 0; ; pass++) {
     for (const [id, s] of seen) {
       const x = (await rpc('widgetRuns', { id }).catch(() => null)) as WidgetRuns | null
       if (!x) continue
@@ -422,6 +424,15 @@ async function dev(folder?: string) {
         console.log(`${hm(run.at)} ${who}${what} ${run.ok ? `ok ${run.ms} ms ${size(run.bytes)}` : `failed ${run.ms} ms: ${run.error}`}${run.gh ? `, gh ${run.gh}×` : ''} (${run.reason}${run.why ? `: ${run.why}` : ''})`)
         s.at = run.at
       }
+      // F262: every 2 s what the checker finds, no fetch run: a new problem, and when there are none left. Broken JSON is
+      // said above already
+      if (pass % 4 || s.err) continue
+      const c = (await rpc('widgetCheck', { id, from: caller() }).catch(() => null)) as { problems: UiProblem[] } | null
+      if (!c) continue
+      const bad = c.problems.filter(p => p.level !== 'ok').map(problemLine)
+      for (const l of new Set(bad)) if (!s.bad.includes(l)) console.log(`${hm(Date.now())} ${who}${l}`)
+      if (s.bad.length && !bad.length) console.log(`${hm(Date.now())} ${who}✓ checks out`)
+      s.bad = bad
     }
     await new Promise(ok => setTimeout(ok, 500))
   }
@@ -2061,7 +2072,7 @@ async function main() {
         const at = id === undefined ? resolve('.') : existsSync(id) ? resolve(id) : undefined
         const r: { id?: string; problems: UiProblem[] } = await rpc('widgetCheck', { ...(at ? { dir: at } : { id }), run: !flags['no-run'], ws, from: caller() }, FETCH_MS)
         const bad = r.problems.some(p => p.level === 'error')
-        out(r, r.problems.map(p => `${{ ok: '✓', warn: '!', error: '✗' }[p.level]} ${p.where}: ${p.text}`).join('\n') || 'nothing to check')
+        out(r, r.problems.map(problemLine).join('\n') || 'nothing to check')
         if (bad) process.exitCode = 1
         return
       }

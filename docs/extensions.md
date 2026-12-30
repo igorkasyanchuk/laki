@@ -991,7 +991,7 @@ its id (its settings stay under the old one: *Check* says so).
 ## Dev mode
 
 ```sh
-cd ~/code/deploys && laki widget dev      # link it: on, watched; then a line per run until Ctrl-C (the link stays)
+cd ~/code/deploys && laki widget dev      # link it: on, watched; then a line per run, and per problem the checker finds, until Ctrl-C (the link stays)
 laki widget dev --list                    # the linked folders
 laki widget dev --off deploys             # unlink it (by its id or its folder)
 ```
