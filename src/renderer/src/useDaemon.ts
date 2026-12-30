@@ -105,7 +105,7 @@ export function useDaemon(a: DaemonCtx) {
         // an extension's notify: its new words, a notification (its click: its full view, else its page) and a toast
         const w = viewRef.current?.widgets?.find(x => x.id === m.widget)
         const open = () => setDialog((x => x?.full && x.on)(viewRef.current?.widgets?.find(x => x.id === m.widget)) ? { widget: m.widget } : { extension: m.widget }) // as it is at the click; off: its page, with Turn on
-        if (viewRef.current?.settings.notify !== false && !document.hasFocus()) notify(w?.name ?? m.widget, m.notify, '', open, viewRef.current?.settings.notifySound) // looking at Laki: the toast is enough
+        if (!m.toastOnly && viewRef.current?.settings.notify !== false && !document.hasFocus()) notify(w?.name ?? m.widget, m.notify, '', open, viewRef.current?.settings.notifySound) // looking at Laki: the toast is enough
         toast(`${w?.name ?? m.widget}: ${m.notify}`, open, 'Open')
       } else if (m.ev === 'widget-say') widgetSay.current?.(m.widget, { toast: m.toast, modal: m.modal, close: m.close }, m.ws)
       else if (m.ev === 'toolAsk' || m.ev === 'termAsk' || m.ev === 'clientAsk' || m.ev === 'remoteQuickAsk') toolAsk.current ? toolAsk.current(m) : earlyAsks.current.push(m)

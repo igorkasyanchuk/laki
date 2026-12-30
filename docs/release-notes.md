@@ -22,6 +22,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The Reader: a jump from Search chats reaches a message however far up it is (it reads back to it by itself, *Going to 3 Dec…*), and ⌘F has *Search earlier* when only the newest part of a long chat is read.
 - Prompt history (↑ in an empty box) searches every prompt whole, not its first line: a match far in shows the piece around it.
 - New workspace: a project with no workspace yet offers three safe first tasks (*Explain this project*, *Fix one small thing*, *Add one test*); a click only fills the box.
+- Extensions: one that talks too much can be quieted: *Its notifications* in its settings, On, Toast only (in Laki's window, nothing over other apps) or Off. An agent can't change it.
 - A workspace that needs no pull request: *Never attach a PR* in its ⋯ and right-click menus (Pull request ›). Its PR goes, none comes back by a push, `laki pr` or its agent's words, and GitHub isn't asked about it; *Attach PRs again* undoes it, its PR switches as they were.
 - A button in a chat whose words aren't its label shows the whole message right under it, hidden characters too, with *Send* and *Edit*: before, a click only put it in the box below. The Reader's buttons do the same instead of sending at once.
 - Laki on your phone or another computer over your own Wi-Fi, with no tunnel and no internet: Settings › Remote access › *Local network* shows an address, a QR and a PIN, new each start, over HTTPS only. Off until you start it; *Stop*, a restart or leaving the network closes it.

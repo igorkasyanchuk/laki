@@ -383,6 +383,12 @@ function ctxOf(w: Entry, c: unknown, x?: Workspace) {
 // an instance's (or a global one's) data, and its last fetch kept; the in-memory copy follows (a rescan's entry too)
 export const dataOf = (w: Entry, ws?: string): Inst => (ws ? readInst(w.id, ws) : (st => (st?.data !== undefined ? { ...readStore(w.id), data: st.data, at: w.s.at, error: undefined } : readStore(w.id)))(streams.get(w.id))) // a stream's last line, kept every 5 s
 export const metaOf = (w: Entry, ws?: string): Omit<Inst, 'data'> => (ws ? (w.inst.get(ws) ?? {}) : w.s)
+// its words out, as you set it (U344, hide.say): a notification and a toast, a toast alone, or nothing (its log says so)
+function says(w: Entry, notify: string, ws?: string) {
+  const how = (widgets.get(w.id) ?? w).s.hide?.say
+  if (how === 'off') return void wLog(w, 'notify: muted')
+  broadcast({ ev: 'widget-say', widget: w.id, ws, notify, ...(how === 'toast' && { toastOnly: true }) })
+}
 export function keep(w: Entry, ws: string | undefined, f: (s: Inst) => void) {
   const s = ws ? readInst(w.id, ws) : readStore(w.id) // its settings may have changed meanwhile
   const at = s.at
@@ -394,7 +400,7 @@ export function keep(w: Entry, ws: string | undefined, f: (s: Inst) => void) {
   if (said !== s.told && !s.mock && s.at !== at) {
     // told only once someone saw it: on, a window open (else said at its next fetch that has one); empty clears it
     if (!said) s.told = undefined
-    else if (onOf(widgets.get(w.id) ?? w) && shown()) broadcast({ ev: 'widget-say', widget: w.id, ws, notify: said }), (s.told = said)
+    else if (onOf(widgets.get(w.id) ?? w) && shown()) says(w, said, ws), (s.told = said)
   }
   if (ws) writeInst(w.id, ws, s)
   else writeStore(w.id, s as Store)
@@ -1161,7 +1167,7 @@ export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none *
   const net = o.net === undefined ? undefined : netOf(o.net) // S114: checked before anything is set
   if (o.agent === true || agentCaller(o.from)) {
     if (o.on === true) throw new Error('only you can turn an extension on (Settings › Extensions)') // its code would run unlooked at
-    if ((o.net !== undefined && o.net !== false) || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined || o.capUsd !== undefined) throw new Error(`only you can change ${o.capUsd !== undefined ? 'its spend a day' : o.net !== undefined && o.net !== false ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
+    if ((o.net !== undefined && o.net !== false) || o.source !== undefined || o.ai || o.allow !== undefined || o.log !== undefined || o.capUsd !== undefined || o.hide?.say !== undefined) throw new Error(`only you can change ${o.hide?.say !== undefined ? 'whether it notifies you' : o.capUsd !== undefined ? 'its spend a day' : o.net !== undefined && o.net !== false ? 'its network access' : o.ai ? 'who edits it' : o.allow !== undefined ? 'the tools its agent may use' : o.log !== undefined ? 'whether it keeps a log' : 'its source'} (Settings › Extensions)`)
     const secret = Object.keys(o.config ?? {}).find(k => optionsOf(w).some(x => x.key === k && x.type === 'secret'))
     if (secret) throw new Error(`${secret} is a secret: only you set it (Settings › Extensions)`)
     const steers = Object.keys(o.config ?? {}).find(k => steering(w).has(k))
@@ -1205,7 +1211,8 @@ export function widgetSet(o: { capUsd?: number | null /* F135: '' or null none *
   if (net !== undefined) s.net = net || undefined
   if (o.log !== undefined) s.log = !!o.log || undefined // off: its file stays until Clear
   const yes = (v: unknown, was?: boolean) => (v === undefined ? was : v === true) || undefined // only true hides
-  if (o.hide) s.hide = (h => (h.refresh || h.at || h.tip ? h : undefined))({ refresh: yes(o.hide.refresh, s.hide?.refresh), at: yes(o.hide.at, s.hide?.at), tip: yes(o.hide.tip, s.hide?.tip) })
+  if (o.hide?.say !== undefined && ![null, '', 'toast', 'off'].includes(o.hide.say as string | null)) throw new Error('its notifications: toast (in Laki alone), off, or empty for all of them')
+  if (o.hide) s.hide = (h => (h.refresh || h.at || h.tip || h.say ? h : undefined))({ say: o.hide.say === undefined ? s.hide?.say : o.hide.say || undefined, refresh: yes(o.hide.refresh, s.hide?.refresh), at: yes(o.hide.at, s.hide?.at), tip: yes(o.hide.tip, s.hide?.tip) })
   if (o.source !== undefined) {
     // null: widget.json's again; a fetch of its own only when it has one
     const bad = o.source?.schema !== undefined && dataSchemaBad(o.source.schema)
@@ -1934,11 +1941,12 @@ function tell(w: Entry, x: Workspace | undefined, j: Record<string, unknown>, hi
   const name = w.m.name || w.id
   if (hid || hidden(x)) return void wLog(w, 'notify and alert: not shown, Recording mode hides its workspace')
   const n = typeof j.notify === 'string' ? j.notify.trim().slice(0, 300) : ''
-  if (n) broadcast({ ev: 'widget-say', widget: w.id, ws: x?.id, notify: n })
+  if (n) says(w, n, x?.id)
   const a = typeof j.alert === 'string' ? { text: j.alert } : isObj(j.alert) ? j.alert : undefined
   const said = (v: unknown) => ((typeof v === 'string' || typeof v === 'number') && String(v).trim() ? String(v) : undefined)
   const text = a && (said(a.text) ?? said(a.title))
-  if (a)
+  if (a && w.s.hide?.say) wLog(w, 'alert: muted') // U344: no card over every app when its words are a toast alone, or off
+  else if (a)
     try {
       // a title alone: its words, under the extension's name
       alertShow({ title: said(a.text) ? (said(a.title) ?? name) : name, text }, 'alert', `the extension ${name}`, `widget:${w.id}`)

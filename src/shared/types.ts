@@ -2261,7 +2261,7 @@ export const AI_SOURCE_EVERY = 60 // minutes between an AI source's runs unless 
 // P2: when it shows, by the selected workspace: its project (id or name), branch (a glob), whether it has a PR, its agents
 export const WHEN_AGENT = ['running', 'waiting', 'idle'] as const
 export type WidgetWhen = { project?: string; branch?: string; pr?: boolean; agent?: (typeof WHEN_AGENT)[number] }
-export type WidgetHide = { refresh?: boolean; at?: boolean; tip?: boolean } // tip: no tooltip on hover (widget.json's "tip": false too)
+export type WidgetHide = { refresh?: boolean; at?: boolean; tip?: boolean; say?: 'toast' | 'off' /* U344: its notify and alert: a toast in Laki alone, or nothing (unset: a notification, a toast, the card); yours to set */ } // tip: no tooltip on hover (widget.json's "tip": false too)
 // a line of an extension's log (widgetLogs.ts): src laki (Laki's own), fetch, action:<name>, stream, tool:<name>, push,
 // cli (laki widget log), page (a JS page's laki.log); n: its place in the log, the cursor widgetLogs reads from
 export const LOG_LEVELS = ['debug', 'info', 'warn', 'error'] as const
@@ -2435,7 +2435,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 516
+export const API = 517
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

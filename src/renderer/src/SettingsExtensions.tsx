@@ -51,6 +51,7 @@ export type WidgetsApi = {
   make?: (kind: StarterKind) => Promise<unknown> // New ▾'s starters (widgetNew): yours, on, its page opened
   storeDel?: (id: string, key: string, ws?: string) => Promise<unknown> // U353: one key of it
   check?: (id: string, run: boolean, ws?: string) => Promise<{ problems: UiProblem[] }> // the inspector's Check (run: its fetch once)
+  mayMute?: boolean // U344: this daemon keeps its notifications' switch
   revoke?: (id: string, action: string, ws: string) => Promise<unknown> // a tool's Always in a workspace taken back (widgetGrantRm)
   remix?: (id: string) => Promise<unknown> // a copy of any one, yours, opened on its page
   undo?: (id: string, after?: number) => Promise<unknown> // its page's Undo (after: a chat turn's Undo to here)
@@ -415,6 +416,17 @@ export function WidgetCard({ w, api }: { w: WidgetView; api: WidgetsApi }) {
         <Switch className="switch-row" on={!w.hide?.tip} disabled={w.tipOff} onChange={on => void api.set(w.id, { hide: { tip: !on } })}>
           <Says title="Show a tooltip" hint={w.tipOff ? 'Its widget.json says none ("tip": false)' : `What its name says on hover${w.tip ? ` ("${w.tip}")` : ''} and when it was fetched. Off: nothing shows as you hover it`} />
         </Switch>
+        {api.mayMute && (
+          <WcRow title="Its notifications" hint="What it says by itself (its notify and alert). Toast only: in Laki's window, nothing over other apps">
+            <div className="seg" role="radiogroup" aria-label="Its notifications">
+              {([['', 'On'], ['toast', 'Toast only'], ['off', 'Off']] as const).map(([k, n]) => (
+                <button key={k} type="button" role="radio" aria-checked={(w.hide?.say ?? '') === k} className={(w.hide?.say ?? '') === k ? 'on' : ''} onClick={() => void api.set(w.id, { hide: { say: k as 'toast' } })}>
+                  {n}
+                </button>
+              ))}
+            </div>
+          </WcRow>
+        )}
       </WcSec>
       {
         <WcSec title="Updates">
@@ -654,6 +666,7 @@ function WidgetList({ api }: { api: WidgetsApi }) {
                 {w.changed && !w.on && <span className="tag tag-closed" data-tip={`Its files changed ${w.repo ? 'in the repo' : 'in the folder an agent linked'}: off until you look`}>changed</span>}
                 {w.dev && <span className={`tag ${w.devError ? 'bad' : ''}`} data-tip={w.devError ? `Last good version kept: ${w.devError}` : 'Linked by laki widget dev: your folder, watched'}>dev</span>}
                 <DroppedChip n={w.dropped} />
+                {w.hide?.say && <span className="tag" data-tip={w.hide.say === 'off' ? 'Its notifications are off' : 'Its notifications are a toast in Laki alone'}><Icon name="bellOff" size={11} /></span>}
                 {w.mock && <span className="tag" data-tip="Its inspector put sample data there: Live fetches again">sample data</span>}
                 {(ps => (ps.length > 1 || ps[0] !== 'side') && <span className="tag">{ps.map(p => PLACES.find(x => x[0] === p)?.[1] ?? p).join(' · ')}</span>)(placesOf(w))}
                 {netSays(w.net) && <span className="tag" data-tip={netSays(w.net)}>network</span>}

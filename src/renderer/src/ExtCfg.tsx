@@ -55,6 +55,7 @@ export function extCfgOf(r: ExtCfgIn) {
     },
     desk: settings.desk !== false,
     nowhere: hasCap(view, 'widget.none'),
+    mayMute: hasCap(view, 'widget.say'),
     agents: (view?.presets ?? []).filter(p => profileOn(view?.settings, p) && (p.agent === 'claude' || p.agent === 'codex')).map(p => ({ name: p.name, agent: p.agent })),
     agent: settings.widgetAgent,
     run: (id, ws, over) => call('widgetRun', { id, ws, ...(over && { over }) }),

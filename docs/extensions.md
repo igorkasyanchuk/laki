@@ -662,7 +662,8 @@ app shows the words and asks first, then types them once the agent is idle.
 `"notify": "{{#if mentions}}{{mentions}} new mentions in Slack{{/if}}"`: a template over the data. After each fetch (a
 push, an action's data), when it reads as something new, not empty and not what it last said, Laki posts it as a
 notification (a click opens the extension) and a toast. The same words again say nothing; empty, then words again,
-say them again. Sample data never does.
+say them again. Sample data never does. In its settings (*Its notifications*) you can make them a toast in Laki alone, or turn them
+off, an action's `alert` with them; an agent can't.
 
 ### JS pages (`window.laki`)
 
