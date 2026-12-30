@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { askJson, type Schema } from '../src/shared/jsonSchema.ts'
-import { askAgent, askFor, waitSaid, waitTabs } from '../src/shared/tools.ts'
+import { askAgent, askFor, tools, waitSaid, waitTabs } from '../src/shared/tools.ts'
 import { fresh, until } from './helpers.ts'
 
 test('laki ask: a target waiting for a permission answers within 3 s with its question; A asks B while B asks A: a cycle', async t => {
@@ -223,4 +223,15 @@ test('A287: one that asks the user ends laki wait whatever is queued behind it; 
   assert.deepEqual(await run(stuck), [false, [['stuck', undefined]], 'w/c is stuck: its line says why'])
   assert.deepEqual((await run(stuck, asks))[2], 'w/a waits for the user; w/c is stuck')
   assert.equal((await run(tab('d', {})))[2], 'all idle')
+})
+
+test('A291: laki_ask_bot: a busy bot says queued, one that takes too long goes on, and neither is to be asked again', async () => {
+  let asks = 0
+  const run = (answer: () => Promise<unknown>) => tools((async (m: string) => (m === 'state' ? { bots: [{ id: 'b1', name: 'Planner' }] } : m === 'botAsk' ? (asks++, answer()) : null)) as never, 'w').find(x => x.name === 'laki_ask_bot')!.run
+  const said = await run(async () => ({ queued: 2 }))({ bot: 'planner', question: 'is it done?' })
+  assert.match(String(said), /^Queued in Planner's chat \(2 waiting\).*Do not ask again: .*laki bot chat "Planner"/)
+  const late = await run(() => new Promise(() => {}))({ bot: 'b1', question: 'and now?', wait_minutes: 0.1 })
+  assert.match(String(late), /^Planner has not answered in 0\.1 minutes and goes on\. Do not ask again/)
+  assert.equal(asks, 2)
+  await assert.rejects(run(async () => ({ text: 'x' }))({ bot: 'Planner', question: ' ' }), /what to ask it/)
 })

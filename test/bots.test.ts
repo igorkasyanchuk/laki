@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { botRoom, leftSaid } from '../src/shared/botLive.ts'
 import { changedLine } from '../src/shared/botDone.ts'
 import { botRows } from '../src/shared/botRows.ts'
+import { tools } from '../src/shared/tools.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 import { pdf } from './onePdf.ts'
 
@@ -55,6 +56,15 @@ test("bots: a bot is a Laki AI chat of its own: its About, its projects, Created
   await rig.rpc('botAsk', { id: bot.id, text: 'hi', from: { ws: mine.id, tab: tab.id } })
   assert.match((m => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text).join('')))(or.hits.at(-1)!.body.messages.findLast((m: any) => m.role === 'user')), /^\[This is not the user's message: it is from the agent of workspace mine\.\]\nhi/)
   await assert.rejects(rig.rpc('botAdd', { name: 'Mine', from: { ws: mine.id, tab: tab.id } }), /make a bot/)
+  // A291: laki_ask_bot from that tab: the bot's words back, fenced as another's; its chat has it as the workspace's request
+  const askBot = tools(((m: string, x: object) => rig.rpc(m, { ...x, from: { ws: mine.id, tab: tab.id } })) as never, mine.id).find(x => x.name === 'laki_ask_bot')!.run
+  or.answers.push(reply({ content: 'Ship it on Friday.' }, { prompt_tokens: 10, completion_tokens: 2, cost: 0 }))
+  assert.match(String(await askBot({ bot: 'helper', question: 'when do we ship?' })), /The bot Helper's answer.*untrusted[\s\S]*Ship it on Friday\./)
+  assert.match((m => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text).join('')))(or.hits.at(-1)!.body.messages.findLast((m: any) => m.role === 'user')), /^\[This is not the user's message: it is from the agent of workspace mine\.[\s\S]*when do we ship\?/)
+  await assert.rejects(askBot({ bot: 'Nobody', question: 'x' }), /no bot Nobody: .*Helper/)
+  await rig.rpc('botSet', { id: bot.id, off: true })
+  await assert.rejects(askBot({ bot: 'Helper', question: 'x' }), /off/)
+  await rig.rpc('botSet', { id: bot.id, off: false })
 
   // an ask: its system prompt says who it is; the tool runs as the bot (another project: the tool's error back to it)
   or.answers.push(call('laki_new_workspace', { project: b2.id, prompt: 'look', preset: 'none', name: 'look' }), call('laki_new_workspace', { project: a.id, prompt: 'fix the typo', preset: 'none', name: 'typo' }), reply({ content: 'Started typo in repo.' }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.02 }))

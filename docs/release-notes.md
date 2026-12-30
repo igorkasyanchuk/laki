@@ -33,6 +33,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `laki ask` hears an answer with the same words as the one before (*Yes*, *Done*) at once, instead of waiting for its time limit or saying no reply came.
 - An agent several bots wait on can tell one of them alone, files too: `laki bot tell --to <bot>`, or `to` in `laki_tell_bot`.
 - An agent's long inbox comes 20 messages at a time, and only those it got are marked read, so none is lost; `laki inbox show <id>` (`id` in `laki_inbox`) reads any of them again, `--all --before <id>` goes further back.
+- An agent can ask one of your bots and get its answer as the tool's result (`laki_ask_bot`, as `laki bot ask` in a terminal): a busy bot says it's queued, so the question isn't asked twice.
 - A workspace that needs no pull request: *Never attach a PR* in its ⋯ and right-click menus (Pull request ›). Its PR goes, none comes back by a push, `laki pr` or its agent's words, and GitHub isn't asked about it; *Attach PRs again* undoes it, its PR switches as they were.
 - A button in a chat whose words aren't its label shows the whole message right under it, hidden characters too, with *Send* and *Edit*: before, a click only put it in the box below. The Reader's buttons do the same instead of sending at once.
 - Laki on your phone or another computer over your own Wi-Fi, with no tunnel and no internet: Settings › Remote access › *Local network* shows an address, a QR and a PIN, new each start, over HTTPS only. Off until you start it; *Stop*, a restart or leaving the network closes it.
