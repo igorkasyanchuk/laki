@@ -455,7 +455,7 @@ test("R151: the first one's check fails: it alone gets the failure and its tries
 
 // F91: laki check, from a terminal of yours
 test("F91: laki check: passed 0, failed 1 with its agent not told and no try counted; --tell tells it; out of time 3; one that can't start 2; an agent's refused", async t => {
-  const rig = await fresh(t, { env: { FAKE_TURN_MS: '200' } })
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '1500' } }) // Let --wait read try 1 before the fake finishes its next turn.
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'run echo hi > a.txt', name: 'cart' })
   const view = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)

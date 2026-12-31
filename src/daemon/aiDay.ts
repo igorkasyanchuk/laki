@@ -48,9 +48,11 @@ async function readLog() {
     } catch {} // a line cut short
   }
 }
-// undefined: the log isn't read yet, so the day's sum isn't known (nothing is let go on it)
-export function aiDay(): { parts: AiParts; guess: boolean } | undefined {
-  reading ??= readLog().finally(() => (read = true))
-  if (!read) return
-  return day === dayOf(now()) ? { parts: sum, guess } : { parts: none(), guess: false }
+// While the old log loads, new calls alone can reach the cap, but can't prove there's room.
+export function aiDay() {
+  reading ??= readLog().finally(() => {
+    read = true
+    aiDayHooks.added?.()
+  })
+  return day === dayOf(now()) ? { parts: sum, guess, read } : { parts: none(), guess: false, read }
 }

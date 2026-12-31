@@ -902,6 +902,7 @@ test('W54: a given workspace stops at its idle limit as one it started does', as
   const { or, rig, bot, heard, agent, turn, end } = await world(t)
   await rig.rpc('botSet', { id: bot.id, idleMax: 2 }) // the diff scan's first answer counts as a move
   const a = await agent('claude', 'mine')
+  await rig.rpc('prRefresh') // The idle-limit card includes the PR found by this scan.
   await rig.rpc('botKeepWs', { id: bot.id, ws: a.ws })
   await heard(1)
   const wsOf = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === a.ws)
@@ -1184,6 +1185,7 @@ test('A114: a given workspace whose PR conflicts: the line says it asks you, lak
   mkdirSync(rig.env.FAKE_GH, { recursive: true })
   writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found') // not the fake's own, #42, told before this test's
   const { ws, tab } = await agent('claude', 'billing')
+  await rig.rpc('prRefresh') // The first scan establishes a baseline without firing pr.opened.
   const now = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws)
   const from = { ws, tab }
   const board = (more: object = {}) => rig.rpc('shared', { scope: 'task', op: 'list', ...more, from })
@@ -1216,12 +1218,12 @@ test('A114: a given workspace whose PR conflicts: the line says it asks you, lak
   mkdirSync(rig.env.FAKE_GH, { recursive: true })
   const pr = (mergeable: string) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Billing', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: 'h1', baseRefName: 'main', mergeable, statusCheckRollup: [] }))
   pr('MERGEABLE')
-  await rig.rpc('prRefresh', { ws })
+  await rig.rpc('prRefresh')
   await until(async () => (await chat()).some((m: any) => /PR #17 opened/.test(m.text)), 'its PR')
   await free()
   or.answers.push(call('laki_update_branch', { ws }), reply({ content: 'Asked.' }))
   pr('CONFLICTING')
-  await rig.rpc('prRefresh', { ws })
+  await rig.rpc('prRefresh')
   const card = await until(async () => (await chat()).findLast((m: any) => m.ask?.act?.kind === 'update'), 'the card')
   assert.match((await chat()).map((m: any) => m.text).join('\n'), /PR #17 conflicts with main: not done \(laki_update_branch asks the user; or tell its agent\)/)
   assert.match(card.text, /^Update billing: merge in the newest .*\? It isn't a workspace I started\.$/)

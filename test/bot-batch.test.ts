@@ -380,8 +380,10 @@ test('W116: a step that ended with nothing is asked for its result once, over a 
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
   await until(() => saved().steps.slice(0, 3).every((x: { tabId?: string }) => x.tabId), 'three at work')
   // silent once, asked; a restart asks no second time; its answer is its result
+  await until(async () => (await rig.screen(step('m1').tabId)).includes('Working…'), 'the first prompt submitted')
   await end(step('m1').tabId)
   await until(async () => (await asked('m1')) === 1, 'asked', 15000)
+  await sleep(200) // Enter follows the paste by 150 ms. An earlier restart puts the question back in the queue.
   assert.deepEqual([step('m1').status, step('m1').fixed], ['running', true])
   assert.equal((await rig.cli('stop', '--keep')).code, 0)
   await rig.start()

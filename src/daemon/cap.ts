@@ -502,11 +502,11 @@ function over(w: Workspace, v: CapView) {
 // blocks that ask a model (flowDay.ts); your own message to a bot or Laki AI is refused (dayMay: ai.ts aiAsk)
 // ponytail: small helpers of its own (a next prompt's guess, a chat's summary) count but aren't held
 const cents = (n: number) => Math.round(n * 100) / 100
-function daySpent(): { usd: number; guess: boolean; parts: DayParts } {
+function daySpent() {
   const [t, own] = [todayView(), aiDay()]
   const agents = (t?.cost ?? 0) + (t?.costGuess ?? 0)
-  const p = own?.parts ?? { bots: 0, ai: 0, workflows: 0, checks: 0 }
-  return { usd: cents(agents + p.bots + p.ai + p.workflows + p.checks), guess: !!t?.costGuess || !!own?.guess, parts: { agents: cents(agents), bots: cents(p.bots), ai: cents(p.ai), workflows: cents(p.workflows), checks: cents(p.checks) } }
+  const p = own.parts
+  return { read: own.read, usd: cents(agents + p.bots + p.ai + p.workflows + p.checks), guess: !!t?.costGuess || own.guess, parts: { agents: cents(agents), bots: cents(p.bots), ai: cents(p.ai), workflows: cents(p.workflows), checks: cents(p.checks) } }
 }
 const partsIn = (p: DayParts) => (p.bots || p.ai || p.workflows || p.checks ? ` (${dayPartsSaid(p)})` : '')
 const dayCapNow = () => cents((state.settings?.dayCap ?? 0) + (state.capDay?.day === today() ? (state.capDay.add ?? 0) : 0))
@@ -541,10 +541,11 @@ function dayTick() {
   const cap = state.settings?.dayCap
   if (!cap) daySeen = undefined
   if (state.capDay && (state.capDay.day !== day || !cap)) return dayLift()
-  if (!cap || !aiDay()) return // the call log isn't read yet (a start): the sum isn't known, what was held stays so
+  if (!cap) return
+  const { usd, guess, parts, read } = daySpent()
+  const at = cap + (state.capDay?.add ?? 0)
+  if (!read && usd < at) return // the old log can only add to what we know
   const d = (state.capDay ??= { day })
-  const { usd, guess, parts } = daySpent()
-  const at = cap + (d.add ?? 0)
   const seen = JSON.stringify(daySeen)
   daySeen = { usd, cap: cents(at), parts, ...(guess && { guess: true as const }), ...(usd >= at && { over: true as const }) }
   if (JSON.stringify(daySeen) !== seen) changed()
@@ -575,7 +576,8 @@ function dayLift() {
 function dayRaise(usd: number) {
   const d = (state.capDay ??= { day: today() })
   d.add = Math.round(((d.add ?? 0) + usd) * 100) / 100
-  if (daySpent().usd < (state.settings?.dayCap ?? 0) + d.add) (d.over = undefined), dayEnd()
+  const spent = daySpent()
+  if (spent.read && spent.usd < (state.settings?.dayCap ?? 0) + d.add) (d.over = undefined), dayEnd()
   save()
   changed()
 }

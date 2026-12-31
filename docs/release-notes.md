@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A workflow now waits when its first AI call reaches your daily spending cap, even while Laki is loading earlier calls.
 - Update can offer to remove a leftover Git lock even when Git only says “Unable to write index.”
 - A card that asks *Run this in …?* runs one way only: *Yes, run it*, in the tab it names (its command has no *▷ Run* any more), and the same command isn't started in a second shell while the first still runs.
 - A shared MCP server's descriptions reach agents without hidden characters (a sentence only the model would read): Settings names the tool and how many went, and a bot's *Test* says it too.

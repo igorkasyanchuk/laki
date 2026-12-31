@@ -138,6 +138,7 @@ test('X9: Slack in Socket Mode: paired by a code; an ask answered by a tap; "Rev
   assert.match(upd.body.text, /_Picked: Yes_$/)
 
   // an ask with a secret in it: said, masked, with no buttons (X1)
+  await until(async () => (await rig.tab(ws.id))?.status === 'idle', 'the first answer’s Stop hook')
   await rig.rpc('send', { target: tab.id, text: 'perm bash :: curl -u sk_live_fakefakefake1234: example.com' })
   const secret = (await until(() => s.of('chat.postMessage').find(c => /Contains a secret: API key/.test(JSON.stringify(c.body))), 'its card'))!
   assert.ok(!JSON.stringify(secret.body).includes('fakefakefake'))
