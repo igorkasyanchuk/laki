@@ -20,13 +20,13 @@ import { secretLabel } from '../../shared/env'
 import { api, bridge, openExternal } from './api'
 import { rollup, rowGlyph, Glyph } from './Glyph'
 import { type Collision, migrationWords, spanText } from '../../shared/overlap'
-import { type CSSProperties, type DragEvent, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type DragEvent, type KeyboardEvent as ReactKey, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hiddenNow } from '../../shared/nextStep'
 import { short, prStale, prState, Avatar, PrCard, stuckTip } from './Info'
 import { RowMarks, rowMarks, TurnChips, WidgetGrid, type WidgetApi } from './Widgets'
 import { planCount } from '../../shared/todos'
 import { phVars, sideVars, sideAttrs } from './sideLook'
-import { Video, TimerBar, StopwatchBar, stepsOf, OnboardBar } from './panels'
+import { TimerBar, StopwatchBar, stepsOf, OnboardBar } from './panels'
 import { isPlace } from './AppParts'
 import { showPick } from '../../shared/showQueue'
 import { flowWaits, opLeft, popupWaits, opWords, type StepId } from '../../shared/nextStep'
@@ -40,6 +40,7 @@ import { keptName } from './closedPages'
 import { fresh, sweepNow } from './motion'
 import { foldRows, recentGroups } from './fold'
 import { dockRows, dockSum, workerOf } from './workers'
+const Video = lazy(() => import('./panelsRare').then(m => ({ default: m.Video }))) // F271: a click away
 
 const STEP_CHIP: Partial<Record<StepId, string>> = { opResolve: 'Resolve', opContinue: 'Continue', answer: 'Answer', plan: 'Plan', check: 'Check', review: 'Changes', look: 'Review', merge: 'Merge' } // a row's: short
 
@@ -1099,14 +1100,16 @@ export function Sidebar({ app }: { app: AppCtx }) {
           ))}
       </div>
       {video && (
-        <Video
-          key={video.at}
-          src={`${video.src}${video.src.includes('?') ? '&' : '?'}enablejsapi=1&cc_load_policy=0&iv_load_policy=3&rel=0&playsinline=1${video.play ? '&autoplay=1' : ''}` /* enablejsapi: the timer pauses and plays it; captions and annotations off, related videos only the channel's (YouTube won't hide its own buttons) */}
-          min={video.min}
-          onMin={min => setVideo(v => v && { ...v, min })}
-          onChange={() => setDialog('video')}
-          onClose={() => setVideo(null)}
-        />
+        <Suspense fallback={null}>
+          <Video
+            key={video.at}
+            src={`${video.src}${video.src.includes('?') ? '&' : '?'}enablejsapi=1&cc_load_policy=0&iv_load_policy=3&rel=0&playsinline=1${video.play ? '&autoplay=1' : ''}` /* enablejsapi: the timer pauses and plays it; captions and annotations off, related videos only the channel's (YouTube won't hide its own buttons) */}
+            min={video.min}
+            onMin={min => setVideo(v => v && { ...v, min })}
+            onChange={() => setDialog('video')}
+            onClose={() => setVideo(null)}
+          />
+        </Suspense>
       )}
       {timers.map(t => (
         <TimerBar key={t.id} end={t.end} failed={t.failed} wait={t.when && 'Waits'} tip={t.then === 'send' ? `To ${sendTo(t)}: ${t.text}` : undefined} label={t.then === 'send' ? `${t.when ? `Once ${needsApi.laterOnce!(t)}, to` : 'To'} ${sendTo(t)}: ${clip(t.text ?? '', 80)}` : t.then === 'remind' ? reminder(t) : `${t.important ? 'Important · ' : ''}${t.note ? `${t.note} · ` : ''}${span(t.ms)}${t.then === 'notify' ? '' : t.then === 'command' ? `, then ${t.cmd}` : `, then ${TIMER_THEN.find(x => x[0] === t.then)![1].toLowerCase().replace(' the video', '')}`}`} onMenu={e => openMenu(e, timerMenu(t))} left={t.left} onPause={t.then === 'send' || t.then === 'remind' ? undefined : () => pause(t.id)} onStop={() => setTimer(t.id, () => null)} />

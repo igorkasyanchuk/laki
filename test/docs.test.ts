@@ -239,6 +239,7 @@ const MAX_LINES: [string, number][] = [
   ['src/renderer/src/Settings.tsx', 3070], // SETTINGS_MAX
   ['src/renderer/src/App.tsx', 2400], // APP_MAX
   ['src/renderer/src/styles.css', 4500], // STYLES_MAX
+  ['src/renderer/src/panels.tsx', 3150], // a dialog opened now and then: panelsRare.tsx (F271)
   ['src/renderer/src/Workflows.tsx', 2400], // the inspector: WorkflowsInspector.tsx (E3)
   ['src/daemon/workflow.ts', 2950],
   ['src/daemon/ai.ts', 2700],

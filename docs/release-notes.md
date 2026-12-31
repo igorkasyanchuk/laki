@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Short `laki` commands (*rename*, *memory*, *send*…), the ones agents run all day, load a third of the code they did: workflows, extensions and the MCP server are read only by the commands that use them.
+- The window opens with less to load: About, the first look round, *Add project*, the imports of chats and worktrees and the sidebar's video are read as you open them.
 
 ## 0.120.0 · Dec 31, 2026
 

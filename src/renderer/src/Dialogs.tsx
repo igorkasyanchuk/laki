@@ -29,7 +29,8 @@ import { showAside, showDrop, showNow, showOpen, showPick, showTouched } from '.
 import { QR, SharePop } from './Tunnel'
 import { ToolsDialog } from './WsTools'
 import { phoneOn } from './PanelApis'
-import { GitOpStrip, ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, AddProject, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
+import { GitOpStrip, ReplyPop, moreOf, ScriptLogs, Logs, type Meme, NewWorkspace, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, CiLog } from './panels'
+import type * as Rare from './panelsRare'
 import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
 import { DeskPage } from './Desk'
 import { aiCompleteOf, completeOf, redrawn, withImages } from './PromptInput'
@@ -115,6 +116,13 @@ function lazyPart<P extends object>(load: () => Promise<ComponentType<P>>) {
     </Suspense>
   )
 }
+const rare = () => import('./panelsRare') // F271: a click away
+const About = lazyPart<Parameters<typeof Rare.About>[0]>(() => rare().then(m => m.About))
+const Onboarding = lazyPart<Parameters<typeof Rare.Onboarding>[0]>(() => rare().then(m => m.Onboarding))
+const Fun = lazyPart<Parameters<typeof Rare.Fun>[0]>(() => rare().then(m => m.Fun))
+const AddProject = lazyPart<Parameters<typeof Rare.AddProject>[0]>(() => rare().then(m => m.AddProject))
+const ImportChats = lazyPart<Parameters<typeof Rare.ImportChats>[0]>(() => rare().then(m => m.ImportChats))
+const ImportWorktrees = lazyPart<Parameters<typeof Rare.ImportWorktrees>[0]>(() => rare().then(m => m.ImportWorktrees))
 const ArtifactsBar = lazyPart<Parameters<typeof ArtifactsBarOf>[0]>(() => import('./Artifacts').then(m => m.ArtifactsBar)) // loaded as it opens
 const ArtifactView = lazyPart<ArtifactProps>(() => import('./Artifacts').then(m => m.ArtifactView))
 const SettingsPage = lazyPage(() => PRELOAD.settings().then(m => m.SettingsPage), 'Settings')

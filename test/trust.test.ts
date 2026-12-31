@@ -30,7 +30,7 @@ test('trust: every https host in src/ is on docs/trust.md', () => {
 })
 
 test('trust: README, SECURITY.md and About link to it', () => {
-  for (const [f, link] of [['README.md', '(docs/trust.md)'], ['SECURITY.md', '(docs/trust.md)'], ['src/renderer/src/panels.tsx', 'docs/trust.md']]) assert.ok(readFileSync(join(root, f), 'utf8').includes(link), `${f} links to docs/trust.md`)
+  for (const [f, link] of [['README.md', '(docs/trust.md)'], ['SECURITY.md', '(docs/trust.md)'], ['src/renderer/src/panelsRare.tsx', 'docs/trust.md']]) assert.ok(readFileSync(join(root, f), 'utf8').includes(link), `${f} links to docs/trust.md`)
 })
 
 // fonts are bundled (AGENTS.md): no page Laki serves loads one from a web font service, whatever it was asked to
