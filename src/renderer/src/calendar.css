@@ -73,3 +73,16 @@
 .cal-grid.week .cal-item > :is(.icon-svg, .cal-tick, .cal-time) { margin-top: 2px; }
 .cal-grid.week .cal-text { flex-basis: 8em; white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; } /* under 8em beside the time and its buttons: a line of its own */
 .cal-grid.week .cal-item { flex-wrap: wrap; } /* a narrow column: the time over the text */
+/* V131: in Frosted a day is a tile of glass with a lit top, the weekdays words over them; today's ringed, a past day's fill
+   thinner (its words as they are). Solid, a line round each, in Opaque, under Reduce transparency or more contrast */
+[data-look='frosted'] .cal-grid { gap: var(--sp-2); border: none; border-radius: 0; overflow: visible; }
+[data-look='frosted'] .cal-dow { border: none; background: none; }
+[data-look='frosted'] .cal-day { border: 1px solid transparent; border-radius: var(--r-l); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), var(--lift-1); }
+[data-look='frosted'] .cal-day:hover { box-shadow: inset 0 1px 0 var(--f-hi), var(--lift-2); }
+[data-look='frosted'] .cal-day.past { background: color-mix(in srgb, var(--f-fill) 45%, transparent); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { [data-look='frosted'] .cal-day { border-color: var(--line); background: var(--panel); } }
+html:is(.opaque, .contrast)[data-look='frosted'] .cal-day { border-color: var(--line); background: var(--panel); }
+[data-look='frosted'] .cal-day.today { border-color: var(--accent); }
+[data-look='frosted'] .cal-day.takes { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+[data-look='frosted'] .cal-day.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+@media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .cal-day { transition: box-shadow var(--t-fast); } }

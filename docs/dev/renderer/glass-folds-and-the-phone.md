@@ -116,3 +116,6 @@ V80: the Reader's ▲▼ and prompt list button (`.rd-jump`) are one upright cap
 
 V112: in Frosted the sidebar's extension tiles (`.widget-grid > .widget`) are cards as My Desk's (`--f-fill-up`, its corners and lit top) with
 gaps, never a blur (a terminal is beside them); solid with a line in Opaque, Reduce transparency and more contrast. The bars' strips stay.
+
+V131: in Frosted the Calendar's days are glass tiles (calendar.css: `--f-fill`, a lit top, `--lift-1`, 2 under the pointer), today's ringed, a past
+day's fill thinner; solid with a line in Opaque, Reduce transparency and more contrast.

@@ -667,3 +667,13 @@ test('V112: the sidebar’s extension tiles are cards in Frosted, solid under Re
   assert.match(css, /html:is\(\.opaque, \.contrast\)\[data-look='frosted'\] \.widget-grid > \.widget \{ border: 1px solid var\(--line\); background: var\(--panel\); \}/)
   assert.doesNotMatch(css, /\.widget-strip/)
 })
+
+// V131: the Calendar's days are glass tiles in Frosted, solid with a line where glass is off, and no other look's rule moved
+test('V131: the Calendar has Frosted’s tiles and their solid fallback', () => {
+  const css = sheet('calendar.css')
+  assert.match(css, /\[data-look='frosted'\] \.cal-day \{ border: 1px solid transparent; border-radius: var\(--r-l\); background: var\(--f-fill\); box-shadow: inset 0 1px 0 var\(--f-hi\), var\(--lift-1\); \}/)
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{ \[data-look='frosted'\] \.cal-day \{ border-color: var\(--line\); background: var\(--panel\); \} \}/)
+  assert.match(css, /html:is\(\.opaque, \.contrast\)\[data-look='frosted'\] \.cal-day \{ border-color: var\(--line\); background: var\(--panel\); \}/)
+  assert.doesNotMatch(css, /backdrop-filter/)
+  assert.match(css, /\n\.cal-day \{[^}]*border-right: 1px solid var\(--line\)/, 'the other looks’ lines')
+})
