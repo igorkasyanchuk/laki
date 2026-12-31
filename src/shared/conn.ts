@@ -1,5 +1,6 @@
 // Finding, starting and calling the daemon from Node (CLI, Electron main, tests).
-import type { Method, Out, ParamsOf } from './api.ts'
+import type { Method, Out, ParamsOf, StatePick } from './api.ts'
+import type { View } from './types.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -71,6 +72,7 @@ const oldOnly = new Set<string>()
 // signal: the caller's own end (laki mcp's notifications/cancelled): the request is aborted, its socket closed, and the
 // daemon's handler hears it gone (an alert's card goes with it)
 export const rpcAny = <T = any>(method: string, params: any = {}, timeoutMs = 30000, signal?: AbortSignal): Promise<T> => rpc<T>(method as Method, params, timeoutMs, signal)
+export function rpc<K extends keyof View>(method: 'state', params: StatePick<K>, timeoutMs?: number, signal?: AbortSignal): Promise<Pick<View, K>>
 export function rpc<K extends Method>(method: K, params?: ParamsOf<K>, timeoutMs?: number, signal?: AbortSignal): Promise<Out<K>>
 export function rpc<T, K extends Method = Method>(method: K, params?: ParamsOf<K>, timeoutMs?: number, signal?: AbortSignal): Promise<T>
 export async function rpc(method: Method, params: unknown = {}, timeoutMs = 30000, signal?: AbortSignal): Promise<any> {

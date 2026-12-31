@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { askMark, optLabel, sayable, secretHolds, secretText } from '../shared/ask.ts'
 import { dataDir, rpc, writeAtomic } from '../shared/conn.ts'
-import { showHidden, type TabView, type View } from '../shared/types.ts'
+import { showHidden, type TabView } from '../shared/types.ts'
 import { wsNamed } from './check.ts'
 
 // an agent's words on your terminal: no escape or control character of theirs, which could redraw what you read; one you
@@ -47,7 +47,7 @@ export async function answerCmd(ref: string | undefined, n: string | undefined, 
     const tabName = name.join('/')
     if (!w) throw new Error('usage: laki answer <ws|.>[/<tab>] [<n>] ["why, with a no"] (. only in a Laki tab)')
     if (n !== undefined && !/^\d+$/.test(n)) throw new Error(`${n}: the choice's number first, then why`)
-    const v = await rpc<View>('state')
+    const v = await rpc('state', { pick: ['tabs', 'workspaces'] })
     const ws = wsNamed(v.workspaces, w)
     if (!ws) throw new Error(`no workspace ${w}`)
     const its = v.tabs.filter(t => t.workspace === ws.id && (!tabName || t.id === tabName || t.name === tabName))

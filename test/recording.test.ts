@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { veiled, type View } from '../src/shared/types.ts'
-import { until, sleep, shared } from './helpers.ts'
+import { BOT_KEY, until, sleep, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -111,6 +111,31 @@ test("Recording mode: a private workspace's files, database, commits, artifacts 
   // off again: back to S16's
   await rig.rpc('settingsSet', { recording: false })
   await assert.rejects(rig.rpc('artifactList', { ws: b.id, from }), /its own workspace's files/)
+})
+
+test("F276: state's pick: only those of the view's keys, cut after everything it hides", async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' })
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'b' })
+  const from = { ws: a.id, tab: (await until(() => rig.tab(a.id), "a's agent")).id }
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper', projects: [p.id] })
+  const by = { bot: bot.id, botKey: BOT_KEY }
+  assert.deepEqual(Object.keys(await rig.rpc('state', { pick: ['bots'] })).sort(), ['api', 'bots'])
+  assert.deepEqual(Object.keys(await rig.rpc('state', { pick: ['__proto__', 'nope', 7] })), ['api'], 'unknown ones: nothing')
+  for (const pick of [undefined, [], 'bots', [7]]) assert.ok((await rig.rpc('state', { pick })).workspaces.length === 2, 'none said, or a bad list: all of it')
+  await rig.rpc('settingsSet', { env: { SHOP_REGION: 'north' }, recording: true })
+  await rig.rpc('wsSet', { id: b.id, private: true })
+  const full = await rig.rpc('state', { from })
+  const got = await rig.rpc('state', { from, pick: ['settings'] })
+  assert.deepEqual(got.settings, full.settings)
+  assert.equal(got.settings.env.SHOP_REGION, '•••')
+  // Recording mode and a bot's own projects are told by keys it didn't ask for
+  const ids = async (o: object) => (await rig.rpc('state', { ...o, pick: ['workspaces'] })).workspaces.map((w: { id: string }) => w.id)
+  assert.deepEqual(await ids({ from }), [a.id], "an agent's: not the private one")
+  assert.deepEqual(await ids(by), [a.id], "a bot's: nor")
+  assert.deepEqual((await ids({})).sort(), [a.id, b.id].sort(), 'yours: both')
 })
 
 test("a group's defaults for new workspaces: where, permission mode, model, effort, base kept; bad ones dropped", async t => {

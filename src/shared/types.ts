@@ -2383,6 +2383,12 @@ export function onlyProjects(v: View, ids: readonly string[]): View {
   const kept = new Set(w.workspaces.map(x => x.id))
   return { ...w, stash: undefined /* C59: your unsent words */, tabs: w.tabs.filter(t => kept.has(t.workspace)), leftovers: undefined /* U168: their project is gone, so none of these */, reviews: v.reviews?.filter(r => ids.includes(r.project)), landRed: v.landRed?.filter(r => ids.includes(r.project)), popups: w.popups?.filter(p => p.ws) /* of no workspace: a bot's, Laki AI's */, schedules: v.schedules?.filter(s => ids.includes(s.project)), runs: v.runs?.filter(r => !r.project || ids.includes(r.project)), archivedProjects: v.archivedProjects?.filter(p => ids.includes(p.id)) }
 }
+// F276: only some of the view's keys (state's pick), and api; an empty or bad list: all of it. Last, once recorded,
+// onlyProjects and masked have run: each reads other keys than those it cuts
+export function picked(v: View, keys: unknown): View {
+  if (!Array.isArray(keys) || !keys.some(k => typeof k === 'string')) return v
+  return Object.fromEntries(Object.entries(v).filter(([k]) => k === 'api' || keys.includes(k))) as View
+}
 // S3: the view for anyone but your own window: the CLI and MCP (an agent's too: telling them apart costs a process
 // lookup per call), Laki AI, an agent's connection, remote access's page. No secrets in it: remote access's link (its
 // token; laki remote asks stateOwn) and PIN, the phone webhook's URL and reply topic (a bot's token, an ntfy topic),

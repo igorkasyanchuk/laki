@@ -43,7 +43,7 @@ test("T1: laki mcp's client tools: their scope and methods as gates.ts allows th
   const { readFileSync } = await import('node:fs')
   const names = new Set(tools(async () => ({}) as never).map(t => t.name))
   const src = readFileSync(new URL('../src/shared/tools.ts', import.meta.url), 'utf8')
-  const HELPERS: Record<string, string[]> = { state: ['state'], askAgent: ['state', 'clientWho', 'send', 'viewTick', 'askNow'], waitTabs: ['state'] }
+  const HELPERS: Record<string, string[]> = { state: ['state'], part: ['state'], askAgent: ['state', 'clientWho', 'send', 'viewTick', 'askNow'], waitTabs: ['state'] }
   for (const [tool, [scope, ...ms]] of Object.entries(CLIENT_TOOLS)) {
     assert.ok(names.has(tool), `${tool} is a tool`)
     assert.ok(scope === 'read' || scopes.includes(scope), `${tool}: ${scope} is a scope`)

@@ -69,6 +69,7 @@ export const toolNow = (name: string) => (name === 'laki_popup' ? 'laki_show' : 
 export const toolArgs = (name: string, a: unknown) => (name === 'laki_notice' ? { ...(a && typeof a === 'object' ? a : {}), where: 'window' } : a)
 export const toolGroup = (name: string) => Object.keys(GROUPS).find(g => GROUPS[g].tools.includes(name))
 export type Rpc = <T = any>(method: string, params?: any, timeoutMs?: number) => Promise<T> // the tools call names they're handed: conn.ts rpcAny (T14), not the typed rpc
+const part = <K extends keyof View>(rpc: Rpc, ...pick: K[]) => rpc<Pick<View, K>>('state', { pick }) // F276: the view's keys a tool reads, not all of it
 export const str = (description: string) => ({ type: 'string', description })
 // A193: a command's output for a model that reads so much of a tool's result (max): its last part, not its first
 export const runTail = (r: unknown) => ((x: { out?: unknown }) => (typeof x?.out === 'string' && x.out.length > 9000 ? { ...x, out: x.out.slice(-9000), cut: true } : r))(r as { out?: unknown })
@@ -238,7 +239,7 @@ export type AskSaid = { said: string; state?: 'queued' | 'started' | 'silent' | 
 export const askAgent = async (...a: Parameters<typeof askFor>) => (await askFor(...a)).said
 export async function askFor(rpc: Rpc, target: string, question: string, me = process.env.LAKI_TAB, minutes = 15, asker?: string): Promise<AskSaid> {
   const waitMs = Math.min(Math.max(Number(minutes) || 15, 1), 24 * 60) * 60000 // 1 minute to a day
-  const v0: View = await rpc('state')
+  const v0 = await part(rpc, 'tabs', 'workspaces')
   const mine = v0.tabs.find(t => t.id === me)
   const agent = mine && (mine.kind === 'agent' || !!mine.runs) // a shell tab's: you typed it (claude run in one: an agent)
   const ws = agent ? v0.workspaces.find(w => w.id === mine.workspace) : undefined
@@ -299,7 +300,7 @@ export async function waitTabs(rpc: Rpc, targets: string[], ms: number, every = 
   const named = new Map<string, { ws: string; tab: string }>()
   for (let first = true; ; first = false) {
     await new Promise(r => setTimeout(r, first ? Math.min(1500, ms) : Math.min(every, Math.max(0, end - Date.now()))))
-    const v: View = await rpc('state')
+    const v = await part(rpc, 'tabs', 'workspaces')
     const closed: Waited[] = []
     const tabs = targets.flatMap(x => {
       if (x.startsWith('@')) {
@@ -348,7 +349,7 @@ export const groupRule = (where: string) =>
 // what a new workspace in it starts with (Edit group's): where, its permission mode, model and effort (an effort its
 // agent doesn't take: none), its base
 async function groupOf(rpc: Rpc, project: string, group: string) {
-  const v: View = await rpc('state')
+  const v = await part(rpc, 'presets', 'projects')
   const p = v.projects.find(x => x.id === project || x.name === project || x.path === project || `${x.host}:${x.path}` === project) // as findProject takes it
   const want = String(group).trim().toLowerCase()
   const s = p?.seps?.find(x => x.id === group || (x.name || 'Unnamed group').toLowerCase() === want)
@@ -633,7 +634,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     does: 'write', world: true,
     description: 'A new agent session (a tab) in an existing workspace, with a prompt. A quick question: laki_ask_agent; more for a helper you opened: reuse.',
     inputSchema: obj({ ws: str('a workspace id'), preset: str("an agent or its preset, as laki_new_workspace (default: the user's)"), prompt: TEXT, files: BOT_FILES, schema: BOT_SCHEMA, model: TEXT, effort: TEXT, perm: { type: 'string', enum: ['auto', 'acceptEdits', 'plan'] }, subagents: { type: 'integer', minimum: 1 }, name: str('2-4 words, e.g. codex review'), reuse: { type: 'boolean', description: 'your idle helper of that preset and name gets it' }, close: { type: 'boolean', description: "a bot's: closed once you've read its result" }, ...PLACE }, ['ws', 'prompt']),
-    run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await rpc<View>('state')).settings?.agent || 'claude', prompt: a.prompt, ...filesOf(a), ...schemaIn(a), model: a.model, effort: a.effort || undefined, ...(a.perm && { perm: permAsk(a.perm) }), subagents: a.subagents, name: a.name || undefined, ...(a.reuse === true && { reuse: true }), ...(a.close === true && { close: true }), beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
+    run: async a => rpc('tabNew', { ws: a.ws, preset: a.preset || (await part(rpc, 'settings')).settings?.agent || 'claude', prompt: a.prompt, ...filesOf(a), ...schemaIn(a), model: a.model, effort: a.effort || undefined, ...(a.perm && { perm: permAsk(a.perm) }), subagents: a.subagents, name: a.name || undefined, ...(a.reuse === true && { reuse: true }), ...(a.close === true && { close: true }), beside: a.beside || undefined, edge: a.edge, ...(from && { from }), agent: who ?? 'agent' }), // none: a shell; from an agent's: no command preset; every laki mcp caller is an agent (or Laki AI): its tab.new says so
   },
   {
     name: 'laki_attach_pr',
@@ -746,7 +747,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "Ask one of the user's bots and wait for its answer (10 minutes at most). News alone: laki_tell_bot.",
     inputSchema: obj({ bot: str('its name or id'), question: TEXT, wait_minutes: { type: 'number' } }, ['bot', 'question']),
     run: async a => {
-      const bots = (await rpc<View>('state')).bots ?? []
+      const bots = (await part(rpc, 'bots')).bots ?? []
       const ref = String(a.bot ?? '').trim()
       const b = bots.find(x => x.id === ref) ?? bots.find(x => x.name.toLowerCase() === ref.toLowerCase())
       if (!b) throw new Error(`no bot ${ref.slice(0, 60)}${bots.length ? `: ${bots.map(x => x.name).join(', ')}` : ': the user has none (Bots, in Laki)'}`)
@@ -848,7 +849,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "A project's memory: the user's items (follow these) and what agents learned (auto-memory), each with its id and when it was added. claude and codex get it at their start already.",
     inputSchema: obj({ project: str("a project id (default: your workspace's)") }),
     run: async a => {
-      const v: View = await rpc('state')
+      const v = await part(rpc, 'projects', 'workspaces')
       const id = a.project || v.workspaces.find(w => w.id === from)?.project
       const p = v.projects.find(x => x.id === id)
       if (!p) throw new Error(id ? `no project ${id}` : 'which project? (project)')
@@ -864,7 +865,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: `Save something general and lasting about a project for its later sessions (auto-memory): an approach that works or doesn't, a gotcha, a convention, where things live, how to run or test it. A line or two (${MEMORY_AUTO_LEN} characters at most); not this task's notes, progress or secrets. The ${MEMORY_MAX} newest learned ones are kept.`,
     inputSchema: obj({ text: str('what to remember, the gist'), project: str("a project id (default: your workspace's)") }, ['text']),
     run: async a => {
-      const project = a.project || ((await rpc('state')) as View).workspaces.find(w => w.id === from)?.project
+      const project = a.project || (await part(rpc, 'workspaces')).workspaces.find(w => w.id === from)?.project
       if (!project) throw new Error('which project? (project)')
       const m = await rpc('memoryAdd', { project, text: a.text, tab: process.env.LAKI_TAB })
       return { ok: true, id: m.id }
@@ -907,7 +908,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       d.setDate(d.getDate() - Math.max(1, Math.min(90, Math.floor(Number(a.days)) || 7)) + 1) // calendar days back: a DST night too
       const first = dayKey(d.getTime())
       if (a.prs === true) return rpc('prCosts', { first, last: dayKey(Date.now()) })
-      const [u, v] = await Promise.all([rpc<{ rows: UseRow[]; ai?: AiUse[] }>('usageDays'), rpc<View>('state')])
+      const [u, v] = await Promise.all([rpc<{ rows: UseRow[]; ai?: AiUse[] }>('usageDays'), part(rpc, 'workspaces', 'projects', 'bots')])
       return spendOf(u, v, first)
     },
   },
@@ -933,7 +934,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         return rpc('portKill', { ws: a.ws, port })
       }
       if (a.op === 'resources') {
-        const [r, v] = await Promise.all([rpc<Resources>('resources'), rpc<View>('state')])
+        const [r, v] = await Promise.all([rpc<Resources>('resources'), part(rpc, 'tabs', 'workspaces')])
         const tab = (id: string) => v.tabs.find(t => t.id === id)
         return {
           laki: { daemonMb: mb(r.daemon.rss), appMb: mb(r.app.reduce((n, x) => n + x.rss, 0)) },
@@ -1239,7 +1240,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "A workspace's changes against its base, a unified diff (a big one: its files, then its start); uncommitted: against HEAD; stat: each file's + and −; path: one file's; untested: added lines no test ran (LCOV); overlaps: who else edits those lines.",
     inputSchema: obj({ ws: str('a workspace id'), path: { type: 'string' }, stat: { type: 'boolean' }, uncommitted: { type: 'boolean' }, untested: { type: 'boolean' }, overlaps: { type: 'boolean' } }, ['ws']),
     run: async a => {
-      if (a.overlaps === true) return overlapLines(await rpc<Collision[]>('overlapCheck', { ws: a.ws }), await rpc<View>('state'), to => `laki_send to ${to}`)
+      if (a.overlaps === true) return overlapLines(await rpc<Collision[]>('overlapCheck', { ws: a.ws }), await part(rpc, 'tabs', 'workspaces'), to => `laki_send to ${to}`)
       const path = typeof a.path === 'string' && a.path ? a.path : undefined
       const d = await rpc('diff', { ws: a.ws, uncommitted: a.uncommitted === true, ...(path && { path }) })
       if (a.whole === true) return d.diff || 'no changes' // mcp.ts' laki://ws/<id>/diff: its own cut
@@ -1253,7 +1254,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: 'The scheduled tasks (id, when, next run; archived: put away, never runs) and the last runs.',
     inputSchema: obj({}),
     run: async () => {
-      const v: View = await rpc('state')
+      const v = await part(rpc, 'runs', 'schedules')
       return { schedules: v.schedules ?? [], runs: (v.runs ?? []).slice(0, 20) }
     },
   },
@@ -1290,7 +1291,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     inputSchema: obj({}),
     max: 16000,
     // where each shows and its settings too, for laki_extension_set (a secret's value never: whether it has one)
-    run: async () => ((await rpc<View>('state')).widgets ?? []).map(w => ({ id: w.id, name: w.name, description: w.description, on: w.on, byAi: w.byAi, places: placesOf(w), scope: w.scope, size: w.size.join('x'), every: w.every, view: w.full ? w.view : undefined, hide: w.hide, settings: w.options.length ? w.options.map(o => ({ key: o.key, type: o.type, label: o.label, choices: o.choices, value: o.type === 'secret' ? (o.set ? '(set)' : '') : w.config[o.key] })) : undefined, missing: w.missing, error: w.error })),
+    run: async () => ((await part(rpc, 'widgets')).widgets ?? []).map(w => ({ id: w.id, name: w.name, description: w.description, on: w.on, byAi: w.byAi, places: placesOf(w), scope: w.scope, size: w.size.join('x'), every: w.every, view: w.full ? w.view : undefined, hide: w.hide, settings: w.options.length ? w.options.map(o => ({ key: o.key, type: o.type, label: o.label, choices: o.choices, value: o.type === 'secret' ? (o.set ? '(set)' : '') : w.config[o.key] })) : undefined, missing: w.missing, error: w.error })),
   },
   {
     name: 'laki_extension_set',
@@ -1315,7 +1316,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const places = Array.isArray(a.places) ? a.places.map(String) : undefined
       const settings = typeof a.settings === 'string' ? JSON.parse(a.settings) : a.settings // some models send the object as JSON text
       const w: WidgetView = await rpc('widgetSet', { id: a.id, place: places, size, every: a.every, view: a.view, hide: a.hide, config: settings, from: { ws: from, tab: from ? process.env.LAKI_TAB : undefined }, agent: true })
-      const desk = placesOf(w).includes('desk') && (await rpc<View>('state')).settings?.desk === false
+      const desk = placesOf(w).includes('desk') && (await part(rpc, 'settings')).settings?.desk === false
       const off = [!w.on && `it's off: the user turns it on`, desk && 'My Desk is off: Settings › General › Pages turns it on'].filter(Boolean)
       return { id: w.id, on: w.on, places: placesOf(w), size: w.size.join('x'), every: w.every, view: w.full ? w.view : undefined, hide: w.hide, ...(off.length ? { note: off.join('; ') } : {}) }
     },
@@ -1534,7 +1535,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         return { id: r.id, at: new Date(r.at).toString() }
       }
       if (a.act === 'done' || a.act === 'rm') return a.act === 'rm' ? (await rpc('reminderRm', { id: a.id }), { ok: true }) : rpc('reminderSet', { id: a.id, done: true })
-      const v: View = await rpc('state')
+      const v = await part(rpc, 'reminders')
       if (!v.reminders) throw new Error('Calendar is off: Settings › General › Pages')
       const day = Date.now() - 86400000
       return v.reminders.filter(r => r.at > day || !r.done).map(r => ({ id: r.id, at: new Date(r.at).toString(), text: r.text, ws: r.ws, done: !!r.done, ...(r.every && { every: r.every }) }))
@@ -1720,7 +1721,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     does: 'write',
     description: 'The user\'s agent profiles (how each agent starts): list them, or add or change some by name: Laki saves them at the user\'s Yes, not you; end your turn after it. A profile is an agent (claude, codex, gemini, grok, opencode) with an optional model (claude: fable, opus, sonnet, haiku), effort (claude: low…max; codex: minimal…xhigh), perm (claude and codex: auto, acceptEdits, plan, bypassPermissions: "yolo" is bypassPermissions) and fast. Name each as the user called it ("claude yolo").',
     inputSchema: obj({ set: { type: 'array', items: { type: 'object' }, description: 'the profiles to add or change: { "name", "agent", "model"?, "effort"?, "perm"?, "fast"? } each; left out: the list' } }),
-    run: async a => (Array.isArray(a.set) && a.set.length ? rpc('aiQuestion', { act: { kind: 'profile', id: 'profiles', text: JSON.stringify(a.set) } }) : (await rpc<View>('state')).presets.map(({ env: _e, args: _a, cmd: _c, ...p }) => p)), // its env, args and command may hold secrets (a token, --api-key): never the model's
+    run: async a => (Array.isArray(a.set) && a.set.length ? rpc('aiQuestion', { act: { kind: 'profile', id: 'profiles', text: JSON.stringify(a.set) } }) : (await part(rpc, 'presets')).presets.map(({ env: _e, args: _a, cmd: _c, ...p }) => p)), // its env, args and command may hold secrets (a token, --api-key): never the model's
   },
   {
     name: 'laki_remove',
@@ -1746,7 +1747,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     description: "Stop an agent's turn, as the user's Stop (Esc): its chat and work stay, messages queued for it are held (its tab's Resume sends them), and a message (laki_send) starts it again. Only when the user asks you to stop it.",
     inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>') }, ['target']),
     run: async a => {
-      const v: View = await rpc('state')
+      const v = await part(rpc, 'tabs')
       const ref = String(a.target ?? '')
       const [ws, tab] = ref.includes('/') ? ref.split('/') : [ref, '']
       const all = v.tabs.filter(x => x.kind === 'agent' && (tab ? x.id === tab && (!ws || x.workspace === ws) : x.id === ref || x.workspace === ws))
@@ -1838,7 +1839,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     description: 'The archived workspaces (no id), or one brought back from the archive (id): its worktree made again on its branch, its uncommitted changes as they were, its agents resumed. Only when the user asks for it back.',
     inputSchema: obj({ id: str('an archived workspace id; none: the list') }),
     run: async a => {
-      const v: View = await rpc('state')
+      const v = await part(rpc, 'projects', 'workspaces')
       if (!a.id) return v.workspaces.filter(w => w.archived).map(w => ({ id: w.id, name: w.name, project: v.projects.find(p => p.id === w.project)?.name ?? w.project, branch: w.branch, pr: w.pr && { number: w.pr.number, title: w.pr.title, state: w.pr.state } }))
       if (!v.workspaces.some(w => w.id === a.id && w.archived)) throw new Error(`no archived workspace ${a.id}: laki_restore without an id lists them`)
       const w = await rpc<{ id: string; name?: string }>('wsRestore', { id: a.id })
@@ -1891,7 +1892,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     run: async a => {
       if (a.number !== undefined && !a.project) throw new Error('number: which project’s? (project)')
       if (a.number !== undefined) return outside('A pull request’s words', await rpc('prRead', { project: a.project, number: a.number }, 60000)) // A353
-      const v: View = await rpc('state')
+      const v = await part(rpc, 'projects')
       const ps = v.projects.filter(p => p.git !== false && !p.kind && (!a.project || p.id === a.project || p.name === a.project))
       if (!ps.length) throw new Error(a.project ? `no git project ${a.project}` : 'no git projects')
       return Promise.all(ps.map(p => rpc('prList', { project: p.id, who: a.who || 'all' }, 40000).then(prs => ({ project: p.id, name: p.name, prs }), e => ({ project: p.id, name: p.name, error: e.message }))))
@@ -1962,7 +1963,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     inputSchema: obj({ ws: str('a workspace id (default: a new Terminal)'), command: str('what to type'), run: { type: 'boolean', description: 'run it too, when asked to' }, ...PLACE }),
     run: async a => {
       // a workspace's new shell tab, or a new Terminal's (quickNew: a workspace with its shell)
-      const t = a.ws ? await rpc('tabNew', { ws: a.ws, preset: 'shell', beside: a.beside || undefined, edge: a.edge }) : await rpc<{ id: string }>('quickNew', { kind: 'shells' }).then(w => rpc<View>('state').then(v => v.tabs.find(x => x.workspace === w.id)))
+      const t = a.ws ? await rpc('tabNew', { ws: a.ws, preset: 'shell', beside: a.beside || undefined, edge: a.edge }) : await rpc<{ id: string }>('quickNew', { kind: 'shells' }).then(w => part(rpc, 'tabs').then(v => v.tabs.find(x => x.workspace === w.id)))
       if (!t?.id) throw new Error('no shell tab')
       // ponytail: a fixed 1.5 s for the shell's prompt to come up; a slow login shell gets it typed early (bringBack's wait for quiet output if that bites)
       if (a.command && a.run) return { workspace: t.workspace, tab: t.id, ...(await rpc<object>('aiQuestion', { act: { kind: 'run', id: t.id, text: String(a.command) } })) } // the user's Yes runs it (Laki does, not you)
@@ -2027,7 +2028,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     inputSchema: obj({ project: str('a project id') }),
     run: async a => {
       if (a.project) return (await kit(rpc, a.project)).actions
-      const v: View = await rpc('state')
+      const v = await part(rpc, 'projects', 'settings')
       return { global: mergeActions(v.settings.actions, undefined), projects: v.projects.filter(p => p.config?.actions?.length).map(p => ({ project: p.id, name: p.name, actions: mergeActions(undefined, p.config!.actions) })) }
     },
   },
@@ -2133,7 +2134,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
         .filter(h => h.n)
         .sort((x, y) => y.n - x.n)
         .slice(0, 8)
-      const v: View = await rpc('state')
+      const v = await part(rpc, 'projects', 'settings', 'workspaces')
       const named = words.filter(w => !/^(on|off|is|it|to|in|of|at|do|my|me|be|the|and|how|set|now|where|what|turn|change)$/.test(w)) // a key's words, not the question's
       const values = Object.fromEntries(Object.entries(v.settings ?? {}).filter(([k, val]) => said(k, val) && named.some(w => k.toLowerCase().includes(w))))
       // U241: the spend caps say how they are though never set
