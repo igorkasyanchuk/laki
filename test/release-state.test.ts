@@ -1,7 +1,7 @@
 // E43: where a release stands: a row is ok by its proof alone, never by an exit code (scripts/release-state.ts)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cpSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { builtHere, readBack, type Stage, type StageId, STAGES, tellOnce, withSkips } from '../scripts/release-run.ts'
@@ -98,7 +98,14 @@ test('laki version --json says the build it is of, or its checkout when it runs 
   assert.equal(v[1], process.cwd())
   // the real build's stamp, read from an app's files
   const app = join(tmp(t, 'app'), 'Laki.app')
-  cpSync('out/main', join(app, 'Contents/Resources/app/out/main'), { recursive: true })
+  const main = join(app, 'Contents/Resources/app/out/main')
+  cpSync('out/main', main, { recursive: true })
+  if (!existsSync('.git')) { // linux.sh builds a tarball without Git metadata
+    assert.deepEqual(builtHere(app), { from: app })
+    const stamp = { sha: A, tree: B, dirty: false, at: new Date().toISOString() }
+    writeFileSync(join(main, 'stamp.js'), `const BUILD = ${JSON.stringify(stamp)}`)
+    assert.deepEqual(builtHere(app), { from: app, ...stamp })
+  }
   const b = builtHere(app)!
   assert.match(`${b.sha} ${b.tree}`, /^[0-9a-f]{40} [0-9a-f]{40}$/)
   assert.equal(typeof b.dirty, 'boolean')

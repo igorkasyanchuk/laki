@@ -4,6 +4,7 @@
 import { ghAs, GH_AS_OUT } from './ghAccount.ts'
 import { hasQueue, queuedNow, queueLook } from './ghQueue.ts'
 import { prAhead, pullIn } from './prAhead.ts'
+import { mergeError } from './gitLock.ts'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { redact } from './share.ts'
@@ -1313,7 +1314,8 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
   busy()
   await git(ws, ...SAFE_GIT, 'merge', '--no-edit', ws.base).catch(async e => {
     await putBack(ws, 'merge', e) // merge-tree had no answer and it conflicts: put back as it was
-    throw new Error(`merging ${ws.base} in: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
+    const said = String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]
+    throw new Error(`merging ${ws.base} in: ${ws.host ? said : mergeError(said, ws.path)}`)
   })
   return { merged: true, ...(await locks(`merged ${ws.base} in`)) }
 }

@@ -4,7 +4,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { gitDirs, lockLook, lockOf, lockRemove } from '../src/daemon/gitLock.ts'
+import { gitDirs, lockLook, lockOf, lockRemove, mergeError } from '../src/daemon/gitLock.ts'
 import { lockIn } from '../src/shared/gitLocked.ts'
 import { tmp } from './tmp.ts'
 
@@ -29,11 +29,28 @@ test('F280: git’s real words name the lock; an hour old with no git at work: l
   const said = addFails(wt)
   assert.equal(lockIn(said), lock)
   assert.equal(lockOf(said, wt), lock)
+  const generic = 'fatal: Unable to write index.'
+  assert.equal(lockIn(mergeError(generic, wt)), lock)
+  assert.equal(mergeError(generic, main), generic)
+  assert.equal(mergeError(said, wt), said)
   const l = await lockLook(lock, wt)
   assert.deepEqual([l.stale, l.holder, l.path], [true, undefined, lock])
   assert.equal(await lockRemove(said, wt), lock)
   assert.equal(addFails(wt), '')
   assert.equal(lockIn('fatal: not a git repository'), undefined)
+})
+
+test('F280: a zombie git cannot hold a lock even while its pid exists', async t => {
+  const { wt, lock } = repo(t)
+  writeFileSync(lock, ''), old(lock)
+  const path = process.env.PATH
+  const ps = join(wt, 'ps')
+  process.env.PATH = `${wt}:${path}`
+  t.after(() => { process.env.PATH = path })
+  for (const stat of ['S', 'Z']) {
+    writeFileSync(ps, `#!/bin/sh\necho "${process.pid} ${stat} git git -C ${wt} status"\n`, { mode: 0o755 })
+    assert.equal((await lockLook(lock, wt)).stale, stat === 'Z')
+  }
 })
 
 test('F280: a git at work in the worktree holds it: named, never removed; one under a minute old waits', async t => {
