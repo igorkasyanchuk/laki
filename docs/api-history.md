@@ -536,3 +536,4 @@ needs no bump: `settingsSet` keeps any field.
 525: `raceFrom`: the commit a race's workspaces started at and how far its base has gone since (Compare); `Workspace.raceBase` (R306); `prComment`'s `startLine`: a range (F265)
 526: `projectSet`'s `envAllow` (yours only, on the Mac): the secret-looking variables a project's agents, and the shells they open, get with Hide secrets on; `Tab.openedBy` (S116)
 527: `voiceText`'s `engine: 'local'`: that recording by the Whisper on this Mac, whatever Settings say (B42)
+528: `skillCompare`: two copies of a skill, what differs (secret shapes masked); `AgentSkill.hash` (F296)

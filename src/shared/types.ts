@@ -2164,12 +2164,14 @@ export const MEMORY_HOW: Record<string, 'by flag' | 'in the first message'> = { 
 export type AgentContext = { agent: 'claude' | 'codex' | 'pi'; project?: string; path?: string; profile?: string; envAllow?: string[]; heldWhy?: Record<string, string> /* each held one's reason: its name, or its value's shape */; held?: string[] /* hideSecrets on: the names kept from its profile's agent (shared/env.ts), never values */; rules: AgentRule[]; cut?: import('./ruleLimit.ts').RuleCut /* A361: codex: what of them it doesn't read */; memory: { global: number; mine: number; learned: number; bytes: number }; servers: AgentServer[]; skills?: AgentSkill[] /* every agent's (sees.ts skillsAudit): what each loads, by size, for drift between them */ }
 // an agent's skill (its skills/<name>/SKILL.md in its folder, or a project's .claude/skills, .codex/skills): approxTokens
 // its size over 4; frontmatterBytes what every session reads of it (the rest loads when it's used)
-export type AgentSkill = { name: string; agent: string; path: string; at: string; scope: 'home' | 'project'; bytes: number; approxTokens: number; frontmatterBytes: number }
-// what to look at in a skill: over 8 KB, or only one agent has it while others have skills (drift between them)
+export type AgentSkill = { name: string; agent: string; path: string; at: string; scope: 'home' | 'project'; bytes: number; approxTokens: number; frontmatterBytes: number; hash?: string /* F296: its SKILL.md's words (a line's end aside); none from an older daemon */ }
+// what to look at in a skill: over 8 KB, or only one agent has it while others have skills, or its copies say different
+// things (F296: skillOther, one that does): drift between them
 export const SKILL_BIG = 8 << 10
+export const skillOther = (all: AgentSkill[], s: AgentSkill) => all.find(x => x.name === s.name && x.hash !== s.hash && !!x.hash && !!s.hash)
 export const skillNotes = (all: AgentSkill[]) => {
   const agents = new Set(all.map(s => s.agent))
-  return (s: AgentSkill) => [s.bytes > SKILL_BIG && 'large', agents.size > 1 && all.every(x => x.name !== s.name || x.agent === s.agent) && `only ${AGENT_NAMES[s.agent as Agent] ?? s.agent}`].filter((x): x is string => !!x)
+  return (s: AgentSkill) => [s.bytes > SKILL_BIG && 'large', skillOther(all, s) && 'copies differ', agents.size > 1 && all.every(x => x.name !== s.name || x.agent === s.agent) && `only ${AGENT_NAMES[s.agent as Agent] ?? s.agent}`].filter((x): x is string => !!x)
 }
 export type Doctor = { views?: { n: number; perMin: number; median: number; p95: number } /* F273: how often the view is built, and its ms */; missed?: BeforeMissed /* R364 */; saves?: { text: string; slow?: true } /* E81: state.json's size and how long its last write took; slow: some held the daemon over 20 ms */; logs?: LogShape[] /* R9: daemon.log's 5 most repeated shapes of the last 24 hours (shared/logSummary.ts) */; bare?: string[] /* R5: projects whose repo says core.bare=true (gitFence.ts bareSet) */; keysLeft?: KeyLeft[] /* keychain.ts keySweep's */; path?: { from: 'shell' | 'kept' | 'bare' | 'start'; ms?: number; why?: string } /* where the daemon's PATH came from (core.ts adoptLoginPath) */; git: boolean; gh: 'missing' | 'out' | 'in'; ghCodespace?: boolean; cloudflared?: boolean; idb?: boolean; agents: { id: Agent; found: boolean; signedIn?: boolean; version?: string; untested?: string /* the version Laki was checked with, older than version (agentTested.ts) */ }[]; hooks?: { ok: boolean; why?: string }; hookFiles?: { ok: boolean; why?: string }; secrets?: { on: boolean; held: number }; backup?: { tm: boolean; spotlight: boolean; skipped?: string[] }; loose?: { project: string; loose: number }[]; starterEnv?: string[] } // starterEnv: the names this daemon's start left out of its environment (daemon/starterEnv.ts); loose (B8): projects whose git has over 20,000 loose objects; backup: worktrees out of Time Machine and Spotlight (backup.ts), skipped: why a folder wasn't marked; idb: laki screen's simulator hands; hooks: Laki's hook command runs (hook ping); hookFiles: the files that point agents at it are there and read
 // F63: a line of Settings' Needs attention (daemon/health.ts): what's wrong, where it's put right; id: what a dismissal keeps
@@ -2457,7 +2459,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 527
+export const API = 528
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

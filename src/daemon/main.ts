@@ -145,7 +145,7 @@ import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep } from './device.ts'
 import { cmdAsk, exposeAsk, fromTab, type Params, presetAsk, renameAsk, rmAsk, windowAsk, wsRmAsk } from './agentAsks.ts'
 import { devOf, devOrigins, devSocks, failsOf, FAILS_MAX, farSocks, idleLock, lock, lockedSay, lockOk, offer, OLD_PAGE, pushSub, refusedWs, saltKeep, saltOf, saltsBusy, SEALED_AGE, sealedFailed, sockDevice, UNLOCK, unlocked } from './wsGuard.ts'
-import { agentContext, agentContextOpen, mcpCheck, mcpConfirm, mcpImport } from './sees.ts'
+import { agentContext, skillCompare, agentContextOpen, mcpCheck, mcpConfirm, mcpImport } from './sees.ts'
 import { backupToday, SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackFold, stackMove, stackNew, wsRestack, wsSplitApply } from './stack.ts'
 import { tabBoxOnce, tabUnboxed } from './sandboxAsk.ts'
@@ -459,7 +459,7 @@ const api = {
   doctor: () => core.doctor(), health: (p: { from?: unknown }) => (notAgent(p, "read what needs attention in Settings"), health()), ghAccounts: (p: { from?: unknown }) => (notAgent(p, 'read which GitHub accounts gh has'), ghAccounts()), // F63; C52
   diagnostics: (p: { from?: unknown }) => (notAgent(p, 'read the diagnostics (they hold the logs)'), core.diagnostics()), // R6: laki doctor --bundle, Copy diagnostics
   agentContext: (p: In<typeof agentContext>) => (notAgent(p, "read what an agent sees (the user's rule files and MCP servers)"), agentContext(p)), // F6: Settings › Agents & profiles' What it sees, Info's
-  agentContextOpen: (p: In<typeof agentContextOpen>) => (notAgent(p, 'open a rule file in the editor'), agentContextOpen(p)),
+  agentContextOpen: (p: In<typeof agentContextOpen>) => (notAgent(p, 'open a rule file in the editor'), agentContextOpen(p)), skillCompare: (p: In<typeof skillCompare>) => (notAgent(p, "read what an agent sees (the user's skills)"), skillCompare(p)),
   hookTick: (p: { now?: number }) => (hideTick(p?.now), core.hookTick(p?.now)), // tests move the clock
   wsHide: (p: In<typeof wsHide>) => wsHide(p), // C8: out of the sidebar for some hours or until it asks
   wsShow: (p: In<typeof wsShow>) => wsShow(p),

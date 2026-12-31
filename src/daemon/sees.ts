@@ -9,6 +9,7 @@ import { closeSync, constants, existsSync, fstatSync, openSync, readdirSync, rea
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve, relative } from 'node:path'
 import { type AgentContext, type AgentRule, type AgentServer, type AgentSkill, HOME_ACCOUNT, type Memory } from '../shared/types.ts'
+import { lineDiff } from '../shared/ask.ts'
 import { codexDocMax, ruleCut, type RuleCut } from '../shared/ruleLimit.ts'
 import { findProject, memoryNote, memoryOf, openPath, rt, save, state, heldWhyFrom, presets, settingsSet } from './core.ts'
 import { accountNamed, accountUsed, homeDir } from './accounts.ts'
@@ -240,7 +241,10 @@ function tomlValue(v: string): unknown {
 const SKILL_HOMES: Record<string, string> = { gemini: '.gemini/config', grok: '.grok', opencode: '.config/opencode' } // skill.ts' AGENTS' homes
 const SKILLS_MAX = 100
 export function skillsAudit(project?: string): AgentSkill[] {
-  const out: AgentSkill[] = []
+  return skillFiles(project).map(({ text: _, ...s }) => s)
+}
+function skillFiles(project?: string): (AgentSkill & { text: string })[] {
+  const out: (AgentSkill & { text: string })[] = []
   const scan = (agent: string, dir: string, scope: AgentSkill['scope']) => {
     const from = out.length
     let names: import('node:fs').Dirent[]
@@ -266,7 +270,7 @@ export function skillsAudit(project?: string): AgentSkill[] {
         const text = buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).toString('utf8')
         const fm = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(text)?.[0] ?? ''
         const name = /^name:\s*(.+)$/m.exec(fm)?.[1]?.trim().replace(/^["']|["']$/g, '') || d.name
-        out.push({ name, agent, path, at: tilde(path), scope, bytes: st.size, approxTokens: Math.ceil(st.size / 4), frontmatterBytes: Buffer.byteLength(fm) })
+        out.push({ name, agent, path, at: tilde(path), scope, bytes: st.size, approxTokens: Math.ceil(st.size / 4), frontmatterBytes: Buffer.byteLength(fm), hash: createHash('sha256').update(text.replace(/\r\n/g, '\n').trimEnd()).update(st.size > buf.length ? String(st.size) : '').digest('hex').slice(0, 16), text })
       } finally {
         closeSync(fd)
       }
@@ -277,6 +281,21 @@ export function skillsAudit(project?: string): AgentSkill[] {
   scan('pi', join(piDir({ ...process.env, ...state.settings?.env }), 'skills'), 'home') // ~/.pi/agent/skills (its ~/.agents/skills: Codex's too, listed there)
   if (project) for (const agent of ['claude', 'codex']) scan(agent, join(project, `.${agent}`, 'skills'), 'project')
   return out
+}
+
+// F296: two copies of a skill, what differs: each one in the list above (never another file), a secret's shape masked,
+// the changed lines with two around them. Read only
+export function skillCompare(p: { project?: string; path?: string; with?: string }) {
+  const proj = p.project ? findProject(p.project) : undefined
+  const all = skillFiles(proj && !proj.kind && !proj.host ? proj.path : undefined)
+  const [a, b] = [p.path, p.with].map(x => all.find(s => s.path === x))
+  if (!a || !b || a.name !== b.name) throw new Error('two copies of one skill, from the list')
+  const said = (s: string) => redact(s.replace(/\r\n/g, '\n').trimEnd())
+  const lines = lineDiff(said(a.text), said(b.text))
+  const near = lines.map((_, i) => lines.slice(Math.max(0, i - 2), i + 3).some(l => l[0] !== ' '))
+  const diff = lines.flatMap((l, i) => (near[i] ? [...(i && !near[i - 1] ? ['…'] : []), l] : [])).slice(0, 2000).join('\n')
+  const of = (s: AgentSkill) => ({ agent: s.agent, at: s.at })
+  return { a: of(a), b: of(b), diff }
 }
 
 export function agentContext(p: { agent?: string; project?: string; profile?: string }): AgentContext {

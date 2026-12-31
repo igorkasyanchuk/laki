@@ -5074,7 +5074,7 @@ laki doctor                                             # git, gh, the agents, h
 laki doctor --fix                                       # the safe repairs first, each said: outdated skills and laki command rewritten, stale worktree links relinked, a repo's accidental core.bare=true set back to false
 laki doctor --bundle | pbcopy                           # diagnostics for a bug report (redacted): Help › Copy diagnostics too
 laki doctor --disk                                      # what each workspace takes on disk, and the free space (Settings › Resources › Disk)
-laki skills audit [--project shop]                      # every agent's skills: size, ~tokens, the large ones and ones only one agent has
+laki skills audit [--project shop]                      # every agent's skills: size, ~tokens, the large ones, ones only one agent has, copies that differ
 laki progress 40 "writing the tests"                    # in an agent's tab: its estimate, shown on the tab
 laki progress --step done:Read --step active:Parse      # its plan as steps (done, active, todo, skip): dots on its tab, the percent their share
 laki spec done 2                                        # in an agent's tab: an item of the Spec sent to it done (undo: not)

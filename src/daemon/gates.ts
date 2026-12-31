@@ -55,6 +55,7 @@ export const GATES: Record<string, Gate> = {
   agentCommands: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   agentContext: { who: 'from', agent: { no: "read what an agent sees (the user's rule files and MCP servers)" }, remote: 'no' },
   agentContextOpen: { who: 'from', agent: { no: 'open a rule file in the editor' }, remote: 'no' },
+  skillCompare: { who: 'from', agent: { no: "read what an agent sees (the user's skills)" }, remote: 'no' }, // F296
   agentLog: { who: 'from', agent: { no: "read what agents did through Laki (the user's to look back at)" }, remote: 'answer', read: true },
   agentModels: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   agentUpdate: { who: 'from', agent: { no: "update an agent's CLI (the user does, in Settings › Agents & profiles)" }, remote: 'no' },

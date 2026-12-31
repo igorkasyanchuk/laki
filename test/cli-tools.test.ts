@@ -268,6 +268,22 @@ test('laki skills audit: every agent\'s skills read only (size, ~tokens), large 
   assert.ok(!r.out.includes('fake-secret'))
   const text = await rig.cli('skills', 'audit')
   assert.match(text.out, /claude\s+huge\s+[\d.]+ KB\s+~\s*\d+ tokens .*\(large, only Claude Code\)/)
+  // F296: copies that say different things, and what differs, a key's shape masked; the same words with other line ends: none
+  const key = ['ghp', 'a1B2'.repeat(9)].join('_') // a token's shape, made here
+  const lines = Array.from({ length: 20 }, (_, i) => `step ${i}`)
+  skill(claude, 'release', lines.join('\n'))
+  skill(codex, 'release', [...lines.slice(0, 10), `use ${key}`, ...lines.slice(11)].join('\n'))
+  writeFileSync(join(codex, 'shared', 'SKILL.md'), '---\r\nname: shared\r\ndescription: x\r\n---\r\nhi\r\n')
+  const now = JSON.parse((await rig.cli('skills', 'audit', '--json')).out)
+  const of = (agent: string, name: string) => now.find((s: any) => s.agent === agent && s.name === name)
+  assert.deepEqual([of('claude', 'release').notes, of('codex', 'release').notes, of('codex', 'shared').notes], [['copies differ'], ['copies differ'], []])
+  assert.match((await rig.cli('skills', 'audit')).out, /codex\s+release .*\(copies differ\)/)
+  const cmp = await rig.rpc('skillCompare', { path: of('claude', 'release').path, with: of('codex', 'release').path })
+  assert.deepEqual(cmp.diff.split('\n').map((l: string) => l.slice(0, 7)), ['…', ' step 8', ' step 9', '-step 1', '+use ••', ' step 1', ' step 1'])
+  assert.ok(!cmp.diff.includes(key), 'masked')
+  assert.deepEqual([cmp.a.agent, cmp.b.agent], ['claude', 'codex'])
+  await assert.rejects(rig.rpc('skillCompare', { path: of('claude', 'release').path, with: join(rig.home, 'secret.md') }), /two copies of one skill/)
+  await assert.rejects(rig.rpc('skillCompare', { path: of('claude', 'release').path, with: of('codex', 'release').path, from: await rig.rpc('wsNew', { project: p.id, preset: 'claude' }).then(async (w: { id: string }) => ({ ws: w.id, tab: (await until(() => rig.tab(w.id), 'its agent')).id })) }), /an agent can't read what an agent sees/)
   assert.equal((await rig.cli('skills')).code, 1, 'skills alone: its usage')
 })
 
