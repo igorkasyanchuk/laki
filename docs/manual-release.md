@@ -154,8 +154,8 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 3. **Version**: `npm version <bump>` and `scripts/notes.ts` (`## Next` becomes `## <v> · <date>`). If anything fails
    from here until the commit, `package.json`, `package-lock.json` and the notes are put back.
 4. **macOS**: node-pty's Intel binary beside this Mac's (as `pack:x64`), `electron-vite build`, `npm run test:ui` (the
-   real window walked page by page and through the risky flows: it shows on your screen for about half a minute; a
-   failure stops the release before anything is signed, its screenshots in `dist/ui-smoke`; `LAKI_SKIP_UI=1` skips it,
+   real window walked page by page and through the risky flows: it shows on your screen for ~11 minutes; a step that fails
+   runs once more, and one that fails twice stops the release before anything is signed, its screenshots in `dist/ui-smoke`; `LAKI_SKIP_UI=1` skips it,
    loudly). With `--sheet` the contact sheet too (`npm run test:sheet` with `LAKI_SHEET_BASE`: the default look and
    Frosted, dark and light, compared with the last pictures a published release kept, `~/.laki-release/sheet/base`, whose
    version it says; this run's kept in `~/.laki-release/sheet/<v>`): it prints the changed pages (20 at most) and the

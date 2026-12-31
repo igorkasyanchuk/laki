@@ -5,35 +5,6 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
-- Glance (Labs, off until you turn it on in Settings › General › Pages): one page of cards your bots and agents keep, so you see what is new without reading every chat. They write one with `laki_glance` or `laki glance put`, the same key updates it, and steps you tick there come back to them. [Try it](laki://settings/general?spot=Pages)
-- A workspace's changes no longer count what others merged when your local `main` is behind `origin/main`: Changes, Commits, the diff size, Review and Ship all count from origin's, and from its pull request's own base when that is another branch (a base you pick yourself still wins).
-- A bot hears that what it asked another for *isn't done* once for each reason, not every time it asks about that workspace again, and can put the line off; equal updates waiting for a bot are one, so its next turn isn't spent on repeats.
-- An agent whose turn is over while its background tasks still run keeps its spinner and says *Working in the background*, with *Wait for background work* on or off, and past 20 minutes too.
-- Your press on a bot's question always gets there: while the bot works on something else it waits its turn (a restart keeps it), and when its model refuses the turn (a usage limit, no network) the question opens again and says why, instead of looking answered.
-- A bot's batch no longer keeps a step *failed* when its agent works after all (it started late, you told it to go on, or a new tab took a closed one's place): the step runs again on that agent, nothing is started twice, and its row says what its agent does and why it had failed.
-- A spend cap no longer cuts an agent off in the middle of a turn: the turn at work ends, the next one waits, and it goes by itself as the 10 minutes pass or the day turns. The tab says which cap holds it, with *Raise the limit*. Settings › Notifications › *Stop a turn at its cap* brings the hard stop back; a bot's own Spend a day and month still stop its turns.
-- A bot reads any pull request of its projects by its number (*how is #12 doing?*): its state, checks, open review threads, what it changes and its base branch's CI. Laki's own gh asks, read only; the bot never has your GitHub sign-in.
-- When this Mac loses the network, agents wait for it: what you send stays in the tab's queue, a turn the outage broke goes on by itself as the network is back, and a bot's batch or a scheduled run no longer counts it as a failure. The tab says *This Mac is offline*.
-- A bot at *Ask me* may run commands that only read without asking you each time: *Read-only commands without asking* in its Settings › Permissions, off until you turn it on. Laki checks the whole command against a short list (ls, cat, grep, du, ps…), inside the bot's folders and projects, masks keys in the output and logs each one in Activity; anything else still asks. A bot also sees this Mac's busiest processes, by name.
-- A bot's chat can live in a window of its own over every app: its ⋯ › *Detach*, or drag its row out of Laki. It hides while Laki shows that chat, and is back where you left it after a restart.
-- The quick bar's chip opens a list of everywhere it can send: a new workspace in any project, your agents (the ones that wait first) and Laki AI; ↓ in the empty box opens it too, and `@name` finds a project.
-- Extensions: a tool an agent calls can be allowed for a whole project (*Always in project …* beside *Always in <workspace>*), until its command or files change; Settings › Extensions lists it with *Revoke*. Only Laki's window gives it, never the phone or an agent.
-- Extensions: an event an extension's full queue drops is said: `laki widget events` shows *dropped by <id> (queue full)*, and its page and Settings › Extensions say how many today.
-- The Reader: a jump from Search chats reaches a message however far up it is (it reads back to it by itself, *Going to 3 Dec…*), and ⌘F has *Search earlier* when only the newest part of a long chat is read.
-- Prompt history (↑ in an empty box) searches every prompt whole, not its first line: a match far in shows the piece around it.
-- New workspace: a project with no workspace yet offers three safe first tasks (*Explain this project*, *Fix one small thing*, *Add one test*); a click only fills the box.
-- Extensions: one that talks too much can be quieted: *Its notifications* in its settings, On, Toast only (in Laki's window, nothing over other apps) or Off. An agent can't change it.
-- Extensions: *2 minutes ago*, a deploy's or a row's time and a countdown stay true between fetches; a `widget.html` gets the same with `data-ago`.
-- My Desk: ⌘Z takes back the last change of its layout (a tile moved or resized, a tab removed with its tiles in their cells), ⇧⌘Z does it again; *Take it off My Desk* has *Undo*.
-- Extensions: one that only runs in the background, or has notifications, can be *Always on* (its settings › Updates, off by default): it fetches with Laki's window closed too, every 5 minutes at most, and still tells you.
-- Extensions: an action can have a `lock`, so two agents never deploy or merge at the same time: the second waits its turn, a sixth in line is told who runs. The checker suggests it.
-- `laki widget tools` takes `--ws <ws>`, as `laki widget tool` does, so a repo's tools are listed from anywhere, and an unknown workspace is an error; `laki_extension_call` runs a repo's tool by its listed id.
-- `laki widget dev` says what the checker finds as you save, each problem once, and *✓ checks out* when the last is gone; no fetch is run for it.
-- When a Done check or *Fix failing CI* gives up after its tries, *Try with Opus · high* gives it one turn on a stronger model (or more effort) with what failed, then goes back; with nothing stronger, *Fresh eyes* opens another agent with the same text as a draft.
-- `laki ask` hears an answer with the same words as the one before (*Yes*, *Done*) at once, instead of waiting for its time limit or saying no reply came.
-- An agent several bots wait on can tell one of them alone, files too: `laki bot tell --to <bot>`, or `to` in `laki_tell_bot`.
-- An agent's long inbox comes 20 messages at a time, and only those it got are marked read, so none is lost; `laki inbox show <id>` (`id` in `laki_inbox`) reads any of them again, `--all --before <id>` goes further back.
-- An agent can ask one of your bots and get its answer as the tool's result (`laki_ask_bot`, as `laki bot ask` in a terminal): a busy bot says it's queued, so the question isn't asked twice.
 - A card that asks *Run this in …?* runs one way only: *Yes, run it*, in the tab it names (its command has no *▷ Run* any more), and the same command isn't started in a second shell while the first still runs.
 - A shared MCP server's descriptions reach agents without hidden characters (a sentence only the model would read): Settings names the tool and how many went, and a bot's *Test* says it too.
 - A bot sees both ends of a long command output (the first error and the summary), how much is left out between them and the file with all of it, instead of the last part alone.
@@ -64,6 +35,39 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Suggest* in a diff comment's box writes a GitHub suggestion with the lines you're on; sent to an agent, it reads *Replace lines 12-14 of src/a.ts with:* and the code.
 - Dependency folders are cloned into a new worktree at once on a Mac: under a second for 28,000 files, where it took about four.
 - The laki-specs skill tells agents which command ticks a step: `laki spec done` for a Spec sent to their workspace, `laki plan edit` for a page of the project.
+- Extensions: a tile with a page of its own no longer stays empty now and then after two updates in a moment.
+
+## 0.119.0 · Dec 31, 2026
+
+- Glance (Labs, off until you turn it on in Settings › General › Pages): one page of cards your bots and agents keep, so you see what is new without reading every chat. They write one with `laki_glance` or `laki glance put`, the same key updates it, and steps you tick there come back to them. [Try it](laki://settings/general?spot=Pages)
+- A workspace's changes no longer count what others merged when your local `main` is behind `origin/main`: Changes, Commits, the diff size, Review and Ship all count from origin's, and from its pull request's own base when that is another branch (a base you pick yourself still wins).
+- A bot hears that what it asked another for *isn't done* once for each reason, not every time it asks about that workspace again, and can put the line off; equal updates waiting for a bot are one, so its next turn isn't spent on repeats.
+- An agent whose turn is over while its background tasks still run keeps its spinner and says *Working in the background*, with *Wait for background work* on or off, and past 20 minutes too.
+- Your press on a bot's question always gets there: while the bot works on something else it waits its turn (a restart keeps it), and when its model refuses the turn (a usage limit, no network) the question opens again and says why, instead of looking answered.
+- A bot's batch no longer keeps a step *failed* when its agent works after all (it started late, you told it to go on, or a new tab took a closed one's place): the step runs again on that agent, nothing is started twice, and its row says what its agent does and why it had failed.
+- A spend cap no longer cuts an agent off in the middle of a turn: the turn at work ends, the next one waits, and it goes by itself as the 10 minutes pass or the day turns. The tab says which cap holds it, with *Raise the limit*. Settings › Notifications › *Stop a turn at its cap* brings the hard stop back; a bot's own Spend a day and month still stop its turns.
+- A bot reads any pull request of its projects by its number (*how is #12 doing?*): its state, checks, open review threads, what it changes and its base branch's CI. Laki's own gh asks, read only; the bot never has your GitHub sign-in.
+- When this Mac loses the network, agents wait for it: what you send stays in the tab's queue, a turn the outage broke goes on by itself as the network is back, and a bot's batch or a scheduled run no longer counts it as a failure. The tab says *This Mac is offline*.
+- A bot at *Ask me* may run commands that only read without asking you each time: *Read-only commands without asking* in its Settings › Permissions, off until you turn it on. Laki checks the whole command against a short list (ls, cat, grep, du, ps…), inside the bot's folders and projects, masks keys in the output and logs each one in Activity; anything else still asks. A bot also sees this Mac's busiest processes, by name.
+- A bot's chat can live in a window of its own over every app: its ⋯ › *Detach*, or drag its row out of Laki. It hides while Laki shows that chat, and is back where you left it after a restart.
+- The quick bar's chip opens a list of everywhere it can send: a new workspace in any project, your agents (the ones that wait first) and Laki AI; ↓ in the empty box opens it too, and `@name` finds a project.
+- Extensions: a tool an agent calls can be allowed for a whole project (*Always in project …* beside *Always in <workspace>*), until its command or files change; Settings › Extensions lists it with *Revoke*. Only Laki's window gives it, never the phone or an agent.
+- Extensions: an event an extension's full queue drops is said: `laki widget events` shows *dropped by <id> (queue full)*, and its page and Settings › Extensions say how many today.
+- The Reader: a jump from Search chats reaches a message however far up it is (it reads back to it by itself, *Going to 3 Dec…*), and ⌘F has *Search earlier* when only the newest part of a long chat is read.
+- Prompt history (↑ in an empty box) searches every prompt whole, not its first line: a match far in shows the piece around it.
+- New workspace: a project with no workspace yet offers three safe first tasks (*Explain this project*, *Fix one small thing*, *Add one test*); a click only fills the box.
+- Extensions: one that talks too much can be quieted: *Its notifications* in its settings, On, Toast only (in Laki's window, nothing over other apps) or Off. An agent can't change it.
+- Extensions: *2 minutes ago*, a deploy's or a row's time and a countdown stay true between fetches; a `widget.html` gets the same with `data-ago`.
+- My Desk: ⌘Z takes back the last change of its layout (a tile moved or resized, a tab removed with its tiles in their cells), ⇧⌘Z does it again; *Take it off My Desk* has *Undo*.
+- Extensions: one that only runs in the background, or has notifications, can be *Always on* (its settings › Updates, off by default): it fetches with Laki's window closed too, every 5 minutes at most, and still tells you.
+- Extensions: an action can have a `lock`, so two agents never deploy or merge at the same time: the second waits its turn, a sixth in line is told who runs. The checker suggests it.
+- `laki widget tools` takes `--ws <ws>`, as `laki widget tool` does, so a repo's tools are listed from anywhere, and an unknown workspace is an error; `laki_extension_call` runs a repo's tool by its listed id.
+- `laki widget dev` says what the checker finds as you save, each problem once, and *✓ checks out* when the last is gone; no fetch is run for it.
+- When a Done check or *Fix failing CI* gives up after its tries, *Try with Opus · high* gives it one turn on a stronger model (or more effort) with what failed, then goes back; with nothing stronger, *Fresh eyes* opens another agent with the same text as a draft.
+- `laki ask` hears an answer with the same words as the one before (*Yes*, *Done*) at once, instead of waiting for its time limit or saying no reply came.
+- An agent several bots wait on can tell one of them alone, files too: `laki bot tell --to <bot>`, or `to` in `laki_tell_bot`.
+- An agent's long inbox comes 20 messages at a time, and only those it got are marked read, so none is lost; `laki inbox show <id>` (`id` in `laki_inbox`) reads any of them again, `--all --before <id>` goes further back.
+- An agent can ask one of your bots and get its answer as the tool's result (`laki_ask_bot`, as `laki bot ask` in a terminal): a busy bot says it's queued, so the question isn't asked twice.
 
 ## 0.118.0 · Dec 30, 2026
 

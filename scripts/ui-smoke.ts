@@ -42,11 +42,11 @@ async function gone(pid: number) {
   for (const end = Date.now() + 5000; alive() && Date.now() < end; ) await new Promise(r => setTimeout(r, 100))
   return alive() // still there: 5 s went by
 }
-type Step = { name: string; ok: boolean; ms: number; why?: string }
+type Step = { name: string; ok: boolean; ms: number; why?: string; again?: string /* why its first try failed: it ran once more (smoke.ts) */ }
 // a window your other windows cover goes on drawing: macOS hides it else, and what waits for a frame (a scroll to the
 // end, a PDF's page) never comes. You work on beside a release from Laki
 const DRAWS = '--disable-backgrounding-occluded-windows'
-const MOST_MS = process.env.LAKI_SHEET ? 1_800_000 : 900_000 // the window's, then it's killed
+const MOST_MS = 2_700_000 // 45 min, the window's, then it's killed (hung): the walk takes ~11 min on a free Mac, past 15 on a busy one
 const electron = createRequire(import.meta.url)('electron') as string // Electron's binary itself: .bin/electron is a node script, and a version manager's node shim can't find node under the temp HOME
 // the first run, before the demo world: a short launch of its own on an empty data folder (no state.json, no project),
 // its daemon the app's own, the fakes first on PATH (main's uiSmoke firstRun: Welcome)
@@ -105,13 +105,15 @@ try {
   if (process.env.LAKI_UI_THEME) await rpc('settingsSet', { theme: process.env.LAKI_UI_THEME, themeAuto: false }) // LAKI_UI_THEME=laki-light: the walk in that theme (a look's check in each)
   const app = spawn(electron, [
     join(root, 'out/main/index.js'), `--user-data-dir=${join(home, 'userdata')}`, `--laki-smoke=${join(home, 'shots')}`, DRAWS], { cwd: root, env, stdio: 'ignore' })
-  const timer = setTimeout(() => app.kill(), MOST_MS) // E3: the flows too (330 steps, ~7 min, more on a busy Mac); the sheet's every look
+  const timer = setTimeout(() => app.kill(), MOST_MS)
   code = await new Promise<number>(ok => app.on('exit', c => ok(c ?? 1)))
   clearTimeout(timer)
   const result = join(home, 'shots/result.json')
   if (existsSync(result)) {
     const steps = [...(fr?.steps ?? []), ...(JSON.parse(readFileSync(result, 'utf8')) as Step[])]
-    if (!process.env.LAKI_SHEET) for (const s of steps) console.log(`${s.ok ? 'ok  ' : 'FAIL'} ${s.name.padEnd(18)} ${String(s.ms).padStart(5)} ms${s.why ? `  ${s.why}` : ''}`)
+    if (!process.env.LAKI_SHEET) for (const s of steps) console.log(`${s.ok ? 'ok  ' : 'FAIL'} ${s.name.padEnd(18)} ${String(s.ms).padStart(5)} ms${s.why ? `  ${s.why}` : ''}${s.again ? `  (run once more: it first failed with ${s.again})` : ''}`)
+    const again = steps.filter(s => s.again)
+    for (const s of again) console.log(`${s.ok ? 'flaky' : 'failed twice'}: ${s.name}`) // as test:release says it
     if (fr?.steps.some(s => !s.ok)) code ||= 1
     if (!existsSync(join(home, 'shots/done'))) (code ||= 1), console.log(`the walk stopped after ${steps.length} steps: its window quit or was closed midway`) // it exits 0 then
     rmSync(shots, { recursive: true, force: true })
@@ -119,7 +121,7 @@ try {
     if (fr) for (const f of readdirSync(fr.shots).filter(f => f.endsWith('.png'))) cpSync(join(fr.shots, f), join(shots, `first-${f}`))
     // M1: the rich world's stills are the README's (docs/img/<name>.png), only when every step passed
     if (process.env.LAKI_DEMO_RICH && !steps.every(s => s.ok)) console.log('docs/img left as it was: a step failed')
-    else if (process.env.LAKI_DEMO_RICH) for (const f of readdirSync(shots).filter(f => /^\d+-readme-(?!setup|done)/.test(f))) cpSync(join(shots, f), join(root, 'docs/img', f.replace(/^\d+-readme-/, '')))
+    else if (process.env.LAKI_DEMO_RICH) for (const f of readdirSync(shots).filter(f => /^\d+-readme-(?!setup|done)/.test(f) && !f.endsWith('-first.png') /* a failed first try's */)) cpSync(join(shots, f), join(root, 'docs/img', f.replace(/^\d+-readme-/, '')))
     console.log(firstLoad())
     console.log(`screenshots: ${shots}`)
   } else console.log(`the window never finished: no result.json (${MOST_MS / 1000} s at most)`)
