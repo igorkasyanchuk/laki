@@ -545,7 +545,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                             {rv.blameBox(f.path, l)}
                             <AnnotRows as={annotsOn(annots, f.path, l)} />
                             {lb.marks(f.path, l)}
-                            {lb.box && l === box && <CommentBox {...lb.box} pr={pr?.number} api={api} />}
+                            {lb.box && l === box && <CommentBox {...lb.box} pr={pr?.number} api={api} diff={byFile.get(f.path)?.lines} />}
                           </>
                         )}
                       />

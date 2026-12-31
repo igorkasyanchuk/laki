@@ -14,6 +14,7 @@ import { askScope, denyOf, diffCounts, explainWhat, askKey, letsSecret, notable,
 import { inPaths } from '../../shared/paths'
 import { isTestPath } from '../../shared/walk'
 import { ATTACH, attachments, forGitHub } from '../../shared/reviewNotes'
+import { forAgent } from './suggest'
 import { keepFile } from './PromptInput'
 import { api as daemon, bridge } from './api'
 import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
@@ -1007,6 +1008,7 @@ export function useExpand(read: (p: string) => Promise<FileContent>, ok: (p: str
 // line (the open one again: closed); box: CommentBox's own props: onClose keeps the text, onDone (sent) and onCancel (its
 // toast's Undo brings it back) drop it; drafts: the marks of the closed ones on a line, and the ones whose line is gone
 const LineDrafts = lazy(() => import('./LineDrafts'))
+const SuggestButton = lazy(() => import('./SuggestButton'))
 type LineBox = { path: string; line: DiffLine; from?: number; text: string }
 export function useLineBox(api: PanelApi) {
   const ws = api.ws ?? ''
@@ -1037,7 +1039,7 @@ export function useLineBox(api: PanelApi) {
 // a comment on one diff line (or lines: from), as it was when the box opened: to the PR on GitHub, or to the
 // workspace's agent; onAdd (the full review's): onto its list of comments instead. The text lives in the caller
 // (useLineBox): a refresh can move the line, and the box with it.
-export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, onClose, onDone, onCancel }: NonNullable<ReturnType<typeof useLineBox>['box']> & { pr?: number; api: PanelApi; onAdd?: () => void }) {
+export function CommentBox({ path, line, from, text, setText, pr, api, diff, onAdd, onClose, onDone, onCancel }: NonNullable<ReturnType<typeof useLineBox>['box']> & { pr?: number; api: PanelApi; diff?: DiffLine[] /* its file's: Suggest (F265) */; onAdd?: () => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const n = line.new ?? line.old!
@@ -1067,7 +1069,7 @@ export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, on
   const [to, setTo] = useState(api.agents[0]?.id)
   const agent = api.agents.find(a => a.id === to) ?? api.agents[0]
   const [menu, openMenu] = useMenu()
-  const toAgent = (tab = agent?.id) => go(() => api.toAgent(`About ${path}, line ${n}${line.new === undefined ? ' (removed)' : ''}: \`${line.text.slice(1).trim()}\`\n\n${text}`, true, tab))
+  const toAgent = (tab = agent?.id) => go(() => api.toAgent(`About ${path}, line ${n}${line.new === undefined ? ' (removed)' : ''}: \`${line.text.slice(1).trim()}\`\n\n${forAgent({ path, line: n, startLine: from, side: line.new === undefined ? 'LEFT' : 'RIGHT', body: text })}`, true, tab))
   const add = () => text.trim() && onAdd!()
   // the mic, as the Reader's: Voice's cloud records into the box (its words and vocabulary; a click starts, the next
   // writes it down there), else macOS dictation in the app
@@ -1150,6 +1152,7 @@ export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, on
           </>
         )}
         <span className="grow" />
+        {diff && <Suspense fallback={null}><SuggestButton diff={diff} line={line} from={from} text={text} box={box} /></Suspense>}
         {mic}
         <button className="link small" onClick={onCancel}>
           Cancel
@@ -1552,8 +1555,8 @@ function ThreadActs({ id, resolved, head, api, done }: { id: string; resolved: b
 
 // a comment's suggestion: the file's lines now (else what the review saw) and the suggested ones; Apply while they're
 // as the review saw them (an open thread, not outdated, on the new file's side), Apply all with the file's others
-function Suggested({ t, lines, text, pending = [], busy, onApply }: { t: Thread; lines: string[] } & ApplyProps) {
-  const e = !t.outdated && onApply ? editOf(t, lines) : null
+export function Suggested({ t, lines, text, pending = [], busy, onApply }: { t?: Thread /* none: a comment of yours, not posted (F265) */; lines: string[] } & ApplyProps) {
+  const e = t && !t.outdated && onApply ? editOf(t, lines) : null
   const now = e && text !== undefined ? linesAt(text, e.start, e.end) : null
   const state = !e ? '' : !now || sameLines(now, e.seen) ? 'apply' : sameLines(now, lines) ? 'applied' : 'changed'
   const was = (state === 'changed' ? now : e?.seen) ?? []
@@ -1579,7 +1582,7 @@ function Suggested({ t, lines, text, pending = [], busy, onApply }: { t: Thread;
           </button>
           {pending.length > 1 && (
             <button type="button" className="link small" disabled={busy} onClick={() => onApply!(pending)}>
-              Apply all {pending.length} in {t.path.slice(t.path.lastIndexOf('/') + 1)}
+              Apply all {pending.length} in {t!.path.slice(t!.path.lastIndexOf('/') + 1)}
             </button>
           )}
         </span>

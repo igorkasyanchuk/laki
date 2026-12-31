@@ -21,10 +21,11 @@ import { haptic } from './haptic'
 import type { AgentNote, Blame, PR, TabView } from '../../shared/types'
 import { Glyph } from './Glyph'
 import { agentNotesBy, forGitHub, type ReviewNote } from '../../shared/reviewNotes'
+import { forAgent } from './suggest'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetWords'
-import { useLineBox, GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
+import { Suggested, useLineBox, GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
@@ -33,7 +34,7 @@ import { type SymbolAsk, SymbolPop, symbolUnder } from './SymbolPop'
 import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, askText, ScrollEdge, Seg } from './ui'
 import { draftKeep, draftOf, draftSend, sendingOf } from './paneDraft'
 import { findFar, findWindow } from './findText'
-import { fileTree, findHits, hunkNext, loadedNow, prName, prNo, reviewList, reviewMap, said as sayFail } from './text'
+import { fileTree, findHits, hunkNext, loadedNow, prName, prNo, reviewList, reviewMap, said as sayFail, suggestionOf } from './text'
 import './review.css'
 import { NARROW } from './AppParts'
 import { holdAt, reviewAt, reviewPlaces } from './places'
@@ -123,7 +124,7 @@ const NOTE_TIP = { sent: 'Sent to the agent: its turn hasn\'t ended yet', change
 const where = (n: Pick<ReviewNote, 'path' | 'line' | 'startLine' | 'side'>) => `${n.path}:${n.startLine ? `${n.startLine}-` : ''}${n.line}${n.side === 'LEFT' ? ' (taken out)' : ''}`
 // the comments as one message to an agent
 export const reviewText = (notes: ReviewNote[]) =>
-  [`A review of your changes: ${notes.length} comment${notes.length === 1 ? '' : 's'}. Address each, then say what you changed.`, ...notes.map(n => `${where(n)} \`${n.quote.slice(1).trim()}\`\n${n.body}`)].join('\n\n')
+  [`A review of your changes: ${notes.length} comment${notes.length === 1 ? '' : 's'}. Address each, then say what you changed.`, ...notes.map(n => `${where(n)} \`${n.quote.slice(1).trim()}\`\n${forAgent(n)}`)].join('\n\n')
 // a folder's files and its folders, the deepest first
 const foldersOf = (p: string) => {
   const out: string[] = []
@@ -1300,7 +1301,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                             </div>
                           ))}
                           {lb.marks(f.path, l)}
-                          {lb.box && l === box && <CommentPop notes={notesEl}><CommentBox {...lb.box} api={api} onAdd={add} /></CommentPop>}
+                          {lb.box && l === box && <CommentPop notes={notesEl}><CommentBox {...lb.box} api={api} diff={byFile.get(f.path)?.lines} onAdd={add} /></CommentPop>}
                         </>
                       )}
                     />
@@ -1394,9 +1395,9 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                           onBlur={e => (setNotes(ns => ns.map(x => (x.id === n.id && e.target.value.trim() ? { ...x, body: e.target.value.trim() } : x))), setEditing(null))}
                         />
                       ) : (
-                        <p className="fr-note-body" {...act(() => setEditing(n.id))}>
-                          {n.body}
-                        </p>
+                        <div className="fr-note-body" {...act(() => setEditing(n.id))}>
+                          {(s => (s ? <>{s.rest}<Suggested lines={s.lines} /></> : n.body))(n.side === 'RIGHT' ? suggestionOf(n.body) : null)}
+                        </div>
                       )}
                     </div>
                   ))}

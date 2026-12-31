@@ -1,3 +1,5 @@
+import { suggestionFor, suggestLines } from '../src/renderer/src/suggest.ts'
+import { suggestionOf } from '../src/renderer/src/text.ts'
 import { botsDailyOk, dailyDue, dailyText } from '../src/shared/botsDaily.ts'
 import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
@@ -3331,4 +3333,15 @@ test('U221: the command held at the top: the one whose output the first row in v
   await write('\x1bc' + '9\n'.repeat(12))
   assert.deepEqual([marks.live().length, at()], [0, -1])
   assert.equal(marks.take({ k: 'D', exit: 1 }, n => term.registerMarker(n), 0)?.exit, 1)
+})
+
+test('F265: a suggestion written from the diff: its lines come back as they were; none on removed lines, or ones not in the diff', () => {
+  for (const lines of [['a', '  b'], [''], ['x', '', 'y'], ['`one`', '```ts', '````', 'c'], []]) assert.deepEqual(suggestionOf(`Try this.\n\n${suggestionFor(lines)}\n\nThanks`), { lines, rest: 'Try this.\n\n\nThanks' })
+  assert.ok(suggestionFor(['````']).startsWith('`````suggestion\n'))
+  const diff = [{ text: '@@ -10,4 +10,5 @@' }, { text: ' keep', old: 10, new: 10 }, { text: '+one', new: 11 }, { text: '+two', new: 12 }, { text: '-gone', old: 11 }, { text: ' last', old: 12, new: 13 }]
+  assert.deepEqual(suggestLines(diff, diff[3], 11), { lines: ['one', 'two'] })
+  assert.deepEqual(suggestLines(diff, diff[1]), { lines: ['keep'] })
+  assert.match((suggestLines(diff, diff[4]) as any).no, /^A removed line/)
+  assert.match((suggestLines(diff, diff[5], 12) as any).no, /^Removed lines are among these/)
+  assert.match((suggestLines(diff, diff[1], 8) as any).no, /aren't all in the diff/)
 })

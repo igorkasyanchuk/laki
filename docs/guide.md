@@ -1752,6 +1752,8 @@ line, after the tab restarts.
   Each open thread has *Reply…* (a box: *Reply*, ⌘↩, or *Reply and resolve*), *Resolve*, and *Fixed in <commit>*: one
   click replies with the PR's head commit and resolves it; a resolved one has *Unresolve*. They post as you, through
   your `gh` (an agent can't: they're yours, as a comment is); a thread GitHub marks outdated says *outdated*. GitHub only.
+  *Suggest* in a comment's box puts one of your own there: the lines you're commenting on, in a suggestion block to edit;
+  the author takes it on GitHub with a click, and an agent gets it as *Replace lines 12-14 of src/a.ts with:* and the code. Not on removed lines.
   A reviewer's suggestion (a ```` ```suggestion ```` block) shows as a small diff, the file's lines now and the
   suggested ones, with *Apply*: it writes them into the file in the workspace, only while those lines are still what
   the review saw (else *changed since the review*, and nothing is written); *Apply all* does each of a file's open

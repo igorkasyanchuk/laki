@@ -22,6 +22,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/stash.css` | StashChip.tsx's |
 | `src/renderer/src/Stash.tsx` | C59: a box's shelf of drafts put aside: hears App's key (`stashBox`), loads StashChip |
 | `src/renderer/src/StashChip.tsx` | C59: its chip, take back, trade places, Undo (lazy, with stash.css) |
+| `src/renderer/src/suggest.ts` | F265: a GitHub suggestion of yours, pure: its block (`suggestionFor`), the lines it's for (`suggestLines`), its words for an agent (`forAgent`) |
+| `src/renderer/src/SuggestButton.tsx` | F265: Suggest in a diff comment's box |
 | `src/renderer/src/TermSticky.tsx` | U221: a shell tab's command held at the terminal's top while its output fills the screen (termCmds.ts `sticky`, termLines.ts `stickyAt`) |
 | `src/renderer/src/themePeek.ts` | C65: a theme looked at in Settings, ⌥ held: the one in use (`peekOf`, `useThemePeek`) |
 | `src/renderer/src/VersionNotes.tsx` | F275: Settings › Release notes: five versions, *Show older* for 20 more |

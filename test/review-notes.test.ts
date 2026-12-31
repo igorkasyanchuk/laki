@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { forAgent, suggestionFor } from '../src/renderer/src/suggest.ts'
+import { forGitHub } from '../src/shared/reviewNotes.ts'
 import { fresh, until } from './helpers.ts'
 
 test("review notes: an agent's note on line 42 of its own workspace is listed; an edit there makes it stale; another workspace's agent is refused; Got it hides it", async t => {
@@ -64,4 +66,15 @@ test('agentNotesBy: by path:line, per file the not stale ones, a risk or a quest
   assert.deepEqual(g.files.get('b.ts'), { n: 1, risk: true, question: false })
   assert.equal(g.files.get('c.ts'), undefined, 'only stale: no count')
   assert.equal(g.n, 3)
+})
+
+test("F265: a comment with a suggestion, in an agent's words: the lines and the code; GitHub's as written; one without: as it was", () => {
+  const at = { path: 'src/a.ts', line: 14, side: 'RIGHT' as const }
+  const body = `Shorter:\n\n${suggestionFor(['const a = 1', 'const b = 2'])}`
+  assert.equal(forAgent({ ...at, startLine: 12, body }), 'Shorter:\n\nReplace lines 12-14 of src/a.ts with:\n```\nconst a = 1\nconst b = 2\n```')
+  assert.equal(forAgent({ ...at, body: suggestionFor(['x']) }), 'Replace line 14 of src/a.ts with:\n```\nx\n```')
+  assert.equal(forAgent({ ...at, startLine: 12, body: suggestionFor([]) }), 'Delete lines 12-14 of src/a.ts.')
+  assert.equal(forGitHub(body), body)
+  assert.equal(forAgent({ ...at, body: 'Why?\n```ts\nx\n```' }), 'Why?\n```ts\nx\n```')
+  assert.equal(forAgent({ ...at, side: 'LEFT', body }), body)
 })
