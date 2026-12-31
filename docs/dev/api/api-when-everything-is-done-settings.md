@@ -132,7 +132,8 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   A choice with a secret's shape in it: no buttons. The view's `popups` (`popupWaits`) are in every count too.
 - `phoneSend { path, caption }` (phoneFile.ts; `laki phone send`): the caller's workspace's file to Telegram and Slack;
   `{ sent, name, size, failed? }`, or why nothing went. `{ ws, path, byUser: true }` (U61, the window's: an agent's is
-  refused): yours, while quiet too, `from you` in its caption; every other rule holds. A bot's (A49; `laki_show`'s `to: 'phone'`,
+  refused): yours, while quiet too, `from you` in its caption; every other rule holds. C62: a bot's that went is on the tool
+  line that sent it (`AiMsg.sent`, botSteps.ts `phoneSaid`), drawn by PhoneSentCard.tsx, never a message to the model. A bot's (A49; `laki_show`'s `to: 'phone'`,
   a file after another): `chat` is main.ts' own word, the file one of showFile's for that chat, not while Recording mode is on or
   its `alerts` are off on its own turn, 10 in 10 minutes a bot.
 - `showsRecent` (U60, showWhat.ts `past`): the last 20 windows `popupShow` opened (`id`, `title`, `name`, `at`, `files`' names,

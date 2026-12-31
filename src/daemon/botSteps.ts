@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto'
 import { now } from '../shared/clock.ts'
 import { type BotStep, fit, GIVES, idsIn, resultText, type StepOut, type StepState, type StepTo, stepEnd, stepLeft, stepOf } from '../shared/botSteps.ts'
-import type { AiMsg, Tab, Workspace } from '../shared/types.ts'
+import type { AiMsg, BotSent, Tab, Workspace } from '../shared/types.ts'
 import { changed as chatChanged, thread } from './ai.ts'
 import { batchIs } from './botBatch.ts'
 import { wsOf } from './botDoing.ts'
@@ -188,4 +188,14 @@ export function stepsWire() {
   turnEnds.add((tab, o) => void (o.limit || o.again || tabEnds(tab, o.failed ? 'failed' : 'done')))
   followHooks.over = (tab, how) => tabEnds(tab, how)
   checkEnds.add((ws, tab, status) => void (['passed', 'failed', 'over'].includes(status) && amend(tab, chatsOf(tab), { check: status === 'passed' ? 'passed' : 'failed', ...numbers(ws.id) })))
+}
+// C62: a file its call sent to the phone: on that call's line in its chat (the turn's newest one of laki_show or of
+// laki phone), so it's no message and the model hears nothing of it; no such line: one of its own
+export function phoneSaid(chat: string, sent: BotSent) {
+  const t = thread(chat)
+  const from = t.chat.findLastIndex(m => m.role === 'user')
+  const its = t.chat.findLast((m, i) => i > from && m.role === 'tool' && !m.laki && /laki_show|phone/.test(m.text))
+  if (its) its.sent = [...(its.sent ?? []), sent]
+  else t.chat.push({ role: 'tool', text: 'phone', at: sent.at, sent: [sent] })
+  chatChanged(t)
 }

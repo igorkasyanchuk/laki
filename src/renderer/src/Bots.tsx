@@ -1494,7 +1494,7 @@ function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage,
     }
   }
   // U161: the messages, drawn again as the chat, its bot or the view moves, never for a letter typed in the box
-  const column = useMemo(() => groups.map((g, i) => [i > 0 && i === newFrom && <div key="new" ref={newLine} className="bot-new" role="separator">New</div>, Array.isArray(g) ? <Fragment key={i}><BotSteps list={g} live={!!d?.busy && i === groups.length - 1} view={view} path={[b.id]} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...mine(g)} />]), [d, groups, open, newFrom, b, view, chat, link, thread?.id, onThread, onStart, onPage])
+  const column = useMemo(() => groups.map((g, i) => [i > 0 && i === newFrom && <div key="new" ref={newLine} className="bot-new" role="separator">New</div>, Array.isArray(g) ? <Fragment key={i}><BotSteps list={g} live={!!d?.busy && i === groups.length - 1} view={view} path={[b.id]} chat={chat} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...mine(g)} />]), [d, groups, open, newFrom, b, view, chat, link, thread?.id, onThread, onStart, onPage])
   // X18: a line that is only the path of one of its pages: a card, run at a click
   const lone = useMemo(() => (r: { ref: string; as: string }, p: React.ReactNode) => (r.as !== 'img' && isPage(r.ref) ? <PageCard bot={b.id} path={r.ref.replace(/^file:\/\//, '')} fallback={p} /> : p), [b.id])
   return (

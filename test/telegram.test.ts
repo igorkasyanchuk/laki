@@ -3,7 +3,7 @@
 // poll's 409 and 401; the old webhook format migrated
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -1460,6 +1460,20 @@ test("A49: a bot's file: into a topic of its own, its name on it; a reply, or wo
   assert.deepEqual(b.of('createForumTopic').map(c => c.body.name), ['Reporter'])
   assert.match(photo.body.caption, /^This week\s+<i>Reporter · report<\/i>$/)
   const topic = Number(photo.body.message_thread_id)
+  // C62: it's in the bot's chat too, on the line of the call that sent it, and the model reads nothing of it
+  const lines = async () => ((await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat as any[]).filter(m => m.sent)
+  const [first] = await lines()
+  assert.deepEqual([first.role, first.sent.map((s: any) => [s.path, s.name, s.size, s.caption, s.to])], ['tool', [[realpathSync(png), 'chart.jpg', 8, 'This week', ['Telegram']]]])
+  assert.ok(first.sent[0].at > 0)
+  or.answers.push(reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_show', arguments: JSON.stringify({ to: 'phone', files: [png], title: 'Again' }) } }] }), reply({ content: 'There.' }), reply({ content: 'Fine.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'to my phone' })
+  const shown = (await lines()).at(-1)
+  assert.match(shown.text, /laki_show/)
+  assert.deepEqual(shown.sent.map((s: any) => [s.name, s.caption]), [['chart.jpg', 'Again']])
+  await assert.rejects(send({ path: join(me.storage, 'none.png') }))
+  assert.equal((await lines()).length, 2, 'not sent: nothing there')
+  await rig.rpc('botAsk', { id: bot.id, text: 'thanks' })
+  assert.deepEqual(or.hits.at(-1)!.body.messages.filter((m: any) => m.role === 'user').slice(-2).map((m: any) => /to my phone|thanks/.exec(JSON.stringify(m.content))?.[0]), ['to my phone', 'thanks'], 'no message of it')
   // a chat the caller names counts for nothing: whose bot it is, is main's word
   await assert.rejects(rig.rpc('phoneSend', { path: png, chat: `bot:${bot.id}` }), /in a workspace only/)
   // a reply to the file, and plain words in its topic
@@ -1497,7 +1511,7 @@ test("A49: a bot's file: into a topic of its own, its name on it; a reply, or wo
   await assert.rejects(send(), /is muted/)
   await rig.rpc('wsSet', { id: mine.id, muted: false })
   assert.equal(b.calls.filter(c => /^send(Photo|Document)$/.test(c.method)).length, n)
-  for (let i = 0; i < 8; i++) await send()
+  for (let i = 0; i < 7; i++) await send()
   await assert.rejects(send(), /10 files in 10 minutes at most from a bot/)
   // the bot gone: its topic too
   await rig.rpc('botRm', { id: bot.id })

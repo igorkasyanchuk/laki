@@ -1,7 +1,7 @@
 // U169: a bot's steps in its chat (shared/botSteps.ts): at work, each in order with the active one last; over, one line
 // (Worked 4 min · 12 steps · 1 failed) that opens. A step opens to its facts; the work it gave to others stands under it,
 // live from the view, and a bot's opens to that bot's own steps. Nothing of a call's arguments or results is drawn
-import { type ReactNode, useEffect, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
 import { delegateLine, failedWords, groupWork, MARKS, STEP_DEPTH, stepMark, stepRows, stepSays, type StepTo, stepWords, WHY_SAYS } from '../../shared/botSteps'
 import type { AiMsg, View } from '../../shared/types'
 import { Made } from './Ai'
@@ -22,7 +22,8 @@ const Mark = ({ is }: { is: keyof typeof MARKS }) => (
   </span>
 )
 
-export function BotSteps({ list, live, view, path }: { list: AiMsg[]; live?: boolean; view: View; path: string[] /* the bots whose steps these are under, this one last */ }) {
+const PhoneSentCard = lazy(() => import('./PhoneSentCard'))
+export function BotSteps({ list, live, view, path, chat = '' }: { list: AiMsg[]; live?: boolean; view: View; path: string[] /* the bots whose steps these are under, this one last */; chat?: string }) {
   const [open, setOpen] = useState(!!live)
   const [all, setAll] = useState(false)
   useEffect(() => setOpen(!!live), [live]) // over: folded to its line; at work again (a turn that goes on): shown
@@ -56,6 +57,13 @@ export function BotSteps({ list, live, view, path }: { list: AiMsg[]; live?: boo
         )}
       </details>
       {!live && <Made list={list} />}
+      {list.some(m => m.sent) && (
+        <Suspense fallback={null}>
+          {list.flatMap(m => m.sent ?? []).map((s, i) => (
+            <PhoneSentCard key={i} s={s} chat={chat} />
+          ))}
+        </Suspense>
+      )}
     </>
   )
 }

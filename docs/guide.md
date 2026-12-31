@@ -3055,7 +3055,8 @@ Push when that's how your pushes go. It opens in the workspace's Artifacts there
 folder. 50 MB at most. On Telegram a JPEG shows inline; a screenshot (PNG, WebP) goes as a file, as sharp as it is:
 `--as photo` or `--as document` picks. Telegram at *Notify* gets none. Your reply to it goes to that agent.
 A bot sends one too (what it may show you; `laki_show` with `to: "phone"`), into a Telegram topic and a Slack thread of its own:
-your reply there, or a photo with a few words, goes to the bot. Not with its *Alerts & popups* off, nor in Recording mode.
+your reply there, or a photo with a few words, goes to the bot. Its chat in Laki shows what it sent too, where it sent it: the
+picture or video, any other file with *Open*, its words, and where it went (*Sent to Telegram · 14:22*). Not with its *Alerts & popups* off, nor in Recording mode.
 Nothing goes while Do not disturb is on, from a muted workspace, or to a Telegram that gets titles only; text with what looks like a key in it never does.
 You can send one too, while quiet or not: an artifact's menu › *Send to phone*, or the phone button of a window that shows a file.
 
