@@ -351,6 +351,7 @@ function patch(b: Bot, o: Record<string, unknown>) {
     if (t !== 0 && !(t > now() && t <= now() + 7 * 86400e3)) throw new Error('snooze: a time ahead, a week at most')
     b.snooze = t || undefined
   }
+  if (o.wakeWhole !== undefined) b.wakeWhole = o.wakeWhole === true || undefined // A358
   if (o.wakeModel !== undefined) b.wakeModel = line(o.wakeModel, 120) || undefined // K7: its own turns' model
   if (o.wip !== undefined) {
     const n = o.wip === null || o.wip === '' ? undefined : Number(o.wip)
@@ -636,7 +637,7 @@ export function botDraft(o: Record<string, unknown>): Bot {
   return b
 }
 export function botSet(o: { id: string; acts?: unknown; name?: string; about?: string; instructions?: string | null; goal?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null; under?: string | null; router?: boolean | null; routes?: string | null
-  capMonth?: number | null /* A143 */; burnCap?: number | null /* U241 */; answerAgents?: boolean | null /* A67 */; muteWs?: boolean | null; idleMax?: number | null /* W31 */; queue?: boolean | null; queuePaused?: null /* A187 */; capAdd?: number /* A332 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
+  wakeWhole?: boolean | null /* A358 */; capMonth?: number | null /* A143 */; burnCap?: number | null /* U241 */; answerAgents?: boolean | null /* A67 */; muteWs?: boolean | null; idleMax?: number | null /* W31 */; queue?: boolean | null; queuePaused?: null /* A187 */; capAdd?: number /* A332 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   const was = b.tasks?.map(t => ({ ...t })) ?? []

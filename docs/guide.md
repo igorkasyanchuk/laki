@@ -3617,6 +3617,9 @@ folders, sites, vault, tools and Never ask me are set in the app.
   tab's box for you to answer otherwise.
 - **Wake-up model** (Settings › Runs with): the model of its own turns (its workspaces' news, check-ins, routines,
   other bots' messages); yours run on its main model. A cheaper one saves its spend.
+- **Short context for wake-ups** (Settings › Runs with, on): in a long chat (over 40 messages, or 40k tokens) those turns get its rules,
+  memory, open tasks, a summary of the chat and its last few messages, not all of it: a fraction of the tokens. Your own message goes on with
+  the whole chat, and hears what they said. Under each wake-up: what its turn took (*18.0k · $0.06*; on a plan, *in your plan*).
 - **Duplicate** and **Export…** (its ⋯): a copy with your memory lines, or a file of its setup (no permissions,
   folders, vault or accounts). *New bot › Import a file…* makes one from a file: at *Laki only*, its projects matched
   by name, its routines off till you turn them on.

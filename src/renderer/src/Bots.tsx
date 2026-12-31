@@ -1894,6 +1894,11 @@ function BotSettings({ vault, b, view, groups, undo }: { vault?: boolean /* A341
         <ModelPicker agent={backend} preset={b.preset} value={b.wakeModel} label={name} placeholder="the one above" onChange={m => void set({ wakeModel: m ?? '' })} />
       </BotField>
     ),
+    wakeShort: name => hasCap(view, 'wake.short') && (
+      <BotField name={name} says="Its own turns get its rules, memory, open tasks, a summary of the chat and its last messages, not the whole chat, once that is long: a fraction of the tokens. Your messages always go on with all of it.">
+        <Switch on={!b.wakeWhole} tip={name} onChange={on => void set({ wakeWhole: !on })} />
+      </BotField>
+    ),
     claudeToken: () => b.claudeToken && <BotSignIn b={b} />,
     fallbacks: name => <BotFallbacks b={b} set={set} name={name} />,
     projects: name => (

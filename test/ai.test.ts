@@ -1855,7 +1855,7 @@ test("Explain an ask: a command past 2,000 characters says it was cut (the promp
 })
 
 test("A8: the turns left out of a long chat go as one short note of their first words (1,500 characters at most)", async () => {
-  const { leftOut } = await import('../src/daemon/ai.ts')
+  const { leftOut } = await import('../src/daemon/aiSum.ts')
   const big = 'x'.repeat(30_000)
   const chat = [
     { role: 'user', text: 'Pick Postgres or SQLite?', at: 1 },

@@ -811,6 +811,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
         <summary>
           {at}
           <b>Laki</b> {lakiLines(m.text)}
+          {m.spent && <span className="muted" data-tip="What the turn this began took: tokens in and out, and their price when it's known"> · {tokens(m.spent.tokens)}{m.spent.plan ? ' · in your plan' : m.spent.usd !== undefined ? ` · $${m.spent.usd.toFixed(2)}` : ''}</span>}
         </summary>
         <UiBlocks.Provider value={draw}>
           <Markdown src={uiCap(m.text.split('\n').slice(1).join('\n'))} chat />

@@ -33,6 +33,7 @@ test("bot powers: merge at the user's own word, a card from a routine, failing a
   await rig.rpc('settingsSet', { bots: true })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const bot = await rig.rpc('botAdd', { name: 'Maintainer', projects: [p.id] })
+  await rig.rpc('botSet', { id: bot.id, wakeWhole: true }) // A358: past 40 messages a wake-up's summary would take an answer
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'deps', bot: bot.id, botKey: BOT_KEY })
   const tab = await until(() => rig.tab(ws.id), 'its agent')
   await rig.rpc('botFollow', { id: bot.id, ws: ws.id, on: false }) // its PR's events wake it no more: each turn here is the test's

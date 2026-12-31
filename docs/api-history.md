@@ -542,3 +542,4 @@ needs no bump: `settingsSet` keeps any field.
 531: `scheduleFail`: a scheduled run's own agent says it couldn't do its task; `laki schedule fail`, `laki_run_failed` (W123)
 532: `botVaultSet`'s `ends`, a vault entry's `ends` and `refused`, `HealthRow.link` (A341); cap `vault.ends`
 533: a bot's task's `due` (`botTasks`, `botTask`'s `due`), `botTaskStuck`'s `due`, `BotStuck.due` (A342); cap `bot.due`
+534: a bot's `wakeWhole`, a wake-up message's `spent` (A358); cap `wake.short`

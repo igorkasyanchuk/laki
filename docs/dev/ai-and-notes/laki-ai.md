@@ -322,3 +322,8 @@ R374, a plain question's answer (`aiAnswer`, no act) goes once or its card is op
 on the Mac's rpc, in its chat's queue (kept in the chat's file with it, so a restart sends it on). A turn that fails before a tool call and that you didn't stop
 was never read: its line goes, `picked` too, and the chat says why. A follow or batch card is in `acting` while its pick is done, so a second press is refused.
 Tested in `test/ask-answer.test.ts`.
+
+A358 (`aiSum.ts`, with A8's `leftOut` and `leftNote`): a bot's own turn (`itsOwn` in `aiAsk`) in a chat over 40 messages or 40k tokens of context (`shortOf`; `Bot.wakeWhole`: never) has `Opts.short`: the last messages from an ask
+on (6, 16,000 characters) and what's left out, summed up by the turn's own backend (`noteOf`, kept as `t.sum`, again only once 10 more are left out; its cost the bot's), with its open tasks. A CLI runs it in a session of
+its own (`sessionKey` ends `:short`, dropped with the turn), so the chat's main one is as it was: at your next message `missing` tells it what the wake-up said. `lastIn` (the context meter, Fresh chat) stays the main one's.
+`AiMsg.spent` on the wake-up: its tokens, and its price when one is known (a plan's: none).
