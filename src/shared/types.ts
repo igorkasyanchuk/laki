@@ -1024,6 +1024,7 @@ export type Settings = {
   termPictures?: boolean // a terminal's last pictures pasted or dropped, as chips at its top (Term.tsx TermPics; unset: on)
   termCursorGlide?: boolean // Settings › Terminal › Smooth cursor: the cursor glides to its cell (termCursor.ts; unset: off)
   editKeys?: boolean // the terminal's ⌘← ⌘→ ⌘⌫ ⌥← ⌥→ as macOS editors have them (unset: on)
+  termLocal?: 'out' | 'laki' // C64: a localhost link ⌘-clicked in a terminal: your browser (unset) or a Browser page in Laki; ⌘⌥: the other
   fileClick?: 'preview' | 'editor' // a file path ⌘-clicked in a terminal (src/app.ts:42): Laki's preview (unset) or your editor; ⌘⌥: the other
   notify?: boolean
   prIcon?: boolean // the sidebar marks a workspace with a PR (unset: on)

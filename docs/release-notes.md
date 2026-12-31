@@ -44,6 +44,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `#` in a bot's box finds the issues and pull requests of its projects, and the Issue tab has *Send to bot ›*: the bot's chat opens with the title and link in its box.
 - What a bot sends to your phone shows in its chat too, where it sent it: the picture or video, any other file with *Open*, its words and where it went.
 - A browser page you lent to an agent shows it: a pointer in place of the globe on its sidebar row, with whose it is and till when, *Take back* in the row's menu, a thin frame over the page, and one question before you close it.
+- Settings › Terminal › *A localhost link clicked*: a dev server's link in a terminal can open in Laki's own browser, in the page that shows it already; ⌘⌥-click goes the other way, and a right click on any link offers both. Off until you pick it.
 
 ## 0.118.0 · Dec 30, 2026
 

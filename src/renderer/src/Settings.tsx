@@ -143,7 +143,7 @@ export type AppSettings = Paint & {
   termClip?: 'ask' | 'all' | 'never' // OSC 52: a program's copy to the clipboard (Body's clipCopy; unset: ask, shells only)
   termPictures?: boolean // a terminal's recent pictures as chips (unset: on)
   editKeys?: boolean // ⌘← ⌘→ ⌘⌫ ⌥← ⌥→ as macOS editors have them (unset: on)
-  fileClick?: 'preview' | 'editor' // a file path clicked in a terminal: Laki's preview (unset) or your editor
+  termLocal?: 'out' | 'laki'; fileClick?: 'preview' | 'editor' // a file path clicked in a terminal: Laki's preview (unset) or your editor
   lineHeight?: number
   letterSpacing?: number // px
   fontWeight?: string // 300…700
@@ -2623,7 +2623,7 @@ export function SettingsPage(p: {
                   <Switch className="switch-row" on={s.editKeys !== false} onChange={v => set({ editKeys: v })}>
                     <Says title="Mac editing keys" hint="⌘← ⌘→ to the line's start and end, ⌥← ⌥→ a word at a time, ⌘⌫ the line before the cursor" />
                   </Switch>
-                  {row('A file path clicked', "⌘-click on src/app.ts:42 in a terminal; ⌘⌥-click opens it the other way", 'fileClick', 'preview', ['preview', 'editor'], v => (v === 'editor' ? 'Your editor (Open in)' : "Laki's preview, at its line"))} {row('Screen reader', "VoiceOver reads a terminal's text and what's new in it. Auto: while a screen reader is on, on this Mac", 'screenReader', 'auto', ['auto', 'on', 'off'], v => ({ auto: 'Auto', on: 'On', off: 'Off' })[v])} {row('Hear the tool', "A screen reader also hears which tool an agent runs now (Claude Code's), every 5 seconds at most; not in Quiet nor for a muted workspace", 'sayTools', 'off', ['off', 'on'], v => (v === 'on' ? 'On' : 'Off'))}
+                  {row('A file path clicked', "⌘-click on src/app.ts:42 in a terminal; ⌘⌥-click opens it the other way", 'fileClick', 'preview', ['preview', 'editor'], v => (v === 'editor' ? 'Your editor (Open in)' : "Laki's preview, at its line"))} {row('A localhost link clicked', '⌘-click on http://localhost:5173 in a terminal; ⌘⌥-click opens it the other way', 'termLocal', 'out', ['out', 'laki'], v => (v === 'laki' ? 'A Browser page in Laki' : 'Your browser'))} {row('Screen reader', "VoiceOver reads a terminal's text and what's new in it. Auto: while a screen reader is on, on this Mac", 'screenReader', 'auto', ['auto', 'on', 'off'], v => ({ auto: 'Auto', on: 'On', off: 'Off' })[v])} {row('Hear the tool', "A screen reader also hears which tool an agent runs now (Claude Code's), every 5 seconds at most; not in Quiet nor for a muted workspace", 'sayTools', 'off', ['off', 'on'], v => (v === 'on' ? 'On' : 'Off'))}
                 </div>
               </Group>
             </>

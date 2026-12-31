@@ -497,7 +497,7 @@ export type AppBase = {
   labelApi: (w: WorkspaceView) => LabelApi
   pageSeen: (id: string, url: string, title: string) => void
   paneDeps: (id: string) => unknown[]
-  paneNow: RefObject<{ openPath: (tab: string, path: string) => Promise<void>; openCode: (tab: string) => (path: string, line: number | undefined, other: boolean) => undefined; selectionTo: (id: string) => (text: string, how: SelectionUse) => void; peekImage: (id: string) => (path: string) => Promise<string | null | undefined>; peekDoc: (id: string) => (path: string) => Promise<PeekText | undefined | null>; readerApi: ReaderApi; turnApi: (ws: string) => TurnApi; }>
+  paneNow: RefObject<{ inLaki: (uri: string) => void; openPath: (tab: string, path: string) => Promise<void>; openCode: (tab: string) => (path: string, line: number | undefined, other: boolean) => undefined; selectionTo: (id: string) => (text: string, how: SelectionUse) => void; peekImage: (id: string) => (path: string) => Promise<string | null | undefined>; peekDoc: (id: string) => (path: string) => Promise<PeekText | undefined | null>; readerApi: ReaderApi; turnApi: (ws: string) => TurnApi; }>
   previewW: number | null
   queueRemove: (t: TabView, i?: number) => void
   queueSave: (t: TabView, queue: string[], was: string[], from?: Places) => Promise<boolean>

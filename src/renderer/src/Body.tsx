@@ -1,6 +1,7 @@
 // the main area's body (App's .body): the workspace's panes, the file preview, the side panel and Review tab, the
 // empty page, a Browsers page; App's, read from AppCtx
 import { ElicitStrip } from './Elicit'
+import { localUrl } from './termLinks'
 import type { AppCtx } from './appCtx'
 import type { ConsultRecord } from '../../shared/types'
 import type { SharedBoard, TeamMsg } from './Info'
@@ -158,6 +159,9 @@ export function bodyOf(app: AppCtx) {
     if (to.length) toast(says, () => void attach(to[0].w).catch(fail), to[0].label, true, false, 12_000, [...(to.length > 1 ? [pick] : []), open, ...more])
     else toast(says, open.run, open.label, true, false, undefined, more)
   }
+  // C64: a terminal's localhost link in Laki's browser; never in an SSH host's tab
+  const inLaki = (uri: string) => paneNow.current.inLaki(uri)
+  const hostOf = (tab: string) => view.workspaces.find(w => w.id === view.tabs.find(t => t.id === tab)?.workspace)?.host
   // Lend to agent (Browser.tsx): the workspaces with an agent tab, each by its agent and name; the one this page is lent to
   const lendOf = (browser: string) => {
     const agents = live.filter(w => w.browser === undefined && !w.term).flatMap(w => (t => (t ? [{ ws: w.id, label: `${t.name} · ${wsName(w)}` }] : []))(view.tabs.find(t => t.workspace === w.id && t.kind === 'agent')))
@@ -215,6 +219,7 @@ export function bodyOf(app: AppCtx) {
                     onQuick={(text, words, now) => (to => to && void call<{ queued?: number }>('send', { target: to.id, text: replyText(text, words), ...(!now ? { enter: false } : to.kind === 'agent' && { whenIdle: true, steer: true }) }).then(r => (now ? done(sentWords(r, to.name)) : xterms.get(to.id)?.focus()), () => {}))(replyTo(id)[0])}
                     onSelection={(text, how) => paneNow.current.selectionTo(id)(text, how)}
                     onCode={(path, line, other) => paneNow.current.openCode(id)(path, line, other)}
+                    links={bridge && !hostOf(id) ? { to: settings.termLocal, open: inLaki, menu: (e, uri, out) => openMenu(e, [...(localUrl(uri) ? [{ label: 'Open in Laki', icon: 'globe' as const, run: () => inLaki(uri) }] : []), { label: 'Open in your browser', icon: 'arrowUpRight', run: out }, { label: 'Copy link', icon: 'copy', run: () => void navigator.clipboard.writeText(uri) }]) } : undefined}
                     codeTo={settings.fileClick === 'editor' ? 'editor' : 'preview'}
                     image={path => paneNow.current.peekImage(id)(path)}
                     text={path => paneNow.current.peekDoc(id)(path)}

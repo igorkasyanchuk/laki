@@ -27,7 +27,7 @@ import type { SelReply } from '../../shared/nextStep'
 import { still } from './motion'
 import { glideCursor, glideTheme } from './termCursor'
 import { cellRange, wrappedLine } from './termLines'
-import { urlOpens } from './termLinks'
+import { linkTo, localUrl, urlOpens } from './termLinks'
 import { osc52, pasteSafe } from '../../shared/osc52'
 import { cmdsIn, termCmds } from './termCmds'
 import { termBroadcast } from './termBc'
@@ -87,6 +87,7 @@ export function Term({
   onQuick,
   onCode,
   codeTo = 'preview',
+  links,
   image,
   text,
   cwd,
@@ -116,6 +117,7 @@ export function Term({
   onQuick?: QuickUse
   onSelection?: (text: string, how: SelectionUse) => void // ⌥ held by Reply: the selection as a new workspace's, tab's or Laki AI's prompt
   onCode?: (path: string, line: number | undefined, other: boolean) => void // a file path in its text clicked (other: ⌥ held)
+  links?: { to?: 'out' | 'laki'; open: (uri: string) => void; menu: (e: React.MouseEvent, uri: string, out: () => void) => void } // C64: a localhost link in Laki's browser, and a link's right click (none: a host's, a phone's)
   codeTo?: 'preview' | 'editor' // where a click opens one (Settings' fileClick), for its hover's words
   image?: (path: string) => Promise<string | undefined | null> // a hovered picture's data URL (an absolute path); null: no card
   text?: (path: string) => Promise<PeekText | undefined | null> // a hovered Markdown file's text (an absolute path); null: no card
@@ -140,8 +142,10 @@ export function Term({
   const box = useRef<HTMLDivElement>(null)
   const file = useRef(onFile)
   file.current = onFile
-  const props = useRef({ onReply, onSelection, onCode, codeTo, image, text, cwd, where, onClip, pasteGuard })
-  props.current = { onReply, onSelection, onCode, codeTo, image, text, cwd, where, onClip, pasteGuard }
+  const linkAt = useRef('') // the web link under the mouse
+  const outRef = useRef((_: string) => {})
+  const props = useRef({ onReply, onSelection, onCode, codeTo, links, image, text, cwd, where, onClip, pasteGuard })
+  props.current = { onReply, onSelection, onCode, codeTo, links, image, text, cwd, where, onClip, pasteGuard }
   // a link's hover card (LinkPeek): shown 400 ms after the pointer rests on one, gone 600 ms after it leaves the card. xterm
   // drops the hovered link as its rows redraw and finds it again at once (a leave, then a hover): a TUI that redraws
   // often (claude's and codex's spinners) would start the wait over each time, so a card on its way, or shown, for that
@@ -211,15 +215,15 @@ export function Term({
       // (a phone, no bridge) a tap opens a web one. main opens http(s) only
       linkHandler: {
         allowNonHttpProtocols: true,
-        activate: (e, uri) => (/^https?:/i.test(uri) ? (e.metaKey || !bridge) && openLink(uri) : filePath(uri) && (e.metaKey || (e.ctrlKey && !tracked())) && file.current?.(filePath(uri))),
-        hover: (e, uri) => ((over = true), !peekOn(e, uri) && box.current && (box.current.title = `${filePath(uri) || uri}\n⌘-click to open`)),
-        leave: () => ((over = false), peekOff(), box.current && (box.current.title = '')),
+        activate: (e, uri) => (/^https?:/i.test(uri) ? (e.metaKey || !bridge) && openLink(uri, e.altKey) : filePath(uri) && (e.metaKey || (e.ctrlKey && !tracked())) && file.current?.(filePath(uri))),
+        hover: (e, uri) => ((over = true), (linkAt.current = /^https?:/i.test(uri) ? uri : ''), !peekOn(e, uri) && box.current && (box.current.title = `${filePath(uri) || uri}\n${linkSays(uri)}`)),
+        leave: () => ((over = false), (linkAt.current = ''), peekOff(), box.current && (box.current.title = '')),
       },
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
     // a plain URL (its words are its address): ⌘-click, a tap in a browser elsewhere (termLinks.ts urlOpens)
-    term.loadAddon(new WebLinksAddon((e, uri) => urlOpens(e, !!bridge) && openLink(uri), { hover: (e, uri) => ((over = true), !peekOn(e, uri) && box.current && (box.current.title = bridge ? `${uri}\n⌘-click to open` : uri)), leave: () => ((over = false), peekOff(), box.current && (box.current.title = '')) }))
+    term.loadAddon(new WebLinksAddon((e, uri) => urlOpens(e, !!bridge) && openLink(uri, e.altKey), { hover: (e, uri) => ((over = true), (linkAt.current = uri), !peekOn(e, uri) && box.current && (box.current.title = bridge ? `${uri}\n${linkSays(uri)}` : uri)), leave: () => ((over = false), (linkAt.current = ''), peekOff(), box.current && (box.current.title = '')) }))
     term.registerLinkProvider({
       provideLinks: (y, cb) => {
         // the whole line row y is in: a path wrapped over rows is one link on each of them (termLines.ts)
@@ -262,7 +266,9 @@ export function Term({
     const tracked = () => term.modes.mouseTrackingMode !== 'none'
     // #8: a sign-in link whose callback is this machine's localhost: on an SSH host's tab the daemon catches it here
     // for the host first (mcpRelay.ts), then it opens; a phone's browser can't take it: no relay there
-    const openLink = (uri: string) => void (bridge && /[?&]redirect_uri=http(%3A|:)(%2F|\/){2}(localhost|127\.0\.0\.1)/i.test(uri) ? api.call('mcpRelay', { tab, url: uri }).catch(e => void ask("This sign-in can't finish on the host", { text: (e as Error).message, ok: 'OK' })) : Promise.resolve()).finally(() => openExternal(uri))
+    const linkSays = (uri: string) => (l => (l && localUrl(uri) ? (say => `⌘-click: ${say(false)} · ⌘⌥-click: ${say(true)}`)((alt: boolean) => (linkTo(uri, l.to, alt) === 'laki' ? "Laki's browser" : 'your browser')) : '⌘-click to open'))(props.current.links)
+    const openLink = (uri: string, alt = false) => (l => (l && linkTo(uri, l.to, alt) === 'laki' ? l.open(uri) : outLink(uri)))(props.current.links)
+    const outLink = (outRef.current = (uri: string) => void (bridge && /[?&]redirect_uri=http(%3A|:)(%2F|\/){2}(localhost|127\.0\.0\.1)/i.test(uri) ? api.call('mcpRelay', { tab, url: uri }).catch(e => void ask("This sign-in can't finish on the host", { text: (e as Error).message, ok: 'OK' })) : Promise.resolve()).finally(() => openExternal(uri)))
     term.element?.querySelector('.xterm-screen')?.addEventListener('mousedown', e => {
       const m = e as MouseEvent
       if (!m.metaKey || m.button !== 0 || !over || !tracked()) return
@@ -475,6 +481,7 @@ export function Term({
           const r = xt?.term.element?.querySelector('.xterm-screen')?.getBoundingClientRect()
           const run = onCmdMenu && r && xt!.term.modes.mouseTrackingMode === 'none' ? cmdsIn.get(tab)?.text(Math.floor(((e.clientY - r.top) / r.height) * xt!.term.rows)) : undefined
           if (run?.out.trim()) e.preventDefault(), onCmdMenu!(e, run) // it printed nothing: main's Copy and Paste (U174)
+          else if (links && linkAt.current) (uri => (e.preventDefault(), links.menu(e, uri, () => outRef.current(uri))))(linkAt.current) // C64
           else if (xt && xt.term.modes.mouseTrackingMode !== 'none') e.preventDefault() // the program's click
         }}
         data-tab={readOnly ? undefined : tab} // App's Send and next key: an agent's ⏎, then the next tab

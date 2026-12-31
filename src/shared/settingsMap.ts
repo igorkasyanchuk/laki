@@ -171,6 +171,7 @@ export const FIND: [string, string, string?][] = [
   ['terminal', 'Programs may copy to the clipboard', 'osc 52 osc52 clipboard copy vim tmux ssh neovim remote yank'],
   ['terminal', 'Recent pictures on a terminal', 'image screenshot paste drop chips thumbnail picture reveal finder'],
   ['terminal', 'A file path clicked', 'file link open editor preview line'],
+  ['terminal', 'A localhost link clicked', 'url address dev server browser open in laki'],
   ['terminal', 'Mac editing keys', '⌘← ⌘→ ⌥← ⌥→ ⌘⌫ cmd option arrow keys line start end word caret cursor home natural text editing iterm'],
   ['terminal', 'Inset panes', 'cards margins rounded nested panels gap'],
   ['terminal', 'Dim other panes', 'split focus fade'],

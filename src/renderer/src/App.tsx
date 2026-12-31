@@ -87,7 +87,7 @@ import { extCfgOf } from './ExtCfg'
 import { docOf, hiddenNames, useWinTitle, veiledWs } from './winTitle'
 import { releaseNotes } from './releaseNotes'
 import { clockPrefs } from './clock'
-import { railPick } from './termLinks'
+import { pageOf, railPick } from './termLinks'
 import { type ClosedPage, closedPop, closedPush, KEPT_KEY, keptLoad } from './closedPages'
 import { linkedWs, routeLink, useBgUrl, useFolderDrop } from './appRoutes'
 import { type RunTo, runWhere } from './links'
@@ -1912,8 +1912,10 @@ export function App() {
     fork: t => void call<WorkspaceView>('turnFork', { ws, n: t.n }).then(w => showNew(w.id), () => {}),
   })
   // a kept pane's (ui.tsx Kept) terminal, Reader and turns call the latest render's, never the one it was kept from
-  const paneNow = useRef({ openPath, openCode, selectionTo, peekImage, peekDoc, readerApi, turnApi })
-  paneNow.current = { openPath, openCode, selectionTo, peekImage, peekDoc, readerApi, turnApi }
+  // C64: a terminal's localhost link: the Browser page that has it already, else a new one
+  const inLaki = (uri: string) => (w => void (w ? (showNew(w.id), setDialog(null)) : quickRef.current('browsers', uri)))(pageOf(view?.workspaces.filter(w => !w.archived) ?? [], uri))
+  const paneNow = useRef({ inLaki, openPath, openCode, selectionTo, peekImage, peekDoc, readerApi, turnApi })
+  paneNow.current = { inLaki, openPath, openCode, selectionTo, peekImage, peekDoc, readerApi, turnApi }
   const readerLive = useMemo(() => new Proxy({} as ReaderApi, { get: (_, k) => (paneNow.current.readerApi as Record<string | symbol, unknown>)[k] }), [])
   const turnLive = (ws: string) => new Proxy({} as TurnApi, { get: (_, k) => (paneNow.current.turnApi(ws) as Record<string | symbol, unknown>)[k] })
   // what a pane's body and foot draw from (Panes' deps): its tab, its workspace, the settings and state they read
