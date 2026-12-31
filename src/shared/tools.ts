@@ -1607,7 +1607,7 @@ async function runMany(rpc: Rpc, v: View, refs: string[], text: string) {
     else if (t.status === 'exited' || t.status === 'waiting') out.push({ tab: t.id, error: t.status === 'waiting' ? 'asking the user something' : 'ended' })
     else if (t.kind === 'agent') out.push({ tab: t.id, ...(await tell(t.id)) })
     else if (t.kind === 'shell' && !t.runs && t.status !== 'running' && !v.workspaces.find(w => w.id === t.workspace)?.host) shells.push(t.id)
-    else out.push({ tab: t.id, error: t.kind === 'shell' ? 'busy, an agent in it, or on an SSH host: laki_run it alone' : `Laki's own ${t.kind} script` })
+    else out.push({ tab: t.id, error: t.kind === 'shell' ? `busy${t.front ? ` (${t.front})` : ''}, an agent in it, or on an SSH host: laki_run it alone` : `Laki's own ${t.kind} script` })
   }
   if (made) await new Promise(r => setTimeout(r, 1500)) // ponytail: as laki_shell's, a fixed wait for a new shell's prompt
   if (shells.length) out.push({ shells, ...(await rpc<object>('aiQuestion', { act: { kind: 'run', id: shells[0], ids: shells, text } })) })
@@ -1980,7 +1980,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     run: async a => {
       const text = String(a.text ?? '')
       if (!text.trim()) throw new Error('what to run? the text is empty')
-      const v = await rpc<View>('state')
+      const v = await rpc<View>('state', { shells: true }) // R376: the shells looked at now: with no window open, or this Mac left alone, the last look is old
       if (Array.isArray(a.tabs) && a.tabs.length) return runMany(rpc, v, a.tabs.map(String), text)
       if (!a.tab) throw new Error('a tab, or tabs')
       const t = v.tabs.find(x => x.id === a.tab || `${x.workspace}/${x.id}` === a.tab || `${x.workspace}/${x.name}` === a.tab)
@@ -1990,9 +1990,8 @@ export const skillTools = (rpc: Rpc): Tool[] => [
       const agent = t.kind === 'agent'
       const shell = t.kind === 'shell' && !t.runs // at its own prompt, or busy with a command; one with an agent typed in it takes it as that agent's
       if (!agent && t.kind !== 'shell') throw new Error(`${t.name} runs Laki's own ${t.kind} script: laki_shell opens a shell for a command`)
-      // what's typed would go to the command's program (a password prompt, an editor), not the shell. ponytail: busy as
-      // core's shell scan saw it (every 2 s, while the app is open; laki ai with the app closed doesn't know)
-      if (shell && t.status === 'running') throw new Error(`${t.name} is running something: ask the user to stop it (⌃C) or open a new shell (laki_shell)`)
+      // what's typed would go to the command's program (a password prompt, an editor), not the shell
+      if (shell && t.status === 'running') throw new Error(`${t.name} is running ${t.front || 'something'}: ask the user to stop it (⌃C) or open a new shell (laki_shell)`)
       const remote = shell && !!v.workspaces.find(w => w.id === t.workspace)?.host // the scan doesn't see a host's shells: typed, Enter is the user's
       if (shell && !remote) return rpc('aiQuestion', { act: { kind: 'run', id: t.id, text } }) // a command runs at the user's Yes (Laki runs it, not you)
       if (shell) await rpc('input', { tab: t.id, data: '\x05\x15' }) // ⌃E ⌃U: the line the user had typed (all of it) would go with it

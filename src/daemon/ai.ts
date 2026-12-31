@@ -2289,11 +2289,11 @@ function runIn(a: AiAct) {
 // the user's Yes: the shell checked again (still at its prompt), the line cleared (⌃E ⌃U), the command and Enter
 // several (Q13): each as one, those that can't said (all can't: the first's why)
 async function runAct(a: AiAct, rpc: Rpc): Promise<string[]> {
-  const v = await rpc<View>('state'); await notTwice(a.text ?? '') // U365: still running in another shell
+  const v = await rpc<View>('state', { shells: true }) /* R376 */; await notTwice(a.text ?? '') // U365: still running in another shell
   const fails: string[] = []
   for (const id of a.ids ?? [a.id]) {
     const t = v.tabs.find(x => x.id === id)
-    const why = !t || t.kind !== 'shell' || t.status === 'exited' ? 'that shell is gone' : t.status === 'running' || t.runs ? `${t.name} is running something now: not run` : ''
+    const why = !t || t.kind !== 'shell' || t.status === 'exited' ? 'that shell is gone' : t.status === 'running' || t.runs ? `${t.name} is running ${t.front || 'something'} now: not run` : ''
     if (why) {
       if (!a.ids) throw new Error(why)
       fails.push(why)

@@ -2093,7 +2093,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   if (o.prompt && !o.resume) prompted.set(s, born) // hookTick: a prompt it was given
   r.since = undefined // a turn started by a prompt, not by Enter (input): it always notifies
   r.done = false
-  delete r.ended, (s.onCmd = (cmd, code, ms) => tab.kind === 'shell' && !shellAgents.has(tab.id) && scriptEnded(tab, { kind: 'shell', code, ms }, cmd)) // F117
+  delete r.ended, (s.onCmd = (cmd, code, ms) => tab.kind === 'shell' && !shellAgents.has(tab.id) && (busyShells.delete(tab.id) && changed() /* R376: at its prompt now, not at the next look */, scriptEnded(tab, { kind: 'shell', code, ms }, cmd))) // F117
   s.onExit = code => {
     if (sessions.get(tab.id) === s) sessionEnded(tab, s) // R118: what was being typed into it, in its queue again
     const died = s.pty instanceof HostPty && ptyDiedMod.comesBack(tab) ? s.pty.died : undefined // R175: with its host: it comes back, or stays ended

@@ -1256,7 +1256,7 @@ test("ai: the skill's tools: templates and actions start workspaces, a shell get
   await rig.rpc('input', { tab: sh.tab, data: '\x05\x15' })
   await rig.rpc('send', { target: sh.tab, text: 'sleep 30' })
   await until(() => rig.rpc('state').then((v: any) => v.tabs.find((t: any) => t.id === sh.tab).status === 'running'), 'the shell busy')
-  await assert.rejects(tool('laki_run')({ tab: sh.tab, text: 'ls' }), /is running something/)
+  await assert.rejects(tool('laki_run')({ tab: sh.tab, text: 'ls' }), /is running sleep: ask the user/)
   app.ws.close()
 
   // notes: added to the end, or replaced; a workspace renamed
