@@ -4745,6 +4745,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   Without the start word a workspace of that name gets it, as before. "Remind me to check the build at 5pm" (or
   *Нагадай завтра о 9…*) sets a Calendar reminder, on the phone too: shown 2 s first; *tomorrow morning* is 9:00, *afternoon* 14:00, *evening* 18:00, *tonight* 20:00; with no time in it, or one that's past today, it asks when, once. A question
   ("Remind me how the login works") goes to the agent as ever.
+  A recording that can't be written down (no network, no credits) isn't lost: the bar keeps it with *Retry*, *Save recording* (a WAV
+  file), *Use this Mac* when a Whisper is here, and *Dismiss*. It's in memory only, gone with Dismiss, the next recording or Recording mode.
 - **Past chats, for agents**: `laki history "<words>"` in an agent's tab (MCP: `laki_history`) finds them in its project's past chats
   (Claude Code's, Codex's and Pi's; the last answers of the others): 5 at most, each with who said it, when, the workspace, its branch
   and PR. Off until you turn it on: Settings › the project › *Agents may search its past chats* (on the Mac itself, never by an agent).

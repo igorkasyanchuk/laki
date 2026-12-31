@@ -69,7 +69,7 @@ const sttModel = () => (m => (typeof m === 'string' && m.trim()) || VOICE_MODEL)
 const AUDIO_FORMATS = ['wav', 'mp3', 'ogg', 'oga', 'm4a', 'webm', 'flac']
 // before: Cloud live's words the audio goes on from (a piece failed there: voiceCloudLive.ts), over and pause as liveJoin
 // takes them; the audio can't be written down: those words all the same, and why (cut)
-export async function voiceText(o: { audio?: unknown; text?: unknown; format?: unknown; before?: unknown; over?: unknown; pause?: unknown; ws?: unknown }) {
+export async function voiceText(o: { audio?: unknown; text?: unknown; format?: unknown; before?: unknown; over?: unknown; pause?: unknown; ws?: unknown; engine?: unknown /* B42: 'local': this one by the Whisper here, whatever Settings say */ }) {
   if (!voiceOn(state.settings)) throw new Error('Voice is off: turn it on in Settings › Voice')
   const terms = state.settings?.voice?.vocab === false ? [] : await voiceVocab(o.ws).catch(() => []) // #V1: this project's words
   if (typeof o.text === 'string') return voiceAi(voiceClean(o.text.slice(0, 20000), terms), terms) // the talk key's on-device engine wrote it down (main's laki-speech): Cloud's cleanup only
@@ -79,7 +79,7 @@ export async function voiceText(o: { audio?: unknown; text?: unknown; format?: u
   const before = typeof o.before === 'string' ? o.before.slice(0, 20000) : ''
   const format = String(o.format ?? 'wav')
   let cut = ''
-  const heard = await (state.settings?.voice?.engine === 'local' ? voiceLocalText(audio, format, terms) /* a Whisper here (voiceLocal.ts): no key, no network */ : transcribe(audio, format, sttModel(), terms).then(r => r.text)).catch((e: Error) => {
+  const heard = await (o.engine === 'local' || state.settings?.voice?.engine === 'local' ? voiceLocalText(audio, format, terms) /* a Whisper here (voiceLocal.ts): no key, no network */ : transcribe(audio, format, sttModel(), terms).then(r => r.text)).catch((e: Error) => {
     if (!before) throw e
     return (cut = e.message), ''
   })

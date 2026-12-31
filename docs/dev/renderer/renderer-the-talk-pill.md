@@ -286,3 +286,6 @@
 goes back to it, not to the pill's own hint) and `talkFollow` tells main, whose hold (shared/hold.ts `followUp`) then sends
 the answer as a held Right Option is let go; that hold opened no pill, so a chord with it closes none.
 - B39: a bot's name said first routes to it (`routeOf`'s `bots`: the ones on, `talkBots`; `BOT_TO` + its id as the target): `aiAsk` with `queue`, its answer in its chat. A name said exactly comes before one a letter off, an agent's or a bot's; one of each is no guess.
+- B42: voice.ts `write` that fails on a recording (`LiveSaid` with `audio`) keeps it in the state it shows (`VoicePhase.failed`), nowhere else: every `set` without it lets it go (a new
+  recording, a retry), `say` carries it on, `forget` (Recording mode, no transcripts kept) drops it. The bar (PromptInput.tsx `VoiceBar`): Retry (same audio, same target), Use this Mac
+  (`voiceText` `engine: 'local'`, when `voiceLocalFind` has no `need`), Save recording, Dismiss.

@@ -17,6 +17,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Never switch* on an account (Settings › Agents & profiles): Auto fallback leaves its chats there at a plan limit or signed out, says why, moves none to it, and the agents such a chat starts stay on it.
 - A bot can take back its own card you haven't answered, or put a newer one in its place, so an old question no longer holds up the next; the old card stays in the chat, its buttons off.
 - Settings says when a project's `AGENTS.md` is longer than Codex reads (32 KB, or your own limit), with the first heading it never sees and a prompt to shorten it.
+- Dictation that couldn't be written down keeps its recording: *Retry*, *Save recording*, or *Use this Mac* when a local Whisper is there. In memory only, until you dismiss it.
 
 ## 0.120.0 · Dec 31, 2026
 
