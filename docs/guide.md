@@ -2142,6 +2142,10 @@ for you or finished while you looked away (muted ones aside); so does Laki's mar
 those tabs (waiting first, with what they ask): a click opens one. Its *New Workspace…* opens the new-workspace page in a
 small window of its own over the app you're in, as the bubbles' + does; *Open Laki* shows the global hotkey beside it,
 and *Screenshot to Laki AI* (on by default) has its item there with its keys.
+Settings › General › *Inbox from any app* (macOS, off until you turn it on; ⌥⌘I suggested) opens the same Inbox by a key,
+the keyboard in it: 1 to 9 answer, Esc or the key again closes it and you're back in the app you were in, Laki's window not
+brought up. It works with *Menu bar click* at *Menu* too; with the icon hidden or under the notch it opens at the top right.
+
 Settings › General › *Menu bar click* (macOS): *Menu* (the menu above) or *Inbox*: a click opens a panel under the icon
 with every agent waiting on you, oldest first, its question and its choices (1–9 picks one, *Open tab* goes there; an
 edit's diff, a *don't ask again* choice's rule, in the warning color when it's broad, and a command's *?* as on the

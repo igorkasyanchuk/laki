@@ -419,3 +419,16 @@ export const appDirOk = (o: { dir: string; appData: string; home: string; real: 
   o.dir.startsWith('/') && o.appData !== '/' && o.appData !== o.home && o.dir.startsWith(`${o.appData}/`) && /^[^/]+$/.test(o.dir.slice(o.appData.length + 1)) && !/^\.*$/.test(o.dir.slice(o.appData.length + 1)) && !o.link && o.real === o.dir && o.data !== o.dir && !o.data.startsWith(`${o.dir}/`)
 // what removes it once the app is gone ($1: its pid, $2: the folder), a small process of its own: 5 minutes at most
 export const APP_DIR_SH = 'i=0; while kill -0 "$1" 2>/dev/null; do i=$((i+1)); [ "$i" -gt 600 ] && exit 1; sleep 0.5; done; [ -d "$2" ] && [ ! -L "$2" ] && rm -rf -- "$2"'
+// U192: the menu bar's Inbox: who has a list (its click, or its global keys: the window sends one for either), and whether
+// the icon's click opens it (sum.menu: the click is the menu's)
+export const inboxFed = (mac: boolean, inbox: unknown, sum: unknown): { fed: boolean; click: boolean } => (fed => ({ fed, click: fed && (sum as { menu?: unknown } | undefined)?.menu !== true }))(mac && Array.isArray(inbox))
+type Box = { x: number; y: number; width: number; height: number }
+// under its icon; with none, or one the notch covers (macOS says where it would be: near the middle of a screen whose menu
+// bar is a notch's height), at the top right of the pointer's screen
+export function inboxAt(h: number, w: number, tray: { icon: Box; bounds: Box; workArea: Box } | undefined, pointer: Box): Box {
+  const mid = tray && tray.icon.x + tray.icon.width / 2
+  const covered = !tray || tray.icon.width <= 0 || (tray.workArea.y - tray.bounds.y > 30 && Math.abs(mid! - (tray.bounds.x + tray.bounds.width / 2)) < 110)
+  const wa = covered ? pointer : tray!.workArea
+  const x = covered ? wa.x + wa.width - w - 8 : Math.round(Math.max(wa.x + 8, Math.min(mid! - w / 2, wa.x + wa.width - w - 8)))
+  return { x, y: covered ? wa.y + 4 : Math.max(wa.y, tray!.icon.y + tray!.icon.height) + 4, width: w, height: Math.min(h, wa.height - 24) }
+}

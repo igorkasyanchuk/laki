@@ -12,7 +12,7 @@ import { CLICK } from '../shared/island.ts'
 import type { Peek } from '../shared/tray.ts'
 import { answerCall, changedPath, inboxCards } from '../shared/tray.ts'
 import { bulkOk, bulkPick, OPEN_TAB } from '../shared/ask.ts'
-import { type NoteAt, type NoteEvent, noteOf, noteStep } from './guards.ts'
+import { inboxAt, inboxFed, type NoteAt, type NoteEvent, noteOf, noteStep } from './guards.ts'
 import { from, fromApp, isMore, mac, notifyLog, openLink, pageURL, quickWin, show, win } from './index.ts'
 import { shareLook, shareOn, tray } from './menu.ts'
 
@@ -209,20 +209,21 @@ export function inboxOpen() {
 // the app window's list for the Inbox, with each badge (inbox: none, an older page or Menu bar click isn't Inbox)
 let lastInboxKey = ''
 export function inboxSet(inbox: unknown, sum?: unknown) {
-  barInbox = mac && Array.isArray(inbox) // Menu bar click: Inbox (macOS: a tray's left and right clicks are its own)
+  const { fed, click } = inboxFed(mac, inbox, sum)
+  barInbox = click // Menu bar click: Inbox (macOS: a tray's left and right clicks are its own)
   const today = sum && typeof sum === 'object' ? str((sum as { today?: unknown }).today, 60) : ''
   const q = sum && typeof sum === 'object' ? (sum as { quiet?: { until?: unknown; open?: unknown } }).quiet : undefined
   const quiet = q && typeof q.until === 'number' && Number.isFinite(q.until) ? { until: q.until, ...(q.open === true && { open: true as const }) } : undefined
-  const key = barInbox ? JSON.stringify([inbox, today, quiet]) : ''
+  const key = fed ? JSON.stringify([inbox, today, quiet]) : ''
   if (key === lastInboxKey) {
-    if (!barInbox) inboxHide()
+    if (!fed) inboxHide()
     return
   }
   lastInboxKey = key
   inboxList = inboxCards(inbox, inboxList)
   inboxSum = { ...(today && { today }), ...(quiet && { quiet }) }
   if (inboxWin?.isVisible()) sendInbox()
-  else if (!barInbox) inboxHide()
+  else if (!fed) inboxHide()
 }
 // its Today line: the Usage page in Laki's window
 ipcMain.on('inbox-usage', e => inboxSender(e) && (inboxHide(), openLink('laki://usage')))
@@ -265,11 +266,10 @@ ipcMain.handle('inbox-allow-safe', async e => {
 ipcMain.on('inbox-new', (e, text: unknown) => inboxSender(e) && (inboxHide(), quickWin(str(text, 20000).trim() || undefined)))
 // its height (the page's, every card in it), kept to the screen; bottom right of the work area
 ipcMain.on('ask-size', (e, h: unknown) => {
-  if (inboxSender(e) && typeof h === 'number' && h > 0 && tray) {
-    const b = tray.getBounds()
-    const wa = screen.getDisplayNearestPoint({ x: b.x, y: b.y }).workArea
-    const height = Math.round(Math.min(h, wa.height - 24))
-    inboxWin!.setBounds({ x: Math.round(Math.max(wa.x + 8, Math.min(b.x + b.width / 2 - INBOX_W / 2, wa.x + wa.width - INBOX_W - 8))), y: Math.max(wa.y, b.y + b.height) + 4, width: INBOX_W, height })
+  if (inboxSender(e) && typeof h === 'number' && h > 0) {
+    const b = tray?.getBounds()
+    const at = b && screen.getDisplayNearestPoint({ x: b.x, y: b.y })
+    inboxWin!.setBounds(inboxAt(Math.round(h), INBOX_W, at && { icon: b, ...at }, screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea))
     if (inboxShow && !inboxWin!.isVisible()) inboxWin!.show(), inboxWin!.focus() // its keys: 1-9, Esc
     return
   }

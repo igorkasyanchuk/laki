@@ -55,7 +55,7 @@ import { QuickAdd } from './QuickAdd'
 import { type ProfileActs, ProfileRow, SubagentsField } from './ProfileRow'
 import { placed } from '../../shared/starters'
 import type { BackupApi, CliApi, UninstallApi } from './SettingsSystem'
-import { extKeysOf, HotkeyField, KeyField, KeysSection } from './SettingsKeys'
+import { extKeysOf, HotkeyField, KeyField, KeysSection } from './SettingsKeys'; import { InboxKeyField, inboxKeyIn } from './SettingsInboxKey'
 export * from './settingsBase'
 export * from './SettingsKit'
 export * from './SettingsAgents'
@@ -143,7 +143,7 @@ export type AppSettings = Paint & {
   termClip?: 'ask' | 'all' | 'never' // OSC 52: a program's copy to the clipboard (Body's clipCopy; unset: ask, shells only)
   termPictures?: boolean // a terminal's recent pictures as chips (unset: on)
   editKeys?: boolean // ⌘← ⌘→ ⌘⌫ ⌥← ⌥→ as macOS editors have them (unset: on)
-  botsDaily?: { at: string; to: 'telegram' | 'slack'; spend?: true }; termLocal?: 'out' | 'laki'; fileClick?: 'preview' | 'editor' // a file path clicked in a terminal: Laki's preview (unset) or your editor
+  inboxOn?: boolean; inboxKey?: string; botsDaily?: { at: string; to: 'telegram' | 'slack'; spend?: true }; termLocal?: 'out' | 'laki'; fileClick?: 'preview' | 'editor' // a file path clicked in a terminal: Laki's preview (unset) or your editor
   lineHeight?: number
   letterSpacing?: number // px
   fontWeight?: string // 300…700
@@ -1063,7 +1063,7 @@ export function SettingsPage(p: {
           onKeys={shotKey => set({ shotKey })}
         />
       )}
-      {bridge.quickKey && (
+      <InboxKeyField s={s} set={set} /> {bridge.quickKey && (
         <HotkeyField
           on={s.quickOn === true}
           keys={s.quickKey ?? QUICK_KEY}
@@ -1085,7 +1085,7 @@ export function SettingsPage(p: {
             ...(s.hotkeyOn !== false && s.hotkey !== '' ? ([[s.hotkey ?? HOTKEY, 'the global hotkey']] as [string, string][]) : []),
             ...(s.quickOn === true && s.quickKey !== '' ? ([[s.quickKey ?? QUICK_KEY, 'the quick bar']] as [string, string][]) : []),
             ...(s.shotAsk !== false && aiOn(s) && s.shotKey !== '' ? ([[s.shotKey ?? SHOT_KEY, 'Screenshot to Laki AI']] as [string, string][]) : []),
-            ...(s.tellOn === true && s.tellKey !== '' ? ([[s.tellKey ?? TELL_KEY, 'show and tell']] as [string, string][]) : []),
+            ...inboxKeyIn(s), ...(s.tellOn === true && s.tellKey !== '' ? ([[s.tellKey ?? TELL_KEY, 'show and tell']] as [string, string][]) : []),
             ...(s.talkOn === true && s.talkKey !== '' ? ([[s.talkKey ?? TALK_KEY, 'the talk key']] as [string, string][]) : []),
             ...(otherKeys ? ([[otherKeys, other.label]] as [string, string][]) : []),
           ]
@@ -2783,7 +2783,7 @@ export function SettingsPage(p: {
               others={[
                 ...(s.hotkeyOn !== false && s.hotkey !== '' ? ([[s.hotkey ?? HOTKEY, 'the global hotkey']] as [string, string][]) : []),
                 ...(s.shotAsk !== false && aiOn(s) && s.shotKey !== '' ? ([[s.shotKey ?? SHOT_KEY, 'Screenshot to Laki AI']] as [string, string][]) : []),
-                ...(s.quickOn === true && s.quickKey !== '' ? ([[s.quickKey ?? QUICK_KEY, 'the quick bar']] as [string, string][]) : []),
+                ...inboxKeyIn(s), ...(s.quickOn === true && s.quickKey !== '' ? ([[s.quickKey ?? QUICK_KEY, 'the quick bar']] as [string, string][]) : []),
                 ...(s.pickerKey !== '' ? ([[unshift(s.pickerKey ?? PICKER_KEY), 'Pick an element (development mode)']] as [string, string][]) : []),
                 ...(s.allowOn === true ? ([[s.allowKey ?? ANSWER_KEYS.allow.key, ANSWER_KEYS.allow.label]] as [string, string][]) : []),
                 ...(s.denyOn === true ? ([[s.denyKey ?? ANSWER_KEYS.deny.key, ANSWER_KEYS.deny.label]] as [string, string][]) : []),

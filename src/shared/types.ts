@@ -1325,6 +1325,8 @@ export type Settings = {
   allowKey?: string // its keys (unset: keys.ts ANSWER_KEYS.allow.key)
   denyOn?: boolean // Deny the newest ask from any app (unset: off)
   denyKey?: string // its keys (unset: ANSWER_KEYS.deny.key)
+  inboxOn?: boolean // U192: the menu bar's Inbox by a global hotkey (unset: off)
+  inboxKey?: string // its keys (unset: ui.tsx INBOX_KEY)
   tellOn?: boolean // Q7: show and tell's global hotkey (unset: off)
   tellKey?: string // its keys (unset: ui.tsx TELL_KEY)
   talkOn?: boolean // Q2: the talk key, from any app (unset: off; the cloud engine only)

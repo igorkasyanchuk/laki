@@ -822,6 +822,7 @@ export { keyLabel } from '../../shared/keys'
 export const HOTKEY = '⌃⌥⌘L' // the global hotkey's keys (settings.hotkey unset)
 export const SHOT_KEY = '⌃⌥⌘S' // Screenshot to Laki AI's (settings.shotKey unset)
 export const QUICK_KEY = '⌥Space' // Q1: the quick bar's suggested keys (off until turned on: settings.quickOn)
+export const INBOX_KEY = '⌥⌘I' // U192: the Inbox's suggested keys (off until turned on: settings.inboxOn)
 export const TELL_KEY = '⌃⌥⌘T' // Q7: show and tell's suggested keys (off until turned on: settings.tellOn)
 export const TALK_KEY = '⌃⌥⌘M' // Q2: the talk key's suggested keys (off until turned on: settings.talkOn)
 

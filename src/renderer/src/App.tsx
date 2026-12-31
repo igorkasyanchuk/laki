@@ -63,7 +63,7 @@ import { NO_SHOWS, showAside, showHas, type ShowItem, showNow, showPick, type Sh
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
-import { ask, AskHost, askPick, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
+import { ask, AskHost, askPick, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, INBOX_KEY, QUICK_KEY, SHOT_KEY, StaleDaemon, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
 import { type Places, queueMerge, sentWords } from '../../shared/queueText'
@@ -762,9 +762,11 @@ export function App() {
   }, [resetAt])
   const dockBar = view ? dockProgress(view) : -1 // U15: a Ship or a workflow run at work: the Dock's progress bar
   const peekHidden = (project: string) => !!view?.settings.recording && !view.projects.some(p => p.id === project && !p.private) // Peek's: none for a private project's in Recording mode (its view drops them already)
-  const inboxItems = view && view.settings.menuBarClick === 'inbox' ? inboxOf(view, id => waits.current.get(id), aiOn(view.settings) && hasCap(view, 'ask.explain'), peekHidden, plainCards(view.settings)) : undefined // the menu bar's Inbox (tray.ts): a command's ? as the cards' (useDaemon)
+  const inboxKeys = !view ? null : view.settings.inboxOn === true ? view.settings.inboxKey ?? INBOX_KEY : '' // U192: the Inbox's global keys ('' none: off until turned on)
+  useEffect(() => void (inboxKeys !== null && bridge?.inboxKey?.(inboxKeys)), [inboxKeys])
+  const inboxItems = view && (view.settings.menuBarClick === 'inbox' || inboxKeys) ? inboxOf(view, id => waits.current.get(id), aiOn(view.settings) && hasCap(view, 'ask.explain'), peekHidden, plainCards(view.settings)) : undefined // the menu bar's Inbox (tray.ts): a command's ? as the cards' (useDaemon)
   // the Inbox's Today line (costs on, not in Recording mode): its click opens Usage
-  const inboxSum = inboxItems && view ? { ...(view.today && view.settings.costs !== false && !view.settings.recording && { today: `Today $${view.today.cost.toFixed(2)}` }), ...(view.dnd && { quiet: view.dnd }) } : undefined // quiet: its Quiet buttons'
+  const inboxSum = inboxItems && view ? { ...(view.today && view.settings.costs !== false && !view.settings.recording && { today: `Today $${view.today.cost.toFixed(2)}` }), ...(view.dnd && { quiet: view.dnd }), ...(view.settings.menuBarClick !== 'inbox' && { menu: true }) } : undefined // quiet: its Quiet buttons'; menu: a click is the menu's, the list is for its keys (U192)
   const trayKey = JSON.stringify([trayItems, view?.settings.menuBar, view?.settings.recording, view?.settings.broadcast, trayInfo && [trayInfo.state, trayInfo.working, trayInfo.blocked, trayInfo.thinking, trayInfo.who], trayQuiet, dockBar, inboxItems, inboxSum])
   // Handoff: remote access's address while it runs, with Settings' switch on (main offers only a lasting https one)
   const rem = view?.remote

@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('laki', {
   answerKey: (which: 'allow' | 'deny', label: string): Promise<boolean> => ipcRenderer.invoke('answer-hotkey', which, label), // Allow / Deny the newest ask's global keys ('' none)
   quickMore: (text: string) => ipcRenderer.send('quick-more', text), // the quick bar's More: the whole new-workspace page with its text
   quickShot: (): Promise<string> => ipcRenderer.invoke('quick-shot'), // its screenshot: a part of the screen, a PNG in base64 ('' cancelled)
+  inboxKey: (label: string): Promise<boolean> => ipcRenderer.invoke('inbox-hotkey', label), // U192: the Inbox's global keys ('' none)
   tellKey: (label: string): Promise<boolean> => ipcRenderer.invoke('tell-hotkey', label), // Q7: show and tell's global keys ('' none)
   talkKey: (label: string): Promise<boolean> => ipcRenderer.invoke('talk-hotkey', label), // Q2: the talk key ('' none)
   speechLocales: (): Promise<{ locales?: string[]; none?: true; error?: string }> => ipcRenderer.invoke('speech-locales'), // the talk key's on-device engine's languages (none: not in this build)

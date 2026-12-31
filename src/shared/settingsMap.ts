@@ -281,6 +281,7 @@ export const FIND: [string, string, string?][] = [
   ['general', 'Allow the newest ask from any app', 'global hotkey allow yes approve permission ask waiting agent from any app answer'],
   ['general', 'Deny the newest ask from any app', 'global hotkey deny no reject permission ask waiting agent from any app answer'],
   ['general', 'Quick bar', 'global hotkey new task quick prompt spotlight launcher option space send agent ai from any app'],
+  ['general', 'Inbox from any app', 'global hotkey menu bar needs you answer keys panel'],
   ['general', 'Show and tell', 'global hotkey screenshot voice dictation mic say picture area annotate draw agent new task from any app'],
   ['general', 'Developer', 'command line tool cli laki install path terminal reference skill'],
   ['general', 'Pick an element', 'picker inspect element hotkey shortcut key development dev mode selector screenshot'],

@@ -52,6 +52,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Telegram's `/status` and Slack's status say which bots ask you something and what, and `/bots` says each one's state, for how long, and what it spent of its limit today.
 - Settings › Notifications › *Daily summary of bots* (off until you set it): once a day, at your time, one Telegram or Slack message says what each bot did, what failed and who waits for you.
 - Calendar: a reminder moves to another day by a drag or ⌥← ⌥→ (its hour stays, with *Undo*), and a click on its words opens it to change the text, time, workspace or *Important*.
+- Settings › General › *Inbox from any app* (⌥⌘I suggested, off until you turn it on): the menu bar's Inbox opens over whatever you're in, with the keyboard in it, and Esc puts you back.
 
 ## 0.118.0 · Dec 30, 2026
 

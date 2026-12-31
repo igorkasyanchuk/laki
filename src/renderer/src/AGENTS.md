@@ -18,6 +18,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/secretChips.css` | SecretChips.tsx's |
 | `src/renderer/src/SecretChips.tsx` | C58: several secrets in a prompt box, a chip each (with secretChips.css; lazy, from secretHint.tsx) |
 | `src/renderer/src/SettingsBotsDaily.tsx` | M52: Settings › Notifications › Daily summary of bots |
+| `src/renderer/src/SettingsInboxKey.tsx` | U192: Settings › General › Inbox from any app: the menu bar's Inbox by a global key |
 | `src/renderer/src/stash.css` | StashChip.tsx's |
 | `src/renderer/src/Stash.tsx` | C59: a box's shelf of drafts put aside: hears App's key (`stashBox`), loads StashChip |
 | `src/renderer/src/StashChip.tsx` | C59: its chip, take back, trade places, Undo (lazy, with stash.css) |
