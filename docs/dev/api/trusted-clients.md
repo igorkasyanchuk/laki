@@ -131,3 +131,7 @@ such an app with a capability of its own: a token that names it and says what it
 **Its question's answer** (A281): `askNow` is a client method of the `send` scope (`ws: 'tab'`), for a question it sent alone: askWaits.ts keeps each
 client's last 50 (`clientAsked`, as the send went; in memory, so after a restart it's told not to send it again), `clientAskNo` refuses any other text or tab, and the queue it
 reads is that message's. askFor signs it with the client's label (`clientWho`), never *the user*.
+
+A290: a client's `laki mcp` offers only the resources it can read: `wsMay` (cli/mcp.ts) asks `clientMay` for the tool that reads
+that kind (`laki://ws/<id>/diff` and `/plan`: `laki_diff`; `/shared`: `laki_shared`, no client's today), in `resources/list`, the
+templates, a read and a subscribe (refused as *not one of this client's reads*, before any call to the daemon), as `fileMay` for specs and artifacts.
