@@ -206,6 +206,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               its projects: 20 a day at most, what came with it fenced as data
   laki schedule on|off|run|copy|archive|restore|rm <id> [--force]  turn one on or off, run it now, duplicate it (off, … (copy)), archive or restore it, delete it
   laki schedule release <run>                 start a run held for your click (a fork's PR, on an event)
+  laki schedule fail "<why>"                   from a scheduled run's own tab: it couldn't do its task; the run ends failed, with why
   laki schedule skip <id> [--undo]            skip only its next run (never caught up); --undo: it runs after all
   laki flow [ls]                             workflows and their runs
   laki flow run <workflow> [project] <task> [--ws <ws|.>] [--dry] [--set name=value…] [--budget "30 min, $2"]  start a run (--ws: in a workspace you have, no new worktree; --dry: a PR, approve, merge said, not done; --set: its inputs; --budget: its working time and AI cost, past either it asks)

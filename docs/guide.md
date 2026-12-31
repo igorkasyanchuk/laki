@@ -1515,6 +1515,8 @@ run fails, saying so.
   Events that come together for one agent (a review's comments, a failed check, a push: tasks on events sent to the
   same tab) reach it as one message that lists each: Laki holds the first 3 seconds for the rest, and while the agent
   works or asks you they wait as one queued row, *n events: …*, which later ones join. Their runs end with that turn.
+  An agent that couldn't do its task (no access, a refusal) can say so from its own run's tab: `laki schedule fail "<why>"`, or its `laki_run_failed` tool. The run
+  ends *failed* with that line in the log and the notification, and the tasks that wait for its success don't start.
 - *Or when I step away or come back*: *When I step away* runs it once you've been away *at least* its minutes (10
   unset): the screen locked, the Mac asleep, or no input; once an away. *When I'm back* runs it as you're back (an
   unlock or a key: a Mac that woke with nobody at it isn't back) from at least that long away, its *wait* (0 to 5

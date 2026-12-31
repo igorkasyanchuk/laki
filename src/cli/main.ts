@@ -1929,6 +1929,7 @@ async function main() {
         const s = await rpc('scheduleSkip', { id, ...(flags.undo && { off: true }) })
         return out(s, flags.undo ? `${id}: its next run goes ahead (${at(s.next)})` : `${id}: its run at ${at(s.skip)} skipped; the one after runs`)
       }
+      if (sub === 'fail') return out(await rpc('scheduleFail', { why: [id, ...words].join(' '), from: caller() }), 'this run ends failed, with that') // W123: a run's own agent
       if (sub === 'release') {
         const r = await rpc('scheduleRelease', { run: id }, 120000) // T4: a fork's held run (laki schedule log has its id with --json)
         return out(r, `${r.ok ? '✓' : '✗'} ${r.what}`)

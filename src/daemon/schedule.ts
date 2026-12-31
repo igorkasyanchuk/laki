@@ -21,7 +21,7 @@ import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
-import { adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, saveFlush, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { agentTab, adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, saveFlush, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { stopTurn } from './stopWhy.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
@@ -2199,6 +2199,18 @@ function goesOnTick(now: number) {
   }
   return some
 }
+// W123: a scheduled run's own agent says it couldn't do its task, from the run's tab while it's under way: it ends failed
+// with that (runEnded), as a run that broke does: told, counted, the tasks after its success not started
+export function scheduleFail(o: { why?: unknown; from?: unknown }) {
+  const tab = agentTab(o.from)
+  const why = typeof o.why === 'string' ? redact(o.why.replace(/\s+/g, ' ').trim()).slice(0, 200) : ''
+  const r = tab && runOfTab(tab.id)
+  if (!r || !underWay(r)) throw new Error("only a scheduled run's own agent, from its tab, while the run is under way")
+  if (!why) throw new Error('why? a line: what stopped it')
+  r.failing = why
+  save()
+  return { ok: true, run: r.id }
+}
 async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, goesOn?: ScheduleRun['goesOn'], but?: (r: ScheduleRun) => boolean) { // limit: it ended at a plan limit (T6: not a failure that counts); but: the runs that turn wasn't
   const now = runOfTab(tab.id, but)
   if (!now) return
@@ -2213,13 +2225,16 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
   const r = now // not looked up again: a slow diff may outlast the next run of the tab, its end and its given
   if (!state.runs?.includes(r) || r.state === 'stopped') return // T8: stopped at its time limit, it stays so
   const was = r.state
-  const said = text?.trim().split('\n')[0].slice(0, 200)
+  const own = st === 'done' ? r.failing : undefined // W123
+  if (own) st = 'failed'
+  const said = own ?? text?.trim().split('\n')[0].slice(0, 200)
   const pr = prOf(tab.workspace)
   const u = state.settings?.costs !== false ? meterView(tab).usage : undefined
   Object.assign(r, { state: st, endedAt, ...(said && { said }), ...(pr?.number && { pr: { number: pr.number, url: pr.url } }), ...(u && { tokens: u.tokens, ...(u.cost !== undefined && { cost: u.cost }) }), ...(d && { diff: { add: d.add, del: d.del, files: d.files } }) })
   // the runs whose events came in its message: as it, in the same save (told once, by this one)
   const with1 = siblings(r)
   for (const x of with1) Object.assign(x, { state: st, endedAt, ...(said && { said }) })
+  if (st !== 'waiting') delete r.failing
   for (const x of [r, ...with1]) if (st !== 'waiting') delete x.goesOn, delete x.given, sentText.delete(x.id)
   else if (x.goesOn) x.goesOn.on = true
   save()
@@ -2228,7 +2243,7 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
   const count = (x: ScheduleRun) => {
     const s = state.schedules?.find(y => y.id === x.schedule)
     if (!s || x.asked) return
-    if (st === 'failed' && !limit) failedRun(s, `its agent ended on an error${said ? `: ${said}` : ''}`) // T6: counts; a wait or a plan limit doesn't
+    if (st === 'failed' && !limit) failedRun(s, own ? `its agent couldn't do it: ${own}` : `its agent ended on an error${said ? `: ${said}` : ''}`) // T6: counts; a wait or a plan limit doesn't
     if (st === 'done') goodRun(s)
   }
   if (st !== was) count(r)

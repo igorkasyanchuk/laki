@@ -543,6 +543,7 @@ export const GATES: Record<string, Gate> = {
   run: { who: 'caller', agent: 'own', remote: 'full', client: { scope: 'cmd', ws: 'ws' } },
   safeOff: { who: 'from', agent: { no: 'leave safe mode (the user does, from its banner)' }, remote: 'no' },
   scheduleCopy: { who: 'from', agent: { no: 'duplicate a scheduled task (the user does, in Scheduled tasks)' }, remote: 'no' },
+  scheduleFail: { who: 'from', agent: 'ok', remote: 'no' }, // W123: its own run only, by from
   scheduleRelease: { who: 'from', agent: { no: "start a fork's held run (the user does: Run it)" }, remote: 'full' },
   scheduleRm: { who: 'from', agent: 'own', remote: 'full' },
   scheduleHooks: { who: 'from', agent: { no: "read a project's hook commands (the Schedules form shows them to the user)" }, remote: 'no' }, // X50: reads its workspace's own settings files, runs nothing (as scheduleTestCheck)

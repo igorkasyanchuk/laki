@@ -539,3 +539,4 @@ needs no bump: `settingsSet` keeps any field.
 528: `skillCompare`: two copies of a skill, what differs (secret shapes masked); `AgentSkill.hash` (F296)
 529: `projectNewIn`: the repository a new project's folder would be inside of, for New project's note (U371)
 530: `secondOpinion`'s `areas`: up to 5 things to check in that run, a conclusion each or none (U373); cap `opinion.areas`
+531: `scheduleFail`: a scheduled run's own agent says it couldn't do its task; `laki schedule fail`, `laki_run_failed` (W123)

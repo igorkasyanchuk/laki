@@ -928,7 +928,7 @@ const api = {
   scheduleSkip: (p: In<typeof scheduleMod.scheduleSkip>) => scheduleMod.scheduleSkip({ id: String(p?.id ?? ''), ...(p?.off === true && { off: true }) }), // Skip next run (off: undo)
   scheduleTick: (p: { now?: number }) => scheduleMod.scheduleTick(p.now), // tests move the clock
   eventTick: (p: { now?: number }) => scheduleMod.eventTick(p.now), // T4: tasks on events
-  scheduleRelease: (p: In<typeof scheduleMod.scheduleRelease>) => (notAgent(p, "start a fork's held run (the user does: Run it)"), scheduleMod.scheduleRelease(p)),
+  scheduleFail: (p: In<typeof scheduleMod.scheduleFail>) => scheduleMod.scheduleFail(p), scheduleRelease: (p: In<typeof scheduleMod.scheduleRelease>) => (notAgent(p, "start a fork's held run (the user does: Run it)"), scheduleMod.scheduleRelease(p)),
   pendingTick: (p: { now?: number }) => scheduleMod.pendingTick(p.now),
   remoteStart: (p: In<typeof remoteMod.remoteStart>) => remoteMod.remoteStart(p),
   stateOwn: () => core.view(), // S3: the whole view, its secrets too (laki remote's link, a profile's env): yours only; state's is masked

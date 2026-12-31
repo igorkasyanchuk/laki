@@ -679,6 +679,33 @@ test('T9: after another task: B runs as A ends done, not when A fails; any runs 
   assert.deepEqual([off.on, off.pausedWhy, off.pausedField], [false, 'it runs after Breaks, which was archived', 'after'])
 })
 
+test('W123: a scheduled run’s own agent says it couldn’t: failed with why, a line, masked; the task after its success not started; nobody else’s to say', async t => {
+  const rig = await fresh(t, { env: { LAKI_RUN_ENDED_MS: '4000' } }) // its turn's end read 4 s on: under way till then
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const task = (o: object) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', when: 'every day at 2am', ...o })
+  const runsOf = async (id: string) => ((await rig.rpc('state')).runs as any[]).filter(r => r.schedule === id)
+  const a = await task({ name: 'Install', prompt: 'install it' })
+  const next = await task({ prompt: 'after it', when: '', after: { task: a.id } })
+  const either = await task({ prompt: 'either way', when: '', after: { task: a.id, when: 'any' } })
+  await rig.rpc('scheduleRun', { id: a.id })
+  const run = await until(async () => (r => r?.tab && r.state === 'running' && r)((await runsOf(a.id))[0]), 'its run')
+  const from = { ws: run.ws, tab: run.tab }
+  const key = ['ghp', 'a1B2'.repeat(9)].join('_') // a token's shape, made here
+  await assert.rejects(rig.rpc('scheduleFail', { why: 'x' }), /only a scheduled run's own agent/, 'yours: no')
+  await assert.rejects(rig.rpc('scheduleFail', { why: ' ', from }), /why\?/)
+  assert.equal((await rig.rpc('scheduleFail', { why: `the registry said 403\n for ${key} ${'x'.repeat(400)}`, from })).run, run.id)
+  const done = await until(async () => (r => r.state === 'failed' && r)((await runsOf(a.id))[0]), 'it failed', 15000)
+  assert.match(done.said, /^the registry said 403 for ••/)
+  assert.ok(done.said.length <= 200 && !done.said.includes(key) && done.failing === undefined)
+  assert.equal((await rig.rpc('state')).schedules.find((s: { id: string }) => s.id === a.id).fails ?? 0, 0, 'Run now’s: not counted')
+  await until(async () => (await runsOf(either.id)).length, 'the one after either way')
+  assert.equal((await runsOf(next.id)).length, 0, 'the one after its success waits')
+  await assert.rejects(rig.rpc('scheduleFail', { why: 'late', from }), /while the run is under way/)
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(() => rig.tab(w.id), 'a tab of no run')
+  await assert.rejects(rig.rpc('scheduleFail', { why: 'x', from: { ws: w.id, tab: tab.id } }), /only a scheduled run's own agent/)
+})
+
 test('T9: in the same workspace as its run: B goes on in A\'s worktree, its agent; the runs a day at most still hold', async t => {
   const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
