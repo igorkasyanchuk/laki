@@ -1905,6 +1905,21 @@ test('M48: what waited while the Mac slept: one answer for all, nothing sent by 
   assert.doesNotMatch(await rig.screen(tab.id), /fourth|fifth/)
 })
 
+test('M48: Send now to Laki AI: each asked once the one before is answered, none refused', async t => {
+  const or = await openrouter(t, [])
+  const { b, rig } = await paired(t, { LAKI_AI_API: or.url })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'tg'].join('-') })
+  await rig.rpc('settingsSet', { ai: { on: true } })
+  b.message('/ai')
+  await until(() => b.of('sendMessage').some(c => /Laki AI/.test(c.body.text)), 'talking to Laki AI')
+  or.answers.push(reply({ content: 'One.' }), reply({ content: 'Two.' }))
+  b.message('late one', { ago: 600 })
+  b.message('late two', { ago: 500 })
+  const sum = () => b.of('sendMessage').filter(c => /Laki was off when you sent these 2/.test(c.body.text)).at(-1)
+  b.tap((await until(sum, 'one answer for both') as any).body.reply_markup.inline_keyboard[0][0].callback_data)
+  await until(() => b.of('sendMessage').some(c => /Two\./.test(c.body.text)), 'both answered')
+  assert.equal(b.of('sendMessage').filter(c => /still answering/.test(c.body.text)).length, 0)
+})
 test('M48: the late list: twenty at most, a day at most, the newest list only', () => {
   const m = (text: string, date = 1e9) => ({ message_id: 1, chat: { id: 1 }, date, text }) as never
   lateDrop()
@@ -1974,14 +1989,19 @@ test("M52: the bots' daily summary: one message over two ticks and a restart; Do
   const bot = await rig.rpc('botAdd', { name: 'Reviewer' })
   const day = () => b.of('sendMessage').filter(c => /Your bots, the last 24 hours/.test(c.body.text))
   const at = (ms: number) => (d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)(new Date(ms))
-  const due = Math.floor(Date.now() / 60_000) * 60_000
+  const due = Math.floor(Date.now() / 60_000) * 60_000 + 120_000 // its time is still to come as it's set
   await assert.rejects(rig.rpc('settingsSet', { botsDaily: { at: 'noon', to: 'telegram' } }), /HH:MM/)
   await assert.rejects(rig.rpc('botsDailyNow'), /set its time first/)
   await rig.rpc('settingsSet', { botsDaily: { at: at(due - 60_000), to: 'telegram' } })
   assert.deepEqual(await rig.rpc('botsDailyNow'), { sent: false }, 'nothing happened')
   or.answers.push(reply({ content: `Done: merged the fix, key ghp_${'a1B2'.repeat(9)}` }))
   await rig.rpc('botAsk', { id: bot.id, text: 'merge it' })
-  const tick = (now = Date.now()) => rig.rpc('scheduleTick', { now })
+  const tick = (now = due) => rig.rpc('scheduleTick', { now })
+  await rig.rpc('settingsSet', { botsDaily: { at: at(Date.now() - 3600e3), to: 'telegram' } })
+  await tick(Date.now())
+  await sleep(300)
+  assert.equal(day().length, 0, 'set after its time today: from tomorrow')
+  await rig.rpc('settingsSet', { botsDaily: { at: at(due - 60_000), to: 'telegram' } })
   await tick(due - 5 * 60_000)
   await tick()
   await until(() => day().length === 1, 'the summary')
@@ -1991,11 +2011,12 @@ test("M52: the bots' daily summary: one message over two ticks and a restart; Do
   await tick()
   await rig.stop()
   await rig.start()
-  await tick(Date.now() + 60_000)
+  await tick(due + 60_000)
   await sleep(500)
   assert.equal(day().length, 1, 'once')
   // the next day: quiet holds it, and past the three hours that day has none
-  const next = due + 24 * 3600e3
+  const next = Math.floor(Date.now() / 60_000) * 60_000 + 24 * 3600e3
+  await rig.rpc('settingsSet', { botsDaily: { at: at(next - 60_000), to: 'telegram' } }) // so what's done now is since the last
   or.answers.push(reply({ content: 'Done: tidied up' }))
   await rig.rpc('botAsk', { id: bot.id, text: 'tidy' })
   await rig.rpc('dndSet', { minutes: 30 })
@@ -2008,6 +2029,8 @@ test("M52: the bots' daily summary: one message over two ticks and a restart; Do
   await until(() => day().length === 2, 'quiet over in time')
   assert.deepEqual(await rig.rpc('botsDailyNow'), { sent: true })
   await until(() => day().length === 3, 'Send now')
+  await rig.rpc('settingsSet', { botsDaily: null }) // Settings' switch off
+  await assert.rejects(rig.rpc('botsDailyNow'), /set its time first/)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
   const from = { ws: ws.id, tab: ((await until(() => rig.tab(ws.id), 'its agent')) as any).id }

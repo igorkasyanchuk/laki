@@ -13,7 +13,7 @@ import { SECRET_WAIT } from '../shared/types.ts'
 import { broadcast, changed, log, queued, rtOf, save, send, sessions, slug, state, storageRoot, tracked } from './core.ts'
 import { dir as dataDir } from './dir.ts'
 import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
-import { isOpRef, opRead } from './onePassword.ts'
+import { opRead, opRef } from './onePassword.ts'
 import { phone } from './phone.ts'
 
 const SECRET_HOURS = 24
@@ -256,10 +256,10 @@ export async function secretKeep(o: { value?: unknown; label?: unknown; ws?: unk
   const ws = o.ws ? state.workspaces.find(w => w.id === o.ws) : undefined
   if (o.ws && !ws) throw new Error(`no workspace ${String(o.ws)}`)
   if (ws?.archived || ws?.host) throw new Error(`${ws.name ?? ws.id} is ${ws.archived ? 'archived' : 'on an SSH host'}: leave it in the prompt or put it in a file yourself`)
-  const ref = isOpRef(typed)
+  const ref = opRef(typed)
   if (ref && !o.window) throw new Error("a 1Password reference is read on the Mac (Touch ID): attach it in Laki's window there")
-  const path = writeSecret(ws?.id ?? '_new', label, ref ? await opRead(typed) : typed)
-  log(`secret: ${label} kept from ${ref ? `1Password (${typed.trim()})` : 'a prompt'} in ${path}`) // the path, never the value
+  const path = writeSecret(ws?.id ?? '_new', label, ref ? await opRead(ref) : typed)
+  log(`secret: ${label} kept from ${ref ? `1Password (${ref})` : 'a prompt'} in ${path}`) // the path, never the value
   return { path }
 }
 

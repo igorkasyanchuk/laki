@@ -522,6 +522,7 @@ function lateTell() {
 // a message from the paired user, fresh or sent on from the late ones (late: never the task a ➕ New task waits for)
 async function taken(m: TgMessage, late = false) {
   if (late) newIn = undefined
+  const asked = (p: Promise<void>) => (late ? p : void p) // late: its pictures read and asked before the next one goes
   const inWs = wsOfThread(m.message_thread_id)
   const to = m.reply_to_message && msgMap().get(m.reply_to_message.message_id)
   // a voice note: heard (Settings › Voice's cloud), its words shown back, then as if typed
@@ -543,7 +544,7 @@ async function taken(m: TgMessage, late = false) {
     return command(name!, (cmd[2] ?? '').trim(), m).catch(e => void sayIn(m, `Not done: ${esc(scrub((e as Error).message))}`))
   // A49: a reply to a bot's file, or words in its topic: that bot's
   const its = (to || inWs)?.startsWith('bot:') ? state.bots?.find(b => `bot:${b.id}` === (to || inWs)) : undefined
-  if (its && state.settings?.bots) return void askAi(m, heardText, its)
+  if (its && state.settings?.bots) return asked(askAi(m, heardText, its))
   const tab = (to && (t => t && shownWs(t.workspace) && t.id)(state.tabs.find(x => x.id === to))) || (inWs && shownWs(inWs) ? state.tabs.find(t => t.workspace === inWs && tracked(t))?.id : undefined)
   if (tab) return void (await deliver(tab, m, heardText).then(() => react(m), e => sayIn(m, `Not sent: ${esc(scrub((e as Error).message))}`)))
   if (to || inWs) return void sayIn(m, inWs ? 'This workspace has no agent now.' : 'That agent is gone (or hidden now).')
@@ -551,7 +552,7 @@ async function taken(m: TgMessage, late = false) {
   // (💬 Talk here), else where to?
   const named = !(newIn && newIn.until > Date.now()) && state.settings?.bots ? botNamed(text) : undefined
   if (named) return void aiGo(named.text.slice(0, 8000), [], m.message_thread_id, undefined, named)
-  if (state.telegram?.focus === AI && !(newIn && newIn.until > Date.now())) return void askAi(m, heardText)
+  if (state.telegram?.focus === AI && !(newIn && newIn.until > Date.now())) return asked(askAi(m, heardText))
   const words = heardText ?? (await wordsOf(m).catch(e => void sayIn(m, `Not taken: ${esc(scrub((e as Error).message))}`)))
   if (!words) return
   if (newIn && newIn.until > Date.now()) {
@@ -778,7 +779,12 @@ async function nav(q: Tap, gap: boolean) {
     const n = `${l.length} message${l.length === 1 ? '' : 's'}`
     ans(kind === 'ls' ? 'Sending' : 'Dropped')
     await edit(kind === 'ls' ? `Sending the ${n} from while Laki was off…` : `Dropped the ${n} from while Laki was off.`)
-    if (kind === 'ls') for (const m of l) await taken(m, true).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
+    if (kind === 'ls')
+      for (const m of l) {
+        while (aiAt) await sleep(250) // Laki AI or a bot answers one at a time: the next waits, never refused
+        if (!tgOn() || m.from?.id !== state.telegram?.user?.id) return // off, or unpaired meanwhile
+        await taken(m, true).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
+      }
     return
   }
   if (kind === 'a') {

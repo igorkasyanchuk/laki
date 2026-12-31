@@ -1329,13 +1329,13 @@ export function App() {
   // through the daemon; a browser has no Finder
   // C60: Forward: an answer's or a selection's words to another agent's box or a bot's
   const pillAt = () => document.querySelector('.term-reply')?.getBoundingClientRect() ?? new DOMRect(innerWidth / 2, innerHeight / 2, 0, 0)
-  const forward = (id: string, text: string, at: DOMRect) => void import('./forward').then(m => view && showMenu(at, m.forwardItems(view, id, text, { call: api.call, reader: inReader, tab: t => (x => x && selectTab({ id: t, workspace: x.workspace }))(byId(t)), bot: b => setDialog({ bots: b }), chat: chatDraftAdd, toast })), fail)
+  const forward = (id: string, text: string, at: DOMRect, held?: boolean) => void import('./forward').then(m => view && showMenu(at, m.forwardItems(view, id, text, { held, call: api.call, reader: inReader, tab: t => (x => x && selectTab({ id: t, workspace: x.workspace }))(byId(t)), bot: b => setDialog({ bots: b }), chat: chatDraftAdd, toast })), fail)
   // Reply's targets for a tab's selected text: the tab when an agent runs in it, else its workspace's live agents
   // ⌥ by Reply: the selection as a new workspace's prompt (the page filled in), a new agent tab's here, or Laki AI's question
   const selectionTo = (id: string) => (text: string, how: SelectionUse) => {
     const w = view?.workspaces.find(x => x.id === byId(id)?.workspace)
     const said = text.trim()
-    if (how === 'agent') return forward(id, said, pillAt())
+    if (how === 'agent') return forward(id, said, pillAt(), true)
     if (how === 'workspace') return newWs(projOf(w)?.kind ? undefined : w?.project, { prompt: said }) // a terminal's: you pick the project
     if (how === 'tab') return void (w && call<TabView>('tabNew', { ws: w.id, preset: settings.agent ?? 'claude', prompt: said }).then(selectTab, () => {}))
     if (!aiOn(settings)) return toast('Laki AI is off: Settings › AI')
@@ -1922,7 +1922,7 @@ export function App() {
   const turnLive = (ws: string) => new Proxy({} as TurnApi, { get: (_, k) => (paneNow.current.turnApi(ws) as Record<string | symbol, unknown>)[k] })
   // what a pane's body and foot draw from (Panes' deps): its tab, its workspace, the settings and state they read
   const workerParentIds = useMemo(() => new Set(live.map(w => w.fromTab).filter((x): x is string => !!x)), [live])
-  const paneDeps = (id: string) => (t => [t, t ? wsById.get(t.workspace) : undefined, settings, view?.presets, view?.widgets, view?.managed, view?.caps, view?.api, theme, dialog, reviewOn, readerOn, readMode[id], narrow, finds[id], zooms[id], fontSize, floated.includes(id), id === tab?.id, transparent(), noBar, full, checkHid, hookHid, timers.some(x => x.then === 'send' && x.tab === id) ? timers : null, workerParentIds.has(id) ? JSON.stringify(workerAsks(id)) : '', t?.kind === 'agent' ? JSON.stringify(wsTasks(view?.schedules, wsById.get(t.workspace))) : '',
+  const paneDeps = (id: string) => (t => [t, t ? wsById.get(t.workspace) : undefined, t && view?.stash?.[t.workspace], settings, view?.presets, view?.widgets, view?.managed, view?.caps, view?.api, theme, dialog, reviewOn, readerOn, readMode[id], narrow, finds[id], zooms[id], fontSize, floated.includes(id), id === tab?.id, transparent(), noBar, full, checkHid, hookHid, timers.some(x => x.then === 'send' && x.tab === id) ? timers : null, workerParentIds.has(id) ? JSON.stringify(workerAsks(id)) : '', t?.kind === 'agent' ? JSON.stringify(wsTasks(view?.schedules, wsById.get(t.workspace))) : '',
     t?.kind === 'agent' && t.status === 'idle' ? workspacePulse(view?.tabs ?? [], t.workspace, id).map(x => `${x.id} ${x.status} ${x.name} ${x.last ?? ''}`).join('\n') : '' /* U38: the Reader's line */])(tabById.get(id)) // its scheduled tasks' pill (SchedStrip)
   const restore = (id: string) => call('wsRestore', { id }).then(() => showNew(id))
   const newWs = (projectId?: string, init?: Partial<NewWsParams>) => {

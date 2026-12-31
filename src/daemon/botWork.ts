@@ -947,7 +947,7 @@ export async function botArtifacts(o: { id?: string }) {
   const marks = new Set(b.important?.map(x => x.path))
   const walk = (d: string, rel = '') => {
     for (const e of existsSync(d) ? readdirSync(d, { withFileTypes: true }) : []) {
-      if (e.isSymbolicLink()) continue
+      if (e.isSymbolicLink() || (!rel && e.name === SCRATCH)) continue // C56: its long outputs are no artifacts
       const p = join(d, e.name)
       if (e.isDirectory()) walk(p, join(rel, e.name))
       else if (own.length < 500) (st => own.push({ path: p, name: join(rel, e.name), size: st.size, at: st.mtimeMs, ...(marks.has(join(rel, e.name)) && { important: true as const }), from: rel.startsWith(`from${sep}`) ? `from ${rel.split(sep)[1]}` : b.name, ...(rel.startsWith(`inbox${sep}`) && { inbox: rel.split(sep)[1], inboxName: (d => (w => (w ? wsShown(w) : d))(state.workspaces.find(w => d === w.id || d.endsWith(`-${w.id}`))))(rel.split(sep)[1]) }) }))(statSync(p))
@@ -1372,7 +1372,7 @@ function procTold(bot: string, x: Proc) {
   const b = state.bots?.find(y => y.id === bot)
   if (!b) return
   const [shown, ms] = [(t: string) => redact(scrub(b, printed(t))), x.end! - x.at]
-  botReport(bot, `Your background command ended after ${ms < 90_000 ? `${Math.round(ms / 1000)} s` : ageOf(ms)}${x.adopted ? ' while Laki could not see its exit code' : ` with exit ${x.exit}`}: ${line(shown(x.cmd), 160)}`, x.out.text(2048, shown) || undefined, x.thread)
+  botReport(bot, `Your background command ended after ${ms < 90_000 ? `${Math.round(ms / 1000)} s` : ageOf(ms)}${x.adopted ? ' while Laki could not see its exit code' : ` with exit ${x.exit}`}: ${line(shown(x.cmd), 160)}`, x.out.text(800, shown) || undefined, x.thread) // 800: what quoteOf leaves whole, so its count of what's left out stands
 }
 // an adopted one that ended (no close to hear): ended, its file without it
 function procsSeen(bot: string) {

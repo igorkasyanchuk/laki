@@ -1,6 +1,6 @@
 // M52: once a day, at your time, what your bots did goes to Telegram or Slack as one message (Settings › Notifications ›
 // Daily summary of bots; off until you set it, in Laki's window alone). Its day is on disk before it goes, so a restart or a
-// second tick sends no other. Do not disturb and a sleeping Mac hold it, LATE_MS at most: then that day has none
+// second tick sends no other; a time set after it passed today starts tomorrow (botsDailyFrom, core.ts settingsSet). Do not disturb and a sleeping Mac hold it, LATE_MS at most: then that day has none
 import { dailyDue, dailyText } from '../shared/botsDaily.ts'
 import { botsOn } from '../shared/types.ts'
 import { botsDigest } from './botDigest.ts'
@@ -30,7 +30,7 @@ export function botsDailyTick(now: number) {
   const d = state.settings?.botsDaily
   if (!d || !botsOn(state.settings)) return
   const due = dailyDue(d.at, now)
-  if (state.botsDailyDay === dayOf(due) || now - due > LATE_MS || dndOn()) return
+  if (due < (state.botsDailyFrom ?? 0) || state.botsDailyDay === dayOf(due) || now - due > LATE_MS || dndOn()) return
   state.botsDailyDay = dayOf(due)
   saveNow()
   try {

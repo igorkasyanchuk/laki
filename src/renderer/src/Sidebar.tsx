@@ -349,7 +349,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const why = find?.q && sideWhy(find.q, w, wt, proj?.name)
     const here = w.id === ws?.id // the open one; behind: a page is over it (V102), a quiet edge, not what's on screen
     const behind = here && app.dialog !== null && isPlace(app.dialog)
-    const deps = [heard, at, why, behind, w, pin, hid, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, here, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
+    const deps = [heard, lent?.tip, at, why, behind, w, pin, hid, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, here, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
     return <Kept key={w.id} deps={deps} render={() => (
       <div data-floor
         className={`ws ${w.parent && live.some(x => x.id === w.parent) ? 'ws-child' : ''} ${here && !behind ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${at ? 'find-at' : ''} ${why ? 'found-by' : ''} ${rows.at('ws', w.id)}`}

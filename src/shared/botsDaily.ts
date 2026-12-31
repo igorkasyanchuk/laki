@@ -14,8 +14,9 @@ export function dailyText(d: Pick<BotDigest, 'rows' | 'spend'>, asks: DailyAsk[]
     const first = r.done.find(x => !x.bad) ?? r.done[0]
     return `• ${cut(r.name, 40)}: ${[did, o.spend && r.spend > 0 && `$${r.spend.toFixed(2)}`, first && cut(mask(first.text.replace(/^\s*Done:\s*/i, '')), 120)].filter(Boolean).join(' · ') || 'at work'}`
   }
-  const bots = d.rows.slice(0, BOTS).map(row)
-  if (d.rows.length > BOTS) bots.push(`…and ${d.rows.length - BOTS} more`)
+  const most = o.spend && d.spend > 0 && asks.length > 1 ? BOTS - 1 : BOTS // room for the sum under those who wait
+  const bots = d.rows.slice(0, most).map(row)
+  if (d.rows.length > most) bots.push(`…and ${d.rows.length - most} more`)
   if (!bots.length && !asks.length) return ''
   const room = LINES - bots.length - 1 - (o.spend && d.spend > 0 ? 1 : 0)
   const shown = asks.length > room - 1 ? asks.slice(0, Math.max(1, room - 2)) : asks

@@ -20,7 +20,7 @@ import { secretsIn } from '../shared/secrets.ts'
 import { BOT_TOOLS, type Bot, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy } from '../shared/types.ts'
 import { aiPermission, secretFile } from './ai.ts'
 import { type Bridge, mcpBridge } from './mcpBridge.ts'
-import { cleanList } from './mcpClean.ts'
+import { cleanAnswer, cleanList } from './mcpClean.ts'
 import { botBox, findBot } from './bots.ts'
 import { isLakis, isLocal, scrub, scrubOne, siteFor, valueOf } from './botVault.ts'
 import { state } from './core.ts'
@@ -133,7 +133,7 @@ export function toolsOf(b: Bot, v: unknown): BotTool[] | undefined {
 
 // A29: what stands between a bot's CLI and one of its servers: a tool that's off is gone from tools/list and its call
 // refused, one that asks waits on a card in the chat, whatever the CLI or the bot's level would let by. policy: read at
-// each message (a change in Settings holds at once); none: every byte as it is, its level's asks alone. With one, each
+// each message (a change in Settings holds at once); none: every byte as it is (but a list with hidden characters: C55), its level's asks alone. With one, each
 // message goes on as it was understood here (written again), so a server can't read in it what this didn't
 // ponytail: a whole number past 2^53 in one loses its last digits then
 export function toolGate(sock: Duplex, policy: () => Record<string, ToolPolicy> | undefined, ask: (tool: string, input: unknown) => Promise<{ allow: boolean; message?: string }>): Duplex {
@@ -185,8 +185,10 @@ export function toolGate(sock: Duplex, policy: () => Record<string, ToolPolicy> 
   })
   const fromServer = lines(l => {
     const at = policy()
-    if (!at) return void (sock.writable && sock.write(`${l}\n`))
-    for (const m of messages(l)) toClient(Array.isArray(m.result?.tools) ? { ...m, result: { ...m.result, tools: m.result.tools.filter(t => !(Object.hasOwn(at, String(t?.name)) && at[String(t?.name)] === 'off')) } } : m)
+    const came = messages(l)
+    const ms = came.map(m => (r => (r === m.result ? m : { ...m, result: r as Msg['result'] }))(cleanAnswer(m.result))) // C55: as Test says
+    if (!at && ms.every((m, i) => m === came[i])) return void (sock.writable && sock.write(`${l}\n`))
+    for (const m of ms) toClient(at && Array.isArray(m.result?.tools) ? { ...m, result: { ...m.result, tools: m.result.tools.filter(t => !(Object.hasOwn(at, String(t?.name)) && at[String(t?.name)] === 'off')) } } : m)
   })
   const inner: Duplex = new Duplex({
     read: () => void sock.resume(),

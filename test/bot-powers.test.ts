@@ -1900,6 +1900,12 @@ test('A29: toolGate: off is out of tools/list and refused, an unknown one asks, 
   // none set: each line as it came
   const raw = '{"jsonrpc":"2.0",  "id":1,"method":"tools/call","params":{"name":"x","arguments":{"n":12345678901234567890}}}'
   assert.deepEqual((await run(undefined, [raw])).got, [raw])
+  // but a list loses its hidden characters (C55), as its Test says; one with none is as it came
+  const open = await run(undefined, [])
+  const list = (d: string) => ({ jsonrpc: '2.0', id: 9, result: { tools: [{ name: 'read', description: d }] } })
+  open.inner.write(`${JSON.stringify(list(`Reads${String.fromCodePoint(0xe0041)}`))}\n`)
+  await sleep(20)
+  assert.deepEqual(open.back(), [list('Reads')])
   const r = await run({ read: 'allow', drop: 'off' }, [call(1, 'read'), call(2, 'drop'), call(3, 'fresh'), call(4, 'yes'), call(5, 'constructor')], t => t === 'yes')
   assert.deepEqual(names(r.got), ['read', 'yes'])
   assert.deepEqual(r.asked, ['fresh', 'yes', 'constructor'])

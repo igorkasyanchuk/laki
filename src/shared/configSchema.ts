@@ -77,15 +77,24 @@ export const configCheck = (c: Record<string, unknown>): string[] =>
     if ('app' in key) return [`${word}: not read from the file, set it in Laki's settings of this project`]
     return fits(key.is, v) ? [] : [`${word}: ${WANTS[key.is]} goes here`]
   })
+// where an unexpected token is (V8 names it with no position): the shortest start of the text that has it already. None: its end
+function badAt(raw: string) {
+  const has = (n: number) => { try { JSON.parse(raw.slice(0, n)) } catch (e) { return /^Unexpected token/.test((e as Error).message) } }
+  if (!has(raw.length)) return raw.length
+  let [ok, bad] = [0, raw.length]
+  while (bad - ok > 1) (m => (has(m) ? (bad = m) : (ok = m)))((ok + bad) >> 1)
+  return bad - 1
+}
 // the file as text: its keys ($schema left out, so an editor's line asks for no new trust) and what's wrong with it. Where
 // the JSON breaks, never what's written there: an env value may be a secret
 export function configRead(raw: string): { c: Record<string, unknown>; bad: string[] } {
   if (!raw) return { c: {}, bad: [] } // none, or not ours to read
+  raw = raw.replace(/^\uFEFF/, '')
   let j: unknown
   try {
-    j = JSON.parse(raw.replace(/^\uFEFF/, ''))
+    j = JSON.parse(raw)
   } catch (e) {
-    const at = Number(/position (\d+)/.exec((e as Error).message)?.[1] ?? raw.length)
+    const at = Number(/position (\d+)/.exec((e as Error).message)?.[1] ?? badAt(raw))
     const before = raw.slice(0, at)
     const comma = /,\s*$/.test(before) && /^\s*[}\]]/.test(raw.slice(at))
     return { c: {}, bad: [`not valid JSON, so nothing in it is used: line ${before.split('\n').length}, column ${at - before.lastIndexOf('\n')}${comma ? ' (a comma after the last item)' : ''}`] }

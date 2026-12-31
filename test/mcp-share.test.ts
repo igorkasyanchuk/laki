@@ -494,6 +494,8 @@ test('C55: hidden characters in descriptions and titles go, nested ones too; wor
   assert.equal(cleanList('tools/list', clean).result, clean, 'nothing hidden: as it came')
   assert.deepEqual(cleanList('prompts/list', { prompts: [{ name: 'p', arguments: [{ name: 'x', description: `y${RLO}` }] }] }).result, { prompts: [{ name: 'p', arguments: [{ name: 'x', description: 'y' }] }] })
   assert.deepEqual(cleanList('resources/list', { resources: [{ uri: 'a:b', name: 'r', title: `t${RLO}` }] }).result, { resources: [{ uri: 'a:b', name: 'r', title: 't' }] })
+  const named = (d: string) => ({ tools: [{ name: 'a', inputSchema: { properties: { default: { description: d }, examples: { title: d, default: `x${RLO}` } } } }] })
+  assert.deepEqual(cleanList('tools/list', named(`y${TAGS}`)).result, named('y'), 'a parameter called default or examples is no value')
   assert.deepEqual(cleanList('initialize', { instructions: `Use search${TAGS}` }).result, { instructions: 'Use search' })
   const call = { content: [{ type: 'text', text: `x${RLO}`, title: RLO }] }
   assert.equal(cleanList('tools/call', call).result, call, 'only the lists')

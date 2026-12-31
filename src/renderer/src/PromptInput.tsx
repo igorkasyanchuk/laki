@@ -179,7 +179,7 @@ export async function askSecret(named: string, ws?: string): Promise<Img | undef
     try {
       return { path: (await api.call<{ path: string }>('secretKeep', { value, label: name, ws })).path, secret: name }
     } catch (e) {
-      if (!value.startsWith('op://')) throw new Error(`${name}: ${(e as Error).message}`)
+      if (!/^\s*"?op:\/\//.test(value)) throw new Error(`${name}: ${(e as Error).message}`)
       ;(ref = value), (why = (e as Error).message)
     }
   }

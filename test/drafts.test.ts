@@ -2,6 +2,8 @@
 // to its agent, the draft emptied) or deleted, several at once, each said; the user's alone
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { chatDraftRows, type Kept, putBack, REFUSED } from '../src/renderer/src/drafts.ts'
 import { forwardItems } from '../src/renderer/src/forward.ts'
 import { forwarded } from '../src/shared/fence.ts'
@@ -105,6 +107,14 @@ test("C59: a draft put aside and taken back whole; words in the box trade places
   await assert.rejects(rig.rpc('stashTake', { key, from }), /take the user's drafts back/)
   await assert.rejects(rig.rpc('stashPut', { key, text: 'x', from }), /put the user's drafts aside/)
   await assert.rejects(rig.rpc('stashRm', { key, id: 'x', from }), /drop the user's drafts/)
+  // its picture outlives the days a pasted one is kept
+  const at = join(rig.data, 'images', ws.id)
+  mkdirSync(at, { recursive: true })
+  const [kept, loose] = ['ab', 'cd'].map(x => join(at, `${Date.now() - 60 * 86400e3}-${x}.png`))
+  for (const f of [kept, loose]) writeFileSync(f, 'png')
+  await rig.rpc('stashPut', { key, text: 'with a picture', images: [{ path: kept }] })
+  await rig.rpc('imageSave', { data: Buffer.from('new').toString('base64'), ext: 'png', ws: ws.id }) // tidies
+  assert.deepEqual([existsSync(kept), existsSync(loose)], [true, false])
   await rig.rpc('wsRm', { id: ws.id, force: true })
   assert.equal((await rig.rpc('state')).stash, undefined, 'gone with its workspace')
 })
@@ -140,6 +150,11 @@ test('C60: Forward: signed, fenced past any fence in it, after what the box had;
   Object.assign(globalThis, { event: { altKey: true } })
   await pick('web · codex')
   await pick('Reviewer')
+  // ⌥ still down from the selection's pill: into the box, not sent
+  const sent = did.length
+  ;(forwardItems(view as never, 'claude', 'x', { ...o, held: true }) as { label?: string; run?: () => void }[]).find(x => x?.label === 'Reviewer')!.run!()
+  await new Promise(r => setTimeout(r, 5))
+  assert.deepEqual(did.splice(sent).map(x => x[0]), ['box', 'bot'])
   Reflect.deleteProperty(globalThis, 'event')
   assert.deepEqual(did, [['send', 'codex', msg.trimEnd()], ['toast', 'Sent to web · codex'], ['botAsk', 'b1', msg.trimEnd()], ['toast', 'Sent to Reviewer']])
 })

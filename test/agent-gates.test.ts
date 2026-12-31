@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, CALLER, FROM, OPEN } from '../src/daemon/gates.ts'
-import { isHiddenEvent, recorded, type View } from '../src/shared/types.ts'
+import { isHiddenEvent, onlyProjects, recorded, type View } from '../src/shared/types.ts'
 import { apiKeys, connect, fixtureWidgets, fresh, shared, pty, seen, sleep, tokenOf, until } from './helpers.ts'
 
 const world = shared() // one daemon for the tests that need no other (helpers.ts shared); the rest take fresh(t)
@@ -161,6 +161,8 @@ test('S7: Recording mode: an agent gets no private workspace, its tabs or a priv
   const r = recorded(v)
   assert.deepEqual([r.projects.map(x => x.id), r.workspaces.map(x => x.id), r.tabs.map(x => x.id), Object.keys(r.layouts!), r.today!.ws], [['p'], ['a'], ['t1'], ['a'], []])
   assert.equal(recorded({ ...v, settings: {} } as View).workspaces.length, 3, 'off: all of it')
+  const stash = { a: [{ id: '1', line: 'x' }], b: [{ id: '2', line: 'y' }], c: [{ id: '3', line: 'z' }] }
+  assert.deepEqual([Object.keys(recorded({ ...v, stash }).stash!), onlyProjects({ ...v, stash }, ['p']).stash], [['a'], undefined], "C59: a private workspace's drafts put aside; a client's none")
   const un = (ws: string) => ({ id: ws, project: 'p', ws, tab: 't', question: 'Which key?', options: [], at: 0 })
   assert.deepEqual(recorded({ ...v, unanswered: [un('a'), un('b'), un('c')] } as View).unanswered?.map(u => u.ws), ['a'], 'Needs you › Unanswered: a private one\'s questions too')
   const pf = (id: string, project?: string) => ({ id, source: 'project', ...(project && { project }), name: id, why: 'x', at: 0 })

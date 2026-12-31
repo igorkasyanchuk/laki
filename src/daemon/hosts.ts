@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSyn
 import { hostname } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
 import { type Broken, nonLatin, type Project, type ProjectConfig, type Tab, taskTitle, type Workspace } from '../shared/types.ts'
+import { configRead } from '../shared/configSchema.ts'
 import * as cs from './codespace.ts'
 import { agentCmd, allocPort, type At, branchPrefix, cfgHash, changed, ENV_KEY, exec, fileCfg, findProject, firstLine, git, hookFiles, type Hooks, lakiEnv, log, type NewWs, q, run, runDir, save, slug, type SpawnOpts, state, uniqueWsId, wsLog } from './core.ts'
 import { dir } from './dir.ts'
@@ -261,14 +262,13 @@ export const sshForward = (host: string, L: string, on = true) => run('ssh', ['-
 // .laki.json of folders on SSH hosts, read there when a project or workspace comes, a tab starts (once) and at each PR
 // scan: projectConfig runs in every view. null: none there (or not JSON)
 export const hostCfg = new Map<string, ProjectConfig | null>() // by host:path
+export const hostCfgBad = new Map<string, string[]>() // C66: what's wrong in it, by host:path
 export async function readHostCfg(at: At) {
   const text = await exec(at, 'sh', ['-c', 'cat .laki.json 2>/dev/null; true'], { timeout: 20000 }).then(r => r.stdout, () => undefined)
   if (text === undefined) return // the host unreachable: what was read last stays
-  try {
-    hostCfg.set(`${at.host}:${at.path}`, text.trim() ? JSON.parse(text) : null)
-  } catch {
-    hostCfg.set(`${at.host}:${at.path}`, null)
-  }
+  const { c, bad } = configRead(text.trim() && text)
+  hostCfg.set(`${at.host}:${at.path}`, Object.keys(c).length ? c : null)
+  hostCfgBad.set(`${at.host}:${at.path}`, bad)
   for (const p of state.projects) if (p.trusted === 'as-read' && p.host === at.host && p.path === at.path) (p.trusted = cfgHash(fileCfg(p)), save()) // from before trust (load)
 }
 // a host workspace's: its project's, never its own folder's (projectConfig; fresh: again, else only when not read yet).

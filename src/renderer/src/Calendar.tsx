@@ -117,7 +117,7 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
     e.preventDefault()
     if (!form || !when) return
     if (!form.text.trim()) return setErr('Remind you of what?')
-    if (form.id && (kept || !('error' in when))) return void api.set({ id: form.id, text: form.text, ws: form.ws, important: !!form.important, ...(!kept && !('error' in when) && { at: when.at, ...(when.every && { every: when.every }) }) }).then(() => (setForm(null), setErr('')), e => setErr((e as Error).message))
+    if (form.id && (kept || !('error' in when))) return void api.set({ id: form.id, text: form.text, ...(form.ws !== (reminders.find(r => r.id === form.id)?.ws ?? '') && { ws: form.ws }) /* as it was: not sent, its workspace may be gone */, important: !!form.important, ...(!kept && !('error' in when) && { at: when.at, ...(when.every && { every: when.every }), done: false /* a new time: it rings then */ }) }).then(() => (setForm(null), setErr('')), e => setErr((e as Error).message))
     if ('error' in when) return setErr(when.error)
     api.add({ at: when.at, ...(when.every && { every: when.every }), text: form.text, ...(form.ws && { ws: form.ws }), ...(form.important && { important: true }) }).then(() => (setForm(null), setErr('')), e => setErr((e as Error).message))
   }

@@ -7,14 +7,14 @@ import { Switch } from './ui'
 
 type Daily = NonNullable<Settings['botsDaily']>
 const NAMES = { telegram: 'Telegram', slack: 'Slack' } as const
-export function BotsDailyField({ value, onChange }: { value?: Daily; onChange: (v: Daily | undefined) => void }) {
+export function BotsDailyField({ value, onChange }: { value?: Daily | null; onChange: (v: Daily | null) => void /* null: off (undefined is left out of the call, and the daemon keeps what it had) */ }) {
   const [ways, setWays] = useState<Daily['to'][]>()
   const [said, setSaid] = useState('')
   useEffect(() => void api.call<Pick<View, 'telegram' | 'slack'>>('state').then(v => setWays([...(v.telegram?.user && !v.telegram.off ? ['telegram' as const] : []), ...(v.slack?.users?.length && !v.slack.off ? ['slack' as const] : [])]), () => setWays([])), [])
   const none = ways?.length === 0
   return (
     <>
-      <Switch className="switch-row" disabled={!value && none !== false} on={!!value} onChange={on => onChange(on && ways?.[0] ? { at: '18:00', to: ways[0] } : undefined)}>
+      <Switch className="switch-row" disabled={!value && none !== false} on={!!value} onChange={on => onChange(on && ways?.[0] ? { at: '18:00', to: ways[0] } : null)}>
         <Says title="Daily summary of bots" hint={`Once a day, one message: what each bot did, what failed and who waits for you. A day with nothing has none.${none ? ' Connect Telegram or Slack first: Settings › Telegram, Slack.' : ''}`} />
       </Switch>
       {value && (

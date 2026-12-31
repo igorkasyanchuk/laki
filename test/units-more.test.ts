@@ -3273,7 +3273,7 @@ test("M52: the bots' day in one message: only what happened, six bots, ten lines
   assert.match(dailyText({ rows: two, spend: 1.5 }, [], { spend: true }), /1 failed · \$1\.50 · merged[\s\S]*\nSpent in all: \$1\.50$/)
   const many = dailyText({ rows: Array.from({ length: 9 }, (_, i) => row(`b${i}`, { merged: 1, done: [{ text: 'y'.repeat(200) }] })), spend: 9 }, Array.from({ length: 5 }, (_, i) => ({ text: `a${i}`, ask: 'z'.repeat(200) })), { spend: true })
   assert.ok(many.split('\n').length <= 10 && many.length <= 1500, many)
-  assert.match(many, /…and 3 more\nWaits for you/)
+  assert.match(many, /…and 4 more\nWaits for you[\s\S]*…and 4 more\nSpent in all: \$9\.00$/, 'the sum has its line')
   assert.equal(dailyText({ rows: [row('A', { done: [{ text: 'Done: key fake-secret set' }] })], spend: 0 }, [{ text: 'B', ask: 'use fake-secret?' }], { redact: s => s.replaceAll('fake-secret', '••••') }).match(/fake-secret/), null)
   const noon = new Date(2026, 11, 30, 12, 0).getTime()
   assert.equal(dailyDue('09:00', noon), new Date(2026, 11, 30, 9, 0).getTime())

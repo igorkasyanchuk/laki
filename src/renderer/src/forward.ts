@@ -11,11 +11,13 @@ import type { MenuItem } from './ui'
 const FILTER_AT = 10
 
 // me: the tab it's from
-export function forwardItems(view: View, me: string, text: string, o: { call: Call; reader: (tab: string) => boolean; tab: (id: string) => void; bot: (id: string) => void; chat: (key: string, text: string) => void; toast: (t: string) => void }): MenuItem[] {
+export function forwardItems(view: View, me: string, text: string, o: { call: Call; reader: (tab: string) => boolean; tab: (id: string) => void; bot: (id: string) => void; chat: (key: string, text: string) => void; toast: (t: string) => void; held?: boolean }): MenuItem[] {
   const at = (id: string) => view.workspaces.find(w => w.id === view.tabs.find(t => t.id === id)?.workspace)
   const label = (id: string) => (w => `${w ? wsShown(w) : '?'} · ${view.tabs.find(t => t.id === id)?.name ?? '?'}`)(at(id))
   const msg = forwarded(label(me), text)
-  const now = () => !!(globalThis.event as MouseEvent | undefined)?.altKey // the click or the key that picked it
+  let held = !!o.held // the selection's ⌥, still down as its menu opens: no send till it's let go and pressed again
+  if (held) globalThis.addEventListener?.('keyup', () => (held = false), { once: true, capture: true })
+  const now = () => !held && !!(globalThis.event as MouseEvent | undefined)?.altKey // the click or the key that picked it
   const go = (name: string, f: (send: boolean) => Promise<unknown>) => () => (send => void f(send).then(() => send && o.toast(`Sent to ${name}`), (e: Error) => o.toast(`Not forwarded to ${name}: ${e.message}`)))(now())
   const tabs = view.tabs.filter(t => t.id !== me && t.kind === 'agent' && t.status !== 'exited' && !!at(t.id) && !at(t.id)!.archived)
   const bots = botsOn(view.settings) ? (view.bots ?? []).filter(b => !b.off) : []
@@ -36,7 +38,7 @@ export function forwardItems(view: View, me: string, text: string, o: { call: Ca
       icon: 'robot',
       run: go(b.name, async send => {
         if (secretsIn(msg).length) throw new Error('a secret in it never goes to a bot')
-        if (send) return o.call('botAsk', { id: b.id, text: msg.trimEnd(), queue: true })
+        if (send) return o.call('botAsk', { id: b.id, text: msg.trimEnd(), queue: true, wait: false }) // back once it has it, not at its answer
         o.chat(`bot:${b.id}`, msg)
         o.bot(b.id)
       }),

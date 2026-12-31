@@ -11,6 +11,8 @@ export type StashAt = { k: string; rows?: StashRow[]; text: string; images: Img[
 export function Stash(p: StashAt) {
   const at = useRef<HTMLSpanElement>(null)
   const [asked, setAsked] = useState(0)
+  const up = useRef(false) // shown once: it stays, for the last one's Undo and a draft on its way back
+  up.current ||= asked > 0 || !!p.rows?.length
   useEffect(() => {
     const on = (e: Event) => at.current?.parentElement?.contains((e as CustomEvent<Element | null>).detail) && setAsked(n => n + 1)
     addEventListener('laki-stash', on)
@@ -19,7 +21,7 @@ export function Stash(p: StashAt) {
   return (
     <>
       <span ref={at} hidden />
-      {(asked > 0 || !!p.rows?.length) && (
+      {up.current && (
         <Suspense fallback={null}>
           <StashChip {...p} asked={asked} />
         </Suspense>

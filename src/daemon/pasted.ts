@@ -19,7 +19,8 @@ const DATED = /^\d{10,}-/
 export const keepIn = (sub: 'images' | 'files', ws?: unknown) => join(dir, sub, typeof ws === 'string' && state.workspaces.some(w => w.id === ws) ? ws : '_global')
 export function imagesTidy() {
   const days = Number(state.settings?.imageDays) >= 1 ? Number(state.settings!.imageDays) : IMAGE_DAYS
-  const held = new Set(state.todos?.flatMap(t => t.images ?? []).flatMap(p => [basename(p), basename(dirname(p))])) // a to-do's: kept until it starts (an image by its name, a file by its folder)
+  const stashed = Object.values(state.stash ?? {}).flatMap(l => l.flatMap(x => (x.images ?? []).map(i => i.path))) // C59: kept while the draft is on the shelf
+  const held = new Set([...(state.todos ?? []).flatMap(t => t.images ?? []), ...stashed].flatMap(p => [basename(p), basename(dirname(p))])) // a to-do's: kept until it starts (an image by its name, a file by its folder)
   const ls = (d: string) => {
     try {
       return readdirSync(d, { withFileTypes: true })

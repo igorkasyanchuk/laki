@@ -2,7 +2,7 @@
 // daemon killed outright leaves them, and the next takes back each whose pid runs with the same start time (Stop works),
 // the rest dropped
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { cutMiddle, Kept } from '../src/daemon/bothEnds.ts'
@@ -156,6 +156,11 @@ test('A136: a background command that ends by itself is told to its bot once, wi
   for (let i = 0; i < 2; i++) await rig.rpc('scheduleTick', {})
   await until(async () => (await lines()).length === 3, 'told after the restart')
   assert.match((await lines())[2], /while Laki could not see its exit code: sleep 3; echo gone/)
+  await until(async () => (await rig.rpc('aiState', { chat: `bot:${b.id}` })).chat.at(-1)?.text === 'Seen.', 'answered')
+  await start("sleep 1; i=0; while [ $i -lt 3000 ]; do echo \"ok $i adds an item\"; i=$((i+1)); done; echo '# fail 1'")
+  heard()
+  const long = await until(async () => (await lines())[3], 'a long one')
+  assert.match(long, /```text\nok 0 adds an item\n[\s\S]*… 2,9\d\d lines \(\d+ KB\) left out …\n[\s\S]*# fail 1\n/, 'C56: how much is left out, honest')
 })
 
 test('A193: a command past its time goes on in the background and its end is told, over a restart too; no room: stopped, that said; a big output cut, its exit code its own', { skip: process.platform !== 'darwin' }, async t => {
@@ -271,11 +276,20 @@ test('C56: a bot sees both ends of a long output and where all of it is, its vau
   or.answers.push(call('laki_bot_read', { path: file, from: 3500 }), reply({ content: 'Ok.' }))
   await rig.rpc('botAsk', { id: b.id, text: 'read on' })
   assert.match(text(or.hits.at(-1)!.body.messages.at(-1)), /ok 3498 adds an item/, 'it reads the rest there')
-  assert.match(JSON.stringify(await rig.rpc('botFiles', { id: b.id }).catch(() => '')), /^(?!.*run-)/, 'not one of its artifacts')
+  assert.deepEqual((await rig.rpc('botArtifacts', { id: b.id })).filter((x: any) => /run-/.test(x.name)), [], 'not one of its artifacts')
   await start(`${noisy}; sleep 20`)
   const ps = await until(async () => (o => /# fail 1/.test(o) && o)((await run({ ps: true })).procs.at(-1).out), 'its end so far')
   assert.match(ps, /^not ok 3 keeps a discount\n[\s\S]*… 6,\d{3} lines \(\d+ KB\) left out …\n[\s\S]*# fail 1\n$/)
   utimesSync(file, new Date(), new Date(Date.now() - 8 * 86400e3))
   await rig.rpc('storageTidy', {})
   assert.equal(existsSync(file), false, "gone after a week, as a workspace's scratch/")
+  // its scratch/ made a link by a command of its: what's there stays
+  const out = join(rig.home, 'notes')
+  mkdirSync(out)
+  writeFileSync(join(out, 'old.txt'), 'mine')
+  utimesSync(join(out, 'old.txt'), new Date(), new Date(Date.now() - 30 * 86400e3))
+  rmSync(scratch, { recursive: true, force: true })
+  symlinkSync(out, scratch)
+  await rig.rpc('storageTidy', {})
+  assert.equal(readFileSync(join(out, 'old.txt'), 'utf8'), 'mine', 'a link never followed')
 })

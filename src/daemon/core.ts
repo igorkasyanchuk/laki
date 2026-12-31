@@ -107,11 +107,11 @@ import { followGone, followsLeft, followStopped } from './botFollow.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
 import { scanNow } from './usageScan.ts'
-import { resetsSeen } from './usage.ts'; import { configCheck, configRead } from '../shared/configSchema.ts'; import { botsDailyOk } from '../shared/botsDaily.ts'
+import { resetsSeen } from './usage.ts'; import { configRead } from '../shared/configSchema.ts'; import { botsDailyOk } from '../shared/botsDaily.ts'
 import { burnParse, burnView, capHold, capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, dayView, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
-import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
+import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hostCfgBad, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
 import { ghRepos, gitOps, headOf, idleLeft, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
@@ -1322,7 +1322,7 @@ export function allocPort() {
 // views ask per workspace: read and hashed again only when its size or time moves (cfgRead)
 const cfgSeen = new Map<string, { sig: string; c: ProjectConfig; h: string; bad?: string[] }>()
 function cfgRead(p: Project): { c: ProjectConfig; h: string; bad?: string[] /* C66 */ } {
-  if (p.host) return (({ $schema: _, ...c }: ProjectConfig & { $schema?: unknown }) => ({ c, h: cfgHash(c), bad: configCheck(c) }))(hostCfg.get(`${p.host}:${p.path}`) ?? {})
+  if (p.host) return (c => ({ c, h: cfgHash(c), bad: hostCfgBad.get(`${p.host}:${p.path}`) }))(hostCfg.get(`${p.host}:${p.path}`) ?? {})
   const f = join(p.path, '.laki.json')
   const st = statSync(f, { throwIfNoEntry: false })
   const pr = promptFiles(p)
@@ -2680,7 +2680,7 @@ export function settingsSet(o: Settings, own = false) {
   state.settings = { ...state.settings, ...o, botsPaused: state.settings?.botsPaused } // R15: Pause all's (botsPause), never a settings page's old copy
   for (const k of ['tmExclude', 'spotlightExclude'] as const) if (k in o && !!o[k] !== !!was?.[k]) void excludeAll(k, !!o[k]) // every worktree there is, in or out
   if (Array.isArray(o.actions)) slugActions(state.settings.actions)
-  setIconLook(lookOf(state.settings)); if ('scrollback' in o) scrollbackSet(state.settings.scrollback, sessions.values()) // the widgets' icons, so the app asks for their HTML again; C18: the history's lines
+  if (state.settings.botsDaily?.at !== was?.botsDaily?.at) state.botsDailyFrom = Date.now() /* M52 */; setIconLook(lookOf(state.settings)); if ('scrollback' in o) scrollbackSet(state.settings.scrollback, sessions.values()) // the widgets' icons, so the app asks for their HTML again; C18: the history's lines
   save()
   changed()
   if ('diffStat' in o || 'fullReview' in o) void scanStats('') // its numbers now, not at the next scan
