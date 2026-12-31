@@ -4975,8 +4975,8 @@ Empty the list for the whole repo again; workspaces made already stay as they ar
 GitHub Codespace checks out the whole repo.
 
 Two of them live only there:
-- `clone`: folders cloned whole into a new worktree (`["node_modules", ".venv"]`): one `cp -c -R` each, on APFS a few
-  seconds and no extra disk until a file changes (elsewhere a plain copy). Settings › Git › *Clone dependency folders*
+- `clone`: folders cloned whole into a new worktree (`["node_modules", ".venv"]`): at once on a Mac (28,000 files in under a second),
+  no extra disk until a file changes (another disk, or one that isn't APFS: a plain copy). Settings › Git › *Clone dependency folders*
   does it for the usual ones at any repo's root; *Keep a spare worktree* keeps one worktree per project ready, so the
   next new workspace starts at once. On a Mac, Settings › General › Storage keeps worktrees out of Time Machine and
   Spotlight (`laki doctor` says if a folder couldn't be kept out of Spotlight).

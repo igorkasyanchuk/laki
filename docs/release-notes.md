@@ -62,6 +62,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot task's board of facts outlives its workspaces: the next one reads it. With none left it goes 30 days after its bot last read it (the bot is told first), or with *Clear* on the bot's page.
 - A race's agents all start from the same commit, even if something is merged while their worktrees are made; Compare says which, and warns of an older race whose starts differ.
 - *Suggest* in a diff comment's box writes a GitHub suggestion with the lines you're on; sent to an agent, it reads *Replace lines 12-14 of src/a.ts with:* and the code.
+- Dependency folders are cloned into a new worktree at once on a Mac: under a second for 28,000 files, where it took about four.
 
 ## 0.118.0 · Dec 30, 2026
 

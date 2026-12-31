@@ -1,7 +1,8 @@
 // Worktrees and their files: ignored files copied, .laki.json's trust, setup, diff, the side panel's files, a folder without git.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { readlinkSync, appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmp } from './tmp.ts'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { loseWords, trashLoses } from '../src/shared/tools.ts'
@@ -1926,4 +1927,37 @@ test("R306: a race's workspaces all start at one commit, whatever lands on its b
   const old = await rig.rpc('raceFrom', { race: 'old' })
   assert.equal(old.sha, undefined)
   assert.deepEqual(old.each.map((x: any) => [x.ws, x.sha]).sort(), [[a.id, first], [b.id, after]].sort())
+})
+
+test('E111: a folder cloned at once is the same one, and its own; refused, cp does it; a part left by a stopped daemon goes', { skip: process.platform !== 'darwin' && 'clonefile is macOS only' }, async t => {
+  const { cloneDir } = await import('../src/daemon/cloneDir.ts')
+  const at = tmp(t, 'clone')
+  const src = join(at, "it's ї")
+  for (const d of ['a/b', 'empty']) mkdirSync(join(src, d), { recursive: true })
+  writeFileSync(join(src, 'a/b/f.txt'), 'main\n')
+  writeFileSync(join(src, '.dot'), 'x')
+  writeFileSync(join(src, 'a/go.sh'), '#!/bin/sh\n', { mode: 0o755 })
+  symlinkSync('b/f.txt', join(src, 'a/link'))
+  const tree = (d: string): unknown[] => readdirSync(d, { withFileTypes: true }).sort((x, y) => (x.name < y.name ? -1 : 1)).map(f => (p => [f.name, lstatSync(p).mode, f.isSymbolicLink() ? readlinkSync(p) : f.isDirectory() ? tree(p) : readFileSync(p, 'utf8')])(join(d, f.name)))
+  const one = join(at, 'one')
+  mkdirSync(join(`${one}.laki-part`, 'half'), { recursive: true })
+  assert.equal(await cloneDir(src, one), 'at once')
+  assert.deepEqual(tree(one), tree(src))
+  assert.deepEqual(readdirSync(at).sort(), ["it's ї", 'one'])
+  writeFileSync(join(one, 'a/b/f.txt'), 'its own\n')
+  assert.equal(readFileSync(join(src, 'a/b/f.txt'), 'utf8'), 'main\n')
+
+  const path = process.env.PATH
+  const bin = join(at, 'bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'osascript'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  process.env.PATH = `${bin}:${path}`
+  try {
+    assert.equal(await cloneDir(src, join(at, 'two')), 'file by file')
+  } finally {
+    process.env.PATH = path
+  }
+  assert.deepEqual(tree(join(at, 'two')), tree(src))
+  await assert.rejects(cloneDir(join(at, 'nope'), join(at, 'three')))
+  assert.ok(!existsSync(join(at, 'three')))
 })

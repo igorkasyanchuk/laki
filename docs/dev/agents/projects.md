@@ -159,3 +159,7 @@ has it). A race's (`wsFan`) is settled once, before its first worktree (`raceTip
 (`NewWs.tip`, dropped from an RPC as `snap` is: `git worktree add` and `spareTake`), its `base` still the branch; `Workspace.raceBase`
 `{ ref, sha }` keeps it. `raceFrom` (API 525) is Compare's line: the commit, how far the base has gone since as last fetched, or, for
 a race from before, each one's merge base when they differ.
+
+E111, `cloneDir.ts`: a dependency folder (worktreeOps.ts `cloneDirs`) is cloned by one `clonefile(2)` through osascript on macOS (27,838
+entries of node_modules: 0.4 to 0.6 s, where `cp -cR` took 3.7), else by `cp`; made as `<folder>.laki-part`, then renamed. All of
+`cloneDirs`' checks come before it; the workspace's log says which way and how long.

@@ -12,6 +12,7 @@ import { archivedRef, gitWhy, hiddenEdits } from './files.ts'
 import { away } from './hosts.ts'
 import { copiedKeep } from './copied.ts'
 import { branchForeign } from './forkHeld.ts'
+import { cloneDir, partOf } from './cloneDir.ts'
 import { run } from './toolStop.ts'
 import { noTrash } from './wsTrash.ts'
 import { save } from './stateSave.ts'
@@ -77,10 +78,10 @@ export const within = (root: string, p: string) => p === root || p.startsWith(ro
 // ponytail: file by file (each one's link and place checked); whole folders are the clone's below (F7), and a spare
 // worktree is kept ready only with Settings' Keep a spare worktree (spareMake, below)
 // F7: whole folders cloned into a new worktree: .laki.json's `clone`, and with Settings' Clone dependency folders the
-// ones a package manager fills (CLONE_DIRS), where the repo's root has them. One cp -c -R each (APFS's clonefile; Linux:
+// ones a package manager fills (CLONE_DIRS), where the repo's root has them. One call each (cloneDir.ts: APFS's clonefile, else cp's; Linux:
 // --reflink=auto): no bytes copied until either side writes; on a filesystem without clones cp copies, by itself. A
 // folder git has files of is in the worktree already and is left; links inside stay links (cp -R doesn't follow them)
-// ponytail: a daemon that dies during a cp leaves the part it had copied: delete that folder yourself
+
 // ponytail: its time in the workspace's log and daemon.log, not its size (a du of node_modules takes as long as the clone)
 export const CLONE_DIRS = ['node_modules', '.venv', 'venv', 'vendor/bundle', 'target', 'Pods', '.gradle']
 const cloneList = (ws: Workspace, deps = !!state.settings?.cloneDeps) => (own => [...new Set([...(Array.isArray(own) ? own : []).filter((p): p is string => typeof p === 'string'), ...(deps ? CLONE_DIRS : [])].map(p => p.trim().replace(/\/+$/, '')).filter(Boolean))])(projectConfig(ws).clone)
@@ -99,11 +100,11 @@ export async function cloneDirs(proj: Project, ws: Workspace, skip: (rel: string
       while (!existsSync(up)) up = dirname(up)
       if (!within(root, realpathSync(src)) || !within(to, realpathSync(up))) continue
       mkdirSync(dirname(dst), { recursive: true })
-      part = dst
-      await run('cp', process.platform === 'darwin' ? ['-cR', src, dst] : ['--reflink=auto', '-R', src, dst], { timeout: 10 * 60_000 })
+      part = partOf(dst)
+      const how = await cloneDir(src, dst)
       ws.cloned = [...new Set([...(ws.cloned ?? []), rel])]
-      wsLog(ws, `cloned ${rel} in ${Date.now() - began} ms`)
-      log(`cloned ${rel} into ${ws.id} in ${Date.now() - began} ms`)
+      wsLog(ws, `cloned ${rel} ${how} in ${Date.now() - began} ms`)
+      log(`cloned ${rel} into ${ws.id} ${how} in ${Date.now() - began} ms`)
     } catch (e) {
       log(`clone into ${ws.id}: ${rel}: ${firstLine(e)}`)
       if (!part) continue
