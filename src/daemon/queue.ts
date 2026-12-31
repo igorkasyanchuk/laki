@@ -627,11 +627,11 @@ export function fallback(tab: Tab, until: number, now = Date.now()): string | un
   }
   const w = findWs(tab.workspace)
   if (w.host) return void stays(w.codespace !== undefined ? "a codespace doesn't switch accounts" : "a workspace on an SSH host doesn't switch accounts")
-  if (neverSwitch(here)) return void stays('it is set to Never switch (Settings › Agents & profiles)') // R379
+  if (neverSwitch(agent, here)) return void stays('it is set to Never switch (Settings › Agents & profiles)') // R379
   const ids = accountIds(agent)
   // the ones after this one first, then from the top: a tab on the 2nd goes on on the 3rd, the 1st after the last
   const from = order.indexOf(here)
-  const others = [...order.slice(from + 1), ...order.slice(0, Math.max(from, 0))].filter(id => id !== here && ids.includes(id) && !neverSwitch(id))
+  const others = [...order.slice(from + 1), ...order.slice(0, Math.max(from, 0))].filter(id => id !== here && ids.includes(id) && !neverSwitch(agent, id))
   const open = others.filter(id => !fallbackPaused(id))
   const next = open.find(id => !((accountAt.get(`${agent}:${id}`) ?? 0) > now))
   if (!next) {

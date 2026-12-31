@@ -1,6 +1,6 @@
 // Settings' agent sections: AI (Laki AI's backend, model, key, spending), Voice, the agent skill, and each agent's
 // accounts in Agents & profiles. Settings.tsx re-exports it.
-import { accountMark, AI_CLIS, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, skillOther, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, effortsFor, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type LiveEngine, liveEngineOf, liveOn, rateTimes, type VoiceModel, voicePerMinute, voicePrice, voiceRecords, type VoiceSettings, type VoiceSpend, AI_AT_ONCE } from '../../shared/types'
+import { accountMark, AI_CLIS, neverKey, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, skillOther, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, effortsFor, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type LiveEngine, liveEngineOf, liveOn, rateTimes, type VoiceModel, voicePerMinute, voicePrice, voiceRecords, type VoiceSettings, type VoiceSpend, AI_AT_ONCE } from '../../shared/types'
 import { cutSays, shortenAsk } from '../../shared/ruleLimit'
 import { PRICED, VOICE_MODELS } from '../../shared/voiceModels'
 import { useEffect, useRef, useState } from 'react'
@@ -954,6 +954,7 @@ function SetupToken({ v, save, test, done }: { v: AccountView; save: AccountsApi
   )
 }
 export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fallback = [], onFallback, paused = [], onPause, never = [], onNever }: { never?: string[]; onNever?: (ids: string[]) => void; agent: AccountAgent; api: AccountsApi; views: AccountView[]; usage: AgentUsage[]; use: string; onUse: (id: string) => void; reload: () => void; fallback?: string[]; onFallback?: (ids: string[]) => void; paused?: string[]; onPause?: (ids: string[]) => void }) {
+  const kept = (id: string) => never.includes(neverKey(agent, id)) // R379
   const [names, setNames] = useState<Record<string, string>>({})
   const [letters, setLetters] = useState<Record<string, string>>({})
   const [tokenOf, setTokenOf] = useState('') // the account whose setup-token is open
@@ -1007,7 +1008,7 @@ export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fa
           )}
           {paused.includes(v.id) && fallback.includes(v.id) && <span className="tag">paused</span>}
           {onNever && mine.length > 1 && (
-            <button type="button" className={`account-never${never.includes(v.id) ? ' on' : ''}`} aria-pressed={never.includes(v.id)} data-tip={never.includes(v.id) ? 'Its chats stay on it at a plan limit or signed out, agents they start too, and no other chat is moved here. A click: Auto fallback may move them again' : 'Keep its chats on it: Auto fallback never moves them to another account, nor another’s here (a client’s work). Your own Restart on another account still does'} onClick={() => onNever(never.includes(v.id) ? never.filter(x => x !== v.id) : [...never, v.id])}>
+            <button type="button" className={`account-never${kept(v.id) ? ' on' : ''}`} aria-pressed={kept(v.id)} data-tip={kept(v.id) ? 'Its chats stay on it at a plan limit or signed out, agents they start too, and no other chat is moved here. A click: Auto fallback may move them again' : 'Keep its chats on it: Auto fallback never moves them to another account, nor another’s here (a client’s work). Your own Restart on another account still does'} onClick={() => onNever(kept(v.id) ? never.filter(x => x !== neverKey(agent, v.id)) : [...never, neverKey(agent, v.id)])}>
               Never switch
             </button>
           )}

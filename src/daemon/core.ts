@@ -66,6 +66,7 @@ import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
 import { leadAccount, accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { permSecrets, redact, transcriptOf } from './share.ts'
+import { heldMask } from './heldValues.ts'
 import { glanceView } from './glance.ts'; import { stashView } from './stash.ts'; import { netFailed, netOk, netView } from './offline.ts'; import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
@@ -1713,7 +1714,7 @@ export async function projectAdd(path: string, back = true): Promise<Project> {
 const URL_OK = /^(https?:\/\/\S+|about:blank)$/
 let quick: Promise<unknown> = Promise.resolve()
 // one at a time: two quick clicks would both pick terminal 1 (an id is taken only once its workspace is pushed)
-type Quick = { kind: 'shells' | 'browsers'; url?: string; project?: string; place?: string }
+type Quick = { kind: 'shells' | 'browsers'; url?: string; project?: string; place?: string; from?: unknown; byBot?: string /* main.ts' own word */ }
 export function quickNew(o: Quick) {
   const r = quick.then(() => quickMake(o))
   quick = r.catch(() => {})
@@ -1733,13 +1734,14 @@ async function quickMake(o: Quick) {
   const names = new Set(state.workspaces.filter(w => w.project === p.id).map(w => w.name ?? w.id))
   let n = 1
   while (names.has(`${word} ${n}`)) n++
-  const ws = await wsNew({ project: p.id, local: true, another: true, name: bot?.name ?? `${word} ${n}`, preset: o.kind === 'shells' && !bot ? 'shell' : 'none', ...(o.kind === 'browsers' && { browser: o.url ?? 'about:blank' }), ...(mine && o.place && { place: o.place }) })
+  const agents = agentCaller(o.from) || o.byBot // S116: an agent's or a bot's: its shell gets no secret-looking variables
+  const ws = await wsNew({ project: p.id, local: true, another: true, name: bot?.name ?? `${word} ${n}`, ...(agents && { agent: 'agent' }), preset: o.kind === 'shells' && !bot ? 'shell' : 'none', ...(o.kind === 'browsers' && { browser: o.url ?? 'about:blank' }), ...(mine && o.place && { place: o.place }) })
   ws.name = o.url && o.url !== 'about:blank' ? new URL(o.url).host : `${word} ${n}` // its id is terminal-1: the name with its space; a page's site until its title comes
   if (o.kind === 'shells') ws.term = true
   if (bot) {
     Object.assign(ws, { name: bot.name, botTerm: bot.id, path: join(dir, 'bots', bot.id) })
     mkdirSync(ws.path, { recursive: true, mode: 0o700 }) // a bot that hasn't said a word yet has none
-    addTab(ws.id, { kind: 'shell', ...(agentCaller((o as { from?: unknown }).from) && { openedBy: '' }) })
+    addTab(ws.id, { kind: 'shell', ...(agents && { openedBy: '' }) })
   }
   save()
   changed()
@@ -3147,8 +3149,8 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   if (proj.archived) throw new Error(`${proj.name} is archived: bring it back first (Settings › Archived projects)`)
   if (typeof o.name !== 'string') o = { ...o, name: undefined } // an RPC's number or object: no name (slug and trim take text)
   const asked = o.name?.trim() // the caller's, not one made below from the prompt (another's words, a PR's, an issue's)
-  // an agent's (MCP's from alone: its preset unknown). ponytail: Laki AI's laki_shell and laki_run_action tabs and
-  // quickNew's workspaces aren't marked; pass agent there too if they should be
+  // an agent's (MCP's from alone: its preset unknown). ponytail: Laki AI's laki_shell and laki_run_action tabs
+  // aren't marked; pass agent there too if they should be (quickNew's: an agent's or a bot's is)
   const by = o.agent || (o.from ? 'agent' : undefined)
   if (o.from) agentNoCmd(o) // an agent's (the CLI in its tab, MCP)
   if (o.branch !== undefined && (typeof o.branch !== 'string' || o.local || proj.git === false || o.codespace !== undefined || o.pr?.trim())) throw new Error('an existing branch needs a worktree of its own: not Local, a codespace or a PR')
@@ -3313,7 +3315,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
 // agents start all the same
 function setupFailed(ws: Workspace, tab: Tab, code: number, screen: string) {
   const lines = screen.split('\n').map(l => l.trimEnd()).filter(l => l && !/^\[process exited/.test(l)).slice(-4)
-  ws.setupFail = { code, tab: tab.id, at: Date.now(), lines: lines.map(l => redact(l).slice(0, 300)) }
+  ws.setupFail = { code, tab: tab.id, at: Date.now(), lines: lines.map(l => redact(heldMask(l)).slice(0, 300)) } // S116: its lead and its bot read them, state.json keeps them
   wsLog(ws, `setup: it ended with code ${code}`)
   save()
   changed()

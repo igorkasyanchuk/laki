@@ -2,7 +2,7 @@
 // turn until it's so (daemon/botWhen.ts)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { parseWhen, whenSays } from '../src/shared/botWhen.ts'
@@ -248,6 +248,45 @@ test("A356: a shell's command waited on: one wake-up with its exit code and none
   assert.match((await lakis())[1], /"plain" in "cart" \(repo\): over, its exit code unknown/)
   await sleep(300)
   assert.equal((await lakis()).length, 2, 'once each')
+  // Stop following its workspace, or the shell closed by the bot itself: waited on no more, and no wake-up
+  const own = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'mine', bot: bot.id, botKey: BOT_KEY })
+  const work = async (name: string) => {
+    const x = await rig.rpc('tabNew', { ws: own.id, preset: 'shell', name, bot: bot.id, botKey: BOT_KEY })
+    await rig.rpc('input', { tab: x.id, data: 'sleep 100\r' })
+    await sleep(700)
+    assert.ok((await wake({ tabs: [`${own.id}/${name}`] })).join)
+    return x.id as string
+  }
+  await rig.rpc('tabClose', { id: await work('one'), bot: bot.id, botKey: BOT_KEY })
+  assert.deepEqual(await joins(), [], 'its own shell closed')
+  await work('two')
+  await rig.rpc('botFollow', { id: bot.id, ws: own.id, on: false })
+  assert.deepEqual(await joins(), [], 'followed no more')
+  await sleep(500)
+  assert.equal((await lakis()).length, 2, 'no word of either')
+})
+
+test('A356: a command still at work is never said over: one that printed past the scrollback, one with no marks once Laki restarted with no window', async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Ok.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: FAKE_KEY })
+  await rig.rpc('settingsSet', { bots: true, ptyHost: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'cart' })
+  const bot = await rig.rpc('botAdd', { name: 'Waiter', projects: [p.id] })
+  const wake = (tab: string) => rig.rpc('botWake', { bot: bot.id, botKey: BOT_KEY, tabs: [`${ws.id}/${tab}`] })
+  const runs = async (name: string, data: string) => rig.rpc('input', { tab: (await rig.rpc('tabNew', { ws: ws.id, preset: 'shell', name })).id, data })
+  await runs('build', "printf '\\033]133;A\\007$ \\033]133;B\\007make\\r\\n\\033]133;C\\007'; seq 1 7000; echo printed; sleep 100\r")
+  await until(async () => /^printed$/m.test(await rig.screen(`${ws.id}/build`)), 'all of it printed')
+  assert.ok((await wake('build')).join, 'its rows are gone, it runs')
+  await runs('plain', 'sleep 100\r')
+  await sleep(700)
+  assert.ok((await wake('plain')).join)
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await until(() => !existsSync(join(rig.data, 'daemon.json')), 'stopped')
+  await rig.start()
+  for (let i = 0; i < 4; i++) await rig.rpc('scheduleTick', {}), await sleep(2500) // two looks 5 s apart, and more
+  assert.equal((await rig.rpc('state')).bots[0].joins.length, 2, 'both waited on still')
 })
 
 test('A356: a release run waited on: a line at each stage, one that asks, the end; none twice, over a restart; another project’s never', async t => {

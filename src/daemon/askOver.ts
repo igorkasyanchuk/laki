@@ -1,10 +1,12 @@
 // A357: a bot takes back its own open card, or puts another in its place (laki_ask withdraw, replace; laki_ship's and the
 // like after a withdraw). The old one stays in the chat with its text, its buttons dead (AiAsk.over): aiAnswer refuses its
-// id. Only one still open, in the chat whose turn it is; never a tool's permission, nor a card in the Inbox
+// id. Only one still open, in the chat whose turn it is; never a tool's permission, a card in the Inbox, nor one Laki put
+// up itself (which bot gets it; follow on, a queued task, a cap's raise; a batch held or its answer wanted)
 import { askOpen, type AiAsk } from '../shared/types.ts'
 import { asking, changed } from './ai.ts'
 
-const openOf = (t: ReturnType<typeof asking>) => t.chat.findLast(m => askOpen(m) && !m.ask!.perm && !m.ask!.inbox && !m.ask!.cont && m.ask!.act?.kind !== 'route' /* Laki's own: which bot gets it */)?.ask
+const lakis = (a: AiAsk['act']) => a?.kind === 'route' || a?.kind === 'follow' || (a?.kind === 'batch' && !!a.text?.includes(':') /* botBatch.ts cardNow: <id>:held */)
+const openOf = (t: ReturnType<typeof asking>) => t.chat.findLast(m => askOpen(m) && !m.ask!.perm && !m.ask!.inbox && !m.ask!.cont && !lakis(m.ask!.act))?.ask
 const close = (ask: AiAsk, over: NonNullable<AiAsk['over']>) => void ((ask.over = over), (ask.picked = over === 'replaced' ? 'Replaced by a newer card' : 'Taken back'))
 
 export async function swapAsk<P extends { chat?: string; replace?: unknown; withdraw?: unknown }>(p: P, ask: (p: P) => Promise<unknown>) {

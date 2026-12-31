@@ -59,7 +59,7 @@ test('A2: signed out: the band keeps the message; Sign in runs claude auth login
   assert.equal((await rig.tab(ws.id)).signedOut, undefined)
   // R379: Never switch: with Auto fallback on it stays where it is, with the band and why; without the mark it goes on
   const other = await rig.rpc('accountAdd', { agent: 'claude', name: 'Other' })
-  await rig.rpc('settingsSet', { limitFallback: { claude: ['home', other.id] }, neverSwitch: ['home'] })
+  await rig.rpc('settingsSet', { limitFallback: { claude: ['home', other.id] }, neverSwitch: ['claude:home'] })
   await rig.rpc('send', { target: tab, text: 'needlogin stay here' })
   await until(async () => (await rig.tab(ws.id)).signedOut?.step === 'out', 'the band')
   assert.match((await rig.tab(ws.id)).last, /^Signed out on Default, and it doesn't switch: it is set to Never switch/)

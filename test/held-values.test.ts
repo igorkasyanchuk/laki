@@ -2,10 +2,10 @@
 // shell an agent opened, there once the user lets it through for the project, always in the user's own shell; what Laki
 // hands an agent (laki screen) has •••• for its value, and nothing of Laki's writes it down
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
 
 test("S116: a held variable: agents' tabs, the shells they open, a project's Let through, the value masked in an agent's screen", async t => {
   const value = ['fake', 'secret', 'of', 'tests'].join('-')
@@ -26,6 +26,9 @@ test("S116: a held variable: agents' tabs, the shells they open, a project's Let
   const its = await rig.rpc('tabNew', { ws: ws.id, preset: 'shell', name: 'its', caller: from })
   assert.equal((await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === its.id).openedBy, 'claude')
   assert.equal(await asks(its.id), '', "a shell the agent opened: it isn't there")
+  const own = async (o: object) => (w => rig.tab(w.id, 'shell'))(await rig.rpc('quickNew', { kind: 'shells', ...o })) as Promise<{ id: string }>
+  assert.equal(await asks((await own({ from })).id), '', 'nor in a Terminal it opened')
+  assert.equal(await asks((await own({})).id), value, 'a Terminal of yours: as before')
   const mine = await rig.rpc('tabNew', { ws: ws.id, preset: 'shell', name: 'mine' })
   assert.equal(await asks(mine.id), value, 'yours: as before')
   assert.match(await screen(mine.id), new RegExp(value), 'you see it')
@@ -44,4 +47,46 @@ test("S116: a held variable: agents' tabs, the shells they open, a project's Let
   assert.match(await screen(after.id, { from }), /is=\[••••\]/, 'still masked in what Laki hands it')
   assert.ok(!readFileSync(join(rig.data, 'state.json'), 'utf8').includes(value), 'state.json has no value')
   assert.ok(!String(rig.out).includes(value), 'nor the daemon’s log')
+})
+
+test("S116: masked too in a failed setup script's last lines, as a bot and the agent that started the workspace hear them", async t => {
+  const value = ['fake', 'secret', 'of', 'tests'].join('-')
+  const or = await openrouter(t, [], () => reply({ content: 'Noted.' }))
+  const rig = await fresh(t, { env: { FAKE_DEPLOY_TOKEN: value, LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: ['fake', 'key'].join('-') })
+  await rig.rpc('settingsSet', { hideSecrets: true, bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { setup: 'echo "setup has $FAKE_DEPLOY_TOKEN"; exit 3' } })
+  const bot = await rig.rpc('botAdd', { name: 'Lead' })
+  const lead = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'lead', noSetup: true })
+  const its = await until(() => rig.tab(lead.id), 'its agent')
+  await until(async () => (await rig.screen(its.id)).includes('> '), 'its prompt')
+  await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'worker', caller: { ws: lead.id, tab: its.id } })
+  await until(async () => /setup has/.test(await rig.screen(its.id)), 'the agent told', 30000)
+  assert.match(await rig.screen(its.id), /setup has ••••/)
+  await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart', bot: bot.id, botKey: BOT_KEY })
+  const heard = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.filter((m: any) => m.laki).map((m: any) => m.text).join('\n') as string
+  await until(async () => /setup has/.test(await heard()), 'woken by the failed setup', 30000)
+  assert.match(await heard(), /setup has ••••/)
+  assert.ok(!JSON.stringify(or.hits.map(h => h.body)).includes(value), "never the bot's model's")
+})
+
+test("S116: masked too in what an agent reads of a workflow run: a call the daemon knows by its tab's token alone; yours as before", async t => {
+  const value = ['fake', 'secret', 'of', 'tests'].join('-')
+  const rig = await fresh(t, { env: { FAKE_DEPLOY_TOKEN: value } })
+  await rig.rpc('settingsSet', { hideSecrets: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('flowSave', { id: 'say', text: '# say\nruns in: main\n\n## start\nnext: say\n\n## say\nrun: echo "flow has $FAKE_DEPLOY_TOKEN"\nok: e\nfail: e\n\n## e\nend: success\n' })
+  const run = await rig.rpc('flowStart', { workflow: 'say', project: p.id, task: 'go' })
+  const shown = async () => JSON.stringify(JSON.parse((await rig.cli('flow', 'show', run.id, '--json')).out).vars)
+  await until(async () => (await shown()).includes('flow has'), 'its output')
+  assert.match(await shown(), new RegExp(`flow has ${value}`), 'you see it')
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'cart' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await until(async () => (await rig.screen(tab.id)).includes('> '), 'its prompt')
+  const said = join(rig.home, 'tab-token')
+  await rig.rpc('send', { target: tab.id, text: `run cat "$LAKI_TAB_TOKEN_FILE" > ${said}` })
+  const token = (await until(() => existsSync(said) && readFileSync(said, 'utf8').trim(), 'its token', 60000)) as string
+  Object.assign(rig.env, { LAKI_WORKSPACE: ws.id, LAKI_TAB: tab.id, LAKI_TAB_TOKEN: token })
+  assert.match(await shown(), /flow has ••••/, 'its agent does not')
 })

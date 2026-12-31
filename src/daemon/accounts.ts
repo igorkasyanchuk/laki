@@ -12,7 +12,7 @@ import { MODEL_IDS } from '../shared/ctxWindow.ts'
 import { cursorModels } from '../shared/cursorHook.ts'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { type Account, ACCOUNT_AGENTS, agentOn, accountMark, TAB_COLORS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
+import { type Account, ACCOUNT_AGENTS, agentOn, accountMark, TAB_COLORS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, neverKey, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
 import { priceOf } from '../shared/prices.ts'
 import { keyFiles, keyRead, keySave, keyWrite } from './keychain.ts'
 import { localUrl } from './netAddr.ts'
@@ -72,8 +72,8 @@ export function accountFor(t: Tab, profile?: string) {
 
 // R379: an account set to Never switch: Auto fallback (a plan limit, signed out) leaves its chats on it and moves none
 // there. lead: the tab of the agent that starts another of its kind: from such an account, that one's too
-export const neverSwitch = (id?: string) => !!id && !!state.settings?.neverSwitch?.includes(id)
-export const leadAccount = (lead: Tab | undefined, preset?: string) => (id => (lead && lead.preset === preset && neverSwitch(id) ? id : undefined))(lead && isAccountAgent(lead.preset) ? (lead.account ?? HOME_ACCOUNT) : undefined)
+export const neverSwitch = (agent: string, id?: string) => !!id && !!state.settings?.neverSwitch?.includes(neverKey(agent, id))
+export const leadAccount = (lead: Tab | undefined, preset?: string) => (id => (lead && lead.preset === preset && neverSwitch(lead.preset!, id) ? id : undefined))(lead && isAccountAgent(lead.preset) ? (lead.account ?? HOME_ACCOUNT) : undefined)
 
 // what a session on that account gets: its folder as the agent's config folder
 export function accountEnv(id?: string): Record<string, string> {

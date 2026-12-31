@@ -291,7 +291,17 @@ export function skillCompare(p: { project?: string; path?: string; with?: string
   const [a, b] = [p.path, p.with].map(x => all.find(s => s.path === x))
   if (!a || !b || a.name !== b.name) throw new Error('two copies of one skill, from the list')
   const said = (s: string) => redact(s.replace(/\r\n/g, '\n').trimEnd())
-  const lines = lineDiff(said(a.text), said(b.text))
+  // the ends alike aside (but a line): past 300 lines each, lineDiff says all of both
+  const [x, y] = [said(a.text).split('\n'), said(b.text).split('\n')]
+  const n = Math.min(x.length, y.length)
+  let s = 0
+  while (s < n && x[s] === y[s]) s++
+  if (s) s--
+  let e = 0
+  while (e < n - s - 1 && x.at(-1 - e) === y.at(-1 - e)) e++
+  const mid = (l: string[]) => l.slice(s, l.length - e).join('\n')
+  const same = (l: string[]) => l.map(t => ` ${t}`)
+  const lines = [...same(x.slice(0, s)), ...lineDiff(mid(x), mid(y)), ...same(x.slice(x.length - e))]
   const near = lines.map((_, i) => lines.slice(Math.max(0, i - 2), i + 3).some(l => l[0] !== ' '))
   const diff = lines.flatMap((l, i) => (near[i] ? [...(i && !near[i - 1] ? ['…'] : []), l] : [])).slice(0, 2000).join('\n')
   const of = (s: AgentSkill) => ({ agent: s.agent, at: s.at })

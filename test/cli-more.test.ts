@@ -377,11 +377,12 @@ test('laki mcp: the core tools and laki_more; a group on ask, with list_changed;
   const listedAll = (await mcp(rig, [list(1)], '--all')).by[1]
   every(listedAll)
   // A291: laki_ask_bot in an agent's tab alone: not outside one, nor for Laki AI and its bots
-  assert.ok(!names(listedAll).includes('laki_ask_bot'))
+  const its = ['laki_ask_bot', 'laki_run_failed'] // W123: a scheduled run's agent has it, by laki_more's schedule group
+  assert.ok(!names(listedAll).some(n => its.includes(n)))
   Object.assign(rig.env, { LAKI_TAB: 'some-tab' })
-  assert.ok(names((await mcp(rig, [list(1)], '--all')).by[1]).includes('laki_ask_bot'))
+  assert.deepEqual(names((await mcp(rig, [list(1)], '--all')).by[1]).filter(n => its.includes(n)).sort(), its)
   Object.assign(rig.env, { LAKI_AI: '1' })
-  assert.ok(!names((await mcp(rig, [list(1)], '--all')).by[1]).includes('laki_ask_bot'))
+  assert.ok(!names((await mcp(rig, [list(1)], '--all')).by[1]).some(n => its.includes(n)))
   delete rig.env.LAKI_TAB
   delete rig.env.LAKI_AI
   // MCP's annotations on each: a title, and read only, destructive and open world said, never left to the client's default

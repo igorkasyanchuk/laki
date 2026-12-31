@@ -175,10 +175,12 @@ export class Session {
   marks = false // its shell marks its commands
   altAt = 0 // when a program last took the whole screen
   private cmdFrom = 0
-  // A356: its newest command, by its marks: at work or not, its exit code (unset: the shell didn't say)
+  // A356: its newest command, by its marks: at work or not, its exit code (unset: the shell didn't say). At work by
+  // cmdFrom alone: one that printed past the scrollback has lost its rows, and live() leaves it out
   get lastCmd(): { running: boolean; exit?: number } | undefined {
+    if (this.cmdFrom) return { running: true }
     const c = this.cmds.live().at(-1)
-    return c && { running: !!this.cmdFrom, exit: c.exit }
+    return c && { running: false, exit: c.exit }
   }
   private ran(c?: Cmd<IMarker>) {
     if (!c) return

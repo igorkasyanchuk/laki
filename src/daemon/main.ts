@@ -1992,7 +1992,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (/^(wsNew|wsFan|tabNew|send)$/.test(method) && params && typeof params === 'object') ({ params, schema: wants } = typedAsk(bot, method, params))
     if (bot && method === 'wsNew' && typeof params?.prompt === 'string' && params.prompt.trim()) params = { ...params, prompt: params.prompt + botsMod.taskLine(bot, who?.chat) } // W55
     else if (bot && method === 'send' && typeof params?.text === 'string') params = { ...params, text: params.text + botsMod.boardLine(bot, params.target) } // A115
-    if ((method === 'tabNew' || method === 'send' || method === 'stopAll' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
+    if ((method === 'tabNew' || method === 'quickNew' || method === 'send' || method === 'stopAll' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
     if (/^glance(Put|List|Remove)$/.test(method)) params = { ...params, byBot: bot, byAi: ai && !bot } /* F283: whose card, main's own word */; else if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it
@@ -2017,7 +2017,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
       r = cid ? await once(c, cid, async () => h(params ?? {}, c)) : await h(params ?? {}, c)
       if (bot && wants) typedOn(bot, method, params, r, wants)
       if (bot) r = botWork.botCalled(bot, method, params, r, who?.chat, task) // what it started is its own; a send goes in its Activity
-      if (bot) r = botsMod.botReads(bot, method, r); if (method === 'state') r = picked(r as View, params?.pick); if (bot || ai || client || core.agentCaller(params?.from)) r = heldMaskDeep(r) /* S116 */ // A75: its reads cut to its projects, Recording mode's private ones out
+      if (bot) r = botsMod.botReads(bot, method, r); if (method === 'state') r = picked(r as View, params?.pick); if (bot || ai || client || known /* an agent's tab: an open method has no from */ || core.agentCaller(params?.from)) r = heldMaskDeep(r) /* S116 */ // A75: its reads cut to its projects, Recording mode's private ones out
     } finally {
       running.splice(running.lastIndexOf(method), 1)
       left?.(), claimed?.()

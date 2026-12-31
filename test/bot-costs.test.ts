@@ -534,6 +534,36 @@ test("A333: a raise lets a routine's ask go the same day; a bot's calls are in i
   await assert.rejects(rig.rpc('dayMore', { usd: 5 }), /isn't reached/)
 })
 
+test("A357: a card Laki put up itself (its cap's Add and go on) isn't the bot's to take back or to replace: it stays, its buttons live", async t => {
+  const or = await openrouter(t, [], (b: any) => {
+    const q = said(b.messages.findLast((m: any) => m.role === 'user'))
+    if (b.tool_choice === 'none') return reply({ content: 'Half done.' })
+    if (/TAKE BACK/.test(q)) return b.messages.at(-1).role === 'tool' ? reply({ content: 'Tried.' }) : call('laki_ask', { withdraw: true })
+    if (/PUT ANOTHER/.test(q)) return b.messages.at(-1).role === 'tool' ? reply({ content: 'Tried.' }) : call('laki_ask', { question: 'Which?', options: ['a', 'b'], replace: true })
+    return reply({ content: '', tool_calls: [{ id: `s${Math.random()}`, type: 'function', function: { name: 'laki_state', arguments: '{}' } }] }, { prompt_tokens: 1, completion_tokens: 1, cost: 1 })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'fake'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Spender' })
+  await rig.rpc('botSet', { id: bot.id, cap: 1 })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat as any[]
+  await rig.rpc('botAsk', { id: bot.id, text: 'look at everything' })
+  const card = async () => (await chat()).find(m => m.ask?.act?.kind === 'follow')
+  assert.deepEqual((await card()).ask.options, ['Add $1 today and go on', 'Leave it'])
+  await rig.rpc('botSet', { id: bot.id, capAdd: 5 }) // room for its wake-ups
+  let now = Date.now()
+  for (const note of ['TAKE BACK', 'PUT ANOTHER']) {
+    const tried = (await chat()).filter(m => m.text === 'Tried.').length
+    await rig.rpc('botWake', { bot: bot.id, botKey: BOT_KEY, in: '10m', note })
+    await rig.rpc('scheduleTick', { now: (now += 11 * 60e3) })
+    await until(async () => (await chat()).filter(m => m.text === 'Tried.').length > tried, note)
+    assert.equal((await card()).ask.picked, undefined, note)
+  }
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: (await card()).ask.id, n: 1 })
+  assert.equal((await card()).ask.picked, 'Leave it')
+})
+
 test("A348: codex past its bot's cap mid-turn is ended there, its words and card as claude's, the spend counted once; under it, untouched; Your endpoint's rounds count by the model's price", async t => {
   const or = await openrouter(t, [], (body: any) => (body.tool_choice === 'none' ? reply({ content: 'One look done.' }, { prompt_tokens: 10, completion_tokens: 1 } as any) : { ...reply({ content: '', tool_calls: [{ id: `s${Math.random()}`, type: 'function', function: { name: 'laki_state', arguments: '{}' } }] }, { prompt_tokens: 20_000, completion_tokens: 1000 } as any), model: 'claude-sonnet-5-5' }))
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_BOT_CAP_MS: '100', FAKE_CODEX_USAGE: JSON.stringify({ input_tokens: 200_000, cached_input_tokens: 0, output_tokens: 20_000 }) } })

@@ -116,7 +116,7 @@ test('R379: an account set to Never switch: its chats stay at a limit and say wh
   const client = await rig.rpc('accountAdd', { agent: 'claude', name: 'Client' })
   const spare = await rig.rpc('accountAdd', { agent: 'claude', name: 'Spare' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
-  await rig.rpc('settingsSet', { accountUse: { claude: client.id }, limitFallback: { claude: [client.id, 'home', spare.id] }, neverSwitch: [client.id, 'home'] })
+  await rig.rpc('settingsSet', { accountUse: { claude: client.id }, limitFallback: { claude: [client.id, 'home', spare.id] }, neverSwitch: [client.id, 'claude:home'] })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi' })
   const tab = await until(async () => (x => x?.last === 'answer: hi' && x)(await rig.tab(ws.id)), 'its first turn')
   await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: limit(3) })
@@ -133,8 +133,8 @@ test('R379: an account set to Never switch: its chats stay at a limit and say wh
   const t3 = await until(async () => (x => x?.last === 'answer: hey' && x)(await rig.tab(w3.id)), 'a turn on Spare')
   await rig.rpc('hook', { tab: t3.id, state: 'failed', payload: limit(4) })
   await until(async () => /the others are set to Never switch/.test((await rig.tab(w3.id)).last ?? ''), 'no target')
-  // the mark off: it goes on, at once
-  await rig.rpc('settingsSet', { neverSwitch: [client.id] })
+  // the mark off: it goes on, at once; Codex's default sign-in marked is not Claude's
+  await rig.rpc('settingsSet', { neverSwitch: [client.id, 'codex:home'] })
   await until(async () => (await rig.tab(w3.id)).account === 'home', 'moved to the default sign-in')
   // by hand it moves as before
   await rig.rpc('tabAccount', { tab: tab.id, account: spare.id })

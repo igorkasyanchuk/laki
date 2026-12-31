@@ -1591,7 +1591,7 @@ export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal)
       const passes = (m: AiMsg) => m.role === 'user' && !(!msgs[i].ask!.perm && (m.laki || m.from))
       const pick = after.findIndex(passes)
       if (wake!.busy(q.chat) || acting.has(id) || (askOpen(msgs[i]) && pick < 0)) return
-      const over = after.findIndex((m, j) => j > pick && m.role === 'user') // the turn after your pick's (a wake-up's): not its answer
+      const over = msgs[i].ask!.over ? -1 : after.findIndex((m, j) => j > pick && m.role === 'user') // the turn after your pick's (a wake-up's): not its answer; A357: taken back or replaced in one, not picked: that turn's goes on from it
       const since = after.slice(pick + 1, over < 0 ? undefined : over)
       const next = since.find(x => askOpen(x) && !x.ask!.inbox)
       if (next) return void (id = next.ask!.id)
@@ -1879,11 +1879,14 @@ function joinOver(b: Bot, j: BotJoin, why: 'all' | 'late' | 'now' | 'quiet' = 'a
   changed()
   setImmediate(botsWake)
 }
-// its tab closed by itself, or its workspace followed no more: waited on no more
+// its tab closed by itself, or its workspace followed no more: waited on no more, a shell's command there too (A356)
 export function joinLeave(bot: string, is: (t: { id: string; ws: string }) => boolean) {
   const b = state.bots?.find(x => x.id === bot)
+  const cmds = state.tabs.filter(t => is({ id: t.id, ws: t.workspace })).map(t => `cmd:${t.id}`)
   for (const j of [...(b?.joins ?? [])]) {
-    if (!j.tabs.some(is)) continue
+    const shells = alsoLeft(j).filter(x => cmds.includes(x.id))
+    if (!shells.length && !j.tabs.some(is)) continue
+    if (shells.length) j.also = j.also!.filter(x => !shells.includes(x))
     if (j.tabs.some(t => is(t) && !j.done.includes(t.id))) j.tabs = j.tabs.filter(t => !is(t) || j.done.includes(t.id))
     if (!joinOpen(j)) joinOver(b!, j, j.tabs.length + (j.also?.length ?? 0) ? 'all' : 'quiet')
   }

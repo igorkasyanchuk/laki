@@ -62,7 +62,7 @@ export const ALWAYS_LOAD = new Set([...GROUPS.core.tools, 'laki_new_tab', 'laki_
 export const botOnly = (name: string) => GROUPS.bot.tools.includes(name)
 export const aiOnly = (name: string) => name === 'laki_pr_merge' || name === 'laki_ship' || name === 'laki_relay' || LAKI_TOOLS.includes(name)
 // A291: an agent's tab's alone: never listed for a bot, Laki AI or a client outside Laki
-export const tabOnly = (name: string) => name === 'laki_ask_bot'
+export const tabOnly = (name: string) => name === 'laki_ask_bot' || name === 'laki_run_failed'
 // F34: a tool's name of before, still answered, listed nowhere: gone in the release after 0.100
 export const toolNow = (name: string) => (name === 'laki_popup' ? 'laki_show' : name === 'laki_notice' ? 'laki_alert' : name)
 // A70: an old name's arguments as its new tool takes them (laki_notice: laki_alert's where window)
@@ -1282,6 +1282,14 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     ),
     run: a => rpc('scheduleSet', { project: a.project, when: a.when, tz: a.tz, prompt: a.prompt, preset: a.preset, name: a.name, ws: a.where, base: a.base, noSetup: a.no_setup === true || undefined, fresh: a.fresh === true || undefined, model: a.model || undefined, effort: a.effort || undefined }),
   },
+  {
+    name: 'laki_run_failed',
+    title: 'Run failed',
+    does: 'write',
+    description: "In a scheduled run's tab, when you can't do its task: it ends failed, with why.",
+    inputSchema: obj({ why: { type: 'string' } }, ['why']),
+    run: a => rpc('scheduleFail', { why: a.why }),
+  },
   // extensions (the app's word; files, ids and the API say widget): read the guide, an example, then write one, saved off
   {
     name: 'laki_extensions',
@@ -2064,14 +2072,6 @@ export const skillTools = (rpc: Rpc): Tool[] => [
       const perm = x.perm && withinCeiling(x.perm, v.settings.agentPermMax) && PERMS[(v.presets.find(p => p.name === pre)?.agent ?? pre) as Agent]?.some(m => m[0] === x.perm) ? x.perm : undefined // A85: its mode, under the ceiling (one lowered since: its profile's), for an agent that has it
       return rpc('tabNew', { ws: w.id, preset: pre, prompt: text, name: x.name, vars: true, model: x.model || undefined, effort: x.effort || undefined, ...(perm && { perm }) }) // A82: a new tab with the action's
     },
-  },
-  {
-    name: 'laki_run_failed',
-    title: 'Run failed',
-    does: 'write',
-    description: "In a scheduled run's tab, when you can't do its task: it ends failed, with why.",
-    inputSchema: obj({ why: { type: 'string' } }, ['why']),
-    run: a => rpc('scheduleFail', { why: a.why }),
   },
   {
     name: 'laki_schedule_set',

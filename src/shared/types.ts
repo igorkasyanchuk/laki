@@ -923,6 +923,7 @@ export function accountMark(a: { id: string; name: string; letters?: string; col
 }
 // the agent's own sign-in (~/.claude, ~/.codex): an account with no folder of Laki's
 export const HOME_ACCOUNT = 'home'
+export const neverKey = (agent: string, id: string) => (id === HOME_ACCOUNT ? `${agent}:${id}` : id) // R379: settings.neverSwitch's: each agent's default sign-in is 'home', so it goes with its agent
 // who an account signs in as (accounts): its email and plan, read from its folder; signedIn: it has a sign-in
 export type AccountView = { id: string; agent: AccountAgent; name: string; dir: string; letters?: string; color?: string; email?: string; plan?: string; signedIn: boolean; default: boolean; boxSign?: 'needed' | 'set' | 'env' /* S50: how a sandboxed claude on it (laki consult, a bot's) would sign in: no way yet, its setup-token, a key in the env */; boxTokenAt?: number /* F88: when that one was saved; none: before Laki noted it */; boxToken?: boolean /* R60: claude's, on a Mac: a setup-token is kept for its sandboxed runs (laki consult, a bot), never the token */ }
 
@@ -1075,7 +1076,7 @@ export type Settings = {
   accountUse?: Partial<Record<AccountAgent, string>> // each agent's default account for new sessions (unset: HOME_ACCOUNT)
   mcpApps?: boolean // MCP Apps in the Reader (mcpApps.ts: Laki asks your MCP servers for an app's page): on unless false
   limitFallback?: Partial<Record<AccountAgent, string[]>> // Auto fallback: each agent's accounts in order; a tab at its plan limit goes on on the next one (core's fallback). Unset or empty: off
-  neverSwitch?: string[] // R379: accounts (ids, any agent, as the paused ones) whose chats Auto fallback never moves off, nor moves another's to; an agent such a chat starts stays on it (accounts.ts neverSwitch, leadAccount)
+  neverSwitch?: string[] // R379: accounts (ids, any agent; a default sign-in as claude:home, neverKey) whose chats Auto fallback never moves off, nor moves another's to; an agent such a chat starts stays on it (accounts.ts neverSwitch, leadAccount)
   limitFallbackPaused?: string[] // Auto fallback's paused accounts (ids, any agent): skipped, their place in the order and their sign-in kept
   theme?: string
   themeAuto?: boolean // B3: Appearance's Follow the system: themeLight while the system is light, themeDark while dark (themes.ts themeFor)

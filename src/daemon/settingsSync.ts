@@ -13,7 +13,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, re
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { READS_ENV, secretsIn } from '../shared/secrets.ts'
-import { secretLooking } from '../shared/env.ts'
+import { SECRET_FIELD } from '../shared/env.ts'
 import type { Settings } from '../shared/types.ts'
 import { exec, git as gitAt, log, save, settingsOk, settingsSet, state } from './core.ts'
 import { restoring } from './dataBackup.ts'
@@ -194,7 +194,7 @@ function secretsOf(diff: string) {
       for (const s of secretsIn(l)) out.push({ file, kind: s.kind })
       if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(l) && !out.some(x => x.file === file && x.kind === 'private key')) out.push({ file, kind: 'private key' })
       const m = l.match(/"([A-Za-z0-9_]+)":\s*"([^"]{8,})"/) ?? l.match(/^\+?\s*(?:export\s+)?([A-Za-z0-9_]+)\s*=\s*['"]?(?!\$)([^\s'"]{8,})/)
-      if (m && !READS_ENV.test(m[2]) && secretLooking(m[1]) && !out.some(x => x.file === file && x.kind === m[1])) out.push({ file, kind: `${m[1]}'s value` })
+      if (m && !READS_ENV.test(m[2]) && SECRET_FIELD.some(re => re.test(m[1])) && !out.some(x => x.file === file && x.kind === m[1])) out.push({ file, kind: `${m[1]}'s value` })
     }
   }
   return out

@@ -186,6 +186,7 @@ test('S33 sync: an assignment by a secret name and a private key stop it; a valu
   mkdirSync(w, { recursive: true })
   writeFileSync(join(w, 'run.sh'), 'export API_KEY="$OTHER_KEY_HERE"\nMODE=production\n')
   writeFileSync(join(w, 'run.js'), "API_KEY = process.env.API_KEY_9f3kQ\n")
+  writeFileSync(join(w, 'keys.json'), `${JSON.stringify({ key: 'Alt+Cmd+E', [['tok', 'en'].join('')]: ['max', 'Tokens'].join('') }, null, 2)}\n`) // an extension's shortcut, an option's name: no secret
   await rig.rpc('syncSetup', { repo: bare })
   writeFileSync(join(w, 'run.sh'), 'export API_KEY=fakefakefake\n')
   writeFileSync(join(w, 'notes.txt'), ['-----BEGIN EC2 PRIVATE', 'KEY-----\nfake\n'].join(' '))

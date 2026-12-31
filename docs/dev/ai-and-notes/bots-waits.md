@@ -69,4 +69,5 @@ for: the message is sent all the same, the tool says so at once, and its Activit
 One open question a chat (`oneQuestion`). A card that waits (an archive's, asked in a turn of its own) no longer holds up the next: `laki_ask` with `replace: true` puts
 this question in its place, `withdraw: true` takes it back alone, then `laki_ship`, `laki_pr_merge` or `laki_archive` puts up its own (`askOver.ts` `swapAsk`).
 The old one keeps its text in the chat with `AiAsk.over` and a `picked` that says it, so `aiAnswer` refuses its id everywhere (the window, Telegram, Slack). Never a tool's
-permission, a card in the Inbox, or one answered. A new question that can't be asked leaves the old one as it was.
+permission, a card in the Inbox, one Laki put up itself (follow on, a queued task, a cap's raise, a batch held), or one answered. A scheduled run (W114)
+or another bot that waits on a card replaced in a later turn waits for the new one's answer (`botPicked`). A new question that can't be asked leaves the old one as it was.

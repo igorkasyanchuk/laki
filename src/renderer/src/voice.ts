@@ -310,7 +310,7 @@ async function write(what: Promise<LiveSaid>, target: HTMLElement | null, may: b
     const { audio } = said
     const why = (e as Error).message
     const drop = () => set({ phase: 'idle' })
-    const retry = (mac?: boolean) => (set({ phase: 'writing' }), void write(Promise.resolve({ ...(said as { audio: string }), ...(mac && { engine: 'local' }) }), target, may, force))
+    const retry = (mac?: boolean) => (set({ phase: 'writing' }), void write(Promise.resolve({ ...(said as { audio: string }), engine: mac ? 'local' : undefined /* Retry after Use this Mac: Settings' again */ }), target, may, force))
     const save = () => Object.assign(document.createElement('a'), { href: `data:audio/wav;base64,${audio}`, download: 'recording.wav' }).click()
     const failed: VoiceFailed = { why, retry, save, drop }
     set({ phase: 'idle', failed })

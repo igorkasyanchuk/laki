@@ -28,12 +28,9 @@ export function cmdPart(id: string, set = false) {
   if (set) ended.delete(id), idle.delete(id)
   const had = ended.get(id)
   if (had) return { name, ...had }
-  if (busy(t)) {
-    idle.delete(id)
-    if (!set && t.kind === 'shell' && !sessions.get(id)!.marks) void shellTick(true) // no window open: nobody else looks what's in front (its end: cmdEnded)
-    return { name }
-  }
   const s = sessions.get(id)
+  if (!set && t.kind === 'shell' && !s?.marks) void shellTick(true) // no window open, or Laki just restarted (busyShells empty): nobody else looks what's in front, so the next look here knows
+  if (busy(t)) return idle.delete(id), { name }
   if (set && t.kind === 'shell' && ws.host && !s?.marks) return { name, over: 'a shell on another computer that doesn’t mark its commands (OSC 133): Laki can’t tell when one ends' }
   const last = t.kind === 'shell' ? s?.lastCmd : s?.exited ? { exit: s.exitCode } : undefined
   if (set) return { name, ok: !last?.exit, over: `nothing runs in it${last ? `; its last ${t.kind === 'shell' ? 'command' : 'run'}: ${code(last.exit)}` : ''}` }
