@@ -13,6 +13,8 @@ import { hooksDown } from './inbound.ts'
 import { keysLeft } from './keychain.ts'
 import { mcpShareFails } from './mcpShare.ts'
 import { pushFails } from './phone.ts'
+import { cutSays } from '../shared/ruleLimit.ts'
+import { codexCut } from './sees.ts'
 import { setAsideRows } from './setAside.ts'
 
 const AGAIN = Number(process.env.LAKI_HEALTH_MS) || 10_000
@@ -40,6 +42,9 @@ async function check(): Promise<HealthRow[]> {
   const backup = backupMissing()
   if (backup) rows.push({ ...backup, section: 'general', spot: 'Backup' })
   rows.push(...setAsideRows(dir)) // R170
+  // A361: a project's rules longer than Codex reads, while it's here and on
+  if (agents.some(a => a.id === 'codex' && a.found) && !state.settings?.agentsOff?.includes('codex'))
+    for (const p of state.projects.filter(p => !p.kind && !p.host && !p.archived)) (c => c && rows.push({ id: `rules:${p.id}:${c.heading ?? c.size}`, what: `${p.name}'s rules (${c.at}) are too long. ${cutSays(c)}. Settings › Agents & profiles › What Codex sees has a prompt to shorten them`, section: 'presets', path: c.path }))(codexCut(p.path))
   for (const x of mcpShareFails()) rows.push({ id: `mcp:${x.project ?? ''}:${x.name}:${x.why}`, what: `Shared MCP server ${x.name} doesn't work: ${x.why}`, section: x.project ? `project:${x.project}` : 'presets', spot: 'MCP servers' }) // A345
   const down = hooksDown()
   if (down) rows.push({ id: 'hooksDown', what: `Webhooks can't be reached from the internet: ${down}. Laki keeps trying`, section: 'tunnels' }) // R185

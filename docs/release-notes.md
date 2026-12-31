@@ -16,6 +16,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A page in Browsers that crashed or ran out of memory says so, with *Reload* back to its address, instead of a blank page.
 - *Never switch* on an account (Settings › Agents & profiles): Auto fallback leaves its chats there at a plan limit or signed out, says why, moves none to it, and the agents such a chat starts stay on it.
 - A bot can take back its own card you haven't answered, or put a newer one in its place, so an old question no longer holds up the next; the old card stays in the chat, its buttons off.
+- Settings says when a project's `AGENTS.md` is longer than Codex reads (32 KB, or your own limit), with the first heading it never sees and a prompt to shorten it.
 
 ## 0.120.0 · Dec 31, 2026
 

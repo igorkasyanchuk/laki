@@ -7,8 +7,9 @@ import { type McpServer, mcpAll, mcpFor, mcpFrom, npxLoose } from '../shared/mcp
 import { createHash } from 'node:crypto'
 import { closeSync, constants, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve, relative } from 'node:path'
 import { type AgentContext, type AgentRule, type AgentServer, type AgentSkill, HOME_ACCOUNT, type Memory } from '../shared/types.ts'
+import { codexDocMax, ruleCut, type RuleCut } from '../shared/ruleLimit.ts'
 import { findProject, memoryNote, memoryOf, openPath, rt, save, state, heldWhyFrom, presets, settingsSet } from './core.ts'
 import { accountNamed, accountUsed, homeDir } from './accounts.ts'
 import { piDir, redact } from './share.ts'
@@ -95,6 +96,19 @@ function codexRules(path?: string): AgentRule[] {
   const dirs = chain(path)
   const root = dirs.findLastIndex(d => existsSync(join(d, '.git')))
   return [...out, ...dirs.slice(root >= 0 ? root : dirs.length - 1).flatMap(d => one(d, 'project'))]
+}
+
+// A361: the part of a project's rules Codex doesn't read (shared/ruleLimit.ts); its own folder's file isn't in that count
+export function codexCut(path?: string): RuleCut | undefined {
+  const files = codexRules(path).filter(r => r.scope === 'project').map(r => ({ ...r, at: relative(path!, r.path) })) // from the project: a new workspace has its own copy
+  const read = (p: string) => {
+    try {
+      return readFileSync(p, 'utf8').slice(0, 4 << 20)
+    } catch {
+      return ''
+    }
+  }
+  return files.length ? ruleCut(files, codexDocMax(read(join(configDir('codex'), 'config.toml'))), read) : undefined
 }
 
 // Pi: its agent folder's AGENTS.md (or CLAUDE.md), then one per folder from the filesystem's root down to where it runs,
@@ -280,6 +294,7 @@ export function agentContext(p: { agent?: string; project?: string; profile?: st
     agent,
     ...(proj && { project: proj.id, path: tilde(proj.path) }),
     rules: agent === 'claude' ? claudeRules(path) : agent === 'pi' ? piRules(path) : codexRules(path),
+    ...(agent === 'codex' && (cut => cut && { cut })(codexCut(path))),
     memory: { global: mem(state.settings?.memory, false), mine: mem(list, false), learned: mem(list, true), bytes: Buffer.byteLength(note) },
     servers: agent === 'pi' ? [] /* Pi has no MCP */ : [...mcpFor(mcpAll(state.settings?.mcp, proj?.config?.mcp), p.profile ?? agent).map(s => server(s.name, s, 'laki', proj?.config?.mcp?.some(o => o.name === s.name) ? "Laki: the project's settings" : "Laki: Settings' MCP servers")), ...(agent === 'claude' ? claudeServers(path) : codexServers(path))].map(s => (waiting.has(s.name) ? { ...s, signIn: true as const } : s)), // Laki's: passed by flags (shared/mcp.ts); waiting: mcpAuth.ts'
     ...(prof => ({ ...(prof && { profile: prof, envAllow: presets().find(x => x.name === prof)?.envAllow ?? [] }), held: Object.keys(heldWhyFrom(agent, prof, proj?.id)).sort(), heldWhy: heldWhyFrom(agent, prof, proj?.id) }))(p.profile ?? presets().find(x => x.agent === agent)?.name),

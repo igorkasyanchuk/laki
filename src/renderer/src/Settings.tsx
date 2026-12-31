@@ -689,7 +689,7 @@ export function SettingsPage(p: {
   hooks?: () => Promise<Record<string, HookSeen>> // Agents & profiles: each agent's last hook (the daemon's hooksSeen)
   localModels?: () => Promise<LocalModel[]> // C6: Agents & profiles' Local models (the daemon's localModels)
   localPull?: boolean // C17: its pull and unload (a daemon with them)
-  typeIn?: (cmd: string, project?: string) => void // F6's What it sees: the agent's CLI command typed in a terminal (App's termType)
+  newWith?: (prompt: string, project: string) => void /* A361 */; typeIn?: (cmd: string, project?: string) => void // F6's What it sees: the agent's CLI command typed in a terminal (App's termType)
   openTab?: (tab: string) => void // a tab Settings made (an agent CLI's update): shown, Settings closed
   versions?: boolean // A9: the daemon lists the agents' CLIs (agent.versions)
   done?: (text: string, undo?: () => void) => void // App's toast with a check (Quick add's Undo)
@@ -2998,7 +2998,7 @@ export function SettingsPage(p: {
                   {(agent === 'claude' || agent === 'codex' || agent === 'pi') && p.typeIn && (
                     <details className="sees-box">
                       <summary>What it sees: its rules and MCP servers</summary>
-                      <WhatItSees agent={agent} projects={(p.projects ?? []).map(x => ({ id: x.id, name: x.name }))} onType={p.typeIn} />
+                      <WhatItSees agent={agent} projects={(p.projects ?? []).map(x => ({ id: x.id, name: x.name }))} onType={p.typeIn} onAsk={p.newWith} />
                     </details>
                   )}
                   {isAccountAgent(agent) && p.accounts && (

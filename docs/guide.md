@@ -4297,6 +4297,8 @@ title large at the top and small in the glass head once you scroll.
   they import, AGENTS.md files), how much of Laki's memory it gets, and the MCP servers its own config gives it (env
   values and tokens hidden). *Open* opens a file in your editor; *Add a server…*, *Remove…* and *Check health…* open a
   terminal with the agent's own `mcp` command typed for you to finish and run: Laki never changes the agent's config.
+  A project's rules longer than Codex reads (32 KB, or your own `project_doc_max_bytes`) are said there and in Settings' *Needs
+  attention*, with the first heading it never sees; *Ask an agent to shorten it* fills a new workspace's prompt and sends nothing.
 - *Accounts* (Claude Code and Codex, at the top of each one's group in *Agents & profiles*): your other sign-ins, say a
   work and a personal plan. *Add … account* makes a folder for it in Laki's data folder (given to the agent as
   `CLAUDE_CONFIG_DIR` or `CODEX_HOME`) and opens a terminal with the agent's own sign-in there (`claude auth login`,

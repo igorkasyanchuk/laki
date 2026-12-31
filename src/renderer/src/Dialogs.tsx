@@ -331,6 +331,7 @@ export function Pages({ app }: { app: AppCtx }) {
           localModels={hasCap(view, 'local.models') ? () => api.call('localModels') : undefined}
           localPull={hasCap(view, 'local.pull')}
           typeIn={(cmd, project) => void termType(cmd, project)}
+          newWith={(prompt, project) => newWs(project, { prompt })}
           versions={hasCap(view, 'agent.versions')}
           openTab={tab => (t => t && (setDialog(null), selectTab(t)))(view.tabs.find(x => x.id === tab))}
           clients={{
@@ -469,7 +470,7 @@ export function Pages({ app }: { app: AppCtx }) {
       {dialog && typeof dialog === 'object' && 'sees' in dialog && (
         <Modal title={`What ${AGENT_NAMES[dialog.sees]} sees`} onClose={() => setDialog(null)}>
           <Suspense fallback={<p className="muted small">Reading…</p>}>
-            <WhatItSees agent={dialog.sees} project={dialog.in} projects={view.projects.filter(p => !p.kind).map(p => ({ id: p.id, name: p.name }))} onType={(cmd, project) => void termType(cmd, project)} />
+            <WhatItSees agent={dialog.sees} project={dialog.in} projects={view.projects.filter(p => !p.kind).map(p => ({ id: p.id, name: p.name }))} onType={(cmd, project) => void termType(cmd, project)} onAsk={(prompt, project) => newWs(project, { prompt })} />
           </Suspense>
         </Modal>
       )}

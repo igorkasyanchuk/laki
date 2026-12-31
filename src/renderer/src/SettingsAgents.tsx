@@ -1,6 +1,7 @@
 // Settings' agent sections: AI (Laki AI's backend, model, key, spending), Voice, the agent skill, and each agent's
 // accounts in Agents & profiles. Settings.tsx re-exports it.
 import { accountMark, AI_CLIS, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, effortsFor, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type LiveEngine, liveEngineOf, liveOn, rateTimes, type VoiceModel, voicePerMinute, voicePrice, voiceRecords, type VoiceSettings, type VoiceSpend, AI_AT_ONCE } from '../../shared/types'
+import { cutSays, shortenAsk } from '../../shared/ruleLimit'
 import { PRICED, VOICE_MODELS } from '../../shared/voiceModels'
 import { useEffect, useRef, useState } from 'react'
 import { heardText, micTest, TEST_MS, useLevel, voiceLiveCan } from './voice'
@@ -1231,7 +1232,7 @@ export function SkillSection({ api }: { api: SkillApi }) {
 // Add a server…, Remove… and Check health: the agent's own CLI command typed in a terminal for you to run
 const kb = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`)
 const sh = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`)
-export function WhatItSees({ agent, projects, project: first, onType }: { agent: 'claude' | 'codex' | 'pi'; projects: { id: string; name: string }[]; project?: string; onType: (cmd: string, project?: string) => void }) {
+export function WhatItSees({ agent, projects, project: first, onType, onAsk }: { agent: 'claude' | 'codex' | 'pi'; projects: { id: string; name: string }[]; project?: string; onType: (cmd: string, project?: string) => void; onAsk?: (prompt: string, project: string) => void /* a new workspace's prompt, not sent */ }) {
   const [project, setProject] = useState(first ?? projects[0]?.id ?? '')
   const [c, setC] = useState<AgentContext | null>(null)
   const [err, setErr] = useState('')
@@ -1266,6 +1267,12 @@ export function WhatItSees({ agent, projects, project: first, onType }: { agent:
       {c && (
         <>
           <h4>Rules, in the order it reads them</h4>
+          {c.cut && (
+            <div className="row" role="note">
+              <span className="warn small grow">{cutSays(c.cut)}</span>
+              {onAsk && at && <button type="button" onClick={() => onAsk(shortenAsk(c.cut!), at)}>Ask an agent to shorten it</button>}
+            </div>
+          )}
           {c.rules.length ? (
             <ul className="sees-list">
               {c.rules.map(r => (
