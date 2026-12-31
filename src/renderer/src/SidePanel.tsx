@@ -41,6 +41,7 @@ const PrArtifacts = lazy(() => import('./PrArtifacts')) // E32
 const PairWifi = lazy(() => import('./PairWifi')) // #9: a phone over Wi-Fi
 const JsonView = lazy(() => import('./JsonView'))
 import type { ShotAll } from './CompareFrames'
+import { treeKey } from './treeKeys'
 
 const SendDrafts = lazy(() => import('./ThreadDrafts').then(m => ({ default: m.SendDrafts }))) // F102: seldom there
 const CompareFrames = lazy(() => import('./CompareFrames')) // V32: loaded as Compare sizes is turned on
@@ -257,6 +258,20 @@ function Files({ api, ws, root, onRoot }: { api: PanelApi; ws: string; root: Fil
   const { found, total } = useMemo(() => (query ? searchFiles(query, d?.files ?? [], (d?.ignored ?? []).filter(f => !f.endsWith('/'))) : { found: [], total: 0 }), [d, query])
   const go = (f: string) => (setSel(f), preview(f))
   if (!query) walk('', 0)
+  // U183: a tree's keys (treeKeys.ts). The tab stop: the picked row, or the nearest folder of it still there, else the first;
+  // a focused row that has gone (the list read again) leaves the focus there too
+  const inTree = new Set(query ? found.map(f => f.path) : rows.map(r => r.n.path))
+  const near = (p: string) => {
+    for (let x = p; x; x = parentOf(x)) if (inTree.has(x)) return x
+  }
+  const stop = near(sel) ?? inTree.values().next().value
+  const body = useRef<HTMLDivElement>(null)
+  const focused = useRef('')
+  const rowAt = (p?: string) => (p === undefined ? null : body.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(p)}"]`))
+  useLayoutEffect(() => {
+    if (focused.current && !inTree.has(focused.current) && (document.activeElement === document.body || !document.activeElement)) rowAt(near(focused.current) ?? stop)?.focus()
+  })
+  const item = (p: string, level: number, open?: boolean) => ({ 'data-path': p, tabIndex: p === stop ? 0 : -1, 'aria-level': level, 'aria-selected': p === sel, 'aria-expanded': open })
   const dot = (p: string, dir: boolean) =>
     dir ? changedDirs.has(p) && <span className="sp-dot" /> : changed[p] && <span className={`sp-dot st-${changed[p]}`} data-tip={ST[changed[p]]} />
   return (
@@ -299,13 +314,25 @@ function Files({ api, ws, root, onRoot }: { api: PanelApi; ws: string; root: Fil
         </div>
       )}
       {total !== found.length && <div role="status" className="muted small pad">{found.length} of {total ?? `${found.length}+`}: type more to narrow</div>}
-      <div className="sp-body sp-tree">
+      <div
+        className="sp-body sp-tree"
+        role="tree"
+        aria-label={art ? 'Artifacts' : 'Files'}
+        ref={body}
+        onFocus={e => (p => p !== undefined && ((focused.current = p), setSel(p)))((e.target as HTMLElement).dataset.path)}
+        onBlur={e => (el => requestAnimationFrame(() => el.isConnected && !body.current?.contains(document.activeElement) && (focused.current = '')))(e.target)}
+        onKeyDown={e =>
+          treeKey(e, {
+            space: el => (p => (kids.has(p) && !query ? el.click() : (look(p) || (() => go(p)))()))(el.dataset.path!),
+            cmdEnter: el => (p => (kids.has(p) && !query ? el.click() : art ? art.open(p) : api.openFile(p)))(el.dataset.path!), // as a double click
+          })}
+      >
         <ScrollEdge glass />
         {err && <div className="warn small pad">{err}</div>}
         {!d && !err && <Ghosts className="pad" loading={4} />}
         {query
           ? found.map(({ path: f, hits, ign }) => (
-              <div key={f} className={`sp-row ${sel === f ? 'sel' : ''} ${ign ? 'ign' : ''}`} data-tip={f} {...act(() => go(f), look(f))} {...drag(f)} onContextMenu={e => (setSel(f), menu(e, f, false))}>
+              <div key={f} className={`sp-row ${sel === f ? 'sel' : ''} ${ign ? 'ign' : ''}`} data-tip={f} role="treeitem" {...item(f, 1)} onClick={() => go(f)} {...drag(f)} onContextMenu={e => (setSel(f), menu(e, f, false))}>
                 <Icon name="file" />
                 <span className="sp-name">
                   {[...f.slice(f.lastIndexOf('/') + 1)].map((c, i) => (hits.includes(f.lastIndexOf('/') + 1 + i) ? <b key={i}>{c}</b> : c))} <span className="muted">{parentOf(f)}</span>
@@ -318,7 +345,9 @@ function Files({ api, ws, root, onRoot }: { api: PanelApi; ws: string; root: Fil
                 key={n.path}
                 className={`sp-row ${sel === n.path ? 'sel' : ''} ${n.dir ? '' : `ch-${changed[n.path] ?? ''}`} ${showIgn && isIgn(n.path) ? 'ign' : ''}`}
                 style={{ paddingLeft: 8 + depth * 14 }}
-                {...act(e => (setSel(n.path), n.dir ? toggle(n.path) : e.detail < 2 && preview(n.path)), !n.dir && look(n.path))} // a double-click's second opens the editor
+                role="treeitem"
+                {...item(n.path, depth + 1, n.dir ? open.has(n.path) : undefined)}
+                onClick={e => (setSel(n.path), n.dir ? toggle(n.path) : e.detail < 2 && preview(n.path))} // a double-click's second opens the editor
                 {...(!n.dir && drag(n.path))}
                 onDoubleClick={() => !n.dir && (art ? art.open(n.path) : api.openFile(n.path))}
                 onContextMenu={e => (setSel(n.path), menu(e, n.path, n.dir))}

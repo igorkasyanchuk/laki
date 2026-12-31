@@ -32,7 +32,8 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/FolderGone.tsx` | the card of a project whose folder is gone (the view's `gone`): Change folder, Check again, Remove project (MainArea, the project's Settings); `BareRepo` and `GhOut` (gh isn't signed in: Sign in, Check again), bars beside it |
 | `src/renderer/src/MergeText.tsx` | F115: the merge box's commit fields and Use GitHub's text (lazy, WsActions.tsx) |
 | `src/renderer/src/ask.ts` | cards on screen (ask.html; an important workspace's asks and finishes, timer, reminder): main's bottom-right panel, a card each with its diff and choices, Open, ×, Close all (keys 1-9, Esc) |
-| `src/renderer/src/roving.ts` | The keys a radiogroup or tablist promise, pure (U70): `rovingNext` (arrows step and wrap, Home and End jump); ui.tsx `useRoving` applies it (Board's Look, Conflicts' files) |
+| `src/renderer/src/roving.ts` | The keys a radiogroup or tablist promise, pure (U70): `rovingNext` (arrows step and wrap, Home and End jump); ui.tsx `useRoving` applies it (Board's Look, Conflicts' files); a tree's: `nextRow` (the sidebar, Files, the JSON view) |
+| `src/renderer/src/treeKeys.ts` | a tree's keys and its one tab stop on the DOM (`treeKey`, `rove`): the sidebar's list, the Files tab |
 | `src/renderer/src/pageRuns.ts` | A bot's pages, pure: R77 `RUNS` (2), `runOrAsk` (a Run with room runs; none: the running ones to ask about), `runInstead` (the picked one stopped, this one run); U69 `themeStale`; BotPage.tsx' PageRuns |
 | `src/renderer/src/accountMove.ts` | C29: the toast after the default account changed (`accountSwitched`: the open chats still on the one before, *Restart them*) and what came of it (`movedLine`) |
 | `src/renderer/src/ToolSteps.tsx` | C31: a tool run's lines in the Reader, each opening to what it returned (`chatStep`), a failed one first |

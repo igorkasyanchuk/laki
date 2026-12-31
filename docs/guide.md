@@ -3957,6 +3957,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | select, then a quick reply | yours, beside *Reply* (Settings › Prompt templates › *Quick replies on selected text*): a click puts the quote and its words in the prompt, ⌥-click sends them |
 | select, hold ⌥ | the pill offers more: *New workspace* (the new-workspace page with the text as its prompt), *New tab here* (your default agent, started with it), *Ask Laki AI*, *Another agent or bot…* (its words, signed, in that one's box) |
 | ⌘← / ⌘→, ⌥← / ⌥→, ⌘⌫ | in a terminal: the line's start / end, a word back / on, delete the line (Settings › Terminal) |
+| ↑ ↓ → ← Home End (the Files tab) | move, open a folder or go into it, close it or go up, the ends; ⏎ opens, ⌘⏎ opens in the editor, Tab leaves the list |
 | Space (a file's row focused) | Quick Look (macOS): the file in macOS's preview, from Changes, the Review tab's files, Files and Artifacts; also in a file's right click. Not for a deleted file or a workspace on an SSH host or in the cloud |
 | Drag a file's row out | The file itself to Finder, Slack, a mail or a browser's upload box: from Changes, the Review tab's files, Files, Artifacts and a turn's files in the Reader. Only a file on this Mac (not an SSH host's or a cloud workspace's, not from a phone) |
 | ⌘E | open in the editor |

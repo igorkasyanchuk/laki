@@ -261,6 +261,8 @@
   code blocks through `highlight`; links open in the browser,
   images show as links: the preview fetches nothing). `FilePreview` switches Rendered / Raw (`laki.md`; a jump to a
   line opens Raw); its *Outline* (⌘⇧O on `.preview`) is `outlineItems`: the rendered page's `h1`…`h6` as a `useMenu` menu under its filter box, a pick `scrollIntoView`s it (the artifacts' big view's and `ArtifactView`'s too). Tested in `test/markdown.test.ts`.
+- **A tree's keys** (U11, U183): treeKeys.ts `treeKey` on the `role=tree` box and `rove` (one tab stop), over roving.ts `nextRow`; the sidebar's list and SidePanel.tsx `Files`, where the picked row is the tab stop
+  and a focused row that has gone leaves the focus on its nearest folder.
 - **Quick Look** (U14): Space on a focused file row (Changes, the full review's list, Files, Artifacts: ui.tsx `act`'s
   `space`) or a file menu's *Quick Look* (menus.ts `fileMenu`) calls `PanelApi.look`, App's: the workspace's `path` (an
   artifact: `storage`) joined with the row's path, never typed text, then `bridge.quickLook`, main's `quick-look` (`from(e,

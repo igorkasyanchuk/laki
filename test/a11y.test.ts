@@ -116,3 +116,10 @@ test('U193: no button in the renderer shows its state by its color alone', () =>
   const found = readdirSync(dir).filter(f => f.endsWith('.tsx')).flatMap(f => silent(readFileSync(join(dir, f), 'utf8')).map(c => `${f} ${c}`))
   assert.deepEqual(found, ONLY_COLOR, 'say it: aria-pressed (IconButton `on`, Seg), aria-current (`page`) or aria-expanded; one gone: take it off the list')
 })
+
+test('U183: the sidebar’s list and the Files tab are trees with the same keys', () => {
+  const src = (f: string) => readFileSync(join(dir, f), 'utf8')
+  assert.match(src('Sidebar.tsx'), /role="tree" aria-label="Workspaces"[^\n]*treeKey\(e\)/)
+  assert.match(src('SidePanel.tsx'), /className="sp-body sp-tree"\s+role="tree"[\s\S]{0,600}treeKey\(e, \{/)
+  assert.match(src('SidePanel.tsx'), /tabIndex: p === stop \? 0 : -1, 'aria-level': level, 'aria-selected': p === sel, 'aria-expanded': open/)
+})

@@ -20,7 +20,7 @@ import { secretLabel } from '../../shared/env'
 import { api, bridge, openExternal } from './api'
 import { rollup, rowGlyph, Glyph } from './Glyph'
 import { type Collision, migrationWords, spanText } from '../../shared/overlap'
-import { type CSSProperties, type DragEvent, type KeyboardEvent as ReactKey, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hiddenNow } from '../../shared/nextStep'
 import { short, prStale, prState, Avatar, PrCard, stuckTip } from './Info'
 import { RowMarks, rowMarks, TurnChips, WidgetGrid, type WidgetApi } from './Widgets'
@@ -40,6 +40,7 @@ import { keptName } from './closedPages'
 import { fresh, sweepNow } from './motion'
 import { foldRows, recentGroups } from './fold'
 import { dockRows, dockSum, workerOf } from './workers'
+import { ITEM, rove, treeKey } from './treeKeys'
 const Video = lazy(() => import('./panelsRare').then(m => ({ default: m.Video }))) // F271: a click away
 
 const STEP_CHIP: Partial<Record<StepId, string>> = { opResolve: 'Resolve', opContinue: 'Continue', answer: 'Answer', plan: 'Plan', check: 'Check', review: 'Changes', look: 'Review', merge: 'Merge' } // a row's: short
@@ -767,38 +768,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
 }
 
 // the sidebar itself (App keeps it, hidden, while a video plays)
-// U11: the list is a tree: one tab stop (the selected workspace's row, else the first), ↑↓ Home End move, → opens or
-// goes in, ← closes or goes up, Enter opens, Space picks (as ⌘-click), ⇧F10 or the Menu key its menu. A button in a row
-// keeps its own keys
-const ITEM = '[role=treeitem]'
-const rove = (tree: HTMLElement, to: HTMLElement) => {
-  for (const x of tree.querySelectorAll<HTMLElement>(`${ITEM}[tabindex="0"]`)) if (x !== to) x.tabIndex = -1
-  to.tabIndex = 0
-}
-function treeKey(e: ReactKey<HTMLElement>) {
-  const el = e.target as HTMLElement
-  if (el.getAttribute('role') !== 'treeitem' || e.metaKey || e.ctrlKey || e.altKey) return
-  const items = [...e.currentTarget.querySelectorAll<HTMLElement>(ITEM)].filter(x => x.offsetParent)
-  const i = items.indexOf(el)
-  const level = (x: HTMLElement) => Number(x.getAttribute('aria-level') ?? 1)
-  const to = (x?: HTMLElement) => x && (e.preventDefault(), rove(e.currentTarget, x), x.focus())
-  const open = el.getAttribute('aria-expanded')
-  const toggle = () => (e.preventDefault(), (el.querySelector<HTMLElement>('.project-chev') ?? el).click())
-  if (e.key === 'ArrowDown') to(items[i + 1])
-  else if (e.key === 'ArrowUp') to(items[i - 1])
-  else if (e.key === 'Home') to(items[0])
-  else if (e.key === 'End') to(items.at(-1))
-  else if (e.key === 'ArrowRight') open === 'false' ? toggle() : open === 'true' && to(items[i + 1])
-  else if (e.key === 'ArrowLeft') open === 'true' ? toggle() : to(items.slice(0, i).reverse().find(x => level(x) < level(el)))
-  else if (e.key === 'Enter') e.preventDefault(), el.click()
-  else if (e.key === ' ') e.preventDefault(), el.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: el.classList.contains('ws') && !el.classList.contains('ws-new') }))
-  else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
-    e.preventDefault()
-    const r = el.getBoundingClientRect()
-    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.x + 16, clientY: r.bottom - 4 }))
-  }
-}
-
+// U11: the list is a tree (treeKeys.ts)
 export function Sidebar({ app }: { app: AppCtx }) {
   const { addMenu, busiest, dialog, find, lastAt, view, narrow, fitFoot, fold, folded, footButtons, found, groupMoves, histNav, kt, labels, listed: allListed, listOff, live, making, makingRows, needing, needNext, needsApi, newIn, newWord, onboard, onboardDone, openMenu, ownWidgets, pause, picked, pickedArchive, pickedMute, pickedRm, pickedWs, picking, pickKey, pins: allPins, plusMenu, projectActions, quickNew, rail, railBar, railKind, reminder, rows, sendTo, setDialog, setFind, setOnboard, setPicked, setPicking, setSideOpen, setStrip, setTimer, settings, setVideo, setWatch, shownRows, shows, sideOpen, sideStyle, sideW, staleMin, strip, termIn, termsOk, timerMenu, timers, toast, video, watches, wideBar, widgetApi, ws, wsRow } = app
   const call = app.call as (m: string, p: object) => Promise<unknown>
@@ -947,7 +917,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
           <IconButton icon="x" title="Clear (Esc)" onClick={() => setPicked([])} />
         </div>
       )}
-      <div className="side-scroll" role="tree" aria-label="Workspaces" ref={tree} onKeyDown={treeKey} onFocus={e => (e.target as HTMLElement).getAttribute('role') === 'treeitem' && rove(e.currentTarget, e.target as HTMLElement)}>
+      <div className="side-scroll" role="tree" aria-label="Workspaces" ref={tree} onKeyDown={e => treeKey(e)} onFocus={e => (e.target as HTMLElement).getAttribute('role') === 'treeitem' && rove(e.currentTarget, e.target as HTMLElement)}>
         <ScrollEdge glass />
         {find && !found && <div className="empty-side muted">No workspace matches.</div>}
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (

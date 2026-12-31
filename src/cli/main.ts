@@ -38,7 +38,6 @@ import type { AskSaid, Facts, Past, UpdateDone } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import type { FixtureExpect, FlowRun, FlowView, WorkflowItem } from '../shared/workflow.ts'
 import type { Recap } from '../shared/types.ts'
-import { ago } from '../shared/widget.ts'
 import { logSays } from '../shared/pageLog.ts'
 import { atOrThrow, describe } from '../shared/when.ts'
 import { resumeCmd } from '../shared/resume.ts'
@@ -741,6 +740,7 @@ async function main() {
       const r = await rpc<Recap | null>('wsRecap', { ws: rest[0], from: caller() })
       if (!r) return out(null, 'nothing to say: you were there within a day, or no turn has ended there yet')
       const { files, add, del, check } = r.did
+      const { ago } = await import('../shared/widget.ts')
       return out({ ...r, untrusted: true }, [`you were there ${ago(r.at)}`, ...(r.asked ? [`you asked   ${oneLine(r.asked)}`] : []), `it did      ${files} file${files === 1 ? '' : 's'} +${add} -${del}${check ? `, its check ${check}` : ''}`, `since then  ${r.since.map(s => oneLine(s)).join(' · ') || 'nothing new'}`].join('\n'))
     }
     case 'client': {
