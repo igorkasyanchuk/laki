@@ -28,3 +28,15 @@ export function findFar(files: readonly string[], drawn: ReadonlySet<string>, fr
   const next = i < 0 ? to : files[(i + dir + files.length) % files.length]
   return files.includes(next) && !(to && drawn.has(next) && has(next)) ? next : undefined
 }
+// U369: the hits' ticks beside the scrollbar: tops (each hit's distance from the top of what scrolls, total high) on a track
+// px high, those under gap px of the one before in its tick; hits: which, as counted, the first where a click goes
+export function ticksOf(tops: readonly number[], total: number, track: number, gap = 2): { y: number; hits: number[] }[] {
+  const out: { y: number; hits: number[] }[] = []
+  if (total <= 0 || track <= 0) return out
+  for (const [top, i] of tops.map((t, i) => [t, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    const y = Math.max(0, Math.min(track - gap, (top / total) * track))
+    const last = out.at(-1)
+    last && y - last.y < gap ? last.hits.push(i) : out.push({ y, hits: [i] })
+  }
+  return out
+}

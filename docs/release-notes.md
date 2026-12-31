@@ -19,6 +19,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Settings says when a project's `AGENTS.md` is longer than Codex reads (32 KB, or your own limit), with the first heading it never sees and a prompt to shorten it.
 - Dictation that couldn't be written down keeps its recording: *Retry*, *Save recording*, or *Use this Mac* when a local Whisper is there. In memory only, until you dismiss it.
 - What an agent sees and `laki skills audit` say when two agents' copies of a skill differ; *Compare* shows what, with keys masked.
+- ⌘F in a diff or a chat marks every match beside the scrollbar; click a mark to go there.
 
 ## 0.120.0 · Dec 31, 2026
 

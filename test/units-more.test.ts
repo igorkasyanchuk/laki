@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
 import { picsMore, stepOf } from '../src/renderer/src/mediaStep.ts'
 import { checkKeys, checksView } from '../src/renderer/src/checksView.ts'
-import { findFar, findWindow } from '../src/renderer/src/findText.ts'
+import { findFar, findWindow, ticksOf } from '../src/renderer/src/findText.ts'
 import { stepTab } from '../src/renderer/src/roving.ts'
 import { srcTarget } from '../src/renderer/src/spendAt.ts'
 import { baseState, reviewersNext, suggestLeft } from '../src/renderer/src/shipPick.ts'
@@ -3346,4 +3346,12 @@ test('F265: a suggestion written from the diff: its lines come back as they were
   assert.match((suggestLines(diff, diff[1], 8) as any).no, /aren't all in the diff/)
   assert.match((suggestLines(diff, { text: '+as it was', new: 12 }) as any).no, /changed since/, 'the diff read again under an open box')
   assert.deepEqual(suggestLines([{ text: '+a\r', new: 1 }, { text: '+b\r', new: 2 }], { text: '+b\r', new: 2 }, 1), { lines: ['a', 'b'] }, 'CRLF')
+})
+
+test('U369: find’s ticks: where each hit is on the track, close ones as one, in order, never past its end', () => {
+  assert.deepEqual(ticksOf([0, 500, 1000], 1000, 100), [{ y: 0, hits: [0] }, { y: 50, hits: [1] }, { y: 98, hits: [2] }])
+  assert.deepEqual(ticksOf([100, 110, 130], 1000, 100), [{ y: 10, hits: [0, 1] }, { y: 13, hits: [2] }], '1 px apart: one')
+  assert.deepEqual(ticksOf([300, 100], 1000, 100).map(t => t.hits), [[1], [0]], 'side by side: by place, their own numbers')
+  assert.deepEqual([ticksOf([], 1000, 100), ticksOf([5], 0, 100), ticksOf([5], 100, 0)], [[], [], []])
+  assert.ok(ticksOf(Array.from({ length: 2000 }, (_, i) => i * 7), 14000, 600).length <= 300, 'thousands: no more than the track holds')
 })

@@ -1410,6 +1410,10 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .diff-find-at { position: sticky; top: 0; height: 0; z-index: 6; }
 .diff-find-at .find { top: 6px; right: 10px; }
 .diff-find-at .find input { width: 170px; }
+.find-ticks { position: absolute; top: 0; right: 0; } /* U369 */
+.find-ticks i { position: absolute; right: 0; width: 10px; height: 2px; background: var(--find); cursor: pointer; }
+.find-ticks i::after { content: ''; position: absolute; inset: -2px 0; }
+.find-ticks i.on { z-index: 1; width: 14px; background: var(--accent); }
 ::highlight(laki-find) { background-color: var(--find); color: #000; }
 ::highlight(laki-find-on) { background-color: var(--find-active); color: #000; }
 /* the context meter's What fills it (Usage.tsx ctxItems): each part's mark, as in its bar */

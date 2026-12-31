@@ -992,7 +992,7 @@ oldest lines). More takes more memory.
 **Find:** ⌘F searches the active pane's terminal and its scrollback; every match is yellow. On Board, Bots, Workflows,
 Specs and Notes it goes to the page's filter (Esc empties it, then leaves it). In Changes or the Review
 tab (the last place you clicked), ⌘F finds words in the diff's lines instead, and in the Reader in its chat (a tab
-shown as its Reader finds there even when you haven't clicked it; its drawn words only): ⏎ next, ⇧⏎ previous, Esc closes. With a word or a line selected there (up to 1,000 characters), ⌘F starts with it, found.
+shown as its Reader finds there even when you haven't clicked it; its drawn words only): ⏎ next, ⇧⏎ previous, Esc closes. A mark beside the scrollbar for each match drawn: a click goes there. With a word or a line selected there (up to 1,000 characters), ⌘F starts with it, found.
 - ⏎ goes to the next match, ⇧⏎ to the previous.
 - *Aa* matches case and *.\** turns on regex. Esc closes the search.
 

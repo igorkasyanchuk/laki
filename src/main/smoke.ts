@@ -3473,6 +3473,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
         // find's 40, and those near the view (this workspace's own few): the ones round the last step's go once it has scrolled off
         await waitFor(async () => (await js<number>("document.querySelectorAll('.full-review section.fr-file .sp-diff').length")) <= 48, '48 files drawn at most')
         await pic('review-find-far')
+        // U369: a tick a hit beside the scrollbar (close ones as one); a click goes to its hit; none once the bar closes
+        await waitFor(() => js<boolean>("document.querySelectorAll('.full-review .find-ticks i').length > 5 && !!document.querySelector('.full-review .find-ticks i.on')"), 'the ticks')
+        const count = () => js<string>("document.querySelector('.full-review .find-count').textContent")
+        const to = await js<string>("(e => (e.click(), String(Number(e.dataset.hit) + 1)))([...document.querySelectorAll('.full-review .find-ticks i')].at(-2))")
+        await waitFor(async () => (await count()).startsWith(`${to}/`), 'the tick’s hit')
+        await waitFor(() => js<boolean>("document.querySelector('.full-review .find-ticks i.on')?.dataset.hit === String(Number(document.querySelector('.full-review .find-count').textContent.split('/')[0]) - 1)"), 'its tick marked')
         // a word in every path too: past the 40th, the 41st's own line, not its head and on to the 42nd's
         await js("(e => (Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, 'many/'), e.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.diff-find input'))")
         await waitFor(async () => (await js<string>("document.querySelector('.find-count').textContent")) === '1/90' && (await at()).endsWith('f01.txt'), "50 heads and 40 files' lines")

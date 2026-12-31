@@ -4,7 +4,7 @@
 import { viewedMarks } from './ghViewed'
 import { ImageCompare } from './ImageCompare'
 import { imageSides, type Moved, movedBlocks, prFirst, seedOf } from './text'
-import { matchesIn, stepTo } from './findText'
+import { matchesIn, stepTo, ticksOf } from './findText'
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Folded } from './MarkdownView'
 import { ago, Avatar } from './Info'
@@ -1699,6 +1699,7 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', f
       scroll = false
     }
     show(Math.min(cur.current, Math.max(0, all.length - 1)), scroll)
+    remeasure()
   }
   useEffect(() => {
     drop()
@@ -1719,10 +1720,34 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', f
     return () => (mo.disconnect(), clearTimeout(t))
   }, [seq > 0, q])
   useEffect(() => () => (drop(), void unmark()), [])
+  // U369: a tick for each hit beside the scrollbar, measured after a search or a resize, never on a scroll or a step
+  // ponytail: what's drawn only, as the count: a hit in a file or a message not on the page yet has none till it is
+  const [ticks, setTicks] = useState<ReturnType<typeof ticksOf>>([])
+  const bar = useRef<HTMLDivElement>(null)
+  const tick = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const measure = () => {
+    let el = bar.current?.parentElement
+    while (el && !/auto|scroll/.test(getComputedStyle(el).overflowY)) el = el.parentElement
+    if (!el || !ranges.current.length) return setTicks(t => (t.length ? [] : t))
+    const top = el.getBoundingClientRect().top - el.scrollTop
+    setTicks(el.scrollHeight > el.clientHeight ? ticksOf(ranges.current.map(r => r.getBoundingClientRect().top - top), el.scrollHeight, el.clientHeight) : [])
+  }
+  const remeasure = () => (clearTimeout(tick.current), (tick.current = setTimeout(measure, 60))) // typing goes first
+  useEffect(() => {
+    if (!seq || !within.current) return
+    const ro = new ResizeObserver(remeasure)
+    ro.observe(within.current)
+    return () => (ro.disconnect(), clearTimeout(tick.current))
+  }, [seq > 0])
   if (!seq) return null
   const close = () => (setSeq(0), setQ(''), unmark())
   return (
-    <div className="diff-find-at">
+    <div className="diff-find-at" ref={bar}>
+    {!!ticks.length && !!hit.n && (
+      <div className="find-ticks" aria-hidden role="presentation" onMouseDown={e => e.preventDefault() /* the field keeps the focus: ⏎, Esc */} onClick={e => (i => i && (drop(), show(Number(i))))((e.target as HTMLElement).dataset.hit)}>
+        {ticks.map(t => <i key={t.y} data-hit={t.hits[0]} className={t.hits.includes(hit.i) ? 'on' : undefined} style={{ top: t.y }} />)}
+      </div>
+    )}
     <div className="find diff-find">
       <input
         ref={inp}
