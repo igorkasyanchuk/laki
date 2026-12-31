@@ -23,6 +23,26 @@ export function findingsOf(note: string): Finding[] {
   return out
 }
 
+// U373: up to AREAS_MAX things you name for one run ("who may delete a project"), a conclusion each; says none: the reviewer
+// gave none, or said so: shown as Not verified, never as fine
+export type OpinionArea = { area: string; says?: string }
+export const AREAS_MAX = 5
+export const areaList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map(x => x.replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean).slice(0, AREAS_MAX) : [])
+export const areasAsk = (areas: string[]) =>
+  areas.length ? ` The user also wants these checked: ${areas.map((a, i) => `(${i + 1}) ${a}`).join('; ')}. End with one line for each, LGTM or not: AREA <its number>: <what you conclude, in a sentence>. If the diff you see doesn't show it, write exactly: AREA <its number>: not verified. A problem you find there gets its own line above too.` : ''
+const AREA = /^[\s*_#>•-]*area\s*#?(\d+)[\s*_)]*[:—–-][\s*_]*(.*?)[\s*_]*$/i
+// a reply a part of the diff: their AREA lines taken out, each area's conclusions (one a part that had one) put together
+export function areasOf(notes: string[], areas: string[]): { notes: string[]; areas: OpinionArea[] } {
+  const says = areas.map(() => [] as string[])
+  const rest = notes.map(n => n.split('\n').filter(l => {
+    const m = AREA.exec(l)
+    const to = m && says[Number(m[1]) - 1]
+    if (!to) return true
+    if (/\p{L}/u.test(m[2]) && !/^\W*not (?:verified|checked)\b/i.test(m[2]) && !to.includes(m[2])) to.push(m[2].slice(0, 600))
+  }).join('\n').trim())
+  return { notes: rest, areas: areas.map((area, i) => ({ area, ...(says[i].length && { says: says[i].join(' ') }) })) }
+}
+
 // what goes to the workspace's agent when you send the ones you picked
 export const findingsText = (agent: string, fs: Finding[]) =>
   [`A second opinion (${agent}, read-only) on your diff found:`, ...fs.map(f => `- ${f.severity}${f.file ? ` ${f.file}${f.line ? `:${f.line}` : ''}` : ''}: ${f.text}`), 'Check each; fix the real ones, and say which you left and why.'].join('\n')

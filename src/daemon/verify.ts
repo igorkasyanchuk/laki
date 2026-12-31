@@ -39,8 +39,8 @@ import { failsOnBase } from './baseRun.ts'
 import { suggest } from './suggest.ts'
 import { testCmd } from '../shared/testOne.ts'
 import type { TestFails } from '../shared/testFails.ts'
-import { findingsOf, opinionAgent } from '../shared/opinion.ts'
-import type { Finding } from '../shared/opinion.ts'
+import { areaList, AREAS_MAX, areasAsk, areasOf, findingsOf, opinionAgent } from '../shared/opinion.ts'
+import type { Finding, OpinionArea } from '../shared/opinion.ts'
 import { wsDir } from './sparse.ts'
 import { readIn, readStorage } from './storageIO.ts'
 import { lineCrowd, lineJoin, lineLeave, lineNow } from './checkLine.ts'
@@ -237,7 +237,8 @@ const asking = new Set<string>()
 const FINDINGS_MAX = 100 // kept: up to 5 a part, 4 parts a read, and each Read the rest adds its own
 // rest (R301): the files the kept one left, their findings beside its own, of what that one read (uncommitted or not) and
 // as old as it is: its first part isn't read again
-export async function runSecondOpinion(o: { ws: string; agent?: unknown; uncommitted?: boolean; rest?: unknown }): Promise<{ agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; empty?: true; read?: PartsRead }> {
+// areas (U373): what you name for this run, a conclusion each (Read the rest: that run's)
+export async function runSecondOpinion(o: { ws: string; agent?: unknown; uncommitted?: boolean; rest?: unknown; areas?: unknown }): Promise<{ agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; empty?: true; read?: PartsRead; areas?: OpinionArea[] }> {
   const ws = state.workspaces.find(w => w.id === o.ws || w.name === o.ws)
   if (!ws) throw new Error(`no workspace ${o.ws}`)
   const agent = o.agent === 'claude' || o.agent === 'codex' ? o.agent : opinionAgent(presets(), state.tabs, ws.id)
@@ -247,15 +248,18 @@ export async function runSecondOpinion(o: { ws: string; agent?: unknown; uncommi
     const tree = await treeOf(ws).catch(() => '') // the tree it reads, before the review: one the agent moves meanwhile is stale
     const was = o.rest === true ? keptOf(ws) : undefined
     const unc = was ? was.uncommitted === true : o.uncommitted === true
+    const asked = was ? (was.areas ?? []).map(a => a.area) : areaList(o.areas)
     const text = (await diff(ws.id, unc)).diff
     if (!text.trim()) return { agent, lgtm: true, findings: [], empty: true }
-    const r = await askReviewer(ws, agent, text, { of: unc ? 'its uncommitted changes' : `branch ${ws.branch} against ${ws.base}`, system: OPINION_SYSTEM, ask: `second opinion: ${ws.id}`, name: `Second opinion · ${ws.name ?? ws.id}` }, { only: was?.read?.left })
-    const findings = [...(was?.findings ?? []), ...r.notes.flatMap(n => (!n || LGTM.test(n) ? [] : findingsOf(n)))].slice(0, FINDINGS_MAX)
+    const r = await askReviewer(ws, agent, text, { of: unc ? 'its uncommitted changes' : `branch ${ws.branch} against ${ws.base}`, system: OPINION_SYSTEM + areasAsk(asked), ask: `second opinion: ${ws.id}`, name: `Second opinion · ${ws.name ?? ws.id}` }, { only: was?.read?.left })
+    const got = areasOf(r.notes, asked)
+    const areas = asked.length > 0 && { areas: got.areas.map((a, i) => (says => ({ area: a.area, ...(says && { says }) }))([was?.areas?.[i].says, a.says].filter(Boolean).join(' '))) }
+    const findings = [...(was?.findings ?? []), ...got.notes.flatMap(n => (!n || LGTM.test(n) ? [] : findingsOf(n)))].slice(0, FINDINGS_MAX)
     const all = was?.read ? readMore(was.read, r.read) : r.read
     const read = all.left && { read: all }
     wsLog(ws, `second opinion (${agent}): ${findings.length ? `${findings.length} findings` : 'nothing found'}${read ? `, ${readWords(all)}` : ''}`)
-    keep(ws, { agent, lgtm: !findings.length, findings, at: Date.now(), tree: was ? was.tree : tree, ...read, ...(unc && { uncommitted: true }), ...(was?.sent && { sent: was.sent }) })
-    return { agent, lgtm: !findings.length, findings, ...read }
+    keep(ws, { agent, lgtm: !findings.length, findings, at: Date.now(), tree: was ? was.tree : tree, ...read, ...areas, ...(unc && { uncommitted: true }), ...(was?.sent && { sent: was.sent }) })
+    return { agent, lgtm: !findings.length, findings, ...read, ...areas }
   } finally {
     asking.delete(ws.id)
   }
@@ -266,7 +270,7 @@ export async function runSecondOpinion(o: { ws: string; agent?: unknown; uncommi
 // one it read (ponytail: the tree only, so a commit alone leaves an Uncommitted one fresh), sent: the findings' indexes
 // you sent to its agent. ponytail: the folder is the agent's LAKI_STORAGE_FOLDER too (as proof/ is), so it could
 // rewrite the file: what it holds is read back by shape, and only ever shown
-type Kept = { agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; at: number; tree: string; read?: PartsRead; uncommitted?: true; sent?: number[] }
+type Kept = { agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; at: number; tree: string; read?: PartsRead; areas?: OpinionArea[]; uncommitted?: true; sent?: number[] }
 const kept = new Map<string, Kept>()
 // S72: <storage>/proof/<turn>: written beside a link its agent put there, never through it
 const proofRoot = (folder: string) => ({ noFollow: dirname(dirname(folder)) })
@@ -284,7 +288,8 @@ function keptOf(ws: Workspace): Kept | undefined {
     const k = f ? JSON.parse(readStorage(dirname(f), f, 1 << 20, m => wsLog(ws, `second opinion: ${m}`)) ?? 'null') : undefined // R89: never a FIFO's wait
     const ok = k && (k.agent === 'claude' || k.agent === 'codex') && typeof k.at === 'number' && typeof k.tree === 'string' && Array.isArray(k.findings) && k.findings.every((x: Finding) => x && SEVS.has(x.severity) && typeof x.text === 'string')
     if (!ok) return
-    const v: Kept = { agent: k.agent, lgtm: !k.findings.length, findings: k.findings.slice(0, FINDINGS_MAX), at: k.at, tree: k.tree, ...((r => Array.isArray(r?.left) && r.left.every((x: unknown) => typeof x === 'string') && Number.isInteger(r.files) && Number.isInteger(r.of) && { read: { files: r.files, of: r.of, left: r.left } })(k.read)), ...(k.uncommitted === true && { uncommitted: true }), ...(Array.isArray(k.sent) && { sent: k.sent.filter(Number.isInteger) }) }
+    const v: Kept = { agent: k.agent, lgtm: !k.findings.length, findings: k.findings.slice(0, FINDINGS_MAX), at: k.at, tree: k.tree,
+      ...(Array.isArray(k.areas) && k.areas.length <= AREAS_MAX && k.areas.every((a: OpinionArea) => a && typeof a.area === 'string' && (a.says === undefined || typeof a.says === 'string')) && { areas: k.areas }), ...((r => Array.isArray(r?.left) && r.left.every((x: unknown) => typeof x === 'string') && Number.isInteger(r.files) && Number.isInteger(r.of) && { read: { files: r.files, of: r.of, left: r.left } })(k.read)), ...(k.uncommitted === true && { uncommitted: true }), ...(Array.isArray(k.sent) && { sent: k.sent.filter(Number.isInteger) }) }
     kept.set(ws.id, v)
     return v
   } catch {

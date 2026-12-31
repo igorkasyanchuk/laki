@@ -21,6 +21,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - What an agent sees and `laki skills audit` say when two agents' copies of a skill differ; *Compare* shows what, with keys masked.
 - ⌘F in a diff or a chat marks every match beside the scrollbar; click a mark to go there.
 - *New project* says when the folder would sit inside another git repository.
+- *Second opinion* takes up to five things to check, a line each: every one comes back with a conclusion or *Not verified*.
 
 ## 0.120.0 · Dec 31, 2026
 

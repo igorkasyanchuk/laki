@@ -163,6 +163,7 @@
 .opinion-item .tag { flex: none; text-transform: lowercase; }
 .opinion-item.sev-high .tag { color: var(--error); border-color: color-mix(in srgb, var(--error) 45%, transparent); }
 .opinion-item.sev-medium .tag { color: var(--waiting); }
+.opinion-areas { margin: var(--sp-4) 0; padding-left: var(--sp-6); }
 .opinion-acts { margin-top: var(--sp-4); }
 /* C4: Cache went cold, under the box: muted, its actions as links */
 .rd-cold { display: flex; align-items: baseline; gap: var(--sp-3); margin: var(--sp-2) var(--sp-3) 0; }

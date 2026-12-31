@@ -171,7 +171,7 @@ export function panelApisOf(r: PanelApisIn) {
     notesGet: () => api.call<{ notes: ReviewNote[]; at?: number }>('reviewNotesGet', { ws: w.id }),
     notesSet: notes => api.call('reviewNotesSet', { ws: w.id, notes }),
     mark: () => api.call('reviewMark', { ws: w.id }),
-    ...(hasCap(view, 'second.opinion') && { opinion: (uncommitted: boolean, rest?: boolean) => api.call('secondOpinion', { ws: w.id, uncommitted, rest, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], w.id) }) }), // another agent's read-only review (Opinion.tsx)
+    ...(hasCap(view, 'second.opinion') && { opinionAreas: hasCap(view, 'opinion.areas'), opinion: (uncommitted: boolean, rest?: boolean, areas?: string[]) => api.call('secondOpinion', { ws: w.id, uncommitted, rest, areas, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], w.id) }) }), // another agent's read-only review (Opinion.tsx)
     ...(hasCap(view, 'opinion.kept') && { opinionLast: (sent?: number[]) => api.call('opinionLast', { ws: w.id, ...(sent && { sent }) }) }), // its last one, kept (API 280)
     ...(hasCap(view, 'review.steps') && { walk: (uncommitted: boolean, o?: { again?: boolean; kept?: boolean }) => api.call<Walk | null>('reviewSteps', { ws: w.id, uncommitted, ...o }), walkOff: aiOn(settings) ? undefined : 'Laki AI is off: Settings › AI' }), // R13: Walk through
     ...(hasCap(view, 'review.finish') && { finish: { approve: prAllows(view?.projects.find(p => p.id === w.project)?.config, 'approve'), send: (o, comments) => api.call<{ url?: string; n: number; moved?: { head: string; n?: number } }>('prReview', { ws: w.id, comments, ...o }).then(r => (r.moved || toast(`Review sent on PR #${w.pr?.number}`, r.url ? () => openExternal(r.url!) : undefined, 'Open', true), r)) } }), // F264

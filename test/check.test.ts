@@ -160,6 +160,12 @@ test('Second opinion: another agent reads the diff read-only, on demand, and its
   assert.equal(reviewer.args[reviewer.args.indexOf('--tools') + 1], '')
   assert.ok(reviewer.args.includes('--strict-mcp-config') && !reviewer.args.includes('--allowedTools'))
   assert.ok(!rig.fakeLog().some(l => l.bin === 'claude' && l.args[0] !== '-p'), 'no agent started, nothing sent')
+  // U373: areas named for one run: a conclusion each, or none said; kept with it; the next run has none
+  const named = await rig.rpc('secondOpinion', { ws: ws.id, uncommitted: true, areas: ['who may delete', ' ', 'no network'] })
+  const areas = [{ area: 'who may delete', says: 'only an owner may' }, { area: 'no network' }]
+  assert.deepEqual([named.areas, named.findings.length], [areas, 3])
+  assert.deepEqual((await rig.rpc('opinionLast', { ws: ws.id })).areas, areas)
+  assert.equal((await rig.rpc('secondOpinion', { ws: ws.id, uncommitted: true })).areas, undefined)
   await assert.rejects(rig.rpc('secondOpinion', { ws: 'nope' }), /no workspace nope/)
 })
 

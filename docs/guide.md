@@ -3252,7 +3252,9 @@ gives them to the workspace's agent, or *Copy* them; nothing goes on its own. Se
 *Model* and *Effort* pick the reviewer's (*Agent's default* unless you pick; changing the reviewer clears them). One at a time per workspace; it shows
 in both places while it runs. A big diff is read in parts, the code first, up to four; what wasn't read is said (*read 140 of
 215 files*, here, under the checked turn and in the PR's proof) and *Read the rest* goes on with it. The last one is kept, after a restart too: it's there as you come back, greyed with
-*Ask again* once the diff changed since, and the findings you sent are marked *sent*.
+*Ask again* once the diff changed since, and the findings you sent are marked *sent*. Its ⌄ (*Name what to check* in the sheet)
+takes up to five things to check in that run, a line each (*who may delete a project*): each comes back with a conclusion, or
+*Not verified* when the reviewer gave none.
 
 ### Collision radar
 
