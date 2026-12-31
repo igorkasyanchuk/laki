@@ -9,6 +9,7 @@ import { oldName } from './caps.ts'
 import { describe, type Edge, groupsOf, tabsOf } from './layout.ts'
 import { dist, norm } from './talk.ts'
 import { BRAINSTORM_OUTPUT, DIAGRAM_FORMAT, DIAGRAM_IN_DOC } from './plans.ts'
+import { sentLine } from './sent.ts'
 import { FIND, HELP, isBasic, PROJECT_FIND, projectHits, SECTIONS } from './settingsMap.ts'
 import { type Collision, overlapLines } from './overlap.ts'
 import { diffText } from './diffText.ts'
@@ -134,18 +135,6 @@ export function spendOf(u: { rows: UseRow[]; ai?: AiUse[] }, v: Pick<View, 'work
   const sum = (xs: { cost: number }[]) => usd(xs.reduce((n, r) => n + r.cost, 0))
   const high = calls.filter(r => r.high).map(r => r.day).sort().at(-1)
   return { from: first, to: dayKey(Date.now()), ...(high && { aiTooHigh: `bots on Codex, up to ${high}: each ask counted its whole chat again` }), agents: sum(rows), lakiAi: sum(calls), ...(rows.some(r => !r.priced) && { unpriced: "a model with no price counts $0: its tokens are there" }), byDay: [...day].sort().map(([d, x]) => ({ day: d, cost: usd(x.cost) })), byProject: top(project), byAgent: top(agent), byModel: top(model), costliest: top(ws), ai: top(ai) }
-}
-// #4: what a send did, in words (laki send, laki_send)
-// A66: an agent's message names its id, which a reply's re names (laki_inbox)
-export const sentLine = (r: Parameters<typeof sentSaid>[0] & { id?: string }) => (w => (r.id ? `${w} (message ${r.id})` : w))(sentSaid(r))
-function sentSaid(r: { sent?: boolean; steered?: boolean; interrupted?: boolean; queued?: number; over?: boolean; offline?: boolean; why?: string }) {
-  if (r.offline) return `queued (${r.queued} waiting): this Mac is offline, so it goes as the network is back`
-  if (r.over) return `queued (${r.queued} waiting): its workspace is over its spend cap, so it waits till you raise or remove it`
-  if (r.interrupted) return r.sent ? 'interrupted its turn, then sent' : `interrupted its turn; queued (${r.queued} waiting): sent as its turn's end is seen`
-  if (r.steered) return 'joined its running turn'
-  if (r.sent) return 'sent'
-  const ahead = (r.queued ?? 1) - 1
-  return `queued, ${ahead ? `${ahead} ahead` : 'next'}: ${r.why && !/turn ends/.test(r.why) ? `${r.why}, sent once it can take it` : 'sent when its turn ends'}`
 }
 // laki browser batch and laki_browser's batch: browse's ops in order in one call, STEPS_MAX at most; the first that
 // fails stops them (its number, op and error), each one before said as it says alone

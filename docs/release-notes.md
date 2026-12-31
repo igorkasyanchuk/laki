@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Short `laki` commands (*rename*, *memory*, *send*…), the ones agents run all day, load a third of the code they did: workflows, extensions and the MCP server are read only by the commands that use them.
+
 ## 0.120.0 · Dec 31, 2026
 
 - A workflow now waits when its first AI call reaches your daily spending cap, even while Laki is loading earlier calls.

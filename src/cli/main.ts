@@ -26,24 +26,26 @@ import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
 import { BUILD, type BuildOf, BUILT_FROM, VERSION } from '../shared/version.ts'
 import { nextRows, nextText } from './next.ts'
-import { mcp } from './mcp.ts'
 import { RECIPE_IDS, RECIPES, recipeOf, recipeText } from '../shared/clientRecipes.ts'
 import type { Spend, TimeSpent } from '../shared/spend.ts'
 import { completion } from './completion.ts'
-import { can } from './can.ts'
 import { checkCmd } from './check.ts'
 import { answerCmd } from './answer.ts'
 import { splitText } from '../shared/split.ts'
 import { bulkDo, bulkText, bulkUpdate, overviewText } from '../shared/branches.ts'
-import { type UpdateDone, updatedLine, askFor, type AskSaid, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, type Past, pastSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
+import { sentLine } from '../shared/sent.ts'
+import type { AskSaid, Facts, Past, UpdateDone } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
-import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
+import type { FixtureExpect, FlowRun, FlowView, WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
 import { atOrThrow, describe } from '../shared/when.ts'
 import { resumeCmd } from '../shared/resume.ts'
-import { COMMON, UI, UI_SAMPLES, type UiProblem, type UiType } from '../shared/widgetUi.ts'
-import { ICONS } from '../shared/icons.ts'
-import { STARTER_KINDS } from '../shared/widgetStarters.ts'
+import type { UiProblem, UiType } from '../shared/widgetUi.ts'
+
+// F270: what most commands never need (the agents' tools, workflows, the UI kit, the MCP server) is read by the ones that
+// do, never by an import at the top: test/cli-size.test.ts holds what every command loads
+const lazyTools = () => import('../shared/tools.ts')
+const lazyFlows = () => import('../shared/workflow.ts')
 
 const argv = process.argv.slice(2)
 const flags: Record<string, string | true> = {}
@@ -281,7 +283,8 @@ async function search(q: string) {
 // laki flow check [file.md… | folder]: each workflow file read and checked as Laki does (parse, then check), with no
 // daemon, so a repo's hook or CI can run it; none given: ./.laki/workflows, a folder its *.md. Exit 1 on any problem.
 // A `use:` action's slug and a preset's name aren't known here: not checked
-function flowCheck(paths: string[]) {
+async function flowCheck(paths: string[]) {
+  const { boolTests, check, filesFinder, parse } = await lazyFlows()
   const files = (paths.length ? paths : ['.laki/workflows']).flatMap(p => {
     if (!existsSync(p)) throw new Error(`no ${p}${paths.length ? '' : ': give a workflow file or folder'}`)
     return statSync(p).isDirectory() ? readdirSync(p).filter(f => f.endsWith('.md')).sort().map(f => join(p, f)) : [p]
@@ -305,6 +308,7 @@ function flowCheck(paths: string[]) {
 // daemon, command, request or model. A changed way (a model's pick where there was none too) fails it, exit 1, with
 // where they part; one with no expect is skipped and counted. ponytail: Settings' workflow vars aren't known here
 async function fixturesCheck(paths: string[]) {
+  const { fixtureVars, parse, pathDiff, simPath } = await lazyFlows()
   const d = paths[0] ?? '.laki/workflows'
   const fxd = basename(d) === 'fixtures' ? d : join(d, 'fixtures')
   const wd = dirname(fxd)
@@ -440,7 +444,8 @@ async function dev(folder?: string) {
 }
 
 // the UI kit's catalog (widget.json's "ui"), or one element's props and its sample: for agents and terminals
-function kit(type?: string) {
+async function kit(type?: string) {
+  const [{ COMMON, UI, UI_SAMPLES }, { ICONS }] = await Promise.all([import('../shared/widgetUi.ts'), import('../shared/icons.ts')])
   const kind = (k: unknown) => (Array.isArray(k) ? k.join('|') : String(k))
   const props = (t: UiType) => Object.entries(UI[t].props as Record<string, { kind: unknown; desc: string }>).map(([name, p]) => ({ name, kind: kind(p.kind), desc: p.desc }))
   // every icon an extension can name: a button's, a row's, the icon element's (or any emoji)
@@ -569,7 +574,7 @@ async function main() {
       return
     }
     case 'can':
-      return void console.log(can(rest[0], rest[1], json)) // gates.ts' table: no daemon asked or started
+      return void console.log((await import('./can.ts')).can(rest[0], rest[1], json)) // gates.ts' table: no daemon asked or started
     case 'watch':
     case 'events': {
       // Laki's events as they happen (the daemon's events, long-polled), a line each; never starts a daemon. --once: the
@@ -679,11 +684,12 @@ async function main() {
       return out(r ?? null, remoteText(r))
     }
     case 'mcp':
-      return mcp(rest.includes('--all')) // starts the daemon at its first tool call: stdout is the protocol's; --all: every tool listed
+      return (await import('./mcp.ts')).mcp(rest.includes('--all')) // starts the daemon at its first tool call: stdout is the protocol's; --all: every tool listed
     case 'logs':
       return logs()
     case 'guide': {
       // A21: a format an agent reads before writing one (laki_guide's): no daemon, so before ensureDaemon
+      const { guideOf, GUIDES } = await lazyTools()
       if (!rest[0]) throw new Error(`usage: laki guide <${Object.keys(GUIDES).join('|')}>`)
       const text = guideOf(rest[0])
       return out({ topic: rest[0], text }, text)
@@ -704,7 +710,7 @@ async function main() {
   await ensureDaemon()
   switch (cmd) {
     case 'ls': {
-      if (json) return out(await state()) // agents read it: no secrets
+      if (json) return out(await (await lazyTools()).state()) // agents read it: no secrets
       const v: View = await rpc('state')
       for (const p of v.projects) {
         console.log(`${p.id}  ${p.host ? `${p.host}:` : ''}${p.path}`)
@@ -864,7 +870,7 @@ async function main() {
         return out(p, `added ${arg ?? p.path}`) // none: the folder it runs in
       }
       if (sub === 'rm') return out(await rpc('projectRm', { id: arg }), `removed ${arg}`)
-      const { projects } = await state()
+      const { projects } = await (await lazyTools()).state()
       return out(projects, projects.map(p => `${p.id}  ${p.host ? `${p.host}:` : ''}${p.path}`).join('\n'))
     }
     case 'new': {
@@ -878,6 +884,7 @@ async function main() {
       // a group (the sidebar's heading it goes under: its template and agent too), a prompt template, an agent action
       const str = (f: string) => (flags[f] as string | undefined) || undefined // a valued flag's: always a string
       const prompt = str('prompt') === '-' ? await dashText('laki new … --prompt', 'nothing to start with: stdin is empty') : str('prompt')
+      const { groupDefaults, newWsKit } = await lazyTools()
       const k = await newWsKit(rpcAny, { project, prompt: prompt || rest.slice(none ? 0 : 1).join(' ') || undefined, group: str('group'), template: str('template'), action: str('action'), pr: str('pr'), base: str('base') })
       const o = groupDefaults({
         project,
@@ -985,6 +992,7 @@ async function main() {
           if (!ops.includes(plain[0])) throw new Error(`laki browser batch: step ${i + 1}: ${plain[0]} is no op (${ops.join(', ')})`)
           return stepOf(plain[0], plain.slice(1), f)
         })
+        const { browseSteps, stepsSay } = await lazyTools()
         const r = await browseSteps(p => rpc('browse', p, 110000), ws, steps)
         out(r, stepsSay(r))
         return r.failed && process.exit(1)
@@ -1092,6 +1100,7 @@ async function main() {
       if (cmd === 'rm' && !flags.force) {
         // it couldn't look: said, nothing deleted; an agent's of another workspace (not its to read): wsRm's question to you names what goes
         const n = await rpc('wsPeek', { id: rest[0] }).catch(e => (/^an agent can read its own/.test(String(e?.message)) ? undefined : Promise.reject(e)))
+        const { loseWords, trashLoses } = await lazyTools()
         const lost = n ? loseWords(n, true) : []
         if (n && lost.length) {
           out(n, [`Not deleted: ${lost.join(', ')} would go with it.`, trashLoses(n), `laki rm ${rest[0]} --force deletes it anyway${n.unseen && !n.noTrash ? ", unless git can't keep its work in the trash: then delete it in Laki's window" : ''}`].filter(Boolean).join('\n'))
@@ -1166,7 +1175,7 @@ async function main() {
       const ws = (typeof flags.ws === 'string' && flags.ws) || process.env.LAKI_WORKSPACE
       const r = await rpc('briefCheck', { ...(ws && { ws }), ...(typeof flags.spec === 'string' && { id: flags.spec }), item: item.join(' '), done: verb === 'done', from: caller() }, 660_000) // A37: its check may run for minutes
       if (r.ran && !r.ran.ok) process.exitCode = 1
-      if (r.ran) return out(r, specRan({ ...r, ran: r.ran }))
+      if (r.ran) return out(r, (await lazyTools()).specRan({ ...r, ran: r.ran }))
       return out(r, `${r.item}: ${verb === 'done' ? 'done' : 'not done'} (${r.done}/${r.total})`)
     }
     case 'plan':
@@ -1486,7 +1495,7 @@ async function main() {
       }
       if (sub && sub !== 'show') unknown('inbox', sub)
       if (sub && !id) throw new Error('usage: laki inbox show <id>')
-      const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string; cancelled?: string }[]; total: number; more?: number }>('inbox', { ...(sub ? { show: id } : { all: !!flags.all, ...(typeof flags.before === 'string' && { before: flags.before }) }), from: caller() }))
+      const r = (await lazyTools()).mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string; cancelled?: string }[]; total: number; more?: number }>('inbox', { ...(sub ? { show: id } : { all: !!flags.all, ...(typeof flags.before === 'string' && { before: flags.before }) }), from: caller() }))
       const more = r.more ? `\n\n${r.more} more: laki inbox${flags.all || flags.before ? ` --all --before ${r.messages[0].id}` : ' again'}` : ''
       return out(r, (r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}${m.cancelled ? '  cancelled before it was sent' : ''}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`) + more)
     }
@@ -1507,7 +1516,7 @@ async function main() {
     case 'history': { // F110
       const q = rest.join(' ').trim()
       if (!q) throw new Error('usage: laki history "<words>"')
-      const r = pastSaid(await rpc<Past>('historyFind', { q, from: caller() }))
+      const r = (await lazyTools()).pastSaid(await rpc<Past>('historyFind', { q, from: caller() }))
       return out(r, r.hits.map(h => `${h.at ? `${new Date(h.at).toLocaleString()}  ` : ''}${h.ws}${h.pr ? ` #${h.pr}` : ''}  ${h.who === 'you' ? 'the user' : h.agent}\n${h.text}`).join('\n\n') || 'nothing in its past chats')
     }
     case 'shared': {
@@ -1519,7 +1528,7 @@ async function main() {
       if (flags.version !== undefined && !/^\d+$/.test(String(flags.version))) throw new Error('--version: the number laki shared list says')
       const ws = (typeof flags.ws === 'string' && flags.ws) || (flags.task ? undefined : process.env.LAKI_WORKSPACE || (await wsHere()))
       const got = await rpc<Facts>('shared', { ws, ...(flags.task && { scope: 'task' }), op, key, value, ...(flags.version !== undefined && { version: Number(flags.version) }), ...(flags.replace && { replace: true }), ...(flags['if-free'] && { ifFree: true }), from: caller() })
-      const r = got.toAgent ? factsSaid(got) : got
+      const r = got.toAgent ? (await lazyTools()).factsSaid(got) : got
       const by = (x: { by?: string; at?: number }) => `(${x.by}, ${new Date(x.at ?? 0).toLocaleString()})`
       if (op === 'list') return out(r, `version ${r.version}${r.keys!.map(k => `\n${k.key}  ${by(k)}\n${got.toAgent ? k.value : k.value.replace(/^/gm, '  ')}`).join('') || ': no facts yet'}`)
       if (r.taken) return (process.exitCode = 1), out(r, `taken: ${key} is ${r.taken.mine ? 'yours already' : `by ${r.taken.by}${r.taken.gone ? ', gone now: --replace takes it' : ''}`}${r.taken.at ? ` (${new Date(r.taken.at).toLocaleString()})` : ''}${r.taken.value ? `\n${r.taken.value}` : ''}`) // A334: a script's && stops on it
@@ -1604,6 +1613,7 @@ async function main() {
     }
     case 'wait': {
       // A5: laki wait <ws>[/<tab>]… [--timeout 20m]: until none of their agents works; exit 0 idle, 2 one waits or is stuck (#3), 3 timed out
+      const { parseWait, waitTabs } = await lazyTools()
       const r = await waitTabs(rpcAny, rest, parseWait(flags.timeout))
       out(r, r.tabs.map(t => `${t.ws}/${t.name}  ${t.status}${t.text ? `: ${t.text}` : ''}${t.queued ? ` (${t.queued} queued after it)` : ''}`).join('\n') || 'no agent tab there')
       process.exitCode = r.timedOut ? 3 : r.waiting ? 2 : 0
@@ -1618,7 +1628,7 @@ async function main() {
       return
     }
     case 'check': {
-      const r = await checkCmd(rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0], { wait: !!flags.wait, tell: !!flags.tell, ms: parseWait(flags.timeout), from: caller(), say: l => json || console.log(l) })
+      const r = await checkCmd(rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0], { wait: !!flags.wait, tell: !!flags.tell, ms: (await lazyTools()).parseWait(flags.timeout), from: caller(), say: l => json || console.log(l) })
       if (r.error) console.error(`laki: ${r.error}`)
       else if (json) out(r)
       process.exitCode = r.code
@@ -1671,6 +1681,7 @@ async function main() {
       const [target, ...words] = rest
       if (!target || !words.length) throw new Error('usage: laki ask <@name|ws[/tab]> <question> [--wait minutes]')
       const schema = schemaFlag()
+      const { askFor } = await lazyTools()
       const send = (q: string) => askFor(rpcAny, target, q, process.env.LAKI_TAB, Number(flags.wait))
       if (schema) {
         // A284: Laki's own line about where the question is isn't an answer to check, nor one to ask again about
@@ -1708,7 +1719,7 @@ async function main() {
         const ws = rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0]
         if (!ws) throw new Error('laki update .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace')
         const r: UpdateDone = await rpc('wsUpdate', { ws, fetch: true, ...(flags.rebase && { how: 'rebase' }), ...(flags.pull && { how: 'pull' }), from: caller() }, 180000)
-        return out(r, updatedLine(r))
+        return out(r, (await lazyTools()).updatedLine(r))
       }
       if (!flags['when-idle']) throw new Error('usage: laki update <ws|.> [--rebase | --pull] | --behind | --conflict [--project <p>] [--yes] | --when-idle [--off]')
       const r = await rpc('updateIdle', { on: !flags.off, caller: caller() })
@@ -1929,6 +1940,7 @@ async function main() {
     case 'workflow': {
       // workflows (experimental): laki flow [ls] | run <workflow> [project] <task…> [--ws <ws|.>] [--dry] [--set name=value…] | again <run> [--from <block>] | show|stop <run> | answer <run> <n> [words]
       const [sub = 'ls', id, ...words] = rest
+      const { blockName, FLOW_ENDED } = await lazyFlows()
       const status = (r: FlowView | FlowRun) =>
         r.wait?.kind === 'hold' ? `paused before ${r.wait.end !== undefined ? 'the end' : r.cur}` : `${r.status}${!FLOW_ENDED.includes(r.status) && r.cur ? ` at ${r.cur}` : ''}${r.hold ? ', pausing after it' : ''}`
       if (sub === 'ls') {
@@ -2067,7 +2079,7 @@ async function main() {
       if (sub === 'dev') return dev(id)
       if (sub === 'new') {
         const name = rest.slice(1).join(' ')
-        if (!name) throw new Error(`usage: laki widget new <name> [--kind ${STARTER_KINDS.join('|')}] [--dir <folder>]`)
+        if (!name) throw new Error(`usage: laki widget new <name> [--kind ${(await import('../shared/widgetStarters.ts')).STARTER_KINDS.join('|')}] [--dir <folder>]`)
         const r: { id: string; dir: string; found: boolean; repo?: boolean; note?: string } = await rpc('widgetNew', { name, kind: typeof flags.kind === 'string' ? flags.kind : undefined, dir: typeof flags.dir === 'string' ? resolve(flags.dir) : undefined, from: caller() }, 130000)
         return out(r, [`made ${r.id} in ${r.dir}${r.repo ? `: the repo's, off until you look (laki widget what ${r.id})` : r.note ? `: ${r.note}` : r.found ? ': on, in Settings › Extensions' : ''}`, 'next:', `  laki widget dev ${r.dir}   reloads it as you save, prints each fetch`, `  laki widget check ${r.found ? r.id : r.dir}   says what's wrong with it`].join('\n'))
       }

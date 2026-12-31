@@ -128,6 +128,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/extKeys.ts` | U341: an extension's shortcut against Laki's keys and the other extensions' (`extKeyTaken`, `sameKey`, `keyText`) |
 | `src/shared/when.ts` | scheduled tasks' times: English to a rule, the next run, the rule in words, in the Mac's zone or the rule's own (`tz`: `zoneOf`, `bothClocks`); `wsTitle` (a run's dated names) |
 | `src/shared/tools.ts` | the tools for agents (`tools`, `skillTools`, `state`): MCP's and Laki AI's, through `rpc` |
+| `src/shared/sent.ts` | `sentLine`: what a send did, in words (`laki send`, `laki_send`), apart from tools.ts so the CLI's start stays small (F270) |
 | `src/shared/help.ts` | Laki AI's `laki_help`: the guide (docs/guide.md, features.md) cut into parts under its headings (`helpParts`), the ones a question is about (`helpFind`), pure |
 | `src/shared/speak.ts` | spoken answers (Settings › Voice › Speak Laki AI's answers): `speakable`, what the talk pill reads out of Laki AI's answer (its first two sentences of plain prose: no code, paths, URLs or secrets, 240 characters at most); `langOf`, the answer's language for a voice |
 | `src/shared/sheetPages.ts` | npm run test:sheet's pages (`SHEET_PAGES`, `SHEET_PHONE`) and each one's `sheetSel`: what must show and what must not before its picture |
