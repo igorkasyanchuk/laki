@@ -114,7 +114,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               the facts a workspace's agents share (a port, a decision); --version: refused
                                               when the board has moved past it; --task: the board every workspace of your
                                               bot's task shares
-  laki wait <ws>[/<tab>]… [--timeout 20m] [--json]   until none of their agents works, then a line each: idle (its
+  laki wait <ws>[/<tab>]|@<name>… [--timeout 20m] [--json]   until none of their agents works, then a line each: idle (its
                                               last answer) or waiting (what it asks); exit 0 all idle, 2 one waits, 3 timed out
   laki answer <ws|.>[/<tab>] [<n>] ["why"]    yours: what its agent asks and its choices; with a number, that choice picked
                                               (words after a no: why); exit 2: nothing asked, or not that any more
@@ -487,7 +487,8 @@ or is stuck (do its next step); 3: --timeout (default 20m: 90s, 20m, 1h) ran out
 
   laki send a1b2 "Now add tests for it" && laki wait a1b2
   laki wait a1b2 c3d4 --timeout 1h           both workspaces' agents
-  laki wait a1b2/codex --json                 that tab only; JSON: { tabs, waiting, timedOut }`,
+  laki wait a1b2/codex --json                 that tab only; JSON: { tabs, waiting, timedOut }
+  laki wait @review web                       the agent named @review (its tab as you call), and web's`,
   version: `Prints this CLI's version (no daemon started). With a daemon running, its version and API number too, and a
 note when it isn't this CLI's (the app's status bar restarts it: tabs resume).
 

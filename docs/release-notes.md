@@ -58,6 +58,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Frosted: the sidebar's extension tiles are glass cards with gaps between them, as My Desk's.
 - Frosted: the Calendar's days are glass tiles, today's with a ring in the accent.
 - `laki mcp` no longer lists a workspace's shared facts to a trusted client that can't read them.
+- `laki wait @review` (and `laki_wait`) waits for the agent by its @name, alone or beside workspaces.
 
 ## 0.118.0 · Dec 30, 2026
 

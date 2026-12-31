@@ -49,6 +49,10 @@ test('laki name, agents, ask: an @name per live agent, its reply to a question',
   await rig.rpc('send', { target: '@backend', text: 'rebase on main' })
   await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tb.id).last === 'answer: rebase on main', 'sent by name')
   await assert.rejects(rig.rpc('send', { target: '@nobody', text: 'x' }), /no agent is named @nobody/)
+  // A292: and as laki wait's
+  r = await rig.cli('wait', '@backend', '--timeout', '20s')
+  assert.deepEqual([r.code, /\/claude {2}idle: answer: rebase on main/.test(r.out)], [0, true], r.out + r.err)
+  assert.match((await rig.cli('wait', '@nobody', '--timeout', '5s')).err, /no agent is named @nobody/)
   // '' drops it; the name is free again
   await as(tb, 'name', '')
   assert.equal((await as(ta, 'name', 'backend')).out, '@backend\n')
