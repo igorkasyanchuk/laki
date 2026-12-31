@@ -29,7 +29,7 @@ test("the docs' numbers: API's range and last entry, the achievements, the theme
 // E12: every file or folder the daemon makes in the data folder is named on docs/trust.md; these say why they aren't: made
 // again from something else, gone within a run, or the test rig's
 const DATA_UNSAID = new Set([
-  'ai', 'check', 'claude-plugin', 'cloudflared', 'gh-shim', 'hooks-late', 'login-path', 'models-cache.json', 'opencode', 'pi', 'scratch', 'shared-skills', 'ssh', 'statusline', 'statusline.sh', 'tool-gates', // Laki's own plumbing: no words of yours
+  'ai', 'check', 'claude-plugin', 'cloudflared', 'gh-shim', 'hooks-late', 'login-path', 'models-cache.json', 'opencode', 'pi', 'scratch', 'shared-skills', 'shell', 'ssh', 'statusline', 'statusline.sh', 'tool-gates', // Laki's own plumbing: no words of yours
   'children.json', 'daemon.lock', 'hook-deliveries.json', 'mcp-share.key', 'net-proxy.json', 'pty.json', 'starts.json', // what runs now
   '.backup-', '.restore-', 'trash', // a backup or a restore under way; Linux's Trash
   'flows', 'sessions', 'projects', // a run's scratch; an agent's own folders (an account's)

@@ -1233,6 +1233,7 @@ export type Settings = {
   copyUntracked?: boolean // and the untracked ones (unset: off)
   cloneDeps?: boolean // F7: and the dependency folders at the repo's root (core.ts CLONE_DIRS), each cloned whole (unset: off)
   ptyHost?: boolean // R6: terminals live in a pty host and outlive the daemon (a new install's on; one from before off, asked once: ptyHostAsked)
+  shellMarks?: boolean // F118: false: shell tabs start without Laki's command marks (daemon/shellMarks.ts)
   termShell?: string // Settings › Terminal › Shell: the full path of what shell tabs start (shared/shells.ts; unset: the login shell); the user's alone, refused to agents and remote access
   ptyHostAsked?: boolean // R9: the one notice for an install from before was answered. Never an agent's or a phone's
   spareWorktree?: boolean // F7: a spare worktree per project, ready for the next new workspace (unset: off)

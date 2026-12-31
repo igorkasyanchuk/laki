@@ -239,6 +239,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/SettingsHealth.tsx` | F63: Settings' Needs attention: `useHealth` (rows, dismissals), the group |
 | `src/renderer/src/SettingsExtensions.tsx` | Settings › Extensions: the list, each one's card (where it shows, updates, its settings, its tools) and Laki AI's extension chats where you left off. Settings.tsx re-exports it. |
 | `src/renderer/src/SettingsKit.tsx` | Settings' own building blocks: a setting's title and hint, a titled card of settings (Group), a section's scope note. Settings.tsx re-exports it. |
+| `src/renderer/src/ShellField.tsx` | Settings › Terminal › Shell: the shell new tabs start, *Mark commands in the shell* |
 | `src/renderer/src/SettingsLook.tsx` | Settings › Appearance's type: a font picked from every one this Mac has, the sidebar's look as App puts it on the sidebar (data-ph-*, --ph-*, --side-font and SideLook's variables) |
 | `src/renderer/src/notes.css`, `help.css`, `settingsKit.css` | E40: rules only that page (Notes.tsx, Help.tsx, SettingsKit.tsx) draws, out of styles.css (the first load); the same at the top of settings.css, ai.css, schedules.css and uikit.css |
 | `src/renderer/src/TurnFiles.tsx` | U136: the Reader's turn card's files, each opened in place: its lines of the turn's diff (`turnDiff`, asked once a turn), 40 at most, Open in Changes |

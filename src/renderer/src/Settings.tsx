@@ -34,6 +34,7 @@ import { VersionNotes } from './VersionNotes'
 import { releaseNotes } from './releaseNotes'
 import { version } from '../../../package.json'
 import { ResetDot, Resets, Fresh, Group, Says, Scope, Shown } from './SettingsKit'
+import { ShellField } from './ShellField'
 import { NeedsAttention, useHealth } from './SettingsHealth'
 import { changedRows, defaultSays } from './settingDefaults'
 import { ChangeColors, CssGuide, DesignMini, FontPick, InterfacePreview, SidePreview } from './SettingsLook'
@@ -317,6 +318,7 @@ export type AppSettings = Paint & {
   archiveIdleKeepPR?: boolean // not one with an open PR (unset: on)
   syncBase?: '' | 'origin' | 'ff' // a new worktree's base fetched first ('': off)
   menuBar?: boolean // the menu bar's item (unset: on)
+  shellMarks?: boolean // F118: unset is on
   termShell?: string // Terminal › Shell: what shell tabs start, a full path (unset: the login shell; daemon's termShellOk)
   menuBarClick?: 'menu' | 'inbox' // General › Menu bar click: its menu, or the Inbox under it (macOS)
   loginAsked?: boolean // Start Laki at login's one notice was answered (App.tsx), or the switch was set
@@ -488,48 +490,8 @@ function ProxyField({ value, onChange }: { value: string; onChange: (v: string) 
     </label>
   )
 }
-// Terminal › Shell: the login shell, or one of this Mac's (the daemon's termShells: /etc/shells and the usual install
-// folders), or another path; each checked by the daemon before it's set (Settings saves every setting at once: a bad one
-// would hold the rest back); '' is the login shell again (undefined never reaches it). One set and gone since says so: shell
-// tabs start the login shell meanwhile. Its group: none until the daemon lists them (an older one doesn't)
 // a shared MCP server's Logs, status and Restart (daemon/mcpShare.ts), Settings' own or a project's
 const mcpShareOf = (call: Call, project?: string): McpShare => ({ logs: name => call<McpLogs>('mcpShareLogs', { name, project }), stats: () => call<Record<string, McpShareStat>>('mcpShareStats', { project }), restart: name => call('mcpShareRestart', { name, project }) })
-function ShellField({ value, call, onChange }: { value?: string; call?: Call; onChange: (v: string) => void }) {
-  const [list, setList] = useState<{ login: string; shells: string[] }>()
-  const [other, setOther] = useState(false)
-  const [err, setErr] = useState('')
-  useEffect(() => void call?.('termShells', {}).then(setList, () => {}), [])
-  useEffect(() => void (value && call?.('termShells', { check: value }).then(() => setErr(''), e => setErr(`${(e as Error).message}: shell tabs start your login shell meanwhile`))), [value])
-  const pick = (v: string) => (v ? call?.('termShells', { check: v }).then(() => (setErr(''), setOther(false), onChange(v)), e => setErr((e as Error).message)) : (setErr(''), onChange('')))
-  if (!list) return null
-  const shells = value && !list.shells.includes(value) ? [...list.shells, value] : list.shells
-  return (
-    <Group title="Shell">
-      <div className="setting-box">
-        <label className="switch-row">
-          <select value={other ? '…' : (value ?? '')} onChange={e => (e.target.value === '…' ? setOther(true) : (setOther(false), void pick(e.target.value)))}>
-            <option value="">Your login shell ({list.login.split('/').pop()})</option>
-            {shells.map(x => (
-              <option key={x} value={x}>
-                {x}
-              </option>
-            ))}
-            <option value="…">Another path…</option>
-          </select>
-          <Says title="New shell tabs start" hint="Terminals too. Agents and a project's scripts (setup, run, teardown) keep your login shell" />
-        </label>
-        {other && (
-          <label className="switch-row sub">
-            <input className="mono" autoFocus aria-label="The shell's full path" placeholder="/opt/homebrew/bin/fish" spellCheck={false} onKeyDown={e => e.key === 'Enter' && void pick(e.currentTarget.value.trim())} onBlur={e => e.currentTarget.value.trim() && void pick(e.currentTarget.value.trim())} />
-            <Says title="Its full path" hint="Checked as you press ⏎: sh, bash, zsh, dash, ksh, mksh, yash, fish or nu" />
-          </label>
-        )}
-        {err && <p className="warn small">{err}</p>}
-      </div>
-    </Group>
-  )
-}
-
 function TermPreview({ s }: { s: AppSettings }) {
   const box = useRef<HTMLDivElement>(null)
   const [xt, setXt] = useState<{ term: Terminal; fit: FitAddon } | null>(null)
@@ -2530,7 +2492,7 @@ export function SettingsPage(p: {
                   <TermPreview key={String(transparent())} s={s} />
                 </div>
               </section>
-              <ShellField value={s.termShell} call={p.call} onChange={v => set({ termShell: v })} />
+              <ShellField value={s.termShell} call={p.call} onChange={v => set({ termShell: v })} marks={s.shellMarks !== false} onMarks={v => set({ shellMarks: v })} />
               <Group title="Text" hint="Ligatures (=> as one glyph) aren't drawn: xterm needs an add-on for them that Laki doesn't ship.">
                 <div className="setting-box">
                   <label className="switch-row">

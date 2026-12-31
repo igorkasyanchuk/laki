@@ -80,6 +80,7 @@ import * as screensMod from './screens.ts'
 import { STATE_V } from '../shared/update.ts'
 import * as cs from './codespace.ts'
 import { type Client, scrollbackSet, Session } from './session.ts'
+import { markedEnv, type ShellMarks, shellMarks } from './shellMarks.ts'
 import { HostPty, ptyForget, ptyGone, ptyHooks, ptyList, ptyLost, ptyOn, ptyPid, ptyTakes, ptyUp, ptyVersion, ptyWake, ptyWhy } from './ptyHost.ts'
 import { AcpPty } from './acp.ts'
 import { secretsDrop, secretsDropWs } from './secrets.ts'
@@ -2010,6 +2011,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   // None on a host (no CLI there reaches this daemon)
   const tabToken = o.adopt ? o.adopt.token : ws.host ? '' : randomBytes(32).toString('hex')
   let argEnv: Record<string, string> | undefined // an agent's values (agentCmd)
+  let marks: ShellMarks | undefined // F118
   if (o.adopt) args = []
   else if (ws.host) [file, args] = ['/bin/sh', ['-c', wait + hostTab(ws, tab, o, hookKey)]]
   else if (tab.kind === 'shell') {
@@ -2023,7 +2025,8 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
         } catch {}
       }
     }
-    ;[file, args] = [t.path, ['-l']]
+    if (state.settings?.shellMarks !== false) marks = shellMarks(t.path)
+    ;[file, args] = [t.path, marks?.args ?? ['-l']]
     if (tab.shell !== (file === shell ? undefined : file)) (tab.shell = file === shell ? undefined : file), save() // what varsIn quotes for, an adopted tab's too
   }
   else {
@@ -2055,7 +2058,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   const at = tab.kind === 'ship' ? ws.path : wsDir(ws) // F6: a monorepo project's first folder; Ship's git runs from the top
   const from = o.cwd ?? (tab.kind === 'shell' && !o.adopt ? tab.again?.cwd : undefined) // R161: the folder it was last in, when its start failed before
   const there = !!from && !!statSync(from, { throwIfNoEntry: false })?.isDirectory()
-  const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : there ? from! : at, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
+  const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : there ? from! : at, env: markedEnv(childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), marks), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
   if (!o.adopt) typedBy.delete(tab.id) // S89: a new process: what an agent typed into the old one is gone
   // R6: in the pty host, its start's keys are kept (pty.json, 0600) for the daemon that finds it there after this one
   if (s.pty instanceof HostPty) {

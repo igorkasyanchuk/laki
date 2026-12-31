@@ -18,3 +18,7 @@ V55: a finished command's bar (termCmds.ts, its decoration's own element: termLi
 canvas) frames its block as it's picked (⌘↑ ⌘↓) or hovered: components.css `.cmd-bar::after`, a hairline and a soft lift
 the block's rows tall (`barRows`) and the screen's width (`--cmd-w`), Frosted's with its top sheen; a failure keeps its red
 edge the whole height, a success is quiet. Copy, its exit code and the jumps are as they were. `test/units-more.test.ts`.
+
+**The marks with no setup** (F118, `shellMarks.ts`; `settings.shellMarks`): `spawnTab` starts a local shell tab's zsh with `ZDOTDIR` at `<data>/shell/zsh`, whose only file, `.zshenv`, puts yours back (`LAKI_ZDOTDIR`) and reads your
+`.zshenv`; zsh reads the rest itself, so `HISTFILE` and an early `return` are as without it. The hooks go in at the first prompt, after your files, and only when no hook prints `]133;`. bash: `--rcfile` (the login files, then
+`PROMPT_COMMAND` and `PS0`; before 4.4 a DEBUG trap, written to `/dev/tty`, never a command's redirected output). fish before 4: `-C`. Tests under the real shells: `test/shell-marks.test.ts`.

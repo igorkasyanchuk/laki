@@ -5292,31 +5292,17 @@ resume …`), its folder and its account's in front, to paste in iTerm or over s
 
 ### A shell's commands
 
-A shell that marks its commands (OSC 133, *shell integration*: fish 4 does by itself, and so do iTerm2's, VS Code's and
-kitty's scripts) gets a bar beside each prompt in its tab: green it went well, red it failed, grey at work or not said.
+A shell tab's zsh, bash or fish marks its commands (OSC 133, *shell integration*) with nothing to set up, and gets a bar beside each prompt in its tab: green it went well, red it failed, grey at work or not said.
 ⌘↑ and ⌘↓ go from one to the next, ⌘↓ past the last one to the end. A right click on one, or its tab's menu (the one you
 went to, else the last): *Copy this command's output*, and *Send to the agent…*, which quotes the command and the end of
 what it printed to the workspace's agent with your words. Not in an agent's tab, nor over a full-screen app (vim).
 Scrolled into a long output, its command stays as one line at the terminal's top, with how it ended and how long it took (at
 work: how long so far): a click goes back to it, a right click has the same menu (Settings › Terminal › *Keep the command in view*).
 
-Laki never edits your shell's files. To turn it on yourself, in `~/.zshrc`, after your prompt is set:
-
-```bash
-laki_ended() { printf '\e]133;D;%s\a\e]133;A\a' $? }
-laki_runs() { printf '\e]133;C\a' }
-precmd_functions=(laki_ended $precmd_functions)
-preexec_functions+=(laki_runs)
-PS1+=$'%{\e]133;B\a%}'
-```
-
-or in `~/.bashrc` (bash 4.4 or newer; macOS's own is 3.2):
-
-```bash
-PROMPT_COMMAND='printf "\e]133;D;%s\a\e]133;A\a" $?'"${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
-PS0='\e]133;C\a'
-PS1+='\[\e]133;B\a\]'
-```
+Laki never edits your shell's files: it starts the shell with a few lines of its own (in Laki's data folder, `shell/`), then your files are read as
+ever, your own `ZDOTDIR` too. With iTerm2's, VS Code's or another integration in your files Laki adds nothing. Settings › Terminal ›
+Shell › *Mark commands in the shell* turns it off for new tabs. Only for shell tabs on this Mac: not agents', scripts' or an SSH host's; `sh`, `ksh`
+and nushell have none. A bash tab isn't a *login shell* to bash then (`shopt login_shell`; it reads your login files all the same).
 
 ### With Laki closed
 

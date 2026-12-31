@@ -30,6 +30,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An error in an extension's page shows: a red dot on its tile, its line in Check and the log; Check finds syntax errors without running the page.
 - An extension can ask for a folder, a project or a branch: you pick it from macOS's dialog or a list, and its fetch gets the full path.
 - Merging a PR shows the commit it leaves in the base, made from the PR's description, to change before you merge.
+- Shell tabs mark their commands with nothing to set up (zsh, bash, fish): a bar beside each, red when it failed. Settings › Terminal › Shell turns it off.
 
 ## 0.120.0 · Dec 31, 2026
 

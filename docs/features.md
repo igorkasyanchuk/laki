@@ -435,7 +435,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   says *14/18 tested*, and a click asks the agent for tests on the rest.
 - **Quick check before you ship**: Apple's model on this Mac reads a short brief of the branch and names what to look at
   twice: free, nothing leaves the Mac, Ship never waits for it.
-- **A shell's commands**: a shell with OSC 133 marks gets a bar beside each command, red when it failed; ⌘↑ and ⌘↓ go
+- **A shell's commands**: zsh, bash and fish get a bar beside each command with nothing to set up, red when it failed; ⌘↑ and ⌘↓ go
   between them, and one's output goes to the agent with a right click.
 - **Compare sizes**: the Preview's page as a phone, a tablet and a desktop, side by side and live.
 - **Blue and orange changes**: diffs and statuses in two colors that don't need telling green from red, in every theme.
