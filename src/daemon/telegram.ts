@@ -28,6 +28,7 @@ import { redact } from './share.ts'
 import { SECRETS } from '../shared/secrets.ts'
 import { type Sent, sentWords } from '../shared/queueText.ts'
 import { heardWords } from './voiceNote.ts'
+import { lateAdd, lateDrop, lateSay, lateTake } from './tgLate.ts'
 
 // the Bot API: Telegram's, or tests' fake on this Mac (LAKI_TELEGRAM_API, as fun.ts' LAKI_MEME_API)
 const API = () => (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(process.env.LAKI_TELEGRAM_API ?? '') ? process.env.LAKI_TELEGRAM_API! : 'https://api.telegram.org')
@@ -164,6 +165,7 @@ function msgMap() {
 }
 // a new bot or none, or unpaired: the old chat's ids mean nothing (a new chat's could collide)
 function forget() {
+  lateDrop()
   msgs = new Map()
   rmSync(msgFile(), { force: true })
   tgDrop() // its asks' message ids: never edited or answered in another chat
@@ -388,7 +390,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 type User = { id: number; first_name?: string; last_name?: string; username?: string }
 type Chat = { id: number; type: string }
 type TgFile = { file_id: string; file_size?: number }
-type TgMessage = { message_id: number; from?: User; chat: Chat; date: number; text?: string; caption?: string; reply_to_message?: { message_id: number }; photo?: TgFile[]; document?: TgFile & { file_name?: string }; voice?: TgFile; audio?: TgFile; message_thread_id?: number }
+export type TgMessage = { message_id: number; from?: User; chat: Chat; date: number; text?: string; caption?: string; reply_to_message?: { message_id: number }; photo?: TgFile[]; document?: TgFile & { file_name?: string }; voice?: TgFile; audio?: TgFile; message_thread_id?: number }
 type Update = { update_id: number; message?: TgMessage; callback_query?: { id: string; from: User; message?: { message_id: number; chat: Chat }; data?: string } }
 let ctl: AbortController | undefined
 // M53: Telegram gives an update again until a poll asks past it: the newest one taken is kept in the state before it's acted
@@ -438,6 +440,7 @@ async function loop() {
         ;(u.callback_query?.from ?? u.message?.from)?.id === t.user?.id ? saveNow() : save() // on disk before it's done: yours alone (a stranger's does nothing)
         await take(u, gap).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
       }
+      if (!behind && !c.signal.aborted) lateTell()
     } catch (e) {
       if (c.signal.aborted) break
       const err = e as TgError
@@ -505,7 +508,17 @@ async function take(u: Update, gap: boolean) {
     onlyTold = Date.now()
     return void sayIn(m, 'Telegram is set to pushes only: answer on your Mac, or switch to Answer there, in Settings › Telegram.')
   }
-  if (Date.now() / 1000 - m.date > STALE / 1000) return void sayIn(m, 'Laki was off when you sent that: send it again.')
+  if (Date.now() / 1000 - m.date > STALE / 1000) return lateAdd(m) // M48: said once what waited is read (lateTell)
+  return taken(m)
+}
+// M48: what came too late, in one answer with its two buttons (nav's ls and ld)
+function lateTell() {
+  const l = lateSay(esc)
+  if (l) void out('sendMessage', { chat_id: chat(), text: l.text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...(l.topic && { message_thread_id: l.topic }), ...(l.id && { reply_markup: { inline_keyboard: [[btn('Send now', `nav:ls:${l.id}`), btn('Drop', `nav:ld:${l.id}`)]] } }) }).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
+}
+// a message from the paired user, fresh or sent on from the late ones (late: never the task a ➕ New task waits for)
+async function taken(m: TgMessage, late = false) {
+  if (late) newIn = undefined
   const inWs = wsOfThread(m.message_thread_id)
   const to = m.reply_to_message && msgMap().get(m.reply_to_message.message_id)
   // a voice note: heard (Settings › Voice's cloud), its words shown back, then as if typed
@@ -733,6 +746,16 @@ async function nav(q: Tap, gap: boolean) {
   const p = idOfK(a, 'p')
   const w = idOfK(a, 'w')
   if (kind === 'noop') return ans()
+  if (kind === 'ls' || kind === 'ld') {
+    if (gap) return ans('Laki was off: that tap is too old')
+    const l = lateTake(a)
+    if (!l) return ans('Done already, or too old: send it again')
+    const n = `${l.length} message${l.length === 1 ? '' : 's'}`
+    ans(kind === 'ls' ? 'Sending' : 'Dropped')
+    await edit(kind === 'ls' ? `Sending the ${n} from while Laki was off…` : `Dropped the ${n} from while Laki was off.`)
+    if (kind === 'ls') for (const m of l) await taken(m, true).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
+    return
+  }
   if (kind === 'a') {
     const why = aiNo()
     if (why) return ans(why)
@@ -1255,6 +1278,7 @@ export async function telegramSet(p: { token?: unknown; level?: unknown; off?: u
   }
   if (p.topics === true && t.notice?.startsWith('Topics are off')) t.notice = undefined
   for (const k of ['off', 'pushOff', 'waiting', 'done', 'topics'] as const) if (typeof p[k] === 'boolean') t[k] = p[k]
+  if (p.off === true) lateDrop()
   if (p.off === false) t.notice = undefined // on again (Try again after a 409): its notice read
   if (p.detail !== undefined) t.detail = p.detail === 'titles' || p.detail === 'none' ? p.detail : undefined
   if (p.unpair === true) commandsGone(), Object.assign(t, { user: undefined, threads: undefined, focus: undefined }), (pair = undefined), forget(), log('telegram: unpaired'), said('unpaired')

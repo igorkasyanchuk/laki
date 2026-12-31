@@ -4497,7 +4497,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   or workspace and Recording mode hold as for every push. Once a pushed ask is answered (from the phone or on the Mac)
   its message says so and its buttons go. How it works: Laki keeps one request open to Telegram (`api.telegram.org`)
   and gets your taps as its answer: no port opens on your Mac and no tunnel runs; while the Mac sleeps nothing goes,
-  and a tap or message older than two minutes is dropped, never acted on later. The token stays in the Keychain (else
+  and a tap older than two minutes is dropped, never acted on later. A message as old (the Mac slept, Laki was off) isn't sent
+  either: one answer lists them all with *Send now* (each once, in order) and *Drop*, for a day; a `/new`, `/stop` or `/stopall`
+  among them is only named, so you type it again. The token stays in the Keychain (else
   a file only you can read), never in Laki's state, logs or what agents see; Telegram's servers see what is sent (bots
   aren't end-to-end encrypted), secrets' shapes masked. *Unpair* stops it at once; *Remove bot* also deletes the token
   from this Mac (revoke it in @BotFather with `/revoke` too). If another program reads the same bot, Laki stops and

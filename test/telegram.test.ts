@@ -15,6 +15,7 @@ import { permDiff } from '../src/shared/ask.ts'
 import { mdToTg, tgScreen } from '../src/shared/tgmd.ts'
 import { AI_BACKENDS, wsWords } from '../src/shared/types.ts'
 import { parse as parseFlow, quickWait, safeFlowButtons } from '../src/shared/workflow.ts'
+import { lateAdd, lateDrop, lateSay, lateTake } from '../src/daemon/tgLate.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 import { docx, locked, pptx, xlsx } from './office.ts'
 import { zip } from './zip.ts'
@@ -1840,4 +1841,73 @@ test("M45: a bot's question is pushed once, a tap answers it, over a restart no 
   await says('which one, off?')
   await sleep(300)
   assert.deepEqual([asks().length, sent(/Helper: done/).length], [4, 2])
+})
+
+test('M48: what waited while the Mac slept: one answer for all, nothing sent by itself; Send now once, in order; /new only named; Drop, another person and Off empty it', async t => {
+  const { b, rig } = await paired(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'night' })
+  const tab = (await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent')) as any
+  b.message('/talk night')
+  await until(() => rig.rpc('state').then(v => v.telegram?.focus === ws.id || JSON.stringify(b.calls).includes('night')), 'talking to it')
+  const sums = () => b.of('sendMessage').filter(c => /Laki was off when you sent/.test(c.body.text))
+  const sent = async () => rig.fakeLog().length && (await rig.screen(tab.id))
+  await rig.stop()
+  b.message('first <one>', { ago: 7200 })
+  b.message(`/new ${'demo'} build it`, { ago: 5000 })
+  b.message('second one', { ago: 3600 })
+  b.message('third one', { ago: 600 })
+  await rig.start()
+  await until(() => sums().length === 1, 'one answer')
+  await sleep(700)
+  const [one] = sums()
+  assert.equal(sums().length, 1, 'one for all three')
+  assert.match(one.body.text, /^Laki was off when you sent these 3 messages\. Not sent yet:\n• <i>.+<\/i> first &lt;one&gt;\n• .+ second one\n• .+ third one\nNot sent: \/new, type it again$/)
+  assert.deepEqual(one.body.reply_markup.inline_keyboard[0].map((x: any) => x.text), ['Send now', 'Drop'])
+  assert.doesNotMatch(String(await sent()), /second one/, 'nothing by itself')
+  const n = (await rig.rpc('state')).workspaces.length
+  const go = one.body.reply_markup.inline_keyboard[0][0].callback_data
+  const tapped = () => b.of('answerCallbackQuery').map(c => c.body.text)
+  b.tap(go, { from: 99 })
+  await sleep(300)
+  assert.ok(!tapped().includes('Sending'), "another person's tap: nothing")
+  b.tap(go)
+  b.tap(go)
+  await until(() => tapped().some(x => /Done already/.test(x)), 'the second tap does nothing')
+  const got = (await until(async () => (x => /third one/.test(x) && x)(await rig.screen(tab.id)), 'all three at its agent')) as string
+  const at = ['first <one>', 'second one', 'third one'].map(x => got.indexOf(x))
+  assert.ok(at[0] >= 0 && at[0] < at[1] && at[1] < at[2], got)
+  assert.equal((await rig.rpc('state')).workspaces.length, n, '/new never ran')
+  // Drop; then Telegram turned off: its list is gone
+  b.message('fourth', { ago: 600 })
+  await until(() => sums().length === 2, 'another')
+  b.tap(sums()[1].body.reply_markup.inline_keyboard[0][1].callback_data)
+  await until(() => tapped().includes('Dropped'), 'dropped')
+  b.message('fifth', { ago: 600 })
+  await until(() => sums().length === 3, 'a third')
+  await rig.rpc('telegramSet', { off: true })
+  await rig.rpc('telegramSet', { off: false })
+  const before = tapped().length
+  b.tap(sums()[2].body.reply_markup.inline_keyboard[0][0].callback_data)
+  await until(() => tapped().length > before, 'answered')
+  assert.match(tapped().at(-1)!, /Done already, or too old/)
+  assert.doesNotMatch(await rig.screen(tab.id), /fourth|fifth/)
+})
+
+test('M48: the late list: twenty at most, a day at most, the newest list only', () => {
+  const m = (text: string, date = 1e9) => ({ message_id: 1, chat: { id: 1 }, date, text }) as never
+  lateDrop()
+  assert.equal(lateSay(x => x), undefined, 'nothing late: nothing said')
+  for (let i = 0; i < 23; i++) lateAdd(m(`m${i} ${'x'.repeat(80)}`), 1000)
+  const a = lateSay(x => x, 1000)!
+  assert.match(a.text, /these 20 messages[\s\S]*m3 x{55,57}…[\s\S]*3 older ones are not kept/)
+  assert.equal(lateSay(x => x), undefined, 'said once')
+  lateAdd(m('new'), 2000)
+  const b = lateSay(x => x, 2000)!
+  assert.equal(lateTake(a.id!, 2000), undefined, "an older answer's button")
+  assert.equal(lateTake(b.id!, 2000 + 25 * 3600e3), undefined, 'a day over')
+  assert.equal(lateTake(b.id!, 2000), undefined, 'and gone')
+  lateAdd(m('/stop@laki_bot x'))
+  assert.deepEqual(lateSay(x => x), { text: 'Not sent: /stop, type it again' }, 'nothing to send: no buttons')
+  lateDrop()
 })

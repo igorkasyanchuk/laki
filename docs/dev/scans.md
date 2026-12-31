@@ -8,6 +8,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Disk (Settings › Resources)](scans/disk.md): `resources.ts` `diskScan`; Laki's own work (`toolStop.ts` `ownWork`):
 - [Scheduled tasks](scans/scheduled-tasks.md): `schedule.ts` `scheduleSet`, `scheduleTick` (every 30 s), `runSchedule`;
 - [Notifications](scans/notifications.md): Out loud (Settings › Voice › *Speak asks*, *Speak when done*:
+- [Telegram and Slack: what came late, albums, bots](scans/messenger-more.md)
 - [Updates](scans/updates.md): `src/main/update.ts` (main) and `src/shared/update.ts` (pure, tested in `test/update.test.ts`;
 - [Usage](scans/usage.md): Laki AI's OpenRouter credits (ai.ts `aiCredits`, `Usage.tsx` `creditsPart`;
 - [Meters](scans/meters.md): Claude's status line (`settings.statusBridge`, on unless false;

@@ -159,8 +159,8 @@ anyone else is ignored without a word (`ignore`: a log line a minute). The long 
 waits or it's paired, on and at answer or control (`wanted`, `sync` as any of that changes; never at notify); network
 errors back off 1 s to 60 s (one log line until it works), a 429 waits `retry_after`, a 409 (another reader, or a
 webhook on the bot) stops with a notice to use a bot only for Laki and touches nothing of the other's, a 401 turns it
-off with a notice; `telegramSet { off: false }` tries again. A message older than 2 minutes (`date`) is dropped with
-*Laki was off*; a callback has no date, so after a gap of 2 minutes (`lastOk`) what waited is read at once
+off with a notice; `telegramSet { off: false }` tries again. A message older than 2 minutes (`date`) isn't acted
+on ([messenger-more.md](messenger-more.md)); a callback has no date, so after a gap of 2 minutes (`lastOk`) what waited is read at once
 (`timeout: 0`, `behind`, until a batch isn't 100 full) and its taps dropped (*too old*); a long poll's then are fresh.
 Unpair, another person or another bot: `phone.ts` `tgDrop` forgets the asks' Telegram message ids. A tap on an ask that
 moved on edits its message too. A new workspace's prompt with a `!` line is refused from Telegram and remote access's

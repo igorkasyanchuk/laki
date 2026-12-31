@@ -47,6 +47,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Settings › Terminal › *A localhost link clicked*: a dev server's link in a terminal can open in Laki's own browser, in the page that shows it already; ⌘⌥-click goes the other way, and a right click on any link offers both. Off until you pick it.
 - Settings › Appearance: hold ⌥ over a theme to see the one you use now, let go to see it again; a theme in keyboard focus is shown on the window too, and nothing is saved until you click.
 - A misspelled key, a wrong value or broken JSON in a repo's `.laki.json` is said in the project's settings (*setUp: no such key (did you mean setup?)*, or the line), and `docs/laki.schema.json` lets your editor complete its keys.
+- Telegram: messages you sent while the Mac slept aren't lost: one answer lists them with *Send now* (each once, in order) and *Drop*. Laki never sends them by itself, and an old `/new` or `/stop` is only named.
 
 ## 0.118.0 · Dec 30, 2026
 
