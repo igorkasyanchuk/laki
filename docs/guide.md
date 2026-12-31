@@ -3885,7 +3885,7 @@ workspaces* turns it off.
 The menu bar has the main ones too, each with its keys as you set them: *Go* (Back, Forward, the next that needs you, the pages) and
 *Workspace* (the next step, Review, Ship…, Open Pull Request, Rename…, Archive), for the workspace you're in; what doesn't apply is gray.
 
-The menu bar's File, Edit, View and Go menus list most of these, and Laki › Settings… is ⌘,. Settings › *Keys* also gives any ⌘K command a key of its own (none has one until you do; *Ship*, *Check overlaps*, *Recording mode*, *Share live view*, a layout…), and its list can be searched by name or by pressing a key, or narrowed to *Assigned*. Settings › *Keys* changes
+The menu bar's File, Edit, View and Go menus list most of these (Go the pages that are on: Bots, Workflows and Notes too), and Laki › Settings… is ⌘,. Settings › *Keys* also gives any ⌘K command a key of its own (none has one until you do; *Ship*, *Check overlaps*, *Recording mode*, *Share live view*, a layout…), and its list can be searched by name or by pressing a key, or narrowed to *Assigned*. Settings › *Keys* changes
 most of them (not ⌘1…⌘9, ⌘↑ / ⌘↓, ⌘O, ⌘E, ⌘D, ⌘⇧N or the text size); these are the defaults.
 
 Hold ⌘ alone for a moment to see them on the window: a badge beside each tab, button and row that has a key, and the
@@ -5433,6 +5433,7 @@ give it the fewest scopes it needs (with `cmd` or `yolo` it's as good as a shell
 | `laki://achievements` | Achievements |
 | `laki://watch` | Watch, the board to read from across the room |
 | `laki://desk` | My Desk |
+| `laki://workflows`, `laki://notes` | Workflows, Notes (when on) |
 | `laki://usage` | Usage (the menu bar Inbox's Today line); `?range=today`: its Today |
 | `laki://specs/<project>/<spec\|brainstorm>/<slug>` | a spec or brainstorm on the Specs page (its editor's @ links to one) |
 | `laki://uikit[/icons|/can]` | the extensions' UI kit, its icons, or What it can do |

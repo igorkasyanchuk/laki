@@ -4,7 +4,7 @@
 // handler checks its sender. index.ts calls appMenu() once everything is defined
 import { app, BrowserWindow, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, powerMonitor, screen, Tray } from 'electron'
 import { barInbox, inboxHide, inboxOpen, inboxSet, sendCards, sendInbox } from './cards.ts'
-import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, type MenuState, menuStateOk, menuSymbolsOn, type NativeItem, recentOk, SHARE_IDLE, shareSays, shareStep, sharingIn, withSymbols, wsMenu } from './guards.ts'
+import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, type MenuState, menuStateOk, menuSymbolsOn, type NativeItem, recentOk, SHARE_IDLE, shareSays, shareStep, sharingIn, withSymbols, goPages, wsMenu } from './guards.ts'
 import { hhmm, quietChoices, TRAY_PX, TRAY_STATES, trayBitmap, type TrayInfo, type TrayState, trayTip, trayTitle } from '../shared/tray.ts'
 import { join } from 'node:path'
 import { type KeyId, keyMap } from '../shared/keys.ts'
@@ -287,7 +287,7 @@ ipcMain.on('new-window-on', (e, on: unknown) => from(e) && !isMore(e.sender) && 
 let sideShown = true
 ipcMain.on('sidebar-state', (e, on: unknown) => from(e) && !isMore(e.sender) && typeof on === 'boolean' && on !== sideShown && ((sideShown = on), appMenu()))
 // U182: the Workspace menu, as the app window's workspace is (menu-state; a New Window's isn't heard)
-let wsState: MenuState = { ws: false, review: false, ship: false, archive: false, bots: false }
+let wsState: MenuState = { ws: false, review: false, ship: false, archive: false, bots: false, flows: false, notes: false }
 ipcMain.on('menu-state', (e, v: unknown) => {
   const s = from(e) && !isMore(e.sender) ? menuStateOk(v) : undefined
   if (s && JSON.stringify(s) !== JSON.stringify(wsState)) (wsState = s), appMenu()
@@ -384,10 +384,7 @@ export const appMenu = () => Menu.setApplicationMenu(
         key('Previous Workspace', 'CmdOrCtrl+Up', 'ArrowUp'),
         key('Next Workspace', 'CmdOrCtrl+Down', 'ArrowDown'),
         { type: 'separator' },
-        { label: 'Board', click: () => openLink('laki://board') },
-        { label: 'Scheduled Tasks', click: () => openLink('laki://schedules') },
-        ...(wsState.bots ? [{ label: 'Bots', click: () => openLink('laki://bots') }] : []),
-        { label: 'Usage', click: () => openLink('laki://usage') },
+        ...goPages(wsState).map(([label, page]) => ({ label, click: () => openLink(`laki://${page}`) })),
       ],
     },
     { label: 'Workspace', submenu: wsItems() },

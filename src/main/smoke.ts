@@ -512,6 +512,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       items().find(i => i.label === 'Rename…')!.click()
     }, () => has('dialog[open] input, .modal input')],
     ['menu-ws-off', key('Escape'), async () => !(await has('dialog[open], .modal'))],
+    // U182: Go has the pages that are on (Notes as Settings say); its Workflows opens that page
+    ['menu-go', async () => {
+      const go = () => Menu.getApplicationMenu()?.items.find(i => i.label === 'Go')?.submenu?.items.map(i => i.label) ?? []
+      const notes = (await rpc<View>('state')).settings?.notes !== false
+      await waitFor(async () => go().includes('Workflows') && go().includes('Notes') === notes, 'its pages')
+      Menu.getApplicationMenu()!.items.find(i => i.label === 'Go')!.submenu!.items.find(i => i.label === 'Workflows')!.click()
+    }, '.wf-page, .sched-empty'],
+    ['menu-go-off', async () => link(`laki://ws/${(await named('fix-cart-total')).id}`)(), async () => !(await has('.wf-page, .sched-empty'))],
     // E34: a file set aside (one Laki couldn't read) is a row under Needs attention; dismissed, it's gone
     ['settings-health', async () => {
       writeFileSync(join(dataDir(), `prompts.json.broken-${Date.now()}`), '{')

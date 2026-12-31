@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { spawnSync } from 'node:child_process'
 import { tmp } from './tmp.ts'
-import { inboxAt, inboxFed, afterGone, APP_DIR_SH, appDirOk, type GoneSpell, STOPPED, stoppedPage, otherCopy, textItems, allowFrameNavigate, MENU_SYMBOLS, type MenuState, menuStateOk, wsMenu, menuSymbolsOn, withSymbols, backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk, noteOf, noteStep, type NoteAt, type NoteEvent } from '../src/main/guards.ts'
+import { inboxAt, inboxFed, afterGone, APP_DIR_SH, appDirOk, type GoneSpell, STOPPED, stoppedPage, otherCopy, textItems, allowFrameNavigate, MENU_SYMBOLS, type MenuState, menuStateOk, goPages, wsMenu, menuSymbolsOn, withSymbols, backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk, noteOf, noteStep, type NoteAt, type NoteEvent } from '../src/main/guards.ts'
 
 test('main guards: only the app window’s main frame on the app’s own page is the app', () => {
   const page = 'app://laki/index.html'
@@ -453,14 +453,16 @@ test('B2: shareStep turns Recording mode and Quiet on as a share starts and off 
 // V25: macOS 26's menus: Laki's own items with their SF Symbol
 test('U182: the Workspace menu: what the window says of its workspace, gray where it does not apply; malformed: not heard', () => {
   const on = (s: MenuState) => wsMenu(s).flatMap(i => ('id' in i && i.enabled ? [i.label] : []))
-  const none = { ws: false, review: true, ship: true, archive: true, bots: false, pr: 7, step: 'Ship' }
+  const none = { ws: false, review: true, ship: true, archive: true, bots: false, flows: false, notes: false, pr: 7, step: 'Ship' }
   assert.deepEqual(on(none), [], 'no workspace: all gray')
   assert.ok(!JSON.stringify(wsMenu(none)).includes('#7'))
   assert.deepEqual(on({ ...none, ws: true }), ['Next Step (Ship)', 'Review', 'Ship…', 'Open Pull Request (#7)', 'Rename…', 'Archive'])
-  assert.deepEqual(on({ ws: true, review: false, ship: false, archive: false, bots: false }), ['Rename…'], 'a plain folder, no PR, no step')
-  const ok = { ws: true, review: true, ship: true, archive: true, bots: true }
+  assert.deepEqual(on({ ws: true, review: false, ship: false, archive: false, bots: false, flows: false, notes: false }), ['Rename…'], 'a plain folder, no PR, no step')
+  const ok = { ws: true, review: true, ship: true, archive: true, bots: true, flows: true, notes: true }
+  assert.deepEqual(goPages(ok).map(x => x[0]), ['Board', 'Scheduled Tasks', 'Bots', 'Workflows', 'Notes', 'Usage'])
+  assert.deepEqual(goPages(none).map(x => x[1]), ['board', 'schedules', 'usage'], 'the pages that are off: not there')
   assert.deepEqual(menuStateOk({ ...ok, pr: 7, step: 'Merge', name: 'secret-ws' }), { ...ok, pr: 7, step: 'Merge' })
-  for (const bad of [null, 'x', { ws: true }, { ...ok, ws: 1 }, { ...ok, pr: -1 }, { ...ok, pr: '7' }, { ...ok, step: 'a\nb' }, { ...ok, step: 'x'.repeat(81) }]) assert.equal(menuStateOk(bad), undefined, JSON.stringify(bad))
+  for (const bad of [null, 'x', { ws: true }, { ...ok, ws: 1 }, { ...ok, notes: undefined }, { ...ok, pr: -1 }, { ...ok, pr: '7' }, { ...ok, step: 'a\nb' }, { ...ok, step: 'x'.repeat(81) }]) assert.equal(menuStateOk(bad), undefined, JSON.stringify(bad))
 })
 test('menuSymbolsOn: macOS 26 (Darwin 25) on; before it, and Linux: none', () => {
   for (const [platform, release, on] of [['darwin', '25.0.0', true], ['darwin', '27.2.0', true], ['darwin', '24.6.0', false], ['linux', '26.1.0', false], ['darwin', '', false]] as const) assert.equal(menuSymbolsOn(platform, release), on, `${platform} ${release}`)

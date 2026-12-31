@@ -176,7 +176,7 @@ test('links: a settings section by path or query; a workspace link with and with
   assert.deepEqual(parseLink(wsLink('w', 't/1')), { to: 'ws', ws: 'w', tab: 't/1' })
   assert.deepEqual(parseLink('laki://workflows/deploy-check?source=project&project=p1&run=1'), { to: 'workflows', id: 'deploy-check', source: 'project', project: 'p1', run: true }) // the talk pill's Run <workflow>
   assert.deepEqual(parseLink('laki://workflows/nightly'), { to: 'workflows', id: 'nightly', source: 'yours' })
-  assert.equal(parseLink('laki://workflows'), null)
+  assert.deepEqual([parseLink('laki://workflows'), parseLink('laki://notes')], [{ to: 'flows' }, { to: 'notes' }]) // U182: Go's
 })
 
 test('shared helpers: agents by name, PR permissions, sidebar rows without order, unset template vars kept', () => {

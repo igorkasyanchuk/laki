@@ -23,6 +23,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *New project* says when the folder would sit inside another git repository.
 - *Second opinion* takes up to five things to check, a line each: every one comes back with a conclusion or *Not verified*.
 - A scheduled run's agent can say it couldn't do the task (`laki schedule fail "why"`, or its tool): the run ends failed with the reason, and tasks waiting for its success don't start.
+- The menu bar's Go has *Workflows* and *Notes* while they're on, and `laki://workflows` and `laki://notes` open them.
 
 ## 0.120.0 · Dec 31, 2026
 

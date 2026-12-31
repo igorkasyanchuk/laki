@@ -25,6 +25,7 @@ export type Link =
   | { to: 'uikit'; icons?: boolean; can?: boolean } // laki://uikit[/icons|/can]: the UI kit's page, its icon gallery, or What it can do
   | { to: 'glance' } // laki://glance (F283)
   | { to: 'toolbar' } // laki://toolbar: Customize toolbar (View › Customize Toolbar…)
+  | { to: 'flows' } | { to: 'notes' } // laki://workflows, laki://notes: those pages (U182: the menu bar's Go)
   | { to: 'usage'; range?: 'today' } // laki://usage: the Usage page (the menu bar Inbox's Today line); ?range=today: its Today (U90)
   | { to: 'workflows'; id: string; source: 'yours' | 'project'; project?: string; run?: boolean; open?: string } // laki://workflows/<id>?source=yours|project[&project=<id>][&run=1]: Workflows on it, its Run sheet with run (the talk pill's Run <workflow>); &open=<run id>: that run's page (a card's Open its run)
   | { to: 'starters' } // laki://starters: the starter picker (New extension from a starter…); a pick makes one
@@ -94,8 +95,10 @@ export function parseLink(url: string): Link | null {
       return { to: 'usage', ...(q('range') === 'today' && { range: 'today' as const }) }
     case 'specs':
       return arg && (parts[1] === 'spec' || parts[1] === 'brainstorm') && parts[2] && !parts[3] ? { to: 'specs', project: arg, kind: parts[1], slug: parts[2] } : null
+    case 'notes':
+      return { to: 'notes' }
     case 'workflows':
-      return arg ? { to: 'workflows', id: arg, source: q('source') === 'project' ? 'project' : 'yours', ...(q('project') && { project: q('project') }), ...(q('run') === '1' && { run: true }), ...(/^[\w-]{1,80}$/.test(q('open') ?? '') && { open: q('open')! }) } : null
+      return arg ? { to: 'workflows', id: arg, source: q('source') === 'project' ? 'project' : 'yours', ...(q('project') && { project: q('project') }), ...(q('run') === '1' && { run: true }), ...(/^[\w-]{1,80}$/.test(q('open') ?? '') && { open: q('open')! }) } : { to: 'flows' }
   }
   return null
 }
