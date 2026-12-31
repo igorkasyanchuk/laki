@@ -13,6 +13,7 @@ import { botReport, botThreadOf, turnChat } from './bots.ts'
 import { changed, firstLine, onGitHub, prOf, save, state } from './core.ts'
 import { holds, releaseRepo, releasesOf } from './factLook.ts'
 import { ghCard, ghRests } from './pr.ts'
+import { runLook } from './runLook.ts'
 import { hhmm } from './schedule.ts'
 import { redact } from './share.ts'
 
@@ -52,13 +53,19 @@ async function look(b: Bot, w: WakeWhen, t: number): Promise<Saw> {
     if (s === 'open') return { now: `${what} is open` }
     return { is: true, now: s === 'merged' ? `${what} is merged` : w.is === 'merged' ? `${what} was closed without merging` : `${what} is closed`, title: c.title }
   }
+  if (w.kind === 'run') { // A356: its own projects' only (the checkout it was started from)
+    const r = runLook(w.ref)
+    if (!r || !its(b).some(p => !p.host && (p.path === r.repo || state.workspaces.some(x => x.project === p.id && x.path === r.repo && !(state.settings?.recording && x.private))))) return cant('no release run of your projects is under way')
+    w.ref = r.id
+    return { ...(r.over && { is: true as const }), now: r.now }
+  }
   const mine = its(b)
   const spaces = state.workspaces.filter(x => mine.some(p => p.id === x.project) && !(state.settings?.recording && x.private))
   const from = mine.find(p => (w.repo ? inRepo(p, w.repo) : onGitHub(p.path)))
   const f = await holds({ kind: w.kind, ref: w.ref }, spaces, async () => w.repo ?? releaseRepo(from, t), t, t, from)
   return f ? { ...(!f.holds && { is: true as const }), now: f.now } : cant(w.kind === 'check' ? `no workspace ${w.ref}` : 'GitHub didn’t answer (is gh signed in?)')
 }
-const line = (w: BotWakeAt, saw: Saw) => `${saw.now[0].toUpperCase()}${saw.now.slice(1)}: you waited for ${whenSays(w.when!)}${w.note ? `. Your note: ${w.note}` : ''}${saw.title ? '. Its title:' : ''}`
+const line = (w: BotWakeAt, saw: Saw) => `${saw.now[0].toUpperCase()}${saw.now.slice(1)}${w.when!.kind === 'run' ? '' : `: you waited for ${whenSays(w.when!)}`}${w.note ? `. Your note: ${w.note}` : ''}${saw.title ? '. Its title:' : ''}`
 
 export async function whenSet(b: Bot, o: { when: unknown; by?: unknown; note: string; chat?: string }) {
   const when = parseWhen(o.when)
@@ -75,6 +82,7 @@ export async function whenSet(b: Bot, o: { when: unknown; by?: unknown; note: st
   const room = () => { if ((b.wakes?.length ?? 0) >= BOT_WAKES) throw new Error(`${BOT_WAKES} check-ins at most: cancel one first`) }
   room()
   const saw = await look(b, when, now())
+  if (when.kind === 'run' && saw.blind) throw new Error(`when: ${whyOf(saw.now)}`)
   if (saw.is) return { already: saw.now, note: 'It is so now: nothing was set. Go on.' }
   room()
   const w: BotWakeAt = { id: randomUUID().slice(0, 8), at: by, note: o.note, ...(thread && { thread }), when }
@@ -87,13 +95,14 @@ const looking = new Set<string>()
 export function whenTick(t: number) {
   if (state.settings?.bots !== true) return
   let left = ROUND
-  const due = (state.bots ?? []).filter(b => !b.off).flatMap(b => (b.wakes ?? []).filter(w => w.when && w.at > t && !looking.has(w.id) && t - (w.seen?.at ?? 0) >= EVERY).map(w => ({ b, w })))
+  const due = (state.bots ?? []).filter(b => !b.off).flatMap(b => (b.wakes ?? []).filter(w => w.when && w.at > t && !looking.has(w.id) && (w.when.kind === 'run' /* a file here: every tick */ || t - (w.seen?.at ?? 0) >= EVERY)).map(w => ({ b, w })))
   for (const { b, w } of due.sort((x, y) => (x.w.seen?.at ?? 0) - (y.w.seen?.at ?? 0))) {
     if (asksGh(w.when!) && (ghRests() || left-- <= 0)) continue
     looking.add(w.id)
     void looked(b, w, t)
       .then(saw => {
         if (!b.wakes?.includes(w)) return // cancelled, or its time came meanwhile
+        if (w.when!.kind === 'run' && !saw.is && !saw.blind && saw.now !== (w.seen?.blind ? w.seen.known?.now : w.seen?.now) && !botReport(b.id, line(w, saw), undefined, w.thread)) return // A356: each stage once; its bot off meanwhile: on, then
         seenAs(w, saw, t)
         if (saw.is && botReport(b.id, line(w, saw), saw.title, w.thread)) dropWake(b, w)
         else if (w.seen!.blind && t - w.seen!.blind >= BLIND_MS && !w.blindTold && botReport(b.id, `Laki can’t look since ${hhmm(w.seen!.blind)}: ${whyOf(saw.now)}. You wait for ${whenSays(w.when!)}; it goes on looking until ${new Date(w.at).toISOString()}`, undefined, w.thread)) w.blindTold = true

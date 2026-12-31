@@ -175,6 +175,11 @@ export class Session {
   marks = false // its shell marks its commands
   altAt = 0 // when a program last took the whole screen
   private cmdFrom = 0
+  // A356: its newest command, by its marks: at work or not, its exit code (unset: the shell didn't say)
+  get lastCmd(): { running: boolean; exit?: number } | undefined {
+    const c = this.cmds.live().at(-1)
+    return c && { running: !!this.cmdFrom, exit: c.exit }
+  }
   private ran(c?: Cmd<IMarker>) {
     if (!c) return
     if (!c.end) return void (this.cmdFrom = Date.now())

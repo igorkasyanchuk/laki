@@ -20,6 +20,14 @@ of its own too, kept in `BotJoin.also` (`joinPart`; `joinHooks`: batchPart, runP
 `botReport`'s `of`: a clean end, or an answer whose work goes on, is held; a failure goes at once. `joinAlso` (joinTick) ends
 one nobody told of; a batch held for the user is told as it's held (`joinLook`). Let go, they take the longest chain's `hops`: one wake.
 
+A356: a shell's tab (or a script's, a dev server's) in `tabs` is its command: `BotJoin.also`'s `cmd:<tab>` (`joinShell.ts` `cmdPart`,
+wired in main.ts). `cmdEnded` hears it end from `scriptEnd.ts` (`endHooks`): the tab's name, the exit code its OSC 133 marks said (none:
+unknown) and how long it ran, never its output. An exit code but 0 goes at once, as a failure. What nothing told (a full-screen program's end, a
+Laki restart) `joinTick` finds: idle in two looks 5 s apart. Nothing running as it's asked: said at once (`met`), after a fresh look at the shells
+(`cmdFresh`). `when: release run` (`botWhen.ts` kind `run`): a release from Laki (`runLook.ts` reads its `run.json`, every tick, only
+while a bot waits; its own projects' checkout only): one line at each stage, at each question to you, and at the end, then it's gone. The last
+one told is `BotWakeAt.seen`, so a restart repeats none.
+
 ## A worker's result as JSON (A118)
 
 `schema` on `laki_new_workspace`, `laki_new_tab` and `laki_send`, a bot's only (`botTyped.ts`; main.ts calls `typedAsk` before anything

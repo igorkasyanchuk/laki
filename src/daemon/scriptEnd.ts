@@ -13,13 +13,15 @@ export type End = { kind: 'script' | 'dev' | 'shell'; code?: number; ms: number 
 // worth telling: a dev server's end always, a failure at any length, else one past 30 s; with no code (a shell without
 // marks) past a minute; never one ended by hand
 export const endWorth = (e: End, long = LONG()) => (e.code !== undefined && BY_HAND.has(e.code) ? false : e.kind === 'dev' || !!e.code || e.ms >= (e.code === undefined ? long * 2 : long))
-const spanOf = (ms: number) => (s => (s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`))(Math.max(1, Math.round(ms / 1000)))
+export const spanOf = (ms: number) => (s => (s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`))(Math.max(1, Math.round(ms / 1000)))
 export const endWords = (name: string, ws: string, e: End) => `${name} ${e.kind === 'dev' ? 'stopped' : e.code ? 'failed' : 'finished'} in ${ws}${e.code ? ` · exit ${e.code}` : ''} · ${spanOf(e.ms)}`
 
 // a command line's program: never a variable set before it (TOKEN=… ./deploy), whose value may be a secret
 export const progOf = (cmd = '') => cmd.trim().replace(/^(?:\w+=(?:"[^"]*"|'[^']*'|\\.|[^\s"'\\])*(?:\s+|$))+/, '').split(/\s/)[0]
 
+export const endHooks: { cmd?: (tab: Tab, e: End) => void } = {} // A356: a bot that waits on it (joinShell.ts; main.ts wires it)
 export function ended(tab: Tab, e: End, cmd?: string) {
+  endHooks.cmd?.(tab, e)
   const ws = state.workspaces.find(w => w.id === tab.workspace)
   if (!ws || ws.archived) return
   const worth = endWorth(e)

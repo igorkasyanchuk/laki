@@ -1667,7 +1667,7 @@ export type BotLevel = (typeof BOT_LEVELS)[number]
 // A185: what your Stop kept (botHalt.ts): evs, its events not read yet; ws, how each workspace it stopped following stood
 // (tabs: what each agent did); tabs, the waits it dropped; back: you wrote since, its next turn has them
 export type BotHalt = { at: number; thread?: string; back?: true; evs: { ws: string; text: string; said?: true }[]; ws: { id: string; tabs: Record<string, string>; check?: string; pr?: string }[]; tabs: { id: string; f: BotFollow }[] }
-export type BotJoin = { id: string; at: number; by: number; tabs: { id: string; name: string; agent: string; ws: string }[]; also?: { id: string /* bot:<id>, batch:<id>, run:<id> */; name: string }[] /* A116 */; done: string[]; lost?: string[]; thread?: string; note?: string }
+export type BotJoin = { id: string; at: number; by: number; tabs: { id: string; name: string; agent: string; ws: string }[]; also?: { id: string /* bot:<id>, batch:<id>, run:<id>, cmd:<tab> (A356) */; name: string }[] /* A116 */; done: string[]; lost?: string[]; thread?: string; note?: string }
 export const BOT_JOINS = 5
 export const JOIN_TABS = 8
 export const BOT_WAKES = 10

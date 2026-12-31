@@ -1041,8 +1041,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_wake',
     title: 'A check-in (a bot)',
     does: 'write',
-    description: `Bots only: a check-in later, into your chat as Laki's line with your note. ${BOT_WAKES} at most; none given: the list. Or when: as it's so (Laki looks). Or tabs: one wake-up once all of these end (an error or a question at once).`,
-    inputSchema: obj({ in: str('30m, 2h, 3d'), at: str('or: tomorrow at 9am'), note: str('what to look at then'), cancel: str('an id'), tabs: { type: 'array', items: { type: 'string' }, maxItems: 8, description: 'workspace ids, <ws>/<tab>, bot:<name> you asked, your batch:<id>, run:<id>' }, when: str('pr <url> merged, issue <url> closed, release 1.2.0 out, workspace <id> done'), by: str('wake by then anyway: 2h'), quiet: str("a workspace: its “isn't done” line waits till then") }),
+    description: `Bots only: a check-in later, in your chat with your note. ${BOT_WAKES} at most; none given: the list. Or when: as it's so (Laki looks). Or tabs: one wake-up once all end (an error or a question at once).`,
+    inputSchema: obj({ in: str('30m, 2h, 3d'), at: str('or: tomorrow at 9am'), note: str('what to look at then'), cancel: str('an id'), tabs: { type: 'array', items: { type: 'string' }, maxItems: 8, description: 'workspace ids, <ws>/<tab> (a shell: its command), bot:<name> you asked, your batch:<id>, run:<id>' }, when: str('pr <url> merged, issue <url> closed, release 1.2.0 out, release run (each stage), workspace <id> done'), by: str('wake by then anyway: 2h'), quiet: str("a workspace: its “isn't done” line waits till then") }),
     run: a => rpc('botWake', { quiet: a.quiet, in: a.in, at: a.at, note: a.note, cancel: a.cancel, tabs: a.tabs, by: a.by, when: a.when }),
   },
   {

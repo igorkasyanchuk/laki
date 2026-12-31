@@ -47,6 +47,7 @@ import { trashRoot } from './archive.ts'
 import { OLDER_RE, olderNames, olderOf, olderRm } from './botOlder.ts'
 import { urlKey, urlKeyOk } from './widgets.ts'
 import { whenSays } from '../shared/botWhen.ts'
+import { cmdFresh } from './joinShell.ts'
 import { autoTick, botAskWait } from './askAuto.ts'
 import { textsOf } from './botText.ts'
 import { botsDigest } from './botDigest.ts'
@@ -120,7 +121,10 @@ export function botWake(o: { bot?: string; botChat?: string; in?: string; at?: s
     return done({ quiet: ws, until: new Date(until).toISOString() })
   }
   if (o.when !== undefined && o.when !== '') return whenSet(b, { when: o.when, by: o.by, note: line(o.note, 300), chat: o.botChat }) // A188
-  if (o.tabs !== undefined) return joinSet(b, { tabs: o.tabs, by: o.by, note: line(o.note, 200), chat: o.botChat }) // A42
+  if (o.tabs !== undefined) {
+    const join = () => joinSet(b, { tabs: o.tabs, by: o.by, note: line(o.note, 200), chat: o.botChat }) // A42
+    return cmdFresh(o.tabs)?.then(join) ?? join() // A356
+  }
   if (o.cancel) {
     if (joinCancel(b, o.cancel)) return { wakes: b.wakes ?? [], joins: b.joins ?? [] }
     b.wakes = b.wakes?.filter(w => w.id !== o.cancel)

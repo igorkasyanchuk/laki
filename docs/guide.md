@@ -3505,6 +3505,8 @@ once the helper is done and only if you never wrote in it; a tab of yours it nev
 With work handed to several agents it can wait on them together: a line over its box shows each one (✓ done, ◌ not yet, ✕
 stopped) and till when, and it wakes once with what came of them all; an error or a question wakes it at once. *Wake now*
 wakes it with what is done.
+It can wait for a shell's command the same way (a build, a deploy: *exit 1, after 12 min*, from the shell's own marks; its code
+*unknown* without them), and for a release started from Laki: a line at each stage, when it asks you something, and at the end.
 Bots see each other's role (About's first sentence), whether one is free, off or waits, and its line before they hand work over. A
 message is 4,000 characters at most: a longer one is refused, never cut. An answer to a bot you turned off meanwhile waits for it, and
 it reads it once it's on.

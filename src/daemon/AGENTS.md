@@ -236,6 +236,8 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/botOlder.ts` | A192: a bot's closed threads past 30, kept among its previous chats (`threadOlder`, `olderNames`), 200 MB a bot, the oldest to the Trash |
 | `src/daemon/botHalt.ts` | A185: what a bot missed while your Stop held it (`Bot.halted`): `halt` keeps it, `haltHeard` (your message), `haltBack` (its turn's folded Laki line) |
 | `src/daemon/botWhen.ts` | A188: a bot's check-in on a PR, an issue, a release, a workspace or its checks: `whenSet` (looks once first), `whenTick` (each every 5 minutes, no model), `whenOver` |
+| `src/daemon/joinShell.ts` | A356: a shell's command or a script's tab a bot waits on (`laki_bot_wake` `tabs`): `cmdPart` (joinHooks.cmd), `cmdEnded` (scriptEnd.ts `endHooks`), `cmdFresh`; exit code and time, never its output |
+| `src/daemon/runLook.ts` | A356: a release from Laki under way, read from its `run.json` (`runLook`) while a bot waits on it (botWhen.ts kind `run`): its stage, its question, its end |
 | `src/daemon/factLook.ts` | whether something waited for still holds, read by Laki itself (`holds`, `releaseRepo`, `releasesOf`): a skipped run's reason (R173) and botWhen.ts' |
 | `src/daemon/botTrash.ts` | A191: a deleted bot kept 30 days in `bots-deleted` (`botKeep`), its list and `botRestore`, then to the Trash (`botTrashTick`) |
 | `src/daemon/botCapEnd.ts` | A332: a bot's turn that reached its Spend a day or month while it ran: its words and card (`cappedEnd`), Add $n and go on (`capPick`) |
