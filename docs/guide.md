@@ -1091,6 +1091,8 @@ tests in: a dev server it starts shows), the PR (click to open it; a right click
 right click for *Refresh from GitHub*), *⚠ conflicts* when it has merge conflicts, the *fix CI*, *review* and *fix conflicts*
 switches (see PRs below), and
 the workspace's path, short (`~/…/app/fix-login`; hover for all of it) with a button that copies the whole path.
+In a narrow window (Split View) the branch gets shorter first, then the least important items go under a ⋯ at the end, with how many; its menu does what a
+click on them does. The PR and its checks, conflicts, a cost warning, *Restart to update* and no connection are never put away.
 
 **Expose to the world** (the globe for `$PORT`, the workspace's own port;
 `$PORT`'s popup says its number, whether something listens on it, and opens it): publishes the port at a random

@@ -1713,6 +1713,21 @@ test('capsulesOf: a group of one joins the next, the last the one before; one al
   assert.equal(capsulesOf([g('view', 'panel'), g('open', 'editor', 'preview')])[0].label, 'view, open')
 })
 
+test('V107: statusFit: the first ones go first, only as many as it takes with the ⋯ itself; back only with 24 px to spare', async () => {
+  const { statusFit } = await import('../src/renderer/src/toolbar.ts')
+  const items = [{ id: 'trophy', w: 50 }, { id: 'made', w: 100 }, { id: 'ctx', w: 60 }]
+  assert.deepEqual(statusFit(items, 0, []), [], 'room for all')
+  assert.deepEqual(statusFit(items, 1, []), ['trophy'], 'its 50 are the 1 and the ⋯’s 46')
+  assert.deepEqual(statusFit(items, 5, []), ['trophy', 'made'])
+  assert.deepEqual(statusFit(items, 900, []), ['trophy', 'made', 'ctx'], 'never more than may go')
+  assert.deepEqual([statusFit(items, -10, ['trophy']), statusFit(items, -10, []), statusFit(items, -24, ['trophy'])], [['trophy'], [], []], 'there already: stays till there are 24')
+  for (let lack = -60, was: string[] = []; lack < 200; lack++) {
+    const now = statusFit(items, lack, was)
+    assert.ok(now.length >= was.length, `narrower by a px: none comes back (${lack})`)
+    was = now
+  }
+})
+
 test('fitTabs: all fit; the selected one kept when it would be hidden; no room: only the selected', async () => {
   const { fitTabs } = await import('../src/renderer/src/toolbar.ts')
   assert.deepEqual(fitTabs([100, 100, 100], 300, 0, 96), { shown: [0, 1, 2], hidden: [] })

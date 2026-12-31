@@ -36,6 +36,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The Files tab renames (F2), duplicates and deletes (⌘⌫) a file or folder; a delete has Undo.
 - ⌘F finds words in an open spec, a bot's chat, Laki AI and a workflow run's page.
 - In the workflow editor ⌘D duplicates the picked blocks with their links, and ⌘C and ⌘V take them to another workflow.
+- In a narrow window the status bar puts what has no room under a ⋯ instead of cutting it; failing checks and conflicts always stay.
 
 ## 0.120.0 · Dec 31, 2026
 

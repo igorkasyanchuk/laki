@@ -74,6 +74,17 @@ export function collapseOf(groups: { id: string; n: number }[], room: number, bu
   return out
 }
 
+// V107: which of the status bar's items go under its ⋯, items the first to go first: lack: the px they're short of (less than
+// 0: px to spare), more: what the ⋯ takes. One that's there already (was) comes back only with spare px to spare: no flicker
+export function statusFit(items: { id: string; w: number }[], lack: number, was: string[], more = 46, spare = 24): string[] {
+  const out = (need: number) => {
+    let left = need + more
+    return need <= 0 ? [] : items.filter(x => left > 0 && ((left -= x.w), true)).map(x => x.id)
+  }
+  const now = out(lack)
+  return out(lack + spare).filter(id => now.includes(id) || was.includes(id))
+}
+
 // which tabs show in available px, each at least min wide, the rest behind a +N ▾ button (more px, its own width, not
 // a tab's: U24): in order, the selected one always shown (it takes the last slot when it would be hidden); no room:
 // only the selected

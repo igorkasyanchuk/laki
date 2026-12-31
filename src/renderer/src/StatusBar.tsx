@@ -20,7 +20,8 @@ import { hasCap } from '../../shared/caps'
 import { opLeft, opWords } from '../../shared/nextStep'
 import { hhmm } from '../../shared/tray'
 import { settingsOf, wsName } from './appCtx'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { statusFit } from './toolbar'
 
 // a page's own items in the wide bar (the Bots page's counts, List | Board, Pause all): a capsule at its start it
 // portals into while open; none (the bar off, a phone's): the page keeps them itself
@@ -112,6 +113,68 @@ function LoadPill({ load, onSleep, onSleepAll, openMenu }: { load?: MachineLoad;
   )
 }
 
+// V107: what the bar may put under its ⋯ when a window is too narrow, the first to go first; what isn't here never goes: the
+// branch, the PR and its checks, conflicts, a stopped merge, a cost warning, not connected, Restart to update, what waits or failed
+const FOLDS: [id: string, css: string][] = [
+  ['trophy', '.sb-trophy'], ['attach', '.pr-attach'], ['made', '.created-by'], ['artifacts', '.port-main'], ['extensions', '.widget-strip'], ['ai', '.sb-ai'], ['turns', '.sb-turns'], ['limits', '.usage-btn'],
+  ['port', '.port-item'], ['pulse', '.sb-pulse'], ['bg', '.sb-bg'], ['flow', '.sb-flow:not([data-status=waiting], [data-status=failed], .sb-turns)'], ['behind', '.sb-behind:not(.sb-conflicts)'], ['update', '.sb-update:not(.sb-ready)'],
+  ['remote', '.remote-badge:not(.open, .unreachable)'], ['quiet', '.sb-rec:not(.sb-private)'], ['private', '.sb-private'], ['load', '.sb-load'], ['ctx', '.sb-ctx'],
+]
+const wordsOf = (el: HTMLElement) => (el.getAttribute('aria-label') ?? (el.innerText || el.querySelector('[aria-label]')?.getAttribute('aria-label') || el.textContent || el.querySelector('[data-tip]')?.getAttribute('data-tip') || '')).split(' · ')[0].trim().slice(0, 60)
+// measured as it's drawn, before a paint, as its words or its width change; items: an id's own lines for the ⋯ (a phone's
+// too), else a line that puts the item back in the bar and clicks it
+function FitBar({ className, items, openMenu, children }: { className: string; items: Record<string, MenuItem[]>; openMenu: AppCtx['openMenu']; children: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null)
+  const [gone, setGone] = useState<{ key: string; id: string; el: HTMLElement; says: string }[]>([])
+  const [news, setNews] = useState(false) // one of them changed since the ⋯ was opened
+  const now = useRef(gone)
+  const pin = useRef<HTMLElement | null>(null)
+  const fit = useRef(() => {})
+  fit.current = () => {
+    const el = bar.current
+    if (!el) return
+    const groups = [...el.querySelectorAll<HTMLElement>(':scope > .sb-group')]
+    const all = groups.flatMap(g => [...g.children] as HTMLElement[])
+    for (const x of all) x.removeAttribute('data-folded')
+    const more = el.querySelector<HTMLElement>(':scope > .sb-more')
+    more?.setAttribute('data-folded', '')
+    const over = (x: HTMLElement) => Math.max(0, x.scrollWidth - x.clientWidth)
+    const lack = over(el) + groups.reduce((n, g) => n + over(g), 0) || -(el.querySelector<HTMLElement>(':scope > .spacer')?.offsetWidth ?? 0)
+    const may = FOLDS.flatMap(([id, css]) => all.filter(x => x !== pin.current && x.offsetWidth > 0 && x.matches(css)).map((x, i) => ({ key: `${id}${i}`, id, el: x, w: x.offsetWidth + 8 })))
+    const out = new Set(statusFit(may.map(x => ({ id: x.key, w: x.w })), lack, now.current.map(x => x.key)))
+    const next = may.filter(x => out.has(x.key)).map(({ key, id, el }) => ({ key, id, el, says: wordsOf(el) }))
+    for (const x of next) x.el.setAttribute('data-folded', '')
+    more?.removeAttribute('data-folded')
+    const was = now.current
+    const same = next.length === was.length && next.every((x, i) => x.el === was[i].el)
+    if (same && next.every((x, i) => x.says === was[i].says)) return
+    setNews(n => next.some(x => was.some(y => y.key === x.key && y.says !== x.says)) || (n && next.length > 0))
+    setGone((now.current = next))
+  }
+  useLayoutEffect(() => {
+    const el = bar.current!
+    const f = () => fit.current()
+    f()
+    const ro = new ResizeObserver(() => ((pin.current = null), f()))
+    const mo = new MutationObserver(f) // attributes aren't watched: data-folded is this one's own
+    ro.observe(el)
+    mo.observe(el, { childList: true, subtree: true, characterData: true })
+    return () => (ro.disconnect(), mo.disconnect())
+  }, [])
+  const put = (x: HTMLElement) => ((pin.current = x), fit.current(), requestAnimationFrame(() => (x.matches('button') ? x : (x.querySelector('button') ?? x)).click()))
+  return (
+    <div className={className} ref={bar}>
+      {children}
+      {gone.length > 0 && (
+        <button type="button" className="sb-more" aria-haspopup="menu" aria-label={`More: ${gone.length} hidden`} data-tip="What has no room here" onClick={e => (setNews(false), openMenu(e, gone.flatMap(x => items[x.id]?.length && x.key === `${x.id}0` ? items[x.id] : [{ label: x.says || x.id, icon: 'more' as const, run: () => put(x.el) }])))}>
+          <Icon name="more" size={14} /> {gone.length}
+          {news && <span className="sp-dot" />}
+        </button>
+      )}
+    </div>
+  )
+}
+
 const FOLLOWS = "It hears this workspace's turns, its Done check and its PR, and asks you before it merges"
 export function statusBarOf(app: AppCtx) {
   const { botItems, reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, stuckItems, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, setReveal, goWs, goTab, settings, shortBranch, tab, toast, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws, narrow } = app
@@ -136,25 +199,27 @@ export function statusBarOf(app: AppCtx) {
   const show = view && !(noBar && connected) && (ws?.browser === undefined || !connected || wideBar) // a browser page: none, unless something's wrong (the wide bar: always)
   if (!show) return show
   // M5: a phone: the branch (cut to fit), its PR's number and checks, and ⋯ with the rest, so nothing's cut mid-icon
+  // a phone's ⋯, and the desktop's fold (FitBar), by its item
+  const w = ws?.browser === undefined && !pageBar ? ws : undefined
+  const its: Record<string, MenuItem[]> = {
+    ctx: w && ctxOn && tab?.context ? [{ label: `Context ${ctxPct(tab.context)}%`, icon: 'bookOpen' as const, sub: ctxText(tab.context), run: () => {} }] : [],
+    cost: w && costsOn && w.cost?.warn ? [{ label: `Spent $${w.cost.usd.toFixed(2)}`, icon: 'coins' as const, sub: costWords(w.cost), run: () => {} }] : [],
+    behind: w && git && w.stat?.behind ? behindMenu(w) : [],
+    conflicts: w && git && w.stat?.conflicts?.length ? conflictItems(w) : [],
+    op: w?.gitOp && bridge && hasCap(view, 'conflicts') ? [{ label: `${opWords(w.gitOp)}: ${opLeft(w.gitOp)}`, icon: 'conflict' as const, sub: 'Resolve them here', run: () => setDialog({ conflicts: w.id }) }] : [],
+    stuck: w?.pr?.stuck ? stuckItems(w) : [],
+    kept: kept ? [{ head: `Followed by ${kept.name}${kept.stopped ? ' (stopped)' : ''}` }, ...keptItems()] : [],
+    made: made && !kept ? [{ label: `Created by ${made.name}`, icon: made.kind === 'bot' ? ('robot' as const) : ('agent' as const), sub: `this ${made.of}`, run: () => madeGo?.() }] : [],
+    artifacts: w?.artifacts && w.storage ? [{ label: `Artifacts: ${w.artifacts}`, icon: 'folder' as const, run: toggleArtifacts }] : [],
+    port: w && !project?.kind && portUp ? [{ label: `Open $PORT ${w.port}`, icon: 'globe' as const, run: () => openPort(w.port) }] : [],
+    limits: tracked.length > 0 ? [{ label: 'Plan limits', icon: 'activity' as const, run: () => setDialog('usage') }] : [],
+    quiet: view.dnd ? [{ label: `Quiet ${view.dnd.open ? 'until you end it' : `until ${hhmm(view.dnd.until)}`}: end now`, icon: 'moon' as const, run: () => void call('dndSet', { off: true }).catch(fail) }] : [],
+    private: settings.recording ? [{ label: 'Recording: show private ones', icon: 'lock' as const, run: () => void call('settingsSet', { recording: false }).catch(fail) }] : [],
+    remote: view.remote ? [{ label: view.remote.url ? 'Remote access on' : 'Remote starting…', icon: 'globe' as const, run: () => setDialog({ section: 'remote' }) }] : [],
+    update: upd?.latest ? [{ label: upd.status === 'ready' ? 'Restart to update' : `Update to ${upd.latest.version}`, icon: 'download' as const, run: () => setDialog({ section: 'general', spot: 'Updates' }) }] : [],
+  }
   if (narrow) {
-    const w = ws?.browser === undefined && !pageBar ? ws : undefined
-    const more: MenuItem[] = [
-      ...(w && ctxOn && tab?.context ? [{ label: `Context ${ctxPct(tab.context)}%`, icon: 'bookOpen' as const, sub: ctxText(tab.context), run: () => {} }] : []),
-      ...(w && costsOn && w.cost?.warn ? [{ label: `Spent $${w.cost.usd.toFixed(2)}`, icon: 'coins' as const, sub: costWords(w.cost), run: () => {} }] : []),
-      ...(w && git && w.stat?.behind ? behindMenu(w) : []),
-      ...(w && git && w.stat?.conflicts?.length ? conflictItems(w) : []),
-      ...(w?.gitOp && bridge && hasCap(view, 'conflicts') ? [{ label: `${opWords(w.gitOp)}: ${opLeft(w.gitOp)}`, icon: 'conflict' as const, sub: 'Resolve them here', run: () => setDialog({ conflicts: w.id }) }] : []),
-      ...(w?.pr?.stuck ? stuckItems(w) : []),
-      ...(kept ? [{ head: `Followed by ${kept.name}${kept.stopped ? ' (stopped)' : ''}` }, ...keptItems()] : []),
-      ...(made && !kept ? [{ label: `Created by ${made.name}`, icon: made.kind === 'bot' ? ('robot' as const) : ('agent' as const), sub: `this ${made.of}`, run: () => madeGo?.() }] : []),
-      ...(w?.artifacts && w.storage ? [{ label: `Artifacts: ${w.artifacts}`, icon: 'folder' as const, run: toggleArtifacts }] : []),
-      ...(w && !project?.kind && portUp ? [{ label: `Open $PORT ${w.port}`, icon: 'globe' as const, run: () => openPort(w.port) }] : []),
-      ...(tracked.length > 0 ? [{ label: 'Plan limits', icon: 'activity' as const, run: () => setDialog('usage') }] : []),
-      ...(view.dnd ? [{ label: `Quiet ${view.dnd.open ? 'until you end it' : `until ${hhmm(view.dnd.until)}`}: end now`, icon: 'moon' as const, run: () => void call('dndSet', { off: true }).catch(fail) }] : []),
-      ...(settings.recording ? [{ label: 'Recording: show private ones', icon: 'lock' as const, run: () => void call('settingsSet', { recording: false }).catch(fail) }] : []),
-      ...(view.remote ? [{ label: view.remote.url ? 'Remote access on' : 'Remote starting…', icon: 'globe' as const, run: () => setDialog({ section: 'remote' }) }] : []),
-      ...(upd?.latest ? [{ label: upd.status === 'ready' ? 'Restart to update' : `Update to ${upd.latest.version}`, icon: 'download' as const, run: () => setDialog({ section: 'general', spot: 'Updates' }) }] : []),
-    ]
+    const more = Object.values(its).flat()
     return (
       <div className="status sb-phone">
         <SbSay />
@@ -178,7 +243,7 @@ export function statusBarOf(app: AppCtx) {
     )
   }
   return (
-        <div className={`status ${wideBar ? 'wide' : ''}`}>
+        <FitBar className={`status ${wideBar ? 'wide' : ''}`} openMenu={openMenu} items={{ ...its, made: kept ? its.kept : its.made, ctx: [] /* its own click: what fills it, its skills */, ai: [{ label: 'Laki AI', icon: 'ai', run: () => setAiFloat(o => !o) }] }}>
           {wideBar && <span className="sb-foot">{footButtons(labels, true)}</span>}
           <SbSay />
           {/* a page's own (usePageSlot): empty, not drawn */}
@@ -313,7 +378,7 @@ export function statusBarOf(app: AppCtx) {
           )}
           </span>
           <span className="spacer" />
-          <span className="sb-group capsule">
+          <span className="sb-group sb-end capsule">
           {/* U3: the right end: the ports, then the plan's limits; left of the spacer what the open work is (branch, PR, checks) */}
           {ws && ws.browser === undefined && !pageBar && (
             <>
@@ -347,7 +412,7 @@ export function statusBarOf(app: AppCtx) {
             </button>
           )}
           {settings.recording && ( // Recording mode: private workspaces hidden until this is clicked
-            <button className="sb-rec" data-tip="Recording mode: private workspaces and projects are hidden (they keep running). Click to show them" onClick={() => void call('settingsSet', { recording: false }).catch(() => {})}>
+            <button className="sb-rec sb-private" data-tip="Recording mode: private workspaces and projects are hidden (they keep running). Click to show them" onClick={() => void call('settingsSet', { recording: false }).catch(() => {})}>
               <Icon name="lock" size={11} />
               Recording
             </button>
@@ -396,6 +461,6 @@ export function statusBarOf(app: AppCtx) {
               <IconButton icon="gear" title={kt('Settings', 'settings')} keyId="settings" label={labels ? 'Settings' : undefined} page={settingsOf(dialog)} onClick={toSettings} />
             </span>
           )}
-        </div>
+        </FitBar>
   )
 }

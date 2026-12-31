@@ -172,6 +172,8 @@
   tab's workspace in the preview, else main's `open-path` (the app window's only: a folder in Finder, a document of
   `DOCS` in its app (not HTML: L11), anything else, bundles (`BUNDLE`: an Xcode project and a playground too) too, revealed). Files dropped on it (`bridge.pathOf`) are
   pasted as their paths, shell-quoted when they need it; its `preventDefault` keeps the window's folder drop out.
+  V107: a narrow window's bar: `FitBar` measures as its words or width change (a MutationObserver, a ResizeObserver) and marks what goes with `data-folded`, `FOLDS`' order; toolbar.ts `statusFit` picks (24 px of slack before one is back).
+  An item not in `FOLDS` never goes. The ⋯'s lines are the phone's (`its`, by id); one without a line there is put back in the bar and clicked.
 - **`shared/layout.ts`** (the daemon's too): tabs, tmux style. A UI tab is a split tree whose leaves are daemon tabs (sessions), so a
   session is in exactly one tab and nothing nests. Pure functions: `groupsOf` (stored tabs minus ended
   sessions, plus one tab per unplaced session), `move` (a pane or a whole tab to a `Spot`: beside a pane,

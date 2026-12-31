@@ -2469,7 +2469,7 @@ html[data-motion='none'] .app.phone-bar-on > .phone-bar { transition: none; }
 .sb-phone .sb-branch { min-width: 0; overflow: hidden; }
 .sb-phone .pr-status { flex: none; }
 .sb-phone .pr-status :is(.pr-conflict, .pr-stuck, .muted) { display: none; } /* in ⋯ */
-.sb-phone .sb-more { flex: none; display: inline-flex; align-items: center; justify-content: center; height: var(--h-s); min-width: var(--h-s); padding: 0 var(--sp-2); border-radius: var(--r-pill); color: var(--fg); }
+.status .sb-more { flex: none; display: inline-flex; align-items: center; justify-content: center; height: var(--h-s); min-width: var(--h-s); padding: 0 var(--sp-2); border-radius: var(--r-pill); color: var(--fg); }
 .narrow .settings-body { flex-direction: column; }
 .narrow .settings-nav { width: auto; flex-direction: row; overflow-x: auto; padding: var(--sp-3); border-right: none; border-bottom: 1px solid var(--line); scrollbar-width: none; }
 .narrow .settings-nav > button { flex: none; }
@@ -3964,6 +3964,9 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 .status .sb-group.capsule { border-color: color-mix(in srgb, var(--surface-edge) 55%, transparent); background: color-mix(in srgb, var(--ws) var(--ws-mix), color-mix(in srgb, var(--proj) var(--proj-mix), color-mix(in srgb, var(--panel) calc(var(--surface-a) * 0.7), transparent))); transition: border-color var(--t-mid) var(--ease-out), background-color var(--t-mid) var(--ease-out); }
 .status .sb-group.capsule:is(:hover, :focus-within) { border-color: var(--surface-edge); background: color-mix(in srgb, var(--ws) var(--ws-mix), color-mix(in srgb, var(--proj) var(--proj-mix), var(--cap-bg))); }
 .status .sb-group:empty { display: none; }
+/* V107: what has no room is under the ⋯ (StatusBar.tsx FitBar): the branch gives way first, nothing is cut */
+.status .sb-group.sb-end, .status:not(.sb-phone) .sb-group:not(.sb-page) > * { flex: none; } .status:not(.sb-phone) .sb-group:not(.sb-page) > :is(.sb-branch, .sb-flow) { flex: 0 1 auto; min-width: 10ch; }
+.status .sb-group [data-folded], .status > [data-folded] { display: none; }
 /* the scroll edge (ui.tsx ScrollEdge): a list scrolled under its header fades into it instead of a line */
 /* a menu that grows out of its control (ui.tsx growFrom, its opener marked data-grow-menu): the control dims while
    it's open, so the two read as one */
