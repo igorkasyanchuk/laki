@@ -9,6 +9,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The window opens with less to load: About, the first look round, *Add project*, the imports of chats and worktrees and the sidebar's video are read as you open them.
 - A `laki` command or an agent's tool that needs one list (your bots, your extensions) gets that list, not all of Laki's state.
 - A bot can wait for a shell's command (*exit 1, after 12 min*) and for a release from Laki, a line at each stage, instead of checking the screen on a timer: it takes no turn until then.
+- Glance uses the page's whole width: as many columns of cards as fit, with no holes between them, and more of each card's text. Its icon has a dot when something is new, no number.
 
 ## 0.120.0 · Dec 31, 2026
 

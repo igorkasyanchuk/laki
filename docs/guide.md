@@ -3787,7 +3787,7 @@ Appearance › Rail sets the order).
 
 Off until you turn it on (Settings › General › *Pages*). The rail's Glance (⌘K, `laki://glance`) is one page of cards your bots and
 agents keep: what is new, how a release stands, what a check found. They write one with `laki_glance` (MCP) or `laki glance put`;
-the same key updates that card, so a topic stays one card. Cards stand by project, the newest first, and a changed one says
+the same key updates that card, so a topic stays one card. A dot on its icon says something is new. Cards stand by project across the page's whole width, in as many columns as fit, the newest first, and a changed one says
 *new* until you open it (a click on its title). A card may have steps: only you tick them, and its author sees the ticks. The
 pin keeps a card on top; × removes it, with *Undo* in the toast. A card's text is drawn as in a chat: no scripts, nothing loaded
 from the web until you click it. Each bot, and the agents of each workspace, see, change and remove only their own cards. 200

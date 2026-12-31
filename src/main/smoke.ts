@@ -1089,8 +1089,30 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // Usage: the demo's chat outside Laki (scripts/demo.ts) by model, its scan asked first
     ['usage', async () => (await key('Escape')(), calWas === false && (await rpc('settingsSet', { calendar: false })), await rpc('usageDays'), await link('laki://usage')()), '.usage-table'],
     // F283: Glance, on for this step: a card opened, its new mark gone
-    ['glance', async () => (await key('Escape')(), await rpc('settingsSet', { glance: true }), await rpc('glancePut', { key: 'walk', title: 'Release 0.9', md: '3 of 5 steps done', checks: ['Read the notes'], links: ['https://example.com/pr/12'] }),
-      await waitFor(() => has('[data-rail="glance"]'), 'its place in the rail'), await link('laki://glance')(), await waitFor(() => has('.gl-new'), 'the new mark'), await click('.gl-title')()), async () => (await has('.gl-card.open .gl-link')) && !(await has('.gl-new'))],
+    // V133: the page's whole width in columns, each card under the one before; the rail's icon has a dot, never a number
+    ['glance', async () => {
+      await key('Escape')()
+      await rpc('settingsSet', { glance: true })
+      for (const c of (await rpc<{ cards: { id: string }[] }>('glanceList')).cards) await rpc('glanceRemove', { id: c.id })
+      for (let i = 0; i < 7; i++) await rpc('glancePut', { key: `walk-${i}-${Date.now()}`, title: ['Release 0.9', 'Night build', 'Review queue', 'Disk space', 'Week in short', 'Docs cleanup', 'Open questions'][i], md: 'Two slow checks ran again. '.repeat([1, 30, 4, 1, 12, 2, 7][i]), ...(i === 0 && { checks: ['Read the notes'], links: ['https://example.com/pr/12'] }) })
+      await waitFor(() => has('[data-rail="glance"] .rail-dot'), "its dot in the rail")
+      if (await has('[data-rail="glance"] .rail-count')) throw new Error('a number on the Glance icon')
+      await link('laki://glance')()
+      await waitFor(() => has('.gl-new'), 'the new mark')
+      const [wd, h] = w.getSize()
+      const at = () => js<{ lefts: number; over: number }>("(cs => ({ lefts: new Set(cs.map(r => Math.round(r.left))).size, over: cs.filter(r => r.width > 700).length }))([...document.querySelectorAll('.gl-card')].map(e => e.getBoundingClientRect()))")
+      const cols = async (width: number, ok: (n: number) => boolean) => {
+        w.setSize(width, h)
+        await waitFor(async () => (r => ok(r.lefts) && !r.over)(await at()), `its columns at ${width} px`)
+      }
+      try {
+        await cols(1600, n => n > 2)
+        await cols(700, n => n === 1)
+      } finally {
+        w.setSize(wd, h)
+      }
+      await js("[...document.querySelectorAll('.gl-title')].find(e => e.textContent === 'Release 0.9').click()")
+    }, async () => has('.gl-card.open .gl-link')],
     ['glance-off', () => rpc('settingsSet', { glance: false }), async () => !(await has('.glance'))],
     ['ai', link('laki://ai'), '.ai-page'],
     // Bots' Work tab: a bot's workspace listed under its project (Bots on for this step, off after)
