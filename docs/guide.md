@@ -325,7 +325,7 @@ changing it: [AGENTS.md](../AGENTS.md).
 ## Install
 
 Download the dmg (Apple silicon; for Intel, every tenth minor version has one:
-[Laki 0.114.0 for Intel Macs](https://github.com/igorkasyanchuk/laki-releases/releases/tag/v0.114.0)) from
+[Laki 0.120.0 for Intel Macs](https://github.com/igorkasyanchuk/laki-releases/releases/tag/v0.120.0)) from
 [the latest release](https://github.com/igorkasyanchuk/laki-releases/releases/latest): it's signed and notarized, so
 a double-click opens it, and it updates itself (Settings › General › Updates). Drag Laki to Applications. Or with
 Homebrew:

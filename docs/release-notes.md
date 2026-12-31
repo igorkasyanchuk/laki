@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.120.0 · Dec 31, 2026
 
 - A workflow now waits when its first AI call reaches your daily spending cap, even while Laki is loading earlier calls.
 - Update can offer to remove a leftover Git lock even when Git only says “Unable to write index.”
