@@ -8,10 +8,10 @@ import { Icon, IconButton } from './ui'
 
 export function RecapStrip({ tab, call, step, onStep, onTurn }: { tab: TabView; call: (seen?: true) => Promise<Recap | null>; step?: Step; onStep: (s: Step) => void; onTurn: (n: number) => void }) {
   const [r, setR] = useState<Recap | null>(null)
-  const used = useRef(tab.usedAt)
+  const began = useRef(tab.runAt)
   const gone = () => (setR(null), void call(true).catch((e: Error) => console.warn('recap', e.message)))
   useEffect(() => void call().then(setR, (e: Error) => console.warn('recap', e.message)), []) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => void (tab.usedAt !== used.current && ((used.current = tab.usedAt), r && gone())), [tab.usedAt]) // your next message
+  useEffect(() => void (tab.runAt && tab.runAt !== began.current && ((began.current = tab.runAt), r && document.hasFocus() && gone())), [tab.runAt]) // your next message: a turn begun while you're here (a scheduled one while you're away leaves it)
   if (!r || tab.status === 'waiting') return null
   const { files, add, del, check, n } = r.did
   return (

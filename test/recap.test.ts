@@ -1,7 +1,7 @@
 // F123: a workspace you come back to after a day says where it stands (daemon/recap.ts)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { prSince } from '../src/daemon/recap.ts'
@@ -28,19 +28,21 @@ test('F123: none within a day; after it the last ask, what it did and what came 
   const recap = () => rig.rpc('wsRecap', { ws: ws.id })
   const seen = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id).seen
   // looked at in a window, long enough, then another workspace
-  const look = async (after: { ws: string; focused: boolean }) => {
+  const look = async (after: { ws: string; focused: boolean }, at: string | null = ws.id) => {
     const app = await connect(rig)
-    await app.call('view', { tab: tab.id, ws: ws.id, focused: true })
+    await app.call('view', { tab: tab.id, ws: at, focused: true })
     await sleep(200)
     await app.call('view', { tab: null, ...after })
     app.close()
   }
   await turn('add <b>a</b>', 'a.txt')
   assert.equal(await recap(), null, 'never left yet')
-  await look({ ws: other.id, focused: true })
+  await look({ ws: other.id, focused: true }, null) // null: an SSH host's, as App says it: its tab has it
   assert.ok((await until(seen, 'left')).at > 0)
   assert.equal(await recap(), null, 'within a day')
   await turn('and b', 'b.txt')
+  await rig.rpc('turnRewind', { ws: ws.id, n: 2 }) // kept as a turn of its own: not what you asked, nor one that ended
+  assert.equal((await rig.rpc('turnList', { ws: ws.id })).at(-1).rewind, 2)
   // a day later: a PR opened since, a commit on its base
   await rig.stop()
   Object.assign(rig.env, { LAKI_NOW: new Date(Date.now() + 1.2 * DAY).toISOString(), LAKI_NOW_AT: String(Date.now()) })
@@ -76,6 +78,12 @@ test('F123: none within a day; after it the last ask, what it did and what came 
   await rig.rpc('wsRecap', { ws: ws.id, seen: true })
   assert.equal(await recap(), null)
   assert.deepEqual((await seen()).pr, { n: 9, state: 'OPEN', checks: 'fail' })
+})
+
+test('F123: the card goes with your next message: by its turn’s start, as the view sends no usedAt', () => {
+  const src = readFileSync(new URL('../src/renderer/src/RecapStrip.tsx', import.meta.url), 'utf8')
+  assert.match(src, /tab\.runAt !== began\.current/)
+  assert.doesNotMatch(src, /usedAt/)
 })
 
 test('F123: what a PR did since, against how it was', () => {

@@ -3965,7 +3965,7 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 .status .sb-group.capsule:is(:hover, :focus-within) { border-color: var(--surface-edge); background: color-mix(in srgb, var(--ws) var(--ws-mix), color-mix(in srgb, var(--proj) var(--proj-mix), var(--cap-bg))); }
 .status .sb-group:empty { display: none; }
 /* V107: what has no room is under the ⋯ (StatusBar.tsx FitBar): the branch gives way first, nothing is cut */
-.status .sb-group.sb-end, .status:not(.sb-phone) .sb-group:not(.sb-page) > * { flex: none; } .status:not(.sb-phone) .sb-group:not(.sb-page) > :is(.sb-branch, .sb-flow) { flex: 0 1 auto; min-width: 10ch; }
+.status .sb-group.sb-end, .status:not(.sb-phone) .sb-group:not(.sb-page) > * { flex: none; } .status:not(.sb-phone) .sb-group:not(.sb-page) > :is(.sb-branch, .sb-flow) { flex: 0 1 auto; min-width: calc-size(max-content, min(size, 10ch)); } /* a short one is never stretched to it */
 .status .sb-group [data-folded], .status > [data-folded] { display: none; }
 /* the scroll edge (ui.tsx ScrollEdge): a list scrolled under its header fades into it instead of a line */
 /* a menu that grows out of its control (ui.tsx growFrom, its opener marked data-grow-menu): the control dims while

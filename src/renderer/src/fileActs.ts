@@ -9,7 +9,7 @@ type In = {
   fail: (e: unknown) => void
   tabs: TabView[] // the workspace's: the one whose last turn changed what goes is named
   done: (text: string, undo?: () => void) => void
-  redo: (id: string, then: () => void) => void
+  redo: (id: string, then: () => void) => Promise<unknown> // rejects when it's refused: the Undo stays to try again (recent.ts)
   moved?: (from: string, to: string) => void // the open previews follow it
 }
 export const fileActs = ({ call, fail, tabs, done, redo, moved }: In): FileOps => ({

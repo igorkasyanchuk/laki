@@ -131,7 +131,7 @@ export function panelApisOf(r: PanelApisIn) {
     unfloat: bridge?.floatSim && (device => bridge!.floatSim!(device, w.id, false)),
     menu: (e, path, dir, more) => openMenu(e, [...fileMenu(w, path, dir), ...(more ?? [])]),
     ...(hasCap(view, 'file.ops') && {
-      fileOps: () => import('./fileActs').then(m => m.fileActs({ call: (method, p) => api.call(method, { ws: w.id, ...p }), fail, tabs: view!.tabs.filter(t => t.workspace === w.id), done, redo: (id, then) => void redo(w, id, then).then(() => {}, () => {}), moved: (a, b) => movedFile(w.id, a, b) })), // redo: call's toast says why
+      fileOps: () => import('./fileActs').then(m => m.fileActs({ call: (method, p) => api.call(method, { ws: w.id, ...p }), fail, tabs: view!.tabs.filter(t => t.workspace === w.id), done, redo: (id, then) => redo(w, id, then), moved: (a, b) => movedFile(w.id, a, b) })),
     }),
     fileItems: path => fileMenu(w, path, false, false), // its menu has View as page already (webItems)
     look: bridge?.quickLook && !w.host ? (path, storage) => (storage ? w.storage : w.path) && bridge!.quickLook!(`${storage ? w.storage : w.path}/${path}`) : undefined, // host: SSH or a codespace, no file here

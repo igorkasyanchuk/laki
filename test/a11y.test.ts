@@ -86,6 +86,7 @@ test("U179: the workflow editor's own ⌘Z is never the last archive's: it marks
   assert.match(src('keydown.ts'), /k === 'z'[^\n]*!ownUndo\(\)/)
   // an Undo that drops its promise says Undone when it was refused, and the next ⌘Z takes back something older (recent.ts)
   for (const f of ['App.tsx', 'WsRemove.tsx', 'PanelApis.tsx', 'Sidebar.tsx', 'Body.tsx', 'Board.tsx', 'Workflows.tsx', 'ExtCfg.tsx']) assert.doesNotMatch(src(f), /(?:toast|done)\([^\n]*, \(\) => void (?:queueSave|redo|restore|Promise\.all|api\.add|(?:api\.)?call\('(?:wsTrashRestore|wsRestore|flowRestore|widgetRestore|leftoverBack|fileWrite|hunkRedo|queueSet))/, f)
+  for (const f of ['PanelApis.tsx', 'NewWindow.tsx']) assert.match(src(f), /fileOps: [^\n]*redo: \(id, then\) => (?!void)/, `${f}: a delete's Undo (fileActs.ts)`)
 })
 
 test("U181: each page with a filter marks it for ⌘F (keydown.ts), and names the key that's bound", () => {

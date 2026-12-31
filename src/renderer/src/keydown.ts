@@ -20,7 +20,7 @@ import { paneBeside, tabsOf } from '../../shared/layout'
 const pageFind = (app: AppCtx) => {
   if (!isPlace(app.dialog) || document.querySelector('dialog[open], .ask-overlay, .overlay')) return false
   const [box, text] = ['[data-page-find]', '[data-find=page]'].map(q => [...document.querySelectorAll<HTMLElement>(q)].find(x => x.offsetParent))
-  const at = pageFindAt({ last: app.findIn('has'), filter: !!box && document.activeElement !== box /* pressed again there: the text */, text: !!text })
+  const at = pageFindAt({ last: app.findIn('has'), filter: !!box && !(text && document.activeElement === box) /* pressed again there: the text, if there's one */, text: !!text })
   return !!at && (() => (at === 'last' ? app.findIn('page') : at === 'filter' ? (box!.focus(), (box as HTMLInputElement).select()) : text!.dispatchEvent(new Event('laki-find'))))
 }
 export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: boolean) {

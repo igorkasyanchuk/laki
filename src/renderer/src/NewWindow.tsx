@@ -499,7 +499,7 @@ export function PanelWindow() {
     sourceGuess: words => api.call<string[]>('sourceGuess', { ws, words }).catch(() => []),
     sim: <T,>(p: ParamsOf<'sim'>) => api.call<T>('sim', p),
     menu: (e, path, _dir, more) => fileMenu(e, path, false, more),
-    ...(hasCap(view, 'file.ops') && { fileOps: () => import('./fileActs').then(m => m.fileActs({ call: (method, p) => api.call(method, { ws, ...p }), fail, tabs: agentTabs, done, redo: (id, then) => void redo(id, then) })) }),
+    ...(hasCap(view, 'file.ops') && { fileOps: () => import('./fileActs').then(m => m.fileActs({ call: (method, p) => api.call(method, { ws, ...p }), fail, tabs: agentTabs, done, redo: (id, then) => api.call('hunkRedo', { ws, id }).then(() => (then(), done('Back as it was'))) })) }),
     look: bridge?.quickLook && !w.host ? (path, storage) => (r => r && bridge!.quickLook!(`${r}/${path}`))(storage ? w.storage : w.path) : undefined,
     drag: bridge?.dragOut && !w.host ? (path, storage) => (r => r && bridge!.dragOut!(`${r}/${path}`, r))(storage ? w.storage : w.path) : undefined,
     web: (path, at, line) => void api.call<{ url: string }>('fileWeb', { ws, path, at, line }).then(r => openExternal(r.url), fail),

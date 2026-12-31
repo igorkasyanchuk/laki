@@ -46,4 +46,4 @@
 
 U184, the Files tab's own file actions: FilesTab.tsx (lazy) renames in the row (`ren`; `want`: the row to focus once the list has it) and hands *Rename…*, *Duplicate*, *Delete* to `PanelApi.menu` as `more`.
 `PanelApi.fileOps` loads fileActs.ts; App's `movedFile` puts open previews on the new path. The daemon's fileMoves.ts: every path through `inside` and never `.git`; `fileRm` keeps each file as a blob
-(`hash-object --no-filters`, so byte for byte), its folders and which are programs in an Undo record (`gone`), which `hunkRedo` refuses to put over a file made since; `{ ask }`: no Undo there, call again with `sure`.
+(`hash-object --no-filters`, so byte for byte), its folders and which are programs in an Undo record (`gone`), which `hunkRedo` refuses to put over a file made since (one there as it was is left: an Undo cut short goes on, and a delete that stops half way is taken back by it); `{ ask }`: no Undo there, call again with `sure`.

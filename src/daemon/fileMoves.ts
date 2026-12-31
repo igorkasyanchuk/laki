@@ -2,18 +2,28 @@
 // and here). What goes is kept as git blobs first, so Undo (files.ts hunkRedo) brings it back as it was; where it can't
 // (no git repo, a link, a file over 20 MB) the caller hears why and asks. ponytail: Laki's own Undo, not Finder's Trash, so
 // it works on a host too; a folder over 200 files or 20 MB is refused: Finder's or a terminal's to delete
+import { realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { Workspace } from '../shared/types.ts'
-import { exec, findWs, git, state } from './core.ts'
-import { inside, keepUndo } from './files.ts'
+import { exec, findWs, firstLine, git, state } from './core.ts'
+import { hunkRedo, inside, keepUndo } from './files.ts'
 
 const FILES = 200
 const KB = 20 * 1024
 const sh = (ws: Workspace, script: string, ...args: string[]) =>
   exec(ws, 'sh', ['-c', script, 'sh', ...args]).then(r => String(r.stdout), e => Promise.reject(new Error(String(e.stderr || e.message).trim().split('\n').at(-1))))
-// its path in the workspace, never .git's (any case: macOS's volumes don't tell .GIT from .git); ./ before it for sh's tools
+const GIT = /(^|\/)\.git(\/|$)/i // any case: macOS's volumes don't tell .GIT from .git
+const real = (p: string): string => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return real(dirname(p)) // not made yet: the nearest folder that is
+  }
+}
+// its path in the workspace, never .git's, nor through a link to it (ponytail: here only, a host's by its name); ./ before it for sh's tools
 const relOf = (ws: Workspace, path: unknown) => {
   const rel = inside(ws, String(path ?? '')).slice(ws.path.length + 1)
-  if (/(^|\/)\.git(\/|$)/i.test(rel)) throw new Error(".git is git's own: not through Laki")
+  if (GIT.test(rel) || (!ws.host && GIT.test(real(dirname(join(ws.path, rel))).slice(realpathSync(ws.path).length + 1)))) throw new Error(".git is git's own: not through Laki")
   return rel
 }
 const HERE = `[ -e "$1" ] || [ -L "$1" ] || { echo "\${1#./} isn't there" >&2; exit 1; };`
@@ -61,9 +71,13 @@ export async function fileRm(o: { ws: string; path: string; sure?: boolean }): P
   const rm = () => exec(ws, 'rm', ['-rf', '--', rel])
   if (why) return await rm(), {}
   const list = async (...more: string[]) => (await sh(ws, 'f=$1; shift; find "$f" "$@" -print0', `./${rel}`, ...more)).split('\0').filter(Boolean).map(p => p.slice(2))
-  const [paths, dirs, run] = [await list('-type', 'f'), await list('-type', 'd'), new Set(await list('-type', 'f', '-perm', '-100'))]
+  const [paths, dirs, run, own] = [await list('-type', 'f'), await list('-type', 'd'), new Set(await list('-type', 'f', '-perm', '-100')), new Set(await list('-type', 'f', '!', '-perm', '-040'))]
   const blobs = paths.length ? (await git(ws, 'hash-object', '-w', '--no-filters', '--', ...paths)).split('\n') : [] // no filters: LFS's or line endings' would keep other bytes
-  const kept = keepUndo(ws, { gone: true, dirs, files: paths.map((path, i) => ({ path, blob: blobs[i], ...(run.has(path) && { x: true as const }) })) })
-  await rm()
+  const kept = keepUndo(ws, { gone: true, dirs, files: paths.map((path, i) => ({ path, blob: blobs[i], ...(run.has(path) && { x: true as const }), ...(own.has(path) && { own: true as const }) })) })
+  // stopped half way (a file that isn't yours to delete, as Docker leaves them): what went comes back, as no toast would offer its Undo
+  await rm().catch(async e => {
+    const back = await hunkRedo({ ws: ws.id, id: kept.id }).then(() => true, () => false)
+    throw new Error(`${firstLine(e)}: ${back ? 'nothing was deleted' : "part of it is deleted and couldn't be put back"}`)
+  })
   return kept
 }

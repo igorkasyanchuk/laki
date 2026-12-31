@@ -14,14 +14,14 @@ type Look = { tab: string | null; focused: boolean; shown?: boolean; ws?: string
 const front = new WeakMap<Conn, { ws: string; at: number }>()
 const prSeen = (pr?: PR): SeenPR | undefined => pr && { n: pr.number, state: pr.state, checks: pr.checks, ...(pr.review && { review: pr.review }) }
 function mark(ws: Workspace, now: number) {
-  const pr = prSeen(prs.get(ws.id))
+  const pr = prSeen(prs.get(ws.id)) ?? ws.seen?.pr // not read yet (a restart, no network): as it was, or it would say it opened since
   ws.seen = { at: now, ...(pr && { pr }) }
   save(), changed()
 }
 // a window's view as it changes (none: it closed). Only looked away from (another app in front): a recap that's due stays
 // for when you're back, as a moment in the browser isn't having read it
 export function looked(c: Conn, v?: Look, now = clock()) {
-  const ws = v && (v.ws === undefined ? state.tabs.find(t => t.id === v.tab)?.workspace : v.ws)
+  const ws = v && (v.ws ?? state.tabs.find(t => t.id === v.tab)?.workspace) // null with a tab: an SSH host's (App.tsx wsHere); under a page: no tab either
   const here = v?.focused && v.shown !== false ? ws : undefined
   const was = front.get(c)
   if (was?.ws === here) return
@@ -54,7 +54,7 @@ export async function wsRecap(o: { ws: string; seen?: boolean }): Promise<Recap 
   const { at, pr: then } = ws.seen ?? {}
   if (state.settings?.recap === false || ws.archived || at === undefined || clock() - at < AWAY) return null
   if (state.tabs.some(t => t.workspace === ws.id && rtOf(t.id).status === 'waiting')) return null
-  const turns = turnList({ ws: ws.id })
+  const turns = turnList({ ws: ws.id }).filter(t => t.rewind === undefined) // a rewind of yours is kept as one too: nothing you asked
   const last = turns.at(-1)
   if (!last) return null
   const ended = turns.filter(t => t.ended > at).length

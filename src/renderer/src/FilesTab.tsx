@@ -76,15 +76,19 @@ export function FilesTab({ api, ws, root, onRoot }: { api: PanelApi; ws: string;
   const [ren, setRen] = useState<{ path: string; err?: string; tried?: string }>()
   const want = useRef('')
   const again = (p: string, to?: string) => {
-    if (to) (want.current = to), setSel(to), setOpen(o => new Set([...o].map(x => (x === p || x.startsWith(`${p}/`) ? to + x.slice(p.length) : x))))
-    setMade(m => m.flatMap(x => (x !== p && !x.startsWith(`${p}/`) ? [x] : to ? [to + x.slice(p.length)] : [])))
+    const its = (x: string) => x === p || x.startsWith(`${p}/`)
+    if (to) setSel(s => (its(s) ? to + s.slice(p.length) : s))
+    setOpen(o => new Set([...o].flatMap(x => (!its(x) ? [x] : x in under ? [] : [to ? to + x.slice(p.length) : x]))))
+    setUnder(u => Object.fromEntries(Object.entries(u).filter(([k]) => !its(k)))) // an ignored folder's entries, read as it opened: gone with it
+    setMade(m => m.flatMap(x => (!its(x) ? [x] : to ? [to + x.slice(p.length)] : [])))
     for (const d of new Set([parentOf(p), to ? parentOf(to) : ''])) if (d in under) void api.files({ under: d }).then(r => setUnder(u => ({ ...u, [d]: r.files })), () => setUnder(({ [d]: _, ...u }) => u)) // it went with it
     reload()
   }
   const rename = async (p: string, name: string) => {
     const to = [parentOf(p), name.trim()].filter(Boolean).join('/')
+    const keys = want.current === p // ⏎: its row next; a click elsewhere keeps the focus it took
     want.current = ''
-    await api.fileOps!().then(o => o.move(p, to)).then(x => (setRen(undefined), again(p, x)), (e: Error) => (setRen({ path: p, err: e.message, tried: name }), requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('.sp-ren')?.focus())))
+    await api.fileOps!().then(o => o.move(p, to)).then(x => (setRen(undefined), again(p, x), keys && (want.current = x)), (e: Error) => (setRen({ path: p, err: e.message, tried: name }), requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('.sp-ren')?.focus())))
   }
   const dup = (p: string) => void api.fileOps!().then(o => o.copy(p)).then(x => x && (again(x), (want.current = x)))
   const rm = (p: string) => void api.fileOps!().then(o => o.rm(p, () => again(p)))
@@ -199,7 +203,7 @@ export function FilesTab({ api, ws, root, onRoot }: { api: PanelApi; ws: string;
         onKeyDown={e => {
           const p = (e.target as HTMLElement).dataset.path
           const key = !art && api.fileOps && p !== undefined && !e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === 'F2' && !e.metaKey ? () => startRen(p) : e.key === 'Backspace' && e.metaKey ? () => rm(p) : undefined)
-          if (key) return e.preventDefault(), e.stopPropagation(), key()
+          if (key) return e.preventDefault(), e.stopPropagation(), e.repeat ? undefined : key() // held: once, or ⌘⌫ would go on to the folder the focus falls to
           treeKey(e, {
             space: el => (p => (kids.has(p) && !query ? el.click() : (look(p) || (() => go(p)))()))(el.dataset.path!),
             cmdEnter: el => (p => (kids.has(p) && !query ? el.click() : art ? art.open(p) : api.openFile(p)))(el.dataset.path!), // as a double click

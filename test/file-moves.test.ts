@@ -32,6 +32,11 @@ test('U184: a rename never over what is there, nor out of the workspace; a copy 
     for (const path of ['.git', '.GIT', 'src/.git/x']) await assert.rejects(call(m, path, { to: 'y' }), /\.git is git's own/, `${m} ${path}`)
   }
   await assert.rejects(call('fileMove', 'src', { to: '../out' }), /not a path inside/)
+  // a link to a .git folder: not through it, the link itself is a file as any
+  mkdirSync(f('in/.git/hooks'), { recursive: true })
+  symlinkSync('in/.git', f('g'))
+  await assert.rejects(call('fileMove', 'new/deep/A2.ts', { to: 'g/hooks/pre-commit' }), /\.git is git's own/)
+  assert.deepEqual(await call('fileMove', 'g', { to: 'g2' }), { path: 'g2' })
   // a copy, then another
   assert.equal((await call('fileCopy', 'new/deep/A2.ts')).path, 'new/deep/A2 copy.ts')
   assert.equal((await call('fileCopy', 'new/deep/A2 copy.ts')).path, 'new/deep/A2 copy 2.ts')
@@ -45,6 +50,7 @@ test('U184: a rename never over what is there, nor out of the workspace; a copy 
   chmodSync(f('src/lib/run.sh'), 0o755)
   writeFileSync(f('src/x.bin'), Buffer.from([0, 255, 10, 13]))
   writeFileSync(f('src/x.log'), 'log')
+  writeFileSync(f('src/key.log'), 'fake', { mode: 0o600 })
   mkdirSync(f('src/empty'))
   const { id } = await call('fileRm', 'src')
   assert.ok(!existsSync(f('src')))
@@ -52,12 +58,40 @@ test('U184: a rename never over what is there, nor out of the workspace; a copy 
   assert.equal(readFileSync(f('src/crlf.ts'), 'utf8'), 'a\r\nb\r\n', 'byte for byte')
   assert.deepEqual([...readFileSync(f('src/x.bin'))], [0, 255, 10, 13])
   assert.ok(statSync(f('src/lib/run.sh')).mode & 0o100 && !(statSync(f('src/x.log')).mode & 0o100) && existsSync(f('src/empty')))
+  assert.equal(statSync(f('src/key.log')).mode & 0o077, 0, 'its owner’s alone, as it was')
   assert.equal(readFileSync(f("src/it's -b.ts"), 'utf8'), 'b\n')
   // made again meanwhile: Undo leaves it
   const one = await call('fileRm', 'src/crlf.ts')
   writeFileSync(f('src/crlf.ts'), 'mine\n')
   await assert.rejects(rig.rpc('hunkRedo', { ws: ws.id, id: one.id }), /src\/crlf\.ts is there again/)
   assert.equal(readFileSync(f('src/crlf.ts'), 'utf8'), 'mine\n')
+  // one deleted while another's Undo writes its files back: its own Undo is kept
+  mkdirSync(f('lots'))
+  for (let i = 0; i < 120; i++) writeFileSync(f(`lots/${i}`), `${i}`)
+  const lots = await call('fileRm', 'lots')
+  const back = rig.rpc('hunkRedo', { ws: ws.id, id: lots.id })
+  const log = await call('fileRm', 'src/x.log')
+  await back
+  await rig.rpc('hunkRedo', { ws: ws.id, id: log.id })
+  assert.ok(existsSync(f('lots/119')) && existsSync(f('src/x.log')))
+  // an Undo cut short after its first file: again, it brings the rest
+  mkdirSync(f('cut'))
+  for (const x of ['1', '2', '3']) writeFileSync(f(`cut/${x}`), x)
+  const cut = await call('fileRm', 'cut')
+  mkdirSync(f('cut'))
+  writeFileSync(f('cut/1'), '1')
+  await rig.rpc('hunkRedo', { ws: ws.id, id: cut.id })
+  assert.deepEqual(['1', '2', '3'].map(x => readFileSync(f(`cut/${x}`), 'utf8')), ['1', '2', '3'])
+  // a delete that stops half way: refused, everything there still (root deletes it all)
+  if (process.getuid!() !== 0) {
+    mkdirSync(f('half/locked'), { recursive: true })
+    writeFileSync(f('half/a'), 'a')
+    writeFileSync(f('half/locked/b'), 'b')
+    chmodSync(f('half/locked'), 0o555)
+    await assert.rejects(call('fileRm', 'half'), /Permission denied: nothing was deleted/)
+    assert.ok(existsSync(f('half/a')) && existsSync(f('half/locked/b')))
+    chmodSync(f('half/locked'), 0o755)
+  }
   // no Undo: a link asks first; too much: refused
   symlinkSync('src/x.log', f('link'))
   assert.deepEqual(await call('fileRm', 'link'), { ask: "it's a link" })
