@@ -544,3 +544,4 @@ needs no bump: `settingsSet` keeps any field.
 533: a bot's task's `due` (`botTasks`, `botTask`'s `due`), `botTaskStuck`'s `due`, `BotStuck.due` (A342); cap `bot.due`
 534: a bot's `wakeWhole`, a wake-up message's `spent` (A358); cap `wake.short`
 535: `widgetLog` from a page with `level: 'error'` (`line`, `col`, `full`; `fine`), `WidgetView.pageErr`, Check's script errors (F261)
+536: extensions' settings of type `folder`, `project` and `branch` (F263)

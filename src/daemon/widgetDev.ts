@@ -11,12 +11,13 @@ import { actionCmd, actionMenu, binsIn, manifestCheck, needsOf, SECRET, toolOf }
 import { LINES_MAX, shapeOf, STARTER_KINDS, type StarterKind, STARTERS, uiFor } from '../shared/widgetStarters.ts'
 import { reservedIn, uiCheck, type UiProblem } from '../shared/widgetUi.ts'
 import { capSays } from './widgetSpend.ts'
-import { agentRoots, binOn, configOf, dataOf, devRoots, type Entry, envOf, fetchable, find, foldersIn, guarded, home, htmlOf, idOf, isObj, keep, keyOf, type Manifest, manifestOf, metaOf, oneFile, onOf, optionsOf, pathOf, readStore, refetch, repoRoots, runs, RUNS, scanWidgets, scoped, type Source, sourceOf, sourceOk, stopAgents, storePath, templatesError, typedOf, under, whence, widgetHome, widgetRun, widgets, wLog, writeStore, wsEnv, wsOf } from './widgets.ts'
+import { agentRoots, binOn, configOf, dataOf, devRoots, type Entry, envOf, fetchable, find, foldersIn, guarded, home, htmlOf, idOf, isObj, keep, keyOf, type Manifest, manifestOf, metaOf, oneFile, onOf, optionsOf, pathOf, readStore, refetch, repoRoots, runs, RUNS, scanWidgets, scoped, type Source, sourceOf, sourceOk, stopAgents, storePath, templatesError, under, whence, widgetHome, widgetRun, widgets, wLog, writeStore, wsEnv, wsOf } from './widgets.ts'
 import { stopStream, streaming, streamOf, streamSync } from './widgetEvents.ts'
 import { agentCaller, changed, sessions, settingsSet, shellCwd, state } from './core.ts'
 import { heldNamed, scriptText } from './widgetEnv.ts'
 import { filesIn, statOf } from './widgetFiles.ts'
 import { pageErrOf } from './widgetLogs.ts'
+import { pickProblems } from './widgetPicks.ts'
 import { ungrant } from './widgetTools.ts'
 import { dir } from './dir.ts'
 
@@ -33,7 +34,7 @@ export function widgetRuns(o: { id: string; data?: boolean; ws?: string }): Widg
   const env = Object.fromEntries(
     Object.entries(envOf(w, { LAKI_REFRESH_REASON: runs.get(k)?.[0]?.reason ?? 'schedule', ...wsEnv(w, x) }))
       .filter(([k]) => /^(WIDGET_|LAKI_)/.test(k) || k === 'PATH' || k === 'PORT')
-      .map(([k, v]) => [k, k === 'LAKI_WIDGET_CONFIG' ? JSON.stringify(Object.fromEntries(Object.entries(typedOf(w, true)).map(([n, x]) => [n, masked.has(n) ? '••••' : x]))) : [...masked].some(n => k === `WIDGET_${n.toUpperCase()}`) ? '••••' : v])
+      .map(([k, v]) => [k, k === 'LAKI_WIDGET_CONFIG' ? JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(v) as Record<string, unknown>).map(([n, x]) => [n, masked.has(n) ? '••••' : x]))) : [...masked].some(n => k === `WIDGET_${n.toUpperCase()}`) ? '••••' : v])
       .sort(([a], [b]) => a.localeCompare(b)),
   )
   return { runs: list, env, fixtures: fixturesOf(w), devError: w.devError, mock: metaOf(w, x?.id).mock, ...(streaming(w) && { stream: streamOf(w.id) }), ...(data !== undefined && { data: data.length > 256 << 10 ? undefined : data, big: data.length > 256 << 10 || undefined }) }
@@ -282,6 +283,7 @@ async function checkOne(x: Source, run: boolean, ws?: string, agent = false): Pr
   for (const b of used.filter(b => !needs.bins.includes(b))) say('warn', `${head} needs`, `${b}: its commands run it, not in needs.bins: add it ("needs": { "bins": [${[...needs.bins, b].map(n => JSON.stringify(n)).join(', ')}] }) and Laki says when a Mac doesn't have it`)
   for (const b of needs.bins.filter(b => !binOn(b))) say('warn', `${head} needs`, `${b} isn't on this Mac's PATH (what its commands get)`)
   if (needs.bins.length && needs.bins.every(binOn) && used.every(b => needs.bins.includes(b))) say('ok', `${head} needs`, `${needs.bins.join(', ')}: on this Mac`)
+  if (here) for (const p of pickProblems(here)) say('warn', `${head} config.${p.key}`, p.text) // F263
   const its = { dir: x.d, m: m as Manifest }
   for (const k of heldNamed(its, ...cmds, scriptText(its))) say('warn', `${head} needs`, `${k}: Hide secrets keeps it from its commands: add it ("needs": { "env": [${[...needs.env, k].map(n => JSON.stringify(n)).join(', ')}] }) if it uses this Mac's`)
   if (typeof m.script === 'string') {

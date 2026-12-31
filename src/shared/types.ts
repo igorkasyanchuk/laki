@@ -2216,7 +2216,7 @@ export const doctorText = (rows: [string, string, string?][]) => rows.map(([m, w
 // a widget's setting (widget.json config): its kind (text, number, bool: an on/off, choice: one of choices, list: words
 // or names, kept joined by commas; secret: a token, kept in <data>/widget-secrets.json and given only to its fetch and
 // actions), what Settings calls it and says under it
-export type WidgetOption = { key: string; type: 'text' | 'number' | 'bool' | 'choice' | 'list' | 'secret'; label?: string; hint?: string; choices?: string[]; set?: boolean; required?: boolean } // secret: a token, never in the view (its config ''), set: it has one; required: it needs one (WidgetView.missing)
+export type WidgetOption = { key: string; type: 'text' | 'number' | 'bool' | 'choice' | 'list' | 'secret' | 'folder' | 'project' | 'branch' /* F263 */; label?: string; hint?: string; choices?: string[]; set?: boolean; required?: boolean } // secret: a token, never in the view (its config ''), set: it has one; required: it needs one (WidgetView.missing)
 // view: the full view's dialog, small, medium or large; config: each setting as text (a bool's '1' or '')
 // button: it shows as a button (a rail or foot place, or no preview of its own): icon (one of the app's icons, or a
 // character or two), label, badge (a count on it) and tip, filled from its data; click: the action a click runs (none:
@@ -2462,7 +2462,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 535
+export const API = 536
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

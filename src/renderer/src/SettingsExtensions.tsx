@@ -6,6 +6,7 @@ import { ICONS } from '../../shared/icons'
 import { UI_TYPES, type UiProblem } from '../../shared/widgetUi'
 import { type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Icon, IconButton, Switch, useMenu } from './ui'
+import { api as daemon, bridge } from './api'
 import { ChipsInput } from './ChipsInput' // Ship's Reviewers too
 import { Group, Says } from './SettingsKit'
 import { BARS, extMenuItems, fits, flipPlace, PLACES, SIZES } from './extMenu'
@@ -71,9 +72,39 @@ export { ChipsInput }
 const enter = (e: KeyEvent<HTMLInputElement>) => e.key === 'Enter' && e.currentTarget.blur()
 
 
+// F263: a folder (macOS's own dialog; typed in a browser elsewhere), a project of Laki's, a branch of the project beside it
+// (none picked, or no such setting: typed). One kept that's gone stays in the list, said so
+function PickField({ o, name, value, of, onSet }: { o: WidgetOption; name: string; value: string; of?: string; onSet: (v: string) => void }) {
+  const [items, setItems] = useState<{ id: string; name: string }[]>()
+  useEffect(() => {
+    let live = true
+    const got = o.type === 'project' ? daemon.call('state', { pick: ['projects'] }).then(v => v.projects.filter(p => !p.kind && !p.host && !p.archived).map(p => ({ id: p.id, name: p.name }))) : o.type === 'branch' && of ? daemon.call('branches', { project: of }).then(b => b.branches.map(x => ({ id: x, name: x }))) : undefined
+    setItems(undefined)
+    got?.then(x => live && setItems(x), () => live && setItems(undefined)) // none to pick from: typed
+    return () => void (live = false)
+  }, [o.type, of])
+  const now = items?.find(x => x.id === value)?.id ?? items?.find(x => x.name === value)?.id ?? value // widget.json's default may name it
+  return (
+    <label className="wo" data-key={o.key}>
+      <span data-tip={o.hint}>{name}</span>
+      {items ? (
+        <select value={now} onChange={e => onSet(e.target.value)}>
+          <option value="">{o.hint ?? 'none'}</option>
+          {!!now && !items.some(x => x.id === now) && <option value={value}>{value} (gone)</option>}
+          {items.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+      ) : (
+        <span className="wo-secret">
+          <input key={value} className="mono" defaultValue={value} placeholder={o.hint} spellCheck={false} onKeyDown={enter} onBlur={e => e.target.value !== value && onSet(e.target.value)} />
+          {o.type === 'folder' && bridge && <button type="button" className="small" onClick={() => void bridge!.pickFolder().then(p => p && onSet(p))}>Choose…</button>}
+        </span>
+      )}
+    </label>
+  )
+}
 // one setting of a widget, as its kind takes it, its hint in the empty box (and the name's tooltip); saved as it
 // changes (text and numbers as you leave the box)
-function WidgetOptionField({ o, value, onSet }: { o: WidgetOption; value: string; onSet: (v: string) => void }) {
+function WidgetOptionField({ o, value, of, onSet }: { of?: string /* F263: a branch's: the project setting beside it */; o: WidgetOption; value: string; onSet: (v: string) => void }) {
   const name = o.label || o.key
   if (o.type === 'bool')
     return (
@@ -98,6 +129,7 @@ function WidgetOptionField({ o, value, onSet }: { o: WidgetOption; value: string
         </span>
       </label>
     )
+  if (o.type === 'folder' || o.type === 'project' || o.type === 'branch') return <PickField o={o} name={name} value={value} of={of} onSet={onSet} />
   return (
     <label className="wo" data-key={o.key}>
       <span data-tip={o.hint}>{name}</span>
@@ -527,7 +559,7 @@ export function WidgetCard({ w, api }: { w: WidgetView; api: WidgetsApi }) {
         <WcSec title="Its settings" hint="What its widget.json asks for; each change fetches again">
           <div className="wc-opts">
             {options.map(o => (
-              <WidgetOptionField key={o.key} o={o} value={w.config[o.key] ?? ''} onSet={v => void api.set(w.id, { config: { [o.key]: v } })} />
+              <WidgetOptionField key={o.key} o={o} value={w.config[o.key] ?? ''} of={o.type === 'branch' ? w.config[options.find(x => x.type === 'project')?.key ?? ''] : undefined} onSet={v => void api.set(w.id, { config: { [o.key]: v } })} />
             ))}
           </div>
         </WcSec>

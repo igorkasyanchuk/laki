@@ -75,8 +75,9 @@ number; put the words in \`tip\`. Add them only when the user asks.
   \`none\` (alone: nowhere, no ui needed; it runs in the background, its fetch and \`on\` events, and speaks with
   \`notify\`, toasts, dialogs and alerts).
 - \`config\`: the settings the user fills in: a default (text, \`true\`/\`false\`, a number) or \`{ "type": text | number |
-  bool | choice | list | secret, "label", "hint", "default", "choices", "required" }\`. Never hard-code a repo, login or token: make it a
-  setting; a token, key or password is \`"type": "secret"\` (only its fetch and actions get it; its ui and page see it empty).
+  bool | choice | list | secret | folder | project | branch, "label", "hint", "default", "choices", "required" }\`. Never hard-code a repo, login or token: make it a
+  setting; a token, key or password is \`"type": "secret"\` (only its fetch and actions get it; its ui and page see it empty). A path is a \`folder\`, a repo of the user's a \`project\`, its branch a \`branch\` (the user picks; $WIDGET_<NAME>
+  is the full path, the project's folder with its id in $WIDGET_<NAME>_ID, the name; only the user sets them; an older Laki shows a plain field: \`needs.laki\` 0.121).
   \`"required": true\`: it can't work without it (its cell says *Set <label>* until it's filled).
 - \`fetch\`: a shell command (\`/bin/sh -c\` in the widget's folder: \`sh fetch.sh\`, \`python3 fetch.py\`), or \`script\`: a
   JS file Laki's node runs, \`export default async ({ config, last }) => data\` (\`last\`: the previous data). What it prints
@@ -188,7 +189,7 @@ ${Object.entries(FACTS).map(([k, v]) => `  - \`${k}\`: ${v}`).join('\n')}
 - One file is a whole extension too: \`prs.5m.sh\` (its id, how often: \`5m\`, \`1h\`), executable or with a \`#!\` line,
   printing JSON, its widget.json in comment lines: \`<laki.name>PRs</laki.name>\`, \`<laki.place>status</laki.place>\`,
   \`<laki.size>2x1</laki.size>\`, \`<laki.ui>{"type": "text", "value": "{{n}} open"}</laki.ui>\`, \`<laki.sample>{"n": 3}</laki.sample>\`, settings as
-  \`<laki.var>text(REPO="acme/web"): Repo</laki.var>\` (text, number, bool, choice(a,b)), \`$WIDGET_REPO\` in it;
+  \`<laki.var>text(REPO="acme/web"): Repo</laki.var>\` (text, number, bool, choice(a,b), folder, project, branch), \`$WIDGET_REPO\` in it;
   \`<laki.needs>jq gh laki 0.54 $GITHUB_TOKEN</laki.needs>\` its needs (a secret-looking variable of the Mac it uses, as $NAME;
   widget.json: \`"needs": { "env": ["GITHUB_TOKEN"] }\`: without it Hide secrets keeps it back).
 

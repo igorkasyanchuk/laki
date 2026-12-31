@@ -3,7 +3,7 @@
 import { capOk, capSays, spentMore } from '../src/daemon/widgetSpend.ts'
 import { strict as assert } from 'node:assert'
 import { createServer } from 'node:http'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { rmSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, sleep, until, shared } from './helpers.ts'
@@ -517,4 +517,45 @@ test('S114: a page’s network: off, the exact https origins you list, or all; c
   await rig.rpc('widgetSet', { id: 'dash', net: true })
   await rig.rpc('widgetSet', { id: 'dash', net: false, agent: true }) // off is anyone's
   assert.match(await csp(), off)
+})
+
+test('F263: a folder, a project and a branch as a fetch gets them: a full path, the project’s folder and id, the name; a private one in Recording mode empty; only yours to set; Check says one that is gone', async t => {
+  const rig = await fresh(t)
+  const dir = join(rig.data, 'widgets', 'picks')
+  mkdirSync(dir, { recursive: true })
+  mkdirSync(join(rig.home, 'notes'))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  writeFileSync(join(dir, 'widget.json'), JSON.stringify({
+    name: 'Picks',
+    config: { notes: { type: 'folder' }, repo: { type: 'project' }, branch: { type: 'branch' } },
+    fetch: `printf '{"notes":"%s","repo":"%s","id":"%s","branch":"%s","config":%s}' "$WIDGET_NOTES" "$WIDGET_REPO" "$WIDGET_REPO_ID" "$WIDGET_BRANCH" "$LAKI_WIDGET_CONFIG"`,
+  }))
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'picks', on: true })
+  const got = async () => {
+    await until(async () => (await rig.rpc('widgetRun', { id: 'picks' }).catch(() => ({}))).ok, 'a run')
+    return JSON.parse((await rig.rpc('widgetRuns', { id: 'picks', data: true })).data)
+  }
+  const none = await got()
+  assert.deepEqual([none.notes, none.repo, none.id, none.branch], ['', '', '', ''])
+  await rig.rpc('widgetSet', { id: 'picks', config: { notes: '~/notes', repo: p.id, branch: 'main' } })
+  const d = await got()
+  assert.deepEqual([d.notes, d.repo, d.id, d.branch], [join(rig.home, 'notes'), p.path, p.id, 'main'])
+  assert.deepEqual(d.config, { notes: join(rig.home, 'notes'), repo: p.path, branch: 'main' })
+  assert.equal((await rig.rpc('state')).widgets.find((w: { id: string }) => w.id === 'picks').config.repo, p.id, 'kept by its id')
+  await rig.rpc('widgetSet', { id: 'picks', config: { repo: p.name } }) // laki widget set, by its name
+  await assert.rejects(rig.rpc('widgetSet', { id: 'picks', config: { repo: 'nope' } }), /no project nope/)
+  for (const k of ['notes', 'repo', 'branch']) await assert.rejects(rig.rpc('widgetSet', { id: 'picks', config: { [k]: 'x' }, agent: true }), new RegExp(`${k} says what its commands read .*only you change it`))
+  // a private project in Recording mode
+  await rig.rpc('projectSet', { id: p.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  const rec = await got()
+  assert.deepEqual([rec.repo, rec.id], ['', ''])
+  await rig.rpc('settingsSet', { recording: false })
+  // gone: Check says so
+  const warns = async () => (await rig.rpc('widgetCheck', { id: 'picks', run: false })).problems.filter((x: { where: string }) => /config\./.test(x.where)).map((x: { where: string; text: string }) => `${x.where}: ${x.text}`)
+  assert.deepEqual(await warns(), [])
+  rmSync(join(rig.home, 'notes'), { recursive: true })
+  await rig.rpc('projectRm', { id: p.id })
+  assert.deepEqual(await warns(), ['widget.json config.notes: no folder ~/notes: pick another in its settings', `widget.json config.repo: its project isn't in Laki any more (${p.id}): pick another in its settings`])
 })

@@ -173,6 +173,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/widgets.ts` | widgets: folders, storage, fetch on schedule, actions, a JS widget's page; it re-exports the six below, so `widgets.X` reaches them |
 | `src/daemon/widgetLock.ts` | F132: an extension's action's `lock`: one at a time, 5 waiting, then busy |
 | `src/daemon/widgetLogs.ts` | an extension's log file: its runs' stderr, Laki's lines, `laki widget log` |
+| `src/daemon/widgetPicks.ts` | F263: an extension's settings you pick: a folder, a project, a branch, as its commands get them (`pickedOf`), what Check says of one gone (`pickProblems`) |
 | `src/daemon/widgetEvents.ts` | events and their handlers, gates before a ship, merge or archive, streams |
 | `src/daemon/toolOut.ts` | F128: an extension tool's output for an agent: its start, and all of a long one in a file |
 | `src/daemon/widgetSpend.ts` | F135: an extension's agent runs a day: what they cost, the limit you set |
