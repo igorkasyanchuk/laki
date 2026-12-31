@@ -228,6 +228,7 @@ export function bodyOf(app: AppCtx) {
                     onClip={text => void clipCopy(byId(id), text, settings.termClip)}
                     pasteGuard={text => pasteGuard(id, text, byId)}
                     pictures={settings.termPictures !== false}
+                    sticky={settings.termSticky !== false}
                     savePicture={f => keepFile(f, (data, ext) => api.call<string>('imageSave', { data, ext, ws: byId(id)?.workspace })).then(r => r.path)}
                   />
                   {inReader(id) && <Reader tab={byId(id)!} project={ws?.project} api={readerLive} active={id === tab?.id && !dialog && !reviewOn} look={{ profile: view?.presets.find(p => p.name === byId(id)?.profile), thoughts: settings.thinking !== false, tools: settings.readerTools === 'all' ? undefined : (settings.readerTools ?? 'fold'), scroll: settings.readerScroll, times: settings.readerTimes, cold: settings.coldHint, quick: settings.selReplies }} pulse={<ReaderPulse others={workspacePulse(view?.tabs ?? [], byId(id)!.workspace, id)} call={call} onFail={fail} onOpen={t => selectTab(t)} />} onReply={replyTo(id).length ? (text, at) => setReply({ tab: id, text, quote: true, ...at }) : undefined} onSelection={(text, how) => paneNow.current.selectionTo(id)(text, how)} />}

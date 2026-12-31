@@ -30,6 +30,7 @@ import { cellRange, wrappedLine } from './termLines'
 import { linkTo, localUrl, urlOpens } from './termLinks'
 import { osc52, pasteSafe } from '../../shared/osc52'
 import { cmdsIn, termCmds } from './termCmds'
+import { TermSticky } from './TermSticky'
 import { termBroadcast } from './termBc'
 
 export const xterms = new Map<string, Terminal>() // per tab: the KeyBar asks for its cursor-key mode
@@ -94,6 +95,7 @@ export function Term({
   where,
   readOnly = false,
   pictures = true,
+  sticky,
   savePicture,
   onClip,
   pasteGuard,
@@ -124,6 +126,7 @@ export function Term({
   cwd?: string // the workspace's folder: a relative picture path's
   where?: (path: string) => Promise<string | undefined> // a relative path, ⌘-clicked: where it is (the shell's folder now, up: tabPath); none: under cwd
   readOnly?: boolean // K1: an extension's terminal in a cell: shown, no keys
+  sticky?: boolean // U221: the command its screen is in, held at the top (Settings › Terminal: termSticky)
   pictures?: boolean // its last pictures pasted or dropped, as chips at its top (Settings › Terminal: termPictures)
   savePicture?: (f: File) => Promise<string> // a pasted picture kept (imageSave): its path, typed in as a drop's
   onClip?: (text: string) => void // OSC 52: a program's copy (vim's, tmux's, over ssh), parsed (shared/osc52.ts); none: dropped
@@ -525,6 +528,7 @@ export function Term({
           )
         }}
       />
+      {sticky && xt && !find && cmdsIn.has(tab) && <TermSticky key={tab} term={xt.term} cmds={cmdsIn.get(tab)!} onMenu={onCmdMenu} />}
       {pictures && pics.length > 0 && !find && <TermPics pics={pics} image={image} cwd={cwd} onOpen={setBig} />}
       {jump && xt && !find && (
         <button type="button" className={`term-jump ${jump}`} aria-label={jump === 'top' ? 'Scroll to the top' : 'Scroll to the end'} data-tip={jump === 'top' ? 'Scroll to the top' : 'Back to the end'} onMouseDown={e => e.preventDefault() /* the keyboard stays in the terminal */} onClick={() => (jump === 'top' ? xt.term.scrollToTop() : xt.term.scrollToBottom())}>

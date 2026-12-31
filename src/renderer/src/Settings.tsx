@@ -141,7 +141,7 @@ export type AppSettings = Paint & {
   rowSwipe?: boolean // two fingers across a row: Snooze, Archive, Seen (swipe.ts; unset: on on a Mac)
   haptics?: boolean // the trackpad's taps (haptic.ts; unset: on)
   termClip?: 'ask' | 'all' | 'never' // OSC 52: a program's copy to the clipboard (Body's clipCopy; unset: ask, shells only)
-  termPictures?: boolean // a terminal's recent pictures as chips (unset: on)
+  termSticky?: boolean; termPictures?: boolean // a terminal's recent pictures as chips (unset: on)
   editKeys?: boolean // ⌘← ⌘→ ⌘⌫ ⌥← ⌥→ as macOS editors have them (unset: on)
   inboxOn?: boolean; inboxKey?: string; botsDaily?: { at: string; to: 'telegram' | 'slack'; spend?: true } | null; termLocal?: 'out' | 'laki'; fileClick?: 'preview' | 'editor' // a file path clicked in a terminal: Laki's preview (unset) or your editor
   lineHeight?: number
@@ -2617,7 +2617,7 @@ export function SettingsPage(p: {
                     <Says title="Copy selected text" hint="What you select is on the clipboard, no ⌘C needed" />
                   </Switch>
                   {row('Programs may copy to the clipboard', 'A copy in vim, tmux or over ssh (OSC 52) reaches the Mac’s clipboard. Never read from it', 'termClip', 'ask', ['ask', 'all', 'never'], v => (v === 'ask' ? 'Shells, ask first' : v === 'all' ? 'Shells and agents' : 'Never'))}
-                  <Switch className="switch-row" on={s.termPictures !== false} onChange={v => set({ termPictures: v })}>
+                  <Switch className="switch-row" on={s.termSticky !== false} onChange={v => set({ termSticky: v })}><Says title="Keep the command in view" hint="In a shell tab, scrolled into a long output: its command stays as a line at the top, with how it ended and how long it took. A click goes back to it" /></Switch>{/* U221 */} <Switch className="switch-row" on={s.termPictures !== false} onChange={v => set({ termPictures: v })}>
                     <Says title="Recent pictures on a terminal" hint="The last four pictures you pasted or dropped into a terminal, as chips at its top: resting on one shows it, its path, size and dimensions, with Open, Copy path and Reveal in Finder" />
                   </Switch>
                   <Switch className="switch-row" on={s.editKeys !== false} onChange={v => set({ editKeys: v })}>

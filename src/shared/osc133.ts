@@ -95,7 +95,8 @@ export class CmdMarks<M extends Marker> {
 // and how long it took (ms: unset for one the window didn't see start)
 const BAR_MAX = 200
 export const barRows = (c: Cmd) => Math.min(BAR_MAX, Math.max(1, c.end && !c.end.isDisposed ? c.end.line + (c.part ? 1 : 0) - c.at.line : (c.out?.line ?? c.at.line) - c.at.line))
-export const barTip = (c: Cmd, ms?: number) => (!c.end ? 'At work' : [c.exit === undefined ? 'Ended' : `Exit ${c.exit}`, ms !== undefined && (ms < 1000 ? `${Math.max(0, Math.round(ms))} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`), 'right-click to copy its output'].filter(Boolean).join(' · '))
+export const barTip = (c: Cmd, ms?: number) => (!c.end ? 'At work' : [endSaid(c, ms), 'right-click to copy its output'].join(' · '))
+export const endSaid = (c: Pick<Cmd, 'exit'>, ms?: number) => [c.exit === undefined ? 'Ended' : `Exit ${c.exit}`, ms !== undefined && (ms < 1000 ? `${Math.max(0, Math.round(ms))} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`),].filter(Boolean).join(' · ')
 
 type Rows = { length: number; getLine(i: number): { isWrapped: boolean; translateToString(trimRight?: boolean): string } | undefined }
 // rows from..to (not to itself) as text, a wrapped line as one
@@ -112,10 +113,13 @@ export function rowsText(b: Rows, from: number, to: number): string[] {
 }
 const OUT_MAX = 64 << 10
 // what was typed and what it printed (C to D; at work: up to now, rows). Gone from the scrollback: unset
+export function cmdLine(b: Rows, c: Cmd): string {
+  const by = c.b && !c.b.isDisposed ? c.b.line : c.at.line
+  return rowsText(b, by, Math.max(by + 1, c.out?.line ?? 0)).join(' ').slice(c.b ? c.x : 0).trim()
+}
 export function cmdText(b: Rows, c: Cmd, rows: number): { cmd: string; out: string } | undefined {
   if (!c.out || c.out.isDisposed) return
-  const by = c.b && !c.b.isDisposed ? c.b.line : c.at.line
-  const cmd = rowsText(b, by, Math.max(by + 1, c.out.line)).join(' ').slice(c.b ? c.x : 0).trim()
+  const cmd = cmdLine(b, c)
   const end = !c.end ? rows : c.end.isDisposed ? c.out.line : c.end.line + (c.part ? 1 : 0)
   return { cmd, out: rowsText(b, c.out.line, end).join('\n').trimEnd().slice(-OUT_MAX) }
 }

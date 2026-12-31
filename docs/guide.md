@@ -5270,6 +5270,8 @@ kitty's scripts) gets a bar beside each prompt in its tab: green it went well, r
 ⌘↑ and ⌘↓ go from one to the next, ⌘↓ past the last one to the end. A right click on one, or its tab's menu (the one you
 went to, else the last): *Copy this command's output*, and *Send to the agent…*, which quotes the command and the end of
 what it printed to the workspace's agent with your words. Not in an agent's tab, nor over a full-screen app (vim).
+Scrolled into a long output, its command stays as one line at the terminal's top, with how it ended and how long it took (at
+work: how long so far): a click goes back to it, a right click has the same menu (Settings › Terminal › *Keep the command in view*).
 
 Laki never edits your shell's files. To turn it on yourself, in `~/.zshrc`, after your prompt is set:
 

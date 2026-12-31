@@ -41,8 +41,8 @@ import { actionsFor, exportable, fileTree, importable, isStale, Line, needsSorte
 import { type Check, type TabView, aiFromOf, tallyOf, forgeLabel, forgeRefsIn, parseForgeUrl, latin, nonLatin, browseSays, fillTemplate, keyEvent, isAgent, newReview, pageChanges, placesOf, prAllows, rowsOf, taskTitle, VOICE_FIXES, voiceFillers, voiceFix } from '../src/shared/types.ts'
 import { planRef } from '../src/shared/plans.ts'
 import { snap as lineUp } from '../src/renderer/src/snap.ts'
-import { barRows, barTip, CmdMarks, cmdText } from '../src/shared/osc133.ts'
-import { barPaint, osc133, stepCmd } from '../src/renderer/src/termLines.ts'
+import { barRows, barTip, cmdLine, CmdMarks, cmdText, endSaid } from '../src/shared/osc133.ts'
+import { barPaint, osc133, stepCmd, stickyAt } from '../src/renderer/src/termLines.ts'
 import { attachTo, compareAt, headOpen, compareFade, pillPos, pillSplit, pillUp, replyTo, reviewMap, reviewSegSays, tileOld, withQuote } from '../src/renderer/src/text.ts'
 import { describeHours, parseHours, parseWhen, stamp } from '../src/shared/when.ts'
 import { ago, render, spark } from '../src/shared/widget.ts'
@@ -3281,4 +3281,28 @@ test("M52: the bots' day in one message: only what happened, six bots, ten lines
   assert.deepEqual(botsDailyOk({ at: '18:00', to: 'slack', extra: 1 } as never), { at: '18:00', to: 'slack' })
   assert.throws(() => botsDailyOk({ at: '25:00', to: 'slack' }), /HH:MM/)
   assert.throws(() => botsDailyOk({ at: '18:00', to: 'mail' } as never), /telegram or slack/)
+})
+
+test('U221: the command held at the top: the one whose output the first row in view is in, its own row above it', async () => {
+  const cmds = [{ at: 0, out: 1, end: 40 }, { at: 40, out: 41, end: 41 }, { at: 41, out: 43, end: 90 }, { at: 92, out: 93 }]
+  assert.deepEqual([0, 1, 39, 40, 41].map(y => stickyAt(cmds, y)), [-1, 0, 0, -1, -1], 'its own row in view: none; past its end: the next one')
+  assert.deepEqual([42, 43, 89, 90, 91].map(y => stickyAt(cmds, y)), [-1, 2, 2, -1, -1], 'two rows typed: both above; between two commands: none')
+  assert.deepEqual([92, 93, 500].map(y => stickyAt(cmds, y)), [-1, 3, 3], 'at work: as far as it goes')
+  assert.equal(stickyAt([{ at: 5 }], 9), -1, 'a prompt, nothing run')
+  assert.equal(stickyAt([], 3), -1)
+  assert.equal(endSaid({ exit: 1 }, 1540), 'Exit 1 · 1.5 s')
+
+  // rows trimmed off the scrollback: the command goes with its own row
+  const { Terminal } = (await import('@xterm/headless')).default
+  const term = new Terminal({ cols: 40, rows: 5, scrollback: 10, allowProposedApi: true })
+  const marks = new CmdMarks<any>()
+  term.parser.registerOscHandler(133, d => (o => (o && marks.take(o, n => term.registerMarker(n), term.buffer.active.cursorX), true))(osc133(d)))
+  const write = (s: string) => new Promise<void>(r => term.write(s.replace(/\n/g, '\r\n').replace(/<(\w[^>]*)>/g, '\x1b]133;$1\x07'), r))
+  const at = () => stickyAt(marks.live().map(c => ({ at: c.at.line, out: c.out?.line, end: c.end?.line })), term.buffer.active.viewportY)
+  await write('<A>$ <B>seq 8\n<C>1\n2\n3\n4\n5\n6\n7\n8\n')
+  assert.equal(at(), 0)
+  assert.equal(cmdLine(term.buffer.normal, marks.live()[0]), 'seq 8')
+  await write('9\n'.repeat(30))
+  assert.equal(marks.live().length, 0)
+  assert.equal(at(), -1)
 })

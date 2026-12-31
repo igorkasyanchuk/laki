@@ -165,6 +165,7 @@ export const FIND: [string, string, string?][] = [
   ['terminal', 'Style', 'cursor style block bar underline'],
   ['terminal', 'Padding', 'tiny minimal roomy space around margin inner edge'],
   ['terminal', 'Scroll speed', 'wheel trackpad faster slow scrolling'],
+  ['terminal', 'Keep the command in view', 'sticky command header top scroll output shell prompt'],
   ['terminal', 'Smooth scrolling', 'glide animate animation smooth scroll wheel page up down motion'],
   ['terminal', 'Blink', 'blinking cursor'],
   ['terminal', 'Copy selected text', 'clipboard selection'],

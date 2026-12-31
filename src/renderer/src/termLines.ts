@@ -33,6 +33,13 @@ export function stepCmd(lines: number[], sel: number, top: number, base: number,
   const i = lines.findIndex(l => l > top)
   return i < 0 ? lines.length : i
 }
+// U221: the command whose output the screen's first row is in, its own rows above it (-1: none): the prompts' rows, each
+// output's first and the row after its last (unset: at work)
+export const stickyAt = (cmds: { at: number; out?: number; end?: number }[], top: number): number => {
+  const i = cmds.findLastIndex(c => c.at <= top)
+  const c = cmds[i]
+  return c?.out !== undefined && c.at < top && c.out <= top && (c.end === undefined || top < c.end) ? i : -1
+}
 // a command's bar, on its xterm decoration's own element (never the canvas): how it ended, its tip, picked or not, and
 // V55's frame's width (--cmd-w: the screen's, as the frame reaches over the block's text: components.css .cmd-bar::after)
 type BarEl = { classList: { add(c: string): void; toggle(c: string, on: boolean): void }; dataset: Record<string, string | undefined>; style: { setProperty(k: string, v: string): void } }

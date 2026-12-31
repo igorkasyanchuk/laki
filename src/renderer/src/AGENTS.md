@@ -22,6 +22,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/stash.css` | StashChip.tsx's |
 | `src/renderer/src/Stash.tsx` | C59: a box's shelf of drafts put aside: hears App's key (`stashBox`), loads StashChip |
 | `src/renderer/src/StashChip.tsx` | C59: its chip, take back, trade places, Undo (lazy, with stash.css) |
+| `src/renderer/src/TermSticky.tsx` | U221: a shell tab's command held at the terminal's top while its output fills the screen (termCmds.ts `sticky`, termLines.ts `stickyAt`) |
 | `src/renderer/src/themePeek.ts` | C65: a theme looked at in Settings, ⌥ held: the one in use (`peekOf`, `useThemePeek`) |
 | `src/renderer/src/VersionNotes.tsx` | F275: Settings › Release notes: five versions, *Show older* for 20 more |
 | `src/renderer/src/releaseNotes.ts` | `releaseNotes()`: docs/release-notes.md's one import (`?raw`), its own chunk, for App.tsx' What's new card and Settings › Release notes (loaded as the section opens) |
