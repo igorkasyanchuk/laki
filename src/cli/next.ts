@@ -5,7 +5,7 @@
 // as Needs you and its count have them (nextStep.ts flowWaits, popupWaits), among the asks
 import { oneLine } from '../shared/fence.ts'
 import { flowWaits, heard, hiddenNow, nextStep, popupWaits, stackAbove, type Step, type StepId } from '../shared/nextStep.ts'
-import { prAllows, veiled, type View } from '../shared/types.ts'
+import { stuckSays, prAllows, veiled, type View } from '../shared/types.ts'
 
 type Other = { kind: 'bot' | 'run' | 'popup'; id: string; ws?: string; name: string; project?: string; step: { label: string; tip?: string; tone: 'ask' | 'go' }; since?: number }
 export type NextRow = { kind?: 'ws'; ws: string; name: string; project: string; step: Step; since?: number } | Other
@@ -24,7 +24,7 @@ export function nextRows(v0: View, project?: string, now = Date.now()): NextRow[
     ...popupWaits(v).flatMap(p => pick('popup', p, p.title, `${p.pick || !p.choices ? 'a form' : 'a question'} from ${p.name}`)),
   ]
   // A196: a bot's tasks stuck: after what really asks
-  const stuck: NextRow[] = (project === undefined ? (v.bots ?? []) : []).flatMap((b): Other[] => (b.stuck ? [{ kind: 'bot', id: b.id, name: b.name, step: { label: b.stuck.length > 1 ? `${b.stuck.length} tasks are stuck` : 'a task is stuck', tip: b.stuck.map(x => x.text).join('; '), tone: 'go' }, since: b.stuck[0].since }] : []))
+  const stuck: NextRow[] = (project === undefined ? (v.bots ?? []) : []).flatMap((b): Other[] => (b.stuck ? [{ kind: 'bot', id: b.id, name: b.name, step: { label: stuckSays(b.stuck), tip: b.stuck.map(x => x.text).join('; '), tone: 'go' }, since: b.stuck[0].since }] : []))
   const at = v.workspaces.flatMap((w): NextRow[] => {
     const p = v.projects.find(x => x.id === w.project)
     if (other(w.project)) return []

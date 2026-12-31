@@ -11,7 +11,7 @@ import { haptic } from './haptic'
 import { askPress, type BotRow } from '../../shared/botRows'
 import { Fragment, lazy, Suspense, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { Ask, AskExplained, BotView, Later, PopupView, LandRed, ReviewAsk, Schedule, Suggestion, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
-import { capSpent, capText } from '../../shared/types'
+import { stuckSays, capSpent, capText } from '../../shared/types'
 import { cacheLeft } from '../../shared/prices'
 import type { FlowView, PausedFlow } from '../../shared/workflow'
 import { FLOW_WHY } from '../../shared/island'
@@ -26,6 +26,7 @@ import { ProofList } from './ProofLazy'
 import type { SpendView } from './Spend'
 import { HeldTurn } from './HeldTurn'
 import { Glyph } from './Glyph'
+import { DueIn } from './DueIn'
 import { hc, clock, dayClock, isStale, said, STALE_AFTER, type Suggested } from './text'
 import { probablyDone, signedOutNow, snoozeTimes } from '../../shared/nextStep'
 import { ago } from '../../shared/widget'
@@ -89,7 +90,7 @@ export type NeedsApi = {
   csDelete?: (w: WorkspaceView) => Promise<unknown> // or Delete now (wsRm, after a confirm)
   popupOpen?: (id: string) => void // F36: a window that waits for your answer: up now
   popupAnswer?: (p: PopupPick) => void // M22: one of its buttons, from the list (the phone's too)
-  botStuck?: (id: string, task: string, act: 'ask' | 'wait' | 'close') => Promise<unknown> // A196
+  botStuck?: (id: string, task: string, act: 'ask' | 'wait' | 'close' | 'due', due?: number) => Promise<unknown> // A196; due (A342): Move…
   botOpen?: (id: string, thread?: string) => void // Bots (Labs): a bot that asks you, its chat
   botAnswer?: (id: string, ask: string, n: number, thread?: string) => Promise<unknown> // U350: one of its question's options, from its row
   cold?: boolean // F66: a waiting card says when its cache goes cold (settings.coldHint)
@@ -423,19 +424,19 @@ function BotAskRow({ b, r, api }: { b: BotView; r: BotRow; api: NeedsApi }) {
 function StuckRow({ b, api }: { b: BotView; api: NeedsApi }) {
   const [busy, setBusy] = useState(false)
   const l = b.stuck!
-  const act = (task: string, how: 'ask' | 'wait' | 'close') => (setBusy(true), void said(api.botStuck!(b.id, task, how)).finally(() => setBusy(false)))
+  const act = (task: string, how: 'ask' | 'wait' | 'close' | 'due', due?: number) => (setBusy(true), void said(api.botStuck!(b.id, task, how, due)).finally(() => setBusy(false)))
   return (
     <div className="need need-unans" data-stuck={b.id} aria-busy={busy || undefined}>
       <div className="need-unans-q">
-        <Icon name="hourglass" size={12} /> <button type="button" className="link" onClick={() => api.botOpen?.(b.id)}>{b.name}</button>: {l.length > 1 ? `${l.length} tasks are stuck` : 'a task is stuck'}{b.off ? ' (it’s off)' : ''}
+        <Icon name="hourglass" size={12} /> <button type="button" className="link" onClick={() => api.botOpen?.(b.id)}>{b.name}</button>: {stuckSays(l)}{b.off ? ' (it’s off)' : ''}
       </div>
       {l.slice(0, 3).map(x => (
         <Fragment key={x.id}>
-          <div className="small">{x.text} <span className="muted">· {Math.floor((Date.now() - x.since) / 86400e3)} d{x.asked ? `, last asked ${new Date(x.asked).toLocaleDateString([], { day: 'numeric', month: 'short' })}` : ''}</span></div>
+          <div className="small">{x.text} {x.due ? <span className="warn">· was due {dayClock(x.due)}</span> : <span className="muted">· {Math.floor((Date.now() - x.since) / 86400e3)} d{x.asked ? `, last asked ${new Date(x.asked).toLocaleDateString([], { day: 'numeric', month: 'short' })}` : ''}</span>}</div>
           <div className="need-acts need-unans-acts">
-            <button type="button" disabled={busy || b.off} onClick={() => act(x.id, 'ask')}>Ask it again</button>
+            {x.due ? <DueIn set={due => void (due && act(x.id, 'due', due))}>Move…</DueIn> : <button type="button" disabled={busy || b.off} onClick={() => act(x.id, 'ask')}>Ask it again</button>}
             <button type="button" className="ghost" disabled={busy} data-tip="Away for a week" onClick={() => act(x.id, 'wait')}>I’ll wait</button>
-            <button type="button" className="ghost" disabled={busy} data-tip="Marks it done" onClick={() => act(x.id, 'close')}>Close it</button>
+            <button type="button" className="ghost" disabled={busy} data-tip="Marks it done" onClick={() => act(x.id, 'close')}>{x.due ? 'Done' : 'Close it'}</button>
           </div>
         </Fragment>
       ))}

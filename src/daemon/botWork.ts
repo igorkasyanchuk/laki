@@ -22,7 +22,7 @@ import { ctxPct, followOf, botWorkspacesOf } from '../shared/botLive.ts'
 import { ageOf, parseAt, parseWhen } from '../shared/when.ts'
 import type { BotProc, BotProcOut } from '../shared/types.ts'
 import { AI_BACKENDS, restTill } from '../shared/types.ts'
-import { blockersOf, giveHeld, type Bot, BOT_HOPS, botsOn, BOT_SAYS, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, taskOrder, type Workspace, wsShown } from '../shared/types.ts'
+import { blockersOf, giveHeld, type Bot, BOT_HOPS, botsOn, BOT_SAYS, BOT_SENDS, BOT_WAIT_ON, BOT_WAKES, type BotTask, FILE_MAX, INBOX_FILES, INBOX_MAX, fromOutside, MEMORY_TRASH_DAYS, SUGGEST_DAYS, SUGGEST_MAX, byTask, type Workspace, wsShown } from '../shared/types.ts'
 import { keptEnv } from '../shared/env.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { ctxKnown, ctxWindow, sizeNamed } from '../shared/ctxWindow.ts'
@@ -53,6 +53,7 @@ import { textsOf } from './botText.ts'
 import { botsDigest } from './botDigest.ts'
 import { botsDailyTick } from './botsDaily.ts'
 import { botTaskStuck, checkIn, stuckTick } from './stuckTask.ts'
+import { dueOf, dueSays, dueTick, setDue } from './taskDue.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { giversOf, givenSync, takeBack } from './botGiven.ts'
 import { botTrashTick } from './botTrash.ts'
@@ -180,6 +181,7 @@ export function botsTick(t = now()) {
     }
     if (b.wakes && !b.wakes.length) delete b.wakes
     if (b.tasks && stuckTick(b, t)) moved = true // R12, A196
+    if (dueTick(b, t)) moved = true // A342
     const old = b.tasks?.filter(x => x.state === 'done' && (x.doneAt ?? x.at) < t - 30 * 86400e3) ?? []
     if (old.length) (b.tasks = b.tasks!.filter(x => !old.includes(x))), (moved = true)
     // F10: its deleted memory lines, past MEMORY_TRASH_DAYS: gone for good
@@ -301,13 +303,14 @@ function notDone(b: Bot, x: BotTask) {
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
 }
 export const tick = () => ({ state: 'done' as const, gave: undefined, doneAt: now(), waitAt: undefined, checkedAt: undefined, toldAt: undefined, waitOn: undefined, waitNote: undefined })
-export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; to?: string; after?: unknown; spec?: unknown; on?: unknown /* skip's: what it waits on */ }) {
+export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string; waitOn?: string; waitNote?: string; pri?: string; due?: unknown; to?: string; after?: unknown; spec?: unknown; on?: unknown /* skip's: what it waits on */ }) {
   const b = mine(o.bot)
   const list = (b.tasks ??= [])
   const was = list.map(t => ({ ...t })) // W6: what this unblocks
   const op = o.op ?? 'list'
-  if (op === 'list') return { tasks: list.toSorted((x, y) => taskOrder(x) - taskOrder(y)) }
+  if (op === 'list') return { tasks: list.toSorted(byTask).map(x => (x.due && x.state !== 'done' ? { ...x, dueSays: dueSays(x.due) } : x)) }
   if (op === 'skip') return botSkip(b.id, o) // R173: this routine's run, not its list
+  const due = o.due === undefined ? undefined : dueOf(o.due) // A342
   const pri = o.pri === undefined ? undefined : (['high', 'normal', 'low'] as const).find(x => x === o.pri)
   if (o.pri !== undefined && !pri) throw new Error('pri: high, normal or low')
   const st = o.state === undefined ? undefined : (['open', 'waiting', 'done'] as const).find(x => x === o.state)
@@ -326,6 +329,7 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
     const id = randomUUID().slice(0, 8)
     const after = o.after === undefined ? undefined : afterOf(list, { id }, o.after) // W6
     const x: BotTask = { id, text, state: st ?? 'open', ...(pri && pri !== 'normal' && { pri }), ...(after && { after }), ...(spec && { spec }), at: now(), ...(ws?.length && { ws }), ...(st === 'waiting' && { waitAt: now(), ...(on && { waitOn: on }), ...(note && { waitNote: note }) }) }
+    if (due) setDue(x, due)
     list.push(x)
     tasksTidy(list)
     taskSeen(b.id, x.id, o.botChat)
@@ -358,6 +362,7 @@ export function botTasks(o: { bot?: string; botChat?: string; op?: string; id?: 
     }
     if (ws) x.ws = ws.length ? ws : undefined
     if (pri) x.pri = pri === 'normal' ? undefined : pri
+    if (due !== undefined && due !== (x.due ?? 0)) setDue(x, due)
     if (o.after !== undefined) after ? (x.after = after) : delete x.after
   } else throw new Error('op: add, set, done, give, skip or list')
   // W6: what this unblocked, said in its answer (its own change: no wake)
@@ -431,7 +436,7 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
     const its = x.ws?.filter(id => may(state.workspaces.find(w => w.id === id)?.project))
     const waits = x.state === 'waiting' && (x.waitOn || x.waitNote)
     const y: BotTask = {
-      id: own?.id ?? randomUUID().slice(0, 8), text: x.text, state: waits ? 'waiting' : 'open', ...(x.pri && { pri: x.pri }), from: b.name, at: now(), ...(its?.length && { ws: its }),
+      id: own?.id ?? randomUUID().slice(0, 8), text: x.text, state: waits ? 'waiting' : 'open', ...(x.pri && { pri: x.pri }), ...(x.due && { due: x.due, dueSet: x.dueSet, dueTold: x.due - now() < 86400e3 ? undefined : x.dueTold }), from: b.name, at: now(), ...(its?.length && { ws: its }),
       ...(x.spec && may(x.spec.project) && { spec: x.spec }), ...(waits && { waitAt: now(), ...(x.waitOn && { waitOn: x.waitOn }), ...(x.waitNote && { waitNote: x.waitNote }) }),
     }
     if (own) Object.assign(own, { gave: undefined, waitAt: undefined, waitOn: undefined, waitNote: undefined, checkedAt: undefined, toldAt: undefined }, y, { from: own.from, after: own.after })
@@ -452,10 +457,11 @@ function taskGive(b: Bot, x: BotTask, to: unknown, byBot: boolean, chat?: string
 // F74: one task added or ticked done by the user (laki bot tasks add, done; the chat's /task): never the whole list
 // (botSet tasks), which would take back what the bot changed meanwhile. Your tick is never held (notDone)
 export const taskDoneSay = (b: Bot, x: BotTask, by: 'bot' | 'you') => botEvent('bot.task.done', b, { task: { id: x.id, text: redact(x.text) }, by }, x.ws ?? []) // W72
-export function botTask(o: { id?: unknown; op?: unknown; text?: unknown; pri?: unknown; task?: unknown }) {
+export function botTask(o: { id?: unknown; op?: unknown; text?: unknown; pri?: unknown; task?: unknown; due?: unknown }) {
   const b = findBot(o.id)
-  if (o.op === 'add') return b.queue && setImmediate(botsWake), botTasks({ bot: b.id, op: 'add', text: String(o.text ?? ''), ...(o.pri !== undefined && { pri: String(o.pri) }) })
-  if (o.op !== 'done' && o.op !== 'back') throw new Error('op: add, done or back')
+  if (o.op === 'add') return b.queue && setImmediate(botsWake), botTasks({ bot: b.id, op: 'add', text: String(o.text ?? ''), ...(o.pri !== undefined && { pri: String(o.pri) }), ...(o.due !== undefined && { due: o.due }) })
+  if (o.op === 'due') return botTasks({ bot: b.id, op: 'set', id: String(o.task), due: o.due ?? '' }) // A342
+  if (o.op !== 'done' && o.op !== 'back') throw new Error('op: add, due, done or back')
   const x = b.tasks?.find(t => t.id === o.task)
   if (!x) throw new Error(`no task ${String(o.task)}`)
   if (o.op === 'back') return takeBack(b, x, false), done({ task: x })
@@ -514,7 +520,7 @@ export async function botSlash(o: { id?: unknown; text?: unknown; thread?: unkno
   if (s.cmd === 'remember') return botSet({ id: b.id, memoryAdd: s.arg }), noted(chat, `Kept in its memory: “${b.memory?.at(-1)?.text ?? s.arg}”.`)
   if (s.cmd === 'task') botTask({ id: b.id, op: 'add', text: s.arg })
   else botSet({ id: b.id, snooze: snoozeOf(s.arg) ? now() + snoozeOf(s.arg)! : null })
-  const said = s.cmd === 'task' ? `Added to its tasks: “${line(s.arg, 300)}”${b.queue ? `: number ${(b.tasks ?? []).filter(x => x.state === 'open' && !blockersOf(b.tasks!, x).length).toSorted((x, y) => taskOrder(x) - taskOrder(y)).findIndex(x => x === b.tasks!.at(-1)) + 1} in line` : ''}.` : b.snooze ? `Snoozed till ${restTill(b, now())}: its own turns wait.` : 'Snooze off.'
+  const said = s.cmd === 'task' ? `Added to its tasks: “${line(s.arg, 300)}”${b.queue ? `: number ${(b.tasks ?? []).filter(x => x.state === 'open' && !blockersOf(b.tasks!, x).length).toSorted(byTask).findIndex(x => x === b.tasks!.at(-1)) + 1} in line` : ''}.` : b.snooze ? `Snoozed till ${restTill(b, now())}: its own turns wait.` : 'Snooze off.'
   return noted(chat, said)
 }
 const noted = (chat: string, said: string) => (aiWake.note(chat, said), { said })

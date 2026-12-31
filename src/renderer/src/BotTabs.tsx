@@ -10,7 +10,7 @@ import { ReadChat } from './EarlierChat'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import type { PdfDoc } from '../../daemon/pdf'
 import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
-import { giveHeld, type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
+import { giveHeld, type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, byTask, type View } from '../../shared/types'
 import type { AiMsg, BotBatchView, BotShelf as BotShelfItem, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
 import { fenced } from '../../shared/fence'
 import { hiddenSays } from '../../shared/mcp'
@@ -18,6 +18,7 @@ import { still } from './motion'
 import { Modal } from './panels'
 import { PermPick } from './ModelPicker'
 import { api, bridge, openExternal, openKeptLink } from './api'
+import { DueIn } from './DueIn'
 import { linkOptions, nodeState } from './nodeState'
 import { wsLink } from './links'
 import { recentGroups } from './fold'
@@ -127,7 +128,7 @@ function AddTask({ id, onErr }: { id: string; onErr: (e: string) => void }) {
     </form>
   )
 }
-export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue, checkIn }: { checkIn?: boolean /* A344's, and not a phone that only answers */; queue?: boolean /* the daemon has A187's */; b: BotView; bots: BotView[]; onLimit?: () => void; onBot?: (id: string) => void /* its Tasks */; onSpec?: (project: string, slug: string) => void }) {
+export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue, checkIn, due }: { due?: boolean /* the daemon has A342's */; checkIn?: boolean /* A344's, and not a phone that only answers */; queue?: boolean /* the daemon has A187's */; b: BotView; bots: BotView[]; onLimit?: () => void; onBot?: (id: string) => void /* its Tasks */; onSpec?: (project: string, slug: string) => void }) {
   const [err, setErr] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [menu, openMenu] = useMenu()
@@ -137,7 +138,7 @@ export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue, checkIn }: { 
   const takers = bots.filter(y => y.id !== b.id && !y.talk?.closed && (!b.talk?.to || b.talk.to.includes(y.id)))
   // A187: its place in line, by a drag of its grip or the arrows on it: past one of another priority, that one's is its own
   const [drag, setDrag] = useState('')
-  const line = tasks.filter(t => t.state !== 'done').toSorted((x, y) => taskOrder(x) - taskOrder(y))
+  const line = tasks.filter(t => t.state !== 'done').toSorted(byTask)
   const move = (id: string, to: number) => {
     const x = line.find(t => t.id === id)
     if (!x || !line[to] || line[to].id === id) return
@@ -159,6 +160,11 @@ export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue, checkIn }: { 
         </button>
       )}
       <input className="bot-task-text" defaultValue={x.text} aria-label="Task" onBlur={e => e.target.value.trim() && e.target.value !== x.text && save(tasks.map(t => (t.id === x.id ? { ...t, text: e.target.value } : t)))} />
+      {due && x.state !== 'done' && !x.gave && (
+        <DueIn className={x.due ? `link small bot-due${x.due <= Date.now() ? ' late' : ''}` : 'bot-task-pri'} tip={x.due ? 'Due: a click changes it; Laki wakes its bot a day before' : 'Due…'} at={x.due} set={at => void (setErr(''), api.call('botTask', { id: b.id, op: 'due', task: x.id, due: at || '' }).catch(fail(setErr)))}>
+          {x.due ? `${x.due <= Date.now() ? 'was due' : 'due'} ${dayClock(x.due)}` : <Icon name="clock" size={12} />}
+        </DueIn>
+      )}
       {x.from && <span className="muted small" data-tip={`Given by ${x.from}`}>from {x.from}</span>}
       {!!x.after?.length && x.state !== 'done' && (
         // W6: what it waits on; blocked till each is done

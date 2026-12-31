@@ -25,6 +25,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A scheduled run's agent can say it couldn't do the task (`laki schedule fail "why"`, or its tool): the run ends failed with the reason, and tasks waiting for its success don't start.
 - The menu bar's Go has *Workflows* and *Notes* while they're on, and `laki://workflows` and `laki://notes` open them.
 - A bot's vault secret that its site refuses, or that ends within 14 days (*Ends*, optional), is a row in Needs attention with *Replace*, and the bot stops trying it.
+- A bot's task can have a time it's due by: Laki wakes the bot a day before, and an overdue one is red in Tasks and in Needs you with *Move…*, *I'll wait* and *Done*.
 
 ## 0.120.0 · Dec 31, 2026
 

@@ -10,6 +10,7 @@ import { botMay, botReport, botsPaused, findBot } from './bots.ts'
 import { botTask } from './botWork.ts'
 import { changed, save, state } from './core.ts'
 import { hidden } from './phone.ts'
+import { dueOf, overdue, setDue } from './taskDue.ts'
 
 const DAY = 86400e3
 export const WAIT_CHECK = 3 * DAY
@@ -39,16 +40,17 @@ export function stuckTick(b: Bot, t: number): boolean {
   }
   return moved
 }
-export const stuckOf = (b: Bot): BotStuck[] | undefined => (l => (l?.length ? l : undefined))(b.tasks?.filter(x => x.toldAt && stuckTask(b, x) && !its(x).some(hidden)).sort((x, y) => from(x) - from(y)).map(x => ({ id: x.id, text: x.text.slice(0, 200), since: from(x), ...(x.checkedAt && { asked: x.checkedAt }) })))
+export const stuckOf = (b: Bot): BotStuck[] | undefined => (l => (l?.length ? l : undefined))(b.tasks?.filter(x => ((x.toldAt && stuckTask(b, x)) || (overdue(x) && (x.hushTill ?? 0) <= now())) && !its(x).some(hidden)).sort((x, y) => from(x) - from(y)).map(x => ({ id: x.id, text: x.text.slice(0, 200), ...(overdue(x) && { due: x.due }), since: from(x), ...(x.checkedAt && { asked: x.checkedAt }) })))
 // its row's buttons, the user's alone: Ask it again, I'll wait, Close it
-export function botTaskStuck(o: { id?: unknown; task?: unknown; act?: unknown }) {
+export function botTaskStuck(o: { id?: unknown; task?: unknown; act?: unknown; due?: unknown }) {
   const b = findBot(o.id)
-  const x = b.tasks?.find(y => y.id === o.task && y.state === 'waiting')
+  const x = b.tasks?.find(y => y.id === o.task && (y.state === 'waiting' || overdue(y)))
   if (!x) throw new Error("that task doesn't wait any more")
   const t = now()
   if (o.act === 'ask') botMay(b), delete x.toldAt, ask(b, x, t)
   else if (o.act === 'wait') delete x.toldAt, (x.hushTill = t + 7 * DAY)
   else if (o.act === 'close') botTask({ id: b.id, op: 'done', task: x.id }) // as its Tasks tab's: what waited on it, and who gave it, told
-  else throw new Error('act: ask, wait or close')
+  else if (o.act === 'due') setDue(x, dueOf(o.due)) // A342: Move…
+  else throw new Error('act: ask, wait, due or close')
   save(), changed()
 }

@@ -2384,7 +2384,7 @@ async function main() {
         if (op === 'add') {
           const text = words.slice(1).join(' ')
           if (!text) throw new Error(`which task? laki bot tasks ${b.name} add "<text>"`)
-          const r = await rpc<{ task: BotTask }>('botTask', { id: b.id, op: 'add', text, ...(str('pri') && { pri: str('pri') }), from: caller() })
+          const r = await rpc<{ task: BotTask }>('botTask', { id: b.id, op: 'add', text, ...(str('pri') && { pri: str('pri') }), ...(str('due') && { due: str('due') }), from: caller() })
           return out(r.task, `added ${r.task.id.slice(0, 4)}: ${r.task.text}`)
         }
         if (op === 'done' || op === 'give') {
@@ -2397,7 +2397,7 @@ async function main() {
         if (op) unknown('bot', `tasks ${b.name} ${op}`)
         const long = (ms: number) => (ms < 3600e3 ? `${Math.max(1, Math.round(ms / 60e3))} min` : ms < 2 * 86400e3 ? `${Math.round(ms / 3600e3)} h` : `${Math.round(ms / 86400e3)} days`)
         const on = { agent: 'an agent', ci: 'CI', review: 'a review', you: 'you', time: 'a time' }
-        const row = (x: BotTask) => `${short(x.id)} ${{ open: '[ ]', waiting: '[…]', done: '[x]' }[x.state]} ${x.pri ? `(${x.pri}) ` : ''}${x.text}${x.state === 'waiting' ? `  waits${x.waitOn ? ` on ${on[x.waitOn]}` : ''}${x.waitAt ? ` for ${long(Date.now() - x.waitAt)}` : ''}${x.waitNote ? `: ${x.waitNote}` : ''}` : ''}${x.state !== 'done' && x.after?.length ? `  after ${x.after.map(short).join(', ')}` : ''}`
+        const row = (x: BotTask) => `${short(x.id)} ${{ open: '[ ]', waiting: '[…]', done: '[x]' }[x.state]} ${x.pri ? `(${x.pri}) ` : ''}${x.text}${x.due && x.state !== 'done' ? `  ${x.due < Date.now() ? 'overdue: ' : ''}due ${new Date(x.due).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}${x.state === 'waiting' ? `  waits${x.waitOn ? ` on ${on[x.waitOn]}` : ''}${x.waitAt ? ` for ${long(Date.now() - x.waitAt)}` : ''}${x.waitNote ? `: ${x.waitNote}` : ''}` : ''}${x.state !== 'done' && x.after?.length ? `  after ${x.after.map(short).join(', ')}` : ''}`
         return out(list, list.map(row).join('\n') || 'no tasks')
       }
       if (sub === 'follow') { // W54

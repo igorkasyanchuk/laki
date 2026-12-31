@@ -266,7 +266,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
     [--file <path>]…                          up to 5 files of $LAKI_STORAGE_FOLDER to its inbox (a bot that takes them)
   laki bot tasks|routines|artifacts|workspaces|vault <name>   its task list | routines | files | workspaces | vault's
                                               names and sites (a value: typed in the app only)
-  laki bot tasks <name> add <text> [--pri high|normal|low] | done <id> | give <id> <bot|me>   yours to change; an id's
+  laki bot tasks <name> add <text> [--pri high|normal|low] [--due "fri 18:00"] | done <id> | give <id> <bot|me>   yours to change; an id's
                                               first characters are enough
   laki bot stop <name>                        stop what it's answering; it follows no workspace until your next message
   laki bot follow <name> <ws> [note]          give it a workspace of yours to look after: it hears its turns, Done

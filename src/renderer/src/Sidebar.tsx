@@ -216,7 +216,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const needsApi: NeedsApi = {
     toast: (text, undo) => toast(text, undo),
     botOpen: (id, thread) => setDialog({ bots: id, thread }), // Bots (Labs): one that asks you
-    botStuck: (id, task, act) => call('botTaskStuck', { id, task, act }), // A196
+    botStuck: (id, task, act, due) => call('botTaskStuck', { id, task, act, ...(due && { due }) }), // A196
     botAnswer: (id, ask, n, thread) => api.call('aiAnswer', { id: ask, n, chat: `bot:${id}${thread ? `:${thread}` : ''}` }), // U350
     cold: settings.coldHint !== false,
     left: { open: w => (setDialog(null), setWsId(w.id), narrow && setSideOpen(false)), push: w => void call<{ id?: string }>('ship', { ws: w.id, message: 'push', mode: 'push', files: [] }).then(r => (setWsId(w.id), r.id ? selectTab(r.id) : setDialog('ship')), () => {}) /* F86: held or a question of its hooks: the sheet says it */, ship: w => (setWsId(w.id), setDialog('ship')), rm: w => void rmWs(w) }, // F65

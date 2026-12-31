@@ -71,3 +71,6 @@ this question in its place, `withdraw: true` takes it back alone, then `laki_shi
 The old one keeps its text in the chat with `AiAsk.over` and a `picked` that says it, so `aiAnswer` refuses its id everywhere (the window, Telegram, Slack). Never a tool's
 permission, a card in the Inbox, one Laki put up itself (follow on, a queued task, a cap's raise, a batch held), or one answered. A scheduled run (W114)
 or another bot that waits on a card replaced in a later turn waits for the new one's answer (`botPicked`). A new question that can't be asked leaves the old one as it was.
+
+A342 (`taskDue.ts`): `BotTask.due` (`parseAt`; '' clears), `dueSet` when it was set, `dueTold` once its bot heard (`dueTick` in `botsTick`: a day before, 2 hours when set inside the day, half the way inside two
+hours; `botReport` refused as it's off: told late at the next tick that takes it). Overdue is worked out (`overdue`), never kept, and joins A196's row (`stuckOf`, `BotStuck.due`, `stuckSays`). `byTask` is every list's order.
