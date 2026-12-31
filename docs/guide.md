@@ -4235,9 +4235,11 @@ title large at the top and small in the glass head once you scroll.
   itself out of every menu and picker, its version isn't looked at, and nothing starts it (a tab, a consult, a scheduled
   task or Laki AI on it says it's turned off). *Hide secret-looking variables from agents* (above the
   profiles; on for a new install) keeps names like `…_TOKEN`, `…_SECRET` and `…_KEY` of the environment Laki was started
-  with out of agent tabs, and any variable whose value is a secret (a password in a URL, a key's shape); a profile's *Let
+  with out of agent tabs and the shells an agent or a bot opens (never yours), and any variable whose value is a secret (a password in a URL, a key's shape); a profile's *Let
   through* names the ones its agent still gets (an extension's commands get none either, but the names in its `needs.env`, which *Turn on* lists), and *What it sees* lists what's kept and why (never the value), with
-  *Allow for this profile*. The values of secret-looking variables you set (Settings' env, a profile's, a
+  *Allow for this profile*; a project's *Let through* does it for all its agents. What Laki itself hands an agent (a tab's screen, a log,
+  a Done check's output) has `••••` for their values. It hides them, it doesn't lock them up: an agent's own commands print what they
+  read, and your other programs' variables can be read with `ps` as long as the agent runs as you. The values of secret-looking variables you set (Settings' env, a profile's, a
   project's) and the phone push's URL are kept in the macOS Keychain (a signed release; else a file only you can read),
   not in Laki's `state.json` or `laki backup`'s archive, which keep their names; on another Mac, set them again. *Network*, beside *Sandbox*, says what the sandbox's commands may
   reach: *All* (the agent's own default: Claude Code asks about each new host, Codex's network is on), *Listed hosts*

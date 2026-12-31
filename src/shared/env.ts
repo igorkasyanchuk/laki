@@ -6,9 +6,13 @@
 import { secretsIn } from './secrets.ts'
 
 // Not caught: a secret under a plain name in no known shape (a random password alone, an in-house token format)
-export const SECRET_ENV: RegExp[] = [/_TOKEN$/i, /AUTH_?TOKEN/i, /_SECRET/i, /^SECRET_/i, /_PASSWORD$/i, /_PASSWD$/i, /_KEY$/i, /^AWS_(SECRET|SESSION)/i, /_CREDENTIALS?$/i, /^NPM_TOKEN$/, /^GH_TOKEN$/, /^GITHUB_TOKEN$/, /^GITLAB_TOKEN$/, /_API_KEY$/i, /_PAT$/i]
-// what looks like one but isn't: an agent's socket, a key's id or its file's path
-const HARMLESS: RegExp[] = [/_SOCK$/i, /_KEY_?ID$/i, /_KEY_(FILE|PATH)$/i]
+// S116: TOKEN, SECRET, PASSWORD or CREDENTIAL anywhere in a name, KEY as a word of it
+export const SECRET_ENV: RegExp[] = [/TOKEN/i, /SECRET/i, /PASSW(OR)?D/i, /CREDENTIAL/i, /(^|_)KEYS?(_|$)/i, /^AWS_SESSION/i, /_PAT$/i]
+// a form's field (secretField): its own words say more than a variable's name, so only the usual ends
+const SECRET_FIELD: RegExp[] = [/_TOKEN$/i, /AUTH_?TOKEN/i, /_SECRET/i, /^SECRET_/i, /_PASSWORD$/i, /_PASSWD$/i, /_KEY$/i, /^AWS_(SECRET|SESSION)/i, /_CREDENTIALS?$/i, /^NPM_TOKEN$/, /^GH_TOKEN$/, /^GITHUB_TOKEN$/, /^GITLAB_TOKEN$/, /_API_KEY$/i, /_PAT$/i]
+// what looks like one but isn't: an agent's socket, a key's id, a file or folder that holds one, a count of a model's
+// tokens (MAX_MCP_OUTPUT_TOKENS), a tokenizer's switch, a keyboard's key
+const HARMLESS: RegExp[] = [/_SOCK$/i, /(^|_)KEY_?ID$/i, /_KEY_(FILE|PATH)$/i, /(TOKEN|PASSWORD|CREDENTIALS?)_(\w+_)?(FILE|PATH|DIR)$/i, /(^|_)(MAX|MIN|NUM|TOTAL)_(\w+_)?TOKENS$/i, /(^|_)TOKENS?_(LIMIT|COUNT|BUDGET)$/i, /TOKENIZER/i, /(^|_)KEY_(REPEAT|DELAY|LAYOUT|MAP|BINDINGS?)$/i]
 // the key each agent signs in with, from the environment: its own stays (a profile on an API key keeps working)
 export const AGENT_KEY_ENV: Record<string, string[]> = {
   claude: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'],
@@ -19,10 +23,11 @@ export const AGENT_KEY_ENV: Record<string, string[]> = {
   cursor: ['CURSOR_API_KEY'],
   pi: ['ANTHROPIC_API_KEY', 'ANTHROPIC_OAUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'XAI_API_KEY', 'DEEPSEEK_API_KEY', 'GROQ_API_KEY', 'MISTRAL_API_KEY', 'ZAI_API_KEY', 'MINIMAX_API_KEY'], // pi --help's: each provider's
 }
-export const secretLooking = (name: string) => SECRET_ENV.some(r => r.test(name)) && !HARMLESS.some(r => r.test(name))
+const looks = (name: string, by: RegExp[]) => by.some(r => r.test(name)) && !HARMLESS.some(r => r.test(name))
+export const secretLooking = (name: string) => looks(name, SECRET_ENV)
 // A45: a form's field that asks for one, by its name or the words over it: password, apiKey, GitHub token, API key
 const NO_SECRET = /_(project|issue|primary|foreign|sort|partition|cache|shortcut)_keys?$/i // a key that opens nothing
-export const secretField = (name: string) => (n => !NO_SECRET.test(`_${n}`) && (secretLooking(`_${n}`) || /_(passphrase|pass_?code|api_?key)$/i.test(`_${n}`)))(name.trim().replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^\p{L}\p{N}]+/gu, '_').replace(/_+$/, ''))
+export const secretField = (name: string) => (n => !NO_SECRET.test(`_${n}`) && (looks(`_${n}`, SECRET_FIELD) || /_(passphrase|pass_?code|api_?key)$/i.test(`_${n}`)))(name.trim().replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^\p{L}\p{N}]+/gu, '_').replace(/_+$/, ''))
 // a value that is a secret whatever its name: a URL with a password in it (DATABASE_URL=postgres://user:pass@host/db),
 // or one of secrets.ts' shapes (a token, a key)
 export const URL_CREDS = /[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i

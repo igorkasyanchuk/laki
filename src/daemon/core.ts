@@ -1439,7 +1439,7 @@ function slugActions(first?: RunAction[]) {
 
 // a group's own model, effort, permission mode and base (Edit group): short words, a branch's characters
 const sepWords = (x: Sep) => Object.fromEntries((['perm', 'model', 'effort', 'base'] as const).flatMap(k => (typeof x[k] === 'string' && (k === 'perm' || x[k]!.trim()) && /^[\w./:@[\]-]{0,120}$/.test(x[k]!.trim()) ? [[k, x[k]!.trim()]] : [])))
-type ProjectPatch = { ghAccount?: unknown; chatHistory?: unknown; burnCap?: unknown; teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
+type ProjectPatch = { envAllow?: unknown; ghAccount?: unknown; chatHistory?: unknown; burnCap?: unknown; teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
 // S26: the project as the patch leaves it, on a copy: refused whole, or nothing of it changed yet (main.ts asks it before
 // a secret is stored). then: what else it does, once it's taken
 function projectDraft(ref: string, o: ProjectPatch) {
@@ -1448,6 +1448,7 @@ function projectDraft(ref: string, o: ProjectPatch) {
   // Commit trailers: up to five Token: value lines (shared/prTemplate.ts TRAILER), else the whole set refused
   const trailers = o.config ? trailersOk(o.config.trailers) : undefined
   if (o.burnCap !== undefined) p.burnCap = burnParse(o.burnCap); if (o.ghAccount !== undefined) p.ghAccount = ghAccountOk(o.ghAccount) // U241; C52
+  if (o.envAllow !== undefined) p.envAllow = (l => (l.length ? l : undefined))([...new Set((Array.isArray(o.envAllow) ? o.envAllow : []).map(String).filter(e => ENV_KEY.test(e)))].slice(0, 100)) // S116
   if (o.costWarn !== undefined) p.costWarn = costWarnParse(o.costWarn) // #3: its own amounts over Settings' (cap.ts costWarnOf); null: Settings'
   if (o.keepRunning !== undefined && p.host) p.keepRunning = o.keepRunning === true || undefined // #2 (hosts.ts keepOn)
   if (o.teamMessages !== undefined) p.teamMessages = o.teamMessages === 'ask' ? 'ask' : undefined // A64: a family's messages ask first too (unset: they don't)
@@ -1730,7 +1731,7 @@ async function quickMake(o: Quick) {
   if (bot) {
     Object.assign(ws, { name: bot.name, botTerm: bot.id, path: join(dir, 'bots', bot.id) })
     mkdirSync(ws.path, { recursive: true, mode: 0o700 }) // a bot that hasn't said a word yet has none
-    addTab(ws.id, { kind: 'shell' })
+    addTab(ws.id, { kind: 'shell', ...(agentCaller((o as { from?: unknown }).from) && { openedBy: '' }) })
   }
   save()
   changed()
@@ -1869,14 +1870,17 @@ export function plainEnv() {
 }
 
 // an agent tab's: with hideSecrets on, the daemon's own environment without its secret-looking names (shared/env.ts:
-// its agent's own key and its profile's envAllow pass); Settings', the project's and the profile's env go on top as ever
+// its agent's own key, its profile's envAllow and the project's pass); Settings', the project's and the profile's env go on
+// top as ever. S116: a shell an agent or a bot opened too (Tab.openedBy), never one of yours
 export function childEnv(ws: Workspace, tab: Tab, extra: Record<string, string> = {}) {
-  const base = tab.kind === 'agent' && state.settings?.hideSecrets ? envSplit(plainEnv(), envAllowOf(tab.preset, presetOf(tab)?.envAllow)).pass : plainEnv()
+  const agent = tab.kind === 'agent'
+  const allow = () => [...envAllowOf(agent ? tab.preset : undefined, (agent ? presetOf(tab) : presetNamed(tab.openedBy))?.envAllow), ...projAllow(ws.project)]
+  const base = (agent || tab.openedBy !== undefined) && state.settings?.hideSecrets ? envSplit(plainEnv(), allow()).pass : plainEnv()
   return { ...base, ...lakiEnv(ws, tab, extra) }
 }
 // the names an agent of this profile doesn't get (What it sees, laki doctor): none while hideSecrets is off
-export const heldFrom = (agent: string, profile?: string) => (state.settings?.hideSecrets ? envSplit(plainEnv(), envAllowOf(agent, presetNamed(profile)?.envAllow)).held : [])
-export const heldWhyFrom = (agent: string, profile?: string) => (state.settings?.hideSecrets ? envSplit(plainEnv(), envAllowOf(agent, presetNamed(profile)?.envAllow)).why : {}) // each one's reason: its name, or its value's shape (never the value)
+const projAllow = (id?: string) => state.projects.find(p => p.id === id)?.envAllow ?? [] // S116
+export const heldWhyFrom = (agent: string, profile?: string, project?: string) => (state.settings?.hideSecrets ? envSplit(plainEnv(), [...envAllowOf(agent, presetNamed(profile)?.envAllow), ...projAllow(project)]).why : {}) // each one's reason: its name, or its value's shape (never the value)
 
 // what Laki adds to a tab's environment: over this Mac's (childEnv), or all of it on an SSH host (hostScript); hooks:
 // where its agents' hook files are
@@ -2305,7 +2309,7 @@ export function tabSpec(ws: Workspace, o: { kind?: Tab['kind']; preset?: string;
 
 // agent: an agent opened it (tabNew from its tab, a workspace or a run it made), whose: its tab.new is that agent's
 // cwd: a new shell's folder (shellCwd's: where a shell tab of the workspace is now, as a terminal's new tab)
-export function addTab(wsRef: string, o: { parentTab?: string; helper?: boolean; kind?: Tab['kind']; preset?: string; cmd?: string; name?: string; prompt?: string; forkOf?: string; resume?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; vars?: boolean; agent?: string; cwd?: string; account?: string } & Cause): Tab {
+export function addTab(wsRef: string, o: { openedBy?: string; parentTab?: string; helper?: boolean; kind?: Tab['kind']; preset?: string; cmd?: string; name?: string; prompt?: string; forkOf?: string; resume?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; vars?: boolean; agent?: string; cwd?: string; account?: string } & Cause): Tab {
   const ws = findWs(wsRef)
   const { pr, cmd, preset, kind, model, effort, perm, fast, subagents, sandbox } = tabSpec(ws, o)
   if (cmd !== o.cmd) o = { ...o, cmd }
@@ -2321,6 +2325,7 @@ export function addTab(wsRef: string, o: { parentTab?: string; helper?: boolean;
   const tab: Tab = { id: randomUUID().slice(0, 8), workspace: ws.id, name, kind, ...(titled && { titled }), ...(kind === 'agent' ? { preset } : {}), ...(pr ? { profile: pr.name } : {}), ...(o.cmd ? { cmd: o.cmd } : {}), ...(o.forkOf ? { forkOf: o.forkOf } : {}), ...(model && { model }), ...(effort && { effort }), ...(perm !== undefined && { perm }), ...(fast !== undefined && { fast }), ...(subagents && { subagents }), ...(sandbox !== undefined && { sandbox }), ...(kind === 'agent' && { usedAt: Date.now() }) }
   const cwd = kind === 'shell' && !o.cmd ? o.cwd : undefined
   if (o.resume && kind === 'agent') tab.resumeId = o.resume // a chat of its agent's (Import chats): resumed, not a new one
+  if (kind === 'shell' && (o.agent || o.openedBy !== undefined)) tab.openedBy = o.openedBy ?? '' // S116
   if (o.parentTab && kind === 'agent') tab.parentTab = o.parentTab // A18: an agent's helper (main.ts tabNew)
   if (o.helper && kind === 'agent') tab.helper = true // U20: an agent's or a bot's: it sleeps sooner, its tab folds (main.ts tabNew)
   if (o.account && kind === 'agent' && isAccountAgent(preset) && accountIds(preset).includes(o.account)) tab.account = o.account // a reopened tab's (spawnTab's accountFor keeps it)

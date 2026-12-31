@@ -163,7 +163,7 @@ import { branchTidy } from './branchTidy.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, SLACK_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'
-import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart } from './joinShell.ts'; import { endHooks } from './scriptEnd.ts'
+import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart } from './joinShell.ts'; import { heldMaskDeep } from './heldValues.ts'; import { endHooks } from './scriptEnd.ts'
 import { typedAsk, typedOn } from './botTyped.ts'
 import { runAsked, runPort } from './portBusy.ts'
 import { botToolTest } from './botTools.ts'
@@ -531,7 +531,7 @@ const api = {
       return { ...fit, reused: true }
     }
     // its tab.new: the agent's (MCP's from alone: its preset unknown; MCP outside Laki and Laki AI say so themselves)
-    const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)), ...(parent?.workspace === at.id && spec.kind === 'agent' && { parentTab: parent.id }), ...(spec.kind === 'agent' && (parent?.workspace === at.id || byBot) && { helper: true }) }) // U20: a helper
+    const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)), ...(spec.kind === 'shell' && (by || byBot) && { openedBy: parent?.profile ?? parent?.preset ?? '' /* S116 */ }), ...(parent?.workspace === at.id && spec.kind === 'agent' && { parentTab: parent.id }), ...(spec.kind === 'agent' && (parent?.workspace === at.id || byBot) && { helper: true }) }) // U20: a helper
     if (spec.kind === 'agent' && byBot) (t.byBot = byBot), close === true && (t.closeRead = true), core.save() // A41
     if (spec.kind === 'agent') followNew(t, follow, p.prompt)
     if (spec.kind === 'agent' && !by && !byBot && !p.prompt) void handoff(at, t) // X40: another's uncommitted work here: a draft of it
@@ -2017,7 +2017,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
       r = cid ? await once(c, cid, async () => h(params ?? {}, c)) : await h(params ?? {}, c)
       if (bot && wants) typedOn(bot, method, params, r, wants)
       if (bot) r = botWork.botCalled(bot, method, params, r, who?.chat, task) // what it started is its own; a send goes in its Activity
-      if (bot) r = botsMod.botReads(bot, method, r); if (method === 'state') r = picked(r as View, params?.pick) // A75: its reads cut to its projects, Recording mode's private ones out
+      if (bot) r = botsMod.botReads(bot, method, r); if (method === 'state') r = picked(r as View, params?.pick); if (bot || ai || client || core.agentCaller(params?.from)) r = heldMaskDeep(r) /* S116 */ // A75: its reads cut to its projects, Recording mode's private ones out
     } finally {
       running.splice(running.lastIndexOf(method), 1)
       left?.(), claimed?.()

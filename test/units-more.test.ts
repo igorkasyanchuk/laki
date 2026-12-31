@@ -1346,9 +1346,9 @@ test('abortAfter fires after a GC: its timeout is held (AbortSignal.any alone ho
 })
 
 test('envSplit: each pattern held, the harmless ones and the allow list passed, an agent\'s own key kept', () => {
-  for (const n of ['NPM_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'SENTRY_AUTH_TOKEN', 'npm_config__authToken', 'STRIPE_SECRET', 'MY_SECRET_THING', 'SECRET_KEY_BASE', 'DB_PASSWORD', 'SIGNING_KEY', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'GOOGLE_CREDENTIALS', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GITLAB_PAT'])
+  for (const n of ['NPM_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'SENTRY_AUTH_TOKEN', 'npm_config__authToken', 'STRIPE_SECRET', 'MY_SECRET_THING', 'SECRET_KEY_BASE', 'DB_PASSWORD', 'SIGNING_KEY', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'GOOGLE_CREDENTIALS', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GITLAB_PAT', 'TOKEN', 'CI_TOKEN_V2', 'MYSQL_PASSWORD_PROD', 'KEY_PROD', 'GCP_CREDENTIALS_JSON', 'APP_KEYS'])
     assert.ok(secretLooking(n), n)
-  for (const n of ['SSH_AUTH_SOCK', 'AWS_ACCESS_KEY_ID', 'GPG_KEY_ID', 'SIGNING_KEY_FILE', 'PATH', 'HOME', 'TOKENIZERS_PARALLELISM', 'KEYCHAIN', 'AWS_REGION', 'LESSKEY'])
+  for (const n of ['SSH_AUTH_SOCK', 'AWS_ACCESS_KEY_ID', 'GPG_KEY_ID', 'SIGNING_KEY_FILE', 'PATH', 'HOME', 'TOKENIZERS_PARALLELISM', 'KEYCHAIN', 'AWS_REGION', 'LESSKEY', 'MONKEY', 'KEYBOARD_LAYOUT', 'KEYTIMEOUT', 'KEY_REPEAT', 'MAX_MCP_OUTPUT_TOKENS', 'AWS_WEB_IDENTITY_TOKEN_FILE', 'PASSWORD_STORE_DIR', 'AWS_SHARED_CREDENTIALS_FILE'])
     assert.ok(!secretLooking(n), n)
   const env = { PATH: '/bin', NPM_TOKEN: 'a', GH_TOKEN: 'b', ANTHROPIC_API_KEY: 'c', OPENAI_API_KEY: 'd', SSH_AUTH_SOCK: '/s', GONE: undefined }
   assert.deepEqual((({ pass, held }) => ({ pass, held }))(envSplit(env)), { pass: { PATH: '/bin', SSH_AUTH_SOCK: '/s' }, held: ['ANTHROPIC_API_KEY', 'GH_TOKEN', 'NPM_TOKEN', 'OPENAI_API_KEY'] })

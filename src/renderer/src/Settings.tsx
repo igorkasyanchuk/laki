@@ -3034,7 +3034,7 @@ export function SettingsPage(p: {
                 <Says title="Nudge an agent that stops with open to-dos" hint="When a turn ends with items of the agent's own list still open, Laki sends it one line: finish them, or say what each one waits on. Once per message of yours; never when it asks you something, says what it waits on, or is over a spend cap" />
               </Switch>
               <Switch className="switch-row" on={!!s.hideSecrets} onChange={on => set({ hideSecrets: on, hideSecretsAsked: true })}>
-                <Says title="Hide secret-looking variables from agents" hint="Names like …_TOKEN, …_SECRET, …_KEY from where Laki was started stay out of agents' environment (and extensions', but the names one asks for); their own sign-in key and what you set here, in a project or a profile still go through" />
+                <Says title="Hide secret-looking variables from agents" hint="Names like …_TOKEN, …_SECRET, …_KEY from where Laki was started stay out of agents' environment, the shells they open and extensions' (but the names one asks for); their own sign-in key and what you set here, in a project or a profile still go through. Laki hides their values in what it hands an agent (a screen, a check's output); it can't hide what an agent's own commands print, nor stop one from reading your other programs' variables with ps" />
               </Switch>
               <Switch className="switch-row" on={s.promptTyped === true} onChange={on => set({ promptTyped: on })}>
                 <Says title="Keep a new task's prompt off the command line" hint="Claude Code and Codex get a new chat's first prompt typed in once they're ready, not as an argument any program on this Mac can list (ps). Off: an argument, as before" />

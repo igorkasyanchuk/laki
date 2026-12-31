@@ -335,6 +335,7 @@ export type Project = { chatHistory?: true /* F110: its agents may search its pa
   cap?: Cap // a new workspace's spend cap here, unless its agent's profile has one (cap.ts)
   burnCap?: number // U241: dollars its agents may spend in any 10 minutes, apart from the global cap (cap.ts burnTick); none: in the global one
   costWarn?: CostWarn // #3: its workspaces' cost warning amounts, over Settings' (on: false turns it off here)
+  envAllow?: string[] // S116: secret-looking variables its agents, and the shells they open, get even with Hide secrets on (yours only)
   ghAccount?: string // C52: the GitHub login its gh runs as, of those gh is signed in to (ghAccount.ts); unset: the one gh uses
   keepRunning?: boolean // #2: an SSH host's: its tabs under tmux or dtach there, attached again as the connection comes back (hosts.ts)
   memory?: Memory[] // the project page's Memory, newest last: the user's (MEMORY_MAX) and what agents learned (auto, MEMORY_MAX); claude and codex get both at every start
@@ -846,6 +847,7 @@ export type Tab = {
   userTouched?: boolean // you typed in it, messaged or answered it (core's touched): a schedule's tidy never closes it, nor a helper's (resources.ts helperTidy)
   byBot?: string // A41: the bot that opened it (its id): the only tabs its reuse takes, and it may close them unasked once done, till you touch them (resources.ts helperSpare)
   closeRead?: true // A41: laki_new_tab's close: closed once its bot has read its result
+  openedBy?: string // S116: a shell an agent or a bot opened: that agent's profile ('': none known); with Hide secrets on it gets no secret-looking variables (core.ts childEnv)
   parentTab?: string // A18: the agent tab that opened it (laki tab, laki_new_tab): its helper, which that agent may put to sleep
   helper?: boolean // U20: an agent's in its workspace or a bot's: it sleeps after settings.helperSleepAfter (until you touch it) and folds under its parent's tab; false: promoted, a tab of its own
 }
@@ -1061,7 +1063,7 @@ export type Settings = {
   timerAlert?: 'dialog' | 'notification' // what a sidebar timer's end shows (unset: Laki's dialog)
   timerSound?: string // a macOS sound or 'none' as a timer ends (unset: Glass)
   presets?: Preset[] | null // null: the defaults
-  hideSecrets?: boolean // Hide secret-looking variables from agents (shared/env.ts envSplit over the daemon's own environment, agent tabs only): a new install's on; one from before off, asked once (hideSecretsAsked). Never an agent's or a phone's
+  hideSecrets?: boolean // Hide secret-looking variables from agents (shared/env.ts envSplit over the daemon's own environment: agent tabs and the shells agents open): a new install's on; one from before off, asked once (hideSecretsAsked). Never an agent's or a phone's
   updateDot?: boolean // A9: a dot on the rail's Settings while a newer agent CLI is out (the view's agentUpdates; unset: off)
   promptTyped?: boolean // a new chat's first prompt typed in once claude or codex is ready, not on its command line (ps): agentCmd.ts promptLater
   hideSecretsAsked?: boolean // the one-time notice for an install from before was answered
@@ -2454,7 +2456,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 525
+export const API = 526
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

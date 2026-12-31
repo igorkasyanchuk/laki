@@ -182,7 +182,7 @@ function FlakyTests({ project, flakes }: { project: string; flakes?: Flake[] }) 
 }
 
 const unansweredFail = (e: Error) => void ask("That didn't work", { text: e.message, ok: 'OK' }) // Questions an agent moved past: the switch snaps back, this says why
-export type ProjectInfo = { cfgBad?: string[] /* C66 */; ghAccount?: string /* C52 */; chatHistory?: true /* F110 */; burnCap?: number /* U241 */; teamMessages?: 'ask' /* A64 */; flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; mcpRules?: { act: 'deny' | 'ask'; rule: string }[] /* C16 */; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
+export type ProjectInfo = { cfgBad?: string[] /* C66 */; ghAccount?: string /* C52 */; envAllow?: string[] /* S116 */; chatHistory?: true /* F110 */; burnCap?: number /* U241 */; teamMessages?: 'ask' /* A64 */; flakes?: Flake[] /* F33: its flaky tests (flaky.ts) */; skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; mcpRules?: { act: 'deny' | 'ask'; rule: string }[] /* C16 */; alwaysAsk?: string[]; paths?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -614,6 +614,20 @@ function GhAccount({ id, value }: { id: string; value?: string }) {
   )
 }
 
+// S116: the secret-looking variables this project's agents, and the shells they open, get even with Hide secrets on
+function LetThrough({ id, value }: { id: string; value?: string[] }) {
+  const [err, setErr] = useState('')
+  const now = (value ?? []).join(', ')
+  return (
+    <Group title="Let through" hint="Variables like NPM_TOKEN that this project's agents, and the shells they open, get even with Hide secret-looking variables from agents on" act={
+        <input key={now} style={{ width: 220 }} defaultValue={now} placeholder="NPM_TOKEN, GH_TOKEN" aria-label="Variables to let through" onBlur={e => e.target.value !== now && void api.call('projectSet', { id, envAllow: e.target.value.split(/[\s,]+/).filter(Boolean) }).then(() => setErr(''), (x: Error) => setErr(x.message))} />
+      }
+    >
+      {err && <div className="warn small">{err}</div>}
+    </Group>
+  )
+}
+
 // #3: a project's cost warning: Settings' (none of its own), its own amounts, or off here
 function CostWarnField({ value, all, link, onSave }: { value?: CostWarn; all?: CostWarn; link: ReactNode; onSave: (v: CostWarn | null) => unknown }) {
   const mode = value?.on === false ? 'off' : value?.yellow || value?.red ? 'own' : 'all'
@@ -964,6 +978,7 @@ export function ProjectSection(p: {
           {(c.trailers ?? []).filter(l => l.trim()).length > TRAILERS_MAX && <span className="field-err">{TRAILERS_MAX} at most: the first {TRAILERS_MAX} are added</span>}
         </Group>
       )}
+      {!p.project.host && <LetThrough id={p.project.id} value={p.project.envAllow} />}
       {p.project.git && !p.project.host && <GhAccount id={p.project.id} value={p.project.ghAccount} />}
       {p.project.git && (
         <Group title="Pull requests" hint="What Laki may do to this project's PRs, as you on GitHub. Each asks first; merge when green asks as it's turned on for a workspace">
