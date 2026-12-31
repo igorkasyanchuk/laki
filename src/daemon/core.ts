@@ -64,7 +64,7 @@ import { ghAccountOk, GH_AS_OUT, ghRun, ghTab } from './ghAccount.ts'; import { 
 import { latersView } from './later.ts'
 import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
-import { accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
+import { leadAccount, accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { permSecrets, redact, transcriptOf } from './share.ts'
 import { glanceView } from './glance.ts'; import { stashView } from './stash.ts'; import { netFailed, netOk, netView } from './offline.ts'; import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
@@ -2694,7 +2694,7 @@ export function settingsSet(o: Settings, own = false) {
   if (!!state.settings.reviewsFor !== !!was?.reviewsFor) reviewsTurned() // U358
   if ('statusBridge' in o || 'storageDir' in o || 'chatKeepDays' in o || 'thinking' in o) writeHooks() // claude's settings files with or without the status line; S6: the sandbox's storage folder
   if (dirs(state.settings) !== dirsWere) scanWidgets() // the folders added or taken out, dev mode's (an agent's) too
-  if ((fb => fb(was) !== fb(state.settings))((x?: Settings) => JSON.stringify([x?.limitFallback, x?.limitFallbackPaused]))) for (const t of state.tabs) (r => r?.limit && r.limit > Date.now() && fallback(t, r.limit))(rt.get(t.id)) // Auto fallback's order or pauses changed (a Resume): a tab stuck at its limit tries again now, not at the reset
+  if ((fb => fb(was) !== fb(state.settings))((x?: Settings) => JSON.stringify([x?.limitFallback, x?.limitFallbackPaused, x?.neverSwitch]))) for (const t of state.tabs) (r => r?.limit && r.limit > Date.now() && fallback(t, r.limit))(rt.get(t.id)) // Auto fallback's order or pauses changed (a Resume): a tab stuck at its limit tries again now, not at the reset
   return state.settings
 }
 
@@ -2754,7 +2754,7 @@ export function presetSave(p: { name?: unknown; add?: boolean; rm?: boolean; set
 
 // what Reset the interface keeps: what you set up or wrote (profiles, accounts, Laki AI and voice, phone pushes, remote
 // access, env, actions, templates, prompts, folders, your editor, rail pins, achievements). The rest, the experimental ones too: defaults
-export const SETTINGS_KEPT: (keyof Settings)[] = ['presets', 'agentsOff', 'subagents', 'codexCompact', 'thinking', 'accounts', 'accountUse', 'limitFallback', 'limitFallbackPaused', 'ai', 'voice', 'webhook', 'remoteMail', 'remoteAuth', 'remoteTries', 'tunnelMails', 'env', 'actions', 'templates', 'planTemplates', 'prPrompts', 'storageDir', 'storageDays', 'keepStorage', 'worktrees', 'widgetDirs', 'widgetDev', 'widgetDevAgent', 'editor', 'editors', 'editorCmd', 'railPlans', 'memory', 'imageDays', 'deskTiles', 'deskTabs', 'memoryCompact', 'flowVars', 'achievements', 'specs', 'workflows', 'calendar', 'notes', 'todoList', 'layouts', 'tunnel'] // specs, workflows, calendar, notes, todoList: on unless false, so a false stays
+export const SETTINGS_KEPT: (keyof Settings)[] = ['presets', 'agentsOff', 'subagents', 'codexCompact', 'thinking', 'accounts', 'accountUse', 'limitFallback', 'limitFallbackPaused', 'neverSwitch', 'ai', 'voice', 'webhook', 'remoteMail', 'remoteAuth', 'remoteTries', 'tunnelMails', 'env', 'actions', 'templates', 'planTemplates', 'prPrompts', 'storageDir', 'storageDays', 'keepStorage', 'worktrees', 'widgetDirs', 'widgetDev', 'widgetDevAgent', 'editor', 'editors', 'editorCmd', 'railPlans', 'memory', 'imageDays', 'deskTiles', 'deskTabs', 'memoryCompact', 'flowVars', 'achievements', 'specs', 'workflows', 'calendar', 'notes', 'todoList', 'layouts', 'tunnel'] // specs, workflows, calendar, notes, todoList: on unless false, so a false stays
 export function uiReset() {
   const s = state.settings ?? {}
   state.settings = { ...Object.fromEntries(SETTINGS_KEPT.filter(k => s[k] !== undefined).map(k => [k, s[k]])), ...lookDefaults() } as Settings
@@ -3284,12 +3284,12 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   try {
     if (o.startAt !== undefined && preset !== 'none') {
       // its agent later (schedule.ts pendingTick): what addTab would get, kept in state.json
-      ws.pending = { ...(o.startAt === 'limit' ? { limit: true } : { at: o.startAt }), preset, cmd: o.cmd, prompt: o.prompt, model: o.model, effort: o.effort, perm: o.perm, fast: o.fast, subagents: o.subagents, sandbox: o.sandbox, vars: o.vars, agent: by, ...(lead && { permFrom: lead.from }) }
+      ws.pending = { ...(o.startAt === 'limit' ? { limit: true } : { at: o.startAt }), preset, cmd: o.cmd, prompt: o.prompt, model: o.model, effort: o.effort, perm: o.perm, fast: o.fast, subagents: o.subagents, sandbox: o.sandbox, vars: o.vars, agent: by, account: leadAccount(state.tabs.find(t => t.id === o.fromTab), agent), ...(lead && { permFrom: lead.from }) }
       save()
       step(`agent: ${preset} later, ${o.startAt === 'limit' ? 'as its plan limit resets' : new Date(o.startAt).toISOString()}`)
       if (o.startAt === 'limit') void pendingTick() // its reset read now, for the view
     } else if (preset !== 'none') {
-      const t = addTab(ws.id, { preset, cmd: o.cmd, prompt: o.prompt, forkOf: o.forkOf, model: o.model, effort: o.effort, perm: o.perm, fast: o.fast, subagents: o.subagents, sandbox: o.sandbox, vars: o.vars, agent: by, ...cause })
+      const t = addTab(ws.id, { preset, cmd: o.cmd, prompt: o.prompt, forkOf: o.forkOf, model: o.model, effort: o.effort, perm: o.perm, fast: o.fast, subagents: o.subagents, sandbox: o.sandbox, vars: o.vars, agent: by, account: leadAccount(state.tabs.find(t => t.id === o.fromTab), agent), ...cause })
       if (lead) t.permFrom = lead.from
       step(`agent: ${t.name}${lead ? ` in ${lead.perm} mode, its lead's (${lead.from})` : ''} (its command: the workspace's Logs)`)
     }

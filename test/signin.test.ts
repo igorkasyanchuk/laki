@@ -57,6 +57,17 @@ test('A2: signed out: the band keeps the message; Sign in runs claude auth login
   await until(async () => (await rig.tab(ws.id)).signedOut?.step === 'out', 'out')
   await rig.rpc('signIn', { tab, act: 'dismiss' })
   assert.equal((await rig.tab(ws.id)).signedOut, undefined)
+  // R379: Never switch: with Auto fallback on it stays where it is, with the band and why; without the mark it goes on
+  const other = await rig.rpc('accountAdd', { agent: 'claude', name: 'Other' })
+  await rig.rpc('settingsSet', { limitFallback: { claude: ['home', other.id] }, neverSwitch: ['home'] })
+  await rig.rpc('send', { target: tab, text: 'needlogin stay here' })
+  await until(async () => (await rig.tab(ws.id)).signedOut?.step === 'out', 'the band')
+  assert.match((await rig.tab(ws.id)).last, /^Signed out on Default, and it doesn't switch: it is set to Never switch/)
+  assert.equal((await rig.tab(ws.id)).account, 'home')
+  await rig.rpc('signIn', { tab, act: 'dismiss' })
+  await rig.rpc('settingsSet', { neverSwitch: [] })
+  await rig.rpc('send', { target: tab, text: 'needlogin go on' })
+  await until(async () => (await rig.tab(ws.id)).account === other.id, 'on the other account')
 })
 
 test('C6: Cursor over ACP: a profile of its own (cursor-agent acp; the cursor agent is the ready-made one now), its models and effort before the first message, Sign in, its chat loaded after a restart', async t => {

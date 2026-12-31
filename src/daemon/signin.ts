@@ -12,7 +12,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isAccountAgent, type SignedOutView, type Tab } from '../shared/types.ts'
 import { CURSOR, isCursor } from '../shared/install.ts'
-import { accountFor, accountIds, accountNamed, accounts, loginCmd } from './accounts.ts'
+import { accountFor, accountIds, accountNamed, accounts, loginCmd, neverSwitch } from './accounts.ts'
 import { changed, fallbackPaused, presetOf, quickNew, rt, rtOf, save, sessions, spawnTab, state, tabAccount, typeInto, whenPrompt, wsLog } from './core.ts'
 import { followHooks } from './botFollow.ts'
 import { claudeCred } from './usage.ts'
@@ -85,9 +85,10 @@ export const acpWaiting = (tab: string, text: string) => (r => !!r?.signedOut &&
 const fell = new Map<string, { at: number; ids: string[] }>() // by tab. ponytail: a closed tab's stays (a few ids)
 function fallBack(tab: Tab, agent: 'claude' | 'codex', here: string | undefined, msg: string | undefined, tried: string[]): boolean {
   const order = (x => (Array.isArray(x) ? x.filter((id): id is string => typeof id === 'string') : []))(state.settings?.limitFallback?.[agent])
+  if (neverSwitch(here)) return order.length && (rtOf(tab.id).last = `Signed out on ${accounts().find(a => a.id === here)?.name ?? 'Default'}, and it doesn't switch: it is set to Never switch.`), false // R379: its sign-in band
   const ids = accountIds(agent)
   const from = order.indexOf(here ?? '')
-  const next = [...order.slice(from + 1), ...order.slice(0, Math.max(from, 0))].find(id => id !== here && ids.includes(id) && !tried.includes(id) && !fallbackPaused(id))
+  const next = [...order.slice(from + 1), ...order.slice(0, Math.max(from, 0))].find(id => id !== here && ids.includes(id) && !tried.includes(id) && !fallbackPaused(id) && !neverSwitch(id))
   if (!next || state.workspaces.find(w => w.id === tab.workspace)?.host) return false
   try {
     tabAccount({ tab: tab.id, account: next })

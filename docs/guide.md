@@ -4312,7 +4312,9 @@ title large at the top and small in the glass head once you scroll.
   waits as before. *Pause* on a numbered row takes it out for a while and keeps its number (*paused*); *Resume* puts it
   back. A tab that stays at its limit says why on its row: *At its plan limit on Work until 14:00, and it doesn't switch:*
   every other account is at its limit too (the first frees at …), the others are paused, no other account is in the
-  order, or the switch failed. ⌘K's *Switch Claude Code to …* and the plan limits' popup (*Use*) change the
+  order, or the switch failed. *Never switch* on a row keeps its chats on that account (a client's work): at a limit or signed out
+  they wait there and say why, no other chat is moved to it, and an agent of the same kind that one of them starts runs on it too;
+  your own *Restart on another account* still moves one. ⌘K's *Switch Claude Code to …* and the plan limits' popup (*Use*) change the
   default too. After any of them a note says how many open chats are still on the account before; its *Restart them*
   moves them: idle ones now, one at work as its turn ends, one asking you something stays and is named. Not a tab or a
   profile you picked the account for, nor one on an SSH host. The ring in the status bar shows each agent's default account; its popup lists them all. Each added

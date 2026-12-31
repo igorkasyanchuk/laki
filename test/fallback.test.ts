@@ -110,6 +110,38 @@ test('auto fallback: a paused account is skipped and keeps its place; a tab that
   assert.deepEqual((await rig.rpc('state')).settings.limitFallbackPaused, [])
 })
 
+test('R379: an account set to Never switch: its chats stay at a limit and say why, none is moved there, the agents they start stay on it; without the mark as before', async t => {
+  const rig = await fresh(t, { env: { LAKI_FALLBACK_MS: '200' } })
+  mkdirSync(join(rig.home, '.claude'))
+  const client = await rig.rpc('accountAdd', { agent: 'claude', name: 'Client' })
+  const spare = await rig.rpc('accountAdd', { agent: 'claude', name: 'Spare' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { accountUse: { claude: client.id }, limitFallback: { claude: [client.id, 'home', spare.id] }, neverSwitch: [client.id, 'home'] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi' })
+  const tab = await until(async () => (x => x?.last === 'answer: hi' && x)(await rig.tab(ws.id)), 'its first turn')
+  await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: limit(3) })
+  await until(async () => /^At its plan limit on Client.*doesn't switch: it is set to Never switch/.test((await rig.tab(ws.id)).last ?? ''), 'it stays')
+  // the default account is another's now: the agents it starts stay on Client; yours don't
+  await rig.rpc('settingsSet', { accountUse: { claude: spare.id } })
+  const caller = { ws: ws.id, tab: tab.id }
+  assert.equal((await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', caller })).account, client.id)
+  const w2 = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'help', caller })
+  assert.equal((await until(() => rig.tab(w2.id), "its worker's tab")).account, client.id)
+  assert.equal((await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })).account, spare.id)
+  // Spare at its limit: the default sign-in and Client are both marked, so there's nowhere to go
+  const w3 = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hey' })
+  const t3 = await until(async () => (x => x?.last === 'answer: hey' && x)(await rig.tab(w3.id)), 'a turn on Spare')
+  await rig.rpc('hook', { tab: t3.id, state: 'failed', payload: limit(4) })
+  await until(async () => /the others are set to Never switch/.test((await rig.tab(w3.id)).last ?? ''), 'no target')
+  // the mark off: it goes on, at once
+  await rig.rpc('settingsSet', { neverSwitch: [client.id] })
+  await until(async () => (await rig.tab(w3.id)).account === 'home', 'moved to the default sign-in')
+  // by hand it moves as before
+  await rig.rpc('tabAccount', { tab: tab.id, account: spare.id })
+  assert.equal((await rig.tab(ws.id)).account, spare.id)
+  await assert.rejects(rig.rpc('settingsSet', { neverSwitch: [], from: caller }), /an agent can't change that setting/)
+})
+
 test('auto fallback: Resume moves a tab already stuck because the others were paused', async t => {
   const rig = await fresh(t, { env: { LAKI_FALLBACK_MS: '200' } })
   mkdirSync(join(rig.home, '.claude'))

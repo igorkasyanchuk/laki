@@ -70,6 +70,11 @@ export function accountFor(t: Tab, profile?: string) {
   return ok(agent, t.account) ?? ok(agent, profile) ?? ok(agent, state.settings?.accountUse?.[agent]) ?? HOME_ACCOUNT
 }
 
+// R379: an account set to Never switch: Auto fallback (a plan limit, signed out) leaves its chats on it and moves none
+// there. lead: the tab of the agent that starts another of its kind: from such an account, that one's too
+export const neverSwitch = (id?: string) => !!id && !!state.settings?.neverSwitch?.includes(id)
+export const leadAccount = (lead: Tab | undefined, preset?: string) => (id => (lead && lead.preset === preset && neverSwitch(id) ? id : undefined))(lead && isAccountAgent(lead.preset) ? (lead.account ?? HOME_ACCOUNT) : undefined)
+
 // what a session on that account gets: its folder as the agent's config folder
 export function accountEnv(id?: string): Record<string, string> {
   const a = accountNamed(id)
@@ -126,6 +131,7 @@ export function accountRm(p: { id: string }) {
   const fb = s.limitFallback?.[a.agent]
   if (fb?.includes(a.id)) s.limitFallback![a.agent] = fb.filter(x => x !== a.id)
   if (s.limitFallbackPaused?.includes(a.id)) s.limitFallbackPaused = s.limitFallbackPaused.filter(x => x !== a.id)
+  if (s.neverSwitch?.includes(a.id)) s.neverSwitch = s.neverSwitch.filter(x => x !== a.id)
   if (resolve(a.dir).startsWith(join(dir, 'accounts') + sep)) rmSync(a.dir, { recursive: true, force: true }) // only one Laki made
   if (a.agent === 'claude') execFile('security', ['delete-generic-password', '-s', keychainService(a.dir)], () => {}) // none: fine
   save()

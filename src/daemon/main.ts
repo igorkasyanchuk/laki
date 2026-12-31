@@ -105,7 +105,7 @@ import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skillAudit, skills, skillsDid, skillSet } from './skill.ts'
 import { bgGet, bgSet } from './background.ts'
 import { boxAccountState, boxTokenSaved, claudeToken, tokenSavedAt, tokensEnding } from './claudeSignIn.ts'
-import { ctxSaid } from '../shared/ctxWindow.ts'; import { batteryTick } from './battery.ts'; import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
+import { ctxSaid } from '../shared/ctxWindow.ts'; import { batteryTick } from './battery.ts'; import { leadAccount, accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
 import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planCopy, planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planPromote, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
@@ -531,7 +531,7 @@ const api = {
       return { ...fit, reused: true }
     }
     // its tab.new: the agent's (MCP's from alone: its preset unknown; MCP outside Laki and Laki AI say so themselves)
-    const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)), ...(spec.kind === 'shell' && (by || byBot) && { openedBy: parent?.profile ?? parent?.preset ?? '' /* S116 */ }), ...(parent?.workspace === at.id && spec.kind === 'agent' && { parentTab: parent.id }), ...(spec.kind === 'agent' && (parent?.workspace === at.id || byBot) && { helper: true }) }) // U20: a helper
+    const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)), account: leadAccount(parent, spec.preset) /* R379 */, ...(spec.kind === 'shell' && (by || byBot) && { openedBy: parent?.profile ?? parent?.preset ?? '' /* S116 */ }), ...(parent?.workspace === at.id && spec.kind === 'agent' && { parentTab: parent.id }), ...(spec.kind === 'agent' && (parent?.workspace === at.id || byBot) && { helper: true }) }) // U20: a helper
     if (spec.kind === 'agent' && byBot) (t.byBot = byBot), close === true && (t.closeRead = true), core.save() // A41
     if (spec.kind === 'agent') followNew(t, follow, p.prompt)
     if (spec.kind === 'agent' && !by && !byBot && !p.prompt) void handoff(at, t) // X40: another's uncommitted work here: a draft of it

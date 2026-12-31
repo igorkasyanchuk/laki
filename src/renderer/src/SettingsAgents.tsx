@@ -951,7 +951,7 @@ function SetupToken({ v, save, test, done }: { v: AccountView; save: AccountsApi
     </div>
   )
 }
-export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fallback = [], onFallback, paused = [], onPause }: { agent: AccountAgent; api: AccountsApi; views: AccountView[]; usage: AgentUsage[]; use: string; onUse: (id: string) => void; reload: () => void; fallback?: string[]; onFallback?: (ids: string[]) => void; paused?: string[]; onPause?: (ids: string[]) => void }) {
+export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fallback = [], onFallback, paused = [], onPause, never = [], onNever }: { never?: string[]; onNever?: (ids: string[]) => void; agent: AccountAgent; api: AccountsApi; views: AccountView[]; usage: AgentUsage[]; use: string; onUse: (id: string) => void; reload: () => void; fallback?: string[]; onFallback?: (ids: string[]) => void; paused?: string[]; onPause?: (ids: string[]) => void }) {
   const [names, setNames] = useState<Record<string, string>>({})
   const [letters, setLetters] = useState<Record<string, string>>({})
   const [tokenOf, setTokenOf] = useState('') // the account whose setup-token is open
@@ -1004,6 +1004,11 @@ export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fa
             </button>
           )}
           {paused.includes(v.id) && fallback.includes(v.id) && <span className="tag">paused</span>}
+          {onNever && mine.length > 1 && (
+            <button type="button" className={`account-never${never.includes(v.id) ? ' on' : ''}`} aria-pressed={never.includes(v.id)} data-tip={never.includes(v.id) ? 'Its chats stay on it at a plan limit or signed out, agents they start too, and no other chat is moved here. A click: Auto fallback may move them again' : 'Keep its chats on it: Auto fallback never moves them to another account, nor another’s here (a client’s work). Your own Restart on another account still does'} onClick={() => onNever(never.includes(v.id) ? never.filter(x => x !== v.id) : [...never, v.id])}>
+              Never switch
+            </button>
+          )}
           {!v.signedIn && <span className="tag tag-conflict">not signed in</span>}
           {v.boxToken !== undefined && (
             // S50: signed in for tabs isn't signed in for the sandbox: both said

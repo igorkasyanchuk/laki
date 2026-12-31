@@ -412,7 +412,7 @@ export const REMOTE = /^([A-Za-z0-9_][\w.@-]*):(.+)$/
 // a workspace whose first agent starts later (wsNew startAt, wsSet pending): at a time, or (limit) as its account's plan
 // limit resets (the account its tab would start on now: accounts.ts accountFor), at then that reset as last read (none:
 // not known yet); failed: why its start didn't (Start now tries again); the rest is what its agent tab gets
-export type Pending = { at?: number; limit?: boolean; failed?: string; preset: string; cmd?: string; prompt?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; vars?: boolean; agent?: string; permFrom?: string }
+export type Pending = { at?: number; limit?: boolean; failed?: string; preset: string; cmd?: string; prompt?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; vars?: boolean; agent?: string; permFrom?: string; account?: string /* R379 */ }
 export type PendingView = { at?: number; limit?: boolean; failed?: string; prompt?: string; agent: string } // the view's: its prompt's first line, the preset
 export const LIMIT_AGENTS = ['claude', 'codex', 'grok', 'gemini'] // the agents whose plan limits Laki reads (usage.ts): the ring, laki limits, a start after the limit resets
 export const USAGE_AT = 90 // a plan limit's % that notifies (settings.usageAt unset), and that a delayed start's limit waits for
@@ -1075,6 +1075,7 @@ export type Settings = {
   accountUse?: Partial<Record<AccountAgent, string>> // each agent's default account for new sessions (unset: HOME_ACCOUNT)
   mcpApps?: boolean // MCP Apps in the Reader (mcpApps.ts: Laki asks your MCP servers for an app's page): on unless false
   limitFallback?: Partial<Record<AccountAgent, string[]>> // Auto fallback: each agent's accounts in order; a tab at its plan limit goes on on the next one (core's fallback). Unset or empty: off
+  neverSwitch?: string[] // R379: accounts (ids, any agent, as the paused ones) whose chats Auto fallback never moves off, nor moves another's to; an agent such a chat starts stays on it (accounts.ts neverSwitch, leadAccount)
   limitFallbackPaused?: string[] // Auto fallback's paused accounts (ids, any agent): skipped, their place in the order and their sign-in kept
   theme?: string
   themeAuto?: boolean // B3: Appearance's Follow the system: themeLight while the system is light, themeDark while dark (themes.ts themeFor)
