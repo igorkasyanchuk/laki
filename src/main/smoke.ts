@@ -2282,6 +2282,26 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(1500)
       await waitFor(() => has('.sidebar, .welcome'), 'the window again')
     }, async () => !(await has('.whats-new'))],
+    // R377: a page whose process ends says so, with Reload back to the same address
+    ['browser-crashed', async () => {
+      const server = createServer((_, r) => r.writeHead(200, { 'content-type': 'text/html' }).end('<title>Crash me</title><input aria-label=Note>')).listen(0, '127.0.0.1')
+      await new Promise(ok => server.once('listening', ok))
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/crash`
+      const page = () => webContents.getAllWebContents().find(x => x.getType() === 'webview' && x.getURL() === url)
+      const alive = () => page()?.executeJavaScript('document.title').catch(() => undefined)
+      const b = await rpc<{ id: string }>('quickNew', { kind: 'browsers', url })
+      try {
+        await waitFor(async () => (await link(`laki://ws/${b.id}`)(), await nap(300), (await alive()) === 'Crash me'), 'its page')
+        page()!.forcefullyCrashRenderer()
+        await waitFor(() => hasText('.browser-pane .note-empty', 'This page crashed'), 'the card')
+        await pic('browser-crashed-card')
+        await clickText('.browser-pane .note-empty button', 'Reload')
+        await waitFor(async () => (await alive()) === 'Crash me' && !(await has('.browser-pane .note-empty')), 'the page again')
+      } finally {
+        server.close()
+        await rpc('wsRm', { id: b.id })
+      }
+    }, async () => !(await has('.browser-pane:not(.hidden)'))],
     // F77: a browser deleted keeps its session: after a reload + › Browser › Kept opens the same address, its cookie sent
     // and its localStorage there; Kept once
     ['browser-kept', async () => {

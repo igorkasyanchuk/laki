@@ -13,6 +13,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The start-up screen has no spinner: dots and a few thin lines drift behind Laki's mark, in every theme, and stand still with Reduce motion.
 - *Hide secret-looking variables from agents* covers the shells an agent or a bot opens too (yours keep them), more names (a TOKEN, SECRET, PASSWORD or CREDENTIAL anywhere in one), and shows •••• for their values in a screen, a log or a check's output Laki hands an agent. A project's *Let through* names the ones its agents still get.
 - Laki AI and a bot no longer call a shell busy after its command ended while no window looked; when one is, they name the program in front.
+- A page in Browsers that crashed or ran out of memory says so, with *Reload* back to its address, instead of a blank page.
 
 ## 0.120.0 · Dec 31, 2026
 

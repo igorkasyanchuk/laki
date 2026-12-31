@@ -15,7 +15,7 @@ import { pinchWebview } from './pinch'
 import './pinch.css'
 import { browserUrl, untilSay } from './text'
 import type { DevServer } from './text'
-import { IconButton, useMenu } from './ui'
+import { Icon, IconButton, useMenu } from './ui'
 
 const shown = (u: string) => (u === 'about:blank' ? '' : u)
 const SignIns = lazy(() => import('./SignIns').then(m => ({ default: m.SignIns }))) // #2: loaded as it opens
@@ -58,6 +58,8 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
     bridge.pageShot(id, whole, save).then(path => onShot?.({ path: path || undefined }), e => onShot?.({ error: String((e as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }))
   }
   const [err, setErr] = useState('')
+  const [gone, setGone] = useState<'crash' | 'memory'>() // R377: its process ended under it: the card, not a blank page
+  const last = useRef(url) // the address it was on
   const [google, setGoogle] = useState(false) // Google turned down its sign-in here: main opened it in your browser
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<WebviewTag | null>(null) // the webview element
@@ -82,6 +84,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
     pinchWebview(v)
     let title = ''
     const at = (e: { url: string }) => {
+      setGone(undefined), (last.current = e.url)
       setErr('')
       setGoogle(/^https:\/\/accounts\.google\.com\/(v\d\/)?signin\/rejected/.test(e.url))
       setAddr(shown(e.url))
@@ -96,6 +99,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
       if (u && /^https?:\/\//.test(u)) page.current(u, title)
     })
     v.addEventListener('did-fail-load', e => e.isMainFrame && e.errorCode !== -3 && setErr(loadSays(e.errorDescription) || 'It didn’t load'))
+    v.addEventListener('render-process-gone', e => e.details.reason !== 'clean-exit' && setGone(/oom|memory/.test(e.details.reason) ? 'memory' : 'crash')) // closed or unloaded: the tag goes first, so nothing is heard
     host.current.appendChild(v)
     view.current = v
     if (!url || url === 'about:blank') setTimeout(() => input.current?.focus(), 50) // a new one: type where to
@@ -106,7 +110,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
     }
   }, [])
   const load = (u: string) => {
-    setErr('')
+    setErr(''), setGone(undefined)
     setBlank(false)
     if (on(v => navTry(v, () => v.loadURL(u).catch(() => {}))) === undefined) view.current?.setAttribute('src', u) // a failure comes as did-fail-load
   }
@@ -117,7 +121,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
       <div className="sp-tools web-tools">
         <IconButton icon="back" title="Back" onClick={() => on(v => navTry(v, () => v.goBack()))} />
         <IconButton icon="forward" title="Forward" onClick={() => on(v => navTry(v, () => v.goForward()))} />
-        <IconButton icon="refresh" title="Reload" onClick={() => (setErr(''), on(v => navTry(v, () => v.reload())))} />
+        <IconButton icon="refresh" title="Reload" onClick={() => (gone ? load(last.current) : (setErr(''), on(v => navTry(v, () => v.reload()))))} />
         <input ref={input} value={addr} spellCheck={false} placeholder="Search, or type an address" onChange={e => setAddr(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} onFocus={e => e.target.select()} />
         <IconButton icon="link" title="Open in your browser" onClick={() => addr && onOpen(browserUrl(addr))} />
         {bridge?.pageShot && (
@@ -159,7 +163,15 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
       {google && <div className="warn small pad">Google won’t sign in inside Laki’s browser: it opened in your own browser instead.</div>}
       {!bridge && <div className="muted small pad">The browser runs in the app. <button className="small" onClick={() => addr && onOpen(browserUrl(addr))}>Open it in this browser</button></div>}
       {list.length > 0 && <DevServers list={list} go={port => (u => (setAddr(u), load(u)))(`http://localhost:${port}`)} />}
-      <div className={`web-body ${list.length ? 'gone' : ''}`} data-lent={lend?.to ? '' : undefined} ref={host} />
+      {gone && (
+        <div className="note-empty" role="alert">
+          <Icon name="alertCircle" size={28} />
+          <b>{gone === 'memory' ? 'This page ran out of memory' : 'This page crashed'}</b>
+          <p className="muted small">What you typed on it may be gone.</p>
+          <button type="button" onClick={() => load(last.current)}>Reload</button>
+        </div>
+      )}
+      <div className={`web-body ${list.length || gone ? 'gone' : ''}`} data-lent={lend?.to ? '' : undefined} ref={host} />
     </div>
   )
 }
