@@ -135,6 +135,7 @@ if (args[0] === '-p') {
     said('msg_1', 20000, 'Reading'), said('msg_1', 20000, ' the cart.'), said('msg_2', 20000, 'Now the tests.')
     if (/spend limit/.test(prompt)) return out({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets in 3 seconds", session_id: session }), (process.exitCode = 1)
     if (/spend done/.test(prompt)) return out({ type: 'result', subtype: 'success', is_error: false, result: 'Done.', session_id: session, total_cost_usd: 0.7, usage: { input_tokens: 0, output_tokens: 40000 } })
+    fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', '{"bin":"claude-spent"}\n')
     return setTimeout(() => {}, 60000)
   }
   // "limit…" (a bot's: after its origin line): its plan's limit, as the real one says it, then 1 (ai.ts runWith's fallbacks)

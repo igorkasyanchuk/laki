@@ -120,10 +120,12 @@ test('A331: a stopped or limited claude turn counts what its answers took, once,
   const calls = () => readFileSync(join(rig.data, 'ai-calls.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l))
   const make = async (name: string, more: object) => (b => (rig.rpc('botSet', { id: b.id, backend: 'claude', ...more }).then(() => b)))(await rig.rpc('botAdd', { name }))
   const of = (id: string) => calls().filter(c => c.bot === id).map(c => [c.backend, c.cost, !!c.est, c.out, c.ok])
+  const emitted = () => rig.fakeLog().filter((l: { bin: string }) => l.bin === 'claude-spent').length
   const stop = async (id: string, text: string) => {
+    const before = emitted()
     const turn = rig.rpc('botAsk', { id, text }).catch((e: Error) => e.message)
     await until(async () => (await rig.rpc('aiState', { chat: `bot:${id}` })).busy, 'at work')
-    await sleep(700) // its two answers out
+    await until(() => emitted() > before, 'both usage records emitted')
     await rig.rpc('botStop', { id })
     assert.match(String(await turn), /stopped/)
   }
