@@ -55,6 +55,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Settings › General › *Inbox from any app* (⌥⌘I suggested, off until you turn it on): the menu bar's Inbox opens over whatever you're in, with the keyboard in it, and Esc puts you back.
 - Toggles and one-of-several switches (*Branch* / *Uncommitted*, *Week* / *Month*, filters, pages) say what's on to VoiceOver, and ← → pick along a switch.
 - A shell tab scrolled into a long output keeps its command at the top, with its exit code and time; a click goes back to it (Settings › Terminal › *Keep the command in view*).
+- Frosted: the sidebar's extension tiles are glass cards with gaps between them, as My Desk's.
 
 ## 0.118.0 · Dec 30, 2026
 

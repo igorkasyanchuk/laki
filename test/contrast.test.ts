@@ -258,3 +258,19 @@ test("Glass › Strength: clear, regular and tinted start at 56, 72 and 88%; any
   assert.doesNotMatch(frosted, /:is\(\.menu, \.modal, \.tunnel-pop, \.toast, \.shown-pop\) \{[^}]*backdrop-filter/, 'no blur of their own')
   assert.match(frosted, /\.glass:not\(\.vibrant\) \.app\[data-dz\] :is\(\.rail, \.sidebar, \.side-strip\) \{ backdrop-filter: blur\(var\(--sp-6\)\) saturate\(1\.6\); \}/, "the rail's blur stays")
 })
+
+test('V112: text on a sidebar tile reads in Frosted, under the pointer too (its fill over the sidebar, in every theme)', () => {
+  const css = readFileSync(new URL('../src/renderer/src/looks/frosted.css', import.meta.url), 'utf8')
+  assert.match(css, /--f-fill-up: light-dark\(rgb\(255 255 255 \/ 0\.88\), color-mix\(in srgb, var\(--fg\) 15%, transparent\)\)/, 'the fill counted here')
+  const root = readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8').match(/:root\s*{([^}]*)}/)![1]
+  const v = (k: string) => root.match(new RegExp(`--${k}:\\s*(#[0-9a-fA-F]+)`))![1]
+  const pct = (a: number) => Math.round((a / 100) * 255).toString(16).padStart(2, '0')
+  const bad: string[] = []
+  for (const t of THEMES) {
+    const c = (t.c ?? { side: v('side'), fg: v('fg'), muted: v('muted') }) as Record<string, string>
+    const [fg, muted] = [c.fg.slice(0, 7), c.muted.slice(0, 7)]
+    const tile = over(t.light ? `#ffffff${pct(88)}` : `${fg}${pct(15)}`, c.side.slice(0, 7))
+    for (const on of [tile, over(`${fg}${pct(4)}`, tile)]) for (const [k, ink, min] of [['text', fg, 4.5], ['a hint', muted, 3]] as const) if (ratio(ink, on) < min) bad.push(`${t.name}: ${k} is ${ratio(ink, on).toFixed(2)}, needs ${min}`)
+  }
+  assert.deepEqual(bad, [])
+})

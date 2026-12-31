@@ -655,3 +655,15 @@ test("U356: Needs you's plain rows are its cards: no background, edge or button 
   assert.equal(needs.match(/className="need-unans(?:-acts)?"/g), null)
   assert.ok(needs.match(/className="need need-unans"/g)!.length >= 9)
 })
+
+// V112: the sidebar's extension tiles are My Desk's cards in Frosted, solid where glass is off; the bars' strips untouched
+test('V112: the sidebar’s extension tiles are cards in Frosted, solid under Reduce transparency, more contrast and Opaque', () => {
+  const css = sheet('looks/frosted.css')
+  const desk = /:is\(\.desk-tile, \.bot-page-card\):not\(\.big\) \{ (border-radius: [^;]+; background: [^;]+;)/.exec(css)![1]
+  const tile = /\[data-look='frosted'\] \.widget-grid > \.widget \{ margin: 0; border: none; ([^}]*)\}/.exec(css)![1]
+  assert.ok(tile.startsWith(desk), 'the same corners and fill')
+  assert.doesNotMatch(tile, /backdrop-filter/)
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{ \[data-look='frosted'\] \.widget-grid > \.widget \{ border: 1px solid var\(--line\); background: var\(--panel\); \}/)
+  assert.match(css, /html:is\(\.opaque, \.contrast\)\[data-look='frosted'\] \.widget-grid > \.widget \{ border: 1px solid var\(--line\); background: var\(--panel\); \}/)
+  assert.doesNotMatch(css, /\.widget-strip/)
+})

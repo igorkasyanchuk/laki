@@ -113,3 +113,6 @@ V78: Frosted's small floats (a link's and a workspace's peek, New workspace's St
 V79: Frosted draws its own checkboxes and radios (`appearance: none`, 14px, `--on-fill` and a mark in `--f-mark`, the accent's text color, a dash while mixed), their baseline the box's bottom edge as the system's (an empty `::after`). Not the hidden `.shown-radio`, not Mantine's; a border in `--fg` with more contrast; forced colors: the system's.
 
 V80: the Reader's ▲▼ and prompt list button (`.rd-jump`) are one upright capsule in Frosted (`--cap-bg`, solid where that is), its buttons concentric; at rest their icons are `--muted`, the group itself never faded, so the list that opens out of it isn't either.
+
+V112: in Frosted the sidebar's extension tiles (`.widget-grid > .widget`) are cards as My Desk's (`--f-fill-up`, its corners and lit top) with
+gaps, never a blur (a terminal is beside them); solid with a line in Opaque, Reduce transparency and more contrast. The bars' strips stay.
