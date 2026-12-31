@@ -4939,6 +4939,11 @@ project's own settings may set it. The page shows that file's values as placehol
 { "setup": "npm install", "teardown": "docker compose down", "run": "npm run dev -- --port $PORT", "expose": "*@team.com", "env": { "NODE_ENV": "development" }, "copy": [".env*", "config/master.key"], "ports": { "3000": "web", "5432": "db" } }
 ```
 
+A misspelled key (*setUp: no such key (did you mean setup?)*), a value of the wrong kind or a file that isn't JSON (with the
+line) is said in the project's settings, over *Scripts*, and in `daemon.log`; what's right still works. For your editor to
+complete the keys, add `"$schema": "https://raw.githubusercontent.com/igorkasyanchuk/laki/main/docs/laki.schema.json"` or
+your copy of [laki.schema.json](laki.schema.json): the line asks for no new trust.
+
 **A fork's pull request.** A workspace on a pull request from a fork (or from a repository your project has no remote of) starts
 with nothing of yours: the setup script doesn't run (nor teardown, suspend and resume), `.env` and the other ignored files aren't copied, its submodules aren't
 checked out. `npm install` there would run the fork's own scripts as you. A strip over its terminal says so. *Run setup…* shows

@@ -350,6 +350,7 @@ export type Project = { chatHistory?: true /* F110: its agents may search its pa
   gone?: boolean // the view's: its folder isn't there (moved or renamed): the card's Change folder, Check again, Remove project
   github?: boolean // the view's: its origin is on GitHub (core.ts onGitHub): the new-workspace page offers In a codespace
   ghRepo?: string // the view's: that origin's owner/name (#10: an answer's #812 links to it)
+  cfgBad?: string[] // the view's: what's wrong in its .laki.json (C66, shared/configSchema.ts)
   repoTemplates?: Template[] // the view's: its repo's .laki/prompts, once trusted (core.ts repoPrompts)
   branchPrefix?: string // the view's: its own branch prefix (its settings', else a trusted .laki.json's), when it has one
   hasSubmodules?: boolean // the view's: its checkout has a .gitmodules (Project settings' Check out submodules switch)

@@ -107,7 +107,7 @@ import { followGone, followsLeft, followStopped } from './botFollow.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
 import { scanNow } from './usageScan.ts'
-import { resetsSeen } from './usage.ts'
+import { resetsSeen } from './usage.ts'; import { configCheck, configRead } from '../shared/configSchema.ts'
 import { burnParse, burnView, capHold, capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, dayView, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
@@ -905,7 +905,7 @@ function projectView(p: Project, cfg?: ProjectConfig) {
     ...(c.setup && { hasSetup: true }),
     ...(!p.host && p.git !== false && disk('subs', () => existsSync(join(p.path, '.gitmodules'))) && { hasSubmodules: true }),
     ...((b => b && { branchPrefix: b })(ownPrefix(p))),
-    ...(c.prompts?.length && { repoTemplates: c.prompts }),
+    ...(c.prompts?.length && { repoTemplates: c.prompts }), ...(b => b?.length && { cfgBad: b })(cfgRead(p).bad),
     ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !disk('there', () => existsSync(p.path)) && { gone: true }), ...(!p.host && !p.kind && disk('bare', () => bareSet(p.path)) && { bare: true as const }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
     ...(inRepo(p) && { memory: disk('memory', () => memoryOf(p)), notes: disk('notes', () => notesOf(p)) }),
   }
@@ -1320,21 +1320,20 @@ export function allocPort() {
 // the project's .laki.json, from its own folder only: never a worktree's, whose branch (a PR's checkout, a fork's, an
 // agent's commit) could bring its own setup, teardown, run, env, copy or ports (a host's: read there, readHostCfg)
 // views ask per workspace: read and hashed again only when its size or time moves (cfgRead)
-const cfgSeen = new Map<string, { sig: string; c: ProjectConfig; h: string }>()
-function cfgRead(p: Project): { c: ProjectConfig; h: string } {
-  if (p.host) return (c => ({ c, h: cfgHash(c) }))(hostCfg.get(`${p.host}:${p.path}`) ?? {})
+const cfgSeen = new Map<string, { sig: string; c: ProjectConfig; h: string; bad?: string[] }>()
+function cfgRead(p: Project): { c: ProjectConfig; h: string; bad?: string[] /* C66 */ } {
+  if (p.host) return (({ $schema: _, ...c }: ProjectConfig & { $schema?: unknown }) => ({ c, h: cfgHash(c), bad: configCheck(c) }))(hostCfg.get(`${p.host}:${p.path}`) ?? {})
   const f = join(p.path, '.laki.json')
   const st = statSync(f, { throwIfNoEntry: false })
   const pr = promptFiles(p)
   const sig = `${st ? `${st.mtimeMs}:${st.size}` : ''}|${pr.map(x => `${x.name}:${x.at}:${x.size}`).join(',')}`
   const had = cfgSeen.get(f)
   if (had?.sig === sig) return had
-  let c: ProjectConfig = {}
-  const j = readJson(f)
-  if (j && typeof j === 'object' && !Array.isArray(j)) c = j
+  let { c, bad }: { c: ProjectConfig; bad?: string[] } = configRead(st ? (() => { try { return readFileSync(f, 'utf8') } catch { return '' } })() : '')
+  if (bad?.length && bad.join() !== had?.bad?.join()) log(`${p.name}: .laki.json: ${bad.join('; ')}`)
   const prompts = repoPrompts(p, pr)
   if (prompts.length) c = { ...c, prompts } // in what's hashed: an edit to the folder waits for your trust, as .laki.json does
-  const r = { sig, c, h: cfgHash(c) }
+  const r = { sig, c, h: cfgHash(c), ...(bad?.length && { bad }) }
   cfgSeen.set(f, r)
   return r
 }
