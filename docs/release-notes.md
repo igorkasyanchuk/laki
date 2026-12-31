@@ -34,6 +34,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An agent several bots wait on can tell one of them alone, files too: `laki bot tell --to <bot>`, or `to` in `laki_tell_bot`.
 - An agent's long inbox comes 20 messages at a time, and only those it got are marked read, so none is lost; `laki inbox show <id>` (`id` in `laki_inbox`) reads any of them again, `--all --before <id>` goes further back.
 - An agent can ask one of your bots and get its answer as the tool's result (`laki_ask_bot`, as `laki bot ask` in a terminal): a busy bot says it's queued, so the question isn't asked twice.
+- Extensions: a tile with a page of its own no longer stays empty now and then after two updates in a moment.
 
 ## 0.118.0 · Dec 30, 2026
 

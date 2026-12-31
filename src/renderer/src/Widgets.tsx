@@ -173,6 +173,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
   const [err, setErr] = useState('')
   const [src, setSrc] = useState('')
   const shown = useRef<Frame>(undefined) // its frame's address, and whether its page takes new data itself (F126)
+  const redrawn = useRef('') // the address whose blank page was drawn anew
   const [terms, setTerms] = useState<string[]>([]) // K1: its term elements' keys, a terminal each in its slot
   const config = JSON.stringify(w.config)
   const cfg = [...config].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) // a frame's address changes with it
@@ -250,6 +251,12 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
       if (e.source !== win || !e.data || typeof e.data !== 'object') return
       const m = e.data as Record<string, unknown>
       if (m.laki === 'live') return void (shown.current && (shown.current.live = true)) // F126
+      // its page loaded with no layout (two loads within a moment: Chromium's swap of the frame): the frame drawn anew, once per load
+      if (m.laki === 'blank') {
+        const el = frame.current!
+        if (redrawn.current !== el.src) (redrawn.current = el.src), (el.style.display = 'none'), el.offsetHeight, (el.style.display = '')
+        return
+      }
       // M1: its own store, any time (its own id only); a sample's page reads it, never writes
       if (m.laki === 'store') {
         const reply = (r: Record<string, unknown>) => win?.postMessage({ laki: 'store', req: m.req, ...r }, '*')

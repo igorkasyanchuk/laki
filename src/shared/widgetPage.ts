@@ -42,6 +42,8 @@ if (!laki.full) addEventListener('DOMContentLoaded', () => {
   fit(), watch(), new MutationObserver(() => (watch(), fit())).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
   document.fonts?.addEventListener('loadingdone', fit), addEventListener('load', fit)
 })
+// loaded, and its body has no box: a frame Chromium never laid out (Widgets.tsx draws it anew)
+addEventListener('load', () => innerWidth && !document.body.getBoundingClientRect().width && say({ laki: 'blank' }))
 // the app says an action is done (its buttons work again), or gives the UI kit's HTML, or (to a page with onData) its new data
 addEventListener('message', e => {
   if (e.source !== parent || !e.data) return
