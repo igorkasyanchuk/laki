@@ -43,6 +43,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - *Forward* on an answer in the Reader (or *Another agent or bot…* on a selection, ⌥ held) puts it in another agent's box or a bot's, signed with where it's from and marked as another's words; ⌥-click sends it at once.
 - `#` in a bot's box finds the issues and pull requests of its projects, and the Issue tab has *Send to bot ›*: the bot's chat opens with the title and link in its box.
 - What a bot sends to your phone shows in its chat too, where it sent it: the picture or video, any other file with *Open*, its words and where it went.
+- A browser page you lent to an agent shows it: a pointer in place of the globe on its sidebar row, with whose it is and till when, *Take back* in the row's menu, a thin frame over the page, and one question before you close it.
 
 ## 0.118.0 · Dec 30, 2026
 

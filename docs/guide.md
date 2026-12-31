@@ -665,7 +665,8 @@ selected workspace's PR is in the status bar.
     so you don't log in to staging or an admin page again before an agent tests it. *Lend to agent* (a Browser page's
     toolbar) hands that tab, signed in as you, to one workspace's agent: its `laki browser` steps run on it (pages of its
     own site only; its tabs, size, logs and file uploads stay yours), the risky-step check asks as ever, a row says who
-    uses it with *Take back*, and the workspace's log says both. You pick how long: *For its turn* (it comes back as the
+    uses it with *Take back*, and the workspace's log says both. Meanwhile its row in the sidebar has a pointer for its globe
+    (hover: whose and till when; *Take back* in its menu too), a thin frame is over the page, and closing it asks first. You pick how long: *For its turn* (it comes back as the
     agent's turn ends), *For 30 minutes* (each step moves that on) or *Until I take it back*; each step it takes there is a
     line in the workspace's log (what it typed never is), and a step that would leave its site ends the lend. Their cookies are copied once,
     never written to a file of Laki's or a log. A Chromium browser keeps their key in your Keychain: macOS asks you

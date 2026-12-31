@@ -13,7 +13,7 @@ import type { DetachedKept, WorkspaceView, GateHeld, Stat, Project, Sep, TabView
 import { laterWords, aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, chooseRows, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, type Find, STEP_ICON, MINUTES, ONLY, span, STATE_WORDS, type Timer, TIMER_THEN, wsName , quickKind } from './appCtx'
-import { aheadWords, suggestedIn, detachedSaid, leftSaid, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said, hiddenBadge } from './text'
+import { aheadWords, lentTo, suggestedIn, detachedSaid, leftSaid, ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said, hiddenBadge } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { reviewFileGo } from './reviewFile'
 import { secretLabel } from '../../shared/env'
@@ -344,6 +344,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const wsWidgets = (view.widgets ?? []).filter(x => (!x.project || x.project === w.project) && !!x.inst?.[w.id])
     // drawn again only when one of these changed (its tabs by each object: viewShare keeps the unchanged ones)
     const heard = w.browser !== undefined ? app.sound[w.id] : undefined // a Browsers page's sound: its speaker
+    const lent = w.browser !== undefined ? lentTo(view, w.id) : undefined // C63
     const at = find?.at === w.id // the filter's pick
     const why = find?.q && sideWhy(find.q, w, wt, proj?.name)
     const here = w.id === ws?.id // the open one; behind: a page is over it (V102), a quiet edge, not what's on screen
@@ -362,7 +363,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         aria-level={2}
         data-behind={behind || undefined}
         aria-selected={here && !behind}
-        aria-label={wsName(w)}
+        aria-label={lent ? `${wsName(w)}, ${lent.says}` : wsName(w)}
         tabIndex={-1}
         data-keys={moves}
         data-group={pin ? 'pinned' : w.project}
@@ -376,7 +377,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {...dropLive(w)}
       >
         {sweep && <i className="ws-sweep" aria-hidden />}
-        {w.browser !== undefined ? <Icon name="globe" size={11} /> /* a page: no tabs */ : <Glyph s={w.setup || going[w.id] ? 'running' : w.pending && !wt.length ? 'idle' /* its agent comes later: not ended */ : rowGlyph(wt)} />}
+        {w.browser !== undefined ? (lent ? <span className="ws-lent" data-tip={lent.tip}><Icon name="pointer" size={11} /></span> : <Icon name="globe" size={11} />) /* a page: no tabs */ : <Glyph s={w.setup || going[w.id] ? 'running' : w.pending && !wt.length ? 'idle' /* its agent comes later: not ended */ : rowGlyph(wt)} />}
         {marksAt === 'start' && yes}
         <MidText className="ws-name" text={wsName(w)} floor={{ chars: 10, extra: 8 }} />
         {marksAt === 'name' && yes}

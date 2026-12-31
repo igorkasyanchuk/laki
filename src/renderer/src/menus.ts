@@ -3,7 +3,7 @@
 import { type AppBase, colorOf, WEB, wsName } from './appCtx'
 import { profileOn, type TabView, type WorkspaceView, againOnEnter, capSpent, capText, FOLD_AFTER, HOME_ACCOUNT, type Project } from '../../shared/types'
 import { AcctBadge, ask, type MenuItem, markOf, ON, iconItems, TAB_COLORS, askText, type IconName, lettersOf } from './ui'
-import { autoColor, botsFor, isPage, pendingWords, shortPath } from './text'
+import { autoColor, botsFor, lentTo, isPage, pendingWords, shortPath } from './text'
 import { isIconName } from '../../shared/icons'
 import { tabsOf, move } from '../../shared/layout'
 import { modeItems, readable } from './Reader'
@@ -124,6 +124,7 @@ export function menusOf(app: AppBase) {
           { label: 'Archive workspace', icon: 'archive', key: 'a', tip: 'Removes its worktree, keeps the branch; restore it from the project\'s menu', run: () => archive(w) } as MenuItem,
         ]
       : []),
+    ...(l => (l && bridge?.browserLend ? [{ label: `Take back from ${l.name}`, icon: 'pointer', run: () => void bridge!.browserLend!(l.ws, null, w.id).catch(fail) } as MenuItem] : []))(w.browser !== undefined ? lentTo(view, w.id) : undefined), // C63
     rmItem(w),
     ...extItems('workspace', w, { ws: w.id }),
   ]

@@ -20,7 +20,7 @@ import { Loading, type NewWsParams, type Shot, SnapSkeleton, videoCommand, wsTas
 import type { AppInfo, SkillInfo } from './Settings'
 import { type PeekText, peekText } from './peek'
 import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
-import { PICKER_KEY } from './text'
+import { lentTo, PICKER_KEY } from './text'
 import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey, unshift } from '../../shared/keys'
 import { aiCompleteOf, chatDraftAdd, completeOf, keepFile, VoiceBar } from './PromptInput'
 import { ACHIEVEMENTS, earnedBy, pageEarns, upsOf, wentUp } from '../../shared/achievements'
@@ -1226,6 +1226,8 @@ export function App() {
   const keptPages = { list: () => [...closed.current].reverse(), forget: (p: ClosedPage) => closedSet(closed.current.filter(x => x !== p)) }
   const closePage = async (w: WorkspaceView) => {
     if (going[w.id]) return // a held ⌘W: it's on its way
+    const lent = lentTo(view, w.id) // C63
+    if (lent && !(await ask(`${lent.name} is using it`, { text: 'Its agent loses the page as it closes.', ok: 'Close it' }))) return
     const i = order.findIndex(x => x.id === w.id)
     const next = ws?.id !== w.id ? undefined : (order.slice(i + 1).find(x => x.project === w.project) ?? order.slice(0, Math.max(0, i)).reverse().find(x => x.project === w.project))
     const p = view?.projects.find(x => x.id === w.project)

@@ -1104,6 +1104,10 @@ export function triggerAt(v: string, caret: number, ms?: Pick<Mention, 'label' |
 export type Ref = { closed?: true; n: number; title: string; url: string; kind: 'PR' | 'issue'; assignees?: string[]; prs?: { number: number; state: string }[]; repo?: string; blocked?: number; in?: string /* A195: the workspace started from it */ } // repo: owner/name, when the project has several GitHub remotes; blocked: the open issues it waits on
 // an issue's row: its repo (several remotes: upstream's #42 isn't origin's), who has it and the PRs that close it (#12
 // draft), so you don't start what someone already does
+// C63: a Browsers page lent to an agent: whose it is now and till when (the view's lends)
+export const untilSay = (u?: 'turn' | 'none' | number) => (u === 'none' ? 'until you take it back' : typeof u === 'number' ? `until ${new Date(u).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, each step moves it` : 'until its turn ends')
+export const lentTo = (view: Pick<View, 'lends' | 'workspaces'> | null, browser: string) =>
+  (l => l && ((name: string) => ({ ws: l.ws, name, says: `used by ${name}`, tip: `${name} is using this page ${untilSay(l.until)}` }))((w => (w ? wsShown(w) : l.ws))(view!.workspaces.find(x => x.id === l.ws))))(view?.lends?.find(x => x.browser === browser))
 // the bots that may work in a project: on, with every project or this one (Give to bot…, C61's Send to bot)
 export const botsFor = (view: Pick<View, 'bots' | 'settings'> | null, project: string) => (view && botsOn(view.settings) ? (view.bots ?? []).filter(b => !b.off && (!b.projects?.length || b.projects.includes(project))) : [])
 const refSub = (r: Ref) => [r.repo, r.kind, r.closed && 'closed', r.in && `in ${r.in}`, r.assignees?.length ? r.assignees.map(a => `@${a}`).join(', ') : '', r.prs?.length ? r.prs.map(q => `#${q.number} ${q.state}`).join(', ') : ''].filter(Boolean).join(' · ')
