@@ -33,6 +33,7 @@ export const KEYS = [
   { id: 'step', label: "Do the workspace's next step", key: '⌘G' },
   { id: 'later', label: 'Send a message later', key: '⌘L' },
   { id: 'history', label: 'Prompt history (in a prompt box; ↑ in an empty one too)', key: '⌥ArrowUp' },
+  { id: 'stash', label: "Stash the draft in the box (the Reader's, a bot's); in an empty one: the last back", key: '⌥⌘S' }, // C59: Stash.tsx
   { id: 'artifacts', label: 'Show / hide artifacts', key: '⇧⌘A' },
   { id: 'full', label: 'Full screen: just the tab', key: '⇧⌘Enter' },
   { id: 'paneLeft', label: 'The pane to the left (a split tab)', key: '⌃⌘ArrowLeft' }, // U177: keydown.ts

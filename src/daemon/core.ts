@@ -66,7 +66,7 @@ import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { permSecrets, redact, transcriptOf } from './share.ts'
-import { glanceView } from './glance.ts'; import { netFailed, netOk, netView } from './offline.ts'; import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
+import { glanceView } from './glance.ts'; import { stashView } from './stash.ts'; import { netFailed, netOk, netView } from './offline.ts'; import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { busyLoad, worked } from './worked.ts'
@@ -107,11 +107,11 @@ import { followGone, followsLeft, followStopped } from './botFollow.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
 import { scanNow } from './usageScan.ts'
-import { resetsSeen } from './usage.ts'
+import { resetsSeen } from './usage.ts'; import { configRead } from '../shared/configSchema.ts'; import { botsDailyOk } from '../shared/botsDaily.ts'
 import { burnParse, burnView, capHold, capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, dayView, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
-import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
+import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hostCfgBad, hosts, hostTab, hostTabGone, hostUp, readHostCfg, readHostCfgs, slot, sshOpts } from './hosts.ts'
 import { ghRepos, gitOps, headOf, idleLeft, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
@@ -138,6 +138,7 @@ import { ended as scriptEnded, shellsBusy } from './scriptEnd.ts'
 import { checkLimit, deliver, dndNote, dndOn, failHold, fallback, joinTurn, send, sendMode, sessionEnded, steerable, textFor, typeInto, varsIn } from './queue.ts'
 import { noPics, picBranch, picShort, titleFrom } from './naming.ts' // a workspace's and a tab's names from prompts, #7's pictures
 import { copyIncludes, spareDrop, spareMake, spareTake } from './worktreeOps.ts'
+import { raceTip, settle } from './raceBase.ts'
 import { soonList, wsRm } from './wsArchive.ts'
 export * from './queue.ts' // send, the queue, Quiet, limits' continue (queue.ts), as other modules import them from here
 export * from './worktreeOps.ts' // a new worktree's copies, the spare, import, wsPeek (worktreeOps.ts), as other modules import them from here
@@ -905,7 +906,7 @@ function projectView(p: Project, cfg?: ProjectConfig) {
     ...(c.setup && { hasSetup: true }),
     ...(!p.host && p.git !== false && disk('subs', () => existsSync(join(p.path, '.gitmodules'))) && { hasSubmodules: true }),
     ...((b => b && { branchPrefix: b })(ownPrefix(p))),
-    ...(c.prompts?.length && { repoTemplates: c.prompts }),
+    ...(c.prompts?.length && { repoTemplates: c.prompts }), ...(b => b?.length && { cfgBad: b })(cfgRead(p).bad),
     ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !disk('there', () => existsSync(p.path)) && { gone: true }), ...(!p.host && !p.kind && disk('bare', () => bareSet(p.path)) && { bare: true as const }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
     ...(inRepo(p) && { memory: disk('memory', () => memoryOf(p)), notes: disk('notes', () => notesOf(p)) }),
   }
@@ -933,7 +934,7 @@ export function view(): View {
         workspaces: state.workspaces.filter(w => w.project === p.id && !w.archived).length,
       })),
     }),
-    ...glanceView(), ...(l => l && { leftovers: l })(leftoversView()), // F283, U168
+    ...glanceView(), ...stashView(hidden), ...(l => l && { leftovers: l })(leftoversView()), // F283, U168
     ...(l => l && { reviews: l })(reviewsView()), ...(l => l && { landRed: l })(landView()), // F103, F174
     workspaces: state.workspaces.filter(w => !hidden.has(w.id)).map(w => wsView(w, cfgOf(w.project), projById.get(w.project), tabsByWs.get(w.id) ?? [])),
     tabs: hidden.size ? tabs.filter(t => !hidden.has(t.workspace)) : tabs,
@@ -1320,21 +1321,20 @@ export function allocPort() {
 // the project's .laki.json, from its own folder only: never a worktree's, whose branch (a PR's checkout, a fork's, an
 // agent's commit) could bring its own setup, teardown, run, env, copy or ports (a host's: read there, readHostCfg)
 // views ask per workspace: read and hashed again only when its size or time moves (cfgRead)
-const cfgSeen = new Map<string, { sig: string; c: ProjectConfig; h: string }>()
-function cfgRead(p: Project): { c: ProjectConfig; h: string } {
-  if (p.host) return (c => ({ c, h: cfgHash(c) }))(hostCfg.get(`${p.host}:${p.path}`) ?? {})
+const cfgSeen = new Map<string, { sig: string; c: ProjectConfig; h: string; bad?: string[] }>()
+function cfgRead(p: Project): { c: ProjectConfig; h: string; bad?: string[] /* C66 */ } {
+  if (p.host) return (c => ({ c, h: cfgHash(c), bad: hostCfgBad.get(`${p.host}:${p.path}`) }))(hostCfg.get(`${p.host}:${p.path}`) ?? {})
   const f = join(p.path, '.laki.json')
   const st = statSync(f, { throwIfNoEntry: false })
   const pr = promptFiles(p)
   const sig = `${st ? `${st.mtimeMs}:${st.size}` : ''}|${pr.map(x => `${x.name}:${x.at}:${x.size}`).join(',')}`
   const had = cfgSeen.get(f)
   if (had?.sig === sig) return had
-  let c: ProjectConfig = {}
-  const j = readJson(f)
-  if (j && typeof j === 'object' && !Array.isArray(j)) c = j
+  let { c, bad }: { c: ProjectConfig; bad?: string[] } = configRead(st ? (() => { try { return readFileSync(f, 'utf8') } catch { return '' } })() : '')
+  if (bad?.length && bad.join() !== had?.bad?.join()) log(`${p.name}: .laki.json: ${bad.join('; ')}`)
   const prompts = repoPrompts(p, pr)
   if (prompts.length) c = { ...c, prompts } // in what's hashed: an edit to the folder waits for your trust, as .laki.json does
-  const r = { sig, c, h: cfgHash(c) }
+  const r = { sig, c, h: cfgHash(c), ...(bad?.length && { bad }) }
   cfgSeen.set(f, r)
   return r
 }
@@ -2656,6 +2656,7 @@ export function settingsOk(o: Settings, own = false): Settings {
   if (o.aiEndpoint) o = { ...o, aiEndpoint: String(o.aiEndpoint.url ?? '').trim() ? { url: endpointOk(o.aiEndpoint.url), model: String(o.aiEndpoint.model ?? '').trim().slice(0, 200) } : undefined } // https, or http on this Mac; no credentials. No URL: none
   if ('termShell' in o && o.termShell !== state.settings?.termShell) o = { ...o, termShell: termShellOk(o.termShell) } // checked only as it changes: Settings sends every setting back, a shell gone since too
   if ('artifactHosts' in o) o = { ...o, artifactHosts: Array.isArray(o.artifactHosts) ? [...new Set(o.artifactHosts.filter(artHostOk).map(h => h.toLowerCase()))].slice(0, 200) : undefined } // S18: names on the internet only
+  if (o.botsDaily) o = { ...o, botsDaily: botsDailyOk(o.botsDaily) }
   o = capSettings(o) // #3: a cost warning's dollars; the default spend cap and the daily one (cap.ts), or refused
   if (o.pushAtMac !== undefined && o.pushAtMac !== 'hold' && o.pushAtMac !== 'push') throw new Error(`When I'm at the Mac: hold or push, not ${JSON.stringify(o.pushAtMac)}`)
   for (const [k, lo, hi] of [['pushAfter', 10, 3600], ['pushIdle', 30, 3600], ['scrollback', 1000, 50000]] as const) if (o[k] !== undefined && !(Number.isInteger(o[k]) && o[k]! >= lo && o[k]! <= hi)) throw new Error(`${k}: whole ${k === 'scrollback' ? 'lines' : 'seconds'}, ${lo} to ${hi}`)
@@ -2680,7 +2681,7 @@ export function settingsSet(o: Settings, own = false) {
   state.settings = { ...state.settings, ...o, botsPaused: state.settings?.botsPaused } // R15: Pause all's (botsPause), never a settings page's old copy
   for (const k of ['tmExclude', 'spotlightExclude'] as const) if (k in o && !!o[k] !== !!was?.[k]) void excludeAll(k, !!o[k]) // every worktree there is, in or out
   if (Array.isArray(o.actions)) slugActions(state.settings.actions)
-  setIconLook(lookOf(state.settings)); if ('scrollback' in o) scrollbackSet(state.settings.scrollback, sessions.values()) // the widgets' icons, so the app asks for their HTML again; C18: the history's lines
+  if (state.settings.botsDaily?.at !== was?.botsDaily?.at) state.botsDailyFrom = Date.now() /* M52 */; setIconLook(lookOf(state.settings)); if ('scrollback' in o) scrollbackSet(state.settings.scrollback, sessions.values()) // the widgets' icons, so the app asks for their HTML again; C18: the history's lines
   save()
   changed()
   if ('diffStat' in o || 'fullReview' in o) void scanStats('') // its numbers now, not at the next scan
@@ -3004,7 +3005,7 @@ export function onGitHub(path: string): string { // its owner/name, '' when not 
 
 // another: a local workspace beside the one the folder has (a scheduled task's new session each run: a row of its own)
 // place: where the sidebar shows it, 'top' (first in its project) or a sep's id (first under it); none: last
-export type NewWs = { schedule?: string /* W111: the task whose run makes it, marked from the first save; never an RPC's */; snap?: string /* R232: a commit of files on the one it starts from: they come uncommitted (wsFork, turnFork), before setup and the agent; never an RPC's */; caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; branch?: string /* an existing local branch, checked out as it is */; preset?: string; cmd?: string; prompt?: string; name?: string;
+export type NewWs = { tip?: string /* R306: the commit of its base it's cut at, the base settled already: a race's; never an RPC's */; schedule?: string /* W111: the task whose run makes it, marked from the first save; never an RPC's */; snap?: string /* R232: a commit of files on the one it starts from: they come uncommitted (wsFork, turnFork), before setup and the agent; never an RPC's */; caller?: { ws?: string; tab?: string }; project: string; noProject?: boolean /* No project's: project aside (scratchProject) */; base?: string; branch?: string /* an existing local branch, checked out as it is */; preset?: string; cmd?: string; prompt?: string; name?: string;
   local?: boolean; another?: boolean; browser?: string; forkOf?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean;
   race?: string; issue?: string; issueParts?: { comments?: boolean; pictures?: boolean } /* F105: false: that part left out (issueStart.ts) */; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
   from?: string; fromTab?: string; named?: boolean; vars?: boolean; flow?: string; hops?: number; agent?: string; noSetup?: boolean; codespace?: string; mcp?: Record<string, boolean>; skillsOff?: string[];
@@ -3085,6 +3086,7 @@ export async function wsFan(o: NewWs & { presets: string[]; efforts?: Record<str
   const efforts = new Map(presets.map(p => [p, effortOf(p)]))
   const base = await fromPRLink(proj, await fromIssue(proj, o))
   const name = slug(base.name || (base.prompt ?? '').split(/\s+/).slice(0, 4).join(' ')) || 'race'
+  if (!base.pr) Object.assign(base, await raceTip(proj, base.base)) // R306: one commit for all of them
   const race = randomUUID().slice(0, 8)
   const made: Workspace[] = []
   for (const p of presets) {
@@ -3096,25 +3098,7 @@ export async function wsFan(o: NewWs & { presets: string[]; efforts?: Record<str
   return made
 }
 
-// Settings › Git & worktrees' Sync the base branch (syncBase): its origin copy fetched before a worktree starts off it.
-// origin: off origin/<base> (the local branch untouched); ff: the local branch fast-forwarded to it (git fetch refuses
-// one checked out somewhere or gone its own way: then origin's). What it starts off; a failed fetch (offline, no such
-// branch there): the base as it was, never a failed workspace
-async function synced(proj: Project, base: string, step: (text: string) => void): Promise<string> {
-  const how = state.settings?.syncBase
-  if (!how || proj.git === false) return base
-  const name = base.replace(/^origin\//, '')
-  if (!name || name === 'HEAD' || name.startsWith('-') || /^[0-9a-f]{40}$/.test(name)) return base // -…: git would read it as an option; a commit by its full name (turnFork's): nothing of origin's to fetch
-  const ok = (args: string[]) => exec(proj, 'git', [...SAFE_GIT, ...args], { timeout: 60000 }).then(() => true, e => (step(`git ${args.join(' ')}: ${firstLine(e)}`), false)) // a minute at most: a slow remote never holds the workspace up long
-  if (how === 'ff' && name === base && (await ok(['fetch', '--quiet', 'origin', `${name}:${name}`]))) return step(`${name} fast-forwarded to origin's`), base
-  if (!(await ok(['fetch', '--quiet', 'origin', name]))) return base
-  if (!(await hasRef(proj, `refs/remotes/origin/${name}`))) return base
-  // a local branch with commits origin hasn't: it stays the base (origin's would leave them out)
-  if (name === base && (await hasRef(proj, `refs/heads/${name}`)) && !(await git(proj, 'merge-base', '--is-ancestor', name, `origin/${name}`).then(() => true, () => false)))
-    return step(`${name} has commits origin/${name} hasn't: off it, as it is`), base
-  step(`off origin/${name}, just fetched`)
-  return `origin/${name}`
-}
+
 
 // development mode's log of what making a workspace runs (key new: Settings › General's *Creation log*), each line in
 // the workspace's own log too once it has an id; a failure's message last
@@ -3122,7 +3106,7 @@ async function synced(proj: Project, base: string, step: (text: string) => void)
 // N14: the caller main.ts found by its process wins over what the RPC says; a from it says (MCP's $LAKI_WORKSPACE) is
 // kept only as a non-blank string ('' would skip every agent check: agentNoCmd, cloudCheck, the agent's mark)
 export const saidFrom = (v: unknown) => (typeof v === 'string' && v.trim()) || undefined
-export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, snap: ____, schedule: _____, forkHeld: ______, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
+export const byCaller = <T extends NewWs>({ caller, flow: _, hops: __, fromTab: ___, snap: ____, tip: _______, schedule: _____, forkHeld: ______, ...o }: T): T => ({ ...o, from: agentCaller(caller) ?? saidFrom(o.from), fromTab: agentTab(caller)?.id, agent: callerAgent(caller) ?? agentIn(o.agent) }) as T // an RPC's: never a run's mark; its caller's agent over what it says
 export async function wsNew(o: NewWs): Promise<Workspace> {
   await agentCliMod.probesReady()
   if (o.cap !== undefined) capParse(o.cap) // its error before anything is made
@@ -3221,18 +3205,13 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     if (base === reuse && (await hasRef(proj, `refs/remotes/origin/${base}`))) base = `origin/${base}` // the main branch itself: its commits against origin's, and synced leaves it as it is
     let branch = reuse ?? `${branchPrefix(proj)}${id}`
     if (!proj.host) mkdirSync(dirname(path), { recursive: true, mode: 0o700 }) // only the folders it makes (yours stay as they are); git makes a host's
-    if (!pr) base = await synced(proj, base, step)
+    if (!pr && !o.tip) base = await settle(proj, base, o.base, step)
     const held = o.forkHeld ?? (pr ? await prForeign(proj, pr, o.pr!) : ((await branchForeign(proj, reuse)) ?? (await branchForeign(proj, base)))) // S111
     const has = (ref: string) => hasRef(proj, ref)
-    // a base asked for (the page's, laki new --base, a scheduled task's) that isn't here: origin's when it has one,
-    // else refused in words (git's are "invalid reference"), never off another branch
-    if (o.base && !pr && !(await has(`${base}^{commit}`))) {
-      if (!(await has(`origin/${base}^{commit}`))) throw new Error(`base ${o.base} not found in ${proj.name}`)
-      base = `origin/${base}`
-    }
+
     const paths = proj.host ? undefined : proj.paths // F6: only these folders of it (sparse.ts)
-    const add = pr ? [path, '--detach'] : reuse ? [path, reuse] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), o.snap ?? base] // --no-track: a push never goes to origin's base
-    if (!pr && !reuse && !o.snap && !held && (await spareTake(proj, path, branch, base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
+    const add = pr ? [path, '--detach'] : reuse ? [path, reuse] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), o.snap ?? o.tip ?? base] // --no-track: a push never goes to origin's base
+    if (!pr && !reuse && !o.snap && !held && (await spareTake(proj, path, branch, o.tip ?? base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
     else {
       step(`git worktree add ${add.join(' ')} (in ${proj.path})${paths ? `, only ${paths.join(', ')}` : ''}`)
       await sparseAdd(proj, paths, path, ...add.slice(1)).catch(e => {
@@ -3267,7 +3246,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     if (!proj.host) await copyIncludes(proj, ws) // before setup and the agent: they may read .env. ponytail: not on a host (setup can copy them from $LAKI_PROJECT_PATH)
   }
   if (proj.host) await readHostCfgs(ws) // its setup, env and ports
-  if (o.race) ws.race = o.race
+  if (o.race) Object.assign(ws, { race: o.race, ...(o.tip && { raceBase: { ref: ws.base, sha: o.tip } }) })
   if (o.issued) ws.issue = o.issued
   if (o.linked && !ws.prUrl) Object.assign(ws, { prUrl: o.linked, prLinked: true, ...(o.guessed && { prSaid: true }) })
   if (pic && !ws.prUrl) ws.picName = true // a PR's workspace keeps its PR's name
@@ -3382,7 +3361,7 @@ export function dropWs(ws: Workspace) {
   wsGoneAdd(ws, prs.get(ws.id)) // Usage's cost per merged PR: what it was, as its tabs go
   state.tabs = state.tabs.filter(t => t.workspace !== ws.id)
   state.workspaces = state.workspaces.filter(w => w !== ws)
-  taskLeft(ws.fromBot), taskLeft(ws.keptBy) // W55, A114
+  taskLeft(ws) // W55, A114, A335
   ports.delete(ws.id)
   prs.delete(ws.id)
   if (ws.codespace !== undefined) csGone(ws)

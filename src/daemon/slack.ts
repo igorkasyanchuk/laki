@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import WebSocket from 'ws'
 import { type AskAuto, autoPhone, WAIT, WAITS } from '../shared/askAuto.ts'
 import { readCapped, readJson, writeAtomic } from '../shared/conn.ts'
-import type { Slack, SlackView } from '../shared/types.ts'
+import type { BotView, Slack, SlackView } from '../shared/types.ts'
 import type { AskPicks } from './askBatch.ts'
 import { typedPick } from '../shared/askWay.ts'
 import { tgScreen } from '../shared/tgmd.ts'
@@ -24,6 +24,7 @@ import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import type { PhoneFile } from './phoneFile.ts'
 import { pushText, type Push } from './push.ts'
 import { redact } from './share.ts'
+import { botLine } from './botLines.ts'
 import { fitLines, quietFor, quietSaid, statusGroups, type StatusView, tabNamed, wsName } from './telegram.ts'
 import { heardWords } from './voiceNote.ts'
 
@@ -45,7 +46,7 @@ type Rpc = (method: string, params?: Record<string, unknown>) => Promise<any>
 export const SLACK_SAYS = 'Slack, at Answer level (a paired person)' // whose words a bot hears: never the user's own, as Telegram's below Control
 type Said = { text?: string; queued?: number /* its bot is at work: its place in line, done called later */; asks?: { chat: string; id: string; text: string } }
 export const slackHooks: { via?: (bot: string, channel: string, ts?: string) => void /* M28 */; tool?: (bot: string, since: number) => string | undefined /* C15: the newest tool its turn called since (ai.ts aiLastTool) */; card?: (channel: string, ts: string) => ((text: string) => Promise<string>) | undefined /* phone.ts askOfSlack */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot: string; done?: (r?: Said, e?: Error) => void /* M43 */ }, rpc: Rpc) => Promise<Said>;
-  aiPick?: (p: { chat: string; id: string; n?: number; picks?: AskPicks; context: string }, rpc: Rpc) => Promise<Said> /* M44 */; asked?: (chat: string, id: string) => { text: string; options: string[]; questions?: { text: string; options: string[] }[]; auto?: AskAuto; plain: boolean /* Laki does nothing at a pick: its words go to the bot */; picked?: string; words?: true /* answered in words, not by a pick */ } | undefined /* its question as it is now; its chat gone: none */; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => { id: string; name: string; state: string; off?: boolean }[] } = {}
+  aiPick?: (p: { chat: string; id: string; n?: number; picks?: AskPicks; context: string }, rpc: Rpc) => Promise<Said> /* M44 */; asked?: (chat: string, id: string) => { text: string; options: string[]; questions?: { text: string; options: string[] }[]; auto?: AskAuto; plain: boolean /* Laki does nothing at a pick: its words go to the bot */; picked?: string; words?: true /* answered in words, not by a pick */ } | undefined /* its question as it is now; its chat gone: none */; tap?: (nonce: string, n: number) => Promise<string | undefined>; botsView?: () => BotView[] } = {}
 
 const LIVE_MS = Number(process.env.LAKI_SLACK_LIVE_MS) || 30_000 // C15: a bot's live line, edited this far apart at most (tests' shorter)
 export const slackOn = () => !!state.slack?.keyed && !!state.slack.users?.length && !state.slack.off
@@ -277,7 +278,7 @@ async function take(ws: WebSocket, raw: string) {
 }
 const botsList = () => {
   const bs = slackHooks.botsView?.() ?? []
-  return bs.length ? bs.map(b => `• *${b.name}*: ${b.off ? 'off' : b.state}`).join('\n') + '\nSend one a task: “Name: what to do”.' : 'No bots yet: make one on the Bots page in Laki.'
+  return bs.length ? bs.map(b => (l => `${l.dot} *${plain(b.name)}*: ${plain(l.says)}`)(botLine(b))).join('\n') + '\nSend one a task: “Name: what to do”.' : 'No bots yet: make one on the Bots page in Laki.'
 }
 function slashOf(p: { command?: string; user_id?: string } = {}) {
   if (!paired(p.user_id)) return (log(`slack: refused ${p.command} from ${p.user_id}: not paired`), 'Laki takes commands only from people paired with it.')

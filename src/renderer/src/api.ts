@@ -85,6 +85,7 @@ type Bridge = {
   answerKey?(which: 'allow' | 'deny', label: string): Promise<boolean> // Allow / Deny the newest ask's global keys ('' none)
   quickMore?(text: string): void // the quick bar's More: the whole new-workspace page with its text
   quickShot?(): Promise<string> // its screenshot button: a part of the screen ('' cancelled)
+  inboxKey?(label: string): Promise<boolean> // U192: the menu bar's Inbox's global keys ('' none)
   tellKey?(label: string): Promise<boolean> // Q7: show and tell's global keys ('' none)
   talkKey?(label: string): Promise<boolean> // Q2: the talk key ('' none)
   speechLocales?(): Promise<{ locales?: string[]; none?: true; error?: string }> // the talk key's on-device engine's languages (none: not in this build)

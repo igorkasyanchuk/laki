@@ -2,11 +2,12 @@
 // the box names its kind, the value masked, with Send as it is (this exact text, in memory only) and Pass as a secret
 // (the daemon's secretKeep: a 0600 file, its path in the prompt instead). Never blocks a send: ⏎ with it showing arms it,
 // ⏎ again sends. Settings › Privacy's Secret warning (settings.secretHint) turns it off. PromptInput's and the Reader's box
-import { useMemo, useRef, useState } from 'react'
-import { maskSecret, secretLine, secretsIn } from '../../shared/secrets'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { maskSecret, passSecrets, pickSecrets, secretLine, secretsIn } from '../../shared/secrets'
 import { api } from './api'
 import { Icon } from './ui'
 
+const SecretChips = lazy(() => import('./SecretChips')) // C58: two or more
 let on = true
 export const setSecretHint = (v: boolean | undefined) => void (on = v !== false) // App's and the other windows', from the view
 export const secretHintOn = () => on
@@ -20,7 +21,13 @@ export function useSecretHint(text: string, setText: (t: string) => void, o: { w
   const [armed, setArmed] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const shown = spans.length > 0 && (!okayed.has(text) || !!o.vault)
+  // C58: the values you said are no secret: in memory, while they're in the box
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
+  const picks = useMemo(() => pickSecrets(text, spans, o.vault ? new Set() : left), [text, spans, left, !o.vault])
+  const some = [...left].filter(v => text.includes(v))
+  if (some.length !== left.size) setLeft(new Set(some))
+  const go = picks.filter(x => !x.left)
+  const shown = go.length > 0 && (!okayed.has(text) || !!o.vault)
   // a send by ⏎: the first with a secret in shows the line as armed, the second sends as it is (a bot's: never)
   const guard = (send: () => void) => (!shown || (armed === text && !o.vault) ? send() : setArmed(text))
   const now = useRef(text)
@@ -32,12 +39,12 @@ export function useSecretHint(text: string, setText: (t: string) => void, o: { w
     setErr('')
     const got: [string, string][] = []
     try {
-      for (const s of spans) got.push(await keepSecret(text.slice(s.start, s.end), s.kind, o.ws))
+      for (const x of go) got.push(await keepSecret(x.value, x.kind, o.ws))
     } catch (e) {
       setErr((e as Error).message)
     } finally {
       setBusy(false)
-      if (got.length) setText(got.reduce((t, [value, line]) => t.replace(value, () => line), now.current))
+      if (got.length) setText(passSecrets(now.current, got))
     }
   }
   const s = spans[0]
@@ -46,8 +53,16 @@ export function useSecretHint(text: string, setText: (t: string) => void, o: { w
     <div className={`secret-hint small${armed === text ? ' armed' : ''}`} role="status">
       <Icon name="key" size={13} />
       <span className="secret-hint-what">
-        {spans.length > 1 ? `${spans.length} secrets, ` : ''}
-        {/^[AEIOU]/i.test(kind) ? 'an' : 'a'} {kind}: <code>{maskSecret(text.slice(s.start, s.end))}</code>
+        {picks.length > 1 && !o.vault ? (
+          <Suspense fallback={`${go.length} secrets`}>
+            <SecretChips picks={picks} onFlip={v => setLeft(l => new Set(l.has(v) ? [...l].filter(x => x !== v) : [...l, v]))} />
+          </Suspense>
+        ) : (
+          <>
+            {spans.length > 1 ? `${spans.length} secrets, ` : ''}
+            {/^[AEIOU]/i.test(kind) ? 'an' : 'a'} {kind}: <code>{maskSecret(text.slice(s.start, s.end))}</code>
+          </>
+        )}
         {armed === text && <span className="muted">{o.vault ? ' · it never goes to a bot' : ' · ⏎ again sends it as it is'}</span>}
       </span>
       {o.vault ? (
@@ -60,7 +75,7 @@ export function useSecretHint(text: string, setText: (t: string) => void, o: { w
         Send as it is
       </button>
       <button type="button" className="link" disabled={busy} data-tip="Into a file only you and the agent can read; its path goes in the prompt" onMouseDown={e => e.preventDefault()} onClick={() => void pass()}>
-        Pass as a secret
+        {go.length > 1 ? `Pass ${go.length} as secrets` : 'Pass as a secret'}
       </button>
         </>
       )}

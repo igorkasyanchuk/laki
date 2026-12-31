@@ -25,7 +25,7 @@ function WaitFor({ b, set, field, api }: { b: Block; set: (f: (x: Block) => void
         'Waits',
         <div className="seg">
           {[['for', 'For'], ['until', 'Until'], ['hours', 'Hours'], ['checks', 'PR checks']].map(([k, l]) => (
-            <button key={k} type="button" className={mode === k ? 'on' : ''} onClick={() => mode !== k && to(k)}>
+            <button key={k} type="button" className={mode === k ? 'on' : ''} aria-pressed={mode === k} onClick={() => mode !== k && to(k)}>
               {l}
             </button>
           ))}
@@ -1025,8 +1025,8 @@ function DecideFields({ wf, b, set }: { wf: Workflow; b: Block; set: (f: (x: Blo
         Questions
         <span className="grow" />
         <div className="seg small">
-          <button className={tab === 'form' ? 'on' : ''} onClick={() => (setTab('form'), setJson(null), setErr(''))}>Cards</button>
-          <button className={tab === 'json' ? 'on' : ''} onClick={() => setTab('json')}>JSON</button>
+          <button className={tab === 'form' ? 'on' : ''} aria-pressed={tab === 'form'} onClick={() => (setTab('form'), setJson(null), setErr(''))}>Cards</button>
+          <button className={tab === 'json' ? 'on' : ''} aria-pressed={tab === 'json'} onClick={() => setTab('json')}>JSON</button>
         </div>
       </div>
       {tab === 'json' ? (

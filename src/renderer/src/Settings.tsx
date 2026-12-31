@@ -18,7 +18,7 @@ import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template } from './text'
 import { api, bridge, openExternal } from './api'
 import { DOCK_ICONS } from './dock'
-import { applyTheme, BG, GLASS_LEVELS, glassDef, glassWin, glassLevelOf, macApp, type Paint, paintKey, paintOf, paintTheme, preview, systemAccent, termTheme, themeFor, THEMES, transparent } from './themes'
+import { applyTheme, BG, GLASS_LEVELS, glassDef, glassWin, glassLevelOf, macApp, type Paint, paintKey, paintOf, paintTheme, preview, systemAccent, termTheme, themeFor, THEMES, transparent } from './themes'; import { useThemePeek } from './themePeek'
 import './floater.css'
 import './settings.css'
 import './pagetitle.css'
@@ -55,7 +55,7 @@ import { QuickAdd } from './QuickAdd'
 import { type ProfileActs, ProfileRow, SubagentsField } from './ProfileRow'
 import { placed } from '../../shared/starters'
 import type { BackupApi, CliApi, UninstallApi } from './SettingsSystem'
-import { extKeysOf, HotkeyField, KeyField, KeysSection } from './SettingsKeys'
+import { extKeysOf, HotkeyField, KeyField, KeysSection } from './SettingsKeys'; import { InboxKeyField, inboxKeyIn } from './SettingsInboxKey'
 export * from './settingsBase'
 export * from './SettingsKit'
 export * from './SettingsAgents'
@@ -141,9 +141,9 @@ export type AppSettings = Paint & {
   rowSwipe?: boolean // two fingers across a row: Snooze, Archive, Seen (swipe.ts; unset: on on a Mac)
   haptics?: boolean // the trackpad's taps (haptic.ts; unset: on)
   termClip?: 'ask' | 'all' | 'never' // OSC 52: a program's copy to the clipboard (Body's clipCopy; unset: ask, shells only)
-  termPictures?: boolean // a terminal's recent pictures as chips (unset: on)
+  termSticky?: boolean; termPictures?: boolean // a terminal's recent pictures as chips (unset: on)
   editKeys?: boolean // ⌘← ⌘→ ⌘⌫ ⌥← ⌥→ as macOS editors have them (unset: on)
-  fileClick?: 'preview' | 'editor' // a file path clicked in a terminal: Laki's preview (unset) or your editor
+  inboxOn?: boolean; inboxKey?: string; botsDaily?: { at: string; to: 'telegram' | 'slack'; spend?: true } | null; termLocal?: 'out' | 'laki'; fileClick?: 'preview' | 'editor' // a file path clicked in a terminal: Laki's preview (unset) or your editor
   lineHeight?: number
   letterSpacing?: number // px
   fontWeight?: string // 300…700
@@ -757,7 +757,7 @@ export function SettingsPage(p: {
   // a theme under the mouse is painted, the chosen one again as it leaves the grid or the page closes
   const latest = useRef(s)
   latest.current = s
-  useEffect(() => () => applyTheme(latest.current), [])
+  useEffect(() => () => applyTheme(latest.current), []); const peek = useThemePeek(theme => applyTheme(theme ? { ...latest.current, theme } : latest.current)) // C65: ⌥ held: the one in use
   // a result's setting, once its section is on: in sight and lit for a moment
   useEffect(() => {
     if (!spot) return
@@ -1063,7 +1063,7 @@ export function SettingsPage(p: {
           onKeys={shotKey => set({ shotKey })}
         />
       )}
-      {bridge.quickKey && (
+      <InboxKeyField s={s} set={set} /> {bridge.quickKey && (
         <HotkeyField
           on={s.quickOn === true}
           keys={s.quickKey ?? QUICK_KEY}
@@ -1085,7 +1085,7 @@ export function SettingsPage(p: {
             ...(s.hotkeyOn !== false && s.hotkey !== '' ? ([[s.hotkey ?? HOTKEY, 'the global hotkey']] as [string, string][]) : []),
             ...(s.quickOn === true && s.quickKey !== '' ? ([[s.quickKey ?? QUICK_KEY, 'the quick bar']] as [string, string][]) : []),
             ...(s.shotAsk !== false && aiOn(s) && s.shotKey !== '' ? ([[s.shotKey ?? SHOT_KEY, 'Screenshot to Laki AI']] as [string, string][]) : []),
-            ...(s.tellOn === true && s.tellKey !== '' ? ([[s.tellKey ?? TELL_KEY, 'show and tell']] as [string, string][]) : []),
+            ...inboxKeyIn(s), ...(s.tellOn === true && s.tellKey !== '' ? ([[s.tellKey ?? TELL_KEY, 'show and tell']] as [string, string][]) : []),
             ...(s.talkOn === true && s.talkKey !== '' ? ([[s.talkKey ?? TALK_KEY, 'the talk key']] as [string, string][]) : []),
             ...(otherKeys ? ([[otherKeys, other.label]] as [string, string][]) : []),
           ]
@@ -1185,14 +1185,14 @@ export function SettingsPage(p: {
           ))}
           {!findQ.trim() && !basic && viewKept === 'basic' && <button type="button" className="link small settings-back" onClick={() => pickView('basic')}>Back to Basic</button>}
           {!findQ.trim() && !onlyChanged && basic && BASIC.map(x => (
-            <button key={x.id} className={basic.id === x.id ? 'on' : ''} onClick={() => openSec(x.id)}>
+            <button key={x.id} className={basic.id === x.id ? 'on' : ''} aria-current={basic.id === x.id ? 'page' : undefined} onClick={() => openSec(x.id)}>
               <Icon name={x.icon} /> {x.label}
             </button>
           ))}
           {!findQ.trim() && !onlyChanged && !basic && sections.map((x, i) => (
             <Fragment key={x.id}>
               {x.group !== sections[i - 1]?.group && <div className="settings-nav-head">{x.group}</div>}
-              <button className={sec === x.id ? 'on' : ''} onClick={() => openSec(x.id)}>
+              <button className={sec === x.id ? 'on' : ''} aria-current={sec === x.id ? 'page' : undefined} onClick={() => openSec(x.id)}>
                 <Icon name={x.icon} /> {x.label}
                 {health.rows.some(r => r.section === x.id) && <i className="set-dot" role="img" aria-label="needs attention" />}
                 {fresh.some(f => f[0] === x.id) && <span className="set-new" data-tip={`New since your last version: ${fresh.filter(f => f[0] === x.id).map(f => f[1]).join(', ')}`}>new</span>}
@@ -1201,12 +1201,12 @@ export function SettingsPage(p: {
           ))}
           {!findQ.trim() && !onlyChanged && !basic && !!p.projects?.length && <div className="settings-nav-head">Project settings</div>}
           {!findQ.trim() && !onlyChanged && !basic && p.projects?.map(x => (
-            <button key={x.id} className={sec === `project:${x.id}` ? 'on' : ''} onClick={() => openSec(`project:${x.id}`)} data-tip={x.path}>
+            <button key={x.id} className={sec === `project:${x.id}` ? 'on' : ''} aria-current={sec === `project:${x.id}` ? 'page' : undefined} onClick={() => openSec(`project:${x.id}`)} data-tip={x.path}>
               <ProjectMark p={x} or={x.host ? 'server' : x.git === false ? 'folder' : 'fork'} size={14} /> <span>{x.name}</span>
             </button>
           ))}
           {!findQ.trim() && !onlyChanged && !basic && !!p.archived?.length && (
-            <button className={sec === 'archived' ? 'on' : ''} onClick={() => openSec('archived')} data-tip="Projects you archived: out of the sidebar and pickers">
+            <button className={sec === 'archived' ? 'on' : ''} aria-current={sec === 'archived' ? 'page' : undefined} onClick={() => openSec('archived')} data-tip="Projects you archived: out of the sidebar and pickers">
               <Icon name="archive" size={14} /> <span>Archived projects</span>
             </button>
           )}
@@ -1661,7 +1661,7 @@ export function SettingsPage(p: {
                   ))}
               </div>
               <div className="theme-find-bar">{/* sticky: a scroll-state container (looks/frosted.css: glass once stuck) */}
-              <input type="search" className="theme-find" value={themeQ} placeholder={`Find a theme by name, game or film (${THEMES.length})`} spellCheck={false} onChange={e => setThemeQ(e.target.value)} />
+              <input type="search" className="theme-find" value={themeQ} placeholder={`Find a theme by name, game or film (${THEMES.length})`} spellCheck={false} onChange={e => setThemeQ(e.target.value)} /> <button type="button" className="small" aria-pressed={peek.held} data-tip="Over a theme, ⌥ shows the one you use; this shows the last you looked at. Nothing is saved until you click one" {...peek.button}>Hold ⌥ to compare</button>
               </div>
               {!shownThemes.length && <div className="muted small">No theme called “{themeQ.trim()}”.</div>}
               {(
@@ -1673,7 +1673,7 @@ export function SettingsPage(p: {
                 list.length ? (
                   <Fragment key={head}>
                     {head && <h4 className="themes-head">{head}</h4>}
-                    <div className="themes" onMouseLeave={() => applyTheme(s)}>
+                    <div className="themes" onMouseLeave={peek.leave} onBlur={e => !e.currentTarget.contains(e.relatedTarget) && peek.leave()}>
                       {list.map(t => {
                         const [bg, panel, fg, accent, ...ansi] = preview(t)
                         const on = (s.theme || 'default') === t.id
@@ -1685,7 +1685,7 @@ export function SettingsPage(p: {
                               aria-pressed={on}
                               style={{ background: bg, color: fg }}
                               onClick={() => paint({ theme: t.id })}
-                              onMouseEnter={() => applyTheme({ ...s, theme: t.id }) /* a look before choosing */}
+                              onFocus={() => peek.enter(t.id)} onMouseEnter={() => peek.enter(t.id) /* a look before choosing */}
                             >
                               <span className="theme-bar" style={{ background: panel }}>
                                 <span style={{ background: accent }} />
@@ -2617,13 +2617,13 @@ export function SettingsPage(p: {
                     <Says title="Copy selected text" hint="What you select is on the clipboard, no ⌘C needed" />
                   </Switch>
                   {row('Programs may copy to the clipboard', 'A copy in vim, tmux or over ssh (OSC 52) reaches the Mac’s clipboard. Never read from it', 'termClip', 'ask', ['ask', 'all', 'never'], v => (v === 'ask' ? 'Shells, ask first' : v === 'all' ? 'Shells and agents' : 'Never'))}
-                  <Switch className="switch-row" on={s.termPictures !== false} onChange={v => set({ termPictures: v })}>
+                  <Switch className="switch-row" on={s.termSticky !== false} onChange={v => set({ termSticky: v })}><Says title="Keep the command in view" hint="In a shell tab, scrolled into a long output: its command stays as a line at the top, with how it ended and how long it took. A click goes back to it" /></Switch>{/* U221 */} <Switch className="switch-row" on={s.termPictures !== false} onChange={v => set({ termPictures: v })}>
                     <Says title="Recent pictures on a terminal" hint="The last four pictures you pasted or dropped into a terminal, as chips at its top: resting on one shows it, its path, size and dimensions, with Open, Copy path and Reveal in Finder" />
                   </Switch>
                   <Switch className="switch-row" on={s.editKeys !== false} onChange={v => set({ editKeys: v })}>
                     <Says title="Mac editing keys" hint="⌘← ⌘→ to the line's start and end, ⌥← ⌥→ a word at a time, ⌘⌫ the line before the cursor" />
                   </Switch>
-                  {row('A file path clicked', "⌘-click on src/app.ts:42 in a terminal; ⌘⌥-click opens it the other way", 'fileClick', 'preview', ['preview', 'editor'], v => (v === 'editor' ? 'Your editor (Open in)' : "Laki's preview, at its line"))} {row('Screen reader', "VoiceOver reads a terminal's text and what's new in it. Auto: while a screen reader is on, on this Mac", 'screenReader', 'auto', ['auto', 'on', 'off'], v => ({ auto: 'Auto', on: 'On', off: 'Off' })[v])} {row('Hear the tool', "A screen reader also hears which tool an agent runs now (Claude Code's), every 5 seconds at most; not in Quiet nor for a muted workspace", 'sayTools', 'off', ['off', 'on'], v => (v === 'on' ? 'On' : 'Off'))}
+                  {row('A file path clicked', "⌘-click on src/app.ts:42 in a terminal; ⌘⌥-click opens it the other way", 'fileClick', 'preview', ['preview', 'editor'], v => (v === 'editor' ? 'Your editor (Open in)' : "Laki's preview, at its line"))} {row('A localhost link clicked', '⌘-click on http://localhost:5173 in a terminal; ⌘⌥-click opens it the other way', 'termLocal', 'out', ['out', 'laki'], v => (v === 'laki' ? 'A Browser page in Laki' : 'Your browser'))} {row('Screen reader', "VoiceOver reads a terminal's text and what's new in it. Auto: while a screen reader is on, on this Mac", 'screenReader', 'auto', ['auto', 'on', 'off'], v => ({ auto: 'Auto', on: 'On', off: 'Off' })[v])} {row('Hear the tool', "A screen reader also hears which tool an agent runs now (Claude Code's), every 5 seconds at most; not in Quiet nor for a muted workspace", 'sayTools', 'off', ['off', 'on'], v => (v === 'on' ? 'On' : 'Off'))}
                 </div>
               </Group>
             </>
@@ -2783,7 +2783,7 @@ export function SettingsPage(p: {
               others={[
                 ...(s.hotkeyOn !== false && s.hotkey !== '' ? ([[s.hotkey ?? HOTKEY, 'the global hotkey']] as [string, string][]) : []),
                 ...(s.shotAsk !== false && aiOn(s) && s.shotKey !== '' ? ([[s.shotKey ?? SHOT_KEY, 'Screenshot to Laki AI']] as [string, string][]) : []),
-                ...(s.quickOn === true && s.quickKey !== '' ? ([[s.quickKey ?? QUICK_KEY, 'the quick bar']] as [string, string][]) : []),
+                ...inboxKeyIn(s), ...(s.quickOn === true && s.quickKey !== '' ? ([[s.quickKey ?? QUICK_KEY, 'the quick bar']] as [string, string][]) : []),
                 ...(s.pickerKey !== '' ? ([[unshift(s.pickerKey ?? PICKER_KEY), 'Pick an element (development mode)']] as [string, string][]) : []),
                 ...(s.allowOn === true ? ([[s.allowKey ?? ANSWER_KEYS.allow.key, ANSWER_KEYS.allow.label]] as [string, string][]) : []),
                 ...(s.denyOn === true ? ([[s.denyKey ?? ANSWER_KEYS.deny.key, ANSWER_KEYS.deny.label]] as [string, string][]) : []),

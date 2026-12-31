@@ -179,7 +179,7 @@ ipcMain.on('badge', (e, n: number, items: { tab: string; label: string }[] = [],
   // U15: a Ship at work or a workflow run going (shared/tray.ts dockProgress): -1 none, 2 unknown, else 0 to 1
   const p = typeof progress === 'number' && Number.isFinite(progress) && (progress === 2 || (progress >= -1 && progress <= 1)) ? progress : -1
   if (p !== barWas) win?.setProgressBar((barWas = p) < 0 ? -1 : p, p === 2 ? { mode: 'indeterminate' } : undefined)
-  if (!on) return void (tray?.destroy(), (tray = null), (lastTrayIcon = ''), (lastTrayTitle = lastTrayTip = undefined), (lastTrayMenuKey = ''), (lastTrayCtx = undefined), inboxHide())
+  if (!on) return void (tray && (tray.destroy(), inboxHide()) /* as the icon goes, not at each badge: its keys open it with no icon (U192) */, (tray = null), (lastTrayIcon = ''), (lastTrayTitle = lastTrayTip = undefined), (lastTrayMenuKey = ''), (lastTrayCtx = undefined))
   const num = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : 0)
   quietUntil = num(st?.quiet) // sent with Show state off too (no state then)
   const info = st && TRAY_STATES.includes(st.state as TrayState) ? { state: st.state as TrayState, needs: num(n), working: num(st.working), blocked: num(st.blocked), ...(num(st.thinking) > 0 && { thinking: num(st.thinking) }), ...(typeof st.who === 'string' && st.who && { who: st.who.slice(0, 80) }), quiet: quietUntil } : undefined

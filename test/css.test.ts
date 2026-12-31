@@ -655,3 +655,27 @@ test("U356: Needs you's plain rows are its cards: no background, edge or button 
   assert.equal(needs.match(/className="need-unans(?:-acts)?"/g), null)
   assert.ok(needs.match(/className="need need-unans"/g)!.length >= 9)
 })
+
+// V112: the sidebar's extension tiles are My Desk's cards in Frosted, solid where glass is off; the bars' strips untouched
+test('V112: the sidebar’s extension tiles are cards in Frosted, solid under Reduce transparency, more contrast and Opaque', () => {
+  const css = sheet('looks/frosted.css')
+  const desk = /:is\(\.desk-tile, \.bot-page-card\):not\(\.big\) \{ (border-radius: [^;]+; background: [^;]+;)/.exec(css)![1]
+  const tile = /\[data-look='frosted'\] \.widget-grid > \.widget \{ margin: 0; border: none; ([^}]*)\}/.exec(css)![1]
+  assert.ok(tile.startsWith(desk), 'the same corners and fill')
+  assert.doesNotMatch(tile, /backdrop-filter/)
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{ \[data-look='frosted'\] \.widget-grid > \.widget \{ border: 1px solid var\(--line\); background: var\(--panel\); \}/)
+  assert.match(css, /html:is\(\.opaque, \.contrast\)\[data-look='frosted'\] \.widget-grid > \.widget \{ border: 1px solid var\(--line\); background: var\(--panel\); \}/)
+  assert.doesNotMatch(css, /\.widget-strip/)
+})
+
+// V131: the Calendar's days are glass tiles in Frosted, solid with a line where glass is off, and no other look's rule moved
+test('V131: the Calendar has Frosted’s tiles and their solid fallback', () => {
+  const css = sheet('calendar.css')
+  assert.match(css, /\[data-look='frosted'\] \.cal-day \{ border: 1px solid transparent; border-radius: var\(--r-l\); background: var\(--f-fill\); box-shadow: inset 0 1px 0 var\(--f-hi\), var\(--lift-1\); \}/)
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{ \[data-look='frosted'\] \.cal-day \{ border-color: var\(--line\); background: var\(--panel\); \} \}/)
+  assert.match(css, /html:is\(\.opaque, \.contrast\)\[data-look='frosted'\] \.cal-day \{ border-color: var\(--line\); background: var\(--panel\); \}/)
+  assert.match(css, /\[data-look='frosted'\] :where\(\.cal-day\)\.past \{/, 'no stronger than the solid fallback after it')
+  assert.match(css, /\[data-look='frosted'\] \.cal-grid \.cal-day\.today \{ border-color: var\(--accent\); \}/, "today's ring over the solid tiles' line")
+  assert.doesNotMatch(css, /backdrop-filter/)
+  assert.match(css, /\n\.cal-day \{[^}]*border-right: 1px solid var\(--line\)/, 'the other looks’ lines')
+})

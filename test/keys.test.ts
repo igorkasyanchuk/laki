@@ -80,10 +80,10 @@ test('hold ⌘: a badge for each key whose button is on screen, yours over the d
 
 test('⌘K commands: none has a key until given one; a press finds it; clashes as for the others; every id the palette uses is listed, and each listed one is used', () => {
   assert.deepEqual(cmdMap(), {})
-  assert.deepEqual(cmdMap({ ship: '⌥⌘S', bird: 'B', nope: '⌘Y', board: 7 }), { ship: '⌥⌘S' }, 'known commands, keys Laki may take')
-  const m = cmdMap({ ship: '⌥⌘S' })
-  assert.equal(cmdFor(press('s', 'KeyS', { meta: true, alt: true }), m), 'ship')
-  assert.equal(cmdFor(press('s', 'KeyS'), m), undefined)
+  assert.deepEqual(cmdMap({ ship: '⌥⌘Y', bird: 'B', nope: '⌘Y', board: 7 }), { ship: '⌥⌘Y' }, 'known commands, keys Laki may take')
+  const m = cmdMap({ ship: '⌥⌘Y' })
+  assert.equal(cmdFor(press('y', 'KeyY', { meta: true, alt: true }), m), 'ship')
+  assert.equal(cmdFor(press('y', 'KeyY'), m), undefined)
   const keys = keyMap()
   assert.equal(cmdClash('ship', m, keys), '')
   assert.equal(cmdClash('ship', cmdMap({ ship: '⌘K' }), keys), 'Palette')
@@ -92,8 +92,8 @@ test('⌘K commands: none has a key until given one; a press finds it; clashes a
   assert.equal(cmdClash('ship', cmdMap({ ship: '⌥⌘X', bird: '⌥⌘X' }), keys), 'Bird view')
   assert.match(cmdClash('ship', cmdMap({ ship: '⌃R' }), keys), /terminal/)
   assert.equal(cmdClash('ship', cmdMap({}), keys), '')
-  assert.deepEqual(cmdOthers(m), [['⌥⌘S', COMMANDS.find(c => c.id === 'ship')!.label]])
-  assert.equal(keyClash('palette', keyMap({ palette: '⌥⌘S' }), cmdOthers(m)), COMMANDS.find(c => c.id === 'ship')!.label)
+  assert.deepEqual(cmdOthers(m), [['⌥⌘Y', COMMANDS.find(c => c.id === 'ship')!.label]])
+  assert.equal(keyClash('palette', keyMap({ palette: '⌥⌘Y' }), cmdOthers(m)), COMMANDS.find(c => c.id === 'ship')!.label)
 
   const src = readFileSync(new URL('../src/renderer/src/Palette.tsx', import.meta.url), 'utf8')
   const used = new Set([...src.matchAll(/\bid: '([\w-]+)'/g)].map(x => x[1]))

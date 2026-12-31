@@ -7,11 +7,12 @@ import { Icon, type IconName } from './ui'
 import { pillPos, pillSplit, pillUp, quoteOf } from './text'
 import type { SelReply } from '../../shared/nextStep'
 
-export type SelectionUse = 'workspace' | 'tab' | 'ai'
+export type SelectionUse = 'workspace' | 'tab' | 'ai' | 'agent' // agent: C60's Forward, its menu at the pill
 const USES: [SelectionUse, IconName, string][] = [
   ['workspace', 'plus', 'New workspace'],
   ['tab', 'agent', 'New tab here'],
   ['ai', 'ai', 'Ask Laki AI'],
+  ['agent', 'send', 'Another agent or bot…'],
 ]
 export const MODS = ['Alt', 'Meta', 'Shift', 'Control', 'CapsLock']
 export type Pill = { x: number; y: number; text: string; alt: boolean }
@@ -114,6 +115,6 @@ export function ReaderReply({ scroll, answer, quick, onQuick, onReply, onSelecti
     document.addEventListener('selectionchange', moved)
     return () => (clearTimeout(t), box.removeEventListener('mouseup', up), box.removeEventListener('mousedown', hide), box.removeEventListener('wheel', hide), removeEventListener('keydown', key, true), document.removeEventListener('selectionchange', moved), void (answer || (last = undefined)))
   }, [])
-  const el = pill && <SelPill pill={pill} quick={quick} onQuick={onQuick} onReply={onReply} onSelection={onSelection && ((text, how) => onSelection(quoteOf(text), how))} onDone={() => setPill(null)} />
+  const el = pill && <SelPill pill={pill} quick={quick} onQuick={onQuick} onReply={onReply} onSelection={onSelection && ((text, how) => onSelection(how === 'agent' ? text : quoteOf(text), how))} onDone={() => setPill(null)} />
   return el && answer ? createPortal(<div style={{ position: 'fixed', top: 0, left: 0, zIndex: 'var(--z-pop)' }}>{el}</div>, scroll.current?.closest('dialog') ?? document.querySelector('.app') ?? document.body) : el // a glass panel's blur would hold it in
 }

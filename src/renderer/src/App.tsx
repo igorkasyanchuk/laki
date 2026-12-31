@@ -20,9 +20,9 @@ import { Loading, type NewWsParams, type Shot, SnapSkeleton, videoCommand, wsTas
 import type { AppInfo, SkillInfo } from './Settings'
 import { type PeekText, peekText } from './peek'
 import { designTraits, FONT_SIZE, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
-import { PICKER_KEY } from './text'
+import { lentTo, PICKER_KEY } from './text'
 import { ANSWER_KEYS, isKeyId, type KeyId, keyMap, keyShow, setSendKey, unshift } from '../../shared/keys'
-import { aiCompleteOf, completeOf, keepFile, VoiceBar } from './PromptInput'
+import { aiCompleteOf, chatDraftAdd, completeOf, keepFile, VoiceBar } from './PromptInput'
 import { ACHIEVEMENTS, earnedBy, pageEarns, upsOf, wentUp } from '../../shared/achievements'
 import { hasCap } from '../../shared/caps'
 import { opinionAgent } from '../../shared/opinion'
@@ -63,7 +63,7 @@ import { NO_SHOWS, showAside, showHas, type ShowItem, showNow, showPick, type Sh
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
-import { ask, AskHost, askPick, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
+import { ask, AskHost, askPick, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, INBOX_KEY, QUICK_KEY, SHOT_KEY, StaleDaemon, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
 import { type Places, queueMerge, sentWords } from '../../shared/queueText'
@@ -87,7 +87,7 @@ import { extCfgOf } from './ExtCfg'
 import { docOf, hiddenNames, useWinTitle, veiledWs } from './winTitle'
 import { releaseNotes } from './releaseNotes'
 import { clockPrefs } from './clock'
-import { railPick } from './termLinks'
+import { pageOf, railPick } from './termLinks'
 import { type ClosedPage, closedPop, closedPush, KEPT_KEY, keptLoad } from './closedPages'
 import { linkedWs, routeLink, useBgUrl, useFolderDrop } from './appRoutes'
 import { type RunTo, runWhere } from './links'
@@ -762,9 +762,11 @@ export function App() {
   }, [resetAt])
   const dockBar = view ? dockProgress(view) : -1 // U15: a Ship or a workflow run at work: the Dock's progress bar
   const peekHidden = (project: string) => !!view?.settings.recording && !view.projects.some(p => p.id === project && !p.private) // Peek's: none for a private project's in Recording mode (its view drops them already)
-  const inboxItems = view && view.settings.menuBarClick === 'inbox' ? inboxOf(view, id => waits.current.get(id), aiOn(view.settings) && hasCap(view, 'ask.explain'), peekHidden, plainCards(view.settings)) : undefined // the menu bar's Inbox (tray.ts): a command's ? as the cards' (useDaemon)
+  const inboxKeys = !view ? null : view.settings.inboxOn === true ? view.settings.inboxKey ?? INBOX_KEY : '' // U192: the Inbox's global keys ('' none: off until turned on)
+  useEffect(() => void (inboxKeys !== null && bridge?.inboxKey?.(inboxKeys)), [inboxKeys])
+  const inboxItems = view && (view.settings.menuBarClick === 'inbox' || inboxKeys) ? inboxOf(view, id => waits.current.get(id), aiOn(view.settings) && hasCap(view, 'ask.explain'), peekHidden, plainCards(view.settings)) : undefined // the menu bar's Inbox (tray.ts): a command's ? as the cards' (useDaemon)
   // the Inbox's Today line (costs on, not in Recording mode): its click opens Usage
-  const inboxSum = inboxItems && view ? { ...(view.today && view.settings.costs !== false && !view.settings.recording && { today: `Today $${view.today.cost.toFixed(2)}` }), ...(view.dnd && { quiet: view.dnd }) } : undefined // quiet: its Quiet buttons'
+  const inboxSum = inboxItems && view ? { ...(view.today && view.settings.costs !== false && !view.settings.recording && { today: `Today $${view.today.cost.toFixed(2)}` }), ...(view.dnd && { quiet: view.dnd }), ...(view.settings.menuBarClick !== 'inbox' && { menu: true }) } : undefined // quiet: its Quiet buttons'; menu: a click is the menu's, the list is for its keys (U192)
   const trayKey = JSON.stringify([trayItems, view?.settings.menuBar, view?.settings.recording, view?.settings.broadcast, trayInfo && [trayInfo.state, trayInfo.working, trayInfo.blocked, trayInfo.thinking, trayInfo.who], trayQuiet, dockBar, inboxItems, inboxSum])
   // Handoff: remote access's address while it runs, with Settings' switch on (main offers only a lasting https one)
   const rem = view?.remote
@@ -1226,6 +1228,8 @@ export function App() {
   const keptPages = { list: () => [...closed.current].reverse(), forget: (p: ClosedPage) => closedSet(closed.current.filter(x => x !== p)) }
   const closePage = async (w: WorkspaceView) => {
     if (going[w.id]) return // a held ⌘W: it's on its way
+    const lent = lentTo(view, w.id) // C63
+    if (lent && !(await ask(`${lent.name} is using it`, { text: 'Its agent loses the page as it closes.', ok: 'Close it' }))) return
     const i = order.findIndex(x => x.id === w.id)
     const next = ws?.id !== w.id ? undefined : (order.slice(i + 1).find(x => x.project === w.project) ?? order.slice(0, Math.max(0, i)).reverse().find(x => x.project === w.project))
     const p = view?.projects.find(x => x.id === w.project)
@@ -1323,11 +1327,15 @@ export function App() {
   // a terminal's ⌘-clicked file:// link: a file of the tab's workspace in the preview, anything else as Finder would
   // (main's open-path, which follows links: a workspace's file by its real path too); a host's only in the preview,
   // through the daemon; a browser has no Finder
+  // C60: Forward: an answer's or a selection's words to another agent's box or a bot's
+  const pillAt = () => document.querySelector('.term-reply')?.getBoundingClientRect() ?? new DOMRect(innerWidth / 2, innerHeight / 2, 0, 0)
+  const forward = (id: string, text: string, at: DOMRect, held?: boolean) => void import('./forward').then(m => view && showMenu(at, m.forwardItems(view, id, text, { held, call: api.call, reader: inReader, tab: t => (x => x && selectTab({ id: t, workspace: x.workspace }))(byId(t)), bot: b => setDialog({ bots: b }), chat: chatDraftAdd, toast })), fail)
   // Reply's targets for a tab's selected text: the tab when an agent runs in it, else its workspace's live agents
   // ⌥ by Reply: the selection as a new workspace's prompt (the page filled in), a new agent tab's here, or Laki AI's question
   const selectionTo = (id: string) => (text: string, how: SelectionUse) => {
     const w = view?.workspaces.find(x => x.id === byId(id)?.workspace)
     const said = text.trim()
+    if (how === 'agent') return forward(id, said, pillAt(), true)
     if (how === 'workspace') return newWs(projOf(w)?.kind ? undefined : w?.project, { prompt: said }) // a terminal's: you pick the project
     if (how === 'tab') return void (w && call<TabView>('tabNew', { ws: w.id, preset: settings.agent ?? 'claude', prompt: said }).then(selectTab, () => {}))
     if (!aiOn(settings)) return toast('Laki AI is off: Settings › AI')
@@ -1887,6 +1895,8 @@ export function App() {
     ...(hasCap(view, 'spend.time') && { turnTime: (t: TabView) => call<SpendView>('wsSpend', { ws: t.workspace, tab: t.id, last: true }).then(r => r.time) }), ...(hasCap(view, 'context.excise') && { coldTrim: (t: TabView) => (t.preset === 'claude' && t.resumeId && !view?.workspaces.find(w => w.id === t.workspace)?.host ? { tabs: [{ id: t.id, name: t.name }], list: tab => call<{ heavy: Heavy[] }>('contextExcise', { tab }), fork: (tab, ids) => call<{ tab: string }>('contextExcise', { tab, ids }).then(r => (carryDraft(tab, r.tab, readerApi.draft), selectTab({ id: r.tab, workspace: t.workspace }))) } : undefined) }), ...(hasCap(view, 'handover.fresh') && { freshSession: (t: TabView) => call<{ tab: string }>('tabHandover', { tab: t.id, fresh: true }).then(r => (carryDraft(t.id, r.tab, readerApi.draft), selectTab({ id: r.tab, workspace: t.workspace }))) }), // a turn card's Time line; C4's Trim and fork, New session
     ...(hasCap(view, 'second.opinion') && { opinion: (t: TabView, rest?: boolean) => api.call('secondOpinion', { ws: t.workspace, rest, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], t.workspace) }), ...(hasCap(view, 'opinion.kept') && { opinionLast: (t: TabView, sent?: number[]) => api.call('opinionLast', { ws: t.workspace, ...(sent && { sent }) }) }) }), // a turn card's Second opinion (Opinion.tsx), its last one kept
     turnChips: (t, marks) => <TurnChips marks={marks} widgets={view?.widgets ?? []} open={m => setDialog({ widget: m.widget, turn: { tab: t.id, at: m.at }, back: dialog })} />,
+    shelf: t => view?.stash?.[t.workspace], // C59
+    forward: (t, text, at) => forward(t.id, text, at),
     composer: t => <ComposerMarks widgets={view?.widgets ?? []} ws={t.workspace} api={widgetApi} />, // C13: the extensions over its prompt box
     ...(!view?.managed?.allowRules && { alwaysAllow: t => void alwaysAllow(t).catch(() => {}) }),
     ...(aiOn(view?.settings) && hasCap(view, 'ask.explain') && { explain: tab => call('askExplain', { tab }) }), // a command ask's ?: Laki AI's words for it
@@ -1904,13 +1914,15 @@ export function App() {
     fork: t => void call<WorkspaceView>('turnFork', { ws, n: t.n }).then(w => showNew(w.id), () => {}),
   })
   // a kept pane's (ui.tsx Kept) terminal, Reader and turns call the latest render's, never the one it was kept from
-  const paneNow = useRef({ openPath, openCode, selectionTo, peekImage, peekDoc, readerApi, turnApi })
-  paneNow.current = { openPath, openCode, selectionTo, peekImage, peekDoc, readerApi, turnApi }
+  // C64: a terminal's localhost link: the Browser page that has it already, else a new one
+  const inLaki = (uri: string) => (w => void (w ? (showNew(w.id), setDialog(null)) : quickRef.current('browsers', uri)))(pageOf(view?.workspaces.filter(w => !w.archived) ?? [], uri))
+  const paneNow = useRef({ inLaki, openPath, openCode, selectionTo, peekImage, peekDoc, readerApi, turnApi })
+  paneNow.current = { inLaki, openPath, openCode, selectionTo, peekImage, peekDoc, readerApi, turnApi }
   const readerLive = useMemo(() => new Proxy({} as ReaderApi, { get: (_, k) => (paneNow.current.readerApi as Record<string | symbol, unknown>)[k] }), [])
   const turnLive = (ws: string) => new Proxy({} as TurnApi, { get: (_, k) => (paneNow.current.turnApi(ws) as Record<string | symbol, unknown>)[k] })
   // what a pane's body and foot draw from (Panes' deps): its tab, its workspace, the settings and state they read
   const workerParentIds = useMemo(() => new Set(live.map(w => w.fromTab).filter((x): x is string => !!x)), [live])
-  const paneDeps = (id: string) => (t => [t, t ? wsById.get(t.workspace) : undefined, settings, view?.presets, view?.widgets, view?.managed, view?.caps, view?.api, theme, dialog, reviewOn, readerOn, readMode[id], narrow, finds[id], zooms[id], fontSize, floated.includes(id), id === tab?.id, transparent(), noBar, full, checkHid, hookHid, timers.some(x => x.then === 'send' && x.tab === id) ? timers : null, workerParentIds.has(id) ? JSON.stringify(workerAsks(id)) : '', t?.kind === 'agent' ? JSON.stringify(wsTasks(view?.schedules, wsById.get(t.workspace))) : '',
+  const paneDeps = (id: string) => (t => [t, t ? wsById.get(t.workspace) : undefined, t && view?.stash?.[t.workspace], settings, view?.presets, view?.widgets, view?.managed, view?.caps, view?.api, theme, dialog, reviewOn, readerOn, readMode[id], narrow, finds[id], zooms[id], fontSize, floated.includes(id), id === tab?.id, transparent(), noBar, full, checkHid, hookHid, timers.some(x => x.then === 'send' && x.tab === id) ? timers : null, workerParentIds.has(id) ? JSON.stringify(workerAsks(id)) : '', t?.kind === 'agent' ? JSON.stringify(wsTasks(view?.schedules, wsById.get(t.workspace))) : '',
     t?.kind === 'agent' && t.status === 'idle' ? workspacePulse(view?.tabs ?? [], t.workspace, id).map(x => `${x.id} ${x.status} ${x.name} ${x.last ?? ''}`).join('\n') : '' /* U38: the Reader's line */])(tabById.get(id)) // its scheduled tasks' pill (SchedStrip)
   const restore = (id: string) => call('wsRestore', { id }).then(() => showNew(id))
   const newWs = (projectId?: string, init?: Partial<NewWsParams>) => {
@@ -2306,7 +2318,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
             )}
             {!aiDock ? (
               <FabCorner key={ws?.id ?? ''} className={`ai-fab-wrap ${fly}`}>
-                <button type="button" className={`ai-fab ${aiFloat ? 'on' : ''}`} aria-label={aiFloat ? 'Close Laki AI' : 'Ask Laki AI'} data-tip={aiFloat ? 'Close (Esc)' : 'Ask Laki AI about what is on screen'} onClick={() => setAiFloat(o => !o)} onContextMenu={e => openMenu(e, [{ label: noBar ? 'Minimize' : 'Minimize to the status bar', icon: 'minimize', run: () => dock(true) }])}>
+                <button type="button" className={`ai-fab ${aiFloat ? 'on' : ''}`} aria-expanded={!!aiFloat} aria-label={aiFloat ? 'Close Laki AI' : 'Ask Laki AI'} data-tip={aiFloat ? 'Close (Esc)' : 'Ask Laki AI about what is on screen'} onClick={() => setAiFloat(o => !o)} onContextMenu={e => openMenu(e, [{ label: noBar ? 'Minimize' : 'Minimize to the status bar', icon: 'minimize', run: () => dock(true) }])}>
                   <Icon name={aiFloat ? 'x' : 'ai'} size={17} />
                 </button>
                 {!aiFloat && (
@@ -2318,7 +2330,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
             ) : (
               noBar && ( // minimized with no status bar to hold it: a small pill in the button's corner, like the Terminal | Reader switch
                 <FabCorner key={ws?.id ?? ''} className="ai-mini-wrap">
-                  <button type="button" className={`ai-mini ${aiFloat ? 'on' : ''}`} data-tip={`${aiFloat ? 'Close Laki AI (Esc)' : 'Ask Laki AI about what is on screen'} · right click: float the button again`} onClick={() => setAiFloat(o => !o)} onContextMenu={e => openMenu(e, [{ label: 'Float the button again', icon: 'popOut', run: () => dock(false) }])}>
+                  <button type="button" className={`ai-mini ${aiFloat ? 'on' : ''}`} aria-expanded={!!aiFloat} data-tip={`${aiFloat ? 'Close Laki AI (Esc)' : 'Ask Laki AI about what is on screen'} · right click: float the button again`} onClick={() => setAiFloat(o => !o)} onContextMenu={e => openMenu(e, [{ label: 'Float the button again', icon: 'popOut', run: () => dock(false) }])}>
                     <Icon name="ai" size={11} />
                     AI
                   </button>

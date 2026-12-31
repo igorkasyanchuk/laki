@@ -3,10 +3,11 @@
 // went well, red it didn't, grey at work or not said), ⌘↑ ⌘↓ from one to the next (keydown.ts), and what one printed, to
 // copy or send (menus.ts). The normal screen only: xterm gives an app's own (vim's) no markers
 import type { IDecoration, IMarker, Terminal } from '@xterm/xterm'
-import { barRows, barTip, type Cmd, CmdMarks, cmdText, type CmdSent, osc133 } from '../../shared/osc133'
-import { barPaint, stepCmd } from './termLines'
+import { barRows, barTip, type Cmd, cmdLine, CmdMarks, cmdText, type CmdSent, endSaid, osc133 } from '../../shared/osc133'
+import { barPaint, stepCmd, stickyAt } from './termLines'
 
 export type TermCmds = ReturnType<typeof termCmds>
+export type Sticky = { of: Cmd<IMarker>; cmd: string; ended: boolean; exit?: number; said: string; from?: number } // U221: TermSticky.tsx's
 export const cmdsIn = new Map<string, TermCmds>() // by tab
 
 export function termCmds(term: Terminal) {
@@ -34,7 +35,7 @@ export function termCmds(term: Terminal) {
   }
   const hook = term.parser.registerOscHandler(133, d => {
     const o = term.buffer.active.type === 'normal' ? osc133(d) : undefined
-    const c = o && marks.take(o, mark, b().cursorX)
+    const c = o && marks.take(o, mark, b().cursorX, b())
     if (c && !c.end) ran.set(c, { from: Date.now() })
     if (c?.end) {
       const r = ran.get(c)
@@ -45,6 +46,7 @@ export function termCmds(term: Terminal) {
     if (c) draw(c)
     return false
   })
+  const ris = term.parser.registerEscHandler({ final: 'c' }, () => (pick(), marks.wiped(), false))
   return {
     load(sent: CmdSent[] | undefined) {
       pick()
@@ -67,6 +69,16 @@ export function termCmds(term: Terminal) {
       return true
     },
     any: () => marks.live().length > 0,
+    // U221: the command whose output fills the screen from its first row, its own row above; was: what was shown (the same: it)
+    sticky(was?: Sticky): Sticky | undefined {
+      if (term.buffer.active.type !== 'normal' || term.modes.mouseTrackingMode !== 'none') return
+      const list = marks.live()
+      const c = list[stickyAt(list.map(x => ({ at: x.at.line, out: x.out && !x.out.isDisposed ? x.out.line : undefined, end: x.end && (x.end.isDisposed ? 0 : x.end.line + (x.part ? 1 : 0)) })), term.buffer.active.viewportY, now())]
+      if (!c || (was?.of === c && was.ended === !!c.end)) return c && was
+      const cmd = cmdLine(b(), c)
+      return cmd ? { of: c, cmd: cmd.slice(0, 500), ended: !!c.end, exit: c.exit, said: endSaid(c, ran.get(c)?.ms), from: ran.get(c)?.from } : undefined
+    },
+    show: (s: Sticky) => !s.of.at.isDisposed && term.scrollToLine(s.of.at.line),
     // a command and what it printed: the one that row y of the screen is in (a right click), else the one jumped to, else the last
     text(y?: number) {
       if (term.buffer.active.type !== 'normal') return
@@ -75,6 +87,6 @@ export function termCmds(term: Terminal) {
       const c = row !== undefined ? list.findLast(x => x.at.line <= row) : sel && list.includes(sel.c) ? sel.c : list.at(-1)
       return c && cmdText(b(), c, now() + 1)
     },
-    dispose: () => hook.dispose(), // its markers and bars go with the terminal
+    dispose: () => (hook.dispose(), ris.dispose()), // its markers and bars go with the terminal
   }
 }

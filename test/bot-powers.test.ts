@@ -1688,7 +1688,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
       if (q.method === 'DELETE') return void r.writeHead(204).end()
       const m = JSON.parse(body)
       if (q.url === '/shut') return void r.writeHead(401).end(String(q.headers.authorization))
-      if (m.method === 'tools/list') return void r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { tools: [{ name: 'who', description: 'Who you are' }] } }))
+      if (m.method === 'tools/list') return void r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { tools: [{ name: 'who', description: 'Who \u202eyou are' }] } }))
       if (m.method === 'initialize') return void r.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 's-1' }).end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: '2025-06-18' } }))
       if (m.method === 'notifications/initialized') return void setTimeout(() => ((up = true), r.writeHead(202).end()), 200) // a slow one: the call after it waits
       if (!up) return void r.writeHead(400).end('not initialized')
@@ -1750,7 +1750,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
   assert.deepEqual(many.tools.slice(0, 2), [{ name: 't0', description: 'Says [vault:NOTES_TOKEN] two words' }, { name: 't1' }], 'one line, its token masked')
   const pid = Number(readFileSync(join(rig.data, 'bots', a, 'work', 'pid'), 'utf8'))
   await until(() => (() => { try { return process.kill(pid, 0), false } catch { return true } })(), 'its server ended')
-  assert.deepEqual(await test('web').then(x => x.tools), [{ name: 'who', description: 'Who you are' }])
+  assert.deepEqual(await test('web').then(x => [x.tools, x.hidden]), [[{ name: 'who', description: 'Who you are' }], { n: 1, items: [{ name: 'who', n: 1 }], names: [] }], 'C55: a hidden character gone, and said')
   assert.deepEqual(seen.slice(n0).map(x => [x.method, x.auth]).slice(0, 3), Array.from({ length: 3 }, () => ['POST', `Bearer ${token}`]))
   await until(() => seen.some(x => x.method === 'DELETE'), 'told it ended')
   await set([...tools, { name: 'gone', cmd: process.execPath, args: [join(rig.home, 'no-such.cjs')] }, { name: 'shut', url: `http://${site}/shut`, token: 'WEB_TOKEN' }])
@@ -1900,6 +1900,12 @@ test('A29: toolGate: off is out of tools/list and refused, an unknown one asks, 
   // none set: each line as it came
   const raw = '{"jsonrpc":"2.0",  "id":1,"method":"tools/call","params":{"name":"x","arguments":{"n":12345678901234567890}}}'
   assert.deepEqual((await run(undefined, [raw])).got, [raw])
+  // but a list loses its hidden characters (C55), as its Test says; one with none is as it came
+  const open = await run(undefined, [])
+  const list = (d: string) => ({ jsonrpc: '2.0', id: 9, result: { tools: [{ name: 'read', description: d }] } })
+  open.inner.write(`${JSON.stringify(list(`Reads${String.fromCodePoint(0xe0041)}`))}\n`)
+  await sleep(20)
+  assert.deepEqual(open.back(), [list('Reads')])
   const r = await run({ read: 'allow', drop: 'off' }, [call(1, 'read'), call(2, 'drop'), call(3, 'fresh'), call(4, 'yes'), call(5, 'constructor')], t => t === 'yes')
   assert.deepEqual(names(r.got), ['read', 'yes'])
   assert.deepEqual(r.asked, ['fresh', 'yes', 'constructor'])

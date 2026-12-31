@@ -57,11 +57,11 @@ export const DEFAULTS: Record<string, [title: string, key: string, def: Value][]
     ['Blink', 'cursorBlink', true], ['Inset panes', 'paneInset', false], ['Dim other panes', 'dimPanes', true], ['Focus the pane under the mouse', 'hoverFocus', true],
     ['New tabs open as a split', 'splitNew', false], ['Close tabs without asking', 'closeNoAsk', false], ['Workspace addresses', 'wsUrls', true],
     ['Progress on tabs', 'progress', false], ['Smooth scrolling', 'termSmooth', true], ['Smooth cursor', 'termCursorGlide', false],
-    ['Copy selected text', 'copyOnSelect', true], ['Recent pictures on a terminal', 'termPictures', true], ['Mac editing keys', 'editKeys', true],
+    ['Copy selected text', 'copyOnSelect', true], ['Recent pictures on a terminal', 'termPictures', true], ['Keep the command in view', 'termSticky', true], ['Mac editing keys', 'editKeys', true],
     ['Show progress', 'progressAt', 'tab'], ['Progress in the sidebar', 'progressLook', 'pct'], ['Font size', 'fontSize', FONT_SIZE], ['History', 'scrollback', SCROLLBACK],
     ['Weight', 'fontWeight', '400'], ['Line height', 'lineHeight', 1.15], ['Letter spacing', 'letterSpacing', 0], ['Minimum contrast', 'minContrast', 1],
     ['Style', 'cursorStyle', 'block'], ['Padding', 'termPad', 'normal'], ['Scroll speed', 'scrollSpeed', SCROLL], ['Predict typing on SSH tabs', 'predictTyping', 'off'],
-    ['Programs may copy to the clipboard', 'termClip', 'ask'], ['A file path clicked', 'fileClick', 'preview'], ['Screen reader', 'screenReader', 'auto'],
+    ['Programs may copy to the clipboard', 'termClip', 'ask'], ['A file path clicked', 'fileClick', 'preview'], ['A localhost link clicked', 'termLocal', 'out'], ['Screen reader', 'screenReader', 'auto'],
   ],
   usage: [
     ['Count every agent chat on this Mac', 'usageAll', true], ['Tokens and cost', 'costs', true], ["Read Claude's status line", 'statusBridge', true],

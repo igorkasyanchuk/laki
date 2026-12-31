@@ -219,6 +219,9 @@ function fileRes(uri: string): FileRes | undefined {
 const uriOf = (r: FileRes) => `laki://${r.what === 'spec' ? 'project' : 'ws'}/${r.id}/${r.what}/${encodeURIComponent(r.name)}`
 // not one of a trusted client's scopes (gates.ts): said before the daemon refuses it
 const fileMay = async (what: FileRes['what']) => !client || (await clientMay(what === 'spec' ? 'laki_plan_read' : 'laki_artifacts'))
+// a workspace's own reads, laki://ws/<id>/…: the board of facts by the tool that reads it (no client's today), the rest by laki_diff (A290)
+const wsMay = async (what: string) => !client || (await clientMay(what === 'shared' ? 'laki_shared' : 'laki_diff'))
+const NOT_ITS = "not one of this client's reads"
 type Spec = { project: string; kind: string; slug: string; title: string; at: number }
 // one of each slug: the spec over a brainstorm of that name
 const specsOf = async (project: string) => [...(await own<Spec[]>('planList', { project }).catch(() => [])).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'spec' ? 1 : -1)).reduce((m, s) => m.set(s.slug, s), new Map<string, Spec>()).values()]
@@ -256,11 +259,12 @@ async function resources() {
   const newest = <T extends { at: number }>(all: T[][]) => all.flat().sort((a, b) => b.at - a.at).slice(0, RES_MAX)
   const specs = (await fileMay('spec')) ? newest(await Promise.all(projects.map(specsOf))) : []
   const arts = (await fileMay('artifact')) ? newest(await Promise.all(list.filter(w => w.artifacts).map(async w => (await artsOf(w.id)).filter(a => TEXT.test(a.path) && a.size <= READ_MAX).map(a => ({ ...a, w }))))) : []
+  const facts = await wsMay('shared')
   return [
     ...list.flatMap(w => [
       { uri: `laki://ws/${w.id}/diff`, name: `${w.name ?? w.id}: diff`, description: `Workspace ${w.id}'s changes against its base branch (unified diff, cut at 200 KB)`, mimeType: 'text/x-diff' },
       { uri: `laki://ws/${w.id}/plan`, name: `${w.name ?? w.id}: plan`, description: `What workspace ${w.id}'s agents plan to do, live: their to-do lists as a checklist`, mimeType: 'text/markdown' },
-      ...(w.host || v.projects.find(p => p.id === w.project)?.kind ? [] : [{ uri: `laki://ws/${w.id}/shared`, name: `${w.name ?? w.id}: shared facts`, description: `Workspace ${w.id}'s agents' board of facts (laki_shared), live`, mimeType: 'text/markdown' }]), // a board only where storageOf has one: not an SSH host's, Terminals or Browsers
+      ...(!facts || w.host || v.projects.find(p => p.id === w.project)?.kind ? [] : [{ uri: `laki://ws/${w.id}/shared`, name: `${w.name ?? w.id}: shared facts`, description: `Workspace ${w.id}'s agents' board of facts (laki_shared), live`, mimeType: 'text/markdown' }]), // a board only where storageOf has one: not an SSH host's, Terminals or Browsers
     ]),
     ...projects.map(id => ({ uri: `laki://project/${id}/memory`, name: `${v.projects.find(p => p.id === id)?.name ?? id}: memory`, description: `Project ${id}'s memory: the user's items and what agents learned`, mimeType: 'text/markdown' })),
     ...specs.map(s => ({ uri: uriOf({ id: s.project, what: 'spec', name: s.slug }), name: `${s.title} (${s.kind})`, description: `A ${s.kind} of project ${s.project}: its README.md`, mimeType: 'text/markdown' })),
@@ -271,7 +275,7 @@ const READ_MAX = 256 << 10 // artifactRead's own
 const mimeOf = (path: string) => (/\.(md|markdown|doc[xm]|xls[xm]|pptx)$/i.test(path) ? 'text/markdown' : /\.html?$/i.test(path) ? 'text/html' : /\.json$/i.test(path) ? 'application/json' : 'text/plain')
 // its text, whole: a binary, or one past READ_MAX, isn't a resource
 async function readFileRes(r: FileRes) {
-  if (!(await fileMay(r.what))) throw new Error("not one of this client's reads")
+  if (!(await fileMay(r.what))) throw new Error(NOT_ITS)
   if (r.what === 'artifact') {
     const f = await own<{ text?: string; cut?: string }>('artifactRead', { ws: r.id, path: r.name })
     if (f.text === undefined) throw new Error(`${r.name}: not text`)
@@ -293,7 +297,7 @@ async function readResource(uri: unknown) {
   }
   const m = RES.exec(String(uri ?? ''))
   if (!m || (m[1] === 'ws') !== (m[3] !== 'memory')) throw new Error(`no resource ${String(uri)}: laki://ws/<id>/diff, laki://ws/<id>/plan, laki://ws/<id>/shared, laki://ws/<id>/artifact/<name>, laki://project/<id>/memory, laki://project/<id>/spec/<slug>`)
-  if (client && !(await clientMay('laki_diff'))) throw new Error('not one of this client\'s reads')
+  if (!(await wsMay(m[3]))) throw new Error(NOT_ITS)
   await (daemon ??= ensureDaemon().catch(e => ((daemon = undefined), Promise.reject(e))))
   const [, , id, what] = m
   let text: string
@@ -483,6 +487,7 @@ async function subscribe(uri: unknown, on: boolean) {
   if (!m || m[1] !== 'ws' || m[3] === 'memory') throw new Error(`no updates for ${u}: laki://ws/<id>/diff, laki://ws/<id>/plan, laki://ws/<id>/artifact/<name> or laki://project/<id>/spec/<slug>`)
   if (!on) return void subs.delete(u)
   if (subs.has(u)) return
+  if (!(await wsMay(m[3]))) throw new Error(NOT_ITS)
   const v = (await live()) ? await viewOf() : undefined
   if (v && !v.workspaces.some(w => w.id === m[2])) throw new Error(`no workspace ${m[2]}`) // one it can't see either
   subs.set(u, v && (await markOf(v, m[2], m[3]))) // as it is now: a change from here on
@@ -517,7 +522,7 @@ async function answer(m: any): Promise<object | undefined> {
           : [
               { uriTemplate: 'laki://ws/{id}/diff', name: "a workspace's diff", description: 'Its changes against its base branch, cut at 200 KB', mimeType: 'text/x-diff' },
               { uriTemplate: 'laki://ws/{id}/plan', name: "a workspace's plan", description: "Its agents' to-do lists, live", mimeType: 'text/markdown' },
-              { uriTemplate: 'laki://ws/{id}/shared', name: "a workspace's shared facts", description: 'Its agents\' board (laki_shared)', mimeType: 'text/markdown' },
+              ...((await wsMay('shared')) ? [{ uriTemplate: 'laki://ws/{id}/shared', name: "a workspace's shared facts", description: 'Its agents\' board (laki_shared)', mimeType: 'text/markdown' }] : []),
               { uriTemplate: 'laki://project/{id}/memory', name: "a project's memory", description: "The user's items and what agents learned", mimeType: 'text/markdown' },
               { uriTemplate: 'laki://project/{id}/spec/{slug}', name: 'a spec or brainstorm', description: 'Its README.md', mimeType: 'text/markdown' },
               { uriTemplate: 'laki://ws/{id}/artifact/{name}', name: "a workspace's artifact", description: 'A text file of its storage folder, by its path there (escaped), 256 KB at most' },

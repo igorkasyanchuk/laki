@@ -50,7 +50,9 @@ import { type BotTab as Tab, linkWorkspaces, specLink, wsLink } from './links'
 import { ACT_CHIPS, type ActChip, actIn, boardColumn, followWords, botMentionsOf, clock, dayClock, type DigestHid, digestRows, doneKey, mentionsIn, newFromOf, prPill, withBotMentions, withQuote, wsShown } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { ago } from '../../shared/widget'
-import { Composer, type Inserts, PromptInput, useDraft } from './PromptInput'
+import { botRefs } from './botRefs'
+import { completeOf, Composer, type Inserts, PromptInput, useDraft } from './PromptInput'
+import { Stash } from './Stash'
 import { Folded, LoneRefs, Markdown } from './MarkdownView'
 import { isPage, PageCard, PageRuns } from './BotPage'
 import { keyTip, ask as confirm, askText, BotFace, colorVar, Elapsed, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, ON, Page, ScrollEdge, snapped, snapStart, Switch, useMenu, useToastLift } from './ui'
@@ -308,7 +310,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
   // the wide bar (off, a phone's) the list's foot, else the head (Board: no list; a narrow window hides the list,
   // bots.css shows them there)
   const slot = usePageSlot()
-  const ctls = (cls: string) => <><div className={`seg ${cls}`} role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => onBoard(v)}>{label}</button>)}</div><button className={`bots-pause${paused ? ' on' : ''}`} onClick={() => pause(!paused)} data-tip={paused ? 'Wake-ups and scheduled asks wait; your messages still go' : 'Hold every bot\'s wake-ups and scheduled asks'}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}{paused && held.length > 0 && <span className="badge">{held.length}</span>}</button></>
+  const ctls = (cls: string) => <><div className={`seg ${cls}`} role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => onBoard(v)}>{label}</button>)}</div><button className={`bots-pause${paused ? ' on' : ''}`} aria-pressed={!!paused} onClick={() => pause(!paused)} data-tip={paused ? 'Wake-ups and scheduled asks wait; your messages still go' : 'Hold every bot\'s wake-ups and scheduled asks'}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}{paused && held.length > 0 && <span className="badge">{held.length}</span>}</button></>
   const atWork = bots.filter(x => x.state === 'working').length
   const asks = bots.filter(x => x.state === 'asks').length
   const stats = (grow: boolean) => (
@@ -508,7 +510,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
               ) : tab === 'term' ? (
                 <BotTerm key={b.id} b={b} view={view} />
               ) : tab === 'work' ? (
-                <BotWork key={b.id} b={b} view={view} />
+                <BotWork key={b.id} b={b} view={view} undo={undo} />
               ) : tab === 'acts' ? (
                 <BotActivity key={b.id} b={b} view={view} />
               ) : tab === 'memory' ? (
@@ -695,10 +697,20 @@ function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen
 // yours, with why it's there (a task of its, a tab it opened, an agent it messaged): the mark its part there has, no wake-ups
 // of their own. A click opens it
 const WHY: Record<Exclude<BotWhy, 'started' | 'given'>, string> = { task: 'a task of its', tab: 'opened a tab', messaged: 'messaged its agent' }
-function BotWork({ b, view }: { b: BotView; view: View }) {
+function BotWork({ b, view, undo }: { b: BotView; view: View; undo?: (text: string, back: () => unknown) => void }) {
   const [err, setErr] = useState('')
   const all = worksIn(view, b)
-  if (!all.length) return <p className="muted bot-work-none">It follows the workspaces it starts: none yet.</p>
+  const [left, setLeft] = useState<string[]>([]) // A335: its boards with no workspace on them, by thread
+  const keeps = hasCap(view, 'shared.boards')
+  const lives = boardsOf(b.id, view.workspaces)
+  const on = `${view.workspaces.length} ${lives.join()}` // one deleted, or taken back, may leave its board
+  useEffect(() => {
+    if (!keeps) return
+    const get = () => void api.call<{ boards: string[] }>('shared', { scope: 'task', task: { bot: b.id }, op: 'boards' }).then(r => setLeft(r.boards), (e: Error) => console.warn(`task boards: ${e.message}`))
+    get()
+    return api.on(m => void (m.ev === 'shared' && String(m.ws).startsWith(`~${b.id}~`) && get()))
+  }, [b.id, keeps, on])
+  if (!all.length && !left.length) return <p className="muted bot-work-none">It follows the workspaces it starts: none yet.</p>
   const follow = (ws: string, on: boolean) => (setErr(''), api.call('botFollow', { id: b.id, ws, on }).catch(fail(setErr)))
   const row = ({ ws: w, why, tabs }: (typeof all)[number]) => {
     const fb: typeof w.fromBot = why === 'started' ? w.fromBot! : why === 'given' ? w.keptBy! : undefined
@@ -737,12 +749,12 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
           ))}
       </div>
     )
-  const tasks = hasCap(view, 'shared.task') ? boardsOf(b.id, view.workspaces) : []
+  const tasks = hasCap(view, 'shared.task') ? [...new Set([...lives, ...left])] : []
   return (
     <div className="bot-work">
       <p className="muted small bot-work-wip">{`${b.working ?? 0} of ${b.wip ?? BOT_WIP} working`}</p>
       {group(`Started by ${b.name}`, all.filter(x => x.why === 'started'))}
-      {tasks.map(th => <TaskFacts key={th} bot={b.id} thread={th} title={th ? (b.threads?.find(t => t.id === th)?.title ?? th) : 'its main chat'} onErr={setErr} />)}
+      {tasks.map(th => <TaskFacts key={`${th}:${!!view.settings.recording}`} /* Recording mode turned on: loaded again, a private one's facts out at once */ bot={b.id} thread={th} alone={!lives.includes(th)} title={th ? (b.threads?.find(t => t.id === th)?.title ?? th) : 'its main chat'} onErr={setErr} undo={undo} />)}
       {group('Given by you', all.filter(x => x.why === 'given'))}
       {group('Working in yours', all.filter(x => x.why !== 'started' && x.why !== 'given'))}
       {err && <div className="ai-err">{err}</div>}
@@ -753,17 +765,26 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
 // W55: a task's shared facts (laki_shared's scope task): what the workspaces it started from one chat share; yours to
 // delete, not to write. Hidden while empty; a change by any of them loads it again
 type Fact = { key: string; value: string; by: string; at: number; ws?: string }
-function TaskFacts({ bot, thread, title, onErr }: { bot: string; thread: string; title: string; onErr: (e: string) => void }) {
-  const [r, setR] = useState<{ version: number; keys: Fact[] }>()
+function TaskFacts({ bot, thread, alone, title, onErr, undo }: { bot: string; thread: string; alone: boolean /* no workspace on it now: only then Clear */; title: string; onErr: (e: string) => void; undo?: (text: string, back: () => unknown) => void }) {
+  const [r, setR] = useState<{ version: number; keys: Fact[]; until?: number /* A335: no workspace on it: the day it goes, unless its bot reads it */ }>()
+  const all = (op: 'clear' | 'unclear') => api.call('shared', { scope: 'task', task: { bot, thread }, op })
   useEffect(() => {
-    const get = () => void api.call<{ version: number; keys: Fact[] }>('shared', { scope: 'task', task: { bot, thread }, op: 'list' }).then(setR, (e: Error) => (setR(undefined), console.warn(`task facts: ${e.message}`)))
+    const get = () => void api.call<{ version: number; keys: Fact[]; until?: number }>('shared', { scope: 'task', task: { bot, thread }, op: 'list' }).then(setR, (e: Error) => (setR(undefined), console.warn(`task facts: ${e.message}`)))
     get()
     return api.on(m => void (m.ev === 'shared' && m.ws === `~${bot}~${thread}` && get()))
-  }, [bot, thread])
+  }, [bot, thread, alone])
   if (!r?.keys.length) return null
   return (
     <section className="bot-work-facts" aria-label={`Shared facts of ${title}`}>
       <h3 className="small" title="What its workspaces of this task share with laki_shared: each key, who set it and when">Shared facts · {title}</h3>
+      {alone && r.until && (
+        <p className="muted small">
+          No workspace is on this task: kept until {new Date(r.until).toLocaleDateString([], { month: 'short', day: 'numeric' })}, longer if its bot reads it{' '}
+          <button type="button" className="link small" onClick={() => (onErr(''), void all('clear').then(() => undo?.(`Facts of ${title} cleared`, () => all('unclear').catch(fail(onErr))), fail(onErr)))}>
+            Clear
+          </button>
+        </p>
+      )}
       {r.keys.map(k => (
         <div key={k.key} className="bot-work-row small" title={k.value.slice(0, 2000)}>
           <span className="mono">{k.key}</span>
@@ -1492,7 +1513,7 @@ function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage,
     }
   }
   // U161: the messages, drawn again as the chat, its bot or the view moves, never for a letter typed in the box
-  const column = useMemo(() => groups.map((g, i) => [i > 0 && i === newFrom && <div key="new" ref={newLine} className="bot-new" role="separator">New</div>, Array.isArray(g) ? <Fragment key={i}><BotSteps list={g} live={!!d?.busy && i === groups.length - 1} view={view} path={[b.id]} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...mine(g)} />]), [d, groups, open, newFrom, b, view, chat, link, thread?.id, onThread, onStart, onPage])
+  const column = useMemo(() => groups.map((g, i) => [i > 0 && i === newFrom && <div key="new" ref={newLine} className="bot-new" role="separator">New</div>, Array.isArray(g) ? <Fragment key={i}><BotSteps list={g} live={!!d?.busy && i === groups.length - 1} view={view} path={[b.id]} chat={chat} />{onPage && <PageChips list={g} onPage={onPage} />}</Fragment> : <Message key={i} m={g} link={link} busy={!!d?.busy || (!!g.ask && !open.has(g.ask.id))} onPick={pick} stamp {...mine(g)} />]), [d, groups, open, newFrom, b, view, chat, link, thread?.id, onThread, onStart, onPage])
   // X18: a line that is only the path of one of its pages: a card, run at a click
   const lone = useMemo(() => (r: { ref: string; as: string }, p: React.ReactNode) => (r.as !== 'img' && isPage(r.ref) ? <PageCard bot={b.id} path={r.ref.replace(/^file:\/\//, '')} fallback={p} /> : p), [b.id])
   return (
@@ -1622,9 +1643,10 @@ function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage,
               ))}
             </div>
           )}
+          <Stash k={`bot:${b.id}`} rows={view.stash?.[`bot:${b.id}`]} text={text} images={images} put={(t, l) => (setText(t), setImages(l))} />
           <PromptInput
             history={{ chat, bot: b.id, project: b.projects?.[0], here: thread ? 'This thread' : 'This bot', recent: () => yourMsgs(d?.chat) }}
-            complete={{ key: chat, mentions: () => mentions, templates: () => view.settings?.templates ?? [], ...(hasCap(view, 'bot.slash') && { commands: () => Promise.resolve(SLASH.filter(s => (!thread || s.name !== 'fresh') && (!slashNew(s.name) || hasCap(view, 'bot.slash2'))).map(s => ({ name: s.name, sub: `${'arg' in s ? `${s.arg} · ` : ''}${s.hint}` }))) }) }}
+            complete={{ key: `${chat} ${b.projects?.join() ?? ''}`, ...botRefs(view, b, project => completeOf(view, { project })), mentions: () => mentions, templates: () => view.settings?.templates ?? [], ...(hasCap(view, 'bot.slash') && { commands: () => Promise.resolve(SLASH.filter(s => (!thread || s.name !== 'fresh') && (!slashNew(s.name) || hasCap(view, 'bot.slash2'))).map(s => ({ name: s.name, sub: `${'arg' in s ? `${s.arg} · ` : ''}${s.hint}` }))) }) }}
             value={text}
             onChange={setText}
             images={images}
@@ -2136,7 +2158,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
         <p className="muted">{first ? 'A bot is an assistant you give tasks to by name: it starts workspaces, messages their agents and follows the work. ' : ''}Start from one of these, or from nothing.</p>
         <div className="bot-starters">
           {BOT_STARTERS.map(s => (
-            <button key={s.name} type="button" className={`bot-starter${name === s.name ? ' on' : ''}`} onClick={() => (setName(s.name), setIcon(s.icon), setAbout(s.about), setRules(s.rules ?? ''), setPrompts(s.prompts))}>
+            <button key={s.name} type="button" className={`bot-starter${name === s.name ? ' on' : ''}`} aria-pressed={name === s.name} onClick={() => (setName(s.name), setIcon(s.icon), setAbout(s.about), setRules(s.rules ?? ''), setPrompts(s.prompts))}>
               <span className="bot-icon">{s.icon}</span>
               <b>{s.name}</b>
               <span className="muted small">{s.about.split('. ')[0]}.</span>

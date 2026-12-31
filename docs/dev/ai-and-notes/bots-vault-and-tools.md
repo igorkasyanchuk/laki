@@ -31,7 +31,7 @@ secret the tool's `token` doesn't stand in for. `toolsOf` lets a link already th
 between its CLI and the server (mcpBridge.ts' `gate`), read at each message: off is filtered from `tools/list` and
 refused, ask (and one it doesn't name) waits on `aiPermission`'s card (`by: 'gate'`: no Always), at any level and on
 codex too, which can't ask by itself. claude's own ask of it is let by (`by: 'claude'`). None: as the level has it, each
-byte as it came. The Tools tab sets it after a Test (`readOnlyHint` is a hint there, never a permission).
+byte as it came, but a list with hidden characters (C55). The Tools tab sets it after a Test (`readOnlyHint` is a hint there, never a permission).
 **Where `botHttp` goes**: a site on the internet through `netAddr.ts` `fetchPublic` (https; the name's every address
 checked, then that one connected to: no name resolving to this Mac, a LAN, link-local or a cloud's metadata address, no
 such address written out; each redirect hop checked again); this Mac's (`localhost`, `127.0.0.1`) by its port, listed

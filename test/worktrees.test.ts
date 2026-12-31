@@ -1,7 +1,8 @@
 // Worktrees and their files: ignored files copied, .laki.json's trust, setup, diff, the side panel's files, a folder without git.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { readlinkSync, appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmp } from './tmp.ts'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { loseWords, trashLoses } from '../src/shared/tools.ts'
@@ -1882,4 +1883,85 @@ test('C51: a workspace with another git worktree inside is never archived nor de
   await rig.rpc('wsArchive', { id: ws.id })
   assert.ok((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).archived)
   assert.ok(existsSync(`${ws.path}-2`))
+})
+
+test("R306: a race's workspaces all start at one commit, whatever lands on its base meanwhile, a spare worktree's too; Compare says which; an RPC can't name it", async t => {
+  const rig = await fresh(t)
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd, encoding: 'utf8' }).trim()
+  const bare = join(rig.home, 'origin.git')
+  const up = join(rig.home, 'up')
+  git(rig.home, 'clone', '-q', '--bare', rig.repo, bare)
+  git(rig.repo, 'remote', 'add', 'origin', bare)
+  git(rig.repo, 'fetch', '-q', 'origin')
+  git(rig.home, 'clone', '-q', bare, up)
+  const land = (m: string) => (git(up, 'commit', '-q', '--allow-empty', '-m', m), git(up, 'push', '-q', 'origin', 'HEAD:main'), git(up, 'rev-parse', 'HEAD'))
+  const first = land('before')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { syncBase: 'origin', spareWorktree: true })
+  const spare = join(rig.data, 'worktrees', p.id, '.spare')
+  await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'other' })
+  await until(() => existsSync(join(spare, 'README.md')), 'a spare')
+  const race = rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex', 'pi'], prompt: 'add a footer' })
+  await until(async () => (await rig.rpc('state')).workspaces.some((w: any) => w.race), 'the first of them')
+  const after = land('meanwhile')
+  const all = await race
+  assert.equal(all.length, 3)
+  for (const w of all) assert.deepEqual([w.base, w.raceBase, git(w.path, 'rev-parse', 'HEAD')], ['origin/main', { ref: 'origin/main', sha: first }, first], w.id)
+  git(rig.repo, 'fetch', '-q', 'origin')
+  assert.deepEqual(await rig.rpc('raceFrom', { race: all[0].race }), { ref: 'origin/main', sha: first, ahead: 1 })
+
+  // from a local branch, nothing fetched; a base that isn't there: refused before any of them
+  await rig.rpc('settingsSet', { syncBase: undefined, spareWorktree: false })
+  git(rig.repo, 'branch', 'mine', first)
+  const local = await rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex'], prompt: 'x', base: 'mine' })
+  assert.deepEqual(local.map((w: any) => w.raceBase), [{ ref: 'mine', sha: first }, { ref: 'mine', sha: first }])
+  const had = (await rig.rpc('state')).workspaces.length
+  await assert.rejects(rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex'], prompt: 'x', base: 'nope' }), /base nope not found/)
+  await assert.rejects(rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex'], prompt: 'x', base: '--upload-pack=x' }), /a branch, not an option/)
+  assert.equal((await rig.rpc('state')).workspaces.length, had)
+
+  // a commit said over an RPC is no start; an older race's, each off its own: said
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'a', base: 'mine', tip: after, race: 'old' })
+  assert.deepEqual([a.raceBase, git(a.path, 'rev-parse', 'HEAD')], [undefined, first])
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'b', base: 'origin/main', race: 'old' })
+  const old = await rig.rpc('raceFrom', { race: 'old' })
+  assert.equal(old.sha, undefined)
+  assert.deepEqual(old.each.map((x: any) => [x.ws, x.sha]).sort(), [[a.id, first], [b.id, after]].sort())
+  await rig.rpc('wsSet', { id: b.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.doesNotMatch(JSON.stringify(await rig.rpc('raceFrom', { race: 'old' })), new RegExp(`"${b.id}"`), "Recording mode: a private one isn't named")
+})
+
+test('E111: a folder cloned at once is the same one, and its own; refused, cp does it; a part left by a stopped daemon goes', { skip: process.platform !== 'darwin' && 'clonefile is macOS only' }, async t => {
+  const { cloneDir } = await import('../src/daemon/cloneDir.ts')
+  const at = tmp(t, 'clone')
+  const src = join(at, "it's ї")
+  for (const d of ['a/b', 'empty']) mkdirSync(join(src, d), { recursive: true })
+  writeFileSync(join(src, 'a/b/f.txt'), 'main\n')
+  writeFileSync(join(src, '.dot'), 'x')
+  writeFileSync(join(src, 'a/go.sh'), '#!/bin/sh\n', { mode: 0o755 })
+  symlinkSync('b/f.txt', join(src, 'a/link'))
+  const tree = (d: string): unknown[] => readdirSync(d, { withFileTypes: true }).sort((x, y) => (x.name < y.name ? -1 : 1)).map(f => (p => [f.name, lstatSync(p).mode, f.isSymbolicLink() ? readlinkSync(p) : f.isDirectory() ? tree(p) : readFileSync(p, 'utf8')])(join(d, f.name)))
+  const one = join(at, 'one')
+  mkdirSync(join(`${one}.laki-part`, 'half'), { recursive: true })
+  assert.equal(await cloneDir(src, one), 'at once')
+  assert.deepEqual(tree(one), tree(src))
+  assert.deepEqual(readdirSync(at).sort(), ["it's ї", 'one'])
+  writeFileSync(join(one, 'a/b/f.txt'), 'its own\n')
+  assert.equal(readFileSync(join(src, 'a/b/f.txt'), 'utf8'), 'main\n')
+
+  const path = process.env.PATH
+  const bin = join(at, 'bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'osascript'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  process.env.PATH = `${bin}:${path}`
+  try {
+    assert.equal(await cloneDir(src, join(at, 'two')), 'file by file')
+  } finally {
+    process.env.PATH = path
+  }
+  assert.deepEqual(tree(join(at, 'two')), tree(src))
+  await assert.rejects(cloneDir(join(at, 'nope'), join(at, 'three')))
+  assert.ok(!existsSync(join(at, 'three')))
+  assert.equal(readFileSync(join(at, 'three.laki-part/.gitignore'), 'utf8'), '*\n', 'one left half way: git sees none of it')
 })

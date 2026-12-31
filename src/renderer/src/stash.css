@@ -1,0 +1,4 @@
+/* C59: StashChip.tsx */
+.stash { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 0 var(--sp-2); }
+.stash-take { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--h-s); padding: 0 var(--sp-3); border-radius: var(--r-pill); }
+.stash-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

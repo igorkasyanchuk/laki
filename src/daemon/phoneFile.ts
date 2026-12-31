@@ -17,6 +17,7 @@ import { agentCaller, changed, log, save, state } from './core.ts'
 import { hidden, mutedWs, ownMute } from './phone.ts'
 import { aiOwnTurn } from './ai.ts'
 import { botOf } from './bots.ts'
+import { phoneSaid } from './botSteps.ts'
 import { sheetsOf } from './files.ts'
 import { pushTo, webPush } from './push.ts'
 import { dndOn } from './queue.ts'
@@ -107,6 +108,7 @@ export async function phoneSend(o: { path?: unknown; caption?: unknown; as?: unk
   const failed = tries.flatMap(([where], i) => ((r => r.status === 'rejected' ? [`${where}: ${(r.reason as Error).message.replace(/^(Telegram|Slack): /, '')}`] : [])(got[i])))
   log(`phone file from ${file.ws}: ${file.name} (${data.length} bytes) to ${ok.join(', ') || 'nowhere'}${failed.length ? `; ${failed.join('; ')}` : ''}`)
   if (!ok.length) throw new Error(`not sent: ${failed.join('; ') || "its copy for your phone couldn't be written"}`)
+  if (bot) phoneSaid(o.chat!, { path: f.path, name: file.name, size: data.length, ...(said && { caption: said.slice(0, CAPTION) }), to: ok, at: Date.now() })
   return { sent: ok, name: file.name, size: data.length, ...(failed.length && { failed }), ...(packed && { note: PACKED }) }
 }
 // M17: what went to the phone, for a paired phone's page (Phone.tsx' Sent from Mac): the bytes that were checked, in the

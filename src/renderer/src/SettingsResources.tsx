@@ -4,7 +4,7 @@ import { canResume, DISK_LOW, type WsTrashed, type DiskTidyWhat, type DiskUsage,
 import type { OwnWork } from '../../shared/types'
 import { type ReactNode, useEffect, useState } from 'react'
 import { BUDGET_DEFAULT } from '../../shared/browserBudget'
-import { Icon, Switch, act, ask } from './ui'
+import { Icon, Switch, act, ask, Seg } from './ui'
 import { Group, Says } from './SettingsKit'
 import { clock } from './text'
 
@@ -168,14 +168,7 @@ export function ResourcesSection({ api, sleepAfter, onSleepAfter, helperSleep, o
             <ResGraph />
             <div className="res-head muted small">
               <span className="grow">Click a row for its processes</span>
-              <span className="seg" role="radiogroup" aria-label="Order">
-                <button type="button" className={by === 'rss' ? 'on' : ''} onClick={() => setBy('rss')}>
-                  By memory
-                </button>
-                <button type="button" className={by === 'cpu' ? 'on' : ''} onClick={() => setBy('cpu')}>
-                  By CPU
-                </button>
-              </span>
+              <Seg label="Order" at={by} onPick={setBy} items={[{ id: 'rss', label: 'By memory' }, { id: 'cpu', label: 'By CPU' }]} />
             </div>
             <div className="res-rows">
               {row('laki', 'Laki itself', own, cpu(app))}

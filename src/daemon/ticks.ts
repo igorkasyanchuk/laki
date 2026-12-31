@@ -54,6 +54,7 @@
 //   spareTick      10 min keep   each project's spare worktree made or brought to the checkout's commit (settings.spareWorktree), removed without it
 //   ghHour         1 h    keep   Laki's own gh calls in its log
 //   tidy           1 h    keep   old pasted images, storage files, archived workspaces, trash
+//   stashTidy      1 h    slow   drafts put aside whose workspace or bot is gone (stash.ts)
 //   agentVersionsTick 6 h slow   the agent CLIs' newest versions, npm's registry (agentCli.ts: a dot on Settings)
 //   snoozeTick     60 s   keep   Needs you's snoozes back on time; a lent Browsers tab past its 30 minutes
 //   laterTick      30 s   keep   Send later: its due messages (later.ts)

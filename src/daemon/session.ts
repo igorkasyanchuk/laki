@@ -225,11 +225,11 @@ export class Session {
       const o = osc133(d)
       if (o?.k === 'A') this.program.prompt() // a new prompt
       if (o) this.marks = true
-      if (o && !this.agent && this.term.buffer.active.type === 'normal') this.ran(this.cmds.take(o, n => this.term.registerMarker(n), this.term.buffer.active.cursorX))
+      if (o && !this.agent && this.term.buffer.active.type === 'normal') this.ran(this.cmds.take(o, n => this.term.registerMarker(n), this.term.buffer.active.cursorX, this.term.buffer.active))
       return false
     })
     this.term.buffer.onBufferChange(b => b.type === 'alternate' && (this.altAt = Date.now()))
-    this.term.parser.registerEscHandler({ final: 'c' }, () => (this.program.clear(), false)) // RIS
+    this.term.parser.registerEscHandler({ final: 'c' }, () => (this.program.clear(), this.cmds.wiped(), false)) // RIS
     this.term.onWriteParsed(() => this.turn?.alt && this.term.buffer.active.type === 'alternate' && this.turnSnap())
     // headless replies go to the PTY only while no client answers instead
     this.term.onData(d => {

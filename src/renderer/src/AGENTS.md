@@ -6,12 +6,26 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 
 | file | what |
 |---|---|
+| `src/renderer/src/botRefs.ts` | C61: # in a bot's box: its projects' issues and PRs (`botRefs`) |
 | `src/renderer/src/deskUndo.ts` | U349, pure: a step of My Desk's layout taken back, fitted to what's on it now |
 | `src/renderer/src/FirstTasks.tsx` | U343: three first tasks under New workspace's empty box, lazy |
+| `src/renderer/src/forward.ts` | C60: Forward's menu: an answer or a selection into another agent's box or a bot's (lazy, from App.tsx) |
 | `src/renderer/src/Glance.tsx` | F283: Glance (Labs, `settings.glance`, laki://glance, lazy, glance.css): the cards bots and agents keep, by project; read again as the view's `glance.at` moves; ticks, pin, new, Remove with Undo (`glanceMark`, `glanceRemove`) |
 | `src/renderer/src/closedPages.ts` | the last 10 closed Browsers pages (App.tsx closePage), across restarts too (`keptLoad`; F77, the + menu's Kept): `closedPush`, `closedPop` (an Undo's own, else the newest for ⇧⌘T), each with its address, name, color, group and pin (`test/closed-pages.test.ts`) |
 | `src/renderer/src/clock.ts` | times, one hour style: `clock`, `dayClock`, `hc` (Settings › Appearance › Time over the Mac's 24-hour switch over the language's), `weekStart` (the Mac's first weekday), `clockPrefs` (main.tsx, App.tsx); text.ts re-exports them (`test/clock.test.ts`) |
+| `src/renderer/src/PhoneSentCard.tsx` | C62: a file a bot sent to the phone, in its chat (lazy, from BotSteps.tsx) |
 | `src/renderer/src/quickTargets.ts` | U187, pure: where the quick bar sends: its list, Tab's turn, `@word` |
+| `src/renderer/src/secretChips.css` | SecretChips.tsx's |
+| `src/renderer/src/SecretChips.tsx` | C58: several secrets in a prompt box, a chip each (with secretChips.css; lazy, from secretHint.tsx) |
+| `src/renderer/src/SettingsBotsDaily.tsx` | M52: Settings › Notifications › Daily summary of bots |
+| `src/renderer/src/SettingsInboxKey.tsx` | U192: Settings › General › Inbox from any app: the menu bar's Inbox by a global key |
+| `src/renderer/src/stash.css` | StashChip.tsx's |
+| `src/renderer/src/Stash.tsx` | C59: a box's shelf of drafts put aside: hears App's key (`stashBox`), loads StashChip |
+| `src/renderer/src/StashChip.tsx` | C59: its chip, take back, trade places, Undo (lazy, with stash.css) |
+| `src/renderer/src/suggest.ts` | F265: a GitHub suggestion of yours, pure: its block (`suggestionFor`), the lines it's for (`suggestLines`), its words for an agent (`forAgent`) |
+| `src/renderer/src/SuggestButton.tsx` | F265: Suggest in a diff comment's box |
+| `src/renderer/src/TermSticky.tsx` | U221: a shell tab's command held at the terminal's top while its output fills the screen (termCmds.ts `sticky`, termLines.ts `stickyAt`) |
+| `src/renderer/src/themePeek.ts` | C65: a theme looked at in Settings, ⌥ held: the one in use (`peekOf`, `useThemePeek`) |
 | `src/renderer/src/VersionNotes.tsx` | F275: Settings › Release notes: five versions, *Show older* for 20 more |
 | `src/renderer/src/releaseNotes.ts` | `releaseNotes()`: docs/release-notes.md's one import (`?raw`), its own chunk, for App.tsx' What's new card and Settings › Release notes (loaded as the section opens) |
 | `src/renderer/src/FullReview.tsx` | the full review (`settings.fullReview`, on unless false: Settings › Pull requests' *Review tab*; `scanStats` runs for it): the tab bar's Review tab over the panes, files with Viewed boxes under a filter (words or `globMatch`'s glob; Mark viewed takes its matches, `useGhViewed`'s `mark` one file after another), every file's diff (Collapse/Expand all, blame per file: `blame` old and new, DiffRows' `gutter`), the comments gathered (the daemon's `reviewNotesGet`/`reviewNotesSet`, `laki.reviewNotes` its cache; Viewed off a PR: `laki.reviewed`, by the file's diff), sent to an agent or posted as one review (`prReview`), and everyone's on GitHub (`prThreads` `all`, `prTalk`); its columns' widths `laki.reviewFilesW`, `laki.reviewNotesW`, the comments hidden `laki.reviewNotesOff`, their tab `laki.reviewSide` (yours, `pr`: the PR's description, `gh`); pinned files first in both lists `laki.reviewPins` (p); a hunk's arrows (`expander`) show `MORE` lines of the worktree's file around it (`text.ts` `gapsOf` from the @@ heads, `DiffLine.ctx`; not for `PR #n`, an image, A, D or untracked); a file's right click: blame, `fileWeb` (Diff.tsx `webItems`, Changes' too), Mark viewed by folder, PanelApi's `fileItems` (menus.ts' `fileMenu`), Revert |

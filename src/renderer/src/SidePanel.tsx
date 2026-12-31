@@ -31,7 +31,7 @@ import { slideAgain } from './slide'
 import { navTry } from './pageNav'
 import { pinchOf, pinchWebview } from './pinch'
 import './pinch.css'
-import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ResultCount, ScrollEdge, useListbox } from './ui'
+import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ResultCount, ScrollEdge, useListbox, Seg } from './ui'
 
 export type { IssueView } from './Issue'
 // #1, #8: the Issue and Canvas tabs, loaded as one opens (their CSS with them: out of the first load)
@@ -100,12 +100,12 @@ export type PanelApi = {
   agents: { id: string; name: string }[] // the workspace's live agent tabs, the one to send to first
   threads: () => Promise<Thread[]>
   canvas?: CanvasApi // #8: its canvas's frames (the daemon's canvas.ts), while it has some
-  issue?: { runs?: FlowView[] /* W120: the workflow runs for it, or for its pull request, the newest first */; openRun?: (id: string) => void; view: () => Promise<IssueView>; comment: (body: string) => Promise<unknown> } // #1: the issue (or PR) it was started from (the daemon's pr.ts issueView), a comment as you
+  issue?: { bots?: { id: string; name: string }[]; toBot?: (id: string, text: string) => void /* C61 */; runs?: FlowView[] /* W120: the workflow runs for it, or for its pull request, the newest first */; openRun?: (id: string) => void; view: () => Promise<IssueView>; comment: (body: string) => Promise<unknown> } // #1: the issue (or PR) it was started from (the daemon's pr.ts issueView), a comment as you
   drafts?: DraftsAt // F102: its agent's drafts of replies (ThreadDrafts.tsx)
   threadReply?: (thread: string, body: string) => Promise<unknown> // a reply on a review thread, as you (prThreadReply)
   threadResolve?: (thread: string, resolved: boolean, body?: string) => Promise<unknown> // resolve or unresolve one, a reply first when given
   apply: (path: string, edits: Suggestion[], then?: () => void, said?: string) => Promise<unknown> // said: its toast's words (U5's Edit this line);  Review's suggestions put in the file, Undo in the toast; then: after it and after its Undo
-  comment: (c: { path: string; line: number; side: 'LEFT' | 'RIGHT'; body: string }) => Promise<unknown> // on the PR, at a diff line
+  comment: (c: { path: string; line: number; startLine?: number; side: 'LEFT' | 'RIGHT'; body: string }) => Promise<unknown> // on the PR, at a diff line, or a range from startLine
   promptBlame?: (path: string, hunk: string, tab: string) => Promise<{ quote?: string }> // a hunk header's Prompt? (Laki AI on): the sentence of yours that asked for it (the daemon's promptBlame)
   toAgent: (text: string, line?: boolean, tab?: string) => Promise<unknown> // to the workspace's agent (tab: that one), when its turn ends; line: a comment on a line (an achievement)
   saveImage: (base64png: string) => Promise<string> // its path, for a prompt
@@ -545,7 +545,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                             {rv.blameBox(f.path, l)}
                             <AnnotRows as={annotsOn(annots, f.path, l)} />
                             {lb.marks(f.path, l)}
-                            {lb.box && l === box && <CommentBox {...lb.box} pr={pr?.number} api={api} />}
+                            {lb.box && l === box && <CommentBox {...lb.box} pr={pr?.number} api={api} fd={byFile.get(f.path)} />}
                           </>
                         )}
                       />
@@ -574,7 +574,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
       <div className="sp-tools" ref={sp.room}>
         <ScopeSeg scope={scope} onScope={setScope} pr={pr} worktree={worktree} turn={turn} since={since} />
         {scope === 'branch' && worktree && wsApi.commitChanges && (
-          <button className={`small sp-since ${after ? 'on' : ''}`} data-tip="Only what changed after a commit of this branch: what an agent did since you last looked, or your layer of a stack" onClick={sinceMenu}>
+          <button className={`small sp-since ${after ? 'on' : ''}`} aria-haspopup="menu" data-tip="Only what changed after a commit of this branch: what an agent did since you last looked, or your layer of a stack" onClick={sinceMenu}>
             Since{after ? ` ${after.short}` : ''} ▾
           </button>
         )}
@@ -1358,7 +1358,7 @@ function PreviewTab({ w, api, at, onOpen }: { w: WsInfo; api: PanelApi; at?: str
               Fit
             </button>
             {SIZES.map(([name, sw, sh]) => (
-              <button key={name} type="button" className={!cmp && size?.w === sw && size.h === sh ? 'on' : ''} data-tip={`${sw}×${sh}`} onClick={() => pickSize({ w: sw, h: sh })}>
+              <button key={name} type="button" className={!cmp && size?.w === sw && size.h === sh ? 'on' : ''} aria-pressed={!cmp && size?.w === sw && size.h === sh} data-tip={`${sw}×${sh}`} onClick={() => pickSize({ w: sw, h: sh })}>
                 {name}
               </button>
             ))}
@@ -1838,10 +1838,7 @@ function DbView({ tables, read, onCopy }: { tables: DbTable[]; read: (q: object)
             <>
               <b>{t.name}</b>
               <span className="muted small">{t.kind === 'view' ? 'view' : `${(t.rows ?? 0).toLocaleString('en-US')}${t.more ? '+' : ''} rows`}</span>
-              <span className="seg small">
-                <button className={tab === 'rows' ? 'on' : ''} onClick={() => go('rows')}>Rows</button>
-                <button className={tab === 'schema' ? 'on' : ''} onClick={() => go('schema')}>Schema</button>
-              </span>
+              <Seg className="small" label="Shown" at={tab} onPick={go} items={[{ id: 'rows', label: 'Rows' }, { id: 'schema', label: 'Schema' }]} />
               {tab === 'rows' && <input className="db-filter" value={filter} placeholder="Filter: words in any column" aria-label="Filter rows" spellCheck={false} onChange={e => setFilter(e.target.value)} />}
             </>
           )}
@@ -2032,14 +2029,7 @@ export function FilePreview(p: {
           </button>
         )}
         {(md || csv || html || jshown) && f?.text !== undefined && !((csv || html) && f.cut) && (
-          <div className="seg small">
-            <button className={rendered ? 'on' : ''} disabled={!!jshown?.why} data-tip={jshown?.why} onClick={() => pickMode('rendered')}>
-              {vm!.shown}
-            </button>
-            <button className={!rendered ? 'on' : ''} onClick={() => pickMode('raw')}>
-              {vm!.source}
-            </button>
-          </div>
+          <Seg className="small" label="Shown as" at={rendered ? 'rendered' : 'raw'} onPick={pickMode} items={[{ id: 'rendered', label: vm!.shown, off: !!jshown?.why, tip: jshown?.why }, { id: 'raw', label: vm!.source }]} />
         )}
         {book && book.length > 1 && (
           <div className="seg small pv-sheets" role="tablist" aria-label="Sheets">
@@ -2327,10 +2317,10 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
         </div>
         {p.search && (
           <div className="ff-modes muted small">
-            <button type="button" className={`link small ${!text ? 'on' : ''}`} onMouseDown={e => e.preventDefault()} onClick={() => setText(false)}>
+            <button type="button" className={`link small ${!text ? 'on' : ''}`} aria-pressed={!text} onMouseDown={e => e.preventDefault()} onClick={() => setText(false)}>
               Files
             </button>
-            <button type="button" className={`link small ${text ? 'on' : ''}`} onMouseDown={e => e.preventDefault()} onClick={() => setText(true)}>
+            <button type="button" className={`link small ${text ? 'on' : ''}`} aria-pressed={!!text} onMouseDown={e => e.preventDefault()} onClick={() => setText(true)}>
               Text
             </button>
             {text && scoped && (

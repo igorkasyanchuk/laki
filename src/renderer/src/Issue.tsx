@@ -1,11 +1,11 @@
 // #1: the side panel's Issue tab (SidePanel.tsx loads it as it opens; issue.css with it)
 import { useState } from 'react'
-import { fenced, untrusted } from '../../shared/fence'
+import { fenced, oneLine, untrusted } from '../../shared/fence'
 import { useLoad } from './Diff'
 import { ago } from './Info'
 import { Markdown } from './MarkdownView'
 import type { PanelApi } from './SidePanel'
-import { Ghosts } from './ui'
+import { Ghosts, useMenu } from './ui'
 import './issue.css'
 
 // #1: the issue (or PR) a workspace was started from, as GitHub has it: its title, labels, body and newest comments as
@@ -25,6 +25,7 @@ export function IssueTab({ api, issue, onOpen }: { api: PanelApi; issue: NonNull
   const [busy, setBusy] = useState(false)
   const [big, setBig] = useState<string>()
   const [said, setSaid] = useState('')
+  const [menu, openMenu] = useMenu()
   const toPrompt = (only?: IssueNote) => v && void api.toPrompt(issueText(v, only)).then(() => setSaid("In the agent's prompt: say what to do with it, then send"), e => setSaid(String(e?.message ?? e)))
   const send = () =>
     !busy && text.trim() &&
@@ -100,6 +101,12 @@ export function IssueTab({ api, issue, onOpen }: { api: PanelApi; issue: NonNull
             <button type="button" data-tip="The issue and its comments into the agent's prompt, as outside text, for you to finish" onClick={() => toPrompt()}>
               Send to the agent
             </button>
+            {!!issue.bots?.length && issue.toBot && (
+              <button type="button" aria-haspopup="menu" data-tip="Its title and link into a bot's chat, for you to finish" onClick={e => openMenu(e, issue.bots!.map(b => ({ label: b.name, icon: 'robot', run: () => issue.toBot!(b.id, `${oneLine(v.title)} ${v.url} `) })))}>
+                Send to bot ›
+              </button>
+            )}
+            {menu}
             <span className="spacer" />
             <button type="button" className="primary" disabled={busy || !text.trim()} data-tip="Posts it on GitHub as you (⌘⏎)" onClick={send}>
               {busy ? 'Commenting…' : 'Comment'}

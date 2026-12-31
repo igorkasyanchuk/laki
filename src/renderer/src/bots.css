@@ -516,3 +516,4 @@ li[data-step='active'] > .step { color: var(--fg); }
 /* B40: a detached bot's window: its chat fills it under the head */
 .bot-window-body { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 .bot-window-body > * { flex: 1; min-height: 0; }
+.phone-sent { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin: var(--sp-2) 0 var(--sp-2) 36px; min-width: 0; overflow-wrap: anywhere; } /* C62: PhoneSentCard.tsx */

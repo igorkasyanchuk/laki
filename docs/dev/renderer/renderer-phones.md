@@ -63,6 +63,8 @@
   the window hidden (`visibilityState`), for a muted tab or workspace, and never a private workspace's in Recording mode
   (`hid`: its turn events never get there). Needs you's cards are `role="group"`, labeled with the workspace, the tab
   and what it asks (its question, else its command; a secret's label). `test/announce.test.ts`; test:ui's `say-asks`.
+  U193: a toggle says its state: `IconButton` `on` is aria-pressed, `page` (the page it opens is shown) aria-current; one of
+  several is `Seg` (ui.tsx: a group, aria-pressed, arrows); test/a11y.test.ts finds a button that only changes color.
   U70: a role's keys: ui.tsx `useRoving` (roving.ts `rovingNext`: arrows step and wrap, Home, End; one item's tabIndex 0)
   on Board's Look radiogroup (an arrow picks) and Conflicts' file tablist; a bot card (role button) opens on Enter and
   Space; Full review's Viewed box is named `Mark <path> viewed`. `test/roving.test.ts`.

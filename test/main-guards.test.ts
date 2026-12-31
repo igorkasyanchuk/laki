@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { spawnSync } from 'node:child_process'
 import { tmp } from './tmp.ts'
-import { afterGone, APP_DIR_SH, appDirOk, type GoneSpell, STOPPED, stoppedPage, otherCopy, textItems, allowFrameNavigate, MENU_SYMBOLS, type MenuState, menuStateOk, wsMenu, menuSymbolsOn, withSymbols, backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk, noteOf, noteStep, type NoteAt, type NoteEvent } from '../src/main/guards.ts'
+import { inboxAt, inboxFed, afterGone, APP_DIR_SH, appDirOk, type GoneSpell, STOPPED, stoppedPage, otherCopy, textItems, allowFrameNavigate, MENU_SYMBOLS, type MenuState, menuStateOk, wsMenu, menuSymbolsOn, withSymbols, backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk, noteOf, noteStep, type NoteAt, type NoteEvent } from '../src/main/guards.ts'
 
 test('main guards: only the app window’s main frame on the app’s own page is the app', () => {
   const page = 'app://laki/index.html'
@@ -575,4 +575,26 @@ test('S91: only the app\'s own folder may go; the shell that removes it waits fo
   const h = src.slice(src.indexOf("ipcMain.on('uninstalled'"))
   assert.equal(src.split("['-c', APP_DIR_SH").length, 2)
   assert.ok(h.indexOf('showMessageBox') > 0 && h.indexOf('APP_DIR_SH') > h.indexOf('showMessageBox') && h.indexOf('APP_DIR_SH') < h.indexOf('app.quit()'))
+})
+
+test("U192: the Inbox is fed for the icon's click or its keys, and only the first makes the click its own; none off a Mac", () => {
+  assert.deepEqual(inboxFed(true, [], undefined), { fed: true, click: true })
+  assert.deepEqual(inboxFed(true, [], { menu: true }), { fed: true, click: false }, 'its keys alone: the click stays the menu')
+  assert.deepEqual(inboxFed(true, undefined, { menu: true }), { fed: false, click: false })
+  assert.deepEqual(inboxFed(false, [], undefined), { fed: false, click: false })
+})
+test('U192: the Inbox opens under its icon; hidden or under the notch: the top right of the screen with the pointer', () => {
+  const plain = { bounds: { x: 0, y: 0, width: 1440, height: 900 }, workArea: { x: 0, y: 25, width: 1440, height: 800 } }
+  const notch = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 870 } }
+  const other = { x: 1512, y: 25, width: 1920, height: 1055 }
+  const icon = (x: number, width = 40) => ({ x, y: 0, width, height: 24 })
+  assert.deepEqual(inboxAt(300, 360, { icon: icon(1000), ...plain }, other), { x: 840, y: 29, width: 360, height: 300 })
+  assert.equal(inboxAt(300, 360, { icon: icon(1400), ...plain }, other).x, 1440 - 360 - 8, 'kept on the screen')
+  assert.equal(inboxAt(300, 360, { icon: icon(700), ...plain }, other).x, 540, 'the middle of a screen with no notch: its icon')
+  const right = { x: 1512 + 1920 - 368, y: 29, width: 360, height: 300 }
+  assert.deepEqual(inboxAt(300, 360, undefined, other), right, 'no icon')
+  assert.deepEqual(inboxAt(300, 360, { icon: icon(740), ...notch }, other), right, 'under the notch')
+  assert.deepEqual(inboxAt(300, 360, { icon: icon(0, 0), ...plain }, other), right, 'an icon with no width')
+  assert.equal(inboxAt(300, 360, { icon: icon(1200), ...notch }, other).x, 1040)
+  assert.equal(inboxAt(5000, 360, undefined, other).height, 1055 - 24)
 })

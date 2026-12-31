@@ -53,6 +53,8 @@ export function chatDraftSet(key: string, d?: Draft) {
   keep(DRAFTS, Object.keys(all).length ? all : undefined)
   dispatchEvent(new CustomEvent(CHANGED, { detail: key }))
 }
+// text into a chat's box, after what it has (C60, C61)
+export const chatDraftAdd = (key: string, text: string) => (d => chatDraftSet(key, { ...d, text: d?.text.trim() ? `${d.text.trimEnd()}\n\n${text}` : text }))(chatDrafts()[key])
 // a key's draft in the stored ones (a storage event's value)
 const draftIn = (all: string | null, key: string) => {
   try {
@@ -170,12 +172,17 @@ export const SECRET_CMD = /^\/secret(?:\s+(\S+))?\s*$/
 export async function askSecret(named: string, ws?: string): Promise<Img | undefined> {
   const name = (!secretsIn(named).length && secretName(named)) || secretName(await askText('Attach a secret', { text: 'Its name, as the agent will know it. Its value comes next, hidden as you type.', placeholder: 'DEPLOY_TOKEN', ok: 'Next' }))
   if (!name) return
-  const value = await askText(`Secret · ${name}`, { text: 'Its value goes into a file only you and the agent can read. The prompt carries only that file’s path.', placeholder: 'Paste or type its value', secret: true, ok: 'Attach' })
-  if (!value?.trim()) return
-  return api.call<{ path: string }>('secretKeep', { value, label: name, ws }).then(
-    r => ({ path: r.path, secret: name }),
-    (e: Error) => Promise.reject(new Error(`${name}: ${e.message}`)),
-  )
+  // C57: a 1Password reference op couldn't read: the dialog again with why, the reference in it
+  for (let ref = '', why = ''; ; ) {
+    const value = await askText(`Secret · ${name}`, { text: why || 'Its value goes into a file only you and the agent can read. The prompt carries only that file’s path.', placeholder: 'Its value, or op://vault/item/field from 1Password', value: ref, secret: true, ok: 'Attach' })
+    if (!value?.trim()) return
+    try {
+      return { path: (await api.call<{ path: string }>('secretKeep', { value, label: name, ws })).path, secret: name }
+    } catch (e) {
+      if (!/^\s*"?op:\/\//.test(value)) throw new Error(`${name}: ${(e as Error).message}`)
+      ;(ref = value), (why = (e as Error).message)
+    }
+  }
 }
 
 export { linesOf, longPaste, pastedFile, plainKey, richPaste } from './paste'

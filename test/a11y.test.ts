@@ -94,3 +94,25 @@ test("U181: each page with a filter marks it for ⌘F (keydown.ts), and names th
     assert.equal(src.match(/<input[^>]*data-page-find[^>]*placeholder=\{keyTip\(/g)?.length, 1, page)
   }
 })
+
+// U193: a <button> whose class turns 'on' by a state says that state too: pressed, current, expanded… (IconButton's `on`
+// and `page` do it, and Seg's group). Left out: one whose words say it. This list may only get shorter
+const ONLY_COLOR = ['JsonView.tsx jt-copy'] // Copied: a flash for a second, said by its icon
+function silent(src: string) {
+  const out: string[] = []
+  for (const m of src.matchAll(/<button\b/g)) {
+    const tag = src.slice(m.index, tagEnd(src, m.index).end)
+    const cls = /className=\{[\s\S]*/.exec(tag)?.[0] ?? ''
+    if (/\?\s*['"`](?:[\w-]+ )*on['"` ]|\?\s*' on'|&& ' ?on'/.test(cls) && !/\baria-(pressed|current|selected|checked|expanded|haspopup)=|\brole=/.test(tag)) out.push(/className=\{[`'"]?([\w-]*)/.exec(tag)?.[1] ?? '')
+  }
+  return out
+}
+test("U193: silent: a toggle that only changes color is found; one that says its state, or whose menu opens, isn't", () => {
+  assert.deepEqual(silent("<button className={x ? 'on' : ''} onClick={go}>A</button>"), ['x'])
+  assert.deepEqual(silent("<button className={`tab ${x ? 'on' : ''}`}>A</button>"), ['tab'])
+  assert.deepEqual(silent("<button className={x ? 'on' : ''} aria-pressed={x}>A</button><button className={`b ${x ? 'on' : ''}`} aria-haspopup=\"menu\">B</button><button className=\"on\">C</button>"), [])
+})
+test('U193: no button in the renderer shows its state by its color alone', () => {
+  const found = readdirSync(dir).filter(f => f.endsWith('.tsx')).flatMap(f => silent(readFileSync(join(dir, f), 'utf8')).map(c => `${f} ${c}`))
+  assert.deepEqual(found, ONLY_COLOR, 'say it: aria-pressed (IconButton `on`, Seg), aria-current (`page`) or aria-expanded; one gone: take it off the list')
+})

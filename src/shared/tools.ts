@@ -302,13 +302,25 @@ export async function askFor(rpc: Rpc, target: string, question: string, me = pr
 // work about to start
 export type Waited = { ws: string; tab: string; name: string; status: string; text: string; queued?: number }
 const waitState = (t: Pick<TabView, 'status' | 'stuck' | 'queue'>) => (t.status === 'waiting' ? 'waiting' : t.stuck ? 'stuck' : t.status === 'running' || t.queue?.length ? 'running' : t.status)
+// A292: @name: that agent's tab, found once: a name that moves to another tab meanwhile doesn't move the wait. Its tab
+// closed ends the wait, a line saying so
 export async function waitTabs(rpc: Rpc, targets: string[], ms: number, every = 3000): Promise<{ tabs: Waited[]; waiting: boolean; timedOut: boolean }> {
-  if (!targets.length) throw new Error('which workspaces? laki wait <ws>[/<tab>]…')
+  if (!targets.length) throw new Error('which workspaces? laki wait <ws>[/<tab>]… or @<name>')
   const end = Date.now() + ms
+  const named = new Map<string, { ws: string; tab: string }>()
   for (let first = true; ; first = false) {
     await new Promise(r => setTimeout(r, first ? Math.min(1500, ms) : Math.min(every, Math.max(0, end - Date.now()))))
     const v: View = await rpc('state')
+    const closed: Waited[] = []
     const tabs = targets.flatMap(x => {
+      if (x.startsWith('@')) {
+        const was = named.get(x)
+        const y = v.tabs.find(y => (was ? y.id === was.tab : y.alias === x.slice(1).toLowerCase()))
+        if (!y && !was) throw new Error(`no agent is named ${x} (laki agents lists the names)`)
+        if (!y) return closed.push({ ...was!, name: x, status: 'closed', text: 'its tab was closed while you waited' }), []
+        named.set(x, { ws: y.workspace, tab: y.id })
+        return [{ ws: y.workspace, t: y }]
+      }
       const [w, t] = x.split('/')
       const ws = v.workspaces.find(y => y.id === w || y.name === w)
       if (!ws) throw new Error(`no workspace ${w}`)
@@ -318,16 +330,17 @@ export async function waitTabs(rpc: Rpc, targets: string[], ms: number, every = 
     })
     // #3: a stuck worker (a plan limit, a failed turn, its process gone, silent or retrying for minutes) ends the wait too
     const running = tabs.some(({ t }) => waitState(t) === 'running')
-    if (running && Date.now() < end) continue
+    if (running && !closed.length && Date.now() < end) continue
     const line = (s?: string) => (s ?? '').trim().split('\n')[0].slice(0, 200)
     const rows = tabs.map(({ ws, t }) => ({ ws, tab: t.id, name: t.name, status: waitState(t), ...(t.status === 'waiting' && t.queue?.length && { queued: t.queue.length }), text: t.stuck && t.status !== 'waiting' ? `${t.stuck.why}. Next: ${t.stuck.next}` : t.status === 'waiting' ? line((t.ask?.tool ? `${t.ask.tool}: ${t.ask.what ?? ''}` : '') || t.ask?.question || 'it asks you something') : line(t.last) }))
-    return { tabs: rows, waiting: rows.some(r => r.status === 'waiting' || r.status === 'stuck'), timedOut: running }
+    return { tabs: [...rows, ...closed], waiting: !!closed.length || rows.some(r => r.status === 'waiting' || r.status === 'stuck'), timedOut: running && !closed.length }
   }
 }
 // laki_wait's line: who waits on the user, else who is stuck
 export function waitSaid(r: { tabs: Waited[]; timedOut: boolean }) {
   const of = (s: string) => r.tabs.filter(t => t.status === s).map(t => `${t.ws}/${t.name}`).join(', ')
-  const [asks, stuck] = [of('waiting'), of('stuck')]
+  const [asks, stuck, closed] = [of('waiting'), of('stuck'), of('closed')]
+  if (closed) return `${closed} was closed${asks ? `; ${asks} waits for the user` : ''}${stuck ? `; ${stuck} is stuck` : ''}${of('running') ? ': wait again for the others' : ''}`
   return asks ? `${asks} waits for the user${stuck ? `; ${stuck} is stuck` : ''}` : r.timedOut ? 'still running: call laki_wait again' : stuck ? `${stuck} is stuck: its line says why` : 'all idle'
 }
 // "20m", "90s", "1h", a bare number: minutes
@@ -1222,8 +1235,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_wait',
     title: 'Wait for agents',
     does: 'read',
-    description: "Wait until none of these workspaces' agents is working (their turn ended, or one waits for the user), then each one's line: idle with its last answer's first line, or waiting with what it asks. At most 4.5 minutes a call (a tool call's limit): still running then says so; call it again.",
-    inputSchema: obj({ targets: { type: 'array', items: { type: 'string' }, description: 'workspace ids (their agents), or <ws>/<tab>' }, minutes: { type: 'number', description: 'at most this long (default and most: 4.5)' } }, ['targets']),
+    description: "Wait until none of these workspaces' agents is working (their turn ended, or one waits for the user), then each one's line: idle with its last answer's first line, or waiting with what it asks. At most 4.5 minutes a call: still running then says so; call it again.",
+    inputSchema: obj({ targets: { type: 'array', items: { type: 'string' }, description: 'workspace ids (their agents), <ws>/<tab> or @name' }, minutes: { type: 'number', description: 'at most this long (default and most: 4.5)' } }, ['targets']),
     run: async a => {
       const r = await waitTabs(rpc, (Array.isArray(a.targets) ? a.targets : [a.targets]).map(String), Math.min(Number(a.minutes) || 4.5, 4.5) * 60000)
       return { ...r, said: waitSaid(r) }

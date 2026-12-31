@@ -31,7 +31,7 @@ import { botWins } from './botWindow.ts'
 import { fnCut, guardFloat, holdKey, pin, talk, voice } from './floater.ts'
 import { annotate, screenshot } from './shots.ts'
 import { speechSweep } from './speech.ts'
-import { addCard, type Card, cards, cardWin, dropCards, sendCards } from './cards.ts'
+import { addCard, type Card, cards, cardWin, dropCards, inboxOpen, sendCards } from './cards.ts'
 import { appMenu, badgeClear, guestKeysOn, keysNow, quietOn, symbols, tray, trayIcon, trayMenu, trayNow } from './menu.ts'
 import { uiSmoke } from './smoke.ts'
 
@@ -748,9 +748,9 @@ function accelOf(label: string) {
   if (!m || !mods || (mods < 2 && !/^(Space|F\d{1,2})$/.test(m[5]))) return ''
   return accel(m)
 }
-type Key = 'open' | 'shot' | 'quick' | 'tell' | 'talk' | 'allow' | 'deny' // allow, deny: the newest ask answered (hotAnswer); open: Laki forward; shot: Screenshot to Laki AI (shotAsk); quick: the quick bar (Q1); tell: show and tell (Q7, tellShot); talk: the talk pill (Q2, talk)
-export const keys: Record<Key, string> = { open: '', shot: '', quick: '', tell: '', talk: '', allow: '', deny: '' } // what each holds
-const wants: Record<Key, [string, () => void]> = { open: ['', show], shot: ['', show], quick: ['', show], tell: ['', show], talk: ['', show], allow: ['', show], deny: ['', show] } // what each asked for
+type Key = 'open' | 'shot' | 'quick' | 'inbox' | 'tell' | 'talk' | 'allow' | 'deny' // allow, deny: the newest ask answered (hotAnswer); open: Laki forward; shot: Screenshot to Laki AI (shotAsk); quick: the quick bar (Q1); tell: show and tell (Q7, tellShot); talk: the talk pill (Q2, talk)
+export const keys: Record<Key, string> = { open: '', shot: '', quick: '', inbox: '', tell: '', talk: '', allow: '', deny: '' } // what each holds
+const wants: Record<Key, [string, () => void]> = { open: ['', show], shot: ['', show], quick: ['', show], inbox: ['', show], tell: ['', show], talk: ['', show], allow: ['', show], deny: ['', show] } // what each asked for
 export let shotOn = false // Screenshot to Laki AI is on (Settings › General): the menu bar has it too
 function grab(which: Key) {
   const [a, fn] = wants[which]
@@ -774,6 +774,8 @@ ipcMain.handle('hotkey', (e, label: unknown) => from(e) && bindKey('open', label
 ipcMain.handle('shot-hotkey', (e, label: unknown) => from(e) && ((shotOn = label !== false), bindKey('shot', shotOn ? label : '', shotAsk)))
 // Q1: the quick bar's keys ('' none: off until set, Settings › Keys)
 ipcMain.handle('quick-hotkey', (e, label: unknown) => from(e) && bindKey('quick', label, () => quickWin()))
+// U192: the menu bar's Inbox's keys ('' none: off until set, Settings › General): again, it closes
+ipcMain.handle('inbox-hotkey', (e, label: unknown) => from(e) && mac && bindKey('inbox', label, () => inboxOpen()))
 // Q7: show and tell's keys ('' none: off until set, Settings › General)
 ipcMain.handle('tell-hotkey', (e, label: unknown) => from(e) && bindKey('tell', label, () => tellShot()))
 // Q2: the talk key ('' none: off until set, Settings › Voice): the pill at the pointer, recording; again: it sends

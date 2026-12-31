@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseAt, whenOf } from '../src/shared/when.ts'
+import { movedTo, parseAt, whenOf } from '../src/shared/when.ts'
 import { until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -112,6 +112,32 @@ test("reminders: a tab's names who added one (its agent and workspace); done one
   const ids = (await rig.rpc('state')).reminders.map((r: any) => r.id)
   assert.ok(!ids.includes(old.id), 'done long ago: out of the view')
   assert.ok(ids.includes(recent.id) && ids.includes(open.id), 'done lately, or not done: in it')
+})
+
+test('U191: a reminder on another day keeps its clock time, a DST change between them or not', () => {
+  const tz = process.env.TZ
+  process.env.TZ = 'America/New_York' // clocks go forward on Mar 8, back on Nov 1, 2026
+  try {
+    const at = (m: number, d: number, h: number, min = 0) => new Date(2026, m, d, h, min).getTime()
+    assert.equal(movedTo(at(2, 3, 9, 5), at(2, 5, 0)), at(2, 5, 9, 5))
+    assert.equal(movedTo(at(2, 6, 9), at(2, 10, 0)), at(2, 10, 9), 'into summer time')
+    assert.equal(at(2, 10, 9) - at(2, 6, 9), 4 * 86400e3 - 3600e3)
+    assert.equal(movedTo(at(9, 30, 23, 30), at(10, 2, 13)), at(10, 2, 23, 30), 'back out of it; any time on the day')
+    assert.equal(movedTo(at(2, 3, 9), at(2, 1, 0)), at(2, 1, 9), 'back a day')
+  } finally {
+    process.env.TZ = tz
+  }
+})
+
+test('U191: a reminder edited: text and time together; its text alone leaves a time that has passed', async t => {
+  const rig = await world(t)
+  const r = await rig.rpc('reminderAdd', { at: 'in 1h', text: 'Check the deploy' })
+  const at = Date.now() + 5 * 3600e3
+  const both = await rig.rpc('reminderSet', { id: r.id, text: 'Check the logs', at })
+  assert.deepEqual([both.text, both.at], ['Check the logs', at])
+  const old = await rig.rpc('reminderAdd', { at: Date.now() - 1000, text: 'Rang' })
+  const words = await rig.rpc('reminderSet', { id: old.id, text: 'Rang once', ws: '', important: false })
+  assert.deepEqual([words.text, words.at], ['Rang once', old.at])
 })
 
 test('an important reminder rings marked so (a card on screen); set and unset; laki remind --important', async t => {

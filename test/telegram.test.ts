@@ -3,7 +3,7 @@
 // poll's 409 and 401; the old webhook format migrated
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -15,6 +15,7 @@ import { permDiff } from '../src/shared/ask.ts'
 import { mdToTg, tgScreen } from '../src/shared/tgmd.ts'
 import { AI_BACKENDS, wsWords } from '../src/shared/types.ts'
 import { parse as parseFlow, quickWait, safeFlowButtons } from '../src/shared/workflow.ts'
+import { lateAdd, lateDrop, lateSay, lateTake } from '../src/daemon/tgLate.ts'
 import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 import { docx, locked, pptx, xlsx } from './office.ts'
 import { zip } from './zip.ts'
@@ -76,8 +77,8 @@ async function bot(t: { after: (f: () => void) => void }, o: { topics?: boolean;
     of: (method: string) => calls.filter(c => c.method === method),
     fail: (e: object) => (next = e),
     // an update from someone (from, a chat), at a time (date: seconds ago)
-    message: (text: string, o: { from?: number; chat?: number; type?: string; ago?: number; reply?: number; photo?: object[]; document?: object; voice?: object; thread?: number } = {}) =>
-      queue.push({ update_id: ++id, message: { message_id: 1000 + id, from: { id: o.from ?? ME, first_name: 'Ada' }, chat: { id: o.chat ?? o.from ?? ME, type: o.type ?? 'private' }, date: now() - (o.ago ?? 0), ...(o.voice ? {} : o.photo || o.document ? { caption: text } : { text }), ...(o.photo && { photo: o.photo }), ...(o.document && { document: o.document }), ...(o.voice && { voice: o.voice }), ...(o.reply && { reply_to_message: { message_id: o.reply } }), ...(o.thread && { message_thread_id: o.thread, is_topic_message: true }) } }),
+    message: (text: string, o: { from?: number; chat?: number; type?: string; ago?: number; reply?: number; photo?: object[]; document?: object; voice?: object; thread?: number; group?: string } = {}) =>
+      queue.push({ update_id: ++id, message: { message_id: 1000 + id, ...(o.group && { media_group_id: o.group }), from: { id: o.from ?? ME, first_name: 'Ada' }, chat: { id: o.chat ?? o.from ?? ME, type: o.type ?? 'private' }, date: now() - (o.ago ?? 0), ...(o.voice ? {} : o.photo || o.document ? { caption: text } : { text }), ...(o.photo && { photo: o.photo }), ...(o.document && { document: o.document }), ...(o.voice && { voice: o.voice }), ...(o.reply && { reply_to_message: { message_id: o.reply } }), ...(o.thread && { message_thread_id: o.thread, is_topic_message: true }) } }),
     tap: (data: string, o: { from?: number; chat?: number; type?: string } = {}) =>
       queue.push({ update_id: ++id, callback_query: { id: `q${id}`, from: { id: o.from ?? ME }, data, message: { message_id: 1, chat: { id: o.chat ?? o.from ?? ME, type: o.type ?? 'private' } } } }),
   }
@@ -947,7 +948,7 @@ test('bots by name from Telegram: Name: task and @Name; /bots; its question as b
   await rig.rpc('botAdd', { name: 'Coder' })
   b.message('/bots')
   const list = (await until(() => b.of('sendMessage').find(c => /^<b>Bots<\/b> · 2/.test(c.body.text)), 'the list'))!
-  assert.match(list.body.text, /• <b>Helper Bot<\/b>: idle/)
+  assert.match(list.body.text, /🟢 <b>Helper Bot<\/b>: idle/)
   or.answers.push(reply({ content: 'Two PRs open.' }))
   b.message('Helper Bot: check my PRs')
   await until(() => b.of('sendMessage').some(c => c.body.text === '🤖 <b>Helper Bot</b>: Two PRs open.'), 'its answer, its name on it')
@@ -958,6 +959,17 @@ test('bots by name from Telegram: Name: task and @Name; /bots; its question as b
   or.answers.push(call('q1', 'laki_ask', { question: 'Which repo?', options: ['api', 'web'] }), reply({ content: 'web it is.' }))
   b.message('@Helper_Bot look at one')
   const q = (await until(() => b.of('sendMessage').find(c => /^🤖 Which repo\?/.test(c.body.text)), 'its question'))!
+  // M50: /status and /bots say it asks; its question with titles only: not
+  const says = async (text: string, re: RegExp) => ((n: number) => (b.message(text), until(() => b.of('sendMessage').slice(n).map(c => String(c.body.text)).find(x => re.test(x)), text)))(b.of('sendMessage').length) as Promise<string>
+  assert.match(await says('/status', /Bots that ask/), /<b>Bots that ask · 1<\/b>\n🟡 Helper Bot: Which repo\?/)
+  assert.match(await says('/bots', /<b>Bots<\/b> · 2/), /🟡 <b>Helper Bot<\/b>: asks you( · ~?\$[\d.]+ today)?\n🟢 <b>Coder<\/b>: idle/)
+  await rig.rpc('telegramSet', { detail: 'titles' })
+  assert.match(await says('/status', /Bots that ask/), /🟡 Helper Bot(\n|$)/, 'titles only: its name alone')
+  await rig.rpc('telegramSet', { detail: 'full' })
+  await rig.rpc('projectSet', { id: (await rig.rpc('projectAdd', { path: rig.repo })).id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.match(await says('/status', /Bots that ask/), /🟡 Helper Bot(\n|$)/, 'it may be about the private project: its name alone')
+  await rig.rpc('settingsSet', { recording: false })
   b.tap(q.body.reply_markup.inline_keyboard[1][0].callback_data)
   await until(() => b.of('sendMessage').some(c => c.body.text === '🤖 <b>Helper Bot</b>: web it is.'), 'its next answer')
   assert.equal((await chat()).at(-1).text, 'web it is.')
@@ -1460,6 +1472,20 @@ test("A49: a bot's file: into a topic of its own, its name on it; a reply, or wo
   assert.deepEqual(b.of('createForumTopic').map(c => c.body.name), ['Reporter'])
   assert.match(photo.body.caption, /^This week\s+<i>Reporter · report<\/i>$/)
   const topic = Number(photo.body.message_thread_id)
+  // C62: it's in the bot's chat too, on the line of the call that sent it, and the model reads nothing of it
+  const lines = async () => ((await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat as any[]).filter(m => m.sent)
+  const [first] = await lines()
+  assert.deepEqual([first.role, first.sent.map((s: any) => [s.path, s.name, s.size, s.caption, s.to])], ['tool', [[realpathSync(png), 'chart.jpg', 8, 'This week', ['Telegram']]]])
+  assert.ok(first.sent[0].at > 0)
+  or.answers.push(reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_show', arguments: JSON.stringify({ to: 'phone', files: [png], title: 'Again' }) } }] }), reply({ content: 'There.' }), reply({ content: 'Fine.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'to my phone' })
+  const shown = (await lines()).at(-1)
+  assert.match(shown.text, /laki_show/)
+  assert.deepEqual(shown.sent.map((s: any) => [s.name, s.caption]), [['chart.jpg', 'Again']])
+  await assert.rejects(send({ path: join(me.storage, 'none.png') }))
+  assert.equal((await lines()).length, 2, 'not sent: nothing there')
+  await rig.rpc('botAsk', { id: bot.id, text: 'thanks' })
+  assert.deepEqual(or.hits.at(-1)!.body.messages.filter((m: any) => m.role === 'user').slice(-2).map((m: any) => /to my phone|thanks/.exec(JSON.stringify(m.content))?.[0]), ['to my phone', 'thanks'], 'no message of it')
   // a chat the caller names counts for nothing: whose bot it is, is main's word
   await assert.rejects(rig.rpc('phoneSend', { path: png, chat: `bot:${bot.id}` }), /in a workspace only/)
   // a reply to the file, and plain words in its topic
@@ -1497,7 +1523,7 @@ test("A49: a bot's file: into a topic of its own, its name on it; a reply, or wo
   await assert.rejects(send(), /is muted/)
   await rig.rpc('wsSet', { id: mine.id, muted: false })
   assert.equal(b.calls.filter(c => /^send(Photo|Document)$/.test(c.method)).length, n)
-  for (let i = 0; i < 8; i++) await send()
+  for (let i = 0; i < 7; i++) await send()
   await assert.rejects(send(), /10 files in 10 minutes at most from a bot/)
   // the bot gone: its topic too
   await rig.rpc('botRm', { id: bot.id })
@@ -1826,4 +1852,188 @@ test("M45: a bot's question is pushed once, a tap answers it, over a restart no 
   await says('which one, off?')
   await sleep(300)
   assert.deepEqual([asks().length, sent(/Helper: done/).length], [4, 2])
+})
+
+test('M48: what waited while the Mac slept: one answer for all, nothing sent by itself; Send now once, in order; /new only named; Drop, another person and Off empty it', async t => {
+  const { b, rig } = await paired(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'night' })
+  const tab = (await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent')) as any
+  b.message('/talk night')
+  await until(() => rig.rpc('state').then(v => v.telegram?.focus === ws.id || JSON.stringify(b.calls).includes('night')), 'talking to it')
+  const sums = () => b.of('sendMessage').filter(c => /Laki was off when you sent/.test(c.body.text))
+  const sent = async () => rig.fakeLog().length && (await rig.screen(tab.id))
+  await rig.stop()
+  b.message('first <one>', { ago: 7200 })
+  b.message(`/new ${'demo'} build it`, { ago: 5000 })
+  b.message('second one', { ago: 3600 })
+  b.message('third one', { ago: 600 })
+  await rig.start()
+  await until(() => sums().length === 1, 'one answer')
+  await sleep(700)
+  const [one] = sums()
+  assert.equal(sums().length, 1, 'one for all three')
+  assert.match(one.body.text, /^Laki was off when you sent these 3 messages\. Not sent yet:\n• <i>.+<\/i> first &lt;one&gt;\n• .+ second one\n• .+ third one\nNot sent: \/new, type it again$/)
+  assert.deepEqual(one.body.reply_markup.inline_keyboard[0].map((x: any) => x.text), ['Send now', 'Drop'])
+  assert.doesNotMatch(String(await sent()), /second one/, 'nothing by itself')
+  const n = (await rig.rpc('state')).workspaces.length
+  const go = one.body.reply_markup.inline_keyboard[0][0].callback_data
+  const tapped = () => b.of('answerCallbackQuery').map(c => c.body.text)
+  b.tap(go, { from: 99 })
+  await sleep(300)
+  assert.ok(!tapped().includes('Sending'), "another person's tap: nothing")
+  b.tap(go)
+  b.tap(go)
+  await until(() => tapped().some(x => /Done already/.test(x)), 'the second tap does nothing')
+  const got = (await until(async () => (x => /third one/.test(x) && x)(await rig.screen(tab.id)), 'all three at its agent')) as string
+  const at = ['first <one>', 'second one', 'third one'].map(x => got.indexOf(x))
+  assert.ok(at[0] >= 0 && at[0] < at[1] && at[1] < at[2], got)
+  assert.equal((await rig.rpc('state')).workspaces.length, n, '/new never ran')
+  // Drop; then Telegram turned off: its list is gone
+  b.message('fourth', { ago: 600 })
+  await until(() => sums().length === 2, 'another')
+  b.tap(sums()[1].body.reply_markup.inline_keyboard[0][1].callback_data)
+  await until(() => tapped().includes('Dropped'), 'dropped')
+  b.message('fifth', { ago: 600 })
+  await until(() => sums().length === 3, 'a third')
+  await rig.rpc('telegramSet', { off: true })
+  await rig.rpc('telegramSet', { off: false })
+  const before = tapped().length
+  b.tap(sums()[2].body.reply_markup.inline_keyboard[0][0].callback_data)
+  await until(() => tapped().length > before, 'answered')
+  assert.match(tapped().at(-1)!, /Done already, or too old/)
+  assert.doesNotMatch(await rig.screen(tab.id), /fourth|fifth/)
+})
+
+test('M48: Send now to Laki AI: each asked once the one before is answered, none refused', async t => {
+  const or = await openrouter(t, [])
+  const { b, rig } = await paired(t, { LAKI_AI_API: or.url })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'tg'].join('-') })
+  await rig.rpc('settingsSet', { ai: { on: true } })
+  b.message('/ai')
+  await until(() => b.of('sendMessage').some(c => /Laki AI/.test(c.body.text)), 'talking to Laki AI')
+  or.answers.push(reply({ content: 'One.' }), reply({ content: 'Two.' }))
+  b.message('late one', { ago: 600 })
+  b.message('late two', { ago: 500 })
+  const sum = () => b.of('sendMessage').filter(c => /Laki was off when you sent these 2/.test(c.body.text)).at(-1)
+  b.tap((await until(sum, 'one answer for both') as any).body.reply_markup.inline_keyboard[0][0].callback_data)
+  await until(() => b.of('sendMessage').some(c => /Two\./.test(c.body.text)), 'both answered')
+  assert.equal(b.of('sendMessage').filter(c => /still answering/.test(c.body.text)).length, 0)
+})
+test('M48: the late list: twenty at most, a day at most, the newest list only', () => {
+  const m = (text: string, date = 1e9) => ({ message_id: 1, chat: { id: 1 }, date, text }) as never
+  lateDrop()
+  assert.equal(lateSay(x => x), undefined, 'nothing late: nothing said')
+  for (let i = 0; i < 23; i++) lateAdd(m(`m${i} ${'x'.repeat(80)}`), 1000)
+  const a = lateSay(x => x, 1000)!
+  assert.match(a.text, /these 20 messages[\s\S]*m3 x{55,57}…[\s\S]*3 older ones are not kept/)
+  assert.equal(lateSay(x => x), undefined, 'said once')
+  lateAdd(m('new'), 2000)
+  const b = lateSay(x => x, 2000)!
+  assert.equal(lateTake(a.id!, 2000), undefined, "an older answer's button")
+  assert.equal(lateTake(b.id!, 2000 + 25 * 3600e3), undefined, 'a day over')
+  assert.equal(lateTake(b.id!, 2000), undefined, 'and gone')
+  lateAdd(m('/stop@laki_bot x'))
+  assert.deepEqual(lateSay(x => x), { text: 'Not sent: /stop, type it again' }, 'nothing to send: no buttons')
+  lateDrop()
+})
+
+test('M49: an album is one message: the words once, its pictures in order, for an agent and a bot; two at once apart; one that fails named; one photo as ever', async t => {
+  const or = await openrouter(t, [])
+  const { b, rig } = await paired(t, { LAKI_AI_API: or.url, LAKI_TG_ALBUM_MS: '400' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'design' })
+  const tab = (await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent')) as any
+  b.message('/talk design')
+  await until(async () => (await rig.rpc('state')).telegram?.focus === ws.id || b.of('sendMessage').some(c => /design/.test(c.body.text)), 'talking to it')
+  const pic = (id: string) => ({ photo: [{ file_id: id, file_size: 7 }] })
+  const lines = async () => (await rig.screen(tab.id)).replace(/\n\s*/g, '')
+  const files = (s: string) => s.match(/[\w-]+\.jpg/g) ?? []
+  // the words on the second part; another album in the middle of it
+  b.message('', { ...pic('p1'), group: 'one' })
+  b.message('', { ...pic('p2'), group: 'two' })
+  b.message('compare these', { ...pic('p1'), group: 'one' })
+  b.message('and these', { ...pic('p2'), group: 'two' })
+  b.message('', { ...pic('p1'), group: 'one' })
+  const seen = (await until(async () => (s => /compare these[\s\S]*and these|and these[\s\S]*compare these/.test(s) && s)(await lines()), 'both albums')) as string
+  const of = (words: string) => files(new RegExp(`${words}((?:[^>]*?\\.jpg)+)`).exec(seen.replace('and these', '\n and these').replace('compare these', '>compare these'))?.[1] ?? '')
+  assert.deepEqual([of('compare these').length, of('and these').length], [3, 2], seen)
+  assert.deepEqual(of('compare these'), [...of('compare these')].sort(), 'in the order sent')
+  assert.equal(seen.match(/compare these/g)!.length, 1, 'its words once')
+  // a bot: its pictures in one ask; one that can't be read is named, the rest go on
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'tg'].join('-') })
+  await rig.rpc('settingsSet', { bots: true, ai: { on: true } })
+  or.answers.push(reply({ content: 'Seen.' }), reply({ content: 'Seen too.' }))
+  b.message('/ai')
+  await until(() => b.of('sendMessage').some(c => /Laki AI/.test(c.body.text)), 'talking to Laki AI')
+  b.message('what are they?', { ...pic('p1'), group: 'ai' })
+  b.message('', { ...pic('big'), group: 'ai' })
+  b.message('', { ...pic('p2'), group: 'ai' })
+  await until(() => or.hits.some(h => /what are they/.test(JSON.stringify(h.body.messages.at(-1)))), 'asked')
+  const ask = or.hits.filter(h => /what are they/.test(JSON.stringify(h.body.messages.at(-1))))
+  assert.equal(ask.length, 1)
+  assert.equal(ask[0].body.messages.at(-1).content.filter((x: any) => x.type === 'image_url').length, 2, 'both in one ask')
+  await until(() => b.of('sendMessage').some(c => /^Not taken: 2 of 3 \(.+\)\. The rest went on\.$/.test(c.body.text)), 'the one that failed named')
+  await until(() => b.of('sendMessage').some(c => /Seen\./.test(c.body.text)), 'answered')
+  const n = or.hits.length
+  b.message('and this?', pic('p1'))
+  await until(() => or.hits.length > n, 'one photo, at once')
+  assert.equal(or.hits.at(-1)!.body.messages.at(-1).content.filter((x: any) => x.type === 'image_url').length, 1)
+})
+
+test("M52: the bots' daily summary: one message over two ticks and a restart; Do not disturb holds it, past three hours none; nothing happened: none; Send now; never an agent's", async t => {
+  const or = await openrouter(t, [])
+  const { b, rig } = await paired(t, { LAKI_AI_API: or.url })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'tg'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Reviewer' })
+  const day = () => b.of('sendMessage').filter(c => /Your bots, the last 24 hours/.test(c.body.text))
+  const at = (ms: number) => (d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)(new Date(ms))
+  const due = Math.floor(Date.now() / 60_000) * 60_000 + 120_000 // its time is still to come as it's set
+  await assert.rejects(rig.rpc('settingsSet', { botsDaily: { at: 'noon', to: 'telegram' } }), /HH:MM/)
+  await assert.rejects(rig.rpc('botsDailyNow'), /set its time first/)
+  await rig.rpc('settingsSet', { botsDaily: { at: at(due - 60_000), to: 'telegram' } })
+  assert.deepEqual(await rig.rpc('botsDailyNow'), { sent: false }, 'nothing happened')
+  or.answers.push(reply({ content: `Done: merged the fix, key ghp_${'a1B2'.repeat(9)}` }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'merge it' })
+  const tick = (now = due) => rig.rpc('scheduleTick', { now })
+  await rig.rpc('settingsSet', { botsDaily: { at: at(Date.now() - 3600e3), to: 'telegram' } })
+  await tick(Date.now())
+  await sleep(300)
+  assert.equal(day().length, 0, 'set after its time today: from tomorrow')
+  await rig.rpc('settingsSet', { botsDaily: { at: at(due - 60_000), to: 'telegram' } })
+  await tick(due - 5 * 60_000)
+  await tick()
+  await until(() => day().length === 1, 'the summary')
+  assert.match(day()[0].body.text, /<b>Your bots, the last 24 hours<\/b>\s+(?:<[^>]+>)?• Reviewer: merged the fix, key/)
+  assert.doesNotMatch(day()[0].body.text, /a1B2a1B2/, 'masked')
+  assert.doesNotMatch(day()[0].body.text, /\$/, 'no costs unless asked for')
+  await tick()
+  await rig.stop()
+  await rig.start()
+  await tick(due + 60_000)
+  await sleep(500)
+  assert.equal(day().length, 1, 'once')
+  // the next day: quiet holds it, and past the three hours that day has none
+  const next = Math.floor(Date.now() / 60_000) * 60_000 + 24 * 3600e3
+  await rig.rpc('settingsSet', { botsDaily: { at: at(next - 60_000), to: 'telegram' } }) // so what's done now is since the last
+  or.answers.push(reply({ content: 'Done: tidied up' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'tidy' })
+  await rig.rpc('dndSet', { minutes: 30 })
+  await tick(next)
+  await rig.rpc('dndSet', { off: true })
+  await tick(next + 3.2 * 3600e3)
+  await sleep(500)
+  assert.equal(day().length, 1, 'too late')
+  await tick(next + 2 * 3600e3)
+  await until(() => day().length === 2, 'quiet over in time')
+  assert.deepEqual(await rig.rpc('botsDailyNow'), { sent: true })
+  await until(() => day().length === 3, 'Send now')
+  await rig.rpc('settingsSet', { botsDaily: null }) // Settings' switch off
+  await assert.rejects(rig.rpc('botsDailyNow'), /set its time first/)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const from = { ws: ws.id, tab: ((await until(() => rig.tab(ws.id), 'its agent')) as any).id }
+  await assert.rejects(rig.rpc('botsDailyNow', { from }), /daily summary/)
+  await assert.rejects(rig.rpc('settingsSet', { botsDaily: { at: '09:00', to: 'telegram' }, from }), /botsDaily|user|setting/)
 })

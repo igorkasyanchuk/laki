@@ -10,7 +10,7 @@ import { basename, extname, join } from 'node:path'
 import { type AskAuto, autoPhone, WAIT, WAITS } from '../shared/askAuto.ts'
 import { readCapped, writeAtomic } from '../shared/conn.ts'
 import { esc, mdToTg, tgScreen } from '../shared/tgmd.ts'
-import { AI_BACKENDS, type ChatHit, type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, type Webhook, type Workspace, wsWords } from '../shared/types.ts'
+import { AI_BACKENDS, type BotView, type ChatHit, type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, type Webhook, type Workspace, wsWords } from '../shared/types.ts'
 import { FLOW_ASKS } from '../shared/island.ts'
 import type { FlowView } from '../shared/workflow.ts'
 import { LIMITS, limitsOf } from './clients.ts'
@@ -28,6 +28,9 @@ import { redact } from './share.ts'
 import { SECRETS } from '../shared/secrets.ts'
 import { type Sent, sentWords } from '../shared/queueText.ts'
 import { heardWords } from './voiceNote.ts'
+import { botLine, botsAsking } from './botLines.ts'
+import { albumAdd } from './tgAlbum.ts'
+import { lateAdd, lateDrop, lateSay, lateTake } from './tgLate.ts'
 
 // the Bot API: Telegram's, or tests' fake on this Mac (LAKI_TELEGRAM_API, as fun.ts' LAKI_MEME_API)
 const API = () => (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(process.env.LAKI_TELEGRAM_API ?? '') ? process.env.LAKI_TELEGRAM_API! : 'https://api.telegram.org')
@@ -116,7 +119,7 @@ const plainOf = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, 
 type AiRpc = (method: string, params?: Record<string, unknown>) => Promise<any>
 type TgAsk = { chat?: string; auto?: AskAuto /* M55 */; id: string; text: string; options: string[]; questions?: AskQs /* U11: sent one after another (askNext) */ }
 // ai: main.ts' aiAsk; aiPick: its aiAnswer (a laki_ask button's tap); aiAsked: Laki AI's open plain question, if any
-export const tgHooks: { askNow?: (chat: string, id: string) => { options: string[]; auto?: AskAuto; picked?: string } | undefined /* M55 */; via?: (bot: string, thread?: number) => void /* M28 */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiPick?: (p: { id: string; n?: number; picks?: AskPicks; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => TgAsk | undefined; botsView?: () => { id: string; state: string; off?: boolean }[] } = {}
+export const tgHooks: { askNow?: (chat: string, id: string) => { options: string[]; auto?: AskAuto; picked?: string } | undefined /* M55 */; via?: (bot: string, thread?: number) => void /* M28 */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiPick?: (p: { id: string; n?: number; picks?: AskPicks; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => TgAsk | undefined; botsView?: () => BotView[] } = {}
 // P3: trusted clients' limits (clients.ts LIMITS): messages and answers a sliding minute, workspaces a sliding hour
 const used: Record<'send' | 'ws', number[]> = { send: [], ws: [] }
 function spend(kind: 'send' | 'ws') {
@@ -164,6 +167,7 @@ function msgMap() {
 }
 // a new bot or none, or unpaired: the old chat's ids mean nothing (a new chat's could collide)
 function forget() {
+  lateDrop()
   msgs = new Map()
   rmSync(msgFile(), { force: true })
   tgDrop() // its asks' message ids: never edited or answered in another chat
@@ -388,7 +392,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 type User = { id: number; first_name?: string; last_name?: string; username?: string }
 type Chat = { id: number; type: string }
 type TgFile = { file_id: string; file_size?: number }
-type TgMessage = { message_id: number; from?: User; chat: Chat; date: number; text?: string; caption?: string; reply_to_message?: { message_id: number }; photo?: TgFile[]; document?: TgFile & { file_name?: string }; voice?: TgFile; audio?: TgFile; message_thread_id?: number }
+export type TgMessage = { media_group_id?: string; album?: TgMessage[] /* M49: tgAlbum.ts': its parts, in order */; message_id: number; from?: User; chat: Chat; date: number; text?: string; caption?: string; reply_to_message?: { message_id: number }; photo?: TgFile[]; document?: TgFile & { file_name?: string }; voice?: TgFile; audio?: TgFile; message_thread_id?: number }
 type Update = { update_id: number; message?: TgMessage; callback_query?: { id: string; from: User; message?: { message_id: number; chat: Chat }; data?: string } }
 let ctl: AbortController | undefined
 // M53: Telegram gives an update again until a poll asks past it: the newest one taken is kept in the state before it's acted
@@ -438,6 +442,7 @@ async function loop() {
         ;(u.callback_query?.from ?? u.message?.from)?.id === t.user?.id ? saveNow() : save() // on disk before it's done: yours alone (a stranger's does nothing)
         await take(u, gap).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
       }
+      if (!behind && !c.signal.aborted) lateTell()
     } catch (e) {
       if (c.signal.aborted) break
       const err = e as TgError
@@ -505,7 +510,19 @@ async function take(u: Update, gap: boolean) {
     onlyTold = Date.now()
     return void sayIn(m, 'Telegram is set to pushes only: answer on your Mac, or switch to Answer there, in Settings › Telegram.')
   }
-  if (Date.now() / 1000 - m.date > STALE / 1000) return void sayIn(m, 'Laki was off when you sent that: send it again.')
+  if (Date.now() / 1000 - m.date > STALE / 1000) return lateAdd(m) // M48: said once what waited is read (lateTell)
+  if (m.media_group_id) return albumAdd(m, a => tgOn() && a.from?.id === state.telegram?.user?.id && void taken(a).catch(e => log(`telegram: ${scrub((e as Error).message)}`))) // M49
+  return taken(m)
+}
+// M48: what came too late, in one answer with its two buttons (nav's ls and ld)
+function lateTell() {
+  const l = lateSay(esc)
+  if (l) void out('sendMessage', { chat_id: chat(), text: l.text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...(l.topic && { message_thread_id: l.topic }), ...(l.id && { reply_markup: { inline_keyboard: [[btn('Send now', `nav:ls:${l.id}`), btn('Drop', `nav:ld:${l.id}`)]] } }) }).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
+}
+// a message from the paired user, fresh or sent on from the late ones (late: never the task a ➕ New task waits for)
+async function taken(m: TgMessage, late = false) {
+  if (late) newIn = undefined
+  const asked = (p: Promise<void>) => (late ? p : void p) // late: its pictures read and asked before the next one goes
   const inWs = wsOfThread(m.message_thread_id)
   const to = m.reply_to_message && msgMap().get(m.reply_to_message.message_id)
   // a voice note: heard (Settings › Voice's cloud), its words shown back, then as if typed
@@ -527,7 +544,7 @@ async function take(u: Update, gap: boolean) {
     return command(name!, (cmd[2] ?? '').trim(), m).catch(e => void sayIn(m, `Not done: ${esc(scrub((e as Error).message))}`))
   // A49: a reply to a bot's file, or words in its topic: that bot's
   const its = (to || inWs)?.startsWith('bot:') ? state.bots?.find(b => `bot:${b.id}` === (to || inWs)) : undefined
-  if (its && state.settings?.bots) return void askAi(m, heardText, its)
+  if (its && state.settings?.bots) return asked(askAi(m, heardText, its))
   const tab = (to && (t => t && shownWs(t.workspace) && t.id)(state.tabs.find(x => x.id === to))) || (inWs && shownWs(inWs) ? state.tabs.find(t => t.workspace === inWs && tracked(t))?.id : undefined)
   if (tab) return void (await deliver(tab, m, heardText).then(() => react(m), e => sayIn(m, `Not sent: ${esc(scrub((e as Error).message))}`)))
   if (to || inWs) return void sayIn(m, inWs ? 'This workspace has no agent now.' : 'That agent is gone (or hidden now).')
@@ -535,7 +552,7 @@ async function take(u: Update, gap: boolean) {
   // (💬 Talk here), else where to?
   const named = !(newIn && newIn.until > Date.now()) && state.settings?.bots ? botNamed(text) : undefined
   if (named) return void aiGo(named.text.slice(0, 8000), [], m.message_thread_id, undefined, named)
-  if (state.telegram?.focus === AI && !(newIn && newIn.until > Date.now())) return void askAi(m, heardText)
+  if (state.telegram?.focus === AI && !(newIn && newIn.until > Date.now())) return asked(askAi(m, heardText))
   const words = heardText ?? (await wordsOf(m).catch(e => void sayIn(m, `Not taken: ${esc(scrub((e as Error).message))}`)))
   if (!words) return
   if (newIn && newIn.until > Date.now()) {
@@ -554,7 +571,7 @@ async function deliver(tab: string, m: TgMessage, heardText?: string) {
   const t = state.tabs.find(x => x.id === tab)
   if (!t) throw new Error('that tab is gone')
   let text = (heardText ?? m.text ?? m.caption ?? '').trim().slice(0, 8000)
-  const f = m.photo?.length ? m.photo.at(-1)! : m.document
+  const f = hasFile(m)
   const s = sessions.get(tab)
   const ask = rtOf(tab).status === 'waiting' && s && !s.exited ? s.ask() : undefined
   // a choice only in a reply to that ask's own push, still the same menu, where Telegram answers (not titles only): "yes"
@@ -566,7 +583,7 @@ async function deliver(tab: string, m: TgMessage, heardText?: string) {
   if (o) return void (await act('answer', { tab, n: o.n, label: o.label }), pickedFor(tab, `Picked: ${o.label}`))
   const no = own ? noOf(a, text) : undefined // M14, other words to its card: its no, and why
   if (no) return void (await act('answer', { tab, n: no.n, label: no.label, say: text }), pickedFor(tab, `Picked: ${no.label}: “${clip80(redact(text))}”`))
-  if (f) text = `${text ? `${text}\n` : ''}${await fileIn(f, !m.photo?.length && m.document?.file_name, t.workspace)}`
+  if (f) text = `${text ? `${text}\n` : ''}${(await filesIn(m, t.workspace)).join('\n')}`
   if (!text) throw new Error('nothing to send')
   const r = await act('send', { target: tab, whenIdle: true, steer: true, ...turnPrefix(text) }) as Sent // U66: !model, !effort for this turn
   if (r?.queued && !ask) void sayIn(m, `${esc(sentWords(r, t.name))}.`)
@@ -587,6 +604,28 @@ async function download(f: TgFile) {
   const { buf, cut } = await readCapped(res, FILE_MAX)
   if (cut) throw new Error('over 20 MB')
   return { buf, path: got.file_path }
+}
+const partsOf = (m: TgMessage) => m.album ?? [m]
+const hasFile = (m: TgMessage) => partsOf(m).some(x => x.photo?.length || x.document)
+// each file of a message (an album's: every part's, in order), saved, by its path; one that isn't there is named and the
+// rest go on; none could be: that error
+async function filesIn(m: TgMessage, ws?: string): Promise<string[]> {
+  const parts = partsOf(m)
+  const got: string[] = []
+  const bad: string[] = []
+  for (const [i, x] of parts.entries()) {
+    const f = x.photo?.length ? x.photo.at(-1)! : x.document
+    try {
+      if (!f) throw new Error('not a photo or a file')
+      got.push(await fileIn(f, !x.photo?.length && x.document?.file_name, ws))
+    } catch (e) {
+      if (parts.length === 1) throw e
+      bad.push(`${i + 1} of ${parts.length} (${scrub((e as Error).message)})`)
+    }
+  }
+  if (!got.length) throw new Error(`none of its ${parts.length} files: ${bad[0]}`)
+  if (bad.length) void sayIn(m, `Not taken: ${esc(bad.join(', '))}. The rest went on.`)
+  return got
 }
 async function fileIn(f: TgFile, name: string | false | undefined, ws?: string) {
   const { buf, path } = await download(f)
@@ -733,6 +772,21 @@ async function nav(q: Tap, gap: boolean) {
   const p = idOfK(a, 'p')
   const w = idOfK(a, 'w')
   if (kind === 'noop') return ans()
+  if (kind === 'ls' || kind === 'ld') {
+    if (gap) return ans('Laki was off: that tap is too old')
+    const l = lateTake(a)
+    if (!l) return ans('Done already, or too old: send it again')
+    const n = `${l.length} message${l.length === 1 ? '' : 's'}`
+    ans(kind === 'ls' ? 'Sending' : 'Dropped')
+    await edit(kind === 'ls' ? `Sending the ${n} from while Laki was off…` : `Dropped the ${n} from while Laki was off.`)
+    if (kind === 'ls')
+      for (const m of l) {
+        while (aiAt) await sleep(250) // Laki AI or a bot answers one at a time: the next waits, never refused
+        if (!tgOn() || m.from?.id !== state.telegram?.user?.id) return // off, or unpaired meanwhile
+        await taken(m, true).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
+      }
+    return
+  }
   if (kind === 'a') {
     const why = aiNo()
     if (why) return ans(why)
@@ -883,11 +937,11 @@ function aiCall(method: string, p: Record<string, unknown> = {}) {
   return act(method, p)
 }
 async function askAi(m: TgMessage, heardText?: string, bot?: { id: string; name: string }) {
-  const photo = m.photo?.length ? m.photo.at(-1)! : undefined
+  const photo = partsOf(m).some(x => x.photo?.length)
   let text: string
   let images: string[] = []
   try {
-    if (photo) images = [await fileIn(photo, false)]
+    if (photo) images = await filesIn(m)
     text = heardText ?? (photo ? (m.caption ?? '').trim().slice(0, 8000) : await wordsOf(m))
   } catch (e) {
     return void sayIn(m, `Not taken: ${esc(scrub((e as Error).message))}`)
@@ -975,8 +1029,7 @@ async function heard(f: TgFile, ws?: string /* B33: the tab or workspace it's sa
 // a message's words, a photo's or a file's path after them (Laki's images or files)
 async function wordsOf(m: TgMessage) {
   let text = (m.text ?? m.caption ?? '').trim().slice(0, 8000)
-  const f = m.photo?.length ? m.photo.at(-1)! : m.document
-  if (f) text = `${text ? `${text}\n` : ''}${await fileIn(f, !m.photo?.length && m.document?.file_name)}`
+  if (hasFile(m)) text = `${text ? `${text}\n` : ''}${(await filesIn(m)).join('\n')}`
   return text
 }
 
@@ -1016,7 +1069,7 @@ function tabFor(m: TgMessage, arg: string) {
 }
 const DOT: Record<string, string> = { waiting: '🟡', running: '🔵', idle: '🟢' }
 // /status, and Slack's (M37): who needs you, works, is done; an ask's words redacted, none with titles only; nothing Recording mode hides
-export type StatusView = { tabs: { id: string; name: string; workspace: string; status: string; done: boolean }[]; flows?: FlowView[] }
+export type StatusView = { tabs: { id: string; name: string; workspace: string; status: string; done: boolean }[]; flows?: FlowView[]; bots?: BotView[] }
 export function statusGroups(v: StatusView, titles: boolean) {
   const tabs = v.tabs.filter(t => tracked(state.tabs.find(x => x.id === t.id) ?? ({} as never)) && shownWs(t.workspace))
   const group = (title: string, l: typeof tabs, q = false) => ({
@@ -1027,7 +1080,8 @@ export function statusGroups(v: StatusView, titles: boolean) {
   // M6: the workflow runs that wait on you (one whose agent asks is among the tabs)
   const runs = (v.flows ?? []).filter(r => !r.sim && r.wait && FLOW_ASKS.includes(r.wait.kind) && r.status === 'waiting' && (r.ws ? !!shownWs(r.ws) : !(state.settings?.recording && state.projects.find(p => p.id === r.project)?.private)))
   const asks = { title: 'Workflows that ask', n: runs.length, rows: runs.slice(0, 15).map(r => ({ dot: '🟡', text: cut(r.name, 80), ask: !titles && r.wait && 'question' in r.wait ? redact(cut(r.wait.question, 200)) : undefined, code: false })) }
-  return [group('Needs you', tabs.filter(t => t.status === 'waiting'), true), asks, group('Working', tabs.filter(t => t.status === 'running')), group('Done', tabs.filter(t => t.status === 'idle' && t.done))].filter(g => g.n)
+  const bots = botsAsking(v.bots, titles) // M50
+  return [group('Needs you', tabs.filter(t => t.status === 'waiting'), true), asks, { title: 'Bots that ask', n: bots.length, rows: bots.slice(0, 15) }, group('Working', tabs.filter(t => t.status === 'running')), group('Done', tabs.filter(t => t.status === 'idle' && t.done))].filter(g => g.n)
 }
 /** The lines that fit in max characters, then how many more. */
 export function fitLines(all: string[], max: number) {
@@ -1050,8 +1104,8 @@ async function command(c: string, arg: string, m: TgMessage) {
   if (c === 'bots') {
     const list = state.settings?.bots ? (state.bots ?? []) : []
     if (!list.length) return void sayIn(m, state.settings?.bots ? 'No bots yet: add one on the Bots page on your Mac.' : 'Bots are off: Settings › General › Pages, on your Mac.')
-    const st = (id: string) => (b => (b?.off ? 'off' : b?.state === 'working' ? 'working' : b?.state === 'asks' ? 'asks you' : 'idle'))(tgHooks.botsView?.().find(x => x.id === id))
-    return void sayIn(m, `<b>Bots</b> · ${list.length}\n${list.map(b => `• <b>${esc(b.name)}</b>: ${st(b.id)}`).join('\n')}\n\n<i>“${esc(list[0].name)}: check my PRs” gives one a task.</i>`)
+    const now = tgHooks.botsView?.() ?? []
+    return void sayIn(m, `<b>Bots</b> · ${list.length}\n${list.map(b => (l => `${l.dot} <b>${esc(b.name)}</b>: ${esc(l.says)}`)(botLine(now.find(x => x.id === b.id) ?? { ...b, state: 'idle' }))).join('\n')}\n\n<i>“${esc(list[0].name)}: check my PRs” gives one a task.</i>`)
   }
   if (c === 'ai') {
     const why = aiNo()
@@ -1255,6 +1309,7 @@ export async function telegramSet(p: { token?: unknown; level?: unknown; off?: u
   }
   if (p.topics === true && t.notice?.startsWith('Topics are off')) t.notice = undefined
   for (const k of ['off', 'pushOff', 'waiting', 'done', 'topics'] as const) if (typeof p[k] === 'boolean') t[k] = p[k]
+  if (p.off === true) lateDrop()
   if (p.off === false) t.notice = undefined // on again (Try again after a 409): its notice read
   if (p.detail !== undefined) t.detail = p.detail === 'titles' || p.detail === 'none' ? p.detail : undefined
   if (p.unpair === true) commandsGone(), Object.assign(t, { user: undefined, threads: undefined, focus: undefined }), (pair = undefined), forget(), log('telegram: unpaired'), said('unpaired')

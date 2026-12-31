@@ -346,7 +346,7 @@ export function MemoryList({ memory, save, global, compact, last, bot, forAll, t
             <button type="button" disabled={busy || learned.length < 2} data-tip="Laki AI merges duplicates, joins what overlaps and drops what's stale: a shorter list replaces these (never yours)" onClick={compactNow}>
               <Icon name={busy ? 'refresh' : 'collapse'} size={12} /> {busy ? 'Compacting…' : 'Compact now'}
             </button>
-            <button type="button" className={log ? 'on' : ''} onClick={toggleLog}>
+            <button type="button" className={log ? 'on' : ''} aria-expanded={!!log} onClick={toggleLog}>
               Log
             </button>
           </span>

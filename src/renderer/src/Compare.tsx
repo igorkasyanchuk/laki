@@ -1,18 +1,34 @@
 // Compare (a race's page: the sidebar's ⚑ on a racing workspace, its menu, ⌘K): the workspaces one prompt went to,
 // side by side: status, diff size, what the agent said last, the files it changed; Keep this one archives the others
 import { useEffect, useState } from 'react'
+import type { RaceFrom } from '../../daemon/raceBase'
 import type { TabView, View, WorkspaceView } from '../../shared/types'
 import { Glyph, rowGlyph } from './Glyph'
 import type { Changes } from './SidePanel'
 import { Page, TurnTime } from './ui'
 
-export type CompareApi = { open: (ws: string) => void; changes: (ws: string) => Promise<Changes>; keep: (winner: WorkspaceView, losers: WorkspaceView[]) => void }
+export type CompareApi = { open: (ws: string) => void; changes: (ws: string) => Promise<Changes>; from: (race: string) => Promise<RaceFrom>; keep: (winner: WorkspaceView, losers: WorkspaceView[]) => void }
 
 export function ComparePage({ view, race, timers, api, onClose }: { view: View; race: string; timers?: boolean; api: CompareApi; onClose: () => void }) {
   const ws = view.workspaces.filter(w => w.race === race && !w.archived)
+  // R306: the commit they started at; older races may differ, and then their diffs aren't of the same thing
+  const [from, setFrom] = useState<RaceFrom>()
+  useEffect(() => void api.from(race).then(setFrom, (e: Error) => console.warn(`race: ${e.message}`)), [race, ws.length])
+  const name = (id: string) => (w => w?.name || id)(view.workspaces.find(w => w.id === id))
   return (
     <Page title={`Compare · ${ws.length} ${ws.length === 1 ? 'workspace' : 'workspaces'} on one prompt`} onClose={onClose} wide>
       {ws.length < 2 && <p className="muted">{ws.length ? 'The others are archived: this one is the race’s.' : 'Nothing left of this race.'}</p>}
+      {from?.sha && (
+        <p className="muted small">
+          All from {from.ref} at <span className="mono">{from.sha.slice(0, 7)}</span>
+          {from.ahead ? ` · ${from.ref} is ${from.ahead} commit${from.ahead === 1 ? '' : 's'} ahead now` : ''}
+        </p>
+      )}
+      {from?.each && (
+        <p className="warn small">
+          They started from different commits of {from.ref}: {from.each.map(x => `${name(x.ws)} at ${x.sha.slice(0, 7)}`).join(', ')}. What one has over another may be {from.ref}’s, not its agent’s.
+        </p>
+      )}
       <div className="compare">
         {ws.map(w => (
           <Racer key={w.id} w={w} tabs={view.tabs.filter(t => t.workspace === w.id)} timers={timers} api={api} rest={ws.filter(x => x !== w)} />

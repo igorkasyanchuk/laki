@@ -21,7 +21,7 @@ const toBox = (from: Element) =>
     }
   })
 type Go = () => unknown // false (asked, and Cancel): the box isn't focused
-export function UserMsgActions({ text, onReply, onEdit, onRewind, onResend, onDelete, busy, extra, whose = 'Your message', fail = toast }: { text: string; onReply?: Go; onEdit?: Go; onRewind?: Go; onResend?: Go; onDelete?: Go; busy?: boolean; extra?: ReactNode; whose?: string; fail?: (e: Error) => void }) {
+export function UserMsgActions({ text, onReply, onForward, onEdit, onRewind, onResend, onDelete, busy, extra, whose = 'Your message', fail = toast }: { text: string; onReply?: Go; onForward?: (at: DOMRect) => void; onEdit?: Go; onRewind?: Go; onResend?: Go; onDelete?: Go; busy?: boolean; extra?: ReactNode; whose?: string; fail?: (e: Error) => void }) {
   const [copied, setCopied] = useState(false)
   const copy = () => void navigator.clipboard.writeText(text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1200)), fail)
   const run = (go: Go, box: boolean) => (e: MouseEvent<HTMLButtonElement>) => {
@@ -35,6 +35,7 @@ export function UserMsgActions({ text, onReply, onEdit, onRewind, onResend, onDe
       {extra}
       <IconButton icon={copied ? 'check' : 'copy'} title={copied ? 'Copied' : 'Copy'} onClick={copy} />
       {onReply && <IconButton icon="reply" title="Reply: your next message answers this one" onClick={run(onReply, true)} />}
+      {onForward && <IconButton icon="send" title="Forward to another agent or a bot" onClick={e => onForward(e.currentTarget.getBoundingClientRect())} />}
       {onEdit && <IconButton icon="pencil" title="Edit: its words into the box" onClick={run(onEdit, true)} />}
       {onRewind && !busy && <IconButton icon="rewind" title="Edit from here: the chat goes back to before it, its words into the box" onClick={run(onRewind, true)} />}
       {onResend && <IconButton icon="repeat" title={busy ? 'Send again: it goes once this answer ends' : 'Send again'} onClick={run(onResend, false)} />}

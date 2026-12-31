@@ -20,6 +20,7 @@ import { secretsIn } from '../shared/secrets.ts'
 import { BOT_TOOLS, type Bot, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy } from '../shared/types.ts'
 import { aiPermission, secretFile } from './ai.ts'
 import { type Bridge, mcpBridge } from './mcpBridge.ts'
+import { cleanAnswer, cleanList } from './mcpClean.ts'
 import { botBox, findBot } from './bots.ts'
 import { isLakis, isLocal, scrub, scrubOne, siteFor, valueOf } from './botVault.ts'
 import { state } from './core.ts'
@@ -132,7 +133,7 @@ export function toolsOf(b: Bot, v: unknown): BotTool[] | undefined {
 
 // A29: what stands between a bot's CLI and one of its servers: a tool that's off is gone from tools/list and its call
 // refused, one that asks waits on a card in the chat, whatever the CLI or the bot's level would let by. policy: read at
-// each message (a change in Settings holds at once); none: every byte as it is, its level's asks alone. With one, each
+// each message (a change in Settings holds at once); none: every byte as it is (but a list with hidden characters: C55), its level's asks alone. With one, each
 // message goes on as it was understood here (written again), so a server can't read in it what this didn't
 // ponytail: a whole number past 2^53 in one loses its last digits then
 export function toolGate(sock: Duplex, policy: () => Record<string, ToolPolicy> | undefined, ask: (tool: string, input: unknown) => Promise<{ allow: boolean; message?: string }>): Duplex {
@@ -184,8 +185,10 @@ export function toolGate(sock: Duplex, policy: () => Record<string, ToolPolicy> 
   })
   const fromServer = lines(l => {
     const at = policy()
-    if (!at) return void (sock.writable && sock.write(`${l}\n`))
-    for (const m of messages(l)) toClient(Array.isArray(m.result?.tools) ? { ...m, result: { ...m.result, tools: m.result.tools.filter(t => !(Object.hasOwn(at, String(t?.name)) && at[String(t?.name)] === 'off')) } } : m)
+    const came = messages(l)
+    const ms = came.map(m => (r => (r === m.result ? m : { ...m, result: r as Msg['result'] }))(cleanAnswer(m.result))) // C55: as Test says
+    if (!at && ms.every((m, i) => m === came[i])) return void (sock.writable && sock.write(`${l}\n`))
+    for (const m of ms) toClient(at && Array.isArray(m.result?.tools) ? { ...m, result: { ...m.result, tools: m.result.tools.filter(t => !(Object.hasOwn(at, String(t?.name)) && at[String(t?.name)] === 'off')) } } : m)
   })
   const inner: Duplex = new Duplex({
     read: () => void sock.resume(),
@@ -265,8 +268,9 @@ export async function botToolTest(o: { id?: string; name?: string }): Promise<Bo
       }
     }
     late = setTimeout(() => stop(new Error(`no answer in ${TEST_MS / 1000} seconds`)), TEST_MS)
-    const tools = await Promise.race([ask(), stopped])
-    return { ok: true, ms: Date.now() - at, tools: tools.filter(t => typeof t?.name === 'string').slice(0, TEST_TOOLS).map(t => ({ name: shown(String(t.name)), ...(typeof t.description === 'string' && t.description.trim() && { description: shown(t.description).replace(/\s+/g, ' ').trim().slice(0, 200) }), ...(t.annotations?.readOnlyHint === true && { readOnly: true as const }) })) }
+    const { n, items, names, ...got } = cleanList('tools/list', { tools: await Promise.race([ask(), stopped]) }) // C55
+    const tools = (got.result as { tools: Awaited<ReturnType<typeof ask>> }).tools
+    return { ok: true, ms: Date.now() - at, ...((n || names.length) && { hidden: { n, items: items.map(x => ({ ...x, name: shown(x.name) })), names: names.map(shown) } }), tools: tools.filter(t => typeof t?.name === 'string').slice(0, TEST_TOOLS).map(t => ({ name: shown(String(t.name)), ...(typeof t.description === 'string' && t.description.trim() && { description: shown(t.description).replace(/\s+/g, ' ').trim().slice(0, 200) }), ...(t.annotations?.readOnlyHint === true && { readOnly: true as const }) })) }
   } catch (e) {
     // with what its command said: from its first line of an error, 4 lines, no stack
     const said = printed(err).split('\n').filter(l => l.trim() && !/^\s+at /.test(l))

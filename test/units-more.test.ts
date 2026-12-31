@@ -1,3 +1,6 @@
+import { suggestionFor, suggestLines } from '../src/renderer/src/suggest.ts'
+import { suggestionOf } from '../src/renderer/src/text.ts'
+import { botsDailyOk, dailyDue, dailyText } from '../src/shared/botsDaily.ts'
 import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
@@ -40,8 +43,8 @@ import { actionsFor, exportable, fileTree, importable, isStale, Line, needsSorte
 import { type Check, type TabView, aiFromOf, tallyOf, forgeLabel, forgeRefsIn, parseForgeUrl, latin, nonLatin, browseSays, fillTemplate, keyEvent, isAgent, newReview, pageChanges, placesOf, prAllows, rowsOf, taskTitle, VOICE_FIXES, voiceFillers, voiceFix } from '../src/shared/types.ts'
 import { planRef } from '../src/shared/plans.ts'
 import { snap as lineUp } from '../src/renderer/src/snap.ts'
-import { barRows, barTip, CmdMarks, cmdText } from '../src/shared/osc133.ts'
-import { barPaint, osc133, stepCmd } from '../src/renderer/src/termLines.ts'
+import { barRows, barTip, cmdLine, CmdMarks, cmdText, endSaid } from '../src/shared/osc133.ts'
+import { barPaint, osc133, stepCmd, stickyAt } from '../src/renderer/src/termLines.ts'
 import { attachTo, compareAt, headOpen, compareFade, pillPos, pillSplit, pillUp, replyTo, reviewMap, reviewSegSays, tileOld, withQuote } from '../src/renderer/src/text.ts'
 import { describeHours, parseHours, parseWhen, stamp } from '../src/shared/when.ts'
 import { ago, render, spark } from '../src/shared/widget.ts'
@@ -2869,6 +2872,24 @@ test('a shell\'s commands: what each printed, the ones a snapshot carries over, 
   await b.write('<C><D;0><D>')
   assert.equal(b.marks.list.length, 0, 'marks out of order')
 })
+test('a shell\'s command as it was typed: no right prompt, and no prompt once a narrow terminal is widened', async () => {
+  const { Terminal } = (await import('@xterm/headless')).default
+  const ran = async (cols: number, s: string, wider?: number) => {
+    const term = new Terminal({ cols, rows: 6, scrollback: 50, allowProposedApi: true })
+    const marks = new CmdMarks<any>()
+    term.parser.registerOscHandler(133, d => (o => (o && marks.take(o, n => term.registerMarker(n), term.buffer.active.cursorX, term.buffer.active), true))(osc133(d)))
+    await new Promise<void>(r => term.write(s.replace(/\n/g, '\r\n').replace(/<(\w[^>]*)>/g, '\x1b]133;$1\x07'), r))
+    if (wider) term.resize(wider, 6)
+    const sent = new CmdMarks<any>()
+    sent.load(marks.send(term.buffer.active.baseY + term.buffer.active.cursorY), term.buffer.active.baseY + term.buffer.active.cursorY, n => term.registerMarker(n))
+    return [marks, sent].map(m => cmdLine(term.buffer.normal, m.live()[0]))
+  }
+  assert.deepEqual(await ran(30, '<A>$ <B>echo a  b\x1b[22G12:31:05\n<C>a b\n'), ['echo a  b', 'echo a  b'], 'at the edge but one, as zsh has it')
+  assert.deepEqual(await ran(30, '<A>$ <B>ls\x1b[24Gon main\n<C>x\n'), ['ls', 'ls'], 'at the edge, as fish has it')
+  assert.deepEqual(await ran(30, '<A>$ <B>echo a  b\n<C>a b\n'), ['echo a  b', 'echo a  b'])
+  assert.deepEqual(await ran(12, '<A>$ <B>echo aa  bbb ccc ddd\n<C>x\n'), ['echo aa  bbb ccc ddd', 'echo aa  bbb ccc ddd'], 'typed over two rows: all of it')
+  assert.deepEqual(await ran(20, '<A>~/projects/laki/batch main $ <B>npm test\n<C>x\n', 60), ['npm test', 'npm test'], 'its prompt wrapped at 20')
+})
 test('⌘↑ ⌘↓ over a shell\'s commands: the last one from the end, then one by one; past the last, the end; then not ours', () => {
   const at = [2, 10, 40, 95]
   assert.equal(stepCmd(at, -1, 100, 100, -1), 3, 'at the end')
@@ -3262,4 +3283,67 @@ test('V108: a PR’s checks: six or fewer all shown; more: failing, running and 
   assert.deepEqual(checksView(Array.from({ length: 9 }, (_, i) => c(`${i}`, 'pass'))).shown, [], 'all green: one line')
   assert.equal(checksView(Array.from({ length: 9 }, (_, i) => c(`${i}`, 'pending'))).shown.length, 9)
   assert.deepEqual(checkKeys([c('x', 'pass'), c('x', 'fail'), c('y', 'pass')]), ['x#1', 'x#2', 'y#1'])
+})
+
+test("M52: the bots' day in one message: only what happened, six bots, ten lines, 1,500 characters, masked; empty: none", () => {
+  const row = (name: string, o = {}) => ({ id: name, name, merged: 0, shipped: 0, archived: 0, other: 0, done: [], failed: 0, spend: 0, ...o })
+  assert.equal(dailyText({ rows: [], spend: 0 }, []), '')
+  const two = [row('Reviewer', { merged: 3, failed: 1, spend: 1.5, done: [{ text: 'It broke', bad: true }, { text: 'Done: merged the login fix' }] }), row('Ops', { done: [{ text: `Done: ${'x'.repeat(300)}` }] })]
+  assert.equal(dailyText({ rows: two, spend: 1.5 }, [{ text: 'Ops · 12 min', ask: 'Deploy\nnow?' }]), `• Reviewer: 3 merged, 1 failed · merged the login fix\n• Ops: ${'x'.repeat(119)}…\nWaits for you (answer in Laki):\n• Ops · 12 min: Deploy now?`)
+  assert.match(dailyText({ rows: two, spend: 1.5 }, [], { spend: true }), /1 failed · \$1\.50 · merged[\s\S]*\nSpent in all: \$1\.50$/)
+  const many = dailyText({ rows: Array.from({ length: 9 }, (_, i) => row(`b${i}`, { merged: 1, done: [{ text: 'y'.repeat(200) }] })), spend: 9 }, Array.from({ length: 5 }, (_, i) => ({ text: `a${i}`, ask: 'z'.repeat(200) })), { spend: true })
+  assert.ok(many.split('\n').length <= 10 && many.length <= 1500, many)
+  assert.match(many, /…and 4 more\nWaits for you[\s\S]*…and 4 more\nSpent in all: \$9\.00$/, 'the sum has its line')
+  assert.equal(dailyText({ rows: [row('A', { done: [{ text: 'Done: key fake-secret set' }] })], spend: 0 }, [{ text: 'B', ask: 'use fake-secret?' }], { redact: s => s.replaceAll('fake-secret', '••••') }).match(/fake-secret/), null)
+  const noon = new Date(2026, 11, 30, 12, 0).getTime()
+  assert.equal(dailyDue('09:00', noon), new Date(2026, 11, 30, 9, 0).getTime())
+  assert.equal(dailyDue('23:30', noon), new Date(2026, 11, 29, 23, 30).getTime(), "yesterday's, past midnight too")
+  assert.deepEqual(botsDailyOk({ at: '18:00', to: 'slack', extra: 1 } as never), { at: '18:00', to: 'slack' })
+  assert.throws(() => botsDailyOk({ at: '25:00', to: 'slack' }), /HH:MM/)
+  assert.throws(() => botsDailyOk({ at: '18:00', to: 'mail' } as never), /telegram or slack/)
+})
+
+test('U221: the command held at the top: the one whose output the first row in view is in, its own row above it', async () => {
+  const cmds = [{ at: 0, out: 1, end: 40 }, { at: 40, out: 41, end: 41 }, { at: 41, out: 43, end: 90 }, { at: 92, out: 93 }]
+  assert.deepEqual([0, 1, 39, 40, 41].map(y => stickyAt(cmds, y)), [-1, 0, 0, -1, -1], 'its own row in view: none; past its end: the next one')
+  assert.deepEqual([42, 43, 89, 90, 91].map(y => stickyAt(cmds, y)), [-1, 2, 2, -1, -1], 'two rows typed: both above; between two commands: none')
+  assert.deepEqual([92, 93, 500].map(y => stickyAt(cmds, y)), [-1, 3, 3], 'at work: as far as it goes')
+  assert.equal(stickyAt([{ at: 5 }], 9), -1, 'a prompt, nothing run')
+  assert.equal(stickyAt([], 3), -1)
+  assert.deepEqual([stickyAt(cmds, 93, 93), stickyAt(cmds, 93, 97)], [-1, 3], 'the cursor on the first row in view (⌃L in an ssh): not over it')
+  assert.equal(endSaid({ exit: 1 }, 1540), 'Exit 1 · 1.5 s')
+
+  // rows trimmed off the scrollback: the command goes with its own row
+  const { Terminal } = (await import('@xterm/headless')).default
+  const term = new Terminal({ cols: 40, rows: 5, scrollback: 10, allowProposedApi: true })
+  const marks = new CmdMarks<any>()
+  term.parser.registerOscHandler(133, d => (o => (o && marks.take(o, n => term.registerMarker(n), term.buffer.active.cursorX), true))(osc133(d)))
+  const write = (s: string) => new Promise<void>(r => term.write(s.replace(/\n/g, '\r\n').replace(/<(\w[^>]*)>/g, '\x1b]133;$1\x07'), r))
+  const at = () => stickyAt(marks.live().map(c => ({ at: c.at.line, out: c.out?.line, end: c.end?.line })), term.buffer.active.viewportY)
+  await write('<A>$ <B>seq 8\n<C>1\n2\n3\n4\n5\n6\n7\n8\n')
+  assert.equal(at(), 0)
+  assert.equal(cmdLine(term.buffer.normal, marks.live()[0]), 'seq 8')
+  await write('9\n'.repeat(30))
+  assert.equal(marks.live().length, 0)
+  assert.equal(at(), -1)
+
+  // RIS: its rows are another buffer's now: no line of the new one shown as the command; it still ends
+  term.parser.registerEscHandler({ final: 'c' }, () => (marks.wiped(), false))
+  await write('<A>$ <B>tsc --watch\n<C>1\n')
+  await write('\x1bc' + '9\n'.repeat(12))
+  assert.deepEqual([marks.live().length, at()], [0, -1])
+  assert.equal(marks.take({ k: 'D', exit: 1 }, n => term.registerMarker(n), 0)?.exit, 1)
+})
+
+test('F265: a suggestion written from the diff: its lines come back as they were; none on removed lines, or ones not in the diff', () => {
+  for (const lines of [['a', '  b'], [''], ['x', '', 'y'], ['`one`', '```ts', '````', 'c'], []]) assert.deepEqual(suggestionOf(`Try this.\n\n${suggestionFor(lines)}\n\nThanks`), { lines, rest: 'Try this.\n\n\nThanks' })
+  assert.ok(suggestionFor(['````']).startsWith('`````suggestion\n'))
+  const diff = [{ text: '@@ -10,4 +10,5 @@' }, { text: ' keep', old: 10, new: 10 }, { text: '+one', new: 11 }, { text: '+two', new: 12 }, { text: '-gone', old: 11 }, { text: ' last', old: 12, new: 13 }]
+  assert.deepEqual(suggestLines(diff, diff[3], 11), { lines: ['one', 'two'] })
+  assert.deepEqual(suggestLines(diff, diff[1]), { lines: ['keep'] })
+  assert.match((suggestLines(diff, diff[4]) as any).no, /^A removed line/)
+  assert.match((suggestLines(diff, diff[5], 12) as any).no, /^Removed lines are among these/)
+  assert.match((suggestLines(diff, diff[1], 8) as any).no, /aren't all in the diff/)
+  assert.match((suggestLines(diff, { text: '+as it was', new: 12 }) as any).no, /changed since/, 'the diff read again under an open box')
+  assert.deepEqual(suggestLines([{ text: '+a\r', new: 1 }, { text: '+b\r', new: 2 }], { text: '+b\r', new: 2 }, 1), { lines: ['a', 'b'] }, 'CRLF')
 })

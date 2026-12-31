@@ -3,6 +3,40 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A card that asks *Run this in …?* runs one way only: *Yes, run it*, in the tab it names (its command has no *▷ Run* any more), and the same command isn't started in a second shell while the first still runs.
+- A shared MCP server's descriptions reach agents without hidden characters (a sentence only the model would read): Settings names the tool and how many went, and a bot's *Test* says it too.
+- A bot sees both ends of a long command output (the first error and the summary), how much is left out between them and the file with all of it, instead of the last part alone.
+- `/secret` takes a 1Password reference (`op://Work/Stripe/key`): Laki reads it once with 1Password's `op` and its Touch ID, into the file only you and the agent can read, with no copy through the clipboard.
+- Several keys pasted into a prompt box are looked at one by one: a chip each, its value masked; a click or Delete on one leaves it in the prompt (an example from a doc), and *Pass 2 as secrets* takes the rest.
+- ⌥⌘S puts what's in the Reader's box or a bot's aside (its words, quote and pictures), so you can ask something short first; the chip over the box, or ⌥⌘S in the empty box, takes it back. The last ten per workspace and bot are kept, over a restart too.
+- *Forward* on an answer in the Reader (or *Another agent or bot…* on a selection, ⌥ held) puts it in another agent's box or a bot's, signed with where it's from and marked as another's words; ⌥-click sends it at once.
+- `#` in a bot's box finds the issues and pull requests of its projects, and the Issue tab has *Send to bot ›*: the bot's chat opens with the title and link in its box.
+- What a bot sends to your phone shows in its chat too, where it sent it: the picture or video, any other file with *Open*, its words and where it went.
+- A browser page you lent to an agent shows it: a pointer in place of the globe on its sidebar row, with whose it is and till when, *Take back* in the row's menu, a thin frame over the page, and one question before you close it.
+- Settings › Terminal › *A localhost link clicked*: a dev server's link in a terminal can open in Laki's own browser, in the page that shows it already; ⌘⌥-click goes the other way, and a right click on any link offers both. Off until you pick it.
+- Settings › Appearance: hold ⌥ over a theme to see the one you use now, let go to see it again; a theme in keyboard focus is shown on the window too, and nothing is saved until you click.
+- A misspelled key, a wrong value or broken JSON in a repo's `.laki.json` is said in the project's settings (*setUp: no such key (did you mean setup?)*, or the line), and `docs/laki.schema.json` lets your editor complete its keys.
+- Telegram: messages you sent while the Mac slept aren't lost: one answer lists them with *Send now* (each once, in order) and *Drop*. Laki never sends them by itself, and an old `/new` or `/stop` is only named.
+- Telegram: an album of photos reaches your agent, bot or Laki AI as one message with all its pictures and the words once; a picture that can't be read is named and the rest go on.
+- Telegram's `/status` and Slack's status say which bots ask you something and what, and `/bots` says each one's state, for how long, and what it spent of its limit today.
+- Settings › Notifications › *Daily summary of bots* (off until you set it): once a day, at your time, one Telegram or Slack message says what each bot did, what failed and who waits for you.
+- Calendar: a reminder moves to another day by a drag or ⌥← ⌥→ (its hour stays, with *Undo*), and a click on its words opens it to change the text, time, workspace or *Important*.
+- Settings › General › *Inbox from any app* (⌥⌘I suggested, off until you turn it on): the menu bar's Inbox opens over whatever you're in, with the keyboard in it, and Esc puts you back.
+- Toggles and one-of-several switches (*Branch* / *Uncommitted*, *Week* / *Month*, filters, pages) say what's on to VoiceOver, and ← → pick along a switch.
+- A shell tab scrolled into a long output keeps its command at the top, with its exit code and time; a click goes back to it (Settings › Terminal › *Keep the command in view*).
+- Frosted: the sidebar's extension tiles are glass cards with gaps between them, as My Desk's.
+- Frosted: the Calendar's days are glass tiles, today's with a ring in the accent.
+- `laki mcp` no longer lists a workspace's shared facts to a trusted client that can't read them.
+- `laki wait @review` (and `laki_wait`) waits for the agent by its @name, alone or beside workspaces.
+- A bot task's board of facts outlives its workspaces: the next one reads it. With none left it goes 30 days after its bot last read it (the bot is told first), or with *Clear* on the bot's page.
+- A race's agents all start from the same commit, even if something is merged while their worktrees are made; Compare says which, and warns of an older race whose starts differ.
+- *Suggest* in a diff comment's box writes a GitHub suggestion with the lines you're on; sent to an agent, it reads *Replace lines 12-14 of src/a.ts with:* and the code.
+- Dependency folders are cloned into a new worktree at once on a Mac: under a second for 28,000 files, where it took about four.
+- The laki-specs skill tells agents which command ticks a step: `laki spec done` for a Spec sent to their workspace, `laki plan edit` for a page of the project.
+- Extensions: a tile with a page of its own no longer stays empty now and then after two updates in a moment.
+
 ## 0.119.0 · Dec 31, 2026
 
 - Glance (Labs, off until you turn it on in Settings › General › Pages): one page of cards your bots and agents keep, so you see what is new without reading every chat. They write one with `laki_glance` or `laki glance put`, the same key updates it, and steps you tick there come back to them. [Try it](laki://settings/general?spot=Pages)
@@ -34,7 +68,6 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An agent several bots wait on can tell one of them alone, files too: `laki bot tell --to <bot>`, or `to` in `laki_tell_bot`.
 - An agent's long inbox comes 20 messages at a time, and only those it got are marked read, so none is lost; `laki inbox show <id>` (`id` in `laki_inbox`) reads any of them again, `--all --before <id>` goes further back.
 - An agent can ask one of your bots and get its answer as the tool's result (`laki_ask_bot`, as `laki bot ask` in a terminal): a busy bot says it's queued, so the question isn't asked twice.
-- Extensions: a tile with a page of its own no longer stays empty now and then after two updates in a moment.
 
 ## 0.118.0 · Dec 30, 2026
 

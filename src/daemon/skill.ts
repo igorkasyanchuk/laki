@@ -226,7 +226,7 @@ lists the ones you haven't read and replies to one (\`re\` and \`text\`), and \`
 workspace's agents share (a port, a decision: list, get, set, rm; a set on an older \`version\`, or over a fact of
 another's you haven't read, is refused; \`ifFree\`, \`--if-free\`: only if nobody has it); without
 MCP, \`laki inbox\`, \`laki inbox reply <id> <text>\` and \`laki shared\` do the same. In a workspace a bot started, scope
-\`task\` (\`laki shared --task\`) is a board every workspace of that task shares.
+\`task\` (\`laki shared --task\`) is a board every workspace of that task shares (given to another bot since: that bot's task).
 
 ## Secrets, alerts and notices
 
@@ -532,8 +532,14 @@ Run the laki CLI through this launcher (an absolute path; keep the quotes): \`"$
 ## Working from one
 
 A prompt that names a spec: read its README.md and the files beside it, then do what it says; ask the user when it's
-unclear. Tick each step of its checklist as you finish it (\`laki plan edit . spec <slug> "- [ ] <step>" "- [x] <step>"\`):
-the user sees how far along it is. Change anything else in it only when they ask. ${DIAGRAM_IN_DOC} A brainstorm to explore: read the brief and the project's code, then write your options into its folder:
+unclear. Tick each step of its checklist as you finish it: the user sees how far along it is. Its path says how:
+
+- \`Spec: <storage>/briefs/<name>/README.md\` (or \`Spec updated: …\`): sent to your workspace. \`laki spec done <n|text>\`
+  (\`laki_spec_done\` over MCP; not done again: \`laki spec undo\`, \`done: false\` there). Never edit its files; \`laki plan\` doesn't have it. An item
+  that says (done runs …) is ticked only as that script passes: refused, it isn't done, and you get what failed.
+- any other (\`Spec: <path>/<slug>/README.md\`): a page of the project. \`laki plan edit . spec <slug> "- [ ] <step>" "- [x] <step>"\`
+  (\`laki_plan_edit\`), and back the same way.
+ Change anything else in it only when they ask. ${DIAGRAM_IN_DOC} A brainstorm to explore: read the brief and the project's code, then write your options into its folder:
 
 ${BRAINSTORM_OUTPUT}
 
@@ -594,7 +600,7 @@ own the plan, the order and what counts as done. ${run} Below, \`laki\` stands f
     laki tab <ws> --preset codex --name review --prompt '…'  # a second agent in a workspace that exists (a review of what the first did)
     laki tab <ws> --cmd 'npm run dev'                     # a command in a terminal tab of it (the user allows yours in the app, each time)
     laki screen <ws>[/<tab>] --lines 200                  # read what an agent shows, nothing typed
-    laki wait <ws>… [--timeout 10m]                       # until none of them works: a line each, idle (its answer's start), waiting (what it asks) or stuck (why, the next step); exit 0, 2 (one waits or is stuck), 3 (timed out)
+    laki wait <ws>|@<name>… [--timeout 10m]               # until none of them works: a line each, idle (its answer's start), waiting (what it asks) or stuck (why, the next step); exit 0, 2 (one waits or is stuck), 3 (timed out)
     laki send <ws>[/<tab>] '…'                            # a follow-up, into its turn or queued till it ends (--queue: after it; --interrupt: stop it, then send)
     laki branches [--behind | --conflict]                 # every session's branch in a line: look here first, then laki update only what's behind (your own)
     laki diff <ws> [--uncommitted]                        # what it changed (--stat: its files first, when it's big; -- <file>: one file's)

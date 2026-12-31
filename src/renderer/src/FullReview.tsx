@@ -21,19 +21,20 @@ import { haptic } from './haptic'
 import type { AgentNote, Blame, PR, TabView } from '../../shared/types'
 import { Glyph } from './Glyph'
 import { agentNotesBy, forGitHub, type ReviewNote } from '../../shared/reviewNotes'
+import { forAgent } from './suggest'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetWords'
-import { useLineBox, GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
+import { Suggested, useLineBox, GenTag, openRows, movedIn, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, OutsideLine, useInPaths, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
 import { LockCard, type PanelApi, type TextFound, type Thread } from './SidePanel'
 import { type SymbolAsk, SymbolPop, symbolUnder } from './SymbolPop'
-import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, askText, ScrollEdge } from './ui'
+import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, askText, ScrollEdge, Seg } from './ui'
 import { draftKeep, draftOf, draftSend, sendingOf } from './paneDraft'
 import { findFar, findWindow } from './findText'
-import { fileTree, findHits, hunkNext, loadedNow, prName, prNo, reviewList, reviewMap, said as sayFail } from './text'
+import { fileTree, findHits, hunkNext, loadedNow, prName, prNo, reviewList, reviewMap, said as sayFail, suggestionOf } from './text'
 import './review.css'
 import { NARROW } from './AppParts'
 import { holdAt, reviewAt, reviewPlaces } from './places'
@@ -123,7 +124,7 @@ const NOTE_TIP = { sent: 'Sent to the agent: its turn hasn\'t ended yet', change
 const where = (n: Pick<ReviewNote, 'path' | 'line' | 'startLine' | 'side'>) => `${n.path}:${n.startLine ? `${n.startLine}-` : ''}${n.line}${n.side === 'LEFT' ? ' (taken out)' : ''}`
 // the comments as one message to an agent
 export const reviewText = (notes: ReviewNote[]) =>
-  [`A review of your changes: ${notes.length} comment${notes.length === 1 ? '' : 's'}. Address each, then say what you changed.`, ...notes.map(n => `${where(n)} \`${n.quote.slice(1).trim()}\`\n${n.body}`)].join('\n\n')
+  [`A review of your changes: ${notes.length} comment${notes.length === 1 ? '' : 's'}. Address each, then say what you changed.`, ...notes.map(n => `${where(n)} \`${n.quote.slice(1).trim()}\`\n${forAgent(n)}`)].join('\n\n')
 // a folder's files and its folders, the deepest first
 const foldersOf = (p: string) => {
   const out: string[] = []
@@ -702,7 +703,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     setSent('')
     const ids = out.map(n => n.id)
     api
-      .send(tab, remind ? `${reviewText(out).replace(/^A review of your changes:/, 'Not changed yet, from my review:')}` : reviewText(out))
+      .send(tab, remind ? `${reviewText(out).replace(/^A review of your changes:/, 'Not changed yet, from my review (line numbers from before your changes: find each by its quoted line):')}` : reviewText(out))
       .then(() => {
         const at = Date.now()
         setNotes(n => n.map(x => (ids.includes(x.id) ? { ...x, sentAt: at, tab, state: 'sent' as const, turn: undefined, hunk: undefined } : x)))
@@ -933,7 +934,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
               {(notes.some(n => n.path === f.path) || live.some(t => t.path === f.path)) && <Icon name="message" size={11} />}
               {(c => c && <span className={`fr-anotes${c.risk ? ' risk' : c.question ? ' question' : ''}`} data-tip={`${c.n} agent note${c.n === 1 ? '' : 's'} on its lines${c.risk ? ', a risk among them' : c.question ? ', a question among them' : ''}`}>{c.n}</span>)(noted.files.get(f.path))}
               {!!hits.get(f.path) && <span className="fr-hits" data-tip={`“${findWord}” ${hits.get(f.path)} ${hits.get(f.path) === 1 ? 'time' : 'times'} in its changes`}>{hits.get(f.path)}</span>}
-              <button type="button" className={`fr-pin ${pins.includes(f.path) ? 'on' : ''}`} aria-label={pins.includes(f.path) ? 'Unpin' : 'Pin to the top'} data-tip={pins.includes(f.path) ? 'Pinned: first in both lists · click: unpin' : 'Pin to the top (p)'} onClick={e => (e.stopPropagation(), pinGo(f.path))}>
+              <button type="button" className={`fr-pin ${pins.includes(f.path) ? 'on' : ''}`} aria-pressed={pins.includes(f.path)} aria-label={pins.includes(f.path) ? 'Unpin' : 'Pin to the top'} data-tip={pins.includes(f.path) ? 'Pinned: first in both lists · click: unpin' : 'Pin to the top (p)'} onClick={e => (e.stopPropagation(), pinGo(f.path))}>
                 <Icon name="pin" size={11} />
               </button>
               <label className="sp-viewed" onClick={e => e.stopPropagation()}>
@@ -960,7 +961,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
         <CovTotal n={covAll} report={cov.report} onNext={() => covGo(1)} toPrompt={wsApi.toPrompt} />
         <div className={`fr-group${caps ? ' capsule' : ''}`} role="group" aria-label="Review actions">
           {wsApi.walk && files.length > 0 && (
-            <button type="button" className={`ghost fr-walk-btn ${walk && stepsOn && !filesOff ? 'on' : ''}`} aria-disabled={walking || (!walk && !!walkWhy) || undefined} data-tip={walking ? 'Laki AI reads the changes' : walk ? 'The steps Laki AI put the changes in' : (walkWhy ?? 'Laki AI puts the changes in 3 to 7 steps to read in order')} onClick={() => (walking || (!walk && walkWhy) ? undefined : walk ? (setStepsOn(true), hideFiles(false)) : walkAsk())}>
+            <button type="button" className={`ghost fr-walk-btn ${walk && stepsOn && !filesOff ? 'on' : ''}`} aria-pressed={!!(walk && stepsOn && !filesOff)} aria-disabled={walking || (!walk && !!walkWhy) || undefined} data-tip={walking ? 'Laki AI reads the changes' : walk ? 'The steps Laki AI put the changes in' : (walkWhy ?? 'Laki AI puts the changes in 3 to 7 steps to read in order')} onClick={() => (walking || (!walk && walkWhy) ? undefined : walk ? (setStepsOn(true), hideFiles(false)) : walkAsk())}>
               <Icon name="map" size={12} /> {walking ? 'Reading…' : 'Walk through'}
             </button>
           )}
@@ -1300,7 +1301,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                             </div>
                           ))}
                           {lb.marks(f.path, l)}
-                          {lb.box && l === box && <CommentPop notes={notesEl}><CommentBox {...lb.box} api={api} onAdd={add} /></CommentPop>}
+                          {lb.box && l === box && <CommentPop notes={notesEl}><CommentBox {...lb.box} api={api} fd={byFile.get(f.path)} onAdd={add} /></CommentPop>}
                         </>
                       )}
                     />
@@ -1331,20 +1332,17 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
             <div className="fr-notes" ref={setNotesEl}>
               <div className="fr-notes-head">
                 {pr || agents.length ? (
-                  <span className="seg">
-                    <button type="button" className={tab === 'mine' ? 'on' : ''} onClick={() => pickTab('mine')} data-tip="Your comments, not sent yet">
-                      Yours{notDone.length > 0 && ` ${notDone.length}`}
-                    </button>
-                    {pr && <button type="button" className={tab === 'pr' ? 'on' : ''} onClick={() => pickTab('pr')} data-tip={`${prName(pr)}: its title and description`}>
-                      PR
-                    </button>}
-                    {pr && pr.forge !== 'gitlab' && <button type="button" className={tab === 'gh' ? 'on' : ''} onClick={() => pickTab('gh')} data-tip={`Everyone's on PR #${pr.number}: the open threads, then the conversation`}>
-                      GitHub{ghN > 0 && ` ${ghN}`}
-                    </button>}
-                    {agents.length > 0 && <button type="button" className={tab === 'agent' ? 'on' : ''} onClick={() => pickTab('agent')} data-tip="The agent as it works: its asks to answer, a message to send, without leaving the review">
-                      Agent{agents.some(a => a.ask) && ' •'}
-                    </button>}
-                  </span>
+                  <Seg
+                    label="Comments"
+                    at={tab}
+                    onPick={pickTab}
+                    items={[
+                      { id: 'mine', label: `Yours${notDone.length ? ` ${notDone.length}` : ''}`, tip: 'Your comments, not sent yet' },
+                      ...(pr ? [{ id: 'pr' as const, label: 'PR', tip: `${prName(pr)}: its title and description` }] : []),
+                      ...(pr && pr.forge !== 'gitlab' ? [{ id: 'gh' as const, label: `GitHub${ghN > 0 ? ` ${ghN}` : ''}`, tip: `Everyone's on PR #${pr.number}: the open threads, then the conversation` }] : []),
+                      ...(agents.length ? [{ id: 'agent' as const, label: `Agent${agents.some(a => a.ask) ? ' •' : ''}`, tip: 'The agent as it works: its asks to answer, a message to send, without leaving the review' }] : []),
+                    ]}
+                  />
                 ) : (
                   <h3>Comments {notDone.length > 0 && <span className="sp-count">{notDone.length}</span>}</h3>
                 )}
@@ -1397,9 +1395,9 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                           onBlur={e => (setNotes(ns => ns.map(x => (x.id === n.id && e.target.value.trim() ? { ...x, body: e.target.value.trim() } : x))), setEditing(null))}
                         />
                       ) : (
-                        <p className="fr-note-body" {...act(() => setEditing(n.id))}>
-                          {n.body}
-                        </p>
+                        <div className="fr-note-body" {...act(() => setEditing(n.id))}>
+                          {(s => (s ? <>{s.rest}<Suggested lines={s.lines} /></> : n.body))(n.side === 'RIGHT' ? suggestionOf(n.body) : null)}
+                        </div>
                       )}
                     </div>
                   ))}

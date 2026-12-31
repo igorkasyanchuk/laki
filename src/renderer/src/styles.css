@@ -1409,6 +1409,8 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 /* the context meter's What fills it (Usage.tsx ctxItems): each part's mark, as in its bar */
 .ctx-mark { font-family: var(--mono, ui-monospace, monospace); color: var(--muted); }
 /* Lend to agent (Browser.tsx): the row while an agent drives this tab */
+.ws-lent { display: inline-flex; color: var(--accent-ink); }
+.web-body[data-lent]::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; } /* C63: over the page, nothing moves */
 .web-lent { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: color-mix(in srgb, var(--accent) 14%, transparent); border-bottom: 1px solid var(--line); }
 /* a workspace's row held over a prompt box (refDrop.ts) */
 .ref-over { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -3281,6 +3283,10 @@ form.shown-reply input { flex: 1; min-width: 0; }
 .term-pic-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .term-pic-meta { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; } .term-pic-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-1); }
 .term-pic-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.term-sticky { position: absolute; inset: 0 0 auto; z-index: 9; /* U221: over xterm's layers, under the jump and the pictures (drawn after it) */ display: flex; align-items: center; gap: var(--sp-4); height: var(--h-s); padding: 0 52px 0 var(--pane-x); border: none; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: var(--fs-2); text-align: left; }
+.term-sticky:hover { background: linear-gradient(var(--hover) 0 0), var(--panel); } /* solid on glass too, where --hover is a tint: the output is under it */
+.term-sticky[data-exit='bad'] > .muted { color: var(--error); }
+.term-sticky-cmd { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-jump { position: absolute; top: 10px; right: 18px; z-index: 9; /* over xterm's layers (they go to 8) */ display: none; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--muted); box-shadow: var(--lift-2); cursor: var(--cur-act); }
 .pane-body:hover > .term-jump, .term-jump.end, .term-jump:focus-visible { display: grid; } /* the scroll button: on hover; scrolled up (↓ back to the newest), always */
 .term-jump:hover { color: var(--fg); }

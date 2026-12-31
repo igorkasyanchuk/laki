@@ -2,9 +2,10 @@
 // 0600 file of Laki's data, only its name in the view; the next ask of the same name shows it saved, one click gives it;
 // the project's wins over the global one; Remove forgets it; an agent can't.
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { passSecrets, pickSecrets, secretsIn } from '../src/shared/secrets.ts'
 import { fresh, until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -289,4 +290,54 @@ test("R193: a restarted ask holds nothing back: its agent went on, so a permissi
   await rig.rpc('send', { target: id, text: 'perm bash :: npm run build' })
   await until(async () => (await its()).ask?.options.length, 'its next ask')
   assert.match((await rig.cli('answer', ws.id)).out, /npm run build/)
+})
+
+test("C57: /secret takes a 1Password reference: op's answer in the 0600 file, once; nowhere else; no op, a refusal, another window's or an agent's call: nothing attached", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const ref = 'op://Work/Stripe/key'
+  const keep = (value: string, o = {}) => rig.rpc('secretKeep', { value, label: 'STRIPE_KEY', ws: ws.id, ...o })
+  const kept = () => readdirSync(dirname(path)).length
+  await assert.rejects(keep(ref), /op isn't installed: brew install 1password-cli/)
+  mkdirSync(join(rig.home, 'bin'), { recursive: true })
+  const op = (body: string) => writeFileSync(join(rig.home, 'bin', 'op'), `#!/bin/sh\necho "$@" >> "$HOME/op.args"\n${body}\n`, { mode: 0o755 })
+  const value = ['fake', 'from', 'op'].join('-')
+  op(`printf ${value}`)
+  const { path } = await keep(` ${ref} `)
+  assert.equal(readFileSync(path, 'utf8'), value)
+  assert.equal(statSync(path).mode & 0o777, 0o600)
+  assert.equal(readFileSync(join(rig.home, 'op.args'), 'utf8'), `read --no-newline ${ref}\n`, 'asked once')
+  const spaced = await keep('"op://My Vault/Stripe live/api key"')
+  assert.equal(readFileSync(spaced.path, 'utf8'), value, 'as 1Password copies one with spaces: quoted')
+  assert.match(readFileSync(join(rig.home, 'op.args'), 'utf8'), /\nread --no-newline op:\/\/My Vault\/Stripe live\/api key\n$/)
+  const n = kept()
+  op(`echo ${value}; echo '[ERROR] 2026/12/31 01:02:03 authorization prompt dismissed, please try again' >&2; exit 1`)
+  await assert.rejects(keep(ref), (e: Error) => e.message === "1Password's op: authorization prompt dismissed, please try again")
+  op('exit 0')
+  await assert.rejects(keep(ref), /field is empty/)
+  op(`printf ${value}`)
+  const cli = await fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${rig.info().token}`, 'content-type': 'application/json' }, body: JSON.stringify({ method: 'secretKeep', params: { value: ref, label: 'X', window: true } }) })
+  assert.ok((await cli.json()).error, "not the app's window")
+  assert.equal(kept(), n, 'nothing attached by any of them')
+  const plain = await keep('op://a b')
+  assert.equal(readFileSync(plain.path, 'utf8'), 'op://a b', 'not a reference: a value as typed')
+  await rig.rpc('save').catch(() => {})
+  for (const [what, text] of [['the view', JSON.stringify(await rig.rpc('state'))], ['state.json', readFileSync(join(rig.data, 'state.json'), 'utf8')], ['the log', rig.out]] as const) assert.ok(!text.includes(value), what)
+  assert.match(rig.out, /STRIPE_KEY kept from 1Password \(op:\/\/Work\/Stripe\/key\)/)
+})
+
+test("C58: several pasted secrets: each value once, one left as it is, a repeated one replaced everywhere, words typed meanwhile kept", () => {
+  const key = (n: number) => `ghp_${String(n).repeat(3)}${'aB3'.repeat(11)}`
+  const [a, b, c] = [key(1), key(2), key(3)]
+  const text = `A=${a}\nB=${b}\nEXAMPLE=${c}\nagain ${a}`
+  const spans = secretsIn(text)
+  const all = pickSecrets(text, spans, new Set())
+  assert.deepEqual(all.map(x => x.value), [a, b, c])
+  assert.ok(all.every(x => x.kind === 'GitHub token' && !x.left))
+  const picks = pickSecrets(text, spans, new Set([c]))
+  assert.deepEqual(picks.map(x => !!x.left), [false, false, true])
+  const sent = passSecrets(`${text} and go`, picks.filter(x => !x.left).map((x, i) => [x.value, `(file $${i})`]))
+  assert.equal(sent, `A=(file $0)\nB=(file $1)\nEXAMPLE=${c}\nagain (file $0) and go`)
+  assert.deepEqual(pickSecrets('', secretsIn(''), new Set([c])), [])
 })

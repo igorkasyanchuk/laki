@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { botRefs } from '../src/renderer/src/botRefs.ts'
+import { botsFor } from '../src/renderer/src/text.ts'
 import { fresh, openrouter, reply, until } from './helpers.ts'
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
@@ -90,4 +92,25 @@ test('R163: only what you attached: a link, a path elsewhere on the Mac, one gon
   await assert.rejects(ask([pic]), /a link out of its storage folder/)
   assert.equal(existsSync(join(rig.home, 'out', 'you')), false)
   chmodSync(own, 0o700)
+})
+
+test("C61: # in a bot's box: its projects' issues and PRs, the repository on each when several, one from each in turn; one gh can't read left out; none it may not see", async () => {
+  const gh = (repo: string, n: number) => ({ n, title: `t${n}`, url: `https://github.com/acme/${repo}/issues/${n}`, kind: 'issue' as const })
+  const view = { projects: [{ id: 'api' }, { id: 'web' }, { id: 'bad' }, { id: 'notes', git: false }, { id: 'term', kind: 'terminals' }], workspaces: [{ project: 'web', created: 9 }, { project: 'api', created: 5 }] } as never
+  const asked: string[] = []
+  const of = (project: string) => (asked.push(project), { refs: async () => { if (project === 'bad') throw new Error('gh: not found'); return [gh(project, 2), gh(project, 1)] }, older: async (q: string) => (project === 'bad' ? [] : [gh(project, Number(q))]) })
+  const one = botRefs(view, { projects: ['api'] }, of)
+  assert.deepEqual(await one.refs!(), [gh('api', 2), gh('api', 1)], 'one project: no repository named')
+  assert.deepEqual(asked.splice(0), ['api'], 'the others never asked')
+  const all = await botRefs(view, {}, of).refs!()
+  assert.deepEqual(asked, ['web', 'api', 'bad'], 'the one with the newest workspace first; a folder and Terminals none')
+  assert.deepEqual(all.map(r => [r.repo, r.n]), [['acme/web', 2], ['acme/api', 2], ['acme/web', 1], ['acme/api', 1]])
+  assert.deepEqual((await botRefs(view, {}, of).older!('7')).map(r => r.url), [gh('web', 7).url, gh('api', 7).url])
+  await assert.rejects(botRefs(view, { projects: ['bad'] }, of).refs!(), /not found/, 'none could be read: said')
+  assert.deepEqual(botRefs(view, { projects: ['notes'] }, of), {})
+  const bots = [{ id: 'a', name: 'All' }, { id: 'b', name: 'Api', projects: ['api'] }, { id: 'c', name: 'Off', off: true }]
+  const on = { ai: { on: true }, bots: true }
+  assert.deepEqual(botsFor({ settings: on, bots } as never, 'web').map(b => b.id), ['a'])
+  assert.deepEqual(botsFor({ settings: on, bots } as never, 'api').map(b => b.id), ['a', 'b'])
+  assert.deepEqual(botsFor({ settings: { ...on, bots: false }, bots } as never, 'api'), [], 'bots off: no item')
 })

@@ -13,6 +13,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } fr
 import { giveHeld, type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
 import type { AiMsg, BotBatchView, BotShelf as BotShelfItem, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
 import { fenced } from '../../shared/fence'
+import { hiddenSays } from '../../shared/mcp'
 import { still } from './motion'
 import { Modal } from './panels'
 import { PermPick } from './ModelPicker'
@@ -703,6 +704,7 @@ function ToolRow({ b, x, from, onEdit, onRemove, onPolicy }: { b: BotView; x: Bo
         <IconButton icon="trash" title="Remove" onClick={onRemove} />
       </div>
       {err && <div className="ai-err bot-tool-err">{err}</div>}
+      {got?.hidden && <div className="warn small">{hiddenSays(got.hidden)}</div>}
       {list.length > 0 && (open || !!policy) && (
         <>
           <ul className="bot-tool-list small">

@@ -49,7 +49,7 @@ import { mcpAuthTick, mcpSignIn } from './mcpAuth.ts'
 import { mcpRelay } from './mcpRelay.ts'
 import { mcpShareEnvAgain, mcpShareHttp, mcpShareLogs, mcpShareRestart, mcpShareStats, mcpShareStop } from './mcpShare.ts'
 import * as shipMod from './ship.ts'
-import * as draftsMod from './drafts.ts'
+import * as draftsMod from './drafts.ts'; import * as stashMod from './stash.ts'; import { raceFrom } from './raceBase.ts'; import { botsDailyNow } from './botsDaily.ts'
 import * as leadMod from './lead.ts'
 import * as archiveMod from './archive.ts'
 import * as laterMod from './later.ts'
@@ -451,7 +451,7 @@ const api = {
   quickNew: (p: In<typeof core.quickNew>) => core.quickNew(p),
   wsRm: async (p: { id: string; dropArtifacts?: boolean; allowLose?: boolean; from?: unknown; caller?: unknown }) => (await wsRmAsk(p), core.alone(core.findWs(String(p.id ?? '')), async () => (trashed => core.wsRm(p.id, { dropArtifacts: p.dropArtifacts === true }).then(r => (turnsTidy(), trashed || r.detached || r.left ? { ok: true, ...(trashed && { trashed }), ...r } : undefined), e => Promise.resolve(trashed && untrash(String(p.id))).then(() => Promise.reject(e))))(await trashKeep(core.findWs(String(p.id ?? '')), { allowLose: p.allowLose === true && !core.agentCaller(p.from) })))), // trashKeep (wsTrash.ts): first, its files still there (git couldn't keep them: refused, nothing deleted, unless allowLose: the user's); { trashed }: the toast's Undo; the delete failed: out of the trash again // turnsTidy: its kept turns' refs (F1); dropArtifacts (C5): its artifacts not kept
   wsPeek: (p: { id: string }) => core.wsPeek(p.id), // what Delete would take with it (the app's question)
-  overlapCheck: (p: { ws?: unknown; from?: unknown; byClient?: unknown }) => filesMod.overlapCheck(String(p.ws ?? '')).then(cs => (me => (me || p.byClient ? cs.filter(c => !c.ws || c.ws === me || !(w => w && phoneMod.hidden(w))(core.state.workspaces.find(w => w.id === c.ws))) : cs))(core.agentCaller(p.from))), // the workspace menu's Check overlaps: each edit other worktrees (or its base) make too; an agent's or a client's, less Recording mode's private ones
+  raceFrom: (p: In<typeof raceFrom>) => raceFrom(p), overlapCheck: (p: { ws?: unknown; from?: unknown; byClient?: unknown }) => filesMod.overlapCheck(String(p.ws ?? '')).then(cs => (me => (me || p.byClient ? cs.filter(c => !c.ws || c.ws === me || !(w => w && phoneMod.hidden(w))(core.state.workspaces.find(w => w.id === c.ws))) : cs))(core.agentCaller(p.from))), // the workspace menu's Check overlaps: each edit other worktrees (or its base) make too; an agent's or a client's, less Recording mode's private ones
   wsStat: (p: In<typeof filesMod.wsStat>) => filesMod.wsStat(p), wsOverview: (p: In<typeof filesMod.wsOverview>) => filesMod.wsOverview(p), // F279: every session's branch, after one fetch a repository; a row's hover card: its diff's size now
   splitPlan: (p: In<typeof filesMod.splitPlan>) => filesMod.splitPlan(p), // X9: laki split --dry: its diff as layers, a plan only
   wsToProject: (p: In<typeof core.wsToProject>) => core.wsToProject(p), // No project's: its folder a project
@@ -579,7 +579,7 @@ const api = {
   reviewNotesGet: (p: In<typeof core.reviewNotesGet>) => core.reviewNotesGet(p), // R10: the Review tab's unsent comments, per workspace
   reviewNotesSet: (p: In<typeof core.reviewNotesSet>) => core.reviewNotesSet(p),
   wsLead: (p: In<typeof leadMod.wsLead>) => leadMod.wsLead(p), // a workspace handed to an agent tab as its worker ({ ws, lead }), or let go (lead: null)
-  draftList: (p: In<typeof draftsMod.draftList>) => draftsMod.draftList(p), // every unsent draft (⌘K's Drafts, laki drafts): its live workspaces' tabs, or one workspace's
+  botsDailyNow: () => botsDailyNow(), stashPut: (p: In<typeof stashMod.stashPut>) => stashMod.stashPut(p), stashTake: (p: In<typeof stashMod.stashTake>) => stashMod.stashTake(p), stashRm: (p: In<typeof stashMod.stashRm>) => stashMod.stashRm(p), draftList: (p: In<typeof draftsMod.draftList>) => draftsMod.draftList(p), // every unsent draft (⌘K's Drafts, laki drafts): its live workspaces' tabs, or one workspace's
   draftSend: (p: In<typeof draftsMod.draftSend>) => draftsMod.draftSend(p), // those tabs' drafts sent (queued behind a running turn), each said
   draftRm: (p: In<typeof draftsMod.draftRm>) => draftsMod.draftRm(p), // those tabs' drafts deleted
   tabDraft: (p: In<typeof core.tabDraft>) => core.tabDraft(p), // { tab, text? }: the Reader's unsent text
@@ -1958,7 +1958,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (method === 'remoteQuickAnswer' && !app) throw new Error("only Laki's window allows a remote access page") // quickAsk
   if ((method === 'kcWrapper' || method === 'kcWrapped') && !app) throw new Error("only Laki's window wraps the Keychain's values") // its token only
   if (method === 'botSet' && !app && params && typeof params === 'object' && (['level', 'readOnly', 'folders', 'allow', 'never', 'acts', 'allowTools', 'net', 'inbox', 'alerts', 'tools'].some(k => k in params) || (params as { queue?: unknown }).queue === true)) throw new Error("only Laki's window sets a bot's level, folders, sites, inbox, alerts, tools, its task queue, Never ask and what it merges, ships and archives: its Settings")
-  if (method === 'aiAnswer' && params && typeof params === 'object') params = { ...params, window: app } // laki_bot_new's card: made at the window's Yes only (ai.ts)
+  if ((method === 'aiAnswer' || method === 'secretKeep') && params && typeof params === 'object') params = { ...params, window: app } // laki_bot_new's card: made at the window's Yes only (ai.ts); C57: a 1Password reference
   if ((method === 'botProcOut' || method === 'botToolTest') && !app) throw new Error(`only Laki's window ${method === 'botProcOut' ? "reads a bot's command's output: its Activity" : "tests a bot's tools: its Settings › Tools"}`)
   if (method === 'preShip' && !app) throw new Error("only Laki's window runs Ship's Quick check")
   if (!app && params && typeof params === 'object' && agentWaits.permWrites(method, params)) throw new Error("only Laki's window sets the permission ceiling or a stored mode (a bot's, a scheduled task's, an action's, a group's) and a project's MCP tool rules") // A85, S81

@@ -13,7 +13,7 @@ import { bridge } from './api'
 import { loadSays } from '../../shared/cert'
 import { pinchWebview } from './pinch'
 import './pinch.css'
-import { browserUrl } from './text'
+import { browserUrl, untilSay } from './text'
 import type { DevServer } from './text'
 import { IconButton, useMenu } from './ui'
 
@@ -47,7 +47,6 @@ function DevServers({ list, go }: { list: DevServer[]; go: (port: number) => voi
 type LendTo = { browser: string; to?: { ws: string; label: string; until?: 'turn' | 'none' | number }; agents: { ws: string; label: string }[] }
 // S61: how long a lend lasts, the menu's and the row's words
 const FOR = [['turn', 'For its turn'], ['time', 'For 30 minutes'], ['none', 'Until I take it back']] as const
-const untilSay = (u?: 'turn' | 'none' | number) => (u === 'none' ? 'until you take it back' : typeof u === 'number' ? `until ${new Date(u).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, each step moves it` : 'until its turn ends')
 export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, servers, lend, onErr }: { lend?: LendTo; onErr?: (m: string) => void; servers?: DevServer[]; onGuest?: (id: number | null) => void; url: string; hidden: boolean; onPage: (url: string, title: string) => void; onOpen: (url: string) => void; onShot?: (r: { path?: string; error?: string }) => void }) {
   const [addr, setAddr] = useState(shown(url))
   const [blank, setBlank] = useState(!shown(url)) // nothing loaded yet: the dev servers instead
@@ -140,7 +139,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
         )}
         {bridge && <IconButton icon="code" title="Developer tools (or right click › Inspect Element)" onClick={() => on(v => (v.isDevToolsOpened() ? v.closeDevTools() : v.openDevTools()))} />}
         {bridge?.browserLend && lend && (
-          <button type="button" className={`small ${lend.to ? 'on' : ''}`} data-tip="Hand this tab, signed in as you, to one agent: its laki browser drives it until you take it back" onClick={e =>
+          <button type="button" className={`small ${lend.to ? 'on' : ''}`} aria-haspopup="menu" data-tip="Hand this tab, signed in as you, to one agent: its laki browser drives it until you take it back" onClick={e =>
             openMenu(e, lend.agents.length ? [{ head: 'Lend this tab to' }, ...lend.agents.map(a => ({ label: a.label, icon: 'agent' as const, ...(lend.to?.ws === a.ws && { hint: '✓' }), items: FOR.map(([until, label]) => ({ label, run: () => (id => (id ? void bridge!.browserLend!(a.ws, id, lend.browser, until).then(ok => ok || onErr?.("It can't be lent: a website's page only"), (e: Error) => onErr?.(e.message)) : onErr?.('Nothing loaded yet')))(on(v => v.getWebContentsId()) as number | undefined) })) }))] : [{ head: 'No agent to lend it to: start one in a workspace' }])
           }>
             {lend.to ? 'Lent' : 'Lend to agent'} ▾
@@ -160,7 +159,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
       {google && <div className="warn small pad">Google won’t sign in inside Laki’s browser: it opened in your own browser instead.</div>}
       {!bridge && <div className="muted small pad">The browser runs in the app. <button className="small" onClick={() => addr && onOpen(browserUrl(addr))}>Open it in this browser</button></div>}
       {list.length > 0 && <DevServers list={list} go={port => (u => (setAddr(u), load(u)))(`http://localhost:${port}`)} />}
-      <div className={`web-body ${list.length ? 'gone' : ''}`} ref={host} />
+      <div className={`web-body ${list.length ? 'gone' : ''}`} data-lent={lend?.to ? '' : undefined} ref={host} />
     </div>
   )
 }

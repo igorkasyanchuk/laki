@@ -9,6 +9,7 @@ import { cmdFor, cmdLive, keyFor, type KeyId } from '../../shared/keys'
 import { paletteItems } from './Palette'
 import { pressOf } from '../../shared/widgetWords'
 import { promptJump } from './Reader'
+import { stashBox } from './Stash'
 import { api } from './api'
 import { cmdsIn } from './termCmds'
 import { lastUndo, recent } from './recent'
@@ -80,6 +81,7 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     step: stepsOn && !!ws && !dialog && (() => (st => st && doStep(ws, st))(stepOf(ws))),
     later: canLater && !dialog && (() => sendLater(tab?.kind === 'agent' ? tab.id : undefined)),
     history: (box => !!box && (() => box.dispatchEvent(new CustomEvent('laki-history'))))(document.activeElement?.closest('textarea[data-history]')), // a prompt box's search of your prompts (usePromptHistory)
+    stash: (box => !!box && (() => stashBox(box)))(document.activeElement?.closest('textarea[data-history]')), // C59
     artifacts: () => dialog || toggleArtifacts(), // not under a page: out of sight
     full: () => toggleFull(), // full screen, or back
     back: historyOn && !stay && (() => travel(hist.current.i - 1)),

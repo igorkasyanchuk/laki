@@ -222,7 +222,7 @@ function ShownIn({ s, box, left, host, early, onOpenRun, onTouched, onAside, onC
         ) : capsule ? (
           <div className="seg shown-seg" role="group" aria-label="Choices">
             {choices.map((c, i) => (
-              <button key={c} type="button" className={i === hot ? 'on' : undefined} aria-keyshortcuts={String(i + 1)} disabled={busy || moved || !!s.updating} onClick={() => (setHot(i), pick(c))}>
+              <button key={c} type="button" className={i === hot ? 'on' : undefined} aria-current={i === hot ? 'true' : undefined} aria-keyshortcuts={String(i + 1)} disabled={busy || moved || !!s.updating} onClick={() => (setHot(i), pick(c))}>
                 {c}
               </button>
             ))}

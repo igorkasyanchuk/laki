@@ -2,18 +2,19 @@
 // scheduled tasks at their times (shared/when.ts' rules), their runs, and reminders (the daemon's, state.reminders: from
 // here, Laki AI, an agent's laki_reminder or `laki remind`). A click on a day adds a reminder then; each one ticks done,
 // opens its workspace or goes. App.tsx passes a CalendarApi.
-import { type FormEvent, useMemo, useState } from 'react'
+import { type FormEvent, type HTMLAttributes, useEffect, useMemo, useRef, useState } from 'react'
 import type { Reminder, Schedule, ScheduleRun } from '../../shared/types'
-import { describe, minutesOn, parseWhen, type Rule, stamp, whenOf } from '../../shared/when'
+import { describe, minutesOn, movedTo, parseWhen, type Rule, stamp, whenOf } from '../../shared/when'
 import { Modal } from './panels'
-import { Icon, IconButton, type IconName, load, keep, Page, act } from './ui'
+import { Icon, IconButton, type IconName, load, keep, Page, act, useLift, Seg } from './ui'
 import { runIcon, runLine } from './runs'
 import './calendar.css'
 import { dayClock, clock, weekStart } from './text'
 
 export type CalendarApi = {
   add(r: { at: number; every?: string; text: string; ws?: string; important?: boolean }): Promise<unknown>
-  set(r: { id: string; done?: boolean; at?: number; text?: string; important?: boolean }): Promise<unknown>
+  set(r: { id: string; done?: boolean; at?: number; every?: string; text?: string; ws?: string; important?: boolean }): Promise<unknown>
+  say(text: string, undo?: () => void): void
   rm(id: string): Promise<unknown>
   openWs(ws: string): void
   openSchedules(): void
@@ -82,7 +83,7 @@ const remindersAt = (r: Reminder, from: number, to: number): { at: number; n: nu
 export function CalendarPage({ schedules, runs, reminders, waits = [], workspaces, api, onClose }: { schedules: Schedule[]; runs: ScheduleRun[]; reminders: Reminder[]; waits?: { id: string; name: string; until: number; ws?: string }[]; workspaces: { id: string; name: string }[]; api: CalendarApi; onClose: () => void }) {
   const [mode, setMode] = useState<'week' | 'month'>(() => load('laki.calendar', 'week'))
   const [anchor, setAnchor] = useState(() => Date.now())
-  const [form, setForm] = useState<{ at: string; text: string; ws: string; important?: boolean } | null>(null)
+  const [form, setForm] = useState<{ at: string; text: string; ws: string; important?: boolean; id?: string; was?: string } | null>(null) // id: one edited (U191), was: its time as the form opened
   const [err, setErr] = useState('')
   const [sel, setSel] = useState<number | null>(null) // a day shown whole on the right (its start, ms)
   const pick = (m: 'week' | 'month') => (setMode(m), keep('laki.calendar', m))
@@ -111,15 +112,42 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
     : new Date(anchor).toLocaleDateString([], { month: 'long', year: 'numeric' })
   const newAt = (d: number) => (d === today ? Math.ceil((Date.now() + 1) / 3600000) * 3600000 : new Date(d).setHours(9)) // today: the next hour; another day: 9am (setHours: a DST day's too)
   const when = form ? whenOf(form.at) : undefined // the words read back as they're typed
+  const kept = !!form?.id && form.at === form.was // its time left alone, one that has rung too
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!form || !when) return
     if (!form.text.trim()) return setErr('Remind you of what?')
+    if (form.id && (kept || !('error' in when))) return void api.set({ id: form.id, text: form.text, ...(form.ws !== (reminders.find(r => r.id === form.id)?.ws ?? '') && { ws: form.ws }) /* as it was: not sent, its workspace may be gone */, important: !!form.important, ...(!kept && !('error' in when) && { at: when.at, ...(when.every && { every: when.every }), done: false /* a new time: it rings then */ }) }).then(() => (setForm(null), setErr('')), e => setErr((e as Error).message))
     if ('error' in when) return setErr(when.error)
     api.add({ at: when.at, ...(when.every && { every: when.every }), text: form.text, ...(form.ws && { ws: form.ws }), ...(form.important && { important: true }) }).then(() => (setForm(null), setErr('')), e => setErr((e as Error).message))
   }
+  // U191: a reminder to another day, dragged there or by ⌥← ⌥→: its clock time stays; never done, repeating or to the past
+  const lift = useLift()
+  const [drag, setDrag] = useState<Reminder | null>(null)
+  const moves = (i: Item) => (i.r && !i.r.done && !i.r.every ? i.r : null)
+  const focusOn = useRef<string>(undefined) // moved by the keys: its row, drawn anew on its day, has the focus again
+  useEffect(() => {
+    const el = focusOn.current && document.querySelector<HTMLElement>(`[data-reminder="${focusOn.current}"] .cal-text`)
+    if (el && el !== document.activeElement) el.focus()
+    focusOn.current = undefined
+  }, [reminders])
+  const toDay = (r: Reminder, d: number, keys?: boolean) => {
+    const at = movedTo(r.at, d)
+    if (at === r.at) return
+    if (at <= Date.now()) return api.say(`${full(at)} has passed: pick a later day, or click it to change its time`)
+    if (keys) focusOn.current = r.id
+    api.set({ id: r.id, at }).then(() => api.say(`Moved to ${full(at)}`, () => void api.set({ id: r.id, at: r.at }).catch(e => api.say((e as Error).message))), e => api.say((e as Error).message))
+  }
+  const edit = (r: Reminder) => (at => (setErr(''), setForm({ id: r.id, was: at, at, text: r.text, ws: r.ws ?? '', ...(r.important && { important: true }) })))(r.every ?? local(r.at, ' '))
   const line = (i: Item) => (
-    <div key={i.key} className={`cal-item ${i.kind} ${i.r?.done ? 'done' : ''} ${i.skipped ? 'skipped' : ''} ${i.kind === 'run' && !i.ok ? 'bad' : ''}`} data-tip={i.tip}>
+    <div key={i.key} data-reminder={i.r?.id} className={`cal-item ${i.kind} ${i.r?.done ? 'done' : ''} ${i.skipped ? 'skipped' : ''} ${i.kind === 'run' && !i.ok ? 'bad' : ''}`} data-tip={i.r?.every ? `${i.tip}\nIt repeats: click it to change its rule` : i.tip}
+      {...(moves(i) && {
+        draggable: true,
+        onDragStart: e => (lift.onDragStart(e), (e.dataTransfer.effectAllowed = 'move'), e.dataTransfer.setData('text/plain', i.r!.text), setDrag(i.r!)),
+        onDragEnd: e => (lift.onDragEnd(e), setDrag(null)),
+        onKeyDown: e => e.altKey && !e.metaKey && !e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (e.preventDefault(), toDay(i.r!, addDays(dayOf(i.r!.at), e.key === 'ArrowLeft' ? -1 : 1), true)),
+      } satisfies HTMLAttributes<HTMLDivElement>)}
+    >
       {i.kind === 'reminder' ? (
         <button type="button" className="cal-tick" aria-pressed={!!i.r!.done} aria-label={i.r!.done ? 'Not done' : 'Done'} onClick={() => api.set({ id: i.r!.id, done: !i.r!.done }).catch(() => {})}>
           {i.r!.done && <Icon name="check" size={9} />}
@@ -129,7 +157,8 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
       )}
       <span className="cal-time">{i.untimed ? 'after' : clock(i.at)}</span>
       {i.r?.every && <Icon name="repeat" size={10} />}
-      <span className="cal-text" {...act(() => (i.ws && workspaces.some(w => w.id === i.ws) ? api.openWs(i.ws) : i.kind !== 'reminder' && api.openSchedules()))}>{i.text}</span>
+      <span className="cal-text" {...act(() => (i.r ? edit(i.r) : i.ws && workspaces.some(w => w.id === i.ws) ? api.openWs(i.ws) : api.openSchedules()))}>{i.text}</span>
+      {i.r?.ws && workspaces.some(w => w.id === i.r!.ws) && <IconButton icon="arrowUpRight" title={`Open ${workspaces.find(w => w.id === i.r!.ws)!.name}`} className="cal-rm" onClick={() => api.openWs(i.r!.ws!)} />}
       {i.kind === 'reminder' && <IconButton icon="alertCircle" title={i.r!.important ? 'Important: rings as a card on screen (a click: a notification again)' : 'Make it important: it rings as a card on screen, until you close it'} className={`cal-imp ${i.r!.important ? 'on' : ''}`} onClick={() => api.set({ id: i.r!.id, important: !i.r!.important }).catch(() => {})} />}
       {i.kind === 'reminder' && <IconButton icon="copy" title="Duplicate: a new reminder with its words, its time to change" className="cal-rm" onClick={() => (r => (setErr(''), setForm({ at: r.every ?? local(r.at, ' '), text: r.text, ws: r.ws ?? '', ...(r.important && { important: true }) })))(i.r!)} />}
       {i.kind === 'reminder' && <IconButton icon="x" title="Remove the reminder" className="cal-rm" onClick={() => api.rm(i.r!.id).catch(() => {})} />}
@@ -149,10 +178,7 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
           </span>
           <h2 className="cal-title">{title}</h2>
           <span className="grow" />
-          <span className="seg cal-mode">
-            <button type="button" className={mode === 'week' ? 'on' : ''} onClick={() => pick('week')}>Week</button>
-            <button type="button" className={mode === 'month' ? 'on' : ''} onClick={() => pick('month')}>Month</button>
-          </span>
+          <Seg className="cal-mode" label="Shown" at={mode} onPick={pick} items={[{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }]} />
           <button type="button" className="primary" onClick={() => openForm(sel ?? today)}>
             <Icon name="plus" size={12} /> Reminder
           </button>
@@ -162,7 +188,7 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
           (<code>laki remind "tomorrow at 9am" …</code>). Click a day to see it whole.
         </p>
         {form && (
-          <Modal title="New reminder" onClose={() => (setForm(null), setErr(''))}>
+          <Modal title={form.id ? 'Edit reminder' : 'New reminder'} onClose={() => (setForm(null), setErr(''))}>
             <form className="cal-form" onSubmit={submit}>
               <label>
                 <span>Remind me to</span>
@@ -175,8 +201,8 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
                   <input type="datetime-local" aria-label="Pick a date" data-tip="Pick a date" value={(t => (t && !('error' in t) && !t.every ? local(t.at) : ''))(when)} onChange={e => e.target.value && setForm({ ...form, at: e.target.value.replace('T', ' ') })} />
                 </span>
               </label>
-              <span className={`small cal-read ${when && 'error' in when ? 'bad' : ''}`}>
-                {!when || !form.at.trim() ? '' : 'error' in when ? when.error : when.every ? `Repeats: ${when.every} · next ${full(when.at)}` : full(when.at)}
+              <span className={`small cal-read ${when && 'error' in when && !kept ? 'bad' : ''}`}>
+                {!when || !form.at.trim() || kept ? '' : 'error' in when ? when.error : when.every ? `Repeats: ${when.every} · next ${full(when.at)}` : full(when.at)}
               </span>
               <span className="cal-examples">
                 {WHEN_EXAMPLES.map(x => (
@@ -199,7 +225,7 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
               {err && <span className="cal-err">{err}</span>}
               <div className="row">
                 <button type="button" onClick={() => (setForm(null), setErr(''))}>Cancel</button>
-                <button type="submit" className="primary" disabled={!form.text.trim() || !when || 'error' in when}>Add reminder</button>
+                <button type="submit" className="primary" disabled={!form.text.trim() || !when || ('error' in when && !kept)}>{form.id ? 'Save' : 'Add reminder'}</button>
               </div>
             </form>
           </Modal>
@@ -212,7 +238,7 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
               const shown = mode === 'month' ? list.slice(0, 3) : list
               const out = mode === 'month' && new Date(d).getMonth() !== new Date(anchor).getMonth()
               return (
-                <div key={d} className={`cal-day ${d === today ? 'today' : ''} ${d < today ? 'past' : ''} ${out ? 'out' : ''} ${d === sel ? 'sel' : ''}`} {...act(e => !(e.target as Element).closest('button, .cal-text') && setSel(d))}>
+                <div key={d} className={`cal-day ${d === today ? 'today' : ''} ${d < today ? 'past' : ''} ${out ? 'out' : ''} ${d === sel ? 'sel' : ''}${drag && d >= today ? ' takes' : ''}`} onDragOver={e => drag && d >= today && (e.preventDefault(), (e.dataTransfer.dropEffect = 'move'))} onDrop={e => drag && (e.preventDefault(), toDay(drag, d), setDrag(null))} {...act(e => !(e.target as Element).closest('button, .cal-text') && setSel(d))}>
                   <button type="button" className="cal-date" data-tip="This day, whole" onClick={() => setSel(d)}>
                     {mode === 'week' && new Date(d).toLocaleDateString([], { weekday: 'short' })} {new Date(d).getDate()}
                   </button>

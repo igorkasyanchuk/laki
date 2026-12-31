@@ -405,6 +405,7 @@ export const GATES: Record<string, Gate> = {
   noteUpload: { who: 'from', agent: { no: "change the user's notes" }, remote: 'full' },
   noticeShow: { who: 'from', agent: 'ok', remote: 'full' },
   openIn: { who: 'from', agent: 'own', remote: 'full' },
+  raceFrom: { who: 'from', agent: { no: "read where a race's workspaces started" }, remote: 'answer', read: true }, // R306: Compare's
   overlapCheck: { who: 'from', agent: 'own', remote: 'answer', read: true, client: { scope: 'read', ws: 'ws' } }, // a client's: laki_diff's overlaps, nothing its state and diff don't say
   passkeyChallenge: { who: 'from', agent: { no: "use remote access's passkeys (a paired device's)" }, remote: 'answer', read: true },
   passkeyOptions: { who: 'from', agent: { no: "use remote access's passkeys (a paired device's)" }, remote: 'answer', read: true },
@@ -608,6 +609,10 @@ export const GATES: Record<string, Gate> = {
   tabBell: { who: 'from', agent: { no: "set a bell (you do: laki bell, a tab's menu)" }, remote: 'full' },
   tabClose: { who: 'from', agent: 'own', remote: 'full' },
   tabDraft: { who: 'from', agent: 'own', remote: 'answer' },
+  botsDailyNow: { who: 'from', agent: { no: "send the user's daily summary of bots" }, remote: 'full' }, // M52
+  stashPut: { who: 'from', agent: { no: "put the user's drafts aside" }, remote: 'answer' }, // C59
+  stashTake: { who: 'from', agent: { no: "take the user's drafts back" }, remote: 'answer' },
+  stashRm: { who: 'from', agent: { no: "drop the user's drafts" }, remote: 'answer' },
   tabFocus: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   tabHandover: { who: 'from', agent: { no: 'hand its chat to another agent (the user does, from the tab)' }, remote: 'full' },
   tabMode: { who: 'from', agent: 'own', remote: 'full' },
@@ -790,17 +795,17 @@ export function clientMethod(method: string, scopes: readonly string[]): undefin
 // an agent's settingsSet (main.ts agentNo): the settings it may change, how Laki looks and is laid out. Any other is the
 // user's, refused as a change (sent back unchanged is fine: Settings saves them all), and so is a key nobody listed:
 // AGENT_SETTINGS_NO names the rest of the Settings type on purpose (test/settings-gates.test.ts fails on one in neither)
-export const AGENT_SETTINGS_OK = new Set('theme themeAuto clock updateDot projectBadges rowSwipe haptics termPictures termCursorGlide \
+export const AGENT_SETTINGS_OK = new Set('theme themeAuto clock updateDot projectBadges rowSwipe haptics termPictures termSticky termCursorGlide \
 screenReader sayTools themeLight themeDark fontSize scrollback fontFamily uiFont uiSize accent radius density pageZoom pointerHand highContrast motion backdrop vertText diffLook diffPalette iconPack iconWidth iconSize glass glassWindow glassSide glassTerm glassGlow glassGrain hoverLight glassLevel hdrGlow refraction sideClear translucent design sideStyle sideLook projectLook dimPanes wsTint projTint termPad paneInset menus layouts tabsAt panelAt predictTyping splitNew statusBar loadPill toolbar toolbarSeen keyOverlay guestKeys prIcon prMarks groupCount hideEmpty hideWorkers sideView simpleRow rowMarks finishedRows timers contextMeter costs progressAt progressLook reader readerScroll readerTimes railLabels sideRight railAutoHide railShells railBrowsers railOrder railHide railColors railPlans deskTiles deskTabs aiGlow floaterStyle dockIcon fun videoButton timerButton'.split(' '))
 // the user's (each a reason: what runs, as whom and where; what's kept or deleted; what reaches a model, the network or
 // the user's attention; keys and answers; secrets): Global memory, workflows' variables, the storage and worktree
 // folders, notifications among them
 export const AGENT_SETTINGS_NO = new Set('glance subagents codexCompact thinking webPics codexAgentPerm waitCardAfter agentPermMax \
-agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browserGate agentLive browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupWork backupWorkOffered backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
+agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browserGate agentLive browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupWork backupWorkOffered backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick termLocal botsDaily notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
 accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
 remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar reviewsFor reviewsCount fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake keepScreenOn turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
 archivedDays prTries prBots browserBudget sleepAfter helperSleepAfter lowMemory checksAtOnce webhook inHooks continueOnError todoNudge selReplies riskHold capStop bgHold steer coldHint warmCompact outProxy allowHeadless longTurn costWarn cap dayCap burnCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
-keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording broadcast autoRecording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))
+keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey inboxOn inboxKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording broadcast autoRecording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))
 // E27: an agent's projectSet and wsSet, as its settingsSet: a field in neither is refused, and test/settings-gates.test.ts
 // fails on it. How a project or a workspace is named, looks and is sorted; cap: a lower one only (rpcGates.ts); asked:
 // your yes is asked for (renameAsk). The user's: what runs (config, a later start), what agents may do (allow, alwaysAsk,

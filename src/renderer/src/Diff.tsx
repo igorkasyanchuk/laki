@@ -9,11 +9,12 @@ import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, 
 import { Folded } from './MarkdownView'
 import { ago, Avatar } from './Info'
 import { type Gap, gapsOf, linesAt, type MapKind, type MapMark, marksOf, reviewedLines, sameLines, blocksOf, inSpan, type Span, spanOf, splitRows, type Suggestion, suggestionOf, type WordSpans, wordDiff, isPage } from './text'
-import { closeTo, escapes, Icon, IconButton, type MenuItem, openFrom, useMenu, act } from './ui'
+import { closeTo, escapes, Icon, IconButton, type MenuItem, openFrom, useMenu, act, Seg } from './ui'
 import { askScope, denyOf, diffCounts, explainWhat, askKey, letsSecret, notable, secretText } from '../../shared/ask'
 import { inPaths } from '../../shared/paths'
 import { isTestPath } from '../../shared/walk'
 import { ATTACH, attachments, forGitHub } from '../../shared/reviewNotes'
+import { forAgent } from './suggest'
 import { keepFile } from './PromptInput'
 import { api as daemon, bridge } from './api'
 import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
@@ -81,31 +82,18 @@ export const atHead = <T extends PanelApi>(api: T, on: boolean): T =>
 export function ScopeSeg({ scope, onScope, pr, worktree, branch = 'Branch', turn, since }: { scope: Scope; onScope: (s: Scope) => void; pr?: { number: number; forge?: 'gitlab' }; worktree: boolean; branch?: string; turn?: boolean; since?: number }) {
   if (!pr && !worktree && !turn && !since) return null
   return (
-    <span className="seg">
-      <button type="button" className={scope === 'branch' ? 'on' : ''} data-tip="This workspace's changes: its branch against its base, and what isn't committed" onClick={() => onScope('branch')}>
-        {branch}
-      </button>
-      {worktree && (
-        <button type="button" className={scope === 'uncommitted' ? 'on' : ''} data-tip="Only what isn't committed yet: the files against the last commit (HEAD)" onClick={() => onScope('uncommitted')}>
-          Uncommitted
-        </button>
-      )}
-      {pr && pr.forge !== 'gitlab' && (
-        <button type="button" className={scope === 'pr' ? 'on' : ''} data-tip={`All of PR #${pr.number}, as GitHub has it (gh pr diff)`} onClick={() => onScope('pr')}>
-          PR #{pr.number}
-        </button>
-      )}
-      {turn && (
-        <button type="button" className={scope === 'turn' ? 'on' : ''} data-tip="Only what the agent's last turn changed (its card under the Reader's last answer)" onClick={() => onScope('turn')}>
-          This turn
-        </button>
-      )}
-      {(!!since || scope === 'since') && (
-        <button type="button" className={scope === 'since' ? 'on' : ''} data-tip="What changed since you last reviewed: sent your comments, posted a review or viewed the last file" onClick={() => onScope('since')}>
-          Since I reviewed{since ? ` · ${since} file${since === 1 ? '' : 's'}` : ''}
-        </button>
-      )}
-    </span>
+    <Seg
+      label="Which changes"
+      at={scope}
+      onPick={onScope}
+      items={[
+        { id: 'branch', label: branch, tip: "This workspace's changes: its branch against its base, and what isn't committed" },
+        ...(worktree ? [{ id: 'uncommitted' as const, label: 'Uncommitted', tip: "Only what isn't committed yet: the files against the last commit (HEAD)" }] : []),
+        ...(pr && pr.forge !== 'gitlab' ? [{ id: 'pr' as const, label: `PR #${pr.number}`, tip: `All of PR #${pr.number}, as GitHub has it (gh pr diff)` }] : []),
+        ...(turn ? [{ id: 'turn' as const, label: 'This turn', tip: "Only what the agent's last turn changed (its card under the Reader's last answer)" }] : []),
+        ...(since || scope === 'since' ? [{ id: 'since' as const, label: `Since I reviewed${since ? ` · ${since} file${since === 1 ? '' : 's'}` : ''}`, tip: 'What changed since you last reviewed: sent your comments, posted a review or viewed the last file' }] : []),
+      ]}
+    />
   )
 }
 
@@ -1020,6 +1008,7 @@ export function useExpand(read: (p: string) => Promise<FileContent>, ok: (p: str
 // line (the open one again: closed); box: CommentBox's own props: onClose keeps the text, onDone (sent) and onCancel (its
 // toast's Undo brings it back) drop it; drafts: the marks of the closed ones on a line, and the ones whose line is gone
 const LineDrafts = lazy(() => import('./LineDrafts'))
+const SuggestButton = lazy(() => import('./SuggestButton'))
 type LineBox = { path: string; line: DiffLine; from?: number; text: string }
 export function useLineBox(api: PanelApi) {
   const ws = api.ws ?? ''
@@ -1050,7 +1039,7 @@ export function useLineBox(api: PanelApi) {
 // a comment on one diff line (or lines: from), as it was when the box opened: to the PR on GitHub, or to the
 // workspace's agent; onAdd (the full review's): onto its list of comments instead. The text lives in the caller
 // (useLineBox): a refresh can move the line, and the box with it.
-export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, onClose, onDone, onCancel }: NonNullable<ReturnType<typeof useLineBox>['box']> & { pr?: number; api: PanelApi; onAdd?: () => void }) {
+export function CommentBox({ path, line, from, text, setText, pr, api, fd, onAdd, onClose, onDone, onCancel }: NonNullable<ReturnType<typeof useLineBox>['box']> & { pr?: number; api: PanelApi; fd?: FileDiff /* its file's: Suggest (F265); none of one the size cap cut, its last line may be half */; onAdd?: () => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const n = line.new ?? line.old!
@@ -1061,7 +1050,7 @@ export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, on
     setErr('')
     f().then(onDone, e => (setErr(String(e?.message ?? e)), setBusy(false)))
   }
-  const toPR = () => pr && go(() => api.comment({ path, line: n, side: line.new === undefined ? 'LEFT' : 'RIGHT', body: forGitHub(text) }))
+  const toPR = () => pr && go(() => api.comment({ path, line: n, startLine: from, side: line.new === undefined ? 'LEFT' : 'RIGHT', body: forGitHub(text) }))
   // a pasted or dropped picture or file: kept by the daemon (imageSave, fileSave), its path a 📎 line of the comment
   const [keeping, setKeeping] = useState(0)
   const latest = useRef(text) // what's typed now: each path goes onto it, not onto the text as the drop found it
@@ -1080,7 +1069,7 @@ export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, on
   const [to, setTo] = useState(api.agents[0]?.id)
   const agent = api.agents.find(a => a.id === to) ?? api.agents[0]
   const [menu, openMenu] = useMenu()
-  const toAgent = (tab = agent?.id) => go(() => api.toAgent(`About ${path}, line ${n}${line.new === undefined ? ' (removed)' : ''}: \`${line.text.slice(1).trim()}\`\n\n${text}`, true, tab))
+  const toAgent = (tab = agent?.id) => go(() => api.toAgent(`About ${path}, line ${n}${line.new === undefined ? ' (removed)' : ''}: \`${line.text.slice(1).trim()}\`\n\n${forAgent({ path, line: n, startLine: from, side: line.new === undefined ? 'LEFT' : 'RIGHT', body: text })}`, true, tab))
   const add = () => text.trim() && onAdd!()
   // the mic, as the Reader's: Voice's cloud records into the box (its words and vocabulary; a click starts, the next
   // writes it down there), else macOS dictation in the app
@@ -1163,6 +1152,7 @@ export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, on
           </>
         )}
         <span className="grow" />
+        {fd && !fd.cut && <Suspense fallback={null}><SuggestButton diff={fd.lines} line={line} from={from} text={text} box={box} /></Suspense>}
         {mic}
         <button className="link small" onClick={onCancel}>
           Cancel
@@ -1330,7 +1320,7 @@ export function useRevert(api: PanelApi, byFile: Map<string, FileDiff>, off: boo
     <>
       <span>{l.text || ' '}</span>
       {api.promptBlame && api.agents.length > 0 && l.hunk !== undefined && (
-        <button type="button" className={`dl-prompt${blame?.path === path && blame.hunk === l.hunk && byFile.get(path)?.hunks[l.hunk!] === blame.text ? ' on' : ''}`} data-tip="Which of your messages asked for this change (Laki AI)" onClick={e => (e.stopPropagation(), askBlame(path, l.hunk!))}>
+        <button type="button" className={`dl-prompt${blame?.path === path && blame.hunk === l.hunk && byFile.get(path)?.hunks[l.hunk!] === blame.text ? ' on' : ''}`} aria-expanded={blame?.path === path && blame.hunk === l.hunk && byFile.get(path)?.hunks[l.hunk!] === blame.text} data-tip="Which of your messages asked for this change (Laki AI)" onClick={e => (e.stopPropagation(), askBlame(path, l.hunk!))}>
           Prompt?
         </button>
       )}
@@ -1565,8 +1555,8 @@ function ThreadActs({ id, resolved, head, api, done }: { id: string; resolved: b
 
 // a comment's suggestion: the file's lines now (else what the review saw) and the suggested ones; Apply while they're
 // as the review saw them (an open thread, not outdated, on the new file's side), Apply all with the file's others
-function Suggested({ t, lines, text, pending = [], busy, onApply }: { t: Thread; lines: string[] } & ApplyProps) {
-  const e = !t.outdated && onApply ? editOf(t, lines) : null
+export function Suggested({ t, lines, text, pending = [], busy, onApply }: { t?: Thread /* none: a comment of yours, not posted (F265) */; lines: string[] } & ApplyProps) {
+  const e = t && !t.outdated && onApply ? editOf(t, lines) : null
   const now = e && text !== undefined ? linesAt(text, e.start, e.end) : null
   const state = !e ? '' : !now || sameLines(now, e.seen) ? 'apply' : sameLines(now, lines) ? 'applied' : 'changed'
   const was = (state === 'changed' ? now : e?.seen) ?? []
@@ -1592,7 +1582,7 @@ function Suggested({ t, lines, text, pending = [], busy, onApply }: { t: Thread;
           </button>
           {pending.length > 1 && (
             <button type="button" className="link small" disabled={busy} onClick={() => onApply!(pending)}>
-              Apply all {pending.length} in {t.path.slice(t.path.lastIndexOf('/') + 1)}
+              Apply all {pending.length} in {t!.path.slice(t!.path.lastIndexOf('/') + 1)}
             </button>
           )}
         </span>

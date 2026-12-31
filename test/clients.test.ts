@@ -135,6 +135,13 @@ test("T1: a client from no tab and no terminal: added after Allow in the window,
     { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'laki_archive', arguments: { ws: ws.id } } },
     { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'laki_state', arguments: {} } },
     { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'laki_schedules', arguments: {} } }, // the schedule group's: its scopes decide, no laki_more
+    // A290: the board of facts is none of its reads: not listed, not in the templates, refused by name
+    { jsonrpc: '2.0', id: 8, method: 'resources/list' },
+    { jsonrpc: '2.0', id: 9, method: 'resources/templates/list' },
+    { jsonrpc: '2.0', id: 10, method: 'resources/read', params: { uri: `laki://ws/${ws.id}/shared` } },
+    { jsonrpc: '2.0', id: 11, method: 'resources/subscribe', params: { uri: `laki://ws/${ws.id}/shared` } },
+    { jsonrpc: '2.0', id: 12, method: 'resources/read', params: { uri: `laki://ws/${ws.id}/plan` } },
+    { jsonrpc: '2.0', id: 13, method: 'resources/read', params: { uri: `laki://ws/${ws.id}/diff` } },
   ]
   r = await loose(file, ['mcp'], msgs.map(m => JSON.stringify(m)).join('\n') + '\n')
   const res = Object.fromEntries(r.out.trim().split('\n').map(l => JSON.parse(l)).filter(m => m.id).map(m => [m.id, m]))
@@ -144,6 +151,12 @@ test("T1: a client from no tab and no terminal: added after Allow in the window,
   assert.match(res[5].result.content[0].text, /laki_archive isn't one of this client's tools/)
   assert.equal(res[6].result.isError, undefined)
   assert.equal(res[7].result.isError, undefined, res[7].result.content[0].text)
+  const uris = res[8].result.resources.map((x: any) => x.uri)
+  assert.ok(uris.includes(`laki://ws/${ws.id}/diff`) && uris.includes(`laki://ws/${ws.id}/plan`), uris.join(' '))
+  assert.ok(![...uris, ...res[9].result.resourceTemplates.map((x: any) => x.uriTemplate)].some((u: string) => u.endsWith('/shared')))
+  assert.equal(res[9].result.resourceTemplates.length, 5)
+  for (const id of [10, 11]) assert.equal(res[id].error.message, "not one of this client's reads")
+  for (const id of [12, 13]) assert.equal(typeof res[id].result.contents[0].text, 'string')
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === 'from-mcp')?.client, 'Grok Bot')
 
   // its token read by an agent in its tab: that agent's call (S12's rule), not the client's

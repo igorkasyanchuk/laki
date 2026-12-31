@@ -5,7 +5,7 @@ import type { KeyId } from '../../shared/keys'
 import type { WidgetView } from '../../shared/types'
 import { type ExtKey, extKeyTaken, keyText } from '../../shared/extKeys'
 import { Group, Says } from './SettingsKit'
-import { Icon, IconButton, Switch, keyLabel, keyRec } from './ui'
+import { Icon, IconButton, Switch, keyLabel, keyRec, Seg } from './ui'
 import { useEffect, useState } from 'react'
 // a hotkey: Record, then the keys (⌘, ⌃ or ⌥ with a key); Esc cancels, ⌫ alone leaves none
 export function KeyField({ value, def, onSet }: { value: string; def: string; onSet: (v: string) => void }) {
@@ -29,7 +29,7 @@ export function KeyField({ value, def, onSet }: { value: string; def: string; on
   }, [rec])
   return (
     <span className="key-field">
-      <button type="button" className={rec ? 'on' : ''} onClick={() => setRec(r => !r)} data-tip={rec ? 'Press the keys: ⌘, ⌃ or ⌥ with a key. Esc cancels, ⌫ leaves none' : 'Click, then press the keys'}>
+      <button type="button" className={rec ? 'on' : ''} aria-pressed={!!rec} onClick={() => setRec(r => !r)} data-tip={rec ? 'Press the keys: ⌘, ⌃ or ⌥ with a key. Esc cancels, ⌫ leaves none' : 'Click, then press the keys'}>
         {rec ? 'Press the keys…' : value ? <kbd>{keyShow(value)}</kbd> : 'None'}
       </button>
       {value !== def && !rec && <IconButton icon="restore" title={`Back to ${keyShow(def)}`} onClick={() => onSet(def)} />}
@@ -66,10 +66,7 @@ export function KeysSection({ exts = [], onExt, cmds, onCmds, over, others, onCh
           if (e.metaKey || e.ctrlKey || e.altKey) e.preventDefault(), setPressed(keyLabel(e.nativeEvent)), setQ('')
           else if (pressed) setPressed('')
         }} />
-        <span className="seg">
-          <button type="button" className={only ? '' : 'on'} onClick={() => setOnly(false)}>All</button>
-          <button type="button" className={only ? 'on' : ''} onClick={() => setOnly(true)}>Assigned</button>
-        </span>
+        <Seg label="Which keys" at={only ? 'only' : 'all'} onPick={x => setOnly(x === 'only')} items={[{ id: 'all', label: 'All' }, { id: 'only', label: 'Assigned' }]} />
       </div>
       {!!mine.length && <Group
         title="Laki's keys"

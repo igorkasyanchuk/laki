@@ -42,6 +42,7 @@ const keysOf = (m: KeyMap, g: GlobalKeys): [string, string][] => {
     [k('askFirst'), "on the New workspace page: Ask me first, Laki AI's questions on the task (your picks go with it)"],
     [`${k('back')} / ${k('forward')}`, 'back / forward through the pages and workspaces you were on, the last 25 (Settings › Layout › Rail turns it off)'],
     [k('later'), 'send a message later: to an agent or Laki AI'],
+    [k('stash'), "in the Reader's box or a bot's: put the draft aside; in an empty one: the last back"],
     [k('artifacts'), "show or hide the workspace's artifacts (the status bar's Artifacts too; click a folder to go in, ← or its path to go back; their ⋯: Finder, or the side panel's Files; right-click one to copy it)"],
     [k('full'), 'full screen: just the tab, or back (also the tab bar’s ⤢)'],
     [k('palette'), "the palette: every workspace (by its PR's number too: 123 or #123), tab and action"],
@@ -384,14 +385,14 @@ Specs), opens the same chat over what you're doing (its right click floats it at
           />
           {shown.map(s => (
             <Fragment key={s.id}>
-              <button className={at.sec === `help-${s.id}` ? 'on' : ''} onClick={() => go(s.id)}>
+              <button className={at.sec === `help-${s.id}` ? 'on' : ''} aria-current={at.sec === `help-${s.id}` ? 'true' : undefined} onClick={() => go(s.id)}>
                 {s.title}
               </button>
               {(!!words.length || at.sec === `help-${s.id}`) &&
                 s.items
                   .filter(it => it.id)
                   .map(it => (
-                    <button key={it.id} className={`sub ${at.row === `help-${it.id}` ? 'on' : ''}`} onClick={() => go(it.id!)}>
+                    <button key={it.id} className={`sub ${at.row === `help-${it.id}` ? 'on' : ''}`} aria-current={at.row === `help-${it.id}` ? 'true' : undefined} onClick={() => go(it.id!)}>
                       {textOf(it.k)}
                     </button>
                   ))}

@@ -1,0 +1,141 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Laki's .laki.json",
+  "description": "What a repository gives Laki: scripts, env and files for its workspaces. Laki runs none of it until you trust the file",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "setup": {
+      "description": "Runs once in each new worktree, before its agent starts: npm install",
+      "type": "string"
+    },
+    "teardown": {
+      "description": "Runs before a worktree is deleted or archived",
+      "type": "string"
+    },
+    "suspend": {
+      "description": "Runs once every agent of a workspace sleeps",
+      "type": "string"
+    },
+    "resume": {
+      "description": "Runs as an agent of a sleeping workspace wakes",
+      "type": "string"
+    },
+    "run": {
+      "description": "The ▷ Run script, a dev server: npm run dev -- --port $PORT",
+      "type": "string"
+    },
+    "test": {
+      "description": "Run ▾'s and the Done check's tests",
+      "type": "string"
+    },
+    "lint": {
+      "description": "Run ▾'s and the Done check's lint",
+      "type": "string"
+    },
+    "format": {
+      "description": "Run ▾'s Format",
+      "type": "string"
+    },
+    "deploy": {
+      "description": "Run ▾'s Deploy",
+      "type": "string"
+    },
+    "expose": {
+      "description": "Who may open a permanent tunnel: *@team.com",
+      "type": "string"
+    },
+    "env": {
+      "description": "Every session's environment variables",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "copy": {
+      "description": "Files git doesn't keep that a new worktree needs, as gitignore patterns: .env*",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "clone": {
+      "description": "Folders cloned whole into a new worktree: node_modules",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ports": {
+      "description": "Names for the status bar's ports: { \"3000\": \"web\" }",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "submodules": {
+      "description": "false: a new worktree's submodules aren't checked out",
+      "type": "boolean"
+    },
+    "branchPrefix": {
+      "description": "What its new worktrees' branches start with",
+      "type": "string"
+    },
+    "trailers": {
+      "description": "Lines a Ship's commit ends with: Token: value",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ticket": {
+      "description": "A command that prints the workspace's ticket",
+      "type": "string"
+    },
+    "check": {
+      "description": "The Done check: its steps and minutes",
+      "type": "object"
+    },
+    "skills": {
+      "description": "The skills its agents are given: allow, deny",
+      "type": "object",
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "deny": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "testOne": {
+      "description": "Runs one failed test: {file} and {name} go in, quoted",
+      "type": "string"
+    },
+    "testFiles": {
+      "description": "Runs whole test files: {files} goes in, quoted",
+      "type": "string"
+    },
+    "coverage": {
+      "description": "The LCOV report's path in the worktree: coverage/lcov.info",
+      "type": "string"
+    },
+    "buildOutput": {
+      "description": "Build folders a sweep may clear",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

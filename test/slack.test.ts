@@ -145,7 +145,7 @@ test('X9: Slack in Socket Mode: paired by a code; an ask answered by a tap; "Rev
 
   // /bots in a DM: the bots and their state
   s.event({ type: 'message', channel_type: 'im', channel: 'DU1', user: 'U1', text: '/bots', ts: '5.0' })
-  await until(() => s.of('chat.postMessage').some(c => /• \*Reviewer\*: idle/.test(c.body.text)), 'the list')
+  await until(() => s.of('chat.postMessage').some(c => /🟢 \*Reviewer\*: idle/.test(c.body.text)), 'the list')
   // the socket dropped: opened again
   const opens = s.opens()
   s.drop()

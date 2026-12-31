@@ -38,7 +38,7 @@ import { focusOf, focusSays } from '../shared/botFocus.ts'
 import { stats, wsStat } from './files.ts'
 import { whenSays } from '../shared/botWhen.ts'
 import { plainLine } from '../shared/island.ts'
-import { mailTaken } from './mailbox.ts'
+import { mailTaken, taskFacts } from './mailbox.ts'
 import { widgetEvent } from './widgetEvents.ts'
 import { phoneBotAsk, phoneBotDone, type Shown } from './botPhone.ts'
 import { textsKeep } from './botText.ts'
@@ -888,8 +888,10 @@ export function taskThread(id: string, chat?: unknown) {
 // (wsFan: they compete), a batch step's or a workflow's
 export function taskLine(id: string, chat?: unknown) {
   const thread = taskThread(id, chat)
-  if ((!thread && state.bots?.find(x => x.id === id)?.router) || !state.workspaces.some(w => !w.archived && w.fromBot?.id === id && w.fromBot.thread === thread)) return ''
-  return '\n\n[Laki] Other workspaces work on this task too. What they all need (a port, an API, a decision) is on the task\'s board of facts: laki_shared with scope "task" (or laki shared list --task). Read it before you start, and put yours there. One you need that isn\'t there: laki_wait_on until task:<key>.'
+  const mates = state.workspaces.some(w => !w.archived && w.fromBot?.id === id && w.fromBot.thread === thread)
+  const left = () => { try { return Object.keys(taskFacts(id, thread ?? '')).length } catch { return 0 } } // a board that can't be read now: no line, never a workspace refused
+  if ((!thread && state.bots?.find(x => x.id === id)?.router) || (!mates && !left())) return ''
+  return `\n\n[Laki] ${mates ? 'Other workspaces work on this task too' : "Earlier workspaces of this task left facts for the next ones"}. ` + 'What they all need (a port, an API, a decision) is on the task\'s board of facts: laki_shared with scope "task" (or laki shared list --task). Read it before you start, and put yours there. One you need that isn\'t there: laki_wait_on until task:<key>.'
 }
 // A115: the first workspace of a task was told of no board, as nobody else was there: once a second one is, the bot's next
 // message to its agent says so, once (Workspace.boardTold; botWork.ts botCalled clears it once it went). Never a turn of its own

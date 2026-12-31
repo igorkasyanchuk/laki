@@ -20,8 +20,10 @@ import type { Msg, Tab, Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { agentTab, broadcast, changed, findWs, log, state, storageOf } from './core.ts'
 import { dir } from './dir.ts'
-import { taskThread } from './bots.ts'
+import { limitOf } from './botHold.ts'
+import { botHears, botReport, taskThread } from './bots.ts'
 import { boardsOf, botIn, followOf } from '../shared/botLive.ts'
+import { dayOf } from './share.ts'
 import { hidden } from './phone.ts'
 
 const MAIL_MAX = 500
@@ -99,17 +101,18 @@ export function inbox(p: { from?: unknown; id?: unknown; show?: unknown; all?: u
 
 const KEYS = 64
 const SHARED_MAX = 64 << 10
-type Board = { version: number; keys: Record<string, { value: string; by: string; at: number; ws?: string /* W55: a task board's: its author's workspace */; tab?: string /* A334: who wrote it, the daemon's own word: a tab, bot:<id>; none: you */; v?: number /* the version it was written at */ }> }
+const MARKS = 1 << 10 // Laki's own marks over that (A335: quietAt, told, a hid a key): a full board with them still reads
+type Board = { version: number; keys: Record<string, { value: string; by: string; at: number; ws?: string /* W55: a task board's: its author's workspace */; tab?: string /* A334: who wrote it, the daemon's own word: a tab, bot:<id>; none: you */; v?: number /* the version it was written at */; hid?: true /* A335: a private workspace's, deleted since */ }>; quietAt?: number /* A335: no workspace on it and not read since */; told?: number /* its bot was, that it goes */ }
 const boardFile = (ws: string) => join(dir, 'shared', `${ws}.json`)
-// a board's text: SHARED_MAX bytes at most (a bigger one is none), never through a link (none). R148: there but not read now:
+// a board's text: SHARED_MAX bytes and MARKS at most (a bigger one is none), never through a link (none). R148: there but not read now:
 // refused, so a set or rm never writes one fact over all it holds
 function capped(file: string): string | undefined {
   let fd: number | undefined
   try {
     fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-    const buf = Buffer.alloc(SHARED_MAX + 1)
+    const buf = Buffer.alloc(SHARED_MAX + MARKS + 1)
     const n = readSync(fd, buf, 0, buf.length, 0)
-    return n > SHARED_MAX ? undefined : buf.toString('utf8', 0, n)
+    return n > SHARED_MAX + MARKS ? undefined : buf.toString('utf8', 0, n)
   } catch (e) {
     if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes((e as NodeJS.ErrnoException).code ?? '')) return undefined
     throw new Error("the board can't be read now: try again")
@@ -172,8 +175,10 @@ export function taskFact(at: { bot: string; thread?: string }, key: string) {
   keyOk(key)
   botThere({ id: at.bot, thread: at.thread })
   const f = parsed(capped(boardFile(taskKey(at.bot, at.thread)))).keys[key] as (Board['keys'][string] & { ws?: string }) | undefined
-  return f && typeof f.value === 'string' && !(f.ws && hidden(state.workspaces.find(x => x.id === f.ws))) ? f : undefined
+  return f && typeof f.value === 'string' && !unseen(f) ? f : undefined
 }
+// Recording mode: a private workspace's facts are none to the others, one deleted since too (hid)
+const unseen = (f?: { ws?: string; hid?: true }) => !!f?.ws && (hidden(state.workspaces.find(x => x.id === f.ws)) || (!!f.hid && !!state.settings?.recording))
 function taskOf(p: { from?: unknown; ws?: unknown; task?: unknown; byBot?: unknown; byChat?: unknown }) {
   if (p.ws !== undefined) throw new Error('scope task takes no ws: the board is the bot task’s your own workspace is part of')
   const tab = agentTab(p.from)
@@ -185,7 +190,7 @@ function taskOf(p: { from?: unknown; ws?: unknown; task?: unknown; byBot?: unkno
   return { key: taskKey(at.id, at.thread), ws: undefined }
 }
 export const taskFacts = (bot: string, thread: string) => parsed(capped(boardFile(taskKey(bot, thread)))).keys // A192: kept with its thread's chat
-// a task board gone: with its bot (no thread given: all of it), its thread, or the last workspace of the task
+// a task board gone: with its bot (no thread given: all of it), its thread, or its days (boardsTidy)
 export function taskDrop(bot: string, thread?: string) {
   const at = join(dir, 'shared')
   for (const f of existsSync(at) ? readdirSync(at) : [])
@@ -194,6 +199,83 @@ export function taskDrop(bot: string, thread?: string) {
       for (const k of reads.keys()) if (`${k.split('\n')[1]}.json` === f) reads.delete(k) // the next one of that name starts at version 0
     }
 }
+// A335: a task's board outlives its workspaces: with none left on it and no get, set or list by its bot since, its bot is
+// told after QUIET days (the keys' names) and it goes LAST days later; a read starts the days again, a workspace that
+// joins stops them. Past BOARDS_MAX a bot's quietest go the same way. A bot that
+// can't hear (off, paused, resting, over its spend, at its plan's limit): both wait, and one told long past (it was
+// that, or this Mac was off) is told again, never gone at once
+const DAY = 86400e3
+const QUIET = 27 * DAY
+const LAST = 3 * DAY
+const BOARDS_MAX = 50
+const live = (bot: string, thread: string) => boardsOf(bot, state.workspaces).includes(thread)
+const boardsHere = (bot: string) => (at => (existsSync(at) ? readdirSync(at) : []).filter(f => f.startsWith(taskKey(bot)) && f.endsWith('.json')).map(f => f.slice(taskKey(bot).length, -5)))(join(dir, 'shared'))
+const until = (b: Board) => (b.told ?? (b.quietAt ?? Date.now()) + QUIET) + LAST
+// a workspace deleted (core's dropWs): the days begin on a board it was the last of; its facts, were it private, stay hidden
+// from the others while Recording mode is on (its own mark is gone with it), on every task's board: a bot it was taken back
+// from has some too
+export function taskLeft(ws: Workspace) {
+  const secret = ws.private || state.projects.find(p => p.id === ws.project)?.private
+  const its = [ws.fromBot, ws.keptBy].flatMap(f => (f ? [taskKey(f.id, f.thread)] : []))
+  const at = join(dir, 'shared')
+  const all = secret && existsSync(at) ? readdirSync(at).filter(f => f.startsWith('~') && f.endsWith('.json')).map(f => f.slice(0, -5)) : []
+  for (const key of new Set([...its, ...all])) {
+    const [bot, thread] = key.slice(1).split('~', 2) as [string, string]
+    const last = its.includes(key) && !live(bot, thread)
+    const file = boardFile(key)
+    try {
+      const b = parsed(capped(file))
+      if (!Object.keys(b.keys).length) {
+        if (last) taskDrop(bot, thread)
+        continue
+      }
+      const hide = secret ? Object.values(b.keys).filter(k => k.ws === ws.id) : []
+      for (const k of hide) k.hid = true
+      if (last) (b.quietAt = Date.now()), delete b.told
+      if (last || hide.length) put(file, JSON.stringify(b))
+    } catch (e) {
+      log(`shared ${key}: ${(e as Error).message}`)
+    }
+  }
+}
+export function boardsTidy(now = Date.now()) {
+  if (state.settings?.bots !== true) return
+  for (const bot of state.bots ?? []) {
+    if (!botHears(bot) || limitOf(bot)) continue
+    const all = boardsHere(bot.id)
+    let empty = 0
+    const quiet: { thread: string; file: string; b: Board }[] = []
+    for (const thread of all)
+      try {
+        const file = boardFile(taskKey(bot.id, thread))
+        const b = parsed(capped(file))
+        if (live(bot.id, thread)) {
+          if (b.quietAt !== undefined) delete b.quietAt, delete b.told, put(file, JSON.stringify(b))
+        } else if (Object.keys(b.keys).length) {
+          if (b.quietAt === undefined) (b.quietAt = now), put(file, JSON.stringify(b))
+          quiet.push({ thread, file, b })
+        } else if (b.version) empty++, taskDrop(bot.id, thread) // its last fact removed: no board, and none of BOARDS_MAX
+      } catch (e) {
+        log(`shared ${taskKey(bot.id, thread)}: ${(e as Error).message}`)
+      }
+    quiet.sort((x, y) => x.b.quietAt! - y.b.quietAt!)
+    quiet.forEach(({ thread, file, b }, i) => {
+      try {
+        if (now - b.quietAt! < QUIET && i >= all.length - empty - BOARDS_MAX) return void (b.told !== undefined && (delete b.told, put(file, JSON.stringify(b)))) // told as one too many, and there's room again
+        if (b.told !== undefined && now - b.told < LAST + DAY) return void (now - b.told >= LAST && (taskDrop(bot.id, thread), broadcast({ ev: 'shared', ws: taskKey(bot.id, thread) })))
+        const names = Object.entries(b.keys).filter(([, f]) => !unseen(f)).map(([k]) => k)
+        const shut = !!thread && !bot.threads?.some(t => t.id === thread && !t.archived) // its main chat hears of it then (botReport), whose own board a read there is
+        const what = `The board of facts of ${!thread ? 'your main chat' : shut ? 'that thread' : 'this thread'} has no workspace left and wasn't read for a while: it's deleted on ${dayOf(now + LAST)}. Its keys: ${names.slice(0, 20).join(', ')}${names.length > 20 ? ` and ${names.length - 20} more` : ''}. ${shut ? "This chat can't read it: tell the user if one still matters (your Workspaces tab shows them)." : 'Read it (laki_shared, op list, scope task) to keep it 30 days more, or let it go.'}`
+        ;(b.told = now), put(file, JSON.stringify(b)) // kept first: one the disk doesn't take is never told again each hour
+        if (!botReport(bot.id, what, undefined, thread || undefined)) delete b.told, put(file, JSON.stringify(b))
+      } catch (e) {
+        log(`shared ${taskKey(bot.id, thread)}: ${(e as Error).message}`) // the tidies after this one go on
+      }
+    })
+  }
+}
+// Clear, on the bot's page: yours alone; kept in memory for the toast's Undo
+const cleared = new Map<string, Board>()
 // A191: a deleted bot's boards, into its kept folder (away) and back
 export function taskBoards(bot: string, kept: string, away: boolean) {
   const at = join(dir, 'shared')
@@ -202,7 +284,7 @@ export function taskBoards(bot: string, kept: string, away: boolean) {
   if (files.length) mkdirSync(to, { recursive: true, mode: 0o700 })
   for (const f of files) renameSync(join(from, f), join(to, f))
 }
-export const taskLeft = (f: Workspace['fromBot']) => void (f && !boardsOf(f.id, state.workspaces).includes(f.thread ?? '') && taskDrop(f.id, f.thread ?? ''))
+
 // A334: an agent never writes over a fact of another's (yours too) it doesn't know: it set it itself, or read the board
 // (list) or that key (get) since, or names the board's version, or says replace. What each read, in memory: after a restart
 // one reads again. ponytail: a key a line, never tidied before READS
@@ -223,12 +305,27 @@ export function shared(p: { from?: unknown; ws?: unknown; scope?: unknown; task?
   const ws = t?.key ?? w!.id
   const file = boardFile(ws)
   const b = w ? boardOf(w) : parsed(capped(file))
-  const seen = (f?: { ws?: string }) => !f?.ws || !hidden(state.workspaces.find(x => x.id === f.ws)) // Recording mode: a private workspace's facts are none to the others
+  const seen = (f?: { ws?: string; hid?: true }) => !unseen(f)
   const key = typeof p.key === 'string' ? p.key.trim() : ''
   const toAgent = agentTab(p.from) && { toAgent: true as const } // F76: laki shared fences what an agent reads (tools.ts factsSaid)
   const who = agentTab(p.from)?.id ?? (typeof p.byBot === 'string' && p.byBot ? `bot:${p.byBot}` : undefined) // none: you, never held
-  const plain = ({ tab: _t, v: _v, ...f }: Board['keys'][string]) => f
-  if (p.op === 'list') return noteRead(who, ws, b.version), { version: b.version, ...toAgent, keys: Object.entries(b.keys).filter(([, v]) => seen(v)).map(([k, v]) => ({ key: k, ...plain(v) })) }
+  const plain = ({ tab: _t, v: _v, hid: _h, ...f }: Board['keys'][string]) => f
+  if (t && (p.op === 'boards' || p.op === 'clear' || p.op === 'unclear')) { // A335: the bot's page: its boards with no workspace, Clear and its Undo
+    if (who) throw new Error('op: get, set, rm or list')
+    const { bot, thread = '' } = p.task as { bot: string; thread?: string }
+    if (p.op === 'boards') return { boards: boardsHere(bot).filter(x => !live(bot, x)) }
+    if (p.op === 'clear') cleared.set(ws, b), taskDrop(bot, thread)
+    else {
+      const was = cleared.get(ws)
+      if (!was || existsSync(file)) throw new Error(was ? 'this board has new facts since: the cleared ones stay gone' : "Laki restarted since: the cleared facts can't come back")
+      put(file, JSON.stringify(was)), cleared.delete(ws)
+    }
+    broadcast({ ev: 'shared', ws })
+    return { ok: true }
+  }
+  const alone = !!t && !!Object.keys(b.keys).length && !live(...(ws.slice(1).split('~', 2) as [string, string]))
+  if (alone && who) (b.quietAt = Date.now()), delete b.told, put(file, JSON.stringify(b)), broadcast({ ev: 'shared', ws })
+  if (p.op === 'list') return noteRead(who, ws, b.version), { version: b.version, ...toAgent, ...(alone && { until: until(b) }), keys: Object.entries(b.keys).filter(([, v]) => seen(v)).map(([k, v]) => ({ key: k, ...plain(v) })) }
   keyOk(key)
   const had = Object.hasOwn(b.keys, key) ? b.keys[key] : undefined
   if (p.op === 'get') return noteRead(who, ws, b.version, key), { version: b.version, ...toAgent, key, ...((had && seen(had) && plain(had)) || { value: null }) }
@@ -254,7 +351,7 @@ export function shared(p: { from?: unknown; ws?: unknown; scope?: unknown; task?
     b.keys[key] = { value: p.value, by, at: Date.now(), v: b.version, ...(who && { tab: who }), ...(t?.ws && { ws: t.ws }) }
   }
   const text = JSON.stringify(b)
-  if (Buffer.byteLength(text) > SHARED_MAX) throw new Error('the board is full: 64 KB at most (rm some)')
+  if (p.op === 'set' && Buffer.byteLength(text) > SHARED_MAX) throw new Error('the board is full: 64 KB at most (rm some)')
   put(file, text)
   broadcast({ ev: 'shared', ws }) // Info's Shared facts load it again
   changed() // A72: viewTick moves: laki mcp's laki://ws/<id>/shared subscribers look again
