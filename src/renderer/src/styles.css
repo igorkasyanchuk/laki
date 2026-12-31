@@ -1790,7 +1790,7 @@ button.fold-more { padding: 0; min-height: 20px; font-size: var(--fs-2); }
 .sp-tools > svg { margin: 0 4px 0 2px; flex: none; }
 .sp-tools input { flex: 1; min-width: 0; border: none; background: none; padding: var(--sp-2) var(--sp-1); }
 .sp-make { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-2); }
-.sp-make input { padding: var(--sp-2) var(--sp-3); }
+.sp-make input { padding: var(--sp-2) var(--sp-3); } .sp-ren { flex: 1; min-width: 0; height: var(--h-s); padding: 0 var(--sp-2); font: inherit; }
 .sp-body { flex: 1; overflow: auto; min-height: 0; padding: var(--sp-2) 0 20px; }
 .sp-body.info-body { padding: var(--sp-2) var(--sp-5) 20px; }
 .sp-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-4) var(--sp-1) var(--sp-4); font-size: var(--fs-3); cursor: var(--cur-act); white-space: nowrap; color: var(--fg); }

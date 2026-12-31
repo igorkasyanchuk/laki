@@ -52,7 +52,7 @@ export const notAgent = (p: Params, what: string) => {
 // cmdAsk). ponytail: the Done check's scripts, a scheduled task's agent (its profile's sandbox) and git hooks a repo keeps
 // in its tree (husky's core.hooksPath) still run outside it, as the user
 // the editor's and Changes' writes (files.ts): the daemon's own, outside any sandbox and any agent's permission prompts
-const FILE_EDITS = new Set(['fileWrite', 'fileNew', 'fileUndo', 'hunkUndo', 'hunkRedo'])
+const FILE_EDITS = new Set(['fileWrite', 'fileNew', 'fileMove', 'fileCopy', 'fileRm', 'fileUndo', 'hunkUndo', 'hunkRedo'])
 // S7: what runs a file it wrote as a page or a program: its default app, or a browser (its page's scripts, on file://)
 const fileApp = (app: unknown) => app === 'default' || (typeof app === 'string' && Object.hasOwn(core.BROWSERS, app))
 const GIT_PATH = /(^|[\\/])\.git([\\/]|$)/i // .git/config, .git/hooks: what git runs as you
@@ -266,7 +266,7 @@ export function agentNo(method: string, p: Params) {
   else if (FILE_EDITS.has(method) && core.agentCaller(p.from)) {
     // S2: its own workspace's files (it writes those itself anyway), never git's own: another's is the user's to change
     if (core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error("an agent can change files in its own workspace only (ask the user)")
-    if (GIT_PATH.test(String(p.path ?? ''))) throw new Error("an agent can't change a workspace's .git through Laki")
+    if ([p.path, p.to].some(x => GIT_PATH.test(String(x ?? '')))) throw new Error("an agent can't change a workspace's .git through Laki")
   }
   else if (PLAN_OWN.has(method) && core.agentCaller(p.from)) {
     // its own project's specs and brainstorms only (none named: planList's are its own project's)

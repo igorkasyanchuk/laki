@@ -1673,6 +1673,9 @@ line, after the tab restarts.
   any editor, Finder (shows it), a terminal (in its folder);
   or copies its path. Changed files are colored (modified, new, deleted) and their
   folders get a dot. Refresh, collapse all.
+  A right click also has *Rename…*, *Duplicate* and *Delete*. A rename never goes over a file that's there, and the file's open preview goes
+  with it. *Delete* isn't the Trash: Laki keeps what it was, and *Undo* in the toast puts it back. Where it can't (no git repo, a link, a file
+  over 20 MB) it asks first; a folder over 200 files or 20 MB is Finder's to delete.
 - *Changes*: the files changed against the base branch (committed, uncommitted and new) with +/−; click one
   for its diff, with links to preview the file or open it in the editor (*Expand all* opens every file's, then
   *Collapse all* closes them); the button beside it shows the diffs in two columns, old and new side by side like
@@ -3958,6 +3961,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | select, hold ⌥ | the pill offers more: *New workspace* (the new-workspace page with the text as its prompt), *New tab here* (your default agent, started with it), *Ask Laki AI*, *Another agent or bot…* (its words, signed, in that one's box) |
 | ⌘← / ⌘→, ⌥← / ⌥→, ⌘⌫ | in a terminal: the line's start / end, a word back / on, delete the line (Settings › Terminal) |
 | ↑ ↓ → ← Home End (the Files tab) | move, open a folder or go into it, close it or go up, the ends; ⏎ opens, ⌘⏎ opens in the editor, Tab leaves the list |
+| F2, ⌘⌫ (the Files tab) | rename the file or folder in its row, delete it (its toast has *Undo*) |
 | Space (a file's row focused) | Quick Look (macOS): the file in macOS's preview, from Changes, the Review tab's files, Files and Artifacts; also in a file's right click. Not for a deleted file or a workspace on an SSH host or in the cloud |
 | Drag a file's row out | The file itself to Finder, Slack, a mail or a browser's upload box: from Changes, the Review tab's files, Files, Artifacts and a turn's files in the Reader. Only a file on this Mac (not an SSH host's or a cloud workspace's, not from a phone) |
 | ⌘E | open in the editor |

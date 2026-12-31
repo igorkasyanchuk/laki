@@ -756,6 +756,13 @@ test('an SSH host: hostSync follows the branch, sleep refused, diff and stats, a
   await assert.rejects(rig.rpc('fileNew', { ws: fw.id, path: 'a.txt' }), (e: Error) => e.message === 'a.txt is there already')
   assert.deepEqual(await rig.rpc('fileNew', { ws: fw.id, path: 'sub/new.txt' }), { path: 'sub/new.txt' })
   assert.deepEqual(await rig.rpc('fileNew', { ws: fw.id, path: 'made/deep', dir: true }), { path: 'made/deep' })
+  // U184: renamed, copied and deleted there too
+  assert.deepEqual(await rig.rpc('fileMove', { ws: fw.id, path: 'sub/new.txt', to: "sub/it's.txt" }), { path: "sub/it's.txt" })
+  assert.deepEqual(await rig.rpc('fileCopy', { ws: fw.id, path: "sub/it's.txt" }), { path: "sub/it's copy.txt" })
+  await assert.rejects(rig.rpc('fileMove', { ws: fw.id, path: "sub/it's.txt", to: "sub/it's copy.txt" }), /it's copy\.txt is there already/)
+  assert.match((await rig.rpc('fileRm', { ws: fw.id, path: "sub/it's copy.txt" })).ask, /git repo/)
+  assert.deepEqual(await rig.rpc('fileRm', { ws: fw.id, path: "sub/it's copy.txt", sure: true }), {})
+  await rig.rpc('fileMove', { ws: fw.id, path: "sub/it's.txt", to: 'sub/new.txt' })
   assert.ok(statSync(join(plain, 'made/deep')).isDirectory())
   assert.deepEqual(await rig.rpc('fileRead', { ws: fw.id, path: 'img.png' }), { size: 4, image: `data:image/png;base64,${Buffer.from('png!').toString('base64')}` })
   assert.deepEqual(await rig.rpc('fileRead', { ws: fw.id, path: 'huge.png' }), { size: (10 << 20) + 1 })

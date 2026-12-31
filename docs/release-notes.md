@@ -33,6 +33,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Shell tabs mark their commands with nothing to set up (zsh, bash, fish): a bar beside each, red when it failed. Settings › Terminal › Shell turns it off.
 - A workspace you come back to after a day says where you left off: what you asked, what it did, what came since, and its next step. Also `laki recap <ws>`.
 - The Files tab works from the keyboard as a tree: arrows move, open and close folders, ⏎ opens, ⌘⏎ opens in the editor, Tab leaves it.
+- The Files tab renames (F2), duplicates and deletes (⌘⌫) a file or folder; a delete has Undo.
 
 ## 0.120.0 · Dec 31, 2026
 

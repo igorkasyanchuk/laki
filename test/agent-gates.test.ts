@@ -28,8 +28,9 @@ test("S2: an agent's rm asks the user; files and tabs are its own workspace's; n
   assert.ok((await rig.rpc('files', { ws: two.id })).files.includes('README.md'), 'you: any')
   await assert.rejects(rig.rpc('fileNew', { ws: two.id, path: 'x.txt', from }), /its own workspace only/)
   await assert.rejects(rig.rpc('fileWrite', { ws: two.id, path: 'README.md', text: 'x', force: true, from }), /its own workspace only/)
-  for (const m of ['fileUndo', 'hunkUndo', 'hunkRedo']) await assert.rejects(rig.rpc(m, { ws: two.id, path: 'README.md', id: 'x', hunk: '', from }), /its own workspace only/, m)
+  for (const m of ['fileMove', 'fileCopy', 'fileRm', 'fileUndo', 'hunkUndo', 'hunkRedo']) await assert.rejects(rig.rpc(m, { ws: two.id, path: 'README.md', to: 'x', id: 'x', hunk: '', from }), /its own workspace only/, m)
   for (const path of ['.git/hooks/pre-commit', 'a/../.git/config', '.GIT/config']) await assert.rejects(rig.rpc('fileNew', { ws: one.id, path, from }), /\.git through Laki/, path)
+  await assert.rejects(rig.rpc('fileMove', { ws: one.id, path: 'README.md', to: '.git/hooks/pre-commit', from }), /\.git through Laki/)
   await rig.rpc('fileNew', { ws: one.id, path: 'notes.txt', from })
   assert.ok(existsSync(join(one.path, 'notes.txt')))
   await rig.rpc('fileNew', { ws: two.id, path: 'yours.txt' }) // yours: anywhere

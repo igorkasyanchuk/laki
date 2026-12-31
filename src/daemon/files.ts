@@ -427,7 +427,7 @@ export async function fileWeb(o: { ws: string; path: string; at?: 'base' | 'bran
 // ---------- revert: Changes' hunks, a few lines of one, or a whole file back to the base, each with an Undo
 
 // a patch to take back (git apply -R), or files as they were (a blob's id, none: there was no file)
-type Undo = { id: string; at: number; patch?: string; files?: { path: string; blob?: string }[] }
+type Undo = { id: string; at: number; patch?: string; files?: { path: string; blob?: string; x?: true }[]; gone?: true; dirs?: string[] } // gone: U184's Delete (fileMoves.ts): dirs its folders, x a program
 // kept on disk too, so a restart (every update) keeps them: <data>/undos/<ws>.json (the folder 0700, each file 0600,
 // writeAtomic), read the first time a workspace's are asked for, written as one is kept or used, gone with the
 // workspace (dropWs: undoDrop). A record whose patch is over UNDO_DISK stays in memory only, as before. Not in the
@@ -459,7 +459,7 @@ function undosSet(ws: string, l: Undo[]) {
   }
 }
 export const undoDrop = (ws: string) => void (undos.delete(ws), (f => f && rmSync(f, { force: true }))(undoFile(ws)))
-function keepUndo(ws: Workspace, u: Omit<Undo, 'id' | 'at'>) {
+export function keepUndo(ws: Workspace, u: Omit<Undo, 'id' | 'at'>) {
   const id = randomBytes(6).toString('hex')
   undosSet(ws.id, [...undosOf(ws.id), { ...u, id, at: Date.now() }].slice(-UNDOS))
   return { id }
@@ -595,11 +595,18 @@ export async function hunkRedo(o: { ws: string; id: string }) {
   const u = list.find(x => x.id === o.id)
   if (!u) throw new Error('nothing to undo')
   if (u.patch) await apply(ws, u.patch, true)
+  if (u.gone) {
+    for (const p of [...(u.dirs ?? []), ...(u.files ?? []).map(f => f.path)]) inside(ws, p)
+    await exec(ws, 'sh', ['-c', 'for f do if [ -e "$f" ] || [ -L "$f" ]; then echo "$f is there again" >&2; exit 1; fi; done', 'sh', ...(u.files ?? []).map(f => f.path)]).catch(e => { throw new Error(firstLine(e)) })
+    if (u.dirs?.length) await exec(ws, 'mkdir', ['-p', '--', ...u.dirs])
+  }
   for (const f of u.files ?? []) {
     inside(ws, f.path)
     if (!f.blob) await rmFile(ws, f.path)
     else await exec(ws, 'sh', ['-c', 'mkdir -p "$(dirname "$2")" && git cat-file blob "$1" > "$2"', 'sh', f.blob, f.path])
   }
+  const run = (u.files ?? []).filter(f => f.x).map(f => f.path)
+  if (run.length) await exec(ws, 'chmod', ['+x', ...run.map(p => `./${p}`)])
   undosSet(ws.id, list.filter(x => x !== u))
   return {}
 }

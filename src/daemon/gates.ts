@@ -298,6 +298,9 @@ export const GATES: Record<string, Gate> = {
   failDismiss: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   wsRecap: { who: 'from', agent: { no: 'read where you left off (the user’s)' }, remote: 'full' }, // F123
   fileNew: { who: 'from', agent: 'own', remote: 'full' },
+  fileMove: { who: 'from', agent: 'own', remote: 'full' }, // U184
+  fileCopy: { who: 'from', agent: 'own', remote: 'full' },
+  fileRm: { who: 'from', agent: 'own', remote: 'full' },
   coverage: { who: 'from', agent: 'own', remote: 'answer', read: true, client: { scope: 'read', ws: 'ws' } }, // F24: an LCOV report that's there; a client's: laki_diff's untested
   fileRead: { who: 'from', agent: 'own', remote: 'answer', read: true },
   fileSave: { who: 'from', agent: 'own', remote: 'full' }, // an agent's: its own workspace's folder, or none (_global)

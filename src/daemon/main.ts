@@ -82,7 +82,7 @@ import * as tgMod from './telegram.ts'
 import * as slackMod from './slack.ts'
 import * as serversMod from './servers.ts'
 import * as roomsMod from './botRooms.ts'
-import { policy, policyTick } from './policy.ts'; import { health } from './health.ts'; import { looked, wsRecap } from './recap.ts'
+import { policy, policyTick } from './policy.ts'; import { health } from './health.ts'; import { looked, wsRecap } from './recap.ts'; import { fileCopy, fileMove, fileRm } from './fileMoves.ts'
 import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
 import * as briefsMod from './briefs.ts'
@@ -758,7 +758,7 @@ const api = {
   wsBase: (p: In<typeof filesMod.wsBase>) => filesMod.wsBase(p),
   stopGo: (p: In<typeof stopGo>) => stopGo(p), dayMore: (p: In<typeof dayMore>) => dayMore(p), wsCapRaise: (p: In<typeof wsCapRaise>) => wsCapRaise(p), // Needs you's Raise +$n and Continue on a workspace over its cap or today's (cap.ts)
   files: (p: { ws: string; project?: string; ignored?: boolean; under?: string; lines?: string }) => filesMod.files(p.ws, p.project, { ignored: p.ignored === true, ...(typeof p.under === 'string' && { under: p.under }), ...(typeof p.lines === 'string' && { lines: p.lines }) }),
-  fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p), wsRecap: (p: In<typeof wsRecap>) => wsRecap(p),
+  fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p), fileMove: (p: In<typeof fileMove>) => fileMove(p), fileCopy: (p: In<typeof fileCopy>) => fileCopy(p), fileRm: (p: In<typeof fileRm>) => fileRm(p), wsRecap: (p: In<typeof wsRecap>) => wsRecap(p),
   fileRead: (p: In<typeof filesMod.fileRead>) => filesMod.fileRead(p),
   toolPic: (p: In<typeof toolPic>) => toolPic(p), // C11: a picture its agent read or took, for the Reader's tool line (showFile.ts)
   coverage: (p: In<typeof filesMod.coverage>) => filesMod.coverage(p), // F24

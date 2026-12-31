@@ -1323,6 +1323,12 @@ export function App() {
     setOpenFiles(l => l.filter(x => !(x.ws === f.ws && fileKey(x) === fileKey(f))))
     if (next && fileKey(mine.find(x => fileKey(x) === shownFile[f.ws]) ?? mine.at(-1)!) === fileKey(f)) setShownFile(m => ({ ...m, [f.ws]: fileKey(next) }))
   }
+  // U184: the previews of a renamed file, or of a folder's, on their new path, an unsaved edit with them
+  const movedFile = (id: string, a: string, b: string) => {
+    const at = (p: string) => (p === a || p.startsWith(`${a}/`) ? b + p.slice(a.length) : p)
+    setOpenFiles(l => l.map(f => (f.ws === id && !f.storage && !f.ext ? { ...f, path: at(f.path) } : f)))
+    setShownFile(m => (m[id] ? { ...m, [id]: at(m[id]) } : m))
+  }
   const closePreview = async () => void (previewed && (await closeFile(previewed)))
   // a terminal's ⌘-clicked file:// link: a file of the tab's workspace in the preview, anything else as Finder would
   // (main's open-path, which follows links: a workspace's file by its real path too); a host's only in the preview,
@@ -2219,7 +2225,7 @@ export function App() {
   const { runMenu, runScript } = runMenuOf({ ask, call, openPort, goTab, runDev, setDialog, settings, tab, toast, view, ws })
   // what the side panel and the full review call, an artifact's ways out (PanelApis.tsx); fileMenu: app's, below, called later
   const { artMenu, rmArts, rmOk, artPage, asFile, inBrowser, inViewer, panelApi, revealArt, reviewApi, sendPhone } = panelApisOf({
-    base, call, copy, done, earn, extItems, fail, fileMenu: (...a: Parameters<typeof fileMenu>) => fileMenu(...a), intoAgent, openFile, openMenu, selectTab,
+    base, call, copy, done, earn, extItems, fail, fileMenu: (...a: Parameters<typeof fileMenu>) => fileMenu(...a), intoAgent, movedFile, openFile, openMenu, selectTab,
     setArtView, setDialog, settings, simFloated, tabByWs, toast, view,
   })
 

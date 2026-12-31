@@ -108,6 +108,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/pr.ts` | branches followed, PR scans, `autoPR` and the PR switches' messages, merge when green, the side panel's PR calls |
 | `src/daemon/gitlab.ts` | GitLab through glab: `forgeOf` (a project's origin), its MR as a `PR` (`forge: 'gitlab'`), pipeline jobs as checks, the MR actions, issues, Ship's `shipMr` |
 | `src/daemon/files.ts` | the diff against the base and its size (`statOf`; its `fp`, a mark of the diff's content, A4), `splitPlan` (X9: laki split --dry's files and their imports for shared/split.ts), Changes' revert and redo, the side panel's files; `mergeCheck` (#C1): where merging the base in conflicts, each file's places and kind |
+| `src/daemon/fileMoves.ts` | U184: the Files tab's rename, duplicate and delete (`fileMove`, `fileCopy`, `fileRm`), its Undo kept by files.ts `keepUndo` |
 | `src/daemon/db.ts` | #1: a SQLite database for Files (fileRead's `db`, `dbRead`): its tables with their counts and schema, a table's first 200 rows sorted and filtered, a SELECT-only query; read-only `node:sqlite`; pure; run in a worker (`dbWorker.ts`, files.ts' `dbOf`: 5 s, 256 MB) |
 | `src/daemon/dbWorker.ts` | `dbRead` off the daemon's main thread (`out/main/dbWorker.js`) |
 | `src/daemon/flowSamples.ts` | each event's fields on a made-up PR and workspace, for a workflow tried on one nothing sent yet (`flowEvent`) |
