@@ -37,6 +37,8 @@ import { sentLine } from '../shared/sent.ts'
 import type { AskSaid, Facts, Past, UpdateDone } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
 import type { FixtureExpect, FlowRun, FlowView, WorkflowItem } from '../shared/workflow.ts'
+import type { Recap } from '../shared/types.ts'
+import { ago } from '../shared/widget.ts'
 import { logSays } from '../shared/pageLog.ts'
 import { atOrThrow, describe } from '../shared/when.ts'
 import { resumeCmd } from '../shared/resume.ts'
@@ -732,6 +734,14 @@ async function main() {
       const rows = nextRows(v, typeof flags.project === 'string' ? flags.project : undefined)
       if (flags.count) return out(rows.length, String(rows.length))
       return out(rows.map(r => ({ ...r, untrusted: true })), nextText(rows, process.stdout.isTTY ? process.stdout.columns : undefined)) // untrusted: a PR's title, a question's words are others'
+    }
+    case 'recap': {
+      // F123: where a workspace stands since you were last in it, as its strip says it
+      if (!rest[0]) throw new Error('laki recap <ws>')
+      const r = await rpc<Recap | null>('wsRecap', { ws: rest[0], from: caller() })
+      if (!r) return out(null, 'nothing to say: you were there within a day, or no turn has ended there yet')
+      const { files, add, del, check } = r.did
+      return out({ ...r, untrusted: true }, [`you were there ${ago(r.at)}`, ...(r.asked ? [`you asked   ${oneLine(r.asked)}`] : []), `it did      ${files} file${files === 1 ? '' : 's'} +${add} -${del}${check ? `, its check ${check}` : ''}`, `since then  ${r.since.map(s => oneLine(s)).join(' · ') || 'nothing new'}`].join('\n'))
     }
     case 'client': {
       // T1: trusted clients (daemon/clients.ts): an app outside Laki with a token of its own; add and rotate ask in the window

@@ -3212,6 +3212,12 @@ next Ship opens a new PR; it waits while an agent works or asks you something, o
 (none while it works, nor for conflicts or failing CI: the row's own marks show those). Settings › Layout › *One next
 step* turns it off.
 
+### Where you left off
+
+In a workspace no window showed for a day, a card over the prompt box says what you asked last, what that turn
+changed (a click opens it in Changes), what came since (its PR, turns that ended, commits its base gained) and its next step. ×, the
+button or your next message puts it away. Laki's own facts: no model, no call to GitHub. Settings › General › *Say where I left off*.
+
 ### Done check
 
 "Done" usually means the agent stopped talking. With a project's Done check, it means its work passed. Tick what runs
@@ -5059,6 +5065,7 @@ laki new app --after-limit --prompt "…"                 # its agent once the p
 laki new . --preset codex --prompt "…"                  # in a Laki tab: . is its own project (an agent's /laki:new)
 laki ls [--json]
 laki next [--project app] [--count] [--json] # what needs you now, over every workspace: questions (a bot's, a waiting workflow run's and a window's too), what broke, what can move on
+laki recap <ws>                            # where a workspace you left over a day ago stands: what you asked, what it did, what came since
 laki limits [--agent claude] [--json]      # each plan's use and when it resets (agents: laki_limits over MCP)
 laki limits --use-reset [account]          # spend one of a Codex account's plan-limit resets, after your yes on Laki's card
 laki load [--json]                         # the Mac's memory pressure and load: agents ask before a heavy build or test run

@@ -23,6 +23,7 @@ short version.
 - **Looping**: a Claude Code agent failing the same command with the same error (3 times in a row, or 5 in a turn)
   shows *looping ×n* on its row, in Needs you and on the Board, with *Nudge*, *Stop* and *Let it work*, and a phone push
   (Settings › Notifications › *An agent loops*).
+- **Where you left off**: a workspace you come back to after a day says what you asked, what it did and what came since.
 - **One next step**: first in a workspace's ⋯ menus (⌘G does it) and, if you like, a chip on each row: what it needs
   from you now: answer, fix CI, resolve conflicts, merge, review its changes, ship, archive.
 - **The agent's plan, live**: an agent's own to-do list under its tab, ticking off as it goes, and *2/5* on its row; a

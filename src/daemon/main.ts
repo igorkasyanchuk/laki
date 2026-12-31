@@ -82,7 +82,7 @@ import * as tgMod from './telegram.ts'
 import * as slackMod from './slack.ts'
 import * as serversMod from './servers.ts'
 import * as roomsMod from './botRooms.ts'
-import { policy, policyTick } from './policy.ts'; import { health } from './health.ts'
+import { policy, policyTick } from './policy.ts'; import { health } from './health.ts'; import { looked, wsRecap } from './recap.ts'
 import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
 import * as briefsMod from './briefs.ts'
@@ -758,7 +758,7 @@ const api = {
   wsBase: (p: In<typeof filesMod.wsBase>) => filesMod.wsBase(p),
   stopGo: (p: In<typeof stopGo>) => stopGo(p), dayMore: (p: In<typeof dayMore>) => dayMore(p), wsCapRaise: (p: In<typeof wsCapRaise>) => wsCapRaise(p), // Needs you's Raise +$n and Continue on a workspace over its cap or today's (cap.ts)
   files: (p: { ws: string; project?: string; ignored?: boolean; under?: string; lines?: string }) => filesMod.files(p.ws, p.project, { ignored: p.ignored === true, ...(typeof p.under === 'string' && { under: p.under }), ...(typeof p.lines === 'string' && { lines: p.lines }) }),
-  fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p),
+  fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p), wsRecap: (p: In<typeof wsRecap>) => wsRecap(p),
   fileRead: (p: In<typeof filesMod.fileRead>) => filesMod.fileRead(p),
   toolPic: (p: In<typeof toolPic>) => toolPic(p), // C11: a picture its agent read or took, for the Reader's tool line (showFile.ts)
   coverage: (p: In<typeof filesMod.coverage>) => filesMod.coverage(p), // F24
@@ -911,7 +911,7 @@ const api = {
   screen: async (p: { target: string; lines?: number; by?: string; all?: boolean; reply?: boolean; full?: boolean; offset?: number; from?: unknown }) => (await crossAsk(p, 'screen'), p.reply === true ? screenReply(p.target, p.lines, p.by, { full: p.full === true, ...(Number.isFinite(p.offset) && { offset: Number(p.offset) }) }) : core.screen(p.target, p.lines, p.by, p.all === true)), // reply: its whole last answer (reply.ts)
   input: async (p: { tab: string; data: string; from?: unknown }, c) => (stringOnly(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), escBy(p), typed(p, String(p.tab), p.data), warmTyped(p.tab), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
   resize: (p: { tab: string; cols: number; rows: number }, c) => core.resize(p.tab, p.cols, p.rows, c),
-  view: (p: Parameters<typeof core.setView>[1], c) => c && (core.setView(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
+  view: (p: Parameters<typeof core.setView>[1], c) => c && (core.setView(c, p), looked(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
   detach: (p: { tab: string }, c) => c && core.sessions.get(p.tab)?.detach(c),
   watchLimits: (p: { now?: number }) => core.watchLimits(p.now), // tests move the clock
   scheduleSet: ({ from, madeBy: _, ...p }: In<typeof scheduleMod.scheduleSet>) => {
@@ -2380,7 +2380,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
       } catch (e) { if (m.id !== undefined) c.send({ id: m.id, error: (e as Error).message }) }
     })
     ws.on('close', () => {
-      core.clients.delete(c)
+      core.clients.delete(c), looked(c)
       cids.delete(`conn ${c.id}`)
       if (wrappers.has(c)) wrapperSet(c, false) // the last wrapping window gone: plain from now (keychain.ts)
       for (const s of core.sessions.values()) s.detach(c)

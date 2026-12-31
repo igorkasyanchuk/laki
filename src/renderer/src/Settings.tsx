@@ -289,6 +289,7 @@ export type AppSettings = Paint & {
   readerScroll?: boolean // the Reader scrolls to the latest as you send (unset: on)
   sendKey?: 'mod' // a chat's box sends with ⌘⏎ (unset: ⏎)
   nextStep?: boolean // One next step: the first item of a workspace's ⋯ menus, ⌘G (unset: on)
+  recap?: boolean // F123: unset is on
   livePlan?: boolean // the agent's plan, live: its to-do list under its tab and on its row (unset: on)
   doneCheck?: boolean // Done means checked: projects' checks as turns end (unset: on)
   copyIgnored?: boolean // new worktrees get every ignored file (unset: off)
@@ -2211,6 +2212,9 @@ export function SettingsPage(p: {
                 </Switch>
                 <Switch className="switch-row" on={s.nextStep !== false} onChange={v => set({ nextStep: v })}>
                   <Says title="One next step" hint="What the workspace needs from you now (answer, fix CI, merge, ship, archive…) first in its ⋯ menus, and ⌘G does it; Sidebar rows › Next step puts it on each row too" />
+                </Switch>
+                <Switch className="switch-row" on={s.recap !== false} onChange={v => set({ recap: v })}>
+                  <Says title="Say where I left off" hint="In a workspace you come back to after a day: what you asked last, what it did and what came since, over its box. Facts Laki has, no model" />
                 </Switch>
                 <Switch className="switch-row" on={s.reader !== false} onChange={v => set({ reader: v })}>
                   <Says title="Reader view" hint="A Terminal | Reader switch on Claude Code and Codex tabs: the chat as a conversation" />

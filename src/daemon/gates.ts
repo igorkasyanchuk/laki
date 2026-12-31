@@ -296,6 +296,7 @@ export const GATES: Record<string, Gate> = {
   elicitAnswer: { who: 'from', agent: { no: "answer an MCP server's question (the user does, on its card)" }, remote: 'answer' },
   events: { who: 'from', agent: 'ok', remote: 'no' },
   failDismiss: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  wsRecap: { who: 'from', agent: { no: 'read where you left off (the user’s)' }, remote: 'full' }, // F123
   fileNew: { who: 'from', agent: 'own', remote: 'full' },
   coverage: { who: 'from', agent: 'own', remote: 'answer', read: true, client: { scope: 'read', ws: 'ws' } }, // F24: an LCOV report that's there; a client's: laki_diff's untested
   fileRead: { who: 'from', agent: 'own', remote: 'answer', read: true },
@@ -799,7 +800,7 @@ export function clientMethod(method: string, scopes: readonly string[]): undefin
 // an agent's settingsSet (main.ts agentNo): the settings it may change, how Laki looks and is laid out. Any other is the
 // user's, refused as a change (sent back unchanged is fine: Settings saves them all), and so is a key nobody listed:
 // AGENT_SETTINGS_NO names the rest of the Settings type on purpose (test/settings-gates.test.ts fails on one in neither)
-export const AGENT_SETTINGS_OK = new Set('theme themeAuto clock updateDot projectBadges rowSwipe haptics termPictures termSticky termCursorGlide \
+export const AGENT_SETTINGS_OK = new Set('recap theme themeAuto clock updateDot projectBadges rowSwipe haptics termPictures termSticky termCursorGlide \
 screenReader sayTools themeLight themeDark fontSize scrollback fontFamily uiFont uiSize accent radius density pageZoom pointerHand highContrast motion backdrop vertText diffLook diffPalette iconPack iconWidth iconSize glass glassWindow glassSide glassTerm glassGlow glassGrain hoverLight glassLevel hdrGlow refraction sideClear translucent design sideStyle sideLook projectLook dimPanes wsTint projTint termPad paneInset menus layouts tabsAt panelAt predictTyping splitNew statusBar loadPill toolbar toolbarSeen keyOverlay guestKeys prIcon prMarks groupCount hideEmpty hideWorkers sideView simpleRow rowMarks finishedRows timers contextMeter costs progressAt progressLook reader readerScroll readerTimes railLabels sideRight railAutoHide railShells railBrowsers railOrder railHide railColors railPlans deskTiles deskTabs aiGlow floaterStyle dockIcon fun videoButton timerButton'.split(' '))
 // the user's (each a reason: what runs, as whom and where; what's kept or deleted; what reaches a model, the network or
 // the user's attention; keys and answers; secrets): Global memory, workflows' variables, the storage and worktree

@@ -7,7 +7,7 @@ import type { TabView, TurnKept } from '../../shared/types'
 import { turnFacts, turnWords } from './text'
 import { Icon, type MenuItem, useMenu } from './ui'
 
-export type TurnApi = { list: (tab: string) => Promise<TurnKept[]>; show: (t: TurnKept) => void; rewind: (t: TurnKept) => Promise<unknown>; fork: (t: TurnKept) => void }
+export type TurnApi = { list: (tab: string) => Promise<TurnKept[]>; show: (t: Pick<TurnKept, 'n'>) => void; rewind: (t: TurnKept) => Promise<unknown>; fork: (t: TurnKept) => void }
 const SHOWN = 30 // the newest: the strip stays a line, the list a screen
 const SAID = 60 // a prompt in the list: its start (turns.ts keeps 160), the menu stays narrow
 

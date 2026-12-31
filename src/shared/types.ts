@@ -456,6 +456,7 @@ export type SetupFail = { code: number; tab: string; at: number; lines: string[]
 export type ClosedTab = { tab?: string /* R93: the closed tab's id (its long-turn files) */; draft?: string; name: string; kind: 'agent' | 'shell'; preset?: string; profile?: string; resumeId?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; account?: string; cmd?: string; cwd?: string; at: number; spent?: number /* its chat's cost as it closed: taken off the workspace's spentClosed if it's resumed */ }
 export type Workspace = {
   id: string
+  seen?: { at: number; pr?: SeenPR } // F123: when a window last left it, and its PR then (daemon/recap.ts)
   parent?: string // stacked (stack.ts): cut from this workspace's branch; parentBase its base then, parentTip its branch's commit then, parentMerged: its PR merged (Move onto)
   parentBase?: string
   parentTip?: string
@@ -939,6 +940,9 @@ export type TurnFile = { path: string; add: number; del: number; status: string;
 // F112: do the branch's new tests fail on the code before it (prove.ts): proved: there they fail and here they pass; same: they
 // pass there too; red: they fail here; unsure: they couldn't run there. n: how many failed there, when the output says
 export type Proved = { verdict: 'proved' | 'same' | 'red' | 'unsure'; files: string[]; n?: number; why?: string; out?: string }
+// F123: how a workspace was as you last left it (Workspace.seen), and what came since (daemon/recap.ts)
+export type SeenPR = { n: number; state: string; checks: string; review?: string }
+export type Recap = { at: number; asked?: string; did: { tab: string; n: number; files: number; add: number; del: number; check?: 'passed' | 'failed' }; since: string[] }
 export type TurnKept = { n: number; tab: string; name: string; prompt?: string; started?: number; ended: number; before: string; after: string; add: number; del: number; count: number; files: TurnFile[]; cost?: number; rewind?: number; skipped?: { path: string; bytes: number }[] /* R194: untracked files too big for its snapshots: never undone, rewound or forked */ }
 export type TurnChanges = { at: number; add: number; del: number; n: number; files: TurnFile[]; risk?: RiskLine /* B1: its riskiest changed line, masked (walk.ts topRiskLine) */ } // n: how many files; files: the first TURN_FILES
 export const WHEN_DONE = ['sleep', 'lock', 'shutdown'] as const
@@ -1168,6 +1172,7 @@ export type Settings = {
   readerTimes?: boolean // F6: the Reader's small lines of when a message was sent and a turn's end, length and cost (on unless false)
   sendKey?: 'mod' // a chat's box sends with ⌘⏎, ⏎ a new line (unset: ⏎ sends, ⇧⏎ a new line): keys.ts sendIs
   nextStep?: boolean // One next step: first in a workspace's ⋯ menus, ⌘G (on unless false); a row's chip with rowMarks.step
+  recap?: boolean // F123: a workspace you come back to after a day says where you left off (on unless false)
   livePlan?: boolean // the agent's plan, live: its to-do list on its tab and row, a plan it asks you to approve as a card (on unless false)
   radar?: boolean // Collision radar: worktrees whose changes meet another's, or what landed on their base (off unless true; overlapCheck asks for one)
   reviewsFor?: boolean // U358: Needs you's Reviews for you, and GitHub asked for them (reviewsFor.ts; off unless true)
@@ -2463,7 +2468,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 537
+export const API = 538
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

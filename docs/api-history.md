@@ -546,3 +546,4 @@ needs no bump: `settingsSet` keeps any field.
 535: `widgetLog` from a page with `level: 'error'` (`line`, `col`, `full`; `fine`), `WidgetView.pageErr`, Check's script errors (F261)
 536: extensions' settings of type `folder`, `project` and `branch` (F263)
 537: `mergeText` and `prAct`'s `text`: the words of the commit a merge leaves (F115)
+538: `wsRecap`, `Workspace.seen`: where a workspace you left over a day ago stands (F123)

@@ -89,6 +89,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/sideLook.ts` | the sidebar's look as attributes and variables (`phAttrs`, `phVars`, `sideVars`, `sideAttrs`), apart from SettingsLook.tsx so the window doesn't load Settings' map |
 | `src/renderer/src/readerTurns.ts` | the Reader's turns, pure: a message on its way till the chat has it (U132 `landed`, `wayWords`), where you are in a long answer (U133 `readingAt`) |
 | `src/renderer/src/ReaderBar.tsx` | U133: a long answer read from its start: `readStore` (the answer under the top edge, measured once a frame), `ReadStart` (the chip at the chat's end), `ReadBar` (question, section, progress); its styles `src/renderer/src/readerBar.css` |
+| `src/renderer/src/RecapStrip.tsx` | F123: where you left off, over an agent tab's box after a day away (lazy, Body.tsx) |
 | `src/renderer/src/ProofLazy.tsx` | Proof.tsx' `ProofList`, loaded with the first proof shown |
 | `src/renderer/src/ProveTests.tsx` | F112: under a proof, *Do the new tests fail without the fix?* and its answer |
 | `src/renderer/src/turnAsk.ts` | a turn's Undo and a kept turn's Rewind: the question, the call, what came of it; loaded on the click |

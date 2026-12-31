@@ -31,6 +31,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [A page's head turns to glass](renderer/a-page-s-head-turns-to-glass.md): A list's scroll edge (ui.tsx `ScrollEdge glass`:
 - [Native menus](renderer/native-menus.md): Settings › Layout › Menus (`settings.menus`:
 - [Start-up snapshot](renderer/start-up-snapshot.md): `snapshot.ts` `snapshotOf(view, ui)`:
+- [Where you left off](renderer/where-you-left-off.md): the card over the box of a workspace you come back to after a day (`daemon/recap.ts`, RecapStrip.tsx).
 - [Skeleton rows](renderer/skeleton-rows.md): A list or table that loads (Usage, Workflows' list and history and a run, Specs, a project's settings, To-dos, Ship's files, the side …
 - [The talk pill: held turns, a no with its reason, other agents' asks](renderer/the-talk-pill-held-turns-and-other-asks.md): B11, B12, B14:
   `heldSpoken`, `heldAlerts`, `spokenNo`, `sayWhy.ts`, `convoTake`.

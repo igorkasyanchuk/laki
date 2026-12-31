@@ -52,6 +52,7 @@ const BrowserPane = lazy(() => import('./Browser').then(m => ({ default: m.Brows
 const SideChat = lazy(() => import('./SideChat').then(m => ({ default: m.SideChat })))
 const EnvStrip = lazy(() => import('./EnvStrip').then(m => ({ default: m.EnvStrip }))) // F119: seldom there
 const StopStrip = lazy(() => import('./StopStrip').then(m => ({ default: m.StopStrip }))) // LIMITS
+const RecapStrip = lazy(() => import('./RecapStrip').then(m => ({ default: m.RecapStrip }))) // F123
 const ForkStrip = lazy(() => import('./ForkStrip').then(m => ({ default: m.ForkStrip }))) // S111
 const FullReview = lazy(() => import('./FullReview').then(m => ({ default: m.FullReview })))
 
@@ -245,6 +246,7 @@ export function bodyOf(app: AppCtx) {
                         {t.kind === 'agent' && bridge && hasCap(view, 'ws.followup') && (w => w && w.kind === 'worktree' && !w.archived && !w.host && <FollowupStrip key={w.id} ws={w} busy={(at => (at.includes('running') ? 'running' : at.includes('waiting') ? 'waiting' : undefined))(view.tabs.filter(x => x.workspace === w.id && x.kind === 'agent').map(x => x.status))} onGo={() => call<{ branch: string; carried: number }>('wsFollowup', { ws: w.id }).then(r => done(`On ${r.branch} now${r.carried ? `, ${r.carried} later commit${r.carried === 1 ? '' : 's'} with it` : ''}`), fail)} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && (w => w?.remoteAhead && <PullStrip ahead={w.remoteAhead} onPull={() => pullWs(w)} />)(view?.workspaces.find(x => x.id === t.workspace))}
                         {(t.stopped || t.capHold || t.offline) && <Suspense fallback={null}><StopStrip key={t.stopped?.at ?? 'hold'} tab={t} may={!api.answerOnly} onChange={() => (link => link ? setLink(link) : (w => w && void capAsk(w))(view?.workspaces.find(x => x.id === t.workspace)))((t.stopped?.cap ?? t.capHold?.cap)?.link)} /></Suspense>}
+                        {t.kind === 'agent' && !api.answerOnly && view?.settings?.recap !== false && hasCap(view, 'ws.recap') && (w => w?.seen && Date.now() - w.seen.at > 864e5 && <Suspense fallback={null}><RecapStrip key={w.id} tab={t} call={seen => api.call('wsRecap', { ws: w.id, seen })} step={app.stepOf(w)} onStep={s => app.doStep(w, s)} onTurn={n => paneNow.current.turnApi(w.id).show({ n })} /></Suspense>)(view?.workspaces.find(x => x.id === t.workspace))}
                         {!api.answerOnly && (w => w?.forkHeld && <Suspense fallback={null}><ForkStrip key={w.id} ws={w} call={o => api.call('forkSetup', { ws: w.id, ...o })} onDiff={() => reviewGo(w)} /></Suspense>)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && !api.answerOnly && (w => w?.envMissing && <Suspense fallback={null}><EnvStrip list={w.envMissing} act={o => api.call('envMissing', { ws: w.id, ...o })} /></Suspense>)(view?.workspaces.find(x => x.id === t.workspace))}
                         {t.kind === 'agent' && (w => w && <GitOpStrip ws={w} onAct={how => gitOpAct(w, how)} onHand={bridge && hasCap(view, 'conflicts') ? () => setDialog({ conflicts: w.id }) : undefined} />)(view?.workspaces.find(x => x.id === t.workspace))}
