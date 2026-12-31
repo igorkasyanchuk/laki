@@ -51,6 +51,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Telegram: an album of photos reaches your agent, bot or Laki AI as one message with all its pictures and the words once; a picture that can't be read is named and the rest go on.
 - Telegram's `/status` and Slack's status say which bots ask you something and what, and `/bots` says each one's state, for how long, and what it spent of its limit today.
 - Settings › Notifications › *Daily summary of bots* (off until you set it): once a day, at your time, one Telegram or Slack message says what each bot did, what failed and who waits for you.
+- Calendar: a reminder moves to another day by a drag or ⌥← ⌥→ (its hour stays, with *Undo*), and a click on its words opens it to change the text, time, workspace or *Important*.
 
 ## 0.118.0 · Dec 30, 2026
 

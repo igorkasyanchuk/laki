@@ -520,6 +520,7 @@ export function Pages({ app }: { app: AppCtx }) {
             rm: id => call('reminderRm', { id }),
             openWs: id => (setDialog(null), setWsId(id)),
             openSchedules: () => setDialog('schedules'),
+            say: (text, undo) => toast(text, undo),
           }}
           onClose={() => setDialog(null)}
         />

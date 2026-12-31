@@ -446,3 +446,8 @@ export const wsTitle = (s: { name?: string; prompt: string }, at: number) => sta
 
 // how long ago, short: 12 min, 3 h, 2 days
 export const ageOf = (ms: number) => (m => (m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`))(Math.round(ms / 60_000))
+// U191: a reminder moved to another day: the same clock time there, a DST day's too (day: some time on it)
+export function movedTo(at: number, day: number): number {
+  const [t, d] = [new Date(at), new Date(day)]
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), t.getHours(), t.getMinutes(), t.getSeconds(), t.getMilliseconds()).getTime()
+}

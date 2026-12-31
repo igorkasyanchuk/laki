@@ -3310,7 +3310,9 @@ scheduled tasks at the times they'll run, the runs that happened, and your remin
 the right (every task, run and reminder that day), *Remind me this day* or *+ Reminder* to add one, in a dialog: what,
 when in your words (*in 30m*, *tomorrow at 9am*, *fri at 5pm*, read back as a date as you type; the calendar button
 picks one), and a workspace it's about if any. Words that repeat (*every weekday at 9:30*, *mondays at 10am*, *daily at
-8*) make a reminder that rings each time, shown at every time in the calendar; ticking it off stops it. A reminder's
+8*) make a reminder that rings each time, shown at every time in the calendar; ticking it off stops it. Click a reminder's
+words to change them, its time, its workspace (↗ goes there) or *Important*; drag it to another day, or press ⌥← ⌥→ on it,
+and its clock time stays (*Undo* in the toast). A day past takes none, and one that repeats is changed by its rule. A reminder's
 copy button opens a new one filled in with its words, time and workspace. Laki AI and agents add them too, when you ask
 (*remind me to check the release tomorrow at 10*; `laki remind "tomorrow at 10am" Check the release`, `laki remind
 "every weekday at 9:30" Standup`, MCP's

@@ -61,7 +61,9 @@
 .cal-tick { flex: none; display: grid; place-items: center; width: 13px; height: 13px; padding: 0; border-radius: 50%; border: 1.5px solid var(--accent); background: none; color: var(--accent-fg, #fff); }
 .cal-tick[aria-pressed='true'] { background: var(--accent); }
 .cal-item .cal-rm, .cal-item .cal-imp { visibility: hidden; margin: -3px -2px; }
-.cal-item:hover .cal-rm, .cal-item:hover .cal-imp, .cal-item .cal-imp.on { visibility: visible; }
+.cal-item:hover .cal-rm, .cal-item:hover .cal-imp, .cal-item .cal-imp.on, .cal-item:focus-within .cal-rm, .cal-item:focus-within .cal-imp { visibility: visible; }
+.cal-item[draggable='true'] { cursor: grab; }
+.cal-day.takes { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); } /* U191: the days a dragged reminder may go to */
 .cal-item .cal-imp.on { color: var(--waiting); } /* important: it rings as a card on screen */
 .cal-more { align-self: flex-start; padding: 0 var(--sp-2); border: none; background: none; font-size: var(--fs-1); color: var(--accent-ink); cursor: var(--cur-act); }
 .narrow .cal-grid.week { grid-template-columns: 1fr; }
