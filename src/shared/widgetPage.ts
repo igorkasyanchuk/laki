@@ -26,12 +26,12 @@ window.laki = { ...${json}, onData: fn => { if (typeof fn !== 'function') return
   store: { get: key => stored('get', String(key)), set: (key, value) => stored('set', String(key), value), delete: key => stored('delete', String(key)), keys: () => stored('keys') } }
 ;(${String(uiBehave)})(window, say, { ago: ${String(ago)}, howLong: ${String(howLong)} })
 // F261: its scripts' errors, to its log, its tile and Check (5 a second at most); line: the page body's own, less the lines of this before it.
-// Loaded with none: said too, so one from data that has gone goes
-let errs = 0, errAt = 0
+// Loaded with none: said too, so one from data that has gone goes. In a block: its names are none of the page's scripts' own
+{ let errs = 0, errAt = 0
 const broke = (text, line, col) => { const s = Math.floor(Date.now() / 1000); if (s !== errAt) (errAt = s), (errs = 0); if (++errs <= 5) say({ laki: 'error', text: String(text).slice(0, 2048), ...(line > __HEAD__ && { line: line - __HEAD__, col }) }) }
-addEventListener('error', e => e.message && broke(e.message, e.lineno, e.colno))
+addEventListener('error', e => e.message && !/^ResizeObserver loop/.test(e.message) /* Chromium's note, nothing broke */ && broke(e.message, e.lineno, e.colno))
 addEventListener('unhandledrejection', e => broke('Unhandled rejection: ' + (e.reason?.message ?? e.reason), ...(/:(\\d+):(\\d+)\\)?$/m.exec(e.reason?.stack ?? '') ?? []).slice(1).map(Number)))
-addEventListener('load', () => setTimeout(() => errAt || say({ laki: 'fine' }), 500))
+addEventListener('load', () => setTimeout(() => errAt || say({ laki: 'fine' }), 500)) }
 addEventListener('keydown', e => e.key === 'Escape' && !e.defaultPrevented && say({ laki: 'close' })) // not one that closed a popover or dropdown
 // a preview's content width, for a bar's Auto: the page at max-content for a moment (no paint between), said as it changes:
 // a node or text changed, or any element's size (a font that came late, words that wrapped in a frame too narrow)

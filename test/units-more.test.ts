@@ -3364,6 +3364,8 @@ test('F115: a PR as its commit: reviewers’ parts out, a plain body as it is, a
   assert.deepEqual(mergeText({ number: 7, title: ' Fix the  total ', body }, [co]), { subject: 'Fix the total (#7)', body: `## What\n\nFixes the total.\n\nCloses #4\n\n## Notes\n\n- a list stays\n\n${co}` })
   assert.deepEqual(mergeText({ number: 7, title: 'T (#7)', body: `Plain.\n\n${co}` }, [co]), { subject: 'T (#7)', body: `Plain.\n\n${co}` })
   assert.deepEqual(mergeText({ number: 3, title: 'T', forge: 'gitlab' }), { subject: 'T (!3)', body: '' })
+  const kept = '## Changes\n\n### API\n\n- x\n\n```sh\n# install\n# then build\nnpm i\n```'
+  assert.equal(mergeText({ number: 7, title: 'T', body: `${kept}\n\n## Test plan\n\n### By hand\n\n- [ ] on Linux` }).body, kept, 'a heading over a smaller one, and a code block’s # lines, stay')
   const long = mergeText({ number: 1, title: 'T', body: Array.from({ length: 60 }, (_, i) => `Paragraph ${i} ${'x'.repeat(40)}`).join('\n\n') }).body
   assert.ok(long.length <= MERGE_BODY && /x{40}$/.test(long), 'whole paragraphs')
   assert.deepEqual([mergeTextOk({ subject: 'a\nb', body: 'c\r\nd' }), mergeTextOk({ subject: ' ' }), mergeTextOk('github'), mergeTextOk(null)], [{ subject: 'a b', body: 'c\nd' }, undefined, undefined, undefined])

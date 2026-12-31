@@ -226,6 +226,17 @@ test('E33: a snapshot of so many lines: the newest of the scrollback, the same c
   assert.ok(s.snapshot(20).length < s.snapshot().length)
 })
 
+test('F118: a shell\'s marks alone are not its first output: a size given meanwhile waits for its prompt (bash reads its size between them)', () => {
+  const sizes: number[][] = []
+  let say = (_: string) => {}
+  const s = new Session('t', 'bash', [], { cwd: '/tmp', env: {}, cols: 120, rows: 32, pty: () => ({ pid: 0, write: () => {}, resize: (c, r) => void sizes.push([c, r]), kill: () => {}, onData: f => (say = f), onExit: () => {}, group: () => {} }) })
+  s.resize(77, 21)
+  say('\x1b]133;D;0\x07'), say('\x1b]133;A\x07')
+  assert.deepEqual(sizes, [])
+  say('$ \x1b]133;B\x07')
+  assert.deepEqual(sizes, [[77, 21]])
+})
+
 // R196: ended sessions, frozen after 200 ms untouched
 async function ended(out: string, o: { cols?: number; rows?: number; agent?: boolean } = {}) {
   const s = new Session('t', '/bin/sh', ['-c', `printf '%b' "$OUT"`], { cwd: '/tmp', env: { ...process.env, OUT: out } as any, cols: o.cols ?? 60, rows: o.rows ?? 12 })

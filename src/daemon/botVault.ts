@@ -238,7 +238,8 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
       if (sent.method !== 'HEAD' && (r.status === 303 || ((r.status === 301 || r.status === 302) && sent.method === 'POST'))) sent = { method: 'GET', headers: sent.headers }
     }
     const text = sent.method === 'HEAD' ? '' : await capped(r, MAX_TEXT)
-    const no = vaultHeard(b, new Set([...refs(Object.values(headers)), ...(sent.body === undefined ? [] : refs([body ?? '']))]), url.host, r.status, began)
+    const slow = r.status === 403 && (r.headers.has('retry-after') || r.headers.get('x-ratelimit-remaining') === '0') // GitHub's rate limit is a 403 too: nothing wrong with the secret
+    const no = vaultHeard(b, new Set([...refs(Object.values(headers)), ...(sent.body === undefined ? [] : refs([body ?? '']))]), url.host, slow ? 429 : r.status, began)
     return { ...(no.length && { note: `${url.host} refused ${no.join(', ')}. It's on the user's Needs attention list (Laki's Settings) to replace: don't try it again until they have` }), status: r.status, url: all(url.toString()), type: all(r.headers.get('content-type') ?? ''), body: all(text), via: `${sent.method} ${url.host}${used.size ? ` with ${[...used].join(', ')}` : ''}` }
   }
 }

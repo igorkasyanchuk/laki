@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { shortNote, shortOf } from '../src/daemon/aiSum.ts'
+import { leftNote, shortNote, shortOf } from '../src/daemon/aiSum.ts'
 import type { AiMsg, BotTask } from '../src/shared/types.ts'
 import { type Rig, fresh, openrouter, reply, until } from './helpers.ts'
 
@@ -21,6 +21,19 @@ test('A358: short only past 40 messages or 40k tokens; its last messages from an
   const x = (id: string, o: Partial<BotTask> = {}): BotTask => ({ id, text: `do ${id}`, state: 'open', at: 0, ...o })
   assert.equal(shortNote('Summed.', [x('a'), x('b', { state: 'waiting', waitOn: 'ci', pri: 'high' }), x('c', { state: 'done' })]), 'Summed.\n\nYour open tasks (laki_bot_tasks):\n- b do b (waits on ci)\n- a do a')
   assert.equal(shortNote(undefined, []), undefined)
+})
+
+test('A358: what came after the summary, or in a chat with none yet, reaches a wake-up: not its first words alone, nor cut off by a long summary', async () => {
+  const chat = long(40)
+  const t = { id: 'left-note' }
+  const note = () => leftNote(t, chat, new AbortController().signal, async () => 'S'.repeat(1390), () => {}, shortOf(chat, 90_000)!.gone)
+  await note()
+  const say = (role: 'user' | 'ai', text: string) => chat.push({ role, text, at: 5000 + chat.length })
+  say('user', `New rule: ${'as said. '.repeat(30)}freeze web until Monday`), say('ai', 'Understood.')
+  for (let i = 0; i < 3; i++) say('user', `[Laki] wake ${i}`), say('ai', `Fine ${i}.`)
+  assert.match((await note())!, /^Earlier in this chat .*summed up:\nS+\n\nAfter that [\s\S]*freeze web until Monday/)
+  chat.splice(0, 80)
+  assert.match((await leftNote({ id: 'left-none' }, chat, new AbortController().signal, async () => assert.fail('too few to sum up'), () => {}, shortOf(chat, 90_000)!.gone))!, /freeze web until Monday/)
 })
 
 async function world(rig: Rig, backend: string, resume = {}) {
@@ -47,7 +60,8 @@ async function world(rig: Rig, backend: string, resume = {}) {
 test('A358: OpenRouter: a wake-up sends a summary and the last few, yours the whole chat; its tokens and price on it, no price made up; the switch off: the whole chat', async t => {
   const usage = { prompt_tokens: 17_000, completion_tokens: 1000 }
   let cost: number | undefined = 0.06
-  const or = await openrouter(t, [], body => (JSON.stringify(body.messages[0]).includes('You condense') ? { ...reply({ content: 'Decisions\n- ship on Friday' }), usage: { prompt_tokens: 5, completion_tokens: 5, cost: 0.001 } } : { ...reply({ content: 'Noted.' }), usage: { ...usage, ...(cost !== undefined && { cost }) } }))
+  let down = false
+  const or = await openrouter(t, [], body => (down ? { error: { message: 'bad request' } } : JSON.stringify(body.messages[0]).includes('You condense') ? { ...reply({ content: 'Decisions\n- ship on Friday' }), usage: { prompt_tokens: 5, completion_tokens: 5, cost: 0.001 } } : { ...reply({ content: 'Noted.' }), usage: { ...usage, ...(cost !== undefined && { cost }) } }))
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
   await rig.rpc('aiKey', { key: ['fake', 'key'].join('-') })
   const w = await world(rig, 'openrouter')
@@ -65,6 +79,17 @@ test('A358: OpenRouter: a wake-up sends a summary and the last few, yours the wh
   assert.ok(mine.length > said.length * 5, `${mine.length} to ${said.length} characters`)
   assert.equal(or.hits.length - asks().length, 1, 'summed up once')
   assert.equal((await w.chat()).findLast(x => x.role === 'user' && !x.laki)!.spent, undefined)
+  // one that failed and is asked again soon leaves the wake-up before it as it was
+  await w.wake('Before it').then(async m => {
+    down = true
+    const n = or.hits.length
+    await rig.rpc('botCheckIn', { id: w.b.id, op: 'add', at: 'in 30m', note: 'Never answered' })
+    await rig.rpc('botCheckIn', { id: w.b.id, op: 'now', wake: (await rig.rpc('state')).bots[0].wakes.at(-1).id })
+    await until(() => or.hits.length > n, 'asked')
+    await w.idle()
+    down = false
+    assert.deepEqual((await w.chat()).findLast(x => x.role === 'user')!.spent, m.spent)
+  })
   // no price from the provider: its tokens alone
   cost = undefined
   const free = (await w.wake('Look again')).spent!

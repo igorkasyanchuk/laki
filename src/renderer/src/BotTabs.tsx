@@ -624,6 +624,9 @@ export function BotVault({ b, dated }: { b: BotView; dated: boolean /* A341: an 
   const [form, setForm] = useState<{ name: string; note: string; sites: string; value: string; body?: boolean; old?: true; ends?: string } | null>(() => (vaultFill.v ? ((v => ({ name: '', note: '', sites: '', value: v }))(vaultFill.v)) : null))
   useEffect(() => void (vaultFill.v = undefined), [])
   useEffect(() => void api.call('botVault', { id: b.id }).then(r => (setWhere(r.where), setLast(Object.fromEntries(r.secrets.flatMap(s => (s.last ? [[s.name, s.last]] : []))))), fail(setErr)), [b.id, b.vault?.length, b.actsToday])
+  // only its day changed: saved with no value; its sites, note or body with it need one (the daemon keeps the day alone)
+  const old = form?.old && b.vault?.find(v => v.name === form.name)
+  const dayOnly = !!old && dated && (form!.ends ?? '') !== was(old.name) && form!.note === (old.note ?? '') && form!.sites === old.sites.join(', ') && !!form!.body === !!old.body
   const save = () =>
     form &&
     (setErr(''),
@@ -658,7 +661,7 @@ export function BotVault({ b, dated }: { b: BotView; dated: boolean /* A341: an 
             <input type="checkbox" checked={!!form.body} onChange={e => setForm({ ...form, body: e.target.checked })} /> May go in the body
           </label>
           <div className="bot-rt-starters">
-            <button className="primary" disabled={!form.name || !form.sites.trim() || (!form.value && !(form.old && dated && (form.ends ?? '') !== was(form.name)))} onClick={save}>
+            <button className="primary" disabled={!form.name || !form.sites.trim() || (!form.value && !dayOnly)} onClick={save}>
               Save
             </button>
             <button onClick={() => setForm(null)}>Cancel</button>

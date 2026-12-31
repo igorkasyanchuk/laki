@@ -13,5 +13,5 @@ export function DueIn({ children, className, tip, at, set }: { children: ReactNo
     )
   const was = at ? local(at) : ''
   const take = (v: string) => (setOn(false), v !== was && set(v ? new Date(v).getTime() : 0))
-  return <input type="datetime-local" className="due-in" style={{ flex: 'none', width: 'auto' }} autoFocus aria-label="Due" defaultValue={was} onBlur={e => take(e.target.value)} onKeyDown={e => (e.key === 'Enter' ? (e.preventDefault(), e.currentTarget.blur()) : e.key === 'Escape' && (e.stopPropagation(), setOn(false)))} />
+  return <input type="datetime-local" className="due-in" style={{ flex: 'none', width: 'auto' }} autoFocus aria-label="Due" defaultValue={was} onBlur={e => (e.target.validity.badInput ? setOn(false) /* half typed: as it was */ : take(e.target.value))} onKeyDown={e => (e.key === 'Enter' ? (e.preventDefault(), e.currentTarget.blur()) : e.key === 'Escape' && (e.stopPropagation(), setOn(false)))} />
 }

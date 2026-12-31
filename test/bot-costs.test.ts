@@ -603,7 +603,8 @@ test("A348: codex past its bot's cap mid-turn is ended there, its words and card
 test('A341: a secret its site refuses: one row in Needs attention however often, the bot told; a new value, a 200 or the bot off clears it; one 403 alone is nothing; one that ends in 10 days: a row, in 40 none; its day the window’s alone', async t => {
   const or = await openrouter(t, [])
   let code = 401
-  const srv = createServer((_, r) => void r.writeHead(code).end('{}'))
+  let head = {}
+  const srv = createServer((_, r) => void r.writeHead(code, head).end('{}'))
   await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
   t.after(() => srv.close())
   const site = `127.0.0.1:${(srv.address() as { port: number }).port}`
@@ -641,6 +642,11 @@ test('A341: a secret its site refuses: one row in Needs attention however often,
   await go(404)
   await go(403)
   assert.deepEqual(await rows(), [], 'two 403s, not in a row')
+  head = { 'x-ratelimit-remaining': '0' }
+  for (let i = 0; i < 2; i++) assert.doesNotMatch(await go(403), /refused/)
+  assert.deepEqual(await rows(), [], 'its rate limit: not refused')
+  head = {}
+  await go(403)
   assert.match(await go(403), /refused SITE_KEY/)
   assert.match((await rows())[0].what, /\(403\)/)
   assert.doesNotMatch(await go(200), /refused/)

@@ -556,7 +556,10 @@ async function runWith(o: Opts, b: Bot | undefined, call: AiCall) {
   for (let again = false; ; ) {
     const [sk, cli] = [sessionKey(o), AI_CLIS.includes(o.backend)]
     const had = !!o.t.resume[sk]
-    if (cli && o.short) o.short.told ??= shortTold(await noteOf(o), o.short.last)
+    if (cli && o.short) {
+      o.short.told ??= shortTold(await noteOf(o), o.short.last)
+      if (o.signal.aborted) throw new Error('stopped') // a Stop while it was summed up: no child was there to end
+    }
     o.ask = (cli ? (o.short?.told ?? missing(o.t, sk, before)) : '') + ask // A133: what its session hasn't heard of this chat
     o.lost = had ? retold(earlier(before)) + ask : undefined
     try {
@@ -672,6 +675,7 @@ export async function aiAsk(p: { room?: string /* A113 */; done?: Queued['done']
   if (was) unsay(t, was)
   const missed = bot && haltBack(bot, t.id); if (missed) say(t, 'user', missed, undefined, true) // A185: before your words: history's, and what a CLI's session missed (aiSeen.ts)
   if (from && !p.laki && !p.sender) passAsks(t.chat); say(t, 'user', ask, images, p.laki) // M44: Slack's, a client's; a pick's: aiAnswer says which
+  const woke = p.laki ? t.chat.at(-1) : undefined // A358
   onAccepted?.()
   if (p.sender || p.files?.length) Object.assign(t.chat.at(-1)!, { ...(p.sender && { from: p.sender }), ...(p.files?.length && { files: p.files }) }), changed(t)
   Object.assign(t, { memo: p.memo ?? (from ? { kind: 'chat', label: from } : { kind: 'chat', ...(botThreadOf(t.id) && { ref: botThreadOf(t.id) }) }), own: !from && !p.batch, by: p.sender, room: p.room, origin: p.batch ? 'your answers' : from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender || p.hops ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 /* F12: a helper's Done: to its lead is a hop too */ }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
@@ -688,7 +692,7 @@ export async function aiAsk(p: { room?: string /* A113 */; done?: Queued['done']
   // F9: a side thread's first message: the main chat's message it was started from, with it (the model's only)
   const quote = bot && heard(t.chat).filter(m => m.role === 'user').length === (missed ? 2 : 1) ? bot.threads?.find(x => x.id === botThreadOf(t.id))?.quote : undefined
   const said = bot ? `${from ? `[This is not the user's message: it is from ${from}.]` : "[This message is the user's own.]"}\n${quote ? `[A side thread of your chat with the user, started from this message of your main chat:]\n${fenced(quote)}\n\n` : ''}${ask}` : ask
-  const o: Opts = { backend, ...(web && { web }), t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: (on ? on.effort : bot?.effort) || pre?.effort || undefined, ...(itsOwn && bot && !bot.wakeWhole && { short: shortOf(t.chat.slice(0, -1), t.lastIn) }), ...(bot && { left: () => (l => l && { ...l, usd: l.usd - (r.before ?? 0) })(botLeft(bot)) }) }
+  const o: Opts = { backend, ...(web && { web }), t, ask: where ? `${said || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : said, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: (on ? on.effort : bot?.effort) || pre?.effort || undefined, ...(itsOwn && bot && !bot.wakeWhole && p.origin !== SLACK_SAYS && !p.client /* A358: a person's or a client's conversation goes on whole */ && { short: shortOf(t.chat.slice(0, -1), t.lastIn) }), ...(bot && { left: () => (l => l && { ...l, usd: l.usd - (r.before ?? 0) })(botLeft(bot)) }) }
   Object.assign(t, { trace: undefined, turnAt: bot ? t0 : undefined, rec: bot ? turnRec(bot.id, t0, { origin: t.origin ?? (from || (t.own ? 'you' : undefined)), text: ask }) : undefined }) // F45: its record
   const call: AiCall = { at: t0, backend, ...(web && { web: 'off' as const }), model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat', ...(bot && { bot: bot.id }), ...(AI_CLIS.includes(backend) && { plan: true as const }) }
   try {
@@ -714,8 +718,7 @@ export async function aiAsk(p: { room?: string /* A113 */; done?: Queued['done']
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, ...(r.est && { est: true as const }), ...(backend === 'codex' && { turn: true as const }), tools: r.calls, ms: Date.now() - t0 })
     t.rec = void t.rec?.end({ text: r.text, cost: spentAll(r), model: r.model, ...(call.error && { error: call.error }) })
     if (o.short) for (const m of [t.resume, t.seen ?? {}]) for (const k of Object.keys(m)) if (k.endsWith(':short')) delete m[k]
-    const woke = p.laki ? t.chat.findLast(m => m.role === 'user') : undefined
-    if (woke) (woke.spent = { tokens: r.in + r.out, ...(call.plan ? { plan: true as const } : r.cost !== undefined && { usd: spentAll(r) }) }), changed(t)
+    if (woke && t.chat.includes(woke) /* not one asked again soon (R58): out of the chat */) (woke.spent = { tokens: r.in + r.out, ...(call.plan ? { plan: true as const } : r.cost !== undefined && { usd: spentAll(r) }) }), changed(t)
     if (r.in && !o.short) (t.lastIn = r.last ?? r.in), (t.lastModel = r.model) // its context now, and whose (A92): the last request's prompt, cached tokens in it (every backend's in counts them)
     busy.delete(t.id), doingOver(t.id), silentOver(t.id)
     if (bot) botKeyDrop(t.id) // F16: its key goes with its turn

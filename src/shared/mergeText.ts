@@ -15,6 +15,17 @@ const without = (s: string, head: string) => {
   const j = lines.findIndex((l, n) => n > i && /^#{1,2} /.test(l))
   return [...lines.slice(0, i), ...(j < 0 ? [] : lines.slice(j))].join('\n')
 }
+// a heading with nothing left under it goes too: not one with a smaller heading under it, nor a # line of a code block
+const emptied = (s: string) => {
+  let code = false
+  const lines = s.split('\n').map((text): { text: string; level: number } => ({ text, level: /^\s*(```|~~~)/.test(text) ? ((code = !code), 0) : code ? 0 : (/^(#{1,6}) /.exec(text)?.[1].length ?? 0) }))
+  const kept: typeof lines = [] // from the end up
+  for (const l of lines.reverse()) {
+    const under = l.level ? kept.findLast(x => x.text.trim()) : undefined
+    if (!l.level || (under && (!under.level || under.level > l.level))) kept.push(l)
+  }
+  return kept.reverse().map(l => l.text).join('\n')
+}
 export function mergeText(pr: { number: number; title?: string; body?: string; forge?: string }, trailers: string[] = []): MergeText {
   const no = `(${pr.forge === 'gitlab' ? '!' : '#'}${pr.number})`
   const title = (pr.title ?? '').replace(/\s+/g, ' ').trim()
@@ -22,9 +33,7 @@ export function mergeText(pr: { number: number; title?: string; body?: string; f
   let s = (pr.body ?? '').replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?(-->|$)/g, '')
   for (const h of [PROOF_HEAD, WALK_HEAD]) s = without(s, h)
   s = s.replace(/^[ \t]*[-*+] \[[ xX]\] .*\n?/gm, '')
-  // a heading with nothing left under it goes too
-  for (let was = ''; was !== s; ) (was = s), (s = s.replace(/^#{1,6} .*\n+(?=#{1,6} |\s*$(?![\s\S]))/gm, ''))
-  s = s.replace(/^#{1,6} [^\n]*$(?![\s\S])/m, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim()
+  s = emptied(s).replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim()
   if (s.length > MERGE_BODY) s = (cut => cut.slice(0, Math.max(cut.lastIndexOf('\n\n'), cut.lastIndexOf('\n'), 0) || cut.length).trimEnd())(s.slice(0, MERGE_BODY)) // at a paragraph's end, or a line's
   return { subject: title.endsWith(no) ? title : `${title} ${no}`.trim(), body: withTrailers(s, trailers).trim() }
 }

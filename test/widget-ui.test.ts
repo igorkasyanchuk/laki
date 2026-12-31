@@ -909,6 +909,7 @@ test('F261: a JS page hears its scripts’ errors before any of them runs, lines
   const page = pageOf('<script>first()</script>\n<p>', { data: null })
   const boot = /<script>\n([\s\S]*?)<\/script><\/head><body>\n/.exec(page)!
   new Script(boot[1]) // it reads
+  new Script(`${boot[1]}\nlet errs, errAt, broke`) // its names are none of the page's own
   assert.match(boot[1], /addEventListener\('error', e/)
   assert.match(boot[1], /addEventListener\('unhandledrejection', e/)
   assert.match(boot[1], /\/:\(\\d\+\):\(\\d\+\)\\\)\?\$\/m/, 'its pattern as written')

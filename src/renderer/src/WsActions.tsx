@@ -210,8 +210,9 @@ export function wsActionsOf(r: WsActionsIn) {
       const verb = { squash: 'Squash-merge', merge: 'Merge', rebase: 'Rebase-merge' }[method]
       // F115: the squash's (or merge commit's) words, to change or leave to GitHub; not a rebase's, nor its merge queue's
       const at = method !== 'rebase' && hasCap(view, 'merge.text') ? await api.call('mergeText', { ws: w.id }).catch((e: Error) => (console.warn('mergeText', e.message), null)) : null
+      const subject = at?.subject // emptied in the box: this one, with your body
       if ((await choose(`${verb} ${prName(pr)} into ${pr.base ?? 'its base'}?`, pr.title, [{ label: 'Cancel' }, { label: MERGE_WORDS[method], primary: true }], del, undefined, prFacts(w), mergeVerdict(pr), at && <Suspense fallback={null}><MergeText at={at} forge={forgeName(pr)} /></Suspense>)) !== 1) return
-      const text = at && (at.github ? 'github' : { subject: at.subject, body: at.body })
+      const text = at && (at.github ? 'github' : { subject: at.subject.trim() || subject, body: at.body })
       return gated(w, 'merge', force => call('prAct', { ws: w.id, act, method, deleteBranch: del.on, force, ...(text && { text }) }).catch(() => undefined)).then(r => r !== undefined && toast((r as { queued?: true }).queued ? `${prName(pr)} is in GitHub's queue: it merges there` : `Merged ${prName(pr)}`, undefined, undefined, true))
     }
     if (act === 'ci') {

@@ -160,7 +160,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
   const b = bots.find(x => x.id === at)
   useEffect(() => void (b && keep('laki.botLast', b.id)), [b?.id])
   // U157: its tab: the place's (back and forward, a link), else the chat, another bot's too; a click is said to the place
-  const placeTab = tabAt && TABS.some(([k]) => k === tabAt) ? tabAt : 'chat'
+  const placeTab = tabAt && (tabAt === 'vault' /* A341: Settings, at its Vault */ || TABS.some(([k]) => k === tabAt)) ? tabAt : 'chat'
   const [tab, showTab] = useState<Tab>(placeTab)
   useEffect(() => showTab(placeTab), [at, placeTab, place]) // place: a link to where you are already, after a click on another tab
   const setTab = (t: Tab) => (showTab(t), onTab(t))

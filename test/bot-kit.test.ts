@@ -227,6 +227,7 @@ test('laki bot from the terminal: tasks add, done and give, ask - --thread --no-
   assert.match(rows[1], new RegExp(`^${b.id.slice(0, 4)} \\[…\\] Then the docs  waits on CI for .+: the nightly  after ${a.id.slice(0, 4)}$`))
   assert.match((await cli('tasks', 'Keeper', 'done', 'zz')).err, /which task\?.*none starts with zz/)
   assert.match((await cli('tasks', 'Keeper', 'add', 'x', '--pri', 'soon')).err, /pri: high, normal or low/)
+  assert.match((await cli('tasks', 'Keeper', 'add', 'x', '--due', 'one day')).err, /due: /) // A342: its value, never the task's words
   await ok('tasks', 'Keeper', 'done', a.id.slice(0, 4))
   assert.equal((await view()).tasks.find((x: any) => x.id === a.id).state, 'done')
   await ok('tasks', 'Keeper', 'give', b.id.slice(0, 4), 'second')
