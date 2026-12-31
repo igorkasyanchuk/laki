@@ -948,7 +948,7 @@ test('bots by name from Telegram: Name: task and @Name; /bots; its question as b
   await rig.rpc('botAdd', { name: 'Coder' })
   b.message('/bots')
   const list = (await until(() => b.of('sendMessage').find(c => /^<b>Bots<\/b> · 2/.test(c.body.text)), 'the list'))!
-  assert.match(list.body.text, /• <b>Helper Bot<\/b>: idle/)
+  assert.match(list.body.text, /🟢 <b>Helper Bot<\/b>: idle/)
   or.answers.push(reply({ content: 'Two PRs open.' }))
   b.message('Helper Bot: check my PRs')
   await until(() => b.of('sendMessage').some(c => c.body.text === '🤖 <b>Helper Bot</b>: Two PRs open.'), 'its answer, its name on it')
@@ -959,6 +959,17 @@ test('bots by name from Telegram: Name: task and @Name; /bots; its question as b
   or.answers.push(call('q1', 'laki_ask', { question: 'Which repo?', options: ['api', 'web'] }), reply({ content: 'web it is.' }))
   b.message('@Helper_Bot look at one')
   const q = (await until(() => b.of('sendMessage').find(c => /^🤖 Which repo\?/.test(c.body.text)), 'its question'))!
+  // M50: /status and /bots say it asks; its question with titles only: not
+  const says = async (text: string, re: RegExp) => ((n: number) => (b.message(text), until(() => b.of('sendMessage').slice(n).map(c => String(c.body.text)).find(x => re.test(x)), text)))(b.of('sendMessage').length) as Promise<string>
+  assert.match(await says('/status', /Bots that ask/), /<b>Bots that ask · 1<\/b>\n🟡 Helper Bot: Which repo\?/)
+  assert.match(await says('/bots', /<b>Bots<\/b> · 2/), /🟡 <b>Helper Bot<\/b>: asks you( · ~?\$[\d.]+ today)?\n🟢 <b>Coder<\/b>: idle/)
+  await rig.rpc('telegramSet', { detail: 'titles' })
+  assert.match(await says('/status', /Bots that ask/), /🟡 Helper Bot(\n|$)/, 'titles only: its name alone')
+  await rig.rpc('telegramSet', { detail: 'full' })
+  await rig.rpc('projectSet', { id: (await rig.rpc('projectAdd', { path: rig.repo })).id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.match(await says('/status', /Bots that ask/), /🟡 Helper Bot(\n|$)/, 'it may be about the private project: its name alone')
+  await rig.rpc('settingsSet', { recording: false })
   b.tap(q.body.reply_markup.inline_keyboard[1][0].callback_data)
   await until(() => b.of('sendMessage').some(c => c.body.text === '🤖 <b>Helper Bot</b>: web it is.'), 'its next answer')
   assert.equal((await chat()).at(-1).text, 'web it is.')

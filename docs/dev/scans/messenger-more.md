@@ -14,3 +14,8 @@ of them. `albumAdd` gathers them by chat, topic and group (1.5 s after the last,
 gets one message: the first part's reply and topic, whichever words there are, `album` its parts in order. `filesIn` saves
 each part's file: one that fails is named (*Not taken: 2 of 3 (…)*), the rest go on; none: nothing is sent. Late ones are one
 line of the late list. A restart within that moment loses the album.
+
+**Bots in /status and /bots (M50, `botLines.ts`).** `statusGroups` (Telegram's /status, Slack's status) has *Bots that ask*
+after the workflows: name, how long, and the question (`redact`ed, 200 characters; none with titles only, nor in Recording
+mode when the bot works in a private project or in every one and one is private). /bots' line (`botLine`): off, paused, asks
+you, working or idle and how long, `$x of $y today` with a cap or a spend. It only reads.

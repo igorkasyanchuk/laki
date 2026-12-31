@@ -49,6 +49,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A misspelled key, a wrong value or broken JSON in a repo's `.laki.json` is said in the project's settings (*setUp: no such key (did you mean setup?)*, or the line), and `docs/laki.schema.json` lets your editor complete its keys.
 - Telegram: messages you sent while the Mac slept aren't lost: one answer lists them with *Send now* (each once, in order) and *Drop*. Laki never sends them by itself, and an old `/new` or `/stop` is only named.
 - Telegram: an album of photos reaches your agent, bot or Laki AI as one message with all its pictures and the words once; a picture that can't be read is named and the rest go on.
+- Telegram's `/status` and Slack's status say which bots ask you something and what, and `/bots` says each one's state, for how long, and what it spent of its limit today.
 
 ## 0.118.0 · Dec 30, 2026
 

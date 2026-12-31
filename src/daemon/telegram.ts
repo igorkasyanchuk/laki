@@ -10,7 +10,7 @@ import { basename, extname, join } from 'node:path'
 import { type AskAuto, autoPhone, WAIT, WAITS } from '../shared/askAuto.ts'
 import { readCapped, writeAtomic } from '../shared/conn.ts'
 import { esc, mdToTg, tgScreen } from '../shared/tgmd.ts'
-import { AI_BACKENDS, type ChatHit, type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, type Webhook, type Workspace, wsWords } from '../shared/types.ts'
+import { AI_BACKENDS, type BotView, type ChatHit, type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, type Webhook, type Workspace, wsWords } from '../shared/types.ts'
 import { FLOW_ASKS } from '../shared/island.ts'
 import type { FlowView } from '../shared/workflow.ts'
 import { LIMITS, limitsOf } from './clients.ts'
@@ -28,6 +28,7 @@ import { redact } from './share.ts'
 import { SECRETS } from '../shared/secrets.ts'
 import { type Sent, sentWords } from '../shared/queueText.ts'
 import { heardWords } from './voiceNote.ts'
+import { botLine, botsAsking } from './botLines.ts'
 import { albumAdd } from './tgAlbum.ts'
 import { lateAdd, lateDrop, lateSay, lateTake } from './tgLate.ts'
 
@@ -118,7 +119,7 @@ const plainOf = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, 
 type AiRpc = (method: string, params?: Record<string, unknown>) => Promise<any>
 type TgAsk = { chat?: string; auto?: AskAuto /* M55 */; id: string; text: string; options: string[]; questions?: AskQs /* U11: sent one after another (askNext) */ }
 // ai: main.ts' aiAsk; aiPick: its aiAnswer (a laki_ask button's tap); aiAsked: Laki AI's open plain question, if any
-export const tgHooks: { askNow?: (chat: string, id: string) => { options: string[]; auto?: AskAuto; picked?: string } | undefined /* M55 */; via?: (bot: string, thread?: number) => void /* M28 */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiPick?: (p: { id: string; n?: number; picks?: AskPicks; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => TgAsk | undefined; botsView?: () => { id: string; state: string; off?: boolean }[] } = {}
+export const tgHooks: { askNow?: (chat: string, id: string) => { options: string[]; auto?: AskAuto; picked?: string } | undefined /* M55 */; via?: (bot: string, thread?: number) => void /* M28 */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiPick?: (p: { id: string; n?: number; picks?: AskPicks; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => TgAsk | undefined; botsView?: () => BotView[] } = {}
 // P3: trusted clients' limits (clients.ts LIMITS): messages and answers a sliding minute, workspaces a sliding hour
 const used: Record<'send' | 'ws', number[]> = { send: [], ws: [] }
 function spend(kind: 'send' | 'ws') {
@@ -1062,7 +1063,7 @@ function tabFor(m: TgMessage, arg: string) {
 }
 const DOT: Record<string, string> = { waiting: '🟡', running: '🔵', idle: '🟢' }
 // /status, and Slack's (M37): who needs you, works, is done; an ask's words redacted, none with titles only; nothing Recording mode hides
-export type StatusView = { tabs: { id: string; name: string; workspace: string; status: string; done: boolean }[]; flows?: FlowView[] }
+export type StatusView = { tabs: { id: string; name: string; workspace: string; status: string; done: boolean }[]; flows?: FlowView[]; bots?: BotView[] }
 export function statusGroups(v: StatusView, titles: boolean) {
   const tabs = v.tabs.filter(t => tracked(state.tabs.find(x => x.id === t.id) ?? ({} as never)) && shownWs(t.workspace))
   const group = (title: string, l: typeof tabs, q = false) => ({
@@ -1073,7 +1074,8 @@ export function statusGroups(v: StatusView, titles: boolean) {
   // M6: the workflow runs that wait on you (one whose agent asks is among the tabs)
   const runs = (v.flows ?? []).filter(r => !r.sim && r.wait && FLOW_ASKS.includes(r.wait.kind) && r.status === 'waiting' && (r.ws ? !!shownWs(r.ws) : !(state.settings?.recording && state.projects.find(p => p.id === r.project)?.private)))
   const asks = { title: 'Workflows that ask', n: runs.length, rows: runs.slice(0, 15).map(r => ({ dot: '🟡', text: cut(r.name, 80), ask: !titles && r.wait && 'question' in r.wait ? redact(cut(r.wait.question, 200)) : undefined, code: false })) }
-  return [group('Needs you', tabs.filter(t => t.status === 'waiting'), true), asks, group('Working', tabs.filter(t => t.status === 'running')), group('Done', tabs.filter(t => t.status === 'idle' && t.done))].filter(g => g.n)
+  const bots = botsAsking(v.bots, titles) // M50
+  return [group('Needs you', tabs.filter(t => t.status === 'waiting'), true), asks, { title: 'Bots that ask', n: bots.length, rows: bots.slice(0, 15) }, group('Working', tabs.filter(t => t.status === 'running')), group('Done', tabs.filter(t => t.status === 'idle' && t.done))].filter(g => g.n)
 }
 /** The lines that fit in max characters, then how many more. */
 export function fitLines(all: string[], max: number) {
@@ -1096,8 +1098,8 @@ async function command(c: string, arg: string, m: TgMessage) {
   if (c === 'bots') {
     const list = state.settings?.bots ? (state.bots ?? []) : []
     if (!list.length) return void sayIn(m, state.settings?.bots ? 'No bots yet: add one on the Bots page on your Mac.' : 'Bots are off: Settings › General › Pages, on your Mac.')
-    const st = (id: string) => (b => (b?.off ? 'off' : b?.state === 'working' ? 'working' : b?.state === 'asks' ? 'asks you' : 'idle'))(tgHooks.botsView?.().find(x => x.id === id))
-    return void sayIn(m, `<b>Bots</b> · ${list.length}\n${list.map(b => `• <b>${esc(b.name)}</b>: ${st(b.id)}`).join('\n')}\n\n<i>“${esc(list[0].name)}: check my PRs” gives one a task.</i>`)
+    const now = tgHooks.botsView?.() ?? []
+    return void sayIn(m, `<b>Bots</b> · ${list.length}\n${list.map(b => (l => `${l.dot} <b>${esc(b.name)}</b>: ${esc(l.says)}`)(botLine(now.find(x => x.id === b.id) ?? { ...b, state: 'idle' }))).join('\n')}\n\n<i>“${esc(list[0].name)}: check my PRs” gives one a task.</i>`)
   }
   if (c === 'ai') {
     const why = aiNo()

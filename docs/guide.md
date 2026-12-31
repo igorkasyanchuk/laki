@@ -4458,7 +4458,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   button picks that choice, as a click in Laki would; a reply to a push, swiped left or long-pressed › Reply, goes to its
   agent, queued while it works, a 👍 on your message its receipt; a choice's number as the reply answers its question;
   a photo or a file, 20 MB at most, goes as its path on this Mac; never a line that starts with `!`, and only to an
-  agent's tab; and commands, in Telegram's menu: `/status` who needs you (workflow runs too), who works, who is done; `/screen` and `/diff`
+  agent's tab; and commands, in Telegram's menu: `/status` who needs you (workflow runs and bots that ask too), who works, who is done; `/screen` and `/diff`
   as a reply to a push or with a workspace's name; `/find <words>` searches what you and your agents said in every chat
   (as ⇧⌘F does: 5 hits a page, each its workspace, date, agent and words with the match bold, `/find <words> 2` the
   next page, *Show more* under a hit for the lines around it); `/quiet 2h`, `/quiet 30m`, `/quiet off` for Do not disturb; `/menu`:

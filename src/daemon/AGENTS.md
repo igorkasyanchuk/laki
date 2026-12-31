@@ -7,6 +7,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | file | what |
 |---|---|
 | `src/daemon/askBack.ts` | R374: `answerBack`: a pressed answer whose turn never began goes back: the card open again, the chat says why (ai.ts `aiAnswer`) |
+| `src/daemon/botLines.ts` | M50: a bot's line in Telegram's and Slack's /status and /bots (`botsAsking`, `botLine`) |
 | `src/daemon/offline.ts` | R373: this Mac offline: `netHolds` (a prompt waits: send, deliver, a new chat's first), `netFailed` (a turn that failed with nothing reachable goes on as it's back, 3 in a row at most), `look` (every 10 s while offline only), `netWaits`, `netView` |
 | `src/daemon/prRead.ts` | A353: `prRead`: a project's PR by its number, read only, by Laki's gh (laki_prs' `number`): state, checks, open threads, its diff's sizes, its base's CI |
 | `src/daemon/glance.ts` | F283: Glance's cards (Labs, `settings.glance`), `<data>/glance.json`: `glancePut` (by its author and key; your ticks and pin kept), `glanceList`, `glanceRemove`, `glanceMark` (yours: tick, pin, opened, Undo), `glanceView` (the view's counts), `GLANCE_MAX` |
