@@ -689,7 +689,7 @@ function NeedGroup({ items, choices, api, onApart, onFail }: { items: Need[]; ch
       </div>
       <div className="need-opts">
         {choices.map(o => (
-          <button key={o.n} type="button" className={o.n === a.at ? 'on' : ''} disabled={busy} onClick={() => void all(o)}>
+          <button key={o.n} type="button" className={o.n === a.at ? 'on' : ''} aria-current={o.n === a.at ? 'true' : undefined} disabled={busy} onClick={() => void all(o)}>
             {optLabel(a, o)} for all {n}
           </button>
         ))}
@@ -840,7 +840,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           {(opts.length > 0 || allow) && (
             <div className="need-opts" onClick={stop}>
               {opts.map(o => why.beside(o,
-                <button key={o.n} className={o.n === t.ask?.at ? 'on' : ''} {...choiceProps(optLabel(t.ask!, o), t.preset, t.ask)} {...why.on(o)} {...(why.no?.n === o.n && { 'data-tip': '⌥-click, a long press or N: say why' })}>
+                <button key={o.n} className={o.n === t.ask?.at ? 'on' : ''} aria-current={o.n === t.ask?.at ? 'true' : undefined} {...choiceProps(optLabel(t.ask!, o), t.preset, t.ask)} {...why.on(o)} {...(why.no?.n === o.n && { 'data-tip': '⌥-click, a long press or N: say why' })}>
                   <Choice text={optLabel(t.ask!, o)} agent={t.preset} n={<span className="need-n">{o.n}</span>} />
                 </button>
               ))}

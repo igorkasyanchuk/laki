@@ -304,6 +304,7 @@ export function statusBarOf(app: AppCtx) {
           {!!ws?.artifacts && ws.storage && !pageBar && ( // the files its agents keep for you ($LAKI_STORAGE_FOLDER): shown here; Finder and Files from the strip's ⋯
             <button
               className={`listen port-main ${gallery === ws.id ? 'on' : ''}`}
+              aria-expanded={gallery === ws.id}
               data-tip={`${shortPath(ws.storage)}: what its agents keep for you ($LAKI_STORAGE_FOLDER) · ⌘⇧A`}
               onClick={toggleArtifacts}
             >
@@ -369,7 +370,7 @@ export function statusBarOf(app: AppCtx) {
           )}
           <WidgetStrip widgets={ownWidgets} api={widgetApi} place="status" />
           {!achKept.off && achN > 0 /* none yet: no 0/54 from the first second (⌘K and Settings › Achievements open it) */ && (
-            <button className={`sb-trophy ${dialog === 'achievements' ? 'on' : ''}`} aria-label={`Achievements: ${achN} of ${achAll.length}`} data-tip={`Achievements: ${achN} of ${achAll.length} · click: what to try next`} onClick={() => setDialog(d => (d === 'achievements' ? null : 'achievements'))}>
+            <button className={`sb-trophy ${dialog === 'achievements' ? 'on' : ''}`} aria-current={dialog === 'achievements' ? 'page' : undefined} aria-label={`Achievements: ${achN} of ${achAll.length}`} data-tip={`Achievements: ${achN} of ${achAll.length} · click: what to try next`} onClick={() => setDialog(d => (d === 'achievements' ? null : 'achievements'))}>
               <Icon name="trophy" size={11} />
               {achN}/{achAll.length}
               {achMore > 0 && <b className="sb-new" data-tip={`${achMore} more unlocked`}>+{achMore}</b>}
@@ -379,6 +380,7 @@ export function statusBarOf(app: AppCtx) {
             // the AI button minimized: here until its right click puts it back
             <button
               className={`sb-ai ${aiFloat ? 'on' : ''} ${fly}`}
+              aria-expanded={!!aiFloat}
               data-tip={`${aiFloat ? 'Close Laki AI (Esc)' : 'Ask Laki AI about what is on screen'} · right click: float the button again`}
               onClick={() => setAiFloat(o => !o)}
               onContextMenu={e => openMenu(e, [{ label: 'Float the button again', icon: 'popOut', run: () => dock(false) }])}
@@ -390,8 +392,8 @@ export function statusBarOf(app: AppCtx) {
           </span>
           {wideBar && !rail && ( // no rail: its AI and Settings at the end
             <span className="sb-foot">
-              {aiOn(settings) && <IconButton icon="ai" title={AI_TIP} label={labels ? 'AI' : undefined} on={dialog === 'ai'} onClick={toAi} />}
-              <IconButton icon="gear" title={kt('Settings', 'settings')} keyId="settings" label={labels ? 'Settings' : undefined} on={settingsOf(dialog)} onClick={toSettings} />
+              {aiOn(settings) && <IconButton icon="ai" title={AI_TIP} label={labels ? 'AI' : undefined} page={dialog === 'ai'} onClick={toAi} />}
+              <IconButton icon="gear" title={kt('Settings', 'settings')} keyId="settings" label={labels ? 'Settings' : undefined} page={settingsOf(dialog)} onClick={toSettings} />
             </span>
           )}
         </div>

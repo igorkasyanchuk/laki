@@ -396,9 +396,26 @@ export function trapTab(e: KeyboardEvent, box: HTMLElement) {
   e.preventDefault()
   ;(e.shiftKey ? all.at(-1)! : all[0]).focus()
 }
-export function IconButton({ icon, title, onClick, on, className = '', label, tip = true, disabled, onContextMenu, keyId, autoFocus }: { icon: IconName; title: string; onClick: (e: MouseEvent<HTMLButtonElement>) => void; on?: boolean; className?: string; label?: string; tip?: boolean; disabled?: boolean; onContextMenu?: (e: MouseEvent<HTMLButtonElement>) => void; keyId?: string; autoFocus?: boolean }) {
+// U193: one of several, as buttons in a group (a .seg, its pill under the one that's on): a screen reader hears which is
+// pressed, ← → (Home, End) pick along it, Tab leaves it. at: the one on (none of them: none)
+export type SegItem<T extends string> = { id: T; label: ReactNode; tip?: string; off?: boolean }
+export function Seg<T extends string>({ label, items, at, onPick, className = '' }: { label: string; items: SegItem<T>[]; at?: T; onPick: (id: T) => void; className?: string }) {
+  const now = items.findIndex(x => x.id === at)
+  const rove = useRoving(items.length, now, i => !items[i].off && onPick(items[i].id))
   return (
-    <button type="button" className={`ib ${on ? 'on' : ''} ${label ? 'labeled' : ''} ${className}`} data-tip={tip ? title : undefined} data-key={keyId} aria-label={title} disabled={disabled} onClick={onClick} onContextMenu={onContextMenu} autoFocus={autoFocus}>
+    <span className={`seg ${className}`} role="group" aria-label={label} onKeyDown={rove.onKeyDown}>
+      {items.map((x, i) => (
+        <button key={x.id} type="button" className={i === now ? 'on' : ''} aria-pressed={i === now} tabIndex={rove.tabIndex(i)} disabled={x.off} data-tip={x.tip} onClick={() => onPick(x.id)}>
+          {x.label}
+        </button>
+      ))}
+    </span>
+  )
+}
+// on: a toggle's state, said too (aria-pressed); page: the page it opens is the one shown (aria-current)
+export function IconButton({ icon, title, onClick, on, page, className = '', label, tip = true, disabled, onContextMenu, keyId, autoFocus }: { icon: IconName; title: string; onClick: (e: MouseEvent<HTMLButtonElement>) => void; on?: boolean; page?: boolean; className?: string; label?: string; tip?: boolean; disabled?: boolean; onContextMenu?: (e: MouseEvent<HTMLButtonElement>) => void; keyId?: string; autoFocus?: boolean }) {
+  return (
+    <button type="button" className={`ib ${on || page ? 'on' : ''} ${label ? 'labeled' : ''} ${className}`} aria-pressed={on} aria-current={page ? 'page' : undefined} data-tip={tip ? title : undefined} data-key={keyId} aria-label={title} disabled={disabled} onClick={onClick} onContextMenu={onContextMenu} autoFocus={autoFocus}>
       <Icon name={icon} />
       {label && <span className="ib-label">{label}</span>}
     </button>
@@ -1615,7 +1632,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
             ) : 'emojis' in it ? (
               <div key={i} className="menu-emojis">
                 {gridShown.map(([e, w]) => (
-                  <button key={e} type="button" className={`menu-emoji ${e === it.value ? 'on' : ''}`} data-tip={w.split(' ')[0]} aria-label={w} onClick={() => (onClose(), it.pick(e))}>
+                  <button key={e} type="button" className={`menu-emoji ${e === it.value ? 'on' : ''}`} aria-pressed={e === it.value} data-tip={w.split(' ')[0]} aria-label={w} onClick={() => (onClose(), it.pick(e))}>
                     {e}
                   </button>
                 ))}
@@ -1626,6 +1643,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
                   <button
                     key={c}
                     className={`swatch ${c === (it.value ?? 'none') ? 'on' : ''}`}
+                    aria-pressed={c === (it.value ?? 'none')}
                     style={colorVar(c)}
                     aria-label={c === 'none' ? 'No color' : c}
                     data-tip={`${c === 'none' ? 'No color' : c}${n <= 9 ? ` · ${n}` : ''}`}

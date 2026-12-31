@@ -490,12 +490,12 @@ export function chromeOf(r: ChromeIn) {
     <>
           {!rail && !narrow && ( // the rail layout has them on its rail, a phone on its bottom bar
             <>
-              <IconButton icon="clock" title={schedTip} on={schedulesFor !== undefined} className={runFailed ? 'dot' : ''} label={words ? 'Schedule' : undefined} onClick={toSchedules} />
-              <IconButton icon="board" title={BOARD_TIP} label={words ? 'Board' : undefined} on={dialog === 'board'} onClick={toBoard} />
-              {specsOn && <IconButton icon="spec" title={SPECS_TIP} label={words ? 'Specs' : undefined} on={!!specsOf(dialog)} onClick={toSpecs} />}
-              {flowsOn && <IconButton icon="flow" title={FLOWS_TIP} label={words ? 'Workflows' : undefined} on={!!flowsOf(dialog)} className={flowsAsk ? 'dot' : ''} onClick={toFlows} />}
-              {aiOn(settings) && !bar && <IconButton icon="ai" title={AI_TIP} label={words ? 'AI' : undefined} on={dialog === 'ai'} onClick={toAi} />}
-              {botsHere && <IconButton icon="robot" title={BOTS_TIP} label={words ? 'Bots' : undefined} on={!!botsOf(dialog)} className={botsMark ? 'dot' : ''} onClick={toBots} />}
+              <IconButton icon="clock" title={schedTip} page={schedulesFor !== undefined} className={runFailed ? 'dot' : ''} label={words ? 'Schedule' : undefined} onClick={toSchedules} />
+              <IconButton icon="board" title={BOARD_TIP} label={words ? 'Board' : undefined} page={dialog === 'board'} onClick={toBoard} />
+              {specsOn && <IconButton icon="spec" title={SPECS_TIP} label={words ? 'Specs' : undefined} page={!!specsOf(dialog)} onClick={toSpecs} />}
+              {flowsOn && <IconButton icon="flow" title={FLOWS_TIP} label={words ? 'Workflows' : undefined} page={!!flowsOf(dialog)} className={flowsAsk ? 'dot' : ''} onClick={toFlows} />}
+              {aiOn(settings) && !bar && <IconButton icon="ai" title={AI_TIP} label={words ? 'AI' : undefined} page={dialog === 'ai'} onClick={toAi} />}
+              {botsHere && <IconButton icon="robot" title={BOTS_TIP} label={words ? 'Bots' : undefined} page={!!botsOf(dialog)} className={botsMark ? 'dot' : ''} onClick={toBots} />}
             </>
           )}
           {/* Video, Meme and Timer under ⋯ (each still off in Settings › Layout); one in use shows as its own button */}
@@ -512,7 +512,7 @@ export function chromeOf(r: ChromeIn) {
           {!rail && !bar && !narrow && (
             <>
               <span className="spacer" />
-              <IconButton icon="gear" title={kt('Settings', 'settings')} keyId="settings" label={words ? 'Settings' : undefined} on={settingsOf(dialog)} onClick={toSettings} />
+              <IconButton icon="gear" title={kt('Settings', 'settings')} keyId="settings" label={words ? 'Settings' : undefined} page={settingsOf(dialog)} onClick={toSettings} />
             </>
           )}
     </>

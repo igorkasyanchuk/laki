@@ -1253,8 +1253,8 @@ function Editor({ item, block, all = [], onOpenFlow, projects, presets, actions,
         {!ro && <IconButton icon="undo" title="Undo (⌘Z)" disabled={!past.current.past.length} onClick={() => undoRef.current(false)} />}
         {!ro && <IconButton icon="redo" title="Redo (⌘⇧Z)" disabled={!past.current.future.length} onClick={() => undoRef.current(true)} />}
         <div className="seg">
-          <button className={mode === 'canvas' ? 'on' : ''} onClick={() => setMode('canvas')}>Blocks</button>
-          <button className={mode === 'file' ? 'on' : ''} onClick={() => setMode('file')}>File</button>
+          <button className={mode === 'canvas' ? 'on' : ''} aria-pressed={mode === 'canvas'} onClick={() => setMode('canvas')}>Blocks</button>
+          <button className={mode === 'file' ? 'on' : ''} aria-pressed={mode === 'file'} onClick={() => setMode('file')}>File</button>
         </div>
         {ro ? (
           <button className="btn primary" onClick={onUse} data-tip="A copy of it, yours or a project's: change it and run it there">
@@ -1459,8 +1459,8 @@ function Palette({ wf, actions, presets, bots, full, pick, onAdd, toast, edit, a
   return (
     <aside className="wf-palette" aria-label="Blocks and variables">
       <div className="seg">
-        <button className={tab === 'blocks' ? 'on' : ''} onClick={() => setTab('blocks')}>Blocks</button>
-        <button className={tab === 'vars' ? 'on' : ''} onClick={() => setTab('vars')}>{'{{ }}'} Variables</button>
+        <button className={tab === 'blocks' ? 'on' : ''} aria-pressed={tab === 'blocks'} onClick={() => setTab('blocks')}>Blocks</button>
+        <button className={tab === 'vars' ? 'on' : ''} aria-pressed={tab === 'vars'} onClick={() => setTab('vars')}>{'{{ }}'} Variables</button>
       </div>
       {tab === 'blocks' ? (
         <>
@@ -1538,7 +1538,7 @@ function HistoryDialog({ item, dirty, api, onClose, onBack }: { item: WorkflowIt
           <div className="wf-hist-list">
             <ScrollEdge glass />
             {list.map(v => (
-              <button key={v.at} className={`wf-hist-row ${v.at === sel ? 'on' : ''}`} onClick={() => setSel(v.at)}>
+              <button key={v.at} className={`wf-hist-row ${v.at === sel ? 'on' : ''}`} aria-current={v.at === sel ? 'true' : undefined} onClick={() => setSel(v.at)}>
                 <b>{ago(v.at)}</b>
                 <span className="wf-hint">{new Date(v.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hc() })} · {v.size < 1024 ? `${v.size} B` : `${Math.round(v.size / 1024)} KB`}</span>
               </button>
@@ -1785,12 +1785,12 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
           <div className="wf-field">
             <span>As if on an event</span>
             <div className="seg wf-ev">
-              <button type="button" className={ev === '' ? 'on' : ''} onClick={() => setEv('')}>No, a task</button>
-              <button type="button" className={ev === 'last' ? 'on' : ''} disabled={!last} onClick={() => setEv('last')} data-tip={last ? undefined : `No ${item.on} heard yet`}>
+              <button type="button" className={ev === '' ? 'on' : ''} aria-pressed={ev === ''} onClick={() => setEv('')}>No, a task</button>
+              <button type="button" className={ev === 'last' ? 'on' : ''} aria-pressed={ev === 'last'} disabled={!last} onClick={() => setEv('last')} data-tip={last ? undefined : `No ${item.on} heard yet`}>
                 {last ? `The last one, ${ago(last.at)}${last.ws ? ` in ${last.ws}` : ''}` : 'The last one'}
               </button>
-              <button type="button" className={ev === 'sample' ? 'on' : ''} onClick={() => setEv('sample')}>A sample</button>
-              <button type="button" className={ev === 'fixture' ? 'on' : ''} disabled={!fixtures.length} onClick={() => setEv('fixture')} data-tip={fixtures.length ? 'A saved event, from the project’s .laki/workflows/fixtures' : 'None saved in this project: .laki/workflows/fixtures/<name>.json'}>
+              <button type="button" className={ev === 'sample' ? 'on' : ''} aria-pressed={ev === 'sample'} onClick={() => setEv('sample')}>A sample</button>
+              <button type="button" className={ev === 'fixture' ? 'on' : ''} aria-pressed={ev === 'fixture'} disabled={!fixtures.length} onClick={() => setEv('fixture')} data-tip={fixtures.length ? 'A saved event, from the project’s .laki/workflows/fixtures' : 'None saved in this project: .laki/workflows/fixtures/<name>.json'}>
                 A fixture
               </button>
             </div>
@@ -2060,9 +2060,9 @@ function RunView({ id, entry, item, onOpenFlow, ahead, api, pname, ws, tabs, onG
           </button>
         )}
         <div className="seg">
-          <button className={mode === 'blocks' ? 'on' : ''} onClick={() => setMode('blocks')}>Blocks</button>
-          <button className={mode === 'log' ? 'on' : ''} onClick={() => setMode('log')}>Log {r.log.length}</button>
-          <button className={mode === 'time' ? 'on' : ''} onClick={() => setMode('time')}>Time</button>
+          <button className={mode === 'blocks' ? 'on' : ''} aria-pressed={mode === 'blocks'} onClick={() => setMode('blocks')}>Blocks</button>
+          <button className={mode === 'log' ? 'on' : ''} aria-pressed={mode === 'log'} onClick={() => setMode('log')}>Log {r.log.length}</button>
+          <button className={mode === 'time' ? 'on' : ''} aria-pressed={mode === 'time'} onClick={() => setMode('time')}>Time</button>
         </div>
         {r.status === 'queued' && (
           <button className="btn" onClick={first} disabled={!ahead} data-tip={ahead ? 'It takes the next free slot, ahead of the others waiting; the queue and its at once stay as they are' : 'Next in line already'}>
@@ -2174,7 +2174,7 @@ function RunView({ id, entry, item, onOpenFlow, ahead, api, pname, ws, tabs, onG
         <div className="wf-insp wf-runside">
           <div className="seg">
             {(r.sim ? (['decisions', 'sent', 'state'] as const) : (['decisions', 'state'] as const)).map(t => (
-              <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+              <button key={t} className={tab === t ? 'on' : ''} aria-pressed={tab === t} onClick={() => setTab(t)}>
                 {t === 'decisions' ? `Decisions ${r.decisions.length}` : t === 'sent' ? `Would send ${r.sim?.sent.length ?? 0}` : 'State'}
               </button>
             ))}

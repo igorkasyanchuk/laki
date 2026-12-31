@@ -30,7 +30,7 @@ export function BgButton({ tabs, api }: { tabs: TabView[]; api: BgApi }) {
   const tip = running.length ? `Background: ${running.map(r => r.task.name).join(' · ')}` : `Background: ${done} finished`
   return (
     <>
-      <button className={`sb-bg ${running.length ? 'on' : ''}`} data-tip={`${tip} · click: the list`} onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
+      <button className={`sb-bg ${running.length ? 'on' : ''}`} aria-expanded={!!at} data-tip={`${tip} · click: the list`} onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
         <Icon name={running.length ? 'gear' : 'check'} size={11} />
         {running.length ? `${running.length} running` : `${done} finished`}
       </button>
@@ -91,7 +91,7 @@ function BgPop({ anchor, tabs, cleared, api, onClear, onClose }: { anchor: DOMRe
       ) : (
         <>
           {x.out && (
-            <button type="button" className={`link small ${out?.id === x.id ? 'on' : ''}`} onClick={() => setOut(o => (o?.id === x.id ? undefined : { tab: t.id, id: x.id }))}>
+            <button type="button" className={`link small ${out?.id === x.id ? 'on' : ''}`} aria-expanded={out?.id === x.id} onClick={() => setOut(o => (o?.id === x.id ? undefined : { tab: t.id, id: x.id }))}>
               Output
             </button>
           )}

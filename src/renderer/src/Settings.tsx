@@ -1185,14 +1185,14 @@ export function SettingsPage(p: {
           ))}
           {!findQ.trim() && !basic && viewKept === 'basic' && <button type="button" className="link small settings-back" onClick={() => pickView('basic')}>Back to Basic</button>}
           {!findQ.trim() && !onlyChanged && basic && BASIC.map(x => (
-            <button key={x.id} className={basic.id === x.id ? 'on' : ''} onClick={() => openSec(x.id)}>
+            <button key={x.id} className={basic.id === x.id ? 'on' : ''} aria-current={basic.id === x.id ? 'page' : undefined} onClick={() => openSec(x.id)}>
               <Icon name={x.icon} /> {x.label}
             </button>
           ))}
           {!findQ.trim() && !onlyChanged && !basic && sections.map((x, i) => (
             <Fragment key={x.id}>
               {x.group !== sections[i - 1]?.group && <div className="settings-nav-head">{x.group}</div>}
-              <button className={sec === x.id ? 'on' : ''} onClick={() => openSec(x.id)}>
+              <button className={sec === x.id ? 'on' : ''} aria-current={sec === x.id ? 'page' : undefined} onClick={() => openSec(x.id)}>
                 <Icon name={x.icon} /> {x.label}
                 {health.rows.some(r => r.section === x.id) && <i className="set-dot" role="img" aria-label="needs attention" />}
                 {fresh.some(f => f[0] === x.id) && <span className="set-new" data-tip={`New since your last version: ${fresh.filter(f => f[0] === x.id).map(f => f[1]).join(', ')}`}>new</span>}
@@ -1201,12 +1201,12 @@ export function SettingsPage(p: {
           ))}
           {!findQ.trim() && !onlyChanged && !basic && !!p.projects?.length && <div className="settings-nav-head">Project settings</div>}
           {!findQ.trim() && !onlyChanged && !basic && p.projects?.map(x => (
-            <button key={x.id} className={sec === `project:${x.id}` ? 'on' : ''} onClick={() => openSec(`project:${x.id}`)} data-tip={x.path}>
+            <button key={x.id} className={sec === `project:${x.id}` ? 'on' : ''} aria-current={sec === `project:${x.id}` ? 'page' : undefined} onClick={() => openSec(`project:${x.id}`)} data-tip={x.path}>
               <ProjectMark p={x} or={x.host ? 'server' : x.git === false ? 'folder' : 'fork'} size={14} /> <span>{x.name}</span>
             </button>
           ))}
           {!findQ.trim() && !onlyChanged && !basic && !!p.archived?.length && (
-            <button className={sec === 'archived' ? 'on' : ''} onClick={() => openSec('archived')} data-tip="Projects you archived: out of the sidebar and pickers">
+            <button className={sec === 'archived' ? 'on' : ''} aria-current={sec === 'archived' ? 'page' : undefined} onClick={() => openSec('archived')} data-tip="Projects you archived: out of the sidebar and pickers">
               <Icon name="archive" size={14} /> <span>Archived projects</span>
             </button>
           )}

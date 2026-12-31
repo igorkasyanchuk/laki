@@ -6,7 +6,7 @@ import { type FormEvent, type HTMLAttributes, useEffect, useMemo, useRef, useSta
 import type { Reminder, Schedule, ScheduleRun } from '../../shared/types'
 import { describe, minutesOn, movedTo, parseWhen, type Rule, stamp, whenOf } from '../../shared/when'
 import { Modal } from './panels'
-import { Icon, IconButton, type IconName, load, keep, Page, act, useLift } from './ui'
+import { Icon, IconButton, type IconName, load, keep, Page, act, useLift, Seg } from './ui'
 import { runIcon, runLine } from './runs'
 import './calendar.css'
 import { dayClock, clock, weekStart } from './text'
@@ -178,10 +178,7 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
           </span>
           <h2 className="cal-title">{title}</h2>
           <span className="grow" />
-          <span className="seg cal-mode">
-            <button type="button" className={mode === 'week' ? 'on' : ''} onClick={() => pick('week')}>Week</button>
-            <button type="button" className={mode === 'month' ? 'on' : ''} onClick={() => pick('month')}>Month</button>
-          </span>
+          <Seg className="cal-mode" label="Shown" at={mode} onPick={pick} items={[{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }]} />
           <button type="button" className="primary" onClick={() => openForm(sel ?? today)}>
             <Icon name="plus" size={12} /> Reminder
           </button>

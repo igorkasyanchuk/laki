@@ -60,8 +60,8 @@ export function FindBar({ term, search, seq, onClose }: { term: Terminal; search
           else if (e.key === 'Escape') { e.preventDefault(); close() }
         }} />
       <span className="find-count">{label}</span>
-      <button className={cs ? 'on' : ''} title="Match case" onClick={() => setCs(v => !v)}>Aa</button>
-      <button className={re ? 'on' : ''} title="Regular expression" onClick={() => setRe(v => !v)}>.*</button>
+      <button className={cs ? 'on' : ''} aria-pressed={!!cs} title="Match case" onClick={() => setCs(v => !v)}>Aa</button>
+      <button className={re ? 'on' : ''} aria-pressed={!!re} title="Regular expression" onClick={() => setRe(v => !v)}>.*</button>
       <button title="Previous (⇧⏎)" onClick={() => find(-1)}>↑</button>
       <button title="Next (⏎)" onClick={() => find(1)}>↓</button>
       <button title="Close (esc)" onClick={close}>×</button>

@@ -139,7 +139,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
         )}
         {bridge && <IconButton icon="code" title="Developer tools (or right click › Inspect Element)" onClick={() => on(v => (v.isDevToolsOpened() ? v.closeDevTools() : v.openDevTools()))} />}
         {bridge?.browserLend && lend && (
-          <button type="button" className={`small ${lend.to ? 'on' : ''}`} data-tip="Hand this tab, signed in as you, to one agent: its laki browser drives it until you take it back" onClick={e =>
+          <button type="button" className={`small ${lend.to ? 'on' : ''}`} aria-haspopup="menu" data-tip="Hand this tab, signed in as you, to one agent: its laki browser drives it until you take it back" onClick={e =>
             openMenu(e, lend.agents.length ? [{ head: 'Lend this tab to' }, ...lend.agents.map(a => ({ label: a.label, icon: 'agent' as const, ...(lend.to?.ws === a.ws && { hint: '✓' }), items: FOR.map(([until, label]) => ({ label, run: () => (id => (id ? void bridge!.browserLend!(a.ws, id, lend.browser, until).then(ok => ok || onErr?.("It can't be lent: a website's page only"), (e: Error) => onErr?.(e.message)) : onErr?.('Nothing loaded yet')))(on(v => v.getWebContentsId()) as number | undefined) })) }))] : [{ head: 'No agent to lend it to: start one in a workspace' }])
           }>
             {lend.to ? 'Lent' : 'Lend to agent'} ▾

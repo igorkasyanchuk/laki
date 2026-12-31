@@ -1433,10 +1433,10 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
               lead={lead}
               tools={
                 <>
-                  <button type="button" className={`ib nw-fast nw-ask ${qs ? 'on' : ''}`} aria-label="Ask me first" disabled={!!askOff || !p.prompt?.trim() || asking === 'asking'} data-tip={askOff || (p.prompt?.trim() ? `Ask me first: Laki AI's questions on the task, before the agent starts (${keyShow(keyMap(view.settings.keys).askFirst) || 'no key'})` : 'Write the task first')} onClick={() => void askFirst()}>
+                  <button type="button" className={`ib nw-fast nw-ask ${qs ? 'on' : ''}`} aria-expanded={!!qs} aria-label="Ask me first" disabled={!!askOff || !p.prompt?.trim() || asking === 'asking'} data-tip={askOff || (p.prompt?.trim() ? `Ask me first: Laki AI's questions on the task, before the agent starts (${keyShow(keyMap(view.settings.keys).askFirst) || 'no key'})` : 'Write the task first')} onClick={() => void askFirst()}>
                     {asking === 'asking' ? <span className="btn-spin" /> : <Icon name="help" />}
                   </button>
-                  <button type="button" className={`ib nw-fast nw-council ${councilNow ? 'on' : ''}`} aria-label="Council" disabled={!p.prompt?.trim() || council === 'asking'} data-tip={p.prompt?.trim() ? 'Council: two other profiles of yours read the plan, read-only, and say what they agree with, doubt and would change' : 'Write the task first'} onClick={askCouncil}>
+                  <button type="button" className={`ib nw-fast nw-council ${councilNow ? 'on' : ''}`} aria-expanded={!!councilNow} aria-label="Council" disabled={!p.prompt?.trim() || council === 'asking'} data-tip={p.prompt?.trim() ? 'Council: two other profiles of yours read the plan, read-only, and say what they agree with, doubt and would change' : 'Write the task first'} onClick={askCouncil}>
                     {council === 'asking' ? <span className="btn-spin" /> : <Icon name="users" />}
                   </button>
                   {fast}
@@ -1520,7 +1520,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
                 <span>Race</span>
                 <div className="seg wrap">
                   {racers.map(x => (
-                    <button type="button" key={x} className={rivals.includes(x) ? 'on' : ''} disabled={!rivals.includes(x) && rivals.filter(r => racers.includes(r)).length >= 5 /* six agents at most */} onClick={() => setRivals(r => (r.includes(x) ? r.filter(y => y !== x) : [...r, x]))}>
+                    <button type="button" key={x} className={rivals.includes(x) ? 'on' : ''} aria-pressed={rivals.includes(x)} disabled={!rivals.includes(x) && rivals.filter(r => racers.includes(r)).length >= 5 /* six agents at most */} onClick={() => setRivals(r => (r.includes(x) ? r.filter(y => y !== x) : [...r, x]))}>
                       + {x}
                     </button>
                   ))}
@@ -1563,7 +1563,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
                 <span>{x.q}</span>
                 <div className="seg wrap">
                   {[...x.choices, ''].map(c => (
-                    <button key={c || 'you decide'} type="button" className={i in picks && picks[i] === c ? 'on' : ''} onClick={() => setPicks(o => ({ ...o, [i]: c }))}>
+                    <button key={c || 'you decide'} type="button" className={i in picks && picks[i] === c ? 'on' : ''} aria-pressed={i in picks && picks[i] === c} onClick={() => setPicks(o => ({ ...o, [i]: c }))}>
                       {c || 'You decide'}
                     </button>
                   ))}
@@ -2032,7 +2032,7 @@ export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab
         {!!p.picks?.length && (
           <div className="remind-quick" aria-label="Your actions">
             {p.picks.map((a, i) => (
-              <button key={i} type="button" className={text === a.text ? 'on' : ''} data-tip={a.text} onClick={() => setText(a.text)}>
+              <button key={i} type="button" className={text === a.text ? 'on' : ''} aria-pressed={text === a.text} data-tip={a.text} onClick={() => setText(a.text)}>
                 {a.name}
               </button>
             ))}
@@ -2044,7 +2044,7 @@ export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab
         </label>
         <div className="remind-quick">
           {['15m', '30m', '1h', '2h'].map(q => (
-            <button key={q} type="button" className={!on && when === q ? 'on' : ''} onClick={() => (setWhen(q), setEv(''))}>
+            <button key={q} type="button" className={!on && when === q ? 'on' : ''} aria-pressed={!on && when === q} onClick={() => (setWhen(q), setEv(''))}>
               In {q.replace('m', ' min').replace('h', ' h')}
             </button>
           ))}

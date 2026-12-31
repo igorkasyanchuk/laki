@@ -2318,7 +2318,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
             )}
             {!aiDock ? (
               <FabCorner key={ws?.id ?? ''} className={`ai-fab-wrap ${fly}`}>
-                <button type="button" className={`ai-fab ${aiFloat ? 'on' : ''}`} aria-label={aiFloat ? 'Close Laki AI' : 'Ask Laki AI'} data-tip={aiFloat ? 'Close (Esc)' : 'Ask Laki AI about what is on screen'} onClick={() => setAiFloat(o => !o)} onContextMenu={e => openMenu(e, [{ label: noBar ? 'Minimize' : 'Minimize to the status bar', icon: 'minimize', run: () => dock(true) }])}>
+                <button type="button" className={`ai-fab ${aiFloat ? 'on' : ''}`} aria-expanded={!!aiFloat} aria-label={aiFloat ? 'Close Laki AI' : 'Ask Laki AI'} data-tip={aiFloat ? 'Close (Esc)' : 'Ask Laki AI about what is on screen'} onClick={() => setAiFloat(o => !o)} onContextMenu={e => openMenu(e, [{ label: noBar ? 'Minimize' : 'Minimize to the status bar', icon: 'minimize', run: () => dock(true) }])}>
                   <Icon name={aiFloat ? 'x' : 'ai'} size={17} />
                 </button>
                 {!aiFloat && (
@@ -2330,7 +2330,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
             ) : (
               noBar && ( // minimized with no status bar to hold it: a small pill in the button's corner, like the Terminal | Reader switch
                 <FabCorner key={ws?.id ?? ''} className="ai-mini-wrap">
-                  <button type="button" className={`ai-mini ${aiFloat ? 'on' : ''}`} data-tip={`${aiFloat ? 'Close Laki AI (Esc)' : 'Ask Laki AI about what is on screen'} · right click: float the button again`} onClick={() => setAiFloat(o => !o)} onContextMenu={e => openMenu(e, [{ label: 'Float the button again', icon: 'popOut', run: () => dock(false) }])}>
+                  <button type="button" className={`ai-mini ${aiFloat ? 'on' : ''}`} aria-expanded={!!aiFloat} data-tip={`${aiFloat ? 'Close Laki AI (Esc)' : 'Ask Laki AI about what is on screen'} · right click: float the button again`} onClick={() => setAiFloat(o => !o)} onContextMenu={e => openMenu(e, [{ label: 'Float the button again', icon: 'popOut', run: () => dock(false) }])}>
                     <Icon name="ai" size={11} />
                     AI
                   </button>

@@ -571,7 +571,7 @@ function TermPics({ pics, image, cwd, onOpen }: { pics: Pic[]; image?: (path: st
   return (
     <div className="term-pics" onPointerLeave={() => rest(null)}>
       {pics.map(p => (
-        <button key={p.path} type="button" className={`term-pic ${on?.path === p.path ? 'on' : ''}`} aria-label={`${picName(p)}: ${p.path}`} onPointerEnter={() => rest(p)} onFocus={() => rest(p)} onClick={() => shown?.url && onOpen({ src: shown.url, name: picName(p), size: [shown.dim, sizeOf(shown.url)].filter(Boolean).join(' · ') })}>
+        <button key={p.path} type="button" className={`term-pic ${on?.path === p.path ? 'on' : ''}`} aria-current={on?.path === p.path ? 'true' : undefined} aria-label={`${picName(p)}: ${p.path}`} onPointerEnter={() => rest(p)} onFocus={() => rest(p)} onClick={() => shown?.url && onOpen({ src: shown.url, name: picName(p), size: [shown.dim, sizeOf(shown.url)].filter(Boolean).join(' · ') })}>
           <Icon name="image" size={11} />
           <span>{picName(p)}</span>
         </button>

@@ -45,7 +45,7 @@ export function ScriptsField({ value, file = {}, git = true, tab, onChange }: { 
     <div className="scripts">
       <div className="scripts-tabs">
         {tabs.map(x => (
-          <button key={x.k} type="button" className={x.k === t.k ? 'on' : ''} onClick={() => setK(x.k)}>
+          <button key={x.k} type="button" className={x.k === t.k ? 'on' : ''} aria-pressed={x.k === t.k} onClick={() => setK(x.k)}>
             {x.label}
             {(value[x.k] || file[x.k]) && <span className="scripts-dot" />}
           </button>

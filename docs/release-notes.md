@@ -53,6 +53,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Settings › Notifications › *Daily summary of bots* (off until you set it): once a day, at your time, one Telegram or Slack message says what each bot did, what failed and who waits for you.
 - Calendar: a reminder moves to another day by a drag or ⌥← ⌥→ (its hour stays, with *Undo*), and a click on its words opens it to change the text, time, workspace or *Important*.
 - Settings › General › *Inbox from any app* (⌥⌘I suggested, off until you turn it on): the menu bar's Inbox opens over whatever you're in, with the keyboard in it, and Esc puts you back.
+- Toggles and one-of-several switches (*Branch* / *Uncommitted*, *Week* / *Month*, filters, pages) say what's on to VoiceOver, and ← → pick along a switch.
 
 ## 0.118.0 · Dec 30, 2026
 

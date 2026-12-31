@@ -31,7 +31,7 @@ import { slideAgain } from './slide'
 import { navTry } from './pageNav'
 import { pinchOf, pinchWebview } from './pinch'
 import './pinch.css'
-import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ResultCount, ScrollEdge, useListbox } from './ui'
+import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ResultCount, ScrollEdge, useListbox, Seg } from './ui'
 
 export type { IssueView } from './Issue'
 // #1, #8: the Issue and Canvas tabs, loaded as one opens (their CSS with them: out of the first load)
@@ -574,7 +574,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
       <div className="sp-tools" ref={sp.room}>
         <ScopeSeg scope={scope} onScope={setScope} pr={pr} worktree={worktree} turn={turn} since={since} />
         {scope === 'branch' && worktree && wsApi.commitChanges && (
-          <button className={`small sp-since ${after ? 'on' : ''}`} data-tip="Only what changed after a commit of this branch: what an agent did since you last looked, or your layer of a stack" onClick={sinceMenu}>
+          <button className={`small sp-since ${after ? 'on' : ''}`} aria-haspopup="menu" data-tip="Only what changed after a commit of this branch: what an agent did since you last looked, or your layer of a stack" onClick={sinceMenu}>
             Since{after ? ` ${after.short}` : ''} ▾
           </button>
         )}
@@ -1358,7 +1358,7 @@ function PreviewTab({ w, api, at, onOpen }: { w: WsInfo; api: PanelApi; at?: str
               Fit
             </button>
             {SIZES.map(([name, sw, sh]) => (
-              <button key={name} type="button" className={!cmp && size?.w === sw && size.h === sh ? 'on' : ''} data-tip={`${sw}×${sh}`} onClick={() => pickSize({ w: sw, h: sh })}>
+              <button key={name} type="button" className={!cmp && size?.w === sw && size.h === sh ? 'on' : ''} aria-pressed={!cmp && size?.w === sw && size.h === sh} data-tip={`${sw}×${sh}`} onClick={() => pickSize({ w: sw, h: sh })}>
                 {name}
               </button>
             ))}
@@ -1838,10 +1838,7 @@ function DbView({ tables, read, onCopy }: { tables: DbTable[]; read: (q: object)
             <>
               <b>{t.name}</b>
               <span className="muted small">{t.kind === 'view' ? 'view' : `${(t.rows ?? 0).toLocaleString('en-US')}${t.more ? '+' : ''} rows`}</span>
-              <span className="seg small">
-                <button className={tab === 'rows' ? 'on' : ''} onClick={() => go('rows')}>Rows</button>
-                <button className={tab === 'schema' ? 'on' : ''} onClick={() => go('schema')}>Schema</button>
-              </span>
+              <Seg className="small" label="Shown" at={tab} onPick={go} items={[{ id: 'rows', label: 'Rows' }, { id: 'schema', label: 'Schema' }]} />
               {tab === 'rows' && <input className="db-filter" value={filter} placeholder="Filter: words in any column" aria-label="Filter rows" spellCheck={false} onChange={e => setFilter(e.target.value)} />}
             </>
           )}
@@ -2032,14 +2029,7 @@ export function FilePreview(p: {
           </button>
         )}
         {(md || csv || html || jshown) && f?.text !== undefined && !((csv || html) && f.cut) && (
-          <div className="seg small">
-            <button className={rendered ? 'on' : ''} disabled={!!jshown?.why} data-tip={jshown?.why} onClick={() => pickMode('rendered')}>
-              {vm!.shown}
-            </button>
-            <button className={!rendered ? 'on' : ''} onClick={() => pickMode('raw')}>
-              {vm!.source}
-            </button>
-          </div>
+          <Seg className="small" label="Shown as" at={rendered ? 'rendered' : 'raw'} onPick={pickMode} items={[{ id: 'rendered', label: vm!.shown, off: !!jshown?.why, tip: jshown?.why }, { id: 'raw', label: vm!.source }]} />
         )}
         {book && book.length > 1 && (
           <div className="seg small pv-sheets" role="tablist" aria-label="Sheets">
@@ -2327,10 +2317,10 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
         </div>
         {p.search && (
           <div className="ff-modes muted small">
-            <button type="button" className={`link small ${!text ? 'on' : ''}`} onMouseDown={e => e.preventDefault()} onClick={() => setText(false)}>
+            <button type="button" className={`link small ${!text ? 'on' : ''}`} aria-pressed={!text} onMouseDown={e => e.preventDefault()} onClick={() => setText(false)}>
               Files
             </button>
-            <button type="button" className={`link small ${text ? 'on' : ''}`} onMouseDown={e => e.preventDefault()} onClick={() => setText(true)}>
+            <button type="button" className={`link small ${text ? 'on' : ''}`} aria-pressed={!!text} onMouseDown={e => e.preventDefault()} onClick={() => setText(true)}>
               Text
             </button>
             {text && scoped && (

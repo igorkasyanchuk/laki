@@ -98,7 +98,7 @@ export default function NotesPage({ id, api, onOpen, onClose }: { id: string; ap
   )
   // a note's row: the list's, and the empty list's samples (B6)
   const row = (n: Item) => (
-              <button key={n.id} type="button" className={`note-row ${n.id === open ? 'on' : ''}`} style={colorVar(n.color)} onClick={() => onOpen(n.id)} onContextMenu={e => rowMenu(e, n)}>
+              <button key={n.id} type="button" className={`note-row ${n.id === open ? 'on' : ''}`} aria-current={n.id === open ? 'true' : undefined} style={colorVar(n.color)} onClick={() => onOpen(n.id)} onContextMenu={e => rowMenu(e, n)}>
                 <span className="note-row-head">
                   <b>{named(n)}</b>
                   {n.pinned && <Icon name="pin" size={11} />}

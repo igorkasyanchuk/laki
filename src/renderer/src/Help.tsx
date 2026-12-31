@@ -385,14 +385,14 @@ Specs), opens the same chat over what you're doing (its right click floats it at
           />
           {shown.map(s => (
             <Fragment key={s.id}>
-              <button className={at.sec === `help-${s.id}` ? 'on' : ''} onClick={() => go(s.id)}>
+              <button className={at.sec === `help-${s.id}` ? 'on' : ''} aria-current={at.sec === `help-${s.id}` ? 'true' : undefined} onClick={() => go(s.id)}>
                 {s.title}
               </button>
               {(!!words.length || at.sec === `help-${s.id}`) &&
                 s.items
                   .filter(it => it.id)
                   .map(it => (
-                    <button key={it.id} className={`sub ${at.row === `help-${it.id}` ? 'on' : ''}`} onClick={() => go(it.id!)}>
+                    <button key={it.id} className={`sub ${at.row === `help-${it.id}` ? 'on' : ''}`} aria-current={at.row === `help-${it.id}` ? 'true' : undefined} onClick={() => go(it.id!)}>
                       {textOf(it.k)}
                     </button>
                   ))}

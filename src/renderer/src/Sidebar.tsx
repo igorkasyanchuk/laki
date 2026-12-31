@@ -892,9 +892,9 @@ export function Sidebar({ app }: { app: AppCtx }) {
           <IconButton icon="filter" title={kt(find ? 'Stop filtering' : 'Filter the workspaces: by name, branch, PR, ticket, tab or project; the ones that need you, working, with a PR', 'filter')} keyId="filter" on={!!find} onClick={() => setFind(f => (f ? null : { q: '' }))} />
           {(!rail || railKind === 'projects') && <IconButton icon={settings.sideView === 'recent' ? 'clock' : 'folder'} title={settings.sideView === 'recent' ? 'Recent: every workspace by when it last worked · click: by project' : 'By project · click: Recent, every workspace by when it last worked'} on={settings.sideView === 'recent'} onClick={() => void app.call('settingsSet', { sideView: settings.sideView === 'recent' ? 'projects' : 'recent' }).catch(() => {})} />}
           <IconButton icon="plus" title="Add a project, a terminal or a browser" tip={false} onClick={e => openMenu(e, addMenu())} />
-          {settings.birdView !== false && <IconButton icon="eye" title="Bird view: every live session and its screen" on={dialog === 'bird'} onClick={() => setDialog(d => (d === 'bird' ? null : 'bird'))} />}
+          {settings.birdView !== false && <IconButton icon="eye" title="Bird view: every live session and its screen" page={dialog === 'bird'} onClick={() => setDialog(d => (d === 'bird' ? null : 'bird'))} />}
           {settings.devMode === true && !rail && <IconButton icon="target" className="picker-toggle" title={`Pick an element: what it is, to copy into a prompt (development mode)${pickKey ? ` · ${pickKey}` : ''}`} on={picking} onClick={() => setPicking(p => !p)} />}
-          <IconButton icon="help" title={kt('Help: keys and commands', 'help')} keyId="help" on={dialog === 'help'} onClick={() => setDialog(d => (d === 'help' ? null : 'help'))} />
+          <IconButton icon="help" title={kt('Help: keys and commands', 'help')} keyId="help" page={dialog === 'help'} onClick={() => setDialog(d => (d === 'help' ? null : 'help'))} />
         </ToolGroup>
       </div>
       {find && (
@@ -906,7 +906,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
           </div>
           <span className="seg">
             {ONLY.map(([id, label]) => (
-              <button key={id} type="button" className={find.only === id ? 'on' : ''} onClick={() => setFind({ ...find, only: find.only === id ? undefined : id })}>
+              <button key={id} type="button" className={find.only === id ? 'on' : ''} aria-pressed={find.only === id} onClick={() => setFind({ ...find, only: find.only === id ? undefined : id })}>
                 {label}
               </button>
             ))}

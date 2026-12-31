@@ -9,7 +9,7 @@ import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, 
 import { Folded } from './MarkdownView'
 import { ago, Avatar } from './Info'
 import { type Gap, gapsOf, linesAt, type MapKind, type MapMark, marksOf, reviewedLines, sameLines, blocksOf, inSpan, type Span, spanOf, splitRows, type Suggestion, suggestionOf, type WordSpans, wordDiff, isPage } from './text'
-import { closeTo, escapes, Icon, IconButton, type MenuItem, openFrom, useMenu, act } from './ui'
+import { closeTo, escapes, Icon, IconButton, type MenuItem, openFrom, useMenu, act, Seg } from './ui'
 import { askScope, denyOf, diffCounts, explainWhat, askKey, letsSecret, notable, secretText } from '../../shared/ask'
 import { inPaths } from '../../shared/paths'
 import { isTestPath } from '../../shared/walk'
@@ -81,31 +81,18 @@ export const atHead = <T extends PanelApi>(api: T, on: boolean): T =>
 export function ScopeSeg({ scope, onScope, pr, worktree, branch = 'Branch', turn, since }: { scope: Scope; onScope: (s: Scope) => void; pr?: { number: number; forge?: 'gitlab' }; worktree: boolean; branch?: string; turn?: boolean; since?: number }) {
   if (!pr && !worktree && !turn && !since) return null
   return (
-    <span className="seg">
-      <button type="button" className={scope === 'branch' ? 'on' : ''} data-tip="This workspace's changes: its branch against its base, and what isn't committed" onClick={() => onScope('branch')}>
-        {branch}
-      </button>
-      {worktree && (
-        <button type="button" className={scope === 'uncommitted' ? 'on' : ''} data-tip="Only what isn't committed yet: the files against the last commit (HEAD)" onClick={() => onScope('uncommitted')}>
-          Uncommitted
-        </button>
-      )}
-      {pr && pr.forge !== 'gitlab' && (
-        <button type="button" className={scope === 'pr' ? 'on' : ''} data-tip={`All of PR #${pr.number}, as GitHub has it (gh pr diff)`} onClick={() => onScope('pr')}>
-          PR #{pr.number}
-        </button>
-      )}
-      {turn && (
-        <button type="button" className={scope === 'turn' ? 'on' : ''} data-tip="Only what the agent's last turn changed (its card under the Reader's last answer)" onClick={() => onScope('turn')}>
-          This turn
-        </button>
-      )}
-      {(!!since || scope === 'since') && (
-        <button type="button" className={scope === 'since' ? 'on' : ''} data-tip="What changed since you last reviewed: sent your comments, posted a review or viewed the last file" onClick={() => onScope('since')}>
-          Since I reviewed{since ? ` · ${since} file${since === 1 ? '' : 's'}` : ''}
-        </button>
-      )}
-    </span>
+    <Seg
+      label="Which changes"
+      at={scope}
+      onPick={onScope}
+      items={[
+        { id: 'branch', label: branch, tip: "This workspace's changes: its branch against its base, and what isn't committed" },
+        ...(worktree ? [{ id: 'uncommitted' as const, label: 'Uncommitted', tip: "Only what isn't committed yet: the files against the last commit (HEAD)" }] : []),
+        ...(pr && pr.forge !== 'gitlab' ? [{ id: 'pr' as const, label: `PR #${pr.number}`, tip: `All of PR #${pr.number}, as GitHub has it (gh pr diff)` }] : []),
+        ...(turn ? [{ id: 'turn' as const, label: 'This turn', tip: "Only what the agent's last turn changed (its card under the Reader's last answer)" }] : []),
+        ...(since || scope === 'since' ? [{ id: 'since' as const, label: `Since I reviewed${since ? ` · ${since} file${since === 1 ? '' : 's'}` : ''}`, tip: 'What changed since you last reviewed: sent your comments, posted a review or viewed the last file' }] : []),
+      ]}
+    />
   )
 }
 
@@ -1330,7 +1317,7 @@ export function useRevert(api: PanelApi, byFile: Map<string, FileDiff>, off: boo
     <>
       <span>{l.text || ' '}</span>
       {api.promptBlame && api.agents.length > 0 && l.hunk !== undefined && (
-        <button type="button" className={`dl-prompt${blame?.path === path && blame.hunk === l.hunk && byFile.get(path)?.hunks[l.hunk!] === blame.text ? ' on' : ''}`} data-tip="Which of your messages asked for this change (Laki AI)" onClick={e => (e.stopPropagation(), askBlame(path, l.hunk!))}>
+        <button type="button" className={`dl-prompt${blame?.path === path && blame.hunk === l.hunk && byFile.get(path)?.hunks[l.hunk!] === blame.text ? ' on' : ''}`} aria-expanded={blame?.path === path && blame.hunk === l.hunk && byFile.get(path)?.hunks[l.hunk!] === blame.text} data-tip="Which of your messages asked for this change (Laki AI)" onClick={e => (e.stopPropagation(), askBlame(path, l.hunk!))}>
           Prompt?
         </button>
       )}

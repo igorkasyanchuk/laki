@@ -358,11 +358,11 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
         <div className="usage-filters" role="toolbar" aria-label="Filters">
           <span className="seg">
             {RANGES.filter(n => n <= (d?.keep ?? 90)).map(n => (
-              <button key={n} className={range === n ? 'on' : ''} onClick={() => setRange(n)}>
+              <button key={n} className={range === n ? 'on' : ''} aria-pressed={range === n} onClick={() => setRange(n)}>
                 {n === 1 ? 'Today' : `${n} days`}
               </button>
             ))}
-            <button className={range === 'custom' ? 'on' : ''} onClick={() => setRange('custom')}>
+            <button className={range === 'custom' ? 'on' : ''} aria-pressed={range === 'custom'} onClick={() => setRange('custom')}>
               Custom
             </button>
           </span>
@@ -376,14 +376,14 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts, b
           )}
           <span className="seg" aria-label="Where it ran">
             {PLACES.map(([k, label]) => (
-              <button key={k} className={place === k ? 'on' : ''} onClick={() => setPlace(k)}>
+              <button key={k} className={place === k ? 'on' : ''} aria-pressed={place === k} onClick={() => setPlace(k)}>
                 {label}
               </button>
             ))}
           </span>
           <span className="seg">
             {['', ...agents].map(a => (
-              <button key={a} className={agent === a ? 'on' : ''} onClick={() => (setAgent(a), setModel(''))}>
+              <button key={a} className={agent === a ? 'on' : ''} aria-pressed={agent === a} onClick={() => (setAgent(a), setModel(''))}>
                 {a ? nameOfAgent(a) : 'All'}
               </button>
             ))}

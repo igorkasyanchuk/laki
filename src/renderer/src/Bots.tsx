@@ -310,7 +310,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
   // the wide bar (off, a phone's) the list's foot, else the head (Board: no list; a narrow window hides the list,
   // bots.css shows them there)
   const slot = usePageSlot()
-  const ctls = (cls: string) => <><div className={`seg ${cls}`} role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => onBoard(v)}>{label}</button>)}</div><button className={`bots-pause${paused ? ' on' : ''}`} onClick={() => pause(!paused)} data-tip={paused ? 'Wake-ups and scheduled asks wait; your messages still go' : 'Hold every bot\'s wake-ups and scheduled asks'}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}{paused && held.length > 0 && <span className="badge">{held.length}</span>}</button></>
+  const ctls = (cls: string) => <><div className={`seg ${cls}`} role="tablist" aria-label="View">{([[false, 'List'], [true, 'Board']] as const).map(([v, label]) => <button key={label} role="tab" aria-selected={board === v} className={board === v ? 'on' : ''} onClick={() => onBoard(v)}>{label}</button>)}</div><button className={`bots-pause${paused ? ' on' : ''}`} aria-pressed={!!paused} onClick={() => pause(!paused)} data-tip={paused ? 'Wake-ups and scheduled asks wait; your messages still go' : 'Hold every bot\'s wake-ups and scheduled asks'}><Icon name={paused ? 'run' : 'pause'} size={12} /> {paused ? 'Resume' : 'Pause all'}{paused && held.length > 0 && <span className="badge">{held.length}</span>}</button></>
   const atWork = bots.filter(x => x.state === 'working').length
   const asks = bots.filter(x => x.state === 'asks').length
   const stats = (grow: boolean) => (
@@ -2139,7 +2139,7 @@ function NewBot({ onMade, first, view }: { onMade: (id: string) => void; first: 
         <p className="muted">{first ? 'A bot is an assistant you give tasks to by name: it starts workspaces, messages their agents and follows the work. ' : ''}Start from one of these, or from nothing.</p>
         <div className="bot-starters">
           {BOT_STARTERS.map(s => (
-            <button key={s.name} type="button" className={`bot-starter${name === s.name ? ' on' : ''}`} onClick={() => (setName(s.name), setIcon(s.icon), setAbout(s.about), setRules(s.rules ?? ''), setPrompts(s.prompts))}>
+            <button key={s.name} type="button" className={`bot-starter${name === s.name ? ' on' : ''}`} aria-pressed={name === s.name} onClick={() => (setName(s.name), setIcon(s.icon), setAbout(s.about), setRules(s.rules ?? ''), setPrompts(s.prompts))}>
               <span className="bot-icon">{s.icon}</span>
               <b>{s.name}</b>
               <span className="muted small">{s.about.split('. ')[0]}.</span>

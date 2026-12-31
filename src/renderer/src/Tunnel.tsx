@@ -48,7 +48,7 @@ export function TunnelButton({ port, tunnel, api, main }: { port: number; tunnel
   const tip = `${main ? `$PORT ${port}${main.up ? ', listening' : ''} · ` : ''}${up ? `exposed at ${tunnel!.url}${tunnel!.host ? ' (permanent)' : ''}` : tunnel?.down ? `reconnecting: ${tunnel.down}` : tunnel ? 'starting the tunnel…' : main ? 'click: open it or expose it' : `expose localhost:${port} to the world`}`
   return (
     <>
-      <button className={`tunnel-btn ${tunnel ? (up ? 'on' : 'starting') : ''}${main?.up ? ' listening' : ''}`} data-tip={tip} aria-label={tip} onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
+      <button className={`tunnel-btn ${tunnel ? (up ? 'on' : 'starting') : ''}${main?.up ? ' listening' : ''}`} aria-expanded={!!at} data-tip={tip} aria-label={tip} onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
         <Icon name="globe" size={12} />
       </button>
       {at && <TunnelPop anchor={at} port={port} tunnel={tunnel} api={api} main={main} onClose={() => setAt(null)} />}
