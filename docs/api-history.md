@@ -533,4 +533,4 @@ needs no bump: `settingsSet` keeps any field.
 522: `stashPut` { key, text, images }, `stashTake` { key, id?, put? }, `stashRm` { key, id } (yours, never an agent's): drafts put aside, by workspace or `bot:<id>`; the view's `stash` (each one's first line) (C59)
 523: `botsDailyNow` (yours, never an agent's): the bots' last 24 hours to Telegram or Slack at once; `settings.botsDaily` { at, to, spend } once a day (M52)
 524: `shared` (scope `task`): a task's board stays once its last workspace is deleted, `until` in its list; `boards`, `clear` and `unclear`, the window's alone (A335)
-525: `raceFrom`: the commit a race's workspaces started at and how far its base has gone since (Compare); `Workspace.raceBase` (R306)
+525: `raceFrom`: the commit a race's workspaces started at and how far its base has gone since (Compare); `Workspace.raceBase` (R306); `prComment`'s `startLine`: a range (F265)

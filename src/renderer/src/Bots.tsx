@@ -702,7 +702,8 @@ function BotWork({ b, view, undo }: { b: BotView; view: View; undo?: (text: stri
   const all = worksIn(view, b)
   const [left, setLeft] = useState<string[]>([]) // A335: its boards with no workspace on them, by thread
   const keeps = hasCap(view, 'shared.boards')
-  const on = view.workspaces.length // one deleted may leave its board
+  const lives = boardsOf(b.id, view.workspaces)
+  const on = `${view.workspaces.length} ${lives.join()}` // one deleted, or taken back, may leave its board
   useEffect(() => {
     if (!keeps) return
     const get = () => void api.call<{ boards: string[] }>('shared', { scope: 'task', task: { bot: b.id }, op: 'boards' }).then(r => setLeft(r.boards), (e: Error) => console.warn(`task boards: ${e.message}`))
@@ -748,12 +749,12 @@ function BotWork({ b, view, undo }: { b: BotView; view: View; undo?: (text: stri
           ))}
       </div>
     )
-  const tasks = hasCap(view, 'shared.task') ? [...new Set([...boardsOf(b.id, view.workspaces), ...left])] : []
+  const tasks = hasCap(view, 'shared.task') ? [...new Set([...lives, ...left])] : []
   return (
     <div className="bot-work">
       <p className="muted small bot-work-wip">{`${b.working ?? 0} of ${b.wip ?? BOT_WIP} working`}</p>
       {group(`Started by ${b.name}`, all.filter(x => x.why === 'started'))}
-      {tasks.map(th => <TaskFacts key={th} bot={b.id} thread={th} title={th ? (b.threads?.find(t => t.id === th)?.title ?? th) : 'its main chat'} onErr={setErr} undo={undo} />)}
+      {tasks.map(th => <TaskFacts key={`${th}:${!!view.settings.recording}`} /* Recording mode turned on: loaded again, a private one's facts out at once */ bot={b.id} thread={th} alone={!lives.includes(th)} title={th ? (b.threads?.find(t => t.id === th)?.title ?? th) : 'its main chat'} onErr={setErr} undo={undo} />)}
       {group('Given by you', all.filter(x => x.why === 'given'))}
       {group('Working in yours', all.filter(x => x.why !== 'started' && x.why !== 'given'))}
       {err && <div className="ai-err">{err}</div>}
@@ -764,19 +765,19 @@ function BotWork({ b, view, undo }: { b: BotView; view: View; undo?: (text: stri
 // W55: a task's shared facts (laki_shared's scope task): what the workspaces it started from one chat share; yours to
 // delete, not to write. Hidden while empty; a change by any of them loads it again
 type Fact = { key: string; value: string; by: string; at: number; ws?: string }
-function TaskFacts({ bot, thread, title, onErr, undo }: { bot: string; thread: string; title: string; onErr: (e: string) => void; undo?: (text: string, back: () => unknown) => void }) {
+function TaskFacts({ bot, thread, alone, title, onErr, undo }: { bot: string; thread: string; alone: boolean /* no workspace on it now: only then Clear */; title: string; onErr: (e: string) => void; undo?: (text: string, back: () => unknown) => void }) {
   const [r, setR] = useState<{ version: number; keys: Fact[]; until?: number /* A335: no workspace on it: the day it goes, unless its bot reads it */ }>()
   const all = (op: 'clear' | 'unclear') => api.call('shared', { scope: 'task', task: { bot, thread }, op })
   useEffect(() => {
     const get = () => void api.call<{ version: number; keys: Fact[]; until?: number }>('shared', { scope: 'task', task: { bot, thread }, op: 'list' }).then(setR, (e: Error) => (setR(undefined), console.warn(`task facts: ${e.message}`)))
     get()
     return api.on(m => void (m.ev === 'shared' && m.ws === `~${bot}~${thread}` && get()))
-  }, [bot, thread])
+  }, [bot, thread, alone])
   if (!r?.keys.length) return null
   return (
     <section className="bot-work-facts" aria-label={`Shared facts of ${title}`}>
       <h3 className="small" title="What its workspaces of this task share with laki_shared: each key, who set it and when">Shared facts · {title}</h3>
-      {r.until && (
+      {alone && r.until && (
         <p className="muted small">
           No workspace is on this task: kept until {new Date(r.until).toLocaleDateString([], { month: 'short', day: 'numeric' })}, longer if its bot reads it{' '}
           <button type="button" className="link small" onClick={() => (onErr(''), void all('clear').then(() => undo?.(`Facts of ${title} cleared`, () => all('unclear').catch(fail(onErr))), fail(onErr)))}>

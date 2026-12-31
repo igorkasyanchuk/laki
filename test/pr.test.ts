@@ -697,6 +697,10 @@ test('a diff line comment on the PR: gh api with the head commit, a line not in 
   writeFileSync(join(gh, 'comment.json'), JSON.stringify({ html_url: 'https://example.invalid/pr/9#c1' }))
   assert.deepEqual(await rig.rpc('prComment', { ...c, side: 'LEFT' }), { url: 'https://example.invalid/pr/9#c1' })
   assert.match(readFileSync(rig.env.FAKE_LOG, 'utf8'), /gh api repos\/\{owner\}\/\{repo\}\/pulls\/9\/comments -f body=why "this"\? -f commit_id=beef -f path=a\.ts -F line=3 -f side=LEFT/)
+  // a range (F265: a suggestion on it replaces all of its lines)
+  await assert.rejects(rig.rpc('prComment', { ...c, startLine: 3 }), /its range starts after it ends/)
+  await rig.rpc('prComment', { ...c, startLine: 1 })
+  assert.match(readFileSync(rig.env.FAKE_LOG, 'utf8'), /-F line=3 -f side=RIGHT -F start_line=1 -f start_side=RIGHT/)
 
   // the full review's comments as one review: checked, each line against the PR's diff (nothing posted), then posted
   const r = (comments: unknown[]) => rig.rpc('prReview', { ws: ws.id, comments })

@@ -889,7 +889,8 @@ export function taskThread(id: string, chat?: unknown) {
 export function taskLine(id: string, chat?: unknown) {
   const thread = taskThread(id, chat)
   const mates = state.workspaces.some(w => !w.archived && w.fromBot?.id === id && w.fromBot.thread === thread)
-  if ((!thread && state.bots?.find(x => x.id === id)?.router) || (!mates && !Object.keys(taskFacts(id, thread ?? '')).length)) return ''
+  const left = () => { try { return Object.keys(taskFacts(id, thread ?? '')).length } catch { return 0 } } // a board that can't be read now: no line, never a workspace refused
+  if ((!thread && state.bots?.find(x => x.id === id)?.router) || (!mates && !left())) return ''
   return `\n\n[Laki] ${mates ? 'Other workspaces work on this task too' : "Earlier workspaces of this task left facts for the next ones"}. ` + 'What they all need (a port, an API, a decision) is on the task\'s board of facts: laki_shared with scope "task" (or laki shared list --task). Read it before you start, and put yours there. One you need that isn\'t there: laki_wait_on until task:<key>.'
 }
 // A115: the first workspace of a task was told of no board, as nobody else was there: once a second one is, the bot's next

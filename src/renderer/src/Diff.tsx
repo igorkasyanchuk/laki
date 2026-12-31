@@ -1039,7 +1039,7 @@ export function useLineBox(api: PanelApi) {
 // a comment on one diff line (or lines: from), as it was when the box opened: to the PR on GitHub, or to the
 // workspace's agent; onAdd (the full review's): onto its list of comments instead. The text lives in the caller
 // (useLineBox): a refresh can move the line, and the box with it.
-export function CommentBox({ path, line, from, text, setText, pr, api, diff, onAdd, onClose, onDone, onCancel }: NonNullable<ReturnType<typeof useLineBox>['box']> & { pr?: number; api: PanelApi; diff?: DiffLine[] /* its file's: Suggest (F265) */; onAdd?: () => void }) {
+export function CommentBox({ path, line, from, text, setText, pr, api, fd, onAdd, onClose, onDone, onCancel }: NonNullable<ReturnType<typeof useLineBox>['box']> & { pr?: number; api: PanelApi; fd?: FileDiff /* its file's: Suggest (F265); none of one the size cap cut, its last line may be half */; onAdd?: () => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const n = line.new ?? line.old!
@@ -1050,7 +1050,7 @@ export function CommentBox({ path, line, from, text, setText, pr, api, diff, onA
     setErr('')
     f().then(onDone, e => (setErr(String(e?.message ?? e)), setBusy(false)))
   }
-  const toPR = () => pr && go(() => api.comment({ path, line: n, side: line.new === undefined ? 'LEFT' : 'RIGHT', body: forGitHub(text) }))
+  const toPR = () => pr && go(() => api.comment({ path, line: n, startLine: from, side: line.new === undefined ? 'LEFT' : 'RIGHT', body: forGitHub(text) }))
   // a pasted or dropped picture or file: kept by the daemon (imageSave, fileSave), its path a 📎 line of the comment
   const [keeping, setKeeping] = useState(0)
   const latest = useRef(text) // what's typed now: each path goes onto it, not onto the text as the drop found it
@@ -1152,7 +1152,7 @@ export function CommentBox({ path, line, from, text, setText, pr, api, diff, onA
           </>
         )}
         <span className="grow" />
-        {diff && <Suspense fallback={null}><SuggestButton diff={diff} line={line} from={from} text={text} box={box} /></Suspense>}
+        {fd && !fd.cut && <Suspense fallback={null}><SuggestButton diff={fd.lines} line={line} from={from} text={text} box={box} /></Suspense>}
         {mic}
         <button className="link small" onClick={onCancel}>
           Cancel

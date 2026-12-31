@@ -3,6 +3,7 @@
 // raceFrom: what Compare says of it
 import type { Project, Workspace } from '../shared/types.ts'
 import { exec, firstLine, git, hasRef, log, type NewWs, SAFE_GIT, state } from './core.ts'
+import { hidden } from './phone.ts'
 
 type Step = (text: string) => void
 // Settings › Git & worktrees' Sync the base branch (syncBase): its origin copy fetched before a worktree starts off it.
@@ -43,7 +44,7 @@ export type RaceFrom = { ref?: string; sha?: string; ahead?: number; each?: { ws
 // Compare's line: the commit all of a race started from and how far its base has gone since (as last fetched); an older
 // race's by where each branch left its base: each, when they differ
 export async function raceFrom(p: { race: string }): Promise<RaceFrom> {
-  const all = state.workspaces.filter(w => w.race === String(p.race) && !w.archived)
+  const all = state.workspaces.filter(w => w.race === String(p.race) && !w.archived && !hidden(w)) // Recording mode's private ones: the page has none of them, nor their names
   const each = (await Promise.all(all.map(async (w: Workspace) => ({ ws: w.id, sha: w.raceBase?.sha ?? (await git(w, 'merge-base', w.base, 'HEAD').then(s => s.trim(), () => '')) })))).filter(x => x.sha)
   const ref = all[0]?.raceBase?.ref ?? all[0]?.base
   const [sha] = each.map(x => x.sha)

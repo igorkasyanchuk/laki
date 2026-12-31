@@ -18,7 +18,8 @@ export function suggestLines(diff: DiffLine[], line: DiffLine, from?: number): {
   const rows = a < 0 || b < a ? [] : diff.slice(a, b + 1)
   if (rows.some(l => l.new === undefined && l.old !== undefined)) return { no: 'Removed lines are among these: suggest on lines that are still there' }
   if (rows.length !== line.new - (from ?? line.new) + 1) return { no: "These lines aren't all in the diff" }
-  return { lines: rows.map(l => l.text.slice(1)) }
+  if (rows.at(-1)?.text !== line.text) return { no: 'This line changed since: open a comment on it again' } // the box stays as the diff is read again
+  return { lines: rows.map(l => l.text.slice(1).replace(/\r$/, '')) } // a CRLF file's: the box holds none, GitHub and Apply keep the file's own
 }
 
 // a comment as an agent reads it: its block as "Replace lines 12-14 of src/a.ts with:" and the code

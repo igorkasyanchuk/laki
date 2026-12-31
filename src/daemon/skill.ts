@@ -535,7 +535,7 @@ A prompt that names a spec: read its README.md and the files beside it, then do 
 unclear. Tick each step of its checklist as you finish it: the user sees how far along it is. Its path says how:
 
 - \`Spec: <storage>/briefs/<name>/README.md\` (or \`Spec updated: …\`): sent to your workspace. \`laki spec done <n|text>\`
-  (\`laki_spec_done\` over MCP; \`laki spec undo\`, \`undo\` there). Never edit its files; \`laki plan\` doesn't have it. An item
+  (\`laki_spec_done\` over MCP; not done again: \`laki spec undo\`, \`done: false\` there). Never edit its files; \`laki plan\` doesn't have it. An item
   that says (done runs …) is ticked only as that script passes: refused, it isn't done, and you get what failed.
 - any other (\`Spec: <path>/<slug>/README.md\`): a page of the project. \`laki plan edit . spec <slug> "- [ ] <step>" "- [x] <step>"\`
   (\`laki_plan_edit\`), and back the same way.

@@ -3344,4 +3344,6 @@ test('F265: a suggestion written from the diff: its lines come back as they were
   assert.match((suggestLines(diff, diff[4]) as any).no, /^A removed line/)
   assert.match((suggestLines(diff, diff[5], 12) as any).no, /^Removed lines are among these/)
   assert.match((suggestLines(diff, diff[1], 8) as any).no, /aren't all in the diff/)
+  assert.match((suggestLines(diff, { text: '+as it was', new: 12 }) as any).no, /changed since/, 'the diff read again under an open box')
+  assert.deepEqual(suggestLines([{ text: '+a\r', new: 1 }, { text: '+b\r', new: 2 }], { text: '+b\r', new: 2 }, 1), { lines: ['a', 'b'] }, 'CRLF')
 })

@@ -105,7 +105,7 @@ export type PanelApi = {
   threadReply?: (thread: string, body: string) => Promise<unknown> // a reply on a review thread, as you (prThreadReply)
   threadResolve?: (thread: string, resolved: boolean, body?: string) => Promise<unknown> // resolve or unresolve one, a reply first when given
   apply: (path: string, edits: Suggestion[], then?: () => void, said?: string) => Promise<unknown> // said: its toast's words (U5's Edit this line);  Review's suggestions put in the file, Undo in the toast; then: after it and after its Undo
-  comment: (c: { path: string; line: number; side: 'LEFT' | 'RIGHT'; body: string }) => Promise<unknown> // on the PR, at a diff line
+  comment: (c: { path: string; line: number; startLine?: number; side: 'LEFT' | 'RIGHT'; body: string }) => Promise<unknown> // on the PR, at a diff line, or a range from startLine
   promptBlame?: (path: string, hunk: string, tab: string) => Promise<{ quote?: string }> // a hunk header's Prompt? (Laki AI on): the sentence of yours that asked for it (the daemon's promptBlame)
   toAgent: (text: string, line?: boolean, tab?: string) => Promise<unknown> // to the workspace's agent (tab: that one), when its turn ends; line: a comment on a line (an achievement)
   saveImage: (base64png: string) => Promise<string> // its path, for a prompt
@@ -545,7 +545,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                             {rv.blameBox(f.path, l)}
                             <AnnotRows as={annotsOn(annots, f.path, l)} />
                             {lb.marks(f.path, l)}
-                            {lb.box && l === box && <CommentBox {...lb.box} pr={pr?.number} api={api} diff={byFile.get(f.path)?.lines} />}
+                            {lb.box && l === box && <CommentBox {...lb.box} pr={pr?.number} api={api} fd={byFile.get(f.path)} />}
                           </>
                         )}
                       />

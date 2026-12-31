@@ -703,7 +703,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
     setSent('')
     const ids = out.map(n => n.id)
     api
-      .send(tab, remind ? `${reviewText(out).replace(/^A review of your changes:/, 'Not changed yet, from my review:')}` : reviewText(out))
+      .send(tab, remind ? `${reviewText(out).replace(/^A review of your changes:/, 'Not changed yet, from my review (line numbers from before your changes: find each by its quoted line):')}` : reviewText(out))
       .then(() => {
         const at = Date.now()
         setNotes(n => n.map(x => (ids.includes(x.id) ? { ...x, sentAt: at, tab, state: 'sent' as const, turn: undefined, hunk: undefined } : x)))
@@ -1301,7 +1301,7 @@ export function FullReview({ ws, unpushed, project, base, branch, pr, linked, em
                             </div>
                           ))}
                           {lb.marks(f.path, l)}
-                          {lb.box && l === box && <CommentPop notes={notesEl}><CommentBox {...lb.box} api={api} diff={byFile.get(f.path)?.lines} onAdd={add} /></CommentPop>}
+                          {lb.box && l === box && <CommentPop notes={notesEl}><CommentBox {...lb.box} api={api} fd={byFile.get(f.path)} onAdd={add} /></CommentPop>}
                         </>
                       )}
                     />

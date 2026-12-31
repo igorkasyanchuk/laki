@@ -1495,8 +1495,9 @@ export function reviewMessage(pr: PR, threads: Thread[], notes: Note[] = [], iss
   return `${prPrompt('review', pr)}\n${items.join('\n')}${head}${more.join('\n')}${task}`
 }
 
-// prComment: a review comment on a line of the PR's diff (the side panel's Changes); side LEFT is the old file's line
-export async function prComment(o: { ws: string; path: string; line: number; side?: 'LEFT' | 'RIGHT'; body: string }) {
+// prComment: a review comment on a line of the PR's diff (the side panel's Changes), or a range from startLine (a draft of the
+// full review's sent there: a suggestion in it replaces all of them); side LEFT is the old file's line
+export async function prComment(o: { ws: string } & ReviewComment) {
   const ws = findWs(o.ws)
   const pr = prs.get(ws.id)
   if (!pr) throw new Error(`${ws.id} has no PR`)
@@ -1504,9 +1505,10 @@ export async function prComment(o: { ws: string; path: string; line: number; sid
   if (!pr.head) throw new Error(`PR #${pr.number}'s head commit isn't known yet: try again in a minute`)
   inside(ws, String(o.path ?? ''))
   if (!Number.isInteger(o.line) || o.line < 1) throw new Error('which line?')
+  if (o.startLine !== undefined && (!Number.isInteger(o.startLine) || o.startLine < 1 || o.startLine >= o.line)) throw new Error('its range starts after it ends')
   if (!o.body?.trim()) throw new Error('the comment is empty')
   const side = o.side === 'LEFT' ? 'LEFT' : 'RIGHT'
-  const args = ['api', `repos/{owner}/{repo}/pulls/${pr.number}/comments`, '-f', `body=${o.body}`, '-f', `commit_id=${pr.head}`, '-f', `path=${o.path}`, '-F', `line=${o.line}`, '-f', `side=${side}`]
+  const args = ['api', `repos/{owner}/{repo}/pulls/${pr.number}/comments`, '-f', `body=${o.body}`, '-f', `commit_id=${pr.head}`, '-f', `path=${o.path}`, '-F', `line=${o.line}`, '-f', `side=${side}`, ...(o.startLine ? ['-F', `start_line=${o.startLine}`, '-f', `start_side=${side}`] : [])]
   const { stdout } = await exec(ws, 'gh', args, { timeout: 20000 }).catch(e => {
     const why = String(e.stderr || e.stdout || '').trim()
     throw new Error(/422|Unprocessable|could not be resolved|pull_request_review_thread\.line/i.test(why) ? "that line isn't in the PR's diff: commit and push it first" : `gh couldn't comment: ${why.split('\n')[0] || 'it failed'}`)

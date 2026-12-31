@@ -161,5 +161,5 @@ has it). A race's (`wsFan`) is settled once, before its first worktree (`raceTip
 a race from before, each one's merge base when they differ.
 
 E111, `cloneDir.ts`: a dependency folder (worktreeOps.ts `cloneDirs`) is cloned by one `clonefile(2)` through osascript on macOS (27,838
-entries of node_modules: 0.4 to 0.6 s, where `cp -cR` took 3.7), else by `cp`; made as `<folder>.laki-part`, then renamed. All of
+entries of node_modules: 0.4 to 0.6 s, where `cp -cR` took 3.7), else by `cp`; made in `<folder>.laki-part` (its own `.gitignore`: git sees none of it), then moved out. All of
 `cloneDirs`' checks come before it; the workspace's log says which way and how long.

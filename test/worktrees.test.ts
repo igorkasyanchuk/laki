@@ -1927,6 +1927,9 @@ test("R306: a race's workspaces all start at one commit, whatever lands on its b
   const old = await rig.rpc('raceFrom', { race: 'old' })
   assert.equal(old.sha, undefined)
   assert.deepEqual(old.each.map((x: any) => [x.ws, x.sha]).sort(), [[a.id, first], [b.id, after]].sort())
+  await rig.rpc('wsSet', { id: b.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.doesNotMatch(JSON.stringify(await rig.rpc('raceFrom', { race: 'old' })), new RegExp(`"${b.id}"`), "Recording mode: a private one isn't named")
 })
 
 test('E111: a folder cloned at once is the same one, and its own; refused, cp does it; a part left by a stopped daemon goes', { skip: process.platform !== 'darwin' && 'clonefile is macOS only' }, async t => {
@@ -1960,4 +1963,5 @@ test('E111: a folder cloned at once is the same one, and its own; refused, cp do
   assert.deepEqual(tree(join(at, 'two')), tree(src))
   await assert.rejects(cloneDir(join(at, 'nope'), join(at, 'three')))
   assert.ok(!existsSync(join(at, 'three')))
+  assert.equal(readFileSync(join(at, 'three.laki-part/.gitignore'), 'utf8'), '*\n', 'one left half way: git sees none of it')
 })
