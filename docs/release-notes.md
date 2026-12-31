@@ -63,6 +63,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A race's agents all start from the same commit, even if something is merged while their worktrees are made; Compare says which, and warns of an older race whose starts differ.
 - *Suggest* in a diff comment's box writes a GitHub suggestion with the lines you're on; sent to an agent, it reads *Replace lines 12-14 of src/a.ts with:* and the code.
 - Dependency folders are cloned into a new worktree at once on a Mac: under a second for 28,000 files, where it took about four.
+- The laki-specs skill tells agents which command ticks a step: `laki spec done` for a Spec sent to their workspace, `laki plan edit` for a page of the project.
 
 ## 0.118.0 · Dec 30, 2026
 

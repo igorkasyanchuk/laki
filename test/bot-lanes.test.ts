@@ -529,3 +529,26 @@ test("A335: a task's board outlives its workspaces: the next one reads it; its b
   await tidy(31.1)
   assert.ok(!existsSync(file))
 })
+
+test("E141: --task is the board of the bot you gave a workspace to, before the one that started it; a bot that only messages its agent changes nothing", async t => {
+  const { or, next } = await scripted(t)
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: BOT_KEY })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const [a, b, c] = [await rig.rpc('botAdd', { name: 'Ann', projects: [p.id] }), await rig.rpc('botAdd', { name: 'Bob', projects: [p.id] }), await rig.rpc('botAdd', { name: 'Cat', projects: [p.id] })]
+  const ask = (id: string, ...answers: object[]) => (next.push(...answers, reply({ content: 'Ok.' })), rig.rpc('botAsk', { id, text: 'go' }))
+  await ask(a.id, call('laki_new_workspace', { project: p.id, prompt: 'fix it', preset: 'claude', name: 'made' }), call('laki_shared', { op: 'set', key: 'whose', value: 'Ann', scope: 'task' }))
+  await ask(b.id, call('laki_shared', { op: 'set', key: 'whose', value: 'Bob', scope: 'task' }))
+  await ask(c.id, call('laki_shared', { op: 'set', key: 'whose', value: 'Cat', scope: 'task' }))
+  await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine' })
+  const whose = async (ws: string) => (await rig.rpc('shared', { scope: 'task', op: 'get', key: 'whose', from: { ws, tab: (await until(() => rig.tab(ws), ws)).id } })).value
+  assert.equal(await whose('made'), 'Ann')
+  await ask(c.id, call('laki_send', { target: 'made', text: 'how is it going?' }))
+  await until(async () => /how is it going/.test(await rig.screen('made')), "Cat's message")
+  assert.equal(await whose('made'), 'Ann', 'a message alone')
+  await rig.rpc('botFollow', { id: a.id, ws: 'made', on: false })
+  await rig.rpc('botKeepWs', { id: b.id, ws: 'made' })
+  await rig.rpc('botKeepWs', { id: b.id, ws: 'mine' })
+  assert.deepEqual([await whose('made'), await whose('mine')], ['Bob', 'Bob'])
+})

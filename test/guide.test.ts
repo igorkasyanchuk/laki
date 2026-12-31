@@ -48,6 +48,12 @@ test('A51: the specs skill shows a choice made by eye (option cards, a live page
   for (const is of [/laki show "Which look\?" --form <file\.json>/, /laki show --view <page\.html>/, /laki\.answer/, /Write what they picked, and why, into the\s+spec or the brainstorm/]) assert.match(specs, is)
 })
 
+test('E141: the specs skill names both ways a step is ticked: a Spec sent to the workspace, a page of the project', () => {
+  const src = readFileSync(new URL('../src/daemon/skill.ts', import.meta.url), 'utf8')
+  const work = src.slice(src.indexOf('## Working from one', src.indexOf('const specsSkill')), src.indexOf('## Brainstorming with the user'))
+  for (const is of ['laki spec done', 'laki_spec_done', 'laki spec undo', '/briefs/', 'laki plan edit', 'laki_plan_edit', 'done runs']) assert.ok(work.includes(is), is)
+})
+
 test('A49: laki_show to the phone: its files one by one, the words with the first; one refused says which went; a form or no file: refused', async () => {
   const sent: any[] = []
   const show = tools(async (m, p: any) => {

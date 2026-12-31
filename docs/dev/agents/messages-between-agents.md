@@ -21,8 +21,8 @@ over one it neither wrote nor read since (`reads`: its list, its get of that key
 unless `replace` or `version` says it knows; yours never is. `ifFree` answers `taken` (`mine`, `gone`: its author's tab or bot is no more).
 W55: `scope: 'task'` is a bot task's board: `<data>/shared/~<bot>~<thread>.json` (`''` for the main chat; no workspace id
 starts with `~`), the same limits, versions and marks. `taskOf` says whose on every call: an agent's by its workspace's
-`fromBot` (none: refused; with `ws` or `task` said: refused), a bot's by the chat its turn is in (`byChat`, main.ts' word),
-the window's by `task { bot, thread }` (API 427, `CAP_SINCE['shared.task']`, Bots.tsx `TaskFacts`: read, Delete). `keptBy` is no member. Each fact
+`followOf` (`keptBy`, the bot you gave it to, first, else `fromBot`, the one that started it: given to B, `--task` is B's board; none: refused; with `ws` or `task` said: refused), a bot's by the chat its turn is in (`byChat`, main.ts' word),
+the window's by `task { bot, thread }` (API 427, `CAP_SINCE['shared.task']`, Bots.tsx `TaskFacts`: read, Delete). A bot that only messaged its agent changes nothing. Each fact
 keeps its author's workspace (`ws`): named in its fence, and hidden from the others while Recording mode hides it, whose
 own agents are refused meanwhile. bots.ts `taskLine` ends a wsNew prompt with a line on it when another live workspace of
 the task is there. Gone with the bot or the thread (`taskDrop`), or 30 days after its last workspace (A335: `taskLeft` in core's `dropWs` puts `quietAt` in the file; `boardsTidy`, hourly in `storageTidy`: its bot told on day 27 with the keys' names, a get, set or list of a bot's or an agent's starts the days again, a workspace that joins stops them, a bot that's off waits; past 50 a bot's quietest go first; the window's `boards`, `clear`, `unclear`); a backup and the
