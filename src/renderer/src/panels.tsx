@@ -1835,29 +1835,31 @@ export function Loading({ connected }: { connected: boolean }) {
   const n = Math.floor(s / 4)
   const [ic, k, title, text] = SPLASH_TIPS[n % SPLASH_TIPS.length]
   return (
-    <div className="loading">
-      <div className="loading-mark">
-        <span className="loading-ring" />
-        <img src={icon} alt="" />
+    <>
+      <div className="loading-bg" aria-hidden><i /><i /><i /><b /></div>
+      <div className="loading">
+        <div className="loading-mark">
+          <img src={icon} alt="" />
+        </div>
+        <span className="loading-word">Laki</span>
+        <div className="loading-steps" role="status">
+          <span className={connected ? 'done' : 'now'}>{connected ? <Icon name="check" size={11} /> : <i />} Daemon</span>
+          <span className="loading-line" />
+          <span className={connected ? 'now' : ''}>{connected ? <i /> : <b />} Your workspaces</span>
+          {s >= 3 && <span className="muted" aria-hidden> · {s}s</span> /* not read out each second */}
+        </div>
+        <div className="loading-tip" key={n}>
+          <span className="loading-tip-icon">
+            <Icon name={ic} size={14} />
+          </span>
+          <span>
+            <b>{title}</b> <kbd>{k}</kbd>
+            <br />
+            <span className="muted">{text}</span>
+          </span>
+        </div>
       </div>
-      <span className="loading-word">Laki</span>
-      <div className="loading-steps" role="status">
-        <span className={connected ? 'done' : 'now'}>{connected ? <Icon name="check" size={11} /> : <i />} Daemon</span>
-        <span className="loading-line" />
-        <span className={connected ? 'now' : ''}>{connected ? <i /> : <b />} Your workspaces</span>
-        {s >= 3 && <span className="muted" aria-hidden> · {s}s</span> /* not read out each second */}
-      </div>
-      <div className="loading-tip" key={n}>
-        <span className="loading-tip-icon">
-          <Icon name={ic} size={14} />
-        </span>
-        <span>
-          <b>{title}</b> <kbd>{k}</kbd>
-          <br />
-          <span className="muted">{text}</span>
-        </span>
-      </div>
-    </div>
+    </>
   )
 }
 

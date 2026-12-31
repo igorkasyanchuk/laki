@@ -224,12 +224,17 @@ html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparen
 @keyframes snap-in { from { opacity: var(--snap-dim); } }
 .splash-problem { max-width: 420px; margin: 8px 16px 0; padding: var(--sp-4) var(--sp-5); text-align: center; color: var(--fg); background: var(--panel); border: 1px solid var(--waiting); border-radius: var(--radius); }
 .splash:not(.pinning) { position: relative; isolation: isolate; } /* the body's background under it: a gradient theme's, glass */
-.splash:not(.pinning)::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 60% 45% at 50% 20%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%), radial-gradient(color-mix(in srgb, var(--fg) 8%, transparent) 1px, transparent 1.5px) 0 0 / 22px 22px; mask-image: radial-gradient(ellipse 70% 65% at 50% 45%, #000, transparent 80%); }
-/* the loading splash (panels.tsx Loading): the mark in a turning arc, the steps, a tip that changes (each fades in) */
+.splash:not(.pinning)::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 60% 45% at 50% 20%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%); mask-image: radial-gradient(ellipse 70% 65% at 50% 45%, #000, transparent 80%); }
+/* the loading splash (panels.tsx Loading): the mark, the steps, a tip that changes (each fades in); behind them dots that
+   drift a cell a turn, so with no seam, and three thin lines that cross (V132). The mask is on their box, which stands */
+.loading-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000, transparent 85%); animation: ask-fade 0.4s 0.15s both; }
+.loading-bg i { position: absolute; top: 24%; left: 6%; width: 38vw; height: 1px; rotate: -14deg; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: loading-cross 11s linear infinite; }
+.loading-bg i:nth-child(2) { top: 58%; left: 48%; rotate: 14deg; animation-duration: 15s; animation-delay: -6s; }
+.loading-bg i:nth-child(3) { top: 78%; left: 28%; rotate: -5deg; animation-duration: 19s; animation-delay: -13s; }
+.loading-bg b { position: absolute; inset: -22px; background: radial-gradient(color-mix(in srgb, var(--fg) 18%, transparent) 1px, transparent 1.5px) 0 0 / 22px 22px; animation: loading-dots 5s linear infinite; }
 .loading { display: flex; flex-direction: column; align-items: center; gap: var(--sp-5); padding: 0 var(--sp-6); animation: loading-in 0.4s 0.15s both; } /* a load that's quick never shows it */
 .loading-mark { position: relative; width: 132px; height: 132px; display: grid; place-items: center; }
 .loading-mark img { width: 96px; height: 96px; filter: drop-shadow(0 12px 28px rgba(255, 122, 69, 0.22)); animation: loading-float 3s ease-in-out infinite; }
-.loading-ring { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 62%, color-mix(in srgb, var(--accent) 80%, transparent) 92%, transparent 100%); mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); animation: loading-spin 1.4s linear infinite; }
 .loading-word { font-size: 26px; font-weight: 700; letter-spacing: 0.14em; padding-left: 0.14em; }
 .loading-steps { display: flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-2); color: var(--muted); }
 .loading-steps > span { display: inline-flex; align-items: center; gap: var(--sp-3); }
@@ -241,11 +246,12 @@ html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparen
 .loading-tip { display: flex; align-items: flex-start; gap: var(--sp-4); max-width: 360px; margin-top: 18px; padding: var(--sp-4) var(--sp-5); font-size: var(--fs-3); line-height: 1.5; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 85%, transparent); animation: loading-in 0.5s both; }
 .loading-tip kbd { margin-left: 4px; padding: 0 var(--sp-3); font: var(--fs-1) var(--mono, ui-monospace, monospace); border: 1px solid var(--line); border-radius: var(--r-s); color: var(--muted); }
 .loading-tip-icon { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--accent-ink, var(--accent)); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-@keyframes loading-spin { to { transform: rotate(1turn); } }
+@keyframes loading-cross { from { transform: translateX(-95vw); } to { transform: translateX(95vw); } }
+@keyframes loading-dots { to { transform: translate(22px, 22px); } }
 @keyframes loading-float { 50% { transform: translateY(-5px); } }
 @keyframes loading-pulse { 50% { transform: scale(0.6); opacity: 0.5; } }
 @keyframes loading-in { from { opacity: 0; transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .loading, .loading-tip, .loading-mark img, .loading-ring, .loading-steps .now i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .loading, .loading-tip, .loading-mark img, .loading-bg, .loading-bg i, .loading-bg b, .loading-steps .now i { animation: none; } }
 /* the remote page's PIN (App's PinForm): one solid card on the theme's background, a soft light from above and a faint
    dot grid; Laki's mark and Remote access at its top, a lock in a ring that fills a sixth per digit, the PIN in six boxes
    (one input over them: paste and one-time-code autofill work), the accent's button. It rises in as it opens; a wrong PIN
