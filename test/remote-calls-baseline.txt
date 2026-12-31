@@ -47,6 +47,7 @@ Dialogs.tsx keptOpen: a Settings row's: Settings stays whole on a phone and says
 Dialogs.tsx keptRm: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
 Dialogs.tsx projectClone: the dialog opens only with the bridge
 Dialogs.tsx projectNew: the dialog opens only with the bridge
+Dialogs.tsx projectNewIn: the dialog opens only with the bridge
 Dialogs.tsx remoteDeviceRm: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
 Dialogs.tsx remoteDeviceSet: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked
 Dialogs.tsx remoteLog: a Settings row's: Settings stays whole on a phone and says the daemon's "not over remote access" where it was clicked

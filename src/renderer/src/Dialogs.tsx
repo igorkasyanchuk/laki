@@ -1270,6 +1270,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           title="New project"
           placeholder="my-app"
           hint="A folder by that name, git with a first commit, added as a project; then its new-workspace page opens."
+          note={(name, [into]) => api.call('projectNewIn', { name, into }).then(r => (r.repo ? `Inside another git repository, ${r.repo}${r.ignored ? ', which ignores this folder' : ': a repository in a repository'}` : ''))}
           picks={[{ label: 'Into', none: '~/code, else beside your last project', options: [], free: true }]}
           onClose={() => setDialog(null)}
           onSubmit={async (name, [into]) => {

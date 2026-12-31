@@ -1691,6 +1691,24 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       if (was) await link(`laki://ws/${was}`)(), await nap(500) // where the walk was
       await key('k', true)()
     }, '.palette-input'],
+    // U371: New project says a folder inside another repository, and says nothing outside one
+    ['new-project-inside', async () => {
+      const w = await named('fix-cart-total')
+      await key('Escape')(), await waitFor(async () => !(await has('.palette-input')), 'the one before gone')
+      await key('k', true)(), await waitFor(() => has('.palette-input'), 'the palette')
+      await typeIn('.palette-input', 'New project')
+      await waitFor(() => hasText('.palette-item.sel', 'an empty folder with git'), 'New project, first')
+      await clickText('.palette-item.sel', 'an empty folder with git')
+      await waitFor(() => js<boolean>("document.querySelectorAll('.form input').length === 2"), 'the dialog')
+      await typeIn('.form label input', w.path)
+      await waitFor(() => hasText('.form [role="status"]', 'Inside another git repository'), 'the note')
+      await pic('new-project-inside')
+      await typeIn('.form label input', '/')
+      await waitFor(async () => !(await has('.form [role="status"]')), 'none outside one')
+      await clickText('.form button', 'Cancel')
+      await waitFor(async () => !(await has('.form')), 'it closed')
+      await key('k', true)()
+    }, '.palette-input'],
     // F61: a plain switch found and turned in ⌘K, then back as it was; the palette open again
     ['palette-setting', async () => {
       await key('Escape')(), await waitFor(async () => !(await has('.palette-input')), 'the one before gone')

@@ -1655,14 +1655,22 @@ export async function projectClone(url: unknown, into?: unknown): Promise<Projec
   return projectAdd(dest)
 }
 
+const newIn = (into: unknown, last = state.projects.findLast(p => !p.host && !p.kind)) => (typeof into === 'string' && into.trim() ? resolve(homedir(), tilde(into.trim())) /* a relative one: under your home */ : existsSync(join(homedir(), 'code')) ? join(homedir(), 'code') : last ? dirname(last.path) : homedir())
+// U371: the repository that folder would be inside of (its name), and whether it ignores it; none, or none it can read: {}
+export async function projectNewIn(name: unknown, into?: unknown): Promise<{ repo?: string; ignored?: boolean }> {
+  let at = newIn(into)
+  const dest = join(at, typeof name === 'string' ? name.trim() : '')
+  while (!existsSync(at) && dirname(at) !== at) at = dirname(at) // not made yet: where it will be
+  const repo = await git({ path: at }, 'rev-parse', '--show-toplevel').catch(() => '')
+  return repo ? { repo: basename(repo), ignored: await git({ path: at }, 'check-ignore', '-q', dest).then(() => true, () => false) } : {}
+}
 // #10: a brand-new project (Welcome's and ⌘K's New project): a folder made under into (as Clone's), git init with a
 // first commit (a README), added; an empty folder already there is taken, one with anything in it refused. The user's
 // git identity; none set: Laki's, so the first worktree can start at once
 export async function projectNew(name: unknown, into?: unknown): Promise<Project> {
   const n = typeof name === 'string' ? name.trim() : ''
   if (!/^\w(?:[\w .-]*\w)?$/.test(n) || n.length > 100) throw new Error('a folder name: letters, digits, spaces, . _ or -, starting and ending with a letter or digit')
-  const last = state.projects.findLast(p => !p.host && !p.kind)
-  const parent = typeof into === 'string' && into.trim() ? resolve(homedir(), tilde(into.trim())) /* a relative one: under your home */ : existsSync(join(homedir(), 'code')) ? join(homedir(), 'code') : last ? dirname(last.path) : homedir()
+  const parent = newIn(into)
   const dest = join(parent, n)
   if (existsSync(dest) && (!statSync(dest).isDirectory() || readdirSync(dest).some(f => f !== '.DS_Store'))) throw new Error(`${dest} is already there with files in it: open it as a project, or pick another name`)
   const made = !existsSync(dest)

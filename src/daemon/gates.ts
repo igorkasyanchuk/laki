@@ -487,6 +487,7 @@ export const GATES: Record<string, Gate> = {
   projectClone: { who: 'from', agent: { no: 'clone a repository onto this Mac (the user does: Clone a repository)' }, remote: 'no' },
   projectFile: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   projectNetAllow: { who: 'from', agent: { no: 'change the hosts a sandboxed agent may reach (the user does, from its card)' }, remote: 'no' },
+  projectNewIn: { who: 'from', agent: { no: "read this Mac's folders for New project" }, remote: 'no' }, // U371
   projectNew: { who: 'from', agent: { no: 'make a new project folder on this Mac (the user does: New project)' }, remote: 'no' },
   projectRm: { who: 'from', agent: 'own', remote: 'full' },
   projectSet: { who: 'from', agent: 'own', remote: 'full' },

@@ -125,6 +125,7 @@ changing it: [AGENTS.md](../AGENTS.md).
 - **New project**: Welcome's *New project…* (⌘K too) takes a name (and optionally where): a folder by that name in
   `~/code` (else beside your last project), `git init` with a README as its first commit, added as a project, its
   new-workspace page open. An empty folder already there is taken; one with files in it is refused.
+  A folder that would sit inside another repository is said (and when that one ignores it); it's made all the same.
 - **Stop all agents**: ⌘K › *Stop all agents* (File menu too; give it a key in Settings › Keys) names the turns under
   way, asks once and interrupts each (Esc; nothing is closed). A queue it held shows *Resume queue*. So does one
   behind a turn that failed (an API error): what you wrote waits, till you resume it or a turn ends well.

@@ -1361,9 +1361,16 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
 // chatList), each one ticked a tab that resumes it (chatImport)
 export type OutsideChat = { agent: string; id: string; title: string; at: number; ws?: string }
 
-export function Prompt({ title, hint, placeholder, initial = '', picks = [], busy, onClose, onSubmit }: { title: string; hint?: string; placeholder?: string; initial?: string; picks?: { label: string; none: string; options: string[]; value?: string; names?: Record<string, string>; free?: boolean }[]; busy?: string; onClose: () => void; onSubmit: (v: string, picked: string[]) => Promise<void> }) {
+export function Prompt({ title, hint, placeholder, initial = '', picks = [], busy, note, onClose, onSubmit }: { note?: (v: string, picked: string[]) => Promise<string> /* U371: a line on what's typed, as it changes; never in the way of OK */; title: string; hint?: string; placeholder?: string; initial?: string; picks?: { label: string; none: string; options: string[]; value?: string; names?: Record<string, string>; free?: boolean }[]; busy?: string; onClose: () => void; onSubmit: (v: string, picked: string[]) => Promise<void> }) {
   const [v, setV] = useState(initial)
   const [picked, setPicked] = useState(() => picks.map(x => x.value ?? ''))
+  const [says, setSays] = useState('')
+  useEffect(() => {
+    if (!note) return
+    let live = true
+    const t = setTimeout(() => void note(v.trim(), picked).then(s => live && setSays(s), () => live && setSays('')), 300)
+    return () => ((live = false), clearTimeout(t))
+  }, [v, picked])
   return (
     <Modal title={title} onClose={onClose}>
       <form
@@ -1399,6 +1406,7 @@ export function Prompt({ title, hint, placeholder, initial = '', picks = [], bus
             )}
           </label>
         ))}
+        {says && <div className="warn-soft small" role="status">{says}</div>}
         <div className="buttons">
           <span className="spacer" />
           <button type="button" onClick={onClose}>

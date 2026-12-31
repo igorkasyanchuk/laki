@@ -261,6 +261,13 @@ test('U7: Clone a repository: a local repo or a URL into a folder, added as a pr
   assert.equal((await rig.rpc('state')).projects.find((x: { id: string }) => x.id === made.id).git, true, 'in the view too')
   assert.equal(execFileSync('git', ['ls-files'], { cwd: join(rig.home, 'code/empty'), encoding: 'utf8' }), 'README.md\n')
   assert.equal((await rig.rpc('projectNew', { name: 'rel', into: 'code' })).path, realpathSync(join(rig.home, 'code/rel')), 'a relative Into: under your home')
+  // U371: inside another repository, said (a folder not made yet, one it ignores); outside one, nothing; made all the same
+  assert.deepEqual(await rig.rpc('projectNewIn', { name: 'sub', into: join(rig.home, 'code') }), {})
+  assert.deepEqual(await rig.rpc('projectNewIn', { name: 'sub', into: join(np.path, 'deep/er') }), { repo: 'idea', ignored: false })
+  writeFileSync(join(np.path, '.gitignore'), 'tmp/\n')
+  assert.deepEqual(await rig.rpc('projectNewIn', { name: 'sub', into: join(np.path, 'tmp') }), { repo: 'idea', ignored: true })
+  assert.ok((await rig.rpc('projectNew', { name: 'sub', into: join(np.path, 'tmp') })).path.endsWith('/idea/tmp/sub'))
+  await assert.rejects(rig.rpc('projectNewIn', { name: 'sub', from: { ws: ws.id, tab: tab.id } }), /read this Mac's folders/)
   await assert.rejects(rig.rpc('projectNew', { name: 'shop', into: join(rig.home, 'code') }), /already there with files in it/)
   for (const name of ['', '.x', '-x', 'a/b', '../up']) await assert.rejects(rig.rpc('projectNew', { name, into: join(rig.home, 'code') }), /a folder name/, name)
   await assert.rejects(rig.rpc('projectNew', { name: 'two', into: join(rig.home, 'code'), from: { ws: ws.id, tab: tab.id } }), /make a new project/)
