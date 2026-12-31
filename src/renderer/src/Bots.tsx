@@ -457,7 +457,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                 <b>{b.name}</b>
                 <div className="seg" role="tablist">
                   {TABS.map(([k, label]) => (
-                    <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+                    <button key={k} role="tab" aria-selected={(tab === 'vault' ? 'settings' : tab) === k} className={(tab === 'vault' ? 'settings' : tab) === k ? 'on' : ''} onClick={() => setTab(k)}>
                       {k === 'work' && work ? `${label} ${work}` : k === 'tasks' && openTasks ? `${label} ${openTasks}` : label}
                     </button>
                   ))}
@@ -520,7 +520,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                   </div>
                 </div>
               ) : (
-                <BotSettings key={b.id} b={b} view={view} groups={groups} undo={undo} />
+                <BotSettings key={`${b.id}${tab === 'vault' ? ':vault' : ''}`} vault={tab === 'vault'} b={b} view={view} groups={groups} undo={undo} />
               )}
             </>
           )}
@@ -1693,9 +1693,9 @@ function IconPick({ b, onPick, onFace }: { b: Pick<BotView, 'icon' | 'color' | '
 }
 type Part = 'general' | 'runs' | 'limits' | 'folders' | 'perms' | 'vault' | 'tools'
 const PARTS: [Part, string][] = [['general', 'General'], ['runs', 'Runs with'], ['limits', 'Limits'], ['folders', 'Folders'], ['perms', 'Permissions'], ['vault', 'Vault'], ['tools', 'Tools']]
-function BotSettings({ b, view, groups, undo }: { b: BotView; view: View; groups: string[]; undo?: (text: string, back: () => unknown) => void }) {
+function BotSettings({ vault, b, view, groups, undo }: { vault?: boolean /* A341: a link's: at its Vault */; b: BotView; view: View; groups: string[]; undo?: (text: string, back: () => unknown) => void }) {
   const [err, setErr] = useState('')
-  const [part, setPart] = useState<Part>(() => (vaultFill.v ? 'vault' : 'general')) // the box's Save to vault… opens its Vault
+  const [part, setPart] = useState<Part>(() => (vaultFill.v || vault ? 'vault' : 'general')) // the box's Save to vault… opens its Vault
   const set = (o: object) => (setErr(''), api.call('botSet', { id: b.id, ...o }).catch(fail(setErr)))
   const blur = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value.trim() !== String(was ?? '') && void set({ [k]: e.currentTarget.value })
   // A337: its texts save as you click away: said, with Undo, and each one before kept (History)
@@ -1981,7 +1981,7 @@ function BotSettings({ b, view, groups, undo }: { b: BotView; view: View; groups
           })}
         {part === 'folders' && <BotFolders b={b} />}
         {part === 'perms' && <BotPermissions b={b} permMax={view.settings.agentPermMax} />}
-        {part === 'vault' && <BotVault b={b} />}
+        {part === 'vault' && <BotVault b={b} dated={hasCap(view, 'vault.ends')} />}
         {part === 'tools' && <BotTools b={b} backend={backend} projects={view.projects} onPart={setPart} />}
         {err && <div className="ai-err">{err}</div>}
       </div>

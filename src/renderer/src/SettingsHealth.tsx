@@ -2,7 +2,7 @@
 // dismissal, kept on this Mac until that trouble changes; the nav has a dot by each one's section
 import { useEffect, useState } from 'react'
 import type { HealthRow, PushFail } from '../../shared/types'
-import { bridge } from './api'
+import { bridge, openExternal } from './api'
 import { Group } from './SettingsKit'
 import { Icon, IconButton, keep, load } from './ui'
 
@@ -28,7 +28,7 @@ export function NeedsAttention({ rows, dismiss, onFix }: ReturnType<typeof useHe
           <div key={r.id} className="row">
             <Icon name="alertCircle" />
             <span className="grow">{r.what}</span>
-            {r.path && bridge?.reveal ? <button type="button" onClick={() => void bridge!.reveal!(r.path!)}>Show in Finder</button> : <button type="button" onClick={() => onFix(r)}>Fix</button>}
+            {r.link ? <button type="button" onClick={() => openExternal(r.link!)}>Replace</button> : r.path && bridge?.reveal ? <button type="button" onClick={() => void bridge!.reveal!(r.path!)}>Show in Finder</button> : <button type="button" onClick={() => onFix(r)}>Fix</button>}
             <IconButton icon="x" title="Dismiss until it changes" onClick={() => dismiss(r.id)} />
           </div>
         ))}

@@ -1613,7 +1613,7 @@ export type Bot = { important?: { path?: string; url?: string; title?: string; a
   readOnly?: true // A355: at Ask me, laki_bot_run's commands that only read run without its card (shared/readOnlyCmd.ts); off unless true
   allowTools?: string[] // Always for this bot: a tool, or a command's first words (Bash(gh pr:*))
   net?: string[] // Ask me and Full: the sites its sandbox reaches (none: all)
-  vault?: { name: string; note?: string; sites: string[]; at: number; body?: true }[] // its secrets' names (botVault.ts): never a value; body: it may go in a request's body too (the user's tick, in the window only), else headers only
+  vault?: { name: string; note?: string; sites: string[]; at: number; body?: true; ends?: number /* A341: its last day's end, as the user typed it */; refused?: { at: number; host: string; status: number } /* A341: its site said no to it: till a new value, or a yes */ }[] // its secrets' names (botVault.ts): never a value; body: it may go in a request's body too (the user's tick, in the window only), else headers only
   tools?: BotTool[] // A13: MCP servers of its own (botTools.ts), BOT_TOOLS at most: on in its turns at Ask me and Full
   capMonth?: number // A143: its Spend a month, dollars from the 1st, over the same spend as cap
   capMonthNow?: { month: string; told?: true; over?: number } // this month's: the 80% notice told, over since
@@ -2176,7 +2176,7 @@ export const skillNotes = (all: AgentSkill[]) => {
 }
 export type Doctor = { views?: { n: number; perMin: number; median: number; p95: number } /* F273: how often the view is built, and its ms */; missed?: BeforeMissed /* R364 */; saves?: { text: string; slow?: true } /* E81: state.json's size and how long its last write took; slow: some held the daemon over 20 ms */; logs?: LogShape[] /* R9: daemon.log's 5 most repeated shapes of the last 24 hours (shared/logSummary.ts) */; bare?: string[] /* R5: projects whose repo says core.bare=true (gitFence.ts bareSet) */; keysLeft?: KeyLeft[] /* keychain.ts keySweep's */; path?: { from: 'shell' | 'kept' | 'bare' | 'start'; ms?: number; why?: string } /* where the daemon's PATH came from (core.ts adoptLoginPath) */; git: boolean; gh: 'missing' | 'out' | 'in'; ghCodespace?: boolean; cloudflared?: boolean; idb?: boolean; agents: { id: Agent; found: boolean; signedIn?: boolean; version?: string; untested?: string /* the version Laki was checked with, older than version (agentTested.ts) */ }[]; hooks?: { ok: boolean; why?: string }; hookFiles?: { ok: boolean; why?: string }; secrets?: { on: boolean; held: number }; backup?: { tm: boolean; spotlight: boolean; skipped?: string[] }; loose?: { project: string; loose: number }[]; starterEnv?: string[] } // starterEnv: the names this daemon's start left out of its environment (daemon/starterEnv.ts); loose (B8): projects whose git has over 20,000 loose objects; backup: worktrees out of Time Machine and Spotlight (backup.ts), skipped: why a folder wasn't marked; idb: laki screen's simulator hands; hooks: Laki's hook command runs (hook ping); hookFiles: the files that point agents at it are there and read
 // F63: a line of Settings' Needs attention (daemon/health.ts): what's wrong, where it's put right; id: what a dismissal keeps
-export type HealthRow = { id: string; what: string; section: string; spot?: string; path?: string /* R170: a file set aside, shown in Finder in place of Fix */ }
+export type HealthRow = { id: string; what: string; section: string; spot?: string; path?: string /* R170: a file set aside, shown in Finder in place of Fix */; link?: string /* A341: a laki:// page where it's put right: Replace */ }
 // A9: the doctor as lines (laki doctor's, the diagnostics' too): ✓ fine, ● optional or worth a look, ✗ broken, a fix for each not fine
 export function doctorRows(d: Doctor, mac = typeof process !== 'undefined' && process.platform === 'darwin'): [string, string, string?][] {
   const slow = "make your login shell's startup quicker (it has 5 s), then restart Laki's daemon from the app's status bar"
@@ -2460,7 +2460,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 531
+export const API = 532
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

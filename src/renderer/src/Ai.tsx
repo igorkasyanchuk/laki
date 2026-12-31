@@ -791,10 +791,11 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
   const may = (n: number) => kind !== 'batch' || batchMay(m.ask!.act!.text, n, !!bridge, api.answerOnly) // S85
   const [secret, setSecret] = useState('')
   const [inBody, setInBody] = useState(false) // May go in the body: the user's tick here, never the bot's word
+  const [ends, setEnds] = useState('') // A341: the day it ends, if you know it
   const [vaultErr, setVaultErr] = useState('')
   const pick = (n: number) =>
     vault && n === 0
-      ? void (({ name, note, sites }: { name: string; note?: string; sites: string[] }) => api.call('botVaultSet', { id: vault.id, name, note, sites, value: secret, body: inBody }))(JSON.parse(vault.text ?? '{}')).then(() => (setSecret(''), onPick(m.ask!.id, 0)), (e: Error) => setVaultErr(e.message))
+      ? void (({ name, note, sites }: { name: string; note?: string; sites: string[] }) => api.call('botVaultSet', { id: vault.id, name, note, sites, value: secret, body: inBody, ...(ends && { ends }) }))(JSON.parse(vault.text ?? '{}')).then(() => (setSecret(''), onPick(m.ask!.id, 0)), (e: Error) => setVaultErr(e.message))
       : onPick(m.ask!.id, n, items && n === 0 && off.size ? ticked.map(i => i.id) : undefined)
   if (m.role === 'error')
     return (
@@ -889,6 +890,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
           <div className="ai-vault">
             {!bridge && <span className="muted small">Type it in Laki on your Mac.</span>}
             <input type="password" autoComplete="off" disabled={!bridge} value={secret} placeholder={`${vault.label}'s value`} aria-label={`${vault.label}'s value`} onChange={e => setSecret(e.target.value)} />
+            {bridge && (view?.api ?? 0) >= 532 && <label className="row small" title="Optional: Laki tells you 14 days before">Ends <input type="date" value={ends} onChange={e => setEnds(e.target.value)} /></label>}
             <label className="check-row small">
               <input type="checkbox" checked={inBody} onChange={e => setInBody(e.target.checked)} /> May go in the body
             </label>

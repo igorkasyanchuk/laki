@@ -3,8 +3,8 @@
 // About and Get started (the app menu's). They select and fill in, never start anything: a link from anywhere can't run an agent.
 import type { Block, Inline } from '../../shared/markdown'
 // a bot's tabs, by the words over them (U157): what a link says; the chat is no tab in a place (text.ts botsPlace)
-export type BotTab = 'chat' | 'tasks' | 'work' | 'acts' | 'arts' | 'memory' | 'term' | 'settings'
-const BOT_TAB: Record<string, BotTab> = { tasks: 'tasks', workspaces: 'work', activity: 'acts', artifacts: 'arts', memory: 'memory', terminal: 'term', settings: 'settings' }
+export type BotTab = 'chat' | 'tasks' | 'work' | 'acts' | 'arts' | 'memory' | 'term' | 'settings' | 'vault' /* A341: Settings, at its Vault */
+const BOT_TAB: Record<string, BotTab> = { tasks: 'tasks', workspaces: 'work', activity: 'acts', artifacts: 'arts', memory: 'memory', terminal: 'term', settings: 'settings', vault: 'vault' }
 const botTabOf = (word?: string) => (word && Object.hasOwn(BOT_TAB, word.toLowerCase()) ? BOT_TAB[word.toLowerCase()] : undefined)
 export type Link =
   | { to: 'ws'; ws: string; tab?: string; file?: string; line?: number } // laki://ws/<id>/file?path=…&line=…: that file beside its tabs

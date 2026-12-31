@@ -3565,6 +3565,8 @@ in the Keychain: no AI ever sees a value, and it isn't shown again (Replace, Del
 card in its chat. It uses one only in `laki_bot_http`, a request Laki makes to that secret's sites (https; a redirect
 off them isn't followed), with each value scrubbed from the answer. A secret typed or pasted in its chat isn't sent:
 *Save to vault…* takes it there; from Telegram, add it in the app. Deleting the bot deletes its vault.
+*Ends* (optional) is the day one stops working: 14 days before, it's a row in Settings' *Needs attention*. So is one its site refuses (a 401,
+or a 403 twice running), with *Replace*; the bot is told not to try it again. A new value clears it.
 
 **Its tools.** Settings › **Tools**: up to 8 MCP servers of its own, for a bot on an agent (claude -p, codex exec, …) at
 Ask me or Full; no other bot or agent gets them. Each is an address (`https://…/mcp` on the internet, never one on a
