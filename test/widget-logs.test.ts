@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { viewOf } from '../src/shared/widget.ts'
 import { fresh, until, sleep, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
@@ -166,4 +167,38 @@ test("an extension run's gh calls: counted in its log line and Runs; GitHub's ra
   seen = (await logs(rig, 'g')).lines.map((l: any) => `${l.level} ${l.src} ${l.text}`)
   assert.ok(seen.some((l: string) => /^error action:limited failed \(action:limited\) in \d+ ms, exit 1, 0 B, gh 1×, rate-limit: GraphQL: API rate limit/.test(l)), seen.join('\n'))
   assert.ok(seen.some((l: string) => /^warn action:limited GitHub's rate limit: one quota for every gh of yours\. Laki's own gh calls: \d+ since \d\d:\d\d/.test(l)), seen.join('\n'))
+})
+
+test('F261: a JS page’s error: its tile’s and Check’s with the log off, its log’s with it on, by widget.html’s own line; gone as its files are read again, or it loads fine', async t => {
+  const rig = await world(t)
+  const html = '<p>shared</p>\n<template full>\n<div id="a"></div>\n<script>\nlaki.nope()\n</script>\n</template>\n<template preview><b>x</b></template>\n'
+  make(rig, 'paged', { name: 'Paged', fetch: "echo '{}'" })
+  writeFileSync(join(rig.data, 'widgets', 'paged', 'widget.html'), html)
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'paged', on: true })
+  const err = async () => (await rig.rpc('state')).widgets.find((w: { id: string }) => w.id === 'paged').pageErr
+  // the full view's page: the shared part, then its own; its 6th line is widget.html's 5th
+  const own = viewOf(html, true)!.split('\n').indexOf('laki.nope()') + 1
+  const post = (o: object = {}) => rig.rpc('widgetLog', { id: 'paged', src: 'page', level: 'error', text: 'TypeError: laki.nope is not a function', line: own, col: 6, full: true, ...o })
+  assert.equal(await err(), undefined)
+  await post()
+  assert.equal(await err(), 'TypeError: laki.nope is not a function (widget.html:5:6)')
+  assert.deepEqual((await logs(rig, 'paged')).lines.filter((l: { src: string }) => l.src === 'page'), [], 'its log is off')
+  const said = (await rig.rpc('widgetCheck', { id: 'paged', run: false })).problems.filter((p: { level: string }) => p.level === 'error')
+  assert.deepEqual(said.map((p: { text: string }) => p.text), ['its page, as it ran: TypeError: laki.nope is not a function (widget.html:5:6)'])
+  // the other view loaded fine: not this one's word; this one: gone
+  await rig.rpc('widgetLog', { id: 'paged', src: 'page', fine: true, full: false })
+  assert.ok(await err())
+  await rig.rpc('widgetLog', { id: 'paged', src: 'page', fine: true, full: true })
+  assert.equal(await err(), undefined)
+  // a page's own laki.log("error: …") is no script error
+  await rig.rpc('widgetLog', { id: 'paged', src: 'page', text: 'error: mine' })
+  assert.equal(await err(), undefined)
+  await rig.rpc('widgetSet', { id: 'paged', log: true })
+  await post({ line: 900 })
+  assert.match(await err(), /\(line 900 of its page\)$/)
+  assert.ok((await logs(rig, 'paged')).lines.some((l: { src: string; level: string; text: string }) => l.src === 'page' && l.level === 'error' && /line 900/.test(l.text)))
+  writeFileSync(join(rig.data, 'widgets', 'paged', 'widget.html'), html.replace('laki.nope()', ''))
+  await rig.rpc('widgetReload')
+  assert.equal(await err(), undefined, 'written again')
 })

@@ -15,7 +15,7 @@ import { ago, type SayModal, sayOf, uiBehave, type WidgetButton, type WidgetSay 
 import { DO, type UiDo } from '../../shared/widgetDo'
 import type { UiSpec } from '../../shared/widgetUi'
 import { type Kit, kitLoad, useKit } from './kit'
-import { daemonBase } from './api'
+import { openExternal, daemonBase } from './api'
 import { ask, escapes, Icon, IconButton, isIconName, type MenuItem, act as press } from './ui'
 import { type Frame, frameNext } from './widgetFrame'
 import { diagramsIn } from './MarkdownView'
@@ -39,7 +39,7 @@ export type WidgetApi = {
   settings: (id?: string, key?: string) => void // its page (Extension.tsx), key: at that setting; none: Settings › Extensions
   menu?: (w: WidgetView, e: MouseEvent) => void // its right click: items' in a menu
   items?: (w: WidgetView) => MenuItem[] // what its right click has anywhere: Fetch now, Inspect, Logs, Edit, on or off, places, size, Remix, Delete (the Desk's tiles add their own)
-  log?: (id: string, text: string, ws?: string) => void // a JS page's laki.log: its log (widgetLog; nothing while off)
+  log?: (id: string, text: string, ws?: string, page?: { full: boolean; fine?: true; level?: 'error'; line?: number; col?: number } /* F261 */) => void // a JS page's laki.log: its log (widgetLog; nothing while off)
   fix?: (w: WidgetView) => void // R1: a failure's fix: a terminal with its command typed (w.fail.cmd), else its page
 }
 
@@ -268,6 +268,7 @@ export function WidgetBody({ w, full, api, sample, cells, onSize, turn, still }:
       if (m.laki === 'ui') return void kitLoad().then(k => k && win?.postMessage({ laki: 'ui', req: m.req, html: k.uiHtml(m.spec, m.ctx && typeof m.ctx === 'object' ? (m.ctx as Record<string, unknown>) : {}, { full, cells: now.current.cells }) }, '*'))
       if (m.laki === 'close' && full) return api.close()
       if (m.laki === 'log') return sample || api.log?.(w.id, String(m.text ?? '').slice(0, 2048), wsOf(w)) // any time, as a page's console: 50 a second at most (the daemon's)
+      if (m.laki === 'error' || m.laki === 'fine') return sample || (m.laki === 'fine' && !now.current.w.pageErr) || api.log?.(w.id, String(m.text ?? '').slice(0, 2048), wsOf(w), { full, ...(m.laki === 'fine' ? { fine: true } : { level: 'error', line: Number(m.line) || 0, col: Number(m.col) || 0 }) }) // F261
       if (m.laki === 'size') return void (!full && typeof m.w === 'number' && m.w > 0 && onSize?.(Math.min(Math.ceil(m.w), 2000))) // its content's width: a bar's Auto
       const ok = !sample && document.activeElement === frame.current && navigator.userActivation?.isActive !== false // made-up data: its buttons and links do nothing
       const done = ok ? act(m, w, full, api) : undefined
@@ -597,6 +598,7 @@ function Cell({ w, api, parked, load, style, cells, fit, place }: { w: WidgetVie
         <WidgetBody w={w} full={false} api={api} cells={cells} onSize={setFw} />
       )}
       {!w.missing?.length && (failed(w) || w.running || w.devError) && <span className={`widget-dot ${(failed(w) || w.devError) && !w.running ? 'bad' : ''}`} />}
+      {w.pageErr && !failed(w) && !w.running && !w.devError && <button type="button" className="widget-dot bad" aria-label="Its page has an error" data-tip={`${w.pageErr}\nA click: its inspector, with its log`} onClick={e => (e.stopPropagation(), openExternal(`laki://settings/widgets/${encodeURIComponent(w.id)}/inspect`))} />}
       {w.mock ? <span className="widget-mock">Sample data</span> : w.paused && !w.running ? <span className="widget-mock" data-tip={w.paused}>Paused till tomorrow</span> : w.error && offline(w.fail) && !w.running && <span className="widget-mock">{oldText(w.fail!)}</span>}
       {edit && place === 'side' && <span className="ext-resize" aria-label="Drag to resize" onPointerDown={e => resize(e, w, edit)} />}
     </div>

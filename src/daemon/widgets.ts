@@ -38,7 +38,7 @@ import { diff, inside, stats } from './files.ts'
 import { execGroup, killGroup, own, ownPid } from './resources.ts'
 import { Session } from './session.ts'
 import { heldNamed, heldSays, scriptText, widgetEnv } from './widgetEnv.ts'
-import { errAt, flushLogs, LOG_RUN, logOn, masker, masks, xlog } from './widgetLogs.ts'
+import { errAt, flushLogs, LOG_RUN, logOn, masker, masks, pageErrOf, pageErrsGone, xlog } from './widgetLogs.ts'
 import { gatesOf, gatesStop, stopStream, streaming, streams, streamSync, toolGateFlag } from './widgetEvents.ts'
 export { toolGateOn } from './widgetEvents.ts'
 import { fixtureNames, fixturesOf } from './widgetDev.ts'
@@ -572,7 +572,7 @@ export function scanWidgets() {
   widgets.clear()
   masks.clear() // widget.json's settings read again
   bins.clear() // its programs looked for again (R2)
-  rev++
+  rev++, pageErrsGone()
   const dev = devRoots()
   // yours first, then the repos' (<project>.<id>: never over yours)
   const roots: { root: string; project?: string }[] = [...widgetRoots().map(root => ({ root, project: repoOf(root) })), ...repoRoots()]
@@ -897,6 +897,7 @@ export const widgetsView = (): WidgetView[] =>
     keepLog: w.s.log || undefined,
     awake: mayAwake(w) ? awakeOn(w) : undefined,
     logErr: errAt.get(w.id),
+    pageErr: pageErrOf(w.id),
     dropped: droppedOn(w.s) || undefined,
     gates: (g => (g.length ? g : undefined))([...new Set(gatesOf(w).flatMap(([, x]) => gateOf(x)))]),
     project: w.project,

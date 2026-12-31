@@ -4,9 +4,10 @@
 import { dirname, join } from 'node:path'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { LOG_LEVELS, type LogLevel, type WidgetLogLine } from '../shared/types.ts'
+import { fileLine } from '../shared/widget.ts'
 import { SECRET } from '../shared/widgetSchema.ts'
 import { dir } from './dir.ts'
-import { clamp, configOf, type Entry, find, optionsOf, secretsOf } from './widgets.ts'
+import { clamp, configOf, type Entry, find, htmlOf, optionsOf, secretsOf } from './widgets.ts'
 import { letThrough } from './widgetEnv.ts'
 import { changed, state } from './core.ts'
 
@@ -101,17 +102,31 @@ export function widgetLogs(o: { id: string; since?: number; limit?: number; leve
 // at most each, 2 KB a line. Its log off: nothing written, and fine (a script never breaks on it)
 const LOG_RATE = 50
 const rate = new Map<string, { s: number; n: number }>()
-export function widgetLog(o: { id: string; text?: unknown; level?: string; ws?: string; src?: string }) {
+// F261: a JS page's last script error (src page, level error), kept apart from the log, which is off unless asked for: its
+// tile, Check and the agent that writes it have it, till its files are read again (the page is drawn anew then) or it loads fine
+const pageErrs = new Map<string, { text: string; full: boolean }>()
+export const pageErrOf = (id: string) => pageErrs.get(id)?.text
+export const pageErrsGone = () => pageErrs.clear()
+export function widgetLog(o: { id: string; text?: unknown; level?: string; ws?: string; src?: string; line?: unknown; col?: unknown; full?: unknown; fine?: unknown }) {
   const w = find(o.id)
+  const full = o.full === true
+  if (o.fine === true) return pageErrs.get(w.id)?.full === full && pageErrs.delete(w.id) && changed(), { ok: true, kept: false }
   const text = String(o.text ?? '').slice(0, 2048)
   if (!text.trim()) throw new Error('some text to log')
+  if (o.src === 'page' && o.level === 'error') {
+    const line = Number.isInteger(o.line) ? (o.line as number) : 0
+    const at = line > 0 ? fileLine(htmlOf(w.dir), full, line) : undefined
+    const said = masker(w)(`${text}${at ? ` (widget.html:${at}${Number.isInteger(o.col) ? `:${o.col}` : ''})` : line > 0 ? ` (line ${line} of its page)` : ''}`)
+    if (pageErrs.get(w.id)?.text !== said) pageErrs.set(w.id, { text: said, full }), changed()
+    o = { ...o, text: said }
+  }
   if (!logOn(w)) return { ok: true, kept: false }
   const s = Math.floor(Date.now() / 1000)
   const r = rate.get(w.id)
   if (r?.s === s && r.n >= LOG_RATE) return { ok: true, kept: false, note: `over ${LOG_RATE} lines a second: dropped` }
   rate.set(w.id, r?.s === s ? { s, n: r.n + 1 } : { s, n: 1 })
   const ws = typeof o.ws === 'string' && state.workspaces.some(x => x.id === o.ws) ? o.ws : undefined
-  xlog(w, LOG_LEVELS.includes(o.level as LogLevel) ? (o.level as LogLevel) : 'info', o.src === 'page' ? 'page' : 'cli', text, ws)
+  xlog(w, LOG_LEVELS.includes(o.level as LogLevel) ? (o.level as LogLevel) : 'info', o.src === 'page' ? 'page' : 'cli', String(o.text ?? '').slice(0, 2048), ws)
   return { ok: true, kept: true }
 }
 // its log's file, for Finder (written now; none yet: an empty one)

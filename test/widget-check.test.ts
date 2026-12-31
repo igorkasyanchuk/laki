@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { GATES, WIDGET_EVENTS, WIDGET_PLACES } from '../src/shared/types.ts'
+import { scriptErrors } from '../src/daemon/widgetDev.ts'
 import { MANIFEST, manifestCheck, WIDGET_SCHEMA } from '../src/shared/widgetSchema.ts'
 import { STARTER_KINDS } from '../src/shared/widgetStarters.ts'
 import { reservedIn, UI_EXAMPLES, UI_SAMPLES, UI_TYPES, uiCheck } from '../src/shared/widgetUi.ts'
@@ -444,4 +445,12 @@ test('F281: an AI source’s schema is checked, and its sample held to it', () =
   assert.deepEqual(at(n, { n: 1 }), [])
   assert.deepEqual(at(n, { n: 'one' }), ['widget.json sample: doesn’t match source.schema: $.n: integer expected, got string'])
   assert.match(at({ type: 'integer' }, 1).join(), /source\.schema: \$\.type: "object" or "array"/)
+})
+
+test('F261: widget.html’s scripts read, never run: a syntax error and its line; a module, a src, JSON and one with a template left alone', () => {
+  assert.deepEqual(scriptErrors('<div>\n</div>\n<script>\nconst a = 1\nif (a) {\n</script>'), [{ line: 6, text: 'Unexpected end of input' }])
+  assert.deepEqual(scriptErrors('<script>throw 1; globalThis.ran = true</script><script>\nlet x = ;\n</script>'), [{ line: 2, text: "Unexpected token ';'" }])
+  assert.equal((globalThis as { ran?: boolean }).ran, undefined)
+  assert.deepEqual(scriptErrors('<script type="module">import x from "y"</script><script src="a.js">{</script><script type="application/json">{"a": 1}</script><script>const n = {{n}}</script>'), [])
+  assert.deepEqual(scriptErrors('<b>no script</b>'), [])
 })

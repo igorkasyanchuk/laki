@@ -543,3 +543,4 @@ needs no bump: `settingsSet` keeps any field.
 532: `botVaultSet`'s `ends`, a vault entry's `ends` and `refused`, `HealthRow.link` (A341); cap `vault.ends`
 533: a bot's task's `due` (`botTasks`, `botTask`'s `due`), `botTaskStuck`'s `due`, `BotStuck.due` (A342); cap `bot.due`
 534: a bot's `wakeWhole`, a wake-up message's `spent` (A358); cap `wake.short`
+535: `widgetLog` from a page with `level: 'error'` (`line`, `col`, `full`; `fine`), `WidgetView.pageErr`, Check's script errors (F261)

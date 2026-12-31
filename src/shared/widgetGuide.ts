@@ -95,7 +95,7 @@ number; put the words in \`tip\`. Add them only when the user asks.
   them), \`$LAKI_WIDGET_CONFIG\` (all of them, typed JSON), \`$LAKI_WIDGET_FILE\` (its storage: the last \`data\`),
   \`$LAKI_CLI\` (the laki command: \`"$LAKI_CLI" ls --json\`).
 - Logs (the user turns them on): stderr is its log, a line each; start one with \`debug:\`, \`info:\`, \`warn:\` or
-  \`error:\` for its level. A \`script\` logs with \`console.error\` (stdout is its data); a JS page with \`laki.log(…)\`;
+  \`error:\` for its level. A \`script\` logs with \`console.error\` (stdout is its data); a JS page with \`laki.log(…)\` (its script errors come by themselves, laki_extension_check says the last);
   anything with \`"$LAKI_CLI" widget log <id> --level warn <text>\` (nothing happens while its log is off).
 - \`actions\`: commands its buttons run by name, the button's arg as \`$WIDGET_ARG\` (never paste it into the command);
   then it fetches again. Its output's last line is a toast, or print JSON: \`{"toast": "Done"}\`, \`{"modal": {"title",

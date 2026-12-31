@@ -599,8 +599,8 @@ export function StudioSessions({ api, skip }: { api: WidgetsApi; skip?: string }
 
 // what needs a look: its dev copy broke, or one that's on failed its fetch, misses a setting it needs or logged an error in
 // the last hour (Settings' rows: first in their group, a red dot)
-const failing = (w: WidgetView) => !!w.devError || !!w.tooNew || (w.on && ((!!w.error && w.fail?.kind !== 'offline') || !!w.missing?.length || (!!w.logErr && Date.now() - w.logErr < 3600e3) || !!w.dropped))
-const failWhy = (w: WidgetView) => w.devError ? `Last good version kept: ${w.devError}` : w.tooNew ? `It ${w.tooNew}` : w.error ? `Its last fetch failed: ${w.fail?.hint ?? w.error}` : w.missing?.length ? `A setting it needs is empty: ${w.missing.join(', ')}` : w.logErr && Date.now() - w.logErr < 3600e3 ? 'An error in its log in the last hour' : droppedSays(w.dropped)
+const failing = (w: WidgetView) => !!w.devError || !!w.tooNew || (w.on && ((!!w.error && w.fail?.kind !== 'offline') || !!w.pageErr || !!w.missing?.length || (!!w.logErr && Date.now() - w.logErr < 3600e3) || !!w.dropped))
+const failWhy = (w: WidgetView) => w.devError ? `Last good version kept: ${w.devError}` : w.tooNew ? `It ${w.tooNew}` : w.error ? `Its last fetch failed: ${w.fail?.hint ?? w.error}` : w.pageErr ? `Its page: ${w.pageErr}` : w.missing?.length ? `A setting it needs is empty: ${w.missing.join(', ')}` : w.logErr && Date.now() - w.logErr < 3600e3 ? 'An error in its log in the last hour' : droppedSays(w.dropped)
 export const droppedSays = (n = 0) => `${n} event${n === 1 ? '' : 's'} dropped today: 20 waited already. A quicker handler, or a refresh (one fetch for a burst), keeps up`
 export const DroppedChip = ({ n }: { n?: number }) => (n ? <span className="tag bad" data-tip={droppedSays(n)}>{n} event{n === 1 ? '' : 's'} dropped today</span> : null)
 

@@ -176,6 +176,13 @@ export function viewOf(html: string, full: boolean): string | undefined {
   const body = parts[full ? 'full' : 'preview']
   return body === undefined ? undefined : shared + body
 }
+// F261: a line of a view's page as widget.html's own (shared and the view's part are put together: viewOf); none when that
+// line's words are there twice, or a template before it made more lines or fewer
+export function fileLine(html: string, full: boolean, line: number): number | undefined {
+  const l = viewOf(html, full)?.split('\n')[line - 1]?.trim()
+  const at = l ? html.split('\n').flatMap((x, i) => (x.trim() === l ? [i + 1] : [])) : []
+  return at.length === 1 ? at[0] : undefined
+}
 export const hasFull = (html: string) => /<template\s+full\s*>/i.test(html)
 export const hasScript = (html: string) => /<script\b/i.test(html)
 

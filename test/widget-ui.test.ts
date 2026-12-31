@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { Script } from 'node:vm'
 import { pageOf } from '../src/shared/widgetPage.ts'
 import { bytes, dur, num, pct, render, uiBehave } from '../src/shared/widget.ts'
 import { CHARTS, chartPoints, colorCss, COLORS, near, TONES, uiCheck, UI_EXAMPLES, UI_GROUPS, uiHtml, UI_SAMPLES, UI_TYPES } from '../src/shared/widgetUi.ts'
@@ -902,4 +903,15 @@ test("U348: relative times stay true between fetches: the kit's HTML has each mo
   assert.deepEqual([a.textContent, iso.textContent, bad.textContent, cd.textContent], ['1 hour ago', '1 day ago', 'whenever', 'Out'])
   assert.deepEqual([...box.on], ['t-muted'])
   off()
+})
+
+test('F261: a JS page hears its scripts’ errors before any of them runs, lines its body’s own', () => {
+  const page = pageOf('<script>first()</script>\n<p>', { data: null })
+  const boot = /<script>\n([\s\S]*?)<\/script><\/head><body>\n/.exec(page)!
+  new Script(boot[1]) // it reads
+  assert.match(boot[1], /addEventListener\('error', e/)
+  assert.match(boot[1], /addEventListener\('unhandledrejection', e/)
+  assert.match(boot[1], /\/:\(\\d\+\):\(\\d\+\)\\\)\?\$\/m/, 'its pattern as written')
+  const head = Number(/line > (\d+) &&/.exec(boot[1])![1])
+  assert.ok(page.split('\n')[head].startsWith('<script>first()'), 'line 1 of the body')
 })

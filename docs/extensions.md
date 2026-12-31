@@ -1035,6 +1035,9 @@ Off by default. Settings › Extensions › *Keep logs for every extension*, or 
 - an AI source's or AI action's run: the profile, its prompt's start, seconds, cost and the answer's size;
 - lines you add: `laki widget log <id> [--level warn] [--ws <id>] <text…>` (hooks, cron; it exits 0 and writes nothing
   while the log is off; options go before the text: after it, `-n` or `--level` are words of it) and a JS page's `laki.log(...)`.
+  A script error on a JS page is there too, with its line in widget.html; the log on or off, it's a red dot on the tile and an
+  error in *Check* (`laki widget check`) until the file is right. *Check* also reads the page's scripts and says a syntax error
+  without running them (not a module's, nor a script with a `{{template}}` in it).
 
 Every secret's value, and every setting's whose name says token, secret, key or password, is `••••` before a line is
 written, and wherever what its command printed to stderr shows: its error, Runs, `laki widget dev`. See it on its page's **Logs** tab (or a right click › *Logs*), with `laki widget logs <id> [-n 100] [-f]

@@ -4,6 +4,7 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
+import { Script } from 'node:vm'
 import { type WidgetRuns } from '../shared/types.ts'
 import { type ExtKey, extKeyTaken } from '../shared/extKeys.ts'
 import { actionCmd, actionMenu, binsIn, manifestCheck, needsOf, SECRET, toolOf } from '../shared/widgetSchema.ts'
@@ -15,6 +16,7 @@ import { stopStream, streaming, streamOf, streamSync } from './widgetEvents.ts'
 import { agentCaller, changed, sessions, settingsSet, shellCwd, state } from './core.ts'
 import { heldNamed, scriptText } from './widgetEnv.ts'
 import { filesIn, statOf } from './widgetFiles.ts'
+import { pageErrOf } from './widgetLogs.ts'
 import { ungrant } from './widgetTools.ts'
 import { dir } from './dir.ts'
 
@@ -229,6 +231,19 @@ export async function widgetCheck(o: { id?: string; dir?: string; run?: boolean;
 const ordered = (all: ExtKey[], mine: ExtKey[], id: string) => ((order: string[]) => (i => [...all.filter(k => i < 0 || order.indexOf(k.ext) < i), ...mine, ...all.filter(k => i >= 0 && order.indexOf(k.ext) > i)])(order.indexOf(id)))([...widgets.keys()])
 // what a scope workspace one should use of its workspace, somewhere in its fetch, its files or its ui
 const WS_USE = /\$\{?(LAKI_(WORKSPACE|WORKSPACE_NAME|PROJECT|BRANCH|BASE|PATH|PR|STORAGE_FOLDER|WIDGET_WS)|PORT)\b|\bworkspace\b/
+// F261: each inline script of widget.html read, never run: a syntax error and its line. ponytail: one with a {{template}} in it, a
+// module or another type isn't (what it is once filled isn't known here): its page says it as it runs
+export function scriptErrors(html: string): { line: number; text: string }[] {
+  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].flatMap(m => {
+    if (/\bsrc\s*=/i.test(m[1]) || (/\btype\s*=/i.test(m[1]) && !/\btype\s*=\s*["']?(text|application)\/javascript/i.test(m[1])) || m[2].includes('{{')) return []
+    const line = html.slice(0, m.index + m[0].indexOf('>') + 1).split('\n').length
+    try {
+      return new Script(m[2], { filename: 'widget.html', lineOffset: line - 1 }), []
+    } catch (e) {
+      return [{ line: Number(/^widget\.html:(\d+)/.exec((e as Error).stack ?? '')?.[1]) || line, text: (e as Error).message }]
+    }
+  })
+}
 async function checkOne(x: Source, run: boolean, ws?: string, agent = false): Promise<UiProblem[]> {
   const out: UiProblem[] = []
   const say = (level: UiProblem['level'], where: string, text: string) => out.push({ level, where, text })
@@ -278,6 +293,9 @@ async function checkOne(x: Source, run: boolean, ws?: string, agent = false): Pr
   const bad = templatesError(m as Manifest, html)
   if (bad) say('error', bad.startsWith('ui:') ? 'ui' : 'widget.html', bad.replace(/^(ui|widget\.html): /, ''))
   else if (html) say('ok', 'widget.html', 'its templates read')
+  for (const e of scriptErrors(html)) say('error', `widget.html:${e.line}`, e.text) // F261
+  const page = pageErrOf(id)
+  if (page && html) say('error', 'widget.html', `its page, as it ran: ${page}`)
   // ui: alone, then against each set of data (only what the data adds)
   const actions = m.actions && typeof m.actions === 'object' && !Array.isArray(m.actions) ? Object.keys(m.actions) : []
   const ui = m.ui

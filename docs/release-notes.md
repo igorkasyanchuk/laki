@@ -27,6 +27,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A bot's vault secret that its site refuses, or that ends within 14 days (*Ends*, optional), is a row in Needs attention with *Replace*, and the bot stops trying it.
 - A bot's task can have a time it's due by: Laki wakes the bot a day before, and an overdue one is red in Tasks and in Needs you with *Move…*, *I'll wait* and *Done*.
 - In a long chat a bot's wake-ups run on a summary and its last messages, not the whole chat (Settings › Runs with turns it off), and each shows its tokens and price.
+- An error in an extension's page shows: a red dot on its tile, its line in Check and the log; Check finds syntax errors without running the page.
 
 ## 0.120.0 · Dec 31, 2026
 

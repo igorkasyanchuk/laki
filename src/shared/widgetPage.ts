@@ -13,7 +13,7 @@ export function pageOf(body: string, ctx: Record<string, unknown>, vars: Record<
     .filter(([k, v]) => typeof v === 'string' && (k === 'color-scheme' ? /^(light|dark|normal)( (light|dark))?$/.test(v) : /^--[\w-]+$/.test(k) && !/[<>{};\\]/.test(v)))
     .map(([k, v]) => `${k}: ${v};`)
     .join(' ')
-  return `<!doctype html><html><head><meta charset="utf-8"><style>:root { ${theme} } html { height: 100%; } ${WIDGET_CSS}</style><script>
+  const page = `<!doctype html><html><head><meta charset="utf-8"><style>:root { ${theme} } html { height: 100%; } ${WIDGET_CSS}</style><script>
 const say = m => parent.postMessage(m, '*')
 const uiWait = new Map()
 const storeWait = new Map()
@@ -25,6 +25,13 @@ window.laki = { ...${json}, onData: fn => { if (typeof fn !== 'function') return
   mount: (el, spec, data) => laki.ui(spec, data).then(html => { el.innerHTML = html }),
   store: { get: key => stored('get', String(key)), set: (key, value) => stored('set', String(key), value), delete: key => stored('delete', String(key)), keys: () => stored('keys') } }
 ;(${String(uiBehave)})(window, say, { ago: ${String(ago)}, howLong: ${String(howLong)} })
+// F261: its scripts' errors, to its log, its tile and Check (5 a second at most); line: the page body's own, less the lines of this before it.
+// Loaded with none: said too, so one from data that has gone goes
+let errs = 0, errAt = 0
+const broke = (text, line, col) => { const s = Math.floor(Date.now() / 1000); if (s !== errAt) (errAt = s), (errs = 0); if (++errs <= 5) say({ laki: 'error', text: String(text).slice(0, 2048), ...(line > __HEAD__ && { line: line - __HEAD__, col }) }) }
+addEventListener('error', e => e.message && broke(e.message, e.lineno, e.colno))
+addEventListener('unhandledrejection', e => broke('Unhandled rejection: ' + (e.reason?.message ?? e.reason), ...(/:(\\d+):(\\d+)\\)?$/m.exec(e.reason?.stack ?? '') ?? []).slice(1).map(Number)))
+addEventListener('load', () => setTimeout(() => errAt || say({ laki: 'fine' }), 500))
 addEventListener('keydown', e => e.key === 'Escape' && !e.defaultPrevented && say({ laki: 'close' })) // not one that closed a popover or dropdown
 // a preview's content width, for a bar's Auto: the page at max-content for a moment (no paint between), said as it changes:
 // a node or text changed, or any element's size (a font that came late, words that wrapped in a frame too narrow)
@@ -52,5 +59,7 @@ addEventListener('message', e => {
   if (e.data.laki === 'store' && storeWait.has(e.data.req)) (([ok, no]) => (e.data.error ? no(new Error(e.data.error)) : ok(e.data.keys ?? e.data.value)))(storeWait.get(e.data.req)), storeWait.delete(e.data.req)
   if (e.data.laki === 'done') document.querySelectorAll('[data-run][data-busy]').forEach(r => r.getAttribute('data-run') === e.data.action && (r.hasAttribute('data-submit') || r.hasAttribute('data-input') || (r.getAttribute('data-arg') ?? '') === e.data.arg) && r.removeAttribute('data-busy'))
 })
-</script></head><body>${body}</body></html>`
+</script></head><body>
+`
+  return `${page.replaceAll('__HEAD__', String(page.split('\n').length - 1))}${body}</body></html>`
 }
