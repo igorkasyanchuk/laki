@@ -29,6 +29,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - In a long chat a bot's wake-ups run on a summary and its last messages, not the whole chat (Settings › Runs with turns it off), and each shows its tokens and price.
 - An error in an extension's page shows: a red dot on its tile, its line in Check and the log; Check finds syntax errors without running the page.
 - An extension can ask for a folder, a project or a branch: you pick it from macOS's dialog or a list, and its fetch gets the full path.
+- Merging a PR shows the commit it leaves in the base, made from the PR's description, to change before you merge.
 
 ## 0.120.0 · Dec 31, 2026
 

@@ -1953,6 +1953,9 @@ author and checks). Your own PR has no *Approve* (GitHub refuses it). *Merge* us
 merged last in this project (*Squash and merge* at first); ▾ picks *Create a merge commit* or *Rebase and merge*,
 which becomes the next default. Its question shows the checks and the review, and *Delete the branch on GitHub* (on
 by default). A draft has no *Merge*.
+The box shows the commit it leaves in the base: the PR's title and number, then its description without checklists, comments and
+Laki's own parts, then the project's commit trailers. Change it there, or tick *Use GitHub's text, in this project*. *Merge when green*, the
+merge queue in Laki and an agent's merge use the same text; a rebase and GitHub's own merge queue keep GitHub's.
 
 What *Fix failing CI* sends of a job's log is the failure itself: the failed tests by name and file (node:test, Jest, Vitest,
 pytest, RSpec, Go), the lines around the first error and a short end; jobs that fail alike (a matrix) are one, with the others

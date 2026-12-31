@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
 import { picsMore, stepOf } from '../src/renderer/src/mediaStep.ts'
 import { checkKeys, checksView } from '../src/renderer/src/checksView.ts'
+import { MERGE_BODY, mergeText, mergeTextOk } from '../src/shared/mergeText.ts'
 import { findFar, findWindow, ticksOf } from '../src/renderer/src/findText.ts'
 import { stepTab } from '../src/renderer/src/roving.ts'
 import { srcTarget } from '../src/renderer/src/spendAt.ts'
@@ -3355,4 +3356,15 @@ test('U369: find’s ticks: where each hit is on the track, close ones as one, i
   assert.deepEqual(ticksOf([300, 100], 1000, 100).map(t => t.hits), [[1], [0]], 'side by side: by place, their own numbers')
   assert.deepEqual([ticksOf([], 1000, 100), ticksOf([5], 0, 100), ticksOf([5], 100, 0)], [[], [], []])
   assert.ok(ticksOf(Array.from({ length: 2000 }, (_, i) => i * 7), 14000, 600).length <= 300, 'thousands: no more than the track holds')
+})
+
+test('F115: a PR as its commit: reviewers’ parts out, a plain body as it is, a trailer once, cut at a paragraph', () => {
+  const body = '## What\n\nFixes the total.\n\n<!-- a note\nmore -->\nCloses #4\n\n## Test plan\n\n- [x] ran it\n* [ ] on Linux\n\n## Checked by Laki\n\n- tests: pass\n\n## How to read this\n\n1. cart.js\n\n## Notes\n\n- a list stays\n\n## Later\n'
+  const co = 'Co-Authored-By: Shop <shop@example.com>'
+  assert.deepEqual(mergeText({ number: 7, title: ' Fix the  total ', body }, [co]), { subject: 'Fix the total (#7)', body: `## What\n\nFixes the total.\n\nCloses #4\n\n## Notes\n\n- a list stays\n\n${co}` })
+  assert.deepEqual(mergeText({ number: 7, title: 'T (#7)', body: `Plain.\n\n${co}` }, [co]), { subject: 'T (#7)', body: `Plain.\n\n${co}` })
+  assert.deepEqual(mergeText({ number: 3, title: 'T', forge: 'gitlab' }), { subject: 'T (!3)', body: '' })
+  const long = mergeText({ number: 1, title: 'T', body: Array.from({ length: 60 }, (_, i) => `Paragraph ${i} ${'x'.repeat(40)}`).join('\n\n') }).body
+  assert.ok(long.length <= MERGE_BODY && /x{40}$/.test(long), 'whole paragraphs')
+  assert.deepEqual([mergeTextOk({ subject: 'a\nb', body: 'c\r\nd' }), mergeTextOk({ subject: ' ' }), mergeTextOk('github'), mergeTextOk(null)], [{ subject: 'a b', body: 'c\nd' }, undefined, undefined, undefined])
 })

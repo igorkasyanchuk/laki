@@ -34,7 +34,7 @@ test('GitLab: a gitlab.com project’s MR by glab (its pipeline’s jobs as chec
   await rig.rpc('prAct', { ws: ws.id, act: 'merge', method: 'rebase', deleteBranch: false })
   await rig.rpc('prAct', { ws: ws.id, act: 'merge' })
   await rig.rpc('prAct', { ws: ws.id, act: 'close' })
-  for (const l of ['glab mr update 12 --ready', 'glab mr approve 12', 'glab mr merge 12 --yes --rebase --sha abc1234', 'glab mr merge 12 --yes --squash --remove-source-branch --sha abc1234', 'glab mr close 12']) assert.match(log(rig), new RegExp(`^${l}$`, 'm'), l)
+  for (const l of ['glab mr update 12 --ready', 'glab mr approve 12', 'glab mr merge 12 --yes --rebase --sha abc1234', 'glab mr merge 12 --yes --squash --squash-message Fix the cart \\(!12\\) --remove-source-branch --sha abc1234', 'glab mr close 12']) assert.match(log(rig), new RegExp(`^${l}$`, 'm'), l)
   writeFileSync(join(lab, 'refuse'), "you can't approve your own merge request")
   await assert.rejects(rig.rpc('prAct', { ws: ws.id, act: 'approve' }), /glab, MR !12: you can't approve your own merge request/)
   rmSync(join(lab, 'refuse'))

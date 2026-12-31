@@ -429,6 +429,7 @@ export const GATES: Record<string, Gate> = {
   planWrite: { who: 'from', agent: 'own', remote: 'full' },
   runPort: { who: 'from', agent: { no: "move a workspace's port or stop what holds it" }, remote: 'full' }, // F87
   portKill: { who: 'from', agent: 'own', remote: 'full' },
+  mergeText: { who: 'from', agent: { no: "read the merge box's commit text (the user's)" }, remote: 'full' }, // F115
   prAct: { who: 'from', agent: 'own', remote: 'full', telegram: 'control', client: { scope: 'ship', ws: 'ws' } },
   prAttach: { who: 'from', agent: 'own', remote: 'full' },
   prComment: { who: 'from', agent: { no: 'comment on a PR as you' }, remote: 'full' },

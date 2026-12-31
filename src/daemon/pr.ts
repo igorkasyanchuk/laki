@@ -1,6 +1,8 @@
 // pull requests: branches followed, PR scans (gh), the PR switches' feedback to the agent (failing CI, review comments,
 // conflicts), merge when green, and the side panel's PR calls. core.ts imports it, and its users import it directly.
 
+import { mergeText, type MergeText, mergeTextOk } from '../shared/mergeText.ts'
+import { trailersOf } from './ship.ts'
 import { ghAs, GH_AS_OUT } from './ghAccount.ts'
 import { hasQueue, queuedNow, queueLook } from './ghQueue.ts'
 import { prAhead, pullIn } from './prAhead.ts'
@@ -15,7 +17,7 @@ import { landWhy } from '../shared/landWhy.ts'
 import { updateBehind } from './prUpdate.ts'
 import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, runOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type ReviewEvent, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
 import { baseFails, redThere } from './baseCi.ts'
-import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, GH_NOT_HOST, GH_OUT, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prNone, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
+import { agentCaller, agentOf, type At, broadcast, busyShells, changed, prChanges, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, GH_NOT_HOST, GH_OUT, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prNone, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
 import { agentSaid } from './worked.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
@@ -1612,7 +1614,7 @@ function diffLines(text: string) {
 // ci: a fork's held workflow runs approved (Approve and run), under the project's Approve switch, pinned to head
 // nudge (#3): its reviews asked again of the people asked who haven't answered, as you: taken off, then added (GitHub
 // asks no one already asked again; put back once more if that fails)
-export async function prAct(o: { ws: string; act: 'approve' | 'close' | 'merge' | 'revert' | 'ci' | 'nudge'; who?: 'again' /* F101: nudge PR.again, the ones whose changes are pushed */; method?: MergeMethod; deleteBranch?: boolean; head?: string } & GateOpts) {
+export async function prAct(o: { ws: string; act: 'approve' | 'close' | 'merge' | 'revert' | 'ci' | 'nudge'; who?: 'again' /* F101: nudge PR.again, the ones whose changes are pushed */; method?: MergeMethod; deleteBranch?: boolean; text?: unknown /* F115 */; head?: string } & GateOpts) {
   const ws = findWs(o.ws)
   const pr = prs.get(ws.id)
   if (!pr) throw new Error(`${ws.id} has no PR`)
@@ -1655,8 +1657,11 @@ export async function prAct(o: { ws: string; act: 'approve' | 'close' | 'merge' 
     const how = MERGE_METHODS.includes(o.method!) ? o.method! : 'squash'
     const h = await gated('merge', ws, o)
     if (h) return h
-    if (proj && proj.config?.mergeMethod !== how) (proj.config = { ...proj.config, mergeMethod: how }), save(), changed()
-    return merge(ws, pr, how, o.deleteBranch !== false)
+    const said = agentCaller(o.from) ? undefined : o.text // the box's: yours
+    const text = said === 'github' ? said : mergeTextOk(said)
+    const words = said === undefined ? proj?.config?.mergeText : text === 'github' ? text : undefined // F115: your pick in the box, the project's from then on
+    if (proj && (proj.config?.mergeMethod !== how || proj.config?.mergeText !== words)) (proj.config = { ...proj.config, mergeMethod: how, mergeText: words }), save(), changed()
+    return merge(ws, pr, how, o.deleteBranch !== false, text)
   }
   const args = o.act === 'approve' ? ['pr', 'review', '--approve', '--', pr.url] : ['pr', 'close', '--', pr.url]
   if (isLab(pr)) await glabAct(ws, pr, o.act)
@@ -1991,12 +1996,25 @@ async function queueStep(project: string) {
 // refused, the scan below shows the new head and its checks
 // R231: a base with GitHub's merge queue: gh puts it there, by the queue's own method, and refuses --delete-branch
 export const landHook: { fn?: (ws: Workspace, pr: PR) => void } = {} // F174: landWatch.ts', told of each PR Laki merged
-async function merge(ws: Workspace, pr: PR, how: MergeMethod, deleteBranch: boolean): Promise<{ queued?: true }> {
+// F115: text: the commit's words as the box left them, 'github' its own; none (merge when green, the queue, an agent's, Telegram's): the
+// project's, Laki's unless it picked GitHub's. Never a rebase's, nor a merge queue's (GitHub writes those)
+const mergeWords = (ws: Workspace, pr: PR): MergeText | undefined => (pr.title?.trim() ? mergeText(pr, trailersOf(ws)) : undefined) // no title read yet: GitHub's
+// the merge box's: those words, and whether this project leaves them to GitHub; none for a base with GitHub's merge queue
+export async function mergeBox(ref: string): Promise<(MergeText & { github: boolean }) | null> {
+  const ws = findWs(ref)
+  const pr = prs.get(ws.id)
+  if (!pr) throw new Error(`${ws.id} has no PR`)
+  const text = mergeWords(ws, pr)
+  if (!text || (!isLab(pr) && (await hasQueue(ws, pr)))) return null
+  return { ...text, github: state.projects.find(p => p.id === ws.project)?.config?.mergeText === 'github' }
+}
+async function merge(ws: Workspace, pr: PR, how: MergeMethod, deleteBranch: boolean, given?: MergeText | 'github'): Promise<{ queued?: true }> {
   try {
+    const text = how === 'rebase' ? undefined : (t => (t === 'github' ? undefined : t))(given ?? state.projects.find(p => p.id === ws.project)?.config?.mergeText ?? mergeWords(ws, pr))
     const into = !isLab(pr) && (await hasQueue(ws, pr))
-    if (isLab(pr)) await glabAct(ws, pr, 'merge', how, deleteBranch)
+    if (isLab(pr)) await glabAct(ws, pr, 'merge', how, deleteBranch, text)
     else
-      await exec(ws, 'gh', ['pr', 'merge', ...(into ? [] : [`--${how}`, ...(deleteBranch ? ['--delete-branch'] : [])]), ...(/^[0-9a-f]{7,64}$/.test(pr.head ?? '') ? ['--match-head-commit', pr.head!] : []), '-R', repoOf(pr), '--', pr.url], { timeout: 60000 }).catch(e => {
+      await exec(ws, 'gh', ['pr', 'merge', ...(into ? [] : [`--${how}`, ...(deleteBranch ? ['--delete-branch'] : []), ...(text ? ['--subject', text.subject, '--body', text.body] : [])]), ...(/^[0-9a-f]{7,64}$/.test(pr.head ?? '') ? ['--match-head-commit', pr.head!] : []), '-R', repoOf(pr), '--', pr.url], { timeout: 60000 }).catch(e => {
         // GitHub's words for a head that isn't the one asked for; another refusal (a branch behind its base) as gh says it
         throw new Error(/head branch was modified|expected head (sha|oid)|head (sha|oid|commit) (did|does)(n.t| not) match/i.test(String(e?.stderr ?? e?.message)) ? `PR #${pr.number} got new commits: its checks run again` : ghSays(e, `PR #${pr.number}`))
       })

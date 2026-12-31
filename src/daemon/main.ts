@@ -790,7 +790,7 @@ const api = {
   prComment: (p: In<typeof prMod.prComment>) => prMod.prComment(p),
   prReview: (p: In<typeof prMod.prReview>) => prMod.prReview(p).then(r => (r.moved || reviewsMod.reviewSent(p.ws), r)),
   issueList: (p: In<typeof prMod.issueList>) => prMod.issueList(p),
-  prAct: (p: In<typeof prMod.prAct>) => prMod.prAct({ ws: p.ws, act: p.act, who: p.who, method: p.method, deleteBranch: p.deleteBranch, head: p.head, force: p.force === true, from: p.from }).then(r => (p.act === 'approve' && reviewsMod.reviewSent(p.ws), r)),
+  mergeText: (p: { ws: string }) => prMod.mergeBox(p.ws), prAct: (p: In<typeof prMod.prAct>) => prMod.prAct({ ws: p.ws, act: p.act, text: p.text, who: p.who, method: p.method, deleteBranch: p.deleteBranch, head: p.head, force: p.force === true, from: p.from }).then(r => (p.act === 'approve' && reviewsMod.reviewSent(p.ws), r)),
   mergeQueueStart: (p: In<typeof prMod.mergeQueueStart>) => prMod.mergeQueueStart({ wss: p.wss }), // the user's only (gates.ts AGENT_NO): each PR's project allows merging, its merge gates apply
   mergeQueueStop: (p: In<typeof prMod.mergeQueueStop>) => prMod.mergeQueueStop({ project: p.project }),
   usageDays: async () => (usageScan(true), void hostScan(), (async u => ({ ...u, ai: await aiUsage(Date.now() - u.keep * 864e5) }))(metersMod.usageDays())), // the Usage page: tokens and $ by day, agent, model and workspace (every chat on this Mac: the machine scan, kept as it is now, a new one when due), and Laki AI's by what made each call
@@ -1697,7 +1697,7 @@ tgMod.tgHooks.askNow = (chat, id) => botAskNow(chat, id)?.ask; tgMod.tgHooks.bot
 // what a Telegram call may say beyond its method: one tab's Stop, never every turn; prAct's merge, never another act or force
 const TG_SAYS: Record<string, (p: Params) => string> = {
   stopAll: p => ((typeof p?.tab === 'string' && p.tab) || typeof p?.count === 'number' ? '' : 'every turn at once (/stopall with how many run)'), // M20: every one only with its count typed back
-  prAct: p => (p?.act === 'merge' && p.force !== true && p.deleteBranch === undefined ? '' : `${String(p?.act)}: only a merge`),
+  prAct: p => (p?.act === 'merge' && p.force !== true && p.deleteBranch === undefined && p.text === undefined ? '' : `${String(p?.act)}: only a merge`),
   aiQuestion: p => (p?.act ? 'a question Laki acts on (archive, delete, run, an extension): ask it on the Mac' : ''),
 }
 tgMod.tgHooks.call = (method, p) => {

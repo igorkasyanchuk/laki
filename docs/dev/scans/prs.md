@@ -213,3 +213,5 @@ green (`land`) and the merge queue merge nothing once turned off or stopped, an 
 work (`agentWork`). A scan waits 30 s for them (`gatesWait`, `LAKI_PR_GATES_MS`: tests'), then goes on, since every other PR's waits
 for it; the next one leaves that merge to it (`landing`). The same step asked again while its gates run is held by Laki, never done
 twice (widgetEvents.ts `going`).
+- F115: the commit a merge leaves: `mergeText` (shared/mergeText.ts, pure) from the PR's title, body and `trailersOf`, given to `gh pr merge --subject --body` (glab: `--squash-message`, `--message`) by `merge`, the one
+  place every merge goes through. The box's words come as `prAct`'s `text` (an agent's `text` is ignored); `'github'` is kept as the project's `config.mergeText`. `mergeBox` (`mergeText` over RPC) fills the box: null with GitHub's merge queue or no title yet.

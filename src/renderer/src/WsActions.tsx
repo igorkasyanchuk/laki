@@ -6,13 +6,15 @@ import { ask, askText, choose, type Fact, type MenuItem, moveIds, type Verdict }
 import { creatorOf, FOLD_AFTER, type Gate, jobOf, madeBy, type MergeMethod, newGroupRows, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, prefixOk, type PRLabel, rowsOf, type Settings, type TabView, type View, type WorkspaceView } from '../../shared/types'
 import type { WorkflowItem } from '../../shared/workflow'
 import { type Worker, workerOf } from './workers'
-import { bridge, openExternal } from './api'
+import { api, bridge, openExternal } from './api'
 import { hc, forgeName, pendingWords, prName, prNo } from './text'
 import { opWords } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
 import { type Dialog, type RailKind, wsName } from './appCtx'
 import type { Call } from '../../shared/api'
-import type { Dispatch, SetStateAction } from 'react'
+import { type Dispatch, lazy, type SetStateAction, Suspense } from 'react'
+
+const MergeText = lazy(() => import('./MergeText'))
 
 export type WsActionsIn = {
   call: Call
@@ -206,8 +208,11 @@ export function wsActionsOf(r: WsActionsIn) {
     if (act === 'merge') {
       const del = { label: `Delete the branch on ${forgeName(pr)}`, on: true }
       const verb = { squash: 'Squash-merge', merge: 'Merge', rebase: 'Rebase-merge' }[method]
-      if ((await choose(`${verb} ${prName(pr)} into ${pr.base ?? 'its base'}?`, pr.title, [{ label: 'Cancel' }, { label: MERGE_WORDS[method], primary: true }], del, undefined, prFacts(w), mergeVerdict(pr))) !== 1) return
-      return gated(w, 'merge', force => call('prAct', { ws: w.id, act, method, deleteBranch: del.on, force }).catch(() => undefined)).then(r => r !== undefined && toast((r as { queued?: true }).queued ? `${prName(pr)} is in GitHub's queue: it merges there` : `Merged ${prName(pr)}`, undefined, undefined, true))
+      // F115: the squash's (or merge commit's) words, to change or leave to GitHub; not a rebase's, nor its merge queue's
+      const at = method !== 'rebase' && hasCap(view, 'merge.text') ? await api.call('mergeText', { ws: w.id }).catch((e: Error) => (console.warn('mergeText', e.message), null)) : null
+      if ((await choose(`${verb} ${prName(pr)} into ${pr.base ?? 'its base'}?`, pr.title, [{ label: 'Cancel' }, { label: MERGE_WORDS[method], primary: true }], del, undefined, prFacts(w), mergeVerdict(pr), at && <Suspense fallback={null}><MergeText at={at} forge={forgeName(pr)} /></Suspense>)) !== 1) return
+      const text = at && (at.github ? 'github' : { subject: at.subject, body: at.body })
+      return gated(w, 'merge', force => call('prAct', { ws: w.id, act, method, deleteBranch: del.on, force, ...(text && { text }) }).catch(() => undefined)).then(r => r !== undefined && toast((r as { queued?: true }).queued ? `${prName(pr)} is in GitHub's queue: it merges there` : `Merged ${prName(pr)}`, undefined, undefined, true))
     }
     if (act === 'ci') {
       if (!(await ask(`Approve and run CI on ${prName(pr)}?`, { text: `${pr.title ?? ''}\nIt's from a fork: its code runs in your CI. GitHub runs ${pr.held === 1 ? 'its held run' : `its ${pr.held} held runs`} now.`.trim(), facts: prFacts(w), ok: 'Approve and run' }))) return

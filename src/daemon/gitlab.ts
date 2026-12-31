@@ -8,6 +8,8 @@
 import type { Check, PR, Project, Workspace } from '../shared/types.ts'
 import { ciTexts } from '../shared/ciLog.ts'
 import { exec, git, type At } from './core.ts'
+import type { MergeText } from '../shared/mergeText.ts'
+import { msgOf } from '../shared/prTemplate.ts'
 import { redact } from './share.ts'
 
 type Forge = 'gitlab' | 'github'
@@ -88,9 +90,9 @@ export async function glabPR(ws: Workspace, checksOf: (l: Check[]) => PR['checks
 export const noMR = (said: string) => /no (open )?merge requests? (available|found)|merge request not found|404 Not Found/i.test(said)
 
 // the MR actions: approve, close, merge (squash or rebase as picked; the source branch removed unless kept), draft or ready
-export function glabAct(ws: Workspace, pr: PR, act: 'approve' | 'close' | 'merge', how?: string, removeBranch = true) {
+export function glabAct(ws: Workspace, pr: PR, act: 'approve' | 'close' | 'merge', how?: string, removeBranch = true, text?: MergeText /* F115 */) {
   const iid = String(pr.number)
-  const args = act === 'approve' ? ['mr', 'approve', iid] : act === 'close' ? ['mr', 'close', iid] : ['mr', 'merge', iid, '--yes', ...(how === 'squash' ? ['--squash'] : how === 'rebase' ? ['--rebase'] : []), ...(removeBranch ? ['--remove-source-branch'] : []), ...(/^[0-9a-f]{7,64}$/.test(pr.head ?? '') ? ['--sha', pr.head!] : [])] // --sha: only the commit the scan saw
+  const args = act === 'approve' ? ['mr', 'approve', iid] : act === 'close' ? ['mr', 'close', iid] : ['mr', 'merge', iid, '--yes', ...(how === 'squash' ? ['--squash'] : how === 'rebase' ? ['--rebase'] : []), ...(text && how !== 'rebase' ? [how === 'squash' ? '--squash-message' : '--message', msgOf(text.subject, text.body)] : []), ...(removeBranch ? ['--remove-source-branch'] : []), ...(/^[0-9a-f]{7,64}$/.test(pr.head ?? '') ? ['--sha', pr.head!] : [])] // --sha: only the commit the scan saw
   return glab(ws, args, 60000).catch(e => Promise.reject(new Error(glabSays(e, `MR !${iid}`))))
 }
 // a merged MR undone: its merge (or squash) commit reverted onto a new branch off the target (the commits API: GitLab

@@ -1544,7 +1544,7 @@ function projectDraft(ref: string, o: ProjectPatch) {
       simulator: typeof o.config.simulator === 'boolean' ? o.config.simulator : undefined,
       workflows: o.config.workflows === true || undefined, // Applicable for Workflows: the workspace menu's Run workflow ›
       layout: typeof o.config.layout === 'string' && o.config.layout.trim() ? o.config.layout.trim().slice(0, 100) : undefined, // a saved layout's name (settings.layouts): new workspaces start as it
-      mergeMethod: p.config?.mergeMethod, // prAct's only: a page opened before a merge would send an older one
+      mergeText: p.config?.mergeText, mergeMethod: p.config?.mergeMethod, // prAct's only: a page opened before a merge would send an older one
     }
     then.push(() => setTimeout(() => mcpShareStop(), 0))
   }

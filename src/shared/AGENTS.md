@@ -182,6 +182,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/prices.ts` | what tokens cost: `priceOf`, `costOf`, `partsOf`, `guardPrice`, `PRICE_OWN`, `codexCost`, `coldCache`; out of the first load (F272) |
 | `src/shared/prices.json` | the model price table (`npm run prices`, scripts/prices.ts; dated): meters.ts' cost, prices.ts `PRICE_OWN` wins over a row |
 | `src/shared/proof.ts` | Proof facts in a PR's body (core.ts ship, the Ship sheet's "Add what Laki checked"): what the last Done check ran and saw, as Markdown under "## Checked by Laki": a line per script (its name, pass or fail, how long) |
+| `src/shared/mergeText.ts` | F115: a PR as the commit its merge leaves: subject, body without the reviewers' parts, trailers |
 | `src/shared/pwa.ts` | the remote page as an app (M4, docs/dev/remote.md): its manifest (main.ts serves it at a stable address), with three shortcuts on its icon's long press (Android; iOS has none), and the page's router for them: the plain fragment they open with |
 | `src/shared/qr.ts` | QR codes (ISO/IEC 18004) for a URL to open on a phone: byte mode, error correction level M, versions 1–40, the mask with the lowest penalty. One mode and one level. |
 | `src/shared/reviewNotes.ts` | The Review tab's comments (R10, FullReview.tsx; kept by the daemon: core.ts reviewNotesSet) and what happens to them once sent to an agent: stamped sent (its tab, when), then, as that tab's next turn ends (turns.ts) |
