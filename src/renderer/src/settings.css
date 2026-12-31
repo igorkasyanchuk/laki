@@ -99,6 +99,7 @@
 /* themes (Settings → Appearance) */
 .theme-find-bar { position: sticky; top: 0; z-index: 2; pointer-events: none; } /* in sight while the themes scroll; the rows beside it still take clicks */
 .theme-find { max-width: 320px; pointer-events: auto; }
+.theme-find-bar button { pointer-events: auto; }
 .ext-find { width: 100%; } /* Settings › Extensions' search: in the page's flow, never over its rows */
 .themes-head { margin: 4px 0 -4px; font-size: var(--fs-2); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
 .sim-dev-head { font-size: var(--fs-1); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; padding: var(--sp-4) 0 var(--sp-1); }

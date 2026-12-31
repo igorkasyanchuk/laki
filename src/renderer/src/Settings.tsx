@@ -18,7 +18,7 @@ import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template } from './text'
 import { api, bridge, openExternal } from './api'
 import { DOCK_ICONS } from './dock'
-import { applyTheme, BG, GLASS_LEVELS, glassDef, glassWin, glassLevelOf, macApp, type Paint, paintKey, paintOf, paintTheme, preview, systemAccent, termTheme, themeFor, THEMES, transparent } from './themes'
+import { applyTheme, BG, GLASS_LEVELS, glassDef, glassWin, glassLevelOf, macApp, type Paint, paintKey, paintOf, paintTheme, preview, systemAccent, termTheme, themeFor, THEMES, transparent } from './themes'; import { useThemePeek } from './themePeek'
 import './floater.css'
 import './settings.css'
 import './pagetitle.css'
@@ -757,7 +757,7 @@ export function SettingsPage(p: {
   // a theme under the mouse is painted, the chosen one again as it leaves the grid or the page closes
   const latest = useRef(s)
   latest.current = s
-  useEffect(() => () => applyTheme(latest.current), [])
+  useEffect(() => () => applyTheme(latest.current), []); const peek = useThemePeek(theme => applyTheme(theme ? { ...latest.current, theme } : latest.current)) // C65: ⌥ held: the one in use
   // a result's setting, once its section is on: in sight and lit for a moment
   useEffect(() => {
     if (!spot) return
@@ -1661,7 +1661,7 @@ export function SettingsPage(p: {
                   ))}
               </div>
               <div className="theme-find-bar">{/* sticky: a scroll-state container (looks/frosted.css: glass once stuck) */}
-              <input type="search" className="theme-find" value={themeQ} placeholder={`Find a theme by name, game or film (${THEMES.length})`} spellCheck={false} onChange={e => setThemeQ(e.target.value)} />
+              <input type="search" className="theme-find" value={themeQ} placeholder={`Find a theme by name, game or film (${THEMES.length})`} spellCheck={false} onChange={e => setThemeQ(e.target.value)} /> <button type="button" className="small" aria-pressed={peek.held} data-tip="Over a theme, ⌥ shows the one you use; this shows the last you looked at. Nothing is saved until you click one" {...peek.button}>Hold ⌥ to compare</button>
               </div>
               {!shownThemes.length && <div className="muted small">No theme called “{themeQ.trim()}”.</div>}
               {(
@@ -1673,7 +1673,7 @@ export function SettingsPage(p: {
                 list.length ? (
                   <Fragment key={head}>
                     {head && <h4 className="themes-head">{head}</h4>}
-                    <div className="themes" onMouseLeave={() => applyTheme(s)}>
+                    <div className="themes" onMouseLeave={peek.leave} onBlur={e => !e.currentTarget.contains(e.relatedTarget) && peek.leave()}>
                       {list.map(t => {
                         const [bg, panel, fg, accent, ...ansi] = preview(t)
                         const on = (s.theme || 'default') === t.id
@@ -1685,7 +1685,7 @@ export function SettingsPage(p: {
                               aria-pressed={on}
                               style={{ background: bg, color: fg }}
                               onClick={() => paint({ theme: t.id })}
-                              onMouseEnter={() => applyTheme({ ...s, theme: t.id }) /* a look before choosing */}
+                              onFocus={() => peek.enter(t.id)} onMouseEnter={() => peek.enter(t.id) /* a look before choosing */}
                             >
                               <span className="theme-bar" style={{ background: panel }}>
                                 <span style={{ background: accent }} />

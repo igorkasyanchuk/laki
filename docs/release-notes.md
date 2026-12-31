@@ -45,6 +45,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - What a bot sends to your phone shows in its chat too, where it sent it: the picture or video, any other file with *Open*, its words and where it went.
 - A browser page you lent to an agent shows it: a pointer in place of the globe on its sidebar row, with whose it is and till when, *Take back* in the row's menu, a thin frame over the page, and one question before you close it.
 - Settings › Terminal › *A localhost link clicked*: a dev server's link in a terminal can open in Laki's own browser, in the page that shows it already; ⌘⌥-click goes the other way, and a right click on any link offers both. Off until you pick it.
+- Settings › Appearance: hold ⌥ over a theme to see the one you use now, let go to see it again; a theme in keyboard focus is shown on the window too, and nothing is saved until you click.
 
 ## 0.118.0 · Dec 30, 2026
 

@@ -4118,7 +4118,7 @@ title large at the top and small in the glass head once you scroll.
   design; on by default: the sidebar and the rail over macOS's sidebar material, the main area a card on it, their words
   made to read over any wallpaper) and *Sidebar see-through* (with it on, how much shows through, Auto by default; off
   macOS a slider, 0 by default: the sidebar and the rail let the desktop through, blurred, their
-  hovers, lines and selection tints as with glass; the rest stays solid), and the theme (newest first; yours is outlined and checked; hovering one shows it on
+  hovers, lines and selection tints as with glass; the rest stays solid), and the theme (newest first; yours is outlined and checked; hold ⌥ over one, or *Hold ⌥ to compare* by the search, to flip to the one you use; hovering one shows it on
   the whole window until the mouse leaves the list; the box above them finds
   one by name; the ☆ on a card's corner makes it a favorite: *Favorites*, a group of its own above the rest, and still in the full list): Laki and Laki Light (a new install's, as the system is light or dark), Midnight (the default of an install from before), Dawn (light), Synthwave, Forest, Ember, Fjord, Graphite,
   Velvet, Nightfall, Paper (light), Mist (light), and the Warp-style gradients Cyber Wave, Koi, Pink City, Leafy,
