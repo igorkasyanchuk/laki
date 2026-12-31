@@ -143,7 +143,7 @@ export type AppSettings = Paint & {
   termClip?: 'ask' | 'all' | 'never' // OSC 52: a program's copy to the clipboard (Body's clipCopy; unset: ask, shells only)
   termPictures?: boolean // a terminal's recent pictures as chips (unset: on)
   editKeys?: boolean // ⌘← ⌘→ ⌘⌫ ⌥← ⌥→ as macOS editors have them (unset: on)
-  termLocal?: 'out' | 'laki'; fileClick?: 'preview' | 'editor' // a file path clicked in a terminal: Laki's preview (unset) or your editor
+  botsDaily?: { at: string; to: 'telegram' | 'slack'; spend?: true }; termLocal?: 'out' | 'laki'; fileClick?: 'preview' | 'editor' // a file path clicked in a terminal: Laki's preview (unset) or your editor
   lineHeight?: number
   letterSpacing?: number // px
   fontWeight?: string // 300…700

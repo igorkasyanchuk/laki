@@ -21,6 +21,7 @@ export const FIND: [string, string, string?][] = [
   ['notifications', 'Spend cap for 10 minutes', 'global cap burn limit spend money 10 ten minutes all agents stopped paused stop pause new turns interrupted why'],
   ['notifications', 'Daily spend cap', 'global cap limit a day today spend money all agents stopped paused'],
   ['notifications', 'Spend cap for a workspace with none', 'default cap limit spend money workspace agents stopped paused'],
+  ['notifications', 'Daily summary of bots', 'digest every day evening message telegram slack bots did failed waits'],
   ['notifications', 'Reviews for you', 'reviews pull requests PRs review requested asked of me needs you sidebar github hide turn off'],
   ['notifications', 'Count reviews asked of you', 'reviews pull requests PRs dock icon menu bar number badge'],
   ['notifications', 'Bounce the Dock icon', 'dock bounce jump attention waiting notification'],

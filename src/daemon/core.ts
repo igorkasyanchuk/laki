@@ -107,7 +107,7 @@ import { followGone, followsLeft, followStopped } from './botFollow.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView, unpricedOf } from './meters.ts'
 import { scanNow } from './usageScan.ts'
-import { resetsSeen } from './usage.ts'; import { configCheck, configRead } from '../shared/configSchema.ts'
+import { resetsSeen } from './usage.ts'; import { configCheck, configRead } from '../shared/configSchema.ts'; import { botsDailyOk } from '../shared/botsDaily.ts'
 import { burnParse, burnView, capHold, capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, dayView, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveDrop, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, limitUp, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
@@ -2655,6 +2655,7 @@ export function settingsOk(o: Settings, own = false): Settings {
   if (o.aiEndpoint) o = { ...o, aiEndpoint: String(o.aiEndpoint.url ?? '').trim() ? { url: endpointOk(o.aiEndpoint.url), model: String(o.aiEndpoint.model ?? '').trim().slice(0, 200) } : undefined } // https, or http on this Mac; no credentials. No URL: none
   if ('termShell' in o && o.termShell !== state.settings?.termShell) o = { ...o, termShell: termShellOk(o.termShell) } // checked only as it changes: Settings sends every setting back, a shell gone since too
   if ('artifactHosts' in o) o = { ...o, artifactHosts: Array.isArray(o.artifactHosts) ? [...new Set(o.artifactHosts.filter(artHostOk).map(h => h.toLowerCase()))].slice(0, 200) : undefined } // S18: names on the internet only
+  if (o.botsDaily) o = { ...o, botsDaily: botsDailyOk(o.botsDaily) }
   o = capSettings(o) // #3: a cost warning's dollars; the default spend cap and the daily one (cap.ts), or refused
   if (o.pushAtMac !== undefined && o.pushAtMac !== 'hold' && o.pushAtMac !== 'push') throw new Error(`When I'm at the Mac: hold or push, not ${JSON.stringify(o.pushAtMac)}`)
   for (const [k, lo, hi] of [['pushAfter', 10, 3600], ['pushIdle', 30, 3600], ['scrollback', 1000, 50000]] as const) if (o[k] !== undefined && !(Number.isInteger(o[k]) && o[k]! >= lo && o[k]! <= hi)) throw new Error(`${k}: whole ${k === 'scrollback' ? 'lines' : 'seconds'}, ${lo} to ${hi}`)

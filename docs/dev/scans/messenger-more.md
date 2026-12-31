@@ -19,3 +19,10 @@ line of the late list. A restart within that moment loses the album.
 after the workflows: name, how long, and the question (`redact`ed, 200 characters; none with titles only, nor in Recording
 mode when the bot works in a private project or in every one and one is private). /bots' line (`botLine`): off, paused, asks
 you, working or idle and how long, `$x of $y today` with a cap or a spend. It only reads.
+
+**The bots' day (M52, `botsDaily.ts`, `shared/botsDaily.ts`).** `settings.botsDaily` `{ at, to, spend? }` (Laki's window's
+alone: AGENT_SETTINGS_NO). `botsDailyTick`, on the schedule's tick (botWork.ts `botsTick`): the last due time (today's or
+yesterday's, local), not sent yet (`state.botsDailyDay`, on disk before it goes), 3 hours late at most, not while Do not
+disturb is on. `dailyText`: `botsDigest` since the day before's time, six bots, each one's numbers and first Done, then who
+asks; 10 lines, 1,500 characters, `redact`ed; nothing: no message. In Recording mode a bot that may work in a private project
+is left out whole. It goes as a push (`phone.ts` `send`), so titles only and M38's failures hold. `botsDailyNow`: Send now.

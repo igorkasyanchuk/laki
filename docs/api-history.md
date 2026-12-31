@@ -531,3 +531,4 @@ needs no bump: `settingsSet` keeps any field.
 520: `inbox` gives the unread 20 and 32 KB at a time, marking only those read, with `more`; `show` (one by its id), `before` (all's older ones) (A289)
 521: `secretKeep`'s value can be a 1Password reference (`op://vault/item/field`; Laki's window only): `op read` once, its answer in the 0600 file (C57)
 522: `stashPut` { key, text, images }, `stashTake` { key, id?, put? }, `stashRm` { key, id } (yours, never an agent's): drafts put aside, by workspace or `bot:<id>`; the view's `stash` (each one's first line) (C59)
+523: `botsDailyNow` (yours, never an agent's): the bots' last 24 hours to Telegram or Slack at once; `settings.botsDaily` { at, to, spend } once a day (M52)

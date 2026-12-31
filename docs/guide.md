@@ -3049,6 +3049,11 @@ tab's menu has its own) lists the last 20, to look at again: nothing you do ther
 the chat, with what you answered and *Open again*. The pencil over a picture (in the app) is *Draw and reply*: mark it up, and
 it goes into that agent's prompt, for you to add words and send. At most 8 cards and windows a minute come from all agents together.
 
+**The bots' day**: Settings › Notifications › *Daily summary of bots* (off until you set it) sends one message a day to your
+Telegram or Slack at the time you pick: what each bot did, what failed, the first thing it said was done, and who waits for
+you; *With what it cost* adds the sums, *Send now* sends it at once. A day with nothing has none. Do not disturb and a
+sleeping Mac hold it for three hours at most, then that day is skipped. An agent can't turn it on.
+
 **Files to your phone**: `laki phone send <file> --caption "The new login page"` (an agent runs it when you ask, or when it's
 what you wait for and you're away) sends a workspace's file to your phone: into its Telegram topic, into a Slack thread of
 its own (never an ask's), and onto Laki's page on your phone, under the bar as *Sent from Mac* (and in *More*), with a Web

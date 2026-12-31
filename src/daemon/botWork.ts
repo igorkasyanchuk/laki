@@ -50,6 +50,7 @@ import { whenSays } from '../shared/botWhen.ts'
 import { autoTick, botAskWait } from './askAuto.ts'
 import { textsOf } from './botText.ts'
 import { botsDigest } from './botDigest.ts'
+import { botsDailyTick } from './botsDaily.ts'
 import { botTaskStuck, checkIn, stuckTick } from './stuckTask.ts'
 import { inboxTick } from './ownerAsk.ts'
 import { giversOf, givenSync, takeBack } from './botGiven.ts'
@@ -158,6 +159,7 @@ export function botsTick(t = now()) {
   let moved = false
   joinTick(t) // A42
   inboxTick(t) // A130
+  botsDailyTick(t) // M52
   autoTick(t) // A184
   heldTick() // A131
   whenTick(t) // A188

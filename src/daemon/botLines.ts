@@ -9,7 +9,7 @@ import { redact } from './share.ts'
 type Of = Pick<BotView, 'name' | 'state' | 'off' | 'at' | 'ask' | 'projects' | 'spentDay' | 'spentEst' | 'capDay'>
 const ASK = 200
 // it works in a private project, or in every one and one is private: which its question is about can't be told
-const mayHide = (b: Pick<Of, 'projects'>) => !!state.settings?.recording && state.projects.some(p => p.private && (!b.projects?.length || b.projects.includes(p.id)))
+export const mayHide = (b: Pick<Of, 'projects'>) => !!state.settings?.recording && state.projects.some(p => p.private && (!b.projects?.length || b.projects.includes(p.id)))
 const age = (b: Of, now: number) => (b.at && now - b.at >= 60_000 ? ` · ${ageOf(now - b.at)}` : '')
 
 export const botsAsking = (bots: Of[] | undefined, titles: boolean, now = Date.now()) =>

@@ -3,7 +3,8 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { quietUntil } from '../../shared/tray'
 import type { DaySpend } from '../../shared/types'
-import { capText, COST_WARN, dayPartsSaid, type NotifyKind } from '../../shared/types'
+import { BotsDailyField } from './SettingsBotsDaily'
+import { botsOn, capText, COST_WARN, dayPartsSaid, type NotifyKind } from '../../shared/types'
 import type { WaitKind } from '../../shared/ask'
 import { api, bridge, openExternal } from './api'
 import type { AppSettings } from './Settings'
@@ -279,6 +280,7 @@ export function NotifySection({ s, set, day, quiet, cli, openSec }: { s: AppSett
         <Switch className="switch-row" on={s.edgeGlow === true} onChange={v => set({ edgeGlow: v })}>
           <Says title="Glow the window's edge when an agent waits" hint="While an agent in another tab waits for you and Laki is in use. A thin line instead with reduced motion; none in a flat look or on a phone." />
         </Switch>
+        {botsOn(s) && <BotsDailyField value={s.botsDaily} onChange={v => set({ botsDaily: v })} /> /* M52 */}
         <Switch className="switch-row" on={s.reviewsFor === true} onChange={v => set({ reviewsFor: v })}>
           <Says title="Reviews for you" hint="Needs you lists the open PRs in your projects' repositories that ask for your review, each with Review. Off, Laki doesn't ask GitHub for them." />
         </Switch>

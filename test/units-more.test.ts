@@ -1,3 +1,4 @@
+import { botsDailyOk, dailyDue, dailyText } from '../src/shared/botsDaily.ts'
 import { queueMerge } from '../src/shared/queueText.ts'
 import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
@@ -3262,4 +3263,22 @@ test('V108: a PR’s checks: six or fewer all shown; more: failing, running and 
   assert.deepEqual(checksView(Array.from({ length: 9 }, (_, i) => c(`${i}`, 'pass'))).shown, [], 'all green: one line')
   assert.equal(checksView(Array.from({ length: 9 }, (_, i) => c(`${i}`, 'pending'))).shown.length, 9)
   assert.deepEqual(checkKeys([c('x', 'pass'), c('x', 'fail'), c('y', 'pass')]), ['x#1', 'x#2', 'y#1'])
+})
+
+test("M52: the bots' day in one message: only what happened, six bots, ten lines, 1,500 characters, masked; empty: none", () => {
+  const row = (name: string, o = {}) => ({ id: name, name, merged: 0, shipped: 0, archived: 0, other: 0, done: [], failed: 0, spend: 0, ...o })
+  assert.equal(dailyText({ rows: [], spend: 0 }, []), '')
+  const two = [row('Reviewer', { merged: 3, failed: 1, spend: 1.5, done: [{ text: 'It broke', bad: true }, { text: 'Done: merged the login fix' }] }), row('Ops', { done: [{ text: `Done: ${'x'.repeat(300)}` }] })]
+  assert.equal(dailyText({ rows: two, spend: 1.5 }, [{ text: 'Ops · 12 min', ask: 'Deploy\nnow?' }]), `• Reviewer: 3 merged, 1 failed · merged the login fix\n• Ops: ${'x'.repeat(119)}…\nWaits for you (answer in Laki):\n• Ops · 12 min: Deploy now?`)
+  assert.match(dailyText({ rows: two, spend: 1.5 }, [], { spend: true }), /1 failed · \$1\.50 · merged[\s\S]*\nSpent in all: \$1\.50$/)
+  const many = dailyText({ rows: Array.from({ length: 9 }, (_, i) => row(`b${i}`, { merged: 1, done: [{ text: 'y'.repeat(200) }] })), spend: 9 }, Array.from({ length: 5 }, (_, i) => ({ text: `a${i}`, ask: 'z'.repeat(200) })), { spend: true })
+  assert.ok(many.split('\n').length <= 10 && many.length <= 1500, many)
+  assert.match(many, /…and 3 more\nWaits for you/)
+  assert.equal(dailyText({ rows: [row('A', { done: [{ text: 'Done: key fake-secret set' }] })], spend: 0 }, [{ text: 'B', ask: 'use fake-secret?' }], { redact: s => s.replaceAll('fake-secret', '••••') }).match(/fake-secret/), null)
+  const noon = new Date(2026, 11, 30, 12, 0).getTime()
+  assert.equal(dailyDue('09:00', noon), new Date(2026, 11, 30, 9, 0).getTime())
+  assert.equal(dailyDue('23:30', noon), new Date(2026, 11, 29, 23, 30).getTime(), "yesterday's, past midnight too")
+  assert.deepEqual(botsDailyOk({ at: '18:00', to: 'slack', extra: 1 } as never), { at: '18:00', to: 'slack' })
+  assert.throws(() => botsDailyOk({ at: '25:00', to: 'slack' }), /HH:MM/)
+  assert.throws(() => botsDailyOk({ at: '18:00', to: 'mail' } as never), /telegram or slack/)
 })

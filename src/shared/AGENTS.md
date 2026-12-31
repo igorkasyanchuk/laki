@@ -7,6 +7,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | file | what |
 |---|---|
 | `src/shared/actMay.ts` | A189: `actGate`: what a bot merges, ships and archives by itself, asks or never does; `actsSay`: its prompt's words |
+| `src/shared/botsDaily.ts` | M52: its text and its due time, pure (`dailyText`, `dailyDue`, `botsDailyOk`) |
 | `src/shared/configSchema.ts` | C66: .laki.json's keys, one table: docs/laki.schema.json, what's misspelled, of the wrong kind or not JSON (`configRead`, `configCheck`) |
 | `src/shared/firstTasks.ts` | U343, pure: New workspace's three first tasks and when they show |
 | `src/shared/flowSubject.ts` | W120: the PR or issue a workflow run is about, from its address; the runs' search by it |
