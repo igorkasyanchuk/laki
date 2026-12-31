@@ -63,3 +63,10 @@ through their gate (`telegram: 'answer'`). Each keeps its message in step: `prun
 A340 (`test/bot-peers.test.ts`): `laki_bot_message` with wait: `botWork.ts` `waiting` holds each turn that waits (its chat, the bot it waits for), gone as
 its answer, its 10 minutes or its Stop ends it. One whose answerer waits, through any others, for this chat (`waitsOnMe`; a bot that's no router has one turn at once, so any chat of its counts) isn't waited
 for: the message is sent all the same, the tool says so at once, and its Activity line too. In memory alone: no turn waits over a restart.
+
+## Its own card taken back (A357)
+
+One open question a chat (`oneQuestion`). A card that waits (an archive's, asked in a turn of its own) no longer holds up the next: `laki_ask` with `replace: true` puts
+this question in its place, `withdraw: true` takes it back alone, then `laki_ship`, `laki_pr_merge` or `laki_archive` puts up its own (`askOver.ts` `swapAsk`).
+The old one keeps its text in the chat with `AiAsk.over` and a `picked` that says it, so `aiAnswer` refuses its id everywhere (the window, Telegram, Slack). Never a tool's
+permission, a card in the Inbox, or one answered. A new question that can't be asked leaves the old one as it was.

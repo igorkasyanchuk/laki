@@ -326,7 +326,7 @@ function refuseBusy(t: Thread) {
   if (busy.size >= atOnce()) throw new Error(`Laki AI works in ${busy.size} chats already: wait for one, or stop it`)
 }
 // the chat a tool's question or permission ask belongs to: the one it names, else the only one at work
-function asking(chat?: string) {
+export function asking(chat?: string) {
   const id = chat ?? (busy.size === 1 ? [...busy.keys()][0] : undefined)
   if (id === undefined || !busy.has(id)) throw new Error('only while Laki AI works on an ask')
   return thread(id)
@@ -1925,7 +1925,7 @@ function lookOf(v: unknown): AiLook | null {
   const look: AiLook = { ui, ...(l.data !== undefined && { data: l.data }), ...(size && { size }) }
   return JSON.stringify(look).length <= LOOK_MAX ? look : null
 }
-export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?: unknown[]; act?: AiAct; chat?: string; questions?: unknown[] /* U11 */; about?: unknown /* A183 */; default?: unknown; by?: unknown /* A184 */ }) {
+export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?: unknown[]; act?: AiAct; chat?: string; questions?: unknown[] /* U11 */; about?: unknown /* A183 */; default?: unknown; by?: unknown /* A184 */; replace?: unknown; withdraw?: unknown /* A357: askOver.ts */ }) {
   const t = asking(p.chat) // the chat whose ask is at work
   const questions = p.questions === undefined ? undefined : batchOf(p.questions, p.act)
   const ids = p.act?.kind === 'run' && Array.isArray(p.act.ids) ? [...new Set(p.act.ids.filter((x): x is string => typeof x === 'string' && !!x))].slice(0, 12) : [] // Q13: one command in several shells
@@ -2030,7 +2030,7 @@ function oneQuestion(t: Thread, text: string, options: string[]) {
   if (!open) return
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
   if (norm(open.text) === norm(text) && open.ask!.options.map(norm).join('|') === options.map(norm).join('|')) return { asked: open.ask!.id, note: 'already asked: end your turn now, without more words' }
-  throw new Error('one question at a time: end your turn and wait for the answer')
+  throw new Error('one question at a time: end your turn and wait for the answer, or take your open card back first (laki_ask withdraw: true; a question in its place: replace: true)')
 }
 // Never ask (a bot's Settings): no questions, its cards Yes as its turn ends (aiAsk), a delete and a failing PR's merge
 // left to the user
@@ -2163,7 +2163,7 @@ export async function aiAnswer(p: { id: string; n?: number; picks?: unknown /* U
   const chat = t.chat
   const m = chat.find(m => m.ask?.id === p.id)
   if (!m?.ask) throw new Error('no such question: a new chat started since')
-  if (m.ask.picked !== undefined) throw new Error('answered already')
+  if (m.ask.picked !== undefined) throw new Error(m.ask.over ? `not asked any more: ${m.ask.picked.toLowerCase()}` : 'answered already')
   if (m.ask.inbox && !seen.has(m.ask)) return inboxAnswer(t, m, p, rpc) // A130
   if (p.origin && (m.ask.act || m.ask.perm || (m.ask.questions && !p.picks /* M44: Slack's, asked one by one */))) throw new Error("a card acts: it's the user's to answer, in Laki")
   if (m.ask.perm) {

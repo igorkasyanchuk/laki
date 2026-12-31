@@ -979,7 +979,7 @@ export function tgAsksLook() {
   for (const o of asksUp.values()) {
     if (o.who !== state.telegram?.user?.id) { asksUp.delete(o.id); continue } // another person's chat now
     const a = tgHooks.askNow?.(o.chat, o.id)
-    const over = !a ? 'That question moved on.' : a.auto?.done ? autoPhone(a) : a.picked !== undefined ? `Answered in Laki: ${a.picked}` : undefined
+    const over = !a ? 'That question moved on.' : a.auto?.done ? autoPhone(a) : a.picked !== undefined ? (a.options.includes(a.picked) ? `Answered in Laki: ${a.picked}` : a.picked) : undefined
     const by = a && !over ? redact(autoPhone(a)) || WAITS : ''
     if (!over && by === o.by) continue
     if (over) asksUp.delete(o.id)

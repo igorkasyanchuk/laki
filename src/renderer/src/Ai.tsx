@@ -719,7 +719,7 @@ function AskMany({ ask, busy, onSend }: { ask: AiAsk; busy: boolean; onSend: (pi
     return (
       <div className="ask-many-done muted small">
         <Icon name="check" size={11} />
-        <span>{ask.picks ? ask.picks.map((n, i) => (n === null ? 'skipped' : qs[i].options[n])).join(' · ') : `${qs.length} questions: ${ask.picked}`}</span>
+        <span>{ask.over ? ask.picked : ask.picks ? ask.picks.map((n, i) => (n === null ? 'skipped' : qs[i].options[n])).join(' · ') : `${qs.length} questions: ${ask.picked}`}</span>
       </div>
     )
   const set = (i: number, n: number | null) => setPicks(p => p.map((x, j) => (j === i ? n : x)))
@@ -918,6 +918,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
                 </span>
               </button>
             ))}
+            {m.ask.over && <span className="muted small">{m.ask.picked}</span>}
             {!answered && !m.ask.options.every((_, n) => may(n)) && <span className="muted small">The rest is answered in Laki on your Mac.</span>}
           </div>
         )}

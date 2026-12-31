@@ -163,7 +163,7 @@ import { branchTidy } from './branchTidy.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, SLACK_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'
-import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart } from './joinShell.ts'; import { heldMaskDeep } from './heldValues.ts'; import { endHooks } from './scriptEnd.ts'
+import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart } from './joinShell.ts'; import { swapAsk } from './askOver.ts'; import { heldMaskDeep } from './heldValues.ts'; import { endHooks } from './scriptEnd.ts'
 import { typedAsk, typedOn } from './botTyped.ts'
 import { runAsked, runPort } from './portBusy.ts'
 import { botToolTest } from './botTools.ts'
@@ -694,7 +694,7 @@ const api = {
   aiShot: ({ from, ...p }: In<typeof aiShot> & { from?: Who }) => aiShot(core.agentCaller(from) ? { ...p, chat: agentChat(String(from?.tab)) } : p), // the skill's laki_screenshot: the screen, an app's window or the simulator, only while Laki AI works; an agent's call: its own chat's, never yours
   aiOpenApp: ({ from, ...p }: In<typeof aiOpenApp> & { from?: Who }) => aiOpenApp(core.agentCaller(from) ? { ...p, chat: agentChat(String(from?.tab)) } : p), // laki_open_app: an app on the Mac, a web address
   aiHelp: (p: In<typeof aiHelp>) => aiHelp(p), // laki_help: Laki's guide, the parts a question is about
-  aiQuestion: (p: In<typeof aiQuestion>) => aiQuestion(p), // the skill's laki_ask and laki_remove: a question with buttons, only while an ask works
+  aiQuestion: (p: In<typeof aiQuestion>) => swapAsk(p, aiQuestion), // the skill's laki_ask and laki_remove: a question with buttons, only while an ask works
   aiPermission: (p: In<typeof widgetPermission> & In<typeof aiPermission>) => (p.ext ? widgetPermission(p) : aiPermission(p, 'claude')), // laki mcp's laki_permission (claude -p's permission prompt): Allow / Deny in the chat (an extension's: the app's dialog), waited for
   aiAnswer: (p: In<typeof aiAnswer>, c) => (botsMod.botIdOf(p?.chat ?? '') && !giveUpCard(p.chat!, p.id) && botsMod.botHeard(botsMod.botIdOf(p.chat!)!, p.chat), aiAnswer(p, aiRpcOf(c))), // a bot's: your answer is your message (botHeard) // the AI page's buttons: a removal is done here, on Yes
   aiNew: ({ from, ...p }: In<typeof aiNew> & { from?: Who }) => aiNew(core.agentCaller(from) ? { chat: agentChat(String(from?.tab)) } : p), // an agent's: its own chat; the AI page's: the chat it ends kept among the earlier ones (aiChats)
