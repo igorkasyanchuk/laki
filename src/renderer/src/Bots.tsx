@@ -510,7 +510,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
               ) : tab === 'term' ? (
                 <BotTerm key={b.id} b={b} view={view} />
               ) : tab === 'work' ? (
-                <BotWork key={b.id} b={b} view={view} />
+                <BotWork key={b.id} b={b} view={view} undo={undo} />
               ) : tab === 'acts' ? (
                 <BotActivity key={b.id} b={b} view={view} />
               ) : tab === 'memory' ? (
@@ -697,10 +697,19 @@ function BotsBoard({ bots, view, onOpen }: { bots: BotView[]; view: View; onOpen
 // yours, with why it's there (a task of its, a tab it opened, an agent it messaged): the mark its part there has, no wake-ups
 // of their own. A click opens it
 const WHY: Record<Exclude<BotWhy, 'started' | 'given'>, string> = { task: 'a task of its', tab: 'opened a tab', messaged: 'messaged its agent' }
-function BotWork({ b, view }: { b: BotView; view: View }) {
+function BotWork({ b, view, undo }: { b: BotView; view: View; undo?: (text: string, back: () => unknown) => void }) {
   const [err, setErr] = useState('')
   const all = worksIn(view, b)
-  if (!all.length) return <p className="muted bot-work-none">It follows the workspaces it starts: none yet.</p>
+  const [left, setLeft] = useState<string[]>([]) // A335: its boards with no workspace on them, by thread
+  const keeps = hasCap(view, 'shared.boards')
+  const on = view.workspaces.length // one deleted may leave its board
+  useEffect(() => {
+    if (!keeps) return
+    const get = () => void api.call<{ boards: string[] }>('shared', { scope: 'task', task: { bot: b.id }, op: 'boards' }).then(r => setLeft(r.boards), (e: Error) => console.warn(`task boards: ${e.message}`))
+    get()
+    return api.on(m => void (m.ev === 'shared' && String(m.ws).startsWith(`~${b.id}~`) && get()))
+  }, [b.id, keeps, on])
+  if (!all.length && !left.length) return <p className="muted bot-work-none">It follows the workspaces it starts: none yet.</p>
   const follow = (ws: string, on: boolean) => (setErr(''), api.call('botFollow', { id: b.id, ws, on }).catch(fail(setErr)))
   const row = ({ ws: w, why, tabs }: (typeof all)[number]) => {
     const fb: typeof w.fromBot = why === 'started' ? w.fromBot! : why === 'given' ? w.keptBy! : undefined
@@ -739,12 +748,12 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
           ))}
       </div>
     )
-  const tasks = hasCap(view, 'shared.task') ? boardsOf(b.id, view.workspaces) : []
+  const tasks = hasCap(view, 'shared.task') ? [...new Set([...boardsOf(b.id, view.workspaces), ...left])] : []
   return (
     <div className="bot-work">
       <p className="muted small bot-work-wip">{`${b.working ?? 0} of ${b.wip ?? BOT_WIP} working`}</p>
       {group(`Started by ${b.name}`, all.filter(x => x.why === 'started'))}
-      {tasks.map(th => <TaskFacts key={th} bot={b.id} thread={th} title={th ? (b.threads?.find(t => t.id === th)?.title ?? th) : 'its main chat'} onErr={setErr} />)}
+      {tasks.map(th => <TaskFacts key={th} bot={b.id} thread={th} title={th ? (b.threads?.find(t => t.id === th)?.title ?? th) : 'its main chat'} onErr={setErr} undo={undo} />)}
       {group('Given by you', all.filter(x => x.why === 'given'))}
       {group('Working in yours', all.filter(x => x.why !== 'started' && x.why !== 'given'))}
       {err && <div className="ai-err">{err}</div>}
@@ -755,10 +764,11 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
 // W55: a task's shared facts (laki_shared's scope task): what the workspaces it started from one chat share; yours to
 // delete, not to write. Hidden while empty; a change by any of them loads it again
 type Fact = { key: string; value: string; by: string; at: number; ws?: string }
-function TaskFacts({ bot, thread, title, onErr }: { bot: string; thread: string; title: string; onErr: (e: string) => void }) {
-  const [r, setR] = useState<{ version: number; keys: Fact[] }>()
+function TaskFacts({ bot, thread, title, onErr, undo }: { bot: string; thread: string; title: string; onErr: (e: string) => void; undo?: (text: string, back: () => unknown) => void }) {
+  const [r, setR] = useState<{ version: number; keys: Fact[]; until?: number /* A335: no workspace on it: the day it goes, unless its bot reads it */ }>()
+  const all = (op: 'clear' | 'unclear') => api.call('shared', { scope: 'task', task: { bot, thread }, op })
   useEffect(() => {
-    const get = () => void api.call<{ version: number; keys: Fact[] }>('shared', { scope: 'task', task: { bot, thread }, op: 'list' }).then(setR, (e: Error) => (setR(undefined), console.warn(`task facts: ${e.message}`)))
+    const get = () => void api.call<{ version: number; keys: Fact[]; until?: number }>('shared', { scope: 'task', task: { bot, thread }, op: 'list' }).then(setR, (e: Error) => (setR(undefined), console.warn(`task facts: ${e.message}`)))
     get()
     return api.on(m => void (m.ev === 'shared' && m.ws === `~${bot}~${thread}` && get()))
   }, [bot, thread])
@@ -766,6 +776,14 @@ function TaskFacts({ bot, thread, title, onErr }: { bot: string; thread: string;
   return (
     <section className="bot-work-facts" aria-label={`Shared facts of ${title}`}>
       <h3 className="small" title="What its workspaces of this task share with laki_shared: each key, who set it and when">Shared facts · {title}</h3>
+      {r.until && (
+        <p className="muted small">
+          No workspace is on this task: kept until {new Date(r.until).toLocaleDateString([], { month: 'short', day: 'numeric' })}, longer if its bot reads it{' '}
+          <button type="button" className="link small" onClick={() => (onErr(''), void all('clear').then(() => undo?.(`Facts of ${title} cleared`, () => all('unclear').catch(fail(onErr))), fail(onErr)))}>
+            Clear
+          </button>
+        </p>
+      )}
       {r.keys.map(k => (
         <div key={k.key} className="bot-work-row small" title={k.value.slice(0, 2000)}>
           <span className="mono">{k.key}</span>

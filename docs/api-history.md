@@ -532,3 +532,4 @@ needs no bump: `settingsSet` keeps any field.
 521: `secretKeep`'s value can be a 1Password reference (`op://vault/item/field`; Laki's window only): `op read` once, its answer in the 0600 file (C57)
 522: `stashPut` { key, text, images }, `stashTake` { key, id?, put? }, `stashRm` { key, id } (yours, never an agent's): drafts put aside, by workspace or `bot:<id>`; the view's `stash` (each one's first line) (C59)
 523: `botsDailyNow` (yours, never an agent's): the bots' last 24 hours to Telegram or Slack at once; `settings.botsDaily` { at, to, spend } once a day (M52)
+524: `shared` (scope `task`): a task's board stays once its last workspace is deleted, `until` in its list; `boards`, `clear` and `unclear`, the window's alone (A335)

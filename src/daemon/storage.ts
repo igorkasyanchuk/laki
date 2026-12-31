@@ -17,6 +17,7 @@ import { alertShow } from './alerts.ts'
 import { LINKS } from './artifacts.ts'
 import { MARKS } from './artMark.ts'
 import { firstLine, log, run, save, slug, state, tabsOf, tilde, wsLog } from './core.ts'
+import { boardsTidy } from './mailbox.ts'
 import { dir } from './dir.ts'
 import { hidden } from './phone.ts'
 import { SECRETS_DIR } from './secrets.ts'
@@ -67,6 +68,7 @@ export function storageTidy(now = Date.now()) {
   for (const ws of state.workspaces) if (ws.storage && basename(ws.storage).includes(ws.id)) walk(ws.storage, true)
   // C56: a bot's long outputs; artifacts/ a link (its commands write there): none
   for (const d of (state.bots ?? []).map(b => join(dir, 'bots', b.id, 'artifacts'))) if (statSafe(d)?.isDirectory()) walk(join(d, SCRATCH), false, now - SCRATCH_DAYS * 86400e3)
+  boardsTidy(now) // A335
   if (n) log(`storage: ${n} old file${n === 1 ? '' : 's'} deleted (${days > 0 ? `${days} days` : 'scratch only'})`)
   return n
 }

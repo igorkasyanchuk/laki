@@ -59,6 +59,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Frosted: the Calendar's days are glass tiles, today's with a ring in the accent.
 - `laki mcp` no longer lists a workspace's shared facts to a trusted client that can't read them.
 - `laki wait @review` (and `laki_wait`) waits for the agent by its @name, alone or beside workspaces.
+- A bot task's board of facts outlives its workspaces: the next one reads it. With none left it goes 30 days after its bot last read it (the bot is told first), or with *Clear* on the bot's page.
 
 ## 0.118.0 · Dec 30, 2026
 

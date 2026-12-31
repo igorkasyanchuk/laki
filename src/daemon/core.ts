@@ -3382,7 +3382,7 @@ export function dropWs(ws: Workspace) {
   wsGoneAdd(ws, prs.get(ws.id)) // Usage's cost per merged PR: what it was, as its tabs go
   state.tabs = state.tabs.filter(t => t.workspace !== ws.id)
   state.workspaces = state.workspaces.filter(w => w !== ws)
-  taskLeft(ws.fromBot), taskLeft(ws.keptBy) // W55, A114
+  taskLeft(ws) // W55, A114, A335
   ports.delete(ws.id)
   prs.delete(ws.id)
   if (ws.codespace !== undefined) csGone(ws)
