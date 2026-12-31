@@ -720,7 +720,7 @@ test("A333: an AI call past today's spend cap waits, its time stopped, then fini
   })
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
   t.after(() => (srv.closeAllConnections(), srv.close()))
-  const rig = await fresh(t, { env: { LAKI_AI_API: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, LAKI_METER_MS: '100' } })
+  const rig = await fresh(t, { env: { LAKI_AI_API: `http://127.0.0.1:${(srv.address() as AddressInfo).port}` } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   await rig.rpc('settingsSet', { dayCap: 1 })

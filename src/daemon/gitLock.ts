@@ -35,6 +35,14 @@ export function gitDirs(at: string): { own: string; common: string } | undefined
     if (dirname(d) === d) return undefined
   }
 }
+// Git 2.47's merge reports only the index write failure. Name the lock only if this worktree has it.
+export function mergeError(said: string, at: string) {
+  if (said !== 'fatal: Unable to write index.') return said
+  const dirs = gitDirs(at)
+  if (!dirs) return said
+  const detail = `${said} Unable to create '${join(dirs.own, 'index.lock')}': File exists`
+  return lockOf(detail, at) ? detail : said
+}
 // the lock git named, when it's a file of its own (no link) in this workspace's git folder or its repository's
 export function lockOf(said: string, at: string): string | undefined {
   const p = lockIn(said)
@@ -59,8 +67,9 @@ const alive = (pid: number) => {
 // every git at work on this Mac, and where; its own daemons (fsmonitor, credentials) hold no lock. By its process's own name
 // (ucomm), not the command's first word: a path may have a space (GitHub Desktop.app/…/git)
 async function gits(): Promise<Proc[]> {
-  const { stdout } = await run('ps', ['-axo', 'pid=,ucomm=,command='], { timeout: 10_000, maxBuffer: 32 << 20 })
-  const l = stdout.split('\n').flatMap(x => (m => (m && !/fsmonitor--daemon|credential-cache--daemon/.test(m[2]) ? [{ pid: Number(m[1]), cmd: m[2] }] : []))(/^\s*(\d+)\s+git(?:-\S*)?\s+(.+)$/.exec(x)))
+  // A zombie still answers kill(pid, 0) but has released its files and cwd.
+  const { stdout } = await run('ps', ['-axo', 'pid=,stat=,ucomm=,command='], { timeout: 10_000, maxBuffer: 32 << 20 })
+  const l = stdout.split('\n').flatMap(x => (m => (m && !/fsmonitor--daemon|credential-cache--daemon/.test(m[2]) ? [{ pid: Number(m[1]), cmd: m[2] }] : []))(/^\s*(\d+)\s+(?!Z)\S+\s+git(?:-\S*)?\s+(.+)$/.exec(x)))
   if (!l.length) return l
   if (process.platform === 'linux') return l.map(p => ({ ...p, cwd: ((): string | undefined => { try { return readlinkSync(`/proc/${p.pid}/cwd`) } catch { return undefined } })() }))
   const out = await run('lsof', ['-a', '-d', 'cwd', '-Fpn', '-p', l.map(p => p.pid).join(',')], { timeout: 10_000 }).then(r => r.stdout, (e: { stdout?: string }) => e.stdout ?? '') // one that ended meanwhile: exit 1, the rest printed

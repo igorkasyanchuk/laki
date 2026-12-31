@@ -196,6 +196,7 @@ test("R368: keepAwake while Laki's own work runs: a bot's turn, its background c
   writeFileSync(join(rig.home, 'fake.log'), '')
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   await rig.rpc('settingsSet', { bots: true, workflows: true })
+  writeFileSync(join(rig.home, 'bin', 'bwrap'), '#!/bin/sh\n[ "$1" = --args ] && shift 2\nexec "$@"\n', { mode: 0o755 })
   const b = await rig.rpc('botAdd', { name: 'Runner' })
   await rig.rpc('botSet', { id: b.id, level: 'full', confirm: 'FULL' })
   const says = (content: string, delay = 700) => ({ delay, ...reply({ content }) })

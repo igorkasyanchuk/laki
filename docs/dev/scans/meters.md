@@ -193,7 +193,7 @@ lower cap only (`capRaises`, main.ts' `agentNo`), never a project's or profile's
 (`AGENT_SETTINGS_NO`). The daily cap (`Settings.dayCap`, dollars; `capSettings` checks both as `settingsSet` saves):
 `dayTick` in `capTick` (and as each call of Laki's own is logged) sums today's spend of every agent (meters.ts `todayView`) and of Laki's
 own calls (A333: aiDay.ts, from ai.ts `logCall`, by bots, Laki AI, workflows and checks; at a start today's lines of the call log are read once, and
-until then nothing is lifted: `aiDay()` undefined); `View.day` has the parts; past it (plus `State.capDay.add`) it
+until then new calls can trip the cap but nothing is lifted; the log finishing triggers another check); `View.day` has the parts; past it (plus `State.capDay.add`) it
 marks `State.capDay.over`, a notice with *Add $<cap> today* and a push, and each workspace with a turn running gets
 `capOver` with `capDay` and its turns stopped; `capOver()` is true for every workspace while it lasts, so sends queue.
 A new chat's first prompt waits the same way (R8, cap.ts `promptWaits` from core.ts `spawnTab`: over a workspace's cap or today's, it goes first in
