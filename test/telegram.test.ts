@@ -77,8 +77,8 @@ async function bot(t: { after: (f: () => void) => void }, o: { topics?: boolean;
     of: (method: string) => calls.filter(c => c.method === method),
     fail: (e: object) => (next = e),
     // an update from someone (from, a chat), at a time (date: seconds ago)
-    message: (text: string, o: { from?: number; chat?: number; type?: string; ago?: number; reply?: number; photo?: object[]; document?: object; voice?: object; thread?: number } = {}) =>
-      queue.push({ update_id: ++id, message: { message_id: 1000 + id, from: { id: o.from ?? ME, first_name: 'Ada' }, chat: { id: o.chat ?? o.from ?? ME, type: o.type ?? 'private' }, date: now() - (o.ago ?? 0), ...(o.voice ? {} : o.photo || o.document ? { caption: text } : { text }), ...(o.photo && { photo: o.photo }), ...(o.document && { document: o.document }), ...(o.voice && { voice: o.voice }), ...(o.reply && { reply_to_message: { message_id: o.reply } }), ...(o.thread && { message_thread_id: o.thread, is_topic_message: true }) } }),
+    message: (text: string, o: { from?: number; chat?: number; type?: string; ago?: number; reply?: number; photo?: object[]; document?: object; voice?: object; thread?: number; group?: string } = {}) =>
+      queue.push({ update_id: ++id, message: { message_id: 1000 + id, ...(o.group && { media_group_id: o.group }), from: { id: o.from ?? ME, first_name: 'Ada' }, chat: { id: o.chat ?? o.from ?? ME, type: o.type ?? 'private' }, date: now() - (o.ago ?? 0), ...(o.voice ? {} : o.photo || o.document ? { caption: text } : { text }), ...(o.photo && { photo: o.photo }), ...(o.document && { document: o.document }), ...(o.voice && { voice: o.voice }), ...(o.reply && { reply_to_message: { message_id: o.reply } }), ...(o.thread && { message_thread_id: o.thread, is_topic_message: true }) } }),
     tap: (data: string, o: { from?: number; chat?: number; type?: string } = {}) =>
       queue.push({ update_id: ++id, callback_query: { id: `q${id}`, from: { id: o.from ?? ME }, data, message: { message_id: 1, chat: { id: o.chat ?? o.from ?? ME, type: o.type ?? 'private' } } } }),
   }
@@ -1910,4 +1910,47 @@ test('M48: the late list: twenty at most, a day at most, the newest list only', 
   lateAdd(m('/stop@laki_bot x'))
   assert.deepEqual(lateSay(x => x), { text: 'Not sent: /stop, type it again' }, 'nothing to send: no buttons')
   lateDrop()
+})
+
+test('M49: an album is one message: the words once, its pictures in order, for an agent and a bot; two at once apart; one that fails named; one photo as ever', async t => {
+  const or = await openrouter(t, [])
+  const { b, rig } = await paired(t, { LAKI_AI_API: or.url, LAKI_TG_ALBUM_MS: '400' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'design' })
+  const tab = (await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent')) as any
+  b.message('/talk design')
+  await until(async () => (await rig.rpc('state')).telegram?.focus === ws.id || b.of('sendMessage').some(c => /design/.test(c.body.text)), 'talking to it')
+  const pic = (id: string) => ({ photo: [{ file_id: id, file_size: 7 }] })
+  const lines = async () => (await rig.screen(tab.id)).replace(/\n\s*/g, '')
+  const files = (s: string) => s.match(/[\w-]+\.jpg/g) ?? []
+  // the words on the second part; another album in the middle of it
+  b.message('', { ...pic('p1'), group: 'one' })
+  b.message('', { ...pic('p2'), group: 'two' })
+  b.message('compare these', { ...pic('p1'), group: 'one' })
+  b.message('and these', { ...pic('p2'), group: 'two' })
+  b.message('', { ...pic('p1'), group: 'one' })
+  const seen = (await until(async () => (s => /compare these[\s\S]*and these|and these[\s\S]*compare these/.test(s) && s)(await lines()), 'both albums')) as string
+  const of = (words: string) => files(new RegExp(`${words}((?:[^>]*?\\.jpg)+)`).exec(seen.replace('and these', '\n and these').replace('compare these', '>compare these'))?.[1] ?? '')
+  assert.deepEqual([of('compare these').length, of('and these').length], [3, 2], seen)
+  assert.deepEqual(of('compare these'), [...of('compare these')].sort(), 'in the order sent')
+  assert.equal(seen.match(/compare these/g)!.length, 1, 'its words once')
+  // a bot: its pictures in one ask; one that can't be read is named, the rest go on
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'tg'].join('-') })
+  await rig.rpc('settingsSet', { bots: true, ai: { on: true } })
+  or.answers.push(reply({ content: 'Seen.' }), reply({ content: 'Seen too.' }))
+  b.message('/ai')
+  await until(() => b.of('sendMessage').some(c => /Laki AI/.test(c.body.text)), 'talking to Laki AI')
+  b.message('what are they?', { ...pic('p1'), group: 'ai' })
+  b.message('', { ...pic('big'), group: 'ai' })
+  b.message('', { ...pic('p2'), group: 'ai' })
+  await until(() => or.hits.some(h => /what are they/.test(JSON.stringify(h.body.messages.at(-1)))), 'asked')
+  const ask = or.hits.filter(h => /what are they/.test(JSON.stringify(h.body.messages.at(-1))))
+  assert.equal(ask.length, 1)
+  assert.equal(ask[0].body.messages.at(-1).content.filter((x: any) => x.type === 'image_url').length, 2, 'both in one ask')
+  await until(() => b.of('sendMessage').some(c => /^Not taken: 2 of 3 \(.+\)\. The rest went on\.$/.test(c.body.text)), 'the one that failed named')
+  await until(() => b.of('sendMessage').some(c => /Seen\./.test(c.body.text)), 'answered')
+  const n = or.hits.length
+  b.message('and this?', pic('p1'))
+  await until(() => or.hits.length > n, 'one photo, at once')
+  assert.equal(or.hits.at(-1)!.body.messages.at(-1).content.filter((x: any) => x.type === 'image_url').length, 1)
 })

@@ -48,6 +48,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Settings › Appearance: hold ⌥ over a theme to see the one you use now, let go to see it again; a theme in keyboard focus is shown on the window too, and nothing is saved until you click.
 - A misspelled key, a wrong value or broken JSON in a repo's `.laki.json` is said in the project's settings (*setUp: no such key (did you mean setup?)*, or the line), and `docs/laki.schema.json` lets your editor complete its keys.
 - Telegram: messages you sent while the Mac slept aren't lost: one answer lists them with *Send now* (each once, in order) and *Drop*. Laki never sends them by itself, and an old `/new` or `/stop` is only named.
+- Telegram: an album of photos reaches your agent, bot or Laki AI as one message with all its pictures and the words once; a picture that can't be read is named and the rest go on.
 
 ## 0.118.0 · Dec 30, 2026
 

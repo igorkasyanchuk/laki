@@ -2,6 +2,7 @@
 // sent by themselves. In memory, the newest LATE_MAX for a day; /new, /stop and /stopall are never kept, only named
 import { randomBytes } from 'node:crypto'
 import type { TgMessage } from './telegram.ts'
+import { albumOf } from './tgAlbum.ts'
 
 const LATE_MAX = 20
 const LATE_MS = 24 * 3600e3
@@ -14,7 +15,9 @@ let told = true
 
 export function lateAdd(m: TgMessage, now = Date.now()) {
   const no = NEVER.exec(m.text?.trim() ?? '')?.[1].toLowerCase()
+  const album = m.media_group_id ? list.find(x => x.m.media_group_id === m.media_group_id) : undefined // M49: one message
   if (no) never.push(`/${no}`)
+  else if (album) album.m = albumOf([...(album.m.album ?? [album.m]), m])
   else {
     list = [...list.filter(x => now - x.at < LATE_MS), { m, at: now }]
     over += Math.max(0, list.length - LATE_MAX)
@@ -22,7 +25,7 @@ export function lateAdd(m: TgMessage, now = Date.now()) {
   }
   told = false
 }
-const words = (m: TgMessage) => (t => (t.length > 60 ? `${t.slice(0, 59)}…` : t))((m.text ?? m.caption ?? '').replace(/\s+/g, ' ').trim()) || (m.voice || m.audio ? '🎙 a voice note' : m.photo?.length ? 'a photo' : (m.document?.file_name ?? 'a message'))
+const words = (m: TgMessage) => (t => (t.length > 60 ? `${t.slice(0, 59)}…` : t))((m.text ?? m.caption ?? '').replace(/\s+/g, ' ').trim()) || (m.voice || m.audio ? '🎙 a voice note' : m.photo?.length ? (m.album ? `${m.album.length} photos` : 'a photo') : (m.document?.file_name ?? 'a message'))
 const when = (s: number, now: number) => (d => `${d.toDateString() === new Date(now).toDateString() ? '' : `${d.toLocaleDateString([], { weekday: 'short' })} `}${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`)(new Date(s * 1000))
 // once what waited is read: one answer for all of it (esc: Telegram's HTML); id: its buttons', none when nothing can be sent
 export function lateSay(esc: (s: string) => string, now = Date.now()): { text: string; id?: string; topic?: number } | undefined {

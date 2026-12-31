@@ -8,3 +8,9 @@ was off when you sent…*, each one's time and first 60 characters, with *Send n
 list's id: a newer list's answer makes an older one's buttons say *Done already*). Each then goes through `taken`, take's path
 past the age check, oldest first. `/new`, `/stop` and `/stopall` are only named. Unpair, another person, Telegram off or a
 restart empties it.
+
+**Albums (M49, `tgAlbum.ts`).** Telegram sends an album as messages of their own with one `media_group_id`, the words on one
+of them. `albumAdd` gathers them by chat, topic and group (1.5 s after the last, `LAKI_TG_ALBUM_MS`; ten at once) and `taken`
+gets one message: the first part's reply and topic, whichever words there are, `album` its parts in order. `filesIn` saves
+each part's file: one that fails is named (*Not taken: 2 of 3 (…)*), the rest go on; none: nothing is sent. Late ones are one
+line of the late list. A restart within that moment loses the album.

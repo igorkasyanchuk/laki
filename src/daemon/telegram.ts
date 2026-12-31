@@ -28,6 +28,7 @@ import { redact } from './share.ts'
 import { SECRETS } from '../shared/secrets.ts'
 import { type Sent, sentWords } from '../shared/queueText.ts'
 import { heardWords } from './voiceNote.ts'
+import { albumAdd } from './tgAlbum.ts'
 import { lateAdd, lateDrop, lateSay, lateTake } from './tgLate.ts'
 
 // the Bot API: Telegram's, or tests' fake on this Mac (LAKI_TELEGRAM_API, as fun.ts' LAKI_MEME_API)
@@ -390,7 +391,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 type User = { id: number; first_name?: string; last_name?: string; username?: string }
 type Chat = { id: number; type: string }
 type TgFile = { file_id: string; file_size?: number }
-export type TgMessage = { message_id: number; from?: User; chat: Chat; date: number; text?: string; caption?: string; reply_to_message?: { message_id: number }; photo?: TgFile[]; document?: TgFile & { file_name?: string }; voice?: TgFile; audio?: TgFile; message_thread_id?: number }
+export type TgMessage = { media_group_id?: string; album?: TgMessage[] /* M49: tgAlbum.ts': its parts, in order */; message_id: number; from?: User; chat: Chat; date: number; text?: string; caption?: string; reply_to_message?: { message_id: number }; photo?: TgFile[]; document?: TgFile & { file_name?: string }; voice?: TgFile; audio?: TgFile; message_thread_id?: number }
 type Update = { update_id: number; message?: TgMessage; callback_query?: { id: string; from: User; message?: { message_id: number; chat: Chat }; data?: string } }
 let ctl: AbortController | undefined
 // M53: Telegram gives an update again until a poll asks past it: the newest one taken is kept in the state before it's acted
@@ -509,6 +510,7 @@ async function take(u: Update, gap: boolean) {
     return void sayIn(m, 'Telegram is set to pushes only: answer on your Mac, or switch to Answer there, in Settings › Telegram.')
   }
   if (Date.now() / 1000 - m.date > STALE / 1000) return lateAdd(m) // M48: said once what waited is read (lateTell)
+  if (m.media_group_id) return albumAdd(m, a => tgOn() && a.from?.id === state.telegram?.user?.id && void taken(a).catch(e => log(`telegram: ${scrub((e as Error).message)}`))) // M49
   return taken(m)
 }
 // M48: what came too late, in one answer with its two buttons (nav's ls and ld)
@@ -567,7 +569,7 @@ async function deliver(tab: string, m: TgMessage, heardText?: string) {
   const t = state.tabs.find(x => x.id === tab)
   if (!t) throw new Error('that tab is gone')
   let text = (heardText ?? m.text ?? m.caption ?? '').trim().slice(0, 8000)
-  const f = m.photo?.length ? m.photo.at(-1)! : m.document
+  const f = hasFile(m)
   const s = sessions.get(tab)
   const ask = rtOf(tab).status === 'waiting' && s && !s.exited ? s.ask() : undefined
   // a choice only in a reply to that ask's own push, still the same menu, where Telegram answers (not titles only): "yes"
@@ -579,7 +581,7 @@ async function deliver(tab: string, m: TgMessage, heardText?: string) {
   if (o) return void (await act('answer', { tab, n: o.n, label: o.label }), pickedFor(tab, `Picked: ${o.label}`))
   const no = own ? noOf(a, text) : undefined // M14, other words to its card: its no, and why
   if (no) return void (await act('answer', { tab, n: no.n, label: no.label, say: text }), pickedFor(tab, `Picked: ${no.label}: “${clip80(redact(text))}”`))
-  if (f) text = `${text ? `${text}\n` : ''}${await fileIn(f, !m.photo?.length && m.document?.file_name, t.workspace)}`
+  if (f) text = `${text ? `${text}\n` : ''}${(await filesIn(m, t.workspace)).join('\n')}`
   if (!text) throw new Error('nothing to send')
   const r = await act('send', { target: tab, whenIdle: true, steer: true, ...turnPrefix(text) }) as Sent // U66: !model, !effort for this turn
   if (r?.queued && !ask) void sayIn(m, `${esc(sentWords(r, t.name))}.`)
@@ -600,6 +602,28 @@ async function download(f: TgFile) {
   const { buf, cut } = await readCapped(res, FILE_MAX)
   if (cut) throw new Error('over 20 MB')
   return { buf, path: got.file_path }
+}
+const partsOf = (m: TgMessage) => m.album ?? [m]
+const hasFile = (m: TgMessage) => partsOf(m).some(x => x.photo?.length || x.document)
+// each file of a message (an album's: every part's, in order), saved, by its path; one that isn't there is named and the
+// rest go on; none could be: that error
+async function filesIn(m: TgMessage, ws?: string): Promise<string[]> {
+  const parts = partsOf(m)
+  const got: string[] = []
+  const bad: string[] = []
+  for (const [i, x] of parts.entries()) {
+    const f = x.photo?.length ? x.photo.at(-1)! : x.document
+    try {
+      if (!f) throw new Error('not a photo or a file')
+      got.push(await fileIn(f, !x.photo?.length && x.document?.file_name, ws))
+    } catch (e) {
+      if (parts.length === 1) throw e
+      bad.push(`${i + 1} of ${parts.length} (${scrub((e as Error).message)})`)
+    }
+  }
+  if (!got.length) throw new Error(`none of its ${parts.length} files: ${bad[0]}`)
+  if (bad.length) void sayIn(m, `Not taken: ${esc(bad.join(', '))}. The rest went on.`)
+  return got
 }
 async function fileIn(f: TgFile, name: string | false | undefined, ws?: string) {
   const { buf, path } = await download(f)
@@ -906,11 +930,11 @@ function aiCall(method: string, p: Record<string, unknown> = {}) {
   return act(method, p)
 }
 async function askAi(m: TgMessage, heardText?: string, bot?: { id: string; name: string }) {
-  const photo = m.photo?.length ? m.photo.at(-1)! : undefined
+  const photo = partsOf(m).some(x => x.photo?.length)
   let text: string
   let images: string[] = []
   try {
-    if (photo) images = [await fileIn(photo, false)]
+    if (photo) images = await filesIn(m)
     text = heardText ?? (photo ? (m.caption ?? '').trim().slice(0, 8000) : await wordsOf(m))
   } catch (e) {
     return void sayIn(m, `Not taken: ${esc(scrub((e as Error).message))}`)
@@ -998,8 +1022,7 @@ async function heard(f: TgFile, ws?: string /* B33: the tab or workspace it's sa
 // a message's words, a photo's or a file's path after them (Laki's images or files)
 async function wordsOf(m: TgMessage) {
   let text = (m.text ?? m.caption ?? '').trim().slice(0, 8000)
-  const f = m.photo?.length ? m.photo.at(-1)! : m.document
-  if (f) text = `${text ? `${text}\n` : ''}${await fileIn(f, !m.photo?.length && m.document?.file_name)}`
+  if (hasFile(m)) text = `${text ? `${text}\n` : ''}${(await filesIn(m)).join('\n')}`
   return text
 }
 
