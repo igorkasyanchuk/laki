@@ -22,6 +22,9 @@ export function nextRow(rows: TreeRow[], i: number, key: string): number | 'flip
   if (key === 'ArrowRight') return row.open === false ? 'flip' : row.open && rows[i + 1]?.level > row.level ? i + 1 : i
   if (key === 'ArrowLeft') return row.open ? 'flip' : (up => (up < 0 ? i : up))(rows.findLastIndex((r, j) => j < i && r.level < row.level))
 }
+// U304: what ⌘F opens on a page over the tabs: the find bar of the text last clicked in, the page's filter when it shows one,
+// else the find bar of its text; none of them: the key goes on
+export const pageFindAt = (o: { last: boolean; filter: boolean; text: boolean }) => (o.last ? 'last' : o.filter ? 'filter' : o.text ? 'text' : undefined)
 // V60: ⌘1…⌘9 on a page of tabs (My Desk's): the n-th of n, else none
 export const digitTab = (key: string, n: number) => (/^[1-9]$/.test(key) && Number(key) <= n ? Number(key) - 1 : undefined)
 // U305: ⇧⌘] and ⇧⌘[: the tab after or before the one in front, round the ends; undefined: no other one

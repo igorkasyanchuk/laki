@@ -62,6 +62,7 @@ import { closeCard, type Closed, isClosed } from './botCards'
 import './bots.css'
 import { BotLine } from './BotLine'
 import { BotSteps, stepActive } from './BotSteps'
+import { DiffFind } from './Diff'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[]; earlier?: number }
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
@@ -1518,7 +1519,8 @@ function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage,
   const lone = useMemo(() => (r: { ref: string; as: string }, p: React.ReactNode) => (r.as !== 'img' && isPage(r.ref) ? <PageCard bot={b.id} path={r.ref.replace(/^file:\/\//, '')} fallback={p} /> : p), [b.id])
   return (
     <>
-      <div className="ai-thread" role="region" aria-label={`Chat with ${b.name}${thread ? `: ${thread.title}` : ''}`} ref={threadEl}>
+      <div className="ai-thread" role="region" aria-label={`Chat with ${b.name}${thread ? `: ${thread.title}` : ''}`} ref={threadEl} data-find="page">
+        <DiffFind at={threadEl} what="this chat" unfold={w => window.dispatchEvent(new CustomEvent('laki-unfold', { detail: w }))} />
         <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer(threadEl.current))} />
         <ScrollEdge glass />
         <PageRuns>

@@ -27,6 +27,12 @@ export function BotSteps({ list, live, view, path, chat = '' }: { list: AiMsg[];
   const [open, setOpen] = useState(!!live)
   const [all, setAll] = useState(false)
   useEffect(() => setOpen(!!live), [live]) // over: folded to its line; at work again (a turn that goes on): shown
+  // U304: ⌘F's words in a step folded away (none is drawn): shown
+  useEffect(() => {
+    const f = (e: Event) => (w => list.some(m => [stepWords(m, view), stepSays(m.step) ?? '', ...stepRows(m, view)].some(x => String(x).toLowerCase().includes(w))) && (setOpen(true), setAll(true)))((e as CustomEvent<string>).detail)
+    window.addEventListener('laki-unfold', f)
+    return () => window.removeEventListener('laki-unfold', f)
+  }, [list, view])
   const work = groupWork(list)
   const more = all ? 0 : Math.max(0, list.length - SHOWN)
   const on = list.flatMap(m => m.step?.to ?? []).filter(d => delegateLine(d, view).state === 'work').length

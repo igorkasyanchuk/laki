@@ -123,3 +123,12 @@ test('U183: the sidebar’s list and the Files tab are trees with the same keys'
   assert.match(src('FilesTab.tsx'), /className="sp-body sp-tree"\s+role="tree"[\s\S]{0,1500}treeKey\(e, \{/)
   assert.match(src('FilesTab.tsx'), /tabIndex: p === stop \? 0 : -1, 'aria-level': level, 'aria-selected': p === sel, 'aria-expanded': open/)
 })
+
+test('U304: a spec, a bot’s chat, Laki AI and a run’s page each have ⌘F’s find bar, by their own words', () => {
+  for (const [f, what] of [['Specs.tsx', '`this ${p.kind}`'], ['Bots.tsx', '"this chat"'], ['Ai.tsx', '"this chat"'], ['Workflows.tsx', '"this run"']]) {
+    const src = readFileSync(join(dir, f), 'utf8')
+    assert.equal(src.split('data-find="page"').length, 2, f)
+    assert.ok(new RegExp(`data-find="page">\\s*<DiffFind at=\\{\\w+\\} what=\\{?${what.replace(/[`${}.]/g, '\\$&')}`).test(src), f)
+  }
+  assert.match(readFileSync(join(dir, 'Workflows.tsx'), 'utf8'), /className="wf-log-find" data-page-find/)
+})

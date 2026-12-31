@@ -1615,13 +1615,17 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', f
   const [q, setQ] = useState('')
   const [hit, setHit] = useState({ i: 0, n: 0 })
   const inp = useRef<HTMLInputElement>(null)
+  const back = useRef<Element | null>(null) // what had the focus before the bar: Esc gives it back
   const ranges = useRef<Range[]>([])
   const cur = useRef(0)
   const me = useRef({}).current
   const unmark = () => finding === me && (CSS.highlights?.delete('laki-find'), CSS.highlights?.delete('laki-find-on'), (finding = null))
   useEffect(() => {
     const el = at.current
-    const f = () => setSeq(n => n + 1)
+    const f = () => {
+      if (document.activeElement !== inp.current) back.current = document.activeElement
+      setSeq(n => n + 1)
+    }
     el?.addEventListener('laki-find', f)
     return () => el?.removeEventListener('laki-find', f)
   }, [])
@@ -1663,7 +1667,10 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', f
     const r = all[cur.current]
     if (!r) return
     CSS.highlights?.set('laki-find-on', new Highlight(r))
-    if (scroll) r.startContainer.parentElement?.scrollIntoView({ block: 'center' })
+    if (!scroll) return
+    const el = r.startContainer.parentElement
+    for (let d = el?.closest<HTMLDetailsElement>('details:not([open])'); d; d = d.parentElement?.closest<HTMLDetailsElement>('details:not([open])')) if (el!.closest('summary')?.parentElement !== d) d.open = true // folded there: opened
+    el?.scrollIntoView({ block: 'center' })
   }
   const search = (scroll: boolean) => {
     const el = within.current
@@ -1740,7 +1747,7 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', f
     return () => (ro.disconnect(), clearTimeout(tick.current))
   }, [seq > 0])
   if (!seq) return null
-  const close = () => (setSeq(0), setQ(''), unmark())
+  const close = () => (setSeq(0), setQ(''), unmark(), back.current instanceof HTMLElement && back.current.isConnected && back.current.focus({ preventScroll: true }))
   return (
     <div className="diff-find-at" ref={bar}>
     {!!ticks.length && !!hit.n && (

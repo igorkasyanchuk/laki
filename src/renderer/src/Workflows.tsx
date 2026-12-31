@@ -29,7 +29,7 @@ import { ShownDialog } from './Shown'
 import { Modal } from './panels'
 import { type At, atOf, editBlock, navOf, type Sel } from './wfNav'
 export type { Sel } from './wfNav'
-import { DiffRows, lineClass } from './Diff'
+import { DiffFind, DiffRows, lineClass } from './Diff'
 import { keyTip, Ghosts, ask, choose, Icon, IconButton, keep, load, type MenuItem, Page, Switch, useMenu, ScrollEdge } from './ui'
 import './stats.css'
 import './workflows.css'
@@ -1978,6 +1978,7 @@ function PassOver({ b, go }: { b: Block; go: (exit: string, output?: string) => 
   )
 }
 function RunView({ id, entry, item, onOpenFlow, ahead, api, pname, ws, tabs, onGone, onDelete, onAgain, others = [] }: { item?: WorkflowItem; onOpenFlow: (w: WorkflowItem, block?: string) => void; others?: FlowView[]; id: string; entry?: FlowView; ahead: number; api: WorkflowsApi; pname: (id?: string) => string; ws: WorkspaceView[]; tabs: string[]; onGone: () => void; onDelete: (r: FlowView) => void; onAgain: (id: string, block?: string) => void }) {
+  const text = useRef<HTMLDivElement>(null) // ⌘F's (U304)
   const [r, setR] = useState<FlowRun | null>(null)
   const [menu, openMenu] = useMenu()
   const [tab, setTab] = useState<'decisions' | 'state' | 'sent'>('decisions')
@@ -2032,7 +2033,8 @@ function RunView({ id, entry, item, onOpenFlow, ahead, api, pname, ws, tabs, onG
   const asking = r.status === 'waiting' && r.wait && 'options' in r.wait ? r.wait : undefined // what it asks you
   const edits = editBlock(r, item) // U160
   return (
-    <div className="wf-runview">
+    <div className="wf-runview" ref={text} data-find="page">
+      <DiffFind at={text} what="this run" />
       <div className="wf-head">
         <div className="wf-title">
           <b>{r.task || r.flow.name}</b>
@@ -2317,7 +2319,7 @@ function RunLog({ log }: { log: string[] }) {
   return (
     <div className="wf-logview">
       <div className="wf-bar">
-        <input className="wf-log-find" value={find} placeholder="Filter the log" onChange={e => setFind(e.target.value)} />
+        <input className="wf-log-find" data-page-find value={find} placeholder="Filter the log" onChange={e => setFind(e.target.value)} />
         <span className="wf-hint">{words.length ? `${shown.length} of ${log.length}` : `${log.length} entries`}</span>
         <span className="grow" />
         <button className="btn small" onClick={() => setOpen(o => !o)}>{open ? 'Fold all' : 'Unfold all'}</button>

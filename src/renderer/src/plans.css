@@ -512,7 +512,7 @@ dialog.sd-modal:not([open]) { display: none; }
 .page-body.wide > .plan.w-wide { max-width: 1500px; } /* the head's width button: normal, wide, full */
 .page-body.wide > .plan.w-wide.with-chat { max-width: 1960px; }
 .page-body.wide > .plan.w-full { max-width: none; }
-.plan-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.plan-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; } .plan-main > .diff-find-at { margin-bottom: -10px; } /* ⌘F's bar takes no room */
 /* a brainstorm's chat with Laki AI: beside it, as tall as the page, its thread scrolling on its own */
 .plan-chat { position: sticky; top: 0; z-index: 3; /* over Frosted's page cap (looks/frosted.css) */ height: calc(100vh - 96px); display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); overflow: hidden; }
 .plan-chat[hidden] { display: none; }

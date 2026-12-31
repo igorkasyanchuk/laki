@@ -83,6 +83,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   }
   const ctx = (sel: string) => js(`(e => e && e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: e.getBoundingClientRect().x + 12, clientY: e.getBoundingClientRect().y + 6 })))(document.querySelector(${q(sel)}))`)
   const typeIn = (sel: string, text: string) => js(`(e => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ${q(text)}); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector(${q(sel)}))`)
+  // U304: ⌘F on a page of text: its find bar, by its words; the word counted, the first one in sight; Esc closes the bar alone
+  const findOn = async (what: string, word: string) => {
+    await key('f', true)()
+    await waitFor(() => has(`.diff-find input[placeholder="Find in ${what}"]`), `Find in ${what}`)
+    await typeIn('.diff-find input', word)
+    await waitFor(() => js<boolean>("/^1\\/\\d/.test(document.querySelector('.diff-find .find-count')?.textContent ?? '')"), `${word} found`)
+    await waitFor(() => js<boolean>("(r => !!r && (b => b.height > 0 && b.top >= 0 && b.bottom <= innerHeight)(r.getBoundingClientRect()))([...(CSS.highlights.get('laki-find-on') ?? [])][0])"), `${word} in sight`)
+    await pic(`find-${what.split(' ').pop()}`)
+    await js("document.querySelector('.diff-find input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
+    await waitFor(async () => !(await has('.diff-find')), 'the bar closed')
+  }
   const nap = (ms: number) => new Promise(r => setTimeout(r, ms))
   // U162: a dialog has the keyboard as it opens, Tab from its last control stays in it, Esc closes it and the keyboard goes
   // back to what opened it
@@ -841,6 +852,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (const type of ['keyDown', 'char', 'keyUp'] as const) w.webContents.sendInputEvent({ type, keyCode: 'Return' })
     }, () => hasText(".editor-wrap a[href^='laki://ws/']", '@fix-cart-total')],
     ['spec-mention-saved', null, async () => /\[@fix-cart-total\]\(laki:\/\/ws\/[^)]+\)/.test((await rpc<{ markdown: string }>('planGet', { project: mention.project, kind: 'spec', slug: mention.slug })).markdown)],
+    ['spec-find', async () => {
+      const md = async () => (await rpc<{ markdown: string }>('planGet', { project: mention.project, kind: 'spec', slug: mention.slug })).markdown
+      const was = await md()
+      await findOn('this spec', 'start here')
+      if ((await md()) !== was) throw new Error('the search wrote the spec')
+    }, '.editor-wrap .bn-editor'],
     // F69: a brainstorm's Turn into a Spec: the new spec opens in its place, Start on it
     ['spec-promote', async () => {
       const b = await rpc<{ slug: string }>('planNew', { project: mention.project, kind: 'brainstorm', title: 'Turned idea', text: 'Why not.' })
@@ -1123,6 +1140,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, async () => has('.gl-card.open .gl-link')],
     ['glance-off', () => rpc('settingsSet', { glance: false }), async () => !(await has('.glance'))],
     ['ai', link('laki://ai'), '.ai-page'],
+    ['ai-find', () => findOn('this chat', 'workspaces and agents'), '.ai-page'],
     // Bots' Work tab: a bot's workspace listed under its project (Bots on for this step, off after)
     ['bots-work', async () => {
       await rpc('settingsSet', { bots: true })
@@ -1203,6 +1221,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.bot-steps .step-list > li[data-step="ok"]'), 'its steps')
       await (await typesQuiet('.bots-page .ai-col .ai-msg, .bots-page .bot-steps li', '.bots-page .ai-composer textarea'))('')
     }, async () => (await hasText('.bot-steps > summary', '1 step')) && (await hasText('.bot-steps li', 'Started a workspace')) && (await hasText('.step-to li', 'bot-work')) && !(await hasText('.bot-steps', '"prompt"'))],
+    // U304: in a folded step (nothing of it drawn): found, its steps open
+    ['bots-find', async () => {
+      await js("document.querySelectorAll('.bot-steps[open]').forEach(d => (d.open = false))")
+      await waitFor(async () => !(await has('.bot-steps .step-list')), 'its steps folded')
+      await findOn('this chat', 'started a workspace')
+    }, '.bot-steps .step-list'],
     // U312: an important file of its own: a chip over its chat, a click opens it there
     ['bots-shelf', async () => {
       const at = join(dataDir(), 'bots', helper!.bot, 'artifacts')
@@ -3045,6 +3069,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await key('[', true)()
       await waitFor(() => has('.wf-runview'), `Back: the run (${id})`)
     }, '.wf-runview'],
+    ['flow-run-find', () => findOn('this run', 'started'), '.wf-runview'],
     ['needs-flow-answer', () => clickText('.need-unans[data-run] button', 'Dark'), async () => !(await has('.need-unans[data-run]')) && !!(await rpc<View>('state')).flows?.some(f => f.name === 'Smoke ask' && f.status === 'done')],
     // F19, V27, V28: a stacked workspace over one with a lock file, a picture and a block of code: the review says which
     // versions changed, compares the two pictures and marks the code that moved

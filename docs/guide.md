@@ -996,6 +996,8 @@ tab (the last place you clicked), ⌘F finds words in the diff's lines instead, 
 shown as its Reader finds there even when you haven't clicked it; its drawn words only): ⏎ next, ⇧⏎ previous, Esc closes. A mark beside the scrollbar for each match drawn: a click goes there. With a word or a line selected there (up to 1,000 characters), ⌘F starts with it, found.
 - ⏎ goes to the next match, ⇧⏎ to the previous.
 - *Aa* matches case and *.\** turns on regex. Esc closes the search.
+An open spec, a bot's chat, Laki AI and a workflow run's page have the same bar for their own text (a bot's folded steps open where
+the words are). With a filter on the page too, ⌘F goes there first and, pressed again, to the text.
 
 **Tab bar icons** (right side; hover for a tooltip), in groups: view (Terminal | Reader, the side panel), open elsewhere
 (editor, Preview), workspace (Ship, Send later), your extensions', then ⋯ and Run; a group left with one button joins
@@ -3951,7 +3953,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘D | changes (the side panel) |
 | ⌥⌘B | side panel: info, files, changes, review, preview |
 | ⌘I | workspace info (the side panel on *Info*) |
-| ⌘F | find in the terminal, or in the diff (Changes, the Review tab) |
+| ⌘F | find in the terminal, the diff (Changes, the Review tab), or an open spec, a bot's chat, Laki AI, a workflow's run |
 | ⌘S | save the file you're editing in the preview |
 | ⌘⏎ / ⇧⏎ | a new line in an agent's prompt (⏎ sends it), also one started in a terminal tab |
 | ⌘-click a file path | in a terminal's text (`src/app.ts:42`, `./lib/x.go`, `App.tsx:42`): a file of the workspace opens in Laki's preview at that line, ⌘⌥-click in your editor (Settings › Terminal › *A file path clicked* swaps them) |

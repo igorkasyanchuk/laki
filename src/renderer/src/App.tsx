@@ -2045,13 +2045,15 @@ export function App() {
     window.addEventListener('pointerdown', f, true)
     return () => window.removeEventListener('pointerdown', f, true)
   }, [])
-  const findIn = () => {
+  // page: only a page's own text last clicked in (keydown.ts pageFind); has: whether there is one
+  const findIn = (on?: 'page' | 'has') => {
     const last = lastDown.current?.closest?.<HTMLElement>('[data-find]')
     // C10: else the Reader the current tab shows (its chat's words), when the pointer was in none of them
     const reader = () => (tab && inReader(tab.id) ? (r => (r?.offsetParent ? r : null))(document.querySelector<HTMLElement>(`[data-reader="${CSS.escape(tab.id)}"] .reader-scroll[data-find]`)) : null)
     const host = last?.isConnected && last.offsetParent ? last : reviewOn ? document.querySelector<HTMLElement>('.full-review[data-find]') : reader()
-    host?.dispatchEvent(new Event('laki-find'))
-    return !!host
+    const to = on ? (host === last && host?.dataset.find === 'page' ? host : null) : host
+    if (on !== 'has') to?.dispatchEvent(new Event('laki-find'))
+    return !!to
   }
   // U3: Get started never opens by itself: its bar at the sidebar's foot (from the first launch) does, ⌘K, laki://onboard
   // the workflows a workspace's Run workflow › and ⌘K offer: again as a file changes (Workflows on). Once the first view

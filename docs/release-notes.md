@@ -34,6 +34,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A workspace you come back to after a day says where you left off: what you asked, what it did, what came since, and its next step. Also `laki recap <ws>`.
 - The Files tab works from the keyboard as a tree: arrows move, open and close folders, ⏎ opens, ⌘⏎ opens in the editor, Tab leaves it.
 - The Files tab renames (F2), duplicates and deletes (⌘⌫) a file or folder; a delete has Undo.
+- ⌘F finds words in an open spec, a bot's chat, Laki AI and a workflow run's page.
 
 ## 0.120.0 · Dec 31, 2026
 

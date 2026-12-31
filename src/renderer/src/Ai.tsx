@@ -29,6 +29,7 @@ import './ai.css'
 import { bulkRisk, clock, dayClock, said, withBotMentions, withQuote } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { chatActs } from './UserMsg'
+import { DiffFind } from './Diff'
 
 type AiData = { webOff?: true /* C45: its codex can turn web search off for one ask */; chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; earlier?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
 
@@ -259,7 +260,8 @@ export function AiPage({
   const thread = (
           <AiView.Provider value={view}>
           <ChatAct.Provider value={chatUi}>
-            <div className="ai-thread" role="region" aria-label="Chat with Laki AI" ref={threadEl}>
+            <div className="ai-thread" role="region" aria-label="Chat with Laki AI" ref={threadEl} data-find="page">
+              <DiffFind at={threadEl} what="this chat" />
               <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer(threadEl.current))} />
               <ScrollEdge glass />
               <div className="ai-col">
