@@ -3066,6 +3066,17 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       if (!(await hasText('.crumbs button.crumb', 'Smoke ask'))) throw new Error('no crumb to its workflow')
       await clickText('.wf-runview .btn', 'Edit this block')
       await waitFor(() => js<boolean>("document.querySelector('.wf-node.sel')?.textContent.includes('Which palette first?')"), 'its block picked in the editor')
+      // U306: ⌘D, then ⌘C and ⌘V: a copy each, picked; ⌘Z takes each back in one step
+      const nodes = () => js<number>("document.querySelectorAll('.wf-node').length")
+      const on = (k: string) => js(`document.querySelector('.wf-editor .wf-scroll').dispatchEvent(new KeyboardEvent('keydown', { key: ${q(k)}, metaKey: true, bubbles: true, cancelable: true }))`)
+      const n = await nodes()
+      await on('d')
+      await waitFor(async () => (await nodes()) === n + 1, 'a copy by ⌘D')
+      await on('c')
+      await on('v')
+      await waitFor(async () => (await nodes()) === n + 2, 'one more by ⌘V')
+      await pic('flow-copy')
+      for (const m of [1, 0]) await key('z', true)(), await waitFor(async () => (await nodes()) === n + m, '⌘Z')
       await key('[', true)()
       await waitFor(() => has('.wf-runview'), `Back: the run (${id})`)
     }, '.wf-runview'],

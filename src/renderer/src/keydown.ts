@@ -139,7 +139,7 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
   const deskTabs = [...document.querySelectorAll<HTMLElement>('.desk-tabs > [role=tab]')].filter(x => x.offsetParent) // V60: My Desk shown: ⌘1…⌘9 its tabs
   if (/^[1-9]$/.test(k)) act[k] = deskTabs.length ? () => (i => i !== undefined && deskTabs[i].click())(digitTab(k, deskTabs.length)) : () => (at => (n => (n < 0 || groups[at[n]]) && (isPlace(dialog) && setDialog(null), n < 0 ? openReview() : selectGroup(groups[at[n]])))(Number(k) - 1 - (reviewTab ? 1 : 0)))(keyTabs(groupTabs(groups, tabsOf, byId), groups.indexOf(group!))) // the review's tab first: ⌘1; the folded helpers have none (U156)
   if (!act[k] || (e.shiftKey && k !== 'arrowup' && k !== 'arrowdown' && k !== '+')) return
-  if (k === 'd' && (e.target as HTMLElement | null)?.closest?.('.profile-row')) return // U27: Settings' profile row duplicates it
+  if (k === 'd' && (e.target as HTMLElement | null)?.closest?.('.profile-row, .wf-editor .wf-scroll')) return // U27: Settings' profile row duplicates it; U306: a workflow's canvas its picked blocks
   const t = e.target as HTMLElement | null // ⌘↑/⌘↓ in a text field move its cursor (xterm's own textarea isn't one)
   if (k.startsWith('arrow') && t && (t.isContentEditable || t.tagName === 'TEXTAREA' || (t instanceof HTMLInputElement && !/^(checkbox|radio|button|submit)$/.test(t.type))) && !t.classList.contains('xterm-helper-textarea')) return
   e.preventDefault()

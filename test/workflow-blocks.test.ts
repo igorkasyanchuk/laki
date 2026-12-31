@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { copyBlocks, pasteBlocks } from '../src/shared/flowCopy.ts'
 import { check, FLOW_ENDED, flowVars, hints, outsOf, parse, toFile, waitEnd } from '../src/shared/workflow.ts'
 import { callSteps, simTrace, stepsIn } from '../src/shared/workflow.ts'
 import { fresh, openrouter, reply, running, sleep, until } from './helpers.ts'
@@ -867,4 +868,33 @@ test('W115: the daemon killed, its command still alive: no second one, even with
   assert.equal(running(pids()[0]), false, 'the first one ended')
   writeFileSync(go, '')
   await until(async () => (await rig.rpc('flowGet', { id })).status === 'done', 'done')
+})
+
+test('U306: blocks copied: the ways and {{steps}} between them follow, others go; a for-each’s children; another workflow; never the start; 100 at most', () => {
+  const at = (id: string, blocks: string) => (r => (assert.deepEqual([...r.problems, ...check(r.workflow)], []), r.workflow))(parse(`# ${id}\nruns in: here\n\n${blocks}`, id))
+  const wf = at('one', '## start\nnext: agent\n\n## agent\nname: Fix\nagent: claude\n> Fix it\nmax: 3 → end\nnext: tests\n\n## tests\nname: Tests\nrun: npm test\nok: each\nfail: agent\n\n## each\nname: Every\neach: {{steps.tests.output}}\n  ## lint\n  run: echo {{steps.lint.output}} {{steps.agent.answer}}\nok: end\n\n## end\nend: success\n')
+  const pos = new Map(wf.blocks.map((b, i): [string, [number, number]] => [b.id, [0, i * 100]]))
+  const ids = (w: { blocks: { id: string; children?: { id: string }[] }[] }) => w.blocks.flatMap(b => [b.id, ...(b.children ?? []).map(c => c.id)])
+  const two = copyBlocks(wf, ['start', 'agent', 'tests'], pos)
+  assert.deepEqual(two.map(b => [b.id, b.at]), [['agent', [0, 100]], ['tests', [0, 200]]], 'no start, where they were drawn')
+  const same = structuredClone(wf)
+  assert.deepEqual(pasteBlocks(same, two, () => 220), ['agent2', 'tests2'])
+  const [a, t] = same.blocks.slice(-2)
+  assert.deepEqual([a.name, a.to, a.at], ['Fix (copy)', { next: 'tests2' }, [220, 100]])
+  assert.deepEqual(t.to, { fail: 'agent2' }, 'its way to a third block gone')
+  assert.deepEqual(same.blocks.slice(0, -2), wf.blocks, 'the others as they were')
+  assert.equal(new Set(ids(same)).size, ids(same).length)
+  // a for-each with its blocks, the {{steps}} in them
+  const three = structuredClone(wf)
+  assert.deepEqual(pasteBlocks(three, copyBlocks(wf, ['each', 'agent'], pos)), ['agent2', 'each2'])
+  const kid = three.blocks.at(-1)!.children![0]
+  assert.deepEqual([kid.id, kid.cmd], ['lint2', 'echo {{steps.lint2.output}} {{steps.agent2.answer}}'])
+  // into another workflow: ids kept where free, the file passes its check
+  const other = at('two', '## start\nnext: agent\n\n## agent\nname: Other\nagent: codex\n> Do it\nnext: end\n\n## end\nend: success\n')
+  assert.deepEqual(pasteBlocks(other, copyBlocks(wf, ['agent', 'tests'], pos)), ['agent2', 'tests'])
+  assert.equal(other.blocks.find(b => b.id === 'agent2')!.name, 'Fix')
+  assert.deepEqual(ids(parse(toFile(other), 'two').workflow), ids(other))
+  assert.deepEqual(parse(toFile(other), 'two').problems, [])
+  const many = Array.from({ length: 98 }, (_, i) => ({ ...two[0], id: `x${i}` }))
+  assert.throws(() => pasteBlocks(structuredClone(wf), many), /100 blocks at most: 5 here, 98 more to add/)
 })
