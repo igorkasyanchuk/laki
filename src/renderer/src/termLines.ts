@@ -34,8 +34,10 @@ export function stepCmd(lines: number[], sel: number, top: number, base: number,
   return i < 0 ? lines.length : i
 }
 // U221: the command whose output the screen's first row is in, its own rows above it (-1: none): the prompts' rows, each
-// output's first and the row after its last (unset: at work)
-export const stickyAt = (cmds: { at: number; out?: number; end?: number }[], top: number): number => {
+// output's first and the row after its last (unset: at work). cursor: its row; the first in view (⌃L in an ssh, a REPL):
+// none, you type there
+export const stickyAt = (cmds: { at: number; out?: number; end?: number }[], top: number, cursor = -1): number => {
+  if (cursor === top) return -1
   const i = cmds.findLastIndex(c => c.at <= top)
   const c = cmds[i]
   return c?.out !== undefined && c.at < top && c.out <= top && (c.end === undefined || top < c.end) ? i : -1

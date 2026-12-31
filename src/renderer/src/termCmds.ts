@@ -35,7 +35,7 @@ export function termCmds(term: Terminal) {
   }
   const hook = term.parser.registerOscHandler(133, d => {
     const o = term.buffer.active.type === 'normal' ? osc133(d) : undefined
-    const c = o && marks.take(o, mark, b().cursorX)
+    const c = o && marks.take(o, mark, b().cursorX, b())
     if (c && !c.end) ran.set(c, { from: Date.now() })
     if (c?.end) {
       const r = ran.get(c)
@@ -46,6 +46,7 @@ export function termCmds(term: Terminal) {
     if (c) draw(c)
     return false
   })
+  const ris = term.parser.registerEscHandler({ final: 'c' }, () => (pick(), marks.wiped(), false))
   return {
     load(sent: CmdSent[] | undefined) {
       pick()
@@ -72,7 +73,7 @@ export function termCmds(term: Terminal) {
     sticky(was?: Sticky): Sticky | undefined {
       if (term.buffer.active.type !== 'normal' || term.modes.mouseTrackingMode !== 'none') return
       const list = marks.live()
-      const c = list[stickyAt(list.map(x => ({ at: x.at.line, out: x.out && !x.out.isDisposed ? x.out.line : undefined, end: x.end && (x.end.isDisposed ? 0 : x.end.line + (x.part ? 1 : 0)) })), term.buffer.active.viewportY)]
+      const c = list[stickyAt(list.map(x => ({ at: x.at.line, out: x.out && !x.out.isDisposed ? x.out.line : undefined, end: x.end && (x.end.isDisposed ? 0 : x.end.line + (x.part ? 1 : 0)) })), term.buffer.active.viewportY, now())]
       if (!c || (was?.of === c && was.ended === !!c.end)) return c && was
       const cmd = cmdLine(b(), c)
       return cmd ? { of: c, cmd: cmd.slice(0, 500), ended: !!c.end, exit: c.exit, said: endSaid(c, ran.get(c)?.ms), from: ran.get(c)?.from } : undefined
@@ -86,6 +87,6 @@ export function termCmds(term: Terminal) {
       const c = row !== undefined ? list.findLast(x => x.at.line <= row) : sel && list.includes(sel.c) ? sel.c : list.at(-1)
       return c && cmdText(b(), c, now() + 1)
     },
-    dispose: () => hook.dispose(), // its markers and bars go with the terminal
+    dispose: () => (hook.dispose(), ris.dispose()), // its markers and bars go with the terminal
   }
 }

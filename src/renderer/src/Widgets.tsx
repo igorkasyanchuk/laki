@@ -403,13 +403,14 @@ function resize(ev: RPointer, w: WidgetView, e: LayoutEdit) {
   const grid = cell?.parentElement
   if (!cell || !grid) return
   cell.classList.add('ext-resizing') // App's Esc leaves it to this
-  const cw = grid.clientWidth / 4
+  const gap = parseFloat(getComputedStyle(grid).rowGap) || 0 // Frosted's tiles (V112): between them, and as much round them
+  const cw = (grid.clientWidth - gap) / 4
   const box = cell.getBoundingClientRect()
   let size = w.size
   const was = [cell.style.gridColumn, cell.style.gridRow]
   handle.setPointerCapture(ev.pointerId)
   const move = (m: PointerEvent) => {
-    size = [Math.min(4, Math.max(1, Math.round((m.clientX - box.left) / cw))), Math.min(4, Math.max(0.5, Math.round((m.clientY - box.top) / 32) / 2))]
+    size = [Math.min(4, Math.max(1, Math.round((m.clientX - box.left + gap) / cw))), Math.min(4, Math.max(0.5, Math.round((m.clientY - box.top + gap) / (32 + gap)) / 2))]
     cell.style.gridColumn = `span ${size[0]}`
     cell.style.gridRow = `span ${size[1] * 2}`
   }

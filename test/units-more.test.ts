@@ -2870,6 +2870,24 @@ test('a shell\'s commands: what each printed, the ones a snapshot carries over, 
   await b.write('<C><D;0><D>')
   assert.equal(b.marks.list.length, 0, 'marks out of order')
 })
+test('a shell\'s command as it was typed: no right prompt, and no prompt once a narrow terminal is widened', async () => {
+  const { Terminal } = (await import('@xterm/headless')).default
+  const ran = async (cols: number, s: string, wider?: number) => {
+    const term = new Terminal({ cols, rows: 6, scrollback: 50, allowProposedApi: true })
+    const marks = new CmdMarks<any>()
+    term.parser.registerOscHandler(133, d => (o => (o && marks.take(o, n => term.registerMarker(n), term.buffer.active.cursorX, term.buffer.active), true))(osc133(d)))
+    await new Promise<void>(r => term.write(s.replace(/\n/g, '\r\n').replace(/<(\w[^>]*)>/g, '\x1b]133;$1\x07'), r))
+    if (wider) term.resize(wider, 6)
+    const sent = new CmdMarks<any>()
+    sent.load(marks.send(term.buffer.active.baseY + term.buffer.active.cursorY), term.buffer.active.baseY + term.buffer.active.cursorY, n => term.registerMarker(n))
+    return [marks, sent].map(m => cmdLine(term.buffer.normal, m.live()[0]))
+  }
+  assert.deepEqual(await ran(30, '<A>$ <B>echo a  b\x1b[22G12:31:05\n<C>a b\n'), ['echo a  b', 'echo a  b'], 'at the edge but one, as zsh has it')
+  assert.deepEqual(await ran(30, '<A>$ <B>ls\x1b[24Gon main\n<C>x\n'), ['ls', 'ls'], 'at the edge, as fish has it')
+  assert.deepEqual(await ran(30, '<A>$ <B>echo a  b\n<C>a b\n'), ['echo a  b', 'echo a  b'])
+  assert.deepEqual(await ran(12, '<A>$ <B>echo aa  bbb ccc ddd\n<C>x\n'), ['echo aa  bbb ccc ddd', 'echo aa  bbb ccc ddd'], 'typed over two rows: all of it')
+  assert.deepEqual(await ran(20, '<A>~/projects/laki/batch main $ <B>npm test\n<C>x\n', 60), ['npm test', 'npm test'], 'its prompt wrapped at 20')
+})
 test('⌘↑ ⌘↓ over a shell\'s commands: the last one from the end, then one by one; past the last, the end; then not ours', () => {
   const at = [2, 10, 40, 95]
   assert.equal(stepCmd(at, -1, 100, 100, -1), 3, 'at the end')
@@ -3290,6 +3308,7 @@ test('U221: the command held at the top: the one whose output the first row in v
   assert.deepEqual([92, 93, 500].map(y => stickyAt(cmds, y)), [-1, 3, 3], 'at work: as far as it goes')
   assert.equal(stickyAt([{ at: 5 }], 9), -1, 'a prompt, nothing run')
   assert.equal(stickyAt([], 3), -1)
+  assert.deepEqual([stickyAt(cmds, 93, 93), stickyAt(cmds, 93, 97)], [-1, 3], 'the cursor on the first row in view (⌃L in an ssh): not over it')
   assert.equal(endSaid({ exit: 1 }, 1540), 'Exit 1 · 1.5 s')
 
   // rows trimmed off the scrollback: the command goes with its own row
@@ -3305,4 +3324,11 @@ test('U221: the command held at the top: the one whose output the first row in v
   await write('9\n'.repeat(30))
   assert.equal(marks.live().length, 0)
   assert.equal(at(), -1)
+
+  // RIS: its rows are another buffer's now: no line of the new one shown as the command; it still ends
+  term.parser.registerEscHandler({ final: 'c' }, () => (marks.wiped(), false))
+  await write('<A>$ <B>tsc --watch\n<C>1\n')
+  await write('\x1bc' + '9\n'.repeat(12))
+  assert.deepEqual([marks.live().length, at()], [0, -1])
+  assert.equal(marks.take({ k: 'D', exit: 1 }, n => term.registerMarker(n), 0)?.exit, 1)
 })

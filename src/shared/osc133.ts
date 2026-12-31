@@ -12,17 +12,18 @@ export function osc133(data: string): Osc133 | undefined {
 
 type Marker = { readonly line: number; readonly isDisposed: boolean; dispose(): void }
 // a command run: at its prompt's row, b and x where it was typed, out its output's first row, end the row after its last
-// (part: the last one has no line break); exit unset: still at work, or the shell didn't say
-export type Cmd<M extends Marker = Marker> = { at: M; b?: M; x?: number; out?: M; end?: M; part?: boolean; exit?: number }
+// (part: the last one has no line break); exit unset: still at work, or the shell didn't say. cmd: what was typed, read as it
+// ran: once the terminal is wider or narrower, x is no longer where it starts
+export type Cmd<M extends Marker = Marker> = { at: M; b?: M; x?: number; cmd?: string; out?: M; end?: M; part?: boolean; exit?: number }
 // the same over the wire (attach): rows from the cursor's; no out: the prompt you're at
-export type CmdSent = { at: number; b?: number; x?: number; out?: number; end?: number; part?: boolean; exit?: number }
+export type CmdSent = { at: number; b?: number; x?: number; cmd?: string; out?: number; end?: number; part?: boolean; exit?: number }
 export const CMDS_MAX = 300 // ponytail: the last ones; more needs no marker each
 
 export class CmdMarks<M extends Marker> {
   list: Cmd<M>[] = [] // the ones run, the oldest first
   private now?: Cmd<M> // the prompt you're at, or the command at work
-  // a mark, the cursor in column x; the command it changed (it runs, or it ended), if any
-  take(o: Osc133, mark: (offset?: number) => M | undefined, x: number): Cmd<M> | undefined {
+  // a mark, the cursor in column x of b; the command it changed (it runs, or it ended), if any
+  take(o: Osc133, mark: (offset?: number) => M | undefined, x: number, b?: Rows): Cmd<M> | undefined {
     const was = this.now
     const running = !!was?.out
     if (o.k === 'A' || (o.k === 'B' && !was)) {
@@ -38,6 +39,7 @@ export class CmdMarks<M extends Marker> {
     else if (o.k === 'C' && was && !running) {
       was.out = mark()
       if (!was.out) return
+      if (b) was.cmd = cmdLine(b, was)
       this.list.push(was)
       this.trim()
       return was
@@ -59,7 +61,7 @@ export class CmdMarks<M extends Marker> {
     const rel = (m?: M) => (m && !m.isDisposed && m.line >= 0 ? m.line - cursor : undefined)
     const at = this.now && !this.now.out && rel(this.now.at)
     return [
-      ...this.live().flatMap(c => (out => (out === undefined ? [] : [{ at: rel(c.at)!, b: rel(c.b), x: c.x, out, end: rel(c.end), part: c.part, exit: c.exit }]))(rel(c.out))),
+      ...this.live().flatMap(c => (out => (out === undefined ? [] : [{ at: rel(c.at)!, b: rel(c.b), x: c.x, cmd: c.cmd, out, end: rel(c.end), part: c.part, exit: c.exit }]))(rel(c.out))),
       ...(typeof at === 'number' ? [{ at, b: rel(this.now!.b), x: this.now!.x }] : []),
     ]
   }
@@ -71,7 +73,7 @@ export class CmdMarks<M extends Marker> {
       const at = put(c.at)
       const out = at && put(c.out)
       if (at && c.out === undefined) this.now = { at, b: put(c.b), x: c.x }
-      else if (at && out) this.list.push({ at, out, b: put(c.b), x: c.x, end: put(c.end), part: c.part, exit: c.exit })
+      else if (at && out) this.list.push({ at, out, b: put(c.b), x: c.x, cmd: c.cmd, end: put(c.end), part: c.part, exit: c.exit })
       else at?.dispose()
     }
     const last = this.list.at(-1)
@@ -82,6 +84,13 @@ export class CmdMarks<M extends Marker> {
     if (this.now && !this.now.out) this.drop(this.now)
     this.list = []
     this.now = undefined
+  }
+  // RIS (`reset`, a watcher's clear): a new buffer, and xterm leaves the old one's markers as they were, on other rows
+  // now. The one at work still ends, its rows gone
+  wiped() {
+    const at = this.now?.out && this.now
+    this.clear()
+    this.now = at
   }
   private trim() {
     while (this.list.length > CMDS_MAX) this.drop(this.list.shift())
@@ -98,7 +107,7 @@ export const barRows = (c: Cmd) => Math.min(BAR_MAX, Math.max(1, c.end && !c.end
 export const barTip = (c: Cmd, ms?: number) => (!c.end ? 'At work' : [endSaid(c, ms), 'right-click to copy its output'].join(' · '))
 export const endSaid = (c: Pick<Cmd, 'exit'>, ms?: number) => [c.exit === undefined ? 'Ended' : `Exit ${c.exit}`, ms !== undefined && (ms < 1000 ? `${Math.max(0, Math.round(ms))} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`),].filter(Boolean).join(' · ')
 
-type Rows = { length: number; getLine(i: number): { isWrapped: boolean; translateToString(trimRight?: boolean): string } | undefined }
+type Rows = { length: number; getLine(i: number): { isWrapped: boolean; length?: number; translateToString(trimRight?: boolean, from?: number): string } | undefined }
 // rows from..to (not to itself) as text, a wrapped line as one
 export function rowsText(b: Rows, from: number, to: number): string[] {
   const out: string[] = []
@@ -112,11 +121,18 @@ export function rowsText(b: Rows, from: number, to: number): string[] {
   return out
 }
 const OUT_MAX = 64 << 10
-// what was typed and what it printed (C to D; at work: up to now, rows). Gone from the scrollback: unset
+// what was typed, without the right prompt on its row (zsh's RPROMPT, fish's): words at the terminal's edge past a gap.
+// ponytail: a typed line that ends right there with a gap in it loses its last words; its shell doesn't say which is which
 export function cmdLine(b: Rows, c: Cmd): string {
+  if (c.cmd !== undefined) return c.cmd
   const by = c.b && !c.b.isDisposed ? c.b.line : c.at.line
-  return rowsText(b, by, Math.max(by + 1, c.out?.line ?? 0)).join(' ').slice(c.b ? c.x : 0).trim()
+  const [first = '', ...more] = rowsText(b, by, Math.max(by + 1, c.out?.line ?? 0))
+  const l = b.getLine(by)
+  const right = l?.length && !b.getLine(by + 1)?.isWrapped && l.translateToString(true, l.length - 2).trim()
+  const typed = first.slice(c.b ? c.x : 0)
+  return [right ? typed.replace(/ {2,}\S+(?: \S+)*$/, '') : typed, ...more].join(' ').trim()
 }
+// what was typed and what it printed (C to D; at work: up to now, rows). Gone from the scrollback: unset
 export function cmdText(b: Rows, c: Cmd, rows: number): { cmd: string; out: string } | undefined {
   if (!c.out || c.out.isDisposed) return
   const cmd = cmdLine(b, c)

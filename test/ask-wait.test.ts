@@ -237,6 +237,9 @@ test('A292: laki wait @name: that agent alone, the tab it was at first; closed: 
   assert.deepEqual(await run(['@Review'], [tab('a', { alias: 'review' }), busy]), [false, ['w/a idle'], 'all idle'], 'the other one runs on')
   assert.deepEqual(await run(['@review'], [tab('a', { alias: 'review', status: 'running' }), tab('b')], [tab('a', { status: 'running' }), tab('b', { alias: 'review' })], [tab('a', { status: 'waiting' }), tab('b', { alias: 'review' })]), [false, ['w/a waiting'], 'w/a waits for the user'], 'its name went to another tab')
   assert.deepEqual(await run(['@review', 'web'], [tab('a', { alias: 'review', status: 'running' }), tab('c', { workspace: 'web', status: 'running' })], [tab('c', { workspace: 'web', status: 'running' })]), [false, ['web/c running', 'w/a closed'], 'w/@review was closed: wait again for the others'])
+  const gone = [tab('a', { alias: 'review', status: 'running' }), tab('c', { workspace: 'web', status: 'running' })]
+  assert.equal((await run(['@review', 'web'], gone, [tab('c', { workspace: 'web', status: 'waiting' })]))[2], 'w/@review was closed; web/c waits for the user', 'who asks is said too')
+  assert.equal((await run(['@review'], gone, []))[2], 'w/@review was closed', 'no others to wait for')
   assert.deepEqual(await run(['@review', 'web'], [tab('a', { alias: 'review' }), tab('c', { workspace: 'web' })]), [false, ['w/a idle', 'web/c idle'], 'all idle'])
   await assert.rejects(run(['@nobody'], [tab('a')]), /no agent is named @nobody \(laki agents lists the names\)/)
 })

@@ -674,6 +674,8 @@ test('V131: the Calendar has Frosted’s tiles and their solid fallback', () => 
   assert.match(css, /\[data-look='frosted'\] \.cal-day \{ border: 1px solid transparent; border-radius: var\(--r-l\); background: var\(--f-fill\); box-shadow: inset 0 1px 0 var\(--f-hi\), var\(--lift-1\); \}/)
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{ \[data-look='frosted'\] \.cal-day \{ border-color: var\(--line\); background: var\(--panel\); \} \}/)
   assert.match(css, /html:is\(\.opaque, \.contrast\)\[data-look='frosted'\] \.cal-day \{ border-color: var\(--line\); background: var\(--panel\); \}/)
+  assert.match(css, /\[data-look='frosted'\] :where\(\.cal-day\)\.past \{/, 'no stronger than the solid fallback after it')
+  assert.match(css, /\[data-look='frosted'\] \.cal-grid \.cal-day\.today \{ border-color: var\(--accent\); \}/, "today's ring over the solid tiles' line")
   assert.doesNotMatch(css, /backdrop-filter/)
   assert.match(css, /\n\.cal-day \{[^}]*border-right: 1px solid var\(--line\)/, 'the other looks’ lines')
 })

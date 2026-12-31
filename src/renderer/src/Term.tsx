@@ -345,6 +345,7 @@ export function Term({
         // attach: the socket's own, not in the api table (callAny)
         const r = await api.callAny('attach', { tab, ...(sizing() && { cols: term.cols, rows: term.rows }), ...(readOnly && { ro: true }), ...(!bridge && NARROW.now() && { lines: 1000 }) /* E33: a phone's: not 50,000 lines over its link */ }) // ro: it can't answer the program's queries (disableStdin), so never the responder
         if (!alive) return
+        cmds?.load([]) // the old screen's: none till this one's are in
         term.reset()
         term.write(r.snapshot, () => (where(), alive && cmds?.load(r.cmds))) // the scroll button as the snapshot leaves it
       } catch (e) {

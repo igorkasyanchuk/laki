@@ -340,7 +340,7 @@ export async function waitTabs(rpc: Rpc, targets: string[], ms: number, every = 
 export function waitSaid(r: { tabs: Waited[]; timedOut: boolean }) {
   const of = (s: string) => r.tabs.filter(t => t.status === s).map(t => `${t.ws}/${t.name}`).join(', ')
   const [asks, stuck, closed] = [of('waiting'), of('stuck'), of('closed')]
-  if (closed) return `${closed} was closed: wait again for the others`
+  if (closed) return `${closed} was closed${asks ? `; ${asks} waits for the user` : ''}${stuck ? `; ${stuck} is stuck` : ''}${of('running') ? ': wait again for the others' : ''}`
   return asks ? `${asks} waits for the user${stuck ? `; ${stuck} is stuck` : ''}` : r.timedOut ? 'still running: call laki_wait again' : stuck ? `${stuck} is stuck: its line says why` : 'all idle'
 }
 // "20m", "90s", "1h", a bare number: minutes
