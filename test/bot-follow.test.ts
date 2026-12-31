@@ -1237,11 +1237,11 @@ test('A114: a given workspace whose PR conflicts: the line says it asks you, lak
   await assert.rejects(rig.rpc('wsUpdate', { ws, fetch: true, ...as }), /only a workspace you started or were given/)
   await assert.rejects(rig.rpc('botArtifactRead', { id: bot.id, path: file.path }), /only its artifacts/)
   assert.deepEqual((await rig.rpc('botArtifacts', { id: bot.id })).filter((f: any) => f.ws === ws), [])
-  // given again and deleted, the task's last workspace: its board goes with it
+  // given again and deleted, the task's last workspace: its board stays for the next one (A335)
   await rig.rpc('botKeepWs', { id: bot.id, ws })
   await board({ op: 'set', key: 'port', value: '5174' })
   await rig.rpc('wsRm', { id: ws, force: true })
-  assert.deepEqual((await rig.rpc('shared', { scope: 'task', op: 'list', task: { bot: bot.id } })).keys, [])
+  assert.deepEqual((await rig.rpc('shared', { scope: 'task', op: 'list', task: { bot: bot.id } })).keys.map((k: any) => [k.key, k.value]), [['port', '5174']])
   // one with no branch of its own to update: said at once, no card
   const here = await rig.rpc('wsNew', { project: p.id, kind: 'local', local: true, preset: 'none', name: 'here' })
   await rig.rpc('botKeepWs', { id: bot.id, ws: here.id })
