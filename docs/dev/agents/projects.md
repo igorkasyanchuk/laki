@@ -153,3 +153,9 @@ spare worktree isn't taken (it has the files already). One made on a held one's 
 A345: a shared MCP server's `Stat.fail` (mcpShare.ts `failed`: a spawn that throws, a start refused or silent, an end Laki didn't
 cause: idle, Restart, a changed env and a stop take it out of `kids` first) is one masked line; a call it answers, or a Restart whose
 initialize succeeds, clears it. `mcpShareFails` gives health.ts a row each, `mcpShareStats` the server's own row in Settings.
+
+R306, `raceBase.ts`: a new worktree's base is settled by `settle` (`synced`: Sync the base branch; then origin's when only origin
+has it). A race's (`wsFan`) is settled once, before its first worktree (`raceTip`), and each racer is cut at that commit
+(`NewWs.tip`, dropped from an RPC as `snap` is: `git worktree add` and `spareTake`), its `base` still the branch; `Workspace.raceBase`
+`{ ref, sha }` keeps it. `raceFrom` (API 525) is Compare's line: the commit, how far the base has gone since as last fetched, or, for
+a race from before, each one's merge base when they differ.

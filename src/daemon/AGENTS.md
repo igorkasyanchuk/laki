@@ -20,6 +20,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/lan.ts` | M54: remote access on the local network: `lanServe` (an HTTPS door on this Mac's address in front of the daemon, only while it runs), `lanNo` (what passes before and after the PIN), `lanCert` (openssl's self-signed certificate, good for that one address), `lanIp` |
 | `src/daemon/main.ts` | HTTP + WebSocket server, auth (token, Origin), the `api` table, `GET /artifact/…` (the artifacts viewer), shutdown |
 | `src/daemon/agentAsks.ts` | an agent's asks of you before its call runs, out of main.ts: `presetAsk`, `rmAsk`, `exposeAsk`, `renameAsk`, `wsRmAsk`, `windowAsk` (the window's id handed to the shot), `cmdAsk`; `Params`, `fromTab` |
+| `src/daemon/raceBase.ts` | R306: a new worktree's base settled (`settle`, `synced`), a race's once for all its racers (`raceTip`), and what Compare says of it (`raceFrom`) |
 | `src/daemon/stash.ts` | C59: drafts put aside, a shelf per workspace or bot (`stashPut`, `stashTake`, `stashRm`, `stashView`) |
 | `src/daemon/stronger.ts` | A231: a Done check or Fix CI that gave up: one turn on a stronger model (`tryStronger`), else the paired agent with the text a draft |
 | `src/daemon/tgAlbum.ts` | M49: a Telegram album's messages gathered into one (`albumAdd`, `albumOf`) |

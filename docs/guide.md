@@ -2078,7 +2078,8 @@ workspace is never hidden: a folded project or group holding it, or the one you 
   notification says when it starts (late, if Laki was closed then). Laki's daemon must be running at that time; it
   doesn't reserve plan usage. Not in a codespace;
 - *Race* (an agent, in a worktree): ＋ adds other presets; each gets a worktree of its own (named
-  `<name>-<preset>`) on the same prompt, and Compare opens (also in a race workspace's menu and ⌘K). Compare shows
+  `<name>-<preset>`) on the same prompt, all from one commit of the base, whatever lands on it meanwhile, and Compare
+  opens (also in a race workspace's menu and ⌘K). Compare shows that commit and how far the base has gone since, and
   each one's status, diff size, last answer and changed files; *Open* goes to it, *Keep this one* archives the
   others (*Undo* in the message brings them back);
 - *Ask me first* (the ? beside the agent picker, ⌥⏎) has Laki AI read the task and the project's memory and ask up to

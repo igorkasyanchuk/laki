@@ -522,6 +522,7 @@ export type Workspace = {
   secretAt?: Record<string, string> // S10: the file each value (its hash's first half) was said not a secret in, for the note in another file's; never in the view
   autoLand?: boolean // merge when green: Laki merges the PR (its project's last way) once all checks pass, no conflicts, not a draft, approved if it must be
   fix?: PRFix // what autoFix/autoReview/autoMerge/autoLand did already
+  raceBase?: { ref: string; sha: string } // R306: the commit all of its race started at, and of which branch
   race?: string // one prompt fanned out to several agents: the workspaces of one race share it (Compare)
   issue?: { number: number; url: string; title: string; body?: string /* C21: its words, cut to 4,000 (pr.ts reviewMessage) */ } // the GitHub issue it was started from (laki new --issue)
   reviewOf?: boolean // F103: made for your review of someone's PR: Archive is next once it's sent
@@ -2447,7 +2448,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 524
+export const API = 525
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

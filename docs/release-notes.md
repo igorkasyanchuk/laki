@@ -60,6 +60,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `laki mcp` no longer lists a workspace's shared facts to a trusted client that can't read them.
 - `laki wait @review` (and `laki_wait`) waits for the agent by its @name, alone or beside workspaces.
 - A bot task's board of facts outlives its workspaces: the next one reads it. With none left it goes 30 days after its bot last read it (the bot is told first), or with *Clear* on the bot's page.
+- A race's agents all start from the same commit, even if something is merged while their worktrees are made; Compare says which, and warns of an older race whose starts differ.
 
 ## 0.118.0 · Dec 30, 2026
 

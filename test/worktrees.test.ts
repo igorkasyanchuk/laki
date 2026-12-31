@@ -1883,3 +1883,47 @@ test('C51: a workspace with another git worktree inside is never archived nor de
   assert.ok((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).archived)
   assert.ok(existsSync(`${ws.path}-2`))
 })
+
+test("R306: a race's workspaces all start at one commit, whatever lands on its base meanwhile, a spare worktree's too; Compare says which; an RPC can't name it", async t => {
+  const rig = await fresh(t)
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd, encoding: 'utf8' }).trim()
+  const bare = join(rig.home, 'origin.git')
+  const up = join(rig.home, 'up')
+  git(rig.home, 'clone', '-q', '--bare', rig.repo, bare)
+  git(rig.repo, 'remote', 'add', 'origin', bare)
+  git(rig.repo, 'fetch', '-q', 'origin')
+  git(rig.home, 'clone', '-q', bare, up)
+  const land = (m: string) => (git(up, 'commit', '-q', '--allow-empty', '-m', m), git(up, 'push', '-q', 'origin', 'HEAD:main'), git(up, 'rev-parse', 'HEAD'))
+  const first = land('before')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { syncBase: 'origin', spareWorktree: true })
+  const spare = join(rig.data, 'worktrees', p.id, '.spare')
+  await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'other' })
+  await until(() => existsSync(join(spare, 'README.md')), 'a spare')
+  const race = rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex', 'pi'], prompt: 'add a footer' })
+  await until(async () => (await rig.rpc('state')).workspaces.some((w: any) => w.race), 'the first of them')
+  const after = land('meanwhile')
+  const all = await race
+  assert.equal(all.length, 3)
+  for (const w of all) assert.deepEqual([w.base, w.raceBase, git(w.path, 'rev-parse', 'HEAD')], ['origin/main', { ref: 'origin/main', sha: first }, first], w.id)
+  git(rig.repo, 'fetch', '-q', 'origin')
+  assert.deepEqual(await rig.rpc('raceFrom', { race: all[0].race }), { ref: 'origin/main', sha: first, ahead: 1 })
+
+  // from a local branch, nothing fetched; a base that isn't there: refused before any of them
+  await rig.rpc('settingsSet', { syncBase: undefined, spareWorktree: false })
+  git(rig.repo, 'branch', 'mine', first)
+  const local = await rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex'], prompt: 'x', base: 'mine' })
+  assert.deepEqual(local.map((w: any) => w.raceBase), [{ ref: 'mine', sha: first }, { ref: 'mine', sha: first }])
+  const had = (await rig.rpc('state')).workspaces.length
+  await assert.rejects(rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex'], prompt: 'x', base: 'nope' }), /base nope not found/)
+  await assert.rejects(rig.rpc('wsFan', { project: p.id, presets: ['claude', 'codex'], prompt: 'x', base: '--upload-pack=x' }), /a branch, not an option/)
+  assert.equal((await rig.rpc('state')).workspaces.length, had)
+
+  // a commit said over an RPC is no start; an older race's, each off its own: said
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'a', base: 'mine', tip: after, race: 'old' })
+  assert.deepEqual([a.raceBase, git(a.path, 'rev-parse', 'HEAD')], [undefined, first])
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'b', base: 'origin/main', race: 'old' })
+  const old = await rig.rpc('raceFrom', { race: 'old' })
+  assert.equal(old.sha, undefined)
+  assert.deepEqual(old.each.map((x: any) => [x.ws, x.sha]).sort(), [[a.id, first], [b.id, after]].sort())
+})

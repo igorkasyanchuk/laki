@@ -6,6 +6,7 @@ import { GateTime } from './GateTime'
 import { linkOptions, nodeState, specMentions } from './nodeState'
 import { accountSwitched } from './accountMove'
 import { BRIEF } from '../../shared/brief'
+import type { RaceFrom } from '../../daemon/raceBase'
 import type { Call, ParamsOf } from '../../shared/api'
 import { reviewFileGo } from './reviewFile'
 import { type AppCtx, backWord, botsAt, botsOf, briefOf, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
@@ -703,6 +704,7 @@ export function Pages({ app }: { app: AppCtx }) {
           api={{
             open: id => (setWsId(id), setDialog(null)),
             changes: id => api.call<Changes>('diff', { ws: id }),
+            from: id => api.call<RaceFrom>('raceFrom', { race: id }),
             keep: async (winner, losers) => {
               if (!(await ask(`Keep ${wsName(winner)}?`, { text: `${losers.map(wsName).join(', ')} ${losers.length === 1 ? 'is' : 'are'} archived: tabs stop and worktrees go (the branches stay).`, ok: 'Archive the others', danger: true }))) return
               const gone: string[] = []

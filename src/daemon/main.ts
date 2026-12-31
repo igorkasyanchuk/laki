@@ -49,7 +49,7 @@ import { mcpAuthTick, mcpSignIn } from './mcpAuth.ts'
 import { mcpRelay } from './mcpRelay.ts'
 import { mcpShareEnvAgain, mcpShareHttp, mcpShareLogs, mcpShareRestart, mcpShareStats, mcpShareStop } from './mcpShare.ts'
 import * as shipMod from './ship.ts'
-import * as draftsMod from './drafts.ts'; import * as stashMod from './stash.ts'; import { botsDailyNow } from './botsDaily.ts'
+import * as draftsMod from './drafts.ts'; import * as stashMod from './stash.ts'; import { raceFrom } from './raceBase.ts'; import { botsDailyNow } from './botsDaily.ts'
 import * as leadMod from './lead.ts'
 import * as archiveMod from './archive.ts'
 import * as laterMod from './later.ts'
@@ -451,7 +451,7 @@ const api = {
   quickNew: (p: In<typeof core.quickNew>) => core.quickNew(p),
   wsRm: async (p: { id: string; dropArtifacts?: boolean; allowLose?: boolean; from?: unknown; caller?: unknown }) => (await wsRmAsk(p), core.alone(core.findWs(String(p.id ?? '')), async () => (trashed => core.wsRm(p.id, { dropArtifacts: p.dropArtifacts === true }).then(r => (turnsTidy(), trashed || r.detached || r.left ? { ok: true, ...(trashed && { trashed }), ...r } : undefined), e => Promise.resolve(trashed && untrash(String(p.id))).then(() => Promise.reject(e))))(await trashKeep(core.findWs(String(p.id ?? '')), { allowLose: p.allowLose === true && !core.agentCaller(p.from) })))), // trashKeep (wsTrash.ts): first, its files still there (git couldn't keep them: refused, nothing deleted, unless allowLose: the user's); { trashed }: the toast's Undo; the delete failed: out of the trash again // turnsTidy: its kept turns' refs (F1); dropArtifacts (C5): its artifacts not kept
   wsPeek: (p: { id: string }) => core.wsPeek(p.id), // what Delete would take with it (the app's question)
-  overlapCheck: (p: { ws?: unknown; from?: unknown; byClient?: unknown }) => filesMod.overlapCheck(String(p.ws ?? '')).then(cs => (me => (me || p.byClient ? cs.filter(c => !c.ws || c.ws === me || !(w => w && phoneMod.hidden(w))(core.state.workspaces.find(w => w.id === c.ws))) : cs))(core.agentCaller(p.from))), // the workspace menu's Check overlaps: each edit other worktrees (or its base) make too; an agent's or a client's, less Recording mode's private ones
+  raceFrom: (p: In<typeof raceFrom>) => raceFrom(p), overlapCheck: (p: { ws?: unknown; from?: unknown; byClient?: unknown }) => filesMod.overlapCheck(String(p.ws ?? '')).then(cs => (me => (me || p.byClient ? cs.filter(c => !c.ws || c.ws === me || !(w => w && phoneMod.hidden(w))(core.state.workspaces.find(w => w.id === c.ws))) : cs))(core.agentCaller(p.from))), // the workspace menu's Check overlaps: each edit other worktrees (or its base) make too; an agent's or a client's, less Recording mode's private ones
   wsStat: (p: In<typeof filesMod.wsStat>) => filesMod.wsStat(p), wsOverview: (p: In<typeof filesMod.wsOverview>) => filesMod.wsOverview(p), // F279: every session's branch, after one fetch a repository; a row's hover card: its diff's size now
   splitPlan: (p: In<typeof filesMod.splitPlan>) => filesMod.splitPlan(p), // X9: laki split --dry: its diff as layers, a plan only
   wsToProject: (p: In<typeof core.wsToProject>) => core.wsToProject(p), // No project's: its folder a project

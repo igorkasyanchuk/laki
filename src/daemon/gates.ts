@@ -405,6 +405,7 @@ export const GATES: Record<string, Gate> = {
   noteUpload: { who: 'from', agent: { no: "change the user's notes" }, remote: 'full' },
   noticeShow: { who: 'from', agent: 'ok', remote: 'full' },
   openIn: { who: 'from', agent: 'own', remote: 'full' },
+  raceFrom: { who: 'from', agent: { no: "read where a race's workspaces started" }, remote: 'answer', read: true }, // R306: Compare's
   overlapCheck: { who: 'from', agent: 'own', remote: 'answer', read: true, client: { scope: 'read', ws: 'ws' } }, // a client's: laki_diff's overlaps, nothing its state and diff don't say
   passkeyChallenge: { who: 'from', agent: { no: "use remote access's passkeys (a paired device's)" }, remote: 'answer', read: true },
   passkeyOptions: { who: 'from', agent: { no: "use remote access's passkeys (a paired device's)" }, remote: 'answer', read: true },
