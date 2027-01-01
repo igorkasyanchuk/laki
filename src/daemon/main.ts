@@ -1683,7 +1683,7 @@ Object.assign(scheduleMod.botHooks, {
   stop: botsMod.runStop, picks: botsMod.runPicks, waits: id => aiWake.waits(botsMod.botChat(id)), // W66: that run's ask alone; W113
   report: botsMod.botReport, say: botsMod.botSay, // W7: say: a line of its own (its routine's events past their most)
   tick: botWork.botsTick,
-  tidy: botWork.botTidy, // W5
+  tidy: botWork.botTidy, locked: vaultMod.vaultLocked, // W5, W119
 } satisfies typeof scheduleMod.botHooks)
 scheduleMod.reportHooks.ai = (from, text) => {
   const rpc = asAgent(from)

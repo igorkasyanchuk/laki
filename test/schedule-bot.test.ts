@@ -3,6 +3,8 @@
 // report to a bot (reportTo 'bot:<id>') is one line in its chat; a deleted bot's task is off with its note
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { providerDown } from '../src/daemon/aiRetry.ts'
@@ -370,4 +372,77 @@ test('W114: a bot’s run that asks waits, over a restart, past its time limit; 
   await until(async () => (await newest()).state === 'stopped', 'its question gone')
   assert.equal((await newest()).said, 'never answered')
   await until(async () => (await started()).join() === '2,3', "on 'any' alone")
+})
+
+test("W119: a bot's routine whose vault secret is locked waits for it: logged by its short name, no turn; unlocked, one turn; one that used none, and Run now, go at once", async t => {
+  const got: string[] = []
+  const site = createServer((q, r) => (got.push(String(q.headers['x-key'])), r.end('ok')))
+  await new Promise<void>(ok => site.listen(0, '127.0.0.1', ok))
+  t.after(() => site.close())
+  const url = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`
+  // a turn that says Nightly sends the secret, then answers; any other only answers
+  const or = await openrouter(t, [], body => {
+    const last = body.messages.at(-1)
+    const user = JSON.stringify(body.messages.findLast((m: any) => m.role === 'user')?.content ?? '')
+    return last.role !== 'tool' && user.includes('Nightly') ? reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_bot_http', arguments: JSON.stringify({ url, headers: { 'x-key': '{{vault:WEB_TOKEN}}' } }) } }] }) : reply({ content: 'Checked.' })
+  })
+  const rig = await fresh(t, { env: { LAKI_KEYCHAIN: '1', LAKI_RUN_ENDED_MS: '200' } })
+  writeFileSync(join(rig.home, 'bin', 'security'), readFileSync(new URL('./fakes/keychain-security', import.meta.url), 'utf8'), { mode: 0o755 })
+  const fake = (op: string, v: string) => (op === 'wrap' ? Buffer.from([...v].reverse().join('')).toString('base64') : [...Buffer.from(v, 'base64').toString()].reverse().join(''))
+  const window_ = async () => {
+    const app = await rig.connect()
+    app.ws.on('message', raw => (m => m.ev === 'kcWrap' && void app.call('kcWrapped', { req: m.req, value: fake(m.op, m.value) }))(JSON.parse(String(raw))))
+    await app.call('kcWrapper', {}), await app.call('kcWrapper', { on: true })
+    return app
+  }
+  const first = await window_()
+  await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true, aiEndpoint: { url: or.url, model: 'fake' } })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  await rig.rpc('botSet', { id: bot.id, backend: 'endpoint' })
+  await rig.rpc('botVaultSet', { id: bot.id, name: 'WEB_TOKEN', sites: url.slice(7, -1), value: 'fake-secret-web' })
+  await until(() => readFileSync(join(rig.home, 'keychain', `Laki AI__bot:${bot.id}:WEB_TOKEN`), 'utf8').startsWith('v10:'), 'wrapped')
+  const task = (name: string, when: string) => rig.rpc('scheduleSet', { askBot: bot.id, name, prompt: name, when })
+  const runs = async (id: string) => ((await rig.rpc('state')).runs ?? []).filter((r: any) => r.schedule === id)
+  const kept = async (id: string) => (await rig.rpc('state')).schedules.find((x: any) => x.id === id)
+  const a = await task('Nightly', 'every day at 2am')
+  const b = await task('Plain', 'every day at 2am')
+  await rig.rpc('scheduleTick', { now: a.next })
+  for (const x of [a, b]) await until(async () => (await runs(x.id)).some((r: any) => r.state === 'done'), `${x.name} done`)
+  assert.deepEqual(got, ['fake-secret-web'])
+  assert.deepEqual([(await kept(a.id)).vaultUsed, (await kept(b.id)).vaultUsed], [['WEB_TOKEN'], undefined])
+  await rig.rpc('scheduleSet', { id: a.id, prompt: 'Nightly, and the docs' })
+  await rig.rpc('scheduleSet', { id: b.id, prompt: 'Plain, and the docs' }) // both their next time again
+  assert.deepEqual((await kept(a.id)).vaultUsed, ['WEB_TOKEN'], 'an edit keeps it')
+  first.ws.close()
+  await rig.stop()
+  await rig.start() // no window: the vault's secret is wrapped, and not read yet
+  const next = (await kept(a.id)).next
+  await rig.rpc('scheduleTick', { now: next })
+  await until(async () => (await runs(b.id)).length === 2, 'the plain one went')
+  const w = (await runs(a.id))[0]
+  assert.equal(w.what, "waiting for locked secrets (WEB_TOKEN (Helper's vault)) (open Laki or allow in Settings › Security › With Laki closed)")
+  assert.deepEqual([(await kept(a.id)).again.why, (await kept(a.id)).again.names], ['secret', [`bot:${bot.id}:WEB_TOKEN`]])
+  await until(async () => (await runs(b.id))[0].state === 'done', 'the plain one done')
+  const asks = () => or.hits.filter(h => JSON.stringify(h.body.messages.findLast((m: any) => m.role === 'user')).includes('Nightly') && h.body.messages.at(-1).role === 'user').length
+  let was = asks()
+  await rig.rpc('scheduleTick', { now: next + 10 * 60e3 })
+  assert.deepEqual([asks(), got.length], [was, 1], 'no turn')
+  await rig.rpc('scheduleRun', { id: a.id })
+  await until(() => asks() === was + 1, 'Run now: asked at once')
+  await until(async () => (await runs(a.id))[0].state === 'done', 'and done, without it')
+  assert.deepEqual([got.length, (await kept(a.id)).again], [1, undefined], 'the run that waited was it')
+  await rig.rpc('scheduleTick', { now: (await kept(a.id)).next })
+  assert.equal((await kept(a.id)).again?.why, 'secret', 'its next time waits again')
+  was = asks()
+  await window_()
+  await until(() => got.length === 2, 'sent once unlocked')
+  await until(async () => (await runs(a.id))[0].state === 'done', 'done')
+  await sleep(500)
+  assert.deepEqual([asks(), got.length, (await kept(a.id)).again], [was + 1, 2, undefined], 'one turn')
+  assert.ok(!rig.out.includes('fake-secret-web'))
+  // another bot: its vault is its own
+  const other = await rig.rpc('botAdd', { name: 'Other' })
+  await rig.rpc('scheduleSet', { id: a.id, askBot: other.id })
+  assert.equal((await kept(a.id)).vaultUsed, undefined)
 })

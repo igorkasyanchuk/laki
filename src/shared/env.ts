@@ -74,8 +74,10 @@ export function leaveTab(env: Record<string, string | undefined>) {
 // a key-store name (envKeys.ts, keychain.ts) as you'd read it: the variable and where it's set, or what the secret is.
 // Names only, never a value (the view's secretsLocked, secretsHeld; alerts.ts lockedNotice)
 const KEY_NAMES: Record<string, string> = { openrouter: "Laki AI's OpenRouter key", endpoint: "Laki AI's endpoint key", telegram: "the Telegram bot's token", 'push:url': "the phone push's URL", 'push:replyTopic': "the phone push's reply topic", 'proxy:out': 'the outbound proxy', 'widget-secrets': "the extensions' secrets", 'remote:e2e': "remote access's secret" }
-export function secretLabel(n: string, project: (id: string) => string = id => id) {
+export function secretLabel(n: string, project: (id: string) => string = id => id, bots?: readonly { id: string; name: string }[]) {
   if (KEY_NAMES[n]) return KEY_NAMES[n]
+  const v = /^bot:([^:]+):(.+)$/.exec(n) // W119: a bot's vault's
+  if (v) return `${v[2]} (${bots?.find(b => b.id === v[1])?.name ?? 'a bot'}'s vault)`
   const m = /^env:(?:project:([^:]+):)?(?:(profile|mcp):([^:]+):)?(.+)$/.exec(n)
   if (!m) return n.startsWith('quota-') ? "a plan limit source's token" : n.replace(/^secret:/, '')
   const where = [m[2] && `${m[2] === 'mcp' ? 'MCP server' : 'profile'} ${m[3]}`, m[1] && `project ${project(m[1])}`].filter(Boolean).join(', ')

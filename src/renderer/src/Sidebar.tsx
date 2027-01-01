@@ -63,7 +63,7 @@ const springOff = (key?: string) => void ((!key || spring?.key === key) && (clea
 const secretWaits = (view: View) =>
   (view.schedules ?? [])
     .filter(x => x.again?.why === 'secret' && x.on && !x.archived)
-    .map(x => ({ ...x, again: { ...x.again!, names: x.again!.names?.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id)) } }))
+    .map(x => ({ ...x, again: { ...x.again!, names: x.again!.names?.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id, view.bots)) } }))
 
 // the sidebar's filter: which workspaces it shows (none on: all). only: the projects picked that are still here (one
 // archived or removed meanwhile counts as none)

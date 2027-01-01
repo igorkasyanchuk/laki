@@ -633,7 +633,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                           {s.check && <span className="tag" data-tip={`Runs first, its output in the prompt; nothing to do, no agent: ${s.check.slice(0, 200)}`}>checks first</span>}
                           {s.base && <span className="tag">off {s.base}</span>}
                           {s.noSetup && <span className="tag">no setup</span>}
-                          {s.again?.why === 'secret' && <span className="tag" data-tip={`Waiting for locked secrets${s.again.names?.length ? `: ${s.again.names.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id)).join(', ')}` : ''}. Open Laki, or Run now runs it without them`}>waiting for secrets{s.again.missed ? ` · ${s.again.missed} missed` : ''}</span>}
+                          {s.again?.why === 'secret' && <span className="tag" data-tip={`Waiting for locked secrets${s.again.names?.length ? `: ${s.again.names.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id, view.bots)).join(', ')}` : ''}. Open Laki, or Run now runs it without them`}>waiting for secrets{s.again.missed ? ` · ${s.again.missed} missed` : ''}</span>}
                           {!!s.kept && <span className="tag" data-tip="Older runs past its keep that weren't archived: uncommitted work, an open PR, pinned or an agent at work">{s.kept} older {s.kept === 1 ? 'run' : 'runs'} kept: they have work</span>}
                         </>
                       )}

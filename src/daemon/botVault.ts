@@ -12,10 +12,10 @@ import { now } from '../shared/clock.ts'
 import type { Bot, HealthRow } from '../shared/types.ts'
 import { aiCard, aiTurn } from './ai.ts'
 import { botAct } from './botActs.ts'
-import { botDir, findBot, turnChat } from './bots.ts'
+import { botDir, botMemo, findBot, turnChat } from './bots.ts'
 import { changed, log, save, state } from './core.ts'
 import { botVaultLog, vaultUsed, vaultUses } from './vaultLog.ts'
-import { keyFiles, keyRead, keyState, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
+import { keyFiles, keyRead, keysLocked, keyState, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
 import { MAX_TEXT } from './files.ts'
 import { fetchPublic, loopHost, ownPorts } from './netAddr.ts'
 
@@ -164,6 +164,18 @@ export const vaultRows = (at = now()): HealthRow[] =>
 // secret's sites hold the host, in the body only for one the user let go there (body: a site that echoes what it's sent,
 // a gist or an issue, would publish it); https (http for this Mac); a redirect only to where the same holds; the
 // answer capped and each of its values swapped for [vault:NAME]
+// W119: the names a routine's turn asks to send (allowed there, sent or locked), kept on its task: its next run waits for
+// one that's locked (schedule.ts needed, by vaultLocked), as an agent's task waits for its env's
+const USED_MAX = 20
+function routineUses(b: Bot, chat: string | undefined, names: Set<string>) {
+  const memo = names.size ? botMemo(b.id, chat) : undefined
+  const s = memo?.kind === 'routine' ? state.schedules?.find(x => x.id === memo.ref && x.askBot === b.id) : undefined
+  const more = s && [...names].filter(n => !s.vaultUsed?.includes(n))
+  if (more?.length) (s!.vaultUsed = [...(s!.vaultUsed ?? []), ...more].slice(-USED_MAX)), save()
+}
+// those of a bot's names that are locked now: each read first (keysLocked has only what was read since the daemon started)
+export const vaultLocked = (id: string, names: string[]) =>
+  (b => (b?.vault ?? []).filter(v => names.includes(v.name) && (valueOf(b!, v.name), keysLocked().includes(item(b!, v.name)))).map(v => item(b!, v.name)))(state.bots?.find(x => x.id === id))
 export async function botHttp(o: { bot?: string; botChat?: string; method?: string; url?: string; headers?: Record<string, unknown>; body?: string }) {
   if (typeof o.bot !== 'string' || !o.bot) throw new Error("only in a bot's chat")
   const b = findBot(o.bot)
@@ -227,6 +239,7 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
       for (const n of used) if (!allowed(b.vault!.find(v => v.name === n)!)) throw new Error(`${n} is not for ${u.hostname}: its sites are ${b.vault!.find(v => v.name === n)!.sites.join(', ')}`)
       return u
     }
+    routineUses(b, o.botChat, used)
     const fill = (s: string) => s.replace(VAULT_REF, (_, n: string) => {
       const v = valueOf(b, n)
       if (!v) throw new Error(`${n} ${NO_VALUE[(s => (s === 'ok' ? 'unknown' : s))(stateOf(b, n))]}`)

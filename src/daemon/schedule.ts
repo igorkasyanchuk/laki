@@ -23,7 +23,7 @@ import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
 import { agentTab, adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, saveFlush, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { stopTurn } from './stopWhy.ts'
-import { keptEnv } from '../shared/env.ts'
+import { keptEnv, secretLabel } from '../shared/env.ts'
 import { backTo, MOST, type Review, reviewWords } from './eventLists.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
@@ -238,7 +238,7 @@ function archiveSet(s: Schedule, on: boolean) {
 // report's line for it (false: it's gone or off)
 // W7: say, a line of the bot's own in its chat (its routine's events past their most a day)
 type BotAsks = { chat: string; id: string; text: string }
-export const botHooks: { held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string; against?: string; cost?: number; asks?: BotAsks }>; picks?: (run: string, asks: BotAsks) => void /* W114: its question answered: botRunEnded */; stop?: (id: string, run: string) => void; waits?: (id: string) => boolean /* W113: its turn waits for your answer */; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
+export const botHooks: { locked?: (id: string, names: string[]) => string[] /* W119: botVault.ts vaultLocked */; held?: (id: string, o: { run?: string; schedule?: string }) => string | undefined /* A131: a run that waits for its bot's spend or plan: why, till when */; may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void, o?: { origin?: string; memo?: MemoryFrom }, keep?: { run: string }) => Promise<{ text?: string; against?: string; cost?: number; asks?: BotAsks }>; picks?: (run: string, asks: BotAsks) => void /* W114: its question answered: botRunEnded */; stop?: (id: string, run: string) => void; waits?: (id: string) => boolean /* W113: its turn waits for your answer */; report?: (id: string, what: string, quoted?: string) => boolean; say?: (id: string, text: string) => void; tick?: (now: number) => void; tidy?: (id: string) => Promise<string> /* W5: Tidy memory's run (botWork.ts botTidy) */ } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -395,6 +395,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   // edit ends any wait)
   if (s.noSecrets != null && typeof s.noSecrets !== 'boolean') throw new Error('noSecrets? true or false')
   if (!s.noSecrets) delete s.noSecrets
+  if (s.askBot !== old?.askBot) delete s.vaultUsed // W119: another bot's vault
   if (s.important != null && typeof s.important !== 'boolean') throw new Error('important? true or false')
   if (!s.important) delete s.important
   const unwait = !!s.noSecrets && !old?.noSecrets && old?.again?.why === 'secret' && s.on && !s.archived && !o.archived && !safeOn() ? old.again : undefined
@@ -1519,12 +1520,12 @@ async function startRun(s: Schedule, now: number, o: RunOpts): Promise<ScheduleR
     // its env's secrets still locked (keychain.ts: wrapped, no window to unwrap them): it waits for them (secretsBack
     // starts it as a window unwraps them), and says so; Run now, and a task set to run without them (noSecrets), runs
     // without. Names only, never a value. While it waits, each time that passes is counted (again.missed: Needs you's row)
-    const missing = s.askBot ? [] : lockedFor(s) // a bot's ask has no env
+    const missing = lockedFor(s)
     const cur = missing.length && !o.asked && !s.noSecrets ? live(s) : undefined
     if (cur) {
       lockedNotice(`Scheduled task "${s.name || s.id}" is waiting`, missing)
       const was = cur.again?.why === 'secret' ? cur.again : undefined
-      if (defer(cur, r, { at: 0, why: 'secret', since: was?.since ?? now, missed: (was?.missed ?? 0) + 1, names: missing }, o)) Object.assign(r, { retry: 0, what: 'waiting for locked secrets (open Laki or allow in Settings › Security › With Laki closed)' })
+      if (defer(cur, r, { at: 0, why: 'secret', since: was?.since ?? now, missed: (was?.missed ?? 0) + 1, names: missing }, o)) Object.assign(r, { retry: 0, what: `waiting for locked secrets${s.askBot ? ` (${missing.map(n => secretLabel(n, undefined, state.bots)).join(', ')})` : ''} (open Laki or allow in Settings › Security › With Laki closed)` })
       return logRun(r)
     }
     lockedNotice(`Scheduled task "${s.name || s.id}" ran without them`, missing)
@@ -1813,7 +1814,7 @@ export async function scheduleTick(now = clock()) {
 
 // the Keychain secrets a task's run would get that are still locked (keychain.ts: wrapped, no window to unwrap them):
 // Settings' env, its project's, the outbound proxy's. Names only
-const needed = (s: Schedule) => keysLocked().filter(n => /^env:(?!project:)/.test(n) || n.startsWith(`env:project:${s.project}:`) || n === 'proxy:out')
+const needed = (s: Schedule) => s.askBot ? (s.vaultUsed?.length ? (botHooks.locked?.(s.askBot, s.vaultUsed) ?? []) : []) /* W119: what its runs used of its bot's vault; a bot's ask has no env */ : keysLocked().filter(n => /^env:(?!project:)/.test(n) || n.startsWith(`env:project:${s.project}:`) || n === 'proxy:out')
 const lockedFor = (s: Schedule) => (wrapping() ? [] : needed(s)) // a window that wraps: it unwraps them (as it connects)
 // a run that waited for locked secrets (why secret): started once a window has unwrapped all it needs (each unwrap
 // tells: the first of several isn't enough), before its next time (past it, the tick's run of that time waits instead)

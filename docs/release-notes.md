@@ -21,6 +21,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A button on a pushed question still works after Laki restarts, as long as the agent still asks the same; one that moved on says so.
 - A bot that asks you counts and shows where an agent does: the Dock, the menu bar and its Inbox (its options answer there), and a bubble.
 - A task on GitHub's events hears every review, PR, issue and failed CI run since its last look, not just the newest ones; past 150 its run log says so.
+- A bot's routine that needs a secret of its vault waits while it's locked (Laki's window closed) and runs once as you open Laki, instead of failing.
 
 ## 0.121.0 · Jan 1, 2027
 
