@@ -609,6 +609,10 @@ if [ ${#MAC[@]} -gt 0 ]; then
     mark memory
     apart "the memory budget (npm run mem)" --app="$ROOT/$OUT/$HOSTMAC/Laki.app"
     APP=$ROOT/$OUT/$HOSTMAC/Laki.app npm run mem || die "over the memory budget: no release. Smaller, or raised on purpose: npm run mem -- --write"
+    # E45: the big world too, once it has a budget
+    if node -e 'process.exit(require("./package.json").lakiMem.big ? 0 : 1)'; then
+      APP=$ROOT/$OUT/$HOSTMAC/Laki.app npm run mem -- --big || die "over the big world's memory budget: no release. Smaller, or raised on purpose: npm run mem -- --big --write"
+    else echo "    no budget for the big world yet: npm run mem -- --big --write (the middle of three runs)"; fi
   fi
   else skipped "the packaged app's smoke test and the memory budget are"; linuxWait; fi
 fi
