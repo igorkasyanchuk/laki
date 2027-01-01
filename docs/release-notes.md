@@ -25,6 +25,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An opened step in a bot's chat says what it did (*Ran: run the tests*, *Read: notes.md*), never the command, a path or a secret, and never on a phone. Settings › AI turns it off.
 - A PDF in Artifacts takes the whole window, with its pages at the side, *Fit page* (9) and a page by its number (G).
 - Bird view has the Board's filter (a project, words), and both keep your words and, on Back, the place you stood.
+- A Markdown or Word artifact shown big is a centered page with its headings beside it.
 
 ## 0.121.0 · Jan 1, 2027
 

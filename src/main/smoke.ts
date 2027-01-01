@@ -703,11 +703,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => hasText('.settings-main .pr-badge[data-tone=def]', 'default')],
     // U26: the Artifacts strip with files of three kinds: a chip each with its count; Screenshots: only those cards
     ['art-chips', async () => {
+      const part = (n: string) => `## ${n}\n\n${'Totals round to cents, each line on its own.\n\n'.repeat(14)}`
+      const REVIEW = `# Review\n\n| a | b |\n|---|---|\n| ${'wide '.repeat(8)} | 2 |\n\n${part('Why')}### A smaller one\n\n${part('How')}${part('When')}` // art-sheet's headings
       await key('Escape')()
       const w = await named('fix-cart-total')
       if (!w.storage) throw new Error('fix-cart-total has no storage folder')
       const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
-      for (const [f, body] of [['screenshots/home.png', png], ['screenshots/cart.png', png], ['reports/review.md', '# Review\n'], ['reports/charts.md', CHARTS], ['data/sales.csv', 'day,total\nmon,3\ntue,5\n']] as const) {
+      for (const [f, body] of [['screenshots/home.png', png], ['screenshots/cart.png', png], ['reports/review.md', REVIEW], ['reports/charts.md', CHARTS], ['data/sales.csv', 'day,total\nmon,3\ntue,5\n']] as const) {
         mkdirSync(join(w.storage, f, '..'), { recursive: true })
         writeFileSync(join(w.storage, f), body)
       }
@@ -803,6 +805,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await js("document.querySelector('.modal .art-draft input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
     }, async () => (await hasText('.modal .art-draft button', 'Say by when')) && (await has('.modal .text-notes-over .art-n')) && (await js<boolean>("CSS.highlights.get('laki-notes')?.size === 1 && [...document.querySelectorAll('.modal .buttons button.primary')].some(b => !b.disabled && b.textContent.trim() === 'Send to the agent (1)')"))],
     ['art-doc-off', key('Escape'), async () => !(await has('.modal'))],
+    // V95: a Markdown report as a centered page, its headings beside it, the one clicked marked; no Outline button then
+    ['art-sheet', async () => {
+      await report('review.md') // art-chips' own
+      await waitFor(() => js<boolean>("document.querySelectorAll('.doc-toc button').length === 5 && document.querySelector('.doc-toc [aria-current]')?.textContent === 'Review'"), 'its headings beside it')
+      const b = await js<{ w: number; left: number; right: number; toc: number; out: boolean }>("(r => { const m = document.querySelector('.art-big').getBoundingClientRect(), t = document.querySelector('.doc-toc').getBoundingClientRect(); return { w: r.width, left: r.left - m.left, right: m.right - r.right, toc: r.left - t.right, out: [...document.querySelectorAll('.modal .doc-outline')].some(x => x.offsetParent) } })(document.querySelector('.doc-sheet').getBoundingClientRect())")
+      if (b.w > 761 || b.toc < 0 || b.toc > 40 || b.out) throw new Error(JSON.stringify(b))
+      await clickText('.doc-toc button', 'When')
+    }, () => js<boolean>("document.querySelector('.doc-toc [aria-current]')?.textContent === 'When' && document.querySelector('.art-big').scrollWidth <= document.querySelector('.art-big').clientWidth + 1")],
+    ['art-sheet-off', key('Escape'), async () => !(await has('.modal'))],
     // U152: a page from the strip has the viewer's tools: 3 is a phone's width; written again, Reload says so and it stays
     ['art-page', async () => {
       const c = await named('fix-cart-total')

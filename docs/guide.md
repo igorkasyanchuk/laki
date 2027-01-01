@@ -1830,7 +1830,7 @@ line, after the tab restarts.
 browser; a ```` ```mermaid ```` block as its diagram, PR descriptions too: ⌘-scroll or a pinch zooms it, a drag pans,
 its corner's + − *Fit* do the same on a click or a tap, a double click fits it again) or *Raw* (its lines, numbered); the switch is
 in its header and remembered; *Outline* (⌘⇧O while the preview has the keyboard) lists the rendered page's headings by
-level under *Go to heading…*: type to filter, ↑↓ and ⏎ to go there (a Markdown artifact has it too, in its viewer and its big view). An HTML
+level under *Go to heading…*: type to filter, ↑↓ and ⏎ to go there (a Markdown or Word artifact has it too; shown big it stands as a page in the middle with its headings in a list beside it, the one you're in marked, and the button is there only where the list has no room). An HTML
 file's right click (Files, Changes, the Review tab) and the 🌐 on its row have *View as page*: the file as it is in the
 worktree now, in a sandboxed frame, with the CSS, scripts and pictures beside it (its scripts run and fetch nothing;
 *Source* shows its text, *Reload* loads it again after a change to its CSS or script, *Back* closes it; a project's

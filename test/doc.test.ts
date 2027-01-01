@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { DOC_BLOCKS, readDoc } from '../src/daemon/doc.ts'
+import { headingsOf } from '../src/renderer/src/headings.ts'
 import { itemMark, listsOf } from '../src/shared/docList.ts'
 import { shared } from './helpers.ts'
 import { zip } from './zip.ts'
@@ -90,4 +91,11 @@ test('fileRead: a .docx as text; a .doc, an encrypted one, a zip bomb, a zip wit
   assert.match((await read('other.docx', zip({ 'word/other.xml': 'x' }))).why, /Not a Word document/)
   assert.match((await read('text.docx', Buffer.from('just text'))).why, /Not a Word document/)
   assert.equal((await read('bomb.docx', zip({ 'word/document.xml': Buffer.alloc(80 << 20, 32) }))).why, 'Too big to show here')
+})
+
+test('V95: a drawn page’s headings in order, their levels from the shallowest there is; an empty one left out; none: none', () => {
+  const root = (...hs: [string, string][]) => ({ querySelectorAll: () => hs.map(([tagName, textContent]) => ({ tagName, textContent })) }) as never
+  const of = (...hs: [string, string][]) => headingsOf(root(...hs)).map(h => [h.level, h.text])
+  assert.deepEqual(of(['H2', ' Plan '], ['H4', 'Steps'], ['H3', '  '], ['H2', 'Risks']), [[0, 'Plan'], [2, 'Steps'], [0, 'Risks']])
+  assert.deepEqual([of(), headingsOf(null)], [[], []])
 })

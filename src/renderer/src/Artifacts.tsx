@@ -13,6 +13,7 @@ import type { PdfDoc } from '../../daemon/pdf'
 import { fileOf, openKeptLink } from './api'
 import { agentsOwn, type ArtChip, artMarkCard, artNewer, artPick, artStale, CHIPS, csvHead, inSight, lakiRows } from './artChips'
 import { recentGroups } from './fold'
+import { DocPage } from './docPage'
 import { Markdown, outlineItems } from './MarkdownView'
 import { Modal, VIEWED } from './panels'
 import { pinched, unpinched } from './pinch'
@@ -224,10 +225,12 @@ export function ArtifactPane({ ws, path, page, read, stamp, wt, hosts, allow, on
         ) : md === null ? (
           <span className="muted small">Loading…</span>
         ) : typeof md === 'string' ? (
-          <div ref={tn.box} className={`art-md${tn.on ? ' text-noted' : ''}`}>
-            <Markdown src={md} />
-            {tn.over}
-          </div>
+          <DocPage>
+            <div ref={tn.box} className={`art-md${tn.on ? ' text-noted' : ''}`}>
+              <Markdown src={md} />
+              {tn.over}
+            </div>
+          </DocPage>
         ) : (
           <span className="warn small">{md.error}</span>
         )}
@@ -235,7 +238,7 @@ export function ArtifactPane({ ws, path, page, read, stamp, wt, hosts, allow, on
       {cm.notes}
       {tn.notes}
       {extra}
-      <div className="buttons">
+      <div className={`buttons${html ? '' : ' doc-foot'}`}>
         {html ? (
           <HtmlTools size={size} onSize={setSize} comment={cm.buttons} onReload={() => setN(x => x + 1)} onCanvas={onCanvas}>
             <span className="muted small grow">{wt ? 'The file as it is in the worktree now: a commit’s or the PR’s may differ. Sandboxed: its scripts run; it can’t read Laki or your files' : html ? 'Sandboxed: its scripts run; it can’t read Laki or your files' : ''}</span>
@@ -246,7 +249,7 @@ export function ArtifactPane({ ws, path, page, read, stamp, wt, hosts, allow, on
             <span className="muted small grow">{wt ? 'The file as it is in the worktree now: a commit’s or the PR’s may differ. Sandboxed: its scripts run; it can’t read Laki or your files' : html ? 'Sandboxed: its scripts run; it can’t read Laki or your files' : ''}</span>
           </>
         )}
-        {!html && typeof md === 'string' && <button data-tip="Go to heading…" onClick={e => openMenu(e, outlineItems(e.currentTarget.closest('.modal')))}>Outline</button>}
+        {!html && typeof md === 'string' && <button className="doc-outline" data-tip="Go to heading…" onClick={e => openMenu(e, outlineItems(e.currentTarget.closest('.modal')))}>Outline</button>}
         {onSource && <button onClick={onSource} data-tip="Its text in the side panel's preview">Source</button>}
         {onReveal && <button onClick={onReveal}>Show in Finder</button>}
         {onExternal && <button onClick={onExternal}>Open in the browser</button>}
@@ -462,7 +465,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     if ('error' in c) return <span className="warn small">{c.error}</span>
     if (c.image) return full ? <BigPic key={f.path} src={c.image} alt={f.path} /> : <img src={c.image} alt={f.path} />
     if (c.text !== undefined && !full && /\.(csv|tsv)$/i.test(f.path)) return <DataHead path={f.path} text={c.text} whole={!c.cut} />
-    if (c.text !== undefined) return full && MD.test(f.path) ? <div ref={tn.box} className={`art-md${tn.on ? ' text-noted' : ''}`}><Markdown src={c.text} html />{tn.over}</div> : <pre>{full ? c.text : c.text.split('\n').slice(0, 12).join('\n')}</pre>
+    if (c.text !== undefined) return full && MD.test(f.path) ? <DocPage key={f.path}><div ref={tn.box} className={`art-md${tn.on ? ' text-noted' : ''}`}><Markdown src={c.text} html />{tn.over}</div></DocPage> : <pre>{full ? c.text : c.text.split('\n').slice(0, 12).join('\n')}</pre>
     if (c.pdf?.pages.length && !full) return <img src={c.pdf.pages[0].image} alt={f.path} /> // its first page
     if (full && c.pdf?.pages.length)
       return (
@@ -475,12 +478,14 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     if (c.doc && !full) return <pre>{c.doc.blocks.slice(0, 12).map(b => (b.k === 'row' ? b.cells.join('  ') : b.k === 'li' ? `${'  '.repeat(b.n ?? 0)}${itemMark(b)} ${b.t}` : b.t)).join('\n')}</pre>
     if (c.doc)
       return (
-        <div ref={tn.box} className={`art-md${tn.on ? ' text-noted' : ''}`}>
-          <Suspense fallback={null}>
-            <DocView key={f.path} doc={c.doc} onOpen={a.open && (() => a.open!(f.path))} />
-          </Suspense>
-          {tn.over}
-        </div>
+        <DocPage key={f.path}>
+          <div ref={tn.box} className={`art-md${tn.on ? ' text-noted' : ''}`}>
+            <Suspense fallback={null}>
+              <DocView key={f.path} doc={c.doc} onOpen={a.open && (() => a.open!(f.path))} />
+            </Suspense>
+            {tn.over}
+          </div>
+        </DocPage>
       )
     if (full && c.slides)
       return (
@@ -746,7 +751,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
           )}
           {cm.notes}
           {tn.notes}
-          <div className="buttons art-foot">
+          <div className={`buttons art-foot${atWords ? ' doc-foot' : ''}`}>
             {(l =>
               l ? (
                 // a kept link: no file to show in Finder or Files
@@ -764,7 +769,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
                     </button>
                   )}
                   <span className="muted small grow">{sizeText(at.size)} · {new Date(at.at).toLocaleString()}</span>
-                  {/\.(md|markdown)$/i.test(at.path) && <button data-tip="Go to heading…" onClick={e => openMenu(e, outlineItems(e.currentTarget.closest('.modal')))}>Outline</button>}
+                  {atWords && <button className="doc-outline" data-tip="Go to heading…" onClick={e => openMenu(e, outlineItems(e.currentTarget.closest('.modal')))}>Outline</button>}
                   {a.external && VIEWED.test(at.path) && <button onClick={() => a.external!(at.path)}>Open in the browser</button>}
                   {a.reveal && !card(at) && <button onClick={() => a.reveal!(at.path)}>Show in Finder</button>}
                   {a.files && <button onClick={() => (setBig(null), a.files!())}>Open in Files</button>}
