@@ -1966,6 +1966,11 @@ The box shows the commit it leaves in the base: the PR's title and number, then 
 Laki's own parts, then the project's commit trailers. Change it there, or tick *Use GitHub's text, in this project*. *Merge when green*, the
 merge queue in Laki and an agent's merge use the same text; a rebase and GitHub's own merge queue keep GitHub's.
 
+A failure that isn't the code's is run again first: when every failed job's log says its runner stopped or ran out of disk,
+the network gave up in a step that only installs or fetches, or only tests Laki knows as flaky failed, *Fix failing CI* re-runs
+the failed jobs, once a commit, and tells no one (*CI re-run* says why). Red again, the agent gets it, told about the re-run.
+In doubt, or with the project's *Approve* off (re-running is under it), the agent gets it at once.
+
 What *Fix failing CI* sends of a job's log is the failure itself: the failed tests by name and file (node:test, Jest, Vitest,
 pytest, RSpec, Go), the lines around the first error and a short end; jobs that fail alike (a matrix) are one, with the others
 named. Nothing it recognizes: the log's last 80 lines.

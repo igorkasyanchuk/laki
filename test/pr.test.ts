@@ -1916,3 +1916,44 @@ test('F280: Update and Ship stopped by a lock git left: its words reach the wind
   assert.equal(await rig.rpc('gitLock', { ws: ws.id, said }), null)
   assert.deepEqual(await rig.rpc('wsUpdate', { ws: ws.id }), { merged: true })
 })
+
+// F173: a failure that isn't the code's: its failed jobs again once, no message; red again: the agent, told of the re-run
+test('F173: a job the network failed is re-run once, without a message; failing again it goes to the agent; not without the permission', async t => {
+  const rig = await world(t)
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const pr = (n: number, conclusion = 'FAILURE', status = 'COMPLETED') => {
+    writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 9, state: 'OPEN', url: 'https://github.com/o/r/pull/9', headRefOid: 'c1', statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status, conclusion, detailsUrl: job(n) }] }))
+    writeFileSync(join(gh, 'checks.json'), JSON.stringify([{ name: 'test', bucket: 'fail', link: job(n) }]))
+  }
+  const line = (text: string) => `test\tRun npm ci\t2026-10-06T10:00:00.1234567Z ${text}`
+  const net = [line('##[group]Run npm ci'), line('npm ci'), line('shell: /usr/bin/bash -e {0}'), line('##[endgroup]'), line('npm error code ECONNRESET'), line('##[error]Process completed with exit code 1.')].join('\n')
+  for (const n of [1, 2]) writeFileSync(join(gh, `run-${n}.log`), net)
+  pr(1)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', noSetup: true })
+  const w = async () => (await rig.rpc('state')).workspaces.find((x: { id: string }) => x.id === ws.id)
+  const reruns = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith('gh run rerun'))
+  await until(async () => (await rig.tab(ws.id, 'claude'))?.status === 'idle', 'its agent is up')
+  await rig.rpc('wsSet', { id: ws.id, autoFix: true })
+  await until(async () => (await w()).fix?.rerun?.head === 'c1', 're-run')
+  assert.deepEqual([reruns().length, (await w()).fix.ci, (await w()).fix.rerun.why], [1, undefined, 'the network, ECONNRESET while installing'])
+  await rig.rpc('prRefresh') // the old result still shown: waits
+  assert.deepEqual([reruns().length, (await w()).fix.ci], [1, undefined])
+  // a restart between keeps it: no second re-run
+  await rig.stop()
+  await rig.start()
+  pr(1, '', 'IN_PROGRESS')
+  await rig.rpc('prRefresh')
+  assert.equal((await w()).fix.rerun.head, 'c1')
+  pr(2)
+  await rig.rpc('prRefresh')
+  await until(async () => (await w()).fix?.ci === 'c1', 'sent to its agent')
+  assert.deepEqual([reruns().length, (await w()).fix.tries], [1, 1])
+  // a new commit, its re-run not allowed in the project: straight to its agent
+  await rig.rpc('projectSet', { id: p.id, config: { pr: { approve: false } } })
+  writeFileSync(join(gh, 'pr.json'), readFileSync(join(gh, 'pr.json'), 'utf8').replace('"c1"', '"c2"'))
+  await rig.rpc('prRefresh')
+  await until(async () => (await w()).fix?.ci === 'c2', 'sent')
+  assert.deepEqual([reruns().length, (await w()).fix.rerun.head], [1, 'c1'])
+})

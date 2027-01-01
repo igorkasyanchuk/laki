@@ -227,3 +227,14 @@ test('B38: two questions, or a kept card and its question, are one; a permission
   const hid = { workspaces: [{ id: 'w9', project: 'p', private: true }], tabs: [], projects: [{ id: 'p' }], settings: { recording: true }, bots: [botOf({ cards: [card], ask: { id: 'c1', text: 'Delete the branch?', options: [], open: true } })] } as never
   assert.equal(badgeOf(hid), 0)
 })
+
+test('F173: a failed CI run again before the agent: says why, until it passes or is sent', () => {
+  const pr = { number: 7, url: 'u', state: 'OPEN', checks: 'pending', head: 'c1' }
+  const rerun = { head: 'c1', why: 'its runner was lost', at: 1, jobs: ['1'] }
+  const step = (p: object, fix: object, o: object = { autoFix: true }) => nextStep(ws({ pr: { ...pr, ...p }, fix: { pr: 7, rerun, ...fix }, ...o }), [])
+  assert.deepEqual([step({}, {})?.label, step({}, {})?.tip], ['CI re-run', 'CI re-run: its runner was lost. Nothing is sent to the agent unless it fails again'])
+  assert.equal(step({ checks: 'fail' }, {})?.label, 'CI re-run', 'its old result still shown')
+  assert.equal(step({ checks: 'fail' }, { ci: 'c1' })?.label, 'Fix CI', 'sent')
+  assert.equal(step({ head: 'c2' }, {})?.label, 'CI runs', "another commit's")
+  assert.equal(step({}, {}, {})?.label, 'CI runs', 'the switch off')
+})

@@ -57,3 +57,8 @@ From scans.md's PRs (pr.ts, ship.ts): what Laki does with a PR's checks past rea
   codes kept (`shared/sgr.ts`), `redact`ed without them (a line that held a secret loses its colors), `cut` in words. `ciErrors` (ciLog.ts:
   the same walk as `ciExcerpt`'s first error, a run one place, 50 at most) are where it opens and F8 goes; `logPaths.ts` finds the workspace's files in a line.
   GitHub Actions only: a GitLab job has no Log button.
+- F173, *Fix failing CI*'s own re-run (`ciRerun.ts` `rerunFirst`, from `autoPR` before `prFix`): `shared/ciWhy.ts` `ciWhy` on each failed job's
+  log (6 at most, one without a job id: the code's): `runner`, `network` (only under a command that installs or fetches, no other command's
+  error beside it), `flaky` (every failed test in `Project.flakes`), else `code`; several jobs: all of them. Not the code's: `rerunFailed`
+  (prRerun's inner part, its permission asked first), once the run's other jobs end. `PRFix.rerun`: the head, why, the job ids (the same ones
+  still red within 10 minutes: the old result), the flaky tests (`flakySeen` once it passes). Code: `prFix` gets the logs read, no second download.

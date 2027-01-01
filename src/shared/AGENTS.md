@@ -13,6 +13,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/flowSubject.ts` | W120: the PR or issue a workflow run is about, from its address; the runs' search by it |
 | `src/shared/flowWords.ts` | a workflow's block kinds, exits, whole-line keys and run statuses: what the window needs before the Workflows page (highlight.ts, the status bar); workflow.ts gives them too |
 | `src/shared/ciLog.ts` | R305: `ciExcerpt`, `ciTexts`: what an agent reads of failed CI jobs' logs: the failed tests, the first error, the end; alike ones as one |
+| `src/shared/ciWhy.ts` | F173: why a CI job failed: its runner, the network while installing, known flaky tests, or the code |
 | `src/shared/race.ts` | V110: `raceFacts`: what Compare says of each racer, the better one per row where it's fair, the files only it changed |
 | `src/shared/sgr.ts` | V109: a log line's own colors: `keepSgr` (every other escape out), `noEsc`, `sgrParts` (pieces with a class) |
 | `src/shared/cursorHook.ts` | cursor-agent as an agent: `cursorHook` (its hooks' JSON as Laki's states: its chat's id, a turn's start, its end and last answer from its transcript, Esc's two stops as one interrupted), `cursorAnswer`, `cursorModels` (`cursor-agent models`) (`test/cursor.test.ts`) |
