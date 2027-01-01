@@ -107,6 +107,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/ghAccount.ts` | C52: a project's own GitHub account among gh's (`Project.ghAccount`): `ghRun` (core's `exec` and the gh calls around it) and `ghTab` (its tabs' GH_TOKEN), the token from `gh auth token` in memory 10 minutes; `ghAccounts` for the setting |
 | `src/daemon/ghQueue.ts` | R231: GitHub's own merge queue: whether a base has one (`hasQueue`, kept 10 minutes), a PR's place in it at a scan (`queueLook`), why it left |
 | `src/daemon/pr.ts` | branches followed, PR scans, `autoPR` and the PR switches' messages, merge when green, the side panel's PR calls |
+| `src/daemon/lockMerge.ts` | F176: a merge of the base that conflicts only in lock files: made again by their own tool and committed, else put back |
 | `src/daemon/ciRerun.ts` | F173: Fix failing CI's own re-run, once a commit, of a failure that isn't the code's |
 | `src/daemon/ciWhole.ts` | V109: a failed job's whole log for the window: 5,000 lines or 1 MB, colors kept, secrets masked |
 | `src/daemon/gitlab.ts` | GitLab through glab: `forgeOf` (a project's origin), its MR as a `PR` (`forge: 'gitlab'`), pipeline jobs as checks, the MR actions, issues, Ship's `shipMr` |

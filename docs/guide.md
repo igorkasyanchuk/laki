@@ -176,6 +176,9 @@ changing it: [AGENTS.md](../AGENTS.md).
   conflict, the conflicts chip (the PR's, or one beside *↓n*) says where, *2 files, 3 places*; its click lists each
   file with its places and kind (content, delete/modify, rename), and one opens it in the Review tab (a lock file:
   regenerate it). The message its agent gets names them too.
+  A merge that conflicts only in lock files (package-lock.json, pnpm-lock.yaml, Cargo.lock, uv.lock) needs no agent: Laki
+  takes the base's file, has its own tool make it again (no install scripts run) and commits the merge; the message has *Undo*.
+  Should that fail, everything goes back and the agent is asked, with why. *Fix merge conflicts* does the same and pushes it.
 - A git command that stopped halfway (sleep, a restart, a full disk) leaves a lock file, and Ship, *Update* and commits fail
   on it from then on. Laki names it: left over, *Remove lock and try again* takes it away and goes on; while a git still runs
   in that repository, or under a minute after it was made, Laki says who holds it and leaves it. An agent can't remove one.

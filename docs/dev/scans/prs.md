@@ -215,3 +215,15 @@ for it; the next one leaves that merge to it (`landing`). The same step asked ag
 twice (widgetEvents.ts `going`).
 - F115: the commit a merge leaves: `mergeText` (shared/mergeText.ts, pure) from the PR's title, body and `trailersOf`, given to `gh pr merge --subject --body` (glab: `--squash-message`, `--message`) by `merge`, the one
   place every merge goes through. The box's words come as `prAct`'s `text` (an agent's `text` is ignored); `'github'` is kept as the project's `config.mergeText`. `mergeBox` (`mergeText` over RPC) fills the box: null with GitHub's merge queue or no title yet.
+
+## A merge that conflicts only in lock files (F176)
+
+`lockMerge.ts` `lockMerge(ws, ready, fork)`, from `wsUpdate`'s merge (not its rebase) and, as `lockPush`, from `autoPR`'s autoMerge before
+`prFix`: `canRebuild` (each conflict a `package-lock.json`, `pnpm-lock.yaml`, `Cargo.lock` or `uv.lock`, content against content, its tool on the
+login PATH), a clean folder, no agent at work, no paused merge. `git merge --no-commit`, the base's lock file, the tool in its folder (3 minutes,
+no install scripts, no .pnpmfile, no package built), only lock files changed, then the commit (`SAFE_GIT`: no hooks). Anything else: what the tool left
+goes, `merge --abort`, and the agent's message has why (`lockSaid`, fenced). An agent in the wrapper sandbox: the tool runs in it (`wrapCmd`); one
+with a sandbox of its own, a fork's PR, an SSH host, a workspace of some folders: the agent's as ever. `lockPush` only when HEAD is the PR's head:
+it pushes the merge as the switch tells the agent to, never by force. Undo (`wsUpdate` `how: 'undo'`): while HEAD is that merge, clean and not
+pushed, `reset --keep`; which merge is in memory.
+

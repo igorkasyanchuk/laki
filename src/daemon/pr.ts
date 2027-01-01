@@ -25,6 +25,7 @@ import { ciTexts } from '../shared/ciLog.ts'
 import { ciWhole } from './ciWhole.ts'
 import { rerunFirst } from './ciRerun.ts'
 import { flakySeen } from './flaky.ts'
+import { lockMerge, lockPush, lockSaid, lockUndo } from './lockMerge.ts'
 import { envScan } from './envMissing.ts'
 import { diff, genMark, inside, MAX_TEXT, mergeCheck, mergeClean, scanStats, textOf } from './files.ts'
 import { ghRepo } from './codespace.ts'
@@ -1184,8 +1185,14 @@ async function autoPR(ws: Workspace, pr: PR) {
         if (merges - 1 <= max) overToYou(ws, `Merge conflicts remain after ${max} tries`)
         wsLog(ws, `fix conflicts: still there after ${max} tries: over to you`)
         Object.assign(f, { merge: pr.head, merges })
-      } else if (await prFix({ ws: ws.id, what: 'conflict' }, true).then(() => true, e => (log(`fix conflicts ${ws.id}: ${e.message}`), wsLog(ws, `fix conflicts: not sent: ${e.message}`), false)))
-        Object.assign(f, { merge: pr.head, merges })
+      } else {
+        // F176: only lock files: merged and pushed by Laki, no agent woken
+        const lock: Awaited<ReturnType<typeof lockPush>> = await lockPush(ws, pr, { busy: () => atWork(ws, 'merge'), open: () => noneOpen(ws, 'merge') }).catch((e: Error) => ({ why: e.message }))
+        if (lock.why) wsLog(ws, `fix conflicts: lock files: ${lock.why}`)
+        if (lock.done) Object.assign(f, { merge: pr.head }), wsLog(ws, `fix conflicts: merged ${ws.base} in and pushed, made again: ${lock.done.map(pathShown).join(', ')}; nothing sent`), void scanStats(ws.id)
+        else if (await prFix({ ws: ws.id, what: 'conflict' }, true, undefined, { line: lockSaid(lock.why) }).then(() => true, e => (log(`fix conflicts ${ws.id}: ${e.message}`), wsLog(ws, `fix conflicts: not sent: ${e.message}`), false)))
+          Object.assign(f, { merge: pr.head, merges })
+      }
     } else wsLog(ws, pr.conflict ? `fix conflicts: already sent for ${pr.head?.slice(0, 7)}: waiting for a push` : 'fix conflicts: GitHub is still working out whether it merges')
   }
   if (ws.autoReview && !lab) {
@@ -1306,6 +1313,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
     return { [o.how === 'abort' ? 'aborted' : 'continued']: op.kind }
   }
   if (o.how === 'pull') return pullIn(ws, o.from?.tab) // F100
+  if (o.how === 'undo') return (r => (void scanStats(ws.id), r))(await lockUndo(ws, { busy, open: () => noneOpen(ws, 'undo') })) // F176
   if (ws.kind !== 'worktree' || !ws.base) throw new Error(`${ws.id} has no base branch to update from`)
   gitGuard(ws, 'updated') // a planted rebase todo or submodule config: before its git runs
   noneOpen(ws, 'update')
@@ -1335,7 +1343,12 @@ export async function wsUpdate(o: { ws: string; how?: unknown; fetch?: boolean /
     })
     return { rebased: true, ...(await locks(`rebased onto ${ws.base}`)) }
   }
-  if ((await mergeClean(ws)) === false) return { ...tellAgent(ws, `This branch is behind ${ws.base}, and merging it in conflicts. Merge it in (git merge ${ws.base}; no rebase, no force push), resolve the conflicts keeping what both sides meant, run what you can locally, commit the merge, then say what you changed.` + (await conflictLines(ws))), told: true }
+  if ((await mergeClean(ws)) === false) {
+    const lock = await lockMerge(ws, { busy, open: () => noneOpen(ws, 'update') }, !!prs.get(ws.id)?.cross) // F176
+    if (lock.files) return { merged: true, rebuilt: lock.files.map(pathShown), ...(await locks(`merged ${ws.base} in, its lock files made again`)) }
+    if (lock.why) wsLog(ws, `update: lock files not made again: ${lock.why}`)
+    return { ...tellAgent(ws, `This branch is behind ${ws.base}, and merging it in conflicts. Merge it in (git merge ${ws.base}; no rebase, no force push), resolve the conflicts keeping what both sides meant, run what you can locally, commit the merge, then say what you changed.` + (await conflictLines(ws)) + lockSaid(lock.why)), told: true }
+  }
   busy()
   await git(ws, ...SAFE_GIT, 'merge', '--no-edit', ws.base).catch(async e => {
     await putBack(ws, 'merge', e) // merge-tree had no answer and it conflicts: put back as it was
@@ -1402,7 +1415,7 @@ export async function prFix(o: { ws: string; what: FixWhat; job?: string }, auto
   if (!pr) throw new Error(`${ws.id} has no PR`)
   if (o.what === 'conflict') {
     if (!pr.conflict) throw new Error(`PR #${pr.number} has no merge conflicts`)
-    return tell(ws, prPrompt('conflict', pr) + (await conflictLines(ws)), auto)
+    return tell(ws, prPrompt('conflict', pr) + (await conflictLines(ws)) + (first.line ?? ''), auto)
   }
   if (o.what === 'review') {
     const { threads, notes } = await reviewThreads(ws, pr.number)
