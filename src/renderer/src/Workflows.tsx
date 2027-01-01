@@ -30,6 +30,9 @@ import { ShownDialog } from './Shown'
 import { Modal } from './panels'
 import { type At, atOf, editBlock, navOf, type Sel } from './wfNav'
 export type { Sel } from './wfNav'
+import { flowFollow } from '../../shared/flowFollow'
+import { maskSecrets } from '../../shared/secrets'
+import { draftAppend } from './drafts'
 import { DiffFind, DiffRows, lineClass } from './Diff'
 import { keyTip, Ghosts, ask, choose, Icon, IconButton, keep, load, type MenuItem, Page, Switch, useMenu, ScrollEdge } from './ui'
 import './stats.css'
@@ -2024,6 +2027,13 @@ function RunView({ id, entry, item, onOpenFlow, ahead, api, pname, ws, tabs, onG
     const t = tabOfBlock(id)
     if (t && r.ws && api.openTab) api.openTab(r.ws, t)
   }
+  // C39: its agent's own chat goes on, a line of how it ended in the box there; no run starts
+  const follow = () => void flowFollow(r, {
+    open: t => !!r.ws && !!api.openTab && tabs.includes(t),
+    draft: (tab, text) => draftAppend(tab, maskSecrets(text), (id, x) => api.call('tabDraft', { tab: id, ...(x !== undefined && { text: x }) })),
+    go: t => api.openTab!(r.ws!, t),
+    say: api.toast,
+  }).catch((e: Error) => api.toast(e.message))
   const answer = (n: number) => api.call('flowAnswer', { id, n, text: typed }).then(x => (setTyped(''), setR(x)), e => api.toast((e as Error).message))
   const first = () => api.call('flowFirst', { id }).then(setR, e => api.toast((e as Error).message))
   const stop = async () => (await ask('Stop this run?', { text: 'Its agents stay as they are, in their tabs.', ok: 'Stop', danger: true })) && api.call('flowStop', { id }).then(setR, e => api.toast((e as Error).message))
@@ -2095,6 +2105,11 @@ function RunView({ id, entry, item, onOpenFlow, ahead, api, pname, ws, tabs, onG
         {over && !r.sim && (
           <button className="btn" onClick={() => onAgain(r.id)} data-tip="A new run: its task and inputs, the workflow as it is now. A block’s right click: Run from here">
             <Icon name="refresh" size={11} /> Run again
+          </button>
+        )}
+        {over && !r.sim && Object.keys(r.tabs).length > 0 && (
+          <button className="btn" onClick={follow} data-tip="Goes on in its agent's own chat: how it ended is put in the box there, not sent. No new run">
+            <Icon name="reply" size={11} /> Follow up
           </button>
         )}
         <IconButton icon="trash" title="Delete this run" className="danger" onClick={() => onDelete(entry ?? flowView(r))} />

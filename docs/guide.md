@@ -2820,7 +2820,8 @@ until you pick: *Stop the run* stops its turn, and at twice the budget Laki stop
 another for that run (`laki flow run … --budget "30 min, $2"`), and a run shows its turns, time and cost against them.
 A dry run says its budget and never stops for it. An ended run's *Run again* (also its row's ⋯, `laki flow
 again <run>`) starts a new one with its task and inputs on the workflow as it's saved now, the point when you fixed
-the workflow. A block's right click in an ended run, *Run from here* (`--from <block>`), goes on from that block in
+the workflow. *Follow up* goes on in its agent's own chat instead: that tab opens with a line of how the run ended in
+its box, not sent, and no run starts; with no tab of it open, it says so. A block's right click in an ended run, *Run from here* (`--from <block>`), goes on from that block in
 the same workspace with the run's variables, so the agents before it don't run (or cost) again (its head says *Continued
 from <run>*; what an earlier block answered stays only when it still fits the workflow as it is now); once its worktree is
 archived, Restore it first (or Run again). A run stopped by a restart goes on at its block: an agent whose chat

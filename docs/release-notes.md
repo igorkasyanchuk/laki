@@ -32,6 +32,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A branch that conflicts with its base only in a lock file is merged by Laki itself: it makes the lock file again, with an Undo, and asks the agent only when that fails.
 - The Reader shows how far a long MCP call is, when its server says so.
 - Sign out of one MCP server, beside its Sign in and in What it sees: the agent's own logout, after a confirm.
+- An ended workflow run has Follow up: it opens its agent's own chat with a line of how the run ended in the box, and starts no new run.
 
 ## 0.121.0 · Jan 1, 2027
 
