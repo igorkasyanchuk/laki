@@ -436,7 +436,7 @@ function Checks({ pr, onOpen, onLog, onRerun }: { pr: PRInfo; onOpen: (url: stri
           <div className="pr-check-row">
             {row}
             {log && (
-              <button className="pr-send" data-tip="The end of its failed steps' log" onClick={() => onLog!(c)}>
+              <button className="pr-send" data-tip="Its failed steps' log, at the first error" onClick={() => onLog!(c)}>
                 <Icon name="fileText" /> Log
               </button>
             )}

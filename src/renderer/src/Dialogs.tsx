@@ -29,7 +29,7 @@ import { showAside, showDrop, showNow, showOpen, showPick, showTouched } from '.
 import { QR, SharePop } from './Tunnel'
 import { ToolsDialog } from './WsTools'
 import { phoneOn } from './PanelApis'
-import { GitOpStrip, ReplyPop, moreOf, ScriptLogs, Logs, type Meme, NewWorkspace, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, CiLog } from './panels'
+import { GitOpStrip, ReplyPop, moreOf, ScriptLogs, Logs, type Meme, NewWorkspace, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes } from './panels'
 import type * as Rare from './panelsRare'
 import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
 import { DeskPage } from './Desk'
@@ -124,6 +124,7 @@ const AddProject = lazyPart<Parameters<typeof Rare.AddProject>[0]>(() => rare().
 const ImportChats = lazyPart<Parameters<typeof Rare.ImportChats>[0]>(() => rare().then(m => m.ImportChats))
 const ImportWorktrees = lazyPart<Parameters<typeof Rare.ImportWorktrees>[0]>(() => rare().then(m => m.ImportWorktrees))
 const ArtifactsBar = lazyPart<Parameters<typeof ArtifactsBarOf>[0]>(() => import('./Artifacts').then(m => m.ArtifactsBar)) // loaded as it opens
+const CiLog = lazyPart(() => import('./CiLog').then(m => m.default)) // V109
 const ArtifactView = lazyPart<ArtifactProps>(() => import('./Artifacts').then(m => m.ArtifactView))
 const SettingsPage = lazyPage(() => PRELOAD.settings().then(m => m.SettingsPage), 'Settings')
 const WhatItSees = lazy(() => PRELOAD.settings().then(m => ({ default: m.WhatItSees }))) // F6's, from Info: with Settings' chunk
@@ -1300,7 +1301,9 @@ export function Dialogs({ app }: { app: AppCtx }) {
           key={dialog.job}
           name={dialog.name}
           url={dialog.url}
-          load={() => api.call<string>('prLog', { ws: w.id, job: dialog.job }) /* its failure shows in it, not as a toast */}
+          load={() => api.call<string | { text: string; cut?: string }>('prLog', { ws: w.id, job: dialog.job, whole: true }) /* its failure shows in it, not as a toast */}
+          files={() => api.call<{ files: string[] }>('files', { ws: w.id }).then(r => r.files)}
+          onFile={(path, line) => (setDialog(null), panelApi(w).preview(path, line))}
           onSend={() => prFix(w, 'ci', dialog.job)}
           onOpen={openExternal}
           copy={copy}

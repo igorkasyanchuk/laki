@@ -22,6 +22,7 @@ import { agentSaid } from './worked.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
 import { ciTexts } from '../shared/ciLog.ts'
+import { ciWhole } from './ciWhole.ts'
 import { envScan } from './envMissing.ts'
 import { diff, genMark, inside, MAX_TEXT, mergeCheck, mergeClean, scanStats, textOf } from './files.ts'
 import { ghRepo } from './codespace.ts'
@@ -1340,30 +1341,28 @@ const rawLog = async (at: At, job: string) =>
   (await exec(at, 'gh', ['run', 'view', '--job', job, '--log-failed'], { timeout: 30000, maxBuffer: 32 << 20 }).catch(e => {
     throw new Error(`gh couldn't read the log: ${String(e.stderr || '').trim().split('\n')[0] || (e.killed ? 'no answer in 30 s' : 'it failed')}`)
   })).stdout
-const plain = (l: string) => l.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/^[^\t]*\t[^\t]*\t\S+ ?/, '')
-async function failedLog(at: At, job: string, steps = false) {
+const GH_START = /^[^\t]*\t[^\t]*\t\S+ ?/ // gh's job, step and time before each line
+const plain = (l: string) => l.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(GH_START, '')
+// each step's name where its lines start; clean: a line without gh's own start
+function stepped(lines: string[], clean: (l: string) => string) {
   let step: string | undefined
-  return (await rawLog(at, job))
-    .trimEnd()
-    .split('\n')
-    .slice(-80)
-    .flatMap(l => {
-      const s = /^[^\t]*\t([^\t]*)\t/.exec(l)?.[1]
-      const head = steps && s !== undefined && s !== step ? [`▸ ${(step = s)}`] : []
-      return [...head, plain(l)]
-    })
-    .join('\n')
-    .trim()
+  return lines.flatMap(l => {
+    const s = /^[^\t]*\t([^\t]*)\t/.exec(l)?.[1]
+    return [...(s !== undefined && s !== step ? [`▸ ${(step = s)}`] : []), clean(l)]
+  })
 }
+const failedLog = async (at: At, job: string) => stepped((await rawLog(at, job)).trimEnd().split('\n').slice(-80), plain).join('\n').trim()
 
 
-// prLog: a failing check's log for the app (Info's and Review's Log), its steps named
-export async function prLog(o: { ws: string; job: string }) {
+// prLog: a failing check's log for the app (Info's and Review's Log), its steps named; whole (V109): all of it, with its
+// colors and masked (ciWhole.ts)
+export async function prLog(o: { ws: string; job: string; whole?: boolean }): Promise<string | { text: string; cut?: string }> {
   const ws = findWs(o.ws)
   if (!prs.get(ws.id)) throw new Error(`${ws.id} has no PR`)
   const job = String(o.job ?? '')
   if (!/^\d+$/.test(job)) throw new Error('job: a GitHub Actions job id')
-  return failedLog(ws, job, true)
+  if (o.whole === true) return ciWhole(stepped((await rawLog(ws, job)).trimEnd().split('\n'), l => l.replace(GH_START, '')))
+  return failedLog(ws, job)
 }
 
 // prFix sends the PR's failing CI (with the end of the failed GitHub Actions logs), its open review comments or its

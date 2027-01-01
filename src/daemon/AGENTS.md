@@ -107,6 +107,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/ghAccount.ts` | C52: a project's own GitHub account among gh's (`Project.ghAccount`): `ghRun` (core's `exec` and the gh calls around it) and `ghTab` (its tabs' GH_TOKEN), the token from `gh auth token` in memory 10 minutes; `ghAccounts` for the setting |
 | `src/daemon/ghQueue.ts` | R231: GitHub's own merge queue: whether a base has one (`hasQueue`, kept 10 minutes), a PR's place in it at a scan (`queueLook`), why it left |
 | `src/daemon/pr.ts` | branches followed, PR scans, `autoPR` and the PR switches' messages, merge when green, the side panel's PR calls |
+| `src/daemon/ciWhole.ts` | V109: a failed job's whole log for the window: 5,000 lines or 1 MB, colors kept, secrets masked |
 | `src/daemon/gitlab.ts` | GitLab through glab: `forgeOf` (a project's origin), its MR as a `PR` (`forge: 'gitlab'`), pipeline jobs as checks, the MR actions, issues, Ship's `shipMr` |
 | `src/daemon/files.ts` | the diff against the base and its size (`statOf`; its `fp`, a mark of the diff's content, A4), `splitPlan` (X9: laki split --dry's files and their imports for shared/split.ts), Changes' revert and redo, the side panel's files; `mergeCheck` (#C1): where merging the base in conflicts, each file's places and kind |
 | `src/daemon/fileMoves.ts` | U184: the Files tab's rename, duplicate and delete (`fileMove`, `fileCopy`, `fileRm`), its Undo kept by files.ts `keepUndo` |

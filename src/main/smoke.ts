@@ -1953,6 +1953,22 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await typeIn('.side-panel .sp-tools input', 'crtjs')
     }, () => js<boolean>("(r => !!r && /cart\\.js/.test(r.textContent) && r.querySelectorAll('b').length === 5)(document.querySelector('.side-panel .sp-tree .sp-row .sp-name'))")],
     ['files-back', async () => (await typeIn('.side-panel .sp-tools input', ''), await click('.side-panel [role=tab][aria-label="Changes"]')()), '.side-panel :is(.sp-row, .sp-change)'],
+    // V109: a failing check's log opens at its first error, F8 to the next; the file it names opens at its line
+    ['ci-log', async () => {
+      const ws = (await named('fix-cart-total')).id
+      await link(`laki://ws/${ws}`)()
+      if (!(await has('.side-panel'))) await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', metaKey: true, altKey: true, bubbles: true, cancelable: true }))")
+      await waitFor(() => has('.side-panel [role=tab][aria-label="Info"]'), 'the panel')
+      await click('.side-panel [role=tab][aria-label="Info"]')()
+      await waitFor(() => hasText('.side-panel button.pr-send', 'Log'), "the failing check's Log")
+      await clickText('.side-panel button.pr-send', 'Log')
+      await waitFor(() => hasText('.ci-log .ci-err.on', 'total rounds to cents'), 'the first error')
+      await js("document.querySelector('.ci-log').dispatchEvent(new KeyboardEvent('keydown', { key: 'F8', bubbles: true, cancelable: true }))")
+      await waitFor(() => hasText('.ci-log-at ~ .row [role=status]', 'error 2 of'), 'the next one')
+      await waitFor(() => has('.ci-log .ci-ref'), 'the file it names')
+    }, () => js<boolean>("!!document.querySelector('.ci-log .sg-green') && document.querySelector('.ci-log').scrollWidth <= document.querySelector('.ci-log').clientWidth + 1")],
+    ['ci-log-file', click('.ci-log .ci-ref'), async () => !(await has('.ci-log')) && (await has('.side-panel .preview, .preview'))],
+    ['ci-log-off', async () => (await key('Escape')(), await click('.side-panel [role=tab][aria-label="Changes"]')()), '.side-panel :is(.sp-row, .sp-change)'],
     ['preview-shut', () => js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', metaKey: true, altKey: true, bubbles: true, cancelable: true }))"), async () => !(await has('.web-tools'))],
     // V9: behind another app the accent's fills and the picked row go neutral (the status colors don't); then back
     ['inactive', async () => (await key('Escape')(), w.webContents.send('front', false)), () => js<boolean>("document.documentElement.classList.contains('away') && getComputedStyle(document.querySelector('.app')).getPropertyValue('--accent').trim() !== getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")],

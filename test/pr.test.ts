@@ -103,6 +103,9 @@ test("a failing check's log: prLog's tail with its steps named, refused without 
   const setup = Array.from({ length: 5 }, (_, i) => `setup ${i + 5}`)
   const tests = [...Array.from({ length: 74 }, (_, i) => `test ${i}`), 'expected 2, got 3']
   assert.equal(await rig.rpc('prLog', { ws: ws.id, job: '1' }), ['▸ Set up job', ...setup, '▸ Run npm test', ...tests].join('\n'))
+  // V109: the dialog's: all of it, its colors kept; what an agent is sent stays the short one (below)
+  const whole = await rig.rpc('prLog', { ws: ws.id, job: '1', whole: true })
+  assert.deepEqual(whole, { text: ['▸ Set up job', ...Array.from({ length: 10 }, (_, i) => `setup ${i}`), '▸ Run npm test', ...tests.slice(0, -1), '\x1b[31mexpected 2, got 3\x1b[0m'].join('\n') })
   await assert.rejects(rig.rpc('prLog', { ws: ws.id, job: '--web' }), /job: a GitHub Actions job id/)
   await assert.rejects(rig.rpc('prLog', { ws: ws.id, job: 3 }), /^Error: gh couldn't read the log: failed to get run log: HTTP 404: Not Found/)
 

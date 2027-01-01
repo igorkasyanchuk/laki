@@ -3104,7 +3104,6 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .log-run > summary { cursor: var(--cur-act); }
 .log-step { margin: 6px 0 10px 14px; }
 .log-step > .log-line { margin-top: 4px; max-height: 360px; overflow: auto; }
-.ci-log { margin-top: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* a CSV file's Table (SidePanel.tsx CsvTable) */
 .csv { min-width: max-content; }
 .csv table { border-collapse: collapse; font: var(--fs-2)/1.4 var(--mono); }

@@ -19,20 +19,38 @@ const EXIT = /Process completed with exit code|\bJob failed: exit/i // that it f
 const OVER = /^(?:Post job cleanup|Cleaning up|##\[group\]Post )/ // what runs after the failure: not it
 export type CiExcerpt = { tests?: TestFails; first?: { line: number; of: number; text: string; why: string }; tail: string }
 
-export function ciExcerpt(log: string): CiExcerpt {
-  const lines = log.trimEnd().split('\n').map(l => (l.length > LINE ? `${l.slice(0, LINE)}…` : l))
-  const tests = testFails(lines.join('\n')) // cut lines: a test's name may be any length
+// the lines that say an error, in order, up to where the cleanup begins
+function* errorsIn(lines: string[], bad: RegExp): Generator<number, undefined> {
   const stop = lines.findIndex(l => OVER.test(l))
   // a GitHub step's own script and env, printed before it runs: an echo "error: …" there is none. Known by its shell: or
   // with: line, which a group the script opens itself (::group::Run tests) hasn't
   let script = -1 // its last line
-  const head = (i: number) => {
-    if (!lines[i].startsWith('##[group]Run ')) return
-    let end = i + 1
-    while (end < lines.length && !/^##\[(?:end)?group\]/.test(lines[end])) end++
-    if (lines.slice(i, end).some(l => /^(?:shell: |with:$)/.test(l))) script = end
+  for (let i = 0; i < (stop < 0 ? lines.length : stop); i++) {
+    if (lines[i].startsWith('##[group]Run ')) {
+      let end = i + 1
+      while (end < lines.length && !/^##\[(?:end)?group\]/.test(lines[end])) end++
+      if (lines.slice(i, end).some(l => /^(?:shell: |with:$)/.test(l))) script = end
+    }
+    if (i > script && bad.test(lines[i]) && !NONE.test(lines[i])) yield i
   }
-  const at = lines.slice(0, stop < 0 ? undefined : stop).findIndex((l, i) => (head(i), i > script && BAD.test(l) && !NONE.test(l)))
+}
+// V109: where the log's dialog goes, one error to the next: a run of lines that say it is one place, MOST at most
+const MORE = new RegExp(`${BAD.source}|^\\s*✕\\s|\\bexit code [1-9]\\d*`, 'i')
+const MOST = 50
+export function ciErrors(lines: string[]): number[] {
+  const out: number[] = []
+  let last = -2
+  for (const i of errorsIn(lines, MORE)) {
+    if (i !== last + 1 && out.push(i) >= MOST) break
+    last = i
+  }
+  return out
+}
+
+export function ciExcerpt(log: string): CiExcerpt {
+  const lines = log.trimEnd().split('\n').map(l => (l.length > LINE ? `${l.slice(0, LINE)}…` : l))
+  const tests = testFails(lines.join('\n')) // cut lines: a test's name may be any length
+  const at = errorsIn(lines, BAD).next().value ?? -1
   if (!tests && at < 0) return { tail: lines.slice(-TAIL).join('\n').trim() }
   const to = at < 0 ? 0 : Math.min(lines.length, at + AFTER + 1)
   const from = (n: number) => lines.slice(Math.max(0, n), to).join('\n').trim()

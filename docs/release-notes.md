@@ -26,6 +26,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A PDF in Artifacts takes the whole window, with its pages at the side, *Fit page* (9) and a page by its number (G).
 - Bird view has the Board's filter (a project, words), and both keep your words and, on Back, the place you stood.
 - A Markdown or Word artifact shown big is a centered page with its headings beside it.
+- A failing check's log opens at its first error, whole and in its colors: F8 to the next, ⌘F in it, and a file it names opens at its line.
 
 ## 0.121.0 · Jan 1, 2027
 
