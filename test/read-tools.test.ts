@@ -23,7 +23,7 @@ test("every MCP tool marked read only calls only methods that change nothing (RE
   const read = [...tools(rpc), ...skillTools(rpc)].filter(t => t.does === 'read')
   assert.ok(read.length >= 20, 'the read tools are found')
   for (const t of read) {
-    const src = t.run.toString()
+    const src = t.run.toString().replace(/\bpart\(\s*rpc\s*,/g, "rpc('state',") // F276: part(rpc, …) is state, some of its keys
     const direct = [...src.matchAll(/\brpc(?:Any)?\s*(?:<[^>]*>)?\s*\(\s*['"`](\w+)/g)].map(m => m[1]) // rpc<T>('name') too: its type stripped to spaces
     const handsRpc = /(?<![.\w])\w+\(\s*rpc\s*[,)]/.test(src) // a helper given rpc: its calls aren't in this source
     assert.ok(Object.hasOwn(HELPED, t.name) || (direct.length && !handsRpc), `${t.name}: marked read, but its run calls ${handsRpc ? 'a helper with rpc' : 'no rpc'}: list it in HELPED with the methods its helper calls`)

@@ -25,8 +25,12 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    The build tools' high and critical ones only warn. The registry not answering warns and passes, unless
    `LAKI_AUDIT_STRICT=1` (release.sh sets it); `LAKI_SKIP_AUDIT=1` skips it loudly. package.json's `overrides`
    (electron-builder's own copies, build tools only) stay until electron-builder takes them itself (27): minimatch
-   7–11.0.0 to 11 (GHSA-g3hv-75wg-m249; the older 3.x and 5.x copies stay, their API went in 11), glob to 14
-   (GHSA-c6wh-w8c3-cv3g) and, with it, `@electron/asar` to 4: 3.x calls glob with a callback, which 14 never calls.
+   7–11.0.0 to 11.0.25 or later (GHSA-g3hv-75wg-m249; the older 3.x and 5.x copies stay, their API went in 11), glob to
+   15.0.14 or later (GHSA-c6wh-w8c3-cv3g and two later ones; no 14.x has their fix), tar to 8.2.3 (six advisories to
+   8.2.1) and, with glob, `@electron/asar` to 4: 3.x calls glob with a callback, which 14 and later never call. js-yaml has
+   no override: 4.3.3 (GHSA-2xrw-5p2q-h55j) is in its range. `test/release.test.ts` holds package-lock.json to these.
+   semver 7.7.4 under app-builder-lib (GHSA-rfgr-cjwv-66j6, moderate; its fix is past the ~7.7.3 it asks for) is left
+   until electron-builder takes a later one.
    html-to-image (a diagram's PNG, one call) stays at 1.11.13: 2.x is 20 times its size (287 KB more in the app) and had
    over 50 releases in its first week (21 to 27 Dec 2026). Look again once it has settled.
    Then Laki AI's evals (`npm run eval:ai -- --release --model <id>`, `scripts/ai-evals.ts`): the asks marked

@@ -16,6 +16,7 @@ import { schemaFields } from '../../shared/jsonSchema'
 import { Grouped } from './Schedules'
 import { bothClocks } from '../../shared/when'
 import { queueOrder, barsOf, EACH_MAX, ACTIONS, leftWords, TURNS, budgetOf, budgetText, type Budget, dollars, minutes, bypassIn, permOf, permWords, routesOf, workflowAsk, BAD_EXITS, BLOCK_NAMES, DECIDE_MODELS, blockName, branchLabel, type Block, type BlockKind, check, type Calls, hints, EXITS, exitsOf, FLOW_ENDED, type FlowRun, type FlowView, flowView, MAX_BLOCKS, optioned, parse, runOf, SESSIONS, toFile, WAITS, WHERES, OUT_NAME, OUT_TAKEN, RUNS_AT_ONCE, type Shown, type Workflow, type WorkflowItem, type WorkflowSource, trustLines, trustSays, type TrustLine, pauseText, type WorkHours, type PortableInput } from '../../shared/workflow'
+import { copyBlocks, freeIn, pasteBlocks } from '../../shared/flowCopy'
 import { FLOW_WHY } from '../../shared/island'
 import { budgetFix, callSteps, type CallStep, simTrace, stepsIn } from '../../shared/workflow'
 import { CallSteps } from './WorkflowsCall'
@@ -29,7 +30,7 @@ import { ShownDialog } from './Shown'
 import { Modal } from './panels'
 import { type At, atOf, editBlock, navOf, type Sel } from './wfNav'
 export type { Sel } from './wfNav'
-import { DiffRows, lineClass } from './Diff'
+import { DiffFind, DiffRows, lineClass } from './Diff'
 import { keyTip, Ghosts, ask, choose, Icon, IconButton, keep, load, type MenuItem, Page, Switch, useMenu, ScrollEdge } from './ui'
 import './stats.css'
 import './workflows.css'
@@ -58,6 +59,7 @@ const startsShown = new Set<number>()
 const WHERE_TAGS: Record<string, string> = { worktree: 'worktree', main: 'project folder', here: 'a workspace you pick' }
 export type Ext = { id: string; name: string; on: boolean; every?: number } // what an extension block can fetch
 type RunTab = { id: string; workspace?: string; kind?: string; preset?: string; profile?: string; perm?: string; mode?: string; name?: string; status?: string } // Run's Agent tab picks among them
+let clipboard: Block[] = [] // U306: ⌘C's blocks, for any workflow opened in this window
 export const W = 180
 const H = 58
 export const KIND_COLOR: Record<BlockKind, string> = { start: 'teal', agent: 'purple', llm: 'red', bot: 'pink', decide: 'yellow', popup: 'teal', webhook: 'brown', run: 'blue', choice: 'yellow', case: 'yellow', ask: 'orange', action: 'green', wait: 'pink', save: 'lime', extension: 'teal', parallel: 'blue', each: 'blue', call: 'teal', end: 'gray' }
@@ -1103,7 +1105,28 @@ function Editor({ item, block, all = [], onOpenFlow, projects, presets, actions,
     api.toast(`${out.length === 1 ? 'Deleted a block' : `Deleted ${out.length} blocks`} · ⌘Z brings ${out.length === 1 ? 'it' : 'them'} back`)
   }
   const picked = many.length > 1 ? many : pick ? [pick] : []
-  // the canvas's keys: Delete or ⌫ deletes what's picked, ⌘A picks every block, Esc none; U71: the arrows move what's
+  // U306: copied blocks into this one (⌘V, ⌘D, Duplicate), picked, beside what's there; one step of ⌘Z
+  const put = (blocks: Block[]) => {
+    if (ro || !blocks.length) return
+    const beside = (b: Block[]) => {
+      const there = [...placed(wf.blocks).values()]
+      let dx = 0
+      while (b.some(x => x.at && there.some(([px, py]) => Math.abs(px - x.at![0] - dx) < W && Math.abs(py - x.at![1]) < H))) dx += W + 40
+      return dx
+    }
+    try {
+      let ids: string[] = []
+      edit(w => void (ids = pasteBlocks(w, blocks, beside)))
+      setPick(ids.length === 1 ? ids[0] : null), setMany(ids.length > 1 ? ids : [])
+    } catch (e) {
+      api.toast((e as Error).message)
+    }
+  }
+  const copied = () => {
+    clipboard = copyBlocks(wf, picked, placed(wf.blocks))
+    if (clipboard.length) void navigator.clipboard.writeText(toFile({ ...wf, blocks: clipboard })).then(() => api.toast(`Copied ${clipboard.length === 1 ? 'a block' : `${clipboard.length} blocks`} · ⌘V here or in another workflow`), e => api.toast(`Not on the clipboard: ${(e as Error).message}`))
+  }
+  // the canvas's keys: Delete or ⌫ deletes what's picked, ⌘A picks every block, Esc none; U306: ⌘C copies it, ⌘V, ⌘D; U71: the arrows move what's
   // picked 10 px (⇧: 50), ⏎ the block list, the one chosen added at the middle of the view (Canvas' at)
   const onKey = (e: React.KeyboardEvent, at?: [number, number]) => {
     if (e.target !== e.currentTarget) return
@@ -1112,6 +1135,9 @@ function Editor({ item, block, all = [], onOpenFlow, projects, presets, actions,
     else if (e.key === 'Enter' && at && !ro) e.preventDefault(), openMenu(e.currentTarget.getBoundingClientRect(), addItems(at))
     else if ((e.key === 'Delete' || e.key === 'Backspace') && picked.length) e.preventDefault(), remove(picked)
     else if (e.metaKey && e.key === 'a') e.preventDefault(), setMany(wf.blocks.map(b => b.id)), setPick(null)
+    else if (e.metaKey && e.key === 'c' && picked.length) e.preventDefault(), copied()
+    else if (e.metaKey && e.key === 'v' && clipboard.length && !ro) e.preventDefault(), put(clipboard)
+    else if (e.metaKey && e.key === 'd' && picked.length && !ro) e.preventDefault(), put(copyBlocks(wf, picked, placed(wf.blocks)))
     else if (e.key === 'Escape' && picked.length) e.preventDefault(), setMany([]), setPick(null)
   }
   const save = () => ro ? undefined : api.call<WorkflowItem>('flowSave', { id: item.id, source: item.source, project: item.project, text }).then(onSaved, e => api.toast((e as Error).message))
@@ -1198,24 +1224,7 @@ function Editor({ item, block, all = [], onOpenFlow, projects, presets, actions,
     return [
       { head: blockName(b) },
       b.kind !== 'end' && !full ? { label: 'Add a block after it', icon: 'plus', items: blockMenu(`After ${blockName(b)}`, actions, presets, (k, more) => addBlock(k, more, id), bots) } : null,
-      b.kind !== 'start' && !full
-        ? {
-            label: 'Duplicate',
-            icon: 'copy',
-            run: () =>
-              edit(w => {
-                const x: Block = JSON.parse(JSON.stringify(w.blocks.find(y => y.id === id)!))
-                const pos = placed(w.blocks)
-                const [bx, by] = pos.get(id)!
-                let ax = bx + W + 40 // beside it, past any block there
-                while ([...pos.values()].some(([px, py]) => Math.abs(px - ax) < W && Math.abs(py - by) < H)) ax += W + 40
-                const b: Block = { ...x, id: freeId(w, id.replace(/\d+$/, '') || x.kind), name: x.name && `${x.name} (copy)`, at: [ax, by] }
-                ;(b.children ?? []).forEach((c, i, kids) => (c.id = freeId({ ...w, blocks: [...w.blocks, { ...b, children: kids.slice(0, i) }] }, c.id.replace(/\d+$/, '') || c.kind))) // a parallel's or a for-each's blocks: ids of their own (a file's are unique)
-                w.blocks.push(b)
-                setPick(w.blocks.at(-1)!.id)
-              }),
-          }
-        : null,
+      b.kind !== 'start' && !full ? { label: many.length > 1 && many.includes(id) ? `Duplicate these ${many.length}` : 'Duplicate', icon: 'copy', hint: '⌘D', run: () => put(copyBlocks(wf, many.includes(id) ? many : [id], placed(wf.blocks))) } : null,
       b.kind !== 'start' ? (many.length > 1 && many.includes(id) ? { label: `Delete these ${many.length}`, icon: 'trash', danger: true, run: () => remove(many) } : { label: 'Delete', icon: 'trash', danger: true, run: () => remove([id]) }) : null,
     ]
   }
@@ -1374,12 +1383,7 @@ const KIND_SAYS: Record<BlockKind, string> = {
   end: 'Done, stopped or failed',
 }
 // an id no block has: the kind's name, else with a number (agent2)
-export function freeId(w: Workflow, base: string) {
-  const ids = new Set(w.blocks.flatMap(b => [b.id, ...(b.children ?? []).map(c => c.id)])) // a parallel's children's too
-  let id = base
-  for (let n = 2; ids.has(id); n++) id = `${base.slice(0, 38)}${n}` // ID's 41 at most
-  return id
-}
+export const freeId = (w: Workflow, base: string) => freeIn(new Set(w.blocks.flatMap(b => [b.id, ...(b.children ?? []).map(c => c.id)])) /* a parallel's children's too */, base)
 // a block out, and every way to it (exits, options, a max's) with it: they go nowhere now; a session on it: the run's
 export function dropBlock(w: Workflow, id: string) {
   w.blocks = w.blocks.filter(x => x.id !== id)
@@ -1978,6 +1982,7 @@ function PassOver({ b, go }: { b: Block; go: (exit: string, output?: string) => 
   )
 }
 function RunView({ id, entry, item, onOpenFlow, ahead, api, pname, ws, tabs, onGone, onDelete, onAgain, others = [] }: { item?: WorkflowItem; onOpenFlow: (w: WorkflowItem, block?: string) => void; others?: FlowView[]; id: string; entry?: FlowView; ahead: number; api: WorkflowsApi; pname: (id?: string) => string; ws: WorkspaceView[]; tabs: string[]; onGone: () => void; onDelete: (r: FlowView) => void; onAgain: (id: string, block?: string) => void }) {
+  const text = useRef<HTMLDivElement>(null) // ⌘F's (U304)
   const [r, setR] = useState<FlowRun | null>(null)
   const [menu, openMenu] = useMenu()
   const [tab, setTab] = useState<'decisions' | 'state' | 'sent'>('decisions')
@@ -2032,7 +2037,8 @@ function RunView({ id, entry, item, onOpenFlow, ahead, api, pname, ws, tabs, onG
   const asking = r.status === 'waiting' && r.wait && 'options' in r.wait ? r.wait : undefined // what it asks you
   const edits = editBlock(r, item) // U160
   return (
-    <div className="wf-runview">
+    <div className="wf-runview" ref={text} data-find="page">
+      <DiffFind at={text} what="this run" />
       <div className="wf-head">
         <div className="wf-title">
           <b>{r.task || r.flow.name}</b>
@@ -2317,7 +2323,7 @@ function RunLog({ log }: { log: string[] }) {
   return (
     <div className="wf-logview">
       <div className="wf-bar">
-        <input className="wf-log-find" value={find} placeholder="Filter the log" onChange={e => setFind(e.target.value)} />
+        <input className="wf-log-find" data-page-find value={find} placeholder="Filter the log" onChange={e => setFind(e.target.value)} />
         <span className="wf-hint">{words.length ? `${shown.length} of ${log.length}` : `${log.length} entries`}</span>
         <span className="grow" />
         <button className="btn small" onClick={() => setOpen(o => !o)}>{open ? 'Fold all' : 'Unfold all'}</button>

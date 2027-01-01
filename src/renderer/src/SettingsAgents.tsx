@@ -1,12 +1,14 @@
 // Settings' agent sections: AI (Laki AI's backend, model, key, spending), Voice, the agent skill, and each agent's
 // accounts in Agents & profiles. Settings.tsx re-exports it.
-import { accountMark, AI_CLIS, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, effortsFor, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type LiveEngine, liveEngineOf, liveOn, rateTimes, type VoiceModel, voicePerMinute, voicePrice, voiceRecords, type VoiceSettings, type VoiceSpend, AI_AT_ONCE } from '../../shared/types'
+import { accountMark, AI_CLIS, neverKey, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, skillOther, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, effortsFor, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type LiveEngine, liveEngineOf, liveOn, rateTimes, type VoiceModel, voicePerMinute, voicePrice, voiceRecords, type VoiceSettings, type VoiceSpend, AI_AT_ONCE } from '../../shared/types'
+import { cutSays, shortenAsk } from '../../shared/ruleLimit'
 import { PRICED, VOICE_MODELS } from '../../shared/voiceModels'
 import { useEffect, useRef, useState } from 'react'
 import { heardText, micTest, TEST_MS, useLevel, voiceLiveCan } from './voice'
 import { LIVE_CHUNK_MS, LIVE_X, SILENCES } from '../../shared/talk'
 import { older, TESTED } from '../../shared/agentTested'
 import { api, api as daemon, bridge } from './api'
+import { AskDiff } from './Diff'
 import { Group, Says } from './SettingsKit'
 import { acctStyle, Ghosts, ask, askText, Icon, IconButton, Switch } from './ui'
 import { ModelPicker, useAgentModels } from './ModelPicker'
@@ -951,7 +953,8 @@ function SetupToken({ v, save, test, done }: { v: AccountView; save: AccountsApi
     </div>
   )
 }
-export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fallback = [], onFallback, paused = [], onPause }: { agent: AccountAgent; api: AccountsApi; views: AccountView[]; usage: AgentUsage[]; use: string; onUse: (id: string) => void; reload: () => void; fallback?: string[]; onFallback?: (ids: string[]) => void; paused?: string[]; onPause?: (ids: string[]) => void }) {
+export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fallback = [], onFallback, paused = [], onPause, never = [], onNever }: { never?: string[]; onNever?: (ids: string[]) => void; agent: AccountAgent; api: AccountsApi; views: AccountView[]; usage: AgentUsage[]; use: string; onUse: (id: string) => void; reload: () => void; fallback?: string[]; onFallback?: (ids: string[]) => void; paused?: string[]; onPause?: (ids: string[]) => void }) {
+  const kept = (id: string) => never.includes(neverKey(agent, id)) // R379
   const [names, setNames] = useState<Record<string, string>>({})
   const [letters, setLetters] = useState<Record<string, string>>({})
   const [tokenOf, setTokenOf] = useState('') // the account whose setup-token is open
@@ -1004,6 +1007,11 @@ export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fa
             </button>
           )}
           {paused.includes(v.id) && fallback.includes(v.id) && <span className="tag">paused</span>}
+          {onNever && mine.length > 1 && (
+            <button type="button" className={`account-never${kept(v.id) ? ' on' : ''}`} aria-pressed={kept(v.id)} data-tip={kept(v.id) ? 'Its chats stay on it at a plan limit or signed out, agents they start too, and no other chat is moved here. A click: Auto fallback may move them again' : 'Keep its chats on it: Auto fallback never moves them to another account, nor another’s here (a client’s work). Your own Restart on another account still does'} onClick={() => onNever(kept(v.id) ? never.filter(x => x !== neverKey(agent, v.id)) : [...never, neverKey(agent, v.id)])}>
+              Never switch
+            </button>
+          )}
           {!v.signedIn && <span className="tag tag-conflict">not signed in</span>}
           {v.boxToken !== undefined && (
             // S50: signed in for tabs isn't signed in for the sandbox: both said
@@ -1226,9 +1234,10 @@ export function SkillSection({ api }: { api: SkillApi }) {
 // Add a server…, Remove… and Check health: the agent's own CLI command typed in a terminal for you to run
 const kb = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`)
 const sh = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`)
-export function WhatItSees({ agent, projects, project: first, onType }: { agent: 'claude' | 'codex' | 'pi'; projects: { id: string; name: string }[]; project?: string; onType: (cmd: string, project?: string) => void }) {
+export function WhatItSees({ agent, projects, project: first, onType, onAsk }: { agent: 'claude' | 'codex' | 'pi'; projects: { id: string; name: string }[]; project?: string; onType: (cmd: string, project?: string) => void; onAsk?: (prompt: string, project: string) => void /* a new workspace's prompt, not sent */ }) {
   const [project, setProject] = useState(first ?? projects[0]?.id ?? '')
   const [c, setC] = useState<AgentContext | null>(null)
+  const [cmp, setCmp] = useState<{ of: string; a: { at: string }; b: { at: string }; diff: string }>() // F296: a skill's copies compared
   const [err, setErr] = useState('')
   useEffect(() => {
     let live = true // another project picked meanwhile: this answer is that one's no more
@@ -1261,6 +1270,12 @@ export function WhatItSees({ agent, projects, project: first, onType }: { agent:
       {c && (
         <>
           <h4>Rules, in the order it reads them</h4>
+          {c.cut && (
+            <div className="row" role="note">
+              <span className="warn small grow">{cutSays(c.cut)}</span>
+              {onAsk && at && <button type="button" onClick={() => onAsk(shortenAsk(c.cut!), at)}>Ask an agent to shorten it</button>}
+            </div>
+          )}
           {c.rules.length ? (
             <ul className="sees-list">
               {c.rules.map(r => (
@@ -1327,9 +1342,16 @@ export function WhatItSees({ agent, projects, project: first, onType }: { agent:
                         · {n}
                       </span>
                     ))}
+                    {(x => x && <button className="ghost sm" aria-expanded={cmp?.of === s.path} data-tip={`What differs from ${x.at}`} onClick={() => (cmp?.of === s.path ? setCmp(undefined) : void api.call('skillCompare', { project: at, path: x.path, with: s.path }).then(r => setCmp({ ...r, of: s.path }), (e: Error) => setErr(e.message)))}>Compare</button>)(skillOther(c.skills!, s))}
                     <button className="ghost sm" onClick={() => void api.call('agentContextOpen', { agent, project: at, path: s.path }).catch((e: Error) => setErr(e.message))}>
                       Open
                     </button>
+                    {cmp?.of === s.path && (
+                      <div>
+                        <p className="muted small">− {cmp.a.at} · + {cmp.b.at}</p>
+                        <AskDiff diff={cmp.diff} />
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>

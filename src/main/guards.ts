@@ -283,15 +283,17 @@ export function linkTarget(url: string): { ws?: string; tab?: string } {
 // V25: macOS 26's menus have a symbol by each item (Darwin 25 on): none before it, nor on Linux
 export const menuSymbolsOn = (platform: string, release: string) => platform === 'darwin' && Number(/^\d+/.exec(release)?.[0]) >= 25
 // U182: what the window says of the workspace you're in (menu-state), or undefined: anything malformed
-export type MenuState = { ws: boolean; review: boolean; ship: boolean; archive: boolean; bots: boolean; pr?: number; step?: string }
+export type MenuState = { ws: boolean; review: boolean; ship: boolean; archive: boolean; bots: boolean; flows: boolean; notes: boolean; pr?: number; step?: string }
 export function menuStateOk(v: unknown): MenuState | undefined {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
-  const { ws, review, ship, archive, bots, pr, step } = o
-  if (typeof ws !== 'boolean' || typeof review !== 'boolean' || typeof ship !== 'boolean' || typeof archive !== 'boolean' || typeof bots !== 'boolean') return
+  const { ws, review, ship, archive, bots, flows, notes, pr, step } = o
+  if (typeof ws !== 'boolean' || typeof review !== 'boolean' || typeof ship !== 'boolean' || typeof archive !== 'boolean' || typeof bots !== 'boolean' || typeof flows !== 'boolean' || typeof notes !== 'boolean') return
   if (pr !== undefined && !(Number.isSafeInteger(pr) && (pr as number) > 0)) return
   if (step !== undefined && (typeof step !== 'string' || !step || step.length > 80 || /[\x00-\x1f\x7f]/.test(step))) return
-  return { ws, review, ship, archive, bots, ...(pr !== undefined && { pr: pr as number }), ...(step !== undefined && { step: step as string }) }
+  return { ws, review, ship, archive, bots, flows, notes, ...(pr !== undefined && { pr: pr as number }), ...(step !== undefined && { step: step as string }) }
 }
+// Go's pages, those that are on (each a laki:// link)
+export const goPages = (s: MenuState): [string, string][] => [['Board', 'board'], ['Scheduled Tasks', 'schedules'], ...(s.bots ? [['Bots', 'bots'] as [string, string]] : []), ...(s.flows ? [['Workflows', 'workflows'] as [string, string]] : []), ...(s.notes ? [['Notes', 'notes'] as [string, string]] : []), ['Usage', 'usage']]
 // its Workspace menu: what doesn't apply is gray. No workspace's name in it (Recording mode)
 export type WsItem = { type: 'separator' } | { id: string; label: string; enabled: boolean }
 export const wsMenu = (s: MenuState): WsItem[] => [
@@ -311,7 +313,7 @@ export const MENU_SYMBOLS: Record<string, string> = {
   'Go to File': 'doc.text.magnifyingglass', 'Search in Files': 'magnifyingglass', 'Open in Editor': 'pencil', 'Close Tab': 'xmark', 'Reopen Closed Tab': 'arrow.uturn.backward', 'Stop All Agents': 'stop.circle',
   Find: 'magnifyingglass', 'Search Chats': 'bubble.left.and.text.bubble.right', 'Hide Sidebar': 'sidebar.left', 'Show Sidebar': 'sidebar.left', 'Filter the Sidebar': 'line.3.horizontal.decrease', 'Workspace Info': 'info.circle',
   Changes: 'plus.forwardslash.minus', 'Command Palette': 'command', 'Customize Toolbar': 'slider.horizontal.3', Watch: 'eye', 'Next That Needs You': 'bell', 'Previous Workspace': 'arrow.up', 'Next Workspace': 'arrow.down',
-  Board: 'rectangle.3.group', 'Scheduled Tasks': 'clock', Settings: 'gearshape', 'Check for Updates': 'arrow.triangle.2.circlepath', About: 'info.circle', Help: 'questionmark.circle', Open: 'macwindow',
+  Workflows: 'point.3.connected.trianglepath.dotted', Notes: 'note.text', Board: 'rectangle.3.group', 'Scheduled Tasks': 'clock', Settings: 'gearshape', 'Check for Updates': 'arrow.triangle.2.circlepath', About: 'info.circle', Help: 'questionmark.circle', Open: 'macwindow',
   Quiet: 'moon', 'Quiet for an Hour': 'moon', 'End Quiet': 'moon.zzz', 'Screenshot Area': 'camera.viewfinder', 'Screenshot Screen': 'camera', 'Show and Tell': 'rectangle.dashed', 'Screenshot to Laki AI': 'sparkles',
   'Open Link in New Tab': 'plus.square.on.square', 'Open Link in Your Browser': 'safari', 'Copy Link Address': 'link', 'Copy Image': 'photo', 'Copy Image Address': 'link', Copy: 'doc.on.doc', Cut: 'scissors', Paste: 'doc.on.clipboard',
   Back: 'chevron.left', Forward: 'chevron.right', Reload: 'arrow.clockwise', 'Inspect Element': 'hammer',

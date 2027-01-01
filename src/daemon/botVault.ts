@@ -9,7 +9,7 @@
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { now } from '../shared/clock.ts'
-import type { Bot } from '../shared/types.ts'
+import type { Bot, HealthRow } from '../shared/types.ts'
 import { aiCard, aiTurn } from './ai.ts'
 import { botAct, vaultLast } from './botActs.ts'
 import { botDir, findBot, turnChat } from './bots.ts'
@@ -46,20 +46,36 @@ const sitesOf = (v: unknown) => {
   return [...new Set(list)].slice(0, 20)
 }
 
-// the window's: a secret added or replaced (its value never logged, never in the view)
+// A341: a day as typed (2027-01-31): its end; '' or unset: none
+const DAY = 86400_000
+function endsOf(v: unknown): number | undefined {
+  const s = String(v ?? '').trim()
+  if (!s) return undefined
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T23:59:59`).getTime() : NaN
+  if (!Number.isFinite(at)) throw new Error('when it ends: a day, 2027-01-31')
+  return at
+}
+// the window's: a secret added or replaced (its value never logged, never in the view); ends alone (no value): its day
 // body: May go in the body, ticked (main.ts' call(): the window's alone, so never the bot's own word)
-export async function botVaultSet(o: { id?: string; name?: string; note?: string; sites?: unknown; value?: string; body?: unknown }) {
+export async function botVaultSet(o: { id?: string; name?: string; note?: string; sites?: unknown; value?: string; body?: unknown; ends?: unknown }) {
   const b = findBot(o.id)
   const name = String(o.name ?? '').trim()
   if (!NAME.test(name)) throw new Error('a name like GITHUB_TOKEN: capitals, digits and _')
   const value = String(o.value ?? '').trim()
+  const was = b.vault?.find(v => v.name === name)
+  const ends = endsOf(o.ends) // a new value with none: the old one's day goes with it
+  if (was && !value && o.ends !== undefined) {
+    ends ? (was.ends = ends) : delete was.ends
+    save()
+    changed()
+    return { name, where: keysWhere() }
+  }
   if (!value || value.length > VALUE_MAX || /[\r\n]/.test(value)) throw new Error('its value: one line, 16 KB at most')
   if (value.length < 4) throw new Error('its value: 4 characters at least (a shorter one could never be masked in what the bot reads)') // S76: scrubOne skips them
   const sites = sitesOf(o.sites)
-  const was = b.vault?.find(v => v.name === name)
   if (!was && (b.vault?.length ?? 0) >= VAULT_MAX) throw new Error(`${VAULT_MAX} secrets at most: delete one first`)
   await keyWriteSafe(item(b, name), fileOf(b, name), value)
-  const v = { name, ...(String(o.note ?? '').trim() && { note: String(o.note).trim().slice(0, 200) }), sites, at: now(), ...(o.body === true && { body: true as const }) }
+  const v = { name, ...(String(o.note ?? '').trim() && { note: String(o.note).trim().slice(0, 200) }), sites, at: now(), ...(o.body === true && { body: true as const }), ...(ends && { ends }) }
   b.vault = [...(b.vault ?? []).filter(x => x.name !== name), v]
   save()
   changed()
@@ -86,7 +102,7 @@ export function vaultDrop(b: Bot) {
 export function botVault(o: { id?: string; bot?: string }) {
   const b = findBot(o.bot ?? o.id)
   const last = vaultLast(b.id) // S14: Settings › Vault's last use
-  return { secrets: (b.vault ?? []).map(({ name, note, sites, at, body }) => ({ name, ...(note && { note }), sites, at, ...(body && { body }), ...(last[name] && { last: last[name] }) })), where: keysWhere() }
+  return { secrets: (b.vault ?? []).map(({ name, note, sites, at, body, ends, refused }) => ({ name, ...(note && { note }), sites, at, ...(body && { body }), ...(ends && { ends }), ...(refused && { refused }), ...(last[name] && { last: last[name] }) })), where: keysWhere() }
 }
 
 // laki_bot_vault_ask: a masked card in its chat (Ai.tsx: the value typed there goes to botVaultSet, the window's, with
@@ -102,6 +118,34 @@ export function botVaultAsk(o: { bot?: string; botChat?: string; name?: string; 
 }
 // its Save (aiAnswer): the window saved it since the card came
 export const vaultSaved = (id: string, name: string, since: number) => !!state.bots?.find(b => b.id === id)?.vault?.some(v => v.name === name && v.at >= since)
+
+// A341: what a site said of the secrets a request carried: 401, or 403 twice running (one may be about that page alone): refused,
+// kept till a new value or a 2xx there. Never a 404 (GitHub's for what a token can't see). began: a value typed since isn't the one it saw
+const no403 = new Map<string, number>() // <bot>:<name>:<host>: 403s in a row, in memory
+export function vaultHeard(b: Bot, names: Iterable<string>, host: string, status: number, began: number): string[] {
+  const out: string[] = []
+  let moved = false
+  for (const v of b.vault ?? []) {
+    if (![...names].includes(v.name) || v.at > began) continue
+    const k = `${b.id}:${v.name}:${host}`
+    const n = status === 403 ? (no403.get(k) ?? 0) + 1 : 0
+    n ? no403.set(k, n) : no403.delete(k)
+    if (status === 401 || n > 1) {
+      if (v.refused?.host !== host) (v.refused = { at: now(), host, status }), (moved = true)
+      out.push(v.name)
+    } else if (status >= 200 && status < 300 && v.refused?.host === host) delete v.refused, (moved = true)
+  }
+  if (moved) save(), changed()
+  return out
+}
+// Settings' Needs attention (health.ts): a secret refused (a bot that's off isn't asking), and one that ends within 14 days
+export const vaultRows = (at = now()): HealthRow[] =>
+  (state.bots ?? []).flatMap(b => (b.vault ?? []).flatMap((v): HealthRow[] => {
+    const row = { section: 'security', link: `laki://bots/${encodeURIComponent(b.id)}?tab=vault` }
+    const left = v.ends === undefined ? Infinity : Math.max(0, Math.floor((v.ends - at) / DAY))
+    if (v.refused && !b.off && state.settings?.bots) return [{ id: `vault:${b.id}:${v.name}:no:${v.refused.at}`, what: `${v.refused.host} refused ${b.name}'s ${v.name} (${v.refused.status}): it ended, or was taken back. Put a new one in its vault`, ...row }]
+    return left > 14 ? [] : [{ id: `vault:${b.id}:${v.name}:ends:${Math.ceil(left / 7)}:${v.ends}`, what: `${b.name}'s ${v.name} ${at > v.ends! ? 'has ended' : left ? `ends in ${left} day${left === 1 ? '' : 's'}` : 'ends today'}: put a new one in its vault`, ...row }]
+  }))
 
 // laki_bot_http: a request Laki makes itself, to its vault's sites only (on the internet: fetchPublic, each name's every
 // address checked, then that one connected to, so no name that resolves to this Mac, a LAN, link-local or a cloud's
@@ -134,6 +178,7 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
     const http = { method, host: all(u?.host ?? ''), path: all(u?.pathname ?? ''), names: named, status, ...(why && { why: all(why).slice(0, 200) }), redirects: hops }
     botAct(b.id, { kind: 'vault-http', label: `${method} ${http.host}${http.path} with ${named.join(', ')}: ${status === 'refused' ? `refused, ${http.why}` : status}${hops ? ` (${hops} redirect${hops === 1 ? '' : 's'})` : ''}`, origin: own ? 'your message' : 'on its own', http })
   }
+  const began = now()
   let last = String(o.url ?? '')
   const r = await httpGo().catch((e: Error) => {
     audit('refused', last, e.message)
@@ -193,7 +238,9 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
       if (sent.method !== 'HEAD' && (r.status === 303 || ((r.status === 301 || r.status === 302) && sent.method === 'POST'))) sent = { method: 'GET', headers: sent.headers }
     }
     const text = sent.method === 'HEAD' ? '' : await capped(r, MAX_TEXT)
-    return { status: r.status, url: all(url.toString()), type: all(r.headers.get('content-type') ?? ''), body: all(text), via: `${sent.method} ${url.host}${used.size ? ` with ${[...used].join(', ')}` : ''}` }
+    const slow = r.status === 403 && (r.headers.has('retry-after') || r.headers.get('x-ratelimit-remaining') === '0') // GitHub's rate limit is a 403 too: nothing wrong with the secret
+    const no = vaultHeard(b, new Set([...refs(Object.values(headers)), ...(sent.body === undefined ? [] : refs([body ?? '']))]), url.host, slow ? 429 : r.status, began)
+    return { ...(no.length && { note: `${url.host} refused ${no.join(', ')}. It's on the user's Needs attention list (Laki's Settings) to replace: don't try it again until they have` }), status: r.status, url: all(url.toString()), type: all(r.headers.get('content-type') ?? ''), body: all(text), via: `${sent.method} ${url.host}${used.size ? ` with ${[...used].join(', ')}` : ''}` }
   }
 }
 // an answer read only as far as it's kept (a huge one never fills the daemon's memory): max characters, 4 bytes each at most

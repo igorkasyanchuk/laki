@@ -534,3 +534,17 @@ needs no bump: `settingsSet` keeps any field.
 523: `botsDailyNow` (yours, never an agent's): the bots' last 24 hours to Telegram or Slack at once; `settings.botsDaily` { at, to, spend } once a day (M52)
 524: `shared` (scope `task`): a task's board stays once its last workspace is deleted, `until` in its list; `boards`, `clear` and `unclear`, the window's alone (A335)
 525: `raceFrom`: the commit a race's workspaces started at and how far its base has gone since (Compare); `Workspace.raceBase` (R306); `prComment`'s `startLine`: a range (F265)
+526: `projectSet`'s `envAllow` (yours only, on the Mac): the secret-looking variables a project's agents, and the shells they open, get with Hide secrets on; `Tab.openedBy` (S116)
+527: `voiceText`'s `engine: 'local'`: that recording by the Whisper on this Mac, whatever Settings say (B42)
+528: `skillCompare`: two copies of a skill, what differs (secret shapes masked); `AgentSkill.hash` (F296)
+529: `projectNewIn`: the repository a new project's folder would be inside of, for New project's note (U371)
+530: `secondOpinion`'s `areas`: up to 5 things to check in that run, a conclusion each or none (U373); cap `opinion.areas`
+531: `scheduleFail`: a scheduled run's own agent says it couldn't do its task; `laki schedule fail`, `laki_run_failed` (W123)
+532: `botVaultSet`'s `ends`, a vault entry's `ends` and `refused`, `HealthRow.link` (A341); cap `vault.ends`
+533: a bot's task's `due` (`botTasks`, `botTask`'s `due`), `botTaskStuck`'s `due`, `BotStuck.due` (A342); cap `bot.due`
+534: a bot's `wakeWhole`, a wake-up message's `spent` (A358); cap `wake.short`
+535: `widgetLog` from a page with `level: 'error'` (`line`, `col`, `full`; `fine`), `WidgetView.pageErr`, Check's script errors (F261)
+536: extensions' settings of type `folder`, `project` and `branch` (F263)
+537: `mergeText` and `prAct`'s `text`: the words of the commit a merge leaves (F115)
+538: `wsRecap`, `Workspace.seen`: where a workspace you left over a day ago stands (F123)
+539: `fileMove`, `fileCopy`, `fileRm`: a file or folder renamed, duplicated, deleted with an Undo (U184)

@@ -224,7 +224,7 @@ async function closesOf(ws: Workspace) {
 // the commit's trailers (prTemplate.ts withTrailers): the project's Commit trailers, else a trusted .laki.json's (its
 // odd lines left out), each value's {{…}} filled as an action's are ({{agent}}: the workspace's agent's name, Claude
 // Code…); one that fills to more than a line, or keeps a {{…}} with no value, out. They reach git inside $LAKI_MSG, never a shell line
-function trailersOf(ws: Workspace) {
+export function trailersOf(ws: Workspace) {
   const own = findProject(ws.project).config?.trailers
   const lines = own ?? (l => (Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string').map(x => x.trim()).filter(x => TRAILER.test(x)).slice(0, TRAILERS_MAX) : []))(projectConfig(ws).trailers)
   if (!lines.length) return []

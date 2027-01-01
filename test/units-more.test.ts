@@ -6,7 +6,8 @@ import assert from 'node:assert/strict'
 import { lerpPositions } from '../src/renderer/src/diagramMove.ts'
 import { picsMore, stepOf } from '../src/renderer/src/mediaStep.ts'
 import { checkKeys, checksView } from '../src/renderer/src/checksView.ts'
-import { findFar, findWindow } from '../src/renderer/src/findText.ts'
+import { MERGE_BODY, mergeText, mergeTextOk } from '../src/shared/mergeText.ts'
+import { findFar, findWindow, ticksOf } from '../src/renderer/src/findText.ts'
 import { stepTab } from '../src/renderer/src/roving.ts'
 import { srcTarget } from '../src/renderer/src/spendAt.ts'
 import { baseState, reviewersNext, suggestLeft } from '../src/renderer/src/shipPick.ts'
@@ -176,7 +177,7 @@ test('links: a settings section by path or query; a workspace link with and with
   assert.deepEqual(parseLink(wsLink('w', 't/1')), { to: 'ws', ws: 'w', tab: 't/1' })
   assert.deepEqual(parseLink('laki://workflows/deploy-check?source=project&project=p1&run=1'), { to: 'workflows', id: 'deploy-check', source: 'project', project: 'p1', run: true }) // the talk pill's Run <workflow>
   assert.deepEqual(parseLink('laki://workflows/nightly'), { to: 'workflows', id: 'nightly', source: 'yours' })
-  assert.equal(parseLink('laki://workflows'), null)
+  assert.deepEqual([parseLink('laki://workflows'), parseLink('laki://notes')], [{ to: 'flows' }, { to: 'notes' }]) // U182: Go's
 })
 
 test('shared helpers: agents by name, PR permissions, sidebar rows without order, unset template vars kept', () => {
@@ -1346,9 +1347,9 @@ test('abortAfter fires after a GC: its timeout is held (AbortSignal.any alone ho
 })
 
 test('envSplit: each pattern held, the harmless ones and the allow list passed, an agent\'s own key kept', () => {
-  for (const n of ['NPM_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'SENTRY_AUTH_TOKEN', 'npm_config__authToken', 'STRIPE_SECRET', 'MY_SECRET_THING', 'SECRET_KEY_BASE', 'DB_PASSWORD', 'SIGNING_KEY', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'GOOGLE_CREDENTIALS', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GITLAB_PAT'])
+  for (const n of ['NPM_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'SENTRY_AUTH_TOKEN', 'npm_config__authToken', 'STRIPE_SECRET', 'MY_SECRET_THING', 'SECRET_KEY_BASE', 'DB_PASSWORD', 'SIGNING_KEY', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'GOOGLE_CREDENTIALS', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GITLAB_PAT', 'TOKEN', 'CI_TOKEN_V2', 'MYSQL_PASSWORD_PROD', 'KEY_PROD', 'GCP_CREDENTIALS_JSON', 'APP_KEYS'])
     assert.ok(secretLooking(n), n)
-  for (const n of ['SSH_AUTH_SOCK', 'AWS_ACCESS_KEY_ID', 'GPG_KEY_ID', 'SIGNING_KEY_FILE', 'PATH', 'HOME', 'TOKENIZERS_PARALLELISM', 'KEYCHAIN', 'AWS_REGION', 'LESSKEY'])
+  for (const n of ['SSH_AUTH_SOCK', 'AWS_ACCESS_KEY_ID', 'GPG_KEY_ID', 'SIGNING_KEY_FILE', 'PATH', 'HOME', 'TOKENIZERS_PARALLELISM', 'KEYCHAIN', 'AWS_REGION', 'LESSKEY', 'MONKEY', 'KEYBOARD_LAYOUT', 'KEYTIMEOUT', 'KEY_REPEAT', 'MAX_MCP_OUTPUT_TOKENS', 'AWS_WEB_IDENTITY_TOKEN_FILE', 'PASSWORD_STORE_DIR', 'AWS_SHARED_CREDENTIALS_FILE', 'SECRETS_DIR', 'KEY_PATH'])
     assert.ok(!secretLooking(n), n)
   const env = { PATH: '/bin', NPM_TOKEN: 'a', GH_TOKEN: 'b', ANTHROPIC_API_KEY: 'c', OPENAI_API_KEY: 'd', SSH_AUTH_SOCK: '/s', GONE: undefined }
   assert.deepEqual((({ pass, held }) => ({ pass, held }))(envSplit(env)), { pass: { PATH: '/bin', SSH_AUTH_SOCK: '/s' }, held: ['ANTHROPIC_API_KEY', 'GH_TOKEN', 'NPM_TOKEN', 'OPENAI_API_KEY'] })
@@ -1356,6 +1357,7 @@ test('envSplit: each pattern held, the harmless ones and the allow list passed, 
   assert.deepEqual(envSplit(env, envAllowOf('codex')).held, ['ANTHROPIC_API_KEY', 'GH_TOKEN', 'NPM_TOKEN'])
   assert.deepEqual(envAllowOf('custom'), [])
   assert.ok(AGENT_KEY_ENV.claude.includes('ANTHROPIC_API_KEY'))
+  assert.deepEqual(envSplit({ AWS_BEARER_TOKEN_BEDROCK: 'x' }, envAllowOf('claude')).held, [], 'Claude Code on Bedrock signs in with it')
 })
 
 test('envSplit by value: a password in a URL or a key-shaped value held under any name, with why; the same URL without one, PATH and HOME passed; a name let through passes', () => {
@@ -1709,6 +1711,21 @@ test('capsulesOf: a group of one joins the next, the last the one before; one al
   assert.deepEqual(capsulesOf([g('view', 'panel', 'layout'), g('workspace', 'ship')]).map(c => c.ids), [['panel', 'layout', 'ship']])
   assert.deepEqual(capsulesOf([g('view'), g('open', 'editor')]).map(c => c.ids), [['editor']])
   assert.equal(capsulesOf([g('view', 'panel'), g('open', 'editor', 'preview')])[0].label, 'view, open')
+})
+
+test('V107: statusFit: the first ones go first, only as many as it takes with the ⋯ itself; back only with 24 px to spare', async () => {
+  const { statusFit } = await import('../src/renderer/src/toolbar.ts')
+  const items = [{ id: 'trophy', w: 50 }, { id: 'made', w: 100 }, { id: 'ctx', w: 60 }]
+  assert.deepEqual(statusFit(items, 0, []), [], 'room for all')
+  assert.deepEqual(statusFit(items, 1, []), ['trophy'], 'its 50 are the 1 and the ⋯’s 46')
+  assert.deepEqual(statusFit(items, 5, []), ['trophy', 'made'])
+  assert.deepEqual(statusFit(items, 900, []), ['trophy', 'made', 'ctx'], 'never more than may go')
+  assert.deepEqual([statusFit(items, -10, ['trophy']), statusFit(items, -10, []), statusFit(items, -24, ['trophy'])], [['trophy'], [], []], 'there already: stays till there are 24')
+  for (let lack = -60, was: string[] = []; lack < 200; lack++) {
+    const now = statusFit(items, lack, was)
+    assert.ok(now.length >= was.length, `narrower by a px: none comes back (${lack})`)
+    was = now
+  }
 })
 
 test('fitTabs: all fit; the selected one kept when it would be hidden; no room: only the selected', async () => {
@@ -3346,4 +3363,25 @@ test('F265: a suggestion written from the diff: its lines come back as they were
   assert.match((suggestLines(diff, diff[1], 8) as any).no, /aren't all in the diff/)
   assert.match((suggestLines(diff, { text: '+as it was', new: 12 }) as any).no, /changed since/, 'the diff read again under an open box')
   assert.deepEqual(suggestLines([{ text: '+a\r', new: 1 }, { text: '+b\r', new: 2 }], { text: '+b\r', new: 2 }, 1), { lines: ['a', 'b'] }, 'CRLF')
+})
+
+test('U369: find’s ticks: where each hit is on the track, close ones as one, in order, never past its end', () => {
+  assert.deepEqual(ticksOf([0, 500, 1000], 1000, 100), [{ y: 0, hits: [0] }, { y: 50, hits: [1] }, { y: 98, hits: [2] }])
+  assert.deepEqual(ticksOf([100, 110, 130], 1000, 100), [{ y: 10, hits: [0, 1] }, { y: 13, hits: [2] }], '1 px apart: one')
+  assert.deepEqual(ticksOf([300, 100], 1000, 100).map(t => t.hits), [[1], [0]], 'side by side: by place, their own numbers')
+  assert.deepEqual([ticksOf([], 1000, 100), ticksOf([5], 0, 100), ticksOf([5], 100, 0)], [[], [], []])
+  assert.ok(ticksOf(Array.from({ length: 2000 }, (_, i) => i * 7), 14000, 600).length <= 300, 'thousands: no more than the track holds')
+})
+
+test('F115: a PR as its commit: reviewers’ parts out, a plain body as it is, a trailer once, cut at a paragraph', () => {
+  const body = '## What\n\nFixes the total.\n\n<!-- a note\nmore -->\nCloses #4\n\n## Test plan\n\n- [x] ran it\n* [ ] on Linux\n\n## Checked by Laki\n\n- tests: pass\n\n## How to read this\n\n1. cart.js\n\n## Notes\n\n- a list stays\n\n## Later\n'
+  const co = 'Co-Authored-By: Shop <shop@example.com>'
+  assert.deepEqual(mergeText({ number: 7, title: ' Fix the  total ', body }, [co]), { subject: 'Fix the total (#7)', body: `## What\n\nFixes the total.\n\nCloses #4\n\n## Notes\n\n- a list stays\n\n${co}` })
+  assert.deepEqual(mergeText({ number: 7, title: 'T (#7)', body: `Plain.\n\n${co}` }, [co]), { subject: 'T (#7)', body: `Plain.\n\n${co}` })
+  assert.deepEqual(mergeText({ number: 3, title: 'T', forge: 'gitlab' }), { subject: 'T (!3)', body: '' })
+  const kept = '## Changes\n\n### API\n\n- x\n\n```sh\n# install\n# then build\nnpm i\n```'
+  assert.equal(mergeText({ number: 7, title: 'T', body: `${kept}\n\n## Test plan\n\n### By hand\n\n- [ ] on Linux` }).body, kept, 'a heading over a smaller one, and a code block’s # lines, stay')
+  const long = mergeText({ number: 1, title: 'T', body: Array.from({ length: 60 }, (_, i) => `Paragraph ${i} ${'x'.repeat(40)}`).join('\n\n') }).body
+  assert.ok(long.length <= MERGE_BODY && /x{40}$/.test(long), 'whole paragraphs')
+  assert.deepEqual([mergeTextOk({ subject: 'a\nb', body: 'c\r\nd' }), mergeTextOk({ subject: ' ' }), mergeTextOk('github'), mergeTextOk(null)], [{ subject: 'a b', body: 'c\nd' }, undefined, undefined, undefined])
 })

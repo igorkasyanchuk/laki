@@ -33,6 +33,7 @@ export function scrollbackSet(n: unknown, live: Iterable<Session> = []) {
 // size and writes it back as its line editor sets up (bash's readline: get, then set, before its first prompt), and a
 // size set in between was lost (1 run in 200 of api.test's resize under load); what's typed meanwhile is held too (E6). One that prints nothing gets it this long after it starts
 const START_WAIT = 1000
+const MARKS = /\x1b\]133;[^\x07\x1b]*(?:\x07|\x1b\\)/g // F118: bash prints its marks before its line editor reads the size: not its first output yet
 const PROGRAM_SETTLE = 2000 // a report has stood this long before it's compared: a hook and a report of one change never come at once
 // R26: a program still there this long after its SIGHUP (it traps it) gets SIGKILL; LAKI_KILL_MS in the rig
 const killMs = () => Number(process.env.LAKI_KILL_MS) || 5000
@@ -175,6 +176,13 @@ export class Session {
   marks = false // its shell marks its commands
   altAt = 0 // when a program last took the whole screen
   private cmdFrom = 0
+  // A356: its newest command, by its marks: at work or not, its exit code (unset: the shell didn't say). At work by
+  // cmdFrom alone: one that printed past the scrollback has lost its rows, and live() leaves it out
+  get lastCmd(): { running: boolean; exit?: number } | undefined {
+    if (this.cmdFrom) return { running: true }
+    const c = this.cmds.live().at(-1)
+    return c && { running: false, exit: c.exit }
+  }
   private ran(c?: Cmd<IMarker>) {
     if (!c) return
     if (!c.end) return void (this.cmdFrom = Date.now())
@@ -197,7 +205,7 @@ export class Session {
     const rows = opts.rows || 32
     this.makeTerm(cols, rows)
     this.pty = opts.pty ? opts.pty({ file, args, cwd: opts.cwd, env: opts.env, cols, rows }) : pty.spawn(file, args, { name: 'xterm-256color', cols, rows, cwd: opts.cwd, env: opts.env })
-    this.pty.onData(d => (this.printed || ((this.printed = true), this.begin(true)), this.output(d)))
+    this.pty.onData(d => (this.printed || !d.replace(MARKS, '') || ((this.printed = true), this.begin(true)), this.output(d)))
     this.startT = setTimeout(() => this.begin(), START_WAIT)
     this.pty.onExit(({ exitCode: code, signal }) => {
       const exitCode = signal ? 128 + signal : code // killed: not a clean exit

@@ -64,6 +64,16 @@ test('E82: README, install.md and guide.md name one release for an Intel Mac by 
   assert.deepEqual(named(d), docs.map(() => ['9.10.0', '9.10.0']))
 })
 
+test("package-lock.json: the build tools' packages at their fixed versions (S115, docs/release.md)", () => {
+  const { packages } = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as { packages: Record<string, { version?: string }> }
+  const num = (v: string) => v.split('.').reduce((n, x) => n * 1000 + parseInt(x, 10), 0)
+  for (const [name, from, fixed] of [['tar', 0, '8.2.3'], ['js-yaml', 4, '4.3.3'], ['minimatch', 7, '11.0.25'], ['glob', 9, '15.0.14']] as const) {
+    const at = Object.entries(packages).filter(([p, x]) => p.endsWith(`node_modules/${name}`) && parseInt(x.version ?? '', 10) >= from)
+    assert.ok(at.length, `${name} is in the lock file (gone: drop its override and this row)`)
+    for (const [p, x] of at) assert.ok(num(x.version!) >= num(fixed), `${p} ${x.version}: ${fixed} or later`)
+  }
+})
+
 test('the dependency audit (scripts/audit.ts auditOf): a high production advisory fails, allowed passes, an expired allowance fails and is named, moderate ones warn', async () => {
   const { auditOf } = await import('../scripts/audit.ts')
   const adv = (name: string, severity: string, ghsa: string) => ({ name, severity, via: [{ source: 1, name, title: `${name} is bad`, url: `https://github.com/advisories/${ghsa}`, severity }], nodes: [`node_modules/${name}`], fixAvailable: { name, version: '9.9.9' } })

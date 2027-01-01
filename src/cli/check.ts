@@ -26,7 +26,7 @@ export function wsNamed(all: View['workspaces'], ref: string) {
 }
 
 export async function checkCmd(ref: string | undefined, o: { wait: boolean; tell: boolean; ms: number; from?: object; say: (line: string) => void }): Promise<{ code: number; check?: CheckRun; error?: string }> {
-  const all = async () => (await rpc<View>('state')).workspaces
+  const all = async () => (await rpc('state', { pick: ['workspaces'] })).workspaces
   try {
     if (!ref) throw new Error('usage: laki check <ws|.> [--wait] [--tell] [--timeout 20m] (. only in a Laki tab)')
     const ws = wsNamed(await all(), ref)

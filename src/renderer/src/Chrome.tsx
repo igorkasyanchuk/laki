@@ -402,7 +402,7 @@ export function chromeOf(r: ChromeIn) {
     ...(deskOn ? [{ key: 'desk', icon: 'desk' as const, label: 'My Desk', on: dialog === 'desk', tip: 'My Desk: your extensions as tiles', run: go('desk') }] : []),
     ...(notesOn ? [{ key: 'notes', icon: 'note' as const, label: 'Notes', on: !!notesOf(dialog), tip: 'Notes: yours, for any project', run: go('notes') }] : []),
     ...(todosOn ? [{ key: 'todos', icon: 'listChecks' as const, label: 'To-dos', on: dialog === 'todos', tip: 'To-dos: your checklist', run: go('todos') }] : []),
-    ...(view?.glance ? [{ key: 'glance', icon: 'grid' as const, label: 'Glance', on: dialog === 'glance', tip: `Glance: what your bots and agents keep for you${view.glance.fresh ? ` · ${view.glance.fresh} new` : ''}`, run: go('glance'), n: view.glance.fresh }] : []),
+    ...(view?.glance ? [{ key: 'glance', icon: 'grid' as const, label: 'Glance', on: dialog === 'glance', tip: `Glance: what your bots and agents keep for you${view.glance.fresh ? ` · ${view.glance.fresh} new` : ''}`, run: go('glance'), mark: view.glance.fresh > 0 && <span className="rail-dot" /> }] : []),
     ...(calOn ? [{ key: 'calendar', icon: 'calendar' as const, label: 'Calendar', on: dialog === 'calendar', tip: `Calendar: scheduled tasks and reminders${calSoon ? ` · ${calSoon} rang` : ''}`, run: go('calendar'), n: calSoon }] : []),
     ...RAIL.slice(1).filter(([k]) => railOf(k) === k).map(kind => ({ key: kind[0], kind })),
     ...(botsHere ? [{ key: 'bots', icon: 'robot' as const, label: 'Bots', on: !!botsOf(dialog), tip: BOTS_TIP, run: go('bots'), mark: botsRailMark, n: botsRailAsk }] : []),

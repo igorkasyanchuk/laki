@@ -427,7 +427,7 @@ export async function fileWeb(o: { ws: string; path: string; at?: 'base' | 'bran
 // ---------- revert: Changes' hunks, a few lines of one, or a whole file back to the base, each with an Undo
 
 // a patch to take back (git apply -R), or files as they were (a blob's id, none: there was no file)
-type Undo = { id: string; at: number; patch?: string; files?: { path: string; blob?: string }[] }
+type Undo = { id: string; at: number; patch?: string; files?: { path: string; blob?: string; x?: true; own?: true }[]; gone?: true; dirs?: string[] } // gone: U184's Delete (fileMoves.ts): dirs its folders, x a program, own: its owner's alone to read
 // kept on disk too, so a restart (every update) keeps them: <data>/undos/<ws>.json (the folder 0700, each file 0600,
 // writeAtomic), read the first time a workspace's are asked for, written as one is kept or used, gone with the
 // workspace (dropWs: undoDrop). A record whose patch is over UNDO_DISK stays in memory only, as before. Not in the
@@ -459,7 +459,7 @@ function undosSet(ws: string, l: Undo[]) {
   }
 }
 export const undoDrop = (ws: string) => void (undos.delete(ws), (f => f && rmSync(f, { force: true }))(undoFile(ws)))
-function keepUndo(ws: Workspace, u: Omit<Undo, 'id' | 'at'>) {
+export function keepUndo(ws: Workspace, u: Omit<Undo, 'id' | 'at'>) {
   const id = randomBytes(6).toString('hex')
   undosSet(ws.id, [...undosOf(ws.id), { ...u, id, at: Date.now() }].slice(-UNDOS))
   return { id }
@@ -595,12 +595,20 @@ export async function hunkRedo(o: { ws: string; id: string }) {
   const u = list.find(x => x.id === o.id)
   if (!u) throw new Error('nothing to undo')
   if (u.patch) await apply(ws, u.patch, true)
+  if (u.gone) {
+    for (const p of [...(u.dirs ?? []), ...(u.files ?? []).map(f => f.path)]) inside(ws, p)
+    // one there already as it was stays (an Undo cut short, a delete that stopped half way); any other is never written over
+    await exec(ws, 'sh', ['-c', 'while [ $# -gt 0 ]; do if [ -L "$1" ] || { [ -e "$1" ] && [ "$(git hash-object --no-filters -- "$1" 2>/dev/null)" != "$2" ]; }; then echo "$1 is there again" >&2; exit 1; fi; shift 2; done', 'sh', ...(u.files ?? []).flatMap(f => [f.path, f.blob ?? ''])]).catch(e => { throw new Error(firstLine(e)) })
+    if (u.dirs?.length) await exec(ws, 'mkdir', ['-p', '--', ...u.dirs])
+  }
   for (const f of u.files ?? []) {
     inside(ws, f.path)
     if (!f.blob) await rmFile(ws, f.path)
-    else await exec(ws, 'sh', ['-c', 'mkdir -p "$(dirname "$2")" && git cat-file blob "$1" > "$2"', 'sh', f.blob, f.path])
+    else await exec(ws, 'sh', ['-c', 'if [ -n "$4" ] && [ -e "$2" ]; then exit 0; fi; [ -z "$3" ] || umask 077; mkdir -p "$(dirname "$2")" && git cat-file blob "$1" > "$2"', 'sh', f.blob, f.path, f.own ? 'own' : '', u.gone ? 'gone' : ''])
   }
-  undosSet(ws.id, list.filter(x => x !== u))
+  const run = (u.files ?? []).filter(f => f.x).map(f => f.path)
+  if (run.length) await exec(ws, 'sh', ['-c', 'for f do [ -x "$f" ] || chmod +x "$f" || exit 1; done', 'sh', ...run.map(p => `./${p}`)])
+  undosSet(ws.id, undosOf(ws.id).filter(x => x.id !== u.id)) // as it is now: one kept meanwhile (a big folder comes back a file at a time) stays
   return {}
 }
 

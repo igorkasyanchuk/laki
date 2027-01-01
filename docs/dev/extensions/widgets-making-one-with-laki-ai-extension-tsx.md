@@ -13,3 +13,9 @@ puts it back, drops it and newer, off; `gone` when it was the first. A user's ow
 target, `realpathSync`; no `.git`, `node_modules`; not a one-file one), its name `(copy)`, the store `{ on: false, aiMay }`:
 yours (no secrets: they're by id). `widgetRm` (refused while it or an instance fetches; main.ts' `aiForget` once it's gone) moves the history and
 the chat to the trash with it. Tested in `test/widget-studio.test.ts`.
+
+F261: a JS page's script errors. widgetPage.ts' head listens (`error`, `unhandledrejection`; 5 a second), its lines counted off; Widgets.tsx sends them as `widgetLog` with `level: 'error'`, and `fine` once a page with one kept loads without.
+The daemon keeps the last (`pageErrs`, memory only, apart from the log; `fileLine`: widget.html's own line, when it can tell) for `WidgetView.pageErr` (the tile's dot, Settings) and `checkOne`; read again (`scanWidgets`): gone.
+`scriptErrors` (widgetDev.ts): each inline script through `new Script`, never run.
+
+F263: settings of type `folder`, `project` and `branch` (`SPEC_TYPES`; extSince.ts `setting:…`). Kept as typed, a project by its id; `envOf` gives the commands `pickedOf`'s paths, in `$LAKI_WIDGET_CONFIG` too. An agent's `widgetSet` of one is refused as a steering one is. SettingsExtensions.tsx `PickField`.

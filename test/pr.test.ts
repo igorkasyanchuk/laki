@@ -938,6 +938,31 @@ test('labels: the PR\'s from its scan (a color GitHub wouldn\'t give: none), the
   await assert.rejects(rig.rpc('prLabel', { ws: ws.id, label: 'nope', on: true }), /'nope' not found/)
 })
 
+test('F115: the squash commit’s words: the PR’s title and prose with the project’s trailer, as the box shows them; yours from the box; GitHub’s kept for the project; a rebase has none', async t => {
+  const rig = await world(t)
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const body = 'Rounds each line. <!-- for the reviewer --> \n- [ ] on Linux\n\n## Checked by Laki\n\n- tests passed'
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 9, state: 'OPEN', title: 'Fix the total', body, url: 'https://github.com/o/r/pull/9', headRefOid: 'a'.repeat(40), mergeable: 'MERGEABLE', isDraft: true, statusCheckRollup: [] }))
+  await until(async () => (await rig.rpc('state')).workspaces[0].pr, 'PR scanned')
+  await rig.rpc('projectSet', { id: p.id, config: { trailers: ['Team: shop'] } })
+  assert.deepEqual(await rig.rpc('mergeText', { ws: ws.id }), { subject: 'Fix the total (#9)', body: 'Rounds each line.\n\nTeam: shop', github: false })
+  const merges = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split(/^(?=gh )/m).filter(l => l.startsWith('gh pr merge'))
+  const merge = async (o: object = {}) => (await rig.rpc('prAct', { ws: ws.id, act: 'merge', ...o }), merges().at(-1)!)
+  assert.match(await merge(), /--squash --delete-branch --subject Fix the total \(#9\) --body Rounds each line\.\n\nTeam: shop --match-head-commit/, 'an agent’s, the queue’s: the project’s')
+  assert.match(await merge({ method: 'merge', text: { subject: ' Mine\nhere ', body: 'why' } }), /--merge --delete-branch --subject Mine here --body why --match/)
+  assert.doesNotMatch(await merge({ method: 'rebase' }), /--subject|--body/)
+  assert.doesNotMatch(await merge({ method: 'squash', text: 'github' }), /--subject|--body/)
+  assert.equal((await rig.rpc('mergeText', { ws: ws.id })).github, true)
+  assert.doesNotMatch(await merge(), /--subject/, 'kept')
+  await rig.rpc('projectSet', { id: p.id, config: { trailers: ['Team: shop'] } }) // a page saving its config
+  assert.equal((await rig.rpc('mergeText', { ws: ws.id })).github, true)
+  assert.match(await merge({ text: { subject: 'Ours again', body: '' } }), /--subject Ours again --body {2}--match/)
+  assert.equal((await rig.rpc('mergeText', { ws: ws.id })).github, false)
+})
+
 test('merge: gh pr merge by the way picked (kept as the project\'s next), -R off this worktree; the project\'s switches allow each act; merge when green once per head, only allowed', async t => {
   const rig = await world(t)
   const gh = rig.env.FAKE_GH

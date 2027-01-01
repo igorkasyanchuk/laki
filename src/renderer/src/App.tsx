@@ -1323,6 +1323,12 @@ export function App() {
     setOpenFiles(l => l.filter(x => !(x.ws === f.ws && fileKey(x) === fileKey(f))))
     if (next && fileKey(mine.find(x => fileKey(x) === shownFile[f.ws]) ?? mine.at(-1)!) === fileKey(f)) setShownFile(m => ({ ...m, [f.ws]: fileKey(next) }))
   }
+  // U184: the previews of a renamed file, or of a folder's, on their new path, an unsaved edit with them
+  const movedFile = (id: string, a: string, b: string) => {
+    const at = (p: string) => (p === a || p.startsWith(`${a}/`) ? b + p.slice(a.length) : p)
+    setOpenFiles(l => l.map(f => (f.ws === id && !f.storage && !f.ext ? { ...f, path: at(f.path) } : f)))
+    setShownFile(m => (m[id] ? { ...m, [id]: at(m[id]) } : m))
+  }
   const closePreview = async () => void (previewed && (await closeFile(previewed)))
   // a terminal's ⌘-clicked file:// link: a file of the tab's workspace in the preview, anything else as Finder would
   // (main's open-path, which follows links: a workspace's file by its real path too); a host's only in the preview,
@@ -1893,7 +1899,7 @@ export function App() {
     drag: bridge?.dragOut && ((t, path) => (w => w?.path && !w.host && bridge!.dragOut!(`${w.path}/${path}`, w.path))(view?.workspaces.find(x => x.id === t.workspace))),
     spend: hasCap(view, 'ws.spend') ? t => call<SpendView>('wsSpend', { ws: t.workspace }) : undefined,
     ...(hasCap(view, 'spend.time') && { turnTime: (t: TabView) => call<SpendView>('wsSpend', { ws: t.workspace, tab: t.id, last: true }).then(r => r.time) }), ...(hasCap(view, 'context.excise') && { coldTrim: (t: TabView) => (t.preset === 'claude' && t.resumeId && !view?.workspaces.find(w => w.id === t.workspace)?.host ? { tabs: [{ id: t.id, name: t.name }], list: tab => call<{ heavy: Heavy[] }>('contextExcise', { tab }), fork: (tab, ids) => call<{ tab: string }>('contextExcise', { tab, ids }).then(r => (carryDraft(tab, r.tab, readerApi.draft), selectTab({ id: r.tab, workspace: t.workspace }))) } : undefined) }), ...(hasCap(view, 'handover.fresh') && { freshSession: (t: TabView) => call<{ tab: string }>('tabHandover', { tab: t.id, fresh: true }).then(r => (carryDraft(t.id, r.tab, readerApi.draft), selectTab({ id: r.tab, workspace: t.workspace }))) }), // a turn card's Time line; C4's Trim and fork, New session
-    ...(hasCap(view, 'second.opinion') && { opinion: (t: TabView, rest?: boolean) => api.call('secondOpinion', { ws: t.workspace, rest, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], t.workspace) }), ...(hasCap(view, 'opinion.kept') && { opinionLast: (t: TabView, sent?: number[]) => api.call('opinionLast', { ws: t.workspace, ...(sent && { sent }) }) }) }), // a turn card's Second opinion (Opinion.tsx), its last one kept
+    ...(hasCap(view, 'second.opinion') && { opinionAreas: hasCap(view, 'opinion.areas'), opinion: (t: TabView, rest?: boolean, areas?: string[]) => api.call('secondOpinion', { ws: t.workspace, rest, areas, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], t.workspace) }), ...(hasCap(view, 'opinion.kept') && { opinionLast: (t: TabView, sent?: number[]) => api.call('opinionLast', { ws: t.workspace, ...(sent && { sent }) }) }) }), // a turn card's Second opinion (Opinion.tsx), its last one kept
     turnChips: (t, marks) => <TurnChips marks={marks} widgets={view?.widgets ?? []} open={m => setDialog({ widget: m.widget, turn: { tab: t.id, at: m.at }, back: dialog })} />,
     shelf: t => view?.stash?.[t.workspace], // C59
     forward: (t, text, at) => forward(t.id, text, at),
@@ -2039,13 +2045,15 @@ export function App() {
     window.addEventListener('pointerdown', f, true)
     return () => window.removeEventListener('pointerdown', f, true)
   }, [])
-  const findIn = () => {
+  // page: only a page's own text last clicked in (keydown.ts pageFind); has: whether there is one
+  const findIn = (on?: 'page' | 'has') => {
     const last = lastDown.current?.closest?.<HTMLElement>('[data-find]')
     // C10: else the Reader the current tab shows (its chat's words), when the pointer was in none of them
     const reader = () => (tab && inReader(tab.id) ? (r => (r?.offsetParent ? r : null))(document.querySelector<HTMLElement>(`[data-reader="${CSS.escape(tab.id)}"] .reader-scroll[data-find]`)) : null)
     const host = last?.isConnected && last.offsetParent ? last : reviewOn ? document.querySelector<HTMLElement>('.full-review[data-find]') : reader()
-    host?.dispatchEvent(new Event('laki-find'))
-    return !!host
+    const to = on ? (host === last && host?.dataset.find === 'page' ? host : null) : host
+    if (on !== 'has') to?.dispatchEvent(new Event('laki-find'))
+    return !!to
   }
   // U3: Get started never opens by itself: its bar at the sidebar's foot (from the first launch) does, ⌘K, laki://onboard
   // the workflows a workspace's Run workflow › and ⌘K offer: again as a file changes (Workflows on). Once the first view
@@ -2219,7 +2227,7 @@ export function App() {
   const { runMenu, runScript } = runMenuOf({ ask, call, openPort, goTab, runDev, setDialog, settings, tab, toast, view, ws })
   // what the side panel and the full review call, an artifact's ways out (PanelApis.tsx); fileMenu: app's, below, called later
   const { artMenu, rmArts, rmOk, artPage, asFile, inBrowser, inViewer, panelApi, revealArt, reviewApi, sendPhone } = panelApisOf({
-    base, call, copy, done, earn, extItems, fail, fileMenu: (...a: Parameters<typeof fileMenu>) => fileMenu(...a), intoAgent, openFile, openMenu, selectTab,
+    base, call, copy, done, earn, extItems, fail, fileMenu: (...a: Parameters<typeof fileMenu>) => fileMenu(...a), intoAgent, movedFile, openFile, openMenu, selectTab,
     setArtView, setDialog, settings, simFloated, tabByWs, toast, view,
   })
 

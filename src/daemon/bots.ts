@@ -351,6 +351,7 @@ function patch(b: Bot, o: Record<string, unknown>) {
     if (t !== 0 && !(t > now() && t <= now() + 7 * 86400e3)) throw new Error('snooze: a time ahead, a week at most')
     b.snooze = t || undefined
   }
+  if (o.wakeWhole !== undefined) b.wakeWhole = o.wakeWhole === true || undefined // A358
   if (o.wakeModel !== undefined) b.wakeModel = line(o.wakeModel, 120) || undefined // K7: its own turns' model
   if (o.wip !== undefined) {
     const n = o.wip === null || o.wip === '' ? undefined : Number(o.wip)
@@ -636,7 +637,7 @@ export function botDraft(o: Record<string, unknown>): Bot {
   return b
 }
 export function botSet(o: { id: string; acts?: unknown; name?: string; about?: string; instructions?: string | null; goal?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; face?: boolean | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null; fallbacks?: BotFallback[] | null; under?: string | null; router?: boolean | null; routes?: string | null
-  capMonth?: number | null /* A143 */; burnCap?: number | null /* U241 */; answerAgents?: boolean | null /* A67 */; muteWs?: boolean | null; idleMax?: number | null /* W31 */; queue?: boolean | null; queuePaused?: null /* A187 */; capAdd?: number /* A332 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
+  wakeWhole?: boolean | null /* A358 */; capMonth?: number | null /* A143 */; burnCap?: number | null /* U241 */; answerAgents?: boolean | null /* A67 */; muteWs?: boolean | null; idleMax?: number | null /* W31 */; queue?: boolean | null; queuePaused?: null /* A187 */; capAdd?: number /* A332 */; inbox?: boolean | null; alerts?: BotAlerts | null; prompts?: BotPrompt[] | null; quiet?: BotQuiet | null; notify?: 'all' | 'asks' | 'off' | null; wakeModel?: string | null; memoryAdd?: string; snooze?: number | null; promptAdd?: BotPrompt; tools?: BotTool[] | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   const was = b.tasks?.map(t => ({ ...t })) ?? []
@@ -1591,7 +1592,7 @@ export function botPicked(q: NonNullable<BotSaid['asks']>, signal?: AbortSignal)
       const passes = (m: AiMsg) => m.role === 'user' && !(!msgs[i].ask!.perm && (m.laki || m.from))
       const pick = after.findIndex(passes)
       if (wake!.busy(q.chat) || acting.has(id) || (askOpen(msgs[i]) && pick < 0)) return
-      const over = after.findIndex((m, j) => j > pick && m.role === 'user') // the turn after your pick's (a wake-up's): not its answer
+      const over = msgs[i].ask!.over ? -1 : after.findIndex((m, j) => j > pick && m.role === 'user') // the turn after your pick's (a wake-up's): not its answer; A357: taken back or replaced in one, not picked: that turn's goes on from it
       const since = after.slice(pick + 1, over < 0 ? undefined : over)
       const next = since.find(x => askOpen(x) && !x.ask!.inbox)
       if (next) return void (id = next.ask!.id)
@@ -1763,7 +1764,7 @@ const toCome = (bot: string, id: string) => (t => !!t?.queue?.length && !t.queue
 // A116: a bot it asked, a batch or a workflow run of its, waited on as a tab is. joinHooks: botBatch.ts' and workflow.ts'
 // (main.ts wires them): that one, whose it is, how it ended
 type JoinPart = { bot?: string; name: string; over?: string; ok?: boolean }
-export const joinHooks: { batch?: (id: string) => JoinPart | undefined; run?: (id: string) => JoinPart | undefined } = {}
+export const joinHooks: { batch?: (id: string) => JoinPart | undefined; run?: (id: string) => JoinPart | undefined; cmd?: (tab: string, set?: boolean) => JoinPart /* A356: joinShell.ts */ } = {}
 const alsoLeft = (j: BotJoin) => (j.also ?? []).filter(x => !j.done.includes(x.id) && !j.lost?.includes(x.id))
 const joinWith = (b: Bot, id: string) => b.joins?.find(j => alsoLeft(j).some(x => x.id === id))
 // from's message to it isn't answered yet, or what it started for it isn't done (A109)
@@ -1803,7 +1804,7 @@ function joinAlso(b: Bot, j: BotJoin, only?: string) {
       else joinQuiet.delete(key), botReport(b.id, `${x.name} has nothing of yours to do any more, and no word of how it went`, undefined, j.thread, undefined, { id: x.id, end: 'bad' })
       continue
     }
-    const is = joinHooks[kind as 'batch' | 'run']?.(id)
+    const is = joinHooks[kind as 'batch' | 'run' | 'cmd']?.(id)
     if (!is || is.over) botReport(b.id, `${x.name}: ${is?.over ?? 'gone'}`, undefined, j.thread, undefined, { id: x.id, end: is?.ok ? 'done' : 'bad' })
   }
 }
@@ -1818,14 +1819,17 @@ export function joinSet(b: Bot, o: { tabs: unknown; by?: unknown; note?: string;
   const refs = o.tabs.map(x => /^(bot|batch|run):\s*(.+)$/.exec(String(x).trim()) ?? String(x)) // A116
   const also = refs.flatMap(x => (typeof x === 'string' ? [] : [joinPart(b, x[1], x[2])])).filter((x, i, l) => l.findIndex(y => y.id === x.id) === i)
   for (const x of also) if (joinWith(b, x.id)) throw new Error(`you wait on ${x.name} already (cancel: ${joinWith(b, x.id)!.id})`)
-  const tabs = [...new Set(refs.flatMap(x => (typeof x === 'string' ? [resolveTarget(x)] : [])))]
-  for (const t of tabs) {
+  const all = [...new Set(refs.flatMap(x => (typeof x === 'string' ? [resolveTarget(x)] : [])))]
+  for (const t of all) {
     const ws = findWs(t.workspace)
-    if (t.kind !== 'agent') throw new Error(`${t.name} isn't an agent's tab`)
     if (b.projects?.length && !b.projects.includes(ws.project)) throw new Error(`${wsShown(ws)} isn't in ${b.name}'s projects`)
     if (ws.fromBot?.id === b.id && ws.fromBot.unfollowed) throw new Error(`the user stopped you following ${wsShown(ws)}`)
-    if (joinOf(b.id, t.id, ws.id)) throw new Error(`you wait on ${t.name} already (cancel: ${joinOf(b.id, t.id, ws.id)!.id})`)
+    const has = t.kind === 'agent' ? joinOf(b.id, t.id, ws.id) : joinWith(b, `cmd:${t.id}`)
+    if (has) throw new Error(`you wait on ${t.name} already (cancel: ${has.id})`)
   }
+  const tabs = all.filter(t => t.kind === 'agent')
+  const cmds = all.filter(t => t.kind !== 'agent').map(t => ({ ...joinHooks.cmd!(t.id, true), id: `cmd:${t.id}` })) // A356: a shell's command, a script's tab
+  also.push(...cmds.filter(x => !x.over))
   if ((b.joins?.length ?? 0) >= BOT_JOINS) throw new Error(`${BOT_JOINS} waits at most: cancel one first`)
   const by = o.by === undefined || o.by === '' ? now() + 86_400_000 : parseAt(/^\d+(\.\d+)? ?[a-z]+$/i.test(String(o.by).trim()) && !/[ap]m$/i.test(String(o.by).trim()) ? `in ${o.by}` : String(o.by), now())
   if (typeof by !== 'number') throw new Error(by.error)
@@ -1833,10 +1837,12 @@ export function joinSet(b: Bot, o: { tabs: unknown; by?: unknown; note?: string;
   // one it just messaged, or whose workspace it just started: its turn is on its way, its hook not heard yet
   const coming = (t: Tab) => !!t.follows?.some(f => f.bot === b.id && f.state !== 'told') || (w => w.fromBot?.id === b.id && !rtOf(t.id).endAt && now() - w.created < 600_000)(findWs(t.workspace))
   const busy = tabs.filter(t => joinBusy(t) || coming(t))
-  if (!busy.length && !also.length) return { met: tabs.map(t => `${agentOf(t)} in ${where(findWs(t.workspace))}: ${standing(findWs(t.workspace), [t], false)?.what ?? 'idle'}`) }
+  if (!busy.length && !also.length) return { met: [...cmds.map(x => `${x.name}: ${x.over}`), ...tabs.map(t => `${agentOf(t)} in ${where(findWs(t.workspace))}: ${standing(findWs(t.workspace), [t], false)?.what ?? 'idle'}`)] }
+  also.push(...cmds.filter(x => x.over))
   const thread = botThreadOf(o.chat ?? '')
-  const j: BotJoin = { id: randomUUID().slice(0, 8), at: now(), by, tabs: tabs.map(t => ({ id: t.id, name: t.name, agent: agentOf(t), ws: t.workspace })), ...(also.length && { also }), done: [], ...(thread && { thread }), ...(o.note && { note: o.note }) }
+  const j: BotJoin = { id: randomUUID().slice(0, 8), at: now(), by, tabs: tabs.map(t => ({ id: t.id, name: t.name, agent: agentOf(t), ws: t.workspace })), ...(also.length && { also: also.map(x => ({ id: x.id, name: x.name })) }), done: [], ...(thread && { thread }), ...(o.note && { note: o.note }) }
   b.joins = [...(b.joins ?? []), j]
+  for (const x of cmds) if (x.over) j.done.push(x.id), evAdd(b.id, { ...joinHolds(j), ws: '', text: `- ${x.name}: ${x.over}` })
   // one it waits on no other way is followed from its turn now; one done already: its answer is in the wake
   for (const t of busy) if (!t.follows?.some(f => f.bot === b.id && f.state !== 'told')) followOn(t, { bot: b.id, name: b.name, ...(thread && { thread }) })
   for (const t of tabs) if (!busy.includes(t)) (says => (j.done.push(t.id), evAdd(b.id, { ...joinHolds(j), ws: t.workspace, with: true, text: `- ${where(findWs(t.workspace))}: ${says?.what ?? `${agentOf(t)} is idle`}${quoteOf(says?.quoted)}` })))(standing(findWs(t.workspace), [t], false))
@@ -1874,11 +1880,14 @@ function joinOver(b: Bot, j: BotJoin, why: 'all' | 'late' | 'now' | 'quiet' = 'a
   changed()
   setImmediate(botsWake)
 }
-// its tab closed by itself, or its workspace followed no more: waited on no more
+// its tab closed by itself, or its workspace followed no more: waited on no more, a shell's command there too (A356)
 export function joinLeave(bot: string, is: (t: { id: string; ws: string }) => boolean) {
   const b = state.bots?.find(x => x.id === bot)
+  const cmds = state.tabs.filter(t => is({ id: t.id, ws: t.workspace })).map(t => `cmd:${t.id}`)
   for (const j of [...(b?.joins ?? [])]) {
-    if (!j.tabs.some(is)) continue
+    const shells = alsoLeft(j).filter(x => cmds.includes(x.id))
+    if (!shells.length && !j.tabs.some(is)) continue
+    if (shells.length) j.also = j.also!.filter(x => !shells.includes(x))
     if (j.tabs.some(t => is(t) && !j.done.includes(t.id))) j.tabs = j.tabs.filter(t => !is(t) || j.done.includes(t.id))
     if (!joinOpen(j)) joinOver(b!, j, j.tabs.length + (j.also?.length ?? 0) ? 'all' : 'quiet')
   }

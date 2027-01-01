@@ -10,7 +10,7 @@ import { ReadChat } from './EarlierChat'
 import { TIDY_ACTION } from '../../shared/memoryTidy'
 import type { PdfDoc } from '../../daemon/pdf'
 import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
-import { giveHeld, type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, taskOrder, type View } from '../../shared/types'
+import { giveHeld, type Agent, BOT_FOLDERS, BOT_PROMPTS, BOT_TOOLS, type BotTool, type BotToolTest, TOOL_POLICIES, type ToolPolicy, AI_CLIS, type AiBackend, FILE_MAX, blockersOf, EFFORTS, INBOX_MAX, type BotFolder, type BotTask, type BotView, type BotWaitOn, type Schedule, byTask, type View } from '../../shared/types'
 import type { AiMsg, BotBatchView, BotShelf as BotShelfItem, BotTurnLine, Plan, Preset, ProjectConfig } from '../../shared/types'
 import { fenced } from '../../shared/fence'
 import { hiddenSays } from '../../shared/mcp'
@@ -18,6 +18,7 @@ import { still } from './motion'
 import { Modal } from './panels'
 import { PermPick } from './ModelPicker'
 import { api, bridge, openExternal, openKeptLink } from './api'
+import { DueIn } from './DueIn'
 import { linkOptions, nodeState } from './nodeState'
 import { wsLink } from './links'
 import { recentGroups } from './fold'
@@ -127,7 +128,7 @@ function AddTask({ id, onErr }: { id: string; onErr: (e: string) => void }) {
     </form>
   )
 }
-export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue, checkIn }: { checkIn?: boolean /* A344's, and not a phone that only answers */; queue?: boolean /* the daemon has A187's */; b: BotView; bots: BotView[]; onLimit?: () => void; onBot?: (id: string) => void /* its Tasks */; onSpec?: (project: string, slug: string) => void }) {
+export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue, checkIn, due }: { due?: boolean /* the daemon has A342's */; checkIn?: boolean /* A344's, and not a phone that only answers */; queue?: boolean /* the daemon has A187's */; b: BotView; bots: BotView[]; onLimit?: () => void; onBot?: (id: string) => void /* its Tasks */; onSpec?: (project: string, slug: string) => void }) {
   const [err, setErr] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [menu, openMenu] = useMenu()
@@ -137,7 +138,7 @@ export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue, checkIn }: { 
   const takers = bots.filter(y => y.id !== b.id && !y.talk?.closed && (!b.talk?.to || b.talk.to.includes(y.id)))
   // A187: its place in line, by a drag of its grip or the arrows on it: past one of another priority, that one's is its own
   const [drag, setDrag] = useState('')
-  const line = tasks.filter(t => t.state !== 'done').toSorted((x, y) => taskOrder(x) - taskOrder(y))
+  const line = tasks.filter(t => t.state !== 'done').toSorted(byTask)
   const move = (id: string, to: number) => {
     const x = line.find(t => t.id === id)
     if (!x || !line[to] || line[to].id === id) return
@@ -159,6 +160,11 @@ export function BotTasks({ b, bots, onSpec, onLimit, onBot, queue, checkIn }: { 
         </button>
       )}
       <input className="bot-task-text" defaultValue={x.text} aria-label="Task" onBlur={e => e.target.value.trim() && e.target.value !== x.text && save(tasks.map(t => (t.id === x.id ? { ...t, text: e.target.value } : t)))} />
+      {due && x.state !== 'done' && !x.gave && (
+        <DueIn className={x.due ? `link small bot-due${x.due <= Date.now() ? ' late' : ''}` : 'bot-task-pri'} tip={x.due ? 'Due: a click changes it; Laki wakes its bot a day before' : 'Due…'} at={x.due} set={at => void (setErr(''), api.call('botTask', { id: b.id, op: 'due', task: x.id, due: at || '' }).catch(fail(setErr)))}>
+          {x.due ? `${x.due <= Date.now() ? 'was due' : 'due'} ${dayClock(x.due)}` : <Icon name="clock" size={12} />}
+        </DueIn>
+      )}
       {x.from && <span className="muted small" data-tip={`Given by ${x.from}`}>from {x.from}</span>}
       {!!x.after?.length && x.state !== 'done' && (
         // W6: what it waits on; blocked till each is done
@@ -603,17 +609,28 @@ export function BotCost({ b }: { b: BotView }) {
 // goes from this masked field to botVaultSet (the window's alone), never through a chat. vaultFill: the chat box's Save
 // to vault… (its secret, taken out of the box), read once as the form opens
 export const vaultFill: { v?: string } = {}
-export function BotVault({ b }: { b: BotView }) {
+// A341: the day a secret ends, if the user knows it (the ask card's too)
+const dayOf = (t: number) => (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date(t))
+export const VaultEnds = ({ value, set }: { value: string; set: (v: string) => void }) => (
+  <label className="row small" title="Optional: Laki tells you 14 days before">
+    Ends <input type="date" value={value} onChange={e => set(e.target.value)} />
+  </label>
+)
+export function BotVault({ b, dated }: { b: BotView; dated: boolean /* A341: an older daemon has no day */ }) {
+  const was = (name: string) => (e => (e ? dayOf(e) : ''))(b.vault?.find(v => v.name === name)?.ends)
   const [err, setErr] = useState('')
   const [where, setWhere] = useState('')
   const [last, setLast] = useState<Record<string, { at: number; host: string }>>({}) // S14: each secret's last use
-  const [form, setForm] = useState<{ name: string; note: string; sites: string; value: string; body?: boolean; old?: true } | null>(() => (vaultFill.v ? ((v => ({ name: '', note: '', sites: '', value: v }))(vaultFill.v)) : null))
+  const [form, setForm] = useState<{ name: string; note: string; sites: string; value: string; body?: boolean; old?: true; ends?: string } | null>(() => (vaultFill.v ? ((v => ({ name: '', note: '', sites: '', value: v }))(vaultFill.v)) : null))
   useEffect(() => void (vaultFill.v = undefined), [])
   useEffect(() => void api.call('botVault', { id: b.id }).then(r => (setWhere(r.where), setLast(Object.fromEntries(r.secrets.flatMap(s => (s.last ? [[s.name, s.last]] : []))))), fail(setErr)), [b.id, b.vault?.length, b.actsToday])
+  // only its day changed: saved with no value; its sites, note or body with it need one (the daemon keeps the day alone)
+  const old = form?.old && b.vault?.find(v => v.name === form.name)
+  const dayOnly = !!old && dated && (form!.ends ?? '') !== was(old.name) && form!.note === (old.note ?? '') && form!.sites === old.sites.join(', ') && !!form!.body === !!old.body
   const save = () =>
     form &&
     (setErr(''),
-    api.call('botVaultSet', { id: b.id, name: form.name.trim(), note: form.note, sites: form.sites, value: form.value, body: !!form.body }).then(r => (setWhere(r.where), setForm(null)), fail(setErr)))
+    api.call('botVaultSet', { id: b.id, name: form.name.trim(), note: form.note, sites: form.sites, value: form.value, body: !!form.body, ...(dated && { ends: form.ends ?? '' }) }).then(r => (setWhere(r.where), setForm(null)), fail(setErr)))
   const rm = (name: string) => void ask(`Delete ${name}?`, { text: `${b.name} can't use it after this.`, ok: 'Delete', danger: true }).then(ok => void (ok && api.call('botVaultRm', { id: b.id, name }).catch(fail(setErr))))
   return (
     <div className="bot-vault">
@@ -622,9 +639,10 @@ export function BotVault({ b }: { b: BotView }) {
         <div key={v.name} className="bot-routine">
           <span className="bot-text">
             <b className="mono">{v.name}</b>
-            <span className="muted small">{[v.note, v.sites.join(', '), v.body && 'may go in the body', last[v.name] ? `last used ${dayClock(last[v.name].at)} at ${last[v.name].host}` : 'not used yet'].filter(Boolean).join(' · ')}</span>
+            <span className="muted small">{[v.note, v.sites.join(', '), v.body && 'may go in the body', v.ends && `${v.ends < Date.now() ? 'ended' : 'ends'} ${new Date(v.ends).toLocaleDateString()}`, last[v.name] ? `last used ${dayClock(last[v.name].at)} at ${last[v.name].host}` : 'not used yet'].filter(Boolean).join(' · ')}</span>
+            {v.refused && <span className="warn small">{v.refused.host} refused it ({v.refused.status}): put a new one here</span>}
           </span>
-          {bridge && <button className="link small" onClick={() => setForm({ name: v.name, note: v.note ?? '', sites: v.sites.join(', '), value: '', body: !!v.body, old: true })}>
+          {bridge && <button className="link small" onClick={() => setForm({ ends: v.ends && v.ends > Date.now() ? dayOf(v.ends) : '', name: v.name, note: v.note ?? '', sites: v.sites.join(', '), value: '', body: !!v.body, old: true })}>
             Replace
           </button>}
           {bridge && <IconButton icon="trash" title="Delete" onClick={() => rm(v.name)} />}
@@ -638,11 +656,12 @@ export function BotVault({ b }: { b: BotView }) {
           <input value={form.note} placeholder="What it's for (optional)" aria-label="Note" onChange={e => setForm({ ...form, note: e.target.value })} />
           <input value={form.sites} placeholder="Sites it may go to: api.github.com" aria-label="Sites" onChange={e => setForm({ ...form, sites: e.target.value })} />
           <input type="password" autoComplete="off" value={form.value} placeholder="Its value" aria-label="Value" onChange={e => setForm({ ...form, value: e.target.value })} />
+          {dated && <VaultEnds value={form.ends ?? ''} set={ends => setForm({ ...form, ends })} />}
           <label className="check-row small" title="Off: headers only. On for one a site needs in the body (an OAuth client_secret): a site that keeps what it's sent could publish it">
             <input type="checkbox" checked={!!form.body} onChange={e => setForm({ ...form, body: e.target.checked })} /> May go in the body
           </label>
           <div className="bot-rt-starters">
-            <button className="primary" disabled={!form.name || !form.sites.trim() || !form.value} onClick={save}>
+            <button className="primary" disabled={!form.name || !form.sites.trim() || (!form.value && !dayOnly)} onClick={save}>
               Save
             </button>
             <button onClick={() => setForm(null)}>Cancel</button>

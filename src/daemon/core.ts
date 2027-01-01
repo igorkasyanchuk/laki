@@ -64,8 +64,9 @@ import { ghAccountOk, GH_AS_OUT, ghRun, ghTab } from './ghAccount.ts'; import { 
 import { latersView } from './later.ts'
 import { accountStays } from '../shared/accountMove.ts'
 import { shapeNo } from '../shared/settingsShape.ts'
-import { accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
+import { leadAccount, accountEnv, accountFor, accountIds, accountNamed, accounts, accountUsed, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { permSecrets, redact, transcriptOf } from './share.ts'
+import { heldMask } from './heldValues.ts'
 import { glanceView } from './glance.ts'; import { stashView } from './stash.ts'; import { netFailed, netOk, netView } from './offline.ts'; import { mailDrop, taskLeft } from './mailbox.ts'; import { turnDrop } from './turnKeep.ts' // A78: a removed workspace's mail; R93: a tab's long-turn files
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
@@ -79,6 +80,7 @@ import * as screensMod from './screens.ts'
 import { STATE_V } from '../shared/update.ts'
 import * as cs from './codespace.ts'
 import { type Client, scrollbackSet, Session } from './session.ts'
+import { markedEnv, type ShellMarks, shellMarks } from './shellMarks.ts'
 import { HostPty, ptyForget, ptyGone, ptyHooks, ptyList, ptyLost, ptyOn, ptyPid, ptyTakes, ptyUp, ptyVersion, ptyWake, ptyWhy } from './ptyHost.ts'
 import { AcpPty } from './acp.ts'
 import { secretsDrop, secretsDropWs } from './secrets.ts'
@@ -1439,7 +1441,7 @@ function slugActions(first?: RunAction[]) {
 
 // a group's own model, effort, permission mode and base (Edit group): short words, a branch's characters
 const sepWords = (x: Sep) => Object.fromEntries((['perm', 'model', 'effort', 'base'] as const).flatMap(k => (typeof x[k] === 'string' && (k === 'perm' || x[k]!.trim()) && /^[\w./:@[\]-]{0,120}$/.test(x[k]!.trim()) ? [[k, x[k]!.trim()]] : [])))
-type ProjectPatch = { ghAccount?: unknown; chatHistory?: unknown; burnCap?: unknown; teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
+type ProjectPatch = { envAllow?: unknown; ghAccount?: unknown; chatHistory?: unknown; burnCap?: unknown; teamMessages?: unknown; keepRunning?: boolean; paths?: unknown; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }
 // S26: the project as the patch leaves it, on a copy: refused whole, or nothing of it changed yet (main.ts asks it before
 // a secret is stored). then: what else it does, once it's taken
 function projectDraft(ref: string, o: ProjectPatch) {
@@ -1448,6 +1450,7 @@ function projectDraft(ref: string, o: ProjectPatch) {
   // Commit trailers: up to five Token: value lines (shared/prTemplate.ts TRAILER), else the whole set refused
   const trailers = o.config ? trailersOk(o.config.trailers) : undefined
   if (o.burnCap !== undefined) p.burnCap = burnParse(o.burnCap); if (o.ghAccount !== undefined) p.ghAccount = ghAccountOk(o.ghAccount) // U241; C52
+  if (o.envAllow !== undefined) p.envAllow = (l => (l.length ? l : undefined))([...new Set((Array.isArray(o.envAllow) ? o.envAllow : []).map(String).filter(e => ENV_KEY.test(e)))].slice(0, 100)) // S116
   if (o.costWarn !== undefined) p.costWarn = costWarnParse(o.costWarn) // #3: its own amounts over Settings' (cap.ts costWarnOf); null: Settings'
   if (o.keepRunning !== undefined && p.host) p.keepRunning = o.keepRunning === true || undefined // #2 (hosts.ts keepOn)
   if (o.teamMessages !== undefined) p.teamMessages = o.teamMessages === 'ask' ? 'ask' : undefined // A64: a family's messages ask first too (unset: they don't)
@@ -1542,7 +1545,7 @@ function projectDraft(ref: string, o: ProjectPatch) {
       simulator: typeof o.config.simulator === 'boolean' ? o.config.simulator : undefined,
       workflows: o.config.workflows === true || undefined, // Applicable for Workflows: the workspace menu's Run workflow ›
       layout: typeof o.config.layout === 'string' && o.config.layout.trim() ? o.config.layout.trim().slice(0, 100) : undefined, // a saved layout's name (settings.layouts): new workspaces start as it
-      mergeMethod: p.config?.mergeMethod, // prAct's only: a page opened before a merge would send an older one
+      mergeText: p.config?.mergeText, mergeMethod: p.config?.mergeMethod, // prAct's only: a page opened before a merge would send an older one
     }
     then.push(() => setTimeout(() => mcpShareStop(), 0))
   }
@@ -1654,14 +1657,22 @@ export async function projectClone(url: unknown, into?: unknown): Promise<Projec
   return projectAdd(dest)
 }
 
+const newIn = (into: unknown, last = state.projects.findLast(p => !p.host && !p.kind)) => (typeof into === 'string' && into.trim() ? resolve(homedir(), tilde(into.trim())) /* a relative one: under your home */ : existsSync(join(homedir(), 'code')) ? join(homedir(), 'code') : last ? dirname(last.path) : homedir())
+// U371: the repository that folder would be inside of (its name), and whether it ignores it; none, or none it can read: {}
+export async function projectNewIn(name: unknown, into?: unknown): Promise<{ repo?: string; ignored?: boolean }> {
+  let at = newIn(into)
+  const dest = join(at, typeof name === 'string' ? name.trim() : '')
+  while (!existsSync(at) && dirname(at) !== at) at = dirname(at) // not made yet: where it will be
+  const repo = await git({ path: at }, 'rev-parse', '--show-toplevel').catch(() => '')
+  return repo ? { repo: basename(repo), ignored: await git({ path: at }, 'check-ignore', '-q', dest).then(() => true, () => false) } : {}
+}
 // #10: a brand-new project (Welcome's and ⌘K's New project): a folder made under into (as Clone's), git init with a
 // first commit (a README), added; an empty folder already there is taken, one with anything in it refused. The user's
 // git identity; none set: Laki's, so the first worktree can start at once
 export async function projectNew(name: unknown, into?: unknown): Promise<Project> {
   const n = typeof name === 'string' ? name.trim() : ''
   if (!/^\w(?:[\w .-]*\w)?$/.test(n) || n.length > 100) throw new Error('a folder name: letters, digits, spaces, . _ or -, starting and ending with a letter or digit')
-  const last = state.projects.findLast(p => !p.host && !p.kind)
-  const parent = typeof into === 'string' && into.trim() ? resolve(homedir(), tilde(into.trim())) /* a relative one: under your home */ : existsSync(join(homedir(), 'code')) ? join(homedir(), 'code') : last ? dirname(last.path) : homedir()
+  const parent = newIn(into)
   const dest = join(parent, n)
   if (existsSync(dest) && (!statSync(dest).isDirectory() || readdirSync(dest).some(f => f !== '.DS_Store'))) throw new Error(`${dest} is already there with files in it: open it as a project, or pick another name`)
   const made = !existsSync(dest)
@@ -1704,7 +1715,7 @@ export async function projectAdd(path: string, back = true): Promise<Project> {
 const URL_OK = /^(https?:\/\/\S+|about:blank)$/
 let quick: Promise<unknown> = Promise.resolve()
 // one at a time: two quick clicks would both pick terminal 1 (an id is taken only once its workspace is pushed)
-type Quick = { kind: 'shells' | 'browsers'; url?: string; project?: string; place?: string }
+type Quick = { kind: 'shells' | 'browsers'; url?: string; project?: string; place?: string; from?: unknown; byBot?: string /* main.ts' own word */ }
 export function quickNew(o: Quick) {
   const r = quick.then(() => quickMake(o))
   quick = r.catch(() => {})
@@ -1724,13 +1735,14 @@ async function quickMake(o: Quick) {
   const names = new Set(state.workspaces.filter(w => w.project === p.id).map(w => w.name ?? w.id))
   let n = 1
   while (names.has(`${word} ${n}`)) n++
-  const ws = await wsNew({ project: p.id, local: true, another: true, name: bot?.name ?? `${word} ${n}`, preset: o.kind === 'shells' && !bot ? 'shell' : 'none', ...(o.kind === 'browsers' && { browser: o.url ?? 'about:blank' }), ...(mine && o.place && { place: o.place }) })
+  const agents = agentCaller(o.from) || o.byBot // S116: an agent's or a bot's: its shell gets no secret-looking variables
+  const ws = await wsNew({ project: p.id, local: true, another: true, name: bot?.name ?? `${word} ${n}`, ...(agents && { agent: 'agent' }), preset: o.kind === 'shells' && !bot ? 'shell' : 'none', ...(o.kind === 'browsers' && { browser: o.url ?? 'about:blank' }), ...(mine && o.place && { place: o.place }) })
   ws.name = o.url && o.url !== 'about:blank' ? new URL(o.url).host : `${word} ${n}` // its id is terminal-1: the name with its space; a page's site until its title comes
   if (o.kind === 'shells') ws.term = true
   if (bot) {
     Object.assign(ws, { name: bot.name, botTerm: bot.id, path: join(dir, 'bots', bot.id) })
     mkdirSync(ws.path, { recursive: true, mode: 0o700 }) // a bot that hasn't said a word yet has none
-    addTab(ws.id, { kind: 'shell' })
+    addTab(ws.id, { kind: 'shell', ...(agents && { openedBy: '' }) })
   }
   save()
   changed()
@@ -1869,14 +1881,17 @@ export function plainEnv() {
 }
 
 // an agent tab's: with hideSecrets on, the daemon's own environment without its secret-looking names (shared/env.ts:
-// its agent's own key and its profile's envAllow pass); Settings', the project's and the profile's env go on top as ever
+// its agent's own key, its profile's envAllow and the project's pass); Settings', the project's and the profile's env go on
+// top as ever. S116: a shell an agent or a bot opened too (Tab.openedBy), never one of yours
 export function childEnv(ws: Workspace, tab: Tab, extra: Record<string, string> = {}) {
-  const base = tab.kind === 'agent' && state.settings?.hideSecrets ? envSplit(plainEnv(), envAllowOf(tab.preset, presetOf(tab)?.envAllow)).pass : plainEnv()
+  const agent = tab.kind === 'agent'
+  const allow = () => [...envAllowOf(agent ? tab.preset : undefined, (agent ? presetOf(tab) : presetNamed(tab.openedBy))?.envAllow), ...projAllow(ws.project)]
+  const base = (agent || tab.openedBy !== undefined) && state.settings?.hideSecrets ? envSplit(plainEnv(), allow()).pass : plainEnv()
   return { ...base, ...lakiEnv(ws, tab, extra) }
 }
 // the names an agent of this profile doesn't get (What it sees, laki doctor): none while hideSecrets is off
-export const heldFrom = (agent: string, profile?: string) => (state.settings?.hideSecrets ? envSplit(plainEnv(), envAllowOf(agent, presetNamed(profile)?.envAllow)).held : [])
-export const heldWhyFrom = (agent: string, profile?: string) => (state.settings?.hideSecrets ? envSplit(plainEnv(), envAllowOf(agent, presetNamed(profile)?.envAllow)).why : {}) // each one's reason: its name, or its value's shape (never the value)
+const projAllow = (id?: string) => state.projects.find(p => p.id === id)?.envAllow ?? [] // S116
+export const heldWhyFrom = (agent: string, profile?: string, project?: string) => (state.settings?.hideSecrets ? envSplit(plainEnv(), [...envAllowOf(agent, presetNamed(profile)?.envAllow), ...projAllow(project)]).why : {}) // each one's reason: its name, or its value's shape (never the value)
 
 // what Laki adds to a tab's environment: over this Mac's (childEnv), or all of it on an SSH host (hostScript); hooks:
 // where its agents' hook files are
@@ -1996,6 +2011,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   // None on a host (no CLI there reaches this daemon)
   const tabToken = o.adopt ? o.adopt.token : ws.host ? '' : randomBytes(32).toString('hex')
   let argEnv: Record<string, string> | undefined // an agent's values (agentCmd)
+  let marks: ShellMarks | undefined // F118
   if (o.adopt) args = []
   else if (ws.host) [file, args] = ['/bin/sh', ['-c', wait + hostTab(ws, tab, o, hookKey)]]
   else if (tab.kind === 'shell') {
@@ -2009,7 +2025,8 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
         } catch {}
       }
     }
-    ;[file, args] = [t.path, ['-l']]
+    if (state.settings?.shellMarks !== false) marks = shellMarks(t.path)
+    ;[file, args] = [t.path, marks?.args ?? ['-l']]
     if (tab.shell !== (file === shell ? undefined : file)) (tab.shell = file === shell ? undefined : file), save() // what varsIn quotes for, an adopted tab's too
   }
   else {
@@ -2041,7 +2058,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   const at = tab.kind === 'ship' ? ws.path : wsDir(ws) // F6: a monorepo project's first folder; Ship's git runs from the top
   const from = o.cwd ?? (tab.kind === 'shell' && !o.adopt ? tab.again?.cwd : undefined) // R161: the folder it was last in, when its start failed before
   const there = !!from && !!statSync(from, { throwIfNoEntry: false })?.isDirectory()
-  const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : there ? from! : at, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
+  const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : there ? from! : at, env: markedEnv(childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), marks), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
   if (!o.adopt) typedBy.delete(tab.id) // S89: a new process: what an agent typed into the old one is gone
   // R6: in the pty host, its start's keys are kept (pty.json, 0600) for the daemon that finds it there after this one
   if (s.pty instanceof HostPty) {
@@ -2089,7 +2106,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   if (o.prompt && !o.resume) prompted.set(s, born) // hookTick: a prompt it was given
   r.since = undefined // a turn started by a prompt, not by Enter (input): it always notifies
   r.done = false
-  delete r.ended, (s.onCmd = (cmd, code, ms) => tab.kind === 'shell' && !shellAgents.has(tab.id) && scriptEnded(tab, { kind: 'shell', code, ms }, cmd)) // F117
+  delete r.ended, (s.onCmd = (cmd, code, ms) => tab.kind === 'shell' && !shellAgents.has(tab.id) && (busyShells.delete(tab.id) && changed() /* R376: at its prompt now, not at the next look */, scriptEnded(tab, { kind: 'shell', code, ms }, cmd))) // F117
   s.onExit = code => {
     if (sessions.get(tab.id) === s) sessionEnded(tab, s) // R118: what was being typed into it, in its queue again
     const died = s.pty instanceof HostPty && ptyDiedMod.comesBack(tab) ? s.pty.died : undefined // R175: with its host: it comes back, or stays ended
@@ -2305,7 +2322,7 @@ export function tabSpec(ws: Workspace, o: { kind?: Tab['kind']; preset?: string;
 
 // agent: an agent opened it (tabNew from its tab, a workspace or a run it made), whose: its tab.new is that agent's
 // cwd: a new shell's folder (shellCwd's: where a shell tab of the workspace is now, as a terminal's new tab)
-export function addTab(wsRef: string, o: { parentTab?: string; helper?: boolean; kind?: Tab['kind']; preset?: string; cmd?: string; name?: string; prompt?: string; forkOf?: string; resume?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; vars?: boolean; agent?: string; cwd?: string; account?: string } & Cause): Tab {
+export function addTab(wsRef: string, o: { openedBy?: string; parentTab?: string; helper?: boolean; kind?: Tab['kind']; preset?: string; cmd?: string; name?: string; prompt?: string; forkOf?: string; resume?: string; model?: string; effort?: string; perm?: string; fast?: boolean; subagents?: number; sandbox?: boolean; vars?: boolean; agent?: string; cwd?: string; account?: string } & Cause): Tab {
   const ws = findWs(wsRef)
   const { pr, cmd, preset, kind, model, effort, perm, fast, subagents, sandbox } = tabSpec(ws, o)
   if (cmd !== o.cmd) o = { ...o, cmd }
@@ -2321,6 +2338,7 @@ export function addTab(wsRef: string, o: { parentTab?: string; helper?: boolean;
   const tab: Tab = { id: randomUUID().slice(0, 8), workspace: ws.id, name, kind, ...(titled && { titled }), ...(kind === 'agent' ? { preset } : {}), ...(pr ? { profile: pr.name } : {}), ...(o.cmd ? { cmd: o.cmd } : {}), ...(o.forkOf ? { forkOf: o.forkOf } : {}), ...(model && { model }), ...(effort && { effort }), ...(perm !== undefined && { perm }), ...(fast !== undefined && { fast }), ...(subagents && { subagents }), ...(sandbox !== undefined && { sandbox }), ...(kind === 'agent' && { usedAt: Date.now() }) }
   const cwd = kind === 'shell' && !o.cmd ? o.cwd : undefined
   if (o.resume && kind === 'agent') tab.resumeId = o.resume // a chat of its agent's (Import chats): resumed, not a new one
+  if (kind === 'shell' && (o.agent || o.openedBy !== undefined)) tab.openedBy = o.openedBy ?? '' // S116
   if (o.parentTab && kind === 'agent') tab.parentTab = o.parentTab // A18: an agent's helper (main.ts tabNew)
   if (o.helper && kind === 'agent') tab.helper = true // U20: an agent's or a bot's: it sleeps sooner, its tab folds (main.ts tabNew)
   if (o.account && kind === 'agent' && isAccountAgent(preset) && accountIds(preset).includes(o.account)) tab.account = o.account // a reopened tab's (spawnTab's accountFor keeps it)
@@ -2689,7 +2707,7 @@ export function settingsSet(o: Settings, own = false) {
   if (!!state.settings.reviewsFor !== !!was?.reviewsFor) reviewsTurned() // U358
   if ('statusBridge' in o || 'storageDir' in o || 'chatKeepDays' in o || 'thinking' in o) writeHooks() // claude's settings files with or without the status line; S6: the sandbox's storage folder
   if (dirs(state.settings) !== dirsWere) scanWidgets() // the folders added or taken out, dev mode's (an agent's) too
-  if ((fb => fb(was) !== fb(state.settings))((x?: Settings) => JSON.stringify([x?.limitFallback, x?.limitFallbackPaused]))) for (const t of state.tabs) (r => r?.limit && r.limit > Date.now() && fallback(t, r.limit))(rt.get(t.id)) // Auto fallback's order or pauses changed (a Resume): a tab stuck at its limit tries again now, not at the reset
+  if ((fb => fb(was) !== fb(state.settings))((x?: Settings) => JSON.stringify([x?.limitFallback, x?.limitFallbackPaused, x?.neverSwitch]))) for (const t of state.tabs) (r => r?.limit && r.limit > Date.now() && fallback(t, r.limit))(rt.get(t.id)) // Auto fallback's order or pauses changed (a Resume): a tab stuck at its limit tries again now, not at the reset
   return state.settings
 }
 
@@ -2749,7 +2767,7 @@ export function presetSave(p: { name?: unknown; add?: boolean; rm?: boolean; set
 
 // what Reset the interface keeps: what you set up or wrote (profiles, accounts, Laki AI and voice, phone pushes, remote
 // access, env, actions, templates, prompts, folders, your editor, rail pins, achievements). The rest, the experimental ones too: defaults
-export const SETTINGS_KEPT: (keyof Settings)[] = ['presets', 'agentsOff', 'subagents', 'codexCompact', 'thinking', 'accounts', 'accountUse', 'limitFallback', 'limitFallbackPaused', 'ai', 'voice', 'webhook', 'remoteMail', 'remoteAuth', 'remoteTries', 'tunnelMails', 'env', 'actions', 'templates', 'planTemplates', 'prPrompts', 'storageDir', 'storageDays', 'keepStorage', 'worktrees', 'widgetDirs', 'widgetDev', 'widgetDevAgent', 'editor', 'editors', 'editorCmd', 'railPlans', 'memory', 'imageDays', 'deskTiles', 'deskTabs', 'memoryCompact', 'flowVars', 'achievements', 'specs', 'workflows', 'calendar', 'notes', 'todoList', 'layouts', 'tunnel'] // specs, workflows, calendar, notes, todoList: on unless false, so a false stays
+export const SETTINGS_KEPT: (keyof Settings)[] = ['presets', 'agentsOff', 'subagents', 'codexCompact', 'thinking', 'accounts', 'accountUse', 'limitFallback', 'limitFallbackPaused', 'neverSwitch', 'ai', 'voice', 'webhook', 'remoteMail', 'remoteAuth', 'remoteTries', 'tunnelMails', 'env', 'actions', 'templates', 'planTemplates', 'prPrompts', 'storageDir', 'storageDays', 'keepStorage', 'worktrees', 'widgetDirs', 'widgetDev', 'widgetDevAgent', 'editor', 'editors', 'editorCmd', 'railPlans', 'memory', 'imageDays', 'deskTiles', 'deskTabs', 'memoryCompact', 'flowVars', 'achievements', 'specs', 'workflows', 'calendar', 'notes', 'todoList', 'layouts', 'tunnel'] // specs, workflows, calendar, notes, todoList: on unless false, so a false stays
 export function uiReset() {
   const s = state.settings ?? {}
   state.settings = { ...Object.fromEntries(SETTINGS_KEPT.filter(k => s[k] !== undefined).map(k => [k, s[k]])), ...lookDefaults() } as Settings
@@ -3134,8 +3152,8 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   if (proj.archived) throw new Error(`${proj.name} is archived: bring it back first (Settings › Archived projects)`)
   if (typeof o.name !== 'string') o = { ...o, name: undefined } // an RPC's number or object: no name (slug and trim take text)
   const asked = o.name?.trim() // the caller's, not one made below from the prompt (another's words, a PR's, an issue's)
-  // an agent's (MCP's from alone: its preset unknown). ponytail: Laki AI's laki_shell and laki_run_action tabs and
-  // quickNew's workspaces aren't marked; pass agent there too if they should be
+  // an agent's (MCP's from alone: its preset unknown). ponytail: Laki AI's laki_shell and laki_run_action tabs
+  // aren't marked; pass agent there too if they should be (quickNew's: an agent's or a bot's is)
   const by = o.agent || (o.from ? 'agent' : undefined)
   if (o.from) agentNoCmd(o) // an agent's (the CLI in its tab, MCP)
   if (o.branch !== undefined && (typeof o.branch !== 'string' || o.local || proj.git === false || o.codespace !== undefined || o.pr?.trim())) throw new Error('an existing branch needs a worktree of its own: not Local, a codespace or a PR')
@@ -3279,12 +3297,12 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   try {
     if (o.startAt !== undefined && preset !== 'none') {
       // its agent later (schedule.ts pendingTick): what addTab would get, kept in state.json
-      ws.pending = { ...(o.startAt === 'limit' ? { limit: true } : { at: o.startAt }), preset, cmd: o.cmd, prompt: o.prompt, model: o.model, effort: o.effort, perm: o.perm, fast: o.fast, subagents: o.subagents, sandbox: o.sandbox, vars: o.vars, agent: by, ...(lead && { permFrom: lead.from }) }
+      ws.pending = { ...(o.startAt === 'limit' ? { limit: true } : { at: o.startAt }), preset, cmd: o.cmd, prompt: o.prompt, model: o.model, effort: o.effort, perm: o.perm, fast: o.fast, subagents: o.subagents, sandbox: o.sandbox, vars: o.vars, agent: by, account: leadAccount(state.tabs.find(t => t.id === o.fromTab), agent), ...(lead && { permFrom: lead.from }) }
       save()
       step(`agent: ${preset} later, ${o.startAt === 'limit' ? 'as its plan limit resets' : new Date(o.startAt).toISOString()}`)
       if (o.startAt === 'limit') void pendingTick() // its reset read now, for the view
     } else if (preset !== 'none') {
-      const t = addTab(ws.id, { preset, cmd: o.cmd, prompt: o.prompt, forkOf: o.forkOf, model: o.model, effort: o.effort, perm: o.perm, fast: o.fast, subagents: o.subagents, sandbox: o.sandbox, vars: o.vars, agent: by, ...cause })
+      const t = addTab(ws.id, { preset, cmd: o.cmd, prompt: o.prompt, forkOf: o.forkOf, model: o.model, effort: o.effort, perm: o.perm, fast: o.fast, subagents: o.subagents, sandbox: o.sandbox, vars: o.vars, agent: by, account: leadAccount(state.tabs.find(t => t.id === o.fromTab), agent), ...cause })
       if (lead) t.permFrom = lead.from
       step(`agent: ${t.name}${lead ? ` in ${lead.perm} mode, its lead's (${lead.from})` : ''} (its command: the workspace's Logs)`)
     }
@@ -3300,7 +3318,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
 // agents start all the same
 function setupFailed(ws: Workspace, tab: Tab, code: number, screen: string) {
   const lines = screen.split('\n').map(l => l.trimEnd()).filter(l => l && !/^\[process exited/.test(l)).slice(-4)
-  ws.setupFail = { code, tab: tab.id, at: Date.now(), lines: lines.map(l => redact(l).slice(0, 300)) }
+  ws.setupFail = { code, tab: tab.id, at: Date.now(), lines: lines.map(l => redact(heldMask(l)).slice(0, 300)) } // S116: its lead and its bot read them, state.json keeps them
   wsLog(ws, `setup: it ended with code ${code}`)
   save()
   changed()

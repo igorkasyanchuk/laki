@@ -55,6 +55,7 @@ export const GATES: Record<string, Gate> = {
   agentCommands: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   agentContext: { who: 'from', agent: { no: "read what an agent sees (the user's rule files and MCP servers)" }, remote: 'no' },
   agentContextOpen: { who: 'from', agent: { no: 'open a rule file in the editor' }, remote: 'no' },
+  skillCompare: { who: 'from', agent: { no: "read what an agent sees (the user's skills)" }, remote: 'no' }, // F296
   agentLog: { who: 'from', agent: { no: "read what agents did through Laki (the user's to look back at)" }, remote: 'answer', read: true },
   agentModels: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   agentUpdate: { who: 'from', agent: { no: "update an agent's CLI (the user does, in Settings › Agents & profiles)" }, remote: 'no' },
@@ -295,7 +296,11 @@ export const GATES: Record<string, Gate> = {
   elicitAnswer: { who: 'from', agent: { no: "answer an MCP server's question (the user does, on its card)" }, remote: 'answer' },
   events: { who: 'from', agent: 'ok', remote: 'no' },
   failDismiss: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  wsRecap: { who: 'from', agent: { no: 'read where you left off (the user’s)' }, remote: 'full' }, // F123
   fileNew: { who: 'from', agent: 'own', remote: 'full' },
+  fileMove: { who: 'from', agent: 'own', remote: 'full' }, // U184
+  fileCopy: { who: 'from', agent: 'own', remote: 'full' },
+  fileRm: { who: 'from', agent: 'own', remote: 'full' },
   coverage: { who: 'from', agent: 'own', remote: 'answer', read: true, client: { scope: 'read', ws: 'ws' } }, // F24: an LCOV report that's there; a client's: laki_diff's untested
   fileRead: { who: 'from', agent: 'own', remote: 'answer', read: true },
   fileSave: { who: 'from', agent: 'own', remote: 'full' }, // an agent's: its own workspace's folder, or none (_global)
@@ -428,6 +433,7 @@ export const GATES: Record<string, Gate> = {
   planWrite: { who: 'from', agent: 'own', remote: 'full' },
   runPort: { who: 'from', agent: { no: "move a workspace's port or stop what holds it" }, remote: 'full' }, // F87
   portKill: { who: 'from', agent: 'own', remote: 'full' },
+  mergeText: { who: 'from', agent: { no: "read the merge box's commit text (the user's)" }, remote: 'full' }, // F115
   prAct: { who: 'from', agent: 'own', remote: 'full', telegram: 'control', client: { scope: 'ship', ws: 'ws' } },
   prAttach: { who: 'from', agent: 'own', remote: 'full' },
   prComment: { who: 'from', agent: { no: 'comment on a PR as you' }, remote: 'full' },
@@ -486,6 +492,7 @@ export const GATES: Record<string, Gate> = {
   projectClone: { who: 'from', agent: { no: 'clone a repository onto this Mac (the user does: Clone a repository)' }, remote: 'no' },
   projectFile: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   projectNetAllow: { who: 'from', agent: { no: 'change the hosts a sandboxed agent may reach (the user does, from its card)' }, remote: 'no' },
+  projectNewIn: { who: 'from', agent: { no: "read this Mac's folders for New project" }, remote: 'no' }, // U371
   projectNew: { who: 'from', agent: { no: 'make a new project folder on this Mac (the user does: New project)' }, remote: 'no' },
   projectRm: { who: 'from', agent: 'own', remote: 'full' },
   projectSet: { who: 'from', agent: 'own', remote: 'full' },
@@ -541,6 +548,7 @@ export const GATES: Record<string, Gate> = {
   run: { who: 'caller', agent: 'own', remote: 'full', client: { scope: 'cmd', ws: 'ws' } },
   safeOff: { who: 'from', agent: { no: 'leave safe mode (the user does, from its banner)' }, remote: 'no' },
   scheduleCopy: { who: 'from', agent: { no: 'duplicate a scheduled task (the user does, in Scheduled tasks)' }, remote: 'no' },
+  scheduleFail: { who: 'from', agent: 'ok', remote: 'no' }, // W123: its own run only, by from
   scheduleRelease: { who: 'from', agent: { no: "start a fork's held run (the user does: Run it)" }, remote: 'full' },
   scheduleRm: { who: 'from', agent: 'own', remote: 'full' },
   scheduleHooks: { who: 'from', agent: { no: "read a project's hook commands (the Schedules form shows them to the user)" }, remote: 'no' }, // X50: reads its workspace's own settings files, runs nothing (as scheduleTestCheck)
@@ -795,14 +803,14 @@ export function clientMethod(method: string, scopes: readonly string[]): undefin
 // an agent's settingsSet (main.ts agentNo): the settings it may change, how Laki looks and is laid out. Any other is the
 // user's, refused as a change (sent back unchanged is fine: Settings saves them all), and so is a key nobody listed:
 // AGENT_SETTINGS_NO names the rest of the Settings type on purpose (test/settings-gates.test.ts fails on one in neither)
-export const AGENT_SETTINGS_OK = new Set('theme themeAuto clock updateDot projectBadges rowSwipe haptics termPictures termSticky termCursorGlide \
+export const AGENT_SETTINGS_OK = new Set('recap theme themeAuto clock updateDot projectBadges rowSwipe haptics termPictures termSticky termCursorGlide \
 screenReader sayTools themeLight themeDark fontSize scrollback fontFamily uiFont uiSize accent radius density pageZoom pointerHand highContrast motion backdrop vertText diffLook diffPalette iconPack iconWidth iconSize glass glassWindow glassSide glassTerm glassGlow glassGrain hoverLight glassLevel hdrGlow refraction sideClear translucent design sideStyle sideLook projectLook dimPanes wsTint projTint termPad paneInset menus layouts tabsAt panelAt predictTyping splitNew statusBar loadPill toolbar toolbarSeen keyOverlay guestKeys prIcon prMarks groupCount hideEmpty hideWorkers sideView simpleRow rowMarks finishedRows timers contextMeter costs progressAt progressLook reader readerScroll readerTimes railLabels sideRight railAutoHide railShells railBrowsers railOrder railHide railColors railPlans deskTiles deskTabs aiGlow floaterStyle dockIcon fun videoButton timerButton'.split(' '))
 // the user's (each a reason: what runs, as whom and where; what's kept or deleted; what reaches a model, the network or
 // the user's attention; keys and answers; secrets): Global memory, workflows' variables, the storage and worktree
 // folders, notifications among them
 export const AGENT_SETTINGS_NO = new Set('glance subagents codexCompact thinking webPics codexAgentPerm waitCardAfter agentPermMax \
-agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browserGate agentLive browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupWork backupWorkOffered backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick termLocal botsDaily notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
-accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
+agentsOff bots botsPaused buildClean wsTrashDays promptTyped chatKeepDays browserGate agentLive browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupWork backupWorkOffered backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId shellMarks termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick termLocal botsDaily notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
+accounts accountUse mcpApps limitFallback limitFallbackPaused neverSwitch templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
 remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar reviewsFor reviewsCount fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk wsUrls storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake keepScreenOn turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
 archivedDays prTries prBots browserBudget sleepAfter helperSleepAfter lowMemory checksAtOnce webhook inHooks continueOnError todoNudge selReplies riskHold capStop bgHold steer coldHint warmCompact outProxy allowHeadless longTurn costWarn cap dayCap burnCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
 keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey inboxOn inboxKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording broadcast autoRecording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))
@@ -812,7 +820,7 @@ keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn 
 // mcpRules, teamMessages, the PR switches, paths), spend, what reaches the user (muted, important) or a camera (private),
 // what every agent is told (memory), a Browsers page
 export const AGENT_PROJECT_OK = new Set(['name', 'rows', 'notes', 'sort', 'color', 'icon', 'letters', 'picture'])
-export const AGENT_PROJECT_NO = new Set(['config', 'memory', 'inRepo', 'private', 'muted', 'cap', 'burnCap', 'costWarn', 'allow', 'alwaysAsk', 'mcpRules', 'teamMessages', 'chatHistory', 'seps', 'paths', 'keepRunning', 'ghAccount'])
+export const AGENT_PROJECT_NO = new Set(['config', 'memory', 'inRepo', 'private', 'muted', 'cap', 'burnCap', 'costWarn', 'allow', 'alwaysAsk', 'mcpRules', 'teamMessages', 'chatHistory', 'seps', 'paths', 'keepRunning', 'ghAccount', 'envAllow'])
 export const AGENT_WS_OK = new Set(['name', 'asked', 'auto', 'color', 'icon', 'pinned', 'railPin', 'waitingOn', 'unrelate', 'cap'])
 export const AGENT_WS_NO = new Set(['autoFix', 'autoReview', 'autoMerge', 'autoLand', 'muted', 'important', 'private', 'pending', 'start', 'browser', 'setupFail'])
 

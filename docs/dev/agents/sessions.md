@@ -19,7 +19,7 @@
 - The live stream follows on the same socket, in order.
 - Any number of clients can attach. The PTY takes the size of the one that typed or resized last (`resizeFor`,
   `follow`: a phone, then the Mac).
-- **A size before the first output** (`begin`): the mirror takes it at once, the PTY as its program first prints (or
+- **A size before the first output** (`begin`): the mirror takes it at once, the PTY as its program first prints (a shell's marks alone, `MARKS`, aren't that: bash says them before it reads the size; or
   `START_WAIT`, 1 s, for one that prints nothing). A shell still starting reads the size and writes it back as its line
   editor sets up (bash's readline: a get, then a set, before its first prompt), so a size set in between was lost: plain
   node-pty, bash resized 5 to 13 ms after its start, lost 5 of 3,000 under load (none at 0 ms). E6: what's typed before

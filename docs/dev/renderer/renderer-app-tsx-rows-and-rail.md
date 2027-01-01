@@ -81,5 +81,5 @@
     `railHide` board and browsers, `railColors` schedules red, desk lime, ai pink.
 
 keydown.ts, off a text field: ⌘Z runs `recent.ts`' `lastUndo` (U179: two minutes; never in a terminal, under a dialog, or with an editor open that has its own: `ownUndo`, marked `data-own-undo`); ⌘F on a page
-focuses its `data-page-find` input (U181), or goes on where there's none. The toasts' time (U180) is text.ts' `toastsHold`, `toastsGo` and `toastsDue`:
+focuses its `data-page-find` input (U181), or sends `laki-find` to its `data-find="page"` text (U304: Diff.tsx `DiffFind`; roving.ts `pageFindAt` picks; `laki-unfold` opens BotSteps.tsx'), or goes on where there's neither. The toasts' time (U180) is text.ts' `toastsHold`, `toastsGo` and `toastsDue`:
 one timer in `useToasts`, still while `Toasts`' `onHold` or a hidden window says so.

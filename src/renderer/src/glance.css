@@ -1,15 +1,17 @@
-/* F283: Glance (Glance.tsx): cards by project; an open one as wide as the page */
+/* F283: Glance (Glance.tsx): cards by project, the page's whole width (V133): as many columns as fit, each card under the
+   one before (a column down, then the next); an open one as wide as the page */
 .glance { display: flex; flex-direction: column; gap: var(--sp-6); }
-.page-body > .glance { margin: 0 auto; } /* from the top, few cards too */
+.page-body > .glance { max-width: none; margin: 0; } /* from the top, few cards too */
 .glance h3 { margin: 0 0 var(--sp-4); font-size: var(--fs-3); color: var(--muted); }
-.gl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--sp-5); align-items: start; }
-.gl-card { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); overflow-wrap: anywhere; }
-.gl-card.open { grid-column: 1 / -1; }
+.gl-grid { columns: 320px; column-gap: var(--sp-5); }
+.gl-card { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; margin-bottom: var(--sp-5); padding: var(--sp-5); break-inside: avoid; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); overflow-wrap: anywhere; }
+.gl-card.open { column-span: all; }
+.gl-card + .gl-card.open { margin-top: var(--sp-5); } /* a column's last margin is cut */
 .gl-card > header { display: flex; align-items: flex-start; gap: var(--sp-2); }
-.gl-title { flex: 1; min-width: 0; text-align: left; white-space: normal; font-weight: 600; color: var(--fg); }
-.gl-new { flex: none; padding: 0 var(--sp-3); border-radius: var(--r-pill); background: var(--accent); color: var(--accent-fg); font-size: var(--fs-1); }
+.gl-title { flex: 1; min-width: 0; text-align: left; white-space: normal; font-size: var(--fs-4); line-height: 1.35; font-weight: 600; color: var(--fg); }
+.gl-new { flex: none; margin-top: var(--sp-1); padding: 0 var(--sp-3); border-radius: var(--r-pill); background: var(--accent); color: var(--accent-fg); font-size: var(--fs-1); }
 .gl-card .md { padding: 0; } /* in line with the card's title */
-.gl-start { max-height: 96px; overflow: hidden; mask-image: linear-gradient(#000 60%, transparent); }
+.gl-start { max-height: 240px; overflow: hidden; mask-image: linear-gradient(#000 192px, transparent 240px); } /* a short one never fades */
 .gl-start > .md > :first-child { margin-top: 0; }
 .gl-checks { display: flex; flex-direction: column; gap: var(--sp-2); }
 .gl-checks label { display: flex; align-items: flex-start; gap: var(--sp-3); cursor: var(--cur-act); }

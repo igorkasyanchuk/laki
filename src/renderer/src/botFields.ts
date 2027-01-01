@@ -9,7 +9,7 @@ export const BOT_CARDS = {
     { title: 'Chat', fields: { rotate: 'Fresh chat' } },
   ],
   runs: [
-    { title: 'Model', fields: { model: 'Runs with', wakeModel: 'Wake-up model' } },
+    { title: 'Model', fields: { model: 'Runs with', wakeModel: 'Wake-up model', wakeShort: 'Short context for wake-ups' } },
     { title: 'Sign-in', fields: { claudeToken: "claude's token" } },
     { title: 'At its limit', fields: { fallbacks: 'Fallbacks' } },
   ],

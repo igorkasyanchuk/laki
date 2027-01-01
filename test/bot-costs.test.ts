@@ -534,6 +534,36 @@ test("A333: a raise lets a routine's ask go the same day; a bot's calls are in i
   await assert.rejects(rig.rpc('dayMore', { usd: 5 }), /isn't reached/)
 })
 
+test("A357: a card Laki put up itself (its cap's Add and go on) isn't the bot's to take back or to replace: it stays, its buttons live", async t => {
+  const or = await openrouter(t, [], (b: any) => {
+    const q = said(b.messages.findLast((m: any) => m.role === 'user'))
+    if (b.tool_choice === 'none') return reply({ content: 'Half done.' })
+    if (/TAKE BACK/.test(q)) return b.messages.at(-1).role === 'tool' ? reply({ content: 'Tried.' }) : call('laki_ask', { withdraw: true })
+    if (/PUT ANOTHER/.test(q)) return b.messages.at(-1).role === 'tool' ? reply({ content: 'Tried.' }) : call('laki_ask', { question: 'Which?', options: ['a', 'b'], replace: true })
+    return reply({ content: '', tool_calls: [{ id: `s${Math.random()}`, type: 'function', function: { name: 'laki_state', arguments: '{}' } }] }, { prompt_tokens: 1, completion_tokens: 1, cost: 1 })
+  })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: ['sk', 'or', 'v1', 'fake'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Spender' })
+  await rig.rpc('botSet', { id: bot.id, cap: 1 })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat as any[]
+  await rig.rpc('botAsk', { id: bot.id, text: 'look at everything' })
+  const card = async () => (await chat()).find(m => m.ask?.act?.kind === 'follow')
+  assert.deepEqual((await card()).ask.options, ['Add $1 today and go on', 'Leave it'])
+  await rig.rpc('botSet', { id: bot.id, capAdd: 5 }) // room for its wake-ups
+  let now = Date.now()
+  for (const note of ['TAKE BACK', 'PUT ANOTHER']) {
+    const tried = (await chat()).filter(m => m.text === 'Tried.').length
+    await rig.rpc('botWake', { bot: bot.id, botKey: BOT_KEY, in: '10m', note })
+    await rig.rpc('scheduleTick', { now: (now += 11 * 60e3) })
+    await until(async () => (await chat()).filter(m => m.text === 'Tried.').length > tried, note)
+    assert.equal((await card()).ask.picked, undefined, note)
+  }
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: (await card()).ask.id, n: 1 })
+  assert.equal((await card()).ask.picked, 'Leave it')
+})
+
 test("A348: codex past its bot's cap mid-turn is ended there, its words and card as claude's, the spend counted once; under it, untouched; Your endpoint's rounds count by the model's price", async t => {
   const or = await openrouter(t, [], (body: any) => (body.tool_choice === 'none' ? reply({ content: 'One look done.' }, { prompt_tokens: 10, completion_tokens: 1 } as any) : { ...reply({ content: '', tool_calls: [{ id: `s${Math.random()}`, type: 'function', function: { name: 'laki_state', arguments: '{}' } }] }, { prompt_tokens: 20_000, completion_tokens: 1000 } as any), model: 'claude-sonnet-5-5' }))
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_BOT_CAP_MS: '100', FAKE_CODEX_USAGE: JSON.stringify({ input_tokens: 200_000, cached_input_tokens: 0, output_tokens: 20_000 }) } })
@@ -568,4 +598,75 @@ test("A348: codex past its bot's cap mid-turn is ended there, its words and card
   assert.match((await chat(mine.id)).at(-1).text, /^I stopped here: my \$0\.1 a day is spent/)
   assert.ok(or.hits.length <= 5, `${or.hits.length} rounds`)
   assert.ok((await spent(mine.id)) >= 0.1)
+})
+
+test('A341: a secret its site refuses: one row in Needs attention however often, the bot told; a new value, a 200 or the bot off clears it; one 403 alone is nothing; one that ends in 10 days: a row, in 40 none; its day the window’s alone', async t => {
+  const or = await openrouter(t, [])
+  let code = 401
+  let head = {}
+  const srv = createServer((_, r) => void r.writeHead(code, head).end('{}'))
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
+  t.after(() => srv.close())
+  const site = `127.0.0.1:${(srv.address() as { port: number }).port}`
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_HEALTH_MS: '1' } })
+  await rig.rpc('aiKey', { key: ['fake', 'key'].join('-') })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Keeper' })
+  const value = ['a', 'made', 'up', 'value'].join('-')
+  const set = (o: object = {}) => rig.rpc('botVaultSet', { id: bot.id, name: 'SITE_KEY', sites: [site], value, ...o })
+  const rows = async () => (await rig.rpc('health')).filter((r: { id: string }) => r.id.startsWith('vault:'))
+  const go = async (status: number) => {
+    code = status
+    or.answers.push(call('laki_bot_http', { url: `http://${site}/x`, headers: { Authorization: 'Bearer {{vault:SITE_KEY}}' } }), reply({ content: 'ok' }))
+    await rig.rpc('botAsk', { id: bot.id, text: `try ${status}` })
+    await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+    return said(or.hits.at(-1)!.body.messages.findLast((m: any) => m.role === 'tool'))
+  }
+  await set()
+  assert.deepEqual(await rows(), [])
+  assert.match(await go(401), /refused SITE_KEY\. It's on the user's Needs attention list/)
+  const [row, ...none] = await rows()
+  assert.equal(none.length, 0)
+  assert.equal(row.what, `${site} refused Keeper's SITE_KEY (401): it ended, or was taken back. Put a new one in its vault`)
+  assert.equal(row.link, `laki://bots/${bot.id}?tab=vault`)
+  await go(401)
+  assert.deepEqual((await rows()).map((r: { id: string }) => r.id), [row.id], 'again: the same row')
+  await rig.rpc('botSet', { id: bot.id, off: true })
+  assert.deepEqual(await rows(), [], 'off')
+  await rig.rpc('botSet', { id: bot.id, off: false })
+  await sleep(5) // a value saved after the request, by the clock
+  await set()
+  assert.deepEqual(await rows(), [], 'a new value')
+  await sleep(5)
+  assert.doesNotMatch(await go(403), /refused/)
+  await go(404)
+  await go(403)
+  assert.deepEqual(await rows(), [], 'two 403s, not in a row')
+  head = { 'x-ratelimit-remaining': '0' }
+  for (let i = 0; i < 2; i++) assert.doesNotMatch(await go(403), /refused/)
+  assert.deepEqual(await rows(), [], 'its rate limit: not refused')
+  head = {}
+  await go(403)
+  assert.match(await go(403), /refused SITE_KEY/)
+  assert.match((await rows())[0].what, /\(403\)/)
+  assert.doesNotMatch(await go(200), /refused/)
+  assert.deepEqual(await rows(), [], 'it answered')
+  // the day it ends, alone (no value) or with one
+  const day = (n: number) => (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date(Date.now() + n * 86400_000))
+  await set({ value: '', ends: day(10) })
+  assert.match((await rows())[0].what, /^Keeper's SITE_KEY ends in 10 days: put a new one in its vault$/)
+  await set({ ends: day(40) })
+  assert.deepEqual(await rows(), [])
+  const ends = async () => (await rig.rpc('botVault', { id: bot.id })).secrets[0].ends
+  assert.ok(await ends())
+  await set({ value: '', ends: '' })
+  assert.equal(await ends(), undefined)
+  await set({ value: '', ends: day(5) })
+  await set()
+  assert.equal(await ends(), undefined, 'a new value with no day: the old one’s day goes')
+  await assert.rejects(set({ ends: 'soon' }), /a day, 2027-01-31/)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(() => rig.tab(ws.id), 'an agent')
+  await assert.rejects(set({ value: '', ends: day(400), from: { ws: ws.id, tab: tab.id } }), /an agent can't write a bot's vault/)
 })

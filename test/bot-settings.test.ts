@@ -7,7 +7,7 @@ import { BOT_CARDS, monthLeft } from '../src/renderer/src/botFields.ts'
 // the fields each part had before the cards (0.107.0), On aside: it's over the parts
 const WAS = {
   general: ['about', 'alerts', 'answerAgents', 'color', 'goal', 'group', 'inbox', 'instructions', 'muteWs', 'name', 'never', 'notify', 'prompts', 'quiet', 'rotate', 'router', 'talk', 'tasks'],
-  runs: ['claudeToken', 'fallbacks', 'model', 'wakeModel'],
+  runs: ['claudeToken', 'fallbacks', 'model', 'wakeModel', 'wakeShort'],
   limits: ['burnCap', 'cap', 'capMonth' /* A143 */, 'cost', 'idleMax', 'projects', 'storage', 'wip'],
 }
 

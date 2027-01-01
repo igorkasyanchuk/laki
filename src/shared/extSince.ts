@@ -20,6 +20,9 @@ export const SINCE: Record<string, string> = {
   'action:timeout': '0.117',
   'event:turn.start': '0.118',
   'action:lock': '0.119',
+  'setting:folder': '0.121',
+  'setting:project': '0.121',
+  'setting:branch': '0.121',
 }
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const keys = (v: unknown, kind: string) => (isObj(v) ? Object.keys(v).map(k => `${kind}:${k}`) : [])
@@ -29,6 +32,7 @@ export function neededLaki(m: Record<string, unknown>): { laki: string; uses: { 
   const all = new Set([
     ...keys(m, 'key'),
     ...keys(m.needs, 'needs'),
+    ...Object.values(isObj(m.config) ? m.config : {}).map(c => `setting:${isObj(c) ? c.type : ''}`),
     ...keys(m.on, 'event'),
     ...(Array.isArray(m.place) ? m.place : [m.place]).map(p => `place:${p}`),
     ...Object.values(isObj(m.actions) ? m.actions : {}).flatMap(a => [...keys(a, 'action'), ...(isObj(a) && Array.isArray(a.gate) ? a.gate.map(g => `gate:${g}`) : [])]),

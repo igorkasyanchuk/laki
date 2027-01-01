@@ -40,6 +40,7 @@ export const CONFIG_KEYS = {
   worktrees: { app: true },
   pr: { app: true },
   mergeMethod: { app: true },
+  mergeText: { app: true },
   simulator: { app: true },
   layout: { app: true },
   workflows: { app: true },

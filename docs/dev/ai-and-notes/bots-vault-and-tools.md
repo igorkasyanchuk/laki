@@ -196,3 +196,6 @@ full: words of plain characters or whole quotes, `|` between commands of its lis
 projects, no `.env`, git's folder or secret's file (`secretPath`, `showDenied`). It runs in the same sandbox with the system's `PATH` and a bare environment, never in the background, its output through `redact`, a line in
 Activity each time. A program is added there only when it can't write, run another one, print the environment or wait for ever (so no git, find, awk, sed). A CLI's own Bash tool (claude's) asks as before.
 `resources` has `top`, the Mac's busiest processes by name (`laki_health`'s `mac`). Tested in `test/bot-readonly.test.ts`.
+
+A341: `vaultHeard` (after `botHttp`'s last answer): the secrets that request carried, refused there (401; 403 the second in a row, counted in memory; never a 404, nor a 403 that says it's a rate limit): `refused` on the entry, cleared by a 2xx there or
+a new value (one typed since the request left isn't judged by it). `vaultRows`: health.ts' rows, that and `ends` within 14 days; their `link` opens `laki://bots/<id>?tab=vault`.

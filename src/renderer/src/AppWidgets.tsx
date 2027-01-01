@@ -155,7 +155,7 @@ export function widgetsOf(r: WidgetsIn) {
       null,
       ...extMenuItems(w, extCfg),
     ],
-    log: (id, text, ws) => void api.call('widgetLog', { id, text, ws, src: 'page' }).catch(() => {}),
+    log: (id, text, ws, page) => void api.call('widgetLog', { id, text, ws, src: 'page', ...page }).catch(() => {}),
     fix: w => (w.fail?.cmd ? void termType(w.fail.cmd) : setDialog({ extension: w.id, back: dialog, tab: 'data' })), // R1: typed, not run; else its data and runs
   }
   widgetSay.current = widgetApi.say

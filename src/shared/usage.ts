@@ -15,6 +15,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki sync [status] | now|pull|push [--send] | connect <repo> [--first merge|theirs] | create <name> | finish|undo|stop | back [<copy>] [--dry-run]    settings, workflows and extensions through a private git repo, between your Macs; back: what was here before a sync
   laki ls [--json]                            projects, workspaces, tabs and their status
   laki next [--project <name>] [--count] [--json]   what needs you now: questions (a bot's, a workflow run's, a window's too), what broke, what can move on (--count: how many)
+  laki recap <ws>                             where a workspace you left over a day ago stands: what you asked, what it did, what came since
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets
   laki limits --use-reset [account]           spend one of a Codex account's plan-limit resets, after your yes on Laki's card
   laki usage [--today | --from <day>] [--to <day>] [--json]   tokens and ≈ API price by agent and model for those days (YYYY-MM-DD; the last 30 unless said; --today: this Mac's day), and by bot
@@ -206,6 +207,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               its projects: 20 a day at most, what came with it fenced as data
   laki schedule on|off|run|copy|archive|restore|rm <id> [--force]  turn one on or off, run it now, duplicate it (off, … (copy)), archive or restore it, delete it
   laki schedule release <run>                 start a run held for your click (a fork's PR, on an event)
+  laki schedule fail "<why>"                   from a scheduled run's own tab: it couldn't do its task; the run ends failed, with why
   laki schedule skip <id> [--undo]            skip only its next run (never caught up); --undo: it runs after all
   laki flow [ls]                             workflows and their runs
   laki flow run <workflow> [project] <task> [--ws <ws|.>] [--dry] [--set name=value…] [--budget "30 min, $2"]  start a run (--ws: in a workspace you have, no new worktree; --dry: a PR, approve, merge said, not done; --set: its inputs; --budget: its working time and AI cost, past either it asks)
@@ -265,7 +267,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
     [--file <path>]…                          up to 5 files of $LAKI_STORAGE_FOLDER to its inbox (a bot that takes them)
   laki bot tasks|routines|artifacts|workspaces|vault <name>   its task list | routines | files | workspaces | vault's
                                               names and sites (a value: typed in the app only)
-  laki bot tasks <name> add <text> [--pri high|normal|low] | done <id> | give <id> <bot|me>   yours to change; an id's
+  laki bot tasks <name> add <text> [--pri high|normal|low] [--due "fri 18:00"] | done <id> | give <id> <bot|me>   yours to change; an id's
                                               first characters are enough
   laki bot stop <name>                        stop what it's answering; it follows no workspace until your next message
   laki bot follow <name> <ws> [note]          give it a workspace of yours to look after: it hears its turns, Done

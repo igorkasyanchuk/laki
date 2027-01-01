@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { rovingNext } from '../src/renderer/src/roving.ts'
+import { pageFindAt, rovingNext } from '../src/renderer/src/roving.ts'
 
 test('U70: rovingNext: arrows move and wrap, Home and End jump, another key or no items: none', () => {
   assert.equal(rovingNext('ArrowRight', 0, 3), 1)
@@ -26,4 +26,11 @@ test('U70: the Board look and the conflict files use it; a bot card opens on Spa
   assert.match(src('Conflicts.tsx'), /role="tablist" aria-label="Conflicted files" onKeyDown=\{tabs\.onKeyDown\}/)
   assert.match(src('Bots.tsx'), /<button type="button" className="bot-card-open" aria-label=\{`Open \$\{b\.name\}'s chat`\}/) // a button: Enter and Space are its own
   assert.match(src('FullReview.tsx'), /aria-label=\{`Mark \$\{f\.path\} viewed`\}/)
+})
+
+test('U304: ⌘F on a page: the text last clicked in, else its filter, else its text; none: the key goes on', () => {
+  assert.equal(pageFindAt({ last: true, filter: true, text: true }), 'last')
+  assert.equal(pageFindAt({ last: false, filter: true, text: true }), 'filter')
+  assert.equal(pageFindAt({ last: false, filter: false, text: true }), 'text')
+  assert.equal(pageFindAt({ last: false, filter: false, text: false }), undefined)
 })

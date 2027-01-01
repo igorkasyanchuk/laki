@@ -33,6 +33,7 @@ test("bot powers: merge at the user's own word, a card from a routine, failing a
   await rig.rpc('settingsSet', { bots: true })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const bot = await rig.rpc('botAdd', { name: 'Maintainer', projects: [p.id] })
+  await rig.rpc('botSet', { id: bot.id, wakeWhole: true }) // A358: past 40 messages a wake-up's summary would take an answer
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'deps', bot: bot.id, botKey: BOT_KEY })
   const tab = await until(() => rig.tab(ws.id), 'its agent')
   await rig.rpc('botFollow', { id: bot.id, ws: ws.id, on: false }) // its PR's events wake it no more: each turn here is the test's
@@ -100,6 +101,28 @@ test("bot powers: merge at the user's own word, a card from a routine, failing a
   or.answers.push(reply({ content: 'Fine.' }))
   await ask('never mind, do nothing')
   assert.equal((await chat()).find((m: any) => m.ask?.id === opened[0].ask.id).ask.words, true)
+
+  // A357: its own open card taken back, or another put in its place: the old one's buttons do nothing
+  const live = async () => (await chat()).filter((m: any) => m.ask && m.ask.picked === undefined)
+  or.answers.push(calls(['laki_remove', { kind: 'tab', id: tab.id }], ['laki_ask', { question: 'Push it?', options: ['Push', 'Wait'], replace: true }]))
+  await ask('close it')
+  const pushIt = await live()
+  assert.deepEqual(pushIt.map((m: any) => m.text), ['Push it?'], 'one live card')
+  const old = (await chat()).findLast((m: any) => m.ask?.over)
+  assert.deepEqual([old.ask.act.kind, old.ask.over, old.ask.picked], ['tab', 'replaced', 'Replaced by a newer card'])
+  await assert.rejects(rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: old.ask.id, n: 0 }), /not asked any more: replaced by a newer card/)
+  assert.ok(await rig.tab(ws.id), 'its tab is still there')
+  // the new one can't be asked: the old one stays; taken back alone, the turn goes on; none left: said
+  or.answers.push(calls(['laki_ask', { question: 'Tag it?', options: ['Yes', 'No'] }], ['laki_ask', { question: 'Bad', options: ['one'], replace: true }]))
+  await ask('go on')
+  const tag = await live()
+  assert.deepEqual(tag.map((m: any) => m.text), ['Tag it?'])
+  or.answers.push(calls(['laki_ask', { question: 'Sign it?', options: ['Yes', 'No'] }], ['laki_ask', { withdraw: true }], ['laki_ask', { withdraw: true }]), reply({ content: 'Forgotten.' }))
+  await ask('and sign')
+  assert.deepEqual(await live(), [])
+  assert.match(JSON.stringify(or.hits.at(-1)!.body.messages), /no open card of yours here/)
+  assert.equal((await chat()).at(-1).text, 'Forgotten.', 'the turn went on')
+  await assert.rejects(rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: (await chat()).findLast((m: any) => m.ask?.over).ask.id, n: 0 }), /not asked any more: taken back/)
 
   // U11: several clarifying questions on one card: picked or skipped, one Submit, one message; never with an act, and its
   // answer is no OK for one (t.own: what only your own message allows)

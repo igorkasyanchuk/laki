@@ -34,6 +34,7 @@ import { VersionNotes } from './VersionNotes'
 import { releaseNotes } from './releaseNotes'
 import { version } from '../../../package.json'
 import { ResetDot, Resets, Fresh, Group, Says, Scope, Shown } from './SettingsKit'
+import { ShellField } from './ShellField'
 import { NeedsAttention, useHealth } from './SettingsHealth'
 import { changedRows, defaultSays } from './settingDefaults'
 import { ChangeColors, CssGuide, DesignMini, FontPick, InterfacePreview, SidePreview } from './SettingsLook'
@@ -248,7 +249,7 @@ export type AppSettings = Paint & {
   secretHint?: boolean
   accountUse?: Partial<Record<AccountAgent, string>> // each agent's default account for new sessions (unset: its own sign-in)
   limitFallback?: Partial<Record<AccountAgent, string[]>> // Auto fallback: accounts in order, the next taking over a tab at its plan limit
-  limitFallbackPaused?: string[] // Auto fallback's paused accounts: skipped, their place kept
+  limitFallbackPaused?: string[]; neverSwitch?: string[] // Auto fallback's paused accounts: skipped, their place kept; R379: those whose chats stay on them
   remoteAwake?: 'ac' | 'always' | 'off' // D8: the Mac awake while remote access runs
   pushAtMac?: 'hold' | 'push'; pushAfter?: number; pushIdle?: number // #1: phone pushes while you're at the Mac (phone.ts)
   remoteWhen?: 'manual' | 'locked' // D9: on its own while the Mac is locked
@@ -288,6 +289,7 @@ export type AppSettings = Paint & {
   readerScroll?: boolean // the Reader scrolls to the latest as you send (unset: on)
   sendKey?: 'mod' // a chat's box sends with ⌘⏎ (unset: ⏎)
   nextStep?: boolean // One next step: the first item of a workspace's ⋯ menus, ⌘G (unset: on)
+  recap?: boolean // F123: unset is on
   livePlan?: boolean // the agent's plan, live: its to-do list under its tab and on its row (unset: on)
   doneCheck?: boolean // Done means checked: projects' checks as turns end (unset: on)
   copyIgnored?: boolean // new worktrees get every ignored file (unset: off)
@@ -317,6 +319,7 @@ export type AppSettings = Paint & {
   archiveIdleKeepPR?: boolean // not one with an open PR (unset: on)
   syncBase?: '' | 'origin' | 'ff' // a new worktree's base fetched first ('': off)
   menuBar?: boolean // the menu bar's item (unset: on)
+  shellMarks?: boolean // F118: unset is on
   termShell?: string // Terminal › Shell: what shell tabs start, a full path (unset: the login shell; daemon's termShellOk)
   menuBarClick?: 'menu' | 'inbox' // General › Menu bar click: its menu, or the Inbox under it (macOS)
   loginAsked?: boolean // Start Laki at login's one notice was answered (App.tsx), or the switch was set
@@ -488,48 +491,8 @@ function ProxyField({ value, onChange }: { value: string; onChange: (v: string) 
     </label>
   )
 }
-// Terminal › Shell: the login shell, or one of this Mac's (the daemon's termShells: /etc/shells and the usual install
-// folders), or another path; each checked by the daemon before it's set (Settings saves every setting at once: a bad one
-// would hold the rest back); '' is the login shell again (undefined never reaches it). One set and gone since says so: shell
-// tabs start the login shell meanwhile. Its group: none until the daemon lists them (an older one doesn't)
 // a shared MCP server's Logs, status and Restart (daemon/mcpShare.ts), Settings' own or a project's
 const mcpShareOf = (call: Call, project?: string): McpShare => ({ logs: name => call<McpLogs>('mcpShareLogs', { name, project }), stats: () => call<Record<string, McpShareStat>>('mcpShareStats', { project }), restart: name => call('mcpShareRestart', { name, project }) })
-function ShellField({ value, call, onChange }: { value?: string; call?: Call; onChange: (v: string) => void }) {
-  const [list, setList] = useState<{ login: string; shells: string[] }>()
-  const [other, setOther] = useState(false)
-  const [err, setErr] = useState('')
-  useEffect(() => void call?.('termShells', {}).then(setList, () => {}), [])
-  useEffect(() => void (value && call?.('termShells', { check: value }).then(() => setErr(''), e => setErr(`${(e as Error).message}: shell tabs start your login shell meanwhile`))), [value])
-  const pick = (v: string) => (v ? call?.('termShells', { check: v }).then(() => (setErr(''), setOther(false), onChange(v)), e => setErr((e as Error).message)) : (setErr(''), onChange('')))
-  if (!list) return null
-  const shells = value && !list.shells.includes(value) ? [...list.shells, value] : list.shells
-  return (
-    <Group title="Shell">
-      <div className="setting-box">
-        <label className="switch-row">
-          <select value={other ? '…' : (value ?? '')} onChange={e => (e.target.value === '…' ? setOther(true) : (setOther(false), void pick(e.target.value)))}>
-            <option value="">Your login shell ({list.login.split('/').pop()})</option>
-            {shells.map(x => (
-              <option key={x} value={x}>
-                {x}
-              </option>
-            ))}
-            <option value="…">Another path…</option>
-          </select>
-          <Says title="New shell tabs start" hint="Terminals too. Agents and a project's scripts (setup, run, teardown) keep your login shell" />
-        </label>
-        {other && (
-          <label className="switch-row sub">
-            <input className="mono" autoFocus aria-label="The shell's full path" placeholder="/opt/homebrew/bin/fish" spellCheck={false} onKeyDown={e => e.key === 'Enter' && void pick(e.currentTarget.value.trim())} onBlur={e => e.currentTarget.value.trim() && void pick(e.currentTarget.value.trim())} />
-            <Says title="Its full path" hint="Checked as you press ⏎: sh, bash, zsh, dash, ksh, mksh, yash, fish or nu" />
-          </label>
-        )}
-        {err && <p className="warn small">{err}</p>}
-      </div>
-    </Group>
-  )
-}
-
 function TermPreview({ s }: { s: AppSettings }) {
   const box = useRef<HTMLDivElement>(null)
   const [xt, setXt] = useState<{ term: Terminal; fit: FitAddon } | null>(null)
@@ -689,7 +652,7 @@ export function SettingsPage(p: {
   hooks?: () => Promise<Record<string, HookSeen>> // Agents & profiles: each agent's last hook (the daemon's hooksSeen)
   localModels?: () => Promise<LocalModel[]> // C6: Agents & profiles' Local models (the daemon's localModels)
   localPull?: boolean // C17: its pull and unload (a daemon with them)
-  typeIn?: (cmd: string, project?: string) => void // F6's What it sees: the agent's CLI command typed in a terminal (App's termType)
+  newWith?: (prompt: string, project: string) => void /* A361 */; typeIn?: (cmd: string, project?: string) => void // F6's What it sees: the agent's CLI command typed in a terminal (App's termType)
   openTab?: (tab: string) => void // a tab Settings made (an agent CLI's update): shown, Settings closed
   versions?: boolean // A9: the daemon lists the agents' CLIs (agent.versions)
   done?: (text: string, undo?: () => void) => void // App's toast with a check (Quick add's Undo)
@@ -2250,6 +2213,9 @@ export function SettingsPage(p: {
                 <Switch className="switch-row" on={s.nextStep !== false} onChange={v => set({ nextStep: v })}>
                   <Says title="One next step" hint="What the workspace needs from you now (answer, fix CI, merge, ship, archive…) first in its ⋯ menus, and ⌘G does it; Sidebar rows › Next step puts it on each row too" />
                 </Switch>
+                <Switch className="switch-row" on={s.recap !== false} onChange={v => set({ recap: v })}>
+                  <Says title="Say where I left off" hint="In a workspace you come back to after a day: what you asked last, what it did and what came since, over its box. Facts Laki has, no model" />
+                </Switch>
                 <Switch className="switch-row" on={s.reader !== false} onChange={v => set({ reader: v })}>
                   <Says title="Reader view" hint="A Terminal | Reader switch on Claude Code and Codex tabs: the chat as a conversation" />
                 </Switch>
@@ -2530,7 +2496,7 @@ export function SettingsPage(p: {
                   <TermPreview key={String(transparent())} s={s} />
                 </div>
               </section>
-              <ShellField value={s.termShell} call={p.call} onChange={v => set({ termShell: v })} />
+              <ShellField value={s.termShell} call={p.call} onChange={v => set({ termShell: v })} marks={s.shellMarks !== false} onMarks={v => set({ shellMarks: v })} />
               <Group title="Text" hint="Ligatures (=> as one glyph) aren't drawn: xterm needs an add-on for them that Laki doesn't ship.">
                 <div className="setting-box">
                   <label className="switch-row">
@@ -2998,11 +2964,11 @@ export function SettingsPage(p: {
                   {(agent === 'claude' || agent === 'codex' || agent === 'pi') && p.typeIn && (
                     <details className="sees-box">
                       <summary>What it sees: its rules and MCP servers</summary>
-                      <WhatItSees agent={agent} projects={(p.projects ?? []).map(x => ({ id: x.id, name: x.name }))} onType={p.typeIn} />
+                      <WhatItSees agent={agent} projects={(p.projects ?? []).map(x => ({ id: x.id, name: x.name }))} onType={p.typeIn} onAsk={p.newWith} />
                     </details>
                   )}
                   {isAccountAgent(agent) && p.accounts && (
-                    <AccountsBlock agent={agent} api={p.accounts} views={accts} usage={usage} use={accts.find(v => v.agent === agent && v.default)?.id ?? HOME_ACCOUNT} onUse={id => (p.accounts!.switched(agent, accts.find(v => v.agent === agent && v.default)?.id ?? HOME_ACCOUNT, accts.find(v => v.agent === agent && v.id === id)?.name ?? ''), set({ accountUse: { ...s.accountUse, [agent]: id } }), setAccts(v => v.map(x => (x.agent === agent ? { ...x, default: x.id === id } : x))))} reload={loadAccts} fallback={s.limitFallback?.[agent]} onFallback={ids => set({ limitFallback: { ...s.limitFallback, [agent]: ids } })} paused={s.limitFallbackPaused} onPause={ids => set({ limitFallbackPaused: ids })} />
+                    <AccountsBlock agent={agent} api={p.accounts} views={accts} usage={usage} use={accts.find(v => v.agent === agent && v.default)?.id ?? HOME_ACCOUNT} onUse={id => (p.accounts!.switched(agent, accts.find(v => v.agent === agent && v.default)?.id ?? HOME_ACCOUNT, accts.find(v => v.agent === agent && v.id === id)?.name ?? ''), set({ accountUse: { ...s.accountUse, [agent]: id } }), setAccts(v => v.map(x => (x.agent === agent ? { ...x, default: x.id === id } : x))))} reload={loadAccts} fallback={s.limitFallback?.[agent]} onFallback={ids => set({ limitFallback: { ...s.limitFallback, [agent]: ids } })} paused={s.limitFallbackPaused} onPause={ids => set({ limitFallbackPaused: ids })} never={s.neverSwitch} onNever={ids => set({ neverSwitch: ids })} />
                   )}
                   {presets.map((pr, i) =>
                     pr.agent !== agent ? null : (
@@ -3034,7 +3000,7 @@ export function SettingsPage(p: {
                 <Says title="Nudge an agent that stops with open to-dos" hint="When a turn ends with items of the agent's own list still open, Laki sends it one line: finish them, or say what each one waits on. Once per message of yours; never when it asks you something, says what it waits on, or is over a spend cap" />
               </Switch>
               <Switch className="switch-row" on={!!s.hideSecrets} onChange={on => set({ hideSecrets: on, hideSecretsAsked: true })}>
-                <Says title="Hide secret-looking variables from agents" hint="Names like …_TOKEN, …_SECRET, …_KEY from where Laki was started stay out of agents' environment (and extensions', but the names one asks for); their own sign-in key and what you set here, in a project or a profile still go through" />
+                <Says title="Hide secret-looking variables from agents" hint="Names like …_TOKEN, …_SECRET, …_KEY from where Laki was started stay out of agents' environment, the shells they open and extensions' (but the names one asks for); their own sign-in key and what you set here, in a project or a profile still go through. Laki hides their values in what it hands an agent (a screen, a check's output); it can't hide what an agent's own commands print, nor stop one from reading your other programs' variables with ps" />
               </Switch>
               <Switch className="switch-row" on={s.promptTyped === true} onChange={on => set({ promptTyped: on })}>
                 <Says title="Keep a new task's prompt off the command line" hint="Claude Code and Codex get a new chat's first prompt typed in once they're ready, not as an argument any program on this Mac can list (ps). Off: an argument, as before" />

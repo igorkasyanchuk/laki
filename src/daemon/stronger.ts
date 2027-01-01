@@ -7,6 +7,7 @@ import { CHECK_TRIES, type CheckRun, MODELS, type Tab, type Workspace } from '..
 import { needsNewer } from './accounts.ts'
 import { addTab, agentOf, changed, checks, findTab, findWs, presetOf, rtOf, send, tabDraft, wsLog } from './core.ts'
 import { limitPair } from './handoff.ts'
+import { heldMask } from './heldValues.ts'
 import { modelOf, statusOf } from './meters.ts'
 import { prFix } from './pr.ts'
 import { sendWith } from './turnModel.ts'
@@ -21,7 +22,8 @@ export function strongerSays(t: Tab): CheckRun['stronger'] {
   return other && { label: other.name, fresh: true }
 }
 const RULES = 'Do not weaken, skip or delete tests. First say why the earlier tries failed, then fix the cause.'
-async function go(ws: Workspace, t: Tab, text: string) {
+async function go(ws: Workspace, t: Tab, said: string) {
+  const text = heldMask(said) // S116: a check's output, as verify.ts sends it
   const s: Stronger | undefined = pickOf(t)
   if (s) {
     if (rtOf(t.id).status !== 'idle') throw new Error(`${t.name} is ${rtOf(t.id).status === 'waiting' ? 'asking you something' : 'working'}: once it's idle`)

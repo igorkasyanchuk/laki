@@ -754,6 +754,15 @@ export function VoiceBar() {
   return (
     <>
       {list && <VoiceHistory list={h.list} />}
+      {v.failed && v.phase === 'idle' && !v.said && (
+        <div className="voice-bar failed" role="alert" onMouseDown={keepFocus}>
+          <span>Not written down: {v.failed.why}</span>
+          <button type="button" className="link" data-tip="The same recording again; its text goes where it would have" onClick={() => v.failed!.retry()}>Retry</button>
+          {v.failed.mac && <button type="button" className="link" data-tip="This recording by the Whisper on this Mac: nothing leaves it" onClick={() => v.failed!.retry(true)}>Use this Mac</button>}
+          <button type="button" className="link" data-tip="Kept in memory only until you save it (a WAV file)" onClick={v.failed.save}>Save recording</button>
+          <button type="button" className="link" onClick={v.failed.drop}>Dismiss</button>
+        </div>
+      )}
       {(v.phase !== 'idle' || v.said) && (
         <div className={`voice-bar ${v.phase}${v.quiet ? ' quiet' : ''}${v.liveMode ? ' live' : ''}`} role="status" onMouseDown={keepFocus}>
           {v.partial && <p className="voice-partial" aria-hidden /* said already: the text typed as it ends is what a screen reader gets */><span>{v.partial}</span></p>}

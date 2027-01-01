@@ -9,7 +9,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { GATES, WIDGET_EVENTS, WIDGET_PLACES } from '../src/shared/types.ts'
-import { MANIFEST, manifestCheck, WIDGET_SCHEMA } from '../src/shared/widgetSchema.ts'
+import { scriptErrors } from '../src/daemon/widgetDev.ts'
+import { MANIFEST, manifestCheck, SPEC_TYPES, WIDGET_SCHEMA } from '../src/shared/widgetSchema.ts'
 import { STARTER_KINDS } from '../src/shared/widgetStarters.ts'
 import { reservedIn, UI_EXAMPLES, UI_SAMPLES, UI_TYPES, uiCheck } from '../src/shared/widgetUi.ts'
 import { fresh, shared, sleep, until } from './helpers.ts'
@@ -393,7 +394,8 @@ place: side top status rail foot more desk panel row turn none
 gate: ship merge archive tool
 key: $schema name description size every view place scope on facts annotates stream state fetch script config actions notify icon label badge tip click source when needs sample sampleConfig ui
 action: run title show match key ask confirm insert view gate tool ai tools profile
-needs: bins laki`.trim().split('\n').flatMap(l => l.split(': ')[1].split(' ').map(x => `${l.split(': ')[0]}:${x}`))
+needs: bins laki
+setting: text number bool choice list secret`.trim().split('\n').flatMap(l => l.split(': ')[1].split(' ').map(x => `${l.split(': ')[0]}:${x}`))
 
 test('F137: each event, place, gate and key is one from 0.90 or says which Laki brought it', () => {
   type P = { properties?: Record<string, unknown>; oneOf?: P[]; anyOf?: P[]; additionalProperties?: P }
@@ -406,6 +408,7 @@ test('F137: each event, place, gate and key is one from 0.90 or says which Laki 
     ...Object.keys(M).map(x => `key:${x}`),
     ...act.map(x => `action:${x}`),
     ...Object.keys(M.needs.properties!).map(x => `needs:${x}`),
+    ...SPEC_TYPES.map(x => `setting:${x}`), // F263
   ]
   assert.ok(act.includes('failClosed') && act.includes('ai'), 'the actions are read')
   assert.deepEqual([...new Set(now)].filter(k => !BY_090.includes(k) && !SINCE[k]), [], 'new: add it to extSince.ts SINCE with the version it ships in')
@@ -444,4 +447,19 @@ test('F281: an AI source’s schema is checked, and its sample held to it', () =
   assert.deepEqual(at(n, { n: 1 }), [])
   assert.deepEqual(at(n, { n: 'one' }), ['widget.json sample: doesn’t match source.schema: $.n: integer expected, got string'])
   assert.match(at({ type: 'integer' }, 1).join(), /source\.schema: \$\.type: "object" or "array"/)
+})
+
+test('F261: widget.html’s scripts read, never run: a syntax error and its line; a module, a src, JSON and one with a template left alone', () => {
+  assert.deepEqual(scriptErrors('<div>\n</div>\n<script>\nconst a = 1\nif (a) {\n</script>'), [{ line: 6, text: 'Unexpected end of input' }])
+  assert.deepEqual(scriptErrors('<script>throw 1; globalThis.ran = true</script><script>\nlet x = ;\n</script>'), [{ line: 2, text: "Unexpected token ';'" }])
+  assert.equal((globalThis as { ran?: boolean }).ran, undefined)
+  assert.deepEqual(scriptErrors('<script type="module">import x from "y"</script><script src="a.js">{</script><script type="application/json">{"a": 1}</script><script>const n = {{n}}</script>'), [])
+  assert.deepEqual(scriptErrors('<b>no script</b>'), [])
+})
+
+test('F263: folder, project and branch settings pass, a wrong type is named, and they need Laki 0.121', () => {
+  const at = (type: string, laki = '0.121') => manifestCheck({ name: 'x', fetch: 'true', sample: {}, needs: { laki }, config: { where: { type } } }).map(p => p.text)
+  for (const type of ['folder', 'project', 'branch']) assert.deepEqual(at(type), [], type)
+  assert.match(at('file').join(), /type "file": one of text, .*folder, project, branch/)
+  assert.match(at('folder', '0.119').join(), /folder \(0\.121\): say "0\.121"/)
 })

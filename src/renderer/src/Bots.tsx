@@ -62,6 +62,7 @@ import { closeCard, type Closed, isClosed } from './botCards'
 import './bots.css'
 import { BotLine } from './BotLine'
 import { BotSteps, stepActive } from './BotSteps'
+import { DiffFind } from './Diff'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[]; earlier?: number }
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
@@ -160,7 +161,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
   const b = bots.find(x => x.id === at)
   useEffect(() => void (b && keep('laki.botLast', b.id)), [b?.id])
   // U157: its tab: the place's (back and forward, a link), else the chat, another bot's too; a click is said to the place
-  const placeTab = tabAt && TABS.some(([k]) => k === tabAt) ? tabAt : 'chat'
+  const placeTab = tabAt && (tabAt === 'vault' /* A341: Settings, at its Vault */ || TABS.some(([k]) => k === tabAt)) ? tabAt : 'chat'
   const [tab, showTab] = useState<Tab>(placeTab)
   useEffect(() => showTab(placeTab), [at, placeTab, place]) // place: a link to where you are already, after a click on another tab
   const setTab = (t: Tab) => (showTab(t), onTab(t))
@@ -457,7 +458,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                 <b>{b.name}</b>
                 <div className="seg" role="tablist">
                   {TABS.map(([k, label]) => (
-                    <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+                    <button key={k} role="tab" aria-selected={(tab === 'vault' ? 'settings' : tab) === k} className={(tab === 'vault' ? 'settings' : tab) === k ? 'on' : ''} onClick={() => setTab(k)}>
                       {k === 'work' && work ? `${label} ${work}` : k === 'tasks' && openTasks ? `${label} ${openTasks}` : label}
                     </button>
                   ))}
@@ -500,7 +501,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
               ) : tab === 'tasks' ? (
                 <div className="bot-tab" key={b.id}>
                   <ScrollEdge glass />
-                  <BotTasks b={b} bots={bots} queue={hasCap(view, 'bot.queue')} checkIn={hasCap(view, 'bot.checkin') && !api.answerOnly} onSpec={onSpec} onLimit={() => setTab('settings')} onBot={id => openBot(id, 'tasks')} />
+                  <BotTasks b={b} bots={bots} queue={hasCap(view, 'bot.queue')} due={hasCap(view, 'bot.due')} checkIn={hasCap(view, 'bot.checkin') && !api.answerOnly} onSpec={onSpec} onLimit={() => setTab('settings')} onBot={id => openBot(id, 'tasks')} />
                   <BotRoutines b={b} view={view} />
                 </div>
               ) : tab === 'arts' ? (
@@ -520,7 +521,7 @@ export function BotsPage({ at, board, thread: threadAt, tab: tabAt, place, onTab
                   </div>
                 </div>
               ) : (
-                <BotSettings key={b.id} b={b} view={view} groups={groups} undo={undo} />
+                <BotSettings key={`${b.id}${tab === 'vault' ? ':vault' : ''}`} vault={tab === 'vault'} b={b} view={view} groups={groups} undo={undo} />
               )}
             </>
           )}
@@ -1518,7 +1519,8 @@ function BotChat({ b, view, inserts, onVault, thread, onThread, onStart, onPage,
   const lone = useMemo(() => (r: { ref: string; as: string }, p: React.ReactNode) => (r.as !== 'img' && isPage(r.ref) ? <PageCard bot={b.id} path={r.ref.replace(/^file:\/\//, '')} fallback={p} /> : p), [b.id])
   return (
     <>
-      <div className="ai-thread" role="region" aria-label={`Chat with ${b.name}${thread ? `: ${thread.title}` : ''}`} ref={threadEl}>
+      <div className="ai-thread" role="region" aria-label={`Chat with ${b.name}${thread ? `: ${thread.title}` : ''}`} ref={threadEl} data-find="page">
+        <DiffFind at={threadEl} what="this chat" unfold={w => window.dispatchEvent(new CustomEvent('laki-unfold', { detail: w }))} />
         <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer(threadEl.current))} />
         <ScrollEdge glass />
         <PageRuns>
@@ -1693,9 +1695,9 @@ function IconPick({ b, onPick, onFace }: { b: Pick<BotView, 'icon' | 'color' | '
 }
 type Part = 'general' | 'runs' | 'limits' | 'folders' | 'perms' | 'vault' | 'tools'
 const PARTS: [Part, string][] = [['general', 'General'], ['runs', 'Runs with'], ['limits', 'Limits'], ['folders', 'Folders'], ['perms', 'Permissions'], ['vault', 'Vault'], ['tools', 'Tools']]
-function BotSettings({ b, view, groups, undo }: { b: BotView; view: View; groups: string[]; undo?: (text: string, back: () => unknown) => void }) {
+function BotSettings({ vault, b, view, groups, undo }: { vault?: boolean /* A341: a link's: at its Vault */; b: BotView; view: View; groups: string[]; undo?: (text: string, back: () => unknown) => void }) {
   const [err, setErr] = useState('')
-  const [part, setPart] = useState<Part>(() => (vaultFill.v ? 'vault' : 'general')) // the box's Save to vault… opens its Vault
+  const [part, setPart] = useState<Part>(() => (vaultFill.v || vault ? 'vault' : 'general')) // the box's Save to vault… opens its Vault
   const set = (o: object) => (setErr(''), api.call('botSet', { id: b.id, ...o }).catch(fail(setErr)))
   const blur = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value.trim() !== String(was ?? '') && void set({ [k]: e.currentTarget.value })
   // A337: its texts save as you click away: said, with Undo, and each one before kept (History)
@@ -1894,6 +1896,11 @@ function BotSettings({ b, view, groups, undo }: { b: BotView; view: View; groups
         <ModelPicker agent={backend} preset={b.preset} value={b.wakeModel} label={name} placeholder="the one above" onChange={m => void set({ wakeModel: m ?? '' })} />
       </BotField>
     ),
+    wakeShort: name => hasCap(view, 'wake.short') && (
+      <BotField name={name} says="Its own turns get its rules, memory, open tasks, a summary of the chat and its last messages, not the whole chat, once that is long: a fraction of the tokens. Your messages always go on with all of it.">
+        <Switch on={!b.wakeWhole} tip={name} onChange={on => void set({ wakeWhole: !on })} />
+      </BotField>
+    ),
     claudeToken: () => b.claudeToken && <BotSignIn b={b} />,
     fallbacks: name => <BotFallbacks b={b} set={set} name={name} />,
     projects: name => (
@@ -1981,7 +1988,7 @@ function BotSettings({ b, view, groups, undo }: { b: BotView; view: View; groups
           })}
         {part === 'folders' && <BotFolders b={b} />}
         {part === 'perms' && <BotPermissions b={b} permMax={view.settings.agentPermMax} />}
-        {part === 'vault' && <BotVault b={b} />}
+        {part === 'vault' && <BotVault b={b} dated={hasCap(view, 'vault.ends')} />}
         {part === 'tools' && <BotTools b={b} backend={backend} projects={view.projects} onPart={setPart} />}
         {err && <div className="ai-err">{err}</div>}
       </div>

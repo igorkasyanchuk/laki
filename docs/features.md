@@ -23,6 +23,7 @@ short version.
 - **Looping**: a Claude Code agent failing the same command with the same error (3 times in a row, or 5 in a turn)
   shows *looping ×n* on its row, in Needs you and on the Board, with *Nudge*, *Stop* and *Let it work*, and a phone push
   (Settings › Notifications › *An agent loops*).
+- **Where you left off**: a workspace you come back to after a day says what you asked, what it did and what came since.
 - **One next step**: first in a workspace's ⋯ menus (⌘G does it) and, if you like, a chip on each row: what it needs
   from you now: answer, fix CI, resolve conflicts, merge, review its changes, ship, archive.
 - **The agent's plan, live**: an agent's own to-do list under its tab, ticking off as it goes, and *2/5* on its row; a
@@ -435,7 +436,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   says *14/18 tested*, and a click asks the agent for tests on the rest.
 - **Quick check before you ship**: Apple's model on this Mac reads a short brief of the branch and names what to look at
   twice: free, nothing leaves the Mac, Ship never waits for it.
-- **A shell's commands**: a shell with OSC 133 marks gets a bar beside each command, red when it failed; ⌘↑ and ⌘↓ go
+- **A shell's commands**: zsh, bash and fish get a bar beside each command with nothing to set up, red when it failed; ⌘↑ and ⌘↓ go
   between them, and one's output goes to the agent with a right click.
 - **Compare sizes**: the Preview's page as a phone, a tablet and a desktop, side by side and live.
 - **Blue and orange changes**: diffs and statuses in two colors that don't need telling green from red, in every theme.

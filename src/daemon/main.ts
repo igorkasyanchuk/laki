@@ -23,7 +23,7 @@ import { allAsked, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
-import { aiTotals, API, restTill, agentWords, wsShown, isAgent, isHiddenEvent, masked, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
+import { aiTotals, picked, API, restTill, agentWords, wsShown, isAgent, isHiddenEvent, masked, maskSettings, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
 import { CAPS, oldName } from '../shared/caps.ts'
 import { BUILD, BUILT_FROM, VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
@@ -82,7 +82,7 @@ import * as tgMod from './telegram.ts'
 import * as slackMod from './slack.ts'
 import * as serversMod from './servers.ts'
 import * as roomsMod from './botRooms.ts'
-import { policy, policyTick } from './policy.ts'; import { health } from './health.ts'
+import { policy, policyTick } from './policy.ts'; import { health } from './health.ts'; import { looked, wsRecap } from './recap.ts'; import { fileCopy, fileMove, fileRm } from './fileMoves.ts'
 import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
 import * as briefsMod from './briefs.ts'
@@ -105,7 +105,7 @@ import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skillAudit, skills, skillsDid, skillSet } from './skill.ts'
 import { bgGet, bgSet } from './background.ts'
 import { boxAccountState, boxTokenSaved, claudeToken, tokenSavedAt, tokensEnding } from './claudeSignIn.ts'
-import { ctxSaid } from '../shared/ctxWindow.ts'; import { batteryTick } from './battery.ts'; import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
+import { ctxSaid } from '../shared/ctxWindow.ts'; import { batteryTick } from './battery.ts'; import { leadAccount, accountAdd, accountRm, accountSet, accountViews, agentModels, quotaNames, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
 import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planCopy, planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planPromote, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
@@ -145,7 +145,7 @@ import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep } from './device.ts'
 import { cmdAsk, exposeAsk, fromTab, type Params, presetAsk, renameAsk, rmAsk, windowAsk, wsRmAsk } from './agentAsks.ts'
 import { devOf, devOrigins, devSocks, failsOf, FAILS_MAX, farSocks, idleLock, lock, lockedSay, lockOk, offer, OLD_PAGE, pushSub, refusedWs, saltKeep, saltOf, saltsBusy, SEALED_AGE, sealedFailed, sockDevice, UNLOCK, unlocked } from './wsGuard.ts'
-import { agentContext, agentContextOpen, mcpCheck, mcpConfirm, mcpImport } from './sees.ts'
+import { agentContext, skillCompare, agentContextOpen, mcpCheck, mcpConfirm, mcpImport } from './sees.ts'
 import { backupToday, SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackFold, stackMove, stackNew, wsRestack, wsSplitApply } from './stack.ts'
 import { tabBoxOnce, tabUnboxed } from './sandboxAsk.ts'
@@ -163,7 +163,7 @@ import { branchTidy } from './branchTidy.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, SLACK_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
 import * as clientBots from './clientBots.ts'
-import * as botBatch from './botBatch.ts'
+import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart } from './joinShell.ts'; import { swapAsk } from './askOver.ts'; import { heldMaskDeep } from './heldValues.ts'; import { endHooks } from './scriptEnd.ts'
 import { typedAsk, typedOn } from './botTyped.ts'
 import { runAsked, runPort } from './portBusy.ts'
 import { botToolTest } from './botTools.ts'
@@ -368,10 +368,10 @@ type In<F extends (p: never, ...a: never[]) => unknown> = NonNullable<Parameters
 // T14: satisfies, not a type: each method's own name, params and result stay its own (Api, shared/api.ts)
 const api = {
   ping: (p: { caps?: unknown }) => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION, build: BUILD, from: BUILT_FROM } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
-  state: async (p: { byClient?: string; shells?: true /* R186: the programs in front looked at now */; from?: unknown } | undefined, c) => (await (p?.shells && core.shellTick(true)), (v => (c && own.get(c)?.() ? v : masked(v)))((v => (p?.byClient && clientsMod.clientWho(p.byClient)?.projects ? onlyProjects(v, clientsMod.clientWho(p.byClient)!.projects!) : v))(core.agentCaller(p?.from) || p?.byClient ? recorded(core.view()) : core.view()))), // T1: a trusted client's too, kept to its projects // S7: an agent's, in Recording mode: no private workspace (whoCalls asks who only then); S3: its secrets only to your own window (own)
+  state: async (p: { byClient?: string; pick?: readonly (keyof View)[] /* F276: only these keys, cut last of all (call) */; shells?: true /* R186: the programs in front looked at now */; from?: unknown } | undefined, c) => (await (p?.shells && core.shellTick(true)), (v => (c && own.get(c)?.() ? v : masked(v)))((v => (p?.byClient && clientsMod.clientWho(p.byClient)?.projects ? onlyProjects(v, clientsMod.clientWho(p.byClient)!.projects!) : v))(core.agentCaller(p?.from) || p?.byClient ? recorded(core.view()) : core.view()))), // T1: a trusted client's too, kept to its projects // S7: an agent's, in Recording mode: no private workspace (whoCalls asks who only then); S3: its secrets only to your own window (own)
   projectAdd: async (p: { path: string; desktop?: string; from?: unknown }) => desktopsMod.desktopPut(() => core.projectAdd(p.path, !core.agentCaller(p.from)), core.agentCaller(p.from) ? undefined : p.desktop), // an agent's: never out of the archive; desktop: the window's current one (Desktops)
   projectClone: async (p: { url: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectClone(p.url, p.into), p.desktop), // U7: yours only (FROM, AGENT_NO)
-  projectNew: async (p: { name: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectNew(p.name, p.into), p.desktop), // #10: yours only, as projectClone
+  projectNewIn: (p: { name?: string; into?: string }) => core.projectNewIn(p.name, p.into), projectNew: async (p: { name: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectNew(p.name, p.into), p.desktop), // #10: yours only, as projectClone
   briefList: (p: In<typeof briefsMod.briefList>) => briefsMod.briefList({ ws: p?.ws }), // Brief (Labs; briefs.ts)
   briefRead: (p: In<typeof briefsMod.briefRead>) => briefsMod.briefRead({ ws: p?.ws, id: p?.id }),
   briefSave: (p: In<typeof briefsMod.briefSave>) => briefsMod.briefSave({ ws: p?.ws, ...(p?.id !== undefined && { id: p.id }), title: p?.title, blocks: p?.blocks, markdown: p?.markdown, rev: p?.rev }),
@@ -459,7 +459,7 @@ const api = {
   doctor: () => core.doctor(), health: (p: { from?: unknown }) => (notAgent(p, "read what needs attention in Settings"), health()), ghAccounts: (p: { from?: unknown }) => (notAgent(p, 'read which GitHub accounts gh has'), ghAccounts()), // F63; C52
   diagnostics: (p: { from?: unknown }) => (notAgent(p, 'read the diagnostics (they hold the logs)'), core.diagnostics()), // R6: laki doctor --bundle, Copy diagnostics
   agentContext: (p: In<typeof agentContext>) => (notAgent(p, "read what an agent sees (the user's rule files and MCP servers)"), agentContext(p)), // F6: Settings › Agents & profiles' What it sees, Info's
-  agentContextOpen: (p: In<typeof agentContextOpen>) => (notAgent(p, 'open a rule file in the editor'), agentContextOpen(p)),
+  agentContextOpen: (p: In<typeof agentContextOpen>) => (notAgent(p, 'open a rule file in the editor'), agentContextOpen(p)), skillCompare: (p: In<typeof skillCompare>) => (notAgent(p, "read what an agent sees (the user's skills)"), skillCompare(p)),
   hookTick: (p: { now?: number }) => (hideTick(p?.now), core.hookTick(p?.now)), // tests move the clock
   wsHide: (p: In<typeof wsHide>) => wsHide(p), // C8: out of the sidebar for some hours or until it asks
   wsShow: (p: In<typeof wsShow>) => wsShow(p),
@@ -531,7 +531,7 @@ const api = {
       return { ...fit, reused: true }
     }
     // its tab.new: the agent's (MCP's from alone: its preset unknown; MCP outside Laki and Laki AI say so themselves)
-    const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)), ...(parent?.workspace === at.id && spec.kind === 'agent' && { parentTab: parent.id }), ...(spec.kind === 'agent' && (parent?.workspace === at.id || byBot) && { helper: true }) }) // U20: a helper
+    const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)), account: leadAccount(parent, spec.preset) /* R379 */, ...(spec.kind === 'shell' && (by || byBot) && { openedBy: parent?.profile ?? parent?.preset ?? '' /* S116 */ }), ...(parent?.workspace === at.id && spec.kind === 'agent' && { parentTab: parent.id }), ...(spec.kind === 'agent' && (parent?.workspace === at.id || byBot) && { helper: true }) }) // U20: a helper
     if (spec.kind === 'agent' && byBot) (t.byBot = byBot), close === true && (t.closeRead = true), core.save() // A41
     if (spec.kind === 'agent') followNew(t, follow, p.prompt)
     if (spec.kind === 'agent' && !by && !byBot && !p.prompt) void handoff(at, t) // X40: another's uncommitted work here: a draft of it
@@ -694,7 +694,7 @@ const api = {
   aiShot: ({ from, ...p }: In<typeof aiShot> & { from?: Who }) => aiShot(core.agentCaller(from) ? { ...p, chat: agentChat(String(from?.tab)) } : p), // the skill's laki_screenshot: the screen, an app's window or the simulator, only while Laki AI works; an agent's call: its own chat's, never yours
   aiOpenApp: ({ from, ...p }: In<typeof aiOpenApp> & { from?: Who }) => aiOpenApp(core.agentCaller(from) ? { ...p, chat: agentChat(String(from?.tab)) } : p), // laki_open_app: an app on the Mac, a web address
   aiHelp: (p: In<typeof aiHelp>) => aiHelp(p), // laki_help: Laki's guide, the parts a question is about
-  aiQuestion: (p: In<typeof aiQuestion>) => aiQuestion(p), // the skill's laki_ask and laki_remove: a question with buttons, only while an ask works
+  aiQuestion: (p: In<typeof aiQuestion>) => swapAsk(p, aiQuestion), // the skill's laki_ask and laki_remove: a question with buttons, only while an ask works
   aiPermission: (p: In<typeof widgetPermission> & In<typeof aiPermission>) => (p.ext ? widgetPermission(p) : aiPermission(p, 'claude')), // laki mcp's laki_permission (claude -p's permission prompt): Allow / Deny in the chat (an extension's: the app's dialog), waited for
   aiAnswer: (p: In<typeof aiAnswer>, c) => (botsMod.botIdOf(p?.chat ?? '') && !giveUpCard(p.chat!, p.id) && botsMod.botHeard(botsMod.botIdOf(p.chat!)!, p.chat), aiAnswer(p, aiRpcOf(c))), // a bot's: your answer is your message (botHeard) // the AI page's buttons: a removal is done here, on Yes
   aiNew: ({ from, ...p }: In<typeof aiNew> & { from?: Who }) => aiNew(core.agentCaller(from) ? { chat: agentChat(String(from?.tab)) } : p), // an agent's: its own chat; the AI page's: the chat it ends kept among the earlier ones (aiChats)
@@ -758,7 +758,7 @@ const api = {
   wsBase: (p: In<typeof filesMod.wsBase>) => filesMod.wsBase(p),
   stopGo: (p: In<typeof stopGo>) => stopGo(p), dayMore: (p: In<typeof dayMore>) => dayMore(p), wsCapRaise: (p: In<typeof wsCapRaise>) => wsCapRaise(p), // Needs you's Raise +$n and Continue on a workspace over its cap or today's (cap.ts)
   files: (p: { ws: string; project?: string; ignored?: boolean; under?: string; lines?: string }) => filesMod.files(p.ws, p.project, { ignored: p.ignored === true, ...(typeof p.under === 'string' && { under: p.under }), ...(typeof p.lines === 'string' && { lines: p.lines }) }),
-  fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p),
+  fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p), fileMove: (p: In<typeof fileMove>) => fileMove(p), fileCopy: (p: In<typeof fileCopy>) => fileCopy(p), fileRm: (p: In<typeof fileRm>) => fileRm(p), wsRecap: (p: In<typeof wsRecap>) => wsRecap(p),
   fileRead: (p: In<typeof filesMod.fileRead>) => filesMod.fileRead(p),
   toolPic: (p: In<typeof toolPic>) => toolPic(p), // C11: a picture its agent read or took, for the Reader's tool line (showFile.ts)
   coverage: (p: In<typeof filesMod.coverage>) => filesMod.coverage(p), // F24
@@ -790,7 +790,7 @@ const api = {
   prComment: (p: In<typeof prMod.prComment>) => prMod.prComment(p),
   prReview: (p: In<typeof prMod.prReview>) => prMod.prReview(p).then(r => (r.moved || reviewsMod.reviewSent(p.ws), r)),
   issueList: (p: In<typeof prMod.issueList>) => prMod.issueList(p),
-  prAct: (p: In<typeof prMod.prAct>) => prMod.prAct({ ws: p.ws, act: p.act, who: p.who, method: p.method, deleteBranch: p.deleteBranch, head: p.head, force: p.force === true, from: p.from }).then(r => (p.act === 'approve' && reviewsMod.reviewSent(p.ws), r)),
+  mergeText: (p: { ws: string }) => prMod.mergeBox(p.ws), prAct: (p: In<typeof prMod.prAct>) => prMod.prAct({ ws: p.ws, act: p.act, text: p.text, who: p.who, method: p.method, deleteBranch: p.deleteBranch, head: p.head, force: p.force === true, from: p.from }).then(r => (p.act === 'approve' && reviewsMod.reviewSent(p.ws), r)),
   mergeQueueStart: (p: In<typeof prMod.mergeQueueStart>) => prMod.mergeQueueStart({ wss: p.wss }), // the user's only (gates.ts AGENT_NO): each PR's project allows merging, its merge gates apply
   mergeQueueStop: (p: In<typeof prMod.mergeQueueStop>) => prMod.mergeQueueStop({ project: p.project }),
   usageDays: async () => (usageScan(true), void hostScan(), (async u => ({ ...u, ai: await aiUsage(Date.now() - u.keep * 864e5) }))(metersMod.usageDays())), // the Usage page: tokens and $ by day, agent, model and workspace (every chat on this Mac: the machine scan, kept as it is now, a new one when due), and Laki AI's by what made each call
@@ -911,7 +911,7 @@ const api = {
   screen: async (p: { target: string; lines?: number; by?: string; all?: boolean; reply?: boolean; full?: boolean; offset?: number; from?: unknown }) => (await crossAsk(p, 'screen'), p.reply === true ? screenReply(p.target, p.lines, p.by, { full: p.full === true, ...(Number.isFinite(p.offset) && { offset: Number(p.offset) }) }) : core.screen(p.target, p.lines, p.by, p.all === true)), // reply: its whole last answer (reply.ts)
   input: async (p: { tab: string; data: string; from?: unknown }, c) => (stringOnly(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), escBy(p), typed(p, String(p.tab), p.data), warmTyped(p.tab), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
   resize: (p: { tab: string; cols: number; rows: number }, c) => core.resize(p.tab, p.cols, p.rows, c),
-  view: (p: Parameters<typeof core.setView>[1], c) => c && (core.setView(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
+  view: (p: Parameters<typeof core.setView>[1], c) => c && (core.setView(c, p), looked(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
   detach: (p: { tab: string }, c) => c && core.sessions.get(p.tab)?.detach(c),
   watchLimits: (p: { now?: number }) => core.watchLimits(p.now), // tests move the clock
   scheduleSet: ({ from, madeBy: _, ...p }: In<typeof scheduleMod.scheduleSet>) => {
@@ -928,7 +928,7 @@ const api = {
   scheduleSkip: (p: In<typeof scheduleMod.scheduleSkip>) => scheduleMod.scheduleSkip({ id: String(p?.id ?? ''), ...(p?.off === true && { off: true }) }), // Skip next run (off: undo)
   scheduleTick: (p: { now?: number }) => scheduleMod.scheduleTick(p.now), // tests move the clock
   eventTick: (p: { now?: number }) => scheduleMod.eventTick(p.now), // T4: tasks on events
-  scheduleRelease: (p: In<typeof scheduleMod.scheduleRelease>) => (notAgent(p, "start a fork's held run (the user does: Run it)"), scheduleMod.scheduleRelease(p)),
+  scheduleFail: (p: In<typeof scheduleMod.scheduleFail>) => scheduleMod.scheduleFail(p), scheduleRelease: (p: In<typeof scheduleMod.scheduleRelease>) => (notAgent(p, "start a fork's held run (the user does: Run it)"), scheduleMod.scheduleRelease(p)),
   pendingTick: (p: { now?: number }) => scheduleMod.pendingTick(p.now),
   remoteStart: (p: In<typeof remoteMod.remoteStart>) => remoteMod.remoteStart(p),
   stateOwn: () => core.view(), // S3: the whole view, its secrets too (laki remote's link, a profile's env): yours only; state's is masked
@@ -1675,7 +1675,7 @@ for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new 
 // report and acted on with the rights of the run's agent, not yours (asAgent); once that tab is gone (an empty run's
 // workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
 // Bots' scheduled tasks (schedule.ts askBot, reportTo 'bot:<id>')
-planHooks.reset = scheduleMod.planReset; monthHooks.before = botWork.monthBefore; dayHooks.lifted = () => void setImmediate(botsMod.botsWake); roomsMod.roomsStart(); Object.assign(botsMod.joinHooks, { batch: botBatch.batchPart, run: runPart }) // A144, A116
+planHooks.reset = scheduleMod.planReset; monthHooks.before = botWork.monthBefore; dayHooks.lifted = () => void setImmediate(botsMod.botsWake); roomsMod.roomsStart(); Object.assign(botsMod.joinHooks, { batch: botBatch.batchPart, run: runPart, cmd: cmdPart }); endHooks.cmd = cmdEnded // A144, A116
  Object.assign(botsMod.askHooks, { began: scheduleMod.botRunBegan, waits: scheduleMod.botRunWaits, ended: scheduleMod.botRunEnded }) // R103: a routine's ask kept over a restart
 Object.assign(scheduleMod.botHooks, {
   may: (id: string) => { if (botsMod.botsPaused()) return 'bots are paused'; try { const b = botsMod.findBot(id); const q = restTill(b, clockNow()); if (q) return `${b.snooze && b.snooze > clockNow() ? 'snoozed' : 'its quiet hours'}, till ${q}`; b.cap === 0 ? botsMod.botMay(b) : botsMod.botOn(b) } catch (e) { return (e as Error).message } }, held: botsMod.runHeld, // K5; A131: past its spend its ask waits, not refused
@@ -1697,7 +1697,7 @@ tgMod.tgHooks.askNow = (chat, id) => botAskNow(chat, id)?.ask; tgMod.tgHooks.bot
 // what a Telegram call may say beyond its method: one tab's Stop, never every turn; prAct's merge, never another act or force
 const TG_SAYS: Record<string, (p: Params) => string> = {
   stopAll: p => ((typeof p?.tab === 'string' && p.tab) || typeof p?.count === 'number' ? '' : 'every turn at once (/stopall with how many run)'), // M20: every one only with its count typed back
-  prAct: p => (p?.act === 'merge' && p.force !== true && p.deleteBranch === undefined ? '' : `${String(p?.act)}: only a merge`),
+  prAct: p => (p?.act === 'merge' && p.force !== true && p.deleteBranch === undefined && p.text === undefined ? '' : `${String(p?.act)}: only a merge`),
   aiQuestion: p => (p?.act ? 'a question Laki acts on (archive, delete, run, an extension): ask it on the Mac' : ''),
 }
 tgMod.tgHooks.call = (method, p) => {
@@ -1992,7 +1992,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (/^(wsNew|wsFan|tabNew|send)$/.test(method) && params && typeof params === 'object') ({ params, schema: wants } = typedAsk(bot, method, params))
     if (bot && method === 'wsNew' && typeof params?.prompt === 'string' && params.prompt.trim()) params = { ...params, prompt: params.prompt + botsMod.taskLine(bot, who?.chat) } // W55
     else if (bot && method === 'send' && typeof params?.text === 'string') params = { ...params, text: params.text + botsMod.boardLine(bot, params.target) } // A115
-    if ((method === 'tabNew' || method === 'send' || method === 'stopAll' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
+    if ((method === 'tabNew' || method === 'quickNew' || method === 'send' || method === 'stopAll' || method === 'shared' || method === 'wsUpdate') && params && typeof params === 'object') params = { ...params, byBot: bot, ...((method === 'shared' || method === 'wsUpdate') && { byChat: bot && who?.chat }) } // shared: S67, its fact the bot's, never 'you' // U20: a bot's tab is a helper, A41: its message no touch of yours (anyone else's byBot: dropped)
     // R56: whose the message is, told of its turn's end (anyone else's: dropped); laki_ask_agent's (no mode) has its answer as the tool's result already
     if ((method === 'send' || method === 'tabNew') && params && typeof params === 'object') params = { ...params, follow: bot && (method === 'tabNew' || params.mode) ? botsMod.followerOf(bot, who?.chat) : undefined }
     if (/^glance(Put|List|Remove)$/.test(method)) params = { ...params, byBot: bot, byAi: ai && !bot } /* F283: whose card, main's own word */; else if (bot && method === 'tabClose') followsOff(bot, String(params?.id ?? '')), botsMod.joinLeave(bot, t => t.id === params?.id) // its own close: nothing to tell it
@@ -2017,7 +2017,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
       r = cid ? await once(c, cid, async () => h(params ?? {}, c)) : await h(params ?? {}, c)
       if (bot && wants) typedOn(bot, method, params, r, wants)
       if (bot) r = botWork.botCalled(bot, method, params, r, who?.chat, task) // what it started is its own; a send goes in its Activity
-      if (bot) r = botsMod.botReads(bot, method, r) // A75: its reads cut to its projects, Recording mode's private ones out
+      if (bot) r = botsMod.botReads(bot, method, r); if (method === 'state') r = picked(r as View, params?.pick); if (bot || ai || client || known /* an agent's tab: an open method has no from */ || core.agentCaller(params?.from)) r = heldMaskDeep(r) /* S116 */ // A75: its reads cut to its projects, Recording mode's private ones out
     } finally {
       running.splice(running.lastIndexOf(method), 1)
       left?.(), claimed?.()
@@ -2380,7 +2380,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
       } catch (e) { if (m.id !== undefined) c.send({ id: m.id, error: (e as Error).message }) }
     })
     ws.on('close', () => {
-      core.clients.delete(c)
+      core.clients.delete(c), looked(c)
       cids.delete(`conn ${c.id}`)
       if (wrappers.has(c)) wrapperSet(c, false) // the last wrapping window gone: plain from now (keychain.ts)
       for (const s of core.sessions.values()) s.detach(c)

@@ -639,7 +639,7 @@ export function AskRowView({ r, on, onTick, disabled, said }: { r: AskRow; on: b
 }
 // rows: a tick box each, all ticked at first (ids: the ticked, as left); risky: the ones Untick risky ones unticks; a
 // button's {n}: how many are ticked, the primary one off at none
-type Asking = { n?: number; title: string; text?: string; verdict?: Verdict; facts?: Fact[]; rows?: AskRow[]; ids?: string[]; none?: boolean; risky?: string[]; buttons: Choice[]; check?: Check; field?: Field; done: (i: number) => void; tag?: string }
+type Asking = { n?: number; title: string; text?: string; verdict?: Verdict; facts?: Fact[]; rows?: AskRow[]; ids?: string[]; none?: boolean; risky?: string[]; buttons: Choice[]; check?: Check; field?: Field; extra?: ReactNode /* F115: under its facts, its own fields (.ask-field.ask-late: the focus starts on the primary button) */; done: (i: number) => void; tag?: string }
 let asker: ((a: Asking) => void) | null = null
 export const ask = (title: string, o: { text?: string; verdict?: Verdict; facts?: Fact[]; ok?: string; danger?: boolean } = {}) =>
   new Promise<boolean>(done =>
@@ -648,7 +648,7 @@ export const ask = (title: string, o: { text?: string; verdict?: Verdict; facts?
 // one asked before AskHost is there (an extension's ask as the window opens) waits for it, not a no
 let early: Asking[] = []
 let asked = 0
-export const choose = (title: string, text: string | undefined, buttons: Choice[], check?: Check, tag?: string, facts?: Fact[], verdict?: Verdict) => new Promise<number>(done => (a => (asker ? asker(a) : early.push(a)))({ title, text, verdict, facts, buttons, check, done, tag }))
+export const choose = (title: string, text: string | undefined, buttons: Choice[], check?: Check, tag?: string, facts?: Fact[], verdict?: Verdict, extra?: ReactNode) => new Promise<number>(done => (a => (asker ? asker(a) : early.push(a)))({ title, text, verdict, facts, buttons, check, done, tag, extra }))
 // U29: several workspaces, a row each to tick (wsRow.ts): the button picked (-1: none) and the ticked ids
 export const chooseRows = (title: string, o: { text?: string; verdict?: Verdict; rows: AskRow[]; risky?: string[]; buttons: Choice[]; check?: Check; none?: boolean /* F93: none ticked at first, and none is fine */ }) =>
   new Promise<{ i: number; ids: string[] }>(done => {
@@ -746,7 +746,7 @@ export function AskHost() {
       window.removeEventListener('keydown', f, true)
     }
   }, [])
-  useEffect(() => void (el => (el?.focus(), el instanceof HTMLInputElement && el.select()))(box.current?.querySelector<HTMLElement>('.ask-field input, .ask-field textarea, .ask-field select, button.primary')), [a]) // a line's value selected: typing replaces it (a rename)
+  useEffect(() => void (el => (el?.focus(), el instanceof HTMLInputElement && el.select()))(box.current?.querySelector<HTMLElement>('.ask-field:not(.ask-late) :is(input, textarea, select), button.primary')), [a]) // a line's value selected: typing replaces it (a rename)
   const root = useLayer() // a dialog open: inside it, over it (layer)
   const tickTo = (ids: string[]) => (a && (a.ids = a.rows?.filter(r => ids.includes(r.id)).map(r => r.id)), setTicked(ids)) // in the rows' order
   if (!a) return null
@@ -811,6 +811,7 @@ export function AskHost() {
             )}
           </label>
         )}
+        {a.extra}
         {a.check && (
           <label className="ask-check">
             <input type="checkbox" checked={on} onChange={e => setOn((a.check!.on = e.target.checked))} /> {a.check.label}

@@ -23,6 +23,9 @@ at work half a second after its turn ends (`moving`, in memory), one asking is l
 background (U131, resources.ts `behind`: a background command, a port its tree listens on; sleep's own checks), `busy`.
 An agent can't call `tabAccount` or `accountRm`, nor set `accountUse`, `limitFallback` or `mcpApps` (gates.ts
 `AGENT_NO`, `AGENT_SETTINGS_NO`): they'd move work onto an account you never picked.
+R379: `settings.neverSwitch` (account ids, a default sign-in as `claude:home` or `codex:home`: `neverKey`; the row's *Never switch*, yours only): `fallback` and signin.ts' `fallBack` leave its chats on it, saying why
+in `last`, and never pick it as a target; an agent of the same kind that such a chat starts (tabNew, wsNew, one that starts later) gets its account
+(accounts.ts `leadAccount`). *Restart on another account* is yours, as ever.
 Auto fallback (`settings.limitFallback`, each agent's account ids in order, SettingsAgents' `.account-fb`): core's
 `checkLimit` calls `fallback` a second after a new limit (new by tab and account, `limitSent`; the turn's end told
 first: a workflow pauses on it), which

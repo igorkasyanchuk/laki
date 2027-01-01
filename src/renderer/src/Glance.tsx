@@ -29,7 +29,7 @@ function Card({ c, open, onOpen, mark, remove }: { c: GlanceCard; open: boolean;
         <button type="button" className={`icon${c.pin ? ' on' : ''}`} aria-pressed={!!c.pin} aria-label={c.pin ? 'Unpin' : 'Pin'} data-tip={c.pin ? 'Unpin' : 'Pin to the top'} onClick={() => mark({ pin: !c.pin })}><Icon name="pin" size={13} /></button>
         <button type="button" className="icon" aria-label={`Remove ${c.title}`} data-tip="Remove" onClick={remove}><Icon name="x" size={13} /></button>
       </header>
-      {c.md && (open ? <UiBlocks.Provider value={drawUi}><Markdown src={c.md} /></UiBlocks.Provider> : <div className="gl-start"><Markdown src={c.md.slice(0, 600)} /></div>)}
+      {c.md && (open ? <UiBlocks.Provider value={drawUi}><Markdown src={c.md} /></UiBlocks.Provider> : <div className="gl-start"><Markdown src={c.md.slice(0, 1500)} /></div>)}
       {open && c.ui && <UiBlock json={c.ui} />}
       {!!c.checks?.length && (
         <div className="gl-checks">

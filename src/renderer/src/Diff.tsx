@@ -4,7 +4,7 @@
 import { viewedMarks } from './ghViewed'
 import { ImageCompare } from './ImageCompare'
 import { imageSides, type Moved, movedBlocks, prFirst, seedOf } from './text'
-import { matchesIn, stepTo } from './findText'
+import { matchesIn, stepTo, ticksOf } from './findText'
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Folded } from './MarkdownView'
 import { ago, Avatar } from './Info'
@@ -1615,13 +1615,17 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', f
   const [q, setQ] = useState('')
   const [hit, setHit] = useState({ i: 0, n: 0 })
   const inp = useRef<HTMLInputElement>(null)
+  const back = useRef<Element | null>(null) // what had the focus before the bar: Esc gives it back
   const ranges = useRef<Range[]>([])
   const cur = useRef(0)
   const me = useRef({}).current
   const unmark = () => finding === me && (CSS.highlights?.delete('laki-find'), CSS.highlights?.delete('laki-find-on'), (finding = null))
   useEffect(() => {
     const el = at.current
-    const f = () => setSeq(n => n + 1)
+    const f = () => {
+      if (document.activeElement !== inp.current) back.current = document.activeElement
+      setSeq(n => n + 1)
+    }
     el?.addEventListener('laki-find', f)
     return () => el?.removeEventListener('laki-find', f)
   }, [])
@@ -1663,7 +1667,10 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', f
     const r = all[cur.current]
     if (!r) return
     CSS.highlights?.set('laki-find-on', new Highlight(r))
-    if (scroll) r.startContainer.parentElement?.scrollIntoView({ block: 'center' })
+    if (!scroll) return
+    const el = r.startContainer.parentElement
+    for (let d = el?.closest<HTMLDetailsElement>('details:not([open])'); d; d = d.parentElement?.closest<HTMLDetailsElement>('details:not([open])')) if (el!.closest('summary')?.parentElement !== d) d.open = true // folded there: opened
+    el?.scrollIntoView({ block: 'center' })
   }
   const search = (scroll: boolean) => {
     const el = within.current
@@ -1699,6 +1706,7 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', f
       scroll = false
     }
     show(Math.min(cur.current, Math.max(0, all.length - 1)), scroll)
+    remeasure()
   }
   useEffect(() => {
     drop()
@@ -1719,10 +1727,34 @@ export function DiffFind({ at, within = at, unfold, onWord, what = 'the diff', f
     return () => (mo.disconnect(), clearTimeout(t))
   }, [seq > 0, q])
   useEffect(() => () => (drop(), void unmark()), [])
+  // U369: a tick for each hit beside the scrollbar, measured after a search or a resize, never on a scroll or a step
+  // ponytail: what's drawn only, as the count: a hit in a file or a message not on the page yet has none till it is
+  const [ticks, setTicks] = useState<ReturnType<typeof ticksOf>>([])
+  const bar = useRef<HTMLDivElement>(null)
+  const tick = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const measure = () => {
+    let el = bar.current?.parentElement
+    while (el && !/auto|scroll/.test(getComputedStyle(el).overflowY)) el = el.parentElement
+    if (!el || !ranges.current.length) return setTicks(t => (t.length ? [] : t))
+    const top = el.getBoundingClientRect().top - el.scrollTop
+    setTicks(el.scrollHeight > el.clientHeight ? ticksOf(ranges.current.map(r => r.getBoundingClientRect().top - top), el.scrollHeight, el.clientHeight) : [])
+  }
+  const remeasure = () => (clearTimeout(tick.current), (tick.current = setTimeout(measure, 60))) // typing goes first
+  useEffect(() => {
+    if (!seq || !within.current) return
+    const ro = new ResizeObserver(remeasure)
+    ro.observe(within.current)
+    return () => (ro.disconnect(), clearTimeout(tick.current))
+  }, [seq > 0])
   if (!seq) return null
-  const close = () => (setSeq(0), setQ(''), unmark())
+  const close = () => (setSeq(0), setQ(''), unmark(), back.current instanceof HTMLElement && back.current.isConnected && back.current.focus({ preventScroll: true }))
   return (
-    <div className="diff-find-at">
+    <div className="diff-find-at" ref={bar}>
+    {!!ticks.length && !!hit.n && (
+      <div className="find-ticks" aria-hidden role="presentation" onMouseDown={e => e.preventDefault() /* the field keeps the focus: ⏎, Esc */} onClick={e => (i => i && (drop(), show(Number(i))))((e.target as HTMLElement).dataset.hit)}>
+        {ticks.map(t => <i key={t.y} data-hit={t.hits[0]} className={t.hits.includes(hit.i) ? 'on' : undefined} style={{ top: t.y }} />)}
+      </div>
+    )}
     <div className="find diff-find">
       <input
         ref={inp}

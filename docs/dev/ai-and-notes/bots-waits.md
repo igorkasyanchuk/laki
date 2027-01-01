@@ -20,6 +20,14 @@ of its own too, kept in `BotJoin.also` (`joinPart`; `joinHooks`: batchPart, runP
 `botReport`'s `of`: a clean end, or an answer whose work goes on, is held; a failure goes at once. `joinAlso` (joinTick) ends
 one nobody told of; a batch held for the user is told as it's held (`joinLook`). Let go, they take the longest chain's `hops`: one wake.
 
+A356: a shell's tab (or a script's, a dev server's) in `tabs` is its command: `BotJoin.also`'s `cmd:<tab>` (`joinShell.ts` `cmdPart`,
+wired in main.ts). `cmdEnded` hears it end from `scriptEnd.ts` (`endHooks`): the tab's name, the exit code its OSC 133 marks said (none:
+unknown) and how long it ran, never its output. An exit code but 0 goes at once, as a failure. What nothing told (a full-screen program's end, a
+Laki restart) `joinTick` finds: idle in two looks 5 s apart. Nothing running as it's asked: said at once (`met`), after a fresh look at the shells
+(`cmdFresh`). `when: release run` (`botWhen.ts` kind `run`): a release from Laki (`runLook.ts` reads its `run.json`, every tick, only
+while a bot waits; its own projects' checkout only): one line at each stage, at each question to you, and at the end, then it's gone. The last
+one told is `BotWakeAt.seen`, so a restart repeats none.
+
 ## A worker's result as JSON (A118)
 
 `schema` on `laki_new_workspace`, `laki_new_tab` and `laki_send`, a bot's only (`botTyped.ts`; main.ts calls `typedAsk` before anything
@@ -55,3 +63,14 @@ through their gate (`telegram: 'answer'`). Each keeps its message in step: `prun
 A340 (`test/bot-peers.test.ts`): `laki_bot_message` with wait: `botWork.ts` `waiting` holds each turn that waits (its chat, the bot it waits for), gone as
 its answer, its 10 minutes or its Stop ends it. One whose answerer waits, through any others, for this chat (`waitsOnMe`; a bot that's no router has one turn at once, so any chat of its counts) isn't waited
 for: the message is sent all the same, the tool says so at once, and its Activity line too. In memory alone: no turn waits over a restart.
+
+## Its own card taken back (A357)
+
+One open question a chat (`oneQuestion`). A card that waits (an archive's, asked in a turn of its own) no longer holds up the next: `laki_ask` with `replace: true` puts
+this question in its place, `withdraw: true` takes it back alone, then `laki_ship`, `laki_pr_merge` or `laki_archive` puts up its own (`askOver.ts` `swapAsk`).
+The old one keeps its text in the chat with `AiAsk.over` and a `picked` that says it, so `aiAnswer` refuses its id everywhere (the window, Telegram, Slack). Never a tool's
+permission, a card in the Inbox, one Laki put up itself (follow on, a queued task, a cap's raise, a batch held), or one answered. A scheduled run (W114)
+or another bot that waits on a card replaced in a later turn waits for the new one's answer (`botPicked`). A new question that can't be asked leaves the old one as it was.
+
+A342 (`taskDue.ts`): `BotTask.due` (`parseAt`; '' clears), `dueSet` when it was set, `dueTold` once its bot heard (`dueTick` in `botsTick`: a day before, 2 hours when set inside the day, half the way inside two
+hours; `botReport` refused as it's off: told late at the next tick that takes it). Overdue is worked out (`overdue`), never kept, and joins A196's row (`stuckOf`, `BotStuck.due`, `stuckSays`). `byTask` is every list's order.

@@ -7,9 +7,11 @@ import { type McpServer, mcpAll, mcpFor, mcpFrom, npxLoose } from '../shared/mcp
 import { createHash } from 'node:crypto'
 import { closeSync, constants, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve, relative } from 'node:path'
 import { type AgentContext, type AgentRule, type AgentServer, type AgentSkill, HOME_ACCOUNT, type Memory } from '../shared/types.ts'
-import { findProject, memoryNote, memoryOf, openPath, rt, save, state, heldFrom, heldWhyFrom, presets, settingsSet } from './core.ts'
+import { lineDiff } from '../shared/ask.ts'
+import { codexDocMax, ruleCut, type RuleCut } from '../shared/ruleLimit.ts'
+import { findProject, memoryNote, memoryOf, openPath, rt, save, state, heldWhyFrom, presets, settingsSet } from './core.ts'
 import { accountNamed, accountUsed, homeDir } from './accounts.ts'
 import { piDir, redact } from './share.ts'
 
@@ -95,6 +97,19 @@ function codexRules(path?: string): AgentRule[] {
   const dirs = chain(path)
   const root = dirs.findLastIndex(d => existsSync(join(d, '.git')))
   return [...out, ...dirs.slice(root >= 0 ? root : dirs.length - 1).flatMap(d => one(d, 'project'))]
+}
+
+// A361: the part of a project's rules Codex doesn't read (shared/ruleLimit.ts); its own folder's file isn't in that count
+export function codexCut(path?: string): RuleCut | undefined {
+  const files = codexRules(path).filter(r => r.scope === 'project').map(r => ({ ...r, at: relative(path!, r.path) })) // from the project: a new workspace has its own copy
+  const read = (p: string) => {
+    try {
+      return readFileSync(p, 'utf8').slice(0, 4 << 20)
+    } catch {
+      return ''
+    }
+  }
+  return files.length ? ruleCut(files, codexDocMax(read(join(configDir('codex'), 'config.toml'))), read) : undefined
 }
 
 // Pi: its agent folder's AGENTS.md (or CLAUDE.md), then one per folder from the filesystem's root down to where it runs,
@@ -226,7 +241,10 @@ function tomlValue(v: string): unknown {
 const SKILL_HOMES: Record<string, string> = { gemini: '.gemini/config', grok: '.grok', opencode: '.config/opencode' } // skill.ts' AGENTS' homes
 const SKILLS_MAX = 100
 export function skillsAudit(project?: string): AgentSkill[] {
-  const out: AgentSkill[] = []
+  return skillFiles(project).map(({ text: _, ...s }) => s)
+}
+function skillFiles(project?: string): (AgentSkill & { text: string })[] {
+  const out: (AgentSkill & { text: string })[] = []
   const scan = (agent: string, dir: string, scope: AgentSkill['scope']) => {
     const from = out.length
     let names: import('node:fs').Dirent[]
@@ -252,7 +270,7 @@ export function skillsAudit(project?: string): AgentSkill[] {
         const text = buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).toString('utf8')
         const fm = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(text)?.[0] ?? ''
         const name = /^name:\s*(.+)$/m.exec(fm)?.[1]?.trim().replace(/^["']|["']$/g, '') || d.name
-        out.push({ name, agent, path, at: tilde(path), scope, bytes: st.size, approxTokens: Math.ceil(st.size / 4), frontmatterBytes: Buffer.byteLength(fm) })
+        out.push({ name, agent, path, at: tilde(path), scope, bytes: st.size, approxTokens: Math.ceil(st.size / 4), frontmatterBytes: Buffer.byteLength(fm), hash: createHash('sha256').update(text.replace(/\r\n/g, '\n').trimEnd()).update(st.size > buf.length ? String(st.size) : '').digest('hex').slice(0, 16), text })
       } finally {
         closeSync(fd)
       }
@@ -263,6 +281,31 @@ export function skillsAudit(project?: string): AgentSkill[] {
   scan('pi', join(piDir({ ...process.env, ...state.settings?.env }), 'skills'), 'home') // ~/.pi/agent/skills (its ~/.agents/skills: Codex's too, listed there)
   if (project) for (const agent of ['claude', 'codex']) scan(agent, join(project, `.${agent}`, 'skills'), 'project')
   return out
+}
+
+// F296: two copies of a skill, what differs: each one in the list above (never another file), a secret's shape masked,
+// the changed lines with two around them. Read only
+export function skillCompare(p: { project?: string; path?: string; with?: string }) {
+  const proj = p.project ? findProject(p.project) : undefined
+  const all = skillFiles(proj && !proj.kind && !proj.host ? proj.path : undefined)
+  const [a, b] = [p.path, p.with].map(x => all.find(s => s.path === x))
+  if (!a || !b || a.name !== b.name) throw new Error('two copies of one skill, from the list')
+  const said = (s: string) => redact(s.replace(/\r\n/g, '\n').trimEnd())
+  // the ends alike aside (but a line): past 300 lines each, lineDiff says all of both
+  const [x, y] = [said(a.text).split('\n'), said(b.text).split('\n')]
+  const n = Math.min(x.length, y.length)
+  let s = 0
+  while (s < n && x[s] === y[s]) s++
+  if (s) s--
+  let e = 0
+  while (e < n - s - 1 && x.at(-1 - e) === y.at(-1 - e)) e++
+  const mid = (l: string[]) => l.slice(s, l.length - e).join('\n')
+  const same = (l: string[]) => l.map(t => ` ${t}`)
+  const lines = [...same(x.slice(0, s)), ...lineDiff(mid(x), mid(y)), ...same(x.slice(x.length - e))]
+  const near = lines.map((_, i) => lines.slice(Math.max(0, i - 2), i + 3).some(l => l[0] !== ' '))
+  const diff = lines.flatMap((l, i) => (near[i] ? [...(i && !near[i - 1] ? ['…'] : []), l] : [])).slice(0, 2000).join('\n')
+  const of = (s: AgentSkill) => ({ agent: s.agent, at: s.at })
+  return { a: of(a), b: of(b), diff }
 }
 
 export function agentContext(p: { agent?: string; project?: string; profile?: string }): AgentContext {
@@ -280,9 +323,10 @@ export function agentContext(p: { agent?: string; project?: string; profile?: st
     agent,
     ...(proj && { project: proj.id, path: tilde(proj.path) }),
     rules: agent === 'claude' ? claudeRules(path) : agent === 'pi' ? piRules(path) : codexRules(path),
+    ...(agent === 'codex' && (cut => cut && { cut })(codexCut(path))),
     memory: { global: mem(state.settings?.memory, false), mine: mem(list, false), learned: mem(list, true), bytes: Buffer.byteLength(note) },
     servers: agent === 'pi' ? [] /* Pi has no MCP */ : [...mcpFor(mcpAll(state.settings?.mcp, proj?.config?.mcp), p.profile ?? agent).map(s => server(s.name, s, 'laki', proj?.config?.mcp?.some(o => o.name === s.name) ? "Laki: the project's settings" : "Laki: Settings' MCP servers")), ...(agent === 'claude' ? claudeServers(path) : codexServers(path))].map(s => (waiting.has(s.name) ? { ...s, signIn: true as const } : s)), // Laki's: passed by flags (shared/mcp.ts); waiting: mcpAuth.ts'
-    ...(prof => ({ ...(prof && { profile: prof, envAllow: presets().find(x => x.name === prof)?.envAllow ?? [] }), held: heldFrom(agent, prof), heldWhy: heldWhyFrom(agent, prof) }))(p.profile ?? presets().find(x => x.agent === agent)?.name),
+    ...(prof => ({ ...(prof && { profile: prof, envAllow: presets().find(x => x.name === prof)?.envAllow ?? [] }), held: Object.keys(heldWhyFrom(agent, prof, proj?.id)).sort(), heldWhy: heldWhyFrom(agent, prof, proj?.id) }))(p.profile ?? presets().find(x => x.agent === agent)?.name),
     skills: skillsAudit(path),
   }
 }

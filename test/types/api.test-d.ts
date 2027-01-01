@@ -12,6 +12,11 @@ export async function typed() {
   await rpc('note.get', { id: 1 })
   const n: Note = await rpc('noteGet', { id: 'x' }) // its result: the handler's
   const view: { tabs: unknown[] } = await rpc<{ tabs: unknown[] }>('state') // a result type given: the name only
+  const bots: { id: string }[] | undefined = (await rpc('state', { pick: ['bots'] })).bots // F276: those keys alone
+  // @ts-expect-error: tabs isn't one it picked
+  void (await rpc('state', { pick: ['bots'] })).tabs
+  // @ts-expect-error: no such key of the view
+  await rpc('state', { pick: ['botz'] })
   // the schedule*, flow*, plan*, client* and pr* handlers typed too
   // @ts-expect-error: prFix takes a workspace, not a number
   await rpc('prFix', { ws: 1, what: 'ci' })
@@ -71,5 +76,5 @@ export async function typed() {
   const peek = await rpc('wsPeek', { id: 'w' }) // its result: what Delete would take
   const ahead: number | undefined = peek.ahead
   const plans = await rpc('planList', { project: 'p' }) // its result: Plan[]
-  return [n, view, plans.length, ahead]
+  return [n, view, plans.length, ahead, bots]
 }

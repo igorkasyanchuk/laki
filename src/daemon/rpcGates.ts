@@ -33,7 +33,7 @@ export const remoteNo = (method: string, p: Params) =>
   (method === 'widgetSet' && (p?.on === true || (p?.net !== undefined && p.net !== false) || p?.source !== undefined)) ||
   (method === 'settingsSet' && changes(p, k => REMOTE_KEYS.test(k))) ||
   (method === 'shareStart' && Number(p?.hours ?? 0) === 0) || (method === 'ship' && p?.allowHooks !== undefined) || // S8: the branch's hooks, the Mac's own yes
-  (method === 'projectSet' && (scriptsChange(p) || p?.allow !== undefined || p?.alwaysAsk !== undefined || p?.mcpRules !== undefined || p?.teamMessages !== undefined || p?.chatHistory !== undefined)) || // C16: its MCP rules too; A64: whether a family's messages ask // F14: a project's auto-answer rules, F15: its Always ask for: the Mac's own
+  (method === 'projectSet' && (scriptsChange(p) || p?.allow !== undefined || p?.alwaysAsk !== undefined || p?.mcpRules !== undefined || p?.teamMessages !== undefined || p?.chatHistory !== undefined || p?.envAllow !== undefined)) || // C16: its MCP rules too; A64: whether a family's messages ask // F14: a project's auto-answer rules, F15: its Always ask for: the Mac's own
   (method === 'botBatchRetry' && !!p?.allow) || // M34: files past its plan: seen and taken on the Mac
   (method === 'alertAnswer' && alertMacOnly(p) && BOUND_PICKS.includes(String(p?.choice))) // T13: a bound client's Revoke or Allow this program
 export const BOUND_PICKS = ['Revoke', 'Allow this program']
@@ -52,7 +52,7 @@ export const notAgent = (p: Params, what: string) => {
 // cmdAsk). ponytail: the Done check's scripts, a scheduled task's agent (its profile's sandbox) and git hooks a repo keeps
 // in its tree (husky's core.hooksPath) still run outside it, as the user
 // the editor's and Changes' writes (files.ts): the daemon's own, outside any sandbox and any agent's permission prompts
-const FILE_EDITS = new Set(['fileWrite', 'fileNew', 'fileUndo', 'hunkUndo', 'hunkRedo'])
+const FILE_EDITS = new Set(['fileWrite', 'fileNew', 'fileMove', 'fileCopy', 'fileRm', 'fileUndo', 'hunkUndo', 'hunkRedo'])
 // S7: what runs a file it wrote as a page or a program: its default app, or a browser (its page's scripts, on file://)
 const fileApp = (app: unknown) => app === 'default' || (typeof app === 'string' && Object.hasOwn(core.BROWSERS, app))
 const GIT_PATH = /(^|[\\/])\.git([\\/]|$)/i // .git/config, .git/hooks: what git runs as you
@@ -229,6 +229,7 @@ export function agentNo(method: string, p: Params) {
   else if (method === 'projectSet' && p.alwaysAsk !== undefined) notAgent(p, "change what a project always asks for (the user's, in Settings)")
   else if (method === 'projectSet' && (p.mcpRules !== undefined || p.teamMessages !== undefined || p.chatHistory !== undefined || p.seps !== undefined)) notAgent(p, `change a project's ${p.mcpRules !== undefined ? 'MCP tool rules' : p.teamMessages !== undefined ? 'Messages between agents' : p.chatHistory !== undefined ? 'Agents may search its past chats' : 'sidebar groups (what a new workspace there starts with)'} (the user's)`) // S81
   else if (method === 'projectSet' && p.paths !== undefined) notAgent(p, "change which folders of the repo a project is (the user's, in Settings)")
+  else if (method === 'projectSet' && p.envAllow !== undefined) notAgent(p, 'let secret-looking variables through to a project')
   else if (method === 'projectSet' && p.costWarn !== undefined) notAgent(p, "change a project's cost warning (the user's, in Settings)")
   else if (method === 'projectSet' && p.keepRunning !== undefined) notAgent(p, "change whether a host's tabs keep running (the user's, in Settings)")
   else if (method === 'wsSet' && p.important !== undefined) notAgent(p, 'mark a workspace important (its asks come as cards over every app: the user picks which)')
@@ -265,7 +266,7 @@ export function agentNo(method: string, p: Params) {
   else if (FILE_EDITS.has(method) && core.agentCaller(p.from)) {
     // S2: its own workspace's files (it writes those itself anyway), never git's own: another's is the user's to change
     if (core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error("an agent can change files in its own workspace only (ask the user)")
-    if (GIT_PATH.test(String(p.path ?? ''))) throw new Error("an agent can't change a workspace's .git through Laki")
+    if ([p.path, p.to].some(x => GIT_PATH.test(String(x ?? '')))) throw new Error("an agent can't change a workspace's .git through Laki")
   }
   else if (PLAN_OWN.has(method) && core.agentCaller(p.from)) {
     // its own project's specs and brainstorms only (none named: planList's are its own project's)

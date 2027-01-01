@@ -125,12 +125,16 @@ which, and *Check* warns before that. Its own secrets (`$WIDGET_<NAME>`) always 
 ### Settings (`config`)
 
 Each setting is a default or `{ "type", "label", "hint", "default", "choices", "required" }`, `type` one of `text`, `number`,
-`bool`, `choice`, `list`, `secret`. You fill them in Settings › Extensions; the fetch gets them as `$WIDGET_<NAME>` (text) and
+`bool`, `choice`, `list`, `secret`, `folder`, `project`, `branch`. You fill them in Settings › Extensions; the fetch gets them as `$WIDGET_<NAME>` (text) and
 `$LAKI_WIDGET_CONFIG` (all of them, typed, as JSON); a page or a script gets them typed as `config`.
 `"required": true` is one it can't do without (a PR list's *Repo*): while it's empty its cell says *Set Repo*, and
 turning it on opens its page at that field. Its fetch should still fail with a line that says where (`Set Repo in
 Settings › Extensions › <its name>`).
-An agent (`laki widget set`, MCP's `laki_extension_set`) changes plain settings, never a secret nor one its source or an AI
+A `folder` is picked in macOS's dialog, a `project` from Laki's list, a `branch` from those of the project setting beside it (with none: typed).
+Its commands get the folder's full path, the project's folder (its id is in `$WIDGET_<NAME>_ID`; a private one in Recording mode: both empty)
+and the branch's name; a page and templates see what's kept (the project's id). *Check* warns once a folder or a project is gone. An older
+Laki shows them as plain fields: say `"needs": { "laki": "0.121" }`. There's no file type: Laki's dialog picks folders only.
+An agent (`laki widget set`, MCP's `laki_extension_set`) changes plain settings, never a secret, a folder, a project or a branch, nor one its source or an AI
 action's prompt reads (`{{config.x}}`): those steer what it runs with your tools.
 
 #### Secrets
@@ -1035,6 +1039,9 @@ Off by default. Settings › Extensions › *Keep logs for every extension*, or 
 - an AI source's or AI action's run: the profile, its prompt's start, seconds, cost and the answer's size;
 - lines you add: `laki widget log <id> [--level warn] [--ws <id>] <text…>` (hooks, cron; it exits 0 and writes nothing
   while the log is off; options go before the text: after it, `-n` or `--level` are words of it) and a JS page's `laki.log(...)`.
+  A script error on a JS page is there too, with its line in widget.html; the log on or off, it's a red dot on the tile and an
+  error in *Check* (`laki widget check`) until the file is right. *Check* also reads the page's scripts and says a syntax error
+  without running them (not a module's, nor a script with a `{{template}}` in it).
 
 Every secret's value, and every setting's whose name says token, secret, key or password, is `••••` before a line is
 written, and wherever what its command printed to stderr shows: its error, Runs, `laki widget dev`. See it on its page's **Logs** tab (or a right click › *Logs*), with `laki widget logs <id> [-n 100] [-f]

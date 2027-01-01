@@ -5,7 +5,8 @@
 // row of it in the Tab order: nextRow), a row's Copy path, and Copy N rows of a log as it's filtered and sorted
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { JsonShown } from './text'
-import { FOUND_MAX, hasWords, jsonFind, jsonPath, kidsOf, nextRow, rowsWith, unfoldAll, within } from './jsonTree'
+import { FOUND_MAX, hasWords, jsonFind, jsonPath, kidsOf, rowsWith, unfoldAll, within } from './jsonTree'
+import { nextRow } from './roving'
 import { Icon } from './ui'
 import { Modal } from './panels'
 import { sizeText } from './Diff'

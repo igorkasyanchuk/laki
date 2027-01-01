@@ -3,6 +3,41 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Short `laki` commands (*rename*, *memory*, *send*…), the ones agents run all day, load a third of the code they did: workflows, extensions and the MCP server are read only by the commands that use them.
+- The window opens with less to load: About, the first look round, *Add project*, the imports of chats and worktrees and the sidebar's video are read as you open them.
+- A `laki` command or an agent's tool that needs one list (your bots, your extensions) gets that list, not all of Laki's state.
+- A bot can wait for a shell's command (*exit 1, after 12 min*) and for a release from Laki, a line at each stage, instead of checking the screen on a timer: it takes no turn until then.
+- Glance uses the page's whole width: as many columns of cards as fit, with no holes between them, and more of each card's text. Its icon has a dot when something is new, no number.
+- The start-up screen has no spinner: dots and a few thin lines drift behind Laki's mark, in every theme, and stand still with Reduce motion.
+- *Hide secret-looking variables from agents* covers the shells an agent or a bot opens too (yours keep them), more names (a TOKEN, SECRET, PASSWORD or CREDENTIAL anywhere in one), and shows •••• for their values in a screen, a log or a check's output Laki hands an agent. A project's *Let through* names the ones its agents still get.
+- Laki AI and a bot no longer call a shell busy after its command ended while no window looked; when one is, they name the program in front.
+- A page in Browsers that crashed or ran out of memory says so, with *Reload* back to its address, instead of a blank page.
+- *Never switch* on an account (Settings › Agents & profiles): Auto fallback leaves its chats there at a plan limit or signed out, says why, moves none to it, and the agents such a chat starts stay on it.
+- A bot can take back its own card you haven't answered, or put a newer one in its place, so an old question no longer holds up the next; the old card stays in the chat, its buttons off.
+- Settings says when a project's `AGENTS.md` is longer than Codex reads (32 KB, or your own limit), with the first heading it never sees and a prompt to shorten it.
+- Dictation that couldn't be written down keeps its recording: *Retry*, *Save recording*, or *Use this Mac* when a local Whisper is there. In memory only, until you dismiss it.
+- What an agent sees and `laki skills audit` say when two agents' copies of a skill differ; *Compare* shows what, with keys masked.
+- ⌘F in a diff or a chat marks every match beside the scrollbar; click a mark to go there.
+- *New project* says when the folder would sit inside another git repository.
+- *Second opinion* takes up to five things to check, a line each: every one comes back with a conclusion or *Not verified*.
+- A scheduled run's agent can say it couldn't do the task (`laki schedule fail "why"`, or its tool): the run ends failed with the reason, and tasks waiting for its success don't start.
+- The menu bar's Go has *Workflows* and *Notes* while they're on, and `laki://workflows` and `laki://notes` open them.
+- A bot's vault secret that its site refuses, or that ends within 14 days (*Ends*, optional), is a row in Needs attention with *Replace*, and the bot stops trying it.
+- A bot's task can have a time it's due by: Laki wakes the bot a day before, and an overdue one is red in Tasks and in Needs you with *Move…*, *I'll wait* and *Done*.
+- In a long chat a bot's wake-ups run on a summary and its last messages, not the whole chat (Settings › Runs with turns it off), and each shows its tokens and price.
+- An error in an extension's page shows: a red dot on its tile, its line in Check and the log; Check finds syntax errors without running the page.
+- An extension can ask for a folder, a project or a branch: you pick it from macOS's dialog or a list, and its fetch gets the full path.
+- Merging a PR shows the commit it leaves in the base, made from the PR's description, to change before you merge.
+- Shell tabs mark their commands with nothing to set up (zsh, bash, fish): a bar beside each, red when it failed. Settings › Terminal › Shell turns it off.
+- A workspace you come back to after a day says where you left off: what you asked, what it did, what came since, and its next step. Also `laki recap <ws>`.
+- The Files tab works from the keyboard as a tree: arrows move, open and close folders, ⏎ opens, ⌘⏎ opens in the editor, Tab leaves it.
+- The Files tab renames (F2), duplicates and deletes (⌘⌫) a file or folder; a delete has Undo.
+- ⌘F finds words in an open spec, a bot's chat, Laki AI and a workflow run's page.
+- In the workflow editor ⌘D duplicates the picked blocks with their links, and ⌘C and ⌘V take them to another workflow.
+- In a narrow window the status bar puts what has no room under a ⋯ instead of cutting it; failing checks and conflicts always stay.
+
 ## 0.120.0 · Dec 31, 2026
 
 - A workflow now waits when its first AI call reaches your daily spending cap, even while Laki is loading earlier calls.

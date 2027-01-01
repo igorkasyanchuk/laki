@@ -26,24 +26,27 @@ import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
 import { BUILD, type BuildOf, BUILT_FROM, VERSION } from '../shared/version.ts'
 import { nextRows, nextText } from './next.ts'
-import { mcp } from './mcp.ts'
 import { RECIPE_IDS, RECIPES, recipeOf, recipeText } from '../shared/clientRecipes.ts'
 import type { Spend, TimeSpent } from '../shared/spend.ts'
 import { completion } from './completion.ts'
-import { can } from './can.ts'
 import { checkCmd } from './check.ts'
 import { answerCmd } from './answer.ts'
 import { splitText } from '../shared/split.ts'
 import { bulkDo, bulkText, bulkUpdate, overviewText } from '../shared/branches.ts'
-import { type UpdateDone, updatedLine, askFor, type AskSaid, browseSteps, type Facts, factsSaid, groupDefaults, guideOf, GUIDES, loseWords, mailSaid, type Past, pastSaid, newWsKit, parseWait, sentLine, specRan, state, stepsSay, trashLoses, waitTabs } from '../shared/tools.ts'
+import { sentLine } from '../shared/sent.ts'
+import type { AskSaid, Facts, Past, UpdateDone } from '../shared/tools.ts'
 import { flowSteps } from '../shared/browserRecord.ts'
-import { blockName, boolTests, check, filesFinder, FLOW_ENDED, fixtureVars, parse, pathDiff, simPath, type FixtureExpect, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
+import type { FixtureExpect, FlowRun, FlowView, WorkflowItem } from '../shared/workflow.ts'
+import type { Recap } from '../shared/types.ts'
 import { logSays } from '../shared/pageLog.ts'
 import { atOrThrow, describe } from '../shared/when.ts'
 import { resumeCmd } from '../shared/resume.ts'
-import { COMMON, UI, UI_SAMPLES, type UiProblem, type UiType } from '../shared/widgetUi.ts'
-import { ICONS } from '../shared/icons.ts'
-import { STARTER_KINDS } from '../shared/widgetStarters.ts'
+import type { UiProblem, UiType } from '../shared/widgetUi.ts'
+
+// F270: what most commands never need (the agents' tools, workflows, the UI kit, the MCP server) is read by the ones that
+// do, never by an import at the top: test/cli-size.test.ts holds what every command loads
+const lazyTools = () => import('../shared/tools.ts')
+const lazyFlows = () => import('../shared/workflow.ts')
 
 const argv = process.argv.slice(2)
 const flags: Record<string, string | true> = {}
@@ -144,7 +147,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'check' && (a === '--wait' || a === '--tell')) flags[k] = true // F91: laki check's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
-  else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--cap-month', '--snooze', '--last', '--thread', '--pri', '--no-wait'].includes(a)) flags[k] = a === '--no-wait' ? true : (argv[++i] ?? '') // L2, L3: laki bot set's and laki bot chat's; F74: ask's, tasks add's
+  else if (!textOnly && args[0] === 'bot' && ['--quiet', '--notify', '--wake-model', '--cap', '--cap-month', '--snooze', '--last', '--thread', '--pri', '--due', '--no-wait'].includes(a)) flags[k] = a === '--no-wait' ? true : (argv[++i] ?? '') // L2, L3: laki bot set's and laki bot chat's; F74: ask's, tasks add's
   else if (!textOnly && args[0] === 'show' && ['--open', '--view', '--choice', '--title', '--form', '--id'].includes(a)) (a === '--title' || a === '--form' || a === '--id' ? (v: string) => (flags[k] = v) : (v: string) => (a === '--open' ? opens : a === '--view' ? views : choices).push(v))(argv[++i] ?? '') // laki show's only
   else if (!textOnly && args[0] === 'phone' && (a === '--caption' || a === '--as')) flags[k] = argv[++i] ?? '' // laki phone send's
   else if (!textOnly && args[0] === 'show' && (a === '--compare' || a === '--popover' || a === '--close')) flags[k] = true // F34, A46
@@ -238,7 +241,7 @@ async function logs() {
 
 // F92: a message for later's moment and tab, as you'd name them
 const dayTime = (at: number) => new Date(at).toLocaleString('en', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
-const tabRef = (v: View, id: string) => (t => (t ? `${(w => w?.name ?? w?.id)(v.workspaces.find(w => w.id === t.workspace)) ?? t.workspace}/${t.name}` : id))(v.tabs.find(t => t.id === id))
+const tabRef = (v: Pick<View, 'tabs' | 'workspaces'>, id: string) => (t => (t ? `${(w => w?.name ?? w?.id)(v.workspaces.find(w => w.id === t.workspace)) ?? t.workspace}/${t.name}` : id))(v.tabs.find(t => t.id === id))
 // laki search <words> [--in chats,notes,specs,diffs,artifacts]: Search everywhere (the daemon's omniSearch), a line a hit: its
 // kind, where, when or file:line, a few of its words, and a laki:// link where one opens it (a chat's tab, a diff's
 // workspace). A kind cut by time is asked once more with the longer wait, as the window does. The user's: from an
@@ -257,7 +260,7 @@ async function search(q: string) {
     r = { ...again, hits: [...r.hits.filter(h => !late.includes(h.kind)), ...again.hits], ...((s => s && { skipped: s })(again.skipped ?? r.skipped)), more: [...new Set([...(r.more ?? []), ...(again.more ?? [])])] }
   }
   if (json) return out(r)
-  const v: View = await rpc('state')
+  const v = await rpc('state', { pick: ['projects', 'workspaces'] })
   const wsName = (id: string) => (w => w?.name ?? w?.id ?? id)(v.workspaces.find(w => w.id === id))
   const day = (at?: number) => (at ? new Date(at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '')
   const line = (h: OmniHit) =>
@@ -281,7 +284,8 @@ async function search(q: string) {
 // laki flow check [file.md… | folder]: each workflow file read and checked as Laki does (parse, then check), with no
 // daemon, so a repo's hook or CI can run it; none given: ./.laki/workflows, a folder its *.md. Exit 1 on any problem.
 // A `use:` action's slug and a preset's name aren't known here: not checked
-function flowCheck(paths: string[]) {
+async function flowCheck(paths: string[]) {
+  const { boolTests, check, filesFinder, parse } = await lazyFlows()
   const files = (paths.length ? paths : ['.laki/workflows']).flatMap(p => {
     if (!existsSync(p)) throw new Error(`no ${p}${paths.length ? '' : ': give a workflow file or folder'}`)
     return statSync(p).isDirectory() ? readdirSync(p).filter(f => f.endsWith('.md')).sort().map(f => join(p, f)) : [p]
@@ -305,6 +309,7 @@ function flowCheck(paths: string[]) {
 // daemon, command, request or model. A changed way (a model's pick where there was none too) fails it, exit 1, with
 // where they part; one with no expect is skipped and counted. ponytail: Settings' workflow vars aren't known here
 async function fixturesCheck(paths: string[]) {
+  const { fixtureVars, parse, pathDiff, simPath } = await lazyFlows()
   const d = paths[0] ?? '.laki/workflows'
   const fxd = basename(d) === 'fixtures' ? d : join(d, 'fixtures')
   const wd = dirname(fxd)
@@ -354,7 +359,7 @@ const only = () => ({ ...(typeof flags.project === 'string' && { project: flags.
 async function wsHere() {
   const real = (p: string) => { try { return realpathSync(p) } catch { return p } }
   const at = `${real(process.cwd())}${sep}`
-  const w = ((await rpc('state')) as View).workspaces.filter(w => !w.archived && w.path && at.startsWith(`${real(w.path)}${sep}`)).sort((a, b) => b.path.length - a.path.length)[0]
+  const w = (await rpc('state', { pick: ['workspaces'] })).workspaces.filter(w => !w.archived && w.path && at.startsWith(`${real(w.path)}${sep}`)).sort((a, b) => b.path.length - a.path.length)[0]
   if (!w) throw new Error("which workspace? --ws <ws>, or run it in a workspace's folder")
   return w.id
 }
@@ -440,7 +445,8 @@ async function dev(folder?: string) {
 }
 
 // the UI kit's catalog (widget.json's "ui"), or one element's props and its sample: for agents and terminals
-function kit(type?: string) {
+async function kit(type?: string) {
+  const [{ COMMON, UI, UI_SAMPLES }, { ICONS }] = await Promise.all([import('../shared/widgetUi.ts'), import('../shared/icons.ts')])
   const kind = (k: unknown) => (Array.isArray(k) ? k.join('|') : String(k))
   const props = (t: UiType) => Object.entries(UI[t].props as Record<string, { kind: unknown; desc: string }>).map(([name, p]) => ({ name, kind: kind(p.kind), desc: p.desc }))
   // every icon an extension can name: a button's, a row's, the icon element's (or any emoji)
@@ -569,7 +575,7 @@ async function main() {
       return
     }
     case 'can':
-      return void console.log(can(rest[0], rest[1], json)) // gates.ts' table: no daemon asked or started
+      return void console.log((await import('./can.ts')).can(rest[0], rest[1], json)) // gates.ts' table: no daemon asked or started
     case 'watch':
     case 'events': {
       // Laki's events as they happen (the daemon's events, long-polled), a line each; never starts a daemon. --once: the
@@ -664,7 +670,7 @@ async function main() {
       // what a workspace's agents did through Laki, newest first: when, which tab, what, refused ones with why
       if (rest[0] !== 'log' || !rest[1]) throw new Error('usage: laki agent log <ws> [--json]')
       const l = await rpc<{ at: number; tab: string; method: string; what?: string; refused?: string }[]>('agentLog', { ws: rest[1], from: caller() })
-      const tabs = new Map((await rpc<View>('state').catch(() => undefined))?.tabs.map(t => [t.id, t.name]) ?? [])
+      const tabs = new Map((await rpc('state', { pick: ['tabs'] }).catch(() => undefined))?.tabs.map(t => [t.id, t.name]) ?? [])
       return out(l, l.length ? l.map(e => `${new Date(e.at).toLocaleString()}  ${tabs.get(e.tab) ?? e.tab}  ${e.method}${e.what ? ` (${e.what})` : ''}${e.refused ? `  refused: ${e.refused}` : ''}`).join('\n') : 'its agents did nothing through Laki yet')
     }
     case 'remote': {
@@ -679,11 +685,12 @@ async function main() {
       return out(r ?? null, remoteText(r))
     }
     case 'mcp':
-      return mcp(rest.includes('--all')) // starts the daemon at its first tool call: stdout is the protocol's; --all: every tool listed
+      return (await import('./mcp.ts')).mcp(rest.includes('--all')) // starts the daemon at its first tool call: stdout is the protocol's; --all: every tool listed
     case 'logs':
       return logs()
     case 'guide': {
       // A21: a format an agent reads before writing one (laki_guide's): no daemon, so before ensureDaemon
+      const { guideOf, GUIDES } = await lazyTools()
       if (!rest[0]) throw new Error(`usage: laki guide <${Object.keys(GUIDES).join('|')}>`)
       const text = guideOf(rest[0])
       return out({ topic: rest[0], text }, text)
@@ -704,7 +711,7 @@ async function main() {
   await ensureDaemon()
   switch (cmd) {
     case 'ls': {
-      if (json) return out(await state()) // agents read it: no secrets
+      if (json) return out(await (await lazyTools()).state()) // agents read it: no secrets
       const v: View = await rpc('state')
       for (const p of v.projects) {
         console.log(`${p.id}  ${p.host ? `${p.host}:` : ''}${p.path}`)
@@ -726,6 +733,15 @@ async function main() {
       const rows = nextRows(v, typeof flags.project === 'string' ? flags.project : undefined)
       if (flags.count) return out(rows.length, String(rows.length))
       return out(rows.map(r => ({ ...r, untrusted: true })), nextText(rows, process.stdout.isTTY ? process.stdout.columns : undefined)) // untrusted: a PR's title, a question's words are others'
+    }
+    case 'recap': {
+      // F123: where a workspace stands since you were last in it, as its strip says it
+      if (!rest[0]) throw new Error('laki recap <ws>')
+      const r = await rpc<Recap | null>('wsRecap', { ws: rest[0], from: caller() })
+      if (!r) return out(null, 'nothing to say: you were there within a day, or no turn has ended there yet')
+      const { files, add, del, check } = r.did
+      const { ago } = await import('../shared/widget.ts')
+      return out({ ...r, untrusted: true }, [`you were there ${ago(r.at)}`, ...(r.asked ? [`you asked   ${oneLine(r.asked)}`] : []), `it did      ${files} file${files === 1 ? '' : 's'} +${add} -${del}${check ? `, its check ${check}` : ''}`, `since then  ${r.since.map(s => oneLine(s)).join(' · ') || 'nothing new'}`].join('\n'))
     }
     case 'client': {
       // T1: trusted clients (daemon/clients.ts): an app outside Laki with a token of its own; add and rotate ask in the window
@@ -845,7 +861,7 @@ async function main() {
       const k = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${Math.round(x / 1e3)}k` : String(x))
       const kept = back(key(new Date()), r.keep - 1)
       // Bots: each one's own asks and its workspaces' agents (a plan's asks: tokens, no dollars)
-      const names = new Map(((await rpc<{ bots?: { id: string; name: string }[] }>('state')).bots ?? []).map(b => [b.id, b.name]))
+      const names = new Map(((await rpc('state', { pick: ['bots'] })).bots ?? []).map(b => [b.id, b.name]))
       const bots = [...new Set(rows.flatMap(x => (x.bot ? [x.bot] : [])))].map(id => {
         const sum = (xs: typeof rows) => ({ tokens: xs.reduce((n, x) => n + x.tokens, 0), cost: Math.round(xs.reduce((n, x) => n + x.cost, 0) * 1e4) / 1e4 })
         return { id, name: names.get(id) ?? 'a deleted bot', own: sum(rows.filter(x => x.bot === id && x.agent === 'laki-ai')), workspaces: sum(rows.filter(x => x.bot === id && x.agent !== 'laki-ai')) }
@@ -864,20 +880,21 @@ async function main() {
         return out(p, `added ${arg ?? p.path}`) // none: the folder it runs in
       }
       if (sub === 'rm') return out(await rpc('projectRm', { id: arg }), `removed ${arg}`)
-      const { projects } = await state()
+      const { projects } = await (await lazyTools()).state()
       return out(projects, projects.map(p => `${p.id}  ${p.host ? `${p.host}:` : ''}${p.path}`).join('\n'))
     }
     case 'new': {
       const none = !!flags['no-project'] // No project: a plain folder of its own (<data>/scratch/<name>), the words its prompt
       if (!rest[0] && !none) throw new Error('usage: laki new <project> [--base b | --on <workspace>] [--branch b] [--preset p] [--model m] [--effort e] [--perm mode] [--fast] [--subagents n] [--sandbox|--no-sandbox] [--template t] [--action a] [--group g] [--issue url|n] [--pr url|n] [--link url|n] [--fan claude,codex] [--no-setup] [--at when | --after-limit] [--prompt text]')
       // .: the project of the workspace this tab is in (an agent's /laki:new)
-      const v = process.env.LAKI_WORKSPACE ? ((await rpc('state')) as View) : undefined
+      const v = process.env.LAKI_WORKSPACE ? await rpc('state', { pick: ['workspaces'] }) : undefined
       const here = rest[0] === '.' && v?.workspaces.find(w => w.id === process.env.LAKI_WORKSPACE)?.project
       if (rest[0] === '.' && !here) throw new Error("laki new .: only in a Laki tab ($LAKI_WORKSPACE): name the project")
       const project = none ? '' : here || rest[0]
       // a group (the sidebar's heading it goes under: its template and agent too), a prompt template, an agent action
       const str = (f: string) => (flags[f] as string | undefined) || undefined // a valued flag's: always a string
       const prompt = str('prompt') === '-' ? await dashText('laki new … --prompt', 'nothing to start with: stdin is empty') : str('prompt')
+      const { groupDefaults, newWsKit } = await lazyTools()
       const k = await newWsKit(rpcAny, { project, prompt: prompt || rest.slice(none ? 0 : 1).join(' ') || undefined, group: str('group'), template: str('template'), action: str('action'), pr: str('pr'), base: str('base') })
       const o = groupDefaults({
         project,
@@ -923,7 +940,7 @@ async function main() {
       }
       // --tab: an agent or profile (agent:model) starts there with no prompt (laki send gives it one), anything else
       // is a command in a terminal tab (an agent's: the user allows it in the app first)
-      const known = tabs.length ? new Set(['shell', ...AGENTS, ...(((await rpc('state')) as View).settings?.presets ?? []).map(p => p.name)]) : new Set<string>()
+      const known = tabs.length ? new Set(['shell', ...AGENTS, ...((await rpc('state', { pick: ['settings'] })).settings?.presets ?? []).map(p => p.name)]) : new Set<string>()
       const specs = tabs.map(t => t.trim()).filter(Boolean)
       // a profile's whole name first (it may have spaces), then <agent or profile>:<model>
       const tabOf = (t: string) => (who => (known.has(t) ? { preset: t } : known.has(who) ? { preset: who, model: t.slice(who.length + 1) || undefined } : { cmd: t }))(t.split(':')[0])
@@ -985,6 +1002,7 @@ async function main() {
           if (!ops.includes(plain[0])) throw new Error(`laki browser batch: step ${i + 1}: ${plain[0]} is no op (${ops.join(', ')})`)
           return stepOf(plain[0], plain.slice(1), f)
         })
+        const { browseSteps, stepsSay } = await lazyTools()
         const r = await browseSteps(p => rpc('browse', p, 110000), ws, steps)
         out(r, stepsSay(r))
         return r.failed && process.exit(1)
@@ -1050,7 +1068,7 @@ async function main() {
       if (sub !== 'ls' && sub !== 'restore') unknown('trash', sub)
       const l = await rpc<WsTrashed[]>('wsTrashList', { from: caller() })
       if (sub === 'ls') {
-        const v: View = await rpc('state')
+        const v = await rpc('state', { pick: ['projects', 'settings'] })
         const days = v.settings.wsTrashDays ?? WS_TRASH_DAYS
         const left = (r: WsTrashed) => Math.max(0, Math.ceil(days - (Date.now() - r.deletedAt) / 86400e3))
         return out(l, l.length ? l.map(r => `${r.id.padEnd(24)}  ${(r.name ?? r.branch).padEnd(24)}  ${(v.projects.find(p => p.id === r.project)?.name ?? r.project).padEnd(16)}  ${trashKept(r)}, deleted ${new Date(r.deletedAt).toLocaleString()}, ${left(r)} day${left(r) === 1 ? '' : 's'} left`).join('\n') : 'No deleted workspaces')
@@ -1092,6 +1110,7 @@ async function main() {
       if (cmd === 'rm' && !flags.force) {
         // it couldn't look: said, nothing deleted; an agent's of another workspace (not its to read): wsRm's question to you names what goes
         const n = await rpc('wsPeek', { id: rest[0] }).catch(e => (/^an agent can read its own/.test(String(e?.message)) ? undefined : Promise.reject(e)))
+        const { loseWords, trashLoses } = await lazyTools()
         const lost = n ? loseWords(n, true) : []
         if (n && lost.length) {
           out(n, [`Not deleted: ${lost.join(', ')} would go with it.`, trashLoses(n), `laki rm ${rest[0]} --force deletes it anyway${n.unseen && !n.noTrash ? ", unless git can't keep its work in the trash: then delete it in Laki's window" : ''}`].filter(Boolean).join('\n'))
@@ -1139,7 +1158,7 @@ async function main() {
       const [a, b, ...words] = rest
       const sub = ['ls', 'add', 'rm'].includes(a) ? a : 'ls'
       const ref = sub === 'ls' && a !== 'ls' ? a : b
-      const v: View = await rpc('state')
+      const v = await rpc('state', { pick: ['projects', 'workspaces'] })
       const project = !ref || ref === '.' ? v.workspaces.find(w => w.id === process.env.LAKI_WORKSPACE)?.project : ref
       if (!project) throw new Error(ref === '.' ? `laki memory ${sub} .: only in a Laki tab ($LAKI_WORKSPACE): name the project` : `which project? laki memory ${sub === 'ls' ? '' : `${sub} `}<project>…`)
       if (sub === 'add') {
@@ -1166,7 +1185,7 @@ async function main() {
       const ws = (typeof flags.ws === 'string' && flags.ws) || process.env.LAKI_WORKSPACE
       const r = await rpc('briefCheck', { ...(ws && { ws }), ...(typeof flags.spec === 'string' && { id: flags.spec }), item: item.join(' '), done: verb === 'done', from: caller() }, 660_000) // A37: its check may run for minutes
       if (r.ran && !r.ran.ok) process.exitCode = 1
-      if (r.ran) return out(r, specRan({ ...r, ran: r.ran }))
+      if (r.ran) return out(r, (await lazyTools()).specRan({ ...r, ran: r.ran }))
       return out(r, `${r.item}: ${verb === 'done' ? 'done' : 'not done'} (${r.done}/${r.total})`)
     }
     case 'plan':
@@ -1176,7 +1195,7 @@ async function main() {
       const [a, ...more] = rest
       const sub = ['ls', 'read', 'new', 'write', 'edit'].includes(a) ? a : 'ls'
       const args = (x => (typeof flags.bot === 'string' ? [`bot:${flags.bot}`, ...x] : x))(sub === 'ls' && a !== 'ls' ? rest : more) // --bot <name>: its own pages, in place of a project
-      const v: View = await rpc('state')
+      const v = await rpc('state', { pick: ['bots', 'projects', 'workspaces'] })
       const proj = (ref?: string) => {
         if (ref?.startsWith('bot:')) return (n => `bot:${(v.bots ?? []).find(b => b.id === n || b.name.toLowerCase() === n.toLowerCase())?.id ?? n}`)(ref.slice(4))
         const id = !ref || ref === '.' ? v.workspaces.find(w => w.id === process.env.LAKI_WORKSPACE)?.project : (v.projects.find(x => x.id === ref || x.name === ref)?.id ?? ref)
@@ -1223,7 +1242,7 @@ async function main() {
           if (!id) throw new Error(`usage: laki reminders ${sub} <id>`)
           return out(sub === 'rm' ? await rpc('reminderRm', { id }) : await rpc('reminderSet', { id, done: true }), sub === 'rm' ? `removed ${id}` : `done ${id}`)
         }
-        const v: View = await rpc('state')
+        const v = await rpc('state', { pick: ['reminders'] })
         if (!v.reminders) throw new Error('Calendar is off: Settings › General › Pages')
         return out(v.reminders, v.reminders.map(r => `${r.id}  ${new Date(r.at).toLocaleString()}  ${r.done ? '✓ ' : ''}${r.text.replace(/\s*\n\s*/g, ' ')}${r.every ? `  (${r.every})` : ''}${r.important ? '  (important)' : ''}`).join('\n') || 'no reminders')
       }
@@ -1340,7 +1359,7 @@ async function main() {
       // '' drops a field
       const [sub = 'ls', name] = rest
       if (sub === 'ls') {
-        const v: View = await rpc('state')
+        const v = await rpc('state', { pick: ['presets', 'settings'] })
         const def = v.settings?.agent
         const line = (p: Preset) => `${p.name.padEnd(16)}  ${p.agent.padEnd(8)}  ${[[p.model, p.effort, p.perm && `perm ${p.perm}`, p.fast && 'fast', p.subagents && `${p.subagents} subagents`, p.sandbox && 'sandbox', p.wrap && 'wrapper sandbox', p.sandbox && p.net && `net ${p.net}`, p.account && `account ${p.account}`, p.system && 'system prompt', p.args, p.cmd, p.env && Object.keys(p.env).map(k => `${k}=…`).join(' ')].filter(Boolean).join(' · '), p.off && '(off)', p.name === def && '(default)'].filter(Boolean).join('  ')}`.trimEnd()
         return out(v.presets, v.presets.map(line).join('\n'))
@@ -1382,7 +1401,7 @@ async function main() {
       if (cmd === 'pr' && (flags.checks || flags.log !== undefined) && ws) {
         // A111: its PR's checks as Laki last read them, what failed first; --log: a failed one's log. An agent's: fenced, a
         // check's name and log are whoever pushed's words. Exits 1 with one failed, 3 while one runs, else 0
-        const pr = ((await rpc('state')) as View).workspaces.filter((w, _, l) => (l.some(x => x.id === ws) ? w.id === ws : w.id.startsWith(ws)))[0]?.pr
+        const pr = (await rpc('state', { pick: ['workspaces'] })).workspaces.filter((w, _, l) => (l.some(x => x.id === ws) ? w.id === ws : w.id.startsWith(ws)))[0]?.pr
         if (!pr) throw new Error(`${ws} has no PR`)
         const agent = !!process.env.LAKI_TAB
         const data = (what: string, text: string) => (agent ? `${untrusted(what)}\n${fenced(text)}` : text)
@@ -1417,7 +1436,7 @@ async function main() {
       const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined) // a valued flag's
       // --session: a tab's chat (its id and the command that goes on with it in a plain terminal), nothing opened
       if (flags.session) {
-        const v: View = await rpc('state')
+        const v = await rpc('state', { pick: ['settings', 'tabs', 'workspaces'] })
         const ref = rest[0] ?? process.env.LAKI_TAB
         if (!ref) throw new Error('usage: laki tab <tab id|ws[/tab]|@name> --session')
         const of = (ws: string) => v.tabs.filter(t => t.workspace === ws && t.kind === 'agent')
@@ -1428,7 +1447,7 @@ async function main() {
         const cmd = resumeCmd(t, v.settings?.accounts?.find(a => a.id === t.account)?.dir)
         return out({ tab: t.id, agent: t.preset, session: t.resumeId, ...(cmd && { resume: cmd }), path: v.workspaces.find(x => x.id === t.workspace)?.path }, [t.resumeId, cmd].filter(Boolean).join('\n'))
       }
-      const preset = str('preset') || (prompt && !flags.cmd ? ((await rpc('state')) as View).settings?.agent || 'claude' : undefined)
+      const preset = str('preset') || (prompt && !flags.cmd ? (await rpc('state', { pick: ['settings'] })).settings?.agent || 'claude' : undefined)
       const t = await rpc('tabNew', { ws: rest[0], preset, cmd: str('cmd'), prompt, ...(flags.reuse && { reuse: true }), name: str('name'), model: str('model'), effort: str('effort'), perm: str('perm'), fast: flags.fast ? true : undefined, subagents: subagentsFlag(flags.subagents), sandbox: flags.sandbox ? true : flags['no-sandbox'] ? false : undefined, caller: caller() }, 150000) // an agent's --cmd, or a prompt into another workspace: the user is asked first
       return out(t, `${t.name} (${t.id})${(t as { reused?: boolean }).reused ? ': reused, the prompt sent to it' : ''}`)
     }
@@ -1445,7 +1464,7 @@ async function main() {
       if (flags.later || flags.cancel !== undefined) {
         if (rest.length) throw new Error('usage: laki send --later | laki send --cancel <id>')
         if (flags.cancel !== undefined) return out(await rpc('laterRm', { id: String(flags.cancel) }), 'cancelled')
-        const v: View = await rpc('state')
+        const v = await rpc('state', { pick: ['laters', 'tabs', 'workspaces'] })
         return out(v.laters ?? [], (v.laters ?? []).map(l => `${l.id}  ${l.when ? `once ${laterWords(l.when)}` : dayTime(l.at)}  ${tabRef(v, l.tab)}  ${l.text.split('\n')[0].slice(0, 80)}${l.failed ? `  (not sent: ${l.failed})` : ''}`).join('\n') || 'nothing waits to be sent')
       }
       const text = words.length === 1 && words[0] === '-' ? await dashText('laki send …', 'nothing to send') : words.join(' ') // -: stdin's
@@ -1486,7 +1505,7 @@ async function main() {
       }
       if (sub && sub !== 'show') unknown('inbox', sub)
       if (sub && !id) throw new Error('usage: laki inbox show <id>')
-      const r = mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string; cancelled?: string }[]; total: number; more?: number }>('inbox', { ...(sub ? { show: id } : { all: !!flags.all, ...(typeof flags.before === 'string' && { before: flags.before }) }), from: caller() }))
+      const r = (await lazyTools()).mailSaid(await rpc<{ messages: { id: string; fromName: string; re?: string; at: number; text: string; cancelled?: string }[]; total: number; more?: number }>('inbox', { ...(sub ? { show: id } : { all: !!flags.all, ...(typeof flags.before === 'string' && { before: flags.before }) }), from: caller() }))
       const more = r.more ? `\n\n${r.more} more: laki inbox${flags.all || flags.before ? ` --all --before ${r.messages[0].id}` : ' again'}` : ''
       return out(r, (r.messages.map(m => `${m.id}  from ${m.fromName}${m.re ? `, answers ${m.re}` : ''}  ${new Date(m.at).toLocaleString()}${m.cancelled ? '  cancelled before it was sent' : ''}\n${m.text}`).join('\n\n') || `nothing ${flags.all ? 'yet' : `unread${r.total ? ` (laki inbox --all: the last ${Math.min(20, r.total)})` : ''}`}`) + more)
     }
@@ -1507,7 +1526,7 @@ async function main() {
     case 'history': { // F110
       const q = rest.join(' ').trim()
       if (!q) throw new Error('usage: laki history "<words>"')
-      const r = pastSaid(await rpc<Past>('historyFind', { q, from: caller() }))
+      const r = (await lazyTools()).pastSaid(await rpc<Past>('historyFind', { q, from: caller() }))
       return out(r, r.hits.map(h => `${h.at ? `${new Date(h.at).toLocaleString()}  ` : ''}${h.ws}${h.pr ? ` #${h.pr}` : ''}  ${h.who === 'you' ? 'the user' : h.agent}\n${h.text}`).join('\n\n') || 'nothing in its past chats')
     }
     case 'shared': {
@@ -1519,7 +1538,7 @@ async function main() {
       if (flags.version !== undefined && !/^\d+$/.test(String(flags.version))) throw new Error('--version: the number laki shared list says')
       const ws = (typeof flags.ws === 'string' && flags.ws) || (flags.task ? undefined : process.env.LAKI_WORKSPACE || (await wsHere()))
       const got = await rpc<Facts>('shared', { ws, ...(flags.task && { scope: 'task' }), op, key, value, ...(flags.version !== undefined && { version: Number(flags.version) }), ...(flags.replace && { replace: true }), ...(flags['if-free'] && { ifFree: true }), from: caller() })
-      const r = got.toAgent ? factsSaid(got) : got
+      const r = got.toAgent ? (await lazyTools()).factsSaid(got) : got
       const by = (x: { by?: string; at?: number }) => `(${x.by}, ${new Date(x.at ?? 0).toLocaleString()})`
       if (op === 'list') return out(r, `version ${r.version}${r.keys!.map(k => `\n${k.key}  ${by(k)}\n${got.toAgent ? k.value : k.value.replace(/^/gm, '  ')}`).join('') || ': no facts yet'}`)
       if (r.taken) return (process.exitCode = 1), out(r, `taken: ${key} is ${r.taken.mine ? 'yours already' : `by ${r.taken.by}${r.taken.gone ? ', gone now: --replace takes it' : ''}`}${r.taken.at ? ` (${new Date(r.taken.at).toLocaleString()})` : ''}${r.taken.value ? `\n${r.taken.value}` : ''}`) // A334: a script's && stops on it
@@ -1582,7 +1601,7 @@ async function main() {
     }
     case 'agents': {
       // the named agents (laki name), wherever they run
-      const v: View = await rpc('state')
+      const v = await rpc('state', { pick: ['tabs', 'workspaces'] })
       const named = v.tabs.filter(t => t.alias)
       const wsName = (id: string) => v.workspaces.find(w => w.id === id)?.name ?? id
       return out(named.map(t => ({ name: `@${t.alias}`, tab: t.id, workspace: t.workspace, agent: t.preset, status: t.status })), named.map(t => `@${t.alias}  ${t.preset ?? t.kind}  ${t.status}  ${wsName(t.workspace)}/${t.name}  (${t.workspace}/${t.id})`).join('\n') || 'no agent has a name yet (laki name <name> in its tab)')
@@ -1604,6 +1623,7 @@ async function main() {
     }
     case 'wait': {
       // A5: laki wait <ws>[/<tab>]… [--timeout 20m]: until none of their agents works; exit 0 idle, 2 one waits or is stuck (#3), 3 timed out
+      const { parseWait, waitTabs } = await lazyTools()
       const r = await waitTabs(rpcAny, rest, parseWait(flags.timeout))
       out(r, r.tabs.map(t => `${t.ws}/${t.name}  ${t.status}${t.text ? `: ${t.text}` : ''}${t.queued ? ` (${t.queued} queued after it)` : ''}`).join('\n') || 'no agent tab there')
       process.exitCode = r.timedOut ? 3 : r.waiting ? 2 : 0
@@ -1618,7 +1638,7 @@ async function main() {
       return
     }
     case 'check': {
-      const r = await checkCmd(rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0], { wait: !!flags.wait, tell: !!flags.tell, ms: parseWait(flags.timeout), from: caller(), say: l => json || console.log(l) })
+      const r = await checkCmd(rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0], { wait: !!flags.wait, tell: !!flags.tell, ms: (await lazyTools()).parseWait(flags.timeout), from: caller(), say: l => json || console.log(l) })
       if (r.error) console.error(`laki: ${r.error}`)
       else if (json) out(r)
       process.exitCode = r.code
@@ -1671,6 +1691,7 @@ async function main() {
       const [target, ...words] = rest
       if (!target || !words.length) throw new Error('usage: laki ask <@name|ws[/tab]> <question> [--wait minutes]')
       const schema = schemaFlag()
+      const { askFor } = await lazyTools()
       const send = (q: string) => askFor(rpcAny, target, q, process.env.LAKI_TAB, Number(flags.wait))
       if (schema) {
         // A284: Laki's own line about where the question is isn't an answer to check, nor one to ask again about
@@ -1708,7 +1729,7 @@ async function main() {
         const ws = rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0]
         if (!ws) throw new Error('laki update .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace')
         const r: UpdateDone = await rpc('wsUpdate', { ws, fetch: true, ...(flags.rebase && { how: 'rebase' }), ...(flags.pull && { how: 'pull' }), from: caller() }, 180000)
-        return out(r, updatedLine(r))
+        return out(r, (await lazyTools()).updatedLine(r))
       }
       if (!flags['when-idle']) throw new Error('usage: laki update <ws|.> [--rebase | --pull] | --behind | --conflict [--project <p>] [--yes] | --when-idle [--off]')
       const r = await rpc('updateIdle', { on: !flags.off, caller: caller() })
@@ -1784,7 +1805,7 @@ async function main() {
       const ws = !rest[0] || rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0]
       if (!ws) throw new Error('usage: laki overlaps [<ws>|.] (. only in a Laki tab)')
       const cs = await rpc<Collision[]>('overlapCheck', { ws, from: caller() })
-      return out(cs, overlapLines(cs, cs.length ? await rpc<View>('state') : { workspaces: [], tabs: [] }))
+      return out(cs, overlapLines(cs, cs.length ? await rpc('state', { pick: ['tabs', 'workspaces'] }) : { workspaces: [], tabs: [] }))
     }
     case 'artifacts': {
       // A24: a workspace's artifacts (. the tab's own): its files and links, or one's text (laki_artifacts' rules)
@@ -1805,7 +1826,7 @@ async function main() {
       // by its id or the start of one (as laki diff), . a Laki tab's own. A host's or a codespace's: --json only (host:path)
       const ref = !rest[0] || rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0]
       if (!ref) throw new Error(rest[0] === '.' ? 'laki path .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace' : 'usage: laki path <ws|.> [--storage]')
-      const v: View = await rpc('state')
+      const v = await rpc('state', { pick: ['workspaces'] })
       const some = v.workspaces.filter(w => w.id.startsWith(ref))
       const w = v.workspaces.find(x => x.id === ref) ?? (some.length > 1 ? undefined : some[0])
       if (!w) throw new Error(some.length > 1 ? `${ref} matches ${some.length} workspaces` : `no workspace ${ref}`)
@@ -1873,7 +1894,7 @@ async function main() {
       const at = (t?: number) => (t ? new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
       const after = (s: Schedule) => `after ${(t => t?.name || t?.id || s.after!.task)(v.schedules?.find(x => x.id === s.after!.task))} (${s.after!.when})` // T9
       const line = (s: Schedule) => `${s.id}  ${s.archived ? 'archived' : s.on ? 'on ' : 'off'}  ${s.after ? after(s) : s.trigger ? `on ${s.trigger.event}${s.trigger.away ? ` ${s.trigger.away} min` : ''}${s.trigger.branch ? ` ${s.trigger.branch}` : ''}${s.trigger.label ? ` labeled ${s.trigger.label}` : ''}` : describe(s.rule)}${s.pausedWhy && !s.on ? ` (${s.fails ? `failed ${s.fails} in a row: ` : ''}${s.pausedWhy})` : ''}${s.next ? `, next ${at(s.next)}` : ''}  ${s.project} · ${s.widget ? `extension ${s.widget}: ${s.action ?? 'fetch'}` : s.workflow ? `workflow ${s.workflow}` : `${s.preset} · ${({ local: 'folder', 'local-new': 'folder-new' } as Record<string, string>)[s.ws] ?? s.ws}${s.fresh ? ' fresh' : ''}${s.base ? ` off ${s.base}` : ''}${s.noSetup ? ', no setup' : ''}`}  ${s.name || s.prompt}`
-      const v: View = await rpc('state') // ls, log; a line's after names its task
+      const v = await rpc('state', { pick: ['runs', 'schedules'] }) // ls, log; a line's after names its task
       if (sub === 'ls' || sub === 'log') {
         if (sub === 'ls') return out(v.schedules ?? [], (v.schedules ?? []).map(line).join('\n') || 'no scheduled tasks')
         // T1: how each ended (its state, the agent's last line), else how it started
@@ -1918,6 +1939,7 @@ async function main() {
         const s = await rpc('scheduleSkip', { id, ...(flags.undo && { off: true }) })
         return out(s, flags.undo ? `${id}: its next run goes ahead (${at(s.next)})` : `${id}: its run at ${at(s.skip)} skipped; the one after runs`)
       }
+      if (sub === 'fail') return out(await rpc('scheduleFail', { why: [id, ...words].join(' '), from: caller() }), 'this run ends failed, with that') // W123: a run's own agent
       if (sub === 'release') {
         const r = await rpc('scheduleRelease', { run: id }, 120000) // T4: a fork's held run (laki schedule log has its id with --json)
         return out(r, `${r.ok ? '✓' : '✗'} ${r.what}`)
@@ -1929,11 +1951,12 @@ async function main() {
     case 'workflow': {
       // workflows (experimental): laki flow [ls] | run <workflow> [project] <task…> [--ws <ws|.>] [--dry] [--set name=value…] | again <run> [--from <block>] | show|stop <run> | answer <run> <n> [words]
       const [sub = 'ls', id, ...words] = rest
+      const { blockName, FLOW_ENDED } = await lazyFlows()
       const status = (r: FlowView | FlowRun) =>
         r.wait?.kind === 'hold' ? `paused before ${r.wait.end !== undefined ? 'the end' : r.cur}` : `${r.status}${!FLOW_ENDED.includes(r.status) && r.cur ? ` at ${r.cur}` : ''}${r.hold ? ', pausing after it' : ''}`
       if (sub === 'ls') {
         const list: WorkflowItem[] = await rpc('flowList', {})
-        const runs: FlowView[] = (await rpc('state')).flows ?? []
+        const runs: FlowView[] = (await rpc('state', { pick: ['flows'] })).flows ?? []
         return out({ workflows: list.map(({ text, blocks, ...w }) => w), runs }, [
           ...list.map(w => `${w.id}  ${w.source === 'project' ? `${w.project}'s` : w.source === 'builtin' ? 'template' : w.source}  ${w.name}${w.stats ? `  ${w.stats.runs} runs${w.stats.ok !== undefined ? `, ${Math.round(w.stats.ok * 100)}% ok` : ''}` : ''}${w.stats?.paused ? `  paused: ${w.stats.paused.why}` : ''}${w.problems.length ? `  ⚠ ${w.problems[0]}` : ''}`),
           ...(runs.length ? ['', ...runs.map(r => `${r.id}  ${status(r)}  ${r.name}: ${r.task}`)] : []),
@@ -1968,7 +1991,7 @@ async function main() {
         // --ws: a workspace you have (`.`: this tab's), its project unless one is named first
         const ws = flags.ws === '.' ? process.env.LAKI_WORKSPACE : typeof flags.ws === 'string' ? flags.ws : undefined
         if (flags.ws === '.' && !ws) throw new Error("--ws .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace")
-        const named = !ws || ((await rpc('state')) as View).projects.some(p => p.id === words[0] || p.name === words[0])
+        const named = !ws || (await rpc('state', { pick: ['projects'] })).projects.some(p => p.id === words[0] || p.name === words[0])
         const [project, ...task] = named ? words : [undefined, ...words]
         const inputs = Object.fromEntries(sets.map(x => (x.includes('=') ? [x.slice(0, x.indexOf('=')).trim(), x.slice(x.indexOf('=') + 1)] : [x.trim(), '']))) // --set: its Start's inputs
         if ((flags.event || flags['event-json']) && flags['dry-run']) throw new Error("--dry-run is --simulate's: no --event (--dry tries its variables and only when: first)")
@@ -2052,13 +2075,13 @@ async function main() {
       // F221: --ws as widget tools and widget tool both take it: a workspace's id (or its start), or its name
       const wsGiven = async () => {
         if (!ws) return
-        const all = (await rpc<View>('state')).workspaces
+        const all = (await rpc('state', { pick: ['workspaces'] })).workspaces
         const some = [all.filter(w => w.id === ws), all.filter(w => w.name === ws), all.filter(w => w.id.startsWith(ws))].find(l => l.length) ?? []
         if (some.length !== 1) throw new Error(some.length ? `${ws} matches ${some.length} workspaces` : `no workspace ${ws}`)
         return some[0].id
       }
       if (sub === 'ls') {
-        const list: WidgetView[] = (await rpc('state')).widgets ?? []
+        const list: WidgetView[] = (await rpc('state', { pick: ['widgets'] })).widgets ?? []
         const line = (w: WidgetView) => `${w.id}  ${w.on ? 'on ' : 'off'}  ${w.size.join('×')}  ${w.every ? `every ${w.every}m` : 'no fetch'}${w.scope ? '  per workspace' : ''}${w.project ? `  from ${w.project}${w.changed ? ' (changed: off until you look)' : ''}` : ''}  ${w.error ? `✗ ${w.error}` : w.at ? '✓' : ''}  ${w.dir}`
         return out(list, list.map(line).join('\n') || 'no widgets')
       }
@@ -2067,7 +2090,7 @@ async function main() {
       if (sub === 'dev') return dev(id)
       if (sub === 'new') {
         const name = rest.slice(1).join(' ')
-        if (!name) throw new Error(`usage: laki widget new <name> [--kind ${STARTER_KINDS.join('|')}] [--dir <folder>]`)
+        if (!name) throw new Error(`usage: laki widget new <name> [--kind ${(await import('../shared/widgetStarters.ts')).STARTER_KINDS.join('|')}] [--dir <folder>]`)
         const r: { id: string; dir: string; found: boolean; repo?: boolean; note?: string } = await rpc('widgetNew', { name, kind: typeof flags.kind === 'string' ? flags.kind : undefined, dir: typeof flags.dir === 'string' ? resolve(flags.dir) : undefined, from: caller() }, 130000)
         return out(r, [`made ${r.id} in ${r.dir}${r.repo ? `: the repo's, off until you look (laki widget what ${r.id})` : r.note ? `: ${r.note}` : r.found ? ': on, in Settings › Extensions' : ''}`, 'next:', `  laki widget dev ${r.dir}   reloads it as you save, prints each fetch`, `  laki widget check ${r.found ? r.id : r.dir}   says what's wrong with it`].join('\n'))
       }
@@ -2371,7 +2394,7 @@ async function main() {
         if (op === 'add') {
           const text = words.slice(1).join(' ')
           if (!text) throw new Error(`which task? laki bot tasks ${b.name} add "<text>"`)
-          const r = await rpc<{ task: BotTask }>('botTask', { id: b.id, op: 'add', text, ...(str('pri') && { pri: str('pri') }), from: caller() })
+          const r = await rpc<{ task: BotTask }>('botTask', { id: b.id, op: 'add', text, ...(str('pri') && { pri: str('pri') }), ...(str('due') && { due: str('due') }), from: caller() })
           return out(r.task, `added ${r.task.id.slice(0, 4)}: ${r.task.text}`)
         }
         if (op === 'done' || op === 'give') {
@@ -2384,7 +2407,7 @@ async function main() {
         if (op) unknown('bot', `tasks ${b.name} ${op}`)
         const long = (ms: number) => (ms < 3600e3 ? `${Math.max(1, Math.round(ms / 60e3))} min` : ms < 2 * 86400e3 ? `${Math.round(ms / 3600e3)} h` : `${Math.round(ms / 86400e3)} days`)
         const on = { agent: 'an agent', ci: 'CI', review: 'a review', you: 'you', time: 'a time' }
-        const row = (x: BotTask) => `${short(x.id)} ${{ open: '[ ]', waiting: '[…]', done: '[x]' }[x.state]} ${x.pri ? `(${x.pri}) ` : ''}${x.text}${x.state === 'waiting' ? `  waits${x.waitOn ? ` on ${on[x.waitOn]}` : ''}${x.waitAt ? ` for ${long(Date.now() - x.waitAt)}` : ''}${x.waitNote ? `: ${x.waitNote}` : ''}` : ''}${x.state !== 'done' && x.after?.length ? `  after ${x.after.map(short).join(', ')}` : ''}`
+        const row = (x: BotTask) => `${short(x.id)} ${{ open: '[ ]', waiting: '[…]', done: '[x]' }[x.state]} ${x.pri ? `(${x.pri}) ` : ''}${x.text}${x.due && x.state !== 'done' ? `  ${x.due < Date.now() ? 'overdue: ' : ''}due ${new Date(x.due).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}${x.state === 'waiting' ? `  waits${x.waitOn ? ` on ${on[x.waitOn]}` : ''}${x.waitAt ? ` for ${long(Date.now() - x.waitAt)}` : ''}${x.waitNote ? `: ${x.waitNote}` : ''}` : ''}${x.state !== 'done' && x.after?.length ? `  after ${x.after.map(short).join(', ')}` : ''}`
         return out(list, list.map(row).join('\n') || 'no tasks')
       }
       if (sub === 'follow') { // W54

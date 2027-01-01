@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { skillTools, tools } from '../src/shared/tools.ts'
+import { fresh, sleep, until } from './helpers.ts'
 
 test('a shell tab running a command is running until its prompt is back', async t => {
   const rig = await fresh(t)
@@ -44,6 +45,29 @@ setTimeout(() => {}, 60000)
   assert.deepEqual((await sh()).ask.options.map((o: any) => o.label), ['Yes', 'No'])
   await rig.rpc('input', { tab: shell.id, data: '\x03' })
   await until(async () => !(await sh()).runs && (await sh()).status === 'idle', 'the agent gone', 5000)
+})
+
+// R376: nobody looks (no window open, or the daemon's looks paused): what the last look saw stays in the view. laki_run
+// looks again before it says no; a shell that marks its commands (OSC 133) is at its prompt the moment one ends
+test('laki_run on a shell whose command ended while nobody looked: not refused; one still at work is, by its program', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'sh' })
+  const shell = await until(() => rig.tab(w.id, 'shell'), 'the shell tab')
+  const run = tools(rig.rpc as never).concat(skillTools(rig.rpc as never)).find(x => x.name === 'laki_run')!.run
+  const looked = async () => (await rig.rpc('state', { shells: true })).tabs.find((x: { id: string }) => x.id === shell.id).status
+  await until(async () => (await rig.screen(shell.id)).includes('$'), 'its prompt')
+  await rig.rpc('input', { tab: shell.id, data: 'sleep 2\r' })
+  await until(async () => (await looked()) === 'running', 'seen at work')
+  await assert.rejects(async () => run({ tab: shell.id, text: 'ls -secret-arg' }), /is running sleep: ask the user to stop it/)
+  await sleep(2500)
+  assert.equal((await rig.tab(w.id, 'shell')).status, 'running', 'the last look, old by now')
+  await assert.rejects(async () => run({ tab: shell.id, text: 'ls' }), /only while Laki AI works/, 'past the check: on to its question')
+  assert.equal((await rig.tab(w.id, 'shell')).status, 'idle')
+  // marked: the end itself says so
+  await rig.rpc('input', { tab: shell.id, data: "printf '\\033]133;A\\007$ \\033]133;B\\007make\\r\\n\\033]133;C\\007'; sleep 1.5; printf '\\033]133;D;0\\007'\r" })
+  await until(async () => (await looked()) === 'running', 'at work again')
+  await until(async () => (await rig.tab(w.id, 'shell')).status === 'idle', 'at its prompt, with no look', 5000)
 })
 
 // a size sent right after a terminal starts: bash's readline reads the size and writes it back as it sets up, before

@@ -369,6 +369,7 @@ export const PROJECT_FIND: [string, string][] = [
   ['Done check', 'done check test lint verify run after turn ends second opinion reviewer flaky'],
   ['Scripts', 'setup teardown run dev server test lint format deploy script command ticket pr title'],
   ['Env', 'env environment variables'],
+  ['Let through', 'env environment variables secret token key password hide allow agents'],
   ['MCP servers', 'mcp server tools import'],
   ['Auto-answer rules', 'allow permission approve ask bash command rule automatically yes'],
   ['Always ask for', 'permission path files protected sensitive ask never automatically'],
@@ -558,9 +559,9 @@ export const HELP: Record<string, SettingHelp> = {
     cost: "The first turn starts a moment later, once the agent's ready. A first-run dialog of the agent's (a folder trust question) waits for you before the prompt goes in.",
   },
   'Hide secret-looking variables from agents': {
-    what: "Agents don't get the variables Laki was started with whose names look like secrets (…_TOKEN, …_SECRET, …_KEY, AWS's, NPM_TOKEN, GITHUB_TOKEN…). An agent's own sign-in key, and what you set in Settings, a project or a profile, still go through.",
+    what: "Agents, and the shells they open, don't get the variables Laki was started with whose names look like secrets (…_TOKEN, …_SECRET, …_KEY, AWS's, NPM_TOKEN, GITHUB_TOKEN…), and a screen or a check's output Laki hands an agent shows •••• for their values. Your own shells keep them. An agent's own sign-in key, and what you set in Settings, a project or a profile, still go through.",
     when: 'Laki started from a shell that exports tokens: an agent reading its environment no longer finds them.',
-    cost: "A tool an agent runs that needed one fails until you let it through for that profile (What it sees › Allow for this profile, or the profile's Let through).",
+    cost: "A tool an agent runs that needed one fails until you let it through for that profile (What it sees › Allow for this profile, or the profile's Let through) or the project (its settings › Let through). It hides, it doesn't lock: an agent's own commands print what they read, and any program of yours can be looked at with ps.",
   },
   'Permission mode': {
     what: "How freely the agent acts: Ask first (the agent's own prompts), Auto, Accept edits, Plan (read only) or Bypass permissions (never asks).",

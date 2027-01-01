@@ -35,12 +35,13 @@ export type PanelApisIn = Pick<AppBase, 'call' | 'copy' | 'done' | 'earn' | 'ext
   base: string | null // the daemon's address, for the viewer's frame ('': the page's own, remote access)
   fileMenu: AppCtx['fileMenu']
   intoAgent: (wsId: string, text: string) => Promise<unknown>
+  movedFile: (ws: string, from: string, to: string) => void
   simFloated: string[] // simulators in windows of their own
   view: View | null
 }
 
 export function panelApisOf(r: PanelApisIn) {
-  const { base, call, copy, done, earn, extItems, fail, fileMenu, intoAgent, openFile, openMenu, selectTab, setArtView, setDialog, settings, simFloated, tabByWs, toast, view } = r
+  const { base, call, copy, done, earn, extItems, fail, fileMenu, intoAgent, movedFile, openFile, openMenu, selectTab, setArtView, setDialog, settings, simFloated, tabByWs, toast, view } = r
   // Changes' Revert, a git action: always asked (a whole file, or what of it: a hunk, some lines), an agent at work there
   // in the same question
   const revertOk = async (w: WorkspaceView, file: string, part?: string, uncommitted?: boolean) => {
@@ -128,7 +129,10 @@ export function panelApisOf(r: PanelApisIn) {
     float: bridge?.floatSim && (device => bridge!.floatSim!(device, w.id)),
     floated: simFloated,
     unfloat: bridge?.floatSim && (device => bridge!.floatSim!(device, w.id, false)),
-    menu: (e, path, dir) => openMenu(e, fileMenu(w, path, dir)),
+    menu: (e, path, dir, more) => openMenu(e, [...fileMenu(w, path, dir), ...(more ?? [])]),
+    ...(hasCap(view, 'file.ops') && {
+      fileOps: () => import('./fileActs').then(m => m.fileActs({ call: (method, p) => api.call(method, { ws: w.id, ...p }), fail, tabs: view!.tabs.filter(t => t.workspace === w.id), done, redo: (id, then) => redo(w, id, then), moved: (a, b) => movedFile(w.id, a, b) })),
+    }),
     fileItems: path => fileMenu(w, path, false, false), // its menu has View as page already (webItems)
     look: bridge?.quickLook && !w.host ? (path, storage) => (storage ? w.storage : w.path) && bridge!.quickLook!(`${storage ? w.storage : w.path}/${path}`) : undefined, // host: SSH or a codespace, no file here
     drag: bridge?.dragOut && !w.host ? (path, storage) => (root => root && bridge!.dragOut!(`${root}/${path}`, root))(storage ? w.storage : w.path) : undefined,
@@ -171,7 +175,7 @@ export function panelApisOf(r: PanelApisIn) {
     notesGet: () => api.call<{ notes: ReviewNote[]; at?: number }>('reviewNotesGet', { ws: w.id }),
     notesSet: notes => api.call('reviewNotesSet', { ws: w.id, notes }),
     mark: () => api.call('reviewMark', { ws: w.id }),
-    ...(hasCap(view, 'second.opinion') && { opinion: (uncommitted: boolean, rest?: boolean) => api.call('secondOpinion', { ws: w.id, uncommitted, rest, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], w.id) }) }), // another agent's read-only review (Opinion.tsx)
+    ...(hasCap(view, 'second.opinion') && { opinionAreas: hasCap(view, 'opinion.areas'), opinion: (uncommitted: boolean, rest?: boolean, areas?: string[]) => api.call('secondOpinion', { ws: w.id, uncommitted, rest, areas, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], w.id) }) }), // another agent's read-only review (Opinion.tsx)
     ...(hasCap(view, 'opinion.kept') && { opinionLast: (sent?: number[]) => api.call('opinionLast', { ws: w.id, ...(sent && { sent }) }) }), // its last one, kept (API 280)
     ...(hasCap(view, 'review.steps') && { walk: (uncommitted: boolean, o?: { again?: boolean; kept?: boolean }) => api.call<Walk | null>('reviewSteps', { ws: w.id, uncommitted, ...o }), walkOff: aiOn(settings) ? undefined : 'Laki AI is off: Settings › AI' }), // R13: Walk through
     ...(hasCap(view, 'review.finish') && { finish: { approve: prAllows(view?.projects.find(p => p.id === w.project)?.config, 'approve'), send: (o, comments) => api.call<{ url?: string; n: number; moved?: { head: string; n?: number } }>('prReview', { ws: w.id, comments, ...o }).then(r => (r.moved || toast(`Review sent on PR #${w.pr?.number}`, r.url ? () => openExternal(r.url!) : undefined, 'Open', true), r)) } }), // F264

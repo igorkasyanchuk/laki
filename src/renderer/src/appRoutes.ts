@@ -1,7 +1,7 @@
 // The window's routes in (E3, out of App.tsx): laki:// links, folders dropped on the window or the Dock, and Settings ›
 // Appearance › Background image as a blob URL
 import { type Dispatch, type MutableRefObject, type SetStateAction, useEffect, useState } from 'react'
-import { botsOn, type Project, specsOn, type TabView, type View } from '../../shared/types'
+import { botsOn, flowsOn, type Project, specsOn, type TabView, type View } from '../../shared/types'
 import { api, bridge } from './api'
 import { type Dialog, wsName } from './appCtx'
 import { parseLink } from './links'
@@ -66,6 +66,8 @@ export function routeLink(link: string, view: View, o: LinkTo) {
   else if (l?.to === 'toolbar') setDialog('toolbar')
   else if (l?.to === 'usage') ((usageAsk.range = l.range), setDialog('usage')) // U90: ?range=today
   else if (l?.to === 'specs') specsOn(view.settings) ? setDialog({ specs: proj(l.project) ?? l.project, kind: l.kind, slug: l.slug }) : toast('Specs are off: Settings › General › Pages')
+  else if (l?.to === 'flows') flowsOn(view.settings) ? setDialog({ workflows: '' }) : toast('Workflows are off: Settings › General › Pages')
+  else if (l?.to === 'notes') view.settings?.notes !== false ? setDialog({ note: '' }) : toast('Notes are off: Settings › General › Pages')
   else if (l?.to === 'workflows') (w => setDialog(l.open ? { workflows: '', run: l.open } : l.run ? { workflows: '', start: { ...w, at: Date.now() } } : { workflows: '', wf: w }))({ id: l.id, source: l.source, ...(l.project && { project: l.project }) })
   else toast(`Laki can't open ${link.slice(0, 80)}`)
 }

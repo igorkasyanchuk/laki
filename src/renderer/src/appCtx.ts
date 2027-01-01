@@ -204,7 +204,7 @@ export type AppBase = {
   extWs: (x?: WorkspaceView | null) => WorkspaceView | undefined
   fail: (e: unknown) => void
   find: Find | null
-  findIn: () => boolean
+  findIn: (on?: 'page' | 'has') => boolean
   fitFoot: (el: HTMLDivElement | null) => (() => void) | undefined
   floated: string[]
   floatTab: (id: string, on?: boolean) => void | undefined

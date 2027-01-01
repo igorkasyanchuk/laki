@@ -45,7 +45,10 @@ const WARN_MS = 20000 // Q6: the bar counts down this long before the cap
 // it typed taken back)
 // partial: what live transcription has so far (liveMode: its exact text comes from the engine's, hybrid, or is its own,
 // device; cloud: written a piece at a time on OpenRouter, B5)
-export type VoicePhase = { partial?: string; liveMode?: 'hybrid' | 'device' | 'cloud'; swaps?: { term: string; heard: string }[] /* #V1: the project's words put in: underlined, a click puts back what was heard */; unswap?: (i: number) => void; phase: 'idle' | 'listening' | 'writing'; usd?: number /* B10: what Cloud live's pieces cost so far */; said?: string; locked?: boolean; held?: boolean; enter?: 'send' | 'insert'; ends?: number; quiet?: string; undo?: () => void }
+export type VoicePhase = { partial?: string; liveMode?: 'hybrid' | 'device' | 'cloud'; swaps?: { term: string; heard: string }[] /* #V1: the project's words put in: underlined, a click puts back what was heard */; unswap?: (i: number) => void; phase: 'idle' | 'listening' | 'writing'; usd?: number /* B10: what Cloud live's pieces cost so far */; said?: string; locked?: boolean; held?: boolean; enter?: 'send' | 'insert'; ends?: number; quiet?: string; undo?: () => void; failed?: VoiceFailed }
+// B42: a recording that couldn't be written down, kept in this window's memory alone till it's retried well, dismissed, or
+// another starts (each sets the state without it): Retry sends the same one, Save writes a file, mac: a Whisper here could
+export type VoiceFailed = { why: string; mac?: true; retry: (mac?: boolean) => void; save: () => void; drop: () => void }
 let now: VoicePhase = { phase: 'idle' }
 const subs = new Set<() => void>()
 const set = (v: VoicePhase) => ((now = v), subs.forEach(f => f()))
@@ -63,7 +66,7 @@ const hist = store<{ list: string[]; open: boolean }>({ list: [], open: false })
 export const useHistory = hist.use
 export const historyOpen = (open: boolean) => hist.get().open !== open && hist.set({ ...hist.get(), open: open && hist.get().list.length > 0 })
 const remember = (t: string) => settings.history !== false && hist.set({ ...hist.get(), list: [t, ...hist.get().list.filter(x => x !== t)].slice(0, 10) })
-const forget = () => hist.get().list.length > 0 && hist.set({ list: [], open: false })
+const forget = () => (now.failed && set({ ...now, failed: undefined }), hist.get().list.length > 0 && hist.set({ list: [], open: false }))
 // the list's buttons: typed again where the cursor is (never sent), copied, or sent to an agent (the agents, by workspace)
 export const voiceAgain = (t: string) => (historyOpen(false), void insert(t, document.activeElement as HTMLElement | null, false))
 export const voiceCopy = (t: string) => (historyOpen(false), void navigator.clipboard?.writeText(t).then(() => say('Copied'), () => say('Not copied')))
@@ -288,8 +291,9 @@ export const heardText = async (audio: Blob) => (await api.call<{ text: string }
 let writing = 0
 async function write(what: Promise<LiveSaid>, target: HTMLElement | null, may: boolean, force = false, notes?: Promise<(string | false | undefined)[]>) { // notes: said beside what came of it
   const mine = ++writing
+  let said: LiveSaid | undefined
   try {
-    const said = await what
+    said = await what
     if (mine !== writing) return // Esc as Cloud live's last piece was written: nothing of it is sent
     const { text, fixed, fillers, swaps, cut, aiSkipped } = await api.call<{ text: string; fixed?: string[]; fillers?: number; swaps?: { term: string; heard: string }[]; cut?: string; aiSkipped?: string }>('voiceText', said)
     const more = [...((await notes) ?? []), ...heardNotes({ cut })].filter(Boolean)
@@ -301,7 +305,16 @@ async function write(what: Promise<LiveSaid>, target: HTMLElement | null, may: b
     const back = typed && typedIn && (typedIn instanceof HTMLTextAreaElement || typedIn instanceof HTMLInputElement) ? swaps : undefined // a terminal's typing can't be taken back a word at a time
     if ((more.length || (text && (typed || fixed?.length || fillers || aiSkipped))) && now.phase === 'idle') say([now.said, ...more, typed && 'Typed', fixed?.length && `Word fixes: ${fixed.join(', ')}`, fillers && `${fillers} filler word${fillers > 1 ? 's' : ''} removed`, ...heardNotes({ aiSkipped }) /* B24 */].filter(Boolean).join(' · '), typed ? () => typedIn && undoIn(typedIn) : undefined, back?.length ? back : undefined)
   } catch (e) {
-    if (mine === writing) say((e as Error).message)
+    if (mine !== writing) return
+    if (!said || !('audio' in said)) return say((e as Error).message)
+    const { audio } = said
+    const why = (e as Error).message
+    const drop = () => set({ phase: 'idle' })
+    const retry = (mac?: boolean) => (set({ phase: 'writing' }), void write(Promise.resolve({ ...(said as { audio: string }), engine: mac ? 'local' : undefined /* Retry after Use this Mac: Settings' again */ }), target, may, force))
+    const save = () => Object.assign(document.createElement('a'), { href: `data:audio/wav;base64,${audio}`, download: 'recording.wav' }).click()
+    const failed: VoiceFailed = { why, retry, save, drop }
+    set({ phase: 'idle', failed })
+    if (settings.engine !== 'local') void api.call<{ need?: string }>('voiceLocalFind').then(f => !f.need && now.failed === failed && set({ ...now, failed: { ...failed, mac: true } }), () => {}) // a phone's page: not asked for
   }
 }
 
@@ -316,9 +329,9 @@ const unswapIn = (el: HTMLElement | null, s: { term: string; heard: string }) =>
 }
 function say(said: string, undo?: () => void, swaps?: { term: string; heard: string }[]) {
   const unswap = (i: number) => (swaps && unswapIn(typedIn, swaps[i]), set({ ...now, swaps: now.swaps?.filter((_, j) => j !== i) }))
-  set({ phase: 'idle', said, undo, ...(swaps && { swaps, unswap }) })
+  set({ phase: 'idle', said, undo, failed: now.failed, ...(swaps && { swaps, unswap }) })
   clearTimeout(saidT)
-  saidT = setTimeout(() => now.said === said && set({ phase: 'idle' }), 6000)
+  saidT = setTimeout(() => now.said === said && set({ phase: 'idle', failed: now.failed }), 6000)
 }
 
 

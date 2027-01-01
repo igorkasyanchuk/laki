@@ -238,9 +238,12 @@
                   "bool",
                   "choice",
                   "list",
-                  "secret"
+                  "secret",
+                  "folder",
+                  "project",
+                  "branch"
                 ],
-                "description": "text, number, bool (a switch), choice (one of choices), list (chips) or secret (a token: kept out of the app, given only to its fetch and actions)"
+                "description": "text, number, bool (a switch), choice (one of choices), list (chips), secret (a token: kept out of the app, given only to its fetch and actions), or one you pick: folder (its commands get the full path), project (its folder, and its id in $WIDGET_<NAME>_ID) or branch (of the project setting beside it)"
               },
               "label": {
                 "type": "string",

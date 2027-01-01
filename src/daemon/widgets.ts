@@ -38,11 +38,12 @@ import { diff, inside, stats } from './files.ts'
 import { execGroup, killGroup, own, ownPid } from './resources.ts'
 import { Session } from './session.ts'
 import { heldNamed, heldSays, scriptText, widgetEnv } from './widgetEnv.ts'
-import { errAt, flushLogs, LOG_RUN, logOn, masker, masks, xlog } from './widgetLogs.ts'
+import { errAt, flushLogs, LOG_RUN, logOn, masker, masks, pageErrOf, pageErrsGone, xlog } from './widgetLogs.ts'
 import { gatesOf, gatesStop, stopStream, streaming, streams, streamSync, toolGateFlag } from './widgetEvents.ts'
 export { toolGateOn } from './widgetEvents.ts'
 import { fixtureNames, fixturesOf } from './widgetDev.ts'
 import { lockTake } from './widgetLock.ts'
+import { isPick, pickedOf, pickId } from './widgetPicks.ts'
 import { aiKey, allowedOf, allowOf, approve, cmdsOf, grantsOf, steering, TOOL_NAME, toolsOf, ungrant, widgetToolCall } from './widgetTools.ts'
 import { dirHash, eachHash, filesHash, notOpened, repoBad, repoFiles } from './widgetTrust.ts'
 import { historyOf, snapshot, statOf } from './widgetFiles.ts'
@@ -483,7 +484,7 @@ export function foldersIn(root: string): Source[] {
 // a one-file extension's widget.json, from its name and its comment lines: <laki.name>, description, place (one or
 // a comma list), scope, icon, label, badge, tip, size (3x1), ui and sample (a line of JSON each), and xbar's settings,
 // <laki.var>text(REPO="acme/web"): Repo</laki.var> (text, number, bool, choice(a,b)). Its fetch runs the file
-const VAR = /^(text|number|bool|choice)(?:\(([^)]*)\))?\s*\(\s*([A-Za-z_]\w*)\s*=\s*("[^"]*"|[^)]*?)\s*\)\s*(?::\s*(.*))?$/
+const VAR = /^(text|number|bool|choice|folder|project|branch)(?:\(([^)]*)\))?\s*\(\s*([A-Za-z_]\w*)\s*=\s*("[^"]*"|[^)]*?)\s*\)\s*(?::\s*(.*))?$/
 export function oneFile(d: string, file: string): (Manifest & { seconds?: number }) | string {
   const [, , n, unit] = ONE.exec(file)!
   let text: string
@@ -519,7 +520,7 @@ export function oneFile(d: string, file: string): (Manifest & { seconds?: number
   }
   for (const [, v] of text.matchAll(/<laki\.var>([\s\S]*?)<\/laki\.var>/g)) {
     const x = VAR.exec(v.trim())
-    if (!x) return `${file} <laki.var>${v.trim()}</laki.var>: type(NAME="default"): label, the type text, number, bool or choice(a,b)`
+    if (!x) return `${file} <laki.var>${v.trim()}</laki.var>: type(NAME="default"): label, the type text, number, bool, choice(a,b), folder, project or branch`
     const def = x[4].replace(/^"|"$/g, '')
     ;(m.config ??= {})[x[3]] = { type: x[1], default: x[1] === 'bool' ? def === 'true' : x[1] === 'number' ? Number(def) : def, ...(x[5] && { label: x[5].trim() }), ...(x[1] === 'choice' && { choices: (x[2] ?? '').split(',').map(c => c.trim()).filter(Boolean) }) }
   }
@@ -572,7 +573,7 @@ export function scanWidgets() {
   widgets.clear()
   masks.clear() // widget.json's settings read again
   bins.clear() // its programs looked for again (R2)
-  rev++
+  rev++, pageErrsGone()
   const dev = devRoots()
   // yours first, then the repos' (<project>.<id>: never over yours)
   const roots: { root: string; project?: string }[] = [...widgetRoots().map(root => ({ root, project: repoOf(root) })), ...repoRoots()]
@@ -807,7 +808,7 @@ const placeList = (v: unknown) => (l => (l.length > 1 ? l.filter(p => p !== 'non
 export const placesOf = (w: Entry): WidgetPlace[] => [w.s.place, w.m.place].map(placeList).find(l => l.length) ?? ['side']
 const placeOf = (w: Entry): WidgetPlace => placesOf(w)[0]
 
-const TYPES: WidgetOption['type'][] = ['text', 'number', 'bool', 'choice', 'list', 'secret']
+const TYPES: WidgetOption['type'][] = ['text', 'number', 'bool', 'choice', 'list', 'secret', 'folder', 'project', 'branch']
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
 // a setting's value as text, the way it's stored and given to fetch: a bool '1' or '', a list's items joined by commas
 function textOf(o: WidgetOption, v: unknown): string {
@@ -897,6 +898,7 @@ export const widgetsView = (): WidgetView[] =>
     keepLog: w.s.log || undefined,
     awake: mayAwake(w) ? awakeOn(w) : undefined,
     logErr: errAt.get(w.id),
+    pageErr: pageErrOf(w.id),
     dropped: droppedOn(w.s) || undefined,
     gates: (g => (g.length ? g : undefined))([...new Set(gatesOf(w).flatMap(([, x]) => gateOf(x)))]),
     project: w.project,
@@ -1179,6 +1181,8 @@ export function widgetSet(o: { awake?: boolean /* F130 */; capUsd?: number | nul
     const secret = Object.keys(o.config ?? {}).find(k => optionsOf(w).some(x => x.key === k && x.type === 'secret'))
     if (secret) throw new Error(`${secret} is a secret: only you set it (Settings › Extensions)`)
     const steers = Object.keys(o.config ?? {}).find(k => steering(w).has(k))
+    const pick = Object.keys(o.config ?? {}).find(k => optionsOf(w).some(x => x.key === k && isPick(x)))
+    if (pick) throw new Error(`${pick} says what its commands read (a folder, a project or a branch): only you change it (Settings › Extensions)`) // F263
     if (steers) throw new Error(`${steers} fills in its source or an AI action's prompt: only you change it (Settings › Extensions)`)
   }
   // seen: the files hash of what the user was shown (an extension page's Turn on): on only while it's still that
@@ -1242,7 +1246,7 @@ export function widgetSet(o: { awake?: boolean /* F130 */; capUsd?: number | nul
   }
   if (o.config) {
     const opts = new Map(optionsOf(w).map(x => [x.key, x]))
-    const given = Object.entries(o.config).filter(([k]) => opts.has(k)).map(([k, v]) => [k, textOf(opts.get(k)!, v)])
+    const given = Object.entries(o.config).filter(([k]) => opts.has(k)).map(([k, v]) => [k, opts.get(k)!.type === 'project' && v ? pickId(String(v)) : textOf(opts.get(k)!, v)])
     const secret = (k: string) => opts.get(k)!.type === 'secret'
     // a secret to its file: '' clears it, any other value replaces it (the app never has it to send back)
     if (given.some(([k]) => secret(k))) setSecrets(w.id, kept => given.filter(([k]) => secret(k)).forEach(([k, v]) => (v ? (kept[k] = v) : delete kept[k])))
@@ -1322,6 +1326,7 @@ function launcher() {
 // what a widget's command gets: $WIDGET_<NAME> for each setting (and $LAKI_WIDGET_CONFIG, all of them as JSON),
 // $LAKI_WIDGET_FILE (its storage, for the last data), $LAKI_CLI (the laki command), $LAKI_REFRESH_REASON (why it runs)
 export function envOf(w: Entry, extra: Record<string, string>) {
+  const { picks, ids } = pickedOf(w) // F263
   const env: Record<string, string> = {
     ...widgetEnv(w), // F125
     LAKI_HOME: dir,
@@ -1329,10 +1334,11 @@ export function envOf(w: Entry, extra: Record<string, string>) {
     LAKI_WIDGET: w.id,
     LAKI_WIDGET_FILE: storePath(w.id),
     LAKI_WIDGET_KV: kvPath(w.id),
-    LAKI_WIDGET_CONFIG: JSON.stringify(typedOf(w, true)),
+    LAKI_WIDGET_CONFIG: JSON.stringify({ ...typedOf(w, true), ...picks }),
     ...extra,
   }
-  for (const [k, v] of Object.entries(configOf(w, true))) env[`WIDGET_${k.toUpperCase()}`] = v
+  for (const [k, v] of Object.entries({ ...configOf(w, true), ...picks })) env[`WIDGET_${k.toUpperCase()}`] = v
+  for (const [k, v] of Object.entries(ids)) env[`WIDGET_${k.toUpperCase()}_ID`] ??= v // a setting of that very name keeps it
   return env
 }
 type Ran = { out: string; err: string; gh?: number } // gh: how many times it ran gh (ghShim)

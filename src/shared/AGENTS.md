@@ -58,6 +58,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/env.ts` | `envSplit`: the secret-looking names hideSecrets keeps from agent tabs, `AGENT_KEY_ENV` (each agent's own sign-in key), `envAllowOf`; `STARTER_ENV`, `leaveTab` (a Laki tab's variables taken out of a process that starts a Laki of its own) |
 | `src/shared/plans.ts` | specs' and brainstorms' words for agents: the prompts, what a brainstorm writes, the diagram format |
 | `src/shared/workflow.ts` | workflows' model and Markdown file, `check`, the format in words (MCP's and Laki AI's) |
+| `src/shared/flowCopy.ts` | U306: a workflow's blocks copied and put into it or another: `copyBlocks`, `pasteBlocks`, `freeIn` |
 | `src/shared/jsonSchema.ts` | `--schema` (laki ask, laki consult, laki_consult) and a workflow block's schema (X22): `schemaErrors` (a small part of JSON Schema), `schemaProblems` (of a schema itself; `schemaGiven`: `--schema`'s, refused before anyone's asked), `jsonIn` (the JSON in an answer), `askJson` (ask, check, one follow-up naming what was wrong), `jsonFields` and `schemaFields` (its fields as variables), the inspector's starters |
 | `src/shared/island.ts` | the bubbles' island (floaterAt notch): where the pill and its card go, which card shows next, when one folds; a reply's words |
 | `src/shared/widget.ts` | widgets' template language, views, base CSS (the UI kit's too), `uiBehave`, a JS widget's page |
@@ -128,6 +129,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/extKeys.ts` | U341: an extension's shortcut against Laki's keys and the other extensions' (`extKeyTaken`, `sameKey`, `keyText`) |
 | `src/shared/when.ts` | scheduled tasks' times: English to a rule, the next run, the rule in words, in the Mac's zone or the rule's own (`tz`: `zoneOf`, `bothClocks`); `wsTitle` (a run's dated names) |
 | `src/shared/tools.ts` | the tools for agents (`tools`, `skillTools`, `state`): MCP's and Laki AI's, through `rpc` |
+| `src/shared/sent.ts` | `sentLine`: what a send did, in words (`laki send`, `laki_send`), apart from tools.ts so the CLI's start stays small (F270) |
 | `src/shared/help.ts` | Laki AI's `laki_help`: the guide (docs/guide.md, features.md) cut into parts under its headings (`helpParts`), the ones a question is about (`helpFind`), pure |
 | `src/shared/speak.ts` | spoken answers (Settings › Voice › Speak Laki AI's answers): `speakable`, what the talk pill reads out of Laki AI's answer (its first two sentences of plain prose: no code, paths, URLs or secrets, 240 characters at most); `langOf`, the answer's language for a voice |
 | `src/shared/sheetPages.ts` | npm run test:sheet's pages (`SHEET_PAGES`, `SHEET_PHONE`) and each one's `sheetSel`: what must show and what must not before its picture |
@@ -145,6 +147,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/showBridge.ts` | F35: `laki.answer(value)` for an agent's live page: the script the daemon adds with `?show=1`, the value's checks (`showValue`: JSON, 8 KB, no hidden character) and whose message counts (`showAnswer`) |
 | `src/shared/askForm.ts` | A45: laki_show's form: a flat JSON Schema to elicit.ts' fields, options as cards; a field that asks for a secret is refused |
 | `src/shared/resume.ts` | `resumeCmd`: a tab's chat resumed in a plain terminal (Copy resume command, `laki tab <tab> --session`), an added account's folder in front |
+| `src/shared/ruleLimit.ts` | A361, pure: a project's rules past what Codex reads (`codexDocMax`, `ruleCut`, `headingPast`), its words and the prompt to shorten them (sees.ts `codexCut`, health.ts) |
 | `src/shared/flowDraft.ts` | Save as a workflow (a finished workspace's menu): its facts as a workflow file, shaped as the Feature to PR template (workflows/feature-to-pr.md): an input for the task, its agent with its profile and mode |
 | `src/shared/day.ts` | U90: this Mac's day (local time, YYYY-MM-DD): `dayKey`, `daysBefore` (by the calendar: a DST day is one), `toMidnight` (the Usage page's Today moves on then); the page's and `laki usage`'s (`test/usage.test.ts`) |
 | `src/shared/forecast.ts` | A plan limit's forecast: from a window's last readings (daemon/usage.ts keeps FORECAST_KEEP per account and window, in memory), the pace and the minutes until it's at 100%. Undefined with fewer than 2 readings since its last reset (a drop in used |
@@ -180,6 +183,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/prices.ts` | what tokens cost: `priceOf`, `costOf`, `partsOf`, `guardPrice`, `PRICE_OWN`, `codexCost`, `coldCache`; out of the first load (F272) |
 | `src/shared/prices.json` | the model price table (`npm run prices`, scripts/prices.ts; dated): meters.ts' cost, prices.ts `PRICE_OWN` wins over a row |
 | `src/shared/proof.ts` | Proof facts in a PR's body (core.ts ship, the Ship sheet's "Add what Laki checked"): what the last Done check ran and saw, as Markdown under "## Checked by Laki": a line per script (its name, pass or fail, how long) |
+| `src/shared/mergeText.ts` | F115: a PR as the commit its merge leaves: subject, body without the reviewers' parts, trailers |
 | `src/shared/pwa.ts` | the remote page as an app (M4, docs/dev/remote.md): its manifest (main.ts serves it at a stable address), with three shortcuts on its icon's long press (Android; iOS has none), and the page's router for them: the plain fragment they open with |
 | `src/shared/qr.ts` | QR codes (ISO/IEC 18004) for a URL to open on a phone: byte mode, error correction level M, versions 1–40, the mask with the lowest penalty. One mode and one level. |
 | `src/shared/reviewNotes.ts` | The Review tab's comments (R10, FullReview.tsx; kept by the daemon: core.ts reviewNotesSet) and what happens to them once sent to an agent: stamped sent (its tab, when), then, as that tab's next turn ends (turns.ts) |

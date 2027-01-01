@@ -3,8 +3,8 @@
 // About and Get started (the app menu's). They select and fill in, never start anything: a link from anywhere can't run an agent.
 import type { Block, Inline } from '../../shared/markdown'
 // a bot's tabs, by the words over them (U157): what a link says; the chat is no tab in a place (text.ts botsPlace)
-export type BotTab = 'chat' | 'tasks' | 'work' | 'acts' | 'arts' | 'memory' | 'term' | 'settings'
-const BOT_TAB: Record<string, BotTab> = { tasks: 'tasks', workspaces: 'work', activity: 'acts', artifacts: 'arts', memory: 'memory', terminal: 'term', settings: 'settings' }
+export type BotTab = 'chat' | 'tasks' | 'work' | 'acts' | 'arts' | 'memory' | 'term' | 'settings' | 'vault' /* A341: Settings, at its Vault */
+const BOT_TAB: Record<string, BotTab> = { tasks: 'tasks', workspaces: 'work', activity: 'acts', artifacts: 'arts', memory: 'memory', terminal: 'term', settings: 'settings', vault: 'vault' }
 const botTabOf = (word?: string) => (word && Object.hasOwn(BOT_TAB, word.toLowerCase()) ? BOT_TAB[word.toLowerCase()] : undefined)
 export type Link =
   | { to: 'ws'; ws: string; tab?: string; file?: string; line?: number } // laki://ws/<id>/file?path=…&line=…: that file beside its tabs
@@ -25,6 +25,7 @@ export type Link =
   | { to: 'uikit'; icons?: boolean; can?: boolean } // laki://uikit[/icons|/can]: the UI kit's page, its icon gallery, or What it can do
   | { to: 'glance' } // laki://glance (F283)
   | { to: 'toolbar' } // laki://toolbar: Customize toolbar (View › Customize Toolbar…)
+  | { to: 'flows' } | { to: 'notes' } // laki://workflows, laki://notes: those pages (U182: the menu bar's Go)
   | { to: 'usage'; range?: 'today' } // laki://usage: the Usage page (the menu bar Inbox's Today line); ?range=today: its Today (U90)
   | { to: 'workflows'; id: string; source: 'yours' | 'project'; project?: string; run?: boolean; open?: string } // laki://workflows/<id>?source=yours|project[&project=<id>][&run=1]: Workflows on it, its Run sheet with run (the talk pill's Run <workflow>); &open=<run id>: that run's page (a card's Open its run)
   | { to: 'starters' } // laki://starters: the starter picker (New extension from a starter…); a pick makes one
@@ -94,8 +95,10 @@ export function parseLink(url: string): Link | null {
       return { to: 'usage', ...(q('range') === 'today' && { range: 'today' as const }) }
     case 'specs':
       return arg && (parts[1] === 'spec' || parts[1] === 'brainstorm') && parts[2] && !parts[3] ? { to: 'specs', project: arg, kind: parts[1], slug: parts[2] } : null
+    case 'notes':
+      return { to: 'notes' }
     case 'workflows':
-      return arg ? { to: 'workflows', id: arg, source: q('source') === 'project' ? 'project' : 'yours', ...(q('project') && { project: q('project') }), ...(q('run') === '1' && { run: true }), ...(/^[\w-]{1,80}$/.test(q('open') ?? '') && { open: q('open')! }) } : null
+      return arg ? { to: 'workflows', id: arg, source: q('source') === 'project' ? 'project' : 'yours', ...(q('project') && { project: q('project') }), ...(q('run') === '1' && { run: true }), ...(/^[\w-]{1,80}$/.test(q('open') ?? '') && { open: q('open')! }) } : { to: 'flows' }
   }
   return null
 }

@@ -440,12 +440,13 @@ export function PanelWindow() {
   const preview = (path: string, line?: number, storage?: boolean) => setShown(s => ({ path, line, storage, n: (s?.n ?? 0) + 1 }))
   const revertOk = (file: string, part?: string, uncommitted?: boolean) => ask(part ? `Revert ${part} in ${file.split('/').pop()}?` : `Revert ${file.split('/').pop()}?`, { text: `Back to how it is ${uncommitted ? 'in the last commit' : `on ${w.base ?? 'the base'}`}. Nothing is committed; Undo is in the toast.${agentTabs.some(t => t.status === 'running') ? ' Its agent is working here: it may write it again.' : ''}`, ok: 'Revert', danger: true })
   const redo = (id: string, then?: () => void) => api.call('hunkRedo', { ws, id }).then(() => (then?.(), done('Back as it was')), fail)
-  const fileMenu = (e: ReactMouseEvent, path: string, storage?: boolean) =>
+  const fileMenu = (e: ReactMouseEvent, path: string, storage?: boolean, more: MenuItem[] = []) =>
     openMenu(e, [
       { label: 'Preview', icon: 'eye', run: () => preview(path, undefined, storage) },
       { label: storage ? 'Open' : 'Open in editor', icon: 'file', run: () => void api.call('openIn', { ws, app: storage ? 'default' : 'editor', file: path, storage }).catch(fail) },
       { label: 'Show in Finder', icon: 'folder', run: () => void api.call('openIn', { ws, app: 'finder', file: path, storage }).catch(fail) },
       { label: 'Copy path', icon: 'copy', run: () => void navigator.clipboard.writeText(path).then(() => done('Copied')) },
+      ...more,
     ])
   const papi: PanelApi = {
     files: o => api.call<FileList>('files', { ws, ...o }),
@@ -497,7 +498,8 @@ export function PanelWindow() {
     toPrompt: text => api.call('send', { target: agentTabs[0]?.id ?? ws, text, enter: false }),
     sourceGuess: words => api.call<string[]>('sourceGuess', { ws, words }).catch(() => []),
     sim: <T,>(p: ParamsOf<'sim'>) => api.call<T>('sim', p),
-    menu: (e, path) => fileMenu(e, path),
+    menu: (e, path, _dir, more) => fileMenu(e, path, false, more),
+    ...(hasCap(view, 'file.ops') && { fileOps: () => import('./fileActs').then(m => m.fileActs({ call: (method, p) => api.call(method, { ws, ...p }), fail, tabs: agentTabs, done, redo: (id, then) => api.call('hunkRedo', { ws, id }).then(() => (then(), done('Back as it was'))) })) }),
     look: bridge?.quickLook && !w.host ? (path, storage) => (r => r && bridge!.quickLook!(`${r}/${path}`))(storage ? w.storage : w.path) : undefined,
     drag: bridge?.dragOut && !w.host ? (path, storage) => (r => r && bridge!.dragOut!(`${r}/${path}`, r))(storage ? w.storage : w.path) : undefined,
     web: (path, at, line) => void api.call<{ url: string }>('fileWeb', { ws, path, at, line }).then(r => openExternal(r.url), fail),

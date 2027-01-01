@@ -73,6 +73,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/onePassword.ts` | C57: /secret's 1Password reference (`op://…`), read once with `op` (`opRef`, `opRead`) |
 | `src/daemon/openIn.ts` | Open in, out of core.ts (core re-exports `APPS`, `BROWSERS`, `apps`, `openIn`, `openPath`): the apps a folder or file opens in (`open -a`), an app by another name too (`installedAs`: Cursor, whose shell command is grok-build now), an SSH host's through Remote - SSH, a custom command |
 | `src/daemon/queue.ts` | typing into agents and the queue, out of core.ts (core re-exports all of it): `typeInto` (one message at a time per tab, `noKeys`), `varsIn`/`wsVars`, `send` and `sendMode` (#4: queue, steer, interrupt), `deliver` (the next queued one as a turn ends), `joinTurn` (R165: your own that waited, into the turn under way), `stopAll`/`queueResume`, `queueSet`/`queueNow`/`clearQueue`, Quiet (`dndSet`, `dndDigest`, `dndEnd`), and a usage limit's continue after the reset (`checkLimit`, `fallback`, `watchLimits`; `goOn`: first in the queue instead while a spend cap or a held queue stops it) |
+| `src/daemon/recap.ts` | F123: when a window last left a workspace (`looked`, Workspace.seen) and what came since (`wsRecap`, `prSince`) |
 | `src/daemon/worktreeOps.ts` | a worktree's files, out of core.ts (core re-exports all of it): `worktreeList`/`worktreeImport` (ones made outside Laki), `copyIncludes` and `cloneDirs` (F7: what a new worktree gets), the spare worktree (`spareMake`, `spareTake`, `spareDrop`, `spareTick`), `within`, and what deleting one takes (`wsPeek`, `unsaved`, `unsavedWhy`) |
 | `src/daemon/wsArchive.ts` | a workspace archived, brought back, deleted or repaired, out of core.ts (core re-exports all of it): `stopWs`, `teardown`, `wsRm`, `wsArchive`, `wsRestore`, `wsRepair` |
 | `src/daemon/callers.ts` | who's calling (M5, S1), out of core.ts (core re-exports all of it): `peerWho`/`peerTab`/`peerPid` (the tab a local connection comes from, by its process), `appPeer` (the app's own binary), a terminal of its own (`Term`, `termOk`, `termAllow`, `termRevoke`, `termStart`), `WHO` |
@@ -107,6 +108,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/pr.ts` | branches followed, PR scans, `autoPR` and the PR switches' messages, merge when green, the side panel's PR calls |
 | `src/daemon/gitlab.ts` | GitLab through glab: `forgeOf` (a project's origin), its MR as a `PR` (`forge: 'gitlab'`), pipeline jobs as checks, the MR actions, issues, Ship's `shipMr` |
 | `src/daemon/files.ts` | the diff against the base and its size (`statOf`; its `fp`, a mark of the diff's content, A4), `splitPlan` (X9: laki split --dry's files and their imports for shared/split.ts), Changes' revert and redo, the side panel's files; `mergeCheck` (#C1): where merging the base in conflicts, each file's places and kind |
+| `src/daemon/fileMoves.ts` | U184: the Files tab's rename, duplicate and delete (`fileMove`, `fileCopy`, `fileRm`), its Undo kept by files.ts `keepUndo` |
 | `src/daemon/db.ts` | #1: a SQLite database for Files (fileRead's `db`, `dbRead`): its tables with their counts and schema, a table's first 200 rows sorted and filtered, a SELECT-only query; read-only `node:sqlite`; pure; run in a worker (`dbWorker.ts`, files.ts' `dbOf`: 5 s, 256 MB) |
 | `src/daemon/dbWorker.ts` | `dbRead` off the daemon's main thread (`out/main/dbWorker.js`) |
 | `src/daemon/flowSamples.ts` | each event's fields on a made-up PR and workspace, for a workflow tried on one nothing sent yet (`flowEvent`) |
@@ -173,6 +175,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/widgets.ts` | widgets: folders, storage, fetch on schedule, actions, a JS widget's page; it re-exports the six below, so `widgets.X` reaches them |
 | `src/daemon/widgetLock.ts` | F132: an extension's action's `lock`: one at a time, 5 waiting, then busy |
 | `src/daemon/widgetLogs.ts` | an extension's log file: its runs' stderr, Laki's lines, `laki widget log` |
+| `src/daemon/widgetPicks.ts` | F263: an extension's settings you pick: a folder, a project, a branch, as its commands get them (`pickedOf`), what Check says of one gone (`pickProblems`) |
 | `src/daemon/widgetEvents.ts` | events and their handlers, gates before a ship, merge or archive, streams |
 | `src/daemon/toolOut.ts` | F128: an extension tool's output for an agent: its start, and all of a long one in a file |
 | `src/daemon/widgetSpend.ts` | F135: an extension's agent runs a day: what they cost, the limit you set |
@@ -236,6 +239,10 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/botOlder.ts` | A192: a bot's closed threads past 30, kept among its previous chats (`threadOlder`, `olderNames`), 200 MB a bot, the oldest to the Trash |
 | `src/daemon/botHalt.ts` | A185: what a bot missed while your Stop held it (`Bot.halted`): `halt` keeps it, `haltHeard` (your message), `haltBack` (its turn's folded Laki line) |
 | `src/daemon/botWhen.ts` | A188: a bot's check-in on a PR, an issue, a release, a workspace or its checks: `whenSet` (looks once first), `whenTick` (each every 5 minutes, no model), `whenOver` |
+| `src/daemon/joinShell.ts` | A356: a shell's command or a script's tab a bot waits on (`laki_bot_wake` `tabs`): `cmdPart` (joinHooks.cmd), `cmdEnded` (scriptEnd.ts `endHooks`), `cmdFresh`; exit code and time, never its output |
+| `src/daemon/heldValues.ts` | S116: Hide secrets' held values masked in what Laki hands an agent, a bot or a client (`heldMaskDeep`: main.ts `call`; `heldMask`: a Done check's output, a failed setup script's lines); in memory only |
+| `src/daemon/askOver.ts` | A357: a bot takes back its own open card (`laki_ask` `withdraw`) or puts another in its place (`replace`): `swapAsk` round `aiQuestion`; the old one stays, its buttons dead (`AiAsk.over`) |
+| `src/daemon/runLook.ts` | A356: a release from Laki under way, read from its `run.json` (`runLook`) while a bot waits on it (botWhen.ts kind `run`): its stage, its question, its end |
 | `src/daemon/factLook.ts` | whether something waited for still holds, read by Laki itself (`holds`, `releaseRepo`, `releasesOf`): a skipped run's reason (R173) and botWhen.ts' |
 | `src/daemon/botTrash.ts` | A191: a deleted bot kept 30 days in `bots-deleted` (`botKeep`), its list and `botRestore`, then to the Trash (`botTrashTick`) |
 | `src/daemon/botCapEnd.ts` | A332: a bot's turn that reached its Spend a day or month while it ran: its words and card (`cappedEnd`), Add $n and go on (`capPick`) |
@@ -272,11 +279,13 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/envKeys.ts` | secret-looking env values (Settings', a profile's, a project's, its MCP servers') and the phone push's URL kept by keychain.ts, state.json with their names only (null): restored as it loads, stored and stripped as it saves, a v1 state's moved in; `laki backup`'s manifest names them |
 | `src/daemon/chatKeep.ts` | A138: what a chat drops past KEEP lines kept in one file a chat (`chatCut`, `cutAt`: at a turn's start, 100 at a time; `keepLines`, written before the chat's own), a bot's under its Previous chats, the AI page's among its earlier ones; those earlier ones' files (`shelve`, `readPast`, `pastList`) |
 | `src/daemon/aiSeen.ts` | A133: what a CLI's session hasn't heard of its chat (a fallback, another profile, one that's gone), told as data before the ask |
+| `src/daemon/aiSum.ts` | What a chat's model isn't sent of it, as a note: first words or one kept summary (A8 `leftOut`, `leftNote`); A358: a bot's own turn's short context (`shortOf`, `shortNote`, `shortTold`) |
 | `src/daemon/ai.ts` | Laki AI: OpenRouter's tool loop, claude -p and codex exec with `laki mcp`, the conversation, the key, the call log |
 | `src/daemon/appleModel.ts` | Laki AI's quick asks on Apple's on-device model (native/laki-model.swift beside the app's binary): its state, one ask; off a Mac none |
 | `src/daemon/aiAcp.ts` | Laki AI over ACP: Grok (`grok agent stdio`), Antigravity (`agy acp`), OpenCode (`opencode acp`) on the user's plan: `acpTurn` (one turn: Laki's `laki mcp` in session/new's mcpServers, its chat loaded, each held to Laki's tools as it can be: grok's agent profile, opencode's OPENCODE_CONFIG_CONTENT; agy's own tools as its settings say), `lakiName`, `acpFailed` (aiBackends' status); the spike's findings at its top |
 | `src/daemon/acp.ts` | ACP agents (Labs): a command profile with `acp`, spoken to over the Agent Client Protocol v1 on its stdio; `AcpPty` is its Session's pty (prompts, permission menus, Stop), its words the Reader's (`acpChat`), its turns hooks (`docs/dev/agents.md`) |
 | `src/daemon/session.ts` | node-pty + headless mirror, snapshot, attach/detach, responder; an agent's turn as the mirror keeps it (A1, reply.ts) |
+| `src/daemon/shellMarks.ts` | F118: what makes a shell tab's zsh, bash or fish print OSC 133 marks: its files in `<data>/shell`, arguments and environment |
 | `src/daemon/issueStart.ts` | a workspace from an issue (`--issue`): its prompt with the issue's text and comments fenced, its pictures saved (F105) |
 | `src/daemon/ptyDied.ts` | R175: the pty host died: which tabs come back by themselves (core's `restoreLost`), their screens and folders kept first, the one notice; a second death in a minute starts nothing |
 | `src/daemon/ptyHost.ts` | the daemon's side of the pty host: its connection, started when missing, a `HostPty` per terminal as Session's `Pty` |
@@ -322,4 +331,5 @@ redirect followed, 2 MB read at most, `conn.ts` `readCapped`), kept 15 minutes, 
 | `src/daemon/stopWhy.ts` | R367: every turn Laki stops (`stopTurn`): who and why on its tab (`Tab.stopped`) before the Esc; `stopBy`, `escBy`, `stopScan` |
 | `src/daemon/issueTaken.ts` | A195: a bot's `wsNew` for an issue somebody is on: refused with where, who and the PR, unless with `why`; claimed till it's saved (`issueClaim`, main.ts' call) |
 | `src/daemon/stuckTask.ts` | R12, A196: a bot's task that waits with nothing to bring it back: its bot asked once, then the user's (`stuckTick`, `stuckOf`, `botTaskStuck`) |
+| `src/daemon/taskDue.ts` | A342: a bot's task with a time it is due by: read, its bot woken once before it (`dueTick`), overdue (`overdue`, stuckTask.ts' row) |
 | `src/daemon/botDigest.ts` | U12, A197: While you were away: each bot's acts, `Done:` lines and failures since a time, its threads' too (`botsDigest`, `doneLines`) |

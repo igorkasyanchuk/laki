@@ -86,6 +86,7 @@ test("U179: the workflow editor's own ⌘Z is never the last archive's: it marks
   assert.match(src('keydown.ts'), /k === 'z'[^\n]*!ownUndo\(\)/)
   // an Undo that drops its promise says Undone when it was refused, and the next ⌘Z takes back something older (recent.ts)
   for (const f of ['App.tsx', 'WsRemove.tsx', 'PanelApis.tsx', 'Sidebar.tsx', 'Body.tsx', 'Board.tsx', 'Workflows.tsx', 'ExtCfg.tsx']) assert.doesNotMatch(src(f), /(?:toast|done)\([^\n]*, \(\) => void (?:queueSave|redo|restore|Promise\.all|api\.add|(?:api\.)?call\('(?:wsTrashRestore|wsRestore|flowRestore|widgetRestore|leftoverBack|fileWrite|hunkRedo|queueSet))/, f)
+  for (const f of ['PanelApis.tsx', 'NewWindow.tsx']) assert.match(src(f), /fileOps: [^\n]*redo: \(id, then\) => (?!void)/, `${f}: a delete's Undo (fileActs.ts)`)
 })
 
 test("U181: each page with a filter marks it for ⌘F (keydown.ts), and names the key that's bound", () => {
@@ -115,4 +116,20 @@ test("U193: silent: a toggle that only changes color is found; one that says its
 test('U193: no button in the renderer shows its state by its color alone', () => {
   const found = readdirSync(dir).filter(f => f.endsWith('.tsx')).flatMap(f => silent(readFileSync(join(dir, f), 'utf8')).map(c => `${f} ${c}`))
   assert.deepEqual(found, ONLY_COLOR, 'say it: aria-pressed (IconButton `on`, Seg), aria-current (`page`) or aria-expanded; one gone: take it off the list')
+})
+
+test('U183: the sidebar’s list and the Files tab are trees with the same keys', () => {
+  const src = (f: string) => readFileSync(join(dir, f), 'utf8')
+  assert.match(src('Sidebar.tsx'), /role="tree" aria-label="Workspaces"[^\n]*treeKey\(e\)/)
+  assert.match(src('FilesTab.tsx'), /className="sp-body sp-tree"\s+role="tree"[\s\S]{0,1500}treeKey\(e, \{/)
+  assert.match(src('FilesTab.tsx'), /tabIndex: p === stop \? 0 : -1, 'aria-level': level, 'aria-selected': p === sel, 'aria-expanded': open/)
+})
+
+test('U304: a spec, a bot’s chat, Laki AI and a run’s page each have ⌘F’s find bar, by their own words', () => {
+  for (const [f, what] of [['Specs.tsx', '`this ${p.kind}`'], ['Bots.tsx', '"this chat"'], ['Ai.tsx', '"this chat"'], ['Workflows.tsx', '"this run"']]) {
+    const src = readFileSync(join(dir, f), 'utf8')
+    assert.equal(src.split('data-find="page"').length, 2, f)
+    assert.ok(new RegExp(`data-find="page">\\s*<DiffFind at=\\{\\w+\\} what=\\{?${what.replace(/[`${}.]/g, '\\$&')}`).test(src), f)
+  }
+  assert.match(readFileSync(join(dir, 'Workflows.tsx'), 'utf8'), /className="wf-log-find" data-page-find/)
 })

@@ -29,6 +29,7 @@ import { outView } from './shownView'
 import { CsvTable } from './SidePanel'
 import { csvSep, jsonOf, parseCsv, shortPath } from './text'
 import { keyTip, chooseRows, Edge, Ghosts, ask, Icon, IconButton, keep, load as stored, type MenuItem, Page, ScrollEdge, useMenu } from './ui'
+import { DiffFind } from './Diff'
 
 const JsonView = lazy(() => import('./JsonView')) // F70: with the first .json
 
@@ -310,6 +311,7 @@ const REFUSED = /^(Laki AI is|ask something|the AI is still|no OpenRouter|not co
 const StillEditor = memo(SpecEditor, () => true)
 
 function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone, onMade }: { at: Ref; width: PlanWidth; api: SpecsApi; projectName: string; onTitle: (t: string) => void; onSaved: () => void; onGone: () => void; onMade?: (p: Plan) => void /* a spec made of it: open it */ }) {
+  const text = useRef<HTMLDivElement>(null) // ⌘F's (U304)
   const [got, setGot] = useState<Got | null>(null)
   const apiNow = useRef(api) // the editor is drawn once (StillEditor): its @ reads the page's latest
   apiNow.current = api
@@ -474,7 +476,8 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone, onMad
   return (
     <div className={`plan w-${width} ${chatOn ? 'with-chat' : ''}`} style={chatOn ? ({ '--chat-w': `${chatW}px` } as React.CSSProperties) : undefined}>
       {chatOn && !ownBot && <Edge x={{ right: chatW + 12 }} to={(x, box) => setChatW(chatWidth(box.right - x - 6))} done={() => keep(CHAT_W, chatW)} reset={() => (setChatW(CHAT_W_INIT), keep(CHAT_W, CHAT_W_INIT))} init={CHAT_W_INIT} />}
-      <div className="plan-main">
+      <div className="plan-main" ref={text} data-find="page">
+      <DiffFind at={text} what={`this ${p.kind}`} />
       <div className="plan-head">
         <input
           className="plan-title"

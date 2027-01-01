@@ -17,7 +17,7 @@ export const WIDGET_SCHEMA_URL = `${REPO.replace('https://github.com/', 'https:/
 export const SIZES_ACROSS = [1, 2, 3, 4] // the sidebar's grid: 4 cells across
 export const SIZES_DOWN = [0.5, 1, 2, 3, 4]
 export const VIEWS = ['s', 'm', 'l']
-export const SPEC_TYPES = ['text', 'number', 'bool', 'choice', 'list', 'secret']
+export const SPEC_TYPES = ['text', 'number', 'bool', 'choice', 'list', 'secret', 'folder', 'project', 'branch']
 // a setting's name that says it holds a key: the inspector's Env masks it, check says make it a secret
 export const SECRET = /token|secret|key|password/i
 
@@ -32,7 +32,7 @@ const SPEC: J = {
       type: 'object',
       additionalProperties: false,
       properties: {
-        type: { enum: SPEC_TYPES, description: 'text, number, bool (a switch), choice (one of choices), list (chips) or secret (a token: kept out of the app, given only to its fetch and actions)' },
+        type: { enum: SPEC_TYPES, description: 'text, number, bool (a switch), choice (one of choices), list (chips), secret (a token: kept out of the app, given only to its fetch and actions), or one you pick: folder (its commands get the full path), project (its folder, and its id in $WIDGET_<NAME>_ID) or branch (of the project setting beside it)' },
         label: str('Its name in Settings'),
         hint: str('A line under it'),
         default: { description: 'Its value until set' },

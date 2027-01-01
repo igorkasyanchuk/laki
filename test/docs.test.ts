@@ -29,7 +29,7 @@ test("the docs' numbers: API's range and last entry, the achievements, the theme
 // E12: every file or folder the daemon makes in the data folder is named on docs/trust.md; these say why they aren't: made
 // again from something else, gone within a run, or the test rig's
 const DATA_UNSAID = new Set([
-  'ai', 'check', 'claude-plugin', 'cloudflared', 'gh-shim', 'hooks-late', 'login-path', 'models-cache.json', 'opencode', 'pi', 'scratch', 'shared-skills', 'ssh', 'statusline', 'statusline.sh', 'tool-gates', // Laki's own plumbing: no words of yours
+  'ai', 'check', 'claude-plugin', 'cloudflared', 'gh-shim', 'hooks-late', 'login-path', 'models-cache.json', 'opencode', 'pi', 'scratch', 'shared-skills', 'shell', 'ssh', 'statusline', 'statusline.sh', 'tool-gates', // Laki's own plumbing: no words of yours
   'children.json', 'daemon.lock', 'hook-deliveries.json', 'mcp-share.key', 'net-proxy.json', 'pty.json', 'starts.json', // what runs now
   '.backup-', '.restore-', 'trash', // a backup or a restore under way; Linux's Trash
   'flows', 'sessions', 'projects', // a run's scratch; an agent's own folders (an account's)
@@ -239,6 +239,7 @@ const MAX_LINES: [string, number][] = [
   ['src/renderer/src/Settings.tsx', 3070], // SETTINGS_MAX
   ['src/renderer/src/App.tsx', 2400], // APP_MAX
   ['src/renderer/src/styles.css', 4500], // STYLES_MAX
+  ['src/renderer/src/panels.tsx', 3150], // a dialog opened now and then: panelsRare.tsx (F271)
   ['src/renderer/src/Workflows.tsx', 2400], // the inspector: WorkflowsInspector.tsx (E3)
   ['src/daemon/workflow.ts', 2950],
   ['src/daemon/ai.ts', 2700],

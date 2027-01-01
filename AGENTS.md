@@ -62,7 +62,7 @@ npm run dev                       # Electron + renderer dev server on :5199
   `codesign --verify --deep --strict` on the built app must pass. `npm run release` overrides it with the Developer ID
   in the Keychain (`.env`'s `LAKI_SIGN_ID`, gitignored: `.env.example`), the hardened runtime and notarization (`laki-notary`): what goes to
   `igorkasyanchuk/laki-releases`, a plain double-click everywhere.
-- package.json's `overrides` (build tools only; why each, when to drop: `docs/release.md`): minimatch 7–11.0.0 to 11, glob to 14
+- package.json's `overrides` (build tools only; why each, when to drop: `docs/release.md`): minimatch 7–11.0.0 to 11, glob to 15
   with `@electron/asar` 4 (3.x hangs on it), tar 8.
 - Licenses: each build writes `out/renderer/THIRD_PARTY_NOTICES.txt` (electron.vite.config.ts' `notices`: every npm
   package in a bundle, the daemon's `dependencies` and Electron, each with its own license files, then the fonts'
@@ -94,7 +94,7 @@ for the part you change, and keep it up to date with the change.
 
 - [docs/dev/api.md](docs/dev/api.md): the daemon's API (`src/daemon/main.ts` `api`): each method over `/rpc` and the
   WebSocket, its events and the view; `laki mcp`, the MCP server.
-- [docs/api-history.md](docs/api-history.md): what each `API` number added, 1 to 525. Bump `API` (`src/shared/types.ts`)
+- [docs/api-history.md](docs/api-history.md): what each `API` number added, 1 to 539. Bump `API` (`src/shared/types.ts`)
   when the renderer starts relying on a new method or daemon behavior (a setting needs no bump); the next one goes at its end.
 - [docs/dev/agents.md](docs/dev/agents.md): profiles and accounts, layouts, agent variables, turns, asks, sessions, sleep,
   terminal queries, agents and their hooks, projects and their trust, presets, interrupts, resume after a restart.

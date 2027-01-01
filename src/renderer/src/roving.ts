@@ -9,6 +9,22 @@ export function rovingNext(key: string, at: number, n: number): number | undefin
   if (key === 'Home') return 0
   if (key === 'End') return n - 1
 }
+// A tree by keys (U42 the JSON view, U11 the sidebar's list, U183 the Files tab): where a key goes from row i of the rows drawn (level: 1 and up; open: one with rows of its own,
+// unset for a plain one): a row's number, or 'flip' (fold or open it); undefined: not a key of the tree's, or nowhere to go
+export type TreeRow = { level: number; open?: boolean }
+export function nextRow(rows: TreeRow[], i: number, key: string): number | 'flip' | undefined {
+  const row = rows[i]
+  if (!row) return
+  if (key === 'ArrowDown') return i + 1 < rows.length ? i + 1 : i
+  if (key === 'ArrowUp') return Math.max(0, i - 1)
+  if (key === 'Home') return 0
+  if (key === 'End') return rows.length - 1
+  if (key === 'ArrowRight') return row.open === false ? 'flip' : row.open && rows[i + 1]?.level > row.level ? i + 1 : i
+  if (key === 'ArrowLeft') return row.open ? 'flip' : (up => (up < 0 ? i : up))(rows.findLastIndex((r, j) => j < i && r.level < row.level))
+}
+// U304: what ⌘F opens on a page over the tabs: the find bar of the text last clicked in, the page's filter when it shows one,
+// else the find bar of its text; none of them: the key goes on
+export const pageFindAt = (o: { last: boolean; filter: boolean; text: boolean }) => (o.last ? 'last' : o.filter ? 'filter' : o.text ? 'text' : undefined)
 // V60: ⌘1…⌘9 on a page of tabs (My Desk's): the n-th of n, else none
 export const digitTab = (key: string, n: number) => (/^[1-9]$/.test(key) && Number(key) <= n ? Number(key) - 1 : undefined)
 // U305: ⇧⌘] and ⇧⌘[: the tab after or before the one in front, round the ends; undefined: no other one

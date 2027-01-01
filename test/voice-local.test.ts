@@ -2,6 +2,8 @@
 // stopped when idle; one that doesn't start: the program, nothing said
 import assert from 'node:assert/strict'
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -53,6 +55,32 @@ test('B3: a whisper-server beside whisper-cli: started at the first recording on
   assert.equal((await rig.rpc('voiceText', { audio: wav })).text, 'deploy the checkout flow to staging')
   assert.equal(lines('whisper-cli').length, 1, 'the program instead')
   await until(() => gone(lines('whisper-server start')[1].pid), 'the warm one for the other model stopped')
+})
+
+test('B42: a recording the cloud failed on: the same one sent again is written down; by the Whisper here for that call alone; never kept by the daemon', async t => {
+  const got: string[] = []
+  const cloud = createServer((q, r) => {
+    let body = ''
+    q.on('data', c => (body += c)).on('end', () => {
+      got.push(JSON.parse(body).input_audio.data)
+      r.writeHead(got.length === 1 ? 402 : 200, { 'content-type': 'application/json' }).end(JSON.stringify(got.length === 1 ? { error: { message: 'out of credits' } } : { text: 'ship it' }))
+    })
+  }).listen(0, '127.0.0.1')
+  await new Promise(ok => cloud.once('listening', ok))
+  t.after(() => void cloud.close())
+  const rig = await fresh(t, { env: { LAKI_AI_API: `http://127.0.0.1:${(cloud.address() as AddressInfo).port}` } })
+  await rig.rpc('aiKey', { key: ['fake', 'key'].join('-') })
+  const model = join(rig.home, 'ggml-base.bin')
+  writeFileSync(model, 'fake model')
+  await rig.rpc('settingsSet', { voice: { engine: 'cloud', localCmd: join(import.meta.dirname, 'fakes', 'whisper-cli'), localModel: model } })
+  const wav = Buffer.from('RIFF fake wav of B42').toString('base64')
+  await assert.rejects(rig.rpc('voiceText', { audio: wav }), /out of credits/)
+  assert.equal((await rig.rpc('voiceText', { audio: wav })).text, 'ship it')
+  assert.deepEqual(got, [wav, wav], 'the same recording')
+  assert.equal((await rig.rpc('voiceLocalFind')).need, undefined)
+  assert.equal((await rig.rpc('voiceText', { audio: wav, engine: 'local' })).text, 'deploy the checkout flow to staging')
+  assert.equal(got.length, 2, 'the cloud not asked')
+  assert.equal((await rig.rpc('state')).settings.voice.engine, 'cloud')
 })
 
 // S29: another program on the port Laki found free for it, there first (the fake one starts it, then ends as a bind that

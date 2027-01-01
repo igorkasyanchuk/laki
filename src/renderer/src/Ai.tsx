@@ -29,6 +29,7 @@ import './ai.css'
 import { bulkRisk, clock, dayClock, said, withBotMentions, withQuote } from './text'
 import { CHAT_ANSWER, ReaderReply } from './SelPill'
 import { chatActs } from './UserMsg'
+import { DiffFind } from './Diff'
 
 type AiData = { webOff?: true /* C45: its codex can turn web search off for one ask */; chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; earlier?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
 
@@ -259,7 +260,8 @@ export function AiPage({
   const thread = (
           <AiView.Provider value={view}>
           <ChatAct.Provider value={chatUi}>
-            <div className="ai-thread" role="region" aria-label="Chat with Laki AI" ref={threadEl}>
+            <div className="ai-thread" role="region" aria-label="Chat with Laki AI" ref={threadEl} data-find="page">
+              <DiffFind at={threadEl} what="this chat" />
               <ReaderReply scroll={threadEl} answer={CHAT_ANSWER} onReply={words => (setText(had => withQuote(had, words)), focusComposer(threadEl.current))} />
               <ScrollEdge glass />
               <div className="ai-col">
@@ -719,7 +721,7 @@ function AskMany({ ask, busy, onSend }: { ask: AiAsk; busy: boolean; onSend: (pi
     return (
       <div className="ask-many-done muted small">
         <Icon name="check" size={11} />
-        <span>{ask.picks ? ask.picks.map((n, i) => (n === null ? 'skipped' : qs[i].options[n])).join(' · ') : `${qs.length} questions: ${ask.picked}`}</span>
+        <span>{ask.over ? ask.picked : ask.picks ? ask.picks.map((n, i) => (n === null ? 'skipped' : qs[i].options[n])).join(' · ') : `${qs.length} questions: ${ask.picked}`}</span>
       </div>
     )
   const set = (i: number, n: number | null) => setPicks(p => p.map((x, j) => (j === i ? n : x)))
@@ -791,10 +793,11 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
   const may = (n: number) => kind !== 'batch' || batchMay(m.ask!.act!.text, n, !!bridge, api.answerOnly) // S85
   const [secret, setSecret] = useState('')
   const [inBody, setInBody] = useState(false) // May go in the body: the user's tick here, never the bot's word
+  const [ends, setEnds] = useState('') // A341: the day it ends, if you know it
   const [vaultErr, setVaultErr] = useState('')
   const pick = (n: number) =>
     vault && n === 0
-      ? void (({ name, note, sites }: { name: string; note?: string; sites: string[] }) => api.call('botVaultSet', { id: vault.id, name, note, sites, value: secret, body: inBody }))(JSON.parse(vault.text ?? '{}')).then(() => (setSecret(''), onPick(m.ask!.id, 0)), (e: Error) => setVaultErr(e.message))
+      ? void (({ name, note, sites }: { name: string; note?: string; sites: string[] }) => api.call('botVaultSet', { id: vault.id, name, note, sites, value: secret, body: inBody, ...(ends && { ends }) }))(JSON.parse(vault.text ?? '{}')).then(() => (setSecret(''), onPick(m.ask!.id, 0)), (e: Error) => setVaultErr(e.message))
       : onPick(m.ask!.id, n, items && n === 0 && off.size ? ticked.map(i => i.id) : undefined)
   if (m.role === 'error')
     return (
@@ -810,6 +813,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
         <summary>
           {at}
           <b>Laki</b> {lakiLines(m.text)}
+          {m.spent && <span className="muted" data-tip="What the turn this began took: tokens in and out, and their price when it's known"> · {tokens(m.spent.tokens)}{m.spent.plan ? ' · in your plan' : m.spent.usd !== undefined ? ` · $${m.spent.usd.toFixed(2)}` : ''}</span>}
         </summary>
         <UiBlocks.Provider value={draw}>
           <Markdown src={uiCap(m.text.split('\n').slice(1).join('\n'))} chat />
@@ -889,6 +893,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
           <div className="ai-vault">
             {!bridge && <span className="muted small">Type it in Laki on your Mac.</span>}
             <input type="password" autoComplete="off" disabled={!bridge} value={secret} placeholder={`${vault.label}'s value`} aria-label={`${vault.label}'s value`} onChange={e => setSecret(e.target.value)} />
+            {bridge && (view?.api ?? 0) >= 532 && <label className="row small" title="Optional: Laki tells you 14 days before">Ends <input type="date" value={ends} onChange={e => setEnds(e.target.value)} /></label>}
             <label className="check-row small">
               <input type="checkbox" checked={inBody} onChange={e => setInBody(e.target.checked)} /> May go in the body
             </label>
@@ -918,6 +923,7 @@ export function Message({ m, link, busy, onPick, stamp, act, foot }: { m: AiMsg;
                 </span>
               </button>
             ))}
+            {m.ask.over && <span className="muted small">{m.ask.picked}</span>}
             {!answered && !m.ask.options.every((_, n) => may(n)) && <span className="muted small">The rest is answered in Laki on your Mac.</span>}
           </div>
         )}

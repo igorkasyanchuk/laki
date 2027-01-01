@@ -207,3 +207,6 @@ the run asks you. No form: it goes on at once (no window open: said in the log).
 as with no window open (its `waiting` event and `flowAsk`'s push: W67; a restart: neither). Its controller in
 `calls` closes the window with the run (`kill0`). Only words: `{ ev: 'flow', kind: 'show' }` as before. Simulated: the
 form's defaults. `test/workflow.test.ts`.
+
+**Blocks copied** (U306, shared/flowCopy.ts, pure): `copyBlocks` (as drawn, never the start) and `pasteBlocks` (free ids through `renameBlock`, so exits, sessions and `{{steps.<id>…}}` between them follow; a way to another block goes; past `MAX_BLOCKS` it throws why).
+The Editor's `put` is the one edit behind ⌘V, ⌘D and *Duplicate*; `clipboard` is the window's, the file's text goes to the system's.

@@ -224,12 +224,17 @@ html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparen
 @keyframes snap-in { from { opacity: var(--snap-dim); } }
 .splash-problem { max-width: 420px; margin: 8px 16px 0; padding: var(--sp-4) var(--sp-5); text-align: center; color: var(--fg); background: var(--panel); border: 1px solid var(--waiting); border-radius: var(--radius); }
 .splash:not(.pinning) { position: relative; isolation: isolate; } /* the body's background under it: a gradient theme's, glass */
-.splash:not(.pinning)::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 60% 45% at 50% 20%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%), radial-gradient(color-mix(in srgb, var(--fg) 8%, transparent) 1px, transparent 1.5px) 0 0 / 22px 22px; mask-image: radial-gradient(ellipse 70% 65% at 50% 45%, #000, transparent 80%); }
-/* the loading splash (panels.tsx Loading): the mark in a turning arc, the steps, a tip that changes (each fades in) */
+.splash:not(.pinning)::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 60% 45% at 50% 20%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%); mask-image: radial-gradient(ellipse 70% 65% at 50% 45%, #000, transparent 80%); }
+/* the loading splash (panels.tsx Loading): the mark, the steps, a tip that changes (each fades in); behind them dots that
+   drift a cell a turn, so with no seam, and three thin lines that cross (V132). The mask is on their box, which stands */
+.loading-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000, transparent 85%); animation: ask-fade 0.4s 0.15s both; }
+.loading-bg i { position: absolute; top: 24%; left: 6%; width: 38vw; height: 1px; rotate: -14deg; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: loading-cross 11s linear infinite; }
+.loading-bg i:nth-child(2) { top: 58%; left: 48%; rotate: 14deg; animation-duration: 15s; animation-delay: -6s; }
+.loading-bg i:nth-child(3) { top: 78%; left: 28%; rotate: -5deg; animation-duration: 19s; animation-delay: -13s; }
+.loading-bg b { position: absolute; inset: -22px; background: radial-gradient(color-mix(in srgb, var(--fg) 18%, transparent) 1px, transparent 1.5px) 0 0 / 22px 22px; animation: loading-dots 5s linear infinite; }
 .loading { display: flex; flex-direction: column; align-items: center; gap: var(--sp-5); padding: 0 var(--sp-6); animation: loading-in 0.4s 0.15s both; } /* a load that's quick never shows it */
 .loading-mark { position: relative; width: 132px; height: 132px; display: grid; place-items: center; }
 .loading-mark img { width: 96px; height: 96px; filter: drop-shadow(0 12px 28px rgba(255, 122, 69, 0.22)); animation: loading-float 3s ease-in-out infinite; }
-.loading-ring { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 62%, color-mix(in srgb, var(--accent) 80%, transparent) 92%, transparent 100%); mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); animation: loading-spin 1.4s linear infinite; }
 .loading-word { font-size: 26px; font-weight: 700; letter-spacing: 0.14em; padding-left: 0.14em; }
 .loading-steps { display: flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-2); color: var(--muted); }
 .loading-steps > span { display: inline-flex; align-items: center; gap: var(--sp-3); }
@@ -241,11 +246,12 @@ html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparen
 .loading-tip { display: flex; align-items: flex-start; gap: var(--sp-4); max-width: 360px; margin-top: 18px; padding: var(--sp-4) var(--sp-5); font-size: var(--fs-3); line-height: 1.5; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 85%, transparent); animation: loading-in 0.5s both; }
 .loading-tip kbd { margin-left: 4px; padding: 0 var(--sp-3); font: var(--fs-1) var(--mono, ui-monospace, monospace); border: 1px solid var(--line); border-radius: var(--r-s); color: var(--muted); }
 .loading-tip-icon { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--accent-ink, var(--accent)); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-@keyframes loading-spin { to { transform: rotate(1turn); } }
+@keyframes loading-cross { from { transform: translateX(-95vw); } to { transform: translateX(95vw); } }
+@keyframes loading-dots { to { transform: translate(22px, 22px); } }
 @keyframes loading-float { 50% { transform: translateY(-5px); } }
 @keyframes loading-pulse { 50% { transform: scale(0.6); opacity: 0.5; } }
 @keyframes loading-in { from { opacity: 0; transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .loading, .loading-tip, .loading-mark img, .loading-ring, .loading-steps .now i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .loading, .loading-tip, .loading-mark img, .loading-bg, .loading-bg i, .loading-bg b, .loading-steps .now i { animation: none; } }
 /* the remote page's PIN (App's PinForm): one solid card on the theme's background, a soft light from above and a faint
    dot grid; Laki's mark and Remote access at its top, a lock in a ring that fills a sixth per digit, the PIN in six boxes
    (one input over them: paste and one-time-code autofill work), the accent's button. It rises in as it opens; a wrong PIN
@@ -494,6 +500,7 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
 .ib.widget-foot { position: relative; }
 .ib.widget-foot .widget-badge { margin-left: 2px; }
 .widget-dot.bad { background: var(--error); }
+button.widget-dot { padding: 0; border: 0; cursor: pointer; } button.widget-dot::after { content: ''; position: absolute; inset: -6px; } /* F261 */
 .widget-msg { position: absolute; inset: 0; padding: var(--sp-3); overflow: auto; background: var(--panel); }
 .widget-parked { position: absolute; inset: 0; width: 100%; background: none; border: 1px dashed var(--line); border-radius: inherit; }
 .modal.widget-modal { width: 760px; height: 70vh; padding: 0; }
@@ -1404,6 +1411,10 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .diff-find-at { position: sticky; top: 0; height: 0; z-index: 6; }
 .diff-find-at .find { top: 6px; right: 10px; }
 .diff-find-at .find input { width: 170px; }
+.find-ticks { position: absolute; top: 0; right: 0; } /* U369 */
+.find-ticks i { position: absolute; right: 0; width: 10px; height: 2px; background: var(--find); cursor: pointer; }
+.find-ticks i::after { content: ''; position: absolute; inset: -2px 0; }
+.find-ticks i.on { z-index: 1; width: 14px; background: var(--accent); }
 ::highlight(laki-find) { background-color: var(--find); color: #000; }
 ::highlight(laki-find-on) { background-color: var(--find-active); color: #000; }
 /* the context meter's What fills it (Usage.tsx ctxItems): each part's mark, as in its bar */
@@ -1779,7 +1790,7 @@ button.fold-more { padding: 0; min-height: 20px; font-size: var(--fs-2); }
 .sp-tools > svg { margin: 0 4px 0 2px; flex: none; }
 .sp-tools input { flex: 1; min-width: 0; border: none; background: none; padding: var(--sp-2) var(--sp-1); }
 .sp-make { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-2); }
-.sp-make input { padding: var(--sp-2) var(--sp-3); }
+.sp-make input { padding: var(--sp-2) var(--sp-3); } .sp-ren { flex: 1; min-width: 0; height: var(--h-s); padding: 0 var(--sp-2); font: inherit; }
 .sp-body { flex: 1; overflow: auto; min-height: 0; padding: var(--sp-2) 0 20px; }
 .sp-body.info-body { padding: var(--sp-2) var(--sp-5) 20px; }
 .sp-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-4) var(--sp-1) var(--sp-4); font-size: var(--fs-3); cursor: var(--cur-act); white-space: nowrap; color: var(--fg); }
@@ -2458,7 +2469,7 @@ html[data-motion='none'] .app.phone-bar-on > .phone-bar { transition: none; }
 .sb-phone .sb-branch { min-width: 0; overflow: hidden; }
 .sb-phone .pr-status { flex: none; }
 .sb-phone .pr-status :is(.pr-conflict, .pr-stuck, .muted) { display: none; } /* in ⋯ */
-.sb-phone .sb-more { flex: none; display: inline-flex; align-items: center; justify-content: center; height: var(--h-s); min-width: var(--h-s); padding: 0 var(--sp-2); border-radius: var(--r-pill); color: var(--fg); }
+.status .sb-more { flex: none; display: inline-flex; align-items: center; justify-content: center; height: var(--h-s); min-width: var(--h-s); padding: 0 var(--sp-2); border-radius: var(--r-pill); color: var(--fg); }
 .narrow .settings-body { flex-direction: column; }
 .narrow .settings-nav { width: auto; flex-direction: row; overflow-x: auto; padding: var(--sp-3); border-right: none; border-bottom: 1px solid var(--line); scrollbar-width: none; }
 .narrow .settings-nav > button { flex: none; }
@@ -3953,6 +3964,9 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 .status .sb-group.capsule { border-color: color-mix(in srgb, var(--surface-edge) 55%, transparent); background: color-mix(in srgb, var(--ws) var(--ws-mix), color-mix(in srgb, var(--proj) var(--proj-mix), color-mix(in srgb, var(--panel) calc(var(--surface-a) * 0.7), transparent))); transition: border-color var(--t-mid) var(--ease-out), background-color var(--t-mid) var(--ease-out); }
 .status .sb-group.capsule:is(:hover, :focus-within) { border-color: var(--surface-edge); background: color-mix(in srgb, var(--ws) var(--ws-mix), color-mix(in srgb, var(--proj) var(--proj-mix), var(--cap-bg))); }
 .status .sb-group:empty { display: none; }
+/* V107: what has no room is under the ⋯ (StatusBar.tsx FitBar): the branch gives way first, nothing is cut */
+.status .sb-group.sb-end, .status:not(.sb-phone) .sb-group:not(.sb-page) > * { flex: none; } .status:not(.sb-phone) .sb-group:not(.sb-page) > :is(.sb-branch, .sb-flow) { flex: 0 1 auto; min-width: calc-size(max-content, min(size, 10ch)); } /* a short one is never stretched to it */
+.status .sb-group [data-folded], .status > [data-folded] { display: none; }
 /* the scroll edge (ui.tsx ScrollEdge): a list scrolled under its header fades into it instead of a line */
 /* a menu that grows out of its control (ui.tsx growFrom, its opener marked data-grow-menu): the control dims while
    it's open, so the two read as one */

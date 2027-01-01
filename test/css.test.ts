@@ -679,3 +679,14 @@ test('V131: the Calendar has Frosted’s tiles and their solid fallback', () => 
   assert.doesNotMatch(css, /backdrop-filter/)
   assert.match(css, /\n\.cal-day \{[^}]*border-right: 1px solid var\(--line\)/, 'the other looks’ lines')
 })
+
+// V132: the start-up screen: dots and lines drift behind the mark, by transform alone, still with Reduce motion
+test('V132: the splash has no spinner; what moves moves by transform, and stands with Reduce motion', () => {
+  const css = sheet('styles.css')
+  assert.doesNotMatch(css, /loading-ring|loading-spin/)
+  assert.match(css, /@keyframes loading-cross \{ from \{ transform: translateX\(-\d+vw\); \} to \{ transform: translateX\(\d+vw\); \} \}/)
+  const cell = /\.loading-bg b \{[^}]*0 0 \/ (\d+)px \1px;/.exec(css)?.[1]
+  assert.match(css, new RegExp(`@keyframes loading-dots \\{ to \\{ transform: translate\\(${cell}px, ${cell}px\\); \\} \\}`), 'one cell of the grid a turn: no seam')
+  const still = /@media \(prefers-reduced-motion: reduce\) \{ (\.loading, [^{]*)\{ animation: none; \}/.exec(css)![1]
+  for (const c of ['.loading-bg', '.loading-bg i', '.loading-bg b', '.loading-mark img']) assert.ok(still.split(',').some(x => x.trim() === c), c)
+})
