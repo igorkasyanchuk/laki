@@ -14,7 +14,7 @@ import { aiCard, aiTurn } from './ai.ts'
 import { botAct, vaultLast } from './botActs.ts'
 import { botDir, findBot, turnChat } from './bots.ts'
 import { changed, log, save, state } from './core.ts'
-import { keyFiles, keyRead, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
+import { keyFiles, keyRead, keyState, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
 import { MAX_TEXT } from './files.ts'
 import { fetchPublic, loopHost, ownPorts } from './netAddr.ts'
 
@@ -31,6 +31,15 @@ const item = (b: Bot, name: string) => `bot:${b.id}:${name}`
 export const vaultNames = (st?: { bots?: Bot[] }) => (Array.isArray(st?.bots) ? st.bots : []).flatMap(b => (Array.isArray(b?.vault) ? b.vault : []).map(v => item(b, String(v?.name)))) // R2: main.ts' kcWarm (state.json as read: never a throw at start)
 const fileOf = (b: Bot, name: string) => join(botDir(b.id), '.vault', name)
 export const valueOf = (b: Bot, name: string) => keyRead(item(b, name), fileOf(b, name))
+// R365: why one has no value now, as its bot is told
+const stateOf = (b: Bot, name: string) => keyState(item(b, name), fileOf(b, name))
+const NO_VALUE = {
+  missing: 'has no value on this Mac (its secrets never go in a backup): ask the user for it (laki_bot_vault_ask)',
+  locked: "can't be read now: Laki's window isn't open to unlock it. Try again once it is",
+  unknown: "can't be read now: the Keychain didn't answer. Try again in a minute",
+} as const
+// its vault's names with no value here, each bot's (dataBackup.ts restoreSaid's, after a restore)
+export const vaultMissing = () => (state.bots ?? []).flatMap(b => (l => (l.length ? [{ bot: b, names: l }] : []))((b.vault ?? []).filter(v => stateOf(b, v.name) === 'missing').map(v => v.name)))
 // an address of this Mac's, one of Laki's own servers', and whether a secret may go to one (its sites; this Mac's by port)
 export const isLocal = (u: URL) => loopHost(u.hostname)
 export const isLakis = (u: URL) => isLocal(u) && ownPorts().includes(Number(u.port || (u.protocol === 'https:' ? 443 : 80)))
@@ -102,7 +111,8 @@ export function vaultDrop(b: Bot) {
 export function botVault(o: { id?: string; bot?: string }) {
   const b = findBot(o.bot ?? o.id)
   const last = vaultLast(b.id) // S14: Settings › Vault's last use
-  return { secrets: (b.vault ?? []).map(({ name, note, sites, at, body, ends, refused }) => ({ name, ...(note && { note }), sites, at, ...(body && { body }), ...(ends && { ends }), ...(refused && { refused }), ...(last[name] && { last: last[name] }) })), where: keysWhere() }
+  const no = (name: string) => (s => s !== 'ok' && { state: s, ...(o.bot && { why: NO_VALUE[s] }) })(stateOf(b, name)) // R365
+  return { secrets: (b.vault ?? []).map(({ name, note, sites, at, body, ends, refused }) => ({ name, ...no(name), ...(note && { note }), sites, at, ...(body && { body }), ...(ends && { ends }), ...(refused && { refused }), ...(last[name] && { last: last[name] }) })), where: keysWhere() }
 }
 
 // laki_bot_vault_ask: a masked card in its chat (Ai.tsx: the value typed there goes to botVaultSet, the window's, with
@@ -213,7 +223,7 @@ export async function botHttp(o: { bot?: string; botChat?: string; method?: stri
     }
     const fill = (s: string) => s.replace(VAULT_REF, (_, n: string) => {
       const v = valueOf(b, n)
-      if (!v) throw new Error(`${n} can't be read now (the Keychain didn't answer, or Laki's window isn't open to unwrap it)`)
+      if (!v) throw new Error(`${n} ${NO_VALUE[(s => (s === 'ok' ? 'unknown' : s))(stateOf(b, n))]}`)
       filled.set(n, v)
       return v
     })

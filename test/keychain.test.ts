@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { AGENT_SETTINGS_NO, REMOTE_KEYS } from '../src/daemon/gates.ts'
 import { doctorRows, doctorText } from '../src/shared/types.ts'
-import { connect, fresh, until } from './helpers.ts'
+import { connect, fresh, openrouter, reply, seen, until } from './helpers.ts'
 
 const SECURITY = readFileSync(new URL('./fakes/keychain-security', import.meta.url), 'utf8')
 // main's safeStorage, faked: the text reversed, in base64
@@ -151,4 +151,56 @@ test("a laki secret kept for next time: named only once its value is stored; a s
   await rig.rpc('secretGive', { id: two.id, saved: true })
   assert.equal(readFileSync((await two.asked).path, 'utf8'), 'fake-secret-one')
   assert.ok(!rig.out.includes('fake-secret'), 'in no log')
+})
+
+test("R365: a bot's vault secret says why it has no value: none here (a restore on another Mac says so once), locked with no window, no answer; saved again: nothing", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_KEYCHAIN: '1', LAKI_AI_API: or.url } })
+  writeFileSync(join(rig.home, 'bin', 'security'), SECURITY, { mode: 0o755 })
+  let app = await wrapper(rig)
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Keeper' })
+  const save = () => rig.rpc('botVaultSet', { id: bot.id, name: 'GH_TOKEN', note: 'repos', sites: ['api.github.com'], value: 'fake-vault-value' })
+  await save()
+  const file = join(rig.home, 'keychain', `Laki AI__bot:${bot.id}:GH_TOKEN`)
+  const item = () => readFileSync(file, 'utf8')
+  await until(() => item().startsWith('v10:'), 'wrapped')
+  const state = async () => (await rig.rpc('botVault', { id: bot.id })).secrets[0].state
+  assert.equal(await state(), undefined)
+  // wrapped, and no window
+  await restartAlone(rig, app)
+  assert.equal(await state(), 'locked')
+  // no answer
+  writeFileSync(join(rig.home, 'security-fails'), '')
+  await rig.stop(), await rig.start()
+  assert.equal(await state(), 'unknown')
+  rmSync(join(rig.home, 'security-fails'))
+  // a backup, put back where its item isn't: one notice, the window's page, its tool's words
+  const out = join(rig.home, 'b.tgz')
+  await rig.rpc('dataBackup', { file: out })
+  await rig.rpc('dataRestore', { file: out, force: true })
+  await until(() => !existsSync(join(rig.data, 'daemon.lock')), 'restored')
+  rmSync(file)
+  await rig.start()
+  app = await wrapper(rig)
+  const told: any = await seen(app, (e: any) => e.ev === 'notice' && /on this Mac$/.test(e.title), 'said')
+  assert.deepEqual([told.title, told.text], ["1 bot secret isn't on this Mac", 'Secrets never go in a backup. Keeper: GH_TOKEN'])
+  await app.call('alertAnswer', { id: told.id, choice: 'Enter them' })
+  assert.equal((await seen(app, (e: any) => e.ev === 'ui' && e.do === 'link', 'its Vault') as any).link, `laki://bots/${bot.id}?tab=vault`)
+  assert.equal(await state(), 'missing')
+  const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+  or.answers.push(call('laki_bot_vault', {}), call('laki_bot_http', { url: 'https://api.github.com/user', headers: { authorization: 'Bearer {{vault:GH_TOKEN}}' } }), reply({ content: 'No.' }))
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('botAsk', { id: bot.id, text: 'who am I?' })
+  await until(() => or.hits.length === 3, 'its tools called')
+  assert.match(JSON.stringify(or.hits[2].body.messages), /GH_TOKEN has no value on this Mac \(its secrets never go in a backup\): ask the user for it \(laki_bot_vault_ask\)/)
+  await save()
+  assert.equal(await state(), undefined)
+  // the next start: nothing more said
+  await restartAlone(rig, app)
+  app = await wrapper(rig)
+  await rig.rpc('ping')
+  assert.ok(!app.events.some((e: any) => e.ev === 'notice' && /on this Mac$/.test(e.title)))
+  app.ws.close()
 })

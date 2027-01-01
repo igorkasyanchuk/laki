@@ -10,6 +10,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Work brought back from a backup asks which folder it goes to when two clones of the repository are here, and each entry opens the commit it was made from (`laki restore --work --to 1=web`).
 - An answer Laki owes GitHub (a `/laki` comment's) or your app (a bot's, to its webhook) survives a minute without network and a restart: tried again for a day, never posted twice. One GitHub won't take says so on its run, with *Post it* and *Copy*.
 - A project on a network disk that stopped answering no longer freezes Laki: what was last known of it stays, it says since when, and the rest goes on. A new workspace or a yes to its `.laki.json` waits for the disk.
+- After a restore on another Mac, Laki names the bots' secrets that aren't there, and a bot's Vault says which have no value (*Add…*), which are locked, and which the Keychain didn't answer for.
 
 ## 0.121.0 · Jan 1, 2027
 

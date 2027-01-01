@@ -616,14 +616,16 @@ export const VaultEnds = ({ value, set }: { value: string; set: (v: string) => v
     Ends <input type="date" value={value} onChange={e => set(e.target.value)} />
   </label>
 )
+const NO_VALUE: Record<string, string> = { missing: 'No value on this Mac: add it', locked: "Locked: Laki's window unlocks it", unknown: "The Keychain didn't answer: looked at again in a minute" }
 export function BotVault({ b, dated }: { b: BotView; dated: boolean /* A341: an older daemon has no day */ }) {
   const was = (name: string) => (e => (e ? dayOf(e) : ''))(b.vault?.find(v => v.name === name)?.ends)
   const [err, setErr] = useState('')
   const [where, setWhere] = useState('')
   const [last, setLast] = useState<Record<string, { at: number; host: string }>>({}) // S14: each secret's last use
+  const [no, setNo] = useState<Record<string, string>>({}) // R365: one with no value now, and why
   const [form, setForm] = useState<{ name: string; note: string; sites: string; value: string; body?: boolean; old?: true; ends?: string } | null>(() => (vaultFill.v ? ((v => ({ name: '', note: '', sites: '', value: v }))(vaultFill.v)) : null))
   useEffect(() => void (vaultFill.v = undefined), [])
-  useEffect(() => void api.call('botVault', { id: b.id }).then(r => (setWhere(r.where), setLast(Object.fromEntries(r.secrets.flatMap(s => (s.last ? [[s.name, s.last]] : []))))), fail(setErr)), [b.id, b.vault?.length, b.actsToday])
+  useEffect(() => void api.call('botVault', { id: b.id }).then(r => (setWhere(r.where), setNo(Object.fromEntries(r.secrets.flatMap(s => (s.state ? [[s.name, s.state]] : [])))), setLast(Object.fromEntries(r.secrets.flatMap(s => (s.last ? [[s.name, s.last]] : []))))), fail(setErr)), [b.id, b.vault?.length, b.vault?.reduce((n, v) => Math.max(n, v.at), 0), b.actsToday])
   // only its day changed: saved with no value; its sites, note or body with it need one (the daemon keeps the day alone)
   const old = form?.old && b.vault?.find(v => v.name === form.name)
   const dayOnly = !!old && dated && (form!.ends ?? '') !== was(old.name) && form!.note === (old.note ?? '') && form!.sites === old.sites.join(', ') && !!form!.body === !!old.body
@@ -641,9 +643,10 @@ export function BotVault({ b, dated }: { b: BotView; dated: boolean /* A341: an 
             <b className="mono">{v.name}</b>
             <span className="muted small">{[v.note, v.sites.join(', '), v.body && 'may go in the body', v.ends && `${v.ends < Date.now() ? 'ended' : 'ends'} ${new Date(v.ends).toLocaleDateString()}`, last[v.name] ? `last used ${dayClock(last[v.name].at)} at ${last[v.name].host}` : 'not used yet'].filter(Boolean).join(' · ')}</span>
             {v.refused && <span className="warn small">{v.refused.host} refused it ({v.refused.status}): put a new one here</span>}
+            {no[v.name] && <span className="warn small">{NO_VALUE[no[v.name]]}</span>}
           </span>
           {bridge && <button className="link small" onClick={() => setForm({ ends: v.ends && v.ends > Date.now() ? dayOf(v.ends) : '', name: v.name, note: v.note ?? '', sites: v.sites.join(', '), value: '', body: !!v.body, old: true })}>
-            Replace
+            {no[v.name] === 'missing' ? 'Add…' : 'Replace'}
           </button>}
           {bridge && <IconButton icon="trash" title="Delete" onClick={() => rm(v.name)} />}
         </div>

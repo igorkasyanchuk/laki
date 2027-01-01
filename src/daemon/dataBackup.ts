@@ -19,10 +19,11 @@ import { VERSION } from '../shared/version.ts'
 import { move, writeAtomic } from '../shared/conn.ts'
 import { SCRATCH } from '../shared/storage.ts'
 import { BACKUP_DIR } from '../shared/types.ts'
-import { agentsBusy, changed, log, save, scratchDir, scratchOf, settingsSet, state, STATE_V, view } from './core.ts'
+import { agentsBusy, broadcast, changed, log, save, scratchDir, scratchOf, settingsSet, state, STATE_V, view } from './core.ts'
 import { alertShow } from './alerts.ts'
 import { missedSays } from '../shared/copyMissed.ts'
 import { backMark, beforeCopy, beforeMissed, cloneData, missedSet, SKIP } from './beforeUpdate.ts'
+import { vaultMissing } from './botVault.ts'
 import { BACKUP_KEEP as KEEP, dir, inRig } from './dir.ts'
 import { envJson, envKept } from './envKeys.ts'
 import { SECRETS_DIR } from './secrets.ts'
@@ -535,6 +536,16 @@ function storageIn(stage: string, aside: string, into: string, did: Went[], mac:
 export function restoreSaid() {
   const cut = resumeSaid() // R254
   if (cut) void Promise.resolve(alertShow(cut, 'notice', 'Laki')).catch(e => log(`restore: no notice (${(e as Error).message})`))
+  if (state.vaultLook) {
+    delete state.vaultLook
+    save()
+    const l = vaultMissing()
+    const n = l.reduce((t, x) => t + x.names.length, 0)
+    if (n)
+      void Promise.resolve(alertShow({ title: `${n} bot secret${n === 1 ? " isn't" : "s aren't"} on this Mac`, text: `Secrets never go in a backup. ${l.map(x => `${x.bot.name}: ${x.names.join(', ')}`).join('; ')}`.slice(0, 590), choices: ['Enter them', 'Later'] }, 'notice', 'Laki', undefined, ['Enter them']))
+        .then(a => (a as { choice?: string }).choice === 'Enter them' && broadcast({ ev: 'ui', do: 'link', link: `laki://bots/${encodeURIComponent(l[0].bot.id)}?tab=vault` }))
+        .catch(e => log(`restore: no notice (${(e as Error).message})`))
+  }
   const r = state.restoreSkipped
   if (!r) return
   delete state.restoreSkipped
@@ -585,8 +596,9 @@ export function moveIn(stage: string, aside: string, into = dir, names: readonly
     }
     const was = json(join(aside, 'state.json'))
     const now = json(join(into, 'state.json'))
-    if (was && now) {
-      for (const k of MACHINE) if (was[k] !== undefined) now[k] = was[k]
+    if (now && (was || names === KEEP)) {
+      for (const k of MACHINE) if (was?.[k] !== undefined) now[k] = was[k]
+      if (names === KEEP) now.vaultLook = true // R365: the next start looks which bots' secrets aren't here (restoreSaid)
       writeAtomic(join(into, 'state.json'), JSON.stringify(now, null, 2), 0o600) // a crash mid-write leaves the old or the new, never half (writeAtomic syncs the folder)
     }
     // a bot's vault and work folder on this Mac (never in a backup): kept for the same bot restored
