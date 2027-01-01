@@ -455,7 +455,7 @@ export function apply(back = false) {
   try {
     const mark = markRestore(stage, aside, names ?? KEEP) // R254: cut off from here on, the next start ends it
     kept.phase = mark.phase
-    if (moveIn(stage, aside, dir, names, kept)) done?.(), held && kept.moves && backMark(stage, aside, kept.moves), mark.phase('done')
+    if (moveIn(stage, aside, dir, names, kept)) held && kept.moves && backMark(stage, aside, kept.moves), mark.phase('done'), done?.() // done last: cut off before it, a take-back still has its file
     if (!kept.stage) rmSync(stage, { recursive: true, force: true }), mark.end()
   } catch (e) {
     log(`restore: ${(e as Error).message}`)

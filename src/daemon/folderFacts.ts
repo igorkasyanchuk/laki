@@ -9,8 +9,10 @@
 // the two holds it. A worker of its own if that ever happens
 import { readFileSync, statSync } from 'node:fs'
 import { open, readdir, readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 import { dir, inRig } from './dir.ts'
+import { freshDrop } from './viewFacts.ts'
 
 const LIMIT = 1000
 const AGAIN = 30_000
@@ -20,6 +22,7 @@ type Folder = { far?: boolean /* unset: not asked yet */; at: number /* last rea
 const folders = new Map<string, Folder>()
 let reading: string | undefined
 let hung = 0
+const atHome = (path: string) => path.startsWith(homedir() + sep)
 const of = (path: string) => folders.get(path) ?? (f => (folders.set(path, f), f))({ at: 0, next: 0 } as Folder)
 // the rig's stuck disk: <data>/test-slow-folder names it; an ask never comes back while it does
 const stuck = (path: string) => {
@@ -35,10 +38,13 @@ const stuck = (path: string) => {
 export function mayRead(path: string) {
   const f = folders.get(path)
   const may = !f || f.far === false || reading === path
-  if (may && stuck(path)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000) // the rig's: what a read there costs
+  if (may && reading !== path /* it has just answered: the limit said above */ && stuck(path)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000) // the rig's: what a read there costs
   return may
 }
 export const folderSlow = (path: string) => folders.get(path)?.slow
+// Laki wrote one of its facts, or you ask again: read anew. A far one's stand till it's asked, at the next look: dropped,
+// the view would say it has none
+export const factsOld = (path: string) => void (f => (f && f.far !== false ? (f.at = 0) : freshDrop(`${path}|`)))(folders.get(path))
 // a git there would hang the thread as it starts (its child changes folder before it runs): refused instead
 export function folderStuck(path: string) {
   for (const [p, f] of folders) if (f.slow && (path === p || path.startsWith(p + sep))) throw new Error(slowSays(p, f.slow))
@@ -66,7 +72,14 @@ const homeDev = () => (inRig() && process.env.LAKI_TEST_FAR ? -1 /* the rig's: e
 export async function folderAsk(path: string, read: () => boolean, said: () => void): Promise<boolean> {
   const f = of(path)
   if (f.asking) return f.asking
-  if (f.hung || hung >= HUNG || (f.slow && Date.now() < f.next)) return false
+  if (f.hung || (f.slow && Date.now() < f.next)) return false
+  // none may be asked till one of those is back: taken for silent too, or a git there would hold the thread. ponytail: a new
+  // project under home is asked all the same (this disk's, most likely); one elsewhere on this disk waits with them
+  if (hung >= HUNG && !(f.far === undefined && atHome(path))) {
+    f.next = Date.now() + AGAIN, f.far ??= true
+    if (!f.slow) (f.slow = Date.now()), said()
+    return false
+  }
   const go = async () => {
     const got = touch(path).then(dev => ({ dev }), (e: Error) => ({ no: e.message }))
     const r = await Promise.race([got, new Promise<undefined>(ok => void setTimeout(() => ok(undefined), LIMIT).unref())])
@@ -74,14 +87,18 @@ export async function folderAsk(path: string, read: () => boolean, said: () => v
       f.next = Date.now() + AGAIN
       if (!r) {
         f.hung = true, hung++
-        void got.then(() => (delete f.hung, hung--, (f.next = 0), folderAsk(path, read, said))) // it came back: read at once
+        void got.then(() => {
+          delete f.hung, hung--
+          for (const x of folders.values()) x.next = 0 // the ones it kept from being asked too
+          return folderAsk(path, read, said) // it came back: read at once
+        })
       }
       f.far = true
       if (!f.slow) (f.slow = Date.now()), said()
       return false
     }
     const was = f.slow
-    f.far = r.dev === undefined ? !!f.far : r.dev !== homeDev() // gone: as it was
+    f.far = r.dev === undefined ? (f.far ?? true) : r.dev !== homeDev() // gone: as it was; never there yet (a share not mounted): far, so it's asked, not read, once it is
     delete f.slow
     reading = path
     try {
@@ -94,9 +111,12 @@ export async function folderAsk(path: string, read: () => boolean, said: () => v
   }
   return (f.asking = go().finally(() => delete f.asking))
 }
-// the far ones whose facts are older than ms, and any never asked: all together, none waited on past LIMIT
-export const foldersAsk = (paths: string[], ms: number, read: (path: string) => boolean, said: () => void) =>
-  Promise.all(paths.filter(p => (f => !f || f.far === undefined || (f.far && Date.now() - f.at >= ms))(folders.get(p))).map(p => folderAsk(p, () => read(p), said)))
+// the far ones whose facts are older than ms, and any never asked: as many at once as may still hang; the home
+// folder's first, so dead shares don't hide this disk's
+export async function foldersAsk(paths: string[], ms: number, read: (path: string) => boolean, said: () => void) {
+  const l = paths.filter(p => (f => !f || f.far === undefined || (f.far && Date.now() - f.at >= ms))(folders.get(p))).sort((a, b) => Number(atHome(b)) - Number(atHome(a)))
+  while (l.length) await Promise.all(l.splice(0, Math.max(1, HUNG - hung)).map(p => folderAsk(p, () => read(p), said)))
+}
 // before something is made of it or trusted: as it is now, or why not
 export async function folderNow(path: string, read: () => boolean, said: () => void) {
   const f = of(path)

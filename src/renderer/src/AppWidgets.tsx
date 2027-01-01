@@ -231,7 +231,7 @@ export function widgetsOf(r: WidgetsIn) {
     if (await call('projectTrust', { id: p.id, hash: c.hash }).then(() => true, () => false)) done(`Trusted ${p.name}'s .laki.json`)
   }
   const repoSheet = async (w: WidgetView) => {
-    const what = await call<{ name: string; text: string; hash: string; cut?: string[]; since?: { says: string } }>('widgetWhat', { id: w.id }).catch(e => (toast(String(e?.message ?? e), undefined, undefined, false, true), null))
+    const what = await call<{ name: string; text: string; hash: string; cut?: string[]; since?: { says: string; files: { state: string; diff?: string }[] } }>('widgetWhat', { id: w.id }).catch(e => (toast(String(e?.message ?? e), undefined, undefined, false, true), null))
     if (!what) return
     const proj = view?.projects.find(p => p.id === w.project)?.name ?? w.project
     const needs = w.options.filter(x => x.required || x.type === 'secret').map(x => `${x.label || x.key}${x.type === 'secret' ? ' (a secret, kept on this Mac)' : ''}${x.required ? ', needed' : ''}`)
@@ -239,8 +239,8 @@ export function widgetsOf(r: WidgetsIn) {
     const bins = (w.needs ?? []).map(b => `${w.missingBins?.includes(b) ? '✗' : '✓'} ${b}`).join(', ') // R2: each on this Mac or not
     const all = [`${from}${w.changed ? ', and its files changed there since you turned it on' : ''}.`, what.text.replace(/^`{3,}$/gm, '').replace(/\n{3,}/g, '\n\n'), bins ? `It needs: ${bins}.` : '', needs.length ? `Its settings: ${needs.join('; ')}.` : '', w.project ? 'It shows and runs only in its workspaces.' : 'It turns off again as its files change.'].filter(Boolean).join('\n\n')
     // S10: a file the sheet cut is opened whole before Turn on shows (the daemon refuses it until then too)
-    // S113: turned on before: what changed since, the rest a click away
-    let whole = !what.since
+    // S113: turned on before: what changed since, the rest a click away; all of it when a new or changed file's text isn't in that
+    let whole = !what.since || what.since.files.some(f => f.state !== 'removed' && !f.diff)
     const opened = new Set<string>()
     for (;;) {
       const text = whole ? [what.since?.says, all].filter(Boolean).join('\n\n') : what.since!.says

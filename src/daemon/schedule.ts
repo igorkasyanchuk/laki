@@ -2046,7 +2046,7 @@ outboxKind('github', {
     const at = `repos/{owner}/{repo}/issues/${n}/comments`
     const gh = async (args: string[]) => (args = onRepo(args, repo), ghCount(args), String((await ghRun(p, 'gh', args, { cwd: repo ? homedir() : p.path, timeout: 30000 })).stdout))
     try {
-      if (!o.tries || !(await gh(['api', `${at}?per_page=100&since=${new Date(o.made - 10 * 60_000).toISOString()}`])).includes(mark)) await gh(['api', at, '-f', `body=${o.text}\n\n${mark}`])
+      if (o.tries === 1 || !(await gh(['api', `${at}?per_page=100&since=${new Date((o.first ?? o.made) - 10 * 60_000).toISOString()}`])).includes(mark)) await gh(['api', at, '-f', `body=${o.text}\n\n${mark}`])
       log(`scheduled task ${o.where.schedule}: replied on #${n}`)
       return owes(o.id), 'sent'
     } catch (e) {

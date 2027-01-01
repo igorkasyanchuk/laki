@@ -705,15 +705,15 @@ test('R191: a workspace cut off by a kill -9 as its files were copied: there wit
   writeFileSync(join(rig.home, 'bin/osascript'), '#!/bin/sh\nexit 1\n', { mode: 0o755 }) // no clone in one call: by cp
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const left = async () => (await rig.rpc('state')).unfinished
-  const cut = async (prompt: string, name: string) => {
+  const cut = async (prompt: string, name: string, o: object = {}, meanwhile = () => {}) => {
     rmSync(`${slow}.at`, { force: true }), writeFileSync(slow, '')
-    rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt, name }).catch(() => {})
+    rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt, name, ...o }).catch(() => {})
     await until(() => existsSync(`${slow}.at`), 'its copy under way', 20000)
     assert.equal(await left(), undefined, 'under way, not left')
     const { pid } = rig.info()
     process.kill(pid, 'SIGKILL')
     await until(() => !running(pid), 'killed')
-    rmSync(slow)
+    rmSync(slow), meanwhile()
     await rig.stop(), await rig.start()
     return (await left())[0]
   }
@@ -741,6 +741,17 @@ test('R191: a workspace cut off by a kill -9 as its files were copied: there wit
   git(git(rig.repo, 'worktree', 'list').split('\n').find(l => l.includes(three.branch))!.split(' ')[0], 'commit', '-q', '--allow-empty', '-m', 'mine')
   await rig.rpc('makingDo', { id: 'third', do: 'remove' })
   assert.match(git(rig.repo, 'log', '-1', '--format=%s', three.branch), /mine/)
+  // one that can't be made again waits on, prompt and all; made, it has the limits it was asked with; its worktree on no branch yet is Laki's too
+  const state = join(rig.data, 'state.json')
+  const preset = (to: string) => writeFileSync(state, JSON.stringify((s => (s.makingWs[0].o.preset = to, s))(JSON.parse(readFileSync(state, 'utf8')))))
+  const four = await cut('fourth', 'fourth', { sandbox: true, cap: '$5' }, () => preset('gone'))
+  git(git(rig.repo, 'worktree', 'list').split('\n').find(l => l.includes(four.branch))!.split(' ')[0], 'checkout', '-q', '--detach')
+  await assert.rejects(rig.rpc('makingDo', { id: 'fourth', do: 'finish' }))
+  assert.deepEqual((await left()).map((m: any) => [m.id, m.prompt]), [['fourth', 'fourth']])
+  await rig.stop(), preset('claude'), await rig.start()
+  assert.deepEqual(await rig.rpc('makingDo', { id: 'fourth', do: 'finish' }), { id: 'fourth' })
+  s = await rig.rpc('state')
+  assert.deepEqual([s.workspaces.find((w: any) => w.id === 'fourth').cap, s.tabs.find((x: any) => x.workspace === 'fourth' && x.kind === 'agent').sandbox], [{ usd: 5 }, true])
   // a start with nothing cut off: none
   await rig.stop(), await rig.start()
   s = await rig.rpc('state')

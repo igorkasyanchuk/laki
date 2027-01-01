@@ -122,7 +122,7 @@ type TgAsk = { chat?: string; auto?: AskAuto /* M55 */; id: string; text: string
 // ai: main.ts' aiAsk; aiPick: its aiAnswer (a laki_ask button's tap); aiAsked: Laki AI's open plain question, if any
 type TgSaid = { text?: string; queued?: number }
 const toldIn = new WeakMap<object, Set<number | undefined>>()
-export const tgHooks: { queue?: (bot: string) => string[]; unqueue?: (bot: string, text: string) => void /* M46 */; askNow?: (chat: string, id: string) => { options: string[]; auto?: AskAuto; picked?: string } | undefined /* M55 */; via?: (bot: string, thread?: number) => void /* M28 */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string; done?: (r?: TgSaid, e?: Error) => void /* M46: a queued one's end */ }, rpc: AiRpc) => Promise<TgSaid>; aiPick?: (p: { id: string; n?: number; picks?: AskPicks; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => TgAsk | undefined; botsView?: () => BotView[] } = {}
+export const tgHooks: { unqueue?: (bot: string, done: (r?: TgSaid, e?: Error) => void) => void /* M46 */; askNow?: (chat: string, id: string) => { options: string[]; auto?: AskAuto; picked?: string } | undefined /* M55 */; via?: (bot: string, thread?: number) => void /* M28 */; call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string; done?: (r?: TgSaid, e?: Error) => void /* M46: a queued one's end */ }, rpc: AiRpc) => Promise<TgSaid>; aiPick?: (p: { id: string; n?: number; picks?: AskPicks; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => TgAsk | undefined; botsView?: () => BotView[] } = {}
 // P3: trusted clients' limits (clients.ts LIMITS): messages and answers a sliding minute, workspaces a sliding hour
 const used: Record<'send' | 'ws', number[]> = { send: [], ws: [] }
 function spend(kind: 'send' | 'ws') {
@@ -836,7 +836,7 @@ async function nav(q: Tap, gap: boolean) {
     try {
       if (!x || !tgHooks.unqueue) throw new Error('gone')
       x.back = true
-      tgHooks.unqueue(x.bot, x.text)
+      tgHooks.unqueue(x.bot, x.done)
     } catch {
       if (x) x.back = false
       return ans('It went already')
@@ -934,7 +934,7 @@ const AI_HELLO = '🤖 <b>Laki AI</b>: ask it anything: type, or send a voice no
 const AI_WHERE = "Telegram, on their phone: answer short, in plain Markdown; laki:// links and Laki's pages don't open there. From there your tools do only what the chat may: read the workspaces, screens and diffs, message an agent, and at the Control level start a workspace; anything else is for the Mac"
 const AI_MAX = 3500
 let aiAt = 0 // our ask of Laki AI at work since: one at a time. A bot's wait in its own line (M46), so one never holds another
-const waits = new Map<string, { bot: string; name: string; text: string; back?: boolean /* taken back here: nothing more said of it */ }>() // its Take back, by its button's code; this run's, as the lines
+const waits = new Map<string, { bot: string; name: string; done: (r?: TgSaid, e?: Error) => void /* its line knows it by this: another's words may be the same */; back?: boolean /* taken back here: nothing more said of it */ }>() // its Take back, by its button's code; this run's, as the lines
 const askWhose = new Map<string, string | undefined>() // an open question's bot (none: Laki AI's), by its id; this run's, as its buttons
 function aiNo(bot?: string) {
   const b = state.settings?.ai?.backend
@@ -1045,7 +1045,7 @@ function aiGo(text: string, images: string[], thread?: number, pick?: { id: stri
         if (!bot || !r.queued) return over(r)
         // M46: its bot at work: in its line, its answer here once its turn is over. ponytail: a restart drops it, as Slack's
         const code = randomBytes(4).toString('hex')
-        const x = { bot: bot.id, name: bot.name, text: tgHooks.queue?.(bot.id).at(-1) ?? text }
+        const x = { bot: bot.id, name: bot.name, done: over }
         wait = x
         waits.set(code, x)
         if (waits.size > 200) waits.delete(waits.keys().next().value!)

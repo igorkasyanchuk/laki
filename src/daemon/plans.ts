@@ -380,7 +380,9 @@ export function planUpload(o: Ref & { name: string; data: string }) {
 // a pasted or dropped file into folder's files/ (a plan's, a brief's): its name made safe, its path checked
 export const UPLOAD_MAX = 10 << 20
 export function uploadIn(folder: string, name0: unknown, data: unknown) {
-  const name = String(name0 ?? '').replace(/[^\w.-]+/g, '-').replace(/^[-.]+/, '').slice(-80) || 'file'
+  const raw = String(name0 ?? '')
+  const ext = extname(raw).replace(/[^\w.]+/g, '') // kept on its own: a name with no Latin letter (звіт.pdf) is all dashes, and what opens it goes by this
+  const name = `${raw.slice(0, raw.length - extname(raw).length).replace(/[^\w.-]+/g, '-').replace(/^[-.]+/, '') || 'file'}${ext}`.slice(-80)
   const path = `files/${Date.now().toString(36)}-${name}`
   const b64 = String(data ?? '')
   if (b64.length > Math.ceil(UPLOAD_MAX / 3) * 4 + 4) throw new Error('a file up to 10 MB') // before it's decoded

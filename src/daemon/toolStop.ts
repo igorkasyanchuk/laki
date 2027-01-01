@@ -4,11 +4,19 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { folderStuck } from './folderFacts.ts'
 
 export const toolStop = new AsyncLocalStorage<AbortSignal>()
 export const stopOf = (s?: AbortSignal | null) => (t => (s && t ? AbortSignal.any([s, t]) : (s ?? t)))((t => (t && !t.aborted ? t : undefined))(toolStop.getStore()))
 const execP = promisify(execFile)
-export const run = ((cmd: string, args?: readonly string[], o?: { signal?: AbortSignal }) => (workCount(cmd, args), execP(cmd, args ?? [], { ...o, signal: stopOf(o?.signal) }))) as unknown as typeof execP
+export const run = ((cmd: string, args?: readonly string[], o?: { cwd?: string; signal?: AbortSignal }) => {
+  try {
+    if (o?.cwd) folderStuck(String(o.cwd)) // R363: a program started in a folder that doesn't answer holds the thread: a schedule's gh and check too, not exec's alone
+  } catch (e) {
+    return Promise.reject(e)
+  }
+  return workCount(cmd, args), execP(cmd, args ?? [], { ...o, signal: stopOf(o?.signal) })
+}) as unknown as typeof execP
 
 // Laki's own work (ownWork, Settings › Resources): each program run starts, by name (git and gh by their command too:
 // git status, gh pr), this hour's and the last full hour's; an hour from the daemon's start, then the next. An agent's

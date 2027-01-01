@@ -45,4 +45,4 @@ count, `stateOf`, the Dock's count and menu, `inboxOf` and the bubbles. Its tab 
 main's `show` opens its chat. The Inbox's options are botRows.ts `askPress`'s (none: a kept card, a secret, one to read in
 full): `ask-act` calls `aiAnswer` and waits 1.5 s at most, which is when a refusal (answered meanwhile) comes; the call itself
 ends with the bot's turn. A bubble (the edge only, after the agents that ask, inside `floaterMax`) opens the chat; it isn't
-in the talk pill's list, and takes no drop or reply.
+in the talk pill's list nor *Say it*'s (`sendVoice`: a bot is there by its name), and takes no drop or reply.

@@ -436,6 +436,7 @@ test("U308: an attachment's path, size and kind to open it in Laki, a video's by
   const s = await rig.rpc('planNew', { project: p.id, kind: 'spec', title: 'Export' })
   const at = { project: p.id, kind: 'spec', slug: s.slug }
   const up = async (name: string, text: string) => (await rig.rpc('planUpload', { ...at, name, data: Buffer.from(text).toString('base64') })).path
+  assert.match(await up('звіт.mp4', 'x'), /^files\/[a-z0-9]+-file\.mp4$/) // no Latin letter: its kind stays
   const open = (path: string) => rig.rpc('planFilePath', { ...at, path })
   const pdf = await open(await up('brief.pdf', '%PDF-not-really'))
   assert.deepEqual([pdf.kind, pdf.size, basename(pdf.path).replace(/^[a-z0-9]{8}-/, '')], ['pdf', 15, 'brief.pdf'])

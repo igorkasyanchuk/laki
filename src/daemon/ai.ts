@@ -801,6 +801,8 @@ export function aiUnqueue(p: { chat?: string; i: number; text?: string }) {
   t.queue.splice(p.i, 1)[0].done?.(undefined, new Error('taken out of the line on the Mac'))
   changed(t)
 }
+// M46: the one sent with this done: another's words may be the same
+export const aiUnqueueBy = (chat: string, done: Queued['done']) => aiUnqueue({ chat, i: thread(chat).queue?.findIndex(q => q.done === done) ?? -1 })
 
 // U19: Edit from here and Delete: the chat cut from one of your messages on (it and all after it), never while its ask is
 // at work; its backends' sessions (resume) and a summary that covered what went are dropped, so a resumed CLI never

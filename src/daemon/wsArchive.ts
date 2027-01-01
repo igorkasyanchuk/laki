@@ -331,7 +331,7 @@ export async function leftThere(proj: Project, ws: Workspace, why: 'restore' | '
   const listed = (await git(proj, 'worktree', 'list', '--porcelain')).split('\n').some(l => l.startsWith('worktree ') && (p => p === real || (existsSync(p) && realpathSync(p) === real))(l.slice(9)))
   if (!listed || brokenOf({ ...ws, archived: false })) throw no("and it isn't this workspace's worktree")
   const on = headOf(ws.path)
-  if (on !== ws.branch) throw no(`a worktree on ${on ?? 'no branch'}, not ${ws.branch}`)
+  if (on !== ws.branch && !(why === 'remove' && !on)) throw no(`a worktree on ${on ?? 'no branch'}, not ${ws.branch}`) // no branch yet: a PR's before gh pr checkout, the spare one before its switch
   if (why === 'remove') return true
   // cut before its files were all checked out: git writes its index last
   if (!(await git(ws, 'ls-files', '-z'))) await sparseAs(proj, ws.path, ws.paths), await git(ws, ...SAFE_GIT, 'reset', '-q', '--hard')

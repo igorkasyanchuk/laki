@@ -657,7 +657,7 @@ export function pathIn(b: Bot, p: unknown, o: { write?: boolean; own?: boolean }
   }
   const roots = [...(b.folders ?? []).filter(f => !o.write || f.write).map(f => f.path), ...(o.own ? [realpathSync(botDir(b.id))] : [])]
   if (!roots.some(r => within(r, real))) throw new Error(`${raw}: not in ${o.write ? 'a Read & write folder' : 'its folders'} of ${b.name}'s (its Settings › Folders)`)
-  if (within(realpathSync(botDir(b.id)), real) && relative(realpathSync(botDir(b.id)), real).split(sep)[0].toLowerCase() === '.vault') throw new Error('not its vault') // any case: APFS doesn't mind
+  if (within(realpathSync(botDir(b.id)), real) && /^(\.vault|vault-log\.jsonl)$/i.test(relative(realpathSync(botDir(b.id)), real).split(sep)[0])) throw new Error('not its vault') // nor its log (S112: Laki's window alone); any case: APFS doesn't mind
   if (o.write && inInbox(b, real)) throw new Error('not its inbox: only its workspaces send there') // A25: what's there came from one
   return real
 }
@@ -1197,7 +1197,7 @@ export function filesTo(b: Bot, into: string, v: unknown): string[] {
   mkdirSync(into, { recursive: true, mode: 0o700 })
   return from.map(f => {
     const to = join(into, `${Date.now().toString(36)}-${basename(f)}`)
-    if (statSync(f).isDirectory()) cpSync(f, to, { recursive: true, dereference: false, filter: s => !lstatSync(s).isSymbolicLink() && basename(s).toLowerCase() !== '.vault' }) // its own folder: never its vault
+    if (statSync(f).isDirectory()) cpSync(f, to, { recursive: true, dereference: false, filter: s => !lstatSync(s).isSymbolicLink() && !/^(\.vault|vault-log\.jsonl)$/i.test(basename(s)) }) // its own folder: never its vault, nor that one's log
     else copyFileSync(f, to)
     return to
   })

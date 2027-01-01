@@ -16,7 +16,7 @@ import { basename, join } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
 import { chatCtx } from '../shared/promptHistory.ts'
-import { aiAllow, aiEarlier, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats } from './ai.ts'
+import { aiAllow, aiEarlier, aiRewind, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, aiUnqueueBy, studioChatRm, studioChats } from './ai.ts'
 import { voiceLiveChunk, voiceModels, voiceSpend, voiceSuggest, voiceText, voiceWords } from './voice.ts'
 import { planChat, specPrompt } from '../shared/plans.ts'
 import { allAsked, rotateLog, writeAtomic } from '../shared/conn.ts'
@@ -1689,7 +1689,7 @@ scheduleMod.reportHooks.ai = (from, text) => {
   const rpc = asAgent(from)
   return aiAsk({ text: `[Not the user's words: a scheduled task's report, to act on with the rights of its run's agent]\n${text}`, queue: true }, (m, p) => (core.agentTab(from) ? rpc(m, p) : Promise.reject(new Error("the scheduled run's agent tab is gone: its report's rights went with it"))))
 }
-tgMod.tgHooks.ai = ({ bot, ...p }, rpc) => (tgRpcs.add(rpc), bot ? (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true /* M46 */ }, rpc)) : aiAsk(p, rpc)), Object.assign(tgMod.tgHooks, { queue: (bot: string) => aiState({ chat: botsMod.botChat(bot) }).queue, unqueue: (bot: string, text: string) => (chat => aiUnqueue({ chat, i: aiState({ chat }).queue.lastIndexOf(text), text }))(botsMod.botChat(bot)) }) // Laki AI from the chat: its tools through rpc, telegram.ts' act (this gate); its backend Settings › AI › From Telegram's
+tgMod.tgHooks.ai = ({ bot, ...p }, rpc) => (tgRpcs.add(rpc), bot ? (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot), queue: true /* M46 */ }, rpc)) : aiAsk(p, rpc)), Object.assign(tgMod.tgHooks, { unqueue: (bot, done) => aiUnqueueBy(botsMod.botChat(bot), done) } satisfies Partial<typeof tgMod.tgHooks>) // Laki AI from the chat: its tools through rpc, telegram.ts' act (this gate); its backend Settings › AI › From Telegram's
 tgMod.tgHooks.aiPick = ({ bot, ...p }, rpc) => (tgRpcs.add(rpc), aiAnswer({ ...p, ...(bot && { chat: botsMod.botChat(bot) }) }, rpc)) as Promise<{ text?: string }> // a tap on its laki_ask's button: a plain question's pick, its next answer
 // its open laki_ask: the AI page's chat's last message, a plain question not answered yet (one Laki acts on: the Mac's)
 tgMod.tgHooks.aiAsked = bot => (m => (m?.ask && m.ask.picked === undefined && !m.ask.act && !m.ask.perm ? { ...(bot && { chat: botsMod.botChat(bot) }), auto: m.ask.auto, id: m.ask.id, text: m.text, options: m.ask.options, questions: m.ask.questions } : undefined))(aiState(bot ? { chat: botsMod.botChat(bot) } : {}).chat.at(-1))
@@ -1965,7 +1965,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (/^botVault(Set|Rm|Log)$/.test(method) && !app) throw new Error("only Laki's window changes a bot's vault or reads its log: its Settings › Vault") // 4.2: no agent, bot, CLI or remote access
   if (client && sock) params = await clientCalls(sock, method, params, client)
   else if (sock) params = await whoCalls(sock, method, params, known, app)
-  await core.foldersLook(); let r // R363: a far project's facts, 1 s at most
+  await core.foldersLook(); let r // R363: a far project's facts, a second or two at most
   let ran = false // its method began: a throw after is its error, before it a gate's refusal (toolDays.ts)
   try {
     if (sock) agentNo(method, params ?? {})

@@ -132,8 +132,9 @@ export const pin = (f: BrowserWindow, to?: string) => {
 // where it goes: by the bar's end, or under the island's pill
 function sendVoice(w: BrowserWindow) {
   const to = replyFor ? floats.items.find(x => x.tab === replyFor) : undefined
-  voiceTabs = new Set(to ? [to.tab] : floats.voiceTo === 'new' ? [] : floats.items.map(x => x.tab))
-  w.webContents.send('voice', to ? [] : floats.voiceTo === 'new' ? [] : floats.items, floats.colors, floats.voiceTo, to, to ? undefined : routeFor(), floats.cloudVoice === true)
+  const list = to || floats.voiceTo === 'new' ? [] : floats.items.filter(x => !x.tab.startsWith(BOT_TO)) // B38: a bot that asks is no one's default here; its name is in the route's
+  voiceTabs = new Set(to ? [to.tab] : list.map(x => x.tab))
+  w.webContents.send('voice', list, floats.colors, floats.voiceTo, to, to ? undefined : routeFor(), floats.cloudVoice === true)
   if (floats.at === 'notch' && pill) w.setPosition(Math.round(pill.x + pill.width / 2 - VOICE.width / 2), pill.y + pill.height + 4)
   else if (barAt) (p => w.setPosition(p.x, p.y))(beside(VOICE.width, VOICE.height, barLen() - (across() ? VOICE.width : VOICE.height))) // by the bar's end
 }

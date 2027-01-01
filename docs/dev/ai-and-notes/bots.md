@@ -285,7 +285,7 @@ The read ones' methods are in `READ_METHODS`; their schemas count toward A21's 7
 **From Telegram** (`telegram.ts` `botNamed`): "Name: task" or "@Name task" goes to that bot (`tgHooks.ai` with `bot`),
 its answer back with its name, its question's buttons answered in its chat (`askWhose`, by the question's id). M46: several bots at once: a message to one
 at work waits in its own line (aiAsk's `queue`, `done` its turn's end), said with its place and *Take back* (`nav:u:`,
-`waits`, `aiUnqueue`); a restart drops those. Laki AI still takes one at a time (`aiAt`). `/bots` (with Bots on) lists
+`waits`, `aiUnqueueBy`: by its `done`, as two may read the same); a restart drops those. Laki AI still takes one at a time (`aiAt`). `/bots` (with Bots on) lists
 them. A bot keeps its own backend there; a CLI's only with From Telegram's full access (`aiAsk` says so). `ponytail:` its
 later Done lines and routines' results stay in the app.
 

@@ -10,7 +10,7 @@ import { writeAtomic } from '../shared/conn.ts'
 import { dir, inRig } from './dir.ts'
 import { safeOn } from './safe.ts'
 
-export type OutRow = { id: string; kind: 'github' | 'client'; to: string /* the destination: one at a time */; where: Record<string, string>; text: string; made: number; tries: number; next: number; failed?: string }
+export type OutRow = { id: string; kind: 'github' | 'client'; to: string /* the destination: one at a time */; where: Record<string, string>; text: string; made: number; first?: number /* made before Post it set it anew */; tries: number /* begun, the one under way too */; next: number; failed?: string }
 export type OutResult = 'sent' | { end: string } | { again: string; after?: number /* ms: Retry-After */ }
 type Kind = { send: (r: OutRow, signal: AbortSignal) => Promise<OutResult>; wanted: (r: OutRow) => boolean; told: (r: OutRow) => void }
 export type Hears = Record<string /* bot */, Record<string /* client */, number /* when it asked */>>
@@ -73,7 +73,7 @@ export function outboxDrop(gone: (r: OutRow) => boolean) {
 // Post it: from the start again, now
 export function outboxAgain(r: OutRow) {
   delete r.failed
-  Object.assign(r, { made: Date.now(), next: 0 }) // tries stay: a second try looks first whether it's there
+  Object.assign(r, { first: r.first ?? r.made, made: Date.now(), next: 0 }) // tries and first stay: a second try looks first whether it's there, since then
   keep()
   outboxTick()
 }
@@ -98,6 +98,7 @@ export function outboxTick(now = Date.now()) {
 async function go(r: OutRow) {
   const ctl = new AbortController()
   sending.set(r.to, { r, ctl })
+  r.tries++, keep() // before it goes: cut off now (a restart, a kill), it may be there, and the next start's looks first
   let got: OutResult
   try {
     got = await kinds.get(r.kind)!.send(r, ctl.signal)
@@ -107,7 +108,6 @@ async function go(r: OutRow) {
   sending.delete(r.to)
   const b = load()
   if (!b.rows.includes(r)) return // dropped meanwhile
-  r.tries++
   if (got === 'sent' || ('end' in got && r.kind === 'client')) b.rows.splice(b.rows.indexOf(r), 1)
   if (got !== 'sent') {
     if ('end' in got) over(r, got.end)

@@ -65,5 +65,9 @@ export function restoreResume(finish: (stage: string, aside: string) => void) {
     const where = m ? `: see ${m.aside} (what was here) and ${m.stage} (the backup's)` : ''
     said = { title: "A restore didn't finish", text: `Laki couldn't end it nor take it back (${(e as Error).message}), and moved nothing more${where}.` }
     log(`restore cut off: ${(e as Error).message}${where}`)
+    if (m?.phase === 'moving') // not tried again at a later start: what you did since would go with the backup's. Both folders stay
+      try {
+        rmSync(FILE, { force: true })
+      } catch {}
   }
 }

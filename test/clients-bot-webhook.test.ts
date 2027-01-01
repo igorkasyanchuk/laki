@@ -8,6 +8,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, openrouter, reply, seen, sleep, until } from './helpers.ts'
+import { tmp } from './tmp.ts'
 
 test("X12: a client's bot answers reach its webhook, signed and scrubbed; Done: ends it; no scope: refused; revoked: delivery stops", async t => {
   const SECRET = 'fake-vault-value-0123456789abcdef'
@@ -121,4 +122,19 @@ test("X12: a client's bot answers reach its webhook, signed and scrubbed; Done: 
   await sleep(1500)
   assert.equal(hits.length, n + 1, 'nothing more once revoked')
   assert.match((await post(c.file, 'botAsk', { id: bot.id, text: 'x' })).error, /revoked|unknown|token/i)
+})
+
+test("R361: a try is on disk before it goes, and Post it still looks from when the answer was first made: a second try knows it may be there", async t => {
+  const home = tmp(t, 'outbox')
+  Object.assign(process.env, { LAKI_HOME: home, LAKI_TEST_PARENT: String(process.pid) }) // outbox.ts' data folder, read as it loads
+  const { outboxAdd, outboxAgain, outboxKind, outboxRow } = await import('../src/daemon/outbox.ts')
+  const kept: number[] = []
+  outboxKind('github', { wanted: () => true, told: () => {}, send: async r => (kept.push(JSON.parse(readFileSync(join(home, 'outbox.json'), 'utf8')).rows[0].tries), r.tries === 1 ? { end: '401' } : 'sent') })
+  outboxAdd({ id: 'r1', kind: 'github', to: 'p#1', where: {}, text: 'x' })
+  await until(() => outboxRow('r1')?.failed, 'given up')
+  const r = outboxRow('r1')!
+  const made = (r.made -= 3600e3)
+  outboxAgain(r)
+  await until(() => !outboxRow('r1'), 'sent')
+  assert.deepEqual([kept, r.first], [[1, 2], made])
 })

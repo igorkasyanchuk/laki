@@ -2071,9 +2071,15 @@ test('M46: two bots asked in a row both answer; a second message to a busy one w
   b.tap(q2.body.reply_markup.inline_keyboard[0][0].callback_data)
   await until(() => b.of('editMessageText').some(c => /Taken back: not sent to Alpha/.test(c.body.text)), 'taken back')
   assert.deepEqual((await rig.rpc('aiState', { chat: `bot:${alpha.id}` })).queue, ['second please'])
+  // the same words twice: Take back takes the one it's under, and the other is answered
+  b.message('Alpha: second please')
+  const twin = (await until(() => b.of('sendMessage').filter(c => /^Queued for <b>Alpha<\/b> \(2 before it\)/.test(c.body.text))[1], 'its twin'))!
+  b.tap(q.body.reply_markup.inline_keyboard[0][0].callback_data)
+  await until(() => b.of('editMessageText').filter(c => /Taken back: not sent to Alpha/.test(c.body.text)).length === 2, 'the first taken back')
+  assert.deepEqual((await rig.rpc('aiState', { chat: `bot:${alpha.id}` })).queue, ['second please'])
   gates.get('slow')!()
   await until(() => texts().includes('🤖 <b>Alpha</b>: Slow done.') && texts().includes('🤖 <b>Alpha</b>: Second done.'), 'both, in turn')
-  b.tap(q.body.reply_markup.inline_keyboard[0][0].callback_data)
+  b.tap(twin.body.reply_markup.inline_keyboard[0][0].callback_data)
   await until(() => b.of('answerCallbackQuery').some(c => c.body.text === 'It went already'), 'a late tap')
   await sleep(300)
   assert.equal(texts().filter(x => x.includes('Second done.')).length, 1, 'once')

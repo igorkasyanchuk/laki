@@ -2482,6 +2482,9 @@ test("S112: what a vault secret was sent to outlives the bot's other activity: i
   writeFileSync(join(dir, 'acts.jsonl'), Array.from({ length: 500 }, (_, n) => `${JSON.stringify({ at: Date.now() + n, kind: 'send', label: `act ${n}` })}\n`).join(''))
   const s = (await rig.rpc('botVault', { id: b.id })).secrets[0]
   assert.deepEqual([s.last.host, s.uses], [site, 2])
+  or.answers.push(call('laki_bot_read', { path: file }), reply({ content: 'No.' })) // the window's alone: not the bot's to read
+  await rig.rpc('botAsk', { id: b.id, text: 'read your log' })
+  assert.match(JSON.stringify(or.hits.at(-1)), /not its vault/)
   const { rows, more } = await rig.rpc('botVaultLog', { id: b.id, name: 'WEB_TOKEN' })
   assert.deepEqual([rows.map((r: any) => [r.http.status, r.http.path, r.origin]), more], [[['refused', '/other', 'your message'], [200, '/v1/items', 'your message']], false])
   assert.deepEqual((await rig.rpc('botVaultLog', { id: b.id, name: 'OTHER' })).rows, [])

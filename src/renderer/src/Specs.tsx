@@ -866,6 +866,6 @@ function ShownFile({ f, onClose }: { f: Shown; onClose: () => void }) {
     </Modal>
   )
 }
-// each attachment's size in its row, by the path its block has (the blocks are the editor's to draw)
+// each attachment's size in its row, by the path its block has (the blocks are the editor's to draw); a picture has no row
 const fileCss = (files: PlanFile[]) =>
-  files.filter(f => f.path.startsWith('files/')).map(f => `.bn-block-content[data-url=${JSON.stringify(f.path)}]::after { content: ${JSON.stringify(`${sizeText(f.size)} · Open`)}; }`).join('\n')
+  files.filter(f => f.path.startsWith('files/')).map(f => `.bn-block-content:is([data-content-type='file'], [data-content-type='video'], [data-content-type='audio'])[data-url=${JSON.stringify(f.path)}]::after { content: ${JSON.stringify(`${sizeText(f.size)} · Open`)}; }`).join('\n')

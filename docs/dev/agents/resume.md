@@ -88,5 +88,6 @@ its changes card and Undo turn as for a finished one, Needs you's `CutOffCard` a
 
 R254: a restore cut off (`restoreResume.ts`): `apply` writes `<data>/restore.json` (the stage, aside, the names, its phase) before the first rename.
 The next start, under the lock and before `beforeUpdate` and `load`: phase `moving` goes back, told from what is on disk; `storage` (all names in, the workspaces' files
-under way) runs `restIn` again to its end; `done` is tidied. What it can't tell apart stays as it is, both folders in the log and one notice. The dated
+under way) runs `restIn` again to its end; `done` is tidied. What it can't tell apart stays as it is, both folders in the log and one notice; a take-back
+that failed isn't tried again (the mark goes): a later start would take what you did since with the backup's. The dated
 copies of `state.json` go aside too: `load` makes today's from the restored one.

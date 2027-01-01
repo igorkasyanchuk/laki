@@ -606,7 +606,14 @@ test('R254: a restore cut off between two renames, between names or among the fi
   mkdirSync(out), writeFileSync(join(out, 'keep.txt'), 'x')
   for (const aside of [out, `${rig.data}/backup-before-restore-1/../../outside`]) writeFileSync(at('restore.json'), JSON.stringify({ v: 1, stage: at('.restore-abc123'), aside, names: ['notes'], had: ['notes'], staged: ['notes'], phase: 'done' })), await rig.start(), assert.ok(rig.out.includes("isn't one Laki wrote") && existsSync(at('restore.json')) && existsSync(join(out, 'keep.txt'))), await rig.stop()
   rmSync(at('restore.json'))
+  // one it can't take back: said, both folders left, and no later start tries again over what you did since
+  const [stage, aside] = [at('.restore-abc123'), at('backup-before-restore-1')]
+  for (const d of [stage, aside]) mkdirSync(join(d, 'notes'), { recursive: true })
+  writeFileSync(at('restore.json'), JSON.stringify({ v: 1, stage, aside, names: ['notes'], had: ['notes'], staged: ['notes'], phase: 'moving' }))
   await rig.start()
+  assert.deepEqual([at('restore.json'), stage, aside].map(f => existsSync(f)), [false, true, true])
+  assert.deepEqual(await day(), [2, 'two', 'two'])
+  for (const d of [stage, aside]) rmSync(d, { recursive: true })
   assert.ok(readdirSync(rig.data).some(n => /^state\.json\.bak-/.test(n)), 'a copy of today, of day two')
   // every name in, the files under way: it goes on to the end
   await again('/\\.restore-\\w+/storage/.*day\\.txt$')

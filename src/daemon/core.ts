@@ -150,7 +150,7 @@ export * from './layouts.ts' // layouts and uiDo (layouts.ts), as other modules 
 export { APPS, apps, BROWSERS, openIn, openPath } from './openIn.ts' // Open in's, as other modules import them from here
 export { diskFullNow, save, saveErrNow, saveFlush, saveNow, saveStop } // state.json's writes (stateSave.ts), as other modules import them from here
 export { hookSpool, netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
-import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'; import { makingEnd, makingHas, makingStart, makingView } from './makingWs.ts'; import { folderNow, foldersAsk, folderSlow, folderStuck, mayRead } from './folderFacts.ts'; import { FRESH, fresh, freshDrop, keptOf, servedKept, viewCost, viewTook } from './viewFacts.ts'
+import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'; import { makingEnd, makingHas, makingStart, makingView } from './makingWs.ts'; import { folderNow, foldersAsk, folderSlow, mayRead } from './folderFacts.ts'; import { FRESH, fresh, freshDrop, keptOf, servedKept, viewCost, viewTook } from './viewFacts.ts'
 export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf, memoryParse, memoryParts, memoryRm, memoryRoot, memorySet, memoryText, notesOf, notesSet } from './projectMemory.ts' // a project's memory and notes (projectMemory.ts), as other modules import them from here
 import { bareSet, bareWhy, gitGuard, gitTampered, gitWrites, SAFE_GIT, safeGitEnv } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
@@ -1264,7 +1264,7 @@ export function noNested(at: At, args: string[]) {
 export async function exec(at: At, cmd: string, args: string[], { why, ...o }: { timeout?: number; maxBuffer?: number; env?: NodeJS.ProcessEnv /* this Mac's only */; why?: string /* a gh's reason (ghCount) */ } = {}) {
   if (cmd === 'gh') ghCount(args, why)
   if (cmd === 'git') args = noNested(at, args)
-  if (!at.host) return folderStuck(at.path), ghRun(at, cmd, args, { cwd: at.path, maxBuffer: 64 << 20, ...o }) // C52: as its project's account
+  if (!at.host) return ghRun(at, cmd, args, { cwd: at.path, maxBuffer: 64 << 20, ...o }) // C52: as its project's account
   const h = await hostUp(at.host)
   return slot(at.host, () => run('ssh', [...sshOpts(at.host!), at.host!, `export PATH=${q(h.path)}; cd ${q(at.path)} && exec ${[cmd, ...args].map(q).join(' ')}`], { maxBuffer: 64 << 20, ...o }))
 }
@@ -3230,7 +3230,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     const held = o.forkHeld ?? (pr ? await prForeign(proj, pr, o.pr!) : ((await branchForeign(proj, reuse)) ?? (await branchForeign(proj, base)))) // S111
     const has = (ref: string) => hasRef(proj, ref)
 
-    if (!proj.host) makingStart(step, { id, project: proj.id, path, branch, base, ...(!pr && !reuse && { madeBranch: true as const }) }, o); const paths = proj.host ? undefined : proj.paths // R191; F6: only these folders of it (sparse.ts)
+    if (!proj.host) makingStart(step, { id, project: proj.id, path, branch: local ?? branch, base, ...(!pr && !reuse && { madeBranch: true as const }) }, o); const paths = proj.host ? undefined : proj.paths // R191; F6: only these folders of it (sparse.ts)
     const add = pr ? [path, '--detach'] : reuse ? [path, reuse] : [path, '-b', branch, ...(base.startsWith('origin/') ? ['--no-track'] : []), o.snap ?? o.tip ?? base] // --no-track: a push never goes to origin's base
     if (!pr && !reuse && !o.snap && !held && (await spareTake(proj, path, branch, o.tip ?? base, base.startsWith('origin/')))) step(`the spare worktree, moved to ${path} and switched to ${branch} off ${base}`)
     else {

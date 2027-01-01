@@ -11,12 +11,14 @@ import { alertShow } from './alerts.ts'
 import { changed, findProject, firstLine, git, log, type NewWs, promptKeep, save, saveNow, state, worktreeDo, wsNew } from './core.ts'
 import { leftThere } from './wsArchive.ts'
 
-const KEEP = ['preset', 'prompt', 'model', 'effort', 'perm', 'name', 'branch', 'pr', 'issue', 'fast', 'noSetup', 'named'] as const // only plain words and ticks
-const now = new Map<object, string>() // what this daemon is making: the step log of its wsNew, its id
+// what was asked of it, its limits too (its sandbox, cap, MCP servers, a fork's hold): Finish never makes one that may more.
+// issued: its issue's text is in the prompt already
+const KEEP = ['preset', 'cmd', 'prompt', 'vars', 'outside', 'model', 'effort', 'perm', 'fast', 'subagents', 'sandbox', 'cap', 'mcp', 'skillsOff', 'name', 'named', 'branch', 'pr', 'issue', 'issued', 'linked', 'guessed', 'snap', 'tip', 'fork', 'forkHeld', 'forkOf', 'noSetup'] as const
+const now = new Map<object, string>() // what this daemon is making (the step log of its wsNew), finishing or removing (its row): its id
 export function makingStart(key: object, m: Pick<MakingWs, 'id' | 'project' | 'path' | 'branch' | 'base' | 'madeBranch'>, o: NewWs) {
   const by = o.schedule ? 'a scheduled task' : o.flow ? 'a workflow' : o.agent ? 'an agent or a bot' : undefined
-  const kept = Object.fromEntries(KEEP.flatMap(k => (typeof o[k] === 'string' || typeof o[k] === 'boolean' ? [[k, o[k]]] : [])))
-  ;(state.makingWs ??= []).push({ ...m, o: kept, ...(by && { by }), at: Date.now() })
+  const kept = Object.fromEntries(KEEP.flatMap(k => (o[k] === undefined ? [] : [[k, o[k]]])))
+  state.makingWs = [...(state.makingWs ?? []).filter(x => x.id !== m.id) /* the one Finish makes again */, { ...m, o: kept, ...(by && { by }), at: Date.now() }]
   now.set(key, m.id)
   saveNow() // on disk before git has anything
 }
@@ -37,7 +39,7 @@ export const makingView = (): View['unfinished'] => (l => (l.length ? l.map(m =>
 // main.ts, once the alerts are up
 export function makingSaid() {
   for (const m of state.makingWs?.filter(x => state.workspaces.some(w => w.id === x.id)) ?? []) drop(m.id) // it was there already
-  for (const m of left().slice(0, 3))
+  for (const m of left().filter(x => !(state.settings?.recording && state.projects.find(p => p.id === x.project)?.private)).slice(0, 3))
     void Promise.resolve(alertShow({ title: `${m.id} was cut off as it was made`, text: `Laki stopped meanwhile${m.by ? ` (it was for ${m.by})` : ''}. ${typeof m.o.prompt === 'string' ? `“${m.o.prompt.slice(0, 300)}”` : 'It had no prompt.'}`, choices: ['Finish it', 'Remove it', 'Later'] }, 'notice', 'Laki', undefined, ['Finish it', 'Remove it']))
       .then(a => (c => c === 'Finish it' || c === 'Remove it' ? makingDo({ id: m.id, do: c === 'Finish it' ? 'finish' : 'remove' }) : undefined)((a as { choice?: string }).choice))
       .catch(e => log(`${m.id}, cut off as it was made: ${firstLine(e)}`))
@@ -53,10 +55,18 @@ export async function makingDo(o: { id?: unknown; do?: unknown }): Promise<{ id?
   const m = left().find(x => x.id === o.id)
   if (!m) throw new Error(`${String(o.id)} isn't waiting to be finished`)
   if (o.do !== 'finish' && o.do !== 'remove') throw new Error('do: finish or remove')
-  await undo(m)
-  drop(m.id)
-  changed()
-  if (o.do === 'finish') return { id: (await wsNew({ ...m.o, project: m.project, ...(!m.o.pr && { base: m.base }), ...(!m.o.name && { name: m.id }) })).id }
-  promptKeep(m.o.prompt, { project: m.project })
-  return {}
+  now.set(m, m.id) // a second click, or the notice's, finds none
+  try {
+    await undo(m)
+    const made = o.do === 'finish' ? await wsNew({ ...(m.o as Partial<NewWs>), project: m.project, ...(!m.o.pr && { base: m.base }), ...(!m.o.name && { name: m.id }) }) : undefined
+    drop(m.id)
+    if (!made) promptKeep(m.o.prompt, { project: m.project })
+    return made ? { id: made.id } : {}
+  } catch (e) {
+    if (!state.makingWs?.includes(m)) (state.makingWs ??= []).push(m), save() // not made again (makingEnd took its row): it still waits, prompt and all
+    throw e
+  } finally {
+    now.delete(m)
+    changed()
+  }
 }

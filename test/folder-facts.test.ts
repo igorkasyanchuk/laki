@@ -3,10 +3,11 @@
 // on the thread there takes 5 s)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, sleep, until } from './helpers.ts'
+import { tmp } from './tmp.ts'
 
 test('R363: a far folder that stops answering: its last facts stand and say so, other RPCs and the other project go on; trust and a new workspace wait for what it says now', async t => {
   const rig = await fresh(t, { env: { LAKI_TEST_FAR: '1', LAKI_VIEW_FRESH_MS: '0' } })
@@ -52,4 +53,41 @@ test('R363: a far folder that stops answering: its last facts stand and say so, 
   rmSync(slow)
   await until(async () => (x => x.slow === undefined && x.hasSetup)(await proj()), 'back')
   assert.ok((await rig.rpc('wsNew', { project: p.id, preset: 'none' })).id)
+})
+
+test("R363: several folders on a dead disk: two asked at most, the rest taken for silent too (no git in them), back at once; one that wasn't there at first is asked, not read, once it is", async t => {
+  process.env.TMPDIR = '/tmp' // dir.ts inRig: a rig is there
+  const home = tmp(t, 'far')
+  Object.assign(process.env, { LAKI_HOME: join(home, 'data'), LAKI_TEST_PARENT: String(process.pid) }) // folderFacts.ts' data folder, read as it loads
+  mkdirSync(join(home, 'data'))
+  const { factsOld, folderSlow, foldersAsk, folderStuck, mayRead } = await import('../src/daemon/folderFacts.ts')
+  const { fresh: kept, keptOf } = await import('../src/daemon/viewFacts.ts')
+  const { run } = await import('../src/daemon/toolStop.ts')
+  const dead = [1, 2, 3, 4, 5].map(n => join(home, `dead${n}`))
+  const late = join(home, 'late')
+  process.env.LAKI_TEST_FAR = '1'
+  t.after(() => void delete process.env.LAKI_TEST_FAR)
+  const read: string[] = []
+  const ask = (l: string[]) => foldersAsk(l, 0, p => (read.push(p), false), () => {})
+  await ask([late])
+  assert.equal(mayRead(late), false, 'not there yet: never read unasked')
+  for (const d of dead) mkdirSync(d)
+  const slow = join(home, 'data', 'test-slow-folder')
+  writeFileSync(slow, dead.join('\n'))
+  const t0 = Date.now()
+  await ask(dead)
+  assert.ok(Date.now() - t0 < 2000, `${Date.now() - t0} ms`)
+  for (const d of dead) assert.ok(folderSlow(d)), assert.throws(() => folderStuck(join(d, 'x')), /isn't answering/)
+  await assert.rejects(run('true', [], { cwd: dead[4] }), /isn't answering/)
+  rmSync(slow)
+  await until(() => read.includes(dead[0]) && read.includes(dead[1]), 'the two asked: back')
+  await ask(dead)
+  assert.deepEqual(dead.map(folderSlow), dead.map(() => undefined))
+  // Laki's own write of a far one's fact: what was read stands till it's read anew
+  kept(`${dead[0]}|memory`, 1e6, () => 'a fact')
+  factsOld(dead[0])
+  assert.equal(keptOf(`${dead[0]}|memory`), 'a fact')
+  read.length = 0
+  await foldersAsk([dead[0]], 1e6, p => (read.push(p), false), () => {})
+  assert.deepEqual(read, [dead[0]], 'asked at the next look')
 })
