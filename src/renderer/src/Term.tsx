@@ -32,6 +32,7 @@ import { osc52, pasteSafe } from '../../shared/osc52'
 import { cmdsIn, termCmds } from './termCmds'
 import { TermSticky } from './TermSticky'
 import { termBroadcast } from './termBc'
+import { sizeText } from '../../shared/small'
 
 export const xterms = new Map<string, Terminal>() // per tab: the KeyBar asks for its cursor-key mode
 // C18: Settings' history, every terminal's (App sets it as settings change)
@@ -554,7 +555,7 @@ export function Term({
 // shows its thumbnail, path, when, size and dimensions, with Open (larger, Term's modal), Copy path and Reveal in Finder
 const PICS = 4
 type Pic = { path: string; at: number; pasted: boolean }
-const sizeOf = (url: string) => (n => (n < 1 << 20 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1 << 20)).toFixed(1)} MB`))(Math.floor(((url.length - url.indexOf(',') - 1) * 3) / 4))
+const sizeOf = (url: string) => sizeText(Math.floor(((url.length - url.indexOf(',') - 1) * 3) / 4))
 const picName = (p: Pic) => (p.pasted ? `Pasted image ${clock(p.at)}` : (p.path.split('/').pop() ?? p.path))
 function TermPics({ pics, image, cwd, onOpen }: { pics: Pic[]; image?: (path: string) => Promise<string | undefined | null>; cwd?: string; onOpen: (b: Big) => void }) {
   const [on, setOn] = useState<Pic | null>(null)

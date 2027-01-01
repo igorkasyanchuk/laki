@@ -3,6 +3,7 @@
 // its prompt where the endpoint takes one, and fixes the transcript after: a term with a hyphen, an underscore, a dot or
 // camelCase has a spoken form (its words, lower case: checkout-flow → "checkout flow", useSession → "use session"),
 // and that run of words in the transcript, whole words only, becomes the term. Never by sound. Pure: test/vocab.test.ts
+import { reEsc } from './small.ts'
 export const VOCAB_MAX = 100
 export type VocabWs = { id: string; name?: string; branch?: string; project: string; hidden?: boolean; tabs?: string[] }
 export type VocabIn = { focused?: string; files?: string[]; workspaces: VocabWs[]; projects: { id: string; name?: string; hidden?: boolean }[]; agents?: string[] }
@@ -44,7 +45,7 @@ export function spokenOf(term: string): string | undefined {
 export function vocabFix(text: string, terms: string[]): { text: string; swaps: { term: string; heard: string }[] } {
   const rules = terms.flatMap(t => (s => (s ? [[s, t] as const] : []))(spokenOf(t))).sort((a, b) => b[0].length - a[0].length)
   if (!rules.length) return { text, swaps: [] }
-  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[\\s-]+')
+  const esc = (s: string) => reEsc(s).replace(/ /g, '[\\s-]+')
   const re = new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${rules.map(([s]) => `(${esc(s)})`).join('|')})(?![\\p{L}\\p{N}_-])`, 'giu')
   const swaps: { term: string; heard: string }[] = []
   const out = text.replace(re, (heard, ...g) => {

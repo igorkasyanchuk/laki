@@ -12,6 +12,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A project on a network disk that stopped answering no longer freezes Laki: what was last known of it stays, it says since when, and the rest goes on. A new workspace or a yes to its `.laki.json` waits for the disk.
 - After a restore on another Mac, Laki names the bots' secrets that aren't there, and a bot's Vault says which have no value (*Add…*), which are locked, and which the Keychain didn't answer for.
 - A workspace Laki was making as the Mac died or Laki was killed is no longer lost with its task: Needs you shows it with its prompt, *Finish* makes it again, *Remove* clears what was half made.
+- A file's size reads the same everywhere: bytes under 1 KB, whole KB, then MB with one digit.
 
 ## 0.121.0 · Jan 1, 2027
 

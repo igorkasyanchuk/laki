@@ -4,6 +4,7 @@
 // with the user's config. Only a list of them stays in memory: the page and the data are read when the app shows one.
 // Its logs, events (gates, streams), tools, trust, files and dev parts are widgetLogs.ts, widgetEvents.ts,
 // widgetTools.ts, widgetTrust.ts, widgetFiles.ts and widgetDev.ts, which it re-exports.
+import { isObj } from '../shared/small.ts'
 import { offlineSaid } from '../shared/netFail.ts'
 import { capOk, capSays, droppedOn, type Spent, spentMore, spentOn } from './widgetSpend.ts'
 import { type ChildProcess } from 'node:child_process'
@@ -1890,7 +1891,6 @@ function onScreen() {
   return [...ids]
 }
 
-export const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 // when one fetches on its own: its own working hours (always: none), else Settings' (settings.widgetHours); null: always
 export function hoursOf(w?: Entry) {
   const own = w?.s.hours?.trim()

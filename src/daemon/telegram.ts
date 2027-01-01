@@ -31,6 +31,7 @@ import { heardWords } from './voiceNote.ts'
 import { botLine, botsAsking } from './botLines.ts'
 import { albumAdd } from './tgAlbum.ts'
 import { lateAdd, lateDrop, lateSay, lateTake } from './tgLate.ts'
+import { reEsc } from '../shared/small.ts'
 
 // the Bot API: Telegram's, or tests' fake on this Mac (LAKI_TELEGRAM_API, as fun.ts' LAKI_MEME_API)
 const API = () => (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(process.env.LAKI_TELEGRAM_API ?? '') ? process.env.LAKI_TELEGRAM_API! : 'https://api.telegram.org')
@@ -953,9 +954,8 @@ async function askAi(m: TgMessage, heardText?: string, bot?: { id: string; name:
 // results stay in the app
 let lastBot: string | undefined
 function botNamed(text: string): { id: string; name: string; text: string } | undefined {
-  const rx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   for (const b of [...(state.bots ?? [])].sort((x, y) => y.name.length - x.name.length)) {
-    const m = new RegExp(`^(?:@?${rx(b.name)}\\s*:|@${rx(b.name).replace(/ /g, '_?')}\\b)\\s*([\\s\\S]+)$`, 'i').exec(text)
+    const m = new RegExp(`^(?:@?${reEsc(b.name)}\\s*:|@${reEsc(b.name).replace(/ /g, '_?')}\\b)\\s*([\\s\\S]+)$`, 'i').exec(text)
     if (m?.[1].trim()) return { id: b.id, name: b.name, text: m[1].trim() }
   }
 }

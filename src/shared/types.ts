@@ -15,6 +15,7 @@ import type { Layout, SavedLayout } from './layout.ts'
 import { stamp } from './stamp.ts'
 import type { Rule } from './when.ts'
 import type { FlowRun, FlowStats, FlowView, PausedFlow } from './workflow.ts'
+import { reEsc } from './small.ts'
 
 // the coding agents Laki starts by name (a preset's agent; the command is the id), and what they're called
 export const AGENTS = ['claude', 'codex', 'gemini', 'grok', 'opencode', 'pi', 'cursor'] as const
@@ -1401,7 +1402,7 @@ export function voiceFix(text: string, fixes?: string): { text: string; fixed: s
     .sort((a, b) => b[0].length - a[0].length)
   if (!rules.length) return { text, fixed: [] }
   const fixed = new Set<string>()
-  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')
+  const esc = (s: string) => reEsc(s).replace(/ /g, '\\s+')
   const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${rules.map(([h]) => `(${esc(h)})`).join('|')})(?![\\p{L}\\p{N}])`, 'giu') // a group per rule: the one that matched says which
   const out = text.replace(re, (w, ...g) => {
     const meant = rules[g.findIndex(x => x !== undefined)][1]

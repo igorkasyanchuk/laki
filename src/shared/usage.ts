@@ -1,4 +1,5 @@
 // the CLI's help; the agent skill (daemon/skill.ts) quotes it too
+import { reEsc } from './small.ts'
 export const USAGE = `laki: coding agents in parallel git worktrees
 
   laki help [command]                         this, or one command's details and examples (laki <command> --help too)
@@ -967,9 +968,8 @@ Prompts: your prompt templates, each {{variable}} an argument, filled as the new
 
 // laki help <command> [sub]: that command's lines of USAGE (with the lines under each) and its HELP; null: no such
 // command. A sub narrows them to its own lines (laki help widget new), else all of the command's
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export function helpFor(cmd: string, sub?: string, more = true): string | null {
-  const w = esc(cmd)
+  const w = reEsc(cmd)
   const re = (at: string) => new RegExp(`${at}${w}([ |]|$)`)
   const blocks: string[][] = []
   for (const l of USAGE.split('\n').slice(2)) {
@@ -983,6 +983,6 @@ export function helpFor(cmd: string, sub?: string, more = true): string | null {
   const mine = own.length ? own : blocks.filter(b => re('\\| ').test(head(b)))
   const tail = more && Object.hasOwn(HELP, cmd) ? HELP[cmd] : '' // not an inherited key (constructor); more false: its lines of USAGE only (A6)
   if (!mine.length && !tail) return null
-  const narrow = sub && mine.filter(b => new RegExp(`^  laki ${w} (\\S*\\|)?${esc(sub)}([ |]|$)`).test(head(b)))
+  const narrow = sub && mine.filter(b => new RegExp(`^  laki ${w} (\\S*\\|)?${reEsc(sub)}([ |]|$)`).test(head(b)))
   return [...(narrow && narrow.length ? narrow : mine).flat(), ...(tail ? ['', tail] : [])].join('\n')
 }

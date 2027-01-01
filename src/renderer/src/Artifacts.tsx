@@ -19,6 +19,7 @@ import { pinched, unpinched } from './pinch'
 import { useTextNotes } from './TextNotes'
 import './pinch.css'
 import { BigPic, closeTo, type FileAct, FileCard, Icon, IconButton, type MenuItem, openFrom, useMenu } from './ui'
+import { sizeText } from '../../shared/small'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
 const DocView = lazy(() => import('./DocView')) // C24
 const SlidesView = lazy(() => import('./SlidesView')) // #8: a deck's slides, shown big
@@ -35,7 +36,6 @@ export type ArtifactsApi = {
   mark?: (o: { path?: string; url?: string; important: boolean }) => Promise<unknown> /* F171 */; comment?: (text: string) => Promise<unknown> /* #3: notes on an HTML one's parts, into the agent's prompt */; shot?: (png: string) => Promise<string> /* #7: a frame with its marks, saved: its path */; list: () => Promise<Artifact[]>; stat?: (path: string) => Promise<{ size: number; at?: number }>; read: (path: string, media?: boolean) => Promise<{ size: number; text?: string; image?: string; media?: string; src?: string; cut?: boolean; pdf?: PdfDoc }>; open?: (path: string) => void; editor?: (path: string) => void; reveal?: (path: string) => void; files?: () => void; menu?: (path: string) => MenuItem[]; copy?: (text: string) => void; page?: (path: string) => string | undefined; external?: (path: string) => void; unlink?: (url: string) => Promise<unknown>; drag?: (path: string) => void
   canvas?: (path: string) => void /* U152: To Canvas, an HTML page's */; quick?: (path: string) => void /* Space on a card: macOS's Quick Look (U14) */; proof?: () => void /* U26: the Proof card (its tab) */; brief?: (id: string) => void /* its Brief page */ } // unlink: a kept link taken off; page: an HTML one's address for the app's viewer (Settings: in Laki); external: in the default browser
 const host = (url: string) => (fileOf(url) ? fileOf(url).split('/').pop()! : url.replace(/^https?:\/\/(www\.)?/, '').split(/[/?#]/)[0]) // a file:/// link: its file's name
-const sizeOf = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
 type Seen = { size: number; text?: string; image?: string; media?: string; cut?: boolean; slides?: Deck /* #8 */; doc?: Doc /* C24 */; pdf?: PdfDoc /* #5 */ } | { error: string }
 const HTML = /\.html?$/i
 const still1 = (page?: string) => page && `${page}${page.includes('?') ? '&' : '?'}still=1` // R158: a card's page: a picture a few seconds after it loaded
@@ -494,7 +494,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
       return (
         <FileCard
           path={f.path}
-          meta={sizeOf(f.size)}
+          meta={sizeText(f.size)}
           media={c.media}
           src={play?.key === key(f) ? play.src : undefined}
           big={play?.key === key(f) && !!play.done && !play.src && (play.err ?? true)}
@@ -527,7 +527,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
     const c = seen[key(f)]
     const n = c && !('error' in c) && c.text !== undefined ? c.text.split('\n').length - (c.text.endsWith('\n') ? 1 : 0) : -1
     const lines = n < 0 ? '' : `${n} line${n === 1 ? '' : 's'}`
-    return [flat && folderOf(f.path), f.path.includes('.') ? f.path.split('.').pop()!.toUpperCase() : 'File', sizeOf(f.size), lines, ago(f.at)].filter(Boolean).join(' · ')
+    return [flat && folderOf(f.path), f.path.includes('.') ? f.path.split('.').pop()!.toUpperCase() : 'File', sizeText(f.size), lines, ago(f.at)].filter(Boolean).join(' · ')
   }
   const folderOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
   const stripCard = (f: Artifact) => {
@@ -539,7 +539,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
         role="button"
         tabIndex={0}
         className={`art-card ${linkOf(f.path) ? 'link' : ''}`}
-        data-tip={linkOf(f.path) ? `${linkOf(f.path)!.url} · open in the browser` : `${f.path} · ${sizeOf(f.size)} · ${new Date(f.at).toLocaleString()}${a.quick ? ' · Space: Quick Look' : ''}`}
+        data-tip={linkOf(f.path) ? `${linkOf(f.path)!.url} · open in the browser` : `${f.path} · ${sizeText(f.size)} · ${new Date(f.at).toLocaleString()}${a.quick ? ' · Space: Quick Look' : ''}`}
         onClick={e => open(e.currentTarget)}
         onContextMenu={e => rightClick(e, f)}
         onKeyDown={e => rmKey(e, f.path) || (e.key === ' ' && a.quick && !linkOf(f.path) ? (e.preventDefault(), a.quick(f.path)) : (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(e.currentTarget)))}
@@ -763,7 +763,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose, start }: { st
                       Comment
                     </button>
                   )}
-                  <span className="muted small grow">{sizeOf(at.size)} · {new Date(at.at).toLocaleString()}</span>
+                  <span className="muted small grow">{sizeText(at.size)} · {new Date(at.at).toLocaleString()}</span>
                   {/\.(md|markdown)$/i.test(at.path) && <button data-tip="Go to heading…" onClick={e => openMenu(e, outlineItems(e.currentTarget.closest('.modal')))}>Outline</button>}
                   {a.external && VIEWED.test(at.path) && <button onClick={() => a.external!(at.path)}>Open in the browser</button>}
                   {a.reveal && !card(at) && <button onClick={() => a.reveal!(at.path)}>Show in Finder</button>}

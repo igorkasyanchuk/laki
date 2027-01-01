@@ -8,6 +8,7 @@ import { dataSchemaBad, type Schema, schemaErrors } from './jsonSchema.ts'
 import { globMatch, globTest, pressOf, whenOk } from './widgetWords.ts'
 import { CUSTOM_EVENT, eventOk, type Gate, GATES, REPO, WHEN_AGENT, WIDGET_EVENTS, WIDGET_PLACES, type WidgetWhen } from './types.ts'
 import { BUTTON, COMMON, type Kind, near, type Prop, UI, UI_TYPES, type UiProblem } from './widgetUi.ts'
+import { isObj } from './small.ts'
 // F127: the most seconds an extension's own timeout may say: its fetch's, an action's, a gate's before a step
 export const TIMEOUTS = { fetch: 600, action: 1800, gate: 900 } as const
 
@@ -305,7 +306,6 @@ interface Window {
 // the checker's widget.json part: unknown keys (did you mean), kinds, places, sizes, every, view, settings, click,
 // fetch or script. A one-file extension's (from its comment lines) too
 const kindOf = (v: unknown) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v)
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 // F127: a time limit of its own, whole seconds: its fetch's, an action's (a tool's too), a gate's before a step
 export const timeoutOf = (v: unknown, most: number) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= most ? (v as number) * 1000 : undefined)
 const timeoutCheck = (where: string, v: unknown, most: number, say: (level: UiProblem['level'], where: string, text: string) => void) => void (v !== undefined && timeoutOf(v, most) === undefined && say('error', where, `whole seconds, 1 to ${most}, not ${JSON.stringify(v)}`))
