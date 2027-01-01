@@ -71,6 +71,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/widgetPage.ts` | `pageOf`: a JS extension's whole page (`window.laki`), the daemon's to serve |
 | `src/shared/widgetState.ts` | U346: what you did in an extension's view (`viewState`: filters, ticks, tabs, folds, forms, scroll, caret), put back once it's drawn again (`viewRestore`) |
 | `src/shared/widgetWords.ts` | F268: a key press, a glob and `when`, asked at each render: out of widgetSchema.ts |
+| `src/shared/widgetChanges.ts` | S113: what changed in a repo's extension since your last yes, in words (`factsOf` two widget.json, `sinceSays`) |
 | `src/shared/uiSpec.ts` | F268: `specOf`: a laki-ui block's JSON checked against the kit |
 | `src/shared/widgetSchema.ts` | widget.json's keys: the JSON Schema (`docs/widget.schema.json`, by `scripts/widget-schema.ts`), `laki.d.ts`, `manifestCheck`, an action's tool (`toolOf`, `toolSchema`, `toolArgs`) |
 | `src/shared/widgetStarters.ts` | `laki widget new`'s starters: each kind's files |

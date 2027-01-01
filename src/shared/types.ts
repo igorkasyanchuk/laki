@@ -1735,6 +1735,8 @@ export type BotNext = { kind: 'task' | 'checkin' | 'routine'; at?: number; text:
 // name, how it ended; never a value, a header or a body
 // S112: a request with a secret of its vault, as Settings › Vault's table has it
 export type VaultUse = { at: number; origin: string; http: NonNullable<BotAct['http']> }
+// S113: what changed in a repo's extension since your last yes; diff: a hunk's text; facts: what its widget.json now does otherwise
+export type WidgetSince = { at: number; files: { name: string; state: 'added' | 'removed' | 'changed'; diff?: string }[]; facts: string[] }
 export type BotAct = { file?: { path: string; copy: string; mode: number; hash: string; art?: true /* A137: of its artifacts */ } /* A93: a file it replaced: the old one in the Trash, the new one's hash; the daemon's own */; undo?: true /* its Undo, on the page */; tab?: string; q?: string /* A67: an answer's tab and question (Change) */; turn?: number /* F45: its turn's start: its record (botTurn) */; at: number; closed?: number /* A41: tab's, its ClosedTab.at: Reopen */; kind: 'tab' /* A41: a helper of its own closed */ | 'merge' | 'ship' | 'archive' | 'relay' | 'send' | 'message' | 'routine' | 'file' | 'vault-http' | 'task' /* R13: a task marked done while its work wasn't over (force, its why) */ | 'answer' /* A67 */ | 'run' /* A193: a command that went on in the background */; ws?: string; project?: string; label: string; origin: string; auto?: true; http?: { method: string; host: string; path: string; names: string[]; status: number | 'refused'; why?: string; redirects: number } }
 export const botsOn = (s?: { bots?: boolean; ai?: AiSettings }) => s?.bots === true && aiOn(s)
 export const WAKE_MAX = 40 // a bot's wake-ups a workspace (bots.ts), then one line and no more until your message
@@ -2474,7 +2476,7 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
 // #3: the branch a merged or closed PR's workspace goes on with (followup.ts wsFollowup; its strip says it): its
 // branch's name and -followup (an earlier follow-up's suffix replaced)
 export const followupOf = (branch: string) => `${branch.replace(/-followup(-\d+)?$/, '')}-followup`
-export const API = 544
+export const API = 545
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

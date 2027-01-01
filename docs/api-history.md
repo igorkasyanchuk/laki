@@ -553,3 +553,4 @@ needs no bump: `settingsSet` keeps any field.
 542: `botVault`'s `state` of a secret with no value now: `missing`, `locked`, `unknown` (R365)
 543: `View.unfinished`, `makingDo`: workspaces cut off while they were made, finished or removed (R191)
 544: `botVaultLog`: what a bot's vault secret was sent to, 100 rows a page, the window's alone; `botVault`'s `uses` and `since` (S112)
+545: `widgetWhat`'s `since`: what changed in a repo's extension since you last turned it on (S113)

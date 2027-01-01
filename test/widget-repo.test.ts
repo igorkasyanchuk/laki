@@ -3,7 +3,7 @@
 // to delete or rewrite; a host's project isn't read
 import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { extCall } from '../src/shared/tools.ts'
@@ -423,4 +423,45 @@ test("S10: the trust sheet says what it cut and names what it doesn't show; on o
   assert.equal((await rig.rpc('widgetFull', { id, file: 'fetch.sh' })).text, long)
   await rig.rpc('widgetSet', { id, on: true, seen: what.hash })
   assert.equal((await rig.rpc('state')).widgets.find((w: any) => w.id === id).on, true)
+})
+
+test("S113: turned on before, its next look starts with what changed since: a diff of a changed file, added and removed ones, what its widget.json does otherwise; a copy that was touched, or none: all of it, as before; the yes is for the files on disk", async t => {
+  const rig = await fresh(t, { env: { LAKI_REPO_WATCH_MS: '150' } })
+  const d = ext(rig.repo, 'w', { name: 'W', fetch: 'sh fetch.sh', actions: { go: { run: 'echo go' } } }, { 'fetch.sh': `echo '{"n": 1}'\n# one\n`, 'same.sh': 'echo same\n', 'old.sh': 'echo old\n' })
+  await rig.rpc('projectAdd', { path: rig.repo })
+  const id = (await until(async () => (await rig.rpc('state')).widgets.find((w: any) => w.name === 'W'), 'found')).id
+  const what = () => rig.rpc('widgetWhat', { id })
+  const first = await what()
+  assert.equal(first.since, undefined, 'never turned on')
+  await rig.rpc('widgetSet', { id, on: true, seen: first.hash })
+  const kept = join(rig.data, 'widget-trusted', id)
+  assert.equal(statSync(kept).mode & 0o777, 0o700)
+  assert.equal(statSync(join(kept, 'files/fetch.sh')).mode & 0o777, 0o600)
+  writeFileSync(join(d, 'fetch.sh'), `echo '{"n": 1}'\n# two\n`)
+  writeFileSync(join(d, 'new.sh'), 'echo new\n'), rmSync(join(d, 'old.sh'))
+  writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'W', fetch: 'sh fetch.sh', actions: { go: { run: 'echo go' }, ship: { run: 'echo ship', gate: ['ship'] } } }))
+  const now = await until(async () => (w => w.since?.files.length === 4 && w)(await what()), 'changed')
+  assert.deepEqual(now.since.files.map((f: any) => [f.name, f.state]), [['fetch.sh', 'changed'], ['new.sh', 'added'], ['old.sh', 'removed'], ['widget.json', 'changed']])
+  assert.match(now.since.files[0].diff, /^@@[^]*\n-# one\n\+# two$/)
+  assert.deepEqual(now.since.facts, ['Actions: ship (a gate: ["ship"]) added'])
+  assert.doesNotMatch(now.since.says, /same\.sh/)
+  const said = (await rig.cli('widget', 'what', id)).out
+  assert.ok(said.indexOf('+# two') > 0 && said.indexOf('+# two') < said.indexOf('All of it:'), said)
+  // changed between the look and the yes: refused, and the copy stays the old one
+  writeFileSync(join(d, 'fetch.sh'), `echo '{"n": 1}'\n# three\n`)
+  await assert.rejects(rig.rpc('widgetSet', { id, on: true, seen: now.hash }), /changed since you looked/)
+  assert.match(readFileSync(join(kept, 'files/fetch.sh'), 'utf8'), /# one/)
+  // the copy touched: that file is named, not diffed; its text is in the whole
+  writeFileSync(join(kept, 'files/fetch.sh'), 'echo not what you saw\n')
+  const bad = await what()
+  assert.deepEqual(bad.since.files[0], { name: 'fetch.sh', state: 'changed' })
+  assert.ok(bad.text.includes('# three') && !JSON.stringify(bad).includes('not what you saw'))
+  // linked out: never read
+  const out = join(rig.home, 'private.txt')
+  writeFileSync(out, 'not for the sheet\n')
+  rmSync(join(d, 'fetch.sh')), symlinkSync(out, join(d, 'fetch.sh'))
+  assert.ok(!JSON.stringify(await what().catch(e => String(e))).includes('not for the sheet'))
+  // no copy (turned on by an older Laki): as before
+  rmSync(join(d, 'fetch.sh')), writeFileSync(join(d, 'fetch.sh'), 'echo 1\n'), rmSync(kept, { recursive: true })
+  assert.equal((await what()).since, undefined)
 })

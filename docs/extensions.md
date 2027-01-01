@@ -1163,6 +1163,9 @@ and commit it. Folders and one-file extensions both work.
 - One that's off runs nothing from its page (its preview): its actions, `do` buttons, links, copy and
   dialogs do nothing until you turn it on; a toast says so.
 - A gate holds a ship, a merge or an archive; only you can do it anyway (an agent's `force` is refused).
+- Turned on before and changed since, the sheet (and `laki widget what`) starts with what changed: a diff of each file, what its `widget.json` now
+  does otherwise (a command, an event, an action or its gate, a site); *Show all of it* has the rest. It compares with a copy of the files as you
+  said yes to them, in Laki's data folder; the yes is always for the files as they are now.
 - A repo's extension (`.laki/extensions`) is off until you look at what it runs, and off again when its files change
   there ([Share with your team](#share-with-your-team)).
 - An agent's tool call shows you the command and its input before it runs, unless the tool says `never` or you chose

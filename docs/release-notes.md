@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A workspace Laki was making as the Mac died or Laki was killed is no longer lost with its task: Needs you shows it with its prompt, *Finish* makes it again, *Remove* clears what was half made.
 - A file's size reads the same everywhere: bytes under 1 KB, whole KB, then MB with one digit.
 - What a bot's vault secret was sent to has a log of its own, a click on its row: when, where and the answer, for 180 days, no longer pushed out by the bot's other activity.
+- Turning a changed repo extension on again starts with what changed since your last yes: a diff of each file, and the commands, events, actions, gates and sites that are new. The rest is a click away.
 
 ## 0.121.0 · Jan 1, 2027
 

@@ -4,6 +4,7 @@
 // with the user's config. Only a list of them stays in memory: the page and the data are read when the app shows one.
 // Its logs, events (gates, streams), tools, trust, files and dev parts are widgetLogs.ts, widgetEvents.ts,
 // widgetTools.ts, widgetTrust.ts, widgetFiles.ts and widgetDev.ts, which it re-exports.
+import { sinceKeep } from './widgetSince.ts'
 import { isObj } from '../shared/small.ts'
 import { offlineSaid } from '../shared/netFail.ts'
 import { capOk, capSays, droppedOn, type Spent, spentMore, spentOn } from './widgetSpend.ts'
@@ -1254,6 +1255,7 @@ export function widgetSet(o: { awake?: boolean /* F130 */; capUsd?: number | nul
     s.config = { ...Object.fromEntries(Object.entries(s.config ?? {}).filter(([k]) => opts.has(k) && !secret(k))), ...Object.fromEntries(given.filter(([k]) => !secret(k))) }
   }
   writeStore(w.id, s)
+  if (o.on === true && guarded(w) && o.seen !== undefined) sinceKeep(w, o.seen) // S113
   wLog(w, `settings changed: ${[...Object.keys(o).filter(k => k !== 'id' && k !== 'config'), ...Object.keys(o.config ?? {})].join(', ')}`) // names only: a setting may be a key
   const { data, ...meta } = s
   w.s = meta

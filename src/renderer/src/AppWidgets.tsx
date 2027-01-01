@@ -231,22 +231,30 @@ export function widgetsOf(r: WidgetsIn) {
     if (await call('projectTrust', { id: p.id, hash: c.hash }).then(() => true, () => false)) done(`Trusted ${p.name}'s .laki.json`)
   }
   const repoSheet = async (w: WidgetView) => {
-    const what = await call<{ name: string; text: string; hash: string; cut?: string[] }>('widgetWhat', { id: w.id }).catch(e => (toast(String(e?.message ?? e), undefined, undefined, false, true), null))
+    const what = await call<{ name: string; text: string; hash: string; cut?: string[]; since?: { says: string } }>('widgetWhat', { id: w.id }).catch(e => (toast(String(e?.message ?? e), undefined, undefined, false, true), null))
     if (!what) return
     const proj = view?.projects.find(p => p.id === w.project)?.name ?? w.project
     const needs = w.options.filter(x => x.required || x.type === 'secret').map(x => `${x.label || x.key}${x.type === 'secret' ? ' (a secret, kept on this Mac)' : ''}${x.required ? ', needed' : ''}`)
     const from = w.project ? `It comes with ${proj}'s repo (.laki/extensions)` : "An agent linked its folder (laki widget dev): its code is the agent's"
     const bins = (w.needs ?? []).map(b => `${w.missingBins?.includes(b) ? '✗' : '✓'} ${b}`).join(', ') // R2: each on this Mac or not
-    const text = [`${from}${w.changed ? ', and its files changed there since you turned it on' : ''}.`, what.text.replace(/^`{3,}$/gm, '').replace(/\n{3,}/g, '\n\n'), bins ? `It needs: ${bins}.` : '', needs.length ? `Its settings: ${needs.join('; ')}.` : '', w.project ? 'It shows and runs only in its workspaces.' : 'It turns off again as its files change.'].filter(Boolean).join('\n\n')
+    const all = [`${from}${w.changed ? ', and its files changed there since you turned it on' : ''}.`, what.text.replace(/^`{3,}$/gm, '').replace(/\n{3,}/g, '\n\n'), bins ? `It needs: ${bins}.` : '', needs.length ? `Its settings: ${needs.join('; ')}.` : '', w.project ? 'It shows and runs only in its workspaces.' : 'It turns off again as its files change.'].filter(Boolean).join('\n\n')
     // S10: a file the sheet cut is opened whole before Turn on shows (the daemon refuses it until then too)
+    // S113: turned on before: what changed since, the rest a click away
+    let whole = !what.since
     const opened = new Set<string>()
     for (;;) {
+      const text = whole ? [what.since?.says, all].filter(Boolean).join('\n\n') : what.since!.says
       const left = (what.cut ?? []).filter(f => !opened.has(f))
       const say = left.length ? `${text}\n\nThe sheet cut ${left.join(', ')}: open ${left.length === 1 ? 'it' : 'each'} in full before you turn it on.` : text
-      const i = await choose(`Turn on ${what.name}?`, say, [{ label: 'Cancel' }, ...left.map(f => ({ label: `Open ${f} in full` })), ...(left.length ? [] : [{ label: w.project ? `Turn on in ${proj}` : 'Turn on', primary: true }])])
+      const i = await choose(`Turn on ${what.name}?`, say, [{ label: 'Cancel' }, ...(whole ? [] : [{ label: 'Show all of it' }]), ...left.map(f => ({ label: `Open ${f} in full` })), ...(left.length ? [] : [{ label: w.project ? `Turn on in ${proj}` : 'Turn on', primary: true }])])
       if (!(i >= 1)) return // Cancel, Esc (-1)
-      if (i > left.length) return what.hash
-      const f = left[i - 1]
+      if (!whole && i === 1) {
+        whole = true
+        continue
+      }
+      const k = whole ? i : i - 1
+      if (k > left.length) return what.hash
+      const f = left[k - 1]
       const full = await call<{ text: string }>('widgetFull', { id: w.id, file: f }).catch(e => (toast(String(e?.message ?? e), undefined, undefined, false, true), null))
       if (!full) return
       opened.add(f)

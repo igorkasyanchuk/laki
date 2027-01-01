@@ -1,6 +1,7 @@
 // an extension's files: read and written (Laki AI's, MCP's, the inspector's), each write undoable (the studio's
 // history), a copy to change (Remix), and the trash. widgets.ts re-exports it.
 
+import { sinceDir } from './widgetSince.ts'
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
@@ -323,6 +324,7 @@ const keptOf = (id: string): [string, string][] => [
   [join(dir, 'widget-data', `widget:${id}.chat.json`), 'chat.json'],
   [logPath(id), 'log'], // its log (flushLogs first)
   [`${logPath(id)}.1`, 'log.1'],
+  [sinceDir(id), 'trusted'], // S113
 ]
 export function widgetTrash() {
   let names: string[] = []
