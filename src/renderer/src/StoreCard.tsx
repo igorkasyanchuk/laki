@@ -81,3 +81,44 @@ export function StoreCard({ w, cfg, copy }: { w: WidgetView; cfg: WidgetsApi; co
     </section>
   )
 }
+
+// F131: the points Laki keeps of it (widget.json's history), newest first; drawn only for one that keeps some
+export function HistoryCard({ w, cfg }: { w: WidgetView; cfg: WidgetsApi }) {
+  const [h, setH] = useState<Awaited<ReturnType<NonNullable<WidgetsApi['history']>>>>()
+  const [err, setErr] = useState('')
+  const at = w.here ?? undefined
+  const read = () => cfg.history!(w.id, at).then(x => (setH(x), setErr('')), e => setErr(String(e?.message ?? e)))
+  useEffect(() => void (w.on ? read() : setH(undefined)), [w.id, w.here, w.on, w.at])
+  const points = h?.points
+  if (!points) return null
+  const fields = [...new Set(points?.flatMap(p => Object.keys(p)) ?? [])].filter(k => k !== 'at')
+  const clear = async () => {
+    if (await ask(`Clear ${w.name}'s history?`, { text: `${points!.length} point${points!.length === 1 ? '' : 's'}${w.scope ? ', in this workspace only' : ''}, gone for good. It starts again with its next data.`, ok: 'Clear', danger: true })) await cfg.history!(w.id, at, true).then(read, e => setErr(String(e?.message ?? e)))
+  }
+  return (
+    <section className="ext-card">
+      <div className="ext-card-head">
+        <b>History</b>
+        <span className="muted small">{`${points.length} of ${h!.keep} points`}</span>
+        <span className="grow" />
+        {!!points?.length && (
+          <button className="sm" onClick={() => void clear()}>
+            Clear
+          </button>
+        )}
+      </div>
+      {err && <p className="warn small">{err}</p>}
+      {points && !points.length && <p className="muted small">Empty: a point comes with its next data.</p>}
+      {!!points?.length && (
+        <ul className="ext-store">
+          {points.toReversed().slice(0, SHOWN).map(p => (
+            <li key={p.at}>
+              <span className="muted small">{new Date(p.at).toLocaleString()}</span>
+              <span className="mono">{fields.map(k => `${k} ${p[k] ?? '—'}`).join(' · ')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}

@@ -104,8 +104,14 @@ export const STARTERS: Record<StarterKind, Starter> = {
   },
   chart: {
     title: 'A chart',
-    blurb: 'Lines, areas, bars, stacked, horizontal, pie, donut or scatter',
-    files: kit({ spec: sample('chart').spec, data: sample('chart').data, empty: { days: [] }, more: { spike: { days: [{ day: 'Mon', ms: 310 }, { day: 'Tue', ms: 290 }, { day: 'Wed', ms: 1840 }, { day: 'Thu', ms: 420 }, { day: 'Fri', ms: 300 }] }, steady: { days: [{ day: 'Mon', ms: 250 }, { day: 'Tue', ms: 252 }, { day: 'Wed', ms: 248 }, { day: 'Thu', ms: 251 }, { day: 'Fri', ms: 249 }] }, week: { days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => ({ day, ms: [320, 280, 410, 300, 260, 120, 90][i] })) } }, real: `curl -fsS "https://api.example.com/latency?days=5" | jq '{days: [.[] | {day: .label, ms: .p95}]}'` }),
+    blurb: 'A number over time, from the history Laki keeps; lines, areas, bars, pie and more',
+    // F131: one number a fetch, the chart is the history Laki keeps of it
+    files: kit({
+      spec: { ...(sample('chart').spec as Record<string, unknown>), each: 'history', x: '{{ago at}}' },
+      data: { ms: 320 }, empty: {}, more: { spike: { ms: 1840 }, steady: { ms: 250 }, fast: { ms: 90 } },
+      extra: { history: { keep: 48, fields: ['ms'] } }, // no needs.laki: this Laki makes it, its version goes up only as it's released; the check says what to write
+      real: `curl -fsS "https://api.example.com/latency" | jq '{ms: .p95}'`,
+    }),
   },
   note: {
     title: 'A note',

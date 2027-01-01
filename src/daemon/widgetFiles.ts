@@ -2,6 +2,7 @@
 // history), a copy to change (Remix), and the trash. widgets.ts re-exports it.
 
 import { sinceDir } from './widgetSince.ts'
+import { pointsPath } from './widgetPoints.ts'
 import { runsNow, runsPath } from './widgetRunsFile.ts'
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -324,6 +325,7 @@ const keptOf = (id: string): [string, string][] => [
   [histDir(id), 'history'], // the studio's Undo
   [join(dir, 'widget-data', `widget:${id}.chat.json`), 'chat.json'],
   [runsPath(id), 'runs'], // U243
+  [pointsPath(id), 'points'], // F131 (a per-workspace one's: with its instances)
   [logPath(id), 'log'], // its log (flushLogs first)
   [`${logPath(id)}.1`, 'log.1'],
   [sinceDir(id), 'trusted'], // S113

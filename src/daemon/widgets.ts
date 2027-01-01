@@ -6,6 +6,8 @@
 // widgetTools.ts, widgetTrust.ts, widgetFiles.ts and widgetDev.ts, which it re-exports.
 import { sinceKeep } from './widgetSince.ts'
 import { runsBack, runsLater, runsNow } from './widgetRunsFile.ts'
+import { pointKeep, pointsClear, pointsOf, pointsPath } from './widgetPoints.ts'
+import { historySpec, type Point, samplePoints } from '../shared/widgetHistory.ts'
 import { isObj } from '../shared/small.ts'
 import { offlineSaid } from '../shared/netFail.ts'
 import { capOk, capSays, droppedOn, type Spent, spentMore, spentOn } from './widgetSpend.ts'
@@ -70,7 +72,7 @@ export * from './widgetDev.ts'
 // ui: the UI kit's elements (widgetUi.ts), one tree or { preview, full }: widget.html's own view wins, ui fills the other
 type Spec = { type?: string; label?: string; hint?: string; default?: unknown; choices?: unknown[]; required?: boolean }
 type ActionDef = string | { run?: string; timeout?: unknown; tool?: unknown; ai?: string; tools?: string; profile?: string } // a command, or one an agent may call too (widgetSchema.ts' toolOf), or a prompt an agent answers (aiActOf)
-export type Manifest = { name?: string; timeout?: number; description?: string; size?: [number, number]; every?: number; view?: string; place?: string | string[]; scope?: string; on?: Record<string, string>; stream?: boolean; annotates?: boolean; state?: unknown; fetch?: string; script?: string; config?: Record<string, unknown>; actions?: Record<string, ActionDef>; icon?: string; label?: string; badge?: string; tip?: string | false; click?: string; notify?: string; facts?: string[]; sample?: unknown; sampleConfig?: Record<string, unknown>; ui?: unknown; source?: unknown; needs?: unknown; when?: unknown }
+export type Manifest = { history?: unknown /* F131 */; name?: string; timeout?: number; description?: string; size?: [number, number]; every?: number; view?: string; place?: string | string[]; scope?: string; on?: Record<string, string>; stream?: boolean; annotates?: boolean; state?: unknown; fetch?: string; script?: string; config?: Record<string, unknown>; actions?: Record<string, ActionDef>; icon?: string; label?: string; badge?: string; tip?: string | false; click?: string; notify?: string; facts?: string[]; sample?: unknown; sampleConfig?: Record<string, unknown>; ui?: unknown; source?: unknown; needs?: unknown; when?: unknown }
 // sample: made-up data in the shape its fetch prints (sampleConfig: settings for it), for a preview before it runs (widgetRender sample)
 // what's stored per widget: the user's choices over the manifest's (config: each setting as text), and the last fetch
 // (at: when it ran; error: why it failed); net: its page may reach https sites (the user's switch, never widget.json's)
@@ -281,7 +283,7 @@ const SAMPLE_WS = { id: 'sample', name: 'fix-login', project: 'web', branch: 'fi
 const infoEnv = (i: WsInfo, gone = false): Record<string, string> => ({ LAKI_WORKSPACE: i.id, LAKI_WORKSPACE_NAME: i.name, LAKI_PROJECT: i.project ?? '', LAKI_BRANCH: i.branch ?? '', LAKI_BASE: i.base ?? '', LAKI_PATH: i.path, ...(!gone && { PORT: String(i.port ?? '') }), LAKI_PR: i.pr ?? '', ...(!gone && i.storage && { LAKI_STORAGE_FOLDER: i.storage }), LAKI_WIDGET_WS: JSON.stringify(i) })
 export function wsEnv(w: Entry, x?: Workspace, gone?: WsInfo): Record<string, string> {
   if (gone) return { ...infoEnv(gone, true), LAKI_WIDGET_FILE: '' }
-  return x ? { ...infoEnv(wsInfo(x)), LAKI_WIDGET_FILE: instPath(w.id, x.id), LAKI_WIDGET_KV: kvPath(w.id, x.id), ...(factNames(w).length && { LAKI_FACTS: JSON.stringify(factsIn(w, x.id) ?? {}) }) } : {}
+  return x ? { ...infoEnv(wsInfo(x)), LAKI_WIDGET_FILE: instPath(w.id, x.id), LAKI_WIDGET_KV: kvPath(w.id, x.id), ...(historySpec(w.m) && { LAKI_WIDGET_HISTORY: pointsPath(w.id, x.id) }), ...(factNames(w).length && { LAKI_FACTS: JSON.stringify(factsIn(w, x.id) ?? {}) }) } : {}
 }
 
 // ---------- a workspace's facts (widget.json's facts, widgetSchema.ts' FACTS): read for a per-workspace one's instance
@@ -408,6 +410,8 @@ export function keep(w: Entry, ws: string | undefined, f: (s: Inst) => void) {
   // its notify, over data just kept (fetched, pushed, an action's: a new at; not sample data, nor a mock let go of):
   // said once each time it reads anew
   if (!s.error) delete s.fails, delete s.fail, delete s.failTold
+  const hist = historySpec(w.m) // F131: a point of it, before its words are read from it
+  if (hist && !s.error && !s.mock && s.at !== undefined && s.at !== at) pointKeep(w.id, ws, hist, s.data, s.at)
   const said = s.mock || !w.m.notify ? undefined : faceOf(w, s.data, ws, s, w.m.notify)
   if (said !== s.told && !s.mock && s.at !== at) {
     // told only once someone saw it: on, a window open or, for one kept awake, hidden: its connection posts the notification (else said at its next fetch that has one); empty clears it
@@ -443,7 +447,7 @@ export function widgetsGone(ws: string) {
   try {
     ids = readdirSync(join(dir, 'widget-data'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name) // <id>/ws/: beside each <id>.json
   } catch {}
-  for (const id of ids) rmSync(instPath(id, ws), { force: true }), rmSync(kvPath(id, ws), { force: true }) // its data and its store
+  for (const id of ids) rmSync(instPath(id, ws), { force: true }), rmSync(kvPath(id, ws), { force: true }), pointsClear(id, ws) // its data, its store and its history
   for (const w of widgets.values()) w.inst.delete(ws)
   annots.delete(ws), annotAt.delete(ws), reviewNotesDrop(ws), threadDraftsDrop(ws) // its diff notes (P6), its agents' (F47, F102)
   for (const [id, t] of [...terms]) if (t.ws === ws) termStop(id) // its terminals (K1)
@@ -748,9 +752,11 @@ export function faceOf(w: Entry, data: unknown, ws: string | undefined, meta: Om
 export function faceOf(w: Entry, data: unknown, ws?: string, meta: Omit<Inst, 'data'> = ws ? (w.inst.get(ws) ?? {}) : w.s, one?: string): Face | string | undefined {
   const x = ws ? state.workspaces.find(v => v.id === ws) : undefined
   data ??= typedData(w)
-  const f = faceIn(w, { data, config: typedOf(w), at: meta.at, error: meta.error, workspace: x && wsInfo(x), ...(x && factNames(w).length && { facts: factsIn(w, x.id) ?? {} }) }) // {{open}} as {{data.open}}
+  const f = faceIn(w, { data, config: typedOf(w), at: meta.at, error: meta.error, workspace: x && wsInfo(x), ...histIn(w, ws), ...(x && factNames(w).length && { facts: factsIn(w, x.id) ?? {} }) }) // {{open}} as {{data.open}}
   return one !== undefined ? f.fill(one, 300) : f.face() // one: a notify's text
 }
+// F131: {{history}}, for one that keeps it
+const histIn = (w: Entry, ws?: string) => (historySpec(w.m) ? { history: pointsOf(w.id, ws) } : {})
 // widget.json's words filled from a context: its data's own keys at hand beside data, config…
 function faceIn(w: Entry, c: { data: unknown; [k: string]: unknown }) {
   const ctx: Record<string, unknown> = { ...(c.data && typeof c.data === 'object' && !Array.isArray(c.data) ? c.data : {}), ...c }
@@ -968,7 +974,8 @@ function sampleCtx(w: Entry, sample: boolean | string, x?: Workspace) {
     }
   }
   const sc = w.m.sampleConfig && typeof w.m.sampleConfig === 'object' && !Array.isArray(w.m.sampleConfig) ? w.m.sampleConfig : {}
-  return { data: made ?? typedData(w), config: { ...typedOf(w), ...sc }, at: Date.now() - 120_000, error: undefined, sample: true, workspace: x ? wsInfo(x) : scoped(w) ? SAMPLE_WS : undefined, ...(factNames(w).length && { facts: sampleFacts(w) }) }
+  const hist = historySpec(w.m)
+  return { ...(hist && { history: samplePoints(hist, made, Date.now() - 120_000) }), data: made ?? typedData(w), config: { ...typedOf(w), ...sc }, at: Date.now() - 120_000, error: undefined, sample: true, workspace: x ? wsInfo(x) : scoped(w) ? SAMPLE_WS : undefined, ...(factNames(w).length && { facts: sampleFacts(w) }) }
 }
 // U361: a button's words over a sample, as its view is drawn from it (the studio's and the Desk's: nothing live in them)
 export function widgetFace(p: { id: string; sample?: boolean | string; ws?: string }): Face {
@@ -994,7 +1001,7 @@ function viewCtx(o: RenderOf) {
   // its facts: a sample's made-up ones; an instance's as last read (none yet: read now, then drawn again by its fx)
   const known = x && factNames(w).length ? factsIn(w, x.id) : undefined
   if (x && factNames(w).length && !known && !o.sample) void readFacts(w, x).then(({ now }) => ((now.fx = now.at), changed()), () => {})
-  const fx = factNames(w).length ? { facts: !x ? sampleFacts(w) : (known ?? {}) } : {}
+  const fx = { ...histIn(w, x?.id), ...(factNames(w).length && { facts: !x ? sampleFacts(w) : (known ?? {}) }) }
   const ctx = o.sample
     ? { ...sampleCtx(w, o.sample, x), full: !!o.full }
     : mark
@@ -1096,10 +1103,20 @@ function termTick(now: number) {
 
 // M1: its store, by op: get, set (a JSON value), delete, keys, all (the inspector's). Only an on one's; a per-workspace
 // one's in its workspace. An agent's set or delete (laki widget store in its tab) is asked each time, as its actions are
-export async function widgetStore(o: { id: string; op: string; key?: unknown; value?: unknown; ws?: string; from?: { ws?: string; tab?: string } }) {
+export async function widgetStore(o: { id: string; op: string; key?: unknown; value?: unknown; ws?: string; from?: { ws?: string; tab?: string } }): Promise<{ keys?: string[]; values?: Record<string, unknown>; bytes?: number; max?: number; value?: unknown; ok?: boolean; points?: Point[]; keep?: number }> {
   const w = find(o.id)
   if (!onOf(w)) throw new Error(OFF(w))
   const x = scoped(w) ? wsOf(w, o.ws) : undefined
+  if (o.op === 'history') return (h => (h ? { points: pointsOf(w.id, x?.id), keep: h.keep } : {}))(historySpec(w.m)) // F131: the Data tab's
+  if (o.op === 'historyClear') {
+    if (agentCaller(o.from)) throw new Error('its history is cleared in the app: its Data tab')
+    pointsClear(w.id, x?.id)
+    const cur = widgets.get(w.id) ?? w // its words may show it
+    const face = faceOf(cur, dataOf(cur, x?.id).data, x?.id)
+    if (x) cur.inst.set(x.id, { ...cur.inst.get(x.id), face })
+    else cur.face = face
+    return changed(), { ok: true }
+  }
   const file = kvPath(w.id, x?.id)
   const kv = kvFile(fs, file, KV_MAX)
   const own = <T>(f: () => T): T => {
@@ -1344,6 +1361,7 @@ export function envOf(w: Entry, extra: Record<string, string>) {
     LAKI_WIDGET: w.id,
     LAKI_WIDGET_FILE: storePath(w.id),
     LAKI_WIDGET_KV: kvPath(w.id),
+    ...(historySpec(w.m) && { LAKI_WIDGET_HISTORY: pointsPath(w.id) }),
     LAKI_WIDGET_CONFIG: JSON.stringify({ ...typedOf(w, true), ...picks }),
     ...extra,
   }
@@ -1475,7 +1493,9 @@ try {
   if (typeof m.default === 'function') {
     let last
     try { last = JSON.parse(fs.readFileSync(process.env.LAKI_WIDGET_FILE, 'utf8')).data } catch {}
-    const r = m.default({ config: JSON.parse(process.env.LAKI_WIDGET_CONFIG || '{}'), last, store, workspace: process.env.LAKI_WIDGET_WS ? JSON.parse(process.env.LAKI_WIDGET_WS) : undefined, facts: process.env.LAKI_FACTS ? JSON.parse(process.env.LAKI_FACTS) : undefined })
+    let history
+    if (process.env.LAKI_WIDGET_HISTORY) try { history = JSON.parse(fs.readFileSync(process.env.LAKI_WIDGET_HISTORY, 'utf8')) } catch { history = [] }
+    const r = m.default({ config: JSON.parse(process.env.LAKI_WIDGET_CONFIG || '{}'), last, history, store, workspace: process.env.LAKI_WIDGET_WS ? JSON.parse(process.env.LAKI_WIDGET_WS) : undefined, facts: process.env.LAKI_FACTS ? JSON.parse(process.env.LAKI_FACTS) : undefined })
     if (r && typeof r[Symbol.asyncIterator] === 'function') for await (const x of r) fs.writeSync(1, JSON.stringify(x ?? null) + '\\n') // a stream: a line per yield
     else process.stdout.write(JSON.stringify((await r) ?? null))
   }

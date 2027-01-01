@@ -47,13 +47,16 @@ function parse(src: string): Node[] {
   return root
 }
 
+// F131: a name on a list of objects is that field of each ({{spark history.open}}); none of them has it: nothing, as ever
+const columnOf = (v: unknown, k: string) => (Array.isArray(v) && v.some(x => x !== null && typeof x === 'object' && Object.hasOwn(x, k)) ? v.map(x => (x !== null && typeof x === 'object' && Object.hasOwn(x, k) ? (x as Record<string, unknown>)[k] : undefined)) : undefined)
+
 // a dotted path, looked up in the innermost scope that has its first part
 function lookup(scopes: Record<string, unknown>[], path: string): unknown {
   if (path === 'this') return scopes[0].this
   const [head, ...rest] = path.split('.')
   const scope = scopes.find(s => s && typeof s === 'object' && Object.hasOwn(s, head))
   let v: unknown = scope?.[head]
-  for (const k of rest) v = v !== null && v !== undefined && (Object.hasOwn(Object(v), k) || (k === 'length' && Array.isArray(v))) ? Object(v)[k] : undefined
+  for (const k of rest) v = v !== null && v !== undefined && (Object.hasOwn(Object(v), k) || (k === 'length' && Array.isArray(v))) ? Object(v)[k] : columnOf(v, k)
   return v
 }
 

@@ -17,7 +17,7 @@ import { STARTER_KINDS, STARTERS } from '../../shared/widgetStarters'
 import type { UiProblem } from '../../shared/widgetUi'
 import { withLaki } from '../../shared/extSince'
 import { checkFixPrompt, runFixPrompt, runSaid } from '../../shared/extFix'
-import { StoreCard } from './StoreCard'
+import { HistoryCard, StoreCard } from './StoreCard'
 import { still } from './motion'
 import { BACKENDS, Message, openAsks, type Picks, Tools, turns, yourMsgs } from './Ai'
 import { chatActs } from './UserMsg'
@@ -1044,6 +1044,7 @@ function Inspector({ w, cfg, tab, draft, setDraft, copy, onFix, fixing }: ToFix 
           </section>
         )}
         {cfg.storeAll && <StoreCard key={`${w.id} ${w.here ?? ''}`} w={w} cfg={cfg} copy={copy} />}
+        {cfg.history && <HistoryCard key={`h ${w.id} ${w.here ?? ''}`} w={w} cfg={cfg} />}
         <Examples w={w} cfg={cfg} files={files} onShown={() => setText(null)} />
       </>
     )

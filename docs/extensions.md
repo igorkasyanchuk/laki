@@ -370,6 +370,22 @@ A shell command has `laki widget store get|rm <key>`, `set <key> <json>` (or tex
 own commands `$LAKI_WIDGET` says which; elsewhere `--widget <id>`). The inspector's Data tab shows it. Deleting the
 extension takes it to the trash with it; Remix starts without one. An agent's `set` or `rm` is asked each time.
 
+## Its history (`history`)
+
+To draw how a number moved, say which fields Laki should keep; no store of your own is needed:
+
+```json
+"history": { "keep": 48, "fields": ["open"] }
+```
+
+Each time new data comes (a fetch, a push, an action's), Laki adds a point, `{ "at": <ms>, "open": 12 }`, and keeps the last
+`keep` (2 to 500). `fields`: 1 to 8 top-level numbers or words of the data. The same values again within a minute add none, nor
+do a failed fetch and sample data. Templates and `ui` have the points as `{{history}}`, oldest first: `{{spark history.open}}` (a
+name on a list of objects is that field of each), `"spark": "history.open"`, a chart's `"each": "history", "x": "{{ago at}}", "y":
+"{{open}}"`. A script's default export gets `history`, a JS page `laki.history`. A per-workspace one keeps one per workspace.
+A preview has made-up points from the sample. The inspector's Data tab lists them; *Clear* empties it. They go to the trash
+and come back with the extension. The chart starter (`laki widget new <name> --kind chart`) is made this way.
+
 ## Push (`laki widget push`)
 
 Something else can put the data there, with no fetch: a cron job, a git hook, CI on this Mac, another app (as

@@ -639,6 +639,32 @@
       },
       "description": "What it needs to run: programs, a Laki version, variables Hide secrets would keep from it"
     },
+    "history": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "keep",
+        "fields"
+      ],
+      "properties": {
+        "keep": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 500,
+          "description": "How many points, the newest kept"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string"
+          },
+          "description": "Top-level numbers or words of its data"
+        }
+      },
+      "description": "Laki keeps a point { at, ...fields } each time new data comes, and gives them as {{history}} (oldest first; {{spark history.open}}, a chart’s \"each\": \"history\"), a script’s history, a JS page’s laki.history"
+    },
     "sample": {
       "description": "Made-up data in the shape its data takes, for its preview before it runs (needed with a fetch, a script, a file or a URL)"
     },

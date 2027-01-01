@@ -24,6 +24,7 @@ export const SINCE: Record<string, string> = {
   'setting:folder': '0.121',
   'setting:project': '0.121',
   'setting:branch': '0.121',
+  'key:history': '0.122',
 }
 const keys = (v: unknown, kind: string) => (isObj(v) ? Object.keys(v).map(k => `${kind}:${k}`) : [])
 

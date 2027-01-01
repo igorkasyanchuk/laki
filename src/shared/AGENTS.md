@@ -13,6 +13,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/flowSubject.ts` | W120: the PR or issue a workflow run is about, from its address; the runs' search by it |
 | `src/shared/flowWords.ts` | a workflow's block kinds, exits, whole-line keys and run statuses: what the window needs before the Workflows page (highlight.ts, the status bar); workflow.ts gives them too |
 | `src/shared/ciLog.ts` | R305: `ciExcerpt`, `ciTexts`: what an agent reads of failed CI jobs' logs: the failed tests, the first error, the end; alike ones as one |
+| `src/shared/widgetHistory.ts` | F131: an extension's history: widget.json's `history` read and checked, a point added, made-up ones for a preview |
 | `src/shared/flowFollow.ts` | C39: Follow up on an ended workflow run: which of its tabs, the line it puts in that box |
 | `src/shared/mcpNow.ts` | C36: an MCP call's progress as its server says it, in words, for the Reader's quiet line |
 | `src/shared/ciWhy.ts` | F173: why a CI job failed: its runner, the network while installing, known flaky tests, or the code |
