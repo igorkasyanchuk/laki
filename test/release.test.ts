@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -305,4 +305,28 @@ test("release.sh's test stamp: the same clean tree and node skip the tests; anot
   const bad = spawnSync('bash', ['scripts/release.sh', '--from=deploy'], { cwd: root, encoding: 'utf8' })
   assert.equal(bad.status, 1)
   assert.match(bad.stderr, /--from: build, sign, smoke or upload/)
+})
+
+test('E143: linux.sh stops at a failed electron-builder with its code and the end of its output, before any copy; done with no AppImage fails too', t => {
+  const sh = readFileSync(join(root, 'scripts/linux.sh'), 'utf8').replaceAll("'$ARCH'", 'arm64')
+  const part = sh.slice(sh.indexOf('code=0; npx electron-builder'), sh.indexOf('echo "--- smoke test"')).replaceAll('/tmp/builder.log', 'builder.log')
+  const d = tmp(t, 'laki-linux-sh-')
+  mkdirSync(join(d, 'bin'))
+  writeFileSync(join(d, 'bin/cp'), '#!/bin/sh\necho "cp $*" >> ran\n', { mode: 0o755 })
+  const run = (npx: string) => {
+    rmSync(join(d, 'dist'), { recursive: true, force: true }), mkdirSync(join(d, 'dist')), writeFileSync(join(d, 'ran'), '')
+    writeFileSync(join(d, 'bin/npx'), `#!/bin/sh\necho "npx $*" >> ran\n${npx}\n`, { mode: 0o755 })
+    const r = spawnSync('bash', ['-c', `set -e\n${part}`], { cwd: d, encoding: 'utf8', env: { ...process.env, PATH: `${join(d, 'bin')}:${process.env.PATH}` } })
+    return { code: r.status, out: r.stdout, ran: readFileSync(join(d, 'ran'), 'utf8').trim().split('\n') }
+  }
+  const npx = 'npx electron-builder --linux AppImage --arm64 --publish never'
+  const bad = run('touch dist/half.AppImage; i=0; while [ $i -lt 60 ]; do echo "line $i"; i=$((i+1)); done; echo "the real reason" >&2; exit 9')
+  assert.deepEqual([bad.code, bad.ran], [9, [npx]])
+  assert.match(bad.out, /electron-builder failed \(9\)[^]*line 59\nthe real reason\n$/)
+  assert.doesNotMatch(bad.out, /line 20\n/, 'its last 40 lines')
+  const good = run('touch dist/Laki.AppImage dist/latest-linux-arm64.yml') // nothing grep would show
+  assert.deepEqual([good.code, good.ran], [0, [npx, 'cp dist/Laki.AppImage /out/', 'cp dist/latest-linux-arm64.yml /out/']])
+  const none = run('echo building')
+  assert.deepEqual([none.code, none.ran], [1, [npx]])
+  assert.match(none.out, /made no AppImage/)
 })
