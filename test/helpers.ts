@@ -472,7 +472,7 @@ export async function connect(rig: { info(): { port: number; token: string }; ap
 export const BOT_KEY = 'rig-bot-key'
 
 // a fake OpenRouter: each request to `answers`' next (or what `answer` gives for its body), recorded
-export async function openrouter(t: { after: (f: () => void) => void }, answers: object[], answer?: (body: any) => object) {
+export async function openrouter(t: { after: (f: () => void) => void }, answers: object[], answer?: (body: any) => object | Promise<object>) {
   const hits: { auth?: string; title?: string; url?: string; body: any }[] = []
   // its waits: none holds the test's process open (E11: a 60 s delay did, long after the last test), cleared as it ends
   const timers = new Set<NodeJS.Timeout>()
@@ -481,7 +481,7 @@ export async function openrouter(t: { after: (f: () => void) => void }, answers:
     let body = ''
     for await (const c of q) body += c
     hits.push({ auth: q.headers.authorization, title: q.headers['x-title'] as string | undefined, url: q.url, body: JSON.parse(body) })
-    const a = (answer ? answer(hits.at(-1)!.body) : answers[hits.length - 1]) ?? { error: { message: 'no more answers' } }
+    const a: object = (answer ? await answer(hits.at(-1)!.body) : answers[hits.length - 1]) ?? { error: { message: 'no more answers' } }
     if ('slow' in a) return // never answers: a stop ends it
     if ('delay' in a) await wait(Number(a.delay)) // answers that much later
     if ('sse' in a) {

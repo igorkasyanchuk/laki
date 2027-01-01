@@ -3564,7 +3564,7 @@ or writes over a note asks you first: *Allow once*, *Always: …* (that action, 
 none of every project's at once (your notes and To-dos, spend, search, this Mac's processes and disk).
 
 **From Telegram.** *Name: task* or *@Name task* goes to that bot, its answer back with its name, its questions as
-buttons (several: one after another, sent as one answer); `/bots` lists them. A bot on a CLI backend answers there only with Settings › AI › From Telegram's full access.
+buttons (several: one after another, sent as one answer). Several bots can work at once; a message to one that is busy waits in its line (*Queued*, with *Take back*); `/bots` lists them. A bot on a CLI backend answers there only with Settings › AI › From Telegram's full access.
 
 **What it costs.** Usage's *Bots* lists each bot: its own asks and its workspaces' agents (a deleted workspace's too),
 and the total, in the page's range; asks on a plan (claude -p, codex, Grok, Antigravity, OpenCode) show *on your

@@ -17,6 +17,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Turning a changed repo extension on again starts with what changed since your last yes: a diff of each file, and the commands, events, actions, gates and sites that are new. The rest is a click away.
 - An extension that only works in the background, or has a notification, says once when it stopped working (after three failures in a row), and its *Runs* are still there after Laki restarts.
 - A PDF, a video or a sound put in a spec is a row with its name and size, and a click opens it in Laki; other files open in Quick Look.
+- In Telegram you can ask several bots at once: a message to one that is busy waits in its line, with *Take back*.
 
 ## 0.121.0 · Jan 1, 2027
 
