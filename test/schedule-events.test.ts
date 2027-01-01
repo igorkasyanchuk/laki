@@ -1,7 +1,7 @@
 // scheduled tasks on events (T4) and what a failed run leads to (T6): schedule.ts; schedule-runs.test.ts has T1-T3
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -279,6 +279,44 @@ test('only if a plan limit is left: too little waits for the reset (not a failur
   r = await runsOf(rig, s.id)
   assert.match(r[0].what, /^started in a new workspace/)
   assert.match((await runsOf(rig, oc.id))[0].what, /^started in a new workspace/)
+})
+
+test("R361: a /laki answer GitHub doesn't take is posted once it does, over a restart, never twice; a 404 ends it, and Post it is yours", async t => {
+  const rig = await fresh(t, { now: localNoon(), env: { LAKI_OUTBOX_MS: '300' } })
+  execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh, { recursive: true })
+  writeFileSync(join(gh, 'user'), 'Me\n'), writeFileSync(join(gh, 'comments.json'), '[]')
+  writeFileSync(join(gh, 'issue.json'), JSON.stringify({ title: 'Login breaks', url: 'https://github.com/o/repo/issues/5' }))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const fix = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'do what #{{event.number}} asks', trigger: { event: 'comment', word: 'fix', reply: true } })
+  const t0 = rig.now()
+  await rig.rpc('eventTick', { now: t0 })
+  const list: object[] = []
+  const c = (body: string, n: number) => ({ id: 100 + n, body, user: { login: 'me' }, html_url: `https://github.com/o/repo/issues/${n}#issuecomment-${n}`, issue_url: `https://api.github.com/repos/o/repo/issues/${n}`, created_at: new Date(t0 + n * 1000).toISOString() })
+  const comments = () => writeFileSync(join(gh, 'comments.json'), JSON.stringify([...list].reverse()))
+  // GitHub away: an answer fails twice, then is posted and its gh times out: once on the issue, over a restart;
+  // a 404 ends it: said, Post it sends it
+  const posted = () => (existsSync(join(gh, 'posted')) ? readFileSync(join(gh, 'posted'), 'utf8') : '')
+  const lost = async (fails: string, n: number) => {
+    writeFileSync(join(gh, 'post-fails'), fails)
+    list.push(c(`/laki fix case ${n}`, 5 + n)), comments()
+    await rig.rpc('eventTick', { now: t0 + 40 * 60e3 * n - 30 * 60e3 })
+    return until(async () => (x => x?.event === `/laki on issue #${5 + n} by me` && x)((await runsOf(rig, fix.id))[0]), 'its run')
+  }
+  const two = await lost('error connecting\nerror connecting\nlost\n', 1)
+  await until(async () => (await runsOf(rig, fix.id)).find((x: any) => x.id === two.id).owed, 'waits')
+  await rig.stop()
+  await rig.start()
+  await until(async () => !(await runsOf(rig, fix.id)).find((x: any) => x.id === two.id).owed, 'posted', 30000)
+  assert.equal(posted().split(`<!-- laki:${two.id} -->`).length, 2, 'once')
+  const gone = await lost('HTTP 404: Not Found\n', 2)
+  await until(async () => (await runsOf(rig, fix.id)).find((x: any) => x.id === gone.id).owed?.why, 'not posted')
+  const agent = await rig.tab(two.ws)
+  await assert.rejects(rig.rpc('replyOwed', { run: gone.id, post: true, from: { tab: agent.id, ws: two.ws } }), /the user does: Post it/)
+  assert.match((await rig.rpc('replyOwed', { run: gone.id })).text, /^answer: do what #7 asks/)
+  await rig.rpc('replyOwed', { run: gone.id, post: true })
+  await until(() => posted().includes(`<!-- laki:${gone.id} -->`), 'posted')
 })
 
 test('T4 comment: /laki fix by you starts one run, its text fenced; not twice after a restart; another login only when listed; a fork PR held; replies', async t => {

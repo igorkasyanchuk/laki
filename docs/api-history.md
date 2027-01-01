@@ -548,3 +548,4 @@ needs no bump: `settingsSet` keeps any field.
 537: `mergeText` and `prAct`'s `text`: the words of the commit a merge leaves (F115)
 538: `wsRecap`, `Workspace.seen`: where a workspace you left over a day ago stands (F123)
 539: `fileMove`, `fileCopy`, `fileRm`: a file or folder renamed, duplicated, deleted with an Undo (U184)
+540: `replyOwed`, `ScheduleRun.owed`: a /laki answer GitHub hasn't taken yet: its text, and *Post it* again (R361)

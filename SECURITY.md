@@ -71,7 +71,7 @@ phone on USB (an `adb` serial that isn't `emulator-<n>`) is never an agent's.
 ### Your prompts and what couldn't be saved
 
 `prompts.json` (0600) keeps your prompts for the history: a password in a URL, a token's shape or a private key is `••••` there; the agent
-gets what you typed. A chat or a bot's file that couldn't be written as Laki stopped is copied to `<data>/unsaved-…` (else the temp folder), 0600;
+gets what you typed. An answer that waits for GitHub or a trusted client's webhook is in `outbox.json` (0600, secrets masked, in no backup) until it's delivered, a week at most. A chat or a bot's file that couldn't be written as Laki stopped is copied to `<data>/unsaved-…` (else the temp folder), 0600;
 the log names the file, never its words.
 
 ### Workflows: text from outside in an agent's prompt

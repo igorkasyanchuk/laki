@@ -38,6 +38,7 @@ export type SchedulesApi = {
   pick(): Promise<{ id: string } | null> // another folder: the folder picker, then it's a project
   flows?: () => Promise<WorkflowItem[]> // Workflows on: a task may run one instead of a prompt
   branches(project: string): Promise<{ branches: string[]; main: string; current: string }> // a new workspace's base: the new-workspace page's list
+  owed?(run: string, post?: boolean): Promise<{ text: string }> // R361: a /laki answer not posted: its text; post: again
   release?(run: string, drop?: boolean): Promise<unknown> // T4: a fork's held run, started (Run it); W112: one that waits in line, now, or dropped
   copy?(id: string): Promise<Schedule> // Duplicate: off, … (copy), no runs; the daemon's scheduleCopy (schedule.copy)
   skip?(id: string, off?: boolean): Promise<Schedule> // Skip next run (off: Undo skip); scheduleSkip (schedule.skip)
@@ -1243,6 +1244,17 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                       </button>
                     )}
                     {r.held && <span className="tag">{heldSays(r)[0]}</span>}
+                    {r.owed && <span className="tag" data-tip={r.owed.why ?? `GitHub didn't answer: Laki tries again for a day`}>{r.owed.why ? 'not posted' : `answer to #${r.owed.n} waits`}</span>}
+                    {r.owed?.why && api.owed && (
+                      <>
+                        <button type="button" className="small" data-tip={`Post its answer on #${r.owed.n} again`} onClick={e => (e.stopPropagation(), void api.owed!(r.id, true).catch(fail))}>
+                          Post it
+                        </button>
+                        <button type="button" className="small" data-tip="Copy its answer" onClick={e => (e.stopPropagation(), void api.owed!(r.id).then(x => navigator.clipboard.writeText(x.text)).then(() => api.toast?.('Copied'), fail))}>
+                          Copy
+                        </button>
+                      </>
+                    )}
                     {api.release && waiting.has(r.id) && (
                       <>
                         <button type="button" className="small" data-tip="Its event waits: start it now" onClick={e => (e.stopPropagation(), void api.release!(r.id).catch(fail)) /* the row's own click goes to what it made */}>

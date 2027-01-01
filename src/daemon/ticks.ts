@@ -28,6 +28,7 @@
 //   scheduleTick   30 s   keep   scheduled tasks due
 //   eventTick      3 min  slow   scheduled tasks on events: GitHub's CI runs, PRs, issues, a branch's head (schedule.ts)
 //   pendingTick    30 s   keep   workspaces' later starts due
+//   outboxTick     5 s    keep   answers GitHub or a client webhook has not taken yet (outbox.ts)
 //   reminderTick   30 s   keep   reminders due
 //   diskTick       30 s   keep   the state saved again after a full disk (core.ts save), only while it's full
 //   mcpAuthTick    20 s   slow   claude's and codex's screens: an MCP server that needs a sign-in (mcpAuth.ts)

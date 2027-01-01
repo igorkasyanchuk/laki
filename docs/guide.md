@@ -1515,7 +1515,8 @@ run fails, saying so.
   /laki*: a comment on an issue or PR (or on a PR's diff lines, in a review) whose first line is `/laki` (or `/laki fix`,
   with *its word* set) by you, or by a login you list, starts it (a review comment's file and lines go to the agent too); `{{event.body}}` is the comment's text after that, fenced as data. On a PR it runs in that
   PR's workspace (a fork's waits for *Run it*), and *replies with its answer* posts the agent's last answer back as a
-  comment, by your gh, as its turn ends (`--on comment [--word fix] [--login a,b] [--reply]`).
+  comment, by your gh, as its turn ends (`--on comment [--word fix] [--login a,b] [--reply]`). GitHub away then: Laki
+  tries again for a day, and looks first whether it's there; what it won't take stays on the run's row, with *Post it* and *Copy*.
   Events that come together for one agent (a review's comments, a failed check, a push: tasks on events sent to the
   same tab) reach it as one message that lists each: Laki holds the first 3 seconds for the rest, and while the agent
   works or asks you they wait as one queued row, *n events: …*, which later ones join. Their runs end with that turn.
@@ -5413,8 +5414,10 @@ A webhook (`laki client add ci-bot --scopes bot,botAnswer --webhook https://ci.e
 --webhook none` drops it) gets a POST of JSON: `type` (`answer`, `ask` or `done`), `bot` (`id`, `name`), `text`, and for
 a question `ask` (`id`, `options`, `card`). The bot's vault values are never in it. Each is signed: `X-Laki-Timestamp`
 and `X-Laki-Signature: sha256=<HMAC-SHA256 of "<timestamp>.<body>">`, with the secret Laki made for it, in
-`~/.laki/clients/<id>.webhook` (0600; `add` and `rotate` print where, and a rotate makes a new one). A failed POST is tried
-3 times more, 2 s, 8 s and 32 s later; revoking the client stops them at once.
+`~/.laki/clients/<id>.webhook` (0600; `add` and `rotate` print where, and a rotate makes a new one). A POST that fails is
+tried again after 10 s, 1, 5 and 30 minutes, then hourly for a day (your `Retry-After` is kept), over a restart too, with
+the same `X-Laki-Id` and a new timestamp and signature: take a second one with the same id for the first. 401, 403, 404,
+410 and 422 end it at once. One that never got there is said; revoking the client stops them at once.
 
 `laki mcp` takes the same variables and lists only the tools its scopes allow (`laki_state`, `laki_screen`, `laki_wait`,
 `laki_diff`, `laki_memory`, `laki_schedules`; `laki_new_workspace` and `laki_new_tab` with create; `laki_send` and

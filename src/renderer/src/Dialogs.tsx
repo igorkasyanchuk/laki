@@ -745,6 +745,7 @@ export function Pages({ app }: { app: AppCtx }) {
             ...(flowsOn && { openRun: (id: string) => setDialog({ workflows: '', run: id }) }),
             ...(botsOn(settings) && { openBot: (id: string) => setDialog({ bots: id }) }),
             release: (run, drop) => api.call('scheduleRelease', { run, drop }),
+            owed: (run, post) => api.call('replyOwed', { run, post }),
             testOnlyIf: bridge && (s => api.call('scheduleTestOnlyIf', s)),
             ...(bridge && hasCap(view, 'schedule.testCheck') && { testCheck: s => api.call('scheduleTestCheck', s) }),
             ...(bridge && hasCap(view, 'schedule.hooks') && { hooks: s => api.call('scheduleHooks', s) }),

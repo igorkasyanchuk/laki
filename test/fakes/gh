@@ -97,6 +97,16 @@ case "$1 $2" in
   "issue list") f issues.json || exit 1 ;;
   "issue view") f issue.json || { echo "GraphQL: Could not resolve to an issue" >&2; exit 1; } ;;
   "api repos/"*"/actions/runs?"*) f held.json || echo '[]' ;; # a fork's PR: the ids of its runs held for approval (--jq's answer)
+  # R361: a comment on an issue: kept in $FAKE_GH/posted, read back by its list; post-fails: what each next post does, a
+  # line each (lost: it's posted, gh times out; anything else: its error, nothing posted)
+  "api repos/"*"/issues/"[0-9]*"/comments?"*) printf '['; f posted; printf ']\n'; exit 0 ;;
+  "api repos/"*"/issues/"[0-9]*"/comments") [ -n "$FAKE_GH" ] && [ -f "$FAKE_GH/post-fails" ] || { f comment.json || { echo 'HTTP 422: Unprocessable Entity' >&2; exit 1; }; exit 0; }
+    w=$(f post-fails | head -1)
+    [ -n "$w" ] && { tail -n +2 "$FAKE_GH/post-fails" > "$FAKE_GH/post-fails.n"; mv "$FAKE_GH/post-fails.n" "$FAKE_GH/post-fails"; }
+    [ -n "$w" ] && [ "$w" != lost ] && { echo "$w" >&2; exit 1; }
+    printf '%s\n' "${4#body=}" >> "$FAKE_GH/posted"
+    [ "$w" = lost ] && { echo 'error connecting to api.github.com' >&2; exit 1; }
+    echo '{}'; exit 0 ;;
   "api repos/"*"/comments?"*) # T4 comment: the repo's issue and PR comments (comments.json), review comments (reviews.json); a page past the first: <name>-p<n>.json
     k=comments; case "$*" in *"/pulls/comments?"*) k=reviews ;; esac
     [ "$k" = reviews ] && f reviews-fail >&2 && exit 1 # a token that can't read pull requests

@@ -18,7 +18,7 @@ import { PERM_ASKS, withinCeiling, aiOn, type AwayKept, flowsOn, HIDDEN, HOME_AC
 import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle, zoneOf } from '../shared/when.ts'
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
-import { lockedNotice } from './alerts.ts'
+import { alertShow, lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
 import { agentTab, adopted, runHooks, addTab, askless, startsAskless, branches, broadcast, modelCheck, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, log, modeNow, SAFE_GIT, onGitHub, presetNamed, presetOf, prOf, projectArchived, run, save, saveFlush, send, varsIn, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnStarts, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
@@ -29,6 +29,7 @@ import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
 import { ghRun } from './ghAccount.ts'
 import { redact, redactDeep } from './share.ts'
+import { outboxAdd, outboxAgain, outboxKind, outboxRow, outEnds } from './outbox.ts'
 import { lastKept } from './reply.ts'
 import { namedIn } from './namedIn.ts'
 import { lowBattery } from './battery.ts'
@@ -2017,22 +2018,55 @@ async function catchTick(now: number) {
 }
 
 // a /laki comment's run, its task's reply on: its agent's last answer posted to the issue or PR, once, by your gh
-// (secrets' shapes masked)
-async function replyOn(r: ScheduleRun, text?: string) {
+// (secrets' shapes masked), through the outbox (R361): gh may have posted and still timed out, so its end says whose it
+// is, and a second try looks for that among the issue's comments first
+function replyOn(r: ScheduleRun, text?: string) {
   const n = r.reply!
   delete r.reply
   save()
-  const p = state.projects.find(x => x.id === r.project)
   const body = redact(text?.trim() ?? '').slice(0, 4000)
-  if (!p || !body) return
-  const repo = p.host ? await repoOf(p, clock()) : undefined // an SSH host's: by its repo, from this Mac
-  if (p.host && !repo) return log(`scheduled task ${r.schedule}: its reply on #${n} not posted: ${p.name}'s GitHub repo not known`)
-  const args = onRepo(['api', `repos/{owner}/{repo}/issues/${n}/comments`, '-f', `body=${body}`], repo)
-  ghCount(args)
-  ghRun(p, 'gh', args, { cwd: repo ? homedir() : p.path, timeout: 30000 }).then(
-    () => log(`scheduled task ${r.schedule}: replied on #${n}`),
-    e => log(`scheduled task ${r.schedule}: its reply on #${n} not posted: ${firstLine(e)}`),
-  )
+  if (r.project && body) outboxAdd({ id: r.id, kind: 'github', to: `${r.project}#${n}`, where: { project: r.project, n: String(n), schedule: r.schedule }, text: body })
+}
+const runOf = (id: string) => state.runs?.find(x => x.id === id)
+const owes = (id: string, owed?: ScheduleRun['owed']) => {
+  const r = runOf(id)
+  if (!r || JSON.stringify(r.owed) === JSON.stringify(owed)) return
+  if (owed) r.owed = owed
+  else delete r.owed
+  save(), changed()
+}
+outboxKind('github', {
+  wanted: o => state.projects.some(p => p.id === o.where.project) && !!state.schedules?.some(s => s.id === o.where.schedule),
+  async send(o) {
+    const p = state.projects.find(x => x.id === o.where.project)!
+    const n = Number(o.where.n)
+    const repo = p.host ? await repoOf(p, clock()) : undefined // an SSH host's: by its repo, from this Mac
+    if (p.host && !repo) return owes(o.id, { n }), { again: `${p.name}'s GitHub repo not known` }
+    const mark = `<!-- laki:${o.id} -->`
+    const at = `repos/{owner}/{repo}/issues/${n}/comments`
+    const gh = async (args: string[]) => (args = onRepo(args, repo), ghCount(args), String((await ghRun(p, 'gh', args, { cwd: repo ? homedir() : p.path, timeout: 30000 })).stdout))
+    try {
+      if (!o.tries || !(await gh(['api', `${at}?per_page=100&since=${new Date(o.made - 10 * 60_000).toISOString()}`])).includes(mark)) await gh(['api', at, '-f', `body=${o.text}\n\n${mark}`])
+      log(`scheduled task ${o.where.schedule}: replied on #${n}`)
+      return owes(o.id), 'sent'
+    } catch (e) {
+      const why = firstLine(e)
+      const code = Number(/\bHTTP (\d{3})\b/.exec(`${(e as { stderr?: string }).stderr ?? ''} ${(e as Error).message}`)?.[1])
+      if (outEnds(code) && !/rate limit/i.test(why)) return { end: why }
+      return owes(o.id, { n }), { again: why }
+    }
+  },
+  told: o => {
+    owes(o.id, { n: Number(o.where.n), why: o.failed })
+    void Promise.resolve(alertShow({ title: `The answer on #${o.where.n} wasn't posted`, text: `${runOf(o.id)?.name ?? 'A scheduled task'}: ${o.failed}. Schedules, its run: Post it, or Copy.` }, 'notice', 'Laki')).catch(e => log(`outbox: no notice (${(e as Error).message})`))
+  },
+})
+// R361: an answer not posted: its text (Copy), and post (the user's alone): again now
+export function replyOwed(o: { run?: unknown; post?: unknown }) {
+  const r = outboxRow(String(o.run))
+  if (r?.kind !== 'github') throw new Error('that answer is gone: it was posted, or its task was deleted')
+  if (o.post === true) owes(r.id, { n: Number(r.where.n) }), outboxAgain(r)
+  return { text: r.text }
 }
 
 // ---------- T1: how a run ended: its tab's turns (core's turnEnds, turnWaits), the first day after it started; each
@@ -2250,7 +2284,7 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean, 
   if (was === 'running' || was === 'waiting') afterEnded(r) // T9: the tasks waiting on it, as the run first ends (a later turn in its tab is yours, not the run's)
   // each other task of the message, once however many of its runs were in it
   for (const x of oneEach([r, ...with1]).slice(1)) count(x), afterEnded(x)
-  if (st === 'done' && r.reply) void replyOn(r, text)
+  if (st === 'done' && r.reply) replyOn(r, text)
   if (st === 'done' && was !== 'done') await emptyGone(r, d) // T5
   if (st !== 'waiting') lineNext() // T8: its place, to one waiting
 }

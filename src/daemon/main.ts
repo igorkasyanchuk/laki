@@ -162,7 +162,7 @@ import { trashKeep, untrash, wsTrashList, wsTrashRestore, wsTrashRm, wsTrashTidy
 import { branchTidy } from './branchTidy.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_NO, REMOTE_OK, SLACK_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
-import * as clientBots from './clientBots.ts'
+import * as clientBots from './clientBots.ts'; import { outboxTick } from './outbox.ts'
 import * as botBatch from './botBatch.ts'; import { cmdEnded, cmdPart } from './joinShell.ts'; import { swapAsk } from './askOver.ts'; import { heldMaskDeep } from './heldValues.ts'; import { endHooks } from './scriptEnd.ts'
 import { typedAsk, typedOn } from './botTyped.ts'
 import { runAsked, runPort } from './portBusy.ts'
@@ -929,7 +929,7 @@ const api = {
   scheduleTick: (p: { now?: number }) => scheduleMod.scheduleTick(p.now), // tests move the clock
   eventTick: (p: { now?: number }) => scheduleMod.eventTick(p.now), // T4: tasks on events
   scheduleFail: (p: In<typeof scheduleMod.scheduleFail>) => scheduleMod.scheduleFail(p), scheduleRelease: (p: In<typeof scheduleMod.scheduleRelease>) => (notAgent(p, "start a fork's held run (the user does: Run it)"), scheduleMod.scheduleRelease(p)),
-  pendingTick: (p: { now?: number }) => scheduleMod.pendingTick(p.now),
+  replyOwed: (p: In<typeof scheduleMod.replyOwed>) => scheduleMod.replyOwed(p), pendingTick: (p: { now?: number }) => scheduleMod.pendingTick(p.now),
   remoteStart: (p: In<typeof remoteMod.remoteStart>) => remoteMod.remoteStart(p),
   stateOwn: () => core.view(), // S3: the whole view, its secrets too (laki remote's link, a profile's env): yours only; state's is masked
   remoteStop: () => remoteMod.remoteStop(),
@@ -2509,7 +2509,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('tunnelTick', 15000, () => remoteMod.tunnelTick())
   ticks.register('scheduleTick', 30000, () => (flowSlept(napTick(Date.now())), scheduleMod.scheduleTick())) // W113: a sleep just over is known first
   ticks.register('eventTick', Number(process.env.LAKI_EVENT_TICK_MS || 180000), () => scheduleMod.eventTick(), { idle: 'slow' }) // T4: GitHub's events for tasks on them
-  ticks.register('pendingTick', 30000, () => scheduleMod.pendingTick())
+  ticks.register('outboxTick', Number(process.env.LAKI_OUTBOX_MS) || 5000, () => outboxTick(), { idle: 'keep' }), ticks.register('pendingTick', 30000, () => scheduleMod.pendingTick())
   ticks.register('reminderTick', 30000, () => scheduleMod.reminderTick())
   ticks.register('memoryTick', 1800000, () => memoryTick())
   ticks.register('archiveIdleTick', 1800000, () => prMod.archiveIdleTick())
