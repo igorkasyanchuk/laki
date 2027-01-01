@@ -2545,16 +2545,6 @@ button.ask-explain:hover { color: var(--fg); }
 button[data-scope='broad'] { border-color: color-mix(in srgb, var(--waiting) 55%, var(--line)); }
 button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plain { color: var(--waiting); }
 
-/* Compare (Compare.tsx): a race's workspaces side by side */
-.compare { display: flex; gap: var(--sp-5); align-items: flex-start; overflow-x: auto; flex: 1; min-height: 0; }
-.compare-col { flex: 1 0 260px; max-width: 420px; display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-5); border-radius: var(--radius); background: var(--side); border: 1px solid var(--line); min-width: 0; }
-.compare-head { display: flex; align-items: center; gap: var(--sp-3); }
-.compare-stat { font-size: var(--fs-2); }
-.compare-last { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-2); max-height: 180px; overflow-y: auto; padding: var(--sp-4); border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); }
-.compare-files { display: flex; flex-direction: column; gap: var(--sp-1); max-height: 260px; overflow-y: auto; font-size: var(--fs-2); }
-.compare-file { display: flex; gap: var(--sp-3); min-width: 0; }
-.compare-file .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2); }
-
 .keybar { flex: none; display: flex; gap: var(--sp-2); padding: var(--sp-2); overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--line); background: var(--side); }
 .keybar::-webkit-scrollbar { display: none; }
 .keybar button { flex: 1 0 auto; min-width: 38px; height: var(--h-l); padding: 0 var(--sp-4); font: var(--fs-3) var(--mono); touch-action: manipulation; }

@@ -200,7 +200,10 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
 - **`Compare.tsx`**: a race's page (`Page` `wide`; dialog `{ compare: <race> }`: a race workspace's menu, ⌘K, and
   right after the new-workspace page's *Race* makes one): a column per live workspace of the race with its status,
   diff size, the agent's last answer and the files `diff` lists (again as `stat` moves); *Keep this one* archives
-  the others (`wsArchive`, after a confirm) with *Undo* (`wsRestore`). App.tsx passes a `CompareApi`.
+  the others (`wsArchive`, after a confirm) with *Undo* (`wsRestore`). Dialogs.tsx passes a `CompareApi`; a lazy page
+  (`compare.css`). V110: `shared/race.ts` `raceFacts`: each one's Done check (the view's), time (`wsSpend`), cost (none when a
+  model has no price), diff size and the files only it has, and per row the better one where that's fair (a tie, a value
+  missing, an agent at work: nobody; a size never). One grid with shared rows (subgrid), `.compare-labels` sticky at the left.
 - **Laki AI's glow** (`settings.aiGlow`, on unless false, Settings › AI): Laki AI's looks (`shared/tools.ts`' `aiRpc`: its tools' `screen` and
   `browse` with `by: 'ai'`; the OpenRouter backend's `toolsFor`, the claude/codex one's `laki mcp` with `LAKI_AI=1`; the
   chat's `whereNow` screen too) make core's `screen`/`browse` broadcast `peek` (ws, tab). App's `PeekGlow`: over that

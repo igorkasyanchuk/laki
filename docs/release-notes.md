@@ -27,6 +27,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Bird view has the Board's filter (a project, words), and both keep your words and, on Back, the place you stood.
 - A Markdown or Word artifact shown big is a centered page with its headings beside it.
 - A failing check's log opens at its first error, whole and in its colors: F8 to the next, ⌘F in it, and a file it names opens at its line.
+- Compare shows each racer's check, time and cost, and the files only it changed, each with its diff.
 
 ## 0.121.0 · Jan 1, 2027
 

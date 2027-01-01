@@ -1,0 +1,17 @@
+/* Compare (Compare.tsx): a race's workspaces side by side, out of the window's first load. One grid, its rows shared: each
+   column's facts stand on one line, their names (.compare-labels) at the left as the columns scroll */
+.compare { display: grid; grid-template-columns: max-content; grid-auto-columns: minmax(260px, 420px); grid-auto-flow: column; grid-template-rows: auto auto auto auto auto auto auto auto; align-content: start; column-gap: var(--sp-5); overflow: auto; flex: 1; min-height: 0; }
+.compare-labels, .compare-col { grid-row: 1 / span 8; display: grid; grid-template-rows: subgrid; row-gap: var(--sp-3); min-width: 0; padding: var(--sp-5) 0; }
+.compare-labels { grid-column: 1; position: sticky; left: 0; z-index: 1; padding-inline: var(--sp-3); border-radius: var(--radius); background: var(--bg); align-self: start; }
+.compare-labels > span { line-height: 1.5; }
+.at-check { grid-row: 2; } .at-time { grid-row: 3; } .at-cost { grid-row: 4; } .at-size { grid-row: 5; }
+.compare-col { padding-inline: var(--sp-5); border-radius: var(--radius); background: var(--side); border: 1px solid var(--line); }
+.compare-head { display: flex; align-items: center; gap: var(--sp-3); }
+.compare-fact { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-2); line-height: 1.5; }
+.compare-best { display: inline-flex; color: var(--add); }
+.compare-last { margin-top: var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-2); max-height: 180px; overflow-y: auto; padding: var(--sp-4); border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); }
+.compare-files { display: flex; flex-direction: column; gap: var(--sp-1); max-height: 50vh; overflow-y: auto; font-size: var(--fs-2); min-width: 0; }
+.compare-file { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-width: 0; height: auto; padding: var(--sp-1) var(--sp-2); border: 0; background: none; font: inherit; text-align: start; }
+.compare-file:hover, .compare-file[aria-expanded='true'] { background: var(--sel); }
+.compare-file .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2); }
+.compare-files .sp-diff { max-height: 360px; overflow: auto; }

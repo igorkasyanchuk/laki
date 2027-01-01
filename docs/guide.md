@@ -2097,7 +2097,9 @@ workspace is never hidden: a folded project or group holding it, or the one you 
 - *Race* (an agent, in a worktree): ＋ adds other presets; each gets a worktree of its own (named
   `<name>-<preset>`) on the same prompt, all from one commit of the base, whatever lands on it meanwhile, and Compare
   opens (also in a race workspace's menu and ⌘K). Compare shows that commit and how far the base has gone since, and
-  each one's status, diff size, last answer and changed files; *Open* goes to it, *Keep this one* archives the
+  each one's status, its Done check (*Check now* when it has none), its turns' time, cost, diff size, last answer and
+  changed files, those only it changed first (a click opens a file's diff under it). A ✓ marks the only check that
+  passed, the least time and the least cost, once every agent is done; Laki never picks one. *Open* goes to it, *Keep this one* archives the
   others (*Undo* in the message brings them back);
 - *Ask me first* (the ? beside the agent picker, ⌥⏎) has Laki AI read the task and the project's memory and ask up to
   three questions it leaves open, each with a few choices and *You decide*. What you pick goes after the prompt as

@@ -39,7 +39,6 @@ import { AchievementsPage } from './Achievements'
 import { reviewersKeep } from './shipPick'
 import { spendGo } from './spendAt'
 import { clock, nameOf, said, shipDone, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
-import { ComparePage } from './Compare'
 import { migrationAsk, migrationWords, spanText, type Collision } from '../../shared/overlap'
 import { Palette, paletteItems, settingItem } from './Palette'
 import { KeyOverlay } from './KeyOverlay'
@@ -51,6 +50,7 @@ import { type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState
 import { Page, Boundary, cardMorph } from './ui'
 import { hasCap } from '../../shared/caps'
 import type { ArtBlocked } from '../../shared/artHosts'
+import type { SpendView } from './Spend'
 import { sentWords } from '../../shared/queueText'
 // D9: Settings › Remote access › Activity's (one function: its effect loads once per open)
 const remoteLog = () => api.call<{ at: number; device?: string; line: string }[]>('remoteLog')
@@ -92,6 +92,7 @@ export const PRELOAD = {
   bots: () => import('./Bots'),
   board: () => import('./Board'),
   bird: () => import('./Bird'),
+  compare: () => import('./Compare'),
   schedules: () => import('./Schedules'),
   calendar: () => import('./Calendar'),
   glance: () => import('./Glance'),
@@ -135,6 +136,7 @@ const ProjectPage = lazyPage(() => PRELOAD.project().then(m => m.ProjectPage), '
 const AiPage = lazyPage(() => PRELOAD.ai().then(m => m.AiPage), 'Laki AI')
 const BotsPage = lazyPage(() => PRELOAD.bots().then(m => m.BotsPage), 'Bots')
 const BoardPage = lazyPage(() => PRELOAD.board().then(m => m.BoardPage), 'Board')
+const ComparePage = lazyPage(() => PRELOAD.compare().then(m => m.ComparePage), 'Compare')
 const BirdPage = lazyPage(() => PRELOAD.bird().then(m => m.BirdPage), 'Bird view')
 const SchedulesPage = lazyPage(() => PRELOAD.schedules().then(m => m.SchedulesPage), 'Scheduled')
 const CalendarPage = lazyPage(() => PRELOAD.calendar().then(m => m.CalendarPage), 'Calendar')
@@ -716,6 +718,8 @@ export function Pages({ app }: { app: AppCtx }) {
             open: id => (setWsId(id), setDialog(null)),
             changes: id => api.call<Changes>('diff', { ws: id }),
             from: id => api.call<RaceFrom>('raceFrom', { race: id }),
+            ...(hasCap(view, 'ws.spend') && { spend: id => api.call<SpendView>('wsSpend', { ws: id }) }), // V110
+            ...(!api.answerOnly && { check: id => void call<{ skipped?: string }>('checkAgain', { ws: id }).then(r => r?.skipped && toast(r.skipped), () => {}) /* call's toast says why not */ }),
             keep: async (winner, losers) => {
               if (!(await ask(`Keep ${wsName(winner)}?`, { text: `${losers.map(wsName).join(', ')} ${losers.length === 1 ? 'is' : 'are'} archived: tabs stop and worktrees go (the branches stay).`, ok: 'Archive the others', danger: true }))) return
               const gone: string[] = []

@@ -3735,6 +3735,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // E15: an agent's windows (laki_show: Shown.tsx, ShownBody.tsx): a picture, two compared, the UI kit's table, a form
     // whose answer the daemon gets as it's typed
     ['show-image', () => agentShows({ title: 'The cart, fixed', files: ['cart-after.png'] }), () => js<boolean>("!!document.querySelector('.shown-modal .art-big img') && !!document.querySelector('.shown-modal button[aria-label^=\"Draw and reply\"]') && (r => Math.abs(r.top - (innerHeight - r.bottom)) < 3)(document.querySelector('.shown-modal').getBoundingClientRect())")], // F38: the app's own button; in the window's middle
+    // V110: a race's page: the files only one of them changed first, a file's diff under it, the facts' names at the left
+    ['race', async () => {
+      const project = (await named('fix-cart-total')).project
+      const race = `walk${Date.now().toString(36)}`
+      const made: { id: string; path: string }[] = []
+      for (const name of ['race-a', 'race-b', 'race-c']) made.push(await rpc<{ id: string; path: string }>('wsNew', { project, preset: 'none', name, race }))
+      made.forEach((m, i) => (writeFileSync(join(m.path, 'README.md'), `# Shop\n\nRacer ${i}.\n`), writeFileSync(join(m.path, `only-${i}.js`), 'export const n = 1\n'.repeat(i + 1))))
+      await waitFor(() => has(row(made[0].id)), 'its row', 20_000)
+      await js(`document.querySelector(${q(row(made[0].id))}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 300 }))`)
+      await waitFor(() => hasText('.menu button', 'Compare the race'), 'its menu')
+      await clickText('.menu button', 'Compare the race')
+      await waitFor(() => js<boolean>("document.querySelectorAll('.compare-col').length === 3 && [...document.querySelectorAll('.compare-col')].every(c => /^only-/.test(c.querySelector('.compare-file .mono')?.textContent ?? ''))"), 'each one, its own file first', 20_000)
+      await click('.compare-file')()
+      await waitFor(() => has('.compare-files .sp-diff .dl-add'), "the file's diff")
+    }, () => js<boolean>("(c => { c.scrollLeft = 200; const l = document.querySelector('.compare-labels').getBoundingClientRect(), y = s => [...document.querySelectorAll(s)].map(e => Math.round(e.getBoundingClientRect().top)); return l.left >= c.getBoundingClientRect().left - 1 && new Set(y('.at-size')).size === 1 })(document.querySelector('.compare'))")],
+    ['race-off', async () => {
+      for (const w of (await rpc<View>('state')).workspaces.filter(w => w.race && !w.archived)) await rpc('wsArchive', { id: w.id, force: true })
+      await key('Escape')()
+    }, async () => !(await has('.compare-col'))],
     ['show-compare', () => agentShows({ title: 'Before and after', files: ['cart-before.png', 'cart-after.png'], compare: true }), () => js<boolean>("document.querySelectorAll('.shown-modal .img-cmp-stack img').length === 2")],
     ['show-files', () => agentShows({ title: 'Two of them', files: ['cart-before.png', 'cart-after.png'] }), () => js<boolean>("document.querySelectorAll('.shown-modal .shown-thumbs > button img').length === 2")],
     // F67: a PDF as its pages, its notes going to that agent's tab
