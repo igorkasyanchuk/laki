@@ -77,7 +77,7 @@ import * as canvasMod from './canvas.ts'
 import * as metersMod from './meters.ts'
 import { screenReply } from './reply.ts'
 import { hostScan, usageScan, usageScanStop } from './usageScan.ts'
-import * as phoneMod from './phone.ts'
+import * as phoneMod from './phone.ts'; import { asksStop } from './phoneAsks.ts'
 import * as tgMod from './telegram.ts'
 import * as slackMod from './slack.ts'
 import * as serversMod from './servers.ts'
@@ -319,7 +319,7 @@ await core.ptyAdopt(); core.flyBack(); turnsAdopt(); restoreHeldTurns(); schedul
 tabKeysTidy(new Set(core.state.tabs.map(t => t.id))) // a closed tab's keys a crash left (wrapBox.ts)
 await core.netProxyUp().catch((e: Error) => log(`wrapper sandbox's network proxy: ${e.message}`)) // its port and passwords: a kept terminal's go on
 turnBackStart(), core.restoreAll(), secretsBack(), scheduleMod.runsBack() // R178: runs whose turn went with the last daemon
-flowResume() // workflow runs back at their blocks (safe mode: once you leave it, flowTick's)
+flowResume(), void phoneMod.asksBack().catch((e: Error) => log(`asks from before the restart: ${e.message}`)) // M47; workflow runs back at their blocks (safe mode: once you leave it, flowTick's)
 scanWidgets()
 try {
   refreshSkills()
@@ -2554,7 +2554,7 @@ function shutdown(keep: unknown = false, back: unknown = false) {
   metersMod.daysWrite() // the Usage page's days, written a moment after each read
   remoteMod.remoteDown() // kept in state.json too (D2)
   flowStopAll() // a run block's command
-  scheduleMod.gatherFlush() // events held for one message: into their tabs' queues
+  asksStop(), scheduleMod.gatherFlush() // M47; events held for one message: into their tabs' queues
   core.flightsStop() // R177
   aiStop({ quit: true }) // its claude -p or codex would go on, and their laki mcp start a daemon again; what waits is kept for the next start
   hostsMod.stopHosts()

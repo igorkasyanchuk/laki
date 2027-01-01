@@ -3,7 +3,7 @@
 // poll's 409 and 401; the old webhook format migrated
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -2095,4 +2095,47 @@ test('M46: two bots asked in a row both answer; a second message to a busy one w
   await until(() => texts().includes('Laki AI is still answering: send it once it has'), 'refused')
   gates.get('laki')!()
   await until(() => texts().some(x => x.includes('Laki done.')), 'its answer')
+})
+
+test("M47: a pushed ask answers a tap after the daemon's crash; another menu there by then: its card says so and it's pushed once; one past its day is dropped; the file holds none of its words", async t => {
+  const { b, rig } = await paired(t)
+  await until(() => existsSync(join(rig.data, 'pty.sock')), 'the pty host')
+  const proj = await rig.rpc('projectAdd', { path: rig.repo })
+  const ask = async (name: string, text: string) => {
+    const ws = await rig.rpc('wsNew', { project: proj.id, preset: 'claude', name })
+    const tab = await rig.tab(ws.id)
+    await until(async () => /> $/m.test(await rig.screen(tab.id)), 'claude up')
+    const n = b.of('sendMessage').length
+    await rig.rpc('send', { target: tab.id, text })
+    const push = (await until(() => b.of('sendMessage').slice(n).find(c => c.body.reply_markup?.inline_keyboard?.length), `${name}'s push`))!
+    return { tab, push, tap: (i: number) => b.tap(push.body.reply_markup.inline_keyboard[i][0].callback_data), nonce: push.body.reply_markup.inline_keyboard[0][0].callback_data.split(':')[0] }
+  }
+  const same = await ask('same', 'perm bash :: rm -rf build-secret-words')
+  const other = await ask('other', 'menu')
+  const old = await ask('old', 'perm bash :: ls')
+  const file = join(rig.data, 'phone-asks.json')
+  const rows = () => JSON.parse(readFileSync(file, 'utf8')) as any[]
+  await until(() => existsSync(file) && rows().length === 3 && rows().every(r => r.msg), 'kept, with their messages')
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /rm -rf|build-secret|Yes|don.t ask|allow/i)
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  const pid = rig.info().pid
+  process.kill(pid, 'SIGKILL')
+  await until(() => { try { process.kill(pid, 0); return false } catch { return true } }, 'the daemon gone')
+  // meanwhile: one's choices are another's by now, one is past its day
+  writeFileSync(file, JSON.stringify(rows().map(r => (r.k === other.nonce ? { ...r, h: 'f'.repeat(64) } : r.k === old.nonce ? { ...r, until: Date.now() - 1000 } : r))), { mode: 0o600 })
+  const sent = b.of('sendMessage').length
+  const polls = b.of('getUpdates').length
+  await rig.start()
+  const edits = (msg: number) => b.of('editMessageText').filter(c => c.body.message_id === msg).map(c => String(c.body.text))
+  await until(() => edits(other.push.id!).some(x => /It moved on while Laki restarted/.test(x)) && edits(old.push.id!).some(x => /It moved on/.test(x)), 'the cards of the two say so')
+  const anew = (await until(() => b.of('sendMessage').slice(sent).find(c => c.body.reply_markup?.inline_keyboard?.length), 'the changed one pushed anew'))!
+  await until(() => b.of('getUpdates').length >= polls + 3, 'polling past the first batch')
+  await sleep(600)
+  assert.equal(b.of('sendMessage').slice(sent).filter(c => c.body.reply_markup?.inline_keyboard?.length).length, 1, 'once, and none for the other two')
+  assert.deepEqual(edits(same.push.id!), [], 'the one that still asks is as it was')
+  same.tap(0)
+  await until(async () => /picked: Yes/.test(await rig.screen(same.tab.id)), 'the tap answered')
+  await until(() => edits(same.push.id!).some(x => /claude in same is waiting for you[\s\S]*Picked: Yes/.test(x)), 'its card says what was picked')
+  b.tap(anew.body.reply_markup.inline_keyboard[0][0].callback_data)
+  await until(async () => /picked: Yes/.test(await rig.screen(other.tab.id)), 'the new one answers too')
 })

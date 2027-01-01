@@ -18,6 +18,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An extension that only works in the background, or has a notification, says once when it stopped working (after three failures in a row), and its *Runs* are still there after Laki restarts.
 - A PDF, a video or a sound put in a spec is a row with its name and size, and a click opens it in Laki; other files open in Quick Look.
 - In Telegram you can ask several bots at once: a message to one that is busy waits in its line, with *Take back*.
+- A button on a pushed question still works after Laki restarts, as long as the agent still asks the same; one that moved on says so.
 
 ## 0.121.0 · Jan 1, 2027
 
