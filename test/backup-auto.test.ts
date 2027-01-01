@@ -600,6 +600,21 @@ test('R254: a restore cut off between two renames, between names or among the fi
     assert.match(rig.out, /restore cut off: taken back/)
     assert.ok(existsSync(at('bots', bot.id, '.vault', 'K')), kill)
   }
+  // what moveIn itself couldn't put back (R252): the bot's work, in the stage alone, is back in its place; your own file stays in aside, said. Finder's file among the bots stops nothing
+  await rig.stop()
+  const [half, yours] = [at('.restore-abc123'), at('backup-before-restore-1')]
+  const mark = () => writeFileSync(at('restore.json'), JSON.stringify({ v: 1, stage: half, aside: yours, names: ['bots'], had: ['bots'], staged: ['bots'], phase: 'moving' }))
+  mkdirSync(join(half, 'bots', bot.id, 'work'), { recursive: true }), writeFileSync(join(half, 'bots', bot.id, 'work', 'x.txt'), 'the only one')
+  mkdirSync(join(yours, 'storage', 'fix'), { recursive: true }), writeFileSync(join(yours, 'storage', 'fix', 'report.md'), 'today')
+  mark(), await rig.start(), await rig.stop()
+  assert.equal(readFileSync(at('bots', bot.id, 'work', 'x.txt'), 'utf8'), 'the only one')
+  assert.equal(readFileSync(join(yours, 'storage', 'fix', 'report.md'), 'utf8'), 'today')
+  assert.ok(rig.out.includes(`but for what is in ${yours}`))
+  fs.cpSync(at('bots'), join(yours, 'bots'), { recursive: true })
+  for (const d of [at('bots'), join(yours, 'bots')]) writeFileSync(join(d, '.DS_Store'), 'x')
+  mark(), await rig.start()
+  assert.ok(!existsSync(join(yours, 'bots')) && existsSync(at('bots', bot.id, 'work', 'x.txt')))
+  rmSync(yours, { recursive: true })
   // a path out of the data folder in the mark: nothing touched
   await rig.stop()
   const out = join(rig.home, 'outside')

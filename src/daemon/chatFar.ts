@@ -8,7 +8,8 @@ const botChat = (id: unknown) => typeof id === 'string' && id.startsWith('bot:')
 const CHATS = new Set(['aiState', 'aiEarlier'])
 export function farAnswer<R>(method: string, params: unknown, r: R): R {
   const chat = (r as { chat?: unknown } | undefined)?.chat
-  return CHATS.has(method) && Array.isArray(chat) && botChat((params as { chat?: unknown } | undefined)?.chat) ? { ...r, chat: (chat as AiMsg[]).map(farLine) } : r
+  const bots = method === 'botChats' /* its previous chats and closed threads, by its id */ || (CHATS.has(method) && botChat((params as { chat?: unknown } | undefined)?.chat))
+  return bots && Array.isArray(chat) ? { ...r, chat: (chat as AiMsg[]).map(farLine) } : r
 }
 export function farEvent<E>(msg: E): E {
   const e = msg as (ChatEv & { ev?: unknown; of?: unknown }) | undefined

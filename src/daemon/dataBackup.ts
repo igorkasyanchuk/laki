@@ -598,7 +598,10 @@ export function moveIn(stage: string, aside: string, into = dir, names: readonly
     const now = json(join(into, 'state.json'))
     if (now && (was || names === KEEP)) {
       for (const k of MACHINE) if (was?.[k] !== undefined) now[k] = was[k]
-      if (names === KEEP) now.vaultLook = true // R365: the next start looks which bots' secrets aren't here (restoreSaid)
+      if (names === KEEP) {
+        now.vaultLook = true // R365: the next start looks which bots' secrets aren't here (restoreSaid)
+        now.makingWs = was?.makingWs?.filter((m: { project?: unknown }) => now.projects?.some((p: { id?: unknown }) => p.id === m.project)) // R191: the ones cut off here now, never the backup's: one finished since has your work in its folder, and Finish takes that away
+      }
       writeAtomic(join(into, 'state.json'), JSON.stringify(now, null, 2), 0o600) // a crash mid-write leaves the old or the new, never half (writeAtomic syncs the folder)
     }
     // a bot's vault and work folder on this Mac (never in a backup): kept for the same bot restored

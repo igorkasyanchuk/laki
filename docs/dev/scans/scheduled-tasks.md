@@ -155,7 +155,7 @@ a day) with its body (`HOOK_BODY` 8,000 characters) as `TaskEventIn.body`, fence
 rule) reads each GitHub project once per kind a tick (an SSH host's too: `inbound.ts` `repoOf`, its origin read there and
 kept an hour, then gh from this Mac by that repo, `onRepo`: `-R o/r` or the API path's `{owner}/{repo}` filled, `cwd` the
 home folder; `git ls-remote` and the run's workspace there; `replyOn` the same way), its tasks sharing the answer (`ask`'s memo): `gh run
-list --branch` (completed failures past `marks.run`, the newest id with none older still going; a `pull_request` run on the branch is a fork's), `gh pr list` (opened: a
+list --branch` (completed failures past `marks.run`, the newest id with none older still going, 50 runs back at most, and the newest 20 by `seen` alone: an old one run again; a `pull_request` run on the branch is a fork's), `gh pr list` (opened: a
 number past `marks.pr`; reviewed: each PR's `reviews` past `marks.reviews`, as one event, the PRs by `updatedAt` back to `marks.reviewAt`; `branch`: the PR's base), `gh
 issue list` (past `marks.issue`, `--label`), `git ls-remote origin` (`push`: the head past `marks.head`); `by` asks `gh
 api user` once; `comment` (`logins`, `word`, `reply`): `gh api repos/{owner}/{repo}/issues/comments` (issue and PR

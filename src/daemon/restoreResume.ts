@@ -12,7 +12,15 @@ const FILE = join(dir, 'restore.json')
 // names: what goes; had: those here before it; staged: those the backup has
 type Mark = { v: 1; stage: string; aside: string; names: string[]; had: string[]; staged: string[]; phase: 'moving' | 'storage' | 'done' }
 const log = (s: string) => console.log(new Date().toISOString(), s) // core's state isn't loaded yet
-const has = (...p: string[]) => !!lstatSync(join(...p), { throwIfNoEntry: false })
+const has = (...p: string[]) => {
+  try {
+    return !!lstatSync(join(...p), { throwIfNoEntry: false })
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOTDIR') return false // under a file: Finder's .DS_Store among the bots
+    throw e
+  }
+}
+const holds = (d: string) => has(d) && readdirSync(d, { recursive: true, withFileTypes: true }).some(e => !e.isDirectory())
 
 export function markRestore(stage: string, aside: string, names: readonly string[]) {
   const m: Mark = { v: 1, stage, aside, names: [...names], had: names.filter(n => has(dir, n)), staged: names.filter(n => has(stage, n)), phase: 'moving' }
@@ -43,6 +51,8 @@ function takeBack({ stage, aside, names, had, staged }: Mark) {
     }
     if (has(aside, n)) renameSync(join(aside, n), join(dir, n))
   }
+  // a bot's that moveIn itself couldn't put back (R252): in the stage, which goes next, and no backup has one. In its place now, or this throws and both folders stay
+  if (names.includes('bots') && has(stage, 'bots')) for (const id of readdirSync(join(stage, 'bots'))) for (const f of ['.vault', 'work']) if (has(stage, 'bots', id, f)) renameSync(join(stage, 'bots', id, f), join(dir, 'bots', id, f))
 }
 
 let said: { title: string; text: string } | undefined
@@ -51,16 +61,18 @@ export const resumeSaid = () => said
 export function restoreResume(finish: (stage: string, aside: string) => void) {
   if (!existsSync(FILE)) return
   let m: Mark | undefined
+  let but = '' // the workspaces' files still in aside: only the names are taken back
   try {
     m = read()
     if (m.phase === 'moving') {
       takeBack(m)
-      said = { title: "A restore didn't finish", text: 'Laki stopped while it ran, so your data is as it was before it. The backup is untouched: restore it again.' }
-      if (has(m.aside) && !readdirSync(m.aside, { recursive: true, withFileTypes: true }).some(e => !e.isDirectory())) rmSync(m.aside, { recursive: true, force: true })
+      if (holds(m.aside)) but = `, but for what is in ${m.aside}`
+      said = { title: "A restore didn't finish", text: `Laki stopped while it ran, so your data is as it was before it${but}. The backup is untouched: restore it again.` }
+      if (!but) rmSync(m.aside, { recursive: true, force: true })
     } else if (m.phase === 'storage') finish(m.stage, m.aside)
     rmSync(m.stage, { recursive: true, force: true })
     rmSync(FILE, { force: true })
-    log(`restore cut off: ${m.phase === 'moving' ? 'taken back, the data is as it was' : `finished; what was here is in ${m.aside}`}`)
+    log(`restore cut off: ${m.phase === 'moving' ? `taken back, the data is as it was${but}` : `finished; what was here is in ${m.aside}`}`)
   } catch (e) {
     const where = m ? `: see ${m.aside} (what was here) and ${m.stage} (the backup's)` : ''
     said = { title: "A restore didn't finish", text: `Laki couldn't end it nor take it back (${(e as Error).message}), and moved nothing more${where}.` }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DOING_TOOLS } from '../src/shared/botDoing.ts'
 import { type BotStep, delegateLine, fit, groupWork, idsIn, resultText, STEP_MAX, type StepState, type StepTo, stepEnd, stepLeft, stepMark, stepOf, stepRows, stepSays, type StepView, stepWords, TO_MAX, whyOf } from '../src/shared/botSteps.ts'
-import { farEvent } from '../src/daemon/chatFar.ts'
+import { farAnswer, farEvent } from '../src/daemon/chatFar.ts'
 import { redact } from '../src/daemon/share.ts'
 import { workWords } from '../src/renderer/src/readerTurns.ts'
 
@@ -115,6 +115,7 @@ test('F284: a bot’s chat as a far client gets it: a tool line is its tool’s 
   const { say: _, ...rest } = step
   assert.deepEqual(far.chat, [chat[0], { role: 'tool', text: 'Bash', at: 2, step: rest }, chat[2]])
   assert.deepEqual(far.delta.add, far.chat)
+  assert.deepEqual(farAnswer('botChats', { id: 'b1', thread: 't' }, { chat, title: 'x' }), { chat: far.chat, title: 'x' }, 'its previous chats too')
   const own = { ev: 'ai', of: '', chat }
   assert.equal(farEvent(own), own)
 })

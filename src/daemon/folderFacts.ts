@@ -103,6 +103,12 @@ export async function folderAsk(path: string, read: () => boolean, said: () => v
     reading = path
     try {
       if (read() || was) said()
+    } catch (e) {
+      // it answered, and its files can't be read (no permission, gone in between): as silent, never the error of the RPC that asked
+      reading = undefined // before the view is built anew
+      f.far = true, f.next = Date.now() + AGAIN, f.slow = was ?? Date.now()
+      if (!was) console.log(new Date().toISOString(), `${path} can't be read: ${(e as Error).message}`), said()
+      return false
     } finally {
       reading = undefined
     }

@@ -1,6 +1,6 @@
-// V109: the files a log's line names (CiLog.tsx): src/cart.ts:12:5, src/cart.ts(12,5), at x (/home/runner/work/shop/shop/src/a.js:3)
+// V109: the files a log's line names (CiLog.tsx): src/cart.ts:12:5, src/cart.ts(12,5), at x (/home/runner/work/shop/shop/src/a.js:3). Each from where its word starts alone: a log's base64 lines took 10 ms each
 export type LogPath = { at: number; len: number; path: string; line?: number }
-const PATH = /(?:[\w@.+-]*\/)*[\w@.+-]+\.[A-Za-z]\w{0,9}(?:(?::|\()(\d{1,7})(?:[:,]\d+)?\)?)?/g
+const PATH = /(?<![\w@.+/-])(?:[\w@.+-]*\/)*[\w@.+-]+\.[A-Za-z]\w{0,9}(?:(?::|\()(\d{1,7})(?:[:,]\d+)?\)?)?/g
 export const logPaths = (l: string): LogPath[] => {
   const s = l.length > 2000 ? l.slice(0, 2000) : l
   return [...s.matchAll(PATH)].map(m => ({ at: m.index, len: m[0].length, path: m[0].replace(/(?::|\()\d.*$/, ''), ...(m[1] && { line: Number(m[1]) }) }))

@@ -767,7 +767,7 @@ const EVENT_GAP = 30 // minutes between a task's runs (unset)
 const EVENT_DAY = 10 // runs a day at most (unset)
 const CAPPED_KEPT = 5 // W15: past it, a rule's newest events kept with their log entry, to start by hand
 const BOT_EVENT_DAY = 20 // W7: a bot's routine's, at most (its perDay up to it): the rest that day dropped, said once in its chat
-const SEEN_KEPT = 50
+const SEEN_KEPT = MOST + 50 // over what one look reads: an id that fell out of it while its row is still read would be heard again
 const COMMENT_PAGES = 5 // a comment task's pages of 100 a kind a tick, at most
 const HUNK_MAX = 4000 // a review comment's diff lines in the prompt: its last ones (the line it's on ends the hunk)
 function triggerOf(v: unknown, s: Schedule): TaskTrigger | undefined {
@@ -818,6 +818,8 @@ function triggerOf(v: unknown, s: Schedule): TaskTrigger | undefined {
 }
 
 const LAG = 10 * 60e3
+const CI_TOP = 20
+const GOING_BACK = 50
 // a list event's place among its own: its id's number or time (ci:7, pr:3, issue:5, review:3:<time>); a comment's and a push's: as read
 const when = (e: TaskEventIn) => (e.kind === 'pr.review' ? Date.parse(e.id.split(':').slice(2).join(':')) : e.kind === 'comment' || e.kind === 'push' ? 0 : Number(e.id.split(':')[1])) || 0
 type Ask = <T>(key: string, f: () => Promise<T>) => Promise<T>
@@ -827,7 +829,7 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promi
   const t = s.trigger!
   const m = s.marks
   const branch = t.branch || (await ask('main', async () => (await branches(p.id)).main)) || 'main'
-  const gh = <T>(args: string[]) => (a => ask(a.join(' '), () => (ghCount(a), ghRun(p, 'gh', a, { cwd: repo ? homedir() : p.path, timeout: 30000, maxBuffer: 8 << 20 }).then(r => JSON.parse(String(r.stdout) || '[]') as T))))(onRepo(args, repo))
+  const gh = <T>(args: string[]) => (a => ask(a.join(' '), () => (ghCount(a), ghRun(p, 'gh', a, { cwd: repo ? homedir() : p.path, timeout: 30000, maxBuffer: 32 << 20 /* W118: every review of 150 PRs, their text too */ }).then(r => JSON.parse(String(r.stdout) || '[]') as T))))(onRepo(args, repo))
   const me = t.by ? await ask('me', () => ghRun(p, 'gh', ['api', 'user', '--jq', '.login'], { timeout: 10000 }).then(r => String(r.stdout).trim().toLowerCase())) : ''
   const whose = (login?: string) => !t.by || (t.by === 'me') === (!!login && login.toLowerCase() === me)
   const marks: TaskMarks = {}
@@ -839,11 +841,14 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promi
     // a run on the branch that ended failing, by its id (an older one may end after a newer); a pull_request run there is
     // a fork's (a branch of the repo's own has its own name): held
     type R = { databaseId: number; status?: string; conclusion?: string; event?: string; displayTitle?: string; url?: string }
-    const { rows: runs, cut } = await backTo(n => gh<R[]>(['run', 'list', '--branch', branch, '--limit', `${n}`, '--json', 'databaseId,status,conclusion,event,displayTitle,url']), r => r.databaseId > (m?.run ?? Infinity))
-    if (cut) unread('CI runs', runs[0].url)
+    const { rows, cut } = await backTo(n => gh<R[]>(['run', 'list', '--branch', branch, '--limit', `${n}`, '--json', 'databaseId,status,conclusion,event,displayTitle,url']), r => r.databaseId > (m?.run ?? Infinity))
+    if (cut) unread('CI runs', rows[0].url)
+    const runs = m && m.run === undefined ? rows.slice(0, CI_TOP) : rows // a task from before W118 read only those: the older ones are old news
     const going = runs.filter(r => r.status !== 'completed').map(r => r.databaseId)
-    marks.run = Math.max(m?.run ?? 0, Math.min(Math.max(0, ...runs.map(r => r.databaseId)), ...going.map(id => id - 1))) // one still going ends after newer ones: read back to it
-    const failed = runs.filter(r => r.databaseId > (m?.run ?? 0) && r.status === 'completed' && /^(failure|timed_out|startup_failure)$/.test(r.conclusion ?? ''))
+    // ponytail: GOING_BACK runs at most: one that waits days for an approval would keep 150 being read; that one failing later isn't heard
+    marks.run = Math.max(m?.run ?? 0, runs[GOING_BACK]?.databaseId ?? 0, Math.min(Math.max(0, ...runs.map(r => r.databaseId)), ...going.map(id => id - 1))) // one still going ends after newer ones: read back to it
+    // the newest few by seen alone: an old one run again may fail only now
+    const failed = runs.filter((r, i) => (i < CI_TOP || r.databaseId > (m?.run ?? 0)) && r.status === 'completed' && /^(failure|timed_out|startup_failure)$/.test(r.conclusion ?? ''))
     out = failed.map(r => ({ id: `ci:${r.databaseId}`, kind: t.event, words: `CI failed on ${branch}`, title: r.displayTitle, url: r.url, branch, ...(/^pull_request/.test(r.event ?? '') && { fork: true }) }))
   } else if (t.event === 'pr.opened' || t.event === 'pr.review') {
     type R = { number: number; title?: string; url?: string; author?: { login?: string }; headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; updatedAt?: string; reviews?: Review[] }
@@ -862,7 +867,7 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promi
       out = prs.filter(x => x.number > (m?.pr ?? Infinity) && whose(x.author?.login)).map(x => ev(x, `pr:${x.number}`, `PR #${x.number} opened`))
     } else {
       marks.reviews = Object.fromEntries(Object.entries(m?.reviews ?? {}).sort((a, b) => Number(b[0]) - Number(a[0])).slice(0, 100)) // a PR off the list for a while keeps its mark
-      marks.reviewAt = rows.reduce((a, x) => (x.updatedAt && x.updatedAt > a ? x.updatedAt : a), m?.reviewAt ?? '') || undefined
+      marks.reviewAt = rows.reduce((a, x) => (x.updatedAt && x.updatedAt > a ? x.updatedAt : a), m?.reviewAt ?? '') || `${new Date(clock()).toISOString().slice(0, 19)}Z` // no PR yet: from now, however long till the next look
       for (const x of prs) {
         const all = (x.reviews ?? []).filter(y => y.submittedAt).sort((a, b) => a.submittedAt!.localeCompare(b.submittedAt!))
         const last = all.at(-1)?.submittedAt
@@ -2076,7 +2081,7 @@ outboxKind('github', {
       return owes(o.id), 'sent'
     } catch (e) {
       const why = firstLine(e)
-      const code = Number(/\bHTTP (\d{3})\b/.exec(`${(e as { stderr?: string }).stderr ?? ''} ${(e as Error).message}`)?.[1])
+      const code = Number(/\bHTTP (\d{3})\b/.exec(String((e as { stderr?: unknown }).stderr ?? ''))?.[1]) // never its message: that has the command, the answer's own words in it
       if (outEnds(code) && !/rate limit/i.test(why)) return { end: why }
       return owes(o.id, { n }), { again: why }
     }

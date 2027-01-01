@@ -68,6 +68,11 @@ test("R363: several folders on a dead disk: two asked at most, the rest taken fo
   process.env.LAKI_TEST_FAR = '1'
   t.after(() => void delete process.env.LAKI_TEST_FAR)
   const read: string[] = []
+  // one that answers and can't be read (no permission there): silent too, and the ask itself never fails
+  const shut = join(home, 'shut')
+  mkdirSync(shut)
+  await foldersAsk([shut], 0, () => { throw new Error('EACCES') }, () => assert.equal(mayRead(shut), false, 'never read as the view is built anew'))
+  assert.ok(folderSlow(shut))
   const ask = (l: string[]) => foldersAsk(l, 0, p => (read.push(p), false), () => {})
   await ask([late])
   assert.equal(mayRead(late), false, 'not there yet: never read unasked')

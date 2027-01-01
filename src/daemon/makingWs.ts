@@ -6,18 +6,21 @@
 // of its own on its own branch (wsArchive.ts leftThere), and the branch only when Laki made it and it has no commit.
 // ponytail: a worktree on this Mac's repos only (an SSH host's, a cloud one's and a local folder's aren't noted), and
 // Finish makes it alone: a race, a scheduled run's or a workflow's link isn't taken up (each says its own start was cut)
-import type { MakingWs, View } from '../shared/types.ts'
+import type { MakingWs, View, Workspace } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { changed, findProject, firstLine, git, log, type NewWs, promptKeep, save, saveNow, state, worktreeDo, wsNew } from './core.ts'
 import { leftThere } from './wsArchive.ts'
+import { toolsNew } from './wsTools.ts'
 
 // what was asked of it, its limits too (its sandbox, cap, MCP servers, a fork's hold): Finish never makes one that may more.
 // issued: its issue's text is in the prompt already
-const KEEP = ['preset', 'cmd', 'prompt', 'vars', 'outside', 'model', 'effort', 'perm', 'fast', 'subagents', 'sandbox', 'cap', 'mcp', 'skillsOff', 'name', 'named', 'branch', 'pr', 'issue', 'issued', 'linked', 'guessed', 'snap', 'tip', 'fork', 'forkHeld', 'forkOf', 'noSetup'] as const
+const KEEP = ['preset', 'cmd', 'prompt', 'vars', 'outside', 'model', 'effort', 'perm', 'fast', 'subagents', 'sandbox', 'cap', 'mcp', 'skillsOff', 'name', 'named', 'branch', 'pr', 'issue', 'issued', 'linked', 'guessed', 'snap', 'tip', 'fork', 'forkHeld', 'forkOf', 'noSetup', 'startAt'] as const
 const now = new Map<object, string>() // what this daemon is making (the step log of its wsNew), finishing or removing (its row): its id
 export function makingStart(key: object, m: Pick<MakingWs, 'id' | 'project' | 'path' | 'branch' | 'base' | 'madeBranch'>, o: NewWs) {
   const by = o.schedule ? 'a scheduled task' : o.flow ? 'a workflow' : o.agent ? 'an agent or a bot' : undefined
-  const kept = Object.fromEntries(KEEP.flatMap(k => (o[k] === undefined ? [] : [[k, o[k]]])))
+  const tools = { project: m.project } as Workspace
+  toolsNew(tools, o) // as it would have them: its lead agent's too, which Finish doesn't know
+  const kept = { ...Object.fromEntries(KEEP.flatMap(k => (o[k] === undefined ? [] : [[k, o[k]]]))), mcp: tools.mcp, skillsOff: tools.skillsOff }
   state.makingWs = [...(state.makingWs ?? []).filter(x => x.id !== m.id) /* the one Finish makes again */, { ...m, o: kept, ...(by && { by }), at: Date.now() }]
   now.set(key, m.id)
   saveNow() // on disk before git has anything
@@ -58,7 +61,7 @@ export async function makingDo(o: { id?: unknown; do?: unknown }): Promise<{ id?
   now.set(m, m.id) // a second click, or the notice's, finds none
   try {
     await undo(m)
-    const made = o.do === 'finish' ? await wsNew({ ...(m.o as Partial<NewWs>), project: m.project, ...(!m.o.pr && { base: m.base }), ...(!m.o.name && { name: m.id }) }) : undefined
+    const made = o.do === 'finish' ? await wsNew({ ...(m.o as Partial<NewWs>), ...(Number(m.o.startAt) < Date.now() && { startAt: undefined }) /* its time has passed: now */, project: m.project, ...(!m.o.pr && { base: m.base }), ...(!m.o.name && { name: m.id }) }) : undefined
     drop(m.id)
     if (!made) promptKeep(m.o.prompt, { project: m.project })
     return made ? { id: made.id } : {}

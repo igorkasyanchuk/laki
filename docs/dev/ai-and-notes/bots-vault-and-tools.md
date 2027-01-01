@@ -119,7 +119,7 @@ reason from a closed list picked by the error's shape, `stopped`, `unknown`), fa
 PR, the diff's numbers, a command's exit code) and how many arguments aren't shown. One exception, on purpose (F284,
 `stepSay`): `say`, from Bash's `description` (never its `command`) and Read's, Write's and Edit's file name, one line of
 100 characters, paths cut to their last name, nothing where `redact` changes a thing; off with `ai.stepSay` false. A far
-client (`chatFar.ts`: `aiState`, `aiEarlier`, the `ai` event over remote access) gets a bot's tool lines by the tool's
+client (`chatFar.ts`: `aiState`, `aiEarlier`, `botChats`, the `ai` event over remote access) gets a bot's tool lines by the tool's
 name alone, and no `say` or `trace`. A step with no end is `unknown`, never
 done: *no result reported* for an ACP agent that says none, *not known: Laki restarted* for one a restart cut (`stepsBack`).
 The work it gave (`to`): the ids in the result, kept only where the state says they're this bot's (a workspace's `fromBot`,

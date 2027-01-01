@@ -1860,7 +1860,7 @@ export function projectRm(ref: string) {
   void spareDrop(p), delete state.widgetGrants?.[`project:${p.id}`] // F7: its spare worktree; U242: its tools' Always
   state.projects = state.projects.filter(x => x !== p)
   state.schedules = state.schedules?.filter(s => s.project !== p.id) // its tasks go with it
-  state.todos = state.todos?.filter(t => t.project !== p.id) // and its board's to-dos
+  state.todos = state.todos?.filter(t => t.project !== p.id), state.makingWs = state.makingWs?.filter(m => m.project !== p.id) // and its board's to-dos; R191: its workspaces cut off as they were made: neither Finish nor Remove works without it
   secretsDrop(p.id) // and the secrets kept for it (secrets.ts): a project later named the same gets the same id
   flowTrustDrop(Object.keys(state.flowTrust ?? {}).filter(k => k.startsWith(`project:${p.id}:`)), state.flowTrust) // its workflows' trust and trusted texts (workflow.ts' agentKey)
   if (state.settings?.railPlans) state.settings.railPlans = state.settings.railPlans.filter(x => x.project !== p.id) // and its specs' rail pins

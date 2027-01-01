@@ -696,6 +696,35 @@ test("#S1: what a program prints in the millisecond of a save is kept by the nex
   }
 })
 
+test("R191: one cut off goes with its project; a restore's is not this Mac's: finished since, your work in its folder stays", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const state = join(rig.data, 'state.json')
+  const cut = async () => {
+    await rig.stop()
+    const s = JSON.parse(readFileSync(state, 'utf8'))
+    s.makingWs = [{ id: 'cut', project: p.id, path: join(rig.data, 'worktrees', p.id, 'cut'), branch: 'laki/cut', base: 'main', madeBranch: true, o: { preset: 'none', prompt: 'hi' }, at: Date.now() }]
+    writeFileSync(state, JSON.stringify(s))
+    await rig.start()
+    return (await rig.rpc('state')).unfinished?.length
+  }
+  assert.equal(await cut(), 1)
+  const file = join(rig.home, 'b.tgz')
+  await rig.rpc('dataBackup', { file })
+  await rig.rpc('makingDo', { id: 'cut', do: 'finish' })
+  const work = join((await rig.rpc('state')).workspaces[0].path, 'work.txt')
+  writeFileSync(work, 'days of it')
+  const { pid } = rig.info()
+  await rig.rpc('dataRestore', { file, force: true })
+  await until(() => !running(pid), 'it ended')
+  await rig.start()
+  const s = await rig.rpc('state')
+  assert.deepEqual([s.unfinished, s.workspaces.length, existsSync(work)], [undefined, 0, true])
+  assert.equal(await cut(), 1)
+  await rig.rpc('projectRm', { id: p.id })
+  assert.equal((await rig.rpc('state')).unfinished, undefined)
+})
+
 test('R191: a workspace cut off by a kill -9 as its files were copied: there with its prompt, its id taken; Finish makes it once, Remove leaves no worktree and no branch but one with a commit of its own', async t => {
   const rig = await fresh(t, { config: { clone: ['deps'] } })
   const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' }).trim()
@@ -752,6 +781,14 @@ test('R191: a workspace cut off by a kill -9 as its files were copied: there wit
   assert.deepEqual(await rig.rpc('makingDo', { id: 'fourth', do: 'finish' }), { id: 'fourth' })
   s = await rig.rpc('state')
   assert.deepEqual([s.workspaces.find((w: any) => w.id === 'fourth').cap, s.tabs.find((x: any) => x.workspace === 'fourth' && x.kind === 'agent').sandbox], [{ usd: 5 }, true])
+  // an agent's: its lead's MCP servers stay off and it turns none on; a later start stays later
+  const caller = { ws: 'fourth', tab: s.tabs.find((x: any) => x.workspace === 'fourth' && x.kind === 'agent').id }
+  await rig.rpc('wsTools', { id: 'fourth', mcp: { docs: false } })
+  const later = Date.now() + 3600e3
+  await cut('fifth', 'fifth', { caller, mcp: { docs: true, mail: false }, startAt: later })
+  await rig.rpc('makingDo', { id: 'fifth', do: 'finish' })
+  s = await rig.rpc('state')
+  assert.deepEqual((w => [w.mcp, w.pending.at, s.tabs.some((x: any) => x.workspace === 'fifth' && x.kind === 'agent')])(s.workspaces.find((w: any) => w.id === 'fifth')), [{ docs: false, mail: false }, later, false])
   // a start with nothing cut off: none
   await rig.stop(), await rig.start()
   s = await rig.rpc('state')

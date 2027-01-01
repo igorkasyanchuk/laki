@@ -74,6 +74,9 @@ test('V109: a file a line names: as it’s said, or under a runner’s own folde
   assert.deepEqual(of("src/cart.ts(12,5): error TS2322"), [['src/cart.ts', 12, 'src/cart.ts(12,5)']])
   assert.deepEqual(of('see ./src/cart.ts and package.json, not other.ts:3 or https://example.com/a.ts').map(x => x.slice(0, 2)), [['src/cart.ts', undefined], ['package.json', undefined]])
   assert.deepEqual(of('/tmp/other/package.json'), [], 'a bare name is that file only as it’s said')
+  const t0 = performance.now()
+  for (let i = 0; i < 500; i++) logPaths('aB3+/xY9'.repeat(250))
+  assert.ok(performance.now() - t0 < 2000, 'a megabyte of base64 never holds the window')
 })
 
 test('V109: the whole log: its colors kept, a secret masked though a color cuts it, past 5,000 lines or 1 MB its end, said', () => {

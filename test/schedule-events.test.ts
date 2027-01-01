@@ -289,7 +289,7 @@ test("R361: a /laki answer GitHub doesn't take is posted once it does, over a re
   writeFileSync(join(gh, 'user'), 'Me\n'), writeFileSync(join(gh, 'comments.json'), '[]')
   writeFileSync(join(gh, 'issue.json'), JSON.stringify({ title: 'Login breaks', url: 'https://github.com/o/repo/issues/5' }))
   const p = await rig.rpc('projectAdd', { path: rig.repo })
-  const fix = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'do what #{{event.number}} asks', trigger: { event: 'comment', word: 'fix', reply: true } })
+  const fix = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'do what #{{event.number}} asks: HTTP 404', trigger: { event: 'comment', word: 'fix', reply: true } }) // its answer's own words are no status of GitHub's
   const t0 = rig.now()
   await rig.rpc('eventTick', { now: t0 })
   const list: object[] = []
@@ -899,4 +899,15 @@ test('W118: reviews that came together are one event with who said what; runs, P
   assert.equal((await words(ci.id)).length, 26)
   assert.deepEqual(ids.slice(-26), [8, ...Array.from({ length: 25 }, (_, i) => 10 + i)].map(n => `ci:${n}`))
   assert.equal(calls('run list').length, 2)
+  // one that waits for an approval as 120 more go by: no 150 read each look, none heard twice; an old one run again that fails now is heard
+  const many = (n: number) => [...Array.from({ length: n }, (_, i) => run(155 - i)), run(35, { status: 'waiting', conclusion: '' }), run(34)]
+  put('runlist.json', many(0)), await rig.rpc('eventTick', { now: t0 + 15 * 60e3 })
+  put('runlist.json', many(120)), await rig.rpc('eventTick', { now: t0 + 16 * 60e3 })
+  const heard = (await words(ci.id)).length
+  const asked = calls('run list').length
+  await rig.rpc('eventTick', { now: t0 + 17 * 60e3 }), await rig.rpc('eventTick', { now: t0 + 18 * 60e3 })
+  assert.deepEqual([(await words(ci.id)).length, calls('run list').length - asked], [heard, 3]) // 30 and 60, then it's past the one that waits
+  put('runlist.json', [run(157), run(156, { conclusion: 'success' }), ...many(120)]), await rig.rpc('eventTick', { now: t0 + 19 * 60e3 })
+  put('runlist.json', [run(157), run(156), ...many(120)]), await rig.rpc('eventTick', { now: t0 + 20 * 60e3 })
+  assert.deepEqual((JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).schedules.find((x: any) => x.id === ci.id).seen as string[]).slice(-2), ['ci:157', 'ci:156'])
 })
