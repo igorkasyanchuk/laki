@@ -13,8 +13,8 @@
   hunk's fingerprint, `clipHash` of its @@ line and body, and one an edit since changed or moved matches none: refused, "<path> changed since Ship read it"); `title`/`body` gh's `--title`/`--body` (glab's `--description`) instead of `--fill`; `draft`; `base`,
   the PR's (said: always passed); `reviewers`, logins or org/team, `--reviewer`; `mode` `commit` or `push` stops the
   script there; `allowSecrets`: below), `shipBody` (Update description: scans.md), `shipDraft` (the sheet's start: `treeOf`'s files with +/−, `ahead` of the base, `secrets`: the secret check's finds over every uncommitted file, a `title` from the
-  name, else the first prompt's words, a `body` from the first prompt and the agent's last answer, no model asked;
-  agent-refused: it quotes the chat; `owners`: ship.ts `ownersFor`, the CODEOWNERS owners of the PR's paths, its commits
+  name, else the one commit's subject or how many there are, a `body` of the commits' subjects and the diff's size (U375: never the chat), no model asked;
+  agent-refused; `owners`: ship.ts `ownersFor`, the CODEOWNERS owners of the PR's paths, its commits
   on the base and what it would commit, by the first of `CODEOWNERS_AT` at HEAD (shared/codeowners.ts, `test/codeowners.test.ts`),
   without gh's login (`ghLogin`); GitLab's none: its file has sections and groups glab's `--reviewer` doesn't take; the
   sheet's Reviewers start with them, chips to take out). An agent's `pr` ship (`agentCaller`) asks them all when it names

@@ -2311,7 +2311,7 @@
   "serverRm": "remove another Laki",
   "shareStart": "share a tab's page with anyone who has its link (the user does, from the tab)",
   "shareTick": "move Laki's clock (its timers and tidies run on their own)",
-  "shipDraft": "read the Ship sheet's draft (it quotes the tab's chat)",
+  "shipDraft": "read the Ship sheet's draft",
   "shipDraftAi": "draft the Ship sheet's words with Laki AI",
   "showAgain": "open again what was shown to the user (laki_show shows it anew)",
   "showsRecent": "list what was shown to the user",

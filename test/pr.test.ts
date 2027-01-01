@@ -1309,13 +1309,13 @@ test("ship: the repo's PR template is the body, Laki's words under its Summary, 
   mkdirSync(rig.env.FAKE_GH, { recursive: true })
   writeFileSync(join(rig.env.FAKE_GH, `pr-${ws.branch.replace(/\//g, '_')}.json`), 'no pull requests found') // none yet: gh pr create runs
   const draft = await rig.rpc('shipDraft', { ws: ws.id })
-  assert.equal(draft.body, '## Summary\n\nAdded it.\n\nTask: add the feature\n\n## Checklist\n\n- [ ] Tests')
+  assert.equal(draft.body, '## Summary\n\n1 file, +1, -0\n\n## Checklist\n\n- [ ] Tests')
   assert.doesNotMatch(draft.body, /say what and why/)
   const tab = await rig.rpc('ship', { ws: ws.id, message: 'Add the feature' }) // laki ship without --body
   await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)?.status === 'exited', 'ship done', 15000)
   const create = readFileSync(rig.env.FAKE_LOG, 'utf8').split('\ngh ').find(l => l.startsWith('pr create'))
   assert.ok(create, 'gh pr create ran')
-  assert.match(create!, /--title Add the feature --body ## Summary\n\nAdded it\.\n\nTask: add the feature\n\n## Checklist\n\n- \[ \] Tests/)
+  assert.match(create!, /--title Add the feature --body ## Summary\n\n- Add the feature\n\n1 file, \+1, -0\n\n## Checklist\n\n- \[ \] Tests/)
   assert.doesNotMatch(create!, /--fill|say what and why/)
   writeFileSync(join(ws.path, 'more.txt'), 'more\n')
   const again = await rig.rpc('ship', { ws: ws.id, message: 'More', body: 'my own words' })
